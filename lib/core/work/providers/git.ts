@@ -34,6 +34,8 @@ import {
 	handLockedIn,
 	lockUnseen,
 	looksCut,
+	oddLockIn,
+	oddLockWords,
 	plainWords,
 	strandedWhy,
 } from "../stranded.ts";
@@ -448,6 +450,28 @@ export function createGitTreeProvider(deps: {
 			const apart =
 				(await subvolumes(deps.stateDir)) &&
 				(await exec("btrfs", ["subvolume", "create", path])).code === 0;
+			const common = await exec("git", [
+				"-C",
+				source.path,
+				"rev-parse",
+				"--path-format=absolute",
+				"--git-common-dir",
+			]);
+			const commonDir =
+				common.code === 0 && common.stdout.trim() !== ""
+					? common.stdout.trim()
+					: undefined;
+			// git reads the lock of an entry naming the path, waiting, before
+			// it cuts there, so a fifo planted in it would hold the cut until
+			// its time ran out and then say only that.
+			const odd =
+				commonDir === undefined ? undefined : oddLockIn(commonDir, path);
+			if (odd !== undefined) {
+				if (apart) await exec("rmdir", [path]);
+				throw new Error(
+					`${displayPath(path)} can't be cut: ${oddLockWords(odd)}.`,
+				);
+			}
 			const add = () =>
 				exec("git", ["-C", source.path, "worktree", "add", ...at]);
 			let cut = await add();
@@ -458,17 +482,12 @@ export function createGitTreeProvider(deps: {
 			// prune, which would forget every gone tree's entry in the clone.
 			// Which entry it is is read from the clone's own files rather than
 			// git's words, which a git in another language says otherwise.
-			if (cut.code !== 0) {
-				const common = await exec("git", [
-					"-C",
-					source.path,
-					"rev-parse",
-					"--path-format=absolute",
-					"--git-common-dir",
-				]);
-				if (common.code === 0 && forgetGoneEntry(common.stdout.trim(), path)) {
-					cut = await add();
-				}
+			if (
+				cut.code !== 0 &&
+				commonDir !== undefined &&
+				forgetGoneEntry(commonDir, path)
+			) {
+				cut = await add();
 			}
 			if (cut.code !== 0) {
 				// An empty subvolume goes with rmdir, as its owner.

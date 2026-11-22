@@ -10,6 +10,7 @@
 
 import { displayPath } from "../../ui/path.ts";
 import { type Exec, run } from "../exec/index.ts";
+import { oddLockIn, oddLockWords } from "./stranded.ts";
 import type { LocalBranch, WorktreeOnDisk } from "./tidy.ts";
 
 /** One path git reports as changed, and how. */
@@ -350,6 +351,26 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 		},
 
 		async worktrees(treePath, trunk, options = {}) {
+			// git reads every entry's lock waiting, so one that is a fifo
+			// would hold the listing, and every tidy, reclaim and sweep of
+			// this checkout, until its time ran out, saying only that.
+			// Where git can't say its folder, the listing says why itself.
+			const common = await deps.exec("git", [
+				"-C",
+				treePath,
+				"rev-parse",
+				"--path-format=absolute",
+				"--git-common-dir",
+			]);
+			const odd =
+				common.code === 0 && common.stdout.trim() !== ""
+					? oddLockIn(common.stdout.trim())
+					: undefined;
+			if (odd !== undefined) {
+				throw new Error(
+					`The worktrees beside ${displayPath(treePath)} weren't listed: ${oddLockWords(odd)}.`,
+				);
+			}
 			// Porcelain, because the human-readable listing puts the branch
 			// in square brackets and a detached tree in the same column, so
 			// parsing it means telling those apart by punctuation.

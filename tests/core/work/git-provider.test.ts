@@ -8,6 +8,7 @@
  * without making a case easier to find.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
@@ -965,6 +966,30 @@ describe("a tree standing where git won't read it", () => {
 			}
 		},
 	);
+
+	it("asks git for no cut where an entry naming the path is locked by a fifo", async () => {
+		// git reads that entry's lock waiting before it cuts, so the cut
+		// would hold until its time ran out and then say only that.
+		const common = join(stateDir, "clone", ".git");
+		const { exec, calls } = fakeExec([
+			{ when: ["--git-common-dir"], stdout: `${common}\n` },
+			...ok,
+		]);
+		const provider = createGitTreeProvider({ exec, stateDir });
+		const path = join(stateDir, treeIdentity(snapshot()).key);
+		const entry = join(common, "worktrees", "x");
+		mkdirSync(entry, { recursive: true });
+		writeFileSync(join(entry, "gitdir"), `${join(path, ".git")}\n`);
+		execFileSync("mkfifo", [join(entry, "locked")]);
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			`git's entry at ${entry} is locked by something other than a plain file`,
+		);
+		await expect(cut).rejects.toThrow("delete that entry's locked by hand");
+		expect(addition(calls), "no worktree add").toBeUndefined();
+	});
 
 	it("cuts into an empty folder, as git does", async () => {
 		const { exec, calls } = fakeExec(ok);

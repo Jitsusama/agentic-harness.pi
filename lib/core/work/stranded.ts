@@ -406,6 +406,53 @@ export function handLockedIn(commonDir: string, path: string): boolean {
 }
 
 /**
+ * The first of git's entries, in the repository whose common folder is
+ * `commonDir`, whose lock is something other than a plain file, or
+ * nothing. Git reads each entry's lock with a read that waits, every one
+ * in `worktree list` and the one naming the path in `worktree add`, so a
+ * fifo there holds either until its time runs out, and whatever ran in a
+ * tree can write one in that tree's own entry. Given `path`, only the
+ * entries naming it are looked at, as `worktree add` reads only those.
+ */
+export function oddLockIn(
+	commonDir: string,
+	path?: string,
+): string | undefined {
+	return (
+		path === undefined ? everyEntry(commonDir) : entriesNaming(commonDir, path)
+	).find((entry) => {
+		try {
+			return !lstatSync(join(entry, "locked")).isFile();
+		} catch {
+			// No lock, or one git couldn't read either, which fails git
+			// rather than holding it.
+			return false;
+		}
+	});
+}
+
+/**
+ * What to say of git's entry `entry`, whose lock {@link oddLockIn} found
+ * isn't a plain file, so that nothing runs git over it.
+ */
+export function oddLockWords(entry: string): string {
+	return `git's entry at ${entry} is locked by something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; delete that entry's locked by hand, without reading it, and ask again`;
+}
+
+/** Every folder among git's entries in the repository at `commonDir`. */
+function everyEntry(commonDir: string): string[] {
+	const entries = join(commonDir, "worktrees");
+	try {
+		return readdirSync(entries, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => join(entries, entry.name));
+	} catch {
+		// No worktrees folder: git has no entries to read.
+		return [];
+	}
+}
+
+/**
  * The git folder of a main checkout, whose `.git` is a folder, or
  * nothing for one whose `.git` is a file or a link, which another could
  * have written. A clone that is itself a linked worktree is left out:

@@ -27,11 +27,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 import type { HeldTree } from "../../../lib/core/work/broker.ts";
+import { createGitHistory } from "../../../lib/core/work/history.ts";
 import { gitMovedAt } from "../../../lib/core/work/in-use.ts";
 import { createGitRebaser, recordOnto } from "../../../lib/core/work/rebase.ts";
 import {
 	forgetGoneEntry,
 	LOCK_STALE_MS,
+	oddLockIn,
 } from "../../../lib/core/work/stranded.ts";
 import { dropSettledBranches } from "../../../lib/core/work/sweep-branches.ts";
 import { goneGitDir } from "../../../lib/core/work/sweep-orphan.ts";
@@ -305,5 +307,54 @@ describe("a re-cut's cleanup", () => {
 
 		expect(forgetGoneEntry(repo, gone), "forgotten once none is").toBe(true);
 		expect([existsSync(own), existsSync(other)]).toEqual([false, false]);
+	});
+
+	it("lists no worktrees beside a checkout one of whose entries a fifo locks, asking git nothing of them", async () => {
+		// git reads each entry's lock waiting, so its listing would hold
+		// every tidy, reclaim and sweep of the checkout.
+		const { repo, own, tree } = layout("listed");
+		writers.push(lateWriter(join(own, "locked"), "on a drive away\n"));
+		const asked: string[][] = [];
+		const exec: Exec = (command, args) => {
+			asked.push([command, ...args]);
+			const common = args.includes("--git-common-dir");
+			return Promise.resolve({
+				code: 0,
+				stdout: common ? `${repo}\n` : "",
+				stderr: "",
+			});
+		};
+
+		const listing = createGitHistory({ exec }).worktrees(tree, "main");
+
+		await expect(listing).rejects.toThrow(
+			/locked by something other than a plain file/,
+		);
+		expect(
+			asked.some((one) => one.includes("list")),
+			"git was asked for no listing",
+		).toBe(false);
+	});
+
+	it("finds the fifo lock of an entry naming a path, and only of one naming it", () => {
+		// git reads only the entry naming the path it cuts at, so another
+		// entry's lock is no reason to refuse the cut.
+		const { repo, own, tree } = layout("cut-at");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writers.push(lateWriter(join(own, "locked"), "on a drive away\n"));
+
+		expect(oddLockIn(repo, tree)).toBe(own);
+		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBeUndefined();
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+	});
+
+	it("finds no odd lock where each is a plain file or none", () => {
+		const { repo, own, tree } = layout("plain-lock");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "locked"), "on a drive away\n");
+		mkdirSync(join(repo, "worktrees", "unlocked"));
+
+		expect(oddLockIn(repo)).toBeUndefined();
+		expect(oddLockIn(repo, tree)).toBeUndefined();
 	});
 });
