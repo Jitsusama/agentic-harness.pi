@@ -153,6 +153,39 @@ describe("a replay's notes", () => {
 		});
 	});
 
+	it("settles no conflicted file a fifo stands at, nor waits on it", async () => {
+		// Read waiting, the fifo's late words, with no marker in them,
+		// would have had the replay stage the file as settled.
+		const first = join(root, "rebase-merge");
+		const tree = join(root, "tree");
+		mkdirSync(first);
+		mkdirSync(tree);
+		writers.push(lateWriter(join(tree, "LOG.md"), "both sides, joined\n"));
+		const replay = replayExec(first, first, Number.POSITIVE_INFINITY, "LOG.md");
+		const asked: string[][] = [];
+		const exec: Exec = (command, args) => {
+			asked.push(args);
+			const said = (stdout: string) =>
+				Promise.resolve({ code: 0, stdout, stderr: "" });
+			if (args.includes("--show-toplevel")) return said(`${tree}\n`);
+			if (args.includes("ls-files") && args.includes("-u")) {
+				return said("100644 1111 2\tLOG.md\u0000100644 2222 3\tLOG.md\u0000");
+			}
+			return replay(command, args);
+		};
+
+		const started = performance.now();
+		await createGitRebaser({ exec }).resume(tree);
+
+		expect(performance.now() - started, "nothing waited").toBeLessThan(
+			LATE_MS / 2,
+		);
+		expect(
+			asked.some((args) => args.includes("add")),
+			"nothing was staged",
+		).toBe(false);
+	});
+
 	it("writes no onto name into a fifo, at once", async () => {
 		const directory = join(root, "rebase-merge");
 		mkdirSync(directory);

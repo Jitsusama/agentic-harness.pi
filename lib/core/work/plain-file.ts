@@ -55,6 +55,44 @@ export function readPlain(
 	}
 }
 
+/** How much of a whole file {@link readPlainAll} reads at a time. */
+const CHUNK = 64 * 1024;
+
+/**
+ * The whole of the plain file at `path`, or nothing when no plain file
+ * stands there, as {@link readPlain} judges it: a replay reads a tree's
+ * conflicted files whole, and whatever ran in the tree chose what stands
+ * at each of their names.
+ */
+export function readPlainAll(path: string): Buffer | undefined {
+	let fd: number;
+	try {
+		fd = openSync(
+			path,
+			constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
+		);
+	} catch {
+		// Nothing there to open, or a link.
+		return undefined;
+	}
+	try {
+		if (!fstatSync(fd).isFile()) return undefined;
+		const chunks: Buffer[] = [];
+		const chunk = Buffer.alloc(CHUNK);
+		for (;;) {
+			const read = readSync(fd, chunk, 0, CHUNK, null);
+			if (read === 0) break;
+			chunks.push(Buffer.from(chunk.subarray(0, read)));
+		}
+		return Buffer.concat(chunks);
+	} catch {
+		// It went or changed as it was read: nothing plain to say.
+		return undefined;
+	} finally {
+		closeQuietly(fd);
+	}
+}
+
 /**
  * Write `text` as the whole of the plain file at `path`, answering
  * whether it was written. Nothing is written where something other than

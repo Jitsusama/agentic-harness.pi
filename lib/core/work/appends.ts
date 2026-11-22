@@ -33,9 +33,9 @@
  * still in conflict is never rewritten, since staging it would mark it settled.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Exec } from "../exec/index.ts";
+import { readPlainAll, writePlain } from "./plain-file.ts";
 
 /** One entry the replayed side moved to a free number, as a reader cites it. */
 export interface Renumbered {
@@ -458,13 +458,11 @@ async function unmerged(
 	const marked = [...stages]
 		.filter(([, have]) => have.has("1") && have.has("2") && have.has("3"))
 		.map(([path]) => path)
-		.filter((path) => {
-			try {
-				return GIT_MARKER.test(readFileSync(join(top, path), "utf8"));
-			} catch {
-				return false;
-			}
-		});
+		// Whatever ran in the tree chose what stands at each name, so a link
+		// or a fifo there reads as nothing marked rather than being followed.
+		.filter((path) =>
+			GIT_MARKER.test(readPlainAll(join(top, path))?.toString("utf8") ?? ""),
+		);
 	return { every: new Set(stages.keys()), marked };
 }
 
@@ -600,20 +598,12 @@ export async function settleAdditions(
 			if (!file.theirs.has(index) && !mine.has(bare)) return line;
 			return recite(line, every, file.path);
 		});
-		try {
-			writeFileSync(join(top, file.path), lines.join(""));
-		} catch {
-			continue;
-		}
+		if (!writePlain(join(top, file.path), lines.join(""))) continue;
 		written.push(file.path);
 	}
 	const fixed: string[] = [];
 	for (const file of reconciled) {
-		try {
-			writeFileSync(join(top, file.path), file.lines.join(""));
-		} catch {
-			continue;
-		}
+		if (!writePlain(join(top, file.path), file.lines.join(""))) continue;
 		fixed.push(file.path);
 	}
 
@@ -637,12 +627,8 @@ export async function settleAdditions(
 			]);
 			if (asBase.code === 0) continue;
 			const mine = new Set(lines.map(({ text }) => text));
-			let content: string;
-			try {
-				content = readFileSync(join(top, file), "utf8");
-			} catch {
-				continue;
-			}
+			const content = readPlainAll(join(top, file))?.toString("utf8");
+			if (content === undefined) continue;
 			if (content.includes("\u0000")) continue;
 			const rewritten = linesOf(content)
 				.map((line) =>
@@ -652,11 +638,7 @@ export async function settleAdditions(
 				)
 				.join("");
 			if (rewritten === content) continue;
-			try {
-				writeFileSync(join(top, file), rewritten);
-			} catch {
-				continue;
-			}
+			if (!writePlain(join(top, file), rewritten)) continue;
 			cited.push(file);
 		}
 	}

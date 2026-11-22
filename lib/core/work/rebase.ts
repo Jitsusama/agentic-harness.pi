@@ -28,7 +28,7 @@
  * side of them instead, and says where the commit landed (see `landed.ts`).
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Exec } from "../exec/index.ts";
 import {
@@ -40,7 +40,7 @@ import {
 	staleIn,
 } from "./appends.ts";
 import { keptLine, type Landed, landedAs } from "./landed.ts";
-import { readPlain, writePlain } from "./plain-file.ts";
+import { readPlain, readPlainAll, writePlain } from "./plain-file.ts";
 import { ask, conflictedIn, remoteTrunk } from "./tree-git.ts";
 import { unattended } from "./unattended.ts";
 
@@ -227,12 +227,10 @@ async function settledIn(
 	return conflicted.filter((path) => {
 		const stages = sides.get(path);
 		if (!stages?.has("2") || !stages.has("3")) return false;
-		let content: Buffer;
-		try {
-			content = readFileSync(join(top, path));
-		} catch {
-			return false;
-		}
+		// A link or a fifo at a conflicted path is never settled by reading
+		// it: one would read outside the tree, the other hold the replay.
+		const content = readPlainAll(join(top, path));
+		if (content === undefined) return false;
 		if (content.subarray(0, BINARY_SNIFF).includes(0)) return false;
 		return !MARKER.test(content.toString("utf8"));
 	});
