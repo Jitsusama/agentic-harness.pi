@@ -406,6 +406,32 @@ export function handLockedIn(commonDir: string, path: string): boolean {
 }
 
 /**
+ * Whether the repository whose common folder is `commonDir` holds an
+ * entry for a worktree at `path` that git marks locked within the last
+ * {@link LOCK_STALE_MS}, as `worktree add` does while it fills one: the
+ * clone's view of {@link cutRunning}, which still holds once the tree's
+ * `.git` names some other folder.
+ */
+export function cutRunningIn(
+	commonDir: string,
+	path: string,
+	now = Date.now(),
+): boolean {
+	return entriesNaming(commonDir, path).some(
+		(entry) => lockedSince(entry, now) && !lockedByHand(entry),
+	);
+}
+
+/**
+ * Whether the repository whose common folder is `commonDir` holds any
+ * entry for a worktree at `path`, so that its `git worktree list` names
+ * the tree and reclaim from that checkout leaves it be.
+ */
+export function namedIn(commonDir: string, path: string): boolean {
+	return entriesNaming(commonDir, path).length > 0;
+}
+
+/**
  * The first of git's entries, in the repository whose common folder is
  * `commonDir`, whose lock is something other than a plain file, or
  * nothing. Git reads each entry's lock with a read that waits, every one

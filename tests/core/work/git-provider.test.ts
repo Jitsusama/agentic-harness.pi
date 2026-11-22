@@ -967,6 +967,65 @@ describe("a tree standing where git won't read it", () => {
 		},
 	);
 
+	/**
+	 * An entry for the snapshot's tree in a clone's common git folder,
+	 * which git there names as `common`, and the exec that says so.
+	 */
+	function cloneEntry(common: string): {
+		entry: string;
+		exec: ReturnType<typeof fakeExec>["exec"];
+	} {
+		const path = join(stateDir, treeIdentity(snapshot()).key);
+		const entry = join(common, "worktrees", "x");
+		mkdirSync(entry, { recursive: true });
+		writeFileSync(join(entry, "gitdir"), `${join(path, ".git")}\n`);
+		const { exec } = fakeExec([
+			{ when: ["--git-common-dir"], stdout: `${common}\n` },
+			{ when: ["rev-parse", "HEAD"], code: 126, stderr: REFUSED },
+			{ when: ["cat-file"], stdout: "" },
+		]);
+		return { entry, exec };
+	}
+
+	it("reads a hand lock in a clone whose .git is a file, through the common folder git names", async () => {
+		// A `--separate-git-dir` clone keeps its entries apart from its
+		// `.git`, which is a file, so only git's own answer finds them.
+		const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+		writeFileSync(join(entry, "locked"), "on a drive away\n");
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow("nothing here takes that lock away");
+	});
+
+	it("asks again in a minute while only the clone's entry says a cut is filling it", async () => {
+		const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+		writeFileSync(join(entry, "locked"), "initializing\n");
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow("so ask again in a minute");
+	});
+
+	it("names no reclaim from a clone whose git still lists the tree", async () => {
+		// Reclaim leaves alone a tree its checkout's `git worktree list`
+		// names, so sending the person there would come to nothing.
+		const { exec } = cloneEntry(join(stateDir, "apart"));
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			"The clone this cut comes from still names it in its `git worktree list`, so `work reclaim` run there leaves it. Once nothing in it is wanted, move it aside by hand, and the next cut forgets git's entry for it",
+		);
+		await expect(cut).rejects.not.toThrow("`work tidy` lists it");
+	});
+
 	it("asks git for no cut where an entry naming the path is locked by a fifo", async () => {
 		// git reads that entry's lock waiting before it cuts, so the cut
 		// would hold until its time ran out and then say only that.

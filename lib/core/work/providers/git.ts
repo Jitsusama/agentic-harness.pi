@@ -28,12 +28,14 @@ import { dropMergedBranch } from "../merged-branch.ts";
 import {
 	checkoutGitFolder,
 	cutRunning,
+	cutRunningIn,
 	forgetGoneEntry,
 	GUARD_WORDS,
 	handLocked,
 	handLockedIn,
 	lockUnseen,
 	looksCut,
+	namedIn,
 	oddLockIn,
 	oddLockWords,
 	plainWords,
@@ -57,18 +59,22 @@ const GUARD_REFUSED = 126;
  * somebody's to move by hand. A hand lock's way out names `clone`, the
  * checkout the cut comes from, since the tree's `.git` names a folder a
  * sandboxed command could have written, where git would run its hooks.
- * The lock is read through the tree's `.git` and through `clone`'s own
- * entry for the path, which still names it where that `.git` points
- * elsewhere, as it does once the clone has moved. The clone's entry is
- * read first: nothing in the tree can change which tree it names, though
- * the fence leaves its lock the tree's to write, so a lock it holds is
- * said even where the folder the tree's `.git` names can't be looked at.
+ * The lock is read through the tree's `.git` and through the entries
+ * for the path in `commonDir`, the clone's common git folder as git
+ * names it there, which still name the tree where that `.git` points
+ * elsewhere, as it does once the clone has moved, and which a clone
+ * whose `.git` is a file, as `--separate-git-dir` leaves, keeps apart.
+ * The clone's entries are read first: nothing in the tree can change
+ * which tree they name, though the fence leaves a lock the tree's to
+ * write, so a lock they hold is said even where the folder the tree's
+ * `.git` names can't be looked at.
  */
 function unreadTree(
 	path: string,
 	standing: { code: number; stderr: string },
 	intent: string,
 	clone: string | undefined,
+	commonDir: string | undefined,
 ): string {
 	const gone = strandedWhy(path, () => undefined);
 	// The guard's own words name a path a fenced command can choose, so
@@ -82,7 +88,8 @@ function unreadTree(
 				));
 	const why = /[.!?]$/.test(said) ? said : `${said}.`;
 	const where = `${displayPath(path)} already holds a tree, which git here won't read: ${why}`;
-	const cloneGit = clone === undefined ? undefined : checkoutGitFolder(clone);
+	const cloneGit =
+		commonDir ?? (clone === undefined ? undefined : checkoutGitFolder(clone));
 	const lockedInClone = cloneGit !== undefined && handLockedIn(cloneGit, path);
 	const unseen = lockedInClone ? undefined : lockUnseen(path);
 	if (unseen !== undefined) {
@@ -91,16 +98,42 @@ function unreadTree(
 	if (lockedInClone || handLocked(path)) {
 		return `${where} Git's entry for it is locked for a reason other than the English one a cut gives, as \`git worktree lock\` leaves, or a cut killed before git here was told English, or a sandboxed command in it writes, and nothing here takes that lock away. If nothing in it is wanted, run \`git worktree unlock\` on it from ${clone === undefined ? "the clone that cut it" : `${displayPath(clone)}, the clone this cut comes from`}, never inside it or in a folder its \`.git\` names, which a sandboxed command could have written, then \`work tidy\` says whether \`work reclaim\`, run from there, can set it aside. Reclaim leaves alone a tree that clone's \`git worktree list\` names, so where tidy doesn't list it, move it aside by hand once unlocked, and the next cut forgets git's entry for it. A lock that is neither a plain file nor a link to one, such as a fifo or a folder, which git never writes, may hold \`git worktree unlock\` and \`git worktree list\` waiting or fail them, so delete it from that clone's entry by hand without reading it. Where that clone doesn't know it, another checkout of the repository may have cut it, or a sandboxed command written the lock, so unlock it from a checkout of yours whose \`git worktree list\` names it, never one found through its \`.git\`, or move it aside by hand.`;
 	}
-	if (cutRunning(path)) {
+	if (
+		cutRunning(path) ||
+		(cloneGit !== undefined && cutRunningIn(cloneGit, path))
+	) {
 		return `${where} git marks it locked, as it does while another session cuts it, so ask again in a minute. A lock an hour old is taken as one a killed cut left.`;
 	}
-	if (
-		looksCut(path) &&
-		(gone !== undefined || standing.code === GUARD_REFUSED)
-	) {
+	const cuttable =
+		looksCut(path) && (gone !== undefined || standing.code === GUARD_REFUSED);
+	if (cuttable && cloneGit !== undefined && namedIn(cloneGit, path)) {
+		return `${where} The clone this cut comes from still names it in its \`git worktree list\`, so \`work reclaim\` run there leaves it. Once nothing in it is wanted, move it aside by hand, and the next cut forgets git's entry for it, after which this ${intent} can be cut.`;
+	}
+	if (cuttable) {
 		return `${where} Nothing can hand it over or cut there until it goes. Once nothing holds it or works in it, \`work tidy\` lists it and \`work reclaim\` moves it aside whole, after which this ${intent} can be cut. Where a record from before trees named their owners names it, or this machine can't say what works in a folder, reclaim keeps it, so move it aside by hand.`;
 	}
 	return `${where} If git was only slow or stopped, ask again. Otherwise move it aside by hand once nothing in it is wanted, after which this ${intent} can be cut.`;
+}
+
+/**
+ * The common git folder of the checkout at `checkout`, as its own git
+ * names it, or nothing where git can't say. Asked of the checkout the
+ * cut comes from, never of a tree, whose `.git` a sandboxed command
+ * could have written.
+ */
+async function commonDirOf(
+	exec: Exec,
+	checkout: string,
+): Promise<string | undefined> {
+	const common = await exec("git", [
+		"-C",
+		checkout,
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-common-dir",
+	]);
+	const said = common.stdout.trim();
+	return common.code === 0 && said !== "" ? said : undefined;
 }
 
 /**
@@ -394,7 +427,13 @@ export function createGitTreeProvider(deps: {
 			// git's bare `already exists`, which says neither why nor what to do.
 			if (holdsAnything(path)) {
 				throw new Error(
-					unreadTree(path, standing, request.intent, request.repo.localPath),
+					unreadTree(
+						path,
+						standing,
+						request.intent,
+						request.repo.localPath,
+						await commonDirOf(exec, source.path),
+					),
 				);
 			}
 
@@ -450,17 +489,7 @@ export function createGitTreeProvider(deps: {
 			const apart =
 				(await subvolumes(deps.stateDir)) &&
 				(await exec("btrfs", ["subvolume", "create", path])).code === 0;
-			const common = await exec("git", [
-				"-C",
-				source.path,
-				"rev-parse",
-				"--path-format=absolute",
-				"--git-common-dir",
-			]);
-			const commonDir =
-				common.code === 0 && common.stdout.trim() !== ""
-					? common.stdout.trim()
-					: undefined;
+			const commonDir = await commonDirOf(exec, source.path);
 			// git reads the lock of an entry naming the path, waiting, before
 			// it cuts there, so a fifo planted in it would hold the cut until
 			// its time ran out and then say only that.
