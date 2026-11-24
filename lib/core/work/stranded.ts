@@ -366,6 +366,9 @@ function existsLink(path: string): boolean {
  * which reclaim sets aside on the same terms. A lock giving a reason
  * other than git's own while it cuts was put there by hand, with
  * `worktree lock`, and is git's to keep. Answers whether one went.
+ * Every entry naming the path goes, as `git worktree prune` would take
+ * them: a second may be a live tree's own whose `.git` something in it
+ * pointed here, whose index and HEAD then go with it.
  */
 export function forgetGoneEntry(
 	commonDir: string,
@@ -428,7 +431,16 @@ export function cutRunningIn(
  * the tree and reclaim from that checkout leaves it be.
  */
 export function namedIn(commonDir: string, path: string): boolean {
-	return entriesNaming(commonDir, path).length > 0;
+	return namingCount(commonDir, path) > 0;
+}
+
+/**
+ * How many of git's entries, in the repository whose common folder is
+ * `commonDir`, name a worktree at `path`. More than one means one may
+ * be another tree's whose `.git` something pointed here.
+ */
+export function namingCount(commonDir: string, path: string): number {
+	return entriesNaming(commonDir, path).length;
 }
 
 /**

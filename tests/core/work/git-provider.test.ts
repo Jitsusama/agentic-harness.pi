@@ -13,6 +13,7 @@ import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -998,6 +999,26 @@ describe("a tree standing where git won't read it", () => {
 		const cut = provider.ensure(snapshot());
 
 		await expect(cut).rejects.toThrow("nothing here takes that lock away");
+	});
+
+	it("says when more than one entry names the path, so the right one is unlocked", async () => {
+		const common = join(stateDir, "apart");
+		const { entry, exec } = cloneEntry(common);
+		writeFileSync(join(entry, "locked"), "on a drive away\n");
+		const second = join(common, "worktrees", "y");
+		mkdirSync(second, { recursive: true });
+		writeFileSync(
+			join(second, "gitdir"),
+			readFileSync(join(entry, "gitdir"), "utf8"),
+		);
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			"2 of git's entries there name this path, as git leaves when a folder is cut again",
+		);
 	});
 
 	it("asks again in a minute while only the clone's entry says a cut is filling it", async () => {
