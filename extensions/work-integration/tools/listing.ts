@@ -20,7 +20,6 @@ import { readPlain } from "../../../lib/core/work/plain-file.ts";
 import {
 	GUARD_WORDS,
 	HAND_LOCKED,
-	handLocked,
 	plainWords,
 	StuckAside,
 	setAsideWhole,
@@ -31,6 +30,7 @@ import {
 	KEPT_BRANCHES,
 	type KeptBranch,
 } from "../../../lib/core/work/sweep-kept-branches.ts";
+import { handLocked } from "../../../lib/core/work/tree-entries.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import {
 	gitRun,

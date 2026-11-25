@@ -33,13 +33,7 @@ import { createGitTreeProvider } from "../../../lib/core/work/providers/git.ts";
 import {
 	CANT_SAY,
 	CUT_GRACE_MS,
-	checkoutGitFolder,
-	cutRunning,
 	HAND_LOCKED,
-	handLocked,
-	handLockedIn,
-	LOCK_STALE_MS,
-	lockUnseen,
 	plainWords,
 	type StrandedRecords,
 	StuckAside,
@@ -51,6 +45,14 @@ import {
 	WORKED_IN,
 } from "../../../lib/core/work/stranded.ts";
 import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
+import {
+	checkoutGitFolder,
+	cutRunning,
+	handLocked,
+	handLockedIn,
+	LOCK_STALE_MS,
+	lockUnseen,
+} from "../../../lib/core/work/tree-entries.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import {
 	LATE_MS,

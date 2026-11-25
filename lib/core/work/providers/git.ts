@@ -25,25 +25,22 @@ import { fullRefRefusal } from "../author.ts";
 import type { TreeProvider } from "../broker.ts";
 import { FETCHED_LATELY_MS, refreshStart } from "../fresh-start.ts";
 import { dropMergedBranch } from "../merged-branch.ts";
+import { GUARD_WORDS, looksCut, plainWords, strandedWhy } from "../stranded.ts";
+import { type TreeRequest, treeIdentity, treeSource } from "../tree.ts";
 import {
 	checkoutGitFolder,
 	cutRunning,
 	cutRunningIn,
 	forgetGoneEntry,
-	GUARD_WORDS,
 	handLocked,
 	handLockedIn,
 	lockUnseen,
 	lockUnseenIn,
-	looksCut,
 	namedIn,
 	namingCount,
 	oddLockIn,
 	oddLockWords,
-	plainWords,
-	strandedWhy,
-} from "../stranded.ts";
-import { type TreeRequest, treeIdentity, treeSource } from "../tree.ts";
+} from "../tree-entries.ts";
 
 /**
  * The exit code the fence's guard answers a git it won't run with, as a

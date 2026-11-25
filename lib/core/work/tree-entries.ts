@@ -1,0 +1,342 @@
+/**
+ * Git's entries for worktrees, and what their locks say.
+ *
+ * Each worktree has an entry in its repository's common git folder,
+ * under `worktrees/`, whose `gitdir` names the tree and whose `locked`
+ * says a cut is filling it or somebody locked it. These read them
+ * without waiting on them: git writes each as a plain file, and a lock
+ * that is anything else is taken as somebody's own, never opened.
+ */
+
+import { lstatSync, readdirSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { resolvedPath } from "./in-use.ts";
+import { readPlain, readPlainSaying } from "./plain-file.ts";
+
+/**
+ * How long git's `locked` file is taken as a cut still running. A cut
+ * killed outright leaves it behind, and one read as running for ever
+ * would keep its tree for ever; an hour is six times the slowest cut.
+ */
+export const LOCK_STALE_MS = 60 * 60 * 1000;
+
+/**
+ * Whether git marks the worktree at `path` locked within the last
+ * {@link LOCK_STALE_MS}, as `worktree add` does while it fills one.
+ */
+export function cutRunning(path: string, now = Date.now()): boolean {
+	const gitDir = namedGitDir(path);
+	return (
+		gitDir !== undefined && lockedSince(gitDir, now) && !lockedByHand(gitDir)
+	);
+}
+
+/**
+ * Whether the git entry the worktree at `path` names is locked for a
+ * reason other than a cut's English one, as `git worktree lock` leaves
+ * or a cut killed before git was told English, which nothing
+ * here takes away, however old the lock.
+ */
+export function handLocked(path: string): boolean {
+	const gitDir = namedGitDir(path);
+	return gitDir !== undefined && lockedByHand(gitDir);
+}
+
+/**
+ * The error that kept the lock in the git entry the worktree at `path`
+ * names from being looked at, a folder it may not search or a loop of
+ * links, or from being read, as too many open files or a failing disk
+ * leave it, or nothing when it could be. Such a tree counts as locked,
+ * so it is kept, but is told apart from one locked by hand, since a lock
+ * that wouldn't read may be a cut's still running, and one that can't
+ * be seen may not be there for `git worktree unlock` to take away.
+ */
+export function lockUnseen(path: string): string | undefined {
+	const gitDir = namedGitDir(path);
+	return gitDir === undefined ? undefined : entryLockUnseen(gitDir);
+}
+
+/**
+ * The error that kept the lock of any of git's entries for a worktree at
+ * `path`, in the repository whose common folder is `commonDir`, from
+ * being looked at or read, or nothing: {@link lockUnseen} through the
+ * clone's entries, which still name the tree once its `.git` points
+ * elsewhere.
+ */
+export function lockUnseenIn(
+	commonDir: string,
+	path: string,
+): string | undefined {
+	for (const entry of entriesNaming(commonDir, path)) {
+		const unseen = entryLockUnseen(entry);
+		if (unseen !== undefined) return unseen;
+	}
+	return undefined;
+}
+
+/**
+ * The error that kept git's entry `entry`'s lock from being looked at or
+ * read, or nothing when none stands there, or one was read, or what
+ * stands there is no plain file, which is read as a hand lock.
+ */
+function entryLockUnseen(entry: string): string | undefined {
+	const lock = join(entry, "locked");
+	try {
+		lstatSync(lock);
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+		return code ?? "an error with no code";
+	}
+	const reading = readPlainSaying(lock);
+	return reading.kind === "unread" ? reading.code : undefined;
+}
+
+/**
+ * Forget git's entry, in the repository whose common folder is
+ * `commonDir`, for a worktree at `path` whose folder is gone or empty, as
+ * `worktree prune` would but for that one entry alone, so the other
+ * entries in that repository stay as they are. One git marks locked
+ * stays while its lock is younger than {@link LOCK_STALE_MS}, as a
+ * cut may still be running; an older one is a lock a killed cut left,
+ * which reclaim sets aside on the same terms. A lock giving a reason
+ * other than git's own while it cuts was put there by hand, with
+ * `worktree lock`, and is git's to keep. Answers whether one went.
+ * Every entry naming the path goes, as `git worktree prune` would take
+ * them: a second is one git left when a folder was cut again after its
+ * tree was moved by hand, or one a process outside the fence wrote, and
+ * names only a folder that is gone.
+ */
+export function forgetGoneEntry(
+	commonDir: string,
+	path: string,
+	now = Date.now(),
+): boolean {
+	// An empty folder is as gone to git, and is what the cut makes first
+	// where each tree is a subvolume of its own.
+	if (holdsSomething(path)) return false;
+	// Every entry naming the path is for it, and one locked keeps them all,
+	// since forgetting the rest would cut over a tree somebody locked.
+	const entries = entriesNaming(commonDir, path);
+	if (entries.length === 0) return false;
+	if (entries.some((entry) => lockedSince(entry, now) || lockedByHand(entry))) {
+		return false;
+	}
+	try {
+		for (const entry of entries)
+			rmSync(entry, { recursive: true, force: true });
+		return true;
+	} catch {
+		// One going as it is forgotten: git's to finish.
+		return false;
+	}
+}
+
+/**
+ * Whether the repository whose common folder is `commonDir` holds an
+ * entry for a worktree at `path` locked for a reason other than a
+ * cut's English one. This is git's own view of the lock, which still
+ * stands where the tree's `.git` names some other folder, as it does
+ * once the clone has moved, and where {@link handLocked} so sees none.
+ */
+export function handLockedIn(commonDir: string, path: string): boolean {
+	// Any of them, so an unlocked entry naming the same path, which git
+	// leaves when a folder is cut again after a move by hand, hides no lock.
+	return entriesNaming(commonDir, path).some(lockedByHand);
+}
+
+/**
+ * Whether the repository whose common folder is `commonDir` holds an
+ * entry for a worktree at `path` that git marks locked within the last
+ * {@link LOCK_STALE_MS}, as `worktree add` does while it fills one: the
+ * clone's view of {@link cutRunning}, which still holds once the tree's
+ * `.git` names some other folder.
+ */
+export function cutRunningIn(
+	commonDir: string,
+	path: string,
+	now = Date.now(),
+): boolean {
+	return entriesNaming(commonDir, path).some(
+		(entry) => lockedSince(entry, now) && !lockedByHand(entry),
+	);
+}
+
+/**
+ * Whether the repository whose common folder is `commonDir` holds any
+ * entry for a worktree at `path`, so that its `git worktree list` names
+ * the tree and reclaim from that checkout leaves it be.
+ */
+export function namedIn(commonDir: string, path: string): boolean {
+	return namingCount(commonDir, path) > 0;
+}
+
+/**
+ * How many of git's entries, in the repository whose common folder is
+ * `commonDir`, name a worktree at `path`. More than one is git's leaving
+ * when a folder was cut again after its tree was moved by hand, or a
+ * process outside the fence writing one, so only one is the tree's own.
+ */
+export function namingCount(commonDir: string, path: string): number {
+	return entriesNaming(commonDir, path).length;
+}
+
+/**
+ * The first of git's entries, in the repository whose common folder is
+ * `commonDir`, whose lock is something other than a plain file, or
+ * nothing. Git reads each entry's lock with a read that waits, every one
+ * in `worktree list` and the one naming the path in `worktree add`, so a
+ * fifo there holds either until its time runs out, and whatever ran in a
+ * tree can write one in that tree's own entry. Given `path`, only the
+ * entries naming it are looked at, as `worktree add` reads only those.
+ */
+export function oddLockIn(
+	commonDir: string,
+	path?: string,
+): string | undefined {
+	return (
+		path === undefined ? everyEntry(commonDir) : entriesNaming(commonDir, path)
+	).find((entry) => {
+		try {
+			return !lstatSync(join(entry, "locked")).isFile();
+		} catch {
+			// No lock, or one git couldn't read either, which fails git
+			// rather than holding it.
+			return false;
+		}
+	});
+}
+
+/**
+ * What to say of git's entry `entry`, whose lock {@link oddLockIn} found
+ * isn't a plain file, so that nothing runs git over it.
+ */
+export function oddLockWords(entry: string): string {
+	return `git's entry at ${entry} is locked by something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; delete that entry's locked by hand, without reading it, and ask again`;
+}
+
+/** Every folder among git's entries in the repository at `commonDir`. */
+function everyEntry(commonDir: string): string[] {
+	const entries = join(commonDir, "worktrees");
+	try {
+		return readdirSync(entries, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => join(entries, entry.name));
+	} catch {
+		// No worktrees folder: git has no entries to read.
+		return [];
+	}
+}
+
+/**
+ * The git folder of a main checkout, whose `.git` is a folder, or
+ * nothing for one whose `.git` is a file or a link, which another could
+ * have written. A clone that is itself a linked worktree is left out:
+ * the broker cuts from main checkouts, and a `.git` file is no surer
+ * than the tree's own.
+ */
+export function checkoutGitFolder(checkout: string): string | undefined {
+	const dotGit = join(checkout, ".git");
+	try {
+		return lstatSync(dotGit).isDirectory() ? dotGit : undefined;
+	} catch {
+		// No checkout there to read.
+		return undefined;
+	}
+}
+
+/**
+ * Git's entries, in the repository whose common folder is `commonDir`,
+ * whose way back names a worktree at `path`.
+ */
+function entriesNaming(commonDir: string, path: string): string[] {
+	const entries = join(commonDir, "worktrees");
+	// git writes the real path, which only the folder's parent still has.
+	const wanted = new Set([
+		resolve(path, ".git"),
+		join(resolvedPath(dirname(path)), basename(path), ".git"),
+	]);
+	let names: string[];
+	try {
+		names = readdirSync(entries);
+	} catch {
+		// No worktrees folder: git has no entry for it.
+		return [];
+	}
+	const naming: string[] = [];
+	for (const name of names) {
+		const entry = join(entries, name);
+		try {
+			if (!lstatSync(entry).isDirectory()) continue;
+			const named = readPlain(join(entry, "gitdir"))?.trim();
+			if (named !== undefined && wanted.has(resolve(entry, named))) {
+				naming.push(entry);
+			}
+		} catch {
+			// An entry git can't have written, or one going as it is read.
+		}
+	}
+	return naming;
+}
+
+/**
+ * Whether git's entry `entry` is locked for a reason of somebody's own
+ * rather than the word `worktree add` writes while it fills a tree. Git
+ * writes its lock as a plain file, so a lock that is a link or a fifo,
+ * or anything else standing there, is no cut's either, and is never read as one still running,
+ * which would only ask again in a minute for as long as it stands.
+ */
+function lockedByHand(entry: string): boolean {
+	const lock = join(entry, "locked");
+	// Asked in this order, a cut's lock written between the two reads is
+	// read as the cut's, and one gone between them keeps the tree.
+	if (!standsAt(lock)) return false;
+	// An empty lock is `git worktree lock`'s with no reason given. A read
+	// between git's open of its own lock and its write of `initializing`
+	// reads empty too, and says the hand lock's words for that moment,
+	// keeping the tree either way, which is the side to err on.
+	const reason = readPlain(lock);
+	return reason === undefined || reason.trim() !== "initializing";
+}
+
+/**
+ * Whether anything at all stands at `path`, a link included. Only an
+ * answer that nothing is there says no: one that can't be looked at, a
+ * folder it won't search or a loop of links, may hold a lock, and a lock
+ * read as none would set aside a tree somebody locked.
+ */
+function standsAt(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		return code !== "ENOENT" && code !== "ENOTDIR";
+	}
+}
+
+/** Whether anything stands at `path` other than an empty folder. */
+function holdsSomething(path: string): boolean {
+	try {
+		return !lstatSync(path).isDirectory() || readdirSync(path).length > 0;
+	} catch {
+		// Nothing there at all.
+		return false;
+	}
+}
+
+/** Whether git's entry `entry` holds a lock younger than an hour. */
+function lockedSince(entry: string, now: number): boolean {
+	try {
+		return now - statSync(join(entry, "locked")).mtimeMs < LOCK_STALE_MS;
+	} catch {
+		// No lock on it.
+		return false;
+	}
+}
+
+/** The git folder a worktree's `.git` file names, or nothing. */
+function namedGitDir(path: string): string | undefined {
+	const said = /^gitdir: (.+)$/m.exec(readPlain(join(path, ".git")) ?? "")?.[1];
+	return said === undefined ? undefined : resolve(path, said.trim());
+}

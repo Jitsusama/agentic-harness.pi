@@ -10,8 +10,8 @@
 
 import { displayPath } from "../../ui/path.ts";
 import { type Exec, run } from "../exec/index.ts";
-import { oddLockIn, oddLockWords } from "./stranded.ts";
 import type { LocalBranch, WorktreeOnDisk } from "./tidy.ts";
+import { oddLockIn, oddLockWords } from "./tree-entries.ts";
 
 /** One path git reports as changed, and how. */
 export interface ChangedPath {

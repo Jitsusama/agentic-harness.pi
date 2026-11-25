@@ -30,13 +30,13 @@ import type { HeldTree } from "../../../lib/core/work/broker.ts";
 import { createGitHistory } from "../../../lib/core/work/history.ts";
 import { gitMovedAt } from "../../../lib/core/work/in-use.ts";
 import { createGitRebaser, recordOnto } from "../../../lib/core/work/rebase.ts";
+import { dropSettledBranches } from "../../../lib/core/work/sweep-branches.ts";
+import { goneGitDir } from "../../../lib/core/work/sweep-orphan.ts";
 import {
 	forgetGoneEntry,
 	LOCK_STALE_MS,
 	oddLockIn,
-} from "../../../lib/core/work/stranded.ts";
-import { dropSettledBranches } from "../../../lib/core/work/sweep-branches.ts";
-import { goneGitDir } from "../../../lib/core/work/sweep-orphan.ts";
+} from "../../../lib/core/work/tree-entries.ts";
 import {
 	LATE_MS,
 	type LateWriter,
