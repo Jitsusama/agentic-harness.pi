@@ -257,6 +257,10 @@ describe("splitStranded", () => {
 
 		expect(split.free).toEqual([]);
 		expect(split.kept[0]?.why).toMatch(/git marks it locked/);
+		// A process left running in the tree can keep that lock fresh.
+		expect(split.kept[0]?.why).toMatch(
+			/something still running in it may be writing the lock/,
+		);
 	});
 
 	it("frees a tree whose lock a killed cut left long ago", async () => {
@@ -374,8 +378,9 @@ describe("splitStranded", () => {
 	});
 
 	it("finds a clone's lock whichever of two entries naming the tree holds it", () => {
-		// Anything in a tree could point a second entry at it, and one
-		// unlocked must hide no lock, whichever git lists first.
+		// Git leaves a second entry naming the tree when its folder is cut
+		// again after a move by hand, and one unlocked must hide no lock,
+		// whichever git lists first.
 		const clone = join(root, "two", ".git");
 		const path = treeNaming("snapshot-two", join(root, "gone", "snapshot-two"));
 		for (const name of ["a", "b"]) {

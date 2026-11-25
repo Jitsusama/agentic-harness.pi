@@ -114,7 +114,7 @@ function unreadTree(
 		cutRunning(path) ||
 		(cloneGit !== undefined && cutRunningIn(cloneGit, path))
 	) {
-		return `${where} git marks it locked, as it does while another session cuts it, so ask again in a minute. A lock an hour old is taken as one a killed cut left.`;
+		return `${where} git marks it locked, as it does while another session cuts it, so ask again in a minute. A lock an hour old is taken as one a killed cut left. Where this is said again and again, something still running in the tree may be writing that lock, so stop what runs there rather than wait.`;
 	}
 	const cuttable =
 		looksCut(path) && (gone !== undefined || standing.code === GUARD_REFUSED);

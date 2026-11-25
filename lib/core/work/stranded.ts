@@ -223,7 +223,7 @@ function makingWhy(path: string, now: number): string | undefined {
 	}
 	if (handLocked(path)) return HAND_LOCKED;
 	if (cutRunning(path, now)) {
-		return "git won't read it, but git marks it locked, as it does while a cut runs, so it stays";
+		return "git won't read it, but git marks it locked, as it does while a cut runs, so it stays; said again past an hour, something still running in it may be writing the lock";
 	}
 	try {
 		if (now - statSync(join(path, ".git")).mtimeMs < CUT_GRACE_MS) {
@@ -434,8 +434,8 @@ export function forgetGoneEntry(
  * once the clone has moved, and where {@link handLocked} so sees none.
  */
 export function handLockedIn(commonDir: string, path: string): boolean {
-	// Any of them, so an unlocked entry naming the same path, which
-	// anything in a tree could point at, hides no lock.
+	// Any of them, so an unlocked entry naming the same path, which git
+	// leaves when a folder is cut again after a move by hand, hides no lock.
 	return entriesNaming(commonDir, path).some(lockedByHand);
 }
 

@@ -1032,6 +1032,10 @@ describe("a tree standing where git won't read it", () => {
 		const cut = provider.ensure(snapshot());
 
 		await expect(cut).rejects.toThrow("so ask again in a minute");
+		// A process left running in the tree can keep that lock fresh.
+		await expect(cut).rejects.toThrow(
+			"something still running in the tree may be writing that lock",
+		);
 	});
 
 	it.skipIf(process.getuid?.() === 0)(
