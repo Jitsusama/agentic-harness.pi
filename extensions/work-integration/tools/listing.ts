@@ -5,8 +5,15 @@
  * won't run in it to say what it holds.
  */
 
-import { existsSync, lstatSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, lstatSync, readlinkSync, statSync } from "node:fs";
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+} from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { citeListing } from "../../../lib/core/result/listing.ts";
 import { openSessionStore } from "../../../lib/core/result/location.ts";
@@ -290,7 +297,9 @@ type GitShape =
  */
 function gitShape(path: string): GitShape {
 	const dotGit = join(path, ".git");
-	if (isFolder(dotGit)) return "repository";
+	if (isFolder(dotGit)) {
+		return keepsItsOwn(dotGit) ? "repository" : "unknown";
+	}
 	try {
 		if (lstatSync(dotGit).isSymbolicLink()) {
 			// Only a repository inside the tree goes aside with it; one a
@@ -299,6 +308,7 @@ function gitShape(path: string): GitShape {
 			const led = statSync(dotGit);
 			return led.isDirectory() &&
 				existsSync(join(dotGit, "objects")) &&
+				keepsItsOwn(dotGit) &&
 				within(dotGit, path)
 				? "repository"
 				: "unknown";
@@ -334,6 +344,43 @@ function gitShape(path: string): GitShape {
 		real(resolve(own, back)) === real(join(path, ".git"))
 		? "entry"
 		: "unknown";
+}
+
+/**
+ * Whether git keeps a repository's commits in the git folder `dir`
+ * itself: a `commondir` standing there, a link or anything else, has git
+ * take them from the folder it names instead.
+ */
+function keepsItsOwn(dir: string): boolean {
+	try {
+		lstatSync(join(dir, "commondir"));
+		return false;
+	} catch (error) {
+		// Only nothing there at all leaves the commits in the folder; one
+		// that can't be looked at may name another.
+		const code =
+			error instanceof Error && "code" in error ? error.code : undefined;
+		return code === "ENOENT" || code === "ENOTDIR";
+	}
+}
+
+/**
+ * Where in the tree at `path` its `.git`, a link naming a folder inside
+ * the tree by a whole path, leads, or nothing for any other `.git`. Set
+ * aside, such a link names where the tree no longer is, so the answer
+ * says where in what was set aside its repository went.
+ */
+function ledByWholePath(path: string): string | undefined {
+	const dotGit = join(path, ".git");
+	try {
+		if (!isAbsolute(readlinkSync(dotGit)) || !within(dotGit, path)) {
+			return undefined;
+		}
+		return relative(real(path), real(dotGit));
+	} catch {
+		// No link there, or one that can't be read: nothing to name.
+		return undefined;
+	}
 }
 
 /** What reclaim says of every tree it sets aside, said here too. */
@@ -397,6 +444,7 @@ async function setUnreadAside(
 	// Read before the move, so the answer says where its commits are: a
 	// repository of its own keeps them alone, not on the clone's branch.
 	const read = gitShape(found.path);
+	const ledTo = read === "repository" ? ledByWholePath(found.path) : undefined;
 	const shape =
 		// By what the record says it was cut as, never by its commit's
 		// form: a snapshot cut at a short id or a ref's name is as
@@ -469,7 +517,7 @@ async function setUnreadAside(
 		);
 	}
 	return say(
-		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]} ${RUN_NO_GIT}. ${because}.`,
+		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]}${ledTo === undefined ? "" : ` Its link named that repository by a whole path, where the tree no longer is: the repository is at ${ledTo} in what was set aside.`} ${RUN_NO_GIT}. ${because}.`,
 		{ ok: true, released: found.identity.key, aside },
 	);
 }

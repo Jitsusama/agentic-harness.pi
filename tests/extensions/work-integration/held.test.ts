@@ -165,7 +165,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Its link named that repository by a whole path, where the tree no longer is: the repository is at .git-real in what was set aside. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
 		);
 		expect(released.details).toEqual({ ok: true, released: key, aside });
 		expect(dirname(aside), "set aside where reclaim sets them").toBe(
@@ -395,6 +395,44 @@ describe("giving a tree back", () => {
 		}
 		expect(released.text).not.toContain("is there alone");
 		expect(released.text).toContain("Where it led wasn't read");
+	});
+
+	it("never says a .git folder's commits are there alone when it holds a commondir", async () => {
+		// Git takes the commits from the repository commondir names, which
+		// stays where it stands.
+		cutWhereTheToolCuts();
+		const { key, path } = await cut();
+		const elsewhere = join(scratchDir(), "elsewhere", ".git");
+		mkdirSync(join(elsewhere, "objects"), { recursive: true });
+		writeFileSync(join(path, ".git", "commondir"), `${elsewhere}\n`);
+
+		const released = await work({ action: "release", tree: key });
+
+		if (typeof released.details.aside !== "string") {
+			throw new Error(released.text);
+		}
+		expect(released.text).not.toContain("is there alone");
+		expect(released.text).toContain("Where it led wasn't read");
+	});
+
+	it("says where a link by a whole path to a repository inside the tree went", async () => {
+		// Set aside, the link still names where the tree stood.
+		cutWhereTheToolCuts();
+		const { key, path } = await cut();
+		const inner = join(path, "kept", "repository");
+		mkdirSync(join(inner, "objects"), { recursive: true });
+		rmSync(join(path, ".git"), { recursive: true, force: true });
+		symlinkSync(inner, join(path, ".git"));
+
+		const released = await work({ action: "release", tree: key });
+
+		if (typeof released.details.aside !== "string") {
+			throw new Error(released.text);
+		}
+		expect(released.text).toContain("is there alone");
+		expect(released.text).toContain(
+			`the repository is at ${join("kept", "repository")} in what was set aside`,
+		);
 	});
 
 	it("never says the branch stays for an entry whose commondir names a repository inside the tree", async () => {
