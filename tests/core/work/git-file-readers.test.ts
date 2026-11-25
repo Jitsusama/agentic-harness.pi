@@ -153,6 +153,32 @@ describe("a replay's notes", () => {
 		});
 	});
 
+	it("writes the moves note back where git's third answer names, as the fifo test counts on", async () => {
+		// The test above holds a write that waits only if the resume writes
+		// at its third ask, so this one fails once that count moves.
+		const first = join(root, "rebase-merge");
+		const later = join(root, "rebase-merge-later");
+		mkdirSync(first);
+		mkdirSync(later);
+		const moves = [{ path: "LOG.md", prefix: "#", from: 1, to: 2 }];
+		writeFileSync(
+			join(first, "agentic-harness-moves.json"),
+			JSON.stringify(moves),
+		);
+		const rebaser = createGitRebaser({
+			exec: replayExec(first, later, 2, "LOG.md"),
+		});
+
+		await rebaser.resume(join(root, "tree"));
+
+		expect(
+			JSON.parse(
+				readFileSync(join(later, "agentic-harness-moves.json"), "utf8"),
+			),
+			"the note, where the third answer named",
+		).toEqual(moves);
+	});
+
 	it("settles no conflicted file a fifo stands at, nor waits on it", async () => {
 		// Read waiting, the fifo's late words, with no marker in them,
 		// would have had the replay stage the file as settled.
