@@ -89,6 +89,10 @@ function unreadTree(
 	const where = `${displayPath(path)} already holds a tree, which git here won't read: ${why}`;
 	const cloneGit =
 		commonDir ?? (clone === undefined ? undefined : checkoutGitFolder(clone));
+	// A lock git would wait on reading is said alone, since running
+	// `git worktree unlock` over it, as a hand lock's way out says, waits too.
+	const odd = cloneGit === undefined ? undefined : oddLockIn(cloneGit, path);
+	if (odd !== undefined) return `${where} In the clone, ${oddLockWords(odd)}.`;
 	const unseenIn =
 		cloneGit === undefined ? undefined : lockUnseenIn(cloneGit, path);
 	if (unseenIn !== undefined) {

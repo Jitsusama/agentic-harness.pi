@@ -1023,6 +1023,22 @@ describe("a tree standing where git won't read it", () => {
 		);
 	});
 
+	it("says a clone's fifo lock alone, sending nobody to unlock over it", async () => {
+		// `git worktree unlock` reads the lock it takes away, so over a fifo it
+		// waits as long as any git would.
+		const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+		execFileSync("mkfifo", [join(entry, "locked")]);
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			`In the clone, git's entry at ${entry} is locked by something other than a plain file`,
+		);
+		await expect(cut).rejects.not.toThrow("git worktree unlock");
+	});
+
 	it("asks again in a minute while only the clone's entry says a cut is filling it", async () => {
 		const { entry, exec } = cloneEntry(join(stateDir, "apart"));
 		writeFileSync(join(entry, "locked"), "initializing\n");
