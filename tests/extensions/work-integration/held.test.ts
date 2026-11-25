@@ -312,6 +312,35 @@ describe("giving a tree back", () => {
 		);
 	});
 
+	it("tells a refusal's kind by its start, not by a folder named in it", async () => {
+		// A command in the tree chooses the repository's folder, and so the
+		// words the guard names it by.
+		cutWhereTheToolCuts();
+		const { key, path } = await cut();
+		const repository = join(
+			path,
+			"r's .git is a link, which pi won't follow outside the sandbox",
+			".git",
+		);
+		const entry = join(repository, "worktrees", "x");
+		mkdirSync(join(repository, "objects"), { recursive: true });
+		mkdirSync(entry, { recursive: true });
+		writeFileSync(join(entry, "gitdir"), `${join(path, ".git")}\n`);
+		writeFileSync(join(entry, "commondir"), "../..\n");
+		rmSync(join(path, ".git"), { recursive: true, force: true });
+		writeFileSync(join(path, ".git"), `gitdir: ${entry}\n`);
+
+		const released = await work({ action: "release", tree: key });
+
+		if (typeof released.details.aside !== "string") {
+			throw new Error(released.text);
+		}
+		expect(released.text).toMatch(
+			/Git's refusal: it is a worktree of a repository the sandbox doesn't keep read-only/,
+		);
+		expect(released.text).not.toContain("Git's refusal: its .git is a link");
+	});
+
 	it("says a tree cut from a checkout the fence doesn't guard keeps its branch there", async () => {
 		// The case this answer exists for: an entry, in a repository
 		// outside the tree, that names the tree back.
