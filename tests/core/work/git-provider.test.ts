@@ -927,7 +927,9 @@ describe("a tree standing where git won't read it", () => {
 			try {
 				const cut = provider.ensure(snapshot());
 
-				await expect(cut).rejects.toThrow("couldn't be looked at (EACCES)");
+				await expect(cut).rejects.toThrow(
+					"couldn't be looked at or its lock read (EACCES)",
+				);
 				await expect(cut).rejects.not.toThrow("git worktree unlock");
 			} finally {
 				chmodSync(gitDirOf(), 0o700);
@@ -1031,6 +1033,33 @@ describe("a tree standing where git won't read it", () => {
 
 		await expect(cut).rejects.toThrow("so ask again in a minute");
 	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"asks again, never unlocking by hand, while the clone's entry lock won't read",
+		async () => {
+			// A lock too many open files keep from reading may be a cut's
+			// still running, which a hand unlock would cut across.
+			const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+			const lock = join(entry, "locked");
+			writeFileSync(lock, "initializing\n");
+			chmodSync(lock, 0o000);
+			try {
+				const provider = createGitTreeProvider({ exec, stateDir });
+				standingTree();
+
+				const refused = await provider.ensure(snapshot()).then(
+					() => "",
+					(error: unknown) => String(error),
+				);
+
+				expect(refused).toContain("couldn't be looked at or read (EACCES)");
+				expect(refused).toContain("Ask again once it can be read.");
+				expect(refused).not.toContain("git worktree unlock");
+			} finally {
+				chmodSync(lock, 0o600);
+			}
+		},
+	);
 
 	it("names no reclaim from a clone whose git still lists the tree", async () => {
 		// Reclaim leaves alone a tree its checkout's `git worktree list`

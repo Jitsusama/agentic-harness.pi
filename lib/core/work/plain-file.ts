@@ -25,34 +25,71 @@ import {
 const PLAIN_LIMIT = 4096;
 
 /**
- * The start of the plain file at `path`, at most `limit` bytes, or
- * nothing when no plain file stands there: none at all, a link, which
- * git never writes, or a fifo, a device or a folder.
+ * What a reading of a file of git's found: its start, nothing there at
+ * all, something other than a plain file, or an error that kept it from
+ * being read, such as too many open files or a failing disk, which says
+ * nothing about what stands there.
  */
-export function readPlain(
+export type PlainReading =
+	| { readonly kind: "plain"; readonly text: string }
+	| { readonly kind: "none" }
+	| { readonly kind: "other" }
+	| { readonly kind: "unread"; readonly code: string };
+
+/**
+ * Read the start of the plain file at `path`, at most `limit` bytes, as
+ * {@link readPlain} does, saying why nothing plain was read: a lock that
+ * can't be read now may still be a cut's, and is told apart from one
+ * that is no plain file, which no cut writes.
+ */
+export function readPlainSaying(
 	path: string,
 	limit = PLAIN_LIMIT,
-): string | undefined {
+): PlainReading {
 	let fd: number;
 	try {
 		fd = openSync(
 			path,
 			constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
 		);
-	} catch {
-		// Nothing there to open, or a link.
-		return undefined;
+	} catch (error) {
+		const code = errorCode(error);
+		if (code === "ENOENT" || code === "ENOTDIR") return { kind: "none" };
+		// O_NOFOLLOW refuses a link with ELOOP, and git never writes one.
+		if (code === "ELOOP") return { kind: "other" };
+		return { kind: "unread", code };
 	}
 	try {
-		if (!fstatSync(fd).isFile()) return undefined;
+		if (!fstatSync(fd).isFile()) return { kind: "other" };
 		const buffer = Buffer.alloc(limit);
-		return buffer.toString("utf8", 0, readSync(fd, buffer, 0, limit, 0));
-	} catch {
-		// It went or changed as it was read: nothing plain to say.
-		return undefined;
+		const read = readSync(fd, buffer, 0, limit, 0);
+		return { kind: "plain", text: buffer.toString("utf8", 0, read) };
+	} catch (error) {
+		return { kind: "unread", code: errorCode(error) };
 	} finally {
 		closeQuietly(fd);
 	}
+}
+
+/**
+ * The start of the plain file at `path`, at most `limit` bytes, or
+ * nothing when no plain file stands there: none at all, a link, which
+ * git never writes, or a fifo, a device or a folder, or when one
+ * wouldn't read.
+ */
+export function readPlain(
+	path: string,
+	limit = PLAIN_LIMIT,
+): string | undefined {
+	const reading = readPlainSaying(path, limit);
+	return reading.kind === "plain" ? reading.text : undefined;
+}
+
+/** The code of a failed call on the file system, or words saying it had none. */
+function errorCode(error: unknown): string {
+	const code =
+		error instanceof Error && "code" in error ? error.code : undefined;
+	return typeof code === "string" ? code : "an error with no code";
 }
 
 /** How much of a whole file {@link readPlainAll} reads at a time. */

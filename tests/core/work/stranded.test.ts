@@ -441,6 +441,30 @@ describe("splitStranded", () => {
 		},
 	);
 
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps a tree whose plain lock won't read, saying so rather than that it is locked by hand",
+		async () => {
+			// A lock that fails to read, as one does with too many files open,
+			// may be a cut's still running, so unlocking it by hand is wrong.
+			const gitDir = standingGitDir("snapshot-x");
+			const path = treeNaming("snapshot-x", gitDir);
+			const lock = join(gitDir, "locked");
+			writeFileSync(lock, "initializing\n");
+			chmodSync(lock, 0o000);
+			try {
+				expect(handLocked(path), "kept, as a lock stands").toBe(true);
+				expect(lockUnseen(path)).toBe("EACCES");
+				const split = await splitStranded([{ path, why: REFUSED }], {
+					busyAmong: nobody,
+				});
+				expect(split.kept[0]?.why).toMatch(/couldn't be looked at \(EACCES\)/);
+				expect(split.kept[0]?.why).not.toBe(HAND_LOCKED);
+			} finally {
+				chmodSync(lock, 0o600);
+			}
+		},
+	);
+
 	it("reads no git folder from a fifo where a tree's .git should be", async () => {
 		// A read that waits takes as long as the writer is late, and gets a
 		// `.git` naming a hand lock.

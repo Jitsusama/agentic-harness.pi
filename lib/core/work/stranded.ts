@@ -27,7 +27,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { resolvedPath } from "./in-use.ts";
-import { readPlain } from "./plain-file.ts";
+import { readPlain, readPlainSaying } from "./plain-file.ts";
 import { goneGitDir } from "./sweep-orphan.ts";
 
 /** A tree nothing can use, and why git can't read it. */
@@ -262,21 +262,51 @@ export function handLocked(path: string): boolean {
 /**
  * The error that kept the lock in the git entry the worktree at `path`
  * names from being looked at, a folder it may not search or a loop of
- * links, or nothing when it could be. Such a tree counts as locked, so
- * it is kept, but is told apart from one locked by hand, since
- * `git worktree unlock` has no lock there to take away.
+ * links, or from being read, as too many open files or a failing disk
+ * leave it, or nothing when it could be. Such a tree counts as locked,
+ * so it is kept, but is told apart from one locked by hand, since a lock
+ * that wouldn't read may be a cut's still running, and one that can't
+ * be seen may not be there for `git worktree unlock` to take away.
  */
 export function lockUnseen(path: string): string | undefined {
 	const gitDir = namedGitDir(path);
-	if (gitDir === undefined) return undefined;
+	return gitDir === undefined ? undefined : entryLockUnseen(gitDir);
+}
+
+/**
+ * The error that kept the lock of any of git's entries for a worktree at
+ * `path`, in the repository whose common folder is `commonDir`, from
+ * being looked at or read, or nothing: {@link lockUnseen} through the
+ * clone's entries, which still name the tree once its `.git` points
+ * elsewhere.
+ */
+export function lockUnseenIn(
+	commonDir: string,
+	path: string,
+): string | undefined {
+	for (const entry of entriesNaming(commonDir, path)) {
+		const unseen = entryLockUnseen(entry);
+		if (unseen !== undefined) return unseen;
+	}
+	return undefined;
+}
+
+/**
+ * The error that kept git's entry `entry`'s lock from being looked at or
+ * read, or nothing when none stands there, or one was read, or what
+ * stands there is no plain file, which is read as a hand lock.
+ */
+function entryLockUnseen(entry: string): string | undefined {
+	const lock = join(entry, "locked");
 	try {
-		lstatSync(join(gitDir, "locked"));
-		return undefined;
+		lstatSync(lock);
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code;
 		if (code === "ENOENT" || code === "ENOTDIR") return undefined;
 		return code ?? "an error with no code";
 	}
+	const reading = readPlainSaying(lock);
+	return reading.kind === "unread" ? reading.code : undefined;
 }
 
 /**
@@ -367,8 +397,9 @@ function existsLink(path: string): boolean {
  * other than git's own while it cuts was put there by hand, with
  * `worktree lock`, and is git's to keep. Answers whether one went.
  * Every entry naming the path goes, as `git worktree prune` would take
- * them: a second may be a live tree's own whose `.git` something in it
- * pointed here, whose index and HEAD then go with it.
+ * them: a second is one git left when a folder was cut again after its
+ * tree was moved by hand, or one a process outside the fence wrote, and
+ * names only a folder that is gone.
  */
 export function forgetGoneEntry(
 	commonDir: string,
@@ -436,8 +467,9 @@ export function namedIn(commonDir: string, path: string): boolean {
 
 /**
  * How many of git's entries, in the repository whose common folder is
- * `commonDir`, name a worktree at `path`. More than one means one may
- * be another tree's whose `.git` something pointed here.
+ * `commonDir`, name a worktree at `path`. More than one is git's leaving
+ * when a folder was cut again after its tree was moved by hand, or a
+ * process outside the fence writing one, so only one is the tree's own.
  */
 export function namingCount(commonDir: string, path: string): number {
 	return entriesNaming(commonDir, path).length;

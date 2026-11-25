@@ -34,6 +34,7 @@ import {
 	handLocked,
 	handLockedIn,
 	lockUnseen,
+	lockUnseenIn,
 	looksCut,
 	namedIn,
 	namingCount,
@@ -91,10 +92,15 @@ function unreadTree(
 	const where = `${displayPath(path)} already holds a tree, which git here won't read: ${why}`;
 	const cloneGit =
 		commonDir ?? (clone === undefined ? undefined : checkoutGitFolder(clone));
+	const unseenIn =
+		cloneGit === undefined ? undefined : lockUnseenIn(cloneGit, path);
+	if (unseenIn !== undefined) {
+		return `${where} The lock on git's entry for it in the clone couldn't be looked at or read (${unseenIn}), so whether a cut still holds it can't be told, and nothing here sets it aside. Ask again once it can be read.`;
+	}
 	const lockedInClone = cloneGit !== undefined && handLockedIn(cloneGit, path);
 	const unseen = lockedInClone ? undefined : lockUnseen(path);
 	if (unseen !== undefined) {
-		return `${where} Git's entry for it, where its \`.git\` points, couldn't be looked at (${unseen}), so whether a lock stands there can't be told, and nothing here sets it aside. Once that folder can be read, ask again. Otherwise move it aside by hand once nothing in it is wanted, after which this ${intent} can be cut.`;
+		return `${where} Git's entry for it, where its \`.git\` points, couldn't be looked at or its lock read (${unseen}), so whether a lock stands there, or whose, can't be told, and nothing here sets it aside. Once that folder can be read, ask again. Otherwise move it aside by hand once nothing in it is wanted, after which this ${intent} can be cut.`;
 	}
 	if (lockedInClone || handLocked(path)) {
 		const entries = cloneGit === undefined ? 0 : namingCount(cloneGit, path);

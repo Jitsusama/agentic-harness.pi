@@ -5,6 +5,7 @@
 
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	closeSync,
 	constants,
 	linkSync,
@@ -19,7 +20,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readPlainAll, writePlain } from "../../../lib/core/work/plain-file.ts";
+import {
+	readPlainAll,
+	readPlainSaying,
+	writePlain,
+} from "../../../lib/core/work/plain-file.ts";
 import {
 	type LateWriter,
 	lateWriter,
@@ -66,6 +71,52 @@ describe("readPlainAll", () => {
 		expect(value).toBeUndefined();
 		expect(tookMs, "it didn't wait for the writer").toBeLessThan(1000);
 	});
+});
+
+describe("readPlainSaying", () => {
+	it("reads a plain file's start", () => {
+		const file = join(root, "file");
+		writeFileSync(file, "initializing\n");
+
+		expect(readPlainSaying(file)).toEqual({
+			kind: "plain",
+			text: "initializing\n",
+		});
+	});
+
+	it("says nothing stands where there is no file", () => {
+		expect(readPlainSaying(join(root, "file"))).toEqual({ kind: "none" });
+	});
+
+	it("says a link is no plain file, never reading what it names", () => {
+		const target = join(root, "elsewhere");
+		writeFileSync(target, KEPT);
+		const file = join(root, "file");
+		symlinkSync(target, file);
+
+		expect(readPlainSaying(file)).toEqual({ kind: "other" });
+	});
+
+	it("says a fifo is no plain file, never waiting on its writer", () => {
+		const file = join(root, "file");
+		writers.push(lateWriter(file, "initializing\n"));
+
+		const { value, tookMs } = timed(() => readPlainSaying(file));
+
+		expect(value).toEqual({ kind: "other" });
+		expect(tookMs, "it didn't wait for the writer").toBeLessThan(1000);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"tells a plain file that wouldn't read apart from one that isn't plain",
+		() => {
+			const file = join(root, "file");
+			writeFileSync(file, "initializing\n");
+			chmodSync(file, 0o000);
+
+			expect(readPlainSaying(file)).toEqual({ kind: "unread", code: "EACCES" });
+		},
+	);
 });
 
 describe("writePlain", () => {
