@@ -1636,10 +1636,20 @@ export function createTreeMemory(
 				// finishes a removal at a time.
 				const made = removalLock(`${fileFor(tree.identity.key)}.removing`);
 				if (made === undefined) throw new TreeGoing(tree.path);
-				for (const one of trees) {
-					const asked =
-						one.going?.asked ?? this.askedAt(tree.path, one.identity.key);
-					this.remember(markedGoing(one, us, by, made.lock, asked));
+				// Until the removal below owns it, the lock is ended here when
+				// marking throws, as on a full disk: left, it would read as a
+				// removal that runs, refusing the tree to every ask until this
+				// process ends. A record already marked under it then reads as
+				// stopped, as it was before.
+				try {
+					for (const one of trees) {
+						const asked =
+							one.going?.asked ?? this.askedAt(tree.path, one.identity.key);
+						this.remember(markedGoing(one, us, by, made.lock, asked));
+					}
+				} catch (error) {
+					made.end();
+					throw error;
 				}
 				ending = made.end;
 				marked = made.lock;

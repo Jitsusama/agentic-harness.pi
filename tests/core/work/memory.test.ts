@@ -1481,6 +1481,41 @@ describe("a tree a sweep is removing", () => {
 		expect(memory.recall(), "its record once reopened").toEqual([unmarked]);
 	});
 
+	it("ends its removal's lock when marking a stopped removal's records throws", async () => {
+		// Left, the lock would read as a removal that runs, refusing the tree
+		// to every ask until this process ended.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		const stopped: HeldTree = {
+			...tree,
+			going: { at: Date.now(), by: ENDED },
+		};
+		memory.remember(stopped);
+		const released: string[] = [];
+		const release = async () => {
+			released.push(tree.path);
+			rmSync(tree.path, { recursive: true, force: true });
+		};
+		const remember = memory.remember;
+		memory.remember = () => {
+			memory.remember = remember;
+			throw new Error("no space left on device");
+		};
+
+		await expect(
+			memory.finishGoing(stopped, release, sweeping()),
+			"what finishing it says when marking throws",
+		).rejects.toThrow("no space left on device");
+		const locks = readdirSync(join(root, "cut")).filter((name) =>
+			name.endsWith(".removing"),
+		);
+		await memory.finishGoing(stopped, release, sweeping());
+
+		expect(locks, "the removal locks left beside its records").toEqual([]);
+		expect(released, "what the next finish released").toEqual([tree.path]);
+		expect(memory.recall(), "the records left").toEqual([]);
+	});
+
 	it("keeps when it was last asked for when the removal fails", async () => {
 		// The record's file time is the shareable rule's clock; the mark and
 		// the restore aren't asks, so neither may start its day again.
