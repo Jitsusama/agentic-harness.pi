@@ -142,4 +142,28 @@ describe("reviewing a real range", () => {
 		expect(document.markdown).toContain("b and c want a reason");
 		expect(document.markdown).toContain("app.ts");
 	});
+
+	it("probes a bare clone by its git dir and its remotes", async () => {
+		// A bare repository has no top level, and the probe read it as
+		// nothing, so no provider could claim a bare World clone.
+		const bare = await mkdtemp(join(tmpdir(), "review-e2e-bare-"));
+		try {
+			await git(bare, "init", "--bare", "--quiet");
+			await git(bare, "remote", "add", "origin", "https://example.com/o/r.git");
+			const engine = createReviewEngine({
+				exec,
+				store: createDraftStore(drafts),
+			});
+
+			const probe = await engine.probe(bare);
+
+			expect(probe.remoteUrls).toEqual(["https://example.com/o/r.git"]);
+			expect(probe.origin).toBe("https://example.com/o/r.git");
+			expect(probe.repoRoot).toBe(
+				await git(bare, "rev-parse", "--absolute-git-dir"),
+			);
+		} finally {
+			rmSync(bare, { recursive: true, force: true });
+		}
+	});
 });

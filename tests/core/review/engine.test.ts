@@ -83,6 +83,18 @@ describe("probing a checkout", () => {
 		const probe = await engine.probe("/tmp/elsewhere");
 		expect(probe.repoRoot).toBeUndefined();
 	});
+
+	it("reports nothing for a git dir that is not bare", async () => {
+		// Inside a work tree's .git there is no top level either, and that
+		// is no repository to claim by its git dir.
+		const { engine } = engineWith([
+			{ when: ["--show-toplevel"], code: 128, stderr: "not a work tree" },
+			{ when: ["--is-bare-repository"], stdout: "false\n/src/app/.git\n" },
+			{ when: ["remote"], stdout: "origin\n" },
+		]);
+		const probe = await engine.probe("/src/app/.git");
+		expect(probe).toEqual({});
+	});
 });
 
 describe("resolving a reference", () => {
