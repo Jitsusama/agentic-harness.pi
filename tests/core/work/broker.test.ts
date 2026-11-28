@@ -89,6 +89,7 @@ function remembering(held: HeldTree, others: number[]): TreeMemory {
 		holdWhileUnheld: async () => undefined,
 		endGoing: async () => "unmarked",
 		finishGoing: async () => {},
+		reopenWorked: async () => "unworked",
 		goingState: async () => "standing",
 		whileUnusedSince: async () => undefined,
 		askedAt: () => undefined,

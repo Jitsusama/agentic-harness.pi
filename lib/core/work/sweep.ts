@@ -66,7 +66,12 @@ import {
 	treesInUse,
 	type UseSigns,
 } from "./in-use.ts";
-import { carriesMark, type GoingEnd, type TreeMemory } from "./memory.ts";
+import {
+	carriesMark,
+	type GoingEnd,
+	type Reopened,
+	type TreeMemory,
+} from "./memory.ts";
 import { dropMergedBranch, type WentBranch } from "./merged-branch.ts";
 import { dropSettledBranches } from "./sweep-branches.ts";
 import {
@@ -787,10 +792,11 @@ async function releaseThroughProvider(
 	deps: SweepDeps,
 	facts: ProcessFacts,
 	lock: RemovalLock,
-	tree: HeldTree,
+	listed: HeldTree,
 	remembered: readonly string[],
 	outcome: SweepOutcome,
 ): Promise<void> {
+	let tree = listed;
 	const keep = (why: string): void => {
 		outcome.kept.push({ path: tree.path, why });
 	};
@@ -809,8 +815,29 @@ async function releaseThroughProvider(
 			keep(`${tree.providerId} isn't loaded to finish its removal`);
 			return;
 		}
-		await removeMarked(deps, facts, lock, tree, provider, outcome);
-		return;
+		// Unless a session from before marks joined it since, which the
+		// judgement covers no more than it covers what that session left:
+		// finished unjudged, that would go. So its mark is cleared, and it is
+		// judged through every gate now, as any tree is.
+		let reopened: Reopened;
+		try {
+			reopened = await deps.memory.reopenWorked(tree, facts);
+		} catch (error) {
+			if (!keptForItsLock(tree, error, outcome)) throw error;
+			return;
+		}
+		if (reopened === "in-use") {
+			keep(
+				"a session joined it since its removal stopped and still works in it",
+			);
+			return;
+		}
+		if (reopened === "unworked") {
+			await removeMarked(deps, facts, lock, tree, provider, outcome);
+			return;
+		}
+		const { going: _, ...unmarked } = tree;
+		tree = unmarked;
 	}
 	const since = (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS;
 	if (tree.identity.shareable) {

@@ -1362,7 +1362,7 @@ describe("trees another provider cut", () => {
 		return { JOINER, joiner, facts };
 	}
 
-	it("never releases a tree a session from before marks joined while its removal ran", async () => {
+	it("judges through every gate, and takes, a tree a session from before marks joined while its removal ran, once it ended", async () => {
 		const { memory, lockPath, elsewhereTree } = await setUp();
 		const tree = elsewhereTree("dev-tree");
 		settleFolder(tree);
@@ -1384,6 +1384,14 @@ describe("trees another provider cut", () => {
 			});
 			throw new Error("its datastores wouldn't reset");
 		});
+		let judged = 0;
+		const judging: TreeProvider = {
+			...provider,
+			whyKept: async () => {
+				judged += 1;
+				return undefined;
+			},
+		};
 		const sweep = () =>
 			sweepEndedTrees({
 				exec,
@@ -1391,7 +1399,7 @@ describe("trees another provider cut", () => {
 				claims: [],
 				lockPath,
 				facts,
-				providers: () => [provider],
+				providers: () => [judging],
 			});
 
 		await sweep();
@@ -1403,12 +1411,17 @@ describe("trees another provider cut", () => {
 			"who its stopped record names",
 		).toEqual([[JOINER]]);
 		expect(releases, "how many times it was released").toBe(1);
+		expect(judged, "how many times its provider judged it").toBe(1);
 		expect(again.taken, "what the next sweep took").toEqual([]);
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 
 		joiner.runs = false;
 		const ended = await sweep();
 
+		// Its mark cleared, it was judged afresh, not finished unjudged.
+		expect(judged, "how many times its provider judged it once it ended").toBe(
+			2,
+		);
 		expect(releases, "how many times it was released once it ended").toBe(2);
 		expect(
 			ended.taken.map((one) => one.path),
@@ -1417,7 +1430,7 @@ describe("trees another provider cut", () => {
 		expect(memory.recall(), "the records left").toEqual([]);
 	});
 
-	it("never finishes a stopped removal a session from before marks joined, by a sweep or an ask", async () => {
+	it("never finishes a stopped removal a session from before marks joined, but judges it through every gate once it ended", async () => {
 		const { memory, lockPath, elsewhereTree } = await setUp();
 		const tree = elsewhereTree("dev-tree");
 		settleFolder(tree);
@@ -1431,7 +1444,7 @@ describe("trees another provider cut", () => {
 		};
 		memory.remember(joined);
 		let releases = 0;
-		const provider = elsewhere(undefined, async (held) => {
+		const provider = elsewhere("it has uncommitted changes", async (held) => {
 			releases += 1;
 			rmSync(held.path, { recursive: true, force: true });
 		});
@@ -1464,12 +1477,16 @@ describe("trees another provider cut", () => {
 		joiner.runs = false;
 		const ended = await sweep();
 
-		expect(releases, "how many times it was released once it ended").toBe(1);
-		expect(
-			ended.taken.map((one) => one.path),
-			"what the sweep took once it ended",
-		).toEqual([tree]);
-		expect(memory.recall(), "the records left").toEqual([]);
+		// Its mark cleared, its provider's gate keeps what the session left.
+		expect(releases, "how many times it was released once it ended").toBe(0);
+		expect(ended.kept, "what the sweep kept once it ended").toContainEqual({
+			path: tree,
+			why: "it has uncommitted changes",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+		expect(memory.recall(), "its record, unmarked").toEqual([
+			{ ...record, owners: [JOINER] },
+		]);
 	});
 
 	it("judges through every gate a tree whose mark names no owner", async () => {

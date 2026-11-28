@@ -233,11 +233,10 @@ export interface TreeMemory {
 	 * afresh. Throws {@link TreeGoing} when another removal of it runs, and
 	 * {@link TreeInUse}, releasing nothing, while a session that joined it
 	 * since the mark still runs, or one holding a record at its path left
-	 * unmarked; does nothing when none stopped. A record there left
-	 * unmarked was written since the mark by a session that worked in the
-	 * tree, so the removal's judgement no longer holds: every record's mark
-	 * is cleared instead, its holders and ask time kept, and nothing is
-	 * released, leaving an ordinary tree the caller takes up.
+	 * unmarked; does nothing when none stopped. A tree a session worked in
+	 * since the mark, one that joined it and has ended or one that left a
+	 * record there unmarked, is reopened as {@link reopenWorked} does, and
+	 * nothing is released, leaving an ordinary tree the caller takes up.
 	 */
 	finishGoing(
 		tree: HeldTree,
@@ -245,6 +244,19 @@ export interface TreeMemory {
 		facts?: ProcessFacts,
 		provider?: Pick<TreeProvider, "releaseNeedsFolder">,
 	): Promise<void>;
+	/**
+	 * Clear the stopped mark from every record at `tree`'s path when a
+	 * session worked in the tree since the mark: one joined a marked record,
+	 * or wrote a record there unmarked. The removal's judgement covered the
+	 * tree as it stood when it began, not what that session left, which
+	 * finished unjudged would go; so each record's mark goes, keeping its
+	 * holders and ask time, and the tree is an ordinary one again, judged
+	 * through every gate. Answers `reopened` when it cleared them, `in-use`,
+	 * clearing nothing, while such a session still runs, and `unworked` when
+	 * none stopped there, another removal of it runs, or nobody worked there
+	 * since.
+	 */
+	reopenWorked(tree: HeldTree, facts?: ProcessFacts): Promise<Reopened>;
 	/**
 	 * Whether `tree`'s record is gone, marked as going by a removal still
 	 * running, or standing otherwise, read from its own file alone, so a
@@ -321,6 +333,9 @@ export interface TreeMemory {
  * left marked as stopped, or none was marked to end.
  */
 export type GoingEnd = "forgotten" | "stopped" | "unmarked";
+
+/** What {@link TreeMemory.reopenWorked} found of a stopped removal. */
+export type Reopened = "reopened" | "in-use" | "unworked";
 
 /** How many times a listing the directory changed under is read again. */
 const LISTING_TRIES = 8;
@@ -596,6 +611,17 @@ async function workingSinceMark(
 		}
 	}
 	return [...working];
+}
+
+/**
+ * Whether a session worked in the tree a stopped removal marked since
+ * the mark: one joined a marked record, running or not, or wrote a
+ * record at its path left unmarked.
+ */
+function workedSinceMark(trees: readonly HeldTree[]): boolean {
+	return trees.some(
+		(one) => one.going === undefined || joinedSinceMark(one).length > 0,
+	);
 }
 
 /** What changes about a directory when an entry in it does. */
@@ -1594,14 +1620,15 @@ export function createTreeMemory(
 				);
 				const working = await workingSinceMark(trees, once);
 				if (working.length > 0) throw new TreeInUse(tree.path, working);
-				// An unmarked record there is a session's that worked in the tree
-				// since the removal stopped, and may be an older host's fresh cut
-				// holding real work, so the judgement the removal began under no
-				// longer holds. Finished, that work would go unjudged; refused, the
-				// tree would be refused to every ask for good. So the marks are
-				// cleared, and it is an ordinary tree again, which an asker takes
-				// up and the sweep judges through every gate.
-				if (trees.some((one) => one.going === undefined)) {
+				// A session that joined since and ended, or an unmarked record
+				// there, which may be an older host's fresh cut holding real work,
+				// says a session worked in the tree since the removal stopped, so
+				// the judgement the removal began under no longer holds. Finished,
+				// what it left would go unjudged; refused, the tree would be
+				// refused to every ask for good. So the marks are cleared, and it
+				// is an ordinary tree again, which an asker takes up and the sweep
+				// judges through every gate.
+				if (workedSinceMark(trees)) {
 					unmark(stopped, (held) => this.remember(held));
 					return;
 				}
@@ -1634,6 +1661,31 @@ export function createTreeMemory(
 			} finally {
 				ending();
 			}
+		},
+
+		async reopenWorked(tree, facts = systemFacts) {
+			const keys = this.recall()
+				.filter((one) => one.path === tree.path)
+				.map((one) => one.identity.key);
+			let reopened: Reopened = "unworked";
+			await underLocks([tree.identity.key, ...keys], async () => {
+				const trees = this.recall().filter((one) => one.path === tree.path);
+				const stopped = trees.filter((one) => one.going !== undefined);
+				if (stopped.length === 0 || !workedSinceMark(trees)) return;
+				for (const one of stopped) {
+					if (await goingNow(one, facts)) return;
+				}
+				const once = askedOnceWithTicks(
+					facts === systemFacts ? tickFacts : facts,
+				);
+				if ((await workingSinceMark(trees, once)).length > 0) {
+					reopened = "in-use";
+					return;
+				}
+				unmark(stopped, (held) => this.remember(held));
+				reopened = "reopened";
+			});
+			return reopened;
 		},
 
 		async goingState(tree, facts = systemFacts) {

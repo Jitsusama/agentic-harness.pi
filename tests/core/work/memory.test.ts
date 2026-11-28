@@ -1415,6 +1415,72 @@ describe("a tree a sweep is removing", () => {
 		await memory.rememberHeldByUs(tree, sweeping());
 	});
 
+	it("clears a stopped removal's mark, releasing nothing, once a session that joined it since ended", async () => {
+		// What that session left may be work the removal's judgement never
+		// saw, so it is judged afresh rather than finished unjudged.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		const JOINER: Owner = { pid: 4005, startedAt: 3000 };
+		const asked = Date.now() - 60_000;
+		const joined: HeldTree = {
+			...tree,
+			owners: [JOINER],
+			going: { at: Date.now(), by: ENDED, asked },
+		};
+		memory.remember(joined);
+		const released: string[] = [];
+
+		await memory.finishGoing(
+			joined,
+			async () => {
+				released.push(tree.path);
+				rmSync(tree.path, { recursive: true, force: true });
+			},
+			sweeping(),
+		);
+
+		expect(released, "what was released").toEqual([]);
+		expect(existsSync(tree.path), "its folder").toBe(true);
+		const { going: _, ...unmarked } = joined;
+		expect(memory.recall(), "its record").toEqual([unmarked]);
+		expect(
+			memory.askedAt(tree.path, tree.identity.key),
+			"when its record says it was last asked for",
+		).toBe(asked);
+		await memory.rememberHeldByUs(tree, sweeping());
+	});
+
+	it("reopens a stopped removal only once a session that joined it since ended", async () => {
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		const JOINER: Owner = { pid: 4005, startedAt: 3000 };
+		const mark = { at: Date.now(), by: ENDED };
+		const alone: HeldTree = { ...tree, going: mark };
+		memory.remember(alone);
+		const unworked = await memory.reopenWorked(alone, sweeping());
+		const joined: HeldTree = { ...tree, owners: [JOINER], going: mark };
+		memory.remember(joined);
+		const running: ProcessFacts = {
+			alive: (pid) => pid === process.pid || pid === JOINER.pid,
+			startedAt: async (pid) =>
+				pid === process.pid
+					? 5000
+					: pid === JOINER.pid
+						? JOINER.startedAt
+						: undefined,
+		};
+		const inUse = await memory.reopenWorked(joined, running);
+		const stillMarked = memory.recall();
+		const reopened = await memory.reopenWorked(joined, sweeping());
+
+		expect(unworked, "with nobody joined").toBe("unworked");
+		expect(inUse, "while its joiner runs").toBe("in-use");
+		expect(stillMarked, "its record while its joiner runs").toEqual([joined]);
+		expect(reopened, "once its joiner ended").toBe("reopened");
+		const { going: _, ...unmarked } = joined;
+		expect(memory.recall(), "its record once reopened").toEqual([unmarked]);
+	});
+
 	it("keeps when it was last asked for when the removal fails", async () => {
 		// The record's file time is the shareable rule's clock; the mark and
 		// the restore aren't asks, so neither may start its day again.
