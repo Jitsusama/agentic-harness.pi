@@ -353,19 +353,26 @@ const RUNTIME_FOLDER = "/run/user/*";
 
 /**
  * The runtime folders the fence lays for `place`: any account's, and the
- * session's own wherever it lies, when named absolute and in its
- * plainest form, as the fence lays only such a one.
+ * session's own wherever it lies, when named absolute. The fence lays
+ * the folder as named, and the kernel reads `/srv//run/` as `/srv/run`,
+ * so the session's own is judged in its plainest form rather than
+ * dropped for a doubled or trailing slash, which would let a grant
+ * name the very folder the fence empties.
  */
 function runtimeFolders(place: GrantPlace): readonly string[] {
-	const own = place.runtimeDir;
-	const laid =
-		own !== undefined &&
-		isAbsolute(own) &&
-		normalize(own) === own &&
-		own !== "/" &&
-		!own.endsWith("/") &&
-		!holds(RUNTIME_FOLDER, own);
+	const own = plainFolder(place.runtimeDir);
+	const laid = own !== undefined && !holds(RUNTIME_FOLDER, own);
 	return laid ? [RUNTIME_FOLDER, own] : [RUNTIME_FOLDER];
+}
+
+/**
+ * `folder` in its plainest absolute form, without a doubled, dotted or
+ * trailing slash, or none when it isn't absolute or is the root.
+ */
+function plainFolder(folder: string | undefined): string | undefined {
+	if (folder === undefined || !isAbsolute(folder)) return undefined;
+	const plain = normalize(folder).replace(/\/+$/, "");
+	return plain === "" ? undefined : plain;
 }
 
 /**

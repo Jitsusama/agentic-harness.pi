@@ -675,16 +675,25 @@ describe("a machine's grants beside a session's runtime folder outside /run/user
 		).toEqual([`${RUNTIME}/delta`]);
 	});
 
-	it("judge beside no runtime folder named other than in its plainest absolute form", () => {
+	it("judge beside no runtime folder named relative", () => {
 		expect(
 			granted("read", "/srv/run", "srv/run").grants.read,
 			"a relative one",
 		).toEqual(["/srv/run"]);
-		expect(
-			granted("read", "/srv/run", "/srv/run/").grants.read,
-			"one ending in a slash",
-		).toEqual(["/srv/run"]);
 	});
+
+	it.each([
+		["ending in a slash", "/srv/run/"],
+		["with a doubled slash", "/srv//run"],
+		["with a dotted part", "/srv/./run"],
+	] as const)(
+		"judge beside a runtime folder named %s as its plainest form",
+		(_, runtimeDir) => {
+			const { grants, said } = granted("read", RUNTIME, runtimeDir);
+			expect(grants, "no grant").toEqual(NONE);
+			expect(said, "why it grants nothing").toContain(`is or holds ${RUNTIME}`);
+		},
+	);
 });
 
 describe("the owner root's files show as", () => {
