@@ -140,6 +140,12 @@ const LAID = {
 	landrun: "/run/current-system/sw/bin/landrun",
 } as const;
 
+/**
+ * Linux's cases name their platform, since the fence falls back to the
+ * machine's own, and on a Mac they would get seatbelt's text instead.
+ */
+const ON_LINUX = { platform: "linux" } as const;
+
 describe("refusing to run where the fence can't hold", () => {
 	let base: string;
 	let home: string;
@@ -265,6 +271,7 @@ describe("refusing to run where the fence can't hold", () => {
 			env: {},
 			home,
 			sandbox: { kind: "refused", reason: "bwrap isn't installed" },
+			platform: "linux",
 		});
 		expect(made).toEqual({ refused: "bwrap isn't installed" });
 	});
@@ -627,7 +634,7 @@ describe("Linux's strict fence, for npm's and Docker's logins", () => {
 		try {
 			const made = fenceRunText(
 				{ kind: "strict", folder: work, words: ["true"] },
-				{ env: { XDG_RUNTIME_DIR: runtime }, home, sandbox: LAID },
+				{ env: { XDG_RUNTIME_DIR: runtime }, home, sandbox: LAID, ...ON_LINUX },
 			);
 			if (!("text" in made)) throw new Error(JSON.stringify(made));
 			const copy = join(runtime, "pi-fence", "npmrc");
@@ -647,7 +654,7 @@ describe("Linux's strict fence, for npm's and Docker's logins", () => {
 			);
 			const kept = fenceRunText(
 				{ kind: "strict", folder: work, words: ["true"] },
-				{ env: { XDG_RUNTIME_DIR: runtime }, home, sandbox: LAID },
+				{ env: { XDG_RUNTIME_DIR: runtime }, home, sandbox: LAID, ...ON_LINUX },
 			);
 			if (!("text" in kept)) throw new Error(JSON.stringify(kept));
 			expect(rootIn(kept.text), "the root, read").toContain("'--ro-bind'");
@@ -682,7 +689,7 @@ describe("Linux's strict fence, for its own arguments", () => {
 	const strict = (words: readonly string[], env: NodeJS.ProcessEnv) =>
 		fenceRunText(
 			{ kind: "strict", folder: work, words },
-			{ env, home, sandbox: LAID },
+			{ env, home, sandbox: LAID, ...ON_LINUX },
 		);
 
 	it("reads bubblewrap's from a file in the runtime folder, closed before landrun starts", () => {
@@ -753,7 +760,13 @@ describe("Linux's strict fence, for the World trees its asker holds", () => {
 	const strict = (heldTrees: readonly string[]) => {
 		const made = fenceRunText(
 			{ kind: "strict", folder: work, words: ["true"] },
-			{ env: { XDG_RUNTIME_DIR: runtime }, home, sandbox: LAID, heldTrees },
+			{
+				env: { XDG_RUNTIME_DIR: runtime },
+				home,
+				sandbox: LAID,
+				heldTrees,
+				...ON_LINUX,
+			},
 		);
 		if (!("text" in made)) throw new Error(JSON.stringify(made));
 		return { landrun: made.text, root: rootIn(made.text) };
@@ -786,6 +799,7 @@ describe("Linux's strict fence, for the World trees its asker holds", () => {
 					home,
 					sandbox: LAID,
 					treeRecords,
+					...ON_LINUX,
 				},
 			);
 			if (!("text" in made)) throw new Error(JSON.stringify(made));
@@ -811,6 +825,7 @@ describe("Linux's strict fence, for the World trees its asker holds", () => {
 				home,
 				sandbox: LAID,
 				treeRecords,
+				...ON_LINUX,
 			},
 		);
 		if (!("text" in made)) throw new Error(JSON.stringify(made));
@@ -833,6 +848,7 @@ describe("Linux's strict fence, for the World trees its asker holds", () => {
 				home,
 				sandbox: LAID,
 				treeRecords,
+				...ON_LINUX,
 			},
 		);
 		if (!("text" in made)) throw new Error(JSON.stringify(made));
