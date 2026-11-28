@@ -9,8 +9,26 @@ const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g;
 /** A quoted string: single quotes, or double with its escapes. */
 const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
 
-/** Where a shell command's steps end. */
+/** Where a shell command's steps end, but for a lone `&` ({@link BACKGROUND}). */
 const STEPS = /\n|;|&&|\|\|/;
+
+/**
+ * A lone `&`, which ends a step as `;` does, though the step it ends runs
+ * in the background: `git push origin x & git fetch origin y` is two
+ * steps. Never the `&` of `&&`, of a redirection (`>&2`, `2>&1`, `&>`,
+ * `&>>`, `<&3`), of bash's `|&` pipe, or one escaped as `\&`.
+ */
+const BACKGROUND = String.raw`(?<![&<>|\\])&(?![&>])`;
+
+/**
+ * A quoted string, kept as it is, or a lone `&` outside one, for
+ * {@link stepsOf}, which reads quotes as they are: `'a?b=1&c=2'` ends
+ * no step.
+ */
+const QUOTED_OR_BACKGROUND = new RegExp(
+	String.raw`'[^']*'|"(?:[^"\\]|\\.)*"|${BACKGROUND}`,
+	"g",
+);
 
 /**
  * A command's steps as the shell runs them: quoted prose and heredocs
@@ -117,11 +135,14 @@ function blanked(command: string): string {
 	);
 }
 
-/** Where a command's steps and the parts of its pipes end. */
-const SEGMENTS = /\n|;|&&|\|\|?/;
+/**
+ * Where a command's steps and the parts of its pipes end, a lone `&`
+ * among them ({@link BACKGROUND}). Read once quotes are blanked.
+ */
+const SEGMENTS = new RegExp(String.raw`\n|;|&&|\|\|?|${BACKGROUND}`);
 
 /** {@link SEGMENTS}, kept in the split so a step knows what came before it. */
-const SEPARATED = /(\n|;|&&|\|\|?)/;
+const SEPARATED = new RegExp(String.raw`(\n|;|&&|\|\|?|${BACKGROUND})`);
 
 /**
  * A git command that only reads the history, past options such as
@@ -154,6 +175,9 @@ export const ASSIGNMENTS =
 /** A command's steps, in order, each whole, never a line of a heredoc or a comment. */
 export function stepsOf(command: string): string[] {
 	return withoutComments(command)
+		.replace(QUOTED_OR_BACKGROUND, (match) =>
+			match.startsWith("'") || match.startsWith('"') ? match : "\n",
+		)
 		.split(STEPS)
 		.map((step) => step.replace(ASSIGNMENTS, "").trim())
 		.filter((step) => step !== "");

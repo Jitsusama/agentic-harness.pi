@@ -10,6 +10,7 @@ import {
 	pushesWorld,
 	RAMP_MS,
 	skipsWorldPushHooks,
+	stepsOf,
 	WALK_SETTLES_MS,
 	WALKS_AT_ONCE,
 	waitingInOrder,
@@ -318,6 +319,33 @@ describe("walks of World's objects among themselves", () => {
 			pushesWorld("git push", { cwd: `${home}/src/core.nix`, home }),
 			"a push outside World is no World push",
 		).toBe(false);
+	});
+
+	it("reads a lone & as the end of a step, as the shell does", () => {
+		// The fetch sent to the background is a walk of its own, so the
+		// command is no push alone, and the build after it takes the turn.
+		expect(walkOf("git push origin x & git fetch origin y", inWorld)).toBe(
+			"other",
+		);
+		expect(kindOf("git push & nix build .#tool", inWorld)).toBe("build");
+		expect(whatOf("git push & nix build .#tool")).toBe("nix build .#tool");
+		expect(stepsOf("curl 'https://x/?a=1&b=2' & nix build")).toEqual([
+			"curl 'https://x/?a=1&b=2'",
+			"nix build",
+		]);
+		// An & that redirects, pipes or is quoted or escaped ends nothing.
+		for (const pushing of [
+			"git push origin x > $L 2>&1",
+			"git push origin x >&2",
+			"git push origin x &> $L",
+			"git push origin x &>> $L",
+			"git push origin x |& tee $L",
+			"git push origin x 'a&b'",
+			"git push origin x \\& ",
+			"git push origin x &",
+		]) {
+			expect(walkOf(pushing, inWorld), pushing).toBe("push");
+		}
 	});
 
 	it("knows a push of World that skips its pre-push hooks", () => {

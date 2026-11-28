@@ -110,6 +110,13 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 				inWorld,
 			),
 		).toBe(1);
+		// A lone & ends the fetch's step, so the push's class is its own.
+		expect(
+			pushClassOf(
+				"WORLD_PUSH_CLASS=1 git fetch origin main & WORLD_PUSH_CLASS=0 git push",
+				inWorld,
+			),
+		).toBe(0);
 		// The class exported after one walk reaches the walks after it.
 		expect(
 			pushClassOf(
