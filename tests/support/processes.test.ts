@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
 	alive,
+	atMost,
 	childOf,
 	commandOf,
 	noSuchProcess,
@@ -19,6 +20,38 @@ const LISTING = [
 	"  414 /usr/bin/node /x/host.js HOME=/tmp/case-7 PATH=/usr/bin",
 	"",
 ].join("\n");
+
+/** How a bash line ends, and what it printed. */
+function ran(line: string): { status: number | null; said: string } {
+	const run = spawnSync("bash", ["-c", line], { encoding: "utf8" });
+	return { status: run.status, said: run.stdout + run.stderr };
+}
+
+describe("atMost", () => {
+	it("is timeout itself on Linux", () => {
+		expect(atMost(20, "linux"), "the cases' words, unchanged").toBe(
+			"timeout 20",
+		);
+	});
+
+	it("ends a command past its seconds and exits 124 on a Mac, saying nothing", () => {
+		expect(
+			ran(`${atMost(1, "darwin")} tail -f /dev/null; echo "ended $?"`),
+			"as GNU timeout ends it, with no signal word from bash",
+		).toEqual({ status: 0, said: "ended 124\n" });
+	});
+
+	it("passes a command's own status through on a Mac", () => {
+		expect(
+			ran(`${atMost(5, "darwin")} bash -c 'exit 3'; echo "ended $?"`).said,
+			"a command that ends in time keeps its status",
+		).toBe("ended 3\n");
+	});
+
+	it("holds no double quote or backslash a session file would escape", () => {
+		expect(atMost(600, "darwin"), "the Mac's words").not.toMatch(/["\\]/);
+	});
+});
 
 describe("runningIn", () => {
 	it("finds the process whose words and environment both match", () => {
@@ -44,6 +77,17 @@ describe("runningIn", () => {
 			runningIn(LISTING, ["/usr/bin/node", "/x/host.js"], "HOME=/tmp/case-8"),
 			"no process runs with HOME=/tmp/case-8",
 		).toBeUndefined();
+	});
+
+	it("finds a command whose argument holds spaces, as the listing splits it", () => {
+		expect(
+			runningIn(
+				"  31 bash -c until [ -e ~/go ]; do sleep 0.2; done HOME=/tmp/case-9\n",
+				["bash", "-c", "until [ -e ~/go ]; do sleep 0.2; done"],
+				"HOME=/tmp/case-9",
+			),
+			"bash -c's script reads as several words in ps's listing",
+		).toBe(31);
 	});
 
 	it("skips lines that start with no pid", () => {

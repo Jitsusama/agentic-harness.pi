@@ -13,6 +13,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readlinkSync,
+	realpathSync,
 	rmdirSync,
 	rmSync,
 	utimesSync,
@@ -50,6 +51,7 @@ vi.mock("node:fs", async (importOriginal) => {
 		...fs,
 		mkdirSync: vi.fn(),
 		mkdtempSync: vi.fn((prefix: string) => `${prefix}XXXXXX`),
+		realpathSync: vi.fn((path: string) => path),
 		rmSync: vi.fn(),
 		rmdirSync: vi.fn(fs.rmdirSync),
 		utimesSync: vi.fn(),
@@ -141,6 +143,36 @@ describe("a test run's temp root", () => {
 				Object.defineProperty(process, "platform", platform);
 			vi.unstubAllEnvs();
 		}
+	});
+
+	// A Mac's /tmp links to /private/tmp, and the host refuses state that
+	// lies past a link (24 of the Mac's host cases, 28 November).
+	it("names both its folders as resolved, past a link to /tmp", () => {
+		inSession(() => {
+			vi.stubEnv(SOCKET_ROOT, undefined);
+			vi.mocked(realpathSync).mockImplementation((path) =>
+				String(path).replace(/^\/tmp\//, "/private/tmp/"),
+			);
+			try {
+				const teardown = setup();
+				expect(process.env.TMPDIR, "the run's TMPDIR").toBe(
+					`/private${RUN_ROOT}`,
+				);
+				expect(process.env[SOCKET_ROOT], "its short folder").toBe(
+					`/private${SHORT}`,
+				);
+				teardown();
+				expect(
+					vi.mocked(rmSync).mock.calls,
+					"each removed where it is",
+				).toEqual([
+					[`/private${SHORT}`, REMOVED],
+					[`/private${RUN_ROOT}`, REMOVED],
+				]);
+			} finally {
+				vi.mocked(realpathSync).mockImplementation((path) => String(path));
+			}
+		});
 	});
 
 	// A session's TMPDIR, made 18 bytes longer by the run's own folder,

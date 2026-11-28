@@ -58,6 +58,7 @@ import type {
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
 import { isRecord } from "../../../../lib/internal/record.ts";
+import { atMost } from "../../../support/processes.ts";
 
 /** The api the scripted provider answers under, in every pi. */
 export const SCRIPTED_API = "sealed-faux";
@@ -125,7 +126,7 @@ export const WAITED = "waited-out";
  * `timeout` after long enough for a case to act on its neighbour while
  * it runs, then a word its result shows.
  */
-export const WAITING = `timeout 20 tail -f /dev/null; echo ${WAITED}`;
+export const WAITING = `${atMost(20)} tail -f /dev/null; echo ${WAITED}`;
 
 /** What a conversation is told to leave a background job running past its turn. */
 export const LINGER = "linger";
@@ -135,7 +136,7 @@ export const LINGER = "linger";
  * ended by `timeout` once a case has seen the job outlive its turn, since
  * the harness refuses a long sleep and nothing else is left to stop it.
  */
-export const LINGERING = "timeout 20 tail -f /dev/null";
+export const LINGERING = `${atMost(20)} tail -f /dev/null`;
 
 /** What a conversation is told to leave a job running long enough to move it. */
 export const CARRY = "carry";
@@ -148,7 +149,7 @@ export const CARRIED_END = "carried-job-ended";
  * long enough that a move under way can't wait it out, then a word its
  * result shows.
  */
-export const CARRYING = `timeout 45 tail -f /dev/null; echo ${CARRIED_END}`;
+export const CARRYING = `${atMost(45)} tail -f /dev/null; echo ${CARRIED_END}`;
 
 /** What a conversation is told to leave a job running until its case ends it. */
 export const CARRY_ON = "carry on";
@@ -171,7 +172,7 @@ export const CARRIED_FOLLOW = `until [ -e ~/${CARRY_RELEASE} ]; do sleep 0.2; do
  * rather than killed, it ends as a plain exit 0, with nothing a signal
  * makes bash print. `timeout` only bounds a follow a failed case leaves.
  */
-export const CARRYING_ON = `timeout 600 bash -c '${CARRIED_FOLLOW}'; echo ${CARRIED_END}`;
+export const CARRYING_ON = `${atMost(600)} bash -c '${CARRIED_FOLLOW}'; echo ${CARRIED_END}`;
 
 /** The run id of the fleet `fleet-carry` dispatches, so its summary can be found. */
 export const CARRIED_FLEET = "e21-fleet";
@@ -186,8 +187,8 @@ export const LONG_NAP = "long nap";
  * What bash runs for `nap` and `long nap`: the endless follow, ended by
  * `timeout` within a move's time or well past it.
  */
-const NAPPING = "timeout 10 tail -f /dev/null; echo napped";
-const LONG_NAPPING = "timeout 50 tail -f /dev/null; echo napped";
+const NAPPING = `${atMost(10)} tail -f /dev/null; echo napped`;
+const LONG_NAPPING = `${atMost(50)} tail -f /dev/null; echo napped`;
 
 /** What a conversation is told to list the sessions it would reopen. */
 export const REOPEN = "reopen";

@@ -161,22 +161,50 @@ export function runningWith(
  * begin with `command`'s, with `entry` among the words after them. The
  * listing can't tell an argument from an environment entry, so a
  * command carrying more words matches too: `entry`, a case's own HOME,
- * is what picks the process. An argument or a value holding a space
- * reads as two words, so a command is matched only when its own words
- * and `entry` hold none.
+ * is what picks the process. An argument holding a space reads there
+ * as several words, so `command` is split into words the same way
+ * before they're compared, and `entry` is matched only when it holds
+ * none.
  */
 export function runningIn(
 	listing: string,
 	command: readonly string[],
 	entry: string,
 ): number | undefined {
+	const wanted = command.flatMap(words);
 	for (const line of listing.split("\n")) {
 		const [pid, ...rest] = words(line);
 		if (pid === undefined || !/^\d+$/.test(pid)) continue;
-		if (command.some((word, at) => rest[at] !== word)) continue;
-		if (rest.slice(command.length).includes(entry)) return Number(pid);
+		if (wanted.some((word, at) => rest[at] !== word)) continue;
+		if (rest.slice(wanted.length).includes(entry)) return Number(pid);
 	}
 	return undefined;
+}
+
+/**
+ * What a Mac runs in timeout(1)'s place, having none: a perl that forks
+ * the command, sends it SIGTERM once its seconds are up, and exits as
+ * GNU timeout does, 124 after a timeout and the command's status
+ * otherwise. Its script holds no double quote or backslash, so a
+ * session file, which escapes those, holds the command as written.
+ */
+const MAC_TIMEOUT =
+	"perl -e '$p=fork//die; if(!$p){exec @ARGV[1..$#ARGV]; exit 127} " +
+	"$SIG{ALRM}=sub{$t=1; kill TERM=>$p}; alarm $ARGV[0]; waitpid $p,0; " +
+	"waitpid $p,0 if $t; exit($t ? 124 : $?&127 ? 128+($?&127) : $?>>8)'";
+
+/**
+ * The words that run a command for at most `seconds`: timeout(1) on
+ * Linux, as the cases were written for, and on a Mac, which has no
+ * timeout, a perl that ends it the same way.
+ */
+export function atMost(
+	seconds: number,
+	platform: NodeJS.Platform = process.platform,
+): string {
+	return platform === "darwin"
+		? `${MAC_TIMEOUT} ${seconds}`
+		: `timeout ${seconds}`;
 }
 
 /** The words of `text`, split at whitespace, none empty. */
