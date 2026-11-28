@@ -102,8 +102,12 @@ describe("carrying what a quest's steered sessions left", () => {
 					{ id: "s-steered", cwd: trees.lib ?? "" },
 				],
 				held: [
-					{ path: trees.app ?? "", sessions: ["s-rest"] },
-					{ path: trees.lib ?? "", sessions: ["s-steered", "s-rest"] },
+					{ path: trees.app ?? "", sessions: ["s-rest"], shareable: false },
+					{
+						path: trees.lib ?? "",
+						sessions: ["s-steered", "s-rest"],
+						shareable: false,
+					},
 				],
 			}),
 		);
@@ -133,8 +137,16 @@ describe("carrying what a quest's steered sessions left", () => {
 			questHere({
 				sessions: new Set(["s-closed"]),
 				held: [
-					{ path: trees.orphan ?? "", sessions: ["s-closed"] },
-					{ path: trees.theirs ?? "", sessions: ["s-other-quest"] },
+					{
+						path: trees.orphan ?? "",
+						sessions: ["s-closed"],
+						shareable: false,
+					},
+					{
+						path: trees.theirs ?? "",
+						sessions: ["s-other-quest"],
+						shareable: false,
+					},
 				],
 				trees: [trees.listed ?? ""],
 			}),
@@ -226,7 +238,9 @@ describe("carrying what a quest's steered sessions left", () => {
 			into,
 			questHere({
 				resting: [session],
-				held: [{ path: trees.app ?? "", sessions: ["s-big"] }],
+				held: [
+					{ path: trees.app ?? "", sessions: ["s-big"], shareable: false },
+				],
 			}),
 			1000,
 		);
@@ -251,7 +265,9 @@ describe("carrying what a quest's steered sessions left", () => {
 			into,
 			questHere({
 				resting: [{ id: "s-huge", cwd: trees.app ?? "", file }],
-				held: [{ path: trees.app ?? "", sessions: ["s-huge"] }],
+				held: [
+					{ path: trees.app ?? "", sessions: ["s-huge"], shareable: false },
+				],
 				trees: [trees.app ?? ""],
 			}),
 			50,

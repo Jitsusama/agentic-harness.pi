@@ -266,7 +266,9 @@ describe("what a quest has on this machine", () => {
 			"s-readme",
 		]);
 		expect(found.trees).toEqual([here]);
-		expect(found.held).toEqual([{ path: held, sessions: ["s-moved-on"] }]);
+		expect(found.held).toEqual([
+			{ path: held, sessions: ["s-moved-on"], shareable: false },
+		]);
 	});
 
 	it("names a World tree by the src its checkout stands in", () => {
