@@ -232,7 +232,12 @@ export interface TreeMemory {
 	 * {@link endGoing} does, throwing nothing, so the caller cuts the tree
 	 * afresh. Throws {@link TreeGoing} when another removal of it runs, and
 	 * {@link TreeInUse}, releasing nothing, while a session that joined it
-	 * since the mark still runs; does nothing when none stopped.
+	 * since the mark still runs, or one holding a record at its path left
+	 * unmarked; does nothing when none stopped. A record there left
+	 * unmarked was written since the mark by a session that worked in the
+	 * tree, so the removal's judgement no longer holds: every record's mark
+	 * is cleared instead, its holders and ask time kept, and nothing is
+	 * released, leaving an ordinary tree the caller takes up.
 	 */
 	finishGoing(
 		tree: HeldTree,
@@ -566,6 +571,31 @@ async function joinerStands(
 		if ((await tickedStanding(owner, once)) !== "gone") return true;
 	}
 	return false;
+}
+
+/**
+ * The processes of sessions still running that work in the tree a
+ * stopped removal marked, asked through `once`: any that joined one of
+ * its marked records since the mark, and any owner of a record at its
+ * path left unmarked. The removal marks every record at the path, so an
+ * unmarked one there was written since, by a session from before marks
+ * that filed the tree under another key, as World files one tree under
+ * two, and its owner may be working in it.
+ */
+async function workingSinceMark(
+	trees: readonly HeldTree[],
+	once: ProcessFacts,
+): Promise<number[]> {
+	const working = new Set<number>();
+	for (const one of trees) {
+		const since = one.going === undefined ? named(one) : joinedSinceMark(one);
+		for (const owner of since) {
+			if ((await tickedStanding(owner, once)) !== "gone") {
+				working.add(owner.pid);
+			}
+		}
+	}
+	return [...working];
 }
 
 /** What changes about a directory when an entry in it does. */
@@ -1105,6 +1135,31 @@ export function createTreeMemory(
 	}
 
 	/**
+	 * Write each of `trees` again without its stopped mark, keeping who
+	 * holds it, through `remember`. Its file's time is when it was last
+	 * asked for, so it is dated as the mark says, or left as it stood when
+	 * the mark says nothing: written as now, a tree no session asked for
+	 * would read as just asked for and be kept a day.
+	 */
+	function unmark(
+		trees: readonly HeldTree[],
+		remember: (held: HeldTree) => void,
+	): void {
+		for (const one of trees) {
+			if (one.going === undefined) continue;
+			const file = fileFor(one.identity.key);
+			const { asked } = one.going;
+			const when =
+				typeof asked === "number" && Number.isFinite(asked)
+					? new Date(asked)
+					: statSync(file).mtime;
+			const { going: _, ...unmarked } = one;
+			remember(unmarked);
+			utimesSync(file, when, when);
+		}
+	}
+
+	/**
 	 * Every record the directory named once it held still, or every one any
 	 * listing named when it never did. A record is read once a reading, so
 	 * one rewritten meanwhile is handed back as first read. The broker's
@@ -1531,21 +1586,24 @@ export function createTreeMemory(
 				for (const one of stopped) {
 					if (await goingNow(one, facts)) throw new TreeGoing(tree.path);
 				}
-				// A session from before marks may have joined it since, which
-				// the removal would pull it out from under.
+				// A session from before marks may have joined it since, or filed
+				// it again under another key, which the removal would pull it out
+				// from under.
 				const once = askedOnceWithTicks(
 					facts === systemFacts ? tickFacts : facts,
 				);
-				const working: number[] = [];
-				for (const one of stopped) {
-					for (const owner of joinedSinceMark(one)) {
-						if ((await tickedStanding(owner, once)) !== "gone") {
-							working.push(owner.pid);
-						}
-					}
-				}
-				if (working.length > 0) {
-					throw new TreeInUse(tree.path, [...new Set(working)]);
+				const working = await workingSinceMark(trees, once);
+				if (working.length > 0) throw new TreeInUse(tree.path, working);
+				// An unmarked record there is a session's that worked in the tree
+				// since the removal stopped, and may be an older host's fresh cut
+				// holding real work, so the judgement the removal began under no
+				// longer holds. Finished, that work would go unjudged; refused, the
+				// tree would be refused to every ask for good. So the marks are
+				// cleared, and it is an ordinary tree again, which an asker takes
+				// up and the sweep judges through every gate.
+				if (trees.some((one) => one.going === undefined)) {
+					unmark(stopped, (held) => this.remember(held));
+					return;
 				}
 				// Beside the records, under their locks, so only one session
 				// finishes a removal at a time.

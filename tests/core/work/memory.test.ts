@@ -1331,6 +1331,90 @@ describe("a tree a sweep is removing", () => {
 		);
 	});
 
+	/** `trees` in the order of their keys. */
+	function byKey(trees: readonly HeldTree[]): HeldTree[] {
+		return [...trees].sort((one, two) =>
+			one.identity.key < two.identity.key ? -1 : 1,
+		);
+	}
+
+	/**
+	 * A stopped mark under one key, and beside it the same tree filed under
+	 * another, unmarked, by a session from before marks held by `owner`, as
+	 * World files one tree under two keys.
+	 */
+	function markedWithTwin(owner: Owner) {
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		const asked = Date.now() - 60_000;
+		const marked: HeldTree = {
+			...tree,
+			owners: [],
+			going: { at: Date.now(), by: ENDED, asked },
+		};
+		const twin: HeldTree = {
+			...tree,
+			identity: { ...tree.identity, key: "snapshot-by-name" },
+			owners: [owner],
+		};
+		memory.remember(marked);
+		memory.remember(twin);
+		const released: string[] = [];
+		const release = async (): Promise<void> => {
+			released.push(tree.path);
+			rmSync(tree.path, { recursive: true, force: true });
+		};
+		return { memory, tree, asked, marked, twin, released, release };
+	}
+
+	it("refuses, releasing nothing, a stopped removal whose unmarked twin a running session holds", async () => {
+		// The release would take the folder out from under the twin's session.
+		const THEIRS: Owner = { pid: 4002, startedAt: 2000 };
+		const { memory, tree, marked, twin, released, release } =
+			markedWithTwin(THEIRS);
+		const facts: ProcessFacts = {
+			alive: (pid) => pid === process.pid || pid === THEIRS.pid,
+			startedAt: async (pid) =>
+				pid === process.pid
+					? 5000
+					: pid === THEIRS.pid
+						? THEIRS.startedAt
+						: undefined,
+		};
+
+		await expect(
+			memory.finishGoing(marked, release, facts),
+			"what finishing it says",
+		).rejects.toMatchObject({
+			name: "TreeInUse",
+			path: tree.path,
+			pids: [THEIRS.pid],
+		});
+
+		expect(released, "what was released").toEqual([]);
+		expect(existsSync(tree.path), "its folder").toBe(true);
+		expect(byKey(memory.recall()), "its records").toEqual([marked, twin]);
+	});
+
+	it("clears a stopped removal's mark, releasing nothing, once its unmarked twin's session ended", async () => {
+		// A session worked there since the removal stopped, and what it left
+		// may be work, so the removal's judgement no longer holds.
+		const { memory, tree, asked, twin, marked, released, release } =
+			markedWithTwin(ENDED);
+
+		await memory.finishGoing(marked, release, sweeping());
+
+		expect(released, "what was released").toEqual([]);
+		expect(existsSync(tree.path), "its folder").toBe(true);
+		const { going: _, ...unmarked } = marked;
+		expect(byKey(memory.recall()), "its records").toEqual([unmarked, twin]);
+		expect(
+			memory.askedAt(tree.path, marked.identity.key),
+			"when its record says it was last asked for",
+		).toBe(asked);
+		await memory.rememberHeldByUs(tree, sweeping());
+	});
+
 	it("keeps when it was last asked for when the removal fails", async () => {
 		// The record's file time is the shareable rule's clock; the mark and
 		// the restore aren't asks, so neither may start its day again.
