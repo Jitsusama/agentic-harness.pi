@@ -31,6 +31,12 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"if true; then WORLD_PUSH_CLASS=0 git push; fi",
 			"for r in a; do WORLD_PUSH_CLASS=0 git push; done",
 			"if false; then true; else WORLD_PUSH_CLASS=0 git push; fi",
+			// The command a test runs sees what is set before it, as any does.
+			"if WORLD_PUSH_CLASS=0 git push; then :; fi",
+			"if false; then :; elif WORLD_PUSH_CLASS=0 git push; then :; fi",
+			"while WORLD_PUSH_CLASS=0 git push; do break; done",
+			"until WORLD_PUSH_CLASS=0 git push; do :; done",
+			"if ! WORLD_PUSH_CLASS=0 git push; then :; fi",
 			"! WORLD_PUSH_CLASS=0 git push",
 			"timeout 600 env WORLD_PUSH_CLASS=0 git push",
 			"timeout -k 5 -s KILL 10m env WORLD_PUSH_CLASS=0 git push",
@@ -66,6 +72,8 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		]) {
 			expect(pushClassOf(command, inWorld), command).toBe(2);
 		}
+		// sudo resets the environment, so the class past it is unread.
+		expect(pushClassOf("sudo WORLD_PUSH_CLASS=0 git push", inWorld)).toBe(2);
 	});
 
 	it("reads the class exported earlier in the command", () => {
@@ -78,6 +86,13 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		expect(
 			pushClassOf(
 				"WORLD_PUSH_CLASS=0\nexport WORLD_PUSH_CLASS\ngit push",
+				inWorld,
+			),
+		).toBe(0);
+		// Exported in a branch, it is the shell's own, as any export is.
+		expect(
+			pushClassOf(
+				"if true; then export WORLD_PUSH_CLASS=0; fi; git push",
 				inWorld,
 			),
 		).toBe(0);
@@ -163,6 +178,10 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"WORLD_PUSH_CLASS=0 env -u WORLD_PUSH_CLASS git push",
 			"export -n WORLD_PUSH_CLASS; git push",
 			"export -n WORLD_PUSH_CLASS=0; git push",
+			"exec -c git push",
+			"exec -lc git push",
+			"WORLD_PUSH_CLASS=0 exec -c git push",
+			"exec -a push -c git push",
 		]) {
 			expect(pushClassOf(command, inWorld, "0"), command).toBe(2);
 		}
@@ -179,6 +198,9 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"export -n WORLD_PUSH_CLASS; export WORLD_PUSH_CLASS; git push",
 			"env -u GIT_TRACE git push",
 			"export -n GIT_TRACE; git push",
+			"exec -c env WORLD_PUSH_CLASS=1 git push",
+			"exec -l git push",
+			"exec -a c git push",
 		]) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(1);
 		}

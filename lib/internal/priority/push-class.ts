@@ -57,7 +57,7 @@ export function pushClassOfJob(job: {
  * continues included; else as an earlier step exported it, or assigned
  * it once exported; else `inherited`, the value the shell runs with,
  * until a step unsets it or takes its export with `export -n`, or the
- * walk's own `env -i` or `env -u` keeps it from git. Anything else, as a
+ * walk's own `env -i`, `env -u` or `exec -c` keeps it from git. Anything else, as a
  * value other than 0, 1 or 2, one set through a variable, or one
  * exported in a subshell, is {@link LAST_PUSH_CLASS}, as the gate counts
  * it. So is a command that walks none.

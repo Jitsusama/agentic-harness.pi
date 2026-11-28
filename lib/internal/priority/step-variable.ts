@@ -92,11 +92,23 @@ interface Own {
 }
 
 /**
- * The words that open a group or a branch of the shell's own, which the
- * command after them runs in the same shell: `{`, `then`, `do`, `else`
- * and `!`. A subshell's `(` is read off the word it opens.
+ * The words that open a group, a branch or a test of the shell's own,
+ * which the command after them runs in the same shell, with the
+ * variables set before it as its own: `{`, `then`, `do`, `else`, `!`,
+ * and the `if`, `elif`, `while` and `until` whose command it tests. A
+ * subshell's `(` is read off the word it opens.
  */
-const OPENS = new Set(["{", "then", "do", "else", "!"]);
+const OPENS = new Set([
+	"{",
+	"then",
+	"do",
+	"else",
+	"!",
+	"if",
+	"elif",
+	"while",
+	"until",
+]);
 
 /**
  * A program that runs the command after it with the environment it was
@@ -111,7 +123,12 @@ interface Wrapper {
 	readonly assigns: boolean;
 }
 
-/** The programs {@link ownAssignment} reads through, by {@link Wrapper}. */
+/**
+ * The programs {@link ownAssignment} reads through, by {@link Wrapper}.
+ * `sudo` is not one: it resets the environment it runs its command with
+ * (its `env_reset`), so what a variable would be past it is sudo's
+ * policy's to say, not the command's.
+ */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
 	[
 		"timeout",
@@ -156,8 +173,9 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
  * `timeout 600 env WORLD_PUSH_CLASS=0 git push` gives 0. Nothing for a
  * step that gives none, or one that only assigns, which sets the
  * shell's own. An `env` that empties the environment or takes the
- * variable out of it clears what came before it and keeps the shell's
- * own from the command.
+ * variable out of it, or an `exec -c`, which runs its command with an
+ * empty one, clears what came before it and keeps the shell's own from
+ * the command.
  */
 function ownAssignment(step: string, name: string): Own {
 	const words = step.trim().split(/\s+/).filter(Boolean);
@@ -186,7 +204,11 @@ function ownAssignment(step: string, name: string): Own {
 			return { given, cleared };
 		}
 		const options = pastOptions(words, at + 1, wrapper.valued);
-		if (word === "env" && envClears(words.slice(at + 1, options), name)) {
+		const read = words.slice(at + 1, options);
+		if (
+			(word === "env" && envClears(read, name)) ||
+			(word === "exec" && execClears(read))
+		) {
 			given = undefined;
 			cleared = true;
 		}
@@ -210,6 +232,28 @@ function envClears(options: readonly string[], name: string): boolean {
 			option === `--unset=${name}` ||
 			((option === "-u" || option === "--unset") && options[at + 1] === name),
 	);
+}
+
+/**
+ * Whether `exec`'s options hold `-c`, which runs its command with an
+ * empty environment, alone or among others, as `-lc`: read up to an `a`,
+ * whose name is the rest of its word or the word after it.
+ */
+function execClears(options: readonly string[]): boolean {
+	let named = false;
+	for (const option of options) {
+		if (named) {
+			named = false;
+			continue;
+		}
+		if (option === "--" || !option.startsWith("-")) continue;
+		const letters = option.slice(1);
+		const name = letters.indexOf("a");
+		const read = name === -1 ? letters : letters.slice(0, name);
+		if (read.includes("c")) return true;
+		named = name === letters.length - 1;
+	}
+	return false;
 }
 
 /** `env`'s options that run its command with an empty environment. */
@@ -239,10 +283,14 @@ function pastOptions(
  * What the shell knows of `name` after a step: an `export` sets and
  * exports it, an `export -n` keeps it from the commands the shell runs,
  * an `unset` clears it, and a step of assignments alone sets it,
- * exported only if it was.
+ * exported only if it was. Each is read past the words of
+ * {@link OPENS}, which run it in the same shell, as
+ * `then export WORLD_PUSH_CLASS=0` does.
  */
 function afterStep(step: string, name: string, variable: Variable): Variable {
-	const [first, ...rest] = step.trim().split(/\s+/).filter(Boolean);
+	const all = step.trim().split(/\s+/).filter(Boolean);
+	const opened = all.findIndex((word) => !OPENS.has(word));
+	const [first, ...rest] = opened === -1 ? [] : all.slice(opened);
 	if (first === "unset") {
 		return rest.includes(name)
 			? { value: undefined, exported: false }
