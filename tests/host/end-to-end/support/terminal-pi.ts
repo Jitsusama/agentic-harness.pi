@@ -11,12 +11,14 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sessionsDir } from "../../../../lib/internal/paths.ts";
 import { createPresences } from "../../../../lib/mesh/presence.ts";
+import { childOf, commandOf } from "../../../support/processes.ts";
 import { type Drawn, drawn } from "./drawn.ts";
 import { textOf, untilAnswered } from "./hosted-case.ts";
+import { scriptOnPath } from "./script.ts";
 import type { Seal } from "./seal.ts";
 
 /** The extension that registers the scripted model in a plain pi. */
@@ -125,7 +127,7 @@ export async function startTerminalPi(
 	await untilAnswered(
 		"pi starts in its terminal",
 		async () => {
-			pid = childOf(child.pid ?? 0) ?? 0;
+			pid = piUnder(child.pid) ?? 0;
 			return pid !== 0 || gone;
 		},
 		START_MS,
@@ -200,24 +202,19 @@ function inTerminal(options: TerminalStart) {
 	].map(quoted);
 	// script(1) reads no window from a pipe, so the terminal is told its
 	// size before pi starts in it; exec keeps the pid pi runs as.
-	const child = spawn(
-		"script",
-		[
-			"-qfec",
-			`stty rows ${ROWS} cols ${COLUMNS}; exec ${words.join(" ")}`,
-			"/dev/null",
-		],
-		{
-			cwd: options.cwd,
-			env: {
-				...options.seal.env,
-				...options.env,
-				TERM: "xterm-256color",
-				PI_HOST_PACKAGE_DIR: options.packageDir,
-			},
-			stdio: ["pipe", "pipe", "pipe"],
-		},
+	const script = scriptOnPath(
+		`stty rows ${ROWS} cols ${COLUMNS}; exec ${words.join(" ")}`,
 	);
+	const child = spawn(script.file, script.args, {
+		cwd: options.cwd,
+		env: {
+			...options.seal.env,
+			...options.env,
+			TERM: "xterm-256color",
+			PI_HOST_PACKAGE_DIR: options.packageDir,
+		},
+		stdio: ["pipe", "pipe", "pipe"],
+	});
 	const drawing: Drawn = drawn(ROWS, COLUMNS);
 	child.stdout.on("data", (chunk) => drawing.draw(String(chunk)));
 	let stderr = "";
@@ -231,26 +228,23 @@ function inTerminal(options: TerminalStart) {
 	return { child, drawing, errors, exited };
 }
 
+/**
+ * The pi script(1) runs under the launched pid `launched`, once it does:
+ * taken only once that pid runs script itself. A Mac's launch is bash's
+ * until its exec, and its helpers (the fifo's folder, its cat's
+ * subshell) are its children until then, which a Mac's pgrep -P may list
+ * first (#2385's second round, F24). By the exec bash has reaped each of
+ * them, so script's first child is its command, which execs pi.
+ */
+function piUnder(launched: number | undefined): number | undefined {
+	if (launched === undefined || commandOf(launched) !== "script")
+		return undefined;
+	return childOf(launched);
+}
+
 /** `word` quoted for sh. */
 function quoted(word: string): string {
 	return `'${word.replaceAll("'", `'\\''`)}'`;
-}
-
-/** The one process `parent` started, once it has. */
-function childOf(parent: number): number | undefined {
-	try {
-		const children = readFileSync(
-			`/proc/${parent}/task/${parent}/children`,
-			"utf8",
-		)
-			.trim()
-			.split(/\s+/)
-			.filter((one) => one !== "");
-		return children.length > 0 ? Number(children[0]) : undefined;
-	} catch {
-		// script(1) hasn't forked yet, or has ended: the poll asks again.
-		return undefined;
-	}
 }
 
 /** The log of `session` under the sessions folder, once pi has written one. */

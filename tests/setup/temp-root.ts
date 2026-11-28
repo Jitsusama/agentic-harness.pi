@@ -28,6 +28,7 @@ import {
 	readdirSync,
 	readFileSync,
 	readlinkSync,
+	realpathSync,
 	rmdirSync,
 	rmSync,
 	unlinkSync,
@@ -123,8 +124,10 @@ export default function setup(): () => void {
 	const previous = process.env.TMPDIR;
 	const previousSockets = process.env[SOCKET_ROOT];
 	sweepShortFolders(SHORT_PARENT);
-	const root = mkdtempSync(
-		join(runRootBase(process.platform, tmpdir()), "vitest-run-"),
+	// Resolved, since a Mac's /tmp is a link to /private/tmp and the host
+	// refuses state that lies past a link.
+	const root = realpathSync(
+		mkdtempSync(join(runRootBase(process.platform, tmpdir()), "vitest-run-")),
 	);
 	process.env.TMPDIR = root;
 	let sockets: string | undefined;
@@ -201,7 +204,8 @@ function nameRun(folder: string): void {
 }
 
 /**
- * The run's short folder, 14 bytes under /tmp, naming the run that made
+ * The run's short folder, 14 bytes under /tmp (22 under a Mac's
+ * /private/tmp), naming the run that made
  * it; or none where /tmp may not be written or isn't there, as under the
  * sandbox, which grants only TMPDIR. A test needing one then fails as it would have,
  * while every other test still runs. Any other error is a fault, and
@@ -211,7 +215,10 @@ function nameRun(folder: string): void {
 function socketRoot(): string | undefined {
 	let folder: string;
 	try {
-		folder = mkdtempSync(join(SHORT_PARENT, SHORT_PREFIX));
+		// Resolved, as the run's root is: on a Mac it lies under
+		// /private/tmp, 22 bytes in rather than 14, which still leaves a
+		// host's socket well inside the 104 a Mac allows.
+		folder = realpathSync(mkdtempSync(join(SHORT_PARENT, SHORT_PREFIX)));
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code ?? "";
 		if (REFUSED.has(code)) return undefined;

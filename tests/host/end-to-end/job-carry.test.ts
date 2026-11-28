@@ -37,6 +37,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { systemProgram } from "../../../lib/internal/sandbox/system-program.ts";
 import { SPAWNER_PROGRAM } from "../../../lib/internal/shell/spawner.ts";
+import { alive, runningWith } from "../../support/processes.ts";
 import { saidAfter, startHeldPi } from "./support/held-pi.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
 import {
@@ -113,22 +114,7 @@ function said(): string {
 
 /** The pid of the carried command's follow, by its command and the seal's HOME. */
 function followIn(home: string): number | undefined {
-	for (const name of readdirSync("/proc")) {
-		const pid = Number(name);
-		if (!Number.isInteger(pid)) continue;
-		try {
-			if (
-				readFileSync(`/proc/${pid}/cmdline`, "utf8") !==
-				`bash\0-c\0${CARRIED_FOLLOW}\0`
-			)
-				continue;
-			const env = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
-			if (env.includes(`HOME=${home}`)) return pid;
-		} catch {
-			// Gone, or another user's: not the follow asked about.
-		}
-	}
-	return undefined;
+	return runningWith(["bash", "-c", CARRIED_FOLLOW], `HOME=${home}`);
 }
 
 /**
@@ -153,11 +139,6 @@ async function followUp(home: string): Promise<number> {
 	if (follow === undefined)
 		throw new Error(`the carried command isn't running; ${said()}`);
 	return follow;
-}
-
-/** Whether a process is still there. */
-function alive(pid: number): boolean {
-	return existsSync(`/proc/${pid}`);
 }
 
 /**
@@ -185,6 +166,8 @@ function procOf(pid: number | string, file: string): string | undefined {
  * was left and where each part ran.
  */
 function processesOf(home: string): string {
+	// A Mac has no /proc to read them from; its failure says so instead.
+	if (!existsSync("/proc/self")) return "unread, with no /proc here";
 	const rows = readdirSync("/proc").flatMap((name) => {
 		if (!Number.isInteger(Number(name))) return [];
 		if (!procOf(name, "environ")?.split("\0").includes(`HOME=${home}`))
