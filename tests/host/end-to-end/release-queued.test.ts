@@ -25,7 +25,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
@@ -38,6 +38,7 @@ import {
 	toolAnswer,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
 import {
 	GO_AWAY,
 	SCRIPTED,
@@ -185,7 +186,10 @@ async function release(
 	}
 }
 
-it(
+/** Cases a Mac can't yet run, as BSD script there refuses its input. */
+const onLinux = itOnlyOn("linux", SCRIPT_REFUSES_A_SOCKET);
+
+onLinux(
 	"E27: a release as queued prompts follow a run's end loses none of them",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
@@ -298,7 +302,7 @@ it(
 	ROUND_TRIP_MS * 8,
 );
 
-it(
+onLinux(
 	"E28: a release of a conversation away mode keeps sending back lets it go, and it carries on in plain pi",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {

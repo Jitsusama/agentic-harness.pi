@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { type HostKind, hostKey } from "../../../host/service/address.ts";
 import type { SessionIdentity } from "../../../host/service/protocol.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
@@ -41,6 +41,7 @@ import {
 	turnEnded,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
 import { harnessUnder, sealQuest } from "./support/quests.ts";
 import { DAWDLE, DAWDLING, SCRIPTED } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
@@ -157,7 +158,10 @@ interface Held {
 	readonly cwd: string;
 }
 
-it(
+/** Cases a Mac can't yet run, as BSD script there refuses its input. */
+const onLinux = itOnlyOn("linux", SCRIPT_REFUSES_A_SOCKET);
+
+onLinux(
 	"E12: a release of all from busy hosts hands each back whole, to one plain pi",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {

@@ -49,7 +49,7 @@ import {
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { hostKey } from "../../../host/service/address.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
@@ -64,6 +64,7 @@ import {
 	textOf,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
 import { SCRIPTED, WAIT_A_WHILE } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
@@ -269,7 +270,10 @@ function moveTo(install: string, name: string): void {
 	renameSync(`${link}.new`, link);
 }
 
-it(
+/** Cases a Mac can't yet run, as BSD script there refuses its input. */
+const onLinux = itOnlyOn("linux", SCRIPT_REFUSES_A_SOCKET);
+
+onLinux(
 	"E29: a release hands the launcher the one it can open and only offers one whose folder went",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
@@ -346,7 +350,7 @@ it(
 	ROUND_TRIP_MS * 6,
 );
 
-it(
+onLinux(
 	"E30: a move whose run ends as its install moves still leaves its note",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
@@ -413,7 +417,7 @@ it(
 	ROUND_TRIP_MS * 5,
 );
 
-it(
+onLinux(
 	"E31: a folder its host left untrusted stays so in plain pi, which never asks",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {

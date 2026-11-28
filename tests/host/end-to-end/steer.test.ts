@@ -15,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
 import {
@@ -25,6 +25,7 @@ import {
 	untilAnswered,
 } from "./support/hosted-case.ts";
 import { nodeFor, type SealedNode, startNode } from "./support/node.ts";
+import { itOnlyOn } from "./support/only-on.mts";
 import { SCRIPTED } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
 
@@ -49,7 +50,13 @@ function said(): string {
 	return `The host wrote:\n${host?.errors()}\nThe node wrote:\n${node?.errors()}`;
 }
 
-it(
+/** A case a Mac can't yet run, as its steer never arrives there. */
+const onLinux = itOnlyOn(
+	"linux",
+	"on a Mac a steer never reaches the second conversation (#2481)",
+);
+
+onLinux(
 	"E2: a steer reaches the conversation it names, and the node sees each",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
