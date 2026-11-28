@@ -120,6 +120,51 @@ describe("walks of World's objects by the class World's push gate ranks", () => 
 		expect(nextTurn(aged, ROOMY, NOW)?.id).toBe("aged-one");
 	});
 
+	it("puts an aged walk ahead of fresh pushes and fetches of main, whatever it walks", () => {
+		// A fetch of another branch aged out of its class still followed
+		// every fresh class-0 push and fetch of main, so a stream of them
+		// could hold it with no end.
+		const jobs = [
+			walk("aged-review", CLASS_HOLDS_FOR_MS + 1, {
+				walk: "other",
+				what: "git fetch origin someone/branch",
+			}),
+			walk("push", 2_000, { walk: "push", what: "git push", pushClass: 0 }),
+			walk("main", 1_000, { pushClass: 0 }),
+		];
+		expect(ids(waitingInOrder(jobs, NOW))).toEqual([
+			"aged-review",
+			"push",
+			"main",
+		]);
+		expect(nextTurn(jobs, ROOMY, NOW)?.id).toBe("aged-review");
+	});
+
+	it("keeps aged walks in the order of their classes, then of when they asked", () => {
+		const aged = (id: string, pastMs: number, pushClass: 0 | 1 | 2) =>
+			walk(id, CLASS_HOLDS_FOR_MS + pastMs, { walk: "other", pushClass });
+		const jobs = [
+			aged("two", 9_000, 2),
+			aged("one", 8_000, 1),
+			aged("zero-later", 6_000, 0),
+			aged("zero", 7_000, 0),
+		];
+		expect(ids(waitingInOrder(jobs, NOW))).toEqual([
+			"zero",
+			"zero-later",
+			"one",
+			"two",
+		]);
+		expect(nextTurn(jobs, ROOMY, NOW)?.id).toBe("zero");
+		// Asked later, it stays behind, though its quest is put first.
+		const firstQuest = jobs.map((one) =>
+			one.id === "zero-later" ? { ...one, quest: "q" } : one,
+		);
+		expect(
+			ids(waitingInOrder(firstQuest, NOW, new Set(), new Set(["q"]))),
+		).toEqual(["zero", "zero-later", "one", "two"]);
+	});
+
 	it("never puts a walk behind other work asked after it, unless a walk placed ahead of it, asked after that work, goes first", () => {
 		const jobs = [
 			walk("later-class", 9_000, { pushClass: 2 }),

@@ -5,7 +5,7 @@
  */
 
 import type { Job } from "./job.ts";
-import { type PushClass, pushClassOfJob } from "./push-class.ts";
+import { pushClassOfJob } from "./push-class.ts";
 
 /** Where a push, a fetch of main or a branch's own walk stands in its class. */
 const LEADS = 0;
@@ -13,14 +13,19 @@ const LEADS = 0;
 /** Where any other walk stands in its class, behind those that lead. */
 const FOLLOWS = 1;
 
-/** The class a walk waiting past {@link CLASS_HOLDS_FOR_MS} waits as. */
-const AGED_CLASS: PushClass = 0;
+/** Where a walk waiting past {@link CLASS_HOLDS_FOR_MS} stands: first. */
+const AGED = 0;
+
+/** Where a walk that has not waited that long stands, behind those. */
+const FRESH = 1;
 
 /**
  * How long a walk waits by the class its caller gave World's push gate
- * before it waits as class 0 whatever it was given, so a stream of
- * sooner classes can't hold it with no end, as class-1 fetches of other
- * branches could hold a push given no class. None of the queue's bounds
+ * before it goes ahead of every walk that has waited less, whatever it
+ * was given and whatever it walks, so a stream of sooner classes, or of
+ * pushes and fetches of main of its own class, can't hold it with no
+ * end, as class-1 fetches of other branches could hold a push given no
+ * class. None of the queue's bounds
  * fits: each says how long something runs or is held, not how long a
  * class may be passed. Fetches of main from 4 to 5 November ran a median
  * 108 s, and nine in ten under 11 minutes, so 20 minutes leaves the
@@ -31,9 +36,11 @@ export const CLASS_HOLDS_FOR_MS = 20 * 60_000;
 
 /**
  * The line, with its walks of World's objects reordered among the
- * places walks hold: by the class their caller gave World's push gate,
- * 0 first (see push-class.ts), or as class 0 once one has waited past
- * {@link CLASS_HOLDS_FOR_MS} at `now`, and within a class pushes, fetches of
+ * places walks hold. First those that have waited past
+ * {@link CLASS_HOLDS_FOR_MS} at `now`, by the class their caller gave
+ * World's push gate, 0 first (see push-class.ts), then by when they
+ * were asked, so one aged keeps its class's order among them. Then the
+ * rest by that class, and within a class pushes, fetches of
  * main and a branch's own rebases, cherry-picks, reverts, merges and
  * sparse-checkouts first, then the rest, as fetches of other people's
  * branches, each group in the order it had.
@@ -56,19 +63,24 @@ export const CLASS_HOLDS_FOR_MS = 20 * 60_000;
 export function walksLeadingFirst(line: readonly Job[], now: number): Job[] {
 	const placed = line.map((job, at) => ({ job, at }));
 	const isWalk = ({ job }: { job: Job }) => job.kind === "world-walk";
-	const classOf = (job: Job) =>
-		now - Date.parse(job.since) > CLASS_HOLDS_FOR_MS
-			? AGED_CLASS
-			: pushClassOfJob(job);
+	const age = (job: Job) =>
+		now - Date.parse(job.since) > CLASS_HOLDS_FOR_MS ? AGED : FRESH;
 	const leads = (job: Job) =>
 		job.walk !== undefined && job.walk !== "other" ? LEADS : FOLLOWS;
-	// A sort keeps the order it had among equals.
+	// Among aged walks, when each was asked, since the line came in its
+	// own order (next-turn.ts's `waitingInOrder`); among fresh ones,
+	// whether it leads. A sort keeps the order it had among equals.
+	const after = (one: Job, other: Job) =>
+		age(one) === AGED
+			? Date.parse(one.since) - Date.parse(other.since)
+			: leads(one) - leads(other);
 	const walks = placed
 		.filter(isWalk)
 		.sort(
 			(one, other) =>
-				classOf(one.job) - classOf(other.job) ||
-				leads(one.job) - leads(other.job),
+				age(one.job) - age(other.job) ||
+				pushClassOfJob(one.job) - pushClassOfJob(other.job) ||
+				after(one.job, other.job),
 		);
 	// The places walks held, soonest first: the n-th walk placed takes the
 	// n-th of them unless its own was sooner.
