@@ -120,7 +120,7 @@ describe("walks of World's objects by the class World's push gate ranks", () => 
 		expect(nextTurn(aged, ROOMY, NOW)?.id).toBe("aged-one");
 	});
 
-	it("never puts a walk behind other work asked after it", () => {
+	it("never puts a walk behind other work asked after it, unless a walk placed ahead of it, asked after that work, goes first", () => {
 		const jobs = [
 			walk("later-class", 9_000, { pushClass: 2 }),
 			job("asked-after", { since: startedAgo(8_000) }),
@@ -133,9 +133,18 @@ describe("walks of World's objects by the class World's push gate ranks", () => 
 			"asked-after",
 			"asked-last",
 		]);
+		// The second class-0 walk, asked after the build, waits behind it,
+		// and the class-1 walk, placed after both, waits behind them all.
+		const behind = [
+			walk("w1", 9_000, { pushClass: 1 }),
+			job("o", { since: startedAgo(8_000) }),
+			walk("w2", 7_000, { pushClass: 0 }),
+			walk("w3", 6_000, { pushClass: 0 }),
+		];
+		expect(ids(waitingInOrder(behind, NOW))).toEqual(["w2", "o", "w3", "w1"]);
 	});
 
-	it("leaves other work its place, whatever class it carries", () => {
+	it("keeps other work in its order, whatever class it carries", () => {
 		const jobs = [
 			job("build", { since: startedAgo(9_000) }),
 			walk("bulk-walk", 8_000, { pushClass: 2 }),

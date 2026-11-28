@@ -37,9 +37,18 @@ export const CLASS_HOLDS_FOR_MS = 20 * 60_000;
  * main and a branch's own rebases, cherry-picks, reverts, merges and
  * sparse-checkouts first, then the rest, as fetches of other people's
  * branches, each group in the order it had.
- * Other work keeps its order. A walk takes the place the next walk
- * still to place held, or its own if that was sooner, so one put back
- * never lands behind other work that was behind it. On 5 November a push of Joel's waited 61
+ * Other work keeps its order among itself. The n-th walk placed takes
+ * the n-th place walks held, or its own if that was sooner, and lands
+ * ahead of all other work behind that place, once the walks placed
+ * before it have. So a walk put back lands behind other work that was
+ * behind it only where a walk placed ahead of it, asked after that
+ * work, goes first: with a class-1 walk, other work, then two class-0
+ * walks, the second class-0 walk and the class-1 walk both land behind
+ * the other work. No order would do better there: class order puts the
+ * class-1 walk last, and keeping it ahead of the other work would put
+ * that work behind both class-0 walks asked after it, which a stream of
+ * sooner walks could keep doing until the class ages.
+ * On 5 November a push of Joel's waited 61
  * minutes behind review fetches of single branches (80ECO2), and at
  * 17:24 on 27 November a class-0 fetch waited 2052 s behind class-1
  * walks.
