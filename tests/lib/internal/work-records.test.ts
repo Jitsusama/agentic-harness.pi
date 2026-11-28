@@ -399,7 +399,11 @@ describe("the work broker's records", () => {
 		expect(
 			recordedTrees(dir).find((tree) => tree.path.endsWith("old")),
 			"a record naming no session holds it for nobody",
-		).toEqual({ path: join(root, "trees", "old"), sessions: [] });
+		).toEqual({
+			path: join(root, "trees", "old"),
+			sessions: [],
+			shareable: false,
+		});
 	});
 
 	// 85PKB2's terms, 17 November: one listing per process, by the stamp.

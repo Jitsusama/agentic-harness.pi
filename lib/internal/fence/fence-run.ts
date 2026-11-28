@@ -8,7 +8,8 @@
  *   (`sandbox.ts`'s `wrapFor`): bubblewrap's root, then landrun with
  *   every path and only the listed sockets.
  * - **strict** is the strict profile's landrun, which reads and runs only
- *   what it lists and writes only the folder and its own, inside the
+ *   what it lists and writes only the folder, its own and the unshared
+ *   World trees its session holds (`world-trees.ts`), inside the
  *   fence's bubblewrap root: the runtime folder emptied, X's sockets
  *   gone, the home's secrets hidden. Either layer alone refuses the
  *   person's sockets on a current kernel; both stand, so an older
@@ -65,7 +66,7 @@ import { worldTreesAmong } from "../sandbox/world-trees.ts";
 import {
 	cutTreeDir,
 	treeRecordDir,
-	treesHeldAloneBy,
+	unsharedTreesHeldBy,
 } from "../work-records.ts";
 import { fenceArgs } from "./fence.ts";
 import { BWRAP_MOST_ARGS, bwrapArgsFile } from "./fence-args-file.ts";
@@ -334,7 +335,10 @@ export function fenceRunText(
 	const grants = machineGrants();
 	// The World trees the asker holds are its to write as the folder is,
 	// each bound back writable in the root with its `.git` file read-only.
-	const worldTrees = worldTreesAmong(heldNamed(place), home);
+	// None for a shared tree's run, where the node vouches for a remote
+	// asker and this process's session holds nothing of the asker's.
+	const worldTrees =
+		ask.shared === true ? [] : worldTreesAmong(heldNamed(place), home);
 	const inner = sandboxedCommand(
 		command,
 		strictRules({
@@ -494,17 +498,17 @@ function heldBy(
 
 /**
  * The trees the asker holds, as they are named: those the caller gave,
- * or else those the broker's records hold for its session alone, since
- * one writing a snapshot shared between readers would change what the
- * others read. None where no session is named or the records can't be
- * read, so strict then writes only its folder.
+ * or else the unshared ones the broker's records hold for its session
+ * (`unsharedTreesHeldBy`), since one writing a snapshot would change
+ * what its other readers read. None where no session is named or the
+ * records can't be read, so strict then writes only its folder.
  */
 function heldNamed(place: FenceRunPlace): readonly string[] {
 	if (place.heldTrees) return place.heldTrees;
 	const session = place.env.PI_SESSION_ID;
 	if (!session) return [];
 	try {
-		return treesHeldAloneBy(session, place.treeRecords ?? treeRecordDir());
+		return unsharedTreesHeldBy(session, place.treeRecords ?? treeRecordDir());
 	} catch {
 		// Unread records hold nothing here either.
 		return [];

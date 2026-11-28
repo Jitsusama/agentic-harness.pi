@@ -818,6 +818,28 @@ describe("Linux's strict fence, for the World trees its asker holds", () => {
 		expect(made.text).not.toContain(unheld);
 	});
 
+	it("takes none of its session's trees for a shared tree's run, where the node vouches for a remote asker", () => {
+		const treeRecords = join(own, "vouched-records");
+		createTreeMemory(treeRecords).remember({
+			identity: { key: "held", shareable: false },
+			path: held,
+			providerId: "git-worktree",
+			sessions: ["the-node"],
+		});
+		const made = fenceRunText(
+			{ kind: "strict", folder: work, words: ["true"], shared: true },
+			{
+				env: { XDG_RUNTIME_DIR: runtime, PI_SESSION_ID: "the-node" },
+				home,
+				sandbox: LAID,
+				treeRecords,
+			},
+		);
+		if (!("text" in made)) throw new Error(JSON.stringify(made));
+
+		expect(made.text).not.toContain(held);
+	});
+
 	it("grants nothing for a tree it doesn't hold", () => {
 		const { landrun, root } = strict([held]);
 

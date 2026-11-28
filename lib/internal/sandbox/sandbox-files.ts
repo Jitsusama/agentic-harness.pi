@@ -487,11 +487,17 @@ function strictRefusal(
 	// A held tree's `.git` file says where its git folder is, which git
 	// outside the fence then trusts, so it stays read-only as the fence
 	// keeps it; Landlock can't, inside a tree it lets a command write.
-	const gitFiles = worldTrees.map(({ tree }) => join(tree, ".git"));
+	// Matched without case, since a Mac's disk folds it and `.GIT` there
+	// is the same file; elsewhere that refuses only a name nobody uses.
+	const gitFiles = worldTrees.map(({ tree }) =>
+		join(tree, ".git").toLowerCase(),
+	);
 	for (const candidate of candidates) {
 		const real = leadsTo(candidate);
 		const pointer =
-			use === "write" && real !== undefined && gitFiles.includes(real);
+			use === "write" &&
+			real !== undefined &&
+			gitFiles.includes(real.toLowerCase());
 		if (pointer) {
 			return `${SANDBOX_VARIABLE}=${STRICT} holds pi's file tools to its fence: ${toolName} may not write a held tree's .git file, and ${path} leads to ${real}, so it didn't run.`;
 		}

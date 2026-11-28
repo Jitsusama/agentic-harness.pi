@@ -575,10 +575,23 @@ describe("a strict session's writes in the World trees it holds", () => {
 		expect(
 			refusal("write", { path: join(tree, ".git"), content: "x" }, held),
 		).toContain("may not write a held tree's .git file");
+		// A Mac's disk folds case, so `.GIT` there is the same file.
+		expect(
+			refusal("write", { path: join(tree, ".GIT"), content: "x" }, held),
+		).toContain("may not write a held tree's .git file");
 		expect(refusal("read", { path: join(tree, ".git") }, held)).toBe(undefined);
 	});
 
 	it("never reach a tree another session holds", () => {
+		writeFileSync(
+			join(treeRecordDir(), "s-other.json"),
+			JSON.stringify({
+				identity: { key: "s-other", shareable: false },
+				path: other,
+				providerId: "git-worktree",
+				sessions: ["another-session"],
+			}),
+		);
 		expect(
 			refusal("write", { path: join(other, "file.ts"), content: "x" }, held),
 		).toContain("may write only");

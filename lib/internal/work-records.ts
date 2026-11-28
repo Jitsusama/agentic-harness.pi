@@ -28,6 +28,7 @@ import {
 import { isGone, isPassingFault } from "./files/errno.ts";
 import { stateDir } from "./paths.ts";
 import { processGlobal } from "./process/process-global.ts";
+import { isRecord } from "./record.ts";
 
 /** The folder of the work broker's records of the trees it cut. */
 export function treeRecordDir(): string {
@@ -43,6 +44,12 @@ export function cutTreeDir(): string {
 export interface RecordedTree {
 	readonly path: string;
 	readonly sessions: readonly string[];
+	/**
+	 * Whether its kind may be handed to several sessions, as a snapshot
+	 * is, rather than to one session and its lanes, as a worktree is.
+	 * A record that doesn't say counts as shareable.
+	 */
+	readonly shareable: boolean;
 }
 
 /** The records as one reading found them. */
@@ -216,8 +223,10 @@ function folderNow(dir: string): Folder | "gone" | "unseen" {
  * process is handed these, and the fence grants writes from them.
  */
 function recordedOf(tree: HeldTree): RecordedTree {
+	const identity: unknown = tree.identity;
 	return Object.freeze({
 		path: tree.path,
+		shareable: !(isRecord(identity) && identity.shareable === false),
 		sessions: Object.freeze(
 			Array.isArray(tree.sessions)
 				? tree.sessions.filter((one): one is string => typeof one === "string")
@@ -593,19 +602,31 @@ export function treesHeldBy(
 }
 
 /**
- * The folders of the trees the records in `dir` name as held by
- * `session` and no other: what that session may change without changing
- * what another reads, as a snapshot shared between readers is not.
+ * The folders of the trees `session` may change without changing what
+ * another session reads: those whose every record in `dir` is of a kind
+ * no other session is handed, as a worktree is, and names `session`
+ * among its holders. Judged by kind rather than by how many sessions a
+ * record names now: a subagent's worktree names its fleet's session as
+ * well, and a snapshot held by one session for now is handed, as it was
+ * left, to the next that asks for its commit. Judged by path, since two
+ * records can name one folder.
  */
-export function treesHeldAloneBy(
+export function unsharedTreesHeldBy(
 	session: string,
 	dir: string = treeRecordDir(),
 ): string[] {
-	return recordedTrees(dir)
-		.filter(
-			(tree) => tree.sessions.length === 1 && tree.sessions[0] === session,
+	const byPath = new Map<string, RecordedTree[]>();
+	for (const tree of recordedTrees(dir)) {
+		const path = resolve(tree.path);
+		byPath.set(path, [...(byPath.get(path) ?? []), tree]);
+	}
+	return [...byPath]
+		.filter(([, records]) =>
+			records.every(
+				(tree) => !tree.shareable && tree.sessions.includes(session),
+			),
 		)
-		.map((tree) => tree.path);
+		.map(([path]) => path);
 }
 
 /**

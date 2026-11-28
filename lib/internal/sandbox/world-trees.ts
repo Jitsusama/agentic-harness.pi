@@ -1,7 +1,7 @@
 /**
  * The World trees a strict session may write besides its folder: each
- * tree the work broker's records hold for it alone that stands in
- * World's trees folder as a worktree. Under strict only the working
+ * unshared tree the work broker's records hold for it, its lanes'
+ * included, that stands in World's trees folder as a worktree. Under strict only the working
  * folder was writable, so a lane that cut a World tree and worked in it
  * from its quest's folder could read and write none of it (HMYVFW,
  * through ISXEG8).
@@ -12,9 +12,9 @@
  * quest guard adopting where a write lands), and its README lies where
  * a strict command in the quest's folder may rewrite it, so a session
  * steered by a stranger's text could have granted itself another lane's
- * tree. A tree the records name for several sessions, as a snapshot
- * shared between readers, grants none of them: one writing it would
- * change what the others read.
+ * tree. A tree of a shareable kind, as a snapshot is, grants none of
+ * its holders, even one holding it alone for now: one writing it would
+ * change what its later readers are handed.
  *
  * A tree counts only where it really lies strictly inside the folder
  * `~/world/trees` leads to, reached through no link beneath it, and holds
@@ -25,7 +25,7 @@
 
 import { lstatSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { treesHeldAloneBy } from "../work-records.ts";
+import { unsharedTreesHeldBy } from "../work-records.ts";
 import { lies, real, worktreeRepository } from "./tree-git.ts";
 
 /** A World tree a strict session writes, and the repository git reads there. */
@@ -90,22 +90,25 @@ function worldTreeAt(
 
 /**
  * The World trees a strict session `session` writes: those the broker's
- * records `records` hold for it alone, as {@link worldTreesAmong} keeps
- * them.
+ * records `records` hold for it unshared, as {@link worldTreesAmong}
+ * keeps them.
  */
 export function sessionWorldTrees(
 	session: string | undefined,
 	home: string,
 	records?: string,
 ): WorldTree[] {
-	return worldTreesAmong(heldAloneBy(session, records), home);
+	return worldTreesAmong(unsharedHeldBy(session, records), home);
 }
 
-/** The trees the records hold for `session` alone; none where they can't be read. */
-function heldAloneBy(session: string | undefined, records?: string): string[] {
+/** The unshared trees the records hold for `session`; none where they can't be read. */
+function unsharedHeldBy(
+	session: string | undefined,
+	records?: string,
+): string[] {
 	if (!session) return [];
 	try {
-		return treesHeldAloneBy(session, records);
+		return unsharedTreesHeldBy(session, records);
 	} catch {
 		// Unread records grant nothing: a command writes fewer trees.
 		return [];

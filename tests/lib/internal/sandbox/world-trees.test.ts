@@ -169,6 +169,70 @@ describe("the World trees a session writes", () => {
 		expect(sessionWorldTrees("another-session", home, records)).toEqual([]);
 	});
 
+	it("counts a lane's worktree for the lane and for the session that ran its fleet, which its record names both", () => {
+		const records = join(base, "records");
+		const lane = worktree("s-lane");
+		createTreeMemory(records).remember({
+			identity: { key: "lane", shareable: false },
+			path: lane,
+			providerId: "git-worktree",
+			sessions: ["the-lane", "the-session"],
+		});
+		for (const session of ["the-lane", "the-session"]) {
+			expect(sessionWorldTrees(session, home, records)).toEqual([
+				{ tree: lane, repository },
+			]);
+		}
+		expect(sessionWorldTrees("another-session", home, records)).toEqual([]);
+	});
+
+	it("counts no snapshot, even one a single session holds for now, since the next to ask for its commit is handed it as left", () => {
+		const records = join(base, "records");
+		const snapshot = worktree("s-snapshot");
+		createTreeMemory(records).remember({
+			identity: { key: "snapshot", shareable: true },
+			path: snapshot,
+			providerId: "git-worktree",
+			sessions: ["the-session"],
+		});
+		expect(sessionWorldTrees("the-session", home, records)).toEqual([]);
+	});
+
+	it("counts no tree a second record names as a snapshot, judging the folder by every record of it", () => {
+		const records = join(base, "records");
+		const both = worktree("s-both");
+		const memory = createTreeMemory(records);
+		memory.remember({
+			identity: { key: "as-worktree", shareable: false },
+			path: both,
+			providerId: "git-worktree",
+			sessions: ["the-session"],
+		});
+		memory.remember({
+			identity: { key: "as-snapshot", shareable: true },
+			path: both,
+			providerId: "git-worktree",
+			sessions: ["the-session"],
+		});
+		expect(sessionWorldTrees("the-session", home, records)).toEqual([]);
+	});
+
+	it("counts no tree whose record doesn't say its kind", () => {
+		const records = join(base, "records");
+		const unsaid = worktree("s-unsaid");
+		mkdirSync(records, { recursive: true });
+		writeFileSync(
+			join(records, "unsaid.json"),
+			JSON.stringify({
+				identity: { key: "unsaid" },
+				path: unsaid,
+				providerId: "git-worktree",
+				sessions: ["the-session"],
+			}),
+		);
+		expect(sessionWorldTrees("the-session", home, records)).toEqual([]);
+	});
+
 	it("counts none where the records can't be read", () => {
 		worktree("s-mine");
 		expect(
