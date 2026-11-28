@@ -851,7 +851,9 @@ function usable(written: Written): written is Required<Written> {
  * ask time, ending the whole run. A mark with no owner is one no code
  * that ships wrote; read as a stopped removal, it was finished unjudged,
  * past every gate that keeps a tree, so `"going": 0` beside a tree's
- * uncommitted work would have it released.
+ * uncommitted work would have it released. So is one with no date, as
+ * every mark this code writes is dated: its owner alone made it read as
+ * a stopped removal and finished it unjudged just the same.
  */
 function heldOf(written: Written): HeldTree {
 	const held = written as unknown as HeldTree;
@@ -862,7 +864,10 @@ function heldOf(written: Written): HeldTree {
 		going !== null &&
 		!Array.isArray(going) &&
 		"by" in going &&
-		isOwner(going.by)
+		isOwner(going.by) &&
+		"at" in going &&
+		typeof going.at === "number" &&
+		Number.isFinite(going.at)
 	) {
 		return held;
 	}

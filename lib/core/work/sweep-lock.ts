@@ -176,8 +176,15 @@ function noteTaken(lockPath: string, id: string, pid: number): void {
 	}
 	const kept = [...noted, `${id} ${pid} ${Date.now()}`].slice(-TAKEN_KEPT);
 	const next = `${takenPath(lockPath)}.${process.pid}-${randomBytes(4).toString("hex")}`;
-	writeFileSync(next, `${kept.join("\n")}\n`);
-	renameSync(next, takenPath(lockPath));
+	// Gone when it can't be written or renamed in, as on a full disk, so
+	// each takeover that fails leaves no file of its own beside the lock.
+	try {
+		writeFileSync(next, `${kept.join("\n")}\n`);
+		renameSync(next, takenPath(lockPath));
+	} catch (error) {
+		rmSync(next, { force: true });
+		throw error;
+	}
 }
 
 /**

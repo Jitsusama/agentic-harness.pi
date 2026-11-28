@@ -1481,6 +1481,26 @@ describe("a tree a sweep is removing", () => {
 		expect(memory.recall(), "its record once reopened").toEqual([unmarked]);
 	});
 
+	it("reads a mark with no date as none", async () => {
+		// Every mark this code writes is dated; read as a stopped removal, one
+		// with an owner alone was finished unjudged, past every gate.
+		const memory = memoryAt();
+		const marks: unknown[] = [{ by: ENDED }, { by: ENDED, at: "1" }];
+		const trees = marks.map((going, index) => {
+			const tree = ended(`snapshot-${index}`);
+			memory.remember({ ...tree, going } as unknown as HeldTree);
+			return tree;
+		});
+
+		expect(byKey(memory.recall()), "its records").toEqual(trees);
+		for (const tree of trees) {
+			expect(
+				await memory.goingState(tree, sweeping()),
+				`${tree.identity.key} read as`,
+			).toBe("standing");
+		}
+	});
+
 	it("ends its removal's lock when marking a stopped removal's records throws", async () => {
 		// Left, the lock would read as a removal that runs, refusing the tree
 		// to every ask until this process ended.
