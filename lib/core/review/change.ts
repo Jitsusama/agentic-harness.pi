@@ -26,7 +26,10 @@ export interface RepoLocator {
 	key: string;
 	/** Remote URL, when the repo has one. */
 	remoteUrl?: string;
-	/** Absolute path to a local checkout, when there is one. */
+	/**
+	 * Absolute path to a local checkout, when there is one, or a bare
+	 * repository's git dir, where git reads refs and history but no files.
+	 */
 	localPath?: string;
 }
 
