@@ -335,9 +335,12 @@ export async function merge(
 	// optional. The head this change is at is already in hand.
 	const guard = await headGuard(bound, change.label, params.expectedHead);
 	if ("refusal" in guard) return refuse(guard.refusal);
+	// A blank method asks for none, the same to the gate, the person and
+	// the backend, rather than reading as asked to one and not the other.
+	const method = params.method?.trim() || undefined;
 	// The repo's own say comes before the person is asked, so a head its
 	// gate refuses never reaches a confirmation.
-	const said = await gated(gating, bound, change, guard.head, params.method);
+	const said = await gated(gating, bound, change, guard.head, method);
 	if ("refused" in said) return refuse(said.refused);
 	const expectedHead = guard.head ?? said.passed;
 
@@ -346,7 +349,7 @@ export async function merge(
 		`Merge ${change.label}`,
 		[
 			`${GLYPH.target} ${change.label}`,
-			params.method ? `   ${params.method}` : "   the repo's own merge policy",
+			method ? `   ${method}` : "   the repo's own merge policy",
 			expectedHead
 				? `   only if the head is still ${expectedHead}`
 				: `   ${GLYPH.refused} unguarded: this merges whatever the head is now, including work pushed since you last looked`,
@@ -361,7 +364,7 @@ export async function merge(
 	if (moved !== undefined) return refuse(moved);
 
 	const outcome = await authoring.merge(change, {
-		...(params.method === undefined ? {} : { method: params.method }),
+		...(method === undefined ? {} : { method }),
 		...(expectedHead === undefined ? {} : { expectedHead }),
 	});
 

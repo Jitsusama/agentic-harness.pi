@@ -23,7 +23,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type AuthoringCapabilities,
 	type Change,
@@ -99,16 +99,18 @@ const PUSHED = "0f3c9a1d7e2b4c6a8d0e1f2a3b4c5d6e7f8a9b0c";
 /**
  * A backend that merges, and records whether it was ever asked to. Its
  * change reads as `read` says, at AT unless a test moves it, on the
- * forge `forge` names.
+ * forge `forge` names, under the provider id `id`, the forge's own
+ * unless a real provider would be registered over it.
  */
 function mergingProvider(
 	read: () => Change = () => proposal,
 	forge = "meteorite",
+	id = forge,
 ) {
 	const merges: unknown[] = [];
 	const key = `${forge}:shop/world`;
 	const provider = stubProvider({
-		id: forge,
+		id,
 		priority: 50,
 		claimRepo: () => ({ key }),
 		claimReference: (input) => ({
@@ -342,10 +344,101 @@ describe("merging behind a head guard", () => {
 			rmSync(root, { recursive: true, force: true });
 		}
 
+		expect(merges, "the gate read squash and let the head through").toEqual([
+			{ method: "squash", expectedHead: AT },
+		]);
+	});
+
+	it("hands its repo's gate no method when none was asked, whatever pi was started with", async () => {
+		// A leftover in pi's own environment would read as asked.
+		vi.stubEnv("REVIEW_MERGE_METHOD", "squash");
+		const { provider, merges } = mergingProvider();
+		registerReviewProvider(provider);
+		gateIs(`test "\${REVIEW_MERGE_METHOD-unset}" = unset && test ${AT} =`);
+		const { checkout, root } = checkoutWithOrigin();
+
+		try {
+			for (const method of [undefined, "", "  "]) {
+				await offer({
+					action: "merge",
+					change: "438",
+					...(method === undefined ? {} : { method }),
+					repo: checkout,
+				});
+			}
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+			vi.unstubAllEnvs();
+		}
+
 		expect(
 			merges,
-			"the gate read squash and let the head through",
-		).toHaveLength(1);
+			"a blank method is none, to the gate and the backend alike",
+		).toEqual([
+			{ expectedHead: AT },
+			{ expectedHead: AT },
+			{ expectedHead: AT },
+		]);
+	});
+
+	it("refuses a method a github gate can't read, before the gate runs", async () => {
+		// The forge is read from the repo, so a stub of another id claiming a
+		// github repo reaches the refusal the real provider would.
+		const { checkout, root } = checkoutWithOrigin();
+		const ran = join(root, "ran");
+		const { provider, merges } = mergingProvider(
+			() => proposal,
+			"github",
+			"github-stub",
+		);
+		registerReviewProvider(provider);
+		gateIs(`touch ${JSON.stringify(ran)} && test ${AT} =`, "github");
+
+		let answer: unknown;
+		let gateRan = false;
+		try {
+			answer = await offer({
+				action: "merge",
+				change: "438",
+				method: "fast-forward",
+				repo: checkout,
+			});
+			gateRan = existsSync(ran);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+
+		expect(JSON.stringify(answer), "the refusal says why").toContain(
+			'not \\"fast-forward\\"',
+		);
+		expect(gateRan, "the gate never ran").toBe(false);
+		expect(merges, "nothing merges").toEqual([]);
+	});
+
+	it("hands a queued gate the method the merge asked for", async () => {
+		const root = mkdtempSync(join(tmpdir(), "gated-"));
+		const { provider, merges } = mergingProvider(() => proposal, "delta");
+		registerReviewProvider(provider);
+		gateIs(
+			`test "\${REVIEW_MERGE_METHOD-unset}" = squash && test ${AT} =`,
+			"delta",
+			true,
+		);
+
+		try {
+			await offer({
+				action: "merge",
+				change: "438",
+				method: "squash",
+				repo: root,
+			});
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+
+		expect(merges, "the queued gate read squash").toEqual([
+			{ method: "squash", expectedHead: AT },
+		]);
 	});
 
 	it("refuses a merge when a push landed while the gate ran", async () => {

@@ -219,7 +219,12 @@ with that variable unset, so one left in pi's own environment never
 reads as asked; merge-net reads it to merge each rider as asked. On
 a `github:` repo a method other than `merge`, `squash` or `rebase` is
 refused before the gate runs, since those are the only words its gate
-acts on; another forge's gate is handed the method as asked.
+acts on; another forge's gate is handed the method as asked, text a
+model wrote, which that gate must treat as untrusted. A blank method
+is none. With none asked the backend chooses (GitHub by the repo's
+settings), so a gate that merges should take the same default as the
+repo, not guess one. The gate runs before the person confirms, so a
+gate that merges as it runs acts on a method nobody has approved yet.
 
 A gate has five minutes unless it names its own, from 1 to 180:
 
