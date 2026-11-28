@@ -148,6 +148,7 @@ import { quoted, SANDBOXED_COMMAND } from "./sandbox-shell.ts";
 import { folderGit, heldTree, sessionWorktrees } from "./sandbox-trees.ts";
 import {
 	type Rule,
+	STRICT_TMPDIR,
 	sandboxFolders,
 	sessionFolderName,
 	strictRules,
@@ -217,11 +218,14 @@ export function tooLong(
 /**
  * Variables kept from the sandbox whatever their names: the bus's address
  * names a socket it can't reach anyway, and Nix and the cache are pointed
- * at the sandbox's own instead.
+ * at the sandbox's own instead. The strict marker comes only from the
+ * rules, beside the folder they hand, never from what started the
+ * command, whatever `KEPT` comes to allow.
  */
 const WITHHELD = [
 	"DBUS_SESSION_BUS_ADDRESS",
 	"NIX_REMOTE",
+	STRICT_TMPDIR,
 	"TMPDIR",
 	"XDG_CACHE_HOME",
 ] as const;

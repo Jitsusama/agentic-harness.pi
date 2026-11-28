@@ -28,6 +28,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	firstLines,
 	noneFound,
+	removalReason,
 	removerFolders,
 	removeTree,
 	removeTreeOff,
@@ -110,6 +111,16 @@ function filled(at: string, count: number): string {
 	mkdirSync(at, { recursive: true });
 	for (let i = 0; i < count; i++) writeFileSync(join(at, `x${i}`), "");
 	return at;
+}
+
+/** What `run` threw, or a failure of the test when it threw nothing. */
+function thrown(run: () => void): unknown {
+	try {
+		run();
+	} catch (error) {
+		return error;
+	}
+	throw new Error("expected it to throw");
 }
 
 /** A swapper watching `victim`, answered once its watch is set. */
@@ -252,6 +263,10 @@ describe("removing a tree", () => {
 		await expect(removeTreeOff(join(folder, "tree"), [folder])).rejects.toThrow(
 			/no rm found/,
 		);
+		expect(
+			removalReason(thrown(() => removeTree(join(folder, "tree"), [folder]))),
+			"pi's own words, all of them",
+		).toMatch(/^no rm found/);
 		expect(readdirSync(tree)).toHaveLength(2);
 	});
 
@@ -282,6 +297,14 @@ describe("removing a tree", () => {
 				await expect(removeTreeOff(tree)).rejects.toThrow(
 					/rm couldn't remove .*tree: rm: /,
 				);
+				filled(join(tree, "d"), 1);
+				expect(
+					removalReason(thrown(() => removeTree(tree))),
+					"rm's words name what is in the tree, so pi says nothing of them",
+				).toBeUndefined();
+				filled(join(tree, "d"), 1);
+				const off = await removeTreeOff(tree).catch((error: unknown) => error);
+				expect(removalReason(off), "nor off the thread").toBeUndefined();
 			} finally {
 				chmodSync(outer, 0o755);
 			}
