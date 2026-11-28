@@ -10,6 +10,7 @@
  * draft about itself.
  */
 
+import { dirname } from "node:path";
 import type { Exec } from "../exec/index.ts";
 import { run } from "../exec/index.ts";
 import { resolveRepo, resolveTarget } from "./bind.ts";
@@ -185,7 +186,12 @@ export function createReviewEngine(deps: ReviewEngineDeps): ReviewEngine {
 		return { repoRoot, remoteUrls, ...(origin ? { origin } : {}) };
 	}
 
-	/** The git dir of the bare repository `cwd` is in, or nothing. */
+	/**
+	 * The git dir of the bare repository `cwd` is in, or nothing. One that
+	 * lies inside a work tree is nothing too: its config, remotes and all,
+	 * is whoever wrote that clone's to choose, as a test fixture's or a
+	 * planted one's would be, not a repository the person cloned.
+	 */
 	async function bareGitDir(cwd: string): Promise<string | undefined> {
 		const read = await deps.exec("git", [
 			"-C",
@@ -195,8 +201,16 @@ export function createReviewEngine(deps: ReviewEngineDeps): ReviewEngine {
 			"--absolute-git-dir",
 		]);
 		if (read.code !== 0) return undefined;
-		const [bare, dir] = read.stdout.trim().split("\n");
-		return bare === "true" && dir ? dir.trim() : undefined;
+		const [bare, found] = read.stdout.trim().split("\n");
+		const dir = found?.trim();
+		if (bare !== "true" || !dir) return undefined;
+		const around = await deps.exec("git", [
+			"-C",
+			dirname(dir),
+			"rev-parse",
+			"--is-inside-work-tree",
+		]);
+		return around.stdout.trim() === "true" ? undefined : dir;
 	}
 
 	/** Wrap a resolved target in everything reachable from it. */

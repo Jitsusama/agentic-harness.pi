@@ -95,6 +95,25 @@ describe("probing a checkout", () => {
 		const probe = await engine.probe("/src/app/.git");
 		expect(probe).toEqual({});
 	});
+
+	it("reports nothing for a bare repository inside a work tree", async () => {
+		// Its remotes are whoever wrote the clone's to choose, as a
+		// fixture's or a planted one's would be.
+		const { engine } = engineWith([
+			{ when: ["--show-toplevel"], code: 128, stderr: "not a work tree" },
+			{
+				when: ["--is-bare-repository"],
+				stdout: "true\n/src/app/fixtures/planted.git\n",
+			},
+			{
+				when: ["/src/app/fixtures", "--is-inside-work-tree"],
+				stdout: "true\n",
+			},
+			{ when: ["remote"], stdout: "origin\n" },
+		]);
+		const probe = await engine.probe("/src/app/fixtures/planted.git");
+		expect(probe).toEqual({});
+	});
 });
 
 describe("resolving a reference", () => {

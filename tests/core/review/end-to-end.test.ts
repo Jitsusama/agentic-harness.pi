@@ -166,4 +166,26 @@ describe("reviewing a real range", () => {
 			rmSync(bare, { recursive: true, force: true });
 		}
 	});
+
+	it("takes no bare repository committed inside a clone as one", async () => {
+		const planted = join(repo, "planted.git");
+		try {
+			await git(repo, "init", "--bare", "--quiet", planted);
+			await git(
+				planted,
+				"remote",
+				"add",
+				"origin",
+				"https://example.com/planted.git",
+			);
+			const engine = createReviewEngine({
+				exec,
+				store: createDraftStore(drafts),
+			});
+
+			expect(await engine.probe(planted)).toEqual({});
+		} finally {
+			rmSync(planted, { recursive: true, force: true });
+		}
+	});
 });
