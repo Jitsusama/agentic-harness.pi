@@ -11,6 +11,10 @@
  * read. The message sends the reader looking for a push that never happened,
  * and the one fact that would end the search, which head the change is
  * actually at, is known here and was not being said.
+ *
+ * Long because every case drives the one merge path, head guard, gate and
+ * method alike, through the same stub backend, gate config and origin
+ * checkout; split, each part would carry its own copy of those fixtures.
  */
 
 import { execFileSync } from "node:child_process";
