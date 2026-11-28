@@ -162,14 +162,53 @@ export function writableArgs(path: string): string[] {
 	return ["-R", "-P", "--", "u+w", path];
 }
 
+/**
+ * Why a run of `rm` or `chmod` failed: the tool's own words, which name
+ * what is in the tree, or pi's, which name only the run.
+ */
+interface Said {
+	readonly text: string;
+	readonly byTool: boolean;
+}
+
+/** A removal that failed, keeping apart what pi said of it. */
+interface RefusedRemoval extends Error {
+	/** What pi said of why, leaving out the tools' words; nothing when theirs were all. */
+	readonly piSaid: string | undefined;
+}
+
 /** Why `rm` left `at`, with why `chmod` couldn't help it where it failed too. */
 function leftBecause(
 	at: string,
-	said: string,
-	chmodSaid: string | undefined,
-): string {
-	const first = chmodSaid === undefined ? "" : ` (chmod first: ${chmodSaid})`;
-	return `rm couldn't remove ${at}: ${said}${first}`;
+	said: Said,
+	chmodSaid: Said | undefined,
+): RefusedRemoval {
+	const first =
+		chmodSaid === undefined ? "" : ` (chmod first: ${chmodSaid.text})`;
+	const piSaid = [said, chmodSaid]
+		.filter((one): one is Said => one !== undefined && !one.byTool)
+		.map((one) => one.text)
+		.join("; ");
+	return Object.assign(
+		new Error(`rm couldn't remove ${at}: ${said.text}${first}`),
+		{ piSaid: piSaid === "" ? undefined : piSaid },
+	);
+}
+
+/**
+ * What pi itself says of why a removal threw, leaving out what `rm` and
+ * `chmod` said, which names what is in the tree, an earlier writer's
+ * choice of words; nothing when the tools' words were all there was. A
+ * removal that never ran them, for want of a trusted `rm`, says it all.
+ */
+export function removalReason(error: unknown): string | undefined {
+	if (isRefusedRemoval(error)) return error.piSaid;
+	return error instanceof Error ? error.message : String(error);
+}
+
+/** Whether `error` is a removal the tools refused, with what pi said kept apart. */
+function isRefusedRemoval(error: unknown): error is RefusedRemoval {
+	return error instanceof Error && "piSaid" in error;
 }
 
 /** An error's code, when it has one. */
@@ -202,13 +241,24 @@ function failure(
 	stderr: string,
 	status: number | null,
 	signal: string | null,
-): string {
-	if (signal === "SIGTERM") return "timed out after 10 min, part removed";
-	return firstLines(stderr) || `exit ${status ?? signal}`;
+): Said {
+	if (signal === "SIGTERM") return piSays(TIMED_OUT);
+	const told = firstLines(stderr);
+	return told === ""
+		? piSays(`exit ${status ?? signal}`)
+		: { text: told, byTool: true };
+}
+
+/** What a run timed out says. */
+const TIMED_OUT = "timed out after 10 min, part removed";
+
+/** Words of pi's own, naming nothing in the tree. */
+function piSays(text: string): Said {
+	return { text, byTool: false };
 }
 
 /** One synchronous run of `program`: undefined when it did all, else why. */
-function runSync(program: Program, args: string[]): string | undefined {
+function runSync(program: Program, args: string[]): Said | undefined {
 	const run = spawnSync(program.path, args, {
 		argv0: program.name,
 		env: SAID_PLAINLY,
@@ -218,17 +268,15 @@ function runSync(program: Program, args: string[]): string | undefined {
 		timeout: RM_TIMEOUT_MS,
 	});
 	if (run.error) {
-		if (code(run.error) === "ETIMEDOUT") {
-			return "timed out after 10 min, part removed";
-		}
-		return run.error.message;
+		if (code(run.error) === "ETIMEDOUT") return piSays(TIMED_OUT);
+		return piSays(run.error.message);
 	}
 	if (run.status === 0) return undefined;
 	return failure(run.stderr, run.status, run.signal);
 }
 
 /** `runSync`, off the thread. */
-function runOff(program: Program, args: string[]): Promise<string | undefined> {
+function runOff(program: Program, args: string[]): Promise<Said | undefined> {
 	return new Promise((resolve) => {
 		const child = spawn(program.path, args, {
 			argv0: program.name,
@@ -242,7 +290,7 @@ function runOff(program: Program, args: string[]): Promise<string | undefined> {
 		child.stderr?.on("data", (chunk: string) => {
 			if (stderr.length < 4096) stderr += chunk;
 		});
-		child.once("error", (error) => resolve(error.message));
+		child.once("error", (error) => resolve(piSays(error.message)));
 		child.once("close", (status, signal) => {
 			resolve(status === 0 ? undefined : failure(stderr, status, signal));
 		});
@@ -266,13 +314,13 @@ export function removeTree(
 	const kept = folders ?? removerFolders();
 	const rm = systemTool("rm", kept);
 	let said = runSync(rm, rmArgs(at));
-	let chmodSaid: string | undefined;
+	let chmodSaid: Said | undefined;
 	if (said !== undefined && way.evenReadOnly === true) {
 		const chmod = systemTool("chmod", kept);
 		chmodSaid = runSync(chmod, writableArgs(at));
 		said = runSync(rm, rmArgs(at));
 	}
-	if (said !== undefined) throw new Error(leftBecause(at, said, chmodSaid));
+	if (said !== undefined) throw leftBecause(at, said, chmodSaid);
 }
 
 /**
@@ -306,13 +354,13 @@ export async function removeTreeOff(
 	const kept = folders ?? removerFolders();
 	const rm = systemTool("rm", kept);
 	let said = await runOff(rm, rmArgs(at));
-	let chmodSaid: string | undefined;
+	let chmodSaid: Said | undefined;
 	if (said !== undefined && way.evenReadOnly === true) {
 		const chmod = systemTool("chmod", kept);
 		chmodSaid = await runOff(chmod, writableArgs(at));
 		said = await runOff(rm, rmArgs(at));
 	}
-	if (said !== undefined) throw new Error(leftBecause(at, said, chmodSaid));
+	if (said !== undefined) throw leftBecause(at, said, chmodSaid);
 }
 
 /**
