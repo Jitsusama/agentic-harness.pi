@@ -226,9 +226,9 @@ async function fetchTrunk(
 
 /**
  * Whether `base` is the remote's trunk by name, or a commit the trunk
- * holds. A local branch of the trunk's name counts only as a commit the
- * trunk holds, since it may track something else or hold commits of its
- * own, which the merge base would bring into the range.
+ * holds. A local branch of the trunk's name counts as the trunk only
+ * while it tracks the remote's, since one tracking something else names
+ * another line of work.
  */
 async function namesTrunk(
 	git: Git,
@@ -236,21 +236,24 @@ async function namesTrunk(
 	named: string,
 	trunk: Trunk,
 ): Promise<boolean> {
-	const names = [
-		`${REMOTE}/${trunk.branch}`,
-		`refs/remotes/${REMOTE}/${trunk.branch}`,
-	];
-	return names.includes(base) || holds(git, trunk.commit, named);
+	const remote = `refs/remotes/${REMOTE}/${trunk.branch}`;
+	if ([`${REMOTE}/${trunk.branch}`, remote].includes(base)) return true;
+	const local = [trunk.branch, `refs/heads/${trunk.branch}`].includes(base);
+	if (
+		local &&
+		(await git("rev-parse", "--symbolic-full-name", `${base}@{upstream}`)) ===
+			remote
+	)
+		return true;
+	return holds(git, trunk.commit, named);
 }
 
 /**
  * The merge base of the trunk and the head, or nothing when that is the
  * commit named and the trunk was fetched, since the note would say
- * nothing. A head the trunk holds has landed, and reads from where it
- * leaves the base as named: the base itself when the head holds it, or,
- * on a trunk that merges, their merge base, so the diff shows only what
- * the range's commits do. A landed head the base already holds has
- * nothing to review, which is refused.
+ * nothing. A head the trunk holds has landed, and reads from the base
+ * as named; one the base already holds has nothing to review, which is
+ * refused.
  */
 async function fromTrunk(
 	git: Git,
@@ -264,8 +267,9 @@ async function fromTrunk(
 			`${tip.slice(0, SHORT_SHA)} has landed on ${trunk.ref}, and ${named.slice(0, SHORT_SHA)} already holds it, so the range is empty. Ask with the commit the change was cut from as the base.`,
 		);
 	}
-	const from = landed ? named : trunk.commit;
-	const merged = (await git("merge-base", from, tip)) ?? named;
+	const merged = landed
+		? named
+		: ((await git("merge-base", trunk.commit, tip)) ?? named);
 	if (merged === named && trunk.stale === undefined) return undefined;
 	return {
 		reason: "trunk",

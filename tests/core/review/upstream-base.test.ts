@@ -240,16 +240,32 @@ describe("a base that names the trunk", () => {
 		).toMatchObject({ stale: `git fetch ran past ${TRUNK_FETCH_MS / 1000} s` });
 	});
 
-	it("counts a local branch of the trunk's name as the trunk only when the trunk holds it", async () => {
+	it("counts a local branch of the trunk's name as the trunk while it tracks origin's, commits of its own and all", async () => {
 		await git(clone, "checkout", "-q", "main");
 		const own = await commit(clone, "local-only.ts");
+		await branch("topic", "origin/main");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, "main", "topic"),
+			"main..topic, topic cut from origin's trunk, would be refused",
+		).toEqual({
+			reason: "trunk",
+			ref: "origin/main",
+			commit: first,
+			named: own,
+		});
+	});
+
+	it("reads a local branch of the trunk's name that tracks nothing as named", async () => {
+		await git(clone, "checkout", "-q", "main");
+		await commit(clone, "local-only.ts");
+		await git(clone, "branch", "--unset-upstream", "main");
 		await branch("topic", "main");
 
 		expect(
 			await upstreamBase(exec, fetch, clone, "main", "topic"),
 			"the merge base with origin's trunk would review the local main's own commit too",
 		).toBeUndefined();
-		expect(own).not.toBe(first);
 	});
 
 	it("refuses a landed head its base already holds, since the range is empty", async () => {
