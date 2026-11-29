@@ -134,7 +134,10 @@ companion skill.
 - `fleet-reach.ts`: which run folders are a session's own,
   as the ledger holds them: the one part of pi's state a
   strict session reads, so it reads the reports its fleet's
-  answer names.
+  answer names; and the claim a fleet makes on its run id
+  before it starts, so no two sessions hold one. What it
+  reads of the ledger is kept once a process, whichever
+  extension's copy of the module asks.
 - `handing.ts`: who a run's subagents answer to, in its
   `parent.json`: a fleet being handed on through a move,
   for as long as the move and a margin, or the

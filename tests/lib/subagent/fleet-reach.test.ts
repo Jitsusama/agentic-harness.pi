@@ -1,13 +1,19 @@
 /**
  * Which run folders a session's own: each ledger record is read once a
  * process, since the sandbox asks at every strict command and file
- * tool's read, and reading one machine's 1,970 records each time took
- * 229 ms. What reached the session is read again at each ask, so a
+ * tool's read, and reading one machine's 1,970 records each time
+ * took 229 ms. What reached the session is read again at each ask, so a
  * record the sweep removed and another session wrote again under the
  * same name never reaches it.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +33,7 @@ vi.mock("node:fs", async (importOriginal) => {
 
 // Imported afresh, so the module reads through the counting stand-in.
 vi.resetModules();
-const { anotherSessionsRun, ownFleetRuns } = await import(
+const { anotherSessionsRun, claimFleetRun, ownFleetRuns } = await import(
 	"../../../lib/subagent/fleet-reach.ts"
 );
 
@@ -114,5 +120,125 @@ describe("a session's own run folders", () => {
 		record("reused", "a");
 
 		expect(ownFleetRuns("a", state)).toEqual([runOf("reused")]);
+	});
+	it("never reach a run another ledger file names under a name not its own", () => {
+		writeFileSync(
+			join(state, "fleets", "mine.json"),
+			JSON.stringify({ id: "theirs", session: "a" }),
+		);
+
+		expect(ownFleetRuns("a", state)).toEqual([]);
+	});
+});
+
+describe("one process's copies of the ledger's reach", () => {
+	it("forget a name through one copy for every other", async () => {
+		vi.resetModules();
+		const sandboxs = await import("../../../lib/subagent/fleet-reach.ts");
+		vi.resetModules();
+		const tools = await import("../../../lib/subagent/fleet-reach.ts");
+		const path = record("reused", "b");
+		expect(sandboxs.ownFleetRuns("a", state)).toEqual([]);
+
+		// The tool's copy forgets the name as this session takes it over.
+		rmSync(path);
+		expect(tools.anotherSessionsRun("reused", "a", state)).toBe(false);
+		record("reused", "a");
+
+		expect(sandboxs.ownFleetRuns("a", state)).toEqual([runOf("reused")]);
+	});
+});
+
+describe("another session's run", () => {
+	it("is one whose record won't read", () => {
+		writeFileSync(join(state, "fleets", "torn.json"), '{"id": "torn"');
+
+		expect(anotherSessionsRun("torn", "a", state)).toBe(true);
+	});
+
+	it("is one whose record names no session", () => {
+		writeFileSync(
+			join(state, "fleets", "nobodys.json"),
+			JSON.stringify({ id: "nobodys" }),
+		);
+
+		expect(anotherSessionsRun("nobodys", "a", state)).toBe(true);
+	});
+
+	it("is any session's run to a caller with no session", () => {
+		record("theirs", "b");
+
+		expect(anotherSessionsRun("theirs", undefined, state)).toBe(true);
+	});
+
+	it("is a run folder no record holds", () => {
+		mkdirSync(runOf("left"), { recursive: true });
+
+		expect(anotherSessionsRun("left", "a", state)).toBe(true);
+	});
+});
+
+/** A fleet's claim on `id` for `session`, as the tool makes it before it starts. */
+function claim(id: string, session: string | undefined) {
+	return claimFleetRun(
+		{ id, jobs: ["one"], startedAt: new Date(0).toISOString() },
+		session,
+		state,
+	);
+}
+
+describe("a fleet's claim on its run id", () => {
+	it("makes the session's record, so its run folder is the session's own", async () => {
+		expect(await claim("mine", "a")).toEqual({ claimed: true });
+
+		expect(ownFleetRuns("a", state)).toEqual([runOf("mine")]);
+		expect(ownFleetRuns("b", state)).toEqual([]);
+	});
+
+	it("goes on under a name the session already holds", async () => {
+		record("mine", "a");
+
+		expect(await claim("mine", "a")).toEqual({ claimed: true });
+	});
+
+	it("is refused a name another session holds, naming it", async () => {
+		record("theirs", "b");
+
+		expect(await claim("theirs", "a")).toEqual({
+			refused: expect.stringContaining("theirs names another session's"),
+		});
+		expect(ownFleetRuns("a", state)).toEqual([]);
+	});
+
+	it("is won by exactly one of two sessions claiming one name at once", async () => {
+		const first = claim("raced", "a");
+		const second = claim("raced", "b");
+
+		const claims = await Promise.all([first, second]);
+
+		expect(claims.filter((one) => "claimed" in one)).toHaveLength(1);
+		expect(claims.filter((one) => "refused" in one)).toHaveLength(1);
+		const winner = "claimed" in claims[0] ? "a" : "b";
+		const loser = winner === "a" ? "b" : "a";
+		expect(ownFleetRuns(winner, state)).toEqual([runOf("raced")]);
+		expect(ownFleetRuns(loser, state)).toEqual([]);
+	});
+
+	it("says so when the record can't be written, and lets that session claim it again", async () => {
+		chmodSync(join(state, "fleets"), 0o555);
+		try {
+			const unwritten = await claim("unkept", "a");
+			expect(unwritten).toEqual({
+				unwritten: expect.stringContaining("a strict parent can't read"),
+			});
+			// Its run folder, made as the fleet went on with no record.
+			mkdirSync(runOf("unkept"), { recursive: true });
+		} finally {
+			chmodSync(join(state, "fleets"), 0o755);
+		}
+
+		expect(await claim("unkept", "b")).toHaveProperty("refused");
+		expect(await claim("unkept", "a")).toEqual({ claimed: true });
+		expect(ownFleetRuns("a", state)).toEqual([runOf("unkept")]);
 	});
 });

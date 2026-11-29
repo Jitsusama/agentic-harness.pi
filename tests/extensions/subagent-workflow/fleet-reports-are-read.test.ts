@@ -164,9 +164,15 @@ describe("a strict parent's own fleet", () => {
 
 		expect(refused("write", request, "parent-a")).toContain("may write only");
 		expect(refused("edit", request, "parent-a")).toContain("may write only");
-		expect(strictCommand("parent-a")).not.toContain(
-			rule("--rw", answer.details.runDir ?? ""),
+		const command = strictCommand("parent-a");
+		expect(command, "it reads the run folder").toContain(
+			rule("--ro", answer.details.runDir ?? ""),
 		);
+		for (const flag of ["--rw", "--rwx"]) {
+			expect(command, `${flag} grants a write`).not.toContain(
+				rule(flag, answer.details.runDir ?? ""),
+			);
+		}
 	});
 });
 
@@ -210,6 +216,29 @@ describe("a strict parent and another session's fleet", () => {
 
 		expect(answer.content[0]?.text).toContain("another session's");
 		expect(strictCommand("parent-a")).not.toContain(quoted(left.runDir));
+	});
+
+	it("is one of two sessions naming one run at once, and only one starts", async () => {
+		const first = dispatch("fleet-raced", "parent-a");
+		const second = dispatch("fleet-raced", "parent-b");
+
+		const answers = await Promise.all([first, second]);
+
+		const refusals = answers.filter((one) =>
+			one.content[0]?.text.includes("another session's"),
+		);
+		expect(refusals, "exactly one was refused").toHaveLength(1);
+		const { runs } = await createFleetLedger(
+			join(state(), "fleets"),
+		).everyFleet();
+		expect(runs, "one record, the winner's").toHaveLength(1);
+		const loser = runs[0]?.session === "parent-a" ? "parent-b" : "parent-a";
+		const started = answers.find((one) => one !== refusals[0]);
+		if (started === undefined) throw new Error("neither fleet started");
+		expect(
+			refused("read", reportOf(started), loser),
+			"the other reads none of its reports",
+		).toContain("didn't run");
 	});
 
 	it("runs again under a name it used itself", async () => {

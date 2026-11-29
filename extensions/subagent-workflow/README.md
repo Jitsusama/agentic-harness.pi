@@ -101,10 +101,16 @@ without re-running the fleet. Both fields are present
 only when the run directory resolved (it always does in
 normal operation); older callers that ignore them keep
 working. A strict session reads them too: its run folders
-are the one part of pi's state it reaches, read-only. So a
+are the one part of pi's state it reaches, read-only, on
+Linux and on a Mac. So a fleet claims its run id before it
+starts, by making its ledger record where none is: a
 `runId` that names another session's run, or a run folder
 no session's ledger holds, starts nothing, since running
-under it would write that session's record over.
+under it would write that session's record over, and of
+two sessions naming one at once only one starts. Where the
+record can't be written the fleet runs all the same, and
+its answer says that a strict parent can't read its
+reports.
 
 ## Defaults
 

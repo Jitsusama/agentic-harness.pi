@@ -57,7 +57,7 @@ import {
 } from "../../lib/subagent/events.ts";
 import { createFleetLedger } from "../../lib/subagent/fleet.ts";
 import {
-	anotherSessionsRun,
+	claimFleetRun,
 	fleetLedgerDir,
 	fleetStateDir,
 } from "../../lib/subagent/fleet-reach.ts";
@@ -307,23 +307,6 @@ export default function subagentWorkflow(pi: ExtensionAPI) {
 			// The conversation waiting on this fleet, so that if this process
 			// ends under it, the same conversation hears when it comes back.
 			const session = sessionOf(ctx);
-			// A strict session reads the run folders the ledger holds under
-			// its name, so a run id that writes another session's record over
-			// would hand it that session's reports, and run over its fleet.
-			if (
-				params.runId !== undefined &&
-				anotherSessionsRun(params.runId, session, stateDir())
-			) {
-				return {
-					content: [
-						{
-							type: "text" as const,
-							text: `No subagent started: ${params.runId} names another session's fleet run, or a run folder no session's ledger holds; name another or leave runId out.`,
-						},
-					],
-					details: { ok: false },
-				};
-			}
 			const sized = await sizeFleet(
 				ctx,
 				params.jobs,
@@ -376,6 +359,35 @@ export default function subagentWorkflow(pi: ExtensionAPI) {
 				};
 			}
 			const assignments: FleetAssignment[] = fenced.jobs;
+			// A strict session reads the run folders the ledger holds under
+			// its name, so a run id that writes another session's record over
+			// would hand it that session's reports, and run over its fleet.
+			// Claimed by making its record, last before it starts, so two
+			// sessions naming one run id never both pass a look at it.
+			const claim = await claimFleetRun(
+				{
+					id: runId,
+					startedAt: new Date().toISOString(),
+					jobs: assignments.map((one) => one.spec.id),
+				},
+				session,
+				stateDir(),
+			);
+			if ("refused" in claim) {
+				return {
+					content: [
+						{
+							type: "text" as const,
+							text: `No subagent started: ${claim.refused}`,
+						},
+					],
+					details: { ok: false },
+				};
+			}
+			// Run all the same, since bookkeeping must not cost a fleet, and
+			// said in its answer, since its reports are then no strict
+			// parent's to read.
+			const unclaimed = "unwritten" in claim ? `\n\n${claim.unwritten}` : "";
 			// Held apart, since the fleet below runs in a function of its own,
 			// where the narrowing above does not reach.
 			const ranOn = sized.ranOn;
@@ -535,7 +547,7 @@ export default function subagentWorkflow(pi: ExtensionAPI) {
 						content: [
 							{
 								type: "text" as const,
-								text: `${ranOn}\n\n${formatFleetSummary(located)}`,
+								text: `${ranOn}\n\n${formatFleetSummary(located)}${unclaimed}`,
 							},
 						],
 						details: { ok: true, ...located },
