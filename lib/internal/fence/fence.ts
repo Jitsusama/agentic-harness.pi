@@ -547,8 +547,10 @@ function hiddenIn(home: string): { path: string; folder: boolean }[] {
 
 /**
  * What the fence keeps from pi's file tools in the home folder, each
- * hidden path and npm's settings, and, where one is a link, the place it
- * leads, since a read is checked once its links are followed.
+ * hidden path and npm's settings, and, where one or a folder above it is
+ * a link, the place it leads, since a read is checked once its links are
+ * followed: a linked `~/agents` would otherwise leave its credentials
+ * readable at the folder it leads to.
  */
 function refusedIn(
 	home: string,
@@ -561,8 +563,8 @@ function refusedIn(
 	];
 	return kept.flatMap((entry) => {
 		const real =
-			disk.kind(entry.path) === "link" ? disk.real?.(entry.path) : undefined;
-		return real === undefined
+			disk.kind(entry.path) === undefined ? undefined : disk.real?.(entry.path);
+		return real === undefined || real === entry.path
 			? [entry]
 			: [entry, { path: real, folder: entry.folder }];
 	});
