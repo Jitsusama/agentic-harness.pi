@@ -53,6 +53,8 @@ const listing = vi.hoisted(() => ({
 const reading = vi.hoisted(() => ({
 	files: undefined as string[] | undefined,
 	off: undefined as string[] | undefined,
+	// A file whose open off the thread fails with this code while set.
+	failing: undefined as { name: string; code: string } | undefined,
 }));
 // A read off the thread held until a test lets it on: the first of the
 // file named, which says so as it is held, and the first read of it that
@@ -115,6 +117,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 		open: (async (...args: Parameters<typeof fs.open>) => {
 			const path = String(args[0]);
 			reading.off?.push(path);
+			if (reading.failing && path.endsWith(reading.failing.name)) {
+				throw Object.assign(new Error(`${reading.failing.code}: ${path}`), {
+					code: reading.failing.code,
+				});
+			}
 			if (holding.name && path.endsWith(holding.name)) {
 				holding.name = undefined;
 				holding.held();
@@ -212,6 +219,7 @@ beforeEach(() => {
 	listing.off = undefined;
 	reading.files = undefined;
 	reading.off = undefined;
+	reading.failing = undefined;
 	holding.name = undefined;
 	holding.readOf = undefined;
 });
@@ -506,6 +514,40 @@ describe("a message never lost", () => {
 		expect(marker(), "the marker, while the backlog is listed").toBe(floor);
 		listed.release();
 		await vi.waitFor(() => expect(handed(sent)).toHaveLength(2));
+		await vi.waitFor(() => expect(marker()).toBe(lately.id));
+	});
+
+	it("holds the marker behind a message whose file couldn't be read now, for the next start", async () => {
+		// Read as no message, one whose file failed for want of a free file
+		// descriptor was let go, so the marker passed it and no start had it.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const yesterday = settled(now - day, "7M6JKG: yesterday?");
+		const lately = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: lately?",
+		});
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		reading.failing = { name: `${yesterday}.json`, code: "EMFILE" };
+		const first = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() =>
+			expect(handed(first.sent)).toEqual(["7M6JKG: lately?"]),
+		);
+		expect(marker(), "the marker, behind the message unread").toBe(floor);
+		reading.failing = undefined;
+		await first.fire("session_shutdown");
+
+		const again = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() =>
+			expect(handed(again.sent), "read by the next start").toContain(
+				"7M6JKG: yesterday?",
+			),
+		);
 		await vi.waitFor(() => expect(marker()).toBe(lately.id));
 	});
 

@@ -4,6 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	Dir,
 	mkdirSync,
 	mkdtempSync,
@@ -126,6 +127,25 @@ describe("the folder transport", () => {
 		expect(transport.read("1-X-1")).toBeUndefined();
 		expect(transport.read("2-X-1")).toBeUndefined();
 	});
+
+	// A catch-up let go what read as no message, so one whose file failed
+	// for another reason than its absence was passed by for good.
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"tells a file it couldn't read now from one holding no message",
+		async () => {
+			const transport = folderTransport(dir);
+			const sent = transport.send(draft());
+			chmodSync(join(dir, `${sent.id}.json`), 0);
+			writeFileSync(join(dir, "2-X-1.json"), "{torn", "utf8");
+
+			await expect(transport.readOffNow(sent.id)).resolves.toEqual({
+				unreadFor: "EACCES",
+			});
+			await expect(transport.readOff(sent.id)).resolves.toBeUndefined();
+			await expect(transport.readOffNow("2-X-1")).resolves.toBeUndefined();
+			await expect(transport.readOffNow("3-X-1")).resolves.toBeUndefined();
+		},
+	);
 
 	// A pipe so named held its read off the thread until something wrote
 	// to it, and with it a start's catch-up, for the session.

@@ -16,7 +16,7 @@
 
 import { nodeGroupOf } from "./flow.ts";
 import type { Message } from "./message.ts";
-import type { Transport } from "./transport.ts";
+import { isUnread, type Transport, type Unread } from "./transport.ts";
 
 /**
  * The sources a receptor senses, as mycelium's `Source::EACH` names
@@ -229,12 +229,17 @@ export function unvouched(from: string, id: string, why: Unvouched): string {
  * under a receptor's name reads as nothing, as one no node vouched for
  * must, on the thread or off it. `asWritten` reads it as it lies, for
  * the readers that vouch for what they show (delivery, and mesh_read
- * off the thread as `asWrittenOff`).
+ * off the thread as `asWrittenOff`); `asWrittenOffNow` reads it so off
+ * the thread too, or says why its file couldn't be read now, for a
+ * start's catch-up, which holds what it couldn't read.
  */
 export function heedingNoReceptor(transport: Transport): {
 	readonly transport: Transport;
 	readonly asWritten: (id: string) => Message | undefined;
 	readonly asWrittenOff: (id: string) => Promise<Message | undefined>;
+	readonly asWrittenOffNow: (
+		id: string,
+	) => Promise<Message | Unread | undefined>;
 } {
 	// Read under the file's own name, whatever id it says inside, so one
 	// copying a real signal into a new file is asked after by the name it
@@ -248,8 +253,16 @@ export function heedingNoReceptor(transport: Transport): {
 			...transport,
 			read: (id) => heeded(transport.read(id)),
 			readOff: async (id) => heeded(await transport.readOff(id)),
+			readOffNow: async (id) => {
+				const read = await transport.readOffNow(id);
+				return isUnread(read) ? read : heeded(read);
+			},
 		},
 		asWritten: (id) => underItsName(transport.read(id), id),
 		asWrittenOff: async (id) => underItsName(await transport.readOff(id), id),
+		asWrittenOffNow: async (id) => {
+			const read = await transport.readOffNow(id);
+			return isUnread(read) ? read : underItsName(read, id);
+		},
 	};
 }

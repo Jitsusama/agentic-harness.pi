@@ -66,7 +66,7 @@ import {
 	type Self,
 	sentBy,
 } from "../../../lib/mesh/thread.ts";
-import { dayOf, readEachOff } from "../../../lib/mesh/transport.ts";
+import { dayOf, isUnread, readEachOff } from "../../../lib/mesh/transport.ts";
 // How long a message heard may take to judge, as a send may: the same
 // classifier over the same network, so one bound serves both.
 import { JUDGE_MS } from "../../../lib/prose/claims.ts";
@@ -537,7 +537,10 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * handed over are let go once read. None is let go when listing or
 	 * taking them throws: held, they keep the marker where it was for the
 	 * rest of the session, so the next start catches up on them, rather
-	 * than passing them by unshown for good, already seen here.
+	 * than passing them by unshown for good, already seen here. Nor is one
+	 * whose file couldn't be read now for another reason than its absence,
+	 * such as a full table of open files: one gone, torn or not a message
+	 * is no message, and let go.
 	 */
 	const catchUp = async (since: string): Promise<Message[]> => {
 		const front = m.front;
@@ -565,16 +568,28 @@ export function createHearing(m: MeshState, f: Handing) {
 		// Read no further once overtaken: a restart would else read the
 		// same backlog twice at once, the very load it spreads.
 		const written = await readEachOff(
-			{ readOff: m.asWrittenOff },
+			{ readOff: m.asWrittenOffNow },
 			claimed,
 			standing,
 		);
 		if (!standing()) return [];
-		const caught = claimed
-			.map((id, at) => taken(id, written[at]))
-			.map((one) => (one && withdrawn.has(one.id) ? undefined : one));
-		letGo(claimed.filter((_, at) => caught[at] === undefined));
-		return caught.filter((one): one is Message => one !== undefined);
+		const caught: Message[] = [];
+		const passed: string[] = [];
+		for (const [at, id] of claimed.entries()) {
+			const read = written[at];
+			// Couldn't be read now: held, so the marker stays behind it and the
+			// next start reads it again; unseen, the minute's look may take it
+			// meanwhile, if it lies at the top.
+			if (isUnread(read)) {
+				m.seen.delete(id);
+				continue;
+			}
+			const one = taken(id, read);
+			if (one && !withdrawn.has(one.id)) caught.push(one);
+			else passed.push(id);
+		}
+		letGo(passed);
+		return caught;
 	};
 
 	/**

@@ -32,7 +32,7 @@ import type { Peer } from "../../../lib/mesh/peer.ts";
 import type { createPresences, Presence } from "../../../lib/mesh/presence.ts";
 import type { createReadFront } from "../../../lib/mesh/reading.ts";
 import type { sweeper } from "../../../lib/mesh/retention.ts";
-import type { Transport } from "../../../lib/mesh/transport.ts";
+import type { Transport, Unread } from "../../../lib/mesh/transport.ts";
 import type { Want, WantKind } from "../../../lib/mesh/want.ts";
 import type { WorkerLink } from "../../../lib/mesh/worker-link.ts";
 import type { Acts, Settling } from "../acts.ts";
@@ -267,6 +267,11 @@ export interface MeshState {
 	readonly asWritten: (id: string) => Message | undefined;
 	// The same, read off the thread, for mesh_read.
 	readonly asWrittenOff: (id: string) => Promise<Message | undefined>;
+	// The same off the thread, or why it couldn't be read now, for a
+	// start's catch-up, which holds what it couldn't read.
+	readonly asWrittenOffNow: (
+		id: string,
+	) => Promise<Message | Unread | undefined>;
 	readonly presences: ReturnType<typeof createPresences>;
 	// The node's worker socket, on a machine that names one; none, and the
 	// folder of messages is the mesh (lib/mesh/worker-link.ts).
