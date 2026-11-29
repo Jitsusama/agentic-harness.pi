@@ -439,6 +439,32 @@ describe("walks of World's objects among themselves", () => {
 		expect(searchesWorldWhole("cd ~/src & rg x", inWorld)).toBe(true);
 	});
 
+	// F76, F77, F91 of ce03a6df's round on #2506: a body that may never run
+	// moves the walk only into World, and an array's line moves nothing.
+	it("reads a push as World's when a branch may keep it there", () => {
+		const atTmp = { cwd: "/tmp", home };
+		for (const command of [
+			"if false; then cd /tmp; fi; git push",
+			"if [ -d x ]; then cd /tmp; else :; fi; git push",
+			"for x in a; do cd /tmp; done; git push",
+			"case a in b) cd /tmp;; esac; git push",
+			"kw=(\ncd /tmp\n); git push",
+		]) {
+			expect(pushesWorld(command, inWorld), command).toBe(true);
+		}
+		for (const command of [
+			"if [ -d x ]; then cd ~/world/trees/x/src; fi; git push",
+			"if false; then :; else cd ~/world/trees/x/src; fi; git push",
+		]) {
+			expect(pushesWorld(command, atTmp), command).toBe(true);
+		}
+		// A block always runs, so its cd moves the shell; an array's never does.
+		expect(pushesWorld("{ cd /tmp; }; git push", inWorld)).toBe(false);
+		expect(
+			pushesWorld("kw=(\ncd ~/world/trees/x/src\n); git push", atTmp),
+		).toBe(false);
+	});
+
 	// F31, F43 on #2506: a paren the shell doesn't read as one opens no
 	// subshell, so the cd beside it still moves the shell.
 	it("opens no subshell at a paren quoted, escaped or substituted", () => {

@@ -748,7 +748,11 @@ export function worldWalkSteps(
 		folder: where.cwd,
 		variables: new Map([["HOME", where.home]]),
 	};
-	const walks = throughSubshells(steps, start, ({ step: whole }, walking) => {
+	const walks = throughSubshells(steps, start, (run, walking) => {
+		const { step: whole, inArray, inBranch } = run;
+		// An array's line holds words, not a command (F77, F91 of ce03a6df's
+		// round on #2506).
+		if (inArray) return [undefined, walking] as const;
 		const variables = new Map(walking.variables);
 		const pathOf = (word: string, from: string | undefined) =>
 			pathIn(word, from, variables, where.home);
@@ -763,7 +767,14 @@ export function worldWalkSteps(
 		const words = step.split(/\s+/);
 		if (words[0] === "cd" || words[0] === "pushd") {
 			const folder = words[1] ? pathOf(words[1], walking.folder) : where.home;
-			return [undefined, { folder, variables }] as const;
+			// A body that may never run, as `if false; then cd /tmp; fi` has,
+			// moves the walk only into World, so a push that may be World's
+			// is read as one (F76 of ce03a6df's round on #2506).
+			const moves = !inBranch || inWorld(folder);
+			return [
+				undefined,
+				{ folder: moves ? folder : walking.folder, variables },
+			] as const;
 		}
 		const after = { folder: walking.folder, variables };
 		const walk = GIT_WALK.exec(step);
