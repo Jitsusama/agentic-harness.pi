@@ -24,6 +24,7 @@
 		".local/state/eero/session.cred",
 		".local/state/aquifer-cell/",
 		".local/state/pi/agentic-harness.pi/host-service/heap-snapshots/.raw/",
+		"agents/credentials/",
 		".zsh_history",
 		".zsh_sessions/",
 		".bash_history",

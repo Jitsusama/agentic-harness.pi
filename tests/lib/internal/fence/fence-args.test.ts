@@ -1409,6 +1409,58 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		).toBe(false);
 	});
 
+	it("empties the agents' credentials whole, where each agent's model key lies, for commands and pi's file tools alike", () => {
+		const credentials = `${home}/agents/credentials`;
+		const key = `${credentials}/ag_example`;
+		const given = fenceArgs(
+			{ home, runtimeDir: "/run/user/1000" },
+			diskOf([key]),
+		);
+		const at = given.indexOf(credentials);
+
+		expect(
+			given.slice(at - 1, at + 3),
+			"the folder, empty and read-only",
+		).toEqual(["--tmpfs", credentials, "--remount-ro", credentials]);
+		expect(
+			fenceRefusesRead(key, { home, runtimeDir: "/run/user/1000" }),
+			"pi's read tool is refused the key",
+		).toBe(true);
+		expect(
+			fenceRefusesRead(`${home}/agents/README.md`, {
+				home,
+				runtimeDir: "/run/user/1000",
+			}),
+			"the rest of the agents' folder stays readable",
+		).toBe(false);
+	});
+
+	// pi's file tools are asked about a path with its links followed, so a
+	// link at a folder above a hidden entry must lead the refusal there too.
+	it("refuses pi's file tools the agents' credentials where the agents' folder is a link", () => {
+		const place = { home, runtimeDir: "/run/user/1000" };
+		const credentials = `${home}/agents/credentials`;
+		const stored = "/elsewhere/agents/credentials";
+		const linked: Disk = {
+			kind: (path) => (path === `${home}/agents` ? "link" : "folder"),
+			entries: () => [],
+			real: (path) => (path === credentials ? stored : undefined),
+		};
+
+		expect(
+			fenceRefusesRead(`${stored}/ag_example`, place, linked),
+			"the key, where the link leads",
+		).toBe(true);
+		expect(
+			fenceHidesBeneath("/elsewhere/agents", place, linked),
+			"a search of the folder the link leads to",
+		).toBe(stored);
+		expect(
+			fenceRefusesRead("/elsewhere/agents/README.md", place, linked),
+			"what sits beside the credentials there",
+		).toBe(false);
+	});
+
 	it("empties the person's own cloud login, a folder of them whole, since fenced gcloud reads its own", () => {
 		const gcloud = `${home}/.config/gcloud`;
 		const legacy = `${gcloud}/legacy_credentials`;
