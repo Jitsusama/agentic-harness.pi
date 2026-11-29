@@ -37,6 +37,15 @@ const SECOND_MS = 1_000;
 const MINUTE_MS = 60_000;
 
 /**
+ * The latest a job is read as due by: the last second
+ * {@link EPOCH_SECONDS} holds, in November 2286. A due time past it, or
+ * one that is no number, as `+N` minutes too many to count gives, reads
+ * as neither form: a job due by no time ever reached is no job its
+ * waiter is told of.
+ */
+const LATEST_DUE_MS = 9_999_999_999 * SECOND_MS;
+
+/**
  * How long past asking each kind is due to start by, when its command
  * says nothing: the longest the queue's own rules mean that kind to wait
  * when nothing is wrong, so a job waiting past it is held by more than
@@ -64,10 +73,14 @@ export const DUE_WITHIN_MS: Readonly<Record<Kind, number>> = {
 	"timed-run": PASS_AFTER_MS,
 };
 
-/** When a job is due by its kind's bound alone, past when it asked. */
-function dueByKind(job: Job): number {
+/**
+ * When a job is due by its kind's bound alone, past when it asked, or
+ * nothing for one whose asking or kind this harness can't read, as a
+ * job file a newer harness wrote may hold.
+ */
+function dueByKind(job: Job): number | undefined {
 	const within = isQuick(job) ? QUICK_OUTRUN_MS : DUE_WITHIN_MS[job.kind];
-	return Date.parse(job.since) + within;
+	return readable(Date.parse(job.since) + within);
 }
 
 /**
@@ -109,23 +122,45 @@ export function dueToStartOf(
 				? undefined
 				: dueOf(shells, now);
 	const stale = own === undefined && due !== undefined && due < now;
-	return (stale ? undefined : due) ?? dueByKind(asked);
-}
-
-/** A value of {@link DUE_TO_START_VARIABLE} as epoch ms, read at `now`. */
-function dueOf(value: string, now: number): number | undefined {
-	if (EPOCH_SECONDS.test(value)) return Number(value) * SECOND_MS;
-	const minutes = MINUTES_FROM_NOW.exec(value)?.[1];
-	return minutes === undefined ? undefined : now + Number(minutes) * MINUTE_MS;
+	return (stale ? undefined : due) ?? dueByKind(asked) ?? NEVER_DUE;
 }
 
 /**
+ * A value of {@link DUE_TO_START_VARIABLE} as epoch ms, read at `now`,
+ * or nothing for one read as neither form or past {@link LATEST_DUE_MS}.
+ */
+function dueOf(value: string, now: number): number | undefined {
+	if (EPOCH_SECONDS.test(value)) return readable(Number(value) * SECOND_MS);
+	const minutes = MINUTES_FROM_NOW.exec(value)?.[1];
+	return minutes === undefined
+		? undefined
+		: readable(now + Number(minutes) * MINUTE_MS);
+}
+
+/** `ms` as a due time, or nothing past {@link LATEST_DUE_MS} or no number. */
+function readable(ms: number): number | undefined {
+	return Number.isFinite(ms) && ms <= LATEST_DUE_MS ? ms : undefined;
+}
+
+/**
+ * When a job with no due time this harness can read is due: never, so
+ * no keep finds it late, rather than a comparison with no number that
+ * reads every moment as past it.
+ */
+const NEVER_DUE = Number.POSITIVE_INFINITY;
+
+/**
  * When a queued job is due to start by: its own {@link Job.dueToStart},
- * or, for a job file an older harness wrote without one, its kind's
- * bound past when it asked, so a mixed install tells its waiters too.
+ * or, for a job file an older harness wrote without one, or with one
+ * {@link readable} refuses, its kind's bound past when it asked, so a
+ * mixed install tells its waiters too; else never.
  */
 export function dueBy(job: Job): number {
-	return typeof job.dueToStart === "number" && Number.isFinite(job.dueToStart)
-		? job.dueToStart
-		: dueByKind(job);
+	return (
+		(typeof job.dueToStart === "number"
+			? readable(job.dueToStart)
+			: undefined) ??
+		dueByKind(job) ??
+		NEVER_DUE
+	);
 }

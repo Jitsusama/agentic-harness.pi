@@ -216,3 +216,44 @@ describe("a due time the shell gives the command", () => {
 		).toBe(AN_HOUR_AGO_S * 1000);
 	});
 });
+
+describe("a due time that can't be read", () => {
+	const home = "/home/j";
+	const where = { cwd: home, home };
+
+	it("is its kind's bound, never a time already past or never reached", () => {
+		const forever = `+${"9".repeat(400)}`;
+		for (const bad of [
+			forever,
+			"+99999999999999",
+			"10000000000",
+			"99999999999",
+		]) {
+			expect(
+				dueToStartOf(`PI_DUE_TO_START=${bad} cargo build`, asked, where),
+				bad,
+			).toBe(NOW + PASS_AFTER_MS);
+		}
+		// The last second ten digits hold, in November 2286, still reads.
+		expect(
+			dueToStartOf("PI_DUE_TO_START=9999999999 cargo build", asked, where),
+		).toBe(9_999_999_999_000);
+	});
+
+	it("leaves a job its kind's bound, and one with no bound never due", () => {
+		for (const bad of [
+			Number.NaN,
+			Number.POSITIVE_INFINITY,
+			Number.NEGATIVE_INFINITY,
+			10_000_000_000_000,
+		]) {
+			expect(dueBy({ ...asked, dueToStart: bad }), `${bad}`).toBe(
+				NOW + PASS_AFTER_MS,
+			);
+		}
+		expect(dueBy({ ...asked, since: "soon" })).toBe(Number.POSITIVE_INFINITY);
+		// What a job file a newer harness wrote may hold: a kind this one lacks.
+		const unknown = JSON.parse(JSON.stringify({ ...asked, kind: "render" }));
+		expect(dueBy(unknown)).toBe(Number.POSITIVE_INFINITY);
+	});
+});
