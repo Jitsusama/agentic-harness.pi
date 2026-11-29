@@ -38,7 +38,12 @@ import type {
 	ProfileOptions,
 } from "../../../host/service/hold-watch.ts";
 import { parseOpenResult } from "../../../host/service/protocol.ts";
-import { hostKind, runHost, slotResumed } from "../../../host/service/run.ts";
+import {
+	hostKind,
+	ROLLED_NOTICE,
+	runHost,
+	slotResumed,
+} from "../../../host/service/run.ts";
 import type { BackstopOptions } from "../../../host/service/stop-backstop.ts";
 import { STEP_ALLOWANCE_MS } from "../../../host/service/systemd.ts";
 import { heldSessionStatus } from "../../../lib/core/session/roster.ts";
@@ -270,6 +275,60 @@ describe("a child host", () => {
 			signals.emit("SIGTERM");
 			await run.stopped;
 		}
+	});
+
+	// Its windows follow its conversation onto the fresh child: told so
+	// as it stops, they join the conversation again once the next listens.
+	it.each([
+		[
+			"sends its windows on to join again, saying why, once it rolled under them",
+			true,
+		],
+		["sends its windows on nowhere as it stops for any other reason", false],
+	])("%s", async (_case, rolled) => {
+		const runtime = join(dir, "run");
+		const folder = join(runtime, "pi-host", "work-background.d");
+		await mkdir(folder, { recursive: true, mode: 0o700 });
+		await writeFile(join(folder, "s.json"), "{}");
+		const started = childHost(
+			{
+				PI_HOST_CHILD_KEY: "work-background",
+				PI_HOST_CHILD_SOCKET: join(folder, "s.sock"),
+				MYCELIUM_REALM: "work",
+				XDG_RUNTIME_DIR: runtime,
+			},
+			"/harness",
+		);
+		const signals = new EventEmitter();
+		const run = await runHost({
+			argv: ["--child"],
+			env: { MYCELIUM_REALM: "work", XDG_RUNTIME_DIR: runtime },
+			child: {
+				slot: started.slot,
+				life: { ...started.life, rolledUnderWindow: () => rolled },
+			},
+			engine: (host) => {
+				started.hosts(host);
+				return engine(host);
+			},
+			signals,
+			ready: async () => {},
+			report: vi.fn(),
+			children: {
+				units: fakeUnits(folder, "work-background", vi.fn()),
+				policy: async () => ({
+					moves: () => true,
+					opens: () => true,
+					close: () => undefined,
+				}),
+			},
+			places: { registryDir: join(dir, "hosts") },
+		});
+		const rejoin = vi.fn();
+		Object.assign(run.serving, { viewersRejoin: rejoin });
+		signals.emit("SIGTERM");
+		await run.stopped;
+		expect(rejoin.mock.calls).toEqual(rolled ? [[ROLLED_NOTICE]] : []);
 	});
 
 	// The other side of the guard: a realm host keeps its children, so a

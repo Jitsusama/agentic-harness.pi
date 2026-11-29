@@ -492,6 +492,63 @@ describe("the job workflow, at a session's end and its return", () => {
 		}
 	});
 
+	// On 28 November three cells were told the machine stopped them
+	// mid-run after an ordinary carry park, stamped signalled as a real
+	// SIGTERM is. A park, a roll's among them, cuts nothing off.
+	it("in a host, records nothing cut off for a park, where a stop it stamps signalled still is", async () => {
+		const host = installTestHost();
+		try {
+			const ends = async (how: string) => {
+				const pi = activate([], new EventEmitter(), "a");
+				await pi.fire("session_start", { reason: "startup" });
+				pi.session.busy = true;
+				pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how });
+				await pi.fire("session_shutdown", { reason: "quit" });
+				return pi.appended.map(({ type }) => type);
+			};
+			expect(await ends("parked"), "parked").toEqual([]);
+			expect(await ends("signalled"), "signalled").toEqual([CUT_OFF_ENTRY]);
+		} finally {
+			host.dispose();
+		}
+	});
+
+	it("in a host, a park that carries its bash calls carries them and records nothing cut off", async () => {
+		const host = installTestHost();
+		try {
+			const pi = activate([], new EventEmitter(), "a");
+			await pi.fire("session_start", { reason: "startup" });
+			const work = {
+				kind: "shell",
+				keep: "/kept/one",
+				pid: 4242,
+				mark: "m1",
+				startedAt: 0,
+			};
+			findJobHost(pi.events)?.start({
+				kind: "shell",
+				label: "make test",
+				carry: { what: () => work, handed: () => {} },
+			});
+			const said: unknown[] = [];
+			pi.events.on(JOBS_CARRIED, (data) => said.push(data));
+
+			pi.events.emit(HOST_RESTARTING_EVENT, { session: "a" });
+			pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "parked" });
+			await pi.fire("session_shutdown", { reason: "quit" });
+
+			expect(said).toEqual([
+				{
+					session: "a",
+					jobs: [expect.objectContaining({ label: "make test", work })],
+				},
+			]);
+			expect(pi.appended.map(({ type }) => type)).toEqual([CARRIED_ENTRY]);
+		} finally {
+			host.dispose();
+		}
+	});
+
 	it("in a host, records nothing for a close, or another conversation's stop", async () => {
 		const host = installTestHost();
 		try {

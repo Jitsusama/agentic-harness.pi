@@ -2175,6 +2175,79 @@ describe("why a session stays awake", () => {
 		}
 	});
 
+	// 28 November: two children a window kept on stale host code held
+	// 1.39 GB, one on code from 25 November. A window no longer keeps a
+	// stale child, but its person still sees no run cut mid-turn: the
+	// conversation rolls once its run ends, and a bash call its host
+	// carries goes on in the fresh child, which the window follows.
+	it("rolls a viewed conversation once its run ends, not mid-turn, over a bash call its host carries", () => {
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		let rolling = false;
+		host.host.park = (id) => asked.push(id);
+		host.host.carries = () => true;
+		host.host.viewed = () => true;
+		host.host.rolling = () => rolling;
+		host.host.wakeHeld = () => rolling;
+		const out = [
+			{
+				id: "j1",
+				kind: "shell",
+				label: "until grep -q rc= run.log",
+				carry: {
+					kind: "shell",
+					keep: join(folder, "kept"),
+					pid: 2 ** 22 + 1,
+					mark: "a-mark",
+					startedAt: 0,
+				},
+			},
+		];
+		const stopJobs = announceJobHost(events, {
+			start: () => {
+				throw new Error("not started here");
+			},
+			pending: () => out.length,
+			running: () => out,
+			holds: (carriable = () => true) =>
+				out.filter((job) => !carriable(job.carry)),
+		});
+		let idle = false;
+		const env = { MYCELIUM_WAKE: join(folder, "conversation.wake") };
+		try {
+			writeFileSync(parkSwitch(folder), "on\n");
+			clock = 0;
+			const watched = watching(
+				session({ isIdle: () => idle }),
+				env,
+				[],
+				"linux",
+			);
+			idle = true;
+			clock = PARK_AFTER_MS;
+			expect(watched.look(), "current, its window's call holds it").toBe(
+				"a command is out (j1: until grep -q rc= run.log)",
+			);
+			idle = false;
+			rolling = true;
+			expect(watched.turnEnded(true), "stale, mid-turn").toBe(
+				"a window views its run",
+			);
+			expect(watched.look(), "stale, mid-run").toBe(RUN_UNDER_WAY);
+			expect(asked, "no run cut").toEqual([]);
+			idle = true;
+			expect(
+				watched.look(),
+				"its run over, it rolls over the carried call",
+			).toBeUndefined();
+			expect(asked).toEqual([SESSION]);
+			watched.stop();
+		} finally {
+			stopJobs();
+			host.dispose();
+		}
+	});
+
 	it("stays for every job a job host from before its holds says is out", () => {
 		const host = installTestHost("one-background");
 		const asked: string[] = [];

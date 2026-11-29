@@ -191,6 +191,47 @@ describe("serveHost", () => {
 		}
 	});
 
+	// A child rolled under a window sends it to join its conversation again
+	// on the fresh child, saying why on the window first.
+	it("tells an attached viewer why it joins again as it stops, once asked to send its viewers on", async () => {
+		const served = await serveHost({
+			...places(),
+			engine: async (h) => engine(h),
+			viewer: () => ({
+				attach: () => ({ input() {}, resize() {}, detach() {} }),
+			}),
+		});
+		const reply = await opened(served.path, "a");
+		if (!reply.ok) throw new Error(reply.error.message);
+		const { sessionId } = parseOpenResult(reply.result);
+		const socket = createConnection(served.path);
+		let heard = "";
+		const attached = new Promise<void>((resolve) =>
+			socket.on("data", (chunk) => {
+				heard += String(chunk);
+				if (heard.includes('"id":"view"')) resolve();
+			}),
+		);
+		const closed = new Promise<void>((resolve) => socket.on("close", resolve));
+		socket.write(
+			`${JSON.stringify({ v: 1, id: "view", op: "attach", sessionId, rows: 20, columns: 80 })}\n`,
+		);
+		await attached;
+
+		served.viewersRejoin?.("moved onto new code");
+		await served.stop();
+		await closed;
+		const frames = heard
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line))
+			.filter((frame) => frame.id === undefined);
+		expect(frames.slice(-2)).toEqual([
+			{ type: "output", data: "\r\nmoved onto new code\r\n" },
+			{ type: "restarting" },
+		]);
+	});
+
 	it.each([
 		[
 			"tells an attached viewer it restarts as it stops, once a restart is coming",
