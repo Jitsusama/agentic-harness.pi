@@ -351,8 +351,8 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 		},
 
 		async worktrees(treePath, trunk, options = {}) {
-			// git reads every entry's lock waiting, so one that is a fifo
-			// would hold the listing, and every tidy, reclaim and sweep of
+			// git reads every entry's lock, HEAD and gitdir waiting, so one
+			// that is a fifo would hold the listing, and every tidy, reclaim and sweep of
 			// this checkout, until its time ran out, saying only that.
 			// Where git can't say its folder, the listing says why itself.
 			const common = await deps.exec("git", [

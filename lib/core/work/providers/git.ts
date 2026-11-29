@@ -503,9 +503,10 @@ export function createGitTreeProvider(deps: {
 				(await subvolumes(deps.stateDir)) &&
 				(await exec("btrfs", ["subvolume", "create", path])).code === 0;
 			const commonDir = await commonDirOf(exec, source.path);
-			// git reads the lock of an entry naming the path, waiting, before
-			// it cuts there, so a fifo planted in it would hold the cut until
-			// its time ran out and then say only that.
+			// git reads every entry's HEAD and gitdir, and the lock of one
+			// naming the path, waiting, before it cuts there, so a fifo planted
+			// in any would hold the cut until its time ran out and then say
+			// only that.
 			const odd =
 				commonDir === undefined ? undefined : oddLockIn(commonDir, path);
 			if (odd !== undefined) {

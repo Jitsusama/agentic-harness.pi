@@ -31,7 +31,6 @@ import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import { readPlain } from "../../../lib/core/work/plain-file.ts";
 import { createGitTreeProvider } from "../../../lib/core/work/providers/git.ts";
 import {
-	AWAY,
 	CANT_SAY,
 	CUT_GRACE_MS,
 	HAND_LOCKED,
@@ -304,9 +303,11 @@ describe("splitStranded", () => {
 		expect(split.kept[0]?.why).toBe(HAND_LOCKED);
 	});
 
-	it("keeps a tree whose repository isn't there for a repair, as release does", async () => {
-		// Its checkout moved, or the volume it is on isn't mounted: a move
-		// would undo what `git worktree repair` there could mend.
+	it("sets aside a tree nothing holds whose repository isn't there", async () => {
+		// Its clone may be gone for good, or moved, or on a volume not
+		// mounted, which nothing here can tell apart; release keeps one its
+		// session holds for a repair, but one nothing holds is set aside
+		// whole, its `.git` kept, so its name can be cut again.
 		const path = treeNaming(
 			"snapshot-v",
 			join(root, "unmounted", ".git", "worktrees", "snapshot-v"),
@@ -318,7 +319,7 @@ describe("splitStranded", () => {
 			busyAmong: nobody,
 		});
 
-		expect(split).toEqual({ free: [], kept: [{ path, why: AWAY }] });
+		expect(split).toEqual({ free: [{ path, why: REFUSED }], kept: [] });
 	});
 
 	it("frees a tree whose entry went from a repository that stands", async () => {

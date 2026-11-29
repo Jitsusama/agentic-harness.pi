@@ -16,10 +16,12 @@ import {
 	constants,
 	fstatSync,
 	ftruncateSync,
+	lstatSync,
 	openSync,
 	readSync,
 	writeSync,
 } from "node:fs";
+import { join } from "node:path";
 
 /** The most of a file of git's that {@link readPlain} reads. */
 const PLAIN_LIMIT = 4096;
@@ -100,10 +102,35 @@ function errorCode(error: unknown): string {
 const CHUNK = 64 * 1024;
 
 /**
- * The whole of the plain file at `path`, or nothing when no plain file
- * stands there, as {@link readPlain} judges it: a replay reads a tree's
- * conflicted files whole, and whatever ran in the tree chose what stands
- * at each of their names.
+ * The path of `file`, a name git gives relative to the tree at `top`,
+ * or nothing when a folder on the way to it is a link or not a folder.
+ * Opening without following links guards only the last name, and
+ * whatever ran in the tree could have put a link where a folder stood,
+ * which would have a replay read and write outside the tree. Something
+ * in the tree could still swap a folder between this and the open; this
+ * keeps a link left standing from being followed, not a race.
+ */
+export function pathInTree(top: string, file: string): string | undefined {
+	const names = file.split("/");
+	let at = top;
+	for (const name of names.slice(0, -1)) {
+		at = join(at, name);
+		try {
+			const stat = lstatSync(at);
+			if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined;
+		} catch {
+			return undefined;
+		}
+	}
+	return join(top, file);
+}
+
+/**
+ * The whole of the plain file at `path`, as much as it held when opened,
+ * or nothing when no plain file stands there, as {@link readPlain} judges
+ * it: a replay reads a tree's conflicted files whole, and whatever ran in
+ * the tree chose what stands at each of their names, so a file it keeps
+ * writing to is read only as far as it reached, never chased for ever.
  */
 export function readPlainAll(path: string): Buffer | undefined {
 	let fd: number;
@@ -117,13 +144,16 @@ export function readPlainAll(path: string): Buffer | undefined {
 		return undefined;
 	}
 	try {
-		if (!fstatSync(fd).isFile()) return undefined;
+		const opened = fstatSync(fd);
+		if (!opened.isFile()) return undefined;
 		const chunks: Buffer[] = [];
 		const chunk = Buffer.alloc(CHUNK);
-		for (;;) {
-			const read = readSync(fd, chunk, 0, CHUNK, null);
+		let left = opened.size;
+		while (left > 0) {
+			const read = readSync(fd, chunk, 0, Math.min(CHUNK, left), null);
 			if (read === 0) break;
 			chunks.push(Buffer.from(chunk.subarray(0, read)));
+			left -= read;
 		}
 		return Buffer.concat(chunks);
 	} catch {

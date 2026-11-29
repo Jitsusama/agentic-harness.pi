@@ -182,25 +182,44 @@ export function namingCount(commonDir: string, path: string): number {
 }
 
 /**
+ * The files of each entry git reads whenever it lists its worktrees, in
+ * `worktree list` and in the listing `worktree add` makes before it cuts.
+ */
+const EVERY_ENTRY_READS = ["HEAD", "gitdir"];
+
+/**
  * The first of git's entries, in the repository whose common folder is
- * `commonDir`, whose lock is something other than a plain file, or
- * nothing. Git reads each entry's lock with a read that waits, every one
- * in `worktree list` and the one naming the path in `worktree add`, so a
- * fifo there holds either until its time runs out, and whatever ran in a
- * tree can write one in that tree's own entry. Given `path`, only the
- * entries naming it are looked at, as `worktree add` reads only those.
+ * `commonDir`, holding a file git reads that is something other than a
+ * plain file, or nothing. Git reads them with a read that waits, so a
+ * fifo there holds git until its time runs out, and whatever ran in a
+ * tree can write one in that tree's own entry. Every entry's HEAD and
+ * gitdir are read by both `worktree list` and `worktree add`; a lock is
+ * read in every entry by a listing, but only in those naming the path by
+ * a cut, so given `path`, only their locks are looked at.
  */
 export function oddLockIn(
 	commonDir: string,
 	path?: string,
 ): string | undefined {
-	return (
-		path === undefined ? everyEntry(commonDir) : entriesNaming(commonDir, path)
-	).find((entry) => {
+	const naming =
+		path === undefined ? undefined : new Set(entriesNaming(commonDir, path));
+	return everyEntry(commonDir).find(
+		(entry) =>
+			oddFileIn(entry, naming === undefined || naming.has(entry)) !== undefined,
+	);
+}
+
+/**
+ * The name of the first file git would read in `entry`, its lock among
+ * them when `withLock`, that is there but isn't a plain file, or nothing.
+ */
+function oddFileIn(entry: string, withLock: boolean): string | undefined {
+	const names = withLock ? ["locked", ...EVERY_ENTRY_READS] : EVERY_ENTRY_READS;
+	return names.find((name) => {
 		try {
-			return !lstatSync(join(entry, "locked")).isFile();
+			return !lstatSync(join(entry, name)).isFile();
 		} catch {
-			// No lock, or one git couldn't read either, which fails git
+			// Not there, or one git couldn't read either, which fails git
 			// rather than holding it.
 			return false;
 		}
@@ -208,11 +227,16 @@ export function oddLockIn(
 }
 
 /**
- * What to say of git's entry `entry`, whose lock {@link oddLockIn} found
- * isn't a plain file, so that nothing runs git over it.
+ * What to say of git's entry `entry`, in which {@link oddLockIn} found a
+ * file git reads that isn't a plain file, so that nothing runs git over it.
  */
 export function oddLockWords(entry: string): string {
-	return `git's entry at ${entry} is locked by something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; delete that entry's locked by hand, without reading it, and ask again`;
+	const name = oddFileIn(entry, true) ?? "locked";
+	const held =
+		name === "locked"
+			? "is locked by something other than a plain file"
+			: `holds its ${name} as something other than a plain file`;
+	return `git's entry at ${entry} ${held}, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; delete that entry's ${name} by hand, without reading it, and ask again`;
 }
 
 /** Every folder among git's entries in the repository at `commonDir`. */
@@ -341,7 +365,8 @@ function lockedSince(entry: string, now: number): boolean {
  * repository's objects aren't there, as when the checkout that cut it
  * moved or its volume isn't mounted. `git worktree repair`, run from
  * that checkout where it stands now, mends it where it is, which moving
- * it would undo, so release and reclaim both leave it. An entry gone
+ * it would undo, so release leaves one its session holds; reclaim sets
+ * one nothing holds aside, keeping its `.git`. An entry gone
  * from a repository that stands was pruned, which a repair can't bring
  * back. Objects that are a link to a folder stand, as the guard reads
  * them, as `git-new-workdir` or objects moved to another disk leave them.

@@ -9,6 +9,7 @@ import {
 	closeSync,
 	constants,
 	linkSync,
+	mkdirSync,
 	mkdtempSync,
 	openSync,
 	readFileSync,
@@ -21,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	pathInTree,
 	readPlainAll,
 	readPlainSaying,
 	writePlain,
@@ -70,6 +72,35 @@ describe("readPlainAll", () => {
 
 		expect(value).toBeUndefined();
 		expect(tookMs, "it didn't wait for the writer").toBeLessThan(1000);
+	});
+});
+
+describe("pathInTree", () => {
+	it("names a file whose every folder stands as a folder in the tree", () => {
+		mkdirSync(join(root, "docs", "notes"), { recursive: true });
+
+		expect(pathInTree(root, "docs/notes/a.md")).toBe(
+			join(root, "docs", "notes", "a.md"),
+		);
+	});
+
+	it("names nothing past a folder that is a link, which could lead outside the tree", () => {
+		const outside = mkdtempSync(join(tmpdir(), "plain-file-outside-"));
+		try {
+			writeFileSync(join(outside, "a.md"), KEPT);
+			symlinkSync(outside, join(root, "docs"));
+
+			expect(pathInTree(root, "docs/a.md")).toBeUndefined();
+		} finally {
+			rmSync(outside, { recursive: true, force: true });
+		}
+	});
+
+	it("names nothing past a folder that isn't there or is a file", () => {
+		writeFileSync(join(root, "plain"), KEPT);
+
+		expect(pathInTree(root, "gone/a.md")).toBeUndefined();
+		expect(pathInTree(root, "plain/a.md")).toBeUndefined();
 	});
 });
 

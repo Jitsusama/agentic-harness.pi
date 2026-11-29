@@ -36,6 +36,7 @@ import {
 	forgetGoneEntry,
 	LOCK_STALE_MS,
 	oddLockIn,
+	oddLockWords,
 } from "../../../lib/core/work/tree-entries.ts";
 import {
 	LATE_MS,
@@ -405,6 +406,17 @@ describe("a re-cut's cleanup", () => {
 		expect(oddLockIn(repo, tree)).toBe(own);
 		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBeUndefined();
 		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+	});
+
+	it("finds a fifo HEAD in any entry, which every listing and cut reads", () => {
+		// git lists every entry, reading its HEAD, before it cuts at any path.
+		const { repo, own, tree } = layout("odd-head");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writers.push(lateWriter(join(own, "HEAD"), "ref: refs/heads/main\n"));
+
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBe(own);
+		expect(oddLockWords(own)).toMatch(/holds its HEAD as something other/);
 	});
 
 	it("finds no odd lock where each is a plain file or none", () => {

@@ -33,9 +33,9 @@
  * still in conflict is never rewritten, since staging it would mark it settled.
  */
 
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import type { Exec } from "../exec/index.ts";
-import { readPlainAll, writePlain } from "./plain-file.ts";
+import { pathInTree, readPlainAll, writePlain } from "./plain-file.ts";
 
 /** One entry the replayed side moved to a free number, as a reader cites it. */
 export interface Renumbered {
@@ -458,12 +458,25 @@ async function unmerged(
 	const marked = [...stages]
 		.filter(([, have]) => have.has("1") && have.has("2") && have.has("3"))
 		.map(([path]) => path)
-		// Whatever ran in the tree chose what stands at each name, so a link
-		// or a fifo there reads as nothing marked rather than being followed.
-		.filter((path) =>
-			GIT_MARKER.test(readPlainAll(join(top, path))?.toString("utf8") ?? ""),
-		);
+		// Whatever ran in the tree chose what stands at each name and every
+		// folder on the way, so a link or a fifo there reads as nothing
+		// marked rather than being followed.
+		.filter((path) => {
+			const at = pathInTree(top, path);
+			if (at === undefined) return false;
+			return GIT_MARKER.test(readPlainAll(at)?.toString("utf8") ?? "");
+		});
 	return { every: new Set(stages.keys()), marked };
+}
+
+/**
+ * Write `text` as the whole of `file` in the tree at `top`, answering
+ * whether it was written: never through a link at its name or at any
+ * folder on the way, which whatever ran in the tree could have put there.
+ */
+function writeInTree(top: string, file: string, text: string): boolean {
+	const at = pathInTree(top, file);
+	return at !== undefined && writePlain(at, text);
 }
 
 /** Whether a path names a Markdown file, the only kind settled by itself. */
@@ -598,12 +611,12 @@ export async function settleAdditions(
 			if (!file.theirs.has(index) && !mine.has(bare)) return line;
 			return recite(line, every, file.path);
 		});
-		if (!writePlain(join(top, file.path), lines.join(""))) continue;
+		if (!writeInTree(top, file.path, lines.join(""))) continue;
 		written.push(file.path);
 	}
 	const fixed: string[] = [];
 	for (const file of reconciled) {
-		if (!writePlain(join(top, file.path), file.lines.join(""))) continue;
+		if (!writeInTree(top, file.path, file.lines.join(""))) continue;
 		fixed.push(file.path);
 	}
 
@@ -627,7 +640,9 @@ export async function settleAdditions(
 			]);
 			if (asBase.code === 0) continue;
 			const mine = new Set(lines.map(({ text }) => text));
-			const content = readPlainAll(join(top, file))?.toString("utf8");
+			const at = pathInTree(top, file);
+			if (at === undefined) continue;
+			const content = readPlainAll(at)?.toString("utf8");
 			if (content === undefined) continue;
 			if (content.includes("\u0000")) continue;
 			const rewritten = linesOf(content)
@@ -638,7 +653,7 @@ export async function settleAdditions(
 				)
 				.join("");
 			if (rewritten === content) continue;
-			if (!writePlain(join(top, file), rewritten)) continue;
+			if (!writePlain(at, rewritten)) continue;
 			cited.push(file);
 		}
 	}

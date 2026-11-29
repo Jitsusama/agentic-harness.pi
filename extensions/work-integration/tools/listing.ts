@@ -41,6 +41,7 @@ import {
 import {
 	awayFromRepository,
 	handLocked,
+	lockUnseen,
 } from "../../../lib/core/work/tree-entries.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import {
@@ -391,7 +392,7 @@ function ledByWholePath(path: string): string | undefined {
  * path would find nothing.
  */
 const WORKED_IN_HELD =
-	"something still works in it or holds a file open there. End that, then release it again";
+	"something still works in it or holds a file open there, which may be a session started in it, this one included. End that, or release it from a session started elsewhere, then release it again";
 
 /** What reclaim says of every tree it sets aside, said here too. */
 const RUN_NO_GIT =
@@ -468,7 +469,10 @@ async function setUnreadAside(
 	// Read before the move, so the answer says where its commits are: a
 	// repository of its own keeps them alone, not on the clone's branch.
 	const read = gitShape(found.path);
-	const ledTo = read === "repository" ? ledByWholePath(found.path) : undefined;
+	// Where in the tree the link led is never said: every folder name on
+	// the way is the choice of whatever ran in it.
+	const ledByPath =
+		read === "repository" && ledByWholePath(found.path) !== undefined;
 	const shape =
 		// By what the record says it was cut as, never by its commit's
 		// form: a snapshot cut at a short id or a ref's name is as
@@ -487,6 +491,7 @@ async function setUnreadAside(
 	const worked = busy?.has(resolvedPath(found.path)) === true;
 	let others = 0;
 	let locked = false;
+	let unseen: string | undefined;
 	let working = false;
 	let tried = false;
 	// The parting keeps the `.git` as `.git-was` unless the tree holds one
@@ -494,6 +499,10 @@ async function setUnreadAside(
 	let ownWas = false;
 	try {
 		const outcome = await broker.setAside(found, (path) => {
+			// A lock that won't be read is no hand lock: it may be a cut's,
+			// still running, which unlocking by hand would cut across.
+			unseen = lockUnseen(path);
+			if (unseen !== undefined) throw new Error(unseen);
 			if (handLocked(path)) {
 				locked = true;
 				throw new Error(HAND_LOCKED);
@@ -508,6 +517,11 @@ async function setUnreadAside(
 		});
 		if (outcome.kind === "released") others = outcome.kept ?? 0;
 	} catch (error) {
+		if (unseen !== undefined) {
+			return refuse(
+				`${GLYPH.refused} Git won't run in ${where}, and git's entry for it, where its .git points, couldn't be looked at (${unseen}), so whether it is locked can't be told. Nothing moved, and it is still held: release it again once that folder can be read.`,
+			);
+		}
 		if (locked) {
 			return refuse(
 				`${GLYPH.refused} ${where} is still held, and still there: ${HAND_LOCKED}.`,
@@ -562,15 +576,19 @@ async function setUnreadAside(
 	// Moved all the same when the machine can't say, since the person
 	// asked for this tree to go, but said, so a process still in it is
 	// looked for there.
-	const keptAs = ownWas
-		? " Its .git is kept under a name beginning .git-was-, since the tree held a .git-was of its own."
-		: " Its .git is kept as .git-was.";
+	// A tree that held no .git had nothing to keep.
+	const keptAs =
+		shape === "none"
+			? ""
+			: ownWas
+				? " Its .git is kept under a name beginning .git-was-, since the tree held a .git-was of its own."
+				: " Its .git is kept as .git-was.";
 	const unsure =
 		busy === undefined
 			? " This machine couldn't say whether anything still worked in it, so look there for anything that did."
 			: "";
 	return say(
-		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]}${keptAs}${ledTo === undefined ? "" : ` Its link named that repository by a whole path, where the tree no longer is: the repository is at ${ledTo} in what was set aside.`}${unsure} ${RUN_NO_GIT}. ${because}.`,
+		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]}${keptAs}${ledByPath ? " Its link named that repository by a whole path, where the tree no longer is: the repository is a folder in what was set aside." : ""}${unsure} ${RUN_NO_GIT}. ${because}.`,
 		{ ok: true, released: found.identity.key, aside },
 	);
 }
