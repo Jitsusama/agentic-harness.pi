@@ -22,6 +22,7 @@ import {
 	fenceRefusesRead,
 	fenceRefusesWrite,
 } from "../fence/fence.ts";
+import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import {
 	MAC_PROGRAMS,
 	MAC_READ_ONLY,
@@ -31,7 +32,12 @@ import { askedSandbox } from "../fence/fence-stage.ts";
 import { toolPath } from "../files/tool-path.ts";
 import { isRecord } from "../record.ts";
 import { leadsTo } from "./leads-to.ts";
-import { machineGrants } from "./machine-grants.ts";
+import {
+	type GrantsReader,
+	grantPlace,
+	machineGrants,
+	NO_GRANTS,
+} from "./machine-grants.ts";
 import { makeScratches, makeShares, questScratch } from "./quest-folders.ts";
 import { SANDBOX_NAMES, SANDBOX_VARIABLE, STRICT } from "./sandbox.ts";
 import { brokerTrees, heldWorktrees } from "./sandbox-trees.ts";
@@ -133,6 +139,8 @@ interface FilePlace {
 	skills?: readonly string[];
 	/** Whether the fence's first stage takes it unasked; by default, as it started. */
 	staged?: (env: NodeJS.ProcessEnv) => boolean;
+	/** What reads the machine's grants, unless `machineGrants`. */
+	grants?: GrantsReader;
 	/**
 	 * Judged for a language server, whose strict fence reaches none of
 	 * gcloud's settings, so pi reads and writes for it only where the
@@ -225,7 +233,7 @@ function fenceRefusal(
 	const scratch = questScratch(place.env.TMPDIR);
 	const fence = {
 		home: place.home,
-		runtimeDir: place.env.XDG_RUNTIME_DIR,
+		runtimeDir: fenceRuntimeDir(place.env),
 		cwd: place.cwd,
 		ownGitFolder: treeGit(place.cwd, place.home)?.gitDir,
 		heldWorktrees: heldWorktrees(trees.held),
@@ -445,7 +453,7 @@ function readRoute(real: string, place: FilePlace): string {
 	if (npmrcs.includes(real)) {
 		return "A command reads ~/.npmrc without its tokens.";
 	}
-	const runtime = place.env.XDG_RUNTIME_DIR;
+	const runtime = fenceRuntimeDir(place.env);
 	if (real.startsWith("/proc/") || (runtime && inside(real, runtime))) {
 		return "Nothing inside reaches it; ask the person for what it holds.";
 	}
@@ -464,15 +472,21 @@ function strictRefusal(
 	place: FilePlace,
 ): string | undefined {
 	const { cwd, home } = place;
+	const runtimeDir = fenceRuntimeDir(place.env);
+	// A served session's commands take no machine grant, so neither do
+	// its file tools.
+	const grants = place.served
+		? NO_GRANTS
+		: (place.grants ?? machineGrants)(grantPlace(home, runtimeDir));
 	const reach = fileReach(
 		{
 			home,
 			env: place.env,
-			runtimeDir: place.env.XDG_RUNTIME_DIR,
+			runtimeDir,
 			cwd,
 			repository: worktreeRepository(cwd, home),
 			...(place.served ? { served: true } : {}),
-			grants: machineGrants(),
+			grants,
 		},
 		use,
 	)
@@ -487,10 +501,15 @@ function strictRefusal(
 			real === undefined
 				? `where it couldn't be followed: ${CANT_FOLLOW}`
 				: `to ${real}, outside it`;
+		// The machine's grants are named only where they reach this use.
 		const what =
 			use === "write"
-				? "may write only in the working folder, the sandbox's own cache and temporary folder, and what this machine grants to write"
-				: "may read only what its commands may, and the session's skills: the work, the store, the system's and git's settings, and what this machine grants";
+				? grants.write.length > 0
+					? "may write only in the working folder, the sandbox's own cache and temporary folder, and what this machine grants to write"
+					: "may write only in the working folder and the sandbox's own cache and temporary folder"
+				: grants.read.length + grants.write.length > 0
+					? "may read only what its commands may, and the session's skills: the work, the store, the system's and git's settings, and what this machine grants"
+					: "may read only what its commands may, and the session's skills: the work, the store, and the system's and git's settings";
 		return `${SANDBOX_VARIABLE}=${STRICT} holds pi's file tools to its fence: ${toolName} ${what}, and ${path} leads ${where}, so it didn't run.`;
 	}
 	return undefined;

@@ -31,6 +31,7 @@ import {
 } from "../fence/fence-home.ts";
 import { NPMRC } from "../fence/fence-npmrc.ts";
 import { namedRepositoryHomes } from "../fence/fence-repository-homes.ts";
+import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import {
 	MAC_HIDDEN,
 	MAC_PROGRAMS,
@@ -136,7 +137,8 @@ export function closedPaths(
  * beside them hands over nothing.
  */
 function closedElsewhere(hidden: boolean): string[] {
-	const runtime = process.env.XDG_RUNTIME_DIR;
+	// As the fence lays it, so a slashed name hides the folder it empties.
+	const runtime = fenceRuntimeDir(process.env);
 	const sockets = hidden ? [] : ["/run/dbus", "/tmp/.X11-unix"];
 	return [
 		...lenderFolders(DISK),

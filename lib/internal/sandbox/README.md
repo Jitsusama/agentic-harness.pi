@@ -28,11 +28,23 @@ sandbox its hour-long tokens.
   profile, from `/etc/pi-sandbox/strict-grants.json`, honoured only
   where nothing but root could have written it: how a World cloud
   node lets its lanes reach World's disk, tokens, signing key and KVM.
-  One entry the fence can't honour refuses the whole file: a comma, a
-  link, a home, a folder the fence needs whole, `/proc`, `/sys`, `/tmp`,
-  `/var/tmp`, `/dev/shm`, a door the fence lets through, a device
-  granted to read, a write in a runtime folder or over a named
-  repository home, or any entry lying within a write.
+  It is read for the session's own place (its home and its runtime
+  folder, in the plain form `fenceRuntimeDir` gives, so a slashed or
+  relative `XDG_RUNTIME_DIR` can't slip a grant past the guard),
+  through a reader a test may stand in for, and a served sandbox
+  takes no grant. One
+  entry the fence can't honour refuses the whole file: a comma, a
+  link, a folder any account may write along the way, a home, a
+  folder the fence needs whole, `/proc`, `/sys`, `/tmp`, `/var/tmp`,
+  `/dev/shm`, a door the fence lets through, the worker socket's
+  folder (`/run/mycelium`, refused whether or not the session is let
+  through, so no grant reaches the node's door without the asker
+  proof), a folder the fence covers after the grants, a device
+  granted to read, a write in a runtime folder (`/run/user/*`, and
+  the session's own wherever it sits) or over a named repository home, or any entry
+  lying within a write. A file whose folder can't be searched grants
+  nothing and says so. Inside the fence's root, "root's" means shown
+  as the overflow uid, which the fenced account never is.
 - **`gcloud-broker.ts`**: the hour-long cloud tokens the machine's
   gcloud-broker mints for its agents' account, asked for in the
   background every few minutes for the strict sandbox.
