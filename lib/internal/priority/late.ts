@@ -6,7 +6,7 @@
  */
 
 import { NOBODY } from "./awaited.ts";
-import { floorsBusy, QUICK_AT_ONCE } from "./bounds.ts";
+import { floorsBusy } from "./bounds.ts";
 import { dueBy } from "./due-to-start.ts";
 import type { Job, Late, Room, WaitReason } from "./job.ts";
 import { needsGibOf } from "./needs.ts";
@@ -102,12 +102,12 @@ function heldBy(
 function keptBy(keeper: Keeper | undefined, jobs: readonly Job[]): string {
 	if (keeper === undefined) return "the time between turns, its own next";
 	if (keeper.by === "quick") {
-		return `the quick jobs allowed at once (${QUICK_AT_ONCE} running)`;
+		return `the quick jobs allowed at once (${keeper.running} running)`;
 	}
 	const named = `job ${keeper.job} ahead of it (${jobs.find((one) => one.id === keeper.job)?.what ?? "gone"})`;
 	switch (keeper.by) {
 		case "turn":
-			return `the turn just given to ${named}`;
+			return `${named}, next in line for a turn`;
 		case "memory":
 			return `${named}, waiting on memory`;
 		case "behind":

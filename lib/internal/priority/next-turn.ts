@@ -488,13 +488,13 @@ export function waitReasons(
 
 /**
  * What keeps a job waiting on the order: a job ahead of it that holds
- * the line, waiting on memory or behind a VM check; the turn just given
- * to a job ahead of it; or, for quick work, the quick jobs allowed at
- * once, already running.
+ * the line, waiting on memory or behind a VM check; a job ahead of it
+ * that is next in line for a turn, since the queue gives one a keep;
+ * or, for quick work, the quick jobs allowed at once, already running.
  */
 export type Keeper =
 	| { readonly by: "memory" | "behind" | "turn"; readonly job: string }
-	| { readonly by: "quick" };
+	| { readonly by: "quick"; readonly running: number };
 
 /** Why each waiting job waits, and what keeps each one waiting on the order. */
 export interface Waits {
@@ -505,8 +505,8 @@ export interface Waits {
 /**
  * {@link waitReasons}, with the keeper of each job it finds waiting on
  * the order, as its own loop found it: the first job ahead whose hold
- * takes it in, or the job just given its turn. A job that would start
- * next has none. Only a hold the loop itself set names a keeper, so a
+ * takes it in, or the job ahead that is next in line for a turn. A job
+ * that would start next has none. Only a hold the loop itself set names a keeper, so a
  * job ahead that waits on memory while holding only itself, as quick
  * work does, is never named.
  */
@@ -560,11 +560,12 @@ export function judgeWaits(
 			if (isQuick(job)) {
 				if (quick.left < 1) return "behind";
 				if (passes(job) && quick.running >= QUICK_AT_ONCE) {
-					keepers.set(job.id, { by: "quick" });
+					keepers.set(job.id, { by: "quick", running: quick.running });
 					return "order";
 				}
 				if (!fits(job)) return "memory";
-				given ??= job.id;
+				if (given === undefined) given = job.id;
+				else keepers.set(job.id, { by: "turn", job: given });
 				return "order";
 			}
 			if (waitsForLending(job, room, now)) return "lending";

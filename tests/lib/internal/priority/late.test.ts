@@ -65,10 +65,10 @@ describe("what holds a late job, as its waiter is told", () => {
 		});
 	});
 
-	it("names the turn just given, past a quick job ahead that waits on memory for itself", () => {
+	it("names the job next in line, past a quick job ahead that waits on memory for itself", () => {
 		// Asked at once, the line takes them by id: a, then b, then c. The
-		// quick job doesn't fit, but holds nobody else; b fits and is given
-		// the turn, which is what keeps c.
+		// quick job doesn't fit, but holds nobody else; b fits and is next
+		// for the one turn a keep gives, which is what keeps c.
 		const jobs = [
 			due("a", { quick: true, needsGib: 100, what: "cargo check" }),
 			due("b", { needsGib: 1, what: "cargo build -p two" }),
@@ -76,7 +76,22 @@ describe("what holds a late job, as its waiter is told", () => {
 		];
 		expect(judged(jobs)).toMatchObject({
 			b: "the time between turns, its own next",
-			c: "the turn just given to job b ahead of it (cargo build -p two)",
+			c: "job b ahead of it (cargo build -p two), next in line for a turn",
+		});
+	});
+
+	it("names the job next in line to a quick job behind it, rather than telling it it's next", () => {
+		// Quick work goes first in line, so b is next, ahead of the build a
+		// and of the quick job c alike.
+		const jobs = [
+			due("a", { needsGib: 1 }),
+			due("b", { quick: true, needsGib: 1, what: "cargo check" }),
+			due("c", { quick: true, needsGib: 1 }),
+		];
+		expect(judged(jobs)).toMatchObject({
+			a: "job b ahead of it (cargo check), next in line for a turn",
+			b: "the time between turns, its own next",
+			c: "job b ahead of it (cargo check), next in line for a turn",
 		});
 	});
 
@@ -95,8 +110,10 @@ describe("what holds a late job, as its waiter is told", () => {
 			}),
 		).toEqual({ a: "job x ahead of it (gone), waiting behind a VM check" });
 		expect(
-			told([due("a")], { a: "order" }, ROOMY, { a: { by: "quick" } }),
-		).toEqual({ a: "the quick jobs allowed at once (1 running)" });
+			told([due("a")], { a: "order" }, ROOMY, {
+				a: { by: "quick", running: 3 },
+			}),
+		).toEqual({ a: "the quick jobs allowed at once (3 running)" });
 	});
 
 	it("says the reading that holds it, as the queue reads it", () => {
