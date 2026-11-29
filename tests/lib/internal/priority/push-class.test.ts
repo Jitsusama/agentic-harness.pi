@@ -289,9 +289,9 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		}
 	});
 
-	// F1, F2 of 2cb083a7's round and F5 of d990bdee's on #2506: a compound
-	// after a bare `(` or within `$(` opens and closes, and a word in an
-	// array's `(` opens nothing.
+	// F1, F2 of 2cb083a7's round, F5 of d990bdee's and F1, F2 of 5512eb30's
+	// on #2506: a compound after a bare `(` or within `$(` opens and closes,
+	// and an array's `(` opens nothing, on any line, and ends no subshell.
 	it("opens a compound after a paren that starts a command, never an array's", () => {
 		const cases: readonly (readonly [string, number])[] = [
 			["( if false; then :; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
@@ -303,6 +303,8 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 				1,
 			],
 			["(kw+=(for x); export WORLD_PUSH_CLASS=0); git push", 1],
+			["(kw=(\nif\nx\n); export WORLD_PUSH_CLASS=0); git push", 1],
+			["export WORLD_PUSH_CLASS=0 kw=(a); git push", 0],
 		];
 		for (const [command, expected] of cases) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);

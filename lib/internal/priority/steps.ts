@@ -154,6 +154,11 @@ interface Frame {
 	 * rather than a subshell.
 	 */
 	readonly substitution?: boolean;
+	/**
+	 * Whether it is an array's `(`, as `kw=(` opens: words to its `)`,
+	 * however many lines it spans, rather than a command or a subshell.
+	 */
+	readonly array?: boolean;
 }
 
 /**
@@ -190,7 +195,12 @@ function depths(steps: readonly string[]): {
 		// a subshell inside it, is none of the step's (F31 on #2506). One
 		// across steps still keeps the steps inside it to itself.
 		const within = (one: Frame) => one.substitution === true && one.at === at;
-		if (closer === ")" && !within(frame) && !open.some(within)) {
+		if (
+			closer === ")" &&
+			frame.array !== true &&
+			!within(frame) &&
+			!open.some(within)
+		) {
 			subshells.push({ from: frame.at, to: at });
 		}
 		if (open.length < (low[at] ?? 0)) {
@@ -207,6 +217,8 @@ function depths(steps: readonly string[]): {
 		let command = true;
 		for (const whole of step.trim().split(/\s+/).filter(Boolean)) {
 			let word = whole;
+			// Within an array, even on a line of its own, a word is a word.
+			if (open.at(-1)?.array === true) command = false;
 			while (word.startsWith("(")) {
 				open.push({ closer: ")", at });
 				word = word.slice(1);
@@ -239,14 +251,17 @@ function depths(steps: readonly string[]): {
 				// An escaped paren, as `find . \( -name x \)` has, is a word.
 				if (after === "\\") continue;
 				if (char === "(") {
+					// An array's `(`, as `kw=(` and `kw+=(` have, holds words, not a
+					// command, so a `for` in it opens nothing, and its `)` ends no
+					// subshell (F5 of d990bdee's round, F1 and F2 of 5512eb30's).
+					const array = after === "=";
 					open.push({
 						closer: ")",
 						at,
 						substitution: after === "$" || after === "<" || after === ">",
+						array,
 					});
-					// An array's `(`, as `kw=(` and `kw+=(` have, holds words, not a
-					// command, so a `for` in it opens nothing (F5 of d990bdee's round).
-					if (after === "=") continue;
+					if (array) continue;
 					// What follows a `(` within a word starts a command too: a
 					// `$(if` opens its if, and a word ending `$(` leaves the next
 					// word to open one.
