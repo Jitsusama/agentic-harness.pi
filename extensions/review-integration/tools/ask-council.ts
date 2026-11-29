@@ -62,11 +62,13 @@ import { briefFitsARoom, roomFor, roomHarness } from "./ask-room.ts";
 import { type RoundSeat, rosterOrThrow } from "./ask-roster.ts";
 import {
 	type AskParams,
+	askNamingItsStart,
 	awaitRosterStart,
 	chartersFor,
 	claimIdentities,
 	councilFindingsBehind,
 	material,
+	namesItsStart,
 	nextSeq,
 	ROOM_ROUND,
 	refsOf,
@@ -92,6 +94,7 @@ export async function askCouncil(
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
 	const { waited, room } = set;
 
+	const asking = deps(change, tree.path, watch, charters, undefined, room);
 	const { run, warnings } = await runCouncil(
 		{
 			roster,
@@ -100,7 +103,7 @@ export async function askCouncil(
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
 			...givenBy(ISOLATED, conventions),
 		},
-		deps(change, tree.path, watch, charters, undefined, room),
+		{ ...asking, ask: askNamingItsStart(asking.ask, set) },
 	);
 
 	// The same call `opened` made, and guarded the same way. `keep`
@@ -258,6 +261,7 @@ async function councilRound(
 		room,
 		waited: waited.length === 0 ? undefined : waited.join(" "),
 		...(start.release === undefined ? {} : { release: start.release }),
+		...(start.named === undefined ? {} : { named: start.named }),
 	};
 }
 
@@ -319,6 +323,7 @@ export async function startRound(
 	const contract = contractSkills("council");
 
 	const artifacts = new ReviewerArtifactsStore(runArtifactDir());
+	const named = namesItsStart(set);
 	const { run, warnings, started } = await startCouncil(
 		{
 			roster,
@@ -340,6 +345,7 @@ export async function startRound(
 			},
 			warmed: (participant, runId) => firstResponseOf(runId, participant.id),
 			async start(participant, asked, runId) {
+				await named(runId);
 				await startReviewer({
 					reviewer: {
 						id: participant.id,

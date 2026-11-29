@@ -57,6 +57,7 @@ import {
 	startSpacingMs,
 } from "../roster.ts";
 import {
+	type ClaimedStart,
 	claimRosterStart,
 	type RunningRound,
 	rosterRoundsRunning,
@@ -230,12 +231,17 @@ export async function awaitRosterStart(
  * comes, so a start a minute later counts it however long its
  * reviewers take to be handed out. A round sent to a room, or a start
  * that was stopped, claims nothing; giving the start back drops the
- * claim with it.
+ * claim with it, and naming the round's run ties the claim to its
+ * folder. A claim that can't be written gives the start back and says
+ * why, since a round started unclaimed would let the next start pass
+ * beside it unseen.
  */
-async function claimed(
+export async function claimed(
 	start: CouncilStart,
 	change: string,
-	room: RosterRoom,
+	room: Pick<RosterRoom, "spacingMs" | "away">,
+	claim: (change: string) => Promise<ClaimedStart> = (asked) =>
+		claimRosterStart(runArtifactDir(), asked),
 ): Promise<CouncilStart> {
 	if (
 		room.spacingMs === undefined ||
@@ -244,13 +250,65 @@ async function claimed(
 	) {
 		return start;
 	}
-	const claim = await claimRosterStart(runArtifactDir(), change);
+	let held: ClaimedStart;
+	try {
+		held = await claim(change);
+	} catch (error) {
+		await start.release?.();
+		const why = error instanceof Error ? error.message : String(error);
+		throw new Error(
+			`The round couldn't claim its start on this Mac, so it gave the start back: ${why}`,
+		);
+	}
 	return {
 		...start,
 		release: async () => {
-			await claim.drop();
+			await held.drop();
 			await start.release?.();
 		},
+		named: held.named,
+	};
+}
+
+/**
+ * Names `start`'s claim for the run a round asks in, once whatever its
+ * first ask: called before each reviewer is asked, so the claim is tied
+ * to the run before its folder can come. A claim that can't be named
+ * still ends five minutes after it was taken, so a failure
+ * here costs the next start a wait, never the round.
+ */
+export function namesItsStart(
+	start: Pick<CouncilStart, "named">,
+): (runId: string) => Promise<void> {
+	let named: string | undefined;
+	return async (runId) => {
+		if (start.named === undefined || named === runId) return;
+		named = runId;
+		try {
+			await start.named(runId);
+		} catch {
+			// The claim ends by itself, as the doc above says.
+		}
+	};
+}
+
+/**
+ * `ask`, naming `start`'s claim for the run it asks in before it asks,
+ * as a round that waits on its reviewers asks each.
+ */
+export function askNamingItsStart<
+	P,
+	Q,
+	C extends { readonly runId: string },
+	R,
+>(
+	ask: (participant: P, prompt: Q, context: C) => Promise<R>,
+	start: Pick<CouncilStart, "named">,
+): (participant: P, prompt: Q, context: C) => Promise<R> {
+	const name = namesItsStart(start);
+	return async (participant, prompt, context) => {
+		await name(context.runId);
+		return await ask(participant, prompt, context);
 	};
 }
 

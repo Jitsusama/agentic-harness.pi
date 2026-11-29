@@ -42,6 +42,7 @@ import {
 import { type RoundSeat, rosterOrThrow } from "./ask-roster.ts";
 import {
 	type AskParams,
+	askNamingItsStart,
 	awaitRosterStart,
 	chartersFor,
 	claimIdentities,
@@ -301,7 +302,7 @@ export async function askStack(
 			...givenBy(ISOLATED, conventions),
 		},
 		{
-			ask: asking.ask,
+			ask: askNamingItsStart(asking.ask, settled.start),
 			warmed: asking.warmed,
 			async record(ref, raised) {
 				const change = changeFor.get(ref);

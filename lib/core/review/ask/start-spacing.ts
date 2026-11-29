@@ -307,6 +307,11 @@ export interface CouncilStart {
 	 * so the next round is spaced from the one before it instead.
 	 */
 	readonly release?: () => Promise<void>;
+	/**
+	 * Ties the start to the run its round opened, by id, where the start
+	 * is held for the round until that run's folder comes.
+	 */
+	readonly named?: (runId: string) => Promise<void>;
 }
 
 /** Where the line is kept, beside the fixed slot older installs keep at `path`. */

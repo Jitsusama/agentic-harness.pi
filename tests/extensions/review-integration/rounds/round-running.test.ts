@@ -15,6 +15,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -281,10 +282,16 @@ describe("a start claimed before its round's folder", () => {
 		]);
 	});
 
-	it("gives way to the folder that came after it, counted once", async () => {
+	it("gives way to its own round's folder once named for it, counted once", async () => {
 		const now = Date.now();
-		await claimRosterStart(root, "shop/world#1", now - 40_000, SUPERVISOR);
+		const claim = await claimRosterStart(
+			root,
+			"shop/world#1",
+			now - 40_000,
+			SUPERVISOR,
+		);
 		const run = runNamed("council", now - 10_000);
+		await claim.named(run);
 		reviewer(run, "hawk", held(now));
 
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
@@ -293,31 +300,96 @@ describe("a start claimed before its round's folder", () => {
 		expect(claimsLeft(), "a claim its folder answered is gone").toEqual([]);
 	});
 
-	it("isn't answered by a folder older than it, which another start left", async () => {
+	it("still counts once named, until its round's folder comes", async () => {
 		const now = Date.now();
-		const older = runNamed("council", now - 5 * 60_000);
-		reviewer(older, "hawk", held(now));
-		await claimRosterStart(root, "shop/world#1", now - 40_000, SUPERVISOR);
+		const claim = await claimRosterStart(root, "a#1", now - 20_000, SUPERVISOR);
+		await claim.named(runNamed("council", now - 5_000));
 
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
 		expect(running.map((round) => round.runId)).toEqual([
-			"a round on shop/world#1 taking its start",
-			older,
+			"a round on a#1 taking its start",
 		]);
 	});
 
-	it("pairs two claims with one folder after both, still counting the other", async () => {
+	// On 29 November its own round found that pairing claims to folders by
+	// time let any later folder answer one: a retry's, a room round's or
+	// another session's, so a start beside the claimed round passed unseen.
+	it("isn't answered by another round's folder, however new", async () => {
 		const now = Date.now();
-		await claimRosterStart(root, "a#1", now - 70_000, SUPERVISOR);
-		await claimRosterStart(root, "b#2", now - 20_000, SUPERVISOR);
-		const run = runNamed("council", now - 10_000);
-		reviewer(run, "hawk", held(now));
+		const claim = await claimRosterStart(
+			root,
+			"shop/world#1",
+			now - 40_000,
+			SUPERVISOR,
+		);
+		await claim.named(runNamed("council", now - 30_000, 7));
+		const other = runNamed("council", now - 10_000, 2);
+		reviewer(other, "hawk", held(now));
 
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
-		expect(running).toHaveLength(2);
+		expect(running.map((round) => round.runId)).toEqual([
+			other,
+			"a round on shop/world#1 taking its start",
+		]);
 		expect(claimsLeft()).toHaveLength(1);
+	});
+
+	it("isn't answered by any folder while its round has named none", async () => {
+		const now = Date.now();
+		await claimRosterStart(root, "shop/world#1", now - 40_000, SUPERVISOR);
+		const newer = runNamed("council", now - 10_000);
+		reviewer(newer, "hawk", held(now));
+
+		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
+
+		expect(running.map((round) => round.runId)).toEqual([
+			newer,
+			"a round on shop/world#1 taking its start",
+		]);
+	});
+
+	it("counts no more, and goes, when it says it was taken ahead of the look", async () => {
+		const now = Date.now();
+		await claimRosterStart(root, "a#1", now + 60 * 60_000, SUPERVISOR);
+
+		expect(await rosterRoundsRunning(root, SUPERVISOR_LIVES, now)).toEqual([]);
+		expect(claimsLeft()).toEqual([]);
+	});
+
+	it("still counts when taken a moment ahead, as two clocks read apart", async () => {
+		const now = Date.now();
+		await claimRosterStart(root, "a#1", now + 1_000, SUPERVISOR);
+
+		expect(await rosterRoundsRunning(root, SUPERVISOR_LIVES, now)).toHaveLength(
+			1,
+		);
+	});
+
+	it("isn't read as a claim when its pid names no one process", async () => {
+		const now = Date.now();
+		const everyone: ProcessFacts = { ...SUPERVISOR_LIVES, alive: () => true };
+		await claimRosterStart(root, "a#1", now - 10_000, 0);
+		await claimRosterStart(root, "b#2", now - 10_000, -1);
+
+		expect(await rosterRoundsRunning(root, everyone, now)).toEqual([]);
+	});
+
+	it("leaves a file it can't read until a round would have left its folder, then removes it", async () => {
+		const now = Date.now();
+		const dir = join(root, STARTS_CLAIMED);
+		mkdirSync(dir, { recursive: true });
+		const young = join(dir, "young.json");
+		const old = join(dir, "old.json");
+		const dead = join(dir, "old.json.dead.writing");
+		for (const file of [young, old, dead]) writeFileSync(file, '{"at":');
+		const longAgo = new Date(now - STARTING_FOR_MS - 1_000);
+		utimesSync(old, longAgo, longAgo);
+		utimesSync(dead, longAgo, longAgo);
+
+		expect(await rosterRoundsRunning(root, SUPERVISOR_LIVES, now)).toEqual([]);
+		expect(claimsLeft()).toEqual(["young.json"]);
 	});
 
 	it("is given back by its round, refused after its wait, and counts no more", async () => {

@@ -19,12 +19,14 @@
  * ledger, which for a World change can take a minute or more, and its
  * folder comes only with its first reviewer. So a start on a Mac claims
  * its round under {@link STARTS_CLAIMED} as it takes it, and the claim
- * counts as a young round until the first folder to come after it
- * answers it: two waiting rounds never both pass on one count, however
- * closely they start. A claim whose process is gone, or whose round
- * still has no folder {@link STARTING_FOR_MS} after, has failed before
- * its reviewers and counts no more; a round that gives its start back
- * drops its claim.
+ * counts as a young round until its own round's folder comes: the round
+ * names its run in the claim before it asks its first reviewer, and the
+ * folder of that name answers it, never another round's, so two waiting
+ * rounds never both pass on one count, however closely they start. A
+ * claim whose process is gone, or whose round still has no folder
+ * {@link STARTING_FOR_MS} after, has failed before its reviewers and
+ * counts no more, which is also how a claim its round never named ends;
+ * a round that gives its start back drops its claim.
  *
  * On 27 November a round first in line waited two hours on a roomy Mac,
  * since every start beside another then waited until it was 3 minutes
@@ -47,6 +49,7 @@ import {
 	mkdir,
 	readdir,
 	readFile,
+	rename,
 	stat,
 	unlink,
 	writeFile,
@@ -106,23 +109,38 @@ export function roundTakesPercent(totalBytes: number): number {
  */
 export const STARTS_CLAIMED = "starting";
 
+/**
+ * How far ahead of a look a claim may say it was taken and still count:
+ * a clock read a moment apart in two processes, never more. A claim
+ * further ahead was written by a clock that has since gone back, or by
+ * nothing that claims starts, and would otherwise hold every start for
+ * as long as it stayed ahead.
+ */
+export const CLAIM_AHEAD_MS = 5_000;
+
 /** A start a round claimed, as its file says it. */
 interface Claim {
 	readonly file: string;
 	readonly at: number;
 	readonly pid: number;
 	readonly change: string;
+	/** The run its round named, once it named one. */
+	readonly runId?: string;
 }
 
-/** A start claimed, which its round drops if it gives the start back. */
+/** A start claimed, which its round names and drops. */
 export interface ClaimedStart {
+	/** Drops the claim, for a round that gives its start back. */
 	readonly drop: () => Promise<void>;
+	/** Ties the claim to the run its round opened, whose folder answers it. */
+	readonly named: (runId: string) => Promise<void>;
 }
 
 /**
  * Claims a roster round's start on `change` under `stateDir`, taken at
  * `now` by the process `pid`, so the starts after it count the round
- * before its folder comes.
+ * before its folder comes. Written whole or not at all, so no look
+ * reads half a claim.
  */
 export async function claimRosterStart(
 	stateDir: string,
@@ -133,8 +151,27 @@ export async function claimRosterStart(
 	const folder = join(stateDir, STARTS_CLAIMED);
 	await mkdir(folder, { recursive: true });
 	const file = join(folder, `${now}-${pid}-${randomUUID()}.json`);
-	await writeFile(file, JSON.stringify({ at: now, pid, change }));
-	return { drop: () => forget(file) };
+	const said = { at: now, pid, change };
+	await writeWhole(file, said);
+	return {
+		drop: () => forget(file),
+		named: (runId) => writeWhole(file, { ...said, runId }),
+	};
+}
+
+/**
+ * Writes `said` to `file` through a file beside it renamed over it, so
+ * a look reads the old claim or the new one and never a part.
+ */
+async function writeWhole(file: string, said: object): Promise<void> {
+	const written = `${file}.${randomUUID()}.writing`;
+	try {
+		await writeFile(written, JSON.stringify(said));
+		await rename(written, file);
+	} catch (error) {
+		await forget(written);
+		throw error;
+	}
 }
 
 /**
@@ -167,7 +204,7 @@ export interface RoundsHeld {
  * newest first, or none. A round whose folder holds no reviewer yet
  * counts as running while it is young, as a supervisor's own missing
  * lease does, since its reviewers are being handed out; so does a start
- * claimed that no folder has yet answered.
+ * claimed whose round's folder is yet to come.
  */
 export async function rosterRoundsRunning(
 	stateDir: string,
@@ -189,8 +226,8 @@ export async function rosterRoundsRunning(
 		const round = await stillRunning(store, run, once, now);
 		if (round !== undefined) running.push(round);
 	}
-	const claims = await claimsStanding(stateDir, facts, now);
-	for (const claim of await unanswered(claims, recent)) {
+	const folders = new Set(await namesIn(store.runsDir));
+	for (const claim of await claimsStanding(stateDir, folders, facts, now)) {
 		running.push({
 			runId: `a round on ${claim.change} taking its start`,
 			reviewersRunning: 0,
@@ -202,10 +239,14 @@ export async function rosterRoundsRunning(
 
 /**
  * The claims under `stateDir` whose process still runs and whose round
- * may yet leave its folder, oldest first; the rest are removed.
+ * may yet leave its folder, oldest first; the rest are removed: those
+ * whose round's folder is among `folders`, which counts the round from
+ * then on, and those that can't be read as a claim once a round would
+ * have left its folder.
  */
 async function claimsStanding(
 	stateDir: string,
+	folders: ReadonlySet<string>,
 	facts: TickFacts,
 	now: number,
 ): Promise<Claim[]> {
@@ -220,9 +261,24 @@ async function claimsStanding(
 	const standing: Claim[] = [];
 	for (const name of names) {
 		const file = join(folder, name);
+		if (name.endsWith(".writing")) {
+			// A claim being written; one left by a write that died goes
+			// once a round would have left its folder.
+			if (await olderThan(file, STARTING_FOR_MS, now)) await forget(file);
+			continue;
+		}
 		const claim = await claimIn(file);
-		if (claim === undefined) continue;
-		if (!facts.alive(claim.pid) || now - claim.at >= STARTING_FOR_MS) {
+		if (claim === undefined) {
+			if (await olderThan(file, STARTING_FOR_MS, now)) await forget(file);
+			continue;
+		}
+		const answered = claim.runId !== undefined && folders.has(claim.runId);
+		if (
+			answered ||
+			claim.at > now + CLAIM_AHEAD_MS ||
+			!facts.alive(claim.pid) ||
+			now - claim.at >= STARTING_FOR_MS
+		) {
 			await forget(file);
 			continue;
 		}
@@ -231,47 +287,44 @@ async function claimsStanding(
 	return standing.sort((a, b) => a.at - b.at);
 }
 
-/**
- * The claims among `claims` no folder in `recent` answers, removing
- * those one does: each claim, oldest first, is answered by the oldest
- * folder not yet taken that its round could have left, one started at
- * or after it.
- */
-async function unanswered(
-	claims: readonly Claim[],
-	recent: readonly { readonly at: number }[],
-): Promise<Claim[]> {
-	const folders = recent.map((run) => run.at).sort((a, b) => a - b);
-	let next = 0;
-	const left: Claim[] = [];
-	for (const claim of claims) {
-		while (next < folders.length && (folders[next] ?? 0) < claim.at) next += 1;
-		if (next < folders.length) {
-			next += 1;
-			await forget(claim.file);
-		} else {
-			left.push(claim);
-		}
-	}
-	return left;
-}
-
 /** The claim `file` holds, or nothing when it can't be read as one. */
 async function claimIn(file: string): Promise<Claim | undefined> {
 	try {
 		const said: unknown = JSON.parse(await readFile(file, "utf8"));
 		if (!isRecord(said)) return undefined;
-		const { at, pid, change } = said;
-		if (typeof at !== "number" || typeof pid !== "number") return undefined;
+		const { at, pid, change, runId } = said;
+		if (typeof at !== "number" || !Number.isFinite(at)) return undefined;
+		// A pid of zero or less names a process group to kill(2), never one
+		// process, so no claim a start wrote holds one.
+		if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) {
+			return undefined;
+		}
 		return {
 			file,
 			at,
 			pid,
 			change: typeof change === "string" ? change : "a change",
+			...(typeof runId === "string" && runId !== "" ? { runId } : {}),
 		};
 	} catch {
-		// Half written, or removed by another look: not a claim to count.
+		// Unreadable, or removed by another look: not a claim to count.
 		return undefined;
+	}
+}
+
+/**
+ * Whether `file` was last written at least `ms` before `now`; false
+ * when it can't be read, as when another look removed it.
+ */
+async function olderThan(
+	file: string,
+	ms: number,
+	now: number,
+): Promise<boolean> {
+	try {
+		return now - (await stat(file)).mtimeMs >= ms;
+	} catch {
+		return false;
 	}
 }
 

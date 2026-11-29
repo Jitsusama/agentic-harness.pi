@@ -383,11 +383,15 @@ of the Mac is kept back for each round under 3 minutes in, whose
 reviewers may not have loaded or show in the reading yet; the wait
 says which of the count, a round too young or too little free held
 it. A start claims its round under the transcripts' `starting` as
-it takes it, and the claim counts as a young round until the first
-folder after it comes, since a round builds its tree and writes its
-ledger before its first reviewer leaves a folder; a claim whose
-process is gone, or with no folder 5 minutes on, counts no more, and
-a round that gives its start back drops its claim. A round past two
+it takes it, and the claim counts as a young round until its own
+round's folder comes, since a round builds its tree and writes its
+ledger before its first reviewer leaves a folder: the round names its
+run in the claim before it asks its first reviewer, and only that
+run's folder answers it. A claim whose process is gone, that says it
+was taken more than 5 seconds ahead of the look, or with no folder 5
+minutes on, counts no more, and a round that gives its start back
+drops its claim. A claim that can't be written gives the start back,
+and the round ends saying why. A round past two
 hours holds no start, however its supervisors stand, since the
 longest reviewer wall here is 90 minutes and a wedged supervisor
 would otherwise hold every round behind it. A retry's reviewer counts while it runs, and so does a

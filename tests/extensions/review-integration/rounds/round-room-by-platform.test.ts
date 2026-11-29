@@ -107,9 +107,9 @@ describe("the room a round reads", () => {
 
 		expect(
 			await room.short(),
-			"nothing holds it past one start's spacing",
+			"a round a minute in holds nothing past one start's spacing",
 		).toBeUndefined();
-		expect(room.spacingMs).toBeLessThanOrEqual(60_000);
+		expect(room.spacingMs, "and the spacing is that minute").toBe(60_000);
 		expect(mac.looked(), "the 35% bar and swap rule still judge it").toBe(true);
 	});
 
