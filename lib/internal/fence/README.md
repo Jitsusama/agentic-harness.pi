@@ -106,6 +106,11 @@ would miss what another binds over it.
   loaded it, apart from `installed-only.ts`, which reads pi's settings
   through pi's own package, so the fence's code that scripts and
   reviewers' launchers reach under plain node loads without pi.
+- **`fence-runtime-dir.ts`**: the runtime folder the fence lays, in
+  the plain form every reader judges it by: `XDG_RUNTIME_DIR` without
+  a doubled, dotted or trailing slash, and none when it is relative,
+  as the XDG spec says. The fence, the file tools' refusals and a
+  machine's grants all read it here, so none compares the raw value.
 - **`fence-run.ts`**: one command in the fence for a caller outside
   pi, such as the mycelium node's `runs` prefix: the agent fence, or
   the strict profile inside the fence's bubblewrap root, refusing a

@@ -68,7 +68,8 @@ import {
 	LET_THROUGH,
 } from "../fence/fence-let-through.ts";
 import { namedRepositoryHomes } from "../fence/fence-repository-homes.ts";
-import { workerSocketRule } from "../fence/fence-worker-socket.ts";
+import { plainRuntimeDir } from "../fence/fence-runtime-dir.ts";
+import { WORKER_SOCKET_FOLDER } from "../fence/fence-worker-socket.ts";
 
 /** Where a machine's owner writes what the strict profile adds there. */
 export const MACHINE_GRANTS = "/etc/pi-sandbox/strict-grants.json";
@@ -212,7 +213,6 @@ export function rootMapped(map: string): boolean {
 export interface GrantPlace {
 	readonly home: string;
 	readonly runtimeDir?: string | undefined;
-	readonly workerSocket?: string | undefined;
 	readonly repositoryHomes?: readonly string[];
 }
 
@@ -225,17 +225,15 @@ export type GrantsReader = (place: GrantPlace) => MachineGrants;
 
 /**
  * The place a session at `home` is judged as, naming only what it has:
- * a runtime folder and a worker socket left unset are left out.
+ * a runtime folder left unset is left out.
  */
 export function grantPlace(
 	home: string,
 	runtimeDir: string | undefined,
-	workerSocket: string | undefined,
 ): GrantPlace {
 	return {
 		home,
 		...(runtimeDir === undefined ? {} : { runtimeDir }),
-		...(workerSocket === undefined ? {} : { workerSocket }),
 	};
 }
 
@@ -357,22 +355,21 @@ const RUNTIME_FOLDER = "/run/user/*";
  * the folder as named, and the kernel reads `/srv//run/` as `/srv/run`,
  * so the session's own is judged in its plainest form rather than
  * dropped for a doubled or trailing slash, which would let a grant
- * name the very folder the fence empties.
+ * name the very folder the fence empties. Only a folder that is itself
+ * an account's, `/run/user/1000`, is left to `/run/user/*`: one nested
+ * in it, `/run/user/1000/session`, is laid on its own, so a grant can
+ * neither name it, and bring back what the fence hid there, nor reach
+ * the doors the fence lets through in it.
  */
 function runtimeFolders(place: GrantPlace): readonly string[] {
-	const own = plainFolder(place.runtimeDir);
-	const laid = own !== undefined && !holds(RUNTIME_FOLDER, own);
-	return laid ? [RUNTIME_FOLDER, own] : [RUNTIME_FOLDER];
-}
-
-/**
- * `folder` in its plainest absolute form, without a doubled, dotted or
- * trailing slash, or none when it isn't absolute or is the root.
- */
-function plainFolder(folder: string | undefined): string | undefined {
-	if (folder === undefined || !isAbsolute(folder)) return undefined;
-	const plain = normalize(folder).replace(/\/+$/, "");
-	return plain === "" ? undefined : plain;
+	const own = plainRuntimeDir(place.runtimeDir);
+	const anAccounts =
+		own !== undefined &&
+		holds(RUNTIME_FOLDER, own) &&
+		holds(own, RUNTIME_FOLDER);
+	return own !== undefined && !anAccounts
+		? [RUNTIME_FOLDER, own]
+		: [RUNTIME_FOLDER];
 }
 
 /**
@@ -468,13 +465,15 @@ function entryRefusal(
 	}
 	// The fence binds the socket's folder read-only, before the grants; a
 	// grant over it would hide that bind, or make the socket's folder one
-	// a command could write.
-	const worker =
-		place.workerSocket === undefined
-			? undefined
-			: workerSocketRule(place.workerSocket);
-	if (worker && (holds(entry, worker) || holds(worker, entry))) {
-		return `is, holds or lies in the worker socket's folder (${worker}), which the fence binds read-only`;
+	// a command could write. Refused whether or not this session is let
+	// through to the socket: one that isn't, as when the node is between
+	// restarts or the session names none, would otherwise be granted the
+	// node's door without the asker proof the fence lets it through on.
+	if (
+		holds(entry, WORKER_SOCKET_FOLDER) ||
+		holds(WORKER_SOCKET_FOLDER, entry)
+	) {
+		return `is, holds or lies in the worker socket's folder (${WORKER_SOCKET_FOLDER}), which the fence binds read-only`;
 	}
 	const written =
 		use === "write" && runtime.find((folder) => holds(folder, entry));

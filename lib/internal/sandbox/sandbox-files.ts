@@ -22,16 +22,13 @@ import {
 	fenceRefusesRead,
 	fenceRefusesWrite,
 } from "../fence/fence.ts";
+import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import {
 	MAC_PROGRAMS,
 	MAC_READ_ONLY,
 	MAC_SECRETS,
 } from "../fence/fence-seatbelt.ts";
 import { askedSandbox } from "../fence/fence-stage.ts";
-import {
-	fencedWorkerSocket,
-	type SocketDisk,
-} from "../fence/fence-worker-socket.ts";
 import { toolPath } from "../files/tool-path.ts";
 import { isRecord } from "../record.ts";
 import { leadsTo } from "./leads-to.ts";
@@ -144,8 +141,6 @@ interface FilePlace {
 	staged?: (env: NodeJS.ProcessEnv) => boolean;
 	/** What reads the machine's grants, unless `machineGrants`. */
 	grants?: GrantsReader;
-	/** The disk the node's worker socket is judged on, unless the real one. */
-	workerSockets?: SocketDisk;
 	/**
 	 * Judged for a language server, whose strict fence reaches none of
 	 * gcloud's settings, so pi reads and writes for it only where the
@@ -238,7 +233,7 @@ function fenceRefusal(
 	const scratch = questScratch(place.env.TMPDIR);
 	const fence = {
 		home: place.home,
-		runtimeDir: place.env.XDG_RUNTIME_DIR,
+		runtimeDir: fenceRuntimeDir(place.env),
 		cwd: place.cwd,
 		ownGitFolder: treeGit(place.cwd, place.home)?.gitDir,
 		heldWorktrees: heldWorktrees(trees.held),
@@ -458,7 +453,7 @@ function readRoute(real: string, place: FilePlace): string {
 	if (npmrcs.includes(real)) {
 		return "A command reads ~/.npmrc without its tokens.";
 	}
-	const runtime = place.env.XDG_RUNTIME_DIR;
+	const runtime = fenceRuntimeDir(place.env);
 	if (real.startsWith("/proc/") || (runtime && inside(real, runtime))) {
 		return "Nothing inside reaches it; ask the person for what it holds.";
 	}
@@ -477,23 +472,17 @@ function strictRefusal(
 	place: FilePlace,
 ): string | undefined {
 	const { cwd, home } = place;
-	// The socket a command would be let through to, so a file tool and a
-	// command judge the machine's grants beside the same one.
-	const workerSocket = place.served
-		? undefined
-		: fencedWorkerSocket(place.env, place.workerSockets);
+	const runtimeDir = fenceRuntimeDir(place.env);
 	// A served session's commands take no machine grant, so neither do
 	// its file tools.
 	const grants = place.served
 		? NO_GRANTS
-		: (place.grants ?? machineGrants)(
-				grantPlace(home, place.env.XDG_RUNTIME_DIR, workerSocket),
-			);
+		: (place.grants ?? machineGrants)(grantPlace(home, runtimeDir));
 	const reach = fileReach(
 		{
 			home,
 			env: place.env,
-			runtimeDir: place.env.XDG_RUNTIME_DIR,
+			runtimeDir,
 			cwd,
 			repository: worktreeRepository(cwd, home),
 			...(place.served ? { served: true } : {}),

@@ -412,46 +412,41 @@ describe("a machine's grants to the strict profile", () => {
 });
 
 describe("a machine's grants beside the node's worker socket", () => {
-	/** A worker socket outside /run, so no other rule refuses its folder. */
-	const SOCKET = "/srv/node/work-worker.sock";
-
-	/** The grants `entry` to `use` makes, the fence letting `workerSocket` through. */
-	const granted = (
-		use: "read" | "write",
-		entry: string,
-		workerSocket?: string,
-	) => {
+	/** The grants `entry` to `use` makes. */
+	const granted = (use: "read" | "write", entry: string) => {
 		const given = disk(JSON.stringify({ [use]: [entry] }));
 		const grants = readGrants(
-			{ home: HOME, repositoryHomes: [], workerSocket },
+			{ home: HOME, repositoryHomes: [] },
 			MACHINE_GRANTS,
 			given,
 		);
 		return { grants, said: given.said.join("\n") };
 	};
 
+	// Whether or not the fence lets this session through to the socket: a
+	// session it doesn't would otherwise be granted the node's door
+	// without the asker proof the fence lets it through on.
 	it.each([
-		["the socket's folder", "write", "/srv/node"],
-		["a path in it", "read", "/srv/node/x"],
-		["a folder holding it", "read", "/srv"],
+		["the socket's folder", "write", "/run/mycelium"],
+		["a path in it", "read", "/run/mycelium/work-worker.sock"],
 	] as const)(
 		"grant nothing from a file naming %s, which the fence binds read-only",
 		(_, use, entry) => {
-			const { grants, said } = granted(use, entry, SOCKET);
+			const { grants, said } = granted(use, entry);
 			expect(grants, "no grant").toEqual(NONE);
 			expect(said, "names the entry").toContain(
 				`${JSON.stringify(entry)} under ${use}`,
 			);
 			expect(said, "why it grants nothing").toContain(
-				"is, holds or lies in the worker socket's folder (/srv/node)",
+				"is, holds or lies in the worker socket's folder (/run/mycelium)",
 			);
 		},
 	);
 
-	it("grant the same folder where the fence lets no worker socket through", () => {
-		expect(granted("write", "/srv/node").grants, "granted").toEqual({
-			read: [],
-			write: ["/srv/node"],
+	it("grant a folder beside it", () => {
+		expect(granted("read", "/run/worker-signing").grants, "granted").toEqual({
+			read: ["/run/worker-signing"],
+			write: [],
 		});
 	});
 });
@@ -674,6 +669,22 @@ describe("a machine's grants beside a session's runtime folder outside /run/user
 			"read in it",
 		).toEqual([`${RUNTIME}/delta`]);
 	});
+
+	it.each([
+		["the folder itself", "read", "/run/user/1001/session"],
+		[
+			"a door the fence lets through in it",
+			"read",
+			"/run/user/1001/session/pi-agent",
+		],
+		["pi's own folder in it", "read", "/run/user/1001/session/pi-fence"],
+	] as const)(
+		"grant nothing from a file naming %s, for a runtime folder nested in an account's",
+		(_, use, entry) => {
+			const { grants } = granted(use, entry, "/run/user/1001/session");
+			expect(grants, "no grant").toEqual(NONE);
+		},
+	);
 
 	it("judge beside no runtime folder named relative", () => {
 		expect(

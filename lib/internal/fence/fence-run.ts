@@ -65,6 +65,7 @@ import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
+import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
 import {
 	SANDBOX_EXEC,
 	seatbeltProfile,
@@ -237,7 +238,10 @@ export interface FenceRunPlace {
 	readonly heldTrees?: readonly string[];
 	/** Where the work broker records who holds each tree, its own unless given. */
 	readonly treeRecords?: string;
-	/** The disk a Mac's profile is read from, the machine's unless given. */
+	/**
+	 * The disk the fence is laid against, the strict root on Linux and a
+	 * Mac's profile, the machine's unless given.
+	 */
 	readonly disk?: Disk;
 }
 
@@ -317,13 +321,13 @@ export function fenceRunText(
 	}
 	const unmade = makeSandboxFolders(home, env);
 	if (unmade) return { refused: unmade };
-	const runtimeDir = env.XDG_RUNTIME_DIR;
+	const runtimeDir = fenceRuntimeDir(env);
 	const workerSocket = fencedWorkerSocket(env, sandbox.workerSockets);
 	const worker = workerSocket ? { workerSocket } : {};
 	// Read here, outside the fence, where root's file shows as root's;
 	// the same grants go to Landlock and to the root bubblewrap lays.
 	const grants = (sandbox.grants ?? machineGrants)(
-		grantPlace(home, runtimeDir, workerSocket),
+		grantPlace(home, runtimeDir),
 	);
 	const inner = sandboxedCommand(
 		command,
@@ -342,15 +346,18 @@ export function fenceRunText(
 	setAsidePlanted();
 	const planted = plantedCache();
 	if (planted) return { refused: planted };
-	const root = fenceArgs({
-		home,
-		runtimeDir,
-		...sessionWorktrees(folder, undefined, treesRoot),
-		npmrc: fenceNpmrc(home, runtimeDir),
-		docker: dockerHoldsCredentials(home),
-		grants,
-		...worker,
-	});
+	const root = fenceArgs(
+		{
+			home,
+			runtimeDir,
+			...sessionWorktrees(folder, undefined, treesRoot),
+			npmrc: fenceNpmrc(home, runtimeDir),
+			docker: dockerHoldsCredentials(home),
+			grants,
+			...worker,
+		},
+		place.disk,
+	);
 	return strictText(sandbox.bwrap, root, inner, command, {
 		home,
 		runtimeDir,

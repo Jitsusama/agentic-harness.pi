@@ -104,6 +104,7 @@ import {
 } from "../fence/fence-home.ts";
 import { recordedInShell } from "../fence/fence-log.ts";
 import { fenceNpmrc } from "../fence/fence-npmrc.ts";
+import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import { seedOwnHomes } from "../fence/fence-seed.ts";
 import { fenceSshConfig } from "../fence/fence-ssh.ts";
 import { askedSandbox, inFirstStage } from "../fence/fence-stage.ts";
@@ -867,6 +868,8 @@ export function wrapFor(
 				);
 		case "fence": {
 			const session = place.env.PI_SESSION_ID;
+			// The folder the fence empties, as every reader below judges it.
+			const runtimeDir = fenceRuntimeDir(place.env);
 			const stopped = plantStopped(session);
 			if (stopped) return () => refused(stopped);
 			const worktrees = sessionWorktrees(place.cwd, session);
@@ -876,7 +879,7 @@ export function wrapFor(
 			// Only where the machine runs the door and the session's id can
 			// name its folder; elsewhere gh inside fails as it always did.
 			const githubFolder = sandbox.githubDoor
-				? githubDoorFolder(place.env.XDG_RUNTIME_DIR, session)
+				? githubDoorFolder(runtimeDir, session)
 				: undefined;
 			const github =
 				sandbox.githubDoor && session && githubFolder
@@ -896,7 +899,7 @@ export function wrapFor(
 			const gcloudSsh = served
 				? undefined
 				: fenceGcloudSsh(
-						place.env.XDG_RUNTIME_DIR,
+						runtimeDir,
 						home,
 						sessionFolderName(place.env),
 						(why) => {
@@ -915,7 +918,7 @@ export function wrapFor(
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
 			const fence = {
 				home,
-				runtimeDir: place.env.XDG_RUNTIME_DIR,
+				runtimeDir,
 				...(served ? { served } : {}),
 				...(workerSocket ? { workerSocket } : {}),
 				...(direnv ? { direnv } : {}),
@@ -923,8 +926,8 @@ export function wrapFor(
 				...worktrees,
 				scratch,
 				share,
-				sshConfig: fenceSshConfig(place.env.XDG_RUNTIME_DIR),
-				npmrc: fenceNpmrc(home, place.env.XDG_RUNTIME_DIR),
+				sshConfig: fenceSshConfig(runtimeDir),
+				npmrc: fenceNpmrc(home, runtimeDir),
 				docker: dockerHoldsCredentials(home),
 				...(devCopies ? { devCopies } : {}),
 				...(gcloudSsh ? { gcloudSsh } : {}),
@@ -1041,10 +1044,11 @@ export function wrapFor(
 			const workerSocket = served
 				? undefined
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
+			const runtimeDir = fenceRuntimeDir(place.env);
 			const rules = strictRules({
 				home,
 				env: place.env,
-				runtimeDir: place.env.XDG_RUNTIME_DIR,
+				runtimeDir,
 				cwd: place.cwd,
 				repository: worktreeRepository(place.cwd, home),
 				...(served ? { served } : {}),
@@ -1053,9 +1057,7 @@ export function wrapFor(
 				// grants it nothing: its grants are for the person's commands.
 				grants: served
 					? NO_GRANTS
-					: (sandbox.grants ?? machineGrants)(
-							grantPlace(home, place.env.XDG_RUNTIME_DIR, workerSocket),
-						),
+					: (sandbox.grants ?? machineGrants)(grantPlace(home, runtimeDir)),
 			});
 			// gh reads GH_TOKEN, and git asks its helper for it.
 			const token = sandbox.github?.();
