@@ -7,7 +7,15 @@
  * another planted.
  */
 
-import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -227,6 +235,118 @@ describe("the strict profile", () => {
 			.filter(([, path]) => path === "/home/someone/src/thing/.git")
 			.map(([flag]) => flag);
 		expect(flags, "the repository is read-only").toEqual(["--ro"]);
+	});
+
+	describe("a worktree's repository's hooks", () => {
+		let top: string;
+		let repository: string;
+		let cwd: string;
+		beforeEach(() => {
+			top = realpathSync(mkdtempSync(join(tmpdir(), "strict-hooks-")));
+			repository = join(top, "world.git");
+			cwd = join(top, "trees", "thing");
+			mkdirSync(repository);
+			mkdirSync(cwd, { recursive: true });
+		});
+		afterEach(() => rmSync(top, { recursive: true, force: true }));
+
+		const hooksRules = (place: { cwd: string; write?: string[] }) => {
+			const hooks = join(repository, "hooks");
+			const given = strictRules({
+				home: "/home/someone",
+				env: SESSION,
+				runtimeDir: undefined,
+				cwd: place.cwd,
+				repository,
+				...(place.write ? { grants: { write: place.write } } : {}),
+			});
+			return given.filter(([, path]) => path === hooks).map(([flag]) => flag);
+		};
+
+		it("run from a real folder of the account's, never written", () => {
+			mkdirSync(join(repository, "hooks"));
+			expect(hooksRules({ cwd }), "the hooks run, read-only").toEqual([
+				"--rox",
+			]);
+			expect(
+				fileReach(
+					{
+						home: "/home/someone",
+						env: SESSION,
+						runtimeDir: undefined,
+						cwd,
+						repository,
+					},
+					"write",
+				),
+			).not.toContain(join(repository, "hooks"));
+		});
+
+		it("never run through a link, which could lead anywhere", () => {
+			const elsewhere = join(top, "elsewhere");
+			mkdirSync(elsewhere);
+			symlinkSync(elsewhere, join(repository, "hooks"));
+			expect(hooksRules({ cwd })).toEqual([]);
+			expect(
+				strictRules({
+					home: "/home/someone",
+					env: SESSION,
+					runtimeDir: undefined,
+					cwd,
+					repository,
+				}).filter(([, path]) => path === elsewhere),
+				"nothing reaches where the link leads",
+			).toEqual([]);
+		});
+
+		it("never run where the command may write them", () => {
+			const hooks = join(repository, "hooks");
+			mkdirSync(hooks);
+			expect(hooksRules({ cwd: repository }), "cwd is the repository").toEqual(
+				[],
+			);
+			expect(hooksRules({ cwd: top }), "cwd holds the repository").toEqual([]);
+			expect(
+				hooksRules({ cwd: hooks }),
+				"cwd is the hooks, written as the cwd and given no grant of their own",
+			).toEqual(["--rwx"]);
+			expect(
+				hooksRules({ cwd, write: [join(hooks, "pre-commit")] }),
+				"a grant writes inside them",
+			).toEqual([]);
+			const spelled = join(top, "spelled");
+			symlinkSync(repository, spelled);
+			expect(
+				hooksRules({ cwd, write: [join(spelled, "hooks")] }),
+				"a grant spelled through a link",
+			).toEqual([]);
+		});
+
+		it("run beside the writes a commit takes in the repository", () => {
+			mkdirSync(join(repository, "hooks"));
+			const commit = ["objects", "refs", "logs", "worktrees"].map((folder) =>
+				join(repository, folder),
+			);
+			expect(
+				hooksRules({ cwd, write: commit }),
+				"as World's nodes grant them",
+			).toEqual(["--rox"]);
+		});
+
+		it("never run from a folder another may write", () => {
+			const hooks = join(repository, "hooks");
+			mkdirSync(hooks);
+			chmodSync(hooks, 0o775);
+			expect(hooksRules({ cwd }), "its group writes it").toEqual([]);
+			chmodSync(hooks, 0o757);
+			expect(hooksRules({ cwd }), "anyone writes it").toEqual([]);
+		});
+
+		it("give no rule where there is no hooks folder", () => {
+			expect(hooksRules({ cwd }), "none there").toEqual([]);
+			writeFileSync(join(repository, "hooks"), "");
+			expect(hooksRules({ cwd }), "a file in its place").toEqual([]);
+		});
 	});
 
 	it("reaches no socket but name lookups and Nix's door for sandboxes", () => {

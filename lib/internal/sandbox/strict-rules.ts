@@ -15,10 +15,11 @@
  * there is no program another runs. The cache, gcloud's settings and
  * the devices stay only writable, since nothing is built there.
  */
-import { readlinkSync } from "node:fs";
+import { lstatSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
 import type { MachineGrants } from "./machine-grants.ts";
+import { real, within } from "./tree-git.ts";
 
 /** The Nix daemon's door for sandboxes, in the account's runtime folder. */
 export const NIX_DOOR = "nix-untrusted.sock";
@@ -222,8 +223,47 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
 	];
 	const granted = place.grants?.write ?? [];
+	const hooks = runnableHooks(place.repository, [
+		...buildable,
+		...writable,
+		...granted,
+	]);
+	if (hooks !== undefined) runnable.push(hooks);
 	return { runnable, readable, buildable, writable, granted, sockets };
 }
+
+/**
+ * The repository's hooks folder as it really is, when git may run what
+ * it holds: git runs them as it commits, and refuses the commit when it
+ * can't. Only a plain folder, not a link, of this account's or root's
+ * that no other may write, and that no path `written` is, holds or lies
+ * in, so no strict command can plant a hook there. A write in the
+ * repository beside it plants none: World's nodes grant its objects,
+ * refs, logs and trees' folders so a commit can be made, and moving
+ * the hooks folder aside would take a write of the repository itself.
+ * Nothing otherwise.
+ */
+function runnableHooks(
+	repository: string | undefined,
+	written: readonly string[],
+): string | undefined {
+	if (repository === undefined) return undefined;
+	const hooks = join(repository, "hooks");
+	try {
+		const found = lstatSync(hooks);
+		if (!found.isDirectory()) return undefined;
+		if (found.uid !== 0 && found.uid !== process.getuid?.()) return undefined;
+		if ((found.mode & OTHERS_WRITE) !== 0) return undefined;
+	} catch {
+		// No hooks folder, or one that can't be read: nothing to run.
+		return undefined;
+	}
+	const opens = (path: string) => within(hooks, path) || within(path, hooks);
+	return written.some(opens) ? undefined : real(hooks);
+}
+
+/** The mode bits that let the folder's group or anyone write it. */
+const OTHERS_WRITE = 0o022;
 
 /** Whether `path` is a device, which is written but never run. */
 const isDevice = (path: string) => path.startsWith("/dev/");
