@@ -2175,6 +2175,199 @@ describe("why a session stays awake", () => {
 		}
 	});
 
+	// 28 November: two children a window kept on stale host code held
+	// 1.39 GB, one on code from 25 November. A window no longer keeps a
+	// stale child, but its person still sees no run cut mid-turn: the
+	// conversation rolls once its run ends, and a bash call its host
+	// carries goes on in the fresh child, which the window follows.
+	it("rolls a viewed conversation once its run ends, not mid-turn, over a bash call its host carries", () => {
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		let rolling = false;
+		host.host.park = (id) => asked.push(id);
+		host.host.carries = () => true;
+		host.host.viewed = () => true;
+		host.host.rests = () => true;
+		host.host.rolling = () => rolling;
+		host.host.wakeHeld = () => rolling;
+		const out = [
+			{
+				id: "j1",
+				kind: "shell",
+				label: "until grep -q rc= run.log",
+				carry: {
+					kind: "shell",
+					keep: join(folder, "kept"),
+					pid: 2 ** 22 + 1,
+					mark: "a-mark",
+					startedAt: 0,
+				},
+			},
+		];
+		const stopJobs = announceJobHost(events, {
+			start: () => {
+				throw new Error("not started here");
+			},
+			pending: () => out.length,
+			running: () => out,
+			holds: (carriable = () => true) =>
+				out.filter((job) => !carriable(job.carry)),
+		});
+		let idle = false;
+		const env = { MYCELIUM_WAKE: join(folder, "conversation.wake") };
+		try {
+			writeFileSync(parkSwitch(folder), "on\n");
+			clock = 0;
+			const watched = watching(
+				session({ isIdle: () => idle }),
+				env,
+				[],
+				"linux",
+			);
+			idle = true;
+			clock = PARK_AFTER_MS;
+			expect(watched.look(), "current, its window's call holds it").toBe(
+				"a command is out (j1: until grep -q rc= run.log)",
+			);
+			idle = false;
+			rolling = true;
+			expect(watched.turnEnded(true), "stale, mid-turn").toBe(
+				"a window views its run",
+			);
+			expect(watched.look(), "stale, mid-run").toBe(RUN_UNDER_WAY);
+			expect(asked, "no run cut").toEqual([]);
+			idle = true;
+			expect(
+				watched.look(),
+				"its run over, it rolls over the carried call",
+			).toBeUndefined();
+			expect(asked).toEqual([SESSION]);
+			watched.stop();
+		} finally {
+			stopJobs();
+			host.dispose();
+		}
+	});
+
+	// #2500's council, F43 and F28: a roll redraws the window it follows
+	// onto the fresh child, so it waits for the screen rest a host restart
+	// waits for, and for its person to leave it, as a restart in place does.
+	it("rolls a viewed conversation only once its screen rests and its person has left it", () => {
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		let rests = false;
+		host.host.park = (id) => asked.push(id);
+		host.host.viewed = () => true;
+		host.host.rolling = () => true;
+		host.host.rests = () => rests;
+		try {
+			writeFileSync(parkSwitch(folder), "on\n");
+			clock = 0;
+			const watched = watching(
+				session(),
+				{ MYCELIUM_WAKE: join(folder, "conversation.wake") },
+				[],
+				"linux",
+			);
+			watched.present();
+			expect(watched.look(), "an overlay open, it waits its time").toBe(
+				"not idle long enough",
+			);
+			rests = true;
+			expect(watched.look(), "at rest, its person just there").toBe(
+				"not idle long enough",
+			);
+			clock = UNWATCHED_MS - 1;
+			watched.stirred();
+			expect(watched.look(), "its person there under ten minutes ago").toBe(
+				"not idle long enough",
+			);
+			expect(asked, "nothing redrawn under its person").toEqual([]);
+			clock = UNWATCHED_MS;
+			watched.stirred();
+			expect(
+				watched.look(),
+				"at rest, its person gone ten minutes, it rolls at once",
+			).toBeUndefined();
+			expect(asked).toEqual([SESSION]);
+			watched.stop();
+		} finally {
+			host.dispose();
+		}
+	});
+
+	// #2500's council, F87 and F105: the reload an install move brings
+	// starts the watch afresh, on a stale child whose host may be from
+	// before it could say its screen rests. Neither reads as a person gone
+	// from a screen at rest: the watch's start counts as its person's last
+	// presence, and a host that can't say its screen rests parks at its
+	// usual time rather than rolling at once.
+	it("rolls a viewed conversation under a fresh watch only once its person has had ten minutes to leave, and never at once on a host that can't say its screen rests", () => {
+		const rollsAt = (says: boolean): number | undefined => {
+			const host = installTestHost("one-background");
+			const asked: string[] = [];
+			host.host.park = (id) => asked.push(id);
+			host.host.viewed = () => true;
+			host.host.rolling = () => true;
+			if (says) host.host.rests = () => true;
+			try {
+				writeFileSync(parkSwitch(folder), "on\n");
+				clock = 0;
+				const watched = watching(
+					session(),
+					{ MYCELIUM_WAKE: join(folder, "conversation.wake") },
+					[],
+					"linux",
+				);
+				for (const at of [0, UNWATCHED_MS - 1, UNWATCHED_MS, PARK_AFTER_MS]) {
+					clock = at;
+					watched.stirred();
+					if (at === PARK_AFTER_MS) clock += 1;
+					if (watched.look() === undefined && asked.length > 0) return at;
+				}
+				return undefined;
+			} finally {
+				host.dispose();
+			}
+		};
+		expect(rollsAt(true), "a host that says it rests").toBe(UNWATCHED_MS);
+		expect(rollsAt(false), "a host from before it could say").toBeUndefined();
+	});
+
+	// #2500's council, F56: parking stops pi's screen, so a park on its
+	// usual timer waits for the rest a roll does, though its person needn't
+	// have left; their own Park goes at once.
+	it("parks a viewed conversation on its usual timer only once its screen rests", () => {
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		let rests = false;
+		host.host.park = (id) => asked.push(id);
+		host.host.viewed = () => true;
+		host.host.rests = () => rests;
+		try {
+			writeFileSync(parkSwitch(folder), "on\n");
+			clock = 0;
+			const watched = watching(
+				session(),
+				{ MYCELIUM_WAKE: join(folder, "conversation.wake") },
+				[],
+				"linux",
+			);
+			watched.present();
+			clock = PARK_AFTER_MS;
+			expect(watched.look(), "its time up, an overlay open").toBe(
+				"its screen isn't at rest",
+			);
+			expect(asked, "nothing parked over the overlay").toEqual([]);
+			rests = true;
+			expect(watched.look(), "its overlay closed").toBeUndefined();
+			expect(asked).toEqual([SESSION]);
+			watched.stop();
+		} finally {
+			host.dispose();
+		}
+	});
+
 	it("stays for every job a job host from before its holds says is out", () => {
 		const host = installTestHost("one-background");
 		const asked: string[] = [];

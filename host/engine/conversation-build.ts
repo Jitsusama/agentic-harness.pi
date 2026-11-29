@@ -9,11 +9,8 @@
  */
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-	type LaunchHints,
-	type SessionStamp,
-	withSession,
-} from "../../lib/core/session/index.ts";
+import type { StampedEnding } from "../../lib/core/session/host.ts";
+import { type LaunchHints, withSession } from "../../lib/core/session/index.ts";
 import {
 	firstPromptHandedOn,
 	noteFirstPrompt,
@@ -62,6 +59,7 @@ import { holdReplacements } from "./replacement.ts";
 import { namesCommand, requireModel } from "./requests.ts";
 import { loaderOptions } from "./resources.ts";
 import type { TakeTurn } from "./resume-turns.ts";
+import { rolledNotice } from "./rolled.ts";
 import type { StopKeeping } from "./stopping.ts";
 
 /** The durable store's file inside a conversation's folder. */
@@ -75,7 +73,7 @@ export interface Live {
 	/** pi's runtime, while it runs this conversation; another it became takes it on. */
 	runtime?: AgentSessionRuntime;
 	conversation?: HostedConversation;
-	ending?: SessionStamp["how"];
+	ending?: StampedEnding;
 	unsubscribe?: () => void;
 	/** pi disposed the session itself, replacing it. */
 	disposed?: boolean;
@@ -176,12 +174,13 @@ export function conversationBuilds(context: BuildContext): ConversationBuilds {
 	} = parts;
 	const { host } = options;
 
-	function view(sessionId: string, record: Live): HostedView {
+	function view(sessionId: string, record: Live, notice?: string): HostedView {
 		const runtime = record.runtime;
 		if (!runtime) throw new Error(`Conversation is not built: ${sessionId}`);
 		return {
 			sessionId,
 			runtime,
+			...(notice === undefined ? {} : { notice }),
 			close: (why) => host.close(sessionId, why),
 		};
 	}
@@ -528,9 +527,12 @@ export function conversationBuilds(context: BuildContext): ConversationBuilds {
 			context.heard(sessionId, event.type),
 		);
 		if (options.screens)
-			await options.screens.opened(view(sessionId, record), {
-				asking: () => record.asked?.(),
-			});
+			await options.screens.opened(
+				view(sessionId, record, rolledNotice(sessionManager.getEntries())),
+				{
+					asking: () => record.asked?.(),
+				},
+			);
 		else {
 			runtime.setRebindSession(() => bindHeadless(runtime, host, report));
 			await bindHeadless(runtime, host, report);

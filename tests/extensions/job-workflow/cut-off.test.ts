@@ -20,7 +20,10 @@ import {
 	watchSignals,
 } from "../../../extensions/job-workflow/cut-off.ts";
 import { CARRIED_ENTRY } from "../../../extensions/job-workflow/moved.ts";
-import { HOST_RESTARTING_EVENT } from "../../../lib/core/session/host.ts";
+import {
+	HOST_RESTARTING_EVENT,
+	sessionStamp,
+} from "../../../lib/core/session/host.ts";
 import { SESSION_STAMP_EVENT } from "../../../lib/core/session/index.ts";
 import { processGlobal } from "../../../lib/internal/process/process-global.ts";
 import { CRASH_SLOT } from "../../../lib/internal/session/crash-record.ts";
@@ -487,6 +490,91 @@ describe("the job workflow, at a session's end and its return", () => {
 			await pi.fire("session_shutdown", { reason: "quit" });
 
 			expect(pi.appended.map(({ type }) => type)).toEqual([CUT_OFF_ENTRY]);
+		} finally {
+			host.dispose();
+		}
+	});
+
+	// On 28 November three cells were told the machine stopped them
+	// mid-run after an ordinary carry park, stamped signalled as a real
+	// SIGTERM is. A park, a roll's among them, cuts nothing off.
+	it("in a host, records nothing cut off for a park, where a stop it stamps signalled still is", async () => {
+		const host = installTestHost();
+		try {
+			const ends = async (how: "parked" | "signalled") => {
+				const pi = activate([], new EventEmitter(), "a");
+				await pi.fire("session_start", { reason: "startup" });
+				pi.session.busy = true;
+				pi.events.emit(SESSION_STAMP_EVENT, sessionStamp("a", how));
+				await pi.fire("session_shutdown", { reason: "quit" });
+				return pi.appended.map(({ type }) => type);
+			};
+			expect(await ends("parked"), "parked").toEqual([]);
+			expect(await ends("signalled"), "signalled").toEqual([CUT_OFF_ENTRY]);
+		} finally {
+			host.dispose();
+		}
+	});
+
+	it("in a host, a park that carries its bash calls carries them and records nothing cut off", async () => {
+		const host = installTestHost();
+		try {
+			const pi = activate([], new EventEmitter(), "a");
+			await pi.fire("session_start", { reason: "startup" });
+			const work = {
+				kind: "shell",
+				keep: "/kept/one",
+				pid: 4242,
+				mark: "m1",
+				startedAt: 0,
+			};
+			findJobHost(pi.events)?.start({
+				kind: "shell",
+				label: "make test",
+				carry: { what: () => work, handed: () => {} },
+			});
+			const said: unknown[] = [];
+			pi.events.on(JOBS_CARRIED, (data) => said.push(data));
+
+			pi.events.emit(HOST_RESTARTING_EVENT, { session: "a" });
+			pi.events.emit(SESSION_STAMP_EVENT, sessionStamp("a", "parked"));
+			await pi.fire("session_shutdown", { reason: "quit" });
+
+			expect(said).toEqual([
+				{
+					session: "a",
+					jobs: [expect.objectContaining({ label: "make test", work })],
+				},
+			]);
+			expect(pi.appended.map(({ type }) => type)).toEqual([CARRIED_ENTRY]);
+		} finally {
+			host.dispose();
+		}
+	});
+
+	// #2500's council, F44 and F55: the close after a park ends a job its
+	// carry left behind, which its next start must be told of.
+	it("in a host, records a job a park left running cut off, but not its run", async () => {
+		const host = installTestHost();
+		try {
+			const pi = activate([], new EventEmitter(), "a");
+			await pi.fire("session_start", { reason: "startup" });
+			pi.session.busy = true;
+			findJobHost(pi.events)?.start({ kind: "shell", label: "make test" });
+			pi.events.emit(HOST_RESTARTING_EVENT, { session: "a" });
+			pi.events.emit(SESSION_STAMP_EVENT, sessionStamp("a", "parked"));
+			await pi.fire("session_shutdown", { reason: "quit" });
+
+			const cut = pi.appended.filter(({ type }) => type === CUT_OFF_ENTRY);
+			expect(cut).toEqual([
+				{
+					type: CUT_OFF_ENTRY,
+					data: expect.objectContaining({
+						running: false,
+						jobs: [expect.objectContaining({ label: "make test" })],
+					}),
+				},
+			]);
 		} finally {
 			host.dispose();
 		}

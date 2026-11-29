@@ -97,6 +97,13 @@ export interface ServingHost {
 	 * and just before the close it would otherwise take for the end.
 	 */
 	restartComing(coming: boolean): void;
+	/**
+	 * Have stopping tell every attached viewer `notice` and then that the
+	 * host restarts, as a restart's stop does, so each joins its
+	 * conversation again, as a child rolled under a window has them join
+	 * it on the fresh child.
+	 */
+	viewersRejoin?(notice: string): void;
 	/** Whether a stop has begun, after which nothing it holds runs a turn. */
 	stopping(): boolean;
 	/** Close the socket, park every conversation and release the lock. */
@@ -114,6 +121,8 @@ export async function serveHost(options: {
 	viewer?: (host: SessionHost) => ViewerBridge;
 	/** Whether a window views a conversation now, as the screens say. */
 	viewed?: (sessionId: string) => boolean;
+	/** Whether a conversation's screen is at rest, as the screens say. */
+	rests?: (sessionId: string) => boolean;
 	runtimeDir?: string;
 	/** The socket to listen on, rather than the realm-kind host's own, as a child's slot names. */
 	socketPath?: string;
@@ -214,6 +223,7 @@ export async function serveHost(options: {
 			registryDir: options.registryDir,
 			...(options.changes ? { changes: options.changes } : {}),
 			...(options.viewed ? { viewed: options.viewed } : {}),
+			...(options.rests ? { rests: options.rests } : {}),
 		});
 		await options.starting?.({ step: "engine" });
 		const engine = await options.engine(host);
@@ -350,6 +360,8 @@ export async function serveHost(options: {
 		for (const { reason } of unresumed) options.report(reason);
 		const running = host;
 		let restarting = false;
+		// What viewers are told as they are sent to join again, a roll's notice.
+		let rejoin: string | undefined;
 		return {
 			identity,
 			path,
@@ -381,6 +393,9 @@ export async function serveHost(options: {
 			restartComing: (coming) => {
 				restarting = coming;
 			},
+			viewersRejoin: (notice) => {
+				rejoin = notice;
+			},
 			stopping: () => stopping !== undefined,
 			stop() {
 				stopping ??= (async () => {
@@ -390,7 +405,8 @@ export async function serveHost(options: {
 								"the host is stopping, and takes the conversation up again as it starts",
 							),
 						);
-					if (restarting) await control.restarting();
+					if (restarting || rejoin !== undefined)
+						await control.restarting(rejoin);
 					await control.close();
 					// Each child runs on through the stop, for the next host to adopt,
 					// and one still starting is let go at once rather than waited on;

@@ -469,6 +469,10 @@ export function watch(
 	let closedWindows = 0;
 	// Its person was last at its window, as far as this process saw.
 	let presentAt = Number.NEGATIVE_INFINITY;
+	// The watch began, which a roll counts as its person's last presence,
+	// since the reload an install move brings starts it afresh under a
+	// person who may still be there.
+	const watchedFrom = now();
 	const holding = (): Holding => ({
 		agentIdle: ctx.isIdle(),
 		pendingMessages: ctx.hasPendingMessages(),
@@ -476,7 +480,10 @@ export function watch(
 			findJobHost(bus),
 			inBackgroundHost(options.platform) &&
 				hosted()?.carries?.(session) === true &&
-				hosted()?.viewed?.(session) !== true,
+				// A roll carries them under a window too, since the window
+				// follows the conversation onto its fresh child.
+				(hosted()?.viewed?.(session) !== true ||
+					hosted()?.rolling?.(session) === true),
 			now(),
 		),
 		prompting: prompts > 0,
@@ -498,6 +505,33 @@ export function watch(
 		}
 		return undefined;
 	};
+	// Why a park under a window waits, or nothing: parking stops pi's
+	// screen, so an open panel, a gate or a draft in the person's own
+	// editor would go with it, whatever the park is for.
+	const screenBusy = (): string | undefined => {
+		const host = hosted();
+		if (host?.viewed?.(session) !== true) return undefined;
+		return host.rests?.(session) === false
+			? "its screen isn't at rest"
+			: undefined;
+	};
+	// Why a roll under a window waits, or nothing: its window follows it
+	// onto a fresh child and redraws, losing an open panel, a gate or a
+	// draft in the person's own editor, so it waits for the rest a host
+	// restart waits for, and for its person to have left it as long as a
+	// restart in place waits (UNWATCHED_MS). Waiting, it parks as any
+	// conversation a window views does.
+	const rollWaits = (): string | undefined => {
+		const busy = screenBusy();
+		if (busy !== undefined || hosted()?.viewed?.(session) !== true) return busy;
+		// A host that can't say its screen rests, as one started before it
+		// could, may hold a draft: it parks at its usual time instead.
+		if (hosted()?.rests === undefined)
+			return "its host can't say its screen rests";
+		return now() - Math.max(presentAt, watchedFrom) < UNWATCHED_MS
+			? "its person was at its window in the last ten minutes"
+			: undefined;
+	};
 	// How long it waits idle before it parks: not at all while its host
 	// drains for a restart, since on 16 November the background host's 17
 	// conversations took turns that overlapped for over an hour, and no
@@ -509,7 +543,8 @@ export function watch(
 		if (env[PARK_ENV] === "off") return usual;
 		if (parkingHost()) {
 			if (hosted()?.draining?.(session) === true) return 0;
-			if (hosted()?.rolling?.(session) === true) return 0;
+			if (hosted()?.rolling?.(session) === true && rollWaits() === undefined)
+				return 0;
 			if (!inBackgroundHost(options.platform)) return usual;
 			// One a window views may be read by the person, whose next key
 			// would wait out its wake, so it waits as an attended one does,
@@ -612,6 +647,9 @@ export function watch(
 			refusals: ask.refusals,
 		});
 		if (why !== undefined) return why;
+		// Its person asking is the moment, as for the windows below.
+		const busy = asked || !parkingHost() ? undefined : screenBusy();
+		if (busy !== undefined) return busy;
 		const away = unheld();
 		if (away !== undefined) return away;
 		const sessionFile = ctx.sessionManager.getSessionFile() ?? "";

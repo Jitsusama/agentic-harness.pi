@@ -37,6 +37,12 @@ export interface HostedView {
 	readonly sessionId: string;
 	/** pi's own runtime, which pi's InteractiveMode takes as its host. */
 	readonly runtime: AgentSessionRuntime;
+	/**
+	 * A line its screen shows in its chat as it starts, kept there for a
+	 * window that joins later: that it moved onto new host code, where it
+	 * rolled (rolledNotice).
+	 */
+	readonly notice?: string;
 	/** End the conversation, as its screen's exit does. */
 	close(why: string): Promise<void>;
 }

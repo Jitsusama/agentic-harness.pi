@@ -38,6 +38,7 @@ import {
 	parseControl,
 	parseViewer,
 } from "./protocol.ts";
+import { RESTARTING_LINE, restartingTail } from "./restarting-tail.ts";
 
 const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const SOCKET_MODE = 0o600;
@@ -364,10 +365,11 @@ export async function listenControl(options: {
 			let answer: Buffer | null = Buffer.alloc(0);
 			// Whether the last byte sent ended a frame, so another may follow.
 			let atEdge = false;
+			const tail = restartingTail();
 			let leaving = false;
 			const leave = () => {
 				if (open()) {
-					socket.write(`${JSON.stringify({ type: "restarting" })}\n`);
+					socket.write(RESTARTING_LINE);
 					socket.end();
 				}
 				child.destroy();
@@ -391,6 +393,7 @@ export async function listenControl(options: {
 					return;
 				}
 				atEdge = chunk.at(-1) === 10;
+				tail.saw(chunk);
 				if (!socket.write(chunk)) child.pause();
 			};
 			child.on("data", (chunk: Buffer) => {
@@ -424,6 +427,11 @@ export async function listenControl(options: {
 			child.on("close", () => {
 				if (answer !== null) return refuse(childUnreachable(id));
 				if (!open() || leaving) return;
+				// A window the child sent to join again needs no more said.
+				if (tail.restarting()) {
+					socket.end();
+					return;
+				}
 				// A window cut off mid-frame can't be told why; one at a frame's
 				// edge is, rather than left reading a bare end.
 				if (atEdge) {
@@ -725,10 +733,12 @@ export async function listenControl(options: {
 		 * Tell every attached viewer the host is about to restart, and end
 		 * its connection once the frame is out, so a client that knows the
 		 * frame joins the same conversation again once the next host
-		 * listens; an older one passes it over. Settles once each viewer has
-		 * gone, or after RESTART_FLUSH_MS, whichever comes first.
+		 * listens; an older one passes it over. `notice`, as a child rolling
+		 * onto new code gives, is drawn on each window first, on a line of
+		 * its own, so the person reads why it moves. Settles once each viewer
+		 * has gone, or after RESTART_FLUSH_MS, whichever comes first.
 		 */
-		async restarting(): Promise<void> {
+		async restarting(notice?: string): Promise<void> {
 			// A client told of the restart joins again at once, so this host
 			// takes no more connections: one it took would end at its close,
 			// with no frame to say why.
@@ -738,6 +748,8 @@ export async function listenControl(options: {
 				...[...viewing].map(([socket, send]) => ({
 					socket,
 					leave: () => {
+						if (notice !== undefined)
+							send({ type: "output", data: `\r\n${notice}\r\n` });
 						send({ type: "restarting" });
 						socket.end();
 					},

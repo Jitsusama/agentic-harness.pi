@@ -954,6 +954,32 @@ describe("a host with conversations in children", () => {
 		expect((await seen.next()).done, "the window's connection ends").toBe(true);
 		await told;
 	});
+	it("tells a window nothing more when the child that sent it to join again ends, so it joins the fresh child", async () => {
+		let childSide: Socket | undefined;
+		await strangeChild(b, (socket, request) => {
+			childSide = socket;
+			socket.write(line({ v: 1, id: request.id, ok: true, result: {} }));
+		});
+		const window = createConnection(hostPath);
+		const seen = messages(window);
+		window.write(attaching(b));
+		expect((await seen.next()).value).toMatchObject({ ok: true });
+
+		// As a child rolling onto new code under a window says it and goes.
+		childSide?.end(
+			`${line({ type: "output", data: "\r\nmoved\r\n" })}${line({ type: "restarting" })}`,
+		);
+
+		expect((await seen.next()).value).toEqual({
+			type: "output",
+			data: "\r\nmoved\r\n",
+		});
+		expect((await seen.next()).value).toEqual({ type: "restarting" });
+		expect(
+			(await seen.next()).done,
+			"the window's connection ends, with no detached",
+		).toBe(true);
+	});
 	it("answers an attach before it says it restarts, when it restarts while the child is answering", async () => {
 		let answer: () => void = () => undefined;
 		attachWaits = new Promise((resolve) => {

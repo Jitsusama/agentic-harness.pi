@@ -58,7 +58,7 @@ export interface Host {
 	/** Returns and consumes the launch hints for this session. */
 	hints(sessionId: string): LaunchHints;
 	close(sessionId: string, why: string): void | Promise<void>;
-	stamp(sessionId: string, how: "signalled" | "closed"): void | Promise<void>;
+	stamp(sessionId: string, how: StampedEnding): void | Promise<void>;
 	/**
 	 * Reload one conversation's extensions, keeping its ownership, slots
 	 * and environment, and leaving every other conversation running. A
@@ -87,12 +87,23 @@ export interface Host {
 	draining?(sessionId: string): boolean;
 	/**
 	 * Whether this conversation rolls onto new host code: its host's own
-	 * code is stale and no window views it, so it parks as soon as its park
-	 * rule holds, idle time aside, and its next wake starts on current
+	 * code is stale, a window viewing it or not, so it parks as soon as its
+	 * park rule holds, idle time aside, and its next wake starts on current
 	 * code: its wake is held here, as a drain's is, until its child ends.
-	 * Asked at each look. A host that never rolls leaves it out.
+	 * One a window views waits for its screen to rest (`rests`) and its
+	 * person to leave it, since the window follows it onto a fresh child
+	 * and loses whatever the screen showed. Asked at each look. A host
+	 * that never rolls leaves it out.
 	 */
 	rolling?(sessionId: string): boolean;
+	/**
+	 * Whether this conversation's screen is at rest, as a host restart
+	 * waits for: pi's editor empty and focused with nothing over it, no
+	 * gate docked or waiting, nobody in their own editor. Asked at each
+	 * look. A host without screens leaves it out; one that knows what its
+	 * windows view but not whether they rest says a viewed one isn't.
+	 */
+	rests?(sessionId: string): boolean;
 	/**
 	 * Whether a wake of this conversation asked now would be held for its
 	 * next start, rather than wake it in this host at once: a run steps off
@@ -149,10 +160,41 @@ export type FenceTeller = "shell" | "files";
 /** Host.stamp emits this on the conversation bus within withSession. */
 export const SESSION_STAMP_EVENT = "agentic-harness:session-stamp";
 
-/** A host ending, never a runner reload or a viewer detachment. */
+/**
+ * How a host ended a conversation: `signalled` for a stop the machine
+ * made (a signal, or a host's stop or restart), `parked` for a park, a
+ * roll's among them, and `closed` for a close for good.
+ */
+export type StampedEnding = "signalled" | "parked" | "closed";
+
+/**
+ * A host ending, never a runner reload or a viewer detachment. A park is
+ * said as `signalled` marked `parked`, never as a `how` of its own: an
+ * install moved back reloads older extensions into a conversation this
+ * host still runs, and they took any `how` but `signalled` for its quit,
+ * killing the bash calls its park carries with no word of it (#2500's
+ * council, F127). Read as signalled, a park is what it was before.
+ */
 export interface SessionStamp {
 	session: string;
 	how: "signalled" | "closed";
+	/** Its host parked it, rather than stopping it. */
+	parked?: true;
+}
+
+/** The stamp a host says for a conversation it ended so. */
+export function sessionStamp(
+	session: string,
+	how: StampedEnding,
+): SessionStamp {
+	return how === "parked"
+		? { session, how: "signalled", parked: true }
+		: { session, how };
+}
+
+/** How a stamp says its conversation ended. */
+export function stampedEnding(stamp: SessionStamp): StampedEnding {
+	return stamp.parked === true ? "parked" : stamp.how;
 }
 
 /** Narrow an event from the shared bus before changing a session record. */
@@ -164,7 +206,8 @@ export function isSessionStamp(value: unknown): value is SessionStamp {
 		typeof value.session === "string" &&
 		value.session.length > 0 &&
 		"how" in value &&
-		(value.how === "signalled" || value.how === "closed")
+		(value.how === "signalled" || value.how === "closed") &&
+		(!("parked" in value) || value.parked === true)
 	);
 }
 

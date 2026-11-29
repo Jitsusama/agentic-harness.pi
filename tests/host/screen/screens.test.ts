@@ -276,6 +276,51 @@ describe("hosted screens", () => {
 		expect(screens.mode(quiet.runtime).options.startupDiagnostics).toEqual([]);
 	});
 
+	// A window that follows a rolled conversation onto its fresh child
+	// redraws the whole screen as it joins, wiping the line the old child
+	// sent before it went; a notice in the chat is drawn again for it.
+	it("shows a conversation's notice in its chat, still drawn for a window that joins after", async () => {
+		const notice = "Moved onto new host code, aaa to bbb.";
+		let shown: HostedModeOptions | undefined;
+		const screens = hostScreens({
+			create: (runtime, options) => {
+				shown = options;
+				const mode = new FakeMode(runtime, options);
+				// As pi's chat: what it was told as it started, drawn whole at each repaint.
+				Object.assign(mode.ui, {
+					repaintForNewTerminal: () =>
+						options.terminal.write(
+							`\x1b[2J${options.startupDiagnostics.map(({ message }) => message).join("\r\n")}`,
+						),
+				});
+				return mode;
+			},
+			report: vi.fn(),
+		});
+		await screens.screens.opened({
+			sessionId: "a",
+			runtime: {},
+			notice,
+			close: async () => undefined,
+		});
+		expect(shown?.startupDiagnostics).toEqual([
+			{ type: "info", message: notice },
+		]);
+		const rejoined = sink();
+		screens.viewer.attach(attach("a"), rejoined);
+		const drawn: string[] = rejoined.write.mock.calls.map(([data]) =>
+			String(data),
+		);
+		const cleared = drawn
+			.map((data) => data.includes("\x1b[2J"))
+			.lastIndexOf(true);
+		expect(cleared, "the join's redraw").toBeGreaterThanOrEqual(0);
+		expect(
+			drawn[cleared],
+			"the notice, drawn after the redraw clears",
+		).toContain(notice);
+	});
+
 	it("sends a viewer that joins the screen's images, where pi's renderer can", async () => {
 		const screens = host();
 		const a = screens.view("a");
@@ -662,6 +707,8 @@ describe("resting screens", () => {
 	it("rests with pi's empty editor focused and nothing running", async () => {
 		const { screens } = await resting();
 		expect(screens.resting(), "an empty, focused editor").toBe(true);
+		expect(screens.rests("a"), "its own screen").toBe(true);
+		expect(screens.rests("none"), "a conversation with no screen").toBe(true);
 	});
 
 	it.each([
@@ -705,6 +752,7 @@ describe("resting screens", () => {
 		const at = await resting();
 		change(at);
 		expect(at.screens.resting(), "a screen in use").toBe(false);
+		expect(at.screens.rests("a"), "its own screen in use").toBe(false);
 	});
 
 	it("is in use while a viewer edits in its own editor", async () => {
@@ -719,6 +767,7 @@ describe("resting screens", () => {
 			.input("g");
 		void mode.options.hosted.editText("draft");
 		expect(screens.resting(), "a draft out in a viewer's editor").toBe(false);
+		expect(screens.rests("a"), "its draft out, it doesn't roll").toBe(false);
 	});
 
 	it("is in use while a gate the person hopped away from waits in the dock", async () => {
@@ -729,6 +778,7 @@ describe("resting screens", () => {
 		);
 		try {
 			expect(screens.resting(), "a docked gate, unfocused").toBe(false);
+			expect(screens.rests("a"), "its docked gate").toBe(false);
 		} finally {
 			withSession("a", () => keepOnScreen(DOCK_NAME, undefined));
 		}

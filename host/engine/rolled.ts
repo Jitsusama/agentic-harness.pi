@@ -6,6 +6,11 @@
  * carries bash calls, since their end wakes it with nobody sending it
  * anything. A park that is refused leaves its entry, which the reader
  * voids once the conversation answers again.
+ *
+ * The next start reads it too (rolledNotice), so its screen says in its
+ * chat that it rolled: a window that followed the conversation onto its
+ * fresh child redraws the whole screen as it joins, wiping any line its
+ * old child sent it before it went.
  */
 
 import {
@@ -17,10 +22,43 @@ import { hearParkCarry } from "./parked-calls.ts";
 
 /** What saying a conversation's roll reads of its host. */
 export interface RollingHost {
-	/** Whether this conversation parks to roll, its host's code stale and no window viewing it. */
+	/** Whether this conversation parks to roll, its host's code stale, a window viewing it or not. */
 	rolling(sessionId: string): boolean;
 	/** The code the host rolls from and onto, or nothing where its roll named none. */
 	rolledCode(): RolledCode | undefined;
+}
+
+/**
+ * What a conversation's screen says as it starts, where its log's last
+ * roll came after its last message: that it moved onto new host code and
+ * runs in a fresh process now. Nothing where it never rolled, or answered
+ * since. A start that parks again with nothing said says it again.
+ */
+export function rolledNotice(entries: readonly object[]): string | undefined {
+	let rolled: HostRolled | undefined;
+	for (const entry of entries) {
+		const type = Reflect.get(entry, "type");
+		if (type === "message") rolled = undefined;
+		else if (
+			type === "custom" &&
+			Reflect.get(entry, "customType") === HOST_ROLLED_ENTRY
+		) {
+			const data: unknown = Reflect.get(entry, "data");
+			if (isHostRolled(data)) rolled = data;
+		}
+	}
+	if (rolled === undefined) return undefined;
+	return `Moved onto new host code, ${rolled.from} to ${rolled.onto}, as it parked at ${rolled.at}: this conversation runs in a fresh process now.`;
+}
+
+function isHostRolled(value: unknown): value is HostRolled {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		typeof Reflect.get(value, "from") === "string" &&
+		typeof Reflect.get(value, "onto") === "string" &&
+		typeof Reflect.get(value, "at") === "string"
+	);
 }
 
 /** The parts of a conversation saying its roll writes to and hears. */

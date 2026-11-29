@@ -63,6 +63,7 @@
 import {
 	HOST_RESTARTING_EVENT,
 	isHostRestarting,
+	stampedEnding,
 } from "../../lib/core/session/host.ts";
 import {
 	isSessionStamp,
@@ -353,6 +354,12 @@ export interface EndWatch {
 	 * host says so; a signal to plain pi never does.
 	 */
 	restarting?(): boolean;
+	/**
+	 * Whether its host parked it, a roll's park among them, which, as a
+	 * reload, cut nothing off: it carries what its park carries and leaves
+	 * no cut-off notice. Only a host says so.
+	 */
+	parked?(): boolean;
 	stop(): void;
 }
 
@@ -380,15 +387,19 @@ export interface StampSource {
  * Hear whether the host stopped this conversation, until stopped. In a
  * host a signal reaches the process, so every conversation it runs, and
  * the host says which ended how: it stamps each conversation it stops
- * `signalled` on that conversation's bus before its shutdown runs, and
- * one the person closed `closed`. A reload stamps nothing.
+ * `signalled` on that conversation's bus before its shutdown runs, one
+ * it parks `parked`, and one the person closed `closed`. A reload stamps
+ * nothing.
  */
 export function watchStamps(bus: StampSource, session: string): EndWatch {
 	let heard = false;
+	let parked = false;
 	let restart = false;
 	const offStamps = bus.on(SESSION_STAMP_EVENT, (data) => {
-		if (isSessionStamp(data) && data.session === session)
-			heard = data.how === "signalled";
+		if (!isSessionStamp(data) || data.session !== session) return;
+		const ending = stampedEnding(data);
+		heard = ending === "signalled";
+		parked = ending === "parked";
 	});
 	// Said just before the stamp, by a host stopping to restart itself.
 	const offRestart = bus.on(HOST_RESTARTING_EVENT, (data) => {
@@ -396,7 +407,9 @@ export function watchStamps(bus: StampSource, session: string): EndWatch {
 	});
 	return {
 		signalled: () => heard,
-		restarting: () => heard && restart,
+		// A park carrying its bash calls is told as a restart is.
+		restarting: () => (heard || parked) && restart,
+		parked: () => parked,
 		stop: () => {
 			offStamps();
 			offRestart();

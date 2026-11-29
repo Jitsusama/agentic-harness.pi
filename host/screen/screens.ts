@@ -49,6 +49,8 @@ export interface HostedView {
 	readonly sessionId: string;
 	/** pi's AgentSessionRuntime, the runtimeHost InteractiveMode takes. */
 	readonly runtime: unknown;
+	/** A line its chat shows as it starts, kept for a window that joins later. */
+	readonly notice?: string;
 	/** Close this conversation in the host; the screen's quit calls it. */
 	close(why: string): Promise<void>;
 }
@@ -107,6 +109,12 @@ export interface HostScreens {
 	 * only then, since a restart loses each of those (restart.ts).
 	 */
 	resting(): boolean;
+	/**
+	 * Whether this conversation's screen is at rest, as `resting` asks of
+	 * every screen; one still starting is not, and one with no live screen,
+	 * parked or never opened, is. A roll a window views waits for it.
+	 */
+	rests(sessionId: string): boolean;
 	/** Whether a window views this conversation now, its screen live, starting or parked. */
 	viewed(sessionId: string): boolean;
 	/**
@@ -376,7 +384,14 @@ export function hostScreens(options: {
 		};
 		const mode = options.create(view.runtime, {
 			terminal,
-			startupDiagnostics: diagnosticsOf(view.runtime),
+			// In pi's chat, which a joining window's redraw draws again, so a
+			// window that followed it onto this child still reads its notice.
+			startupDiagnostics: [
+				...diagnosticsOf(view.runtime),
+				...(view.notice
+					? [{ type: "info", message: view.notice } as const]
+					: []),
+			],
 			hosted: {
 				onExit: (code, error) =>
 					screen ? exited(screen, code, error) : Promise.resolve(),
@@ -540,16 +555,12 @@ export function hostScreens(options: {
 		viewer: terminalBridge(terminalOf),
 		ids: () => [...live.keys()],
 		// A screen still starting, or a question asked before it, is in use.
-		resting: () =>
-			early.size === 0 &&
-			[...live.values()].every(
-				(screen) =>
-					screen.started &&
-					!screen.closing &&
-					!screen.terminal.isEditing() &&
-					atRest(screen.mode, screen.runtime) &&
-					noGates(screen.view.sessionId),
-			),
+		resting: () => early.size === 0 && [...live.values()].every(screenRests),
+		rests(sessionId) {
+			if (early.has(sessionId)) return false;
+			const screen = live.get(sessionId);
+			return screen === undefined || screenRests(screen);
+		},
 		viewed: (sessionId) =>
 			(
 				live.get(sessionId) ??
@@ -585,6 +596,19 @@ function isStartupDiagnostic(value: unknown): value is StartupDiagnostic {
 			value.type === "info") &&
 		"message" in value &&
 		typeof value.message === "string"
+	);
+}
+
+// Whether one screen is at rest, as `resting` says of them all: started,
+// not closing, nobody in their own editor, pi's editor empty and focused
+// with nothing over it, and no gate docked or waiting.
+function screenRests(screen: Screen): boolean {
+	return (
+		screen.started &&
+		!screen.closing &&
+		!screen.terminal.isEditing() &&
+		atRest(screen.mode, screen.runtime) &&
+		noGates(screen.view.sessionId)
 	);
 }
 

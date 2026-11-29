@@ -291,6 +291,8 @@ export async function startHostProgram(
 		viewer: () => noticingInput(screens.viewer, () => engine?.viewed()),
 		// A conversation a window views parks as an attended one would.
 		viewed: (id) => screens.viewed(id),
+		// One a window views rolls only once its screen rests, as a restart waits.
+		rests: (id) => screens.rests(id),
 		// Each moves to a process of its own only as its key's policy file says.
 		children: {
 			units: systemdUnits,
@@ -427,7 +429,7 @@ async function configuration(options: HostProgramOptions): Promise<{
 }> {
 	try {
 		const child = childArgv(options.argv)
-			? childHost(options.env, hostRoot())
+			? childHost(options.env, hostRoot(), options.report ?? reportToJournal)
 			: undefined;
 		if (!child) {
 			hostKind(options.argv);

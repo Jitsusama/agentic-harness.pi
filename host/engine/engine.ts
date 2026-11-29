@@ -28,11 +28,11 @@ import {
 	type HostRestarting,
 	PARK_REFUSED_EVENT,
 	type ParkRefused,
+	sessionStamp,
 } from "../../lib/core/session/host.ts";
 import {
 	type LaunchHints,
 	SESSION_STAMP_EVENT,
-	type SessionStamp,
 } from "../../lib/core/session/index.ts";
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
@@ -179,7 +179,7 @@ export async function createEngine(
 		stateDir: options.stateDir,
 		// Said for a conversation its own pi can't speak for (#2483).
 		presence: parkPresence({ report }),
-		stop: (sessionId, why, carrying) => host.stop(sessionId, why, carrying),
+		stop: (sessionId, why, carrying) => host.parkStop(sessionId, why, carrying),
 		carries: parkCarries,
 		// A child's process ends once it parks, so its next one takes up
 		// what it recorded; a shared host runs on, holding its records.
@@ -402,8 +402,7 @@ export async function createEngine(
 			close: (why) => end(sessionId, record, why),
 			stamp: (how) => {
 				record.ending = how;
-				const stamp: SessionStamp = { session: sessionId, how };
-				record.bus.emit(SESSION_STAMP_EVENT, stamp);
+				record.bus.emit(SESSION_STAMP_EVENT, sessionStamp(sessionId, how));
 			},
 			reload: (request) => reload(record, request),
 			restarting: () => {

@@ -11,6 +11,7 @@ import {
 	hosted,
 	isSessionStamp,
 	SESSION_STAMP_EVENT,
+	stampedEnding,
 } from "../../../lib/core/session/host.ts";
 import { sessionSlot } from "../../../lib/core/session/slot.ts";
 import { markSignalled } from "../../../lib/internal/quest/sessions/session-registry.ts";
@@ -220,8 +221,10 @@ export function followHostStamps(
 	});
 	const offStamps = bus.on(SESSION_STAMP_EVENT, (data) => {
 		if (!isSessionStamp(data) || data.session !== session) return;
-		if (data.how !== "signalled") recordSessionEnd(session, "quit");
-		else if (parking) recordSessionEnd(session, "parked");
+		const ending = stampedEnding(data);
+		if (ending === "closed") recordSessionEnd(session, "quit");
+		else if (ending === "parked" || parking)
+			recordSessionEnd(session, "parked");
 		else stampSignalled(session, new Date());
 		release();
 	});
