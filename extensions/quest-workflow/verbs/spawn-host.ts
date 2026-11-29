@@ -11,6 +11,11 @@
  *
  * /quest-resume in a hosted conversation goes this way too, through
  * resumeInHost, since a host's conversation can't switch its own log.
+ *
+ * Long because opening, adopting, resuming and waking a parked session
+ * are one exchange with the host's control socket, sharing its address,
+ * its answers and its refusals, which change together when the host's
+ * protocol does.
  */
 
 import { isAbsolute } from "node:path";
