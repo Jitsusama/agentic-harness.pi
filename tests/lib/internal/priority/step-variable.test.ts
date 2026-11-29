@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	stepsOf,
+	markedStepsOf,
 	valuesAtSteps,
 } from "../../../../lib/internal/priority/step-variable.ts";
 
@@ -9,7 +9,7 @@ const NAME = "PI_DUE_TO_START";
 
 /** What `NAME` is for each of `command`'s steps, the shell giving `inherited`. */
 const seen = (command: string, inherited?: string) =>
-	valuesAtSteps(stepsOf(command), NAME, inherited);
+	valuesAtSteps(markedStepsOf(command), NAME, inherited);
 
 describe("a variable as each step of a command sees it", () => {
 	it("is what a step sets for its own command, and that step's alone", () => {

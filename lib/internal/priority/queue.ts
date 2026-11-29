@@ -329,12 +329,19 @@ export function heavyStepAt(
 		testsOneFile(run.step) ? { ...run, step: "" } : run,
 	);
 	const runs = read.map(({ step }) => step).join("\n");
-	const inAcceluary = runsInAcceluary(runs, where);
+	// Read only for a step that runs a wrapper or a suite, as kindOf
+	// reads it: the wrapper's path is found by backtracking, which takes
+	// seconds over a command of one long word.
+	let inAcceluary: boolean | undefined;
+	const acceluary = () => {
+		inAcceluary ??= runsInAcceluary(runs, where);
+		return inAcceluary;
+	};
 	const evaluatesSystem = SYSTEM_EVALUATION.test(command);
 	const walking = new Set(worldWalkSteps(read, where).map(({ at }) => at));
 	const at = read.findIndex(
 		({ step }, place) =>
-			((TIMED_RUN.test(step) || NPM_TEST.test(step)) && inAcceluary) ||
+			((TIMED_RUN.test(step) || NPM_TEST.test(step)) && acceluary()) ||
 			STAMP_SUITE.test(step) ||
 			(EVALUATES.test(step) && evaluatesSystem) ||
 			KINDS.some(([pattern]) => pattern.test(step)) ||
