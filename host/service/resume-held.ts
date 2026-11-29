@@ -214,13 +214,19 @@ export async function resumeHeld(options: {
 				// Its own phase, so the log's open, which the engine marks, is
 				// timed apart from this wait, and marked as the wait fails too,
 				// so a long one that fails isn't said as the rest (F5 on #2441).
+				// It is marked once either way, and a mark that throws as the
+				// wait failed leaves the wait's refusal the reason, since that
+				// says why it didn't resume (F1, F3, F5, F7 on #2477).
+				const refused = await options.children?.left(sessionId).then(
+					() => undefined,
+					(error: unknown) => ({ error }),
+				);
 				try {
-					await options.children?.left(sessionId);
-				} catch (error) {
 					mark("letgo");
-					throw error;
+				} catch (error) {
+					if (!refused) throw error;
 				}
-				mark("letgo");
+				if (refused) throw refused.error;
 				// One its child replaced or closed while it waited is no longer
 				// held, and is passed over, as one closed before it began is.
 				if (
