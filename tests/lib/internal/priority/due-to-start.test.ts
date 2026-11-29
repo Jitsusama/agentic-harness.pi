@@ -170,3 +170,49 @@ describe("the step a due time is read at", () => {
 		).toBe(NOW + 7 * 60_000);
 	});
 });
+
+describe("a due time the shell gives the command", () => {
+	const home = "/home/j";
+	const where = { cwd: home, home };
+	/** Epoch seconds an hour before {@link NOW}, set long ago and inherited since. */
+	const AN_HOUR_AGO_S = NOW / 1000 - 3600;
+
+	it("applies to a command no step of which is read as heavy", () => {
+		// A search of the whole home is held as a build by the whole command,
+		// and no step of it runs as heavy work on its own.
+		expect(dueToStartOf("rg -l TODO ~", asked, where, "+7")).toBe(
+			NOW + 7 * 60_000,
+		);
+		expect(dueToStartOf("rg -l TODO ~", asked, where)).toBe(
+			NOW + PASS_AFTER_MS,
+		);
+	});
+
+	it("is its kind's bound when it names a time already past as the job asks", () => {
+		expect(dueToStartOf("cargo build", asked, where, `${AN_HOUR_AGO_S}`)).toBe(
+			NOW + PASS_AFTER_MS,
+		);
+		expect(dueToStartOf("rg -l TODO ~", asked, where, `${AN_HOUR_AGO_S}`)).toBe(
+			NOW + PASS_AFTER_MS,
+		);
+		expect(dueToStartOf("cargo build", asked, where, `${IN_AN_HOUR_S}`)).toBe(
+			IN_AN_HOUR_S * 1000,
+		);
+		// The command's own word is kept, past or not: it says so now.
+		expect(
+			dueToStartOf(
+				`PI_DUE_TO_START=${AN_HOUR_AGO_S} cargo build`,
+				asked,
+				where,
+				"+5",
+			),
+		).toBe(AN_HOUR_AGO_S * 1000);
+		expect(
+			dueToStartOf(
+				`export PI_DUE_TO_START=${AN_HOUR_AGO_S}; cargo build`,
+				asked,
+				where,
+			),
+		).toBe(AN_HOUR_AGO_S * 1000);
+	});
+});

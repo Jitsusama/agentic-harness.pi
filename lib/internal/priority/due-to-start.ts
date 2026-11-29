@@ -73,11 +73,17 @@ function dueByKind(job: Job): number {
 /**
  * When job `asked`, run as `command`, is due to start, in epoch ms:
  * {@link DUE_TO_START_VARIABLE} as the first step the queue reads as
- * heavy work sees it (queue.ts's `heavyStepAt`), set for that step,
- * exported before it, or `inherited` from the shell
- * (step-variable.ts's `valuesAtSteps`); else, or for a value read as
- * neither form, its kind's bound past when it asked
- * ({@link DUE_WITHIN_MS}).
+ * heavy work sees it (queue.ts's `heavyStepAt`), set for that step or
+ * exported before it (step-variable.ts's `valuesAtSteps`); else as the
+ * shell gives it, `inherited`, until a step before it takes it away,
+ * and the whole command when no one step is heavy. Else, or for a value
+ * read as neither form, or an inherited time already past as the job
+ * asks, its kind's bound past when it asked ({@link DUE_WITHIN_MS}).
+ *
+ * An inherited time is the shell's, which every command it runs after
+ * is given too: one exported for a run long done would make each job
+ * after it late as it asks. A time the command gives is its own word,
+ * kept as it is, past or not.
  */
 export function dueToStartOf(
 	command: string,
@@ -85,16 +91,25 @@ export function dueToStartOf(
 	where: Where = { home: homedir() },
 	inherited?: string,
 ): number {
+	const now = Date.parse(asked.since);
 	const steps = markedStepsOf(command);
 	const at = heavyStepAt(steps, command, where);
-	const given =
+	const own =
 		at === undefined
 			? undefined
+			: valuesAtSteps(steps, DUE_TO_START_VARIABLE)[at];
+	const shells =
+		at === undefined
+			? inherited
 			: valuesAtSteps(steps, DUE_TO_START_VARIABLE, inherited)[at];
-	return (
-		(given === undefined ? undefined : dueOf(given, Date.parse(asked.since))) ??
-		dueByKind(asked)
-	);
+	const due =
+		own !== undefined
+			? dueOf(own, now)
+			: shells === undefined
+				? undefined
+				: dueOf(shells, now);
+	const stale = own === undefined && due !== undefined && due < now;
+	return (stale ? undefined : due) ?? dueByKind(asked);
 }
 
 /** A value of {@link DUE_TO_START_VARIABLE} as epoch ms, read at `now`. */
