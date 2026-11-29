@@ -216,10 +216,11 @@ export const HAND_LOCKED =
  * nothing: git marks a worktree locked while `worktree add` fills it,
  * a cut writes its record only once it ends, a lock no cut put there is
  * never taken away here, and an away tree is left for a repair, as
- * release leaves one.
+ * release leaves one. A cut in progress is asked about first, since a
+ * tree cut from a checkout that has since moved reads as away too, and
+ * one cut in the last ten minutes is more likely still being cut.
  */
 function makingWhy(path: string, now: number): string | undefined {
-	if (awayFromRepository(path)) return AWAY;
 	const unseen = lockUnseen(path);
 	if (unseen !== undefined) {
 		return `git won't read it, and git's entry for it, where its .git points, couldn't be looked at (${unseen}), so whether it is locked can't be told and it stays; once that folder can be read, \`work tidy\` judges it again, or move it aside by hand`;
@@ -237,6 +238,7 @@ function makingWhy(path: string, now: number): string | undefined {
 		// well as somebody at work in it, so it isn't taken as free.
 		return "its .git went while it was asked about, so it stays";
 	}
+	if (awayFromRepository(path)) return AWAY;
 	return undefined;
 }
 
