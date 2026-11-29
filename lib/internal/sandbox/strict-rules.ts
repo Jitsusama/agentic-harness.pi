@@ -235,9 +235,13 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 /**
  * The repository's hooks folder as it really is, when git may run what
  * it holds: git runs them as it commits, and refuses the commit when it
- * can't. Only a plain folder, not a link, of this account's or root's,
- * in a repository that no path `written` is, holds or lies in, so no
- * strict command can plant a hook there. Nothing otherwise.
+ * can't. Only a plain folder, not a link, of this account's or root's
+ * that no other may write, and that no path `written` is, holds or lies
+ * in, so no strict command can plant a hook there. A write in the
+ * repository beside it plants none: World's nodes grant its objects,
+ * refs, logs and trees' folders so a commit can be made, and moving
+ * the hooks folder aside would take a write of the repository itself.
+ * Nothing otherwise.
  */
 function runnableHooks(
 	repository: string | undefined,
@@ -249,14 +253,17 @@ function runnableHooks(
 		const found = lstatSync(hooks);
 		if (!found.isDirectory()) return undefined;
 		if (found.uid !== 0 && found.uid !== process.getuid?.()) return undefined;
+		if ((found.mode & OTHERS_WRITE) !== 0) return undefined;
 	} catch {
 		// No hooks folder, or one that can't be read: nothing to run.
 		return undefined;
 	}
-	const opens = (path: string) =>
-		within(repository, path) || within(path, repository);
+	const opens = (path: string) => within(hooks, path) || within(path, hooks);
 	return written.some(opens) ? undefined : real(hooks);
 }
+
+/** The mode bits that let the folder's group or anyone write it. */
+const OTHERS_WRITE = 0o022;
 
 /** Whether `path` is a device, which is written but never run. */
 const isDevice = (path: string) => path.startsWith("/dev/");

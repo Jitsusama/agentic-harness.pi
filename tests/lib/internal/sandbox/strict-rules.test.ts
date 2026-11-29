@@ -14,6 +14,7 @@ import {
 	realpathSync,
 	rmSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -298,20 +299,53 @@ describe("the strict profile", () => {
 			).toEqual([]);
 		});
 
-		it("never run where the command may write the repository", () => {
-			mkdirSync(join(repository, "hooks"));
+		it("never run where the command may write them", () => {
+			const hooks = join(repository, "hooks");
+			mkdirSync(hooks);
 			expect(hooksRules({ cwd: repository }), "cwd is the repository").toEqual(
 				[],
 			);
 			expect(hooksRules({ cwd: top }), "cwd holds the repository").toEqual([]);
 			expect(
-				hooksRules({ cwd, write: [join(repository, "objects")] }),
-				"a grant writes inside it",
+				hooksRules({ cwd: hooks }),
+				"cwd is the hooks, written as the cwd and given no grant of their own",
+			).toEqual(["--rwx"]);
+			expect(
+				hooksRules({ cwd, write: [join(hooks, "pre-commit")] }),
+				"a grant writes inside them",
+			).toEqual([]);
+			const spelled = join(top, "spelled");
+			symlinkSync(repository, spelled);
+			expect(
+				hooksRules({ cwd, write: [join(spelled, "hooks")] }),
+				"a grant spelled through a link",
 			).toEqual([]);
 		});
 
+		it("run beside the writes a commit takes in the repository", () => {
+			mkdirSync(join(repository, "hooks"));
+			const commit = ["objects", "refs", "logs", "worktrees"].map((folder) =>
+				join(repository, folder),
+			);
+			expect(
+				hooksRules({ cwd, write: commit }),
+				"as World's nodes grant them",
+			).toEqual(["--rox"]);
+		});
+
+		it("never run from a folder another may write", () => {
+			const hooks = join(repository, "hooks");
+			mkdirSync(hooks);
+			chmodSync(hooks, 0o775);
+			expect(hooksRules({ cwd }), "its group writes it").toEqual([]);
+			chmodSync(hooks, 0o757);
+			expect(hooksRules({ cwd }), "anyone writes it").toEqual([]);
+		});
+
 		it("give no rule where there is no hooks folder", () => {
-			expect(hooksRules({ cwd })).toEqual([]);
+			expect(hooksRules({ cwd }), "none there").toEqual([]);
+			writeFileSync(join(repository, "hooks"), "");
+			expect(hooksRules({ cwd }), "a file in its place").toEqual([]);
 		});
 	});
 
