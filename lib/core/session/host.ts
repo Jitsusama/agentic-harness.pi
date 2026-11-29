@@ -58,7 +58,7 @@ export interface Host {
 	/** Returns and consumes the launch hints for this session. */
 	hints(sessionId: string): LaunchHints;
 	close(sessionId: string, why: string): void | Promise<void>;
-	stamp(sessionId: string, how: SessionStamp["how"]): void | Promise<void>;
+	stamp(sessionId: string, how: StampedEnding): void | Promise<void>;
 	/**
 	 * Reload one conversation's extensions, keeping its ownership, slots
 	 * and environment, and leaving every other conversation running. A
@@ -160,15 +160,41 @@ export type FenceTeller = "shell" | "files";
 /** Host.stamp emits this on the conversation bus within withSession. */
 export const SESSION_STAMP_EVENT = "agentic-harness:session-stamp";
 
-/** A host ending, never a runner reload or a viewer detachment. */
+/**
+ * How a host ended a conversation: `signalled` for a stop the machine
+ * made (a signal, or a host's stop or restart), `parked` for a park, a
+ * roll's among them, and `closed` for a close for good.
+ */
+export type StampedEnding = "signalled" | "parked" | "closed";
+
+/**
+ * A host ending, never a runner reload or a viewer detachment. A park is
+ * said as `signalled` marked `parked`, never as a `how` of its own: an
+ * install moved back reloads older extensions into a conversation this
+ * host still runs, and they took any `how` but `signalled` for its quit,
+ * killing the bash calls its park carries with no word of it (#2500's
+ * council, F127). Read as signalled, a park is what it was before.
+ */
 export interface SessionStamp {
 	session: string;
-	/**
-	 * `signalled` for a stop the machine made (a signal, or a host's stop
-	 * or restart), `parked` for a park, a roll's among them, and `closed`
-	 * for a close for good.
-	 */
-	how: "signalled" | "parked" | "closed";
+	how: "signalled" | "closed";
+	/** Its host parked it, rather than stopping it. */
+	parked?: true;
+}
+
+/** The stamp a host says for a conversation it ended so. */
+export function sessionStamp(
+	session: string,
+	how: StampedEnding,
+): SessionStamp {
+	return how === "parked"
+		? { session, how: "signalled", parked: true }
+		: { session, how };
+}
+
+/** How a stamp says its conversation ended. */
+export function stampedEnding(stamp: SessionStamp): StampedEnding {
+	return stamp.parked === true ? "parked" : stamp.how;
 }
 
 /** Narrow an event from the shared bus before changing a session record. */
@@ -180,9 +206,8 @@ export function isSessionStamp(value: unknown): value is SessionStamp {
 		typeof value.session === "string" &&
 		value.session.length > 0 &&
 		"how" in value &&
-		(value.how === "signalled" ||
-			value.how === "parked" ||
-			value.how === "closed")
+		(value.how === "signalled" || value.how === "closed") &&
+		(!("parked" in value) || value.parked === true)
 	);
 }
 

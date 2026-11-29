@@ -15,7 +15,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { isOwner } from "../../lib/core/process/index.ts";
-import type { RolledCode } from "../../lib/core/session/host.ts";
+import type { RolledCode, StampedEnding } from "../../lib/core/session/host.ts";
 import {
 	type FenceTeller,
 	type Host,
@@ -28,7 +28,6 @@ import {
 	releaseSession,
 	type SessionEnvironment,
 	type SessionOwner,
-	type SessionStamp,
 	withSession,
 } from "../../lib/core/session/index.ts";
 import type { FenceKind } from "../../lib/mesh/presence.ts";
@@ -45,7 +44,7 @@ export interface ConversationRegistration {
 	/** Abort, emit session_shutdown and dispose this conversation's resources. */
 	readonly close: (why: string) => void | Promise<void>;
 	/** Emit the typed session stamp on this conversation\'s pi event bus. */
-	readonly stamp?: (how: SessionStamp["how"]) => void | Promise<void>;
+	readonly stamp?: (how: StampedEnding) => void | Promise<void>;
 	/** Await idle and reload this conversation's runner, as pi's own reload does. */
 	readonly reload?: (request: HostReloadRequest) => void | Promise<void>;
 	/** Park this idle conversation, keeping it held for a wake. */
@@ -91,13 +90,13 @@ interface Conversation extends ConversationIdentity {
 	parkCallback: ConversationRegistration["park"];
 	restartingCallback: ConversationRegistration["restarting"];
 	reloading?: Promise<void>;
-	ending?: SessionStamp["how"];
+	ending?: StampedEnding;
 	/** Whether its close hands it on, keeping what it left running (handsOn). */
 	handsOn?: boolean;
 	// Closed because it was handed to another holder, as a release is, so
 	// its ending reads released rather than closed.
 	handedOn?: boolean;
-	stamped?: SessionStamp["how"];
+	stamped?: StampedEnding;
 	closing?: Promise<void>;
 	accepting: boolean;
 	disposed: boolean;
@@ -552,7 +551,7 @@ export class SessionHost implements Host {
 	private finish(
 		id: string,
 		why: string,
-		how: SessionStamp["how"],
+		how: StampedEnding,
 		restarting = false,
 	): Promise<void> {
 		const conversation = this.conversations.get(id);
@@ -607,7 +606,7 @@ export class SessionHost implements Host {
 	}
 
 	/** Notify the session bus without recursively closing or discarding resources. */
-	async stamp(id: string, how: SessionStamp["how"]): Promise<void> {
+	async stamp(id: string, how: StampedEnding): Promise<void> {
 		const conversation = this.conversations.get(id);
 		if (!conversation || conversation.stamped === how) return;
 		if (how !== "closed") this.changeState(conversation, "parked");

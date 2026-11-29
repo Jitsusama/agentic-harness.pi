@@ -6,7 +6,7 @@
  * plain pi does, noting it (left-running.ts) so every reap spares it for
  * a day; a close for good ends that too.
  */
-import type { SessionStamp } from "../../lib/core/session/index.ts";
+import type { StampedEnding } from "../../lib/core/session/host.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { carriedCalls } from "../../lib/internal/shell/kept.ts";
 import { findJobHost } from "../../lib/jobs/host.ts";
@@ -26,7 +26,7 @@ import {
 
 /** How a conversation stopped, as its release left it. */
 export interface Stopped {
-	readonly ending?: SessionStamp["how"];
+	readonly ending?: StampedEnding;
 	readonly parking?: boolean;
 	/**
 	 * Its close hands it on, to pi's replacement in its seat or to another

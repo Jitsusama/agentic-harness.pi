@@ -28,11 +28,11 @@ import {
 	type HostRestarting,
 	PARK_REFUSED_EVENT,
 	type ParkRefused,
+	sessionStamp,
 } from "../../lib/core/session/host.ts";
 import {
 	type LaunchHints,
 	SESSION_STAMP_EVENT,
-	type SessionStamp,
 } from "../../lib/core/session/index.ts";
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
@@ -402,8 +402,7 @@ export async function createEngine(
 			close: (why) => end(sessionId, record, why),
 			stamp: (how) => {
 				record.ending = how;
-				const stamp: SessionStamp = { session: sessionId, how };
-				record.bus.emit(SESSION_STAMP_EVENT, stamp);
+				record.bus.emit(SESSION_STAMP_EVENT, sessionStamp(sessionId, how));
 			},
 			reload: (request) => reload(record, request),
 			restarting: () => {

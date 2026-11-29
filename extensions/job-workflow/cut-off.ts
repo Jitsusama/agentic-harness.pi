@@ -63,6 +63,7 @@
 import {
 	HOST_RESTARTING_EVENT,
 	isHostRestarting,
+	stampedEnding,
 } from "../../lib/core/session/host.ts";
 import {
 	isSessionStamp,
@@ -396,8 +397,9 @@ export function watchStamps(bus: StampSource, session: string): EndWatch {
 	let restart = false;
 	const offStamps = bus.on(SESSION_STAMP_EVENT, (data) => {
 		if (!isSessionStamp(data) || data.session !== session) return;
-		heard = data.how === "signalled";
-		parked = data.how === "parked";
+		const ending = stampedEnding(data);
+		heard = ending === "signalled";
+		parked = ending === "parked";
 	});
 	// Said just before the stamp, by a host stopping to restart itself.
 	const offRestart = bus.on(HOST_RESTARTING_EVENT, (data) => {

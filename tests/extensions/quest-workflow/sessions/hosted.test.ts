@@ -30,6 +30,10 @@ import { createQuestState } from "../../../../extensions/quest-workflow/state.ts
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import { followSessionLife } from "../../../../extensions/quest-workflow/wiring/session.ts";
 import {
+	isSessionStamp,
+	sessionStamp,
+} from "../../../../lib/core/session/host.ts";
+import {
 	type Host,
 	type HostedState,
 	hostRegistryPath,
@@ -332,11 +336,23 @@ it("records a conversation its host stamps parked as a park, with no park said",
 	);
 	const off = followHostStamps(pi.events, "a", release);
 
-	pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "parked" });
+	pi.events.emit(SESSION_STAMP_EVENT, sessionStamp("a", "parked"));
 
 	expect(readRecord("a")?.endReason).toBe("parked");
 	expect(release).toHaveBeenCalledOnce();
 	off();
+});
+
+// #2500's council, F127: an install moved back reloads older extensions
+// into a conversation this host runs, which took any stamp but a
+// signalled one as its quit, killing what its park carried.
+it("stamps a park as a stop marked parked, which a reader of only stops and closes takes as a stop", () => {
+	const stamp = sessionStamp("a", "parked");
+
+	expect(stamp).toEqual({ session: "a", how: "signalled", parked: true });
+	expect(isSessionStamp(stamp)).toBe(true);
+	expect(sessionStamp("a", "closed")).toEqual({ session: "a", how: "closed" });
+	expect(isSessionStamp({ session: "a", how: "parked" })).toBe(false);
 });
 
 it("records a host's stop after a park that was taken back as the stop it is", () => {

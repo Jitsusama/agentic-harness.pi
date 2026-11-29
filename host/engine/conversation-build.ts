@@ -9,11 +9,8 @@
  */
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-	type LaunchHints,
-	type SessionStamp,
-	withSession,
-} from "../../lib/core/session/index.ts";
+import type { StampedEnding } from "../../lib/core/session/host.ts";
+import { type LaunchHints, withSession } from "../../lib/core/session/index.ts";
 import {
 	firstPromptHandedOn,
 	noteFirstPrompt,
@@ -76,7 +73,7 @@ export interface Live {
 	/** pi's runtime, while it runs this conversation; another it became takes it on. */
 	runtime?: AgentSessionRuntime;
 	conversation?: HostedConversation;
-	ending?: SessionStamp["how"];
+	ending?: StampedEnding;
 	unsubscribe?: () => void;
 	/** pi disposed the session itself, replacing it. */
 	disposed?: boolean;

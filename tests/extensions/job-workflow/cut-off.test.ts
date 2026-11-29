@@ -20,7 +20,10 @@ import {
 	watchSignals,
 } from "../../../extensions/job-workflow/cut-off.ts";
 import { CARRIED_ENTRY } from "../../../extensions/job-workflow/moved.ts";
-import { HOST_RESTARTING_EVENT } from "../../../lib/core/session/host.ts";
+import {
+	HOST_RESTARTING_EVENT,
+	sessionStamp,
+} from "../../../lib/core/session/host.ts";
 import { SESSION_STAMP_EVENT } from "../../../lib/core/session/index.ts";
 import { processGlobal } from "../../../lib/internal/process/process-global.ts";
 import { CRASH_SLOT } from "../../../lib/internal/session/crash-record.ts";
@@ -534,7 +537,7 @@ describe("the job workflow, at a session's end and its return", () => {
 			pi.events.on(JOBS_CARRIED, (data) => said.push(data));
 
 			pi.events.emit(HOST_RESTARTING_EVENT, { session: "a" });
-			pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "parked" });
+			pi.events.emit(SESSION_STAMP_EVENT, sessionStamp("a", "parked"));
 			await pi.fire("session_shutdown", { reason: "quit" });
 
 			expect(said).toEqual([
@@ -559,7 +562,7 @@ describe("the job workflow, at a session's end and its return", () => {
 			pi.session.busy = true;
 			findJobHost(pi.events)?.start({ kind: "shell", label: "make test" });
 			pi.events.emit(HOST_RESTARTING_EVENT, { session: "a" });
-			pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "parked" });
+			pi.events.emit(SESSION_STAMP_EVENT, sessionStamp("a", "parked"));
 			await pi.fire("session_shutdown", { reason: "quit" });
 
 			const cut = pi.appended.filter(({ type }) => type === CUT_OFF_ENTRY);
