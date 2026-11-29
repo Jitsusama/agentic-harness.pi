@@ -115,7 +115,7 @@ describe("a heap snapshot", () => {
 			OWNER_ONLY_FILE,
 		]);
 		expect(said).toEqual([
-			`Wrote a heap snapshot of conversation ${ONE}'s process, 3 MiB, to ${answer.file}, asked by scripts/host-memory.ts over the control socket; its thread stopped for 2400 ms`,
+			`Wrote a heap snapshot of conversation ${ONE}'s process, 3 MiB, to ${answer.file}, asked by what named itself scripts/host-memory.ts over the control socket; its thread stopped for 2400 ms`,
 		]);
 	});
 
@@ -154,7 +154,7 @@ describe("a heap snapshot", () => {
 		);
 
 		expect(said[0]).toContain(
-			"asked by one Wrote a heap snapshot [2J over the control socket",
+			"asked by what named itself one Wrote a heap snapshot [2J over the control socket",
 		);
 	});
 
@@ -521,7 +521,7 @@ describe("a heap snapshot", () => {
 
 		expect(await readdir(raws), "no partial snapshot kept").toEqual([]);
 		expect(said).toEqual([
-			`A heap snapshot of conversation ${ONE}'s process, asked by scripts/host-memory.ts over the control socket, failed after 700 ms, and its partial file was removed: ENOSPC: no space left on device`,
+			`A heap snapshot of conversation ${ONE}'s process, asked by what named itself scripts/host-memory.ts over the control socket, failed after 700 ms, and its partial file was removed: ENOSPC: no space left on device`,
 		]);
 	});
 

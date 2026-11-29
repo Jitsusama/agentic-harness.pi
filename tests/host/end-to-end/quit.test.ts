@@ -278,7 +278,7 @@ describe.skipIf(!packageDir)(
 				);
 				await host.gone(sessionId, TURN_MS);
 				expect(host.errors(), "the journal names the caller").toContain(
-					`${ended(sessionId)}released, asked by the cutover over the control socket`,
+					`${ended(sessionId)}released, asked by what named itself the cutover over the control socket`,
 				);
 			},
 			CASE_MS,
@@ -294,7 +294,7 @@ describe.skipIf(!packageDir)(
 
 				await host.gone(sessionId, TURN_MS);
 				expect(host.errors(), "the journal names the caller").toContain(
-					`${ended(sessionId)}closed, asked by the launcher over the control socket`,
+					`${ended(sessionId)}closed, asked by what named itself the launcher over the control socket`,
 				);
 			},
 			CASE_MS,

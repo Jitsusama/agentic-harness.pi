@@ -583,7 +583,7 @@ describe("a host with conversations in children", () => {
 		]);
 		expect(said).toEqual([
 			expect.stringMatching(
-				`\\(${a}\\): a heap snapshot of its process, asked by scripts/host-memory\\.ts over the control socket, passed on to its child$`,
+				`\\(${a}\\): a heap snapshot of its process, asked by what named itself scripts/host-memory\\.ts over the control socket, passed on to its child$`,
 			),
 		]);
 		expect(asked).toEqual([]);

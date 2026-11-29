@@ -143,7 +143,7 @@ describe("waking a parked conversation", () => {
 			"its kept screen was let go, told it was released",
 		).toHaveBeenCalledWith(
 			sessionId,
-			"released, asked by the cutover over the control socket",
+			"released, asked by what named itself the cutover over the control socket",
 		);
 		expect(
 			fake.handsOn,
@@ -203,11 +203,11 @@ describe("waking a parked conversation", () => {
 			"its kept screen was let go, told it was released",
 		).toHaveBeenCalledWith(
 			sessionId,
-			"released, asked by the cutover over the control socket",
+			"released, asked by what named itself the cutover over the control socket",
 		);
 		expect(said, "the end was said, then its screen told").toEqual([
 			expect.stringContaining(
-				"ended: released, asked by the cutover over the control socket, held but not running",
+				"ended: released, asked by what named itself the cutover over the control socket, held but not running",
 			),
 			"dropped",
 		]);

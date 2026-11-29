@@ -201,7 +201,11 @@ const memory = z.object({
 // A heap snapshot's raw file, where its summary will be written once
 // summed, and whether the raw file is then kept rather than removed
 // (heap-snapshot.ts); a host from before summaries says no summary, and
-// one from before it removed raw files says nothing of keeping one.
+// one from before it removed raw files says nothing of keeping one. A
+// client from before summaries reads this result as strictly as it is
+// written here, so it refuses the whole answer as an invalid result and
+// says it got no snapshot, though one was written: its raw file waits in
+// `.raw` for the sweep.
 const snapshot = z.strictObject({
 	sessionId,
 	file: path,

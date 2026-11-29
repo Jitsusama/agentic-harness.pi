@@ -308,10 +308,12 @@ input pipeline or screen. No unit or running host is installed yet.
   holds every string the process does, secrets among them, so it is
   made owner-only before V8 writes into it, in a hidden owner-only
   `.raw` folder inside an owner-only folder under the host service's
-  state, and the journal names who asked for it, as the request's `by`
-  names its caller, or says the asker didn't name itself. A child is
-  asked without `by`, since one still running code from before the
-  field refuses the request; the host's own journal names the asker as
+  state, and the journal names what asked for it as the request's `by`
+  named itself, or says the asker didn't name itself. That name is the
+  caller's own, unchecked: any process of this user can reach the
+  socket, and the host reads no peer's credentials. A child is asked
+  without `by`, since one still running code from before the field
+  refuses the request; the host's own journal names the asker as
   it passes the request on. The agent fence hides `.raw`
   (`data/fence-hidden.json`, under `~/.local/state` only, since the
   list names paths from the home folder), so the child removes the raw
@@ -354,7 +356,9 @@ input pipeline or screen. No unit or running host is installed yet.
   asks that one again without each in turn, within what is left of
   the same 10 minutes; one from before summaries answers with none,
   and one from before `keepRaw` keeps its raw file, so the script says
-  it stays.
+  it stays. A script from before summaries refuses a newer host's
+  answer, which names one, as an invalid result, though the snapshot
+  was written; its raw file waits for the sweep.
 - framing.ts: bounded UTF-8 JSON lines; only LF separates records.
 - dispatch.ts: validates before engine calls and binds targeted calls
   through core/session's withSession; forwards failures to the host journal.

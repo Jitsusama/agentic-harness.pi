@@ -500,7 +500,8 @@ export async function listenControl(options: {
 				return;
 			}
 			// The child hears no `by` (children.ts's passedOn), so the host's
-			// journal names who asked for the snapshot, before the write starts.
+			// journal names what the asker called itself, before the write
+			// starts: its own word, which nothing here can check.
 			if (request.op === "heap-snapshot")
 				options.say?.(
 					`${sessionAddress(request.sessionId)} (${request.sessionId}): a heap snapshot of its process, asked by ${askedBy(request.by)}${request.keepRaw === true ? ", keeping its raw file once summed" : ""}, passed on to its child`,
