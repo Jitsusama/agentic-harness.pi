@@ -166,6 +166,10 @@ no caller reads by.
   know a word: the quest tool's actions, pi-verbs' commands.
 - **`paths.ts`**: the package's configuration, data, state and cache
   paths, by the XDG base directories.
+- **`patient-fetch.ts`**: how long the process's own fetch waits
+  on a server, raised past Node's 300 seconds so a model call ends
+  when its provider's SDK says, laid by model-retry-workflow in
+  every pi.
 - **`process-ticks.ts`**: a process's start in the kernel's ticks
   since boot, which no suspend or clock change moves, and the one
   judgement of whether a recorded process (a mesh presence, a

@@ -8,15 +8,19 @@
  *
  * Only a session somebody sits at retries: a subagent's run and a
  * print run end with their job, and whoever started them judges a
- * failure.
+ * failure. Every pi, subagents too, first gives its fetch as long to
+ * wait on a model as the model's SDK gives it, so no call fails here
+ * that its provider was still answering (patient-fetch.ts).
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { lastReply } from "../../lib/internal/errors/model-failure.ts";
+import { waitOnSlowServers } from "../../lib/internal/patient-fetch.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { createRetrier } from "./retry.ts";
 
 export default function modelRetryWorkflow(pi: ExtensionAPI) {
+	waitOnSlowServers();
 	if (isSubagent()) return;
 	const retrier = createRetrier(pi);
 

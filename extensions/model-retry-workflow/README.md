@@ -22,6 +22,16 @@ allowed.
 
 ## What It Does
 
+- **No failure of the client's own making.** Every pi, a subagent and
+  a room's reviewer too, first gives its fetch 15 minutes to wait on
+  a server, for its headers and between two pieces of an answer.
+  Node's fetch gives up at 300 seconds, before the 10 minutes the
+  Anthropic SDK waits, so a busy model's call that took five minutes
+  to start answering failed here rather than there: on 29 November,
+  371 lends from optimus to rooms ended so in under an hour, each at
+  about 300 seconds with nothing read. The SDK's own timeout now ends
+  a slow call. Where Node was asked to send fetch through the
+  environment's proxy, the patient fetch does the same.
 - **Which failures.** Those pi itself would retry: a timeout, a server
   error, an overloaded or rate-limited provider, a dropped stream. A
   usage limit, a malformed request and a context too long for the
