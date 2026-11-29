@@ -1333,8 +1333,8 @@ export function childSupervisor(options: {
 					options.report(error);
 					return;
 				}
-				// One the host stopped watching may yet have crashed: the
-				// next host's start, not this one, decides what follows.
+				// One the host stopped watching may have crashed or been
+				// stopped by a person: the hosting is told it is unknown.
 				endingAsked.get(slot.unit)?.("unwatched");
 				endingAsked.delete(slot.unit);
 			})

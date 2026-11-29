@@ -272,10 +272,11 @@ export function hostChildren(options: {
 	// WAKES_A_DAY times in the day before. One a person's kill or stop
 	// ended, or whose ending systemd won't say, rests: an emergency stop
 	// of a turn gone wrong must not start it again. One whose host stopped
-	// watching before systemd said is left to the host's next start, which
-	// resumes it as it resumes every turn a restart cut off. A child that
-	// says it failed while busy exits with an error, so it is woken too,
-	// since no word says which turn it left. Each conversation's wakes are kept
+	// watching before systemd said rests too, since a person's stop may
+	// have ended it and the next start doesn't ask systemd (F7, F9 on
+	// #2499). A child that says it failed while busy exits with an error,
+	// so it is woken too, since no word says which turn it left. Each
+	// conversation's wakes are kept
 	// only for that day, by its id in either case, as the supervisor takes
 	// either case as one. A wake is counted, and said, once it lands and
 	// a child or the host runs the conversation, so one that started
@@ -401,15 +402,13 @@ export function hostChildren(options: {
 		ending
 			.then(async (how) => {
 				// A host that stopped watching, as it stops or its start
-				// failed, wakes nothing, and its next start carries the turn on
-				// as a restart carries the others it cut off (F1, F12 on #2423).
+				// failed, wakes nothing and leaves the turn resting on its
+				// marker: a person's stop may have ended it, which the next
+				// start can't tell from a crash (F1, F12 on #2423; F7, F9 on
+				// #2499). Only the journal says why, rather than blaming systemd.
 				if (how === "unwatched") {
-					const kept = leftToStart(sessionId);
-					const unwatched = `${sessionId}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended`;
 					options.say?.(
-						kept === undefined
-							? `${unwatched}, so the host's next start takes it up`
-							: `${unwatched}, and ${kept}, so it rests until it is asked for`,
+						`${sessionId}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended, so it rests until it is asked for, as a person's stop may have ended it`,
 					);
 					return;
 				}

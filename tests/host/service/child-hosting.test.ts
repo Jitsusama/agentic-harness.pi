@@ -1052,10 +1052,11 @@ describe("a host's children", () => {
 			expect(reported).toEqual([]);
 		});
 
-		// F1, F12 on #2423: a host that stops watching as a crashed child
-		// leaves, before systemd says how its unit ended, leaves the turn to
-		// its next start rather than to systemd's silence.
-		it("leaves one whose child failed mid-turn as the host stopped watching to the next start", async () => {
+		// F1, F12 on #2423 and F7, F9 on #2499: a host that stops watching
+		// as a child that failed mid-turn leaves, before systemd says how its
+		// unit ended, can't tell a crash from a person's stop, so the turn
+		// rests on its marker and the journal says why.
+		it("rests one whose child failed mid-turn as the host stopped watching", async () => {
 			let lingering = true;
 			const gone = units.gone;
 			units.gone = async (named) => !lingering && gone(named);
@@ -1070,10 +1071,11 @@ describe("a host's children", () => {
 				expect(
 					said.filter((line) => line.startsWith(`${a}: its child failed`)),
 				).toEqual([
-					`${a}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended, so the host's next start takes it up`,
+					`${a}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended, so it rests until it is asked for, as a person's stop may have ended it`,
 				]),
 			);
-			expect(leftToStart, "its marker cleared for the next start").toEqual([a]);
+			expect(leftToStart, "its marker kept, so it rests").toEqual([]);
+			expect(rested, "rested once, as it left").toHaveLength(1);
 			expect(woken, "a stopping host wakes nothing").toEqual([]);
 			expect(reported).toEqual([]);
 			lingering = false;
