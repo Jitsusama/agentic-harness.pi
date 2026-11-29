@@ -27,6 +27,17 @@ import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 
 const REPO = "github:Shopify/world";
 
+/** How many remote branches a range asks about, as the gate has it. */
+const BRANCHES_ASKED = 300;
+
+/** Names for `count` remote branches, sorting in the order made. */
+function named(prefix: string, count: number): string[] {
+	return Array.from(
+		{ length: count },
+		(_, at) => `${prefix}-${String(at).padStart(3, "0")}`,
+	);
+}
+
 const exec: Exec = async (command, args) =>
 	new Promise((done) =>
 		execFile(command, [...args], (error, stdout, stderr) =>
@@ -46,6 +57,13 @@ function gitFed(cwd: string, args: string[], input: string): Promise<string> {
 		);
 		child.stdin?.end(input);
 	});
+}
+
+/** Whether a git command walks branches' history to ask which hold a commit. */
+function walksBranches(args: readonly string[]): boolean {
+	return args.some((arg) =>
+		/^--((no-)?(contains|merged)|all|remotes|branches|glob)\b/.test(arg),
+	);
 }
 
 /** A remote branch for each name, each a commit of its own on `parent`. */
@@ -229,18 +247,13 @@ describe("holding a change until our own council has read it", () => {
 		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
 	});
 
-	it("leaves out reviewed work however many branches the clone has", async () => {
-		// Five hundred branches off `first` hold none of what the council
-		// read, and sort first; the one holding `fix` comes after them, so
-		// only a second batch of branches leaves it out.
+	it("leaves out reviewed work among as many branches as it asks about", async () => {
+		// Branches off `first` hold none of what the council read, and sort
+		// first; the one holding `fix` comes last, the bound's own.
 		writeFileSync(join(repo, "three"), "three\n");
 		await git(repo, "add", "three");
 		await git(repo, "commit", "-qm", "three");
-		const stale = Array.from(
-			{ length: 500 },
-			(_, at) => `stale-${String(at).padStart(3, "0")}`,
-		);
-		await branchesOn(repo, first, stale);
+		await branchesOn(repo, first, named("stale", BRANCHES_ASKED - 1));
 		await git(repo, "update-ref", "refs/remotes/origin/zz-reviewed", fix);
 		await councilRead(fix);
 
@@ -249,10 +262,230 @@ describe("holding a change until our own council has read it", () => {
 		expect(said).toContain("stale-000, stale-001, stale-002 and others");
 	});
 
-	it("lets a reviewed change through beside hundreds of unrelated branches", async () => {
+	it("lets a reviewed change through beside as many unrelated branches as it asks about, having asked which hold it", async () => {
 		// Branches off the trunk hold nothing the change does.
-		const beside = Array.from({ length: 600 }, (_, at) => `beside-${at}`);
-		await branchesOn(repo, trunk, beside);
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED));
+		await councilRead(first);
+		const asked: string[][] = [];
+		const watched: Exec = (command, args) => {
+			asked.push([...args]);
+			return exec(command, args);
+		};
+
+		expect(await councilFirst(watched, topic(), "proposed")).toBeUndefined();
+		expect(
+			asked.filter(walksBranches),
+			"at the bound, it asked which branches hold the range",
+		).not.toEqual([]);
+	});
+
+	it("lets it through when the council read it before a last fix, beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	it("holds a branch cut from reviewed work pushed as its own, beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", first);
+		await councilRead(first);
+
+		const said = await councilFirst(exec, topic(), "proposed");
+
+		expect(said).toContain("commits reviewed also hold without its head");
+	});
+
+	it("walks no branch's history beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(first);
+		const asked: string[][] = [];
+		const watched: Exec = (command, args) => {
+			asked.push([...args]);
+			return exec(command, args);
+		};
+
+		expect(await councilFirst(watched, topic(), "proposed")).toBeUndefined();
+		expect(
+			asked.filter(walksBranches),
+			"a crowded clone asked which branches hold",
+		).toEqual([]);
+	});
+
+	it("lets a change through at its reviewed head beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(fix);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	it("lends nothing across a rebase beside more branches than it asks about", async () => {
+		await councilRead(fix);
+		await rebasedOntoNewMain();
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+
+		const asked: string[][] = [];
+		const watched: Exec = (command, args) => {
+			asked.push([...args]);
+			return exec(command, args);
+		};
+
+		const said = await councilFirst(watched, topic(), "proposed");
+
+		expect(said).toContain("No council of ours");
+		expect(said).toContain(
+			`more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range, and what this branch's reflog here says it was cut from or brought to, were asked about, and a rebase keeps no council here`,
+		);
+		expect(said).not.toContain("A rebase keeps a council when");
+		expect(
+			asked.filter((args) => args.includes("merge-tree")),
+			"a crowded clone replayed a rebase it would lend nothing of",
+		).toEqual([]);
+	});
+
+	it("counts nothing a branch at its head holds as another's, beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await git(repo, "update-ref", "refs/remotes/origin/copy", fix);
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	it("counts what its own branch on another remote holds as its own, beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await git(repo, "update-ref", "refs/remotes/fork/topic", first);
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	/** Reviewed work the topic was cut from, pushed and since moved on past `first`. */
+	async function reviewedMovedOn() {
+		await git(repo, "switch", "-qc", "reviewed", first);
+		writeFileSync(join(repo, "onward"), "onward\n");
+		await git(repo, "add", "onward");
+		await git(repo, "commit", "-qm", "onward");
+		const onward = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "switch", "-q", "topic");
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", onward);
+	}
+
+	it("holds a branch cut from reviewed work that moved on, among as many branches as it asks about", async () => {
+		await reviewedMovedOn();
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED - 1));
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toContain(
+			"commits reviewed also hold without its head",
+		);
+	});
+
+	it("holds a branch made here from reviewed work that moved on, beside more branches than it asks about", async () => {
+		await git(repo, "switch", "-qc", "reviewed", fix);
+		writeFileSync(join(repo, "onward"), "onward\n");
+		await git(repo, "add", "onward");
+		await git(repo, "commit", "-qm", "onward");
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", "HEAD");
+		await git(repo, "switch", "-qc", "cut", fix);
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(fix);
+
+		const said = await councilFirst(
+			exec,
+			{ ...topic(), head: "cut" },
+			"proposed",
+		);
+
+		expect(said).toContain(
+			`commits the work it was cut from or brought to (branch: Created from ${fix}) also hold`,
+		);
+	});
+
+	/** Reviewed work at `fix`, pushed and since moved on past it. */
+	async function reviewedAtFixMovedOn() {
+		await git(repo, "switch", "-qc", "reviewed", fix);
+		writeFileSync(join(repo, "onward"), "onward\n");
+		await git(repo, "add", "onward");
+		await git(repo, "commit", "-qm", "onward");
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", "HEAD");
+	}
+
+	/** A commit of its own on the branch checked out. */
+	async function ownCommit(name: string) {
+		writeFileSync(join(repo, name), `${name}\n`);
+		await git(repo, "add", name);
+		await git(repo, "commit", "-qm", name);
+	}
+
+	it("holds a branch reset onto reviewed work that moved on, beside more branches than it asks about", async () => {
+		await reviewedAtFixMovedOn();
+		await git(repo, "switch", "-qc", "cut", trunk);
+		await git(repo, "reset", "-q", "--hard", fix);
+		await ownCommit("three");
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(fix);
+
+		const said = await councilFirst(
+			exec,
+			{ ...topic(), head: "cut" },
+			"proposed",
+		);
+
+		expect(said).toContain("(reset: moving to ");
+	});
+
+	it("holds a branch rebased onto reviewed work that moved on, beside more branches than it asks about", async () => {
+		await reviewedAtFixMovedOn();
+		await git(repo, "switch", "-qc", "cut", trunk);
+		await ownCommit("three");
+		await git(repo, "rebase", "-q", "--onto", fix, trunk);
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(fix);
+
+		const said = await councilFirst(
+			exec,
+			{ ...topic(), head: "cut" },
+			"proposed",
+		);
+
+		expect(said).toContain(`onto ${fix})`);
+	});
+
+	it("keeps its own commits after a reset back to one, beside more branches than it asks about", async () => {
+		await git(repo, "reset", "-q", "--hard", first);
+		await ownCommit("two, otherwise");
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	it("counts a branch made from its own branch on a remote as its own, beside more branches than it asks about", async () => {
+		await git(repo, "update-ref", "refs/remotes/origin/again", fix);
+		await git(repo, "branch", "again", "origin/again");
+		await git(repo, "switch", "-q", "again");
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+		await git(repo, "update-ref", "refs/remotes/origin/again", "HEAD");
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(fix);
+
+		expect(
+			await councilFirst(exec, { ...topic(), head: "again" }, "proposed"),
+		).toBeUndefined();
+	});
+
+	it("can't see reviewed work it was cut from once that branch moved on, beside more branches than it asks about", async () => {
+		// The gap taken for walking no branch's history: `reviewed`, cut from
+		// `first` elsewhere than this branch's making, holds it below a tip
+		// outside the range, so the council that read `first` counts for
+		// this change.
+		await reviewedMovedOn();
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
 		await councilRead(first);
 
 		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
