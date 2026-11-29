@@ -1409,6 +1409,32 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		).toBe(false);
 	});
 
+	it("empties the agents' credentials whole, where each agent's model key lies, for commands and pi's file tools alike", () => {
+		const credentials = `${home}/agents/credentials`;
+		const key = `${credentials}/ag_example`;
+		const given = fenceArgs(
+			{ home, runtimeDir: "/run/user/1000" },
+			diskOf([key]),
+		);
+		const at = given.indexOf(credentials);
+
+		expect(
+			given.slice(at - 1, at + 3),
+			"the folder, empty and read-only",
+		).toEqual(["--tmpfs", credentials, "--remount-ro", credentials]);
+		expect(
+			fenceRefusesRead(key, { home, runtimeDir: "/run/user/1000" }),
+			"pi's read tool is refused the key",
+		).toBe(true);
+		expect(
+			fenceRefusesRead(`${home}/agents/README.md`, {
+				home,
+				runtimeDir: "/run/user/1000",
+			}),
+			"the rest of the agents' folder stays readable",
+		).toBe(false);
+	});
+
 	it("empties the person's own cloud login, a folder of them whole, since fenced gcloud reads its own", () => {
 		const gcloud = `${home}/.config/gcloud`;
 		const legacy = `${gcloud}/legacy_credentials`;
