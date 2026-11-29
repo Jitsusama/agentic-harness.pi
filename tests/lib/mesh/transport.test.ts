@@ -311,12 +311,13 @@ describe("the folder transport", () => {
 		// The top is listed whatever its age; where its stamp sorts depends
 		// on the process's clock, which earlier tests froze.
 		const top = transport.send(draft());
+		const topLater = transport.send(draft());
 
 		expect(transport.idsFromDayOf(at(1, "dddddddd"))).toEqual(
-			[top.id, earlierThatDay, later].sort(),
+			[top.id, topLater.id, earlierThatDay, later].sort(),
 		);
 		expect(transport.ids()).toEqual(
-			[top.id, before, earlierThatDay, later].sort(),
+			[top.id, topLater.id, before, earlierThatDay, later].sort(),
 		);
 		expect(transport.idsFromDayOf("no-time"), "no time, every day").toEqual(
 			transport.ids(),
@@ -325,9 +326,11 @@ describe("the folder transport", () => {
 		expect(listed.ids, "off the thread, as on it").toEqual(
 			transport.idsFromDayOf(at(1, "dddddddd")),
 		);
-		expect(listed.top, "the top's alone, from the same listing").toEqual(
-			await transport.listIds(),
-		);
+		// Oldest first, as one process stamps them.
+		expect(listed.top, "the top's alone, from the same listing").toEqual([
+			top.id,
+			topLater.id,
+		]);
 		expect(
 			(await transport.listFromDayOf("no-time")).ids,
 			"off the thread, no time, every day",
