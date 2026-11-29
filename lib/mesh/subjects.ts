@@ -4,27 +4,30 @@
  * Mycelium's node serves each cell's `subjects` from its presence, and
  * need-route.ts reads them, but until this nothing wrote them, so no
  * subject had a holder and no hub formed (FZ9MFJ, 18 November). A cell's
- * subjects come from two places, as the routes note settled
- * (FZ9MFJ's routes-into-subjects.md, 17 November):
+ * subjects come from three places, the first two as the routes note
+ * settled (FZ9MFJ's routes-into-subjects.md, 17 November):
  *
  * - the owner lines in the machine's config, `prefix=ADDRESS`, the very
  *   values cadence takes as `--owner`, naming the address the cell signs
  *   with or its session's own: the prefix as written, longest first,
  *   since a longer prefix is the narrower subject and is never split at
  *   colons or dots here;
- * - its quest's own list, its README's `subjects` front matter.
+ * - its quest's own list, its README's `subjects` front matter;
+ * - the areas its quest's landings led, worked out from what its merges
+ *   changed (led-areas.ts), since on 25 November 104 of 122 live cells
+ *   declared none by the first two.
  *
  * The owner lines are read from a file of them, one a line, which
  * cadence's home module writes from the same list it passes as
  * `--owner`, so the two can't differ. A missing file declares none.
  *
  * The node's rule is mycelium's `subjects()` in `src/networks/made.rs`:
- * each string trimmed, the first 12 of at most 120 characters (code
+ * each string trimmed, the first 24 of at most 120 characters (code
  * points, `chars().count()`) holding no control, direction mark, unseen
  * character or line or paragraph separator. The same rule is kept here,
  * refusing every format character rather than the node's named few, so
  * a subject this passes is one the node serves and a subject it would
- * pass over never takes one of the 12 places.
+ * pass over never takes one of the 24 places.
  *
  * A subject routes a need and grants nothing: a yes, a ruling or a grant
  * still comes only from the owner named by address.
@@ -35,8 +38,15 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { drawsAsNothing } from "../internal/unseen.ts";
 
-/** The most subjects a cell declares, as mycelium's node reads them. */
-export const MOST_SUBJECTS = 12;
+/**
+ * The most subjects a cell declares, as mycelium's node reads them.
+ * Twelve cut off the areas a cell's merges led behind its owner lines
+ * and its quest's words: in a replay of 450 of the mesh's needs, 80
+ * labelled with their owner, lib/core's areas read deeper found the
+ * owner for 62 at 24 against 51 at 12, and needs about the review tools
+ * went from 16 of 32 to 26. Raising this alone found 52.
+ */
+export const MOST_SUBJECTS = 24;
 
 /** The most characters one subject holds, as the node reads it. */
 export const LONGEST_SUBJECT = 120;

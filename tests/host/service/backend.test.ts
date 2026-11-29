@@ -20,6 +20,7 @@ import { conversationEvents } from "../../../host/service/conversation-events.ts
 import {
 	type ControlRequest,
 	parseDrainResult,
+	parseHeapSnapshotResult,
 	parseListResult,
 	parseMemoryResult,
 	parseOpenResult,
@@ -230,6 +231,83 @@ describe("hostBackend", () => {
 				{ sessionId: stranded, state: "parked" },
 			],
 		});
+	});
+
+	it("writes a heap snapshot of a conversation it runs, saying so and who asked, and refuses one busy or running nowhere", async () => {
+		const said: string[] = [];
+		const wrote: string[] = [];
+		const backend = backendWith(engine().fake, undefined, {
+			ownProcess: true,
+			say: besideStarts(said),
+			snapshots: {
+				folder: join(dir, "heap-snapshots"),
+				write: (file) => wrote.push(file),
+				// Summed elsewhere: a sum spawns node, which the unit lane never does.
+				sum: () => Promise.resolve(),
+			},
+		});
+		const running = parseOpenResult(await backend.execute(anOpen()));
+		const snapshot = (id: string, by?: string) =>
+			backend.execute({
+				v: 1,
+				id: randomUUID(),
+				op: "heap-snapshot",
+				sessionId: id,
+				...(by === undefined ? {} : { by }),
+			});
+
+		const answer = parseHeapSnapshotResult(
+			await snapshot(running.sessionId, "scripts/host-memory.ts"),
+		);
+		expect(answer).toMatchObject({ sessionId: running.sessionId, bytes: 0 });
+		expect(wrote).toEqual([answer.file]);
+		expect(answer.summary, "a summary named").toBeDefined();
+		await vi.waitFor(() =>
+			expect(said).toEqual([
+				expect.stringMatching(
+					`^Wrote a heap snapshot of conversation ${running.sessionId}'s process, .*, asked by scripts/host-memory\\.ts over the control socket; `,
+				),
+				expect.stringMatching(
+					/^Summed heap snapshot .+ into .+\.summary\.json in \d+ ms$/,
+				),
+			]),
+		);
+
+		host.state(running.sessionId, "busy");
+		await expect(snapshot(running.sessionId)).rejects.toThrow("is busy");
+		// Held by the roster, but running nowhere.
+		const stranded = parseOpenResult(
+			await backend.execute({ ...anOpen(), id: "o2" }),
+		).sessionId;
+		await host.stop(stranded);
+		await expect(snapshot(stranded)).rejects.toThrow("runs in no process here");
+		await expect(snapshot(randomUUID())).rejects.toThrow(
+			"runs in no process here",
+		);
+		expect(wrote, "nothing written for a refusal").toHaveLength(1);
+	});
+
+	it("refuses a heap snapshot of a conversation on the host's own thread, which would stop every other", async () => {
+		const wrote: string[] = [];
+		const backend = backendWith(engine().fake, undefined, {
+			snapshots: {
+				folder: join(dir, "heap-snapshots"),
+				write: (file) => wrote.push(file),
+				// Summed elsewhere: a sum spawns node, which the unit lane never does.
+				sum: () => Promise.resolve(),
+			},
+		});
+		const running = parseOpenResult(await backend.execute(anOpen()));
+
+		await expect(
+			backend.execute({
+				v: 1,
+				id: randomUUID(),
+				op: "heap-snapshot",
+				sessionId: running.sessionId,
+			}),
+		).rejects.toThrow("runs on the host's own thread");
+		expect(wrote, "nothing written for a refusal").toEqual([]);
 	});
 
 	it("reads its own heap from V8 unless told what to answer", async () => {
@@ -876,6 +954,7 @@ describe("hostBackend", () => {
 				).toEqual([
 					`${id} ask`,
 					`${id} gate`,
+					`${id} left`,
 					`${id} log`,
 					`${id} screen`,
 					`${id} resumed`,

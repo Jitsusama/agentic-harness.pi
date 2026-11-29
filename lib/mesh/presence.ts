@@ -46,6 +46,10 @@ import {
 	windowWorkspaceOf,
 } from "../internal/quest/fields/orchestration.ts";
 import { type Served, servedFrom } from "../internal/quest/fields/serves.ts";
+import {
+	SPLIT_FROM,
+	splitFromOf,
+} from "../internal/quest/fields/split-from.ts";
 import { type Doing, isDoing } from "../internal/quest/sessions/doing.ts";
 import { isSealedStatus } from "../internal/quest/status.ts";
 import { isRecord } from "../internal/record.ts";
@@ -65,12 +69,12 @@ import {
 import type { QuestFrontMatter } from "../quest/types.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
 import {
-	isAddressShaped,
+	isAddress,
 	loadedQuest,
 	type QuestRecords,
 	questAddress,
 } from "./address.ts";
-import { groupNamed, MOST_GROUP_CHARS } from "./group.ts";
+import { groupNamed, hears, isJoinable, MOST_GROUP_CHARS } from "./group.ts";
 import {
 	type MoveOff,
 	type Moving,
@@ -146,6 +150,13 @@ export interface Presence {
 	 * presence.
 	 */
 	readonly quest?: string;
+	/**
+	 * Since when, as an ISO time, it has signed with its quest's address,
+	 * so two that both do leave it to the one that has longer (see
+	 * address.ts). Missing while it signs with none, and from an older
+	 * presence.
+	 */
+	readonly signsSince?: string;
 	/** Whether it is in the middle of a run, as of when it last said. */
 	readonly busy: boolean;
 	/**
@@ -318,7 +329,8 @@ export interface Presence {
 	readonly standsAtTop?: StandsAtTop;
 	/**
 	 * What it says it works on (see subjects.ts): the owner prefixes the
-	 * config names its address for, then its quest's own `subjects`, which
+	 * config names its address for, then its quest's own `subjects`, then
+	 * the areas its quest's landings led (led-areas.ts), which
 	 * mycelium's node serves on its cell and a need is routed by. Missing
 	 * while it declares none, and from an older presence.
 	 */
@@ -330,6 +342,15 @@ export interface Presence {
 	 * quest is sealed or the session has ended, and from an older presence.
 	 */
 	readonly serves?: readonly Served[];
+	/**
+	 * Where its work came from, named as mycelium's node reads a cell's
+	 * `lineage`: `split_from`, the cell that sprouted its quest, by address
+	 * (see internal/quest/fields/split-from.ts). Kept once its quest is
+	 * sealed or its session has ended, since where work came from stays
+	 * true; missing while its quest split from none, and from an older
+	 * presence.
+	 */
+	readonly lineage?: Lineage;
 	/**
 	 * The folders it works in with others, each named alike on every
 	 * machine: its quest's shared folder, beside its scratch, while its
@@ -456,23 +477,37 @@ export interface PeerWork {
 	readonly subjects?: readonly string[];
 	/** The needs its quest took from other cells (see Presence). */
 	readonly serves?: readonly Served[];
+	/** Where its quest's work came from (see Presence). */
+	readonly lineage?: Lineage;
 	/** The folders it works in with others (see Presence). */
 	readonly shares?: readonly Share[];
+}
+
+/** Where a cell's work came from, in the node's own field names. */
+export interface Lineage {
+	/** The cell its work split from, by address. */
+	readonly split_from: string;
+}
+
+/** A lineage naming `splitFrom` as a presence says it: left out when none. */
+function lineageSaid(splitFrom: string | undefined): { lineage?: Lineage } {
+	return splitFrom ? { lineage: { split_from: splitFrom } } : {};
 }
 
 /** How far up a quest's parents are followed, against a loop. */
 const MOST_PARENTS = 8;
 
-/** What this session's peer works on and owns, from its quest. */
+/**
+ * What this session's peer works on and owns, from its quest, before
+ * the groups it joined: those come after (`ownsWith`), once its scopes
+ * say how many of them it has room for.
+ */
 export function workOf(
 	sessionId: string,
-	groups: readonly string[],
 	cwd: string,
 	records: QuestRecords,
 ): PeerWork {
 	const here = cwd !== homedir() ? [basename(cwd)] : [];
-	// Owned as a message would mention them: harness, not #harness.
-	const named = groups.map((group) => group.slice(1));
 	const checkout = checkoutOf(cwd);
 	const runsIn = checkout ? [repositoryName(checkout)] : [];
 	const quest = loadedQuest(sessionId, records.sessions);
@@ -482,7 +517,7 @@ export function workOf(
 		return {
 			...(repo ? { repo } : {}),
 			worksOn: `the work in ${cwd}`,
-			owns: [...new Set([...runsIn, ...here, ...named])],
+			owns: [...new Set([...runsIn, ...here])],
 			scopes: scopesOf({ questChain: [], repositories: runsIn }),
 			orchestration: {},
 		};
@@ -511,7 +546,7 @@ export function workOf(
 		},
 		...(repo ? { repo } : {}),
 		worksOn: parsed.worksOn,
-		owns: [...new Set([quest, ...repositories, ...here, ...named])],
+		owns: [...new Set([quest, ...repositories, ...here])],
 		scopes: scopesOf({
 			questChain: questChain(quest, parsed.frontMatter.parent, read),
 			repositories,
@@ -532,7 +567,19 @@ export function workOf(
 		...(isSealedStatus(parsed.frontMatter.status)
 			? {}
 			: servesSaid(servedFrom(parsed.frontMatter._extra?.serves))),
+		...lineageSaid(splitFromOf(parsed.frontMatter._extra?.[SPLIT_FROM])),
 	};
+}
+
+/**
+ * What a peer owns from its work and the joined `groups` in force, each
+ * owned as a message would mention it: harness, not #harness.
+ */
+export function ownsWith(
+	owns: readonly string[],
+	groups: readonly string[],
+): string[] {
+	return [...new Set([...owns, ...groups.map((group) => group.slice(1))])];
 }
 
 /** The needs taken as a presence or its work says them: left out when none. */
@@ -853,9 +900,89 @@ function isTerminalHandle(value: unknown): value is TerminalSessionHandle {
  * The most groups or joined groups a presence may name, each printed
  * a line of its own; the most any on equilibrius named on 23 November
  * was 20. Past it the rest are dropped where it is read, so a join
- * past it is refused (mesh_join).
+ * past it is refused (`joinRefused`).
  */
 export const MOST_GROUPS = 64;
+
+/**
+ * Why a peer in these groups may not join one more: `heard` when it is
+ * full but hears the group already through a part of it it is in, so
+ * it is not told to make room for what it has.
+ */
+export type JoinRefusal = "unjoinable" | "full" | "heard";
+
+/**
+ * Why a peer in `groups` may not join `group`, or nothing when it may:
+ * a group it can't join, or one more past `MOST_GROUPS`, which a
+ * presence would drop where it is read, so it would be heard by none.
+ * Every join goes through this, whether by mesh_join, a send or an
+ * invite, so none goes round it.
+ */
+export function joinRefused(
+	groups: readonly string[],
+	group: string,
+): JoinRefusal | undefined {
+	if (!isJoinable(group)) return "unjoinable";
+	if (groups.includes(group) || groups.length < MOST_GROUPS) return undefined;
+	return hears(groups, group) ? "heard" : "full";
+}
+
+/**
+ * The groups of `joined` a peer in `scopes` keeps, so the two together
+ * name at most `MOST_GROUPS`. A scope comes of a quest loaded or a tree
+ * gained, at a refresh no join is asked about, so a full peer gaining
+ * one lets go of the joined groups that sort last rather than have its
+ * presence drop whatever sorts last, as often its quest's own scope.
+ * A joined group that is also a scope costs no room.
+ */
+export function joinedWithin(
+	scopes: readonly string[],
+	joined: readonly string[],
+): string[] {
+	const scoped = new Set(scopes);
+	const room = Math.max(0, MOST_GROUPS - scoped.size);
+	const kept = new Set(
+		[...joined]
+			.filter((group) => !scoped.has(group))
+			.sort()
+			.slice(0, room),
+	);
+	return joined.filter((group) => scoped.has(group) || kept.has(group));
+}
+
+/** The set-aside groups named in `roomToJoin`; the rest are counted. */
+const ROOM_NAMES = 3;
+
+/**
+ * What a peer in the most groups does to join one more, holding
+ * `setAside`, as words after "so": each leave gives its room to the
+ * set-aside group that sorts first (`joinedWithin`), so it leaves one
+ * more than it holds aside.
+ */
+export function roomToJoin(setAside: readonly string[]): string {
+	if (setAside.length === 0) {
+		return "leave one it no longer works on with mesh_leave";
+	}
+	const named = setAside.slice(0, ROOM_NAMES).join(", ");
+	const more = setAside.length - ROOM_NAMES;
+	const aside = more > 0 ? `${named} and ${more} more` : named;
+	return `leave ${setAside.length + 1} of the groups it joined and no longer works on with mesh_leave, set aside or not, since those it set aside (${aside}) take any room first`;
+}
+
+/**
+ * What a peer holding `setAside` does to hear `group` again, one of
+ * them, as words after "so": set-aside groups come back in sort order,
+ * so each leave of a group it hears makes room for one, and each leave
+ * of one set aside before it takes one from the line ahead.
+ */
+export function roomToBringBack(
+	setAside: readonly string[],
+	group: string,
+): string {
+	const leaves = Math.max(setAside.indexOf(group), 0) + 1;
+	const which = leaves === 1 ? "one of the groups" : `${leaves} of the groups`;
+	return `leave ${which} it joined and no longer works on with mesh_leave, heard or set aside before it, and it comes back by itself`;
+}
 
 /**
  * Whether a group a presence names is one a group is named as, read
@@ -875,6 +1002,28 @@ function groupsShaped(groups: readonly string[]): string[] {
 	return groups.filter(isGroupShaped).slice(0, MOST_GROUPS);
 }
 
+/**
+ * A presence's `signsSince` when it reads as a time, written the one way
+ * so comparing two as text compares them as times: anything else, which
+ * would otherwise win or lose every tie as text, counts as no time.
+ */
+function signsSinceOf(value: unknown): { signsSince?: string } {
+	// Only a date and time as an ISO string says, with its zone: Date.parse
+	// alone reads "0" as the year 2000, and a time with no zone as local,
+	// which two machines would put at different instants.
+	if (
+		typeof value !== "string" ||
+		!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+	)
+		return {};
+	const at = Date.parse(value);
+	if (!Number.isFinite(at)) return {};
+	// A year past 9999, as "9999-12-31T23:00:00-05:00" gives, is written
+	// "+010000-01-01T...", which sorts first as text.
+	const since = new Date(at).toISOString();
+	return /^\d{4}-/.test(since) ? { signsSince: since } : {};
+}
+
 /** Presence read from outside, or nothing when it is not one. */
 function presenceFrom(value: unknown): Presence | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
@@ -891,16 +1040,18 @@ function presenceFrom(value: unknown): Presence | undefined {
 	// The one boundary every reader of a peer comes through: each prints
 	// what a presence says as it stands, so what would start a line of its
 	// own goes here. Every address (its own, and the orchestration it is
-	// in or heads) is held to an address's shape; one that named
-	// addresses and kept none is no peer, and one that named none, as a
-	// paused presence may, prints nothing forged and stays. A group is one
-	// token, and the free text a listing prints is said on one line. The
-	// shape guards printing, not identity: a well-shaped address another
-	// process wrote still reads as whoever it names.
-	const addresses = one.addresses.filter(isAddressShaped);
+	// in or heads) is held to an address's shape, and none is the
+	// person's or the machine's name, which no session is minted with and
+	// which every reader would otherwise turn away on its own; one that
+	// named addresses and kept none is no peer, and one that named none,
+	// as a paused presence may, prints nothing forged and stays. A group
+	// is one token, and the free text a listing prints is said on one
+	// line. The shape guards printing, not identity: a well-shaped address
+	// another process wrote still reads as whoever it names.
+	const addresses = one.addresses.filter(isAddress);
 	if (one.addresses.length > 0 && addresses.length === 0) return undefined;
 	const shaped = (value: unknown): value is string =>
-		typeof value === "string" && isAddressShaped(value);
+		typeof value === "string" && isAddress(value);
 	const said = (value: unknown): string | undefined =>
 		typeof value === "string" ? oneLine(value) : undefined;
 	const title = said(one.title);
@@ -915,6 +1066,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 		worksOn: said(one.worksOn) ?? "",
 		owns: strings(one.owns) ? one.owns : [],
 		...(quest !== undefined ? { quest } : {}),
+		...signsSinceOf(one.signsSince),
 		busy: one.busy === true,
 		...(isPeerState(one.state) ? { state: one.state } : {}),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
@@ -967,6 +1119,9 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...standingAtTop(one.standsAtTop),
 		...subjectsSaid(subjectsOf([], declaredSubjects(one.subjects))),
 		...servesSaid(servedFrom(one.serves)),
+		...lineageSaid(
+			isRecord(one.lineage) ? splitFromOf(one.lineage.split_from) : undefined,
+		),
 		...sharesSaid(one.shares),
 		at: typeof one.at === "string" ? one.at : "",
 	};

@@ -58,7 +58,7 @@
  * from mint, which answers only outside (`delta-token.ts`).
  */
 
-import { mkdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import {
@@ -85,6 +85,11 @@ import {
 import { fenceDevCopies, gitGlobalIn } from "../fence/fence-dev.ts";
 import { DIRENV_VARIABLE, fencedDirenv } from "../fence/fence-direnv.ts";
 import { dockerHoldsCredentials } from "../fence/fence-docker.ts";
+import {
+	fenceGcloudSsh,
+	GCLOUD_KEY,
+	hasPublicHalf,
+} from "../fence/fence-gcloud-ssh.ts";
 import {
 	guardedFolders,
 	guardedIn,
@@ -115,6 +120,7 @@ import {
 	offloadedOutside,
 	offloadKeptIn,
 } from "../fence/offload-exemption.ts";
+import { removeTree } from "../files/remove-tree.ts";
 import { withSecretNote } from "../secrets/secret-ask.ts";
 import { cutTreeDir } from "../work-records.ts";
 import {
@@ -130,16 +136,29 @@ import {
 } from "./gcloud-broker.ts";
 import { brokerTokens, type GitHubTokenSource } from "./github-broker.ts";
 import { insideMacSandbox, macSandboxExec } from "./mac-sandbox.ts";
+import { machineGrants } from "./machine-grants.ts";
 import {
 	direnvTrusts,
 	makeScratches,
 	makeShares,
 	questScratch,
 } from "./quest-folders.ts";
+import { makeSandboxFolders } from "./sandbox-folders.ts";
 import { quoted, SANDBOXED_COMMAND } from "./sandbox-shell.ts";
 import { folderGit, heldTree, sessionWorktrees } from "./sandbox-trees.ts";
-import { type Rule, sandboxFolders, strictRules } from "./strict-rules.ts";
-import { systemProgram } from "./system-program.ts";
+import {
+	type Rule,
+	STRICT_TMPDIR,
+	sandboxFolders,
+	sessionFolderName,
+	strictRules,
+} from "./strict-rules.ts";
+import {
+	type NoOwner,
+	noOwner,
+	notKept,
+	systemProgram,
+} from "./system-program.ts";
 import { type GitRules, real, worktreeRepository } from "./tree-git.ts";
 import { unfencedFolder } from "./unfenced-folder.ts";
 
@@ -199,11 +218,14 @@ export function tooLong(
 /**
  * Variables kept from the sandbox whatever their names: the bus's address
  * names a socket it can't reach anyway, and Nix and the cache are pointed
- * at the sandbox's own instead.
+ * at the sandbox's own instead. The strict marker comes only from the
+ * rules, beside the folder they hand, never from what started the
+ * command, whatever `KEPT` comes to allow.
  */
 const WITHHELD = [
 	"DBUS_SESSION_BUS_ADDRESS",
 	"NIX_REMOTE",
+	STRICT_TMPDIR,
 	"TMPDIR",
 	"XDG_CACHE_HOME",
 ] as const;
@@ -289,6 +311,10 @@ export function neverKept(name: string): boolean {
  * `command-line.ts`), and it is unset before it runs. Each of `passed`
  * travels the same way, set for landrun alone and named to it, so a
  * token handed in shows on no command line.
+ *
+ * landrun splits each rule's value at its commas, so a working folder
+ * named `x,/home/someone` would grant the whole home beside it; a rule
+ * holding a comma refuses the command.
  */
 export function sandboxedCommand(
 	command: string,
@@ -296,6 +322,12 @@ export function sandboxedCommand(
 	landrun: string,
 	passed: Readonly<Record<string, string>> = {},
 ): string {
+	const split = rules.find(([, value]) => value.includes(","));
+	if (split) {
+		return refusedCommand(
+			`the strict sandbox won't run in or grant ${split[1]}, whose comma landrun would read as two paths, so no command runs`,
+		);
+	}
 	const refused = [...WITHHELD, ...NEVER].join("|");
 	const kept = KEPT.join("|");
 	const flags = rules.map(([flag, value]) => `${flag} ${quoted(value)}`);
@@ -468,12 +500,6 @@ const sessionGrants = cloudGrants();
 /** Delta's tokens from mint, asked for once a quarter hour for the session. */
 const sessionDelta = deltaTokens();
 
-/** A session's name as a folder may take it, or the process's where there is none. */
-function sessionFolderName(env: NodeJS.ProcessEnv): string {
-	const session = env.PI_SESSION_ID ?? "";
-	return /^[A-Za-z0-9-]{1,64}$/.test(session) ? session : `pid-${process.pid}`;
-}
-
 /** The settings folders this process has made fresh, so each is emptied once. */
 const freshSettings = new Set<string>();
 
@@ -493,11 +519,11 @@ export function cloudVariables(
 	grant: CloudGrant | undefined,
 	home: string,
 	env: NodeJS.ProcessEnv,
-	parent: string = sandboxFolders(home).gcloud,
+	parent: string = sandboxFolders(home, env).gcloud,
 ): Record<string, string> {
 	const settings = join(parent, sessionFolderName(env));
 	if (!freshSettings.has(settings)) {
-		rmSync(settings, { recursive: true, force: true });
+		removeTree(settings);
 		freshSettings.add(settings);
 	}
 	mkdirSync(settings, { recursive: true, mode: 0o700 });
@@ -531,6 +557,38 @@ export const NO_CLOUD_IN_THE_FENCE: CloudGrantSource = () => ({
 	reason:
 		"the agent fence hands no command the agents' cloud account, which can change machines; run it from an unfenced session",
 });
+
+/**
+ * `command`, preceded by a note on stderr when it runs gcloud's ssh or
+ * scp and the session's copies of gcloud's ssh files couldn't be made,
+ * so the agent reads why `gcloud compute ssh` fails on `~/.ssh` beside
+ * gcloud's own complaint, rather than taking the fence for one that never
+ * made them. gsutil, bq and gcloud's other commands never write there, so
+ * they aren't told. `unmade` says why, or nothing where they were made;
+ * `asked` is the command as the agent asked it, read for gcloud's ssh,
+ * since `text` may already carry other notes that name gcloud.
+ */
+export function withGcloudSshNote(
+	text: string,
+	unmade: string | undefined,
+	asked: string = text,
+): string {
+	if (unmade === undefined || !runsGcloudSsh(asked)) return text;
+	return `printf 'pi: %s\\n' ${quoted(gcloudSshUnmade(unmade))} >&2\n${text}`;
+}
+
+/** Whether a command names gcloud and its ssh or scp, which write `~/.ssh`. */
+function runsGcloudSsh(command: string): boolean {
+	return (
+		/(^|[^\w.-])gcloud($|[^\w.-])/.test(command) &&
+		/(^|[^\w.-])(ssh|scp)($|[^\w.-])/.test(command)
+	);
+}
+
+/** What the note says when gcloud's ssh can't work in this session, for `why`. */
+export function gcloudSshUnmade(why: string): string {
+	return `gcloud's ssh can't work in this session (fence-gcloud-ssh.ts): ${why}. So gcloud compute ssh fails on the read-only ~/.ssh here; mend that, or run it from an unfenced session`;
+}
 
 /**
  * `command`, preceded by a note on stderr saying why gcloud has no token
@@ -573,6 +631,7 @@ function fenceFor(
 	inside: () => boolean,
 	seatbelt: () => string | undefined,
 	delta: DeltaTokenSource,
+	unowned: () => NoOwner | undefined,
 ): Sandbox {
 	if (platform !== "linux") {
 		return offLinux(
@@ -587,9 +646,10 @@ function fenceFor(
 	const landrun = find("landrun");
 	if (!bwrap || !landrun) {
 		const missing = [bwrap ? [] : "bwrap", landrun ? [] : "landrun"].flat();
+		const { because, fix } = notKept(missing, unowned());
 		return {
 			kind: "refused",
-			reason: `${SANDBOX_VARIABLE}=${FENCE} needs bwrap and landrun, but ${missing.join(" and ")} isn't in the system's own profile, where only root puts programs, so no command runs unfenced.`,
+			reason: `${SANDBOX_VARIABLE}=${FENCE} needs bwrap and landrun, but ${because}, so no command runs unfenced.${fix ? ` ${fix}` : ""}`,
 		};
 	}
 	const program = inStore(find("nix-offload"));
@@ -628,6 +688,9 @@ export function sandboxFor(
 	inside: () => boolean = insideMacSandbox,
 	seatbelt: () => string | undefined = macSandboxExec,
 	delta: DeltaTokenSource = sessionDelta,
+	// Why `find` trusts no owner, read beside it so a refusal says why
+	// the programs it was given weren't found.
+	unowned: () => NoOwner | undefined = () => noOwner(),
 ): Sandbox {
 	// The stage's default and a stray value are worked out, never written
 	// back, so nothing a reload or a record keeps carries them (fence-stage.ts).
@@ -642,6 +705,7 @@ export function sandboxFor(
 		gcloud,
 		{ inside, seatbelt },
 		delta,
+		unowned,
 	);
 	// A refusal carries the stray value's note too, the way back to a
 	// fence that runs.
@@ -669,20 +733,22 @@ function askedFor(
 		readonly seatbelt: () => string | undefined;
 	},
 	delta: DeltaTokenSource,
+	unowned: () => NoOwner | undefined,
 ): Sandbox {
 	// Strict is never handed Delta's token: it writes as the person, more
 	// than strict's GitHub token, which can't merge.
 	if (asked === FENCE) {
-		return fenceFor(platform, find, mac.inside, mac.seatbelt, delta);
+		return fenceFor(platform, find, mac.inside, mac.seatbelt, delta, unowned);
 	}
 	if (platform !== "linux") {
 		return offLinux("strict", "Landlock", platform, mac.inside, mac.seatbelt);
 	}
 	const landrun = find("landrun");
 	if (!landrun) {
+		const { because, fix } = notKept(["landrun"], unowned());
 		return {
 			kind: "refused",
-			reason: `${SANDBOX_VARIABLE}=${STRICT} asks for a sandbox, but landrun isn't in the system's own profile, where only root puts programs, so no command runs unfenced.`,
+			reason: `${SANDBOX_VARIABLE}=${STRICT} asks for a sandbox, but ${because}, so no command runs unfenced.${fix ? ` ${fix}` : ""}`,
 		};
 	}
 	return { kind: "strict", landrun, github, gcloud };
@@ -812,6 +878,28 @@ export function wrapFor(
 			// call, so the session writes copies of its own (fence-dev.ts).
 			const devCopies = fenceDevCopies(home, place.env, session);
 			const served = sandbox.served === true;
+			// gcloud's ssh writes its known hosts and wants its key's two
+			// halves in ~/.ssh, which the fence keeps read-only and empties of
+			// private keys, so the session has copies (fence-gcloud-ssh.ts).
+			// Every caller wraps afresh for each command, so this brings them
+			// up to date just before the one command it wraps.
+			let gcloudUnmade: string | undefined;
+			const gcloudSsh = served
+				? undefined
+				: fenceGcloudSsh(
+						place.env.XDG_RUNTIME_DIR,
+						home,
+						sessionFolderName(place.env),
+						(why) => {
+							gcloudUnmade = `its files couldn't be copied: ${why}`;
+						},
+					);
+			// With no public half as a plain file the fence binds no stand-in,
+			// so gcloud finds no key and makes one, which the read-only ~/.ssh
+			// refuses.
+			if (gcloudSsh && !hasPublicHalf(join(home, ".ssh"))) {
+				gcloudUnmade = `~/.ssh/${GCLOUD_KEY}.pub is missing or not a plain file, so gcloud would make a new key, which it can't write here; make it once outside the fence`;
+			}
 			// A language server runs no one's ask, so it reaches no node.
 			const workerSocket = served
 				? undefined
@@ -830,6 +918,7 @@ export function wrapFor(
 				npmrc: fenceNpmrc(home, place.env.XDG_RUNTIME_DIR),
 				docker: dockerHoldsCredentials(home),
 				...(devCopies ? { devCopies } : {}),
+				...(gcloudSsh ? { gcloudSsh } : {}),
 			};
 			makeFoldersFirst(home);
 			setAsidePlanted();
@@ -909,7 +998,14 @@ export function wrapFor(
 				);
 				const text = withAfterCheckIn(
 					fence.runtimeDir,
-					fencedCommand(withCloudNote(withSecretNote(command), grant), cloud),
+					fencedCommand(
+						withGcloudSshNote(
+							withCloudNote(withSecretNote(command), grant),
+							gcloudUnmade,
+							command,
+						),
+						cloud,
+					),
 					guarded,
 					planted,
 				);
@@ -918,7 +1014,7 @@ export function wrapFor(
 				const long = tooLong(
 					text,
 					command,
-					made.args,
+					cloud.args,
 					() =>
 						guarded.length > 0 &&
 						guardedListFile(fence.runtimeDir, guarded) === undefined,
@@ -929,11 +1025,8 @@ export function wrapFor(
 		case "strict": {
 			const unfenced = unfencedFolder(place.cwd, home);
 			if (unfenced) return () => refused(unfenced);
-			// landrun skips a path that isn't there, and nothing inside could
-			// make one, so the sandbox's folders are made before a command.
-			for (const folder of Object.values(sandboxFolders(home))) {
-				mkdirSync(folder, { recursive: true, mode: 0o700 });
-			}
+			const unmade = makeSandboxFolders(home, place.env);
+			if (unmade) return () => refused(unmade);
 			const served = sandbox.served === true;
 			// A language server runs no one's ask, so it reaches no node.
 			const workerSocket = served
@@ -941,11 +1034,13 @@ export function wrapFor(
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
 			const rules = strictRules({
 				home,
+				env: place.env,
 				runtimeDir: place.env.XDG_RUNTIME_DIR,
 				cwd: place.cwd,
 				repository: worktreeRepository(place.cwd, home),
 				...(served ? { served } : {}),
 				...(workerSocket ? { workerSocket } : {}),
+				grants: machineGrants(),
 			});
 			// gh reads GH_TOKEN, and git asks its helper for it.
 			const token = sandbox.github?.();

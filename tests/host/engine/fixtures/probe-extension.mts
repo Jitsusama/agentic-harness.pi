@@ -9,10 +9,13 @@
  * waits, as a command asking a person does, until the host calls what it
  * leaves at WAIT_RELEASE. First words of ASK_ME are held by its input
  * handler until the person answers a select, as an extension asking
- * before a prompt goes on does. It is an .mts, like the
+ * before a prompt goes on does. As it loads it says its own record stays
+ * in a rolled log's parent, as the harness's records do. Where
+ * `<folder>/carry-at-shutdown` stands, each end says twice on the bus that
+ * it carried a bash call, as job-workflow says a carry. It is an .mts, like the
  * programs beside it, because it is copied rather than imported.
  */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** What the probe reads of a handler's context. */
@@ -44,13 +47,22 @@ interface ProbeApi {
 	getAllTools(): readonly { name: string; exposure: string }[];
 	getActiveTools(): readonly string[];
 	readonly events: {
-		on(channel: string, handler: (data: { how?: string }) => void): void;
+		on(
+			channel: string,
+			handler: (data: { how?: string; why?: string }) => void,
+		): void;
 		emit(channel: string, data: unknown): void;
 	};
 }
 
 /** The harness's ambient conversation, as withSession sets it, read without importing the harness. */
 const AMBIENT = Symbol.for("agentic-harness.session.ambient.v1");
+
+/** The custom types loads say stay in a rolled log's parent, as rollover.ts keeps them, read without importing the harness. */
+const LEFT_BEHIND = Symbol.for("pi:harness:rollover-leaves-behind:v1");
+
+/** The probe's own record, which it says stays behind as the harness's records do. */
+const PROBE_RECORD = "probe-record";
 
 /** First words the probe's input handler asks the person about before they go on. */
 const ASK_ME = "ask me first";
@@ -68,6 +80,30 @@ const tools = fileURLToPath(
 	new URL("../../../../tools.jsonl", import.meta.url),
 );
 const runsAs = fileURLToPath(new URL("../../../../as.jsonl", import.meta.url));
+/** Where it stands, each end says it carried a bash call. */
+const carryAtShutdown = fileURLToPath(
+	new URL("../../../../carry-at-shutdown", import.meta.url),
+);
+
+/**
+ * What job-workflow says on the bus of a bash call it carried, read
+ * without importing the harness (lib/jobs/host.ts JOBS_CARRIED). Its pid
+ * is past Linux's highest, so nothing a park does to it kills anything.
+ */
+function carriedCall(session: string): unknown {
+	const keep = fileURLToPath(new URL("../../../../kept-call", import.meta.url));
+	const work = {
+		kind: "shell",
+		keep,
+		pid: 2 ** 22 + 1,
+		mark: "mark-probe",
+		startedAt: 0,
+	};
+	return {
+		session,
+		jobs: [{ id: "j1", kind: "shell", label: "sleep 300", work }],
+	};
+}
 
 function note(line: Record<string, unknown>): void {
 	appendFileSync(probe, `${JSON.stringify(line)}\n`);
@@ -99,6 +135,12 @@ export default function probeExtension(pi: ProbeApi): void {
 	);
 	appendFileSync(installs, `${JSON.stringify(pinned ?? null)}\n`);
 	noteAs("load");
+	// As leaveInParentLog says it, so a log held before this load holds it
+	// only until the host takes the view again.
+	const store = globalThis as Record<symbol, unknown>;
+	if (!(LEFT_BEHIND in store)) store[LEFT_BEHIND] = new Set<string>();
+	const leftBehind = store[LEFT_BEHIND];
+	if (leftBehind instanceof Set) leftBehind.add(PROBE_RECORD);
 	pi.on("session_start", (event, context) => {
 		note({ event: "session_start", reason: event.reason });
 		noteAs(
@@ -109,6 +151,13 @@ export default function probeExtension(pi: ProbeApi): void {
 	});
 	pi.on("session_shutdown", (event, context) => {
 		note({ event: "session_shutdown", reason: event.reason });
+		// Twice, so a reader that hears each carry says what it hears once.
+		if (existsSync(carryAtShutdown))
+			for (const _ of [1, 2])
+				pi.events.emit(
+					"jobs:carried:v1",
+					carriedCall(context.sessionManager.getSessionId()),
+				);
 		noteAs(
 			"session_shutdown",
 			context.sessionManager.getSessionId(),
@@ -174,6 +223,11 @@ export default function probeExtension(pi: ProbeApi): void {
 
 	pi.events.on("agentic-harness:session-stamp", (stamp) =>
 		note({ event: "stamp", how: stamp.how }),
+	);
+	// A park its host refused after the asking call returned, as the park
+	// watch hears it on this conversation's own bus.
+	pi.events.on("agentic-harness:park-refused", (refused) =>
+		note({ event: "park-refused", why: refused.why }),
 	);
 	// Background work as a producer hands it off, to the job host on this
 	// conversation's bus (job-workflow, where the harness loads), left running,

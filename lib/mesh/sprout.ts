@@ -15,7 +15,13 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isRecord } from "../internal/record.ts";
-import { START_PATIENCE_MS, type StartAnswer, startedFrom } from "./node.ts";
+import {
+	START_PATIENCE_MS,
+	type StartAnswer,
+	startedFrom,
+	unreadAnswer,
+} from "./node.ts";
+import { NOTHING_SHOWN, replyIn, shownLines } from "./shown-line.ts";
 
 /** New work to sprout, as the person or the session says it. */
 export interface Sprouting {
@@ -66,7 +72,11 @@ export type RunProgram = (
  */
 export const SPROUT_PATIENCE_MS = START_PATIENCE_MS + 10_000;
 
-/** The most of mycelium's own words a refusal says. */
+/**
+ * The most characters of mycelium's own words a refusal says: the lines
+ * it wrote on stderr as they show (shownLines), the cause first and any
+ * hint last, since what it relays may come from a node or a peer.
+ */
 const MOST_SAID = 500;
 
 /**
@@ -162,11 +172,11 @@ export async function sprout(
 			mayLand: true,
 		};
 	}
-	const line = ran.stdout.trim().split("\n").at(-1);
-	const said = ran.stderr.trim().slice(0, MOST_SAID);
+	const line = replyIn(ran.stdout);
+	const said = shownLines(ran.stderr, MOST_SAID);
 	// A failed run whose last line isn't the node's JSON says why on
 	// stderr, which beats saying its stdout can't be read.
-	if (ran.code === 0) return startedOrMayLand(line);
+	if (ran.code === 0) return startedOrMayLand(line, ran.stdout);
 	if (ran.code === null) {
 		// What it wrote before the signal counts only when it says started
 		// or refused; anything else is a run cut short.
@@ -180,27 +190,42 @@ export async function sprout(
 			mayLand: true,
 		};
 	}
-	if (line && (!said || isJson(line))) return startedFrom(line);
+	// Its JSON counts only where it says started or refused; any other,
+	// a bare number say, beats nothing stderr says of why it failed.
+	const answer = line ? startedFrom(line) : undefined;
+	if (answer && (answer.ok || (line && refusedByNode(line)) || !said)) {
+		return answer;
+	}
+	// Quoted as written, since unreadAnswer cleans it, and cleaned twice
+	// its lines would read as one, cut where its last should show.
+	if (!said && shownLines(ran.stdout, 1)) return unreadAnswer(ran.stdout);
 	return {
 		ok: false,
 		reason:
 			said ||
-			`mycelium sprout ended with ${ran.code ?? "no code"} and said nothing`,
+			`mycelium sprout ended with ${ran.code ?? "no code"} and said ${ran.stderr.trim() || ran.stdout.trim() ? NOTHING_SHOWN : "nothing"}`,
 	};
 }
 
 /**
  * What a sprout that ended well answered: started, or the node's own
  * refusal, else a reply this harness can't read, which may still have
- * started a cell, so the model looks before asking again.
+ * started a cell, so the model looks before asking again. With no
+ * `line`, every line of its `stdout` that shows is quoted (shownLines),
+ * or it says whether it wrote nothing, or nothing shown.
  */
-function startedOrMayLand(line: string | undefined): StartAnswer {
+function startedOrMayLand(
+	line: string | undefined,
+	stdout: string,
+): StartAnswer {
 	const answer = line
 		? startedFrom(line)
-		: {
-				ok: false as const,
-				reason: "mycelium sprout ended with 0 and said nothing",
-			};
+		: shownLines(stdout, 1)
+			? unreadAnswer(stdout)
+			: {
+					ok: false as const,
+					reason: `mycelium sprout ended with 0 and said ${stdout.trim() ? NOTHING_SHOWN : "nothing"}`,
+				};
 	if (answer.ok || (line && refusedByNode(line))) return answer;
 	return {
 		ok: false,
@@ -216,17 +241,6 @@ function refusedByNode(line: string): boolean {
 		return isRecord(reply) && typeof reply.Err === "string";
 	} catch {
 		// Not JSON, so not the node's refusal.
-		return false;
-	}
-}
-
-/** Whether `line` parses as JSON. */
-function isJson(line: string): boolean {
-	try {
-		JSON.parse(line);
-		return true;
-	} catch {
-		// Not JSON, which is the answer asked for.
 		return false;
 	}
 }

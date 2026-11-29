@@ -428,7 +428,7 @@ it("says a park carries its bash calls as the engine says, and tells the convers
 	expect(host.carries("a"), "none until the engine says").toBe(false);
 	let keeps = true;
 	host.keepsCarried(() => keeps);
-	expect(host.carries("a")).toBe(true);
+	expect(host.carries("a"), "the park carries its bash calls").toBe(true);
 	keeps = false;
 	expect(host.carries("a"), "asked each time").toBe(false);
 
@@ -507,6 +507,22 @@ it("rolls each conversation no window views once its host code is stale", () => 
 		"a roll is no drain",
 	).toEqual({ drains: false, a: false });
 	expect(hosted()?.rolling?.("a"), "as the park watch asks").toBe(true);
+});
+
+it("keeps the code a roll names, and keeps it through a roll naming none", () => {
+	const dir = mkdtempSync(join(tmpdir(), "session-rolled-"));
+	directories.push(dir);
+	const host = new SessionHost({ key: "test-host", owner, registryDir: dir });
+	hosts.push(host);
+	expect(host.rolledCode(), "never rolled").toBeUndefined();
+	host.roll({ from: "aaa", onto: "bbb" });
+	expect(host.rolledCode()).toEqual({ from: "aaa", onto: "bbb" });
+	host.roll();
+	expect(host.rolledCode(), "a codeless roll").toEqual({
+		from: "aaa",
+		onto: "bbb",
+	});
+	expect(host.rolling("a"), "rolled all the same").toBe(true);
 });
 
 // 23 November: a run that steps off as its child rolls writes its wake as

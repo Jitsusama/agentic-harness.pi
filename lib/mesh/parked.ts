@@ -44,6 +44,35 @@ export function saysParked(presence: Pick<Presence, "state">): boolean {
 	return presence.state === "parked";
 }
 
+/** A parked peer as one listening for a message. */
+function listenerOf(parked: Presence) {
+	return {
+		addresses: parked.addresses,
+		groups: parked.groups,
+		...(parked.machine !== undefined ? { machine: parked.machine } : {}),
+	};
+}
+
+/**
+ * A parked peer as one listening, to judge a message by; named apart
+ * from message.ts's `Listener`, which a running peer's own is.
+ */
+type ParkedListener = ReturnType<typeof listenerOf>;
+
+/**
+ * When a message is judged: at `now` when said, else at its own time,
+ * since a sender judges as it sends.
+ */
+function judgedAt(message: Message, now: number | undefined): number {
+	return now ?? Date.parse(message.at);
+}
+
+/** Whether a message reaches a parked peer at all, judged on what its presence says. */
+function reachesParked(message: Message, listener: ParkedListener): boolean {
+	// Its process is gone, so no pid of a sender is its own.
+	return reaches(message, listener, -1);
+}
+
 /**
  * Whether this message would give the parked peer a turn, were it
  * there. A pivot counts from anyone: who orchestrates it is read from
@@ -58,15 +87,34 @@ export function wakes(
 	parked: Presence,
 	read: Reader,
 	sender?: Pick<Presence, "orchestratedBy">,
-	now: number = Date.parse(message.at),
+	now?: number,
 ): boolean {
-	const listener = {
-		addresses: parked.addresses,
-		groups: parked.groups,
-		...(parked.machine !== undefined ? { machine: parked.machine } : {}),
-	};
-	// Its process is gone, so no pid of a sender is its own.
-	if (!reaches(message, listener, -1)) return false;
+	const listener = listenerOf(parked);
+	return (
+		reachesParked(message, listener) &&
+		wakesOnceReached(
+			message,
+			parked,
+			listener,
+			read,
+			sender,
+			judgedAt(message, now),
+		)
+	);
+}
+
+/**
+ * Whether a message that reaches the parked peer, as `listener`, would
+ * give it a turn: `wakes` past its reach.
+ */
+function wakesOnceReached(
+	message: Message,
+	parked: Presence,
+	listener: ParkedListener,
+	read: Reader,
+	sender: Pick<Presence, "orchestratedBy"> | undefined,
+	now: number,
+): boolean {
 	if (message.intent === "pivot") return true;
 	const self = { addresses: parked.addresses, pid: -1 };
 	const led =
@@ -88,7 +136,10 @@ export function wakes(
 		askedEach: asksEach(message, listener),
 		now,
 	});
-	// What it leads acts on once the mesh settles: a turn all the same.
+	// What it leads acts on once the mesh settles: a turn all the same. A
+	// session that can't take up its pivot asks it a question re the pivot,
+	// which is a turn however the asker's presence here names who leads it,
+	// as one on another machine's may not.
 	return heed.attention === "turn" || (led && heed.attention === "act");
 }
 
@@ -189,9 +240,15 @@ export function wakeParked(
 ): string[] {
 	const woken: string[] = [];
 	const sender = everyone.find((one) => one.addresses.includes(message.from));
+	const now = judgedAt(message, judged.now);
 	for (const one of everyone) {
-		if (!saysParked(one) || !isParked(one.session)) continue;
-		if (!wakes(message, one, read, sender, judged.now)) continue;
+		// Reached first, since a marker is looked at on the thread for each:
+		// on 26 November that was 1.4 s of one start's catch-up.
+		if (!saysParked(one)) continue;
+		const listener = listenerOf(one);
+		if (!reachesParked(message, listener)) continue;
+		if (!isParked(one.session)) continue;
+		if (!wakesOnceReached(message, one, listener, read, sender, now)) continue;
 		if (judged.still && !judged.still(one)) continue;
 		try {
 			askWake(one.session, message.id);

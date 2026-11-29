@@ -1,8 +1,9 @@
 # Files
 
 Reading files once and keeping their parse until they change, so a
-reader asked often reads only what moved; and where a file tool's path
-points.
+reader asked often reads only what moved; where a file tool's path
+points; moving a file whole across volumes; and removing a tree
+without being led out of it.
 
 ## Files
 
@@ -18,8 +19,22 @@ points.
   of its conversations; fed instead by what already follows the folder
   once for every process, where its kind names one, as presence names
   the mycelium node.
+- **`move-file.ts`**: a file or a link moved whole, by rename, or by a
+  copy renamed in beside its new place where a rename can't cross, as
+  from outside a btrfs subvolume into it, so a carry's staging reaches a
+  quest's scratch.
+- **`recursive-delete.grit`**: the Biome rule that sends every
+  recursive delete outside the tests through `remove-tree.ts`, since
+  Node's own walk follows a link swapped in mid-walk.
+- **`remove-tree.ts`**: removing a folder and all in it through the
+  system's own `rm`, taken only from where root alone puts one, which
+  walks by descriptor; a file, a link or an empty folder needs no `rm`.
 - **`stamped-read.ts`**: a file's parse kept while its inode, mtime
   and size say it is the same file, read on the thread or off it, for
-  the mesh's presence listings.
+  the mesh's presence listings, and the stamp that says so, which the
+  unread-write guard keeps too.
 - **`tool-path.ts`**: the file a read, write or edit names, as pi's
   file tools read its path, for the interceptors that look first.
+- **`unread-write.ts`**: whether a write would replace a file its
+  conversation never saw whole, and whether a write or an edit left
+  the file as it said, for `unread-write-interceptor`.

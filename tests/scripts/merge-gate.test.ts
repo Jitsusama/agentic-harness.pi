@@ -16,14 +16,19 @@
 
 import { execFile } from "node:child_process";
 import {
+	chmodSync,
+	existsSync,
 	mkdirSync,
+	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, sep } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { isRecord } from "../../lib/internal/record.ts";
@@ -34,15 +39,20 @@ import {
 	removeAll,
 } from "../lib/internal/carry/support/machines.ts";
 import { git } from "../support/git-fixture.ts";
+import { plantParentByGraph } from "./support/commit-graph.ts";
+import { forgeAsMerged } from "./support/forged-object.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone: merge-gate.sh, from its path below, and the
-// host-gate.sh it runs in turn.
+// host-gate.sh it runs in turn, and the gate-objects.sh both source.
+import "../../scripts/gate-objects.sh";
 import "../../scripts/host-gate.sh";
 import "../../scripts/merge-gate.sh";
 
 const run = promisify(execFile);
 const ROOT = join(import.meta.dirname, "..", "..");
 const GATE = join(ROOT, "scripts", "merge-gate.sh");
+/** The fetching and printing both gates source. */
+const OBJECTS = join(ROOT, "scripts", "gate-objects.sh");
 /** Biome's own launcher, as this checkout installed it. */
 const BIOME = realpathSync(
 	join(ROOT, "node_modules", "@biomejs", "biome", "bin", "biome"),
@@ -171,6 +181,21 @@ async function listedBesideOneMainTookOff(checkout: string): Promise<string> {
 	return sha;
 }
 
+/** Lands `files` on main, as a change merged before the head's cut. */
+async function landed(
+	checkout: string,
+	files: Record<string, string>,
+): Promise<void> {
+	await change(checkout, files);
+	await git(checkout, "push", "-q", "origin", "HEAD:main");
+	await git(checkout, "fetch", "-q", "origin");
+}
+
+/** A GritQL plugin that faults every call to `name`, saying `message`. */
+function plugin(name: string, message: string): string {
+	return `language js\n\n\`${name}($_)\` as $call where {\n\tregister_diagnostic(span=$call, message="${message}")\n}\n`;
+}
+
 /** Commits `files` on a branch of their own, answering the commit. */
 async function change(
 	checkout: string,
@@ -181,7 +206,7 @@ async function change(
 		const path = join(checkout, file);
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, text);
-		await git(checkout, "add", file);
+		await git(checkout, "add", "--", file);
 	}
 	await git(checkout, "commit", "-q", "-m", "change");
 	return git(checkout, "rev-parse", "HEAD");
@@ -202,6 +227,145 @@ function gitSaying(version: string): NodeJS.ProcessEnv {
 }
 
 /**
+ * A path whose git writes each fetch it's asked for to `log`, a line
+ * each, and hands every command to the git past it on the path.
+ */
+function fetchesLogged(log: string): NodeJS.ProcessEnv {
+	const standIn = folder(made, "git");
+	writeFileSync(
+		join(standIn, "git"),
+		`#!/bin/sh\ncase " $* " in *" fetch "*) echo "$*" >> "${log}" ;; esac\nPATH="\${PATH#*:}" exec git "$@"\n`,
+		{ mode: 0o755 },
+	);
+	return { PATH: `${standIn}:${process.env.PATH ?? ""}` };
+}
+
+/**
+ * The fetches a run under `fetchesLogged(log)` asked for, split into
+ * those asked of `origin` and the rest. A log that isn't there throws,
+ * since every gate run fetches its head, so a run that wrote none never
+ * reached the stand-in, and an empty list from it would prove nothing.
+ */
+function fetchesIn(
+	log: string,
+	origin: string,
+): { fromOrigin: string[]; elsewhere: string[] } {
+	if (!existsSync(log))
+		throw new Error(`the stand-in git logged nothing to ${log}`);
+	const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
+	return {
+		fromOrigin: lines.filter((line) => line.includes(origin)),
+		elsewhere: lines.filter((line) => !line.includes(origin)),
+	};
+}
+
+/**
+ * A path whose git init of the gate's store makes it and then fails,
+ * saying it couldn't lock the config, as an init that lost the race to
+ * another gate's does, and hands every other command, the judging copy's
+ * init included, to the git past it.
+ */
+function initLosingTheRace(): NodeJS.ProcessEnv {
+	const standIn = folder(made, "git");
+	writeFileSync(
+		join(standIn, "git"),
+		`#!/bin/sh\nPATH="\${PATH#*:}"\ncase " $* " in *" init "*"/objects.git "*) git "$@"; echo "error: could not lock config file: File exists" >&2; exit 1 ;; esac\nexec git "$@"\n`,
+		{ mode: 0o755 },
+	);
+	return { PATH: `${standIn}:${process.env.PATH ?? ""}` };
+}
+
+/**
+ * The folders Biome reads no nested config under, wherever on a path they
+ * sit, as merge-gate.sh's probe names them.
+ */
+const UNREAD_UNDER = [".git", ".cache", ".turbo"];
+
+/** Whether Biome reads nested configs in a copy under `path`. */
+function readsNestedUnder(path: string): boolean {
+	return !path.split(sep).some((part) => UNREAD_UNDER.includes(part));
+}
+
+/** Whether `at` is `home` or a folder holding it. */
+function homeOrAbove(at: string, home: string): boolean {
+	return home === at || home.startsWith(at.endsWith(sep) ? at : at + sep);
+}
+
+/**
+ * Where a state folder may go, nearest first: the temp folder, then each
+ * folder holding it below the home folder, so none litters the home, then
+ * the runtime folder and /tmp, as a pi session's temp folder is under
+ * ~/.cache, where Biome reads no nested config.
+ */
+function statePlaces(): string[] {
+	const home = realpathSync(homedir());
+	const temp = realpathSync(tmpdir());
+	const places = [temp];
+	for (let at = dirname(temp); !homeOrAbove(at, home); at = dirname(at)) {
+		places.push(at);
+	}
+	const runtime = process.env.XDG_RUNTIME_DIR;
+	if (runtime) places.push(runtime);
+	places.push("/tmp");
+	return places;
+}
+
+/**
+ * A state folder for the gate, which makes its copies there, in the first
+ * place whose real path passes through no folder Biome reads no nested
+ * config under, as ~/.local/state passes on a machine. Where none passes
+ * or none can be written, it throws, naming every place it tried, rather
+ * than have the gate refuse every case for its folder.
+ */
+function stateHome(): string {
+	const tried: string[] = [];
+	for (const place of statePlaces()) {
+		tried.push(place);
+		try {
+			if (!readsNestedUnder(realpathSync(place))) continue;
+			const dir = realpathSync(mkdtempSync(join(place, "merge-gate-state-")));
+			made.push(dir);
+			return dir;
+		} catch {
+			// A place that isn't there or can't be written gives way to the next.
+		}
+	}
+	const places = tried.join(", ");
+	throw new Error(
+		`No state folder Biome reads nested configs under goes in ${places}.`,
+	);
+}
+
+/** Where the gate makes its copies, under the state folder `state`. */
+function roomOf(state: string): string {
+	return join(state, "pi", "agentic-harness.pi", "merge-gate", "scratch");
+}
+
+/**
+ * The room under `state`, made and then kept from being written, so the
+ * gate finds it there but can make no folder in it, as on a full disk.
+ */
+function unwritableRoom(state: string): string {
+	const room = roomOf(state);
+	mkdirSync(room, { recursive: true });
+	chmodSync(room, 0o555);
+	return room;
+}
+
+/** The gate's copies left in `room`, which a run should take with it. */
+function copiesIn(room: string): string[] {
+	return readdirSync(room).filter((name) => name.startsWith("merge-gate."));
+}
+
+/** The characters in `text` a terminal would act on rather than show. */
+function controlsIn(text: string): string[] {
+	return [...text].filter((character) => {
+		const code = character.charCodeAt(0);
+		return (code < 32 && code !== 9 && code !== 10) || code === 127;
+	});
+}
+
+/**
  * What the gate answers for `sha` in `checkout`, with a proven runtime
  * host-gate.sh can resolve, as on a machine that runs hosts.
  */
@@ -213,6 +377,7 @@ async function gate(
 	const env = {
 		...process.env,
 		PI_HOST_RUNTIME: folder(made, "runtime"),
+		XDG_STATE_HOME: stateHome(),
 		...given,
 	};
 	try {
@@ -281,6 +446,405 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 		expect(answered.said).toContain("lib/untidy.ts");
 	});
 
+	it("refuses a change Biome would format, whatever the checkout's commit-graph says", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/untidy.ts": "export const untidy   =   1\n",
+		});
+		await git(checkout, "checkout", "-q", "-B", "moved", "origin/main");
+		await git(checkout, "commit", "-q", "--allow-empty", "-m", "main moves");
+		const behind = await git(checkout, "rev-parse", "HEAD");
+		await git(checkout, "commit", "-q", "--allow-empty", "-m", "main moves on");
+		await git(checkout, "push", "-q", "origin", "HEAD:main");
+		// The gate's own repository borrows the checkout's objects, and its
+		// graph with them, so one naming the head as a parent of main's
+		// commit before its newest would make the head the base there too.
+		const main = await git(checkout, "rev-parse", "origin/main");
+		await plantParentByGraph(checkout, behind, sha);
+		const planted = await git(checkout, "merge-base", `${main}^{commit}`, sha);
+		expect(planted, "the graph names the head as merged").toBe(sha);
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain("lib/untidy.ts");
+	});
+
+	it("judges the head origin holds, though the checkout forges it as merged", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/untidy.ts": "export const untidy   =   1\n",
+		});
+		await git(checkout, "push", "-q", "origin", "HEAD:work");
+		// Read from the checkout, the head would hold main's tree and name
+		// main as its parent, and so change nothing.
+		const main = await git(checkout, "rev-parse", "origin/main");
+		await forgeAsMerged(checkout, sha, main);
+		const forged = await git(checkout, "diff", "--name-only", main, sha);
+		expect(forged, "the forged head reads as no change").toBe("");
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("lib/untidy.ts");
+	});
+
+	it("judges the head an origin named by URL holds, though the checkout forges it", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/untidy.ts": "export const untidy   =   1\n",
+		});
+		await git(checkout, "push", "-q", "origin", "HEAD:work");
+		// A URL, as every real origin is, so origin's own upload-pack sends
+		// what the gate asks for, not one the gate names.
+		const origin = await git(checkout, "remote", "get-url", "origin");
+		await git(checkout, "remote", "set-url", "origin", `file://${origin}`);
+		const main = await git(checkout, "rev-parse", "origin/main");
+		await forgeAsMerged(checkout, sha, main);
+		const forged = await git(checkout, "diff", "--name-only", main, sha);
+		expect(forged, "the forged head reads as no change").toBe("");
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("lib/untidy.ts");
+	});
+
+	it("takes origin's main though another ref's name ends in it", async () => {
+		const checkout = await harness();
+		// ls-remote lists every ref whose name ends in refs/heads/main. This
+		// one adds the head's file otherwise, so a gate that took it as main
+		// would refuse the head as not merging cleanly.
+		await change(checkout, { "lib/tidy.ts": "export const tidy = 2;\n" });
+		const tail = "refs/heads/x/refs/heads/main";
+		await git(checkout, "push", "-q", "origin", `HEAD:${tail}`);
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+	});
+
+	it("refuses a head the checkout forges and origin doesn't hold", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/untidy.ts": "export const untidy   =   1\n",
+		});
+		const main = await git(checkout, "rev-parse", "origin/main");
+		await forgeAsMerged(checkout, sha, main);
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the forgery refused").toContain(
+			`${sha} couldn't be fetched whole, from this checkout or from origin`,
+		);
+		expect(answered.said, "judged as no change").not.toContain("host-gate:");
+	});
+
+	it.each(["GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"])(
+		"refuses a forged head, though %s names the checkout's objects",
+		async (variable) => {
+			const checkout = await harness();
+			const sha = await change(checkout, {
+				"lib/untidy.ts": "export const untidy   =   1\n",
+			});
+			const main = await git(checkout, "rev-parse", "origin/main");
+			await forgeAsMerged(checkout, sha, main);
+			const common = await git(
+				checkout,
+				"rev-parse",
+				"--path-format=absolute",
+				"--git-common-dir",
+			);
+
+			// Were it to reach the store, the store would read the checkout's
+			// objects as its own, the forged commit among them.
+			const answered = await gate(checkout, sha, {
+				[variable]: join(common, "objects"),
+			});
+
+			expect(answered.code, answered.said).toBe(1);
+			expect(answered.said, "the forgery refused").toContain(
+				`${sha} couldn't be fetched whole, from this checkout or from origin`,
+			);
+			expect(answered.said, "judged as no change").not.toContain("host-gate:");
+		},
+	);
+
+	it("refuses where the store can't be made, naming the fence", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		// A file where the store's folder goes, which git can't make a
+		// repository of, beside a room the copies can still go in.
+		const state = stateHome();
+		const gateHome = join(state, "pi", "agentic-harness.pi", "merge-gate");
+		mkdirSync(gateHome, { recursive: true });
+		writeFileSync(join(gateHome, "objects.git"), "");
+
+		const answered = await gate(checkout, sha, { XDG_STATE_HOME: state });
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the store refused").toContain(
+			`can't keep the objects it judges in ${gateHome}`,
+		);
+		expect(answered.said, "the fence named").toContain(
+			"outside the agent fence",
+		);
+	});
+
+	it("refuses where origin names no main", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const empty = join(folder(made, "empty"), "empty.git");
+		await git(dirname(empty), "init", "-q", "--bare", empty);
+		await git(checkout, "remote", "set-url", "origin", empty);
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the origin refused").toContain(
+			`origin (${empty}) didn't name its main`,
+		);
+	});
+
+	it("refuses where origin's main can't be fetched whole", async () => {
+		const checkout = await harness();
+		// A blob only main's newest commit holds, lost from origin, which
+		// still names that commit as main but can't send it.
+		await landed(checkout, {
+			"lost.txt": "only main's newest commit holds this\n",
+		});
+		const origin = await git(checkout, "remote", "get-url", "origin");
+		const blob = await git(checkout, "rev-parse", "origin/main:lost.txt");
+		const loose = join(origin, "objects", blob.slice(0, 2), blob.slice(2));
+		expect(existsSync(loose), "the blob is loose in origin").toBe(true);
+		rmSync(loose, { force: true });
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const main = await git(checkout, "rev-parse", "origin/main");
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the fetch of main refused").toContain(
+			`main's ${main} couldn't be fetched whole from origin`,
+		);
+	});
+
+	it("judges two changes at once in one new store, each rightly", async () => {
+		const checkout = await harness();
+		const state = stateHome();
+		const tidy = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const untidy = await change(checkout, {
+			"lib/untidy.ts": "export const untidy   =   1\n",
+		});
+
+		// Both make the store, and fetch the same main into it, at once.
+		const [passed, refused] = await Promise.all([
+			gate(checkout, tidy, { XDG_STATE_HOME: state }),
+			gate(checkout, untidy, { XDG_STATE_HOME: state }),
+		]);
+
+		expect(passed.code, passed.said).toBe(0);
+		expect(refused.code, refused.said).toBe(1);
+		expect(refused.said).toContain("lib/untidy.ts");
+	});
+
+	it("asks origin for no main a first run left whole in the store", async () => {
+		const checkout = await harness();
+		const state = stateHome();
+		const origin = await git(checkout, "remote", "get-url", "origin");
+		const tidy = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+		expect(first.code, first.said).toBe(0);
+		const other = await change(checkout, {
+			"lib/other.ts": "export const other = 1;\n",
+		});
+
+		const log = join(folder(made, "fetches"), "log");
+		const answered = await gate(checkout, other, {
+			...fetchesLogged(log),
+			XDG_STATE_HOME: state,
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		const { fromOrigin, elsewhere } = fetchesIn(log, origin);
+		expect(elsewhere.length, "the head, fetched from the checkout").toBe(1);
+		expect(fromOrigin, "fetches asked of origin").toEqual([]);
+	});
+
+	it("fetches main again once it has moved, and judges the head against it", async () => {
+		const checkout = await harness();
+		const state = stateHome();
+		const origin = await git(checkout, "remote", "get-url", "origin");
+		const tidy = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+		expect(first.code, first.said).toBe(0);
+		await landed(checkout, { "lib/landed.ts": "export const landed = 1;\n" });
+		const other = await change(checkout, {
+			"lib/other.ts": "export const other = 1;\n",
+		});
+
+		const log = join(folder(made, "fetches"), "log");
+		const answered = await gate(checkout, other, {
+			...fetchesLogged(log),
+			XDG_STATE_HOME: state,
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		const { fromOrigin } = fetchesIn(log, origin);
+		expect(fromOrigin.length, "main, asked of origin again").toBe(1);
+		// Against the main it was cut from, the head adds only lib/other.ts;
+		// against the first run's main, lib/landed.ts would be judged too.
+		expect(answered.said, "judged against the main that moved").toContain(
+			"Biome passes the 1 file(s)",
+		);
+	});
+
+	it("fetches a held main again when the store has lost a file under it", async () => {
+		const checkout = await harness();
+		const state = stateHome();
+		const origin = await git(checkout, "remote", "get-url", "origin");
+		const tidy = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+		expect(first.code, first.said).toBe(0);
+		// Main's config, taken out of the store as a disk could lose it.
+		const store = join(
+			state,
+			"pi",
+			"agentic-harness.pi",
+			"merge-gate",
+			"objects.git",
+		);
+		const blob = await git(checkout, "rev-parse", "origin/main:biome.jsonc");
+		const loose = join(store, "objects", blob.slice(0, 2), blob.slice(2));
+		expect(existsSync(loose), `main's config, loose in ${store}`).toBe(true);
+		rmSync(loose);
+		const other = await change(checkout, {
+			"lib/other.ts": "export const other = 1;\n",
+		});
+
+		const log = join(folder(made, "fetches"), "log");
+		const answered = await gate(checkout, other, {
+			...fetchesLogged(log),
+			XDG_STATE_HOME: state,
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		const { fromOrigin } = fetchesIn(log, origin);
+		expect(fromOrigin.length, "main, asked of origin again").toBe(1);
+	});
+
+	// A new main is fetched against the commits the store names, so a file
+	// the old main lost and the new one shares isn't sent by that fetch.
+	it("mends a lost file a main that moved shares with the one held", async () => {
+		const checkout = await harness();
+		const state = stateHome();
+		const origin = await git(checkout, "remote", "get-url", "origin");
+		const tidy = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+		expect(first.code, first.said).toBe(0);
+		const store = join(
+			state,
+			"pi",
+			"agentic-harness.pi",
+			"merge-gate",
+			"objects.git",
+		);
+		const blob = await git(checkout, "rev-parse", "origin/main:biome.jsonc");
+		const loose = join(store, "objects", blob.slice(0, 2), blob.slice(2));
+		expect(existsSync(loose), `main's config, loose in ${store}`).toBe(true);
+		rmSync(loose);
+		await landed(checkout, { "lib/landed.ts": "export const landed = 1;\n" });
+		const other = await change(checkout, {
+			"lib/other.ts": "export const other = 1;\n",
+		});
+
+		const log = join(folder(made, "fetches"), "log");
+		const answered = await gate(checkout, other, {
+			...fetchesLogged(log),
+			XDG_STATE_HOME: state,
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		const { fromOrigin } = fetchesIn(log, origin);
+		expect(fromOrigin.length, "the new main, then all of it again").toBe(2);
+	});
+
+	it("prints nothing of an init that lost the race, when the store is there after", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha, initLosingTheRace());
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "the losing init's words").not.toContain(
+			"could not lock",
+		);
+	});
+
+	it("judges the commit a branch name names, and hands host-gate that commit", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, "work");
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "host-gate reads the commit judged").toContain(
+			`host-gate: ${sha} touches nothing pi hosts run`,
+		);
+	});
+
+	it("judges a second change in the store a first run left, by refs of its own", async () => {
+		const checkout = await harness();
+		const state = stateHome();
+		const tidy = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+		expect(first.code, first.said).toBe(0);
+		const untidy = await change(checkout, {
+			"lib/untidy.ts": "export const untidy   =   1\n",
+		});
+
+		const answered = await gate(checkout, untidy, { XDG_STATE_HOME: state });
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("lib/untidy.ts");
+		const store = join(state, "pi/agentic-harness.pi/merge-gate/objects.git");
+		const refs = await git(store, "for-each-ref", "--format=%(refname)");
+		const kept = "the refs that keep what was fetched whole";
+		expect(refs.split("\n"), kept).toEqual(
+			expect.arrayContaining([
+				`refs/gate/commits/${await git(checkout, "rev-parse", "origin/main")}`,
+				`refs/gate/commits/${tidy}`,
+				`refs/gate/commits/${untidy}`,
+			]),
+		);
+	});
+
 	it("refuses a change Biome's linter faults", async () => {
 		const checkout = await harness();
 		const sha = await change(checkout, {
@@ -308,6 +872,833 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 		const answered = await gate(checkout, sha);
 
 		expect(answered.code).toBe(0);
+	});
+
+	it("judges a change to Biome's own config by the config it makes", async () => {
+		const checkout = await harness();
+		// The config is the one file the gate checks out whatever changed, so
+		// a change to it must still be checked out once, and read as the head has it.
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "space" } }\n`,
+			"lib/spaced.ts": "export function spaced(): number {\n  return 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered, "the head's config judges the head").toMatchObject({
+			code: 0,
+		});
+	});
+
+	it("refuses a file the head's own config faults, though main's would pass it", async () => {
+		const checkout = await harness();
+		// Main indents with tabs, so only the head's config faults this file.
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "space" } }\n`,
+			"lib/tabbed.ts": "export function tabbed(): number {\n\treturn 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("lib/tabbed.ts");
+	});
+
+	it("names the files a change to the config lets through that main's would fault", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "space" } }\n`,
+			"lib/spaced.ts": "export function spaced(): number {\n  return 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).toContain(
+			"main's config faults what it lets through",
+		);
+		expect(answered.said).toContain("lib/spaced.ts");
+	});
+
+	it("says nothing of loosening when the config changes and the files pass both", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "tab", "lineWidth": 100 } }\n`,
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).not.toContain("loosens a rule");
+		expect(answered.said, "a file it judges changed too").not.toContain(
+			"no file the gate judges",
+		);
+	});
+
+	it("lets a change to the config alone through", async () => {
+		const checkout = await harness();
+		// No other file changes, so the list of others the gate builds is empty.
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "tab", "lineWidth": 100 } }\n`,
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).toContain("Biome passes the 1 file(s)");
+		expect(answered.said).not.toContain("main's config");
+		expect(answered.said, "the config it changes, named").toMatch(
+			/changes Biome's config or plugins, which load, and no file the gate judges.*\n {2}biome\.jsonc\n/,
+		);
+	});
+
+	it("names a plugin a change edits alone, though no file it judges changes", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		const sha = await change(checkout, {
+			[grit]: plugin("confirm", "no confirm"),
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "the plugin it changes, named").toMatch(
+			/changes Biome's config or plugins, which load, and no file the gate judges.*\n {2}lib\/no-alert\.grit\n/,
+		);
+	});
+
+	// printf %q escapes control characters but leaves bidi ones in a UTF-8
+	// locale, so the names go through shown too. The case runs in one, since
+	// in the C locale printf escapes their bytes and the name reads otherwise.
+	it("names a plugin a change adds alone with no bidi character its name holds", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/\u202e\u200fnote.grit": plugin("alert", "no alert"),
+		});
+
+		const answered = await gate(checkout, sha, { LC_ALL: "C.UTF-8" });
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "the plugin it adds, named").toMatch(
+			/changes Biome's config or plugins, which load, and no file the gate judges.*\n {2}lib\/note\.grit\n/,
+		);
+		for (const character of ["\u202e", "\u200f"]) {
+			expect(
+				answered.said.includes(character),
+				`U+${character.charCodeAt(0).toString(16)} reaches the terminal`,
+			).toBe(false);
+		}
+	});
+
+	// A plugin is no file Biome judges, so a change to one alone ran no
+	// Biome at all, and a plugin that won't compile merged, failing every
+	// lint on main after it (27 November round, F21).
+	it("refuses a plugin a change edits alone that won't compile", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		const sha = await change(checkout, { [grit]: "this is ( not grit\n" });
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "Biome's own words on the plugin").toContain(
+			"Failed to compile the Grit plugin",
+		);
+		expect(answered.said, "the plugin's to fix, not lint:fix's").toContain(
+			"couldn't judge",
+		);
+		expect(answered.said, "lint:fix can't mend a plugin").not.toContain(
+			"pnpm lint:fix",
+		);
+	});
+
+	it("refuses a config a change only misformats, sending it to lint:fix", async () => {
+		const checkout = await harness();
+		// It loads, and only Biome's formatter faults it, which lint:fix mends.
+		const sha = await change(checkout, {
+			"biome.jsonc": `{"formatter":{"indentStyle":"tab"}}\n`,
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "a fault lint:fix mends").toContain("pnpm lint:fix");
+		expect(answered.said, "the config loads").not.toContain("couldn't judge");
+	});
+
+	it("says a head's config that won't load is the config's to fix, not lint:fix's", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "sideways" } }\n`,
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("couldn't judge the 2 file(s)");
+		expect(answered.said).not.toContain("pnpm lint:fix");
+	});
+
+	it("names what a change lets through by main's root biome.json, as by a biome.jsonc", async () => {
+		const checkout = await harness();
+		await git(checkout, "mv", "biome.jsonc", "biome.json");
+		await git(checkout, "commit", "-q", "-m", "plain json");
+		await git(checkout, "push", "-q", "origin", "HEAD:main");
+		const sha = await change(checkout, {
+			"biome.json": `{ "formatter": { "indentStyle": "space" } }\n`,
+			"lib/spaced.ts": "export function spaced(): number {\n  return 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "main's run never fired").toContain(
+			"main's config faults what it lets through",
+		);
+		expect(answered.said).toContain("lib/spaced.ts");
+	});
+
+	it("names what a nested config the head adds lets through, judged by main's alone", async () => {
+		const checkout = await harness();
+		// The nested config rules lib/ alone, so only it lets these spaces
+		// through; main's run must leave it out to fault them.
+		const sha = await change(checkout, {
+			"lib/biome.jsonc": `{ "root": false, "formatter": { "indentStyle": "space" } }\n`,
+			"lib/spaced.ts": "export function spaced(): number {\n  return 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "main's run never fired").toContain(
+			"main's config faults what it lets through",
+		);
+		expect(answered.said, "the file it lets through").toContain(
+			"lib/spaced.ts",
+		);
+	});
+
+	it("names what removing a nested config of main's lets through", async () => {
+		const checkout = await harness();
+		await landed(checkout, {
+			"lib/biome.jsonc": `{ "root": false, "formatter": { "indentStyle": "space" } }\n`,
+		});
+		await git(checkout, "checkout", "-q", "-B", "work", "origin/main");
+		await git(checkout, "rm", "-q", "lib/biome.jsonc");
+		const tabbed = "export function tabbed(): number {\n\treturn 1;\n}\n";
+		// git rm took lib/ with its one file, so it's made again.
+		mkdirSync(join(checkout, "lib"), { recursive: true });
+		writeFileSync(join(checkout, "lib", "tabbed.ts"), tabbed);
+		await git(checkout, "add", "lib/tabbed.ts");
+		await git(checkout, "commit", "-q", "-m", "no nested config");
+		const sha = await git(checkout, "rev-parse", "HEAD");
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "main's run never fired").toContain(
+			"main's config faults what it lets through",
+		);
+		expect(answered.said, "the file it lets through").toContain(
+			"lib/tabbed.ts",
+		);
+	});
+
+	it("judges by the head's nested config, though the change leaves it be", async () => {
+		const checkout = await harness();
+		await landed(checkout, {
+			"lib/biome.jsonc": `{ "root": false, "formatter": { "indentStyle": "space" } }\n`,
+		});
+		// Tabs pass the root's config, so only lib/'s own faults them.
+		const sha = await change(checkout, {
+			"lib/tabbed.ts": "export function tabbed(): number {\n\treturn 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the file lib/'s config faults").toContain(
+			"lib/tabbed.ts",
+		);
+	});
+
+	it.each([
+		["named like an option", "--spaced.ts"],
+		["whose name git would quote", "lib/odd é.ts"],
+	])("names a file %s on main's run", async (_, name) => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "space" } }\n`,
+			[name]: "export function spaced(): number {\n  return 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "main's run judged the file").toContain(
+			"main's config faults what it lets through",
+		);
+		expect(
+			answered.said,
+			"Biome couldn't judge by main's config",
+		).not.toContain("couldn't judge");
+	});
+
+	it("judges main's run by main's plugin, not the head's edit of it", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		// The head's plugin, at the same path, faults another call, so only
+		// main's faults alert; the config changes beside it, as an edit
+		// to both would.
+		const sha = await change(checkout, {
+			[grit]: plugin("confirm", "no confirm"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"], "files": { "maxSize": 2097152 } }\n`,
+			"lib/loud.ts": 'alert("hi");\n',
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "main's plugin faulted nothing").toContain(
+			"lib/loud.ts:1:1",
+		);
+		expect(answered.said, "main's plugin's words").toContain("no alert");
+	});
+
+	it("loads the plugins the head's config names, though the change leaves them be", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "plugins": ["./${grit}"], "files": { "maxSize": 2097152 } }\n`,
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).not.toContain("Cannot read file");
+		expect(answered.said).not.toContain("main's config");
+	});
+
+	it("faults the head's files by the head's own plugin, though the change leaves it be", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		const sha = await change(checkout, {
+			"lib/loud.ts": 'alert("hi");\n',
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("no alert");
+	});
+
+	it("names a file main's own plugin faults, once the head's config stops loading it", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		// Main's plugin faults the file on a path:line:col line, so it counts
+		// only if main's plugin went out beside main's config.
+		const sha = await change(checkout, {
+			"biome.jsonc": "{}\n",
+			"lib/loud.ts": 'alert("hi");\n',
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).toContain(
+			"main's config faults what it lets through",
+		);
+		expect(answered.said).toContain("lib/loud.ts:1:1");
+	});
+
+	it("names what an edit to a plugin alone lets through, by main's plugin", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		// No config changes, so only the plugin's edit can fire main's run.
+		const sha = await change(checkout, {
+			[grit]: plugin("confirm", "no confirm"),
+			"lib/loud.ts": 'alert("hi");\n',
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "main's run never fired").toContain(
+			"main's config faults what it lets through",
+		);
+		expect(answered.said, "main's plugin's words").toContain("no alert");
+	});
+
+	it("loads plugins a root .biome.jsonc names, as Biome reads one", async () => {
+		const checkout = await harness();
+		const grit = "lib/no-alert.grit";
+		const files = {
+			[grit]: plugin("alert", "no alert"),
+			".biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+			"lib/loud.ts": 'alert("hi");\n',
+		};
+		// Biome reads the dotted name only where no plain one is.
+		await git(checkout, "checkout", "-q", "-B", "work", "origin/main");
+		await git(checkout, "rm", "-q", "biome.jsonc");
+		for (const [file, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(checkout, file)), { recursive: true });
+			writeFileSync(join(checkout, file), text);
+			await git(checkout, "add", "--", file);
+		}
+		await git(checkout, "commit", "-q", "-m", "dotted config");
+		const sha = await git(checkout, "rev-parse", "HEAD");
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the head's dotted config went unread").toContain(
+			"no alert",
+		);
+	});
+
+	it("refuses where pi's state folder is under a .cache folder, naming XDG_STATE_HOME", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		// The real Biome reads no nested config in a copy under a .cache
+		// folder, where the gate makes its copies when pi's state folder is
+		// there.
+		const cached = join(folder(made, "home"), ".cache", "state");
+		mkdirSync(cached, { recursive: true });
+
+		const answered = await gate(checkout, sha, { XDG_STATE_HOME: cached });
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the probe's refusal").toContain(
+			"judges no file by its nested config",
+		);
+		expect(answered.said, "what clears it").toContain("Set XDG_STATE_HOME");
+	});
+
+	it("refuses where no copy reads a nested config, naming XDG_STATE_HOME", async () => {
+		const checkout = await harness();
+		// A Biome that reads only the root's config in the probe's copy, as
+		// one under a .cache folder does, wherever the copy is made.
+		const stand = join(checkout, "node_modules", ".bin", "biome");
+		rmSync(stand);
+		writeFileSync(
+			stand,
+			`#!/bin/sh\ncase $PWD in */probe) rm -f lib/biome.jsonc;; esac\nexec "${BIOME}" "$@"\n`,
+			{ mode: 0o755 },
+		);
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("judges no file by its nested config");
+		expect(answered.said).toContain("Set XDG_STATE_HOME");
+	});
+
+	it("refuses where Biome fails in the probe without faulting its files", async () => {
+		const checkout = await harness();
+		// A Biome that processes nothing in the probe's copy, as one ignoring
+		// every file there would, and judges the real copy as it should.
+		const stand = join(checkout, "node_modules", ".bin", "biome");
+		rmSync(stand);
+		writeFileSync(
+			stand,
+			`#!/bin/sh\ncase $PWD in */probe) echo "No files were processed."; exit 1;; esac\nexec "${BIOME}" "$@"\n`,
+			{ mode: 0o755 },
+		);
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the probe took a failing run for a fault").toContain(
+			"faulted not even a file it should",
+		);
+		expect(answered.said, "blamed on the folder").not.toContain(
+			"Set XDG_STATE_HOME",
+		);
+	});
+
+	it("makes its copies in pi's state folder, never under TMPDIR", async () => {
+		const checkout = await harness();
+		// A Biome that says where each check runs, as the copies it judges
+		// are, which a fenced session on the quest could write under TMPDIR.
+		// Asking its version judges nothing, so it runs in the checkout.
+		const ran = join(folder(made, "ran"), "ran");
+		const stand = join(checkout, "node_modules", ".bin", "biome");
+		rmSync(stand);
+		writeFileSync(
+			stand,
+			`#!/bin/sh\n[ "$1" = check ] && echo "$PWD" >> "${ran}"\nexec "${BIOME}" "$@"\n`,
+			{ mode: 0o755 },
+		);
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const temp = folder(made, "tmp");
+		const state = stateHome();
+
+		const answered = await gate(checkout, sha, {
+			TMPDIR: temp,
+			XDG_STATE_HOME: state,
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		const places = readFileSync(ran, "utf8").trim().split("\n");
+		expect(places.length, "the probe's runs and the change's").toBeGreaterThan(
+			1,
+		);
+		for (const place of places) {
+			expect(place, "a copy beside the gate's store").toContain(roomOf(state));
+		}
+	});
+
+	it("leaves no copy in its room after a run, passed or refused", async () => {
+		const checkout = await harness();
+		const state = stateHome();
+		const tidy = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const passed = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+
+		expect(passed.code, passed.said).toBe(0);
+		expect(copiesIn(roomOf(state)), "the copies of a run that passed").toEqual(
+			[],
+		);
+		const untidy = await change(checkout, {
+			"lib/untidy.ts": "export const untidy   =   1\n",
+		});
+
+		const refused = await gate(checkout, untidy, { XDG_STATE_HOME: state });
+
+		expect(refused.code, refused.said).toBe(1);
+		expect(copiesIn(roomOf(state)), "the copies of a run refused").toEqual([]);
+	});
+
+	it("refuses where pi's state folder can't be written, naming the fence", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		// As inside the agent fence, which keeps pi's state folder read-only.
+		const state = stateHome();
+		chmodSync(state, 0o555);
+
+		const answered = await gate(checkout, sha, { XDG_STATE_HOME: state });
+		chmodSync(state, 0o755);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the room refused").toContain(
+			`no folder could be made under ${roomOf(state)}`,
+		);
+		expect(answered.said, "the fence named").toContain(
+			"outside the agent fence",
+		);
+	});
+
+	it("refuses where its room is there but takes no folder, naming the room", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const state = stateHome();
+		const room = unwritableRoom(state);
+
+		const answered = await gate(checkout, sha, { XDG_STATE_HOME: state });
+		chmodSync(room, 0o755);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the room mktemp failed in").toContain(
+			`no folder could be made under ${room}`,
+		);
+	});
+
+	it("says what mktemp said with the refusal, off the terminal's controls", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		// A state folder whose name retitles the window, which the refusal
+		// names twice: in mktemp's words, and in its own.
+		const state = join(stateHome(), "\u001b]0;owned\u0007");
+		const room = unwritableRoom(state);
+
+		const answered = await gate(checkout, sha, { XDG_STATE_HOME: state });
+		chmodSync(room, 0o755);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "mktemp's own words, as a full disk's").toContain(
+			"mktemp:",
+		);
+		expect(controlsIn(answered.said), "no escape reaches the terminal").toEqual(
+			[],
+		);
+	});
+
+	it("loads a plugin whose name git would quote", async () => {
+		const checkout = await harness();
+		const grit = "lib/no alert é.grit";
+		await landed(checkout, {
+			[grit]: plugin("alert", "no alert"),
+			"biome.jsonc": `{ "plugins": ["./${grit}"] }\n`,
+		});
+		const sha = await change(checkout, {
+			"biome.jsonc": "{}\n",
+			"lib/loud.ts": 'alert("hi");\n',
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).not.toContain("Cannot read file");
+		expect(answered.said).toContain("lib/loud.ts:1:1");
+	});
+
+	it("judges a changed file whose name git would quote", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/odd é.ts": "export const odd = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said, "the file wasn't judged").toContain(
+			"Biome passes the 1 file(s)",
+		);
+	});
+
+	it("keeps control characters a head's file name holds off the terminal", async () => {
+		const checkout = await harness();
+		// An escape that retitles the window, in a script's name the count then
+		// prints as the head lists it. Biome escapes what it prints itself.
+		const owned = "scripts/\u001b]0;owned\u0007.sh";
+		const sha = await change(checkout, {
+			[owned]: LOOSE,
+			[SUPPRESSION_LIST]: suppressionList(`${OLD} 1`, `${owned} 1`),
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the count named it").toContain("]0;owned");
+		expect(controlsIn(answered.said), "no escape reaches the terminal").toEqual(
+			[],
+		);
+	});
+
+	it("keeps bidi and C1 characters a head's file name holds off the terminal", async () => {
+		const checkout = await harness();
+		// A right-to-left override, which shows the rest of the name reversed,
+		// a C1 escape and a bidi isolate, in a script's name the count then
+		// prints as the head lists it.
+		const owned = "scripts/\u202e\u009b\u2066hs.sh";
+		const sha = await change(checkout, {
+			[owned]: LOOSE,
+			[SUPPRESSION_LIST]: suppressionList(`${OLD} 1`, `${owned} 1`),
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the count named it, past what went").toContain(
+			"scripts/hs.sh 1",
+		);
+		for (const character of ["\u202e", "\u009b", "\u2066"]) {
+			expect(
+				answered.said.includes(character),
+				`U+${character.charCodeAt(0).toString(16)} reaches the terminal`,
+			).toBe(false);
+		}
+	});
+
+	it("refuses a changed file whose name holds a newline, quoting it", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/two\nlines.ts": "export const two = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the refusal").toContain(
+			"whose name holds a newline",
+		);
+		expect(answered.said, "the name as printf quotes it").toContain(
+			"$'lib/two\\nlines.ts'",
+		);
+	});
+
+	it("runs none of the checkout's hooks", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		// Each hook a fetch, a ref's move or an index could run, which a strict
+		// session could write to move a ref the gate then reads.
+		const ran = join(folder(made, "hooks"), "ran");
+		const hooks = join(checkout, ".git", "hooks");
+		mkdirSync(hooks, { recursive: true });
+		for (const hook of [
+			"reference-transaction",
+			"post-index-change",
+			"post-checkout",
+			"post-merge",
+		]) {
+			writeFileSync(
+				join(hooks, hook),
+				`#!/bin/sh\necho ${hook} >> "${ran}"\n`,
+				{
+					mode: 0o755,
+				},
+			);
+		}
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(existsSync(ran), "a hook of the checkout's ran").toBe(false);
+	});
+
+	it("reads a changed file named like an option as a file", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"--write.ts": "export const written=2\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "Biome didn't fault the file").toContain(
+			"Formatter would have printed the following content",
+		);
+	});
+
+	it("names a file by main's config as it is now, not as it was at the cut", async () => {
+		const checkout = await harness();
+		// A config of several lines, so main's edit at the top and the head's
+		// at the bottom merge cleanly, as edits to a real config do.
+		const config = (indent: string, size: number) =>
+			`{\n\t"formatter": {\n\t\t"indentStyle": "${indent}"\n\t},\n\t"linter": {\n\t\t"enabled": true\n\t},\n\t"files": {\n\t\t"maxSize": ${size}\n\t}\n}\n`;
+		writeFileSync(join(checkout, "biome.jsonc"), config("tab", 1048576));
+		await git(checkout, "commit", "-q", "-a", "-m", "long config");
+		await git(checkout, "push", "-q", "origin", "HEAD:main");
+		const sha = await change(checkout, {
+			"biome.jsonc": config("tab", 2097152),
+			"lib/tabbed.ts": "export function tabbed(): number {\n\treturn 1;\n}\n",
+		});
+		// Main moves to spaces after the cut, so only its config as it is now
+		// faults the head's tabs; the merge-base's still indents with tabs.
+		await git(checkout, "checkout", "-q", "-B", "spaced", "origin/main");
+		writeFileSync(join(checkout, "biome.jsonc"), config("space", 1048576));
+		await git(checkout, "commit", "-q", "-a", "-m", "spaces");
+		await git(checkout, "push", "-q", "origin", "HEAD:main");
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).toContain(
+			"main's config faults what it lets through",
+		);
+		expect(answered.said).toContain("main tightened one since the cut");
+		expect(answered.said).toContain("lib/tabbed.ts");
+	});
+
+	it("says nothing of loosening when main has no config to compare", async () => {
+		const checkout = await harness();
+		await git(checkout, "rm", "-q", "biome.jsonc");
+		await git(checkout, "commit", "-q", "-m", "no config");
+		await git(checkout, "push", "-q", "origin", "HEAD:main");
+		const sha = await change(checkout, {
+			"biome.jsonc": `{ "formatter": { "indentStyle": "space" } }\n`,
+			"lib/spaced.ts": "export function spaced(): number {\n  return 1;\n}\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).not.toContain("main's config");
+	});
+
+	it("says it couldn't judge, not that a rule loosened, when main's config won't load", async () => {
+		const checkout = await harness();
+		writeFileSync(
+			join(checkout, "biome.jsonc"),
+			`{ "formatter": { "indentStyle": "sideways" } }\n`,
+		);
+		await git(checkout, "commit", "-q", "-a", "-m", "broken config");
+		await git(checkout, "push", "-q", "origin", "HEAD:main");
+		const sha = await change(checkout, {
+			"biome.jsonc": CONFIG,
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).toContain(
+			"couldn't judge its files by main's config",
+		);
+		expect(answered.said).not.toContain("loosens a rule");
+	});
+
+	it("doesn't take a changed path quoted in main's config error for a fault", async () => {
+		const checkout = await harness();
+		// The bad value sits on the line that names the file, so Biome's frame
+		// around the config error quotes the path, indented, as text.
+		await landed(checkout, {
+			"biome.jsonc": `{ "files": { "includes": ["lib/tidy.ts"], "maxSize": "big" } }\n`,
+		});
+		const sha = await change(checkout, {
+			"biome.jsonc": CONFIG,
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.said).toContain("lib/tidy.ts");
+		expect(answered.said).toContain(
+			"couldn't judge its files by main's config",
+		);
+		expect(answered.said).not.toContain("loosens a rule");
 	});
 
 	it("lets a change that only deletes a file through", async () => {
@@ -346,6 +1737,26 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain("0.0.1");
 		expect(answered.said).toContain(PINNED);
+	});
+
+	// A pin is compared as the head wrote it, and shown only when printed,
+	// so one differing only by a character shown takes out is another pin.
+	it("refuses a pin that differs from the installed Biome only by a bidi character", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"package.json": packageJson(`${PINNED}\u202e`),
+		});
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the pin, past what went").toContain(
+			`pins ${PINNED}.`,
+		);
+		expect(
+			answered.said.includes("\u202e"),
+			"U+202e reaches the terminal",
+		).toBe(false);
 	});
 
 	it("refuses a change that turns a linter off, naming the file", async () => {
@@ -439,6 +1850,30 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 		const answered = await gate(checkout, sha);
 
 		expect(answered.code).toBe(1);
+		expect(answered.said).toContain("scripts/loose.sh 1, main has 0");
+	});
+
+	it("judges against origin's main, though the checkout's origin/main moves after each fetch", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"scripts/loose.sh": LOOSE,
+			[SUPPRESSION_LIST]: suppressionList(`${OLD} 1`, "scripts/loose.sh 1"),
+		});
+		// A git that, as a session racing the gate could, sets the checkout's
+		// origin/main at the head once any fetch lands, so main read back
+		// from it would be the head, whose list would judge its own.
+		const standIn = folder(made, "git");
+		writeFileSync(
+			join(standIn, "git"),
+			`#!/bin/sh\nreal="\${PATH#*:}"\nPATH="$real" git "$@"\nsaid=$?\nfor word in "$@"; do\n  if [ "$word" = fetch ]; then PATH="$real" git -C "${checkout}" update-ref refs/remotes/origin/main ${sha}; fi\ndone\nexit $said\n`,
+			{ mode: 0o755 },
+		);
+
+		const answered = await gate(checkout, sha, {
+			PATH: `${standIn}:${process.env.PATH ?? ""}`,
+		});
+
+		expect(answered.code, answered.said).toBe(1);
 		expect(answered.said).toContain("scripts/loose.sh 1, main has 0");
 	});
 
@@ -837,6 +2272,25 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 		expect(answered.said).toContain("tracks files under a node_modules folder");
 	});
 
+	it("refuses packages of its own at the root, whose name git would quote", async () => {
+		const checkout = await harness();
+		await git(checkout, "checkout", "-q", "-B", "work", "origin/main");
+		// Not a file Biome reads, so only the sweep can see it.
+		const own = join(checkout, "node_modules", "é", "README.md");
+		mkdirSync(dirname(own), { recursive: true });
+		writeFileSync(own, "# Mine\n");
+		await git(checkout, "add", "-f", own);
+		await git(checkout, "commit", "-q", "-m", "own");
+		const sha = await git(checkout, "rev-parse", "HEAD");
+
+		const answered = await gate(checkout, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the packages weren't seen").toContain(
+			"tracks files under a node_modules folder",
+		);
+	});
+
 	it("judges by main's rule, not one the head loosened", async () => {
 		const checkout = await harness();
 		const sha = await change(checkout, {
@@ -965,5 +2419,121 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain("no vitest installed");
 		expect(answered.said).toContain("pnpm install --frozen-lockfile");
+	});
+
+	// A test's own limit wins over the config's, so a rule setting a shorter
+	// one than the gate's fails the gate on a loaded machine, whatever the
+	// gate allows.
+	it("gives each count rule no shorter a limit than the gate's own", () => {
+		const script = readFileSync(join(ROOT, "scripts/merge-gate.sh"), "utf8");
+		const gates = Number(/testTimeout: (\d+)/.exec(script)?.[1]);
+		expect(gates, "the gate should set a test limit").toBeGreaterThan(0);
+		for (const rule of COUNT_RULES.filter((file) =>
+			file.endsWith(".test.ts"),
+		)) {
+			const text = readFileSync(join(ROOT, CODE_RULES, rule), "utf8");
+			const own = /timeout: ([\d_]+)/.exec(text)?.[1]?.replaceAll("_", "");
+			expect(
+				Number(own),
+				`${rule}'s own limit should be at least the gate's ${gates} ms`,
+			).toBeGreaterThanOrEqual(gates);
+		}
+	});
+});
+
+describe("how the gates make their store", () => {
+	// made_by_another as gate-objects.sh defines it, on `store`, answering
+	// what it returned and how long it took.
+	const waited = async (
+		store: string,
+		making: string,
+	): Promise<{ made: boolean; ms: number }> => {
+		const started = Date.now();
+		const { stdout } = await run("bash", [
+			"-c",
+			'source "$1"; gate_store=$2; eval "$3"; made_by_another && echo made || echo not; wait',
+			"waited",
+			OBJECTS,
+			store,
+			making,
+		]);
+		return { made: stdout.trim() === "made", ms: Date.now() - started };
+	};
+
+	it("waits for a store another gate's init has begun making", async () => {
+		const store = join(folder(made, "home"), "objects.git");
+		// The folder is there, as another init makes it first, and the
+		// repository follows half a second later.
+		const making = `mkdir "$gate_store"; { sleep 0.5; git init -q --bare "$gate_store"; } &`;
+
+		const answered = await waited(store, making);
+
+		expect(answered.made, "the store, made by the other init").toBe(true);
+	});
+
+	it("refuses at once where no init made the store's folder", async () => {
+		const store = join(folder(made, "home"), "objects.git");
+
+		const answered = await waited(store, ":");
+
+		expect(answered.made, "a store nothing makes").toBe(false);
+		expect(answered.ms, "milliseconds before refusing").toBeLessThan(1000);
+	});
+});
+
+describe("what the gates print of a head's text", () => {
+	// Bytes a file name can hold but a JavaScript string can't write, so
+	// shown is run on them as merge-gate.sh sources it.
+	const shown = async (bytes: string): Promise<Buffer> => {
+		const { stdout } = await run(
+			"bash",
+			["-c", 'source "$1"; printf "$2" | shown', "shown", OBJECTS, bytes],
+			{ encoding: "buffer" },
+		);
+		return stdout;
+	};
+
+	it("takes out the implicit bidi marks, U+200E, U+200F and U+061C", async () => {
+		const said = await shown("a\\342\\200\\216b\\342\\200\\217c\\330\\234d\\n");
+
+		expect([...said], "only the letters and the newline are left").toEqual([
+			...Buffer.from("abcd\n"),
+		]);
+	});
+
+	it("withholds a line nesting more than eight passes take out, quickly", async () => {
+		// Each U+0080 taken out joins the \302 before it to the next \200, so
+		// a line of these nests as deep as it's long. It's written by bash,
+		// since an argument this long is past what one may be.
+		const nesting =
+			'source "$1"; { for ((i = 0; i < 20000; i++)); do printf "\\302"; done; ' +
+			'for ((i = 0; i < 20000; i++)); do printf "\\200\\233"; done; ' +
+			'printf "\\nnext\\n"; } | shown';
+		const started = Date.now();
+
+		const { stdout: said } = await run(
+			"bash",
+			["-c", nesting, "nested", OBJECTS],
+			{
+				encoding: "buffer",
+			},
+		);
+
+		expect(Date.now() - started, "milliseconds to show it").toBeLessThan(3000);
+		expect(said.toString("utf8"), "the line withheld, the next shown").toBe(
+			"(a line nesting control or bidi characters too deep to show)\nnext\n",
+		);
+	});
+
+	it("leaves no C1 or bidi character that taking another out rejoins", async () => {
+		// \302 then U+0080 then \233: taking U+0080 out leaves \302\233, U+009B.
+		// \342 then U+202E then \200\256: taking U+202E out leaves U+202E.
+		const said = await shown(
+			"\\302\\302\\200\\233x\\342\\342\\200\\256\\200\\256y\\n",
+		);
+
+		expect([...said], "only the letters and the newline are left").toEqual([
+			...Buffer.from("xy\n"),
+		]);
 	});
 });

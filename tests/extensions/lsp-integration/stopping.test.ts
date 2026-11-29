@@ -6,6 +6,7 @@ import {
 	type LspBackend,
 	registerLspBackend,
 } from "../../../lib/core/lsp/index.ts";
+import { until } from "../../support/until.ts";
 
 /**
  * What the lsp tool does when its language server will not answer.
@@ -127,7 +128,9 @@ describe("an lsp call whose server never answers", () => {
 				{ operation, ...params },
 				controller.signal,
 			);
-			setTimeout(() => controller.abort(), 50);
+			// Stopped once the backend holds it, so there's a call to tell.
+			await until("the backend to be handed the call", () => handed.length > 0);
+			controller.abort();
 			expect(await outcome(call)).toBe("failed: AbortError");
 			expect(handed).toHaveLength(1);
 			expect(
@@ -135,6 +138,8 @@ describe("an lsp call whose server never answers", () => {
 				"the backend's signal is stopped with the call",
 			).toBe(true);
 		},
+		// Past until's own 5 s, so a call never handed fails by its name.
+		10_000,
 	);
 
 	it.each(OPERATIONS)(

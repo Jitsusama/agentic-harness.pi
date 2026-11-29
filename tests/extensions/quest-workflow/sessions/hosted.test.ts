@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { BudgetKeeper } from "../../../../extensions/quest-workflow/budget.ts";
 import {
 	captureSessionIdentity,
 	releaseSessionOnShutdown,
@@ -27,6 +28,7 @@ import {
 import { followHostStamps } from "../../../../extensions/quest-workflow/sessions/signal-stamp.ts";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
+import { followSessionLife } from "../../../../extensions/quest-workflow/wiring/session.ts";
 import {
 	type Host,
 	type HostedState,
@@ -46,7 +48,11 @@ import {
 	localProcessDeps,
 	probeProcess,
 } from "../../../../lib/internal/quest/sessions/process-liveness.ts";
-import { PARKING } from "../../../../lib/internal/session/park.ts";
+import {
+	FIRST_PROMPT_MS,
+	noteFirstPrompt,
+} from "../../../../lib/internal/session/first-prompt.ts";
+import { PARK_UNDONE, PARKING } from "../../../../lib/internal/session/park.ts";
 import { parseQuestFrontMatter } from "../../../../lib/quest/index.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
 import { succeeded } from "../_helpers.ts";
@@ -199,6 +205,64 @@ it("takes only its own launch hints and literal first words", async () => {
 	).toBeUndefined();
 });
 
+/**
+ * Start conversation "a" with launch hints naming "carry", once the host
+ * admitted `admitted` as its first words and its open took past
+ * FIRST_PROMPT_MS, and say what quest-workflow's start sent as the user.
+ */
+async function startCarrying(admitted: string | undefined) {
+	const admission = Date.now();
+	vi.useFakeTimers({ toFake: ["Date"], now: admission });
+	try {
+		withSession("a", () => noteFirstPrompt(admitted));
+		hints.set("a", { firstWords: "carry" });
+		vi.setSystemTime(admission + FIRST_PROMPT_MS + 30_000);
+		const pi = fakePi();
+		const state = createQuestState({ questsRoot: join(root, "quests") });
+		const budgets = { keep: async () => undefined, forget: () => undefined };
+		followSessionLife(pi, state, budgets as unknown as BudgetKeeper, undefined);
+		const [start] = pi.recorded.handlers.get("session_start") ?? [];
+		const [discover] = pi.recorded.handlers.get("resources_discover") ?? [];
+		if (!start || !discover)
+			throw new Error("quest-workflow follows no session start to send from");
+		const ctx = {
+			...contexts("a"),
+			ui: new Proxy({}, { get: () => () => undefined }),
+			sessionManager: {
+				getSessionId: () => "a",
+				isPersisted: () => true,
+				getEntries: () => [],
+				getBranch: () => [],
+			},
+		};
+		await withSession("a", async () => {
+			await start({ type: "session_start", reason: "startup" }, ctx);
+			await discover({ type: "resources_discover" }, ctx);
+		});
+		// The start's send goes out on the turn after resources_discover.
+		await new Promise((settle) => setImmediate(settle));
+		return pi.recorded.sentAsUser;
+	} finally {
+		vi.useRealTimers();
+	}
+}
+
+// On 27 November two host cases' opens spent 63.5 s and 88.8 s loading
+// their extensions, and the host's first words reached the model twice:
+// once from the host's own prompt and once from this start.
+it("leaves a host's first words to the host however long its open took", async () => {
+	expect(await startCarrying("carry"), "the host sends them itself").toEqual(
+		[],
+	);
+});
+
+it("says the launch's words itself when the host admitted none", async () => {
+	expect(
+		await startCarrying(undefined),
+		"the start sends them, as nothing else will",
+	).toEqual(["carry"]);
+});
+
 it("accepts only its own host stamps and preserves signal endings through shutdown", () => {
 	const pi = fakePi();
 	const release = vi.fn();
@@ -257,6 +321,68 @@ it("records a host's stop of a conversation parking as a park, not as lost", () 
 	).toBe("signalled");
 	expect(release, "each released").toHaveBeenCalledTimes(3);
 	for (const off of follows) off();
+});
+
+it("records a host's stop after a park that was taken back as the stop it is", () => {
+	const pi = fakePi();
+	const release = vi.fn();
+	withSession("a", () =>
+		trackSession({ sessionId: "a", cwd: root, ...captureSessionIdentity() }),
+	);
+	const off = followHostStamps(pi.events, "a", release);
+	pi.events.emit(PARKING, { session: "a", addresses: [] });
+	pi.events.emit(PARK_UNDONE, { session: "b" });
+	pi.events.emit(PARK_UNDONE, { session: "a" });
+
+	pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "signalled" });
+
+	expect(readRecord("a")?.endReason).toBe("signalled");
+	off();
+});
+
+it("keeps a park as it was when another session's park is taken back", () => {
+	const pi = fakePi();
+	const release = vi.fn();
+	withSession("a", () =>
+		trackSession({ sessionId: "a", cwd: root, ...captureSessionIdentity() }),
+	);
+	const off = followHostStamps(pi.events, "a", release);
+	pi.events.emit(PARKING, { session: "a", addresses: [] });
+	pi.events.emit(PARK_UNDONE, { session: "b" });
+
+	pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "signalled" });
+
+	expect(readRecord("a")?.endReason).toBe("parked");
+	off();
+});
+
+// #2182 F31: a quit after a park taken back is a quit, not a wait for a wake.
+it("records a quit after its own park was taken back as a quit, and another's leaves its park", async () => {
+	for (const id of ["a", "b"])
+		withSession(id, () =>
+			trackSession({ sessionId: id, cwd: root, ...captureSessionIdentity() }),
+		);
+	const quitAfter = async (id: string, undone: string): Promise<void> => {
+		const pi = fakePi();
+		const state = createQuestState({ questsRoot: join(root, "quests") });
+		const budgets = { keep: async () => undefined, forget: () => undefined };
+		followSessionLife(pi, state, budgets as unknown as BudgetKeeper, undefined);
+		pi.events.emit(PARKING, { session: id, addresses: [] });
+		pi.events.emit(PARK_UNDONE, { session: undone });
+		const [shutdown] = pi.recorded.handlers.get("session_shutdown") ?? [];
+		await withSession(id, async () => {
+			await shutdown?.(
+				{ type: "session_shutdown", reason: "quit" },
+				contexts(id),
+			);
+		});
+	};
+
+	await quitAfter("a", "a");
+	await quitAfter("b", "another");
+
+	expect(readRecord("a")?.endReason, "its park taken back").toBe("quit");
+	expect(readRecord("b")?.endReason, "another's taken back").toBe("parked");
 });
 
 it("checks the host list from another reader without treating a missing list as death", () => {

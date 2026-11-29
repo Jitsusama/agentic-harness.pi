@@ -15,6 +15,7 @@
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import type { RolledCode } from "../../lib/core/session/host.ts";
 import { packageConfigPath, stateDir } from "../../lib/internal/paths.ts";
 import { keepViewerClosed } from "../../lib/internal/quest/reopening/closed-viewers.ts";
 import { sayLoaded } from "../../lib/internal/reload/said.ts";
@@ -28,7 +29,8 @@ import {
 	loadHostPi,
 	warmSessions,
 } from "../engine/index.ts";
-import { CHILD_FLAG, hostRealm } from "./address.ts";
+import { startProfiler } from "../screen/start-profile.ts";
+import { CHILD_FLAG, hostKey, hostRealm } from "./address.ts";
 import {
 	type ChildHost,
 	childHost,
@@ -47,7 +49,11 @@ import { hostSettings } from "./settings.ts";
 import { isSpareSlot, type SpareEnd, spareUntilTaken } from "./spare.ts";
 import { rollChildWhenStale } from "./stale-child.ts";
 import { noticingInput } from "./viewer.ts";
-import { installMovesFrom } from "./what-starts.ts";
+import {
+	installMovesFrom,
+	installStepsBackFrom,
+	rolledCodeFrom,
+} from "./what-starts.ts";
 
 /**
  * The exit status of a host refused for its configuration, EX_CONFIG from
@@ -55,6 +61,9 @@ import { installMovesFrom } from "./what-starts.ts";
  * pi lacks a patch waits for a fix rather than restarting every few seconds.
  */
 export const EXIT_MISCONFIGURED = 78;
+
+/** The folder, in a host's own state folder, keeping its screens' start profiles. */
+const STARTS = "starts";
 
 /**
  * The exit status of a host launchd runs that stopped to be started on
@@ -234,9 +243,20 @@ export async function startHostProgram(
 		),
 		report,
 		said: report,
+		// Shared by the realm's hosts of a kind, children too, so a child's
+		// one start is profiled only when none of theirs was lately.
+		profile: startProfiler({
+			folder: join(
+				stateDir("host-service"),
+				child
+					? hostKey(child.slot.realm, child.slot.kind)
+					: hostKey(hostRealm(env), hostKind(argv)),
+				STARTS,
+			),
+		}),
 	});
 	let engine: HostEngine | undefined;
-	let rollable: { roll(): void } | undefined;
+	let rollable: { roll(code?: RolledCode): void } | undefined;
 	const run = await runHost({
 		argv,
 		env,
@@ -286,7 +306,11 @@ export async function startHostProgram(
 	// quiet moment, so its next wake starts a fresh child on current code.
 	if (child) {
 		rollChildWhenStale({
-			moved: installMovesFrom(hostRoot()),
+			version: hostRoot(),
+			// A step back to an older version, as off a bad release, rolls at once.
+			back: installStepsBackFrom(hostRoot()),
+			// Named in the conversation's log as it parks, so its next pi tells it.
+			code: rolledCodeFrom(hostRoot()),
 			host: () => rollable,
 			stopped: run.stopped,
 			report,

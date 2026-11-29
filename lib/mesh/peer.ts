@@ -42,18 +42,26 @@ import {
 	addressesOf,
 	loadedAddress,
 	olderAddresses,
+	olderAddressesOff,
 	type QuestRecords,
 	questAddress,
 	sessionAddress,
 	signaturesOfOthers,
+	signingSince,
 	yieldsTo,
 } from "./address.ts";
 import type { Receiver } from "./attention.ts";
+import { takeHeldAtStart } from "./kept-holding.ts";
 import type { LandingKeeper } from "./landing-history.ts";
 import type { Listener } from "./message.ts";
 import type { MoveOff, Moving } from "./moving.ts";
+import { hubTakesNone } from "./need-route.ts";
 import {
 	type FenceKind,
+	joinedWithin,
+	joinRefused,
+	type Lineage,
+	ownsWith,
 	type PeerState,
 	type Presence,
 	type PresenceLeases,
@@ -83,12 +91,21 @@ export interface Peer {
 	readonly addresses: readonly string[];
 	/** The address it signs with. */
 	readonly signature: string;
-	/** Every group it is in, its scopes and those it joined, sorted. */
+	/**
+	 * Every group it is in, its scopes and those it joined, sorted, less
+	 * any joined group set aside (`setAside`).
+	 */
 	readonly groups: readonly string[];
 	/** The groups its work puts it in, sorted. */
 	readonly scopes: readonly string[];
-	/** The groups it joined itself, sorted. */
+	/** The groups it joined itself, sorted, set aside or not. */
 	readonly joined: readonly string[];
+	/**
+	 * The groups it joined that its scopes leave no room for, sorted: it
+	 * hears none of them, but they stay its choice and are in force again
+	 * once there is room (`joinedWithin`).
+	 */
+	readonly setAside: readonly string[];
 	/** The peers it has stopped reaching it (see stop.ts). */
 	readonly stops: readonly Stop[];
 	/** Who messages reach, as `reaches` asks. */
@@ -185,6 +202,8 @@ export interface Peer {
 	 * session on the machine.
 	 */
 	park(wake?: string): void;
+	/** Say a park that failed part-way is taken back: it is up after all. */
+	unpark(): void;
 	/**
 	 * Say its session has ended for good, as its last word, so the
 	 * presence it leaves reads apart from a crashed session's. A parked
@@ -204,7 +223,11 @@ export interface Peer {
 	readonly usage: SessionUsage | undefined;
 	/** Keep this usage, said with the next presence written (usage.ts). */
 	setUsage(usage: SessionUsage): void;
-	/** Join a canonical group; answers whether it was new. */
+	/**
+	 * Join a canonical group; answers whether it was new and is in force.
+	 * One it may not join (`joinRefused`) is not joined, and answers false
+	 * too, as does one the refresh after it must set aside at once.
+	 */
 	join(group: string): boolean;
 	/**
 	 * Leave a canonical group it joined; answers whether it had. A scope
@@ -260,6 +283,22 @@ export interface Surroundings {
 	 * (see subjects.ts). Left out, it owns no subjects by them.
 	 */
 	readonly owners?: () => readonly string[];
+	/**
+	 * The areas a quest's landings led, read at each refresh for the
+	 * quest it has loaded and said after its README's subjects (see
+	 * led-areas.ts). Left out, it says none.
+	 */
+	readonly ledAreas?: (quest: string) => readonly string[];
+	/**
+	 * Told the joined groups a refresh newly sets aside (`setAside`), as a
+	 * scope gained at a refresh no join is asked about, so the session
+	 * knows it no longer hears them, at its first refresh too for a scope
+	 * gained while it was down. Not told of those its last presence held
+	 * aside, which it was told of then, nor of a group its own join sets
+	 * aside at once, which mesh_join says. One that throws is told again
+	 * at the next refresh.
+	 */
+	readonly onSetAside?: (groups: readonly string[]) => void;
 }
 
 /** How long a step said stands before a newer one is said. */
@@ -438,8 +477,9 @@ export function localPeer(at: Surroundings): Peer {
 	const now = at.now ?? Date.now;
 	let landings: Landing[] = standing(before?.landings ?? [], now());
 	let events: SessionEvent[] = recentEvents(before?.events ?? [], now());
-	// The trees it holds, read again at each publish (scope.ts).
-	const held = heldTreesOf(at.session, at.records.trees);
+	// The trees it holds, read again at each publish (scope.ts), those it
+	// said before standing until the process has read the records.
+	const held = heldTreesOf(at.session, at.records.trees, before?.trees);
 	// A pause outlasts a reload, as its person left it.
 	let paused = before?.state === "paused";
 	// A move outlasts a reload, in the same process; the conversation that
@@ -467,14 +507,87 @@ export function localPeer(at: Surroundings): Peer {
 	let wakeFile: string | undefined;
 	let scopes: string[] = [];
 	let addresses: string[] = [];
+	// Since when it signs with its quest's address, which a restart keeps,
+	// so a holder reloaded, parked, restarted in place or rolled over still
+	// holds it longer than one that took it meanwhile (address.ts); a
+	// hosted one's presence goes, so its process keeps it (kept-holding.ts).
+	let signsSince = takeHeldAtStart(before, at, now());
 	// Found once a start: reading every README on each refresh would
 	// cost a few hundred file reads per message.
-	const older = [
+	const remembered = [
+		...(carried?.addresses ?? []),
+		// Its own last presence, which a reload or a rolled-over log may
+		// no longer find through the quests or the carried presence.
+		...(before?.addresses ?? []),
+	];
+	// A peer that answered before answers to that at once, and reads the
+	// READMEs off the thread: on 26 November the reading on the thread
+	// held one start for 12.7 s. One new to the mesh still waits for them.
+	const readOff = remembered.length > 0;
+	let older = [
 		...new Set([
-			...olderAddresses(at.session, at.records),
-			...(carried?.addresses ?? []),
+			...(readOff ? [] : olderAddresses(at.session, at.records)),
+			...remembered,
 		]),
 	];
+	// A cell never split from itself, as the asking cell's own session
+	// would say once it loaded the quest it sprouted. In any letters.
+	const isOwn = (from: string, mine: readonly string[]): boolean =>
+		mine.some((one) => one.toUpperCase() === from.toUpperCase());
+	// The quests are read afresh, since the quest it asked under may have
+	// listed it after it began, or be signed for by another peer now, and
+	// it was still this cell's. Read once per loaded quest and split, not
+	// on each refresh: a quest loaded later is a new pair, so it's read.
+	// A peer that reads its older addresses off the thread reads these
+	// off it too, since every sprouted quest names a split: it says the
+	// split meanwhile, and takes it back if the reading finds it its own.
+	// The first to ask starts a reading and the other joins it, rather
+	// than sweep the store twice at once; a disposed peer reads no more.
+	// A joined reading may have passed a quest listed since it began, so
+	// a split it doesn't find is judged again at the next refresh.
+	let reading: Promise<string[]> | undefined;
+	const readOlderOff = (): { found: Promise<string[]>; joined: boolean } => {
+		if (reading) return { found: reading, joined: true };
+		reading = olderAddressesOff(at.session, at.records, () => disposed).finally(
+			() => {
+				reading = undefined;
+			},
+		);
+		return { found: reading, joined: false };
+	};
+	let splitJudged: { key: string; itself: boolean } | undefined;
+	const splitFromItself = (from: string, loaded?: string): boolean => {
+		if (isOwn(from, [...addresses, ...older, sessionAddress(at.session)])) {
+			return true;
+		}
+		const key = `${loaded ?? ""}\u0000${from.toUpperCase()}`;
+		if (splitJudged?.key === key) return splitJudged.itself;
+		if (!readOff) {
+			splitJudged = {
+				key,
+				itself: isOwn(from, olderAddresses(at.session, at.records)),
+			};
+			return splitJudged.itself;
+		}
+		const judging = { key, itself: false };
+		splitJudged = judging;
+		const { found: answer, joined } = readOlderOff();
+		answer
+			.then((found) => {
+				if (disposed || splitJudged !== judging) return;
+				if (!isOwn(from, found)) {
+					if (joined) splitJudged = undefined;
+					return;
+				}
+				judging.itself = true;
+				refresh();
+			})
+			.catch(() => {
+				// A refresh that threw has the judgement already made, so the
+				// peer's next refresh, at its next message or publish, says it.
+			});
+		return judging.itself;
+	};
 	let receiver: Receiver = { addresses, worksOn: "", owns: [] };
 	let roles: Roles = {};
 	// Kept beside the roles rather than in them, since the roles are said
@@ -488,6 +601,7 @@ export function localPeer(at: Surroundings): Peer {
 	let standsAtTop: StandsAtTop | undefined;
 	let subjects: readonly string[] = [];
 	let serves: readonly Served[] = [];
+	let lineage: Lineage | undefined;
 	let shares: readonly Share[] = [];
 	let repo: string | undefined;
 	let workspace: string | undefined;
@@ -541,7 +655,10 @@ export function localPeer(at: Surroundings): Peer {
 		);
 	const personal = () => [...wanting.values()].filter(forPerson);
 	let usage = carriedUsage(before?.usage, new Date(now()));
-	const groups = () => [...new Set([...scopes, ...joined])].sort();
+	// The joined groups in force: its scopes go first, as its work puts
+	// it there, and those past the room are set aside, still its choice.
+	const inForce = () => joinedWithin(scopes, joined);
+	const groups = () => [...new Set([...scopes, ...inForce()])].sort();
 	// What was last published, less its time, so an unchanged presence is
 	// not written again.
 	let published: string | undefined;
@@ -583,6 +700,7 @@ export function localPeer(at: Surroundings): Peer {
 			...titled(at.title?.()),
 			...(at.terminal ? { terminal: at.terminal } : {}),
 			...roles,
+			...(signsSince ? { signsSince: signsSince.since } : {}),
 			...(workspace ? { workspace } : {}),
 			...(questInfo ? { questInfo } : {}),
 			...doingOf(at.records.doing, at.session),
@@ -591,6 +709,8 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session works with nobody, so its last word serves and
 			// shares none.
 			...(serves.length > 0 && !ended ? { serves } : {}),
+			// Where its work came from stays true once it ends, for the map.
+			...(lineage ? { lineage } : {}),
 			...(shares.length > 0 && !ended ? { shares } : {}),
 			cwd: at.cwd,
 			...(repo ? { repo } : {}),
@@ -611,6 +731,15 @@ export function localPeer(at: Surroundings): Peer {
 		}
 	};
 	let yieldedTo: Presence | undefined;
+	// The joined groups last found set aside, first those its last
+	// presence held aside, which it was told of then, so a scope gained
+	// while it was down is told at its first refresh; and the group a
+	// join is adding, said by the join itself.
+	const heardBefore = new Set(before?.groups ?? []);
+	let aside: ReadonlySet<string> = new Set(
+		(before?.joined ?? []).filter((group) => !heardBefore.has(group)),
+	);
+	let joining: string | undefined;
 	const refresh = (listed?: readonly Presence[]) => {
 		const everyone = listed ?? at.presences.all();
 		// Another process wrote this peer's file: on 10 November a plain pi
@@ -625,11 +754,14 @@ export function localPeer(at: Surroundings): Peer {
 			? everyone.filter((one) => counted.has(one.session))
 			: everyone;
 		const signing = loadedAddress(at.session, at.records);
+		const heldSince =
+			signsSince?.address === signing ? signsSince?.since : undefined;
 		yieldedTo = yieldsTo(
 			at.session,
 			signing,
 			signing !== undefined && addresses[0] === signing,
 			live,
+			heldSince,
 		);
 		addresses = addressesOf(
 			at.session,
@@ -638,12 +770,23 @@ export function localPeer(at: Surroundings): Peer {
 			signaturesOfOthers(at.session, everyone),
 			yieldedTo !== undefined,
 		);
-		const work = workOf(at.session, joined, at.cwd, at.records);
+		signsSince = signingSince(signing, addresses, heldSince, now());
+		const work = workOf(at.session, at.cwd, at.records);
 		scopes = [...work.scopes];
+		// A scope this refresh brought may leave no room for every joined
+		// group; it owns only those in force, and those set aside stay
+		// joined to come back once there is room.
+		const kept = joinedWithin(scopes, joined);
+		const inForceNow = new Set(kept);
+		const nowAside = joined.filter((group) => !inForceNow.has(group));
+		const newly = nowAside.filter(
+			(group) => !aside.has(group) && group !== joining,
+		);
+		aside = new Set(nowAside);
 		receiver = {
 			addresses,
 			worksOn: work.worksOn,
-			owns: work.owns,
+			owns: ownsWith(work.owns, kept),
 			...(work.hears ? { hears: work.hears } : {}),
 		};
 		roles = withLiveSteward(
@@ -669,16 +812,48 @@ export function localPeer(at: Surroundings): Peer {
 			...(signing && yieldedTo === undefined ? [signing] : []),
 			sessionAddress(at.session),
 		];
-		subjects = subjectsOf(
-			ownedPrefixes(at.owners?.() ?? [], working),
-			work.subjects ?? [],
-		);
+		// A README subject whose hub takes no need, declared before config
+		// refused one, comes after the led areas, so within MOST_SUBJECTS it
+		// never pushes out an area a need does reach (#2220's sixth
+		// council, F58).
+		const declared = work.subjects ?? [];
+		subjects = subjectsOf(ownedPrefixes(at.owners?.() ?? [], working), [
+			...declared.filter((one) => !hubTakesNone(one)),
+			...(quest && at.ledAreas ? at.ledAreas(quest) : []),
+			...declared.filter(hubTakesNone),
+		]);
 		serves = work.serves ?? [];
+		lineage =
+			work.lineage && !splitFromItself(work.lineage.split_from, work.quest)
+				? work.lineage
+				: undefined;
 		shares = work.shares ?? [];
 		repo = work.repo;
 		publish();
+		// Told last, so the peer it tells of is whole and published first.
+		if (newly.length === 0) return;
+		try {
+			at.onSetAside?.(newly);
+		} catch {
+			// Untold, as a stale pi throws once a reload replaced it: the next
+			// refresh tells them, and the caller's refresh still stands.
+			aside = new Set(nowAside.filter((group) => !newly.includes(group)));
+		}
 	};
 	refresh();
+	if (readOff) {
+		readOlderOff()
+			.found.then((found) => {
+				const more = found.filter((address) => !older.includes(address));
+				if (disposed || more.length === 0) return;
+				older = [...older, ...more];
+				refresh();
+			})
+			.catch(() => {
+				// A refresh that threw here has `older` already grown, so the
+				// peer's next refresh, at its next message or publish, says it.
+			});
+	}
 	return {
 		session: at.session,
 		get addresses() {
@@ -695,6 +870,10 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		get joined() {
 			return joined;
+		},
+		get setAside() {
+			const kept = new Set(inForce());
+			return joined.filter((group) => !kept.has(group));
 		},
 		get stops() {
 			return stops;
@@ -825,6 +1004,12 @@ export function localPeer(at: Surroundings): Peer {
 			// A sender finds it parked by this, so it lands before the park.
 			at.presences.settle();
 		},
+		unpark() {
+			if (!parked) return;
+			parked = false;
+			wakeFile = undefined;
+			publish();
+		},
 		end() {
 			// A parked session is still there to wake, so it hasn't ended.
 			if (parked) return;
@@ -839,9 +1024,16 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		join(group) {
 			if (joined.includes(group)) return false;
+			if (joinRefused(groups(), group) !== undefined) return false;
 			joined = [...joined, group].sort();
-			refresh();
-			return true;
+			joining = group;
+			try {
+				refresh();
+			} finally {
+				// Only this join's own refresh leaves its group untold.
+				joining = undefined;
+			}
+			return groups().includes(group);
 		},
 		leave(group) {
 			if (!joined.includes(group)) return false;

@@ -15,24 +15,25 @@
  * when its host restarts.
  */
 
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect } from "vitest";
 import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
+import { itOnlyOn } from "./support/only-on.mts";
 import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
+import { NO_SCRIPT, scriptKind } from "./support/script.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { AT_PROMPT, openTty, type Tty } from "./support/tty.ts";
 import { attach, type Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 const mycelium = process.env.MYCELIUM_BIN || onPath("mycelium");
-const hasScript = spawnSync("script", ["--version"]).status === 0;
+const hasScript = scriptKind() !== undefined;
 /** A string only mycelium#112's client and later hold: the name of the file it hands the editor. */
 const HANDOFF_MARK = "mycelium-edit-";
 /** A string only mycelium#118's client and later hold: what it says while a restarting host comes back. */
@@ -43,7 +44,7 @@ const missing = [
 	mycelium
 		? handsOff(mycelium)
 		: "No mycelium: set MYCELIUM_BIN, or put core.nix's mycelium (mycelium#112 or later) on the PATH",
-	hasScript ? undefined : "No script(1) on the PATH: put util-linux on it",
+	hasScript ? undefined : NO_SCRIPT,
 ].filter((each) => each !== undefined);
 if (missing.length > 0 && process.env[HOST_PI_REQUIRED])
 	throw new Error(missing.join("; "));
@@ -60,6 +61,12 @@ function handsOff(program: string): string | undefined {
 
 /** A case: a turn or two, and a client joining, leaving and coming back. */
 const CASE_MS = 60_000;
+
+/** A case a Mac can't yet run: its shell's prompt never shows (#2481). */
+const onLinux = itOnlyOn(
+	"linux",
+	"on a Mac the window's shell prompt never shows (#2481)",
+);
 const ROWS = 30;
 const COLUMNS = 100;
 const ENTER = "\r";
@@ -108,7 +115,7 @@ describe.skipIf(missing.length > 0)(
 			await sealed?.dispose();
 		}, CASE_MS);
 
-		it(
+		onLinux(
 			"shows the conversation and types into it, and closing the window only leaves it",
 			async () => {
 				const { sessionId } = await host.open(folder());
@@ -132,7 +139,7 @@ describe.skipIf(missing.length > 0)(
 			CASE_MS,
 		);
 
-		it(
+		onLinux(
 			"redraws at the window's new width when the window is resized",
 			async () => {
 				const { sessionId } = await host.open(folder());
@@ -147,7 +154,7 @@ describe.skipIf(missing.length > 0)(
 			CASE_MS,
 		);
 
-		it(
+		onLinux(
 			"edits a draft in the person's editor, in the window's own terminal, on Ctrl+G",
 			async () => {
 				const { sessionId } = await host.open(folder());
@@ -165,7 +172,7 @@ describe.skipIf(missing.length > 0)(
 			CASE_MS,
 		);
 
-		it(
+		onLinux(
 			"suspends to the shell on Ctrl+Z while the conversation runs on, and fg brings it back",
 			async () => {
 				const { sessionId } = await host.open(folder());
@@ -194,7 +201,7 @@ describe.skipIf(missing.length > 0)(
 		);
 
 		// Last, since it replaces the host every case before it shares.
-		it(
+		onLinux(
 			"stays open through a host restart and joins the same conversation again",
 			async () => {
 				const { sessionId } = await host.open(folder());

@@ -18,6 +18,7 @@ import {
 	isParked,
 	writeParked,
 } from "../../../lib/internal/session/park.ts";
+import { MOST_HOLD_MS } from "../../../lib/mesh/lease.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
 	holderSteers,
@@ -150,6 +151,38 @@ describe("waking a parked peer", () => {
 		).toBe(true);
 	});
 
+	it("wakes it for a question re its pivot, from whoever and to wherever", () => {
+		// A session that can't take up a pivot asks a question re it, owed
+		// a turn even from a session whose presence here names no one who
+		// leads it, sent to a group rather than to its address. Any question
+		// it hears wakes it, re its pivot or not, so this pins the question
+		// rather than the re (#2315's stack round, F7). News re the pivot
+		// from such a session is an old session's ack, left for the next
+		// start.
+		const pivot = message({
+			id: "1-85PKB2-1-pppp",
+			from: "85PKB2",
+			intent: "pivot",
+			pid: 3,
+		});
+		const refusal = message({
+			intent: "question",
+			to: ["#quest/wcjqsg"],
+			re: pivot.id,
+			text: "can't take it up: the cap waits on a review; may it wait?",
+		});
+		const read = (id: string) => (id === pivot.id ? pivot : undefined);
+
+		expect(
+			wakes(refusal, parked, read),
+			"a question re its pivot wakes it",
+		).toBe(true);
+		expect(
+			wakes({ ...refusal, intent: "fyi" }, parked, read),
+			"news re its pivot stays for its next start",
+		).toBe(false);
+	});
+
 	it("wakes it for an answer to its question, however it was sent", () => {
 		const asked = message({
 			id: "1-85PKB2-1-bbbb",
@@ -200,7 +233,105 @@ describe("waking a parked peer", () => {
 		expect(woken).toEqual(["s-parked"]);
 		expect(asked).toEqual([["s-parked", "2-80ECO2-1-aaaa"]]);
 	});
+
+	it("looks at the marker only of a parked peer the message reaches", () => {
+		// On 26 November one start's catch-up spent 1.4 s on its thread
+		// looking at every parked peer's marker for each message carried in.
+		const unaddressed: Presence = {
+			...parked,
+			session: "s-unaddressed",
+			addresses: ["QQQQQQ"],
+			groups: [],
+		};
+		const looked: string[] = [];
+
+		const woken = wakeParked(
+			message(),
+			[unaddressed, parked],
+			nothing,
+			(session) => {
+				looked.push(session);
+				return true;
+			},
+			() => {},
+		);
+
+		expect(looked, "a peer not addressed had its marker looked at").toEqual([
+			"s-parked",
+		]);
+		expect(woken, "the peer addressed wasn't woken").toEqual(["s-parked"]);
+	});
+
+	it("leaves the marker of a parked peer on another machine out of a hold to the machine", () => {
+		const elsewhere: Presence = {
+			...parked,
+			session: "s-elsewhere",
+			addresses: ["WWWWWW"],
+			machine: "equilibrius",
+		};
+		const looked: string[] = [];
+
+		wakeParked(
+			message({ to: ["#all"], intent: "hold" }),
+			[elsewhere, parked],
+			nothing,
+			(session) => {
+				looked.push(session);
+				return true;
+			},
+			() => {},
+		);
+
+		expect(
+			looked,
+			"a peer on another machine had its marker looked at for this machine's hold",
+		).toEqual(["s-parked"]);
+	});
+
+	it("judges a message at its own time unless told when", () => {
+		const hold = lapsedHold();
+		const woken = (judged?: { now: number }) =>
+			wakeParked(
+				hold,
+				[parked],
+				nothing,
+				() => true,
+				() => {},
+				judged,
+			);
+
+		expect(woken(), "a hold judged at its own time didn't wake").toEqual([
+			"s-parked",
+		]);
+		expect(
+			woken({ now: Date.now() }),
+			"a hold that had lapsed by the time it was judged woke",
+		).toEqual([]);
+	});
+
+	it("judges one message at its own time unless told when", () => {
+		const hold = lapsedHold();
+
+		expect(
+			wakes(hold, parked, nothing),
+			"a hold judged at its own time didn't wake",
+		).toBe(true);
+		expect(
+			wakes(hold, parked, nothing, undefined, Date.now()),
+			"a hold that had lapsed by the time it was judged woke",
+		).toBe(false);
+	});
 });
+
+/**
+ * A hold sent an hour past the longest a hold lasts, so it is live at
+ * its own time and lapsed now.
+ */
+function lapsedHold(): Message {
+	const hourMs = 60 * 60 * 1000;
+	const sent = new Date(Date.now() - MOST_HOLD_MS - hourMs);
+	return message({ intent: "hold", at: sent.toISOString() });
+}
 
 describe("waking a parked peer for a message carried in", () => {
 	const here: Presence = {

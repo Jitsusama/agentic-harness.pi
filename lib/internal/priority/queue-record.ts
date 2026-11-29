@@ -7,8 +7,10 @@
 
 import { NOBODY } from "./awaited.ts";
 import type { Processes } from "./folder.ts";
+import type { Late } from "./job.ts";
 import { workNameIn } from "./name.ts";
 import { type Outcome, ranSAfter } from "./outcome.ts";
+import { type PushClass, pushClassOfJob } from "./push-class.ts";
 import {
 	CLASS_OF,
 	type Class,
@@ -70,6 +72,12 @@ export interface QueueRecord {
 		readonly owner: Job["owner"];
 		readonly what: string;
 		readonly memoryGib: number;
+		/**
+		 * The class World's push gate ranks it by, which it waits by among
+		 * the walks, 0 first: its own, or 2 for one that carries none. Only
+		 * for a walk of World's objects.
+		 */
+		readonly pushClass?: PushClass;
 		/** When it started, or began to wait. */
 		readonly since: string;
 		/** Its place in line, from 1, while it waits. */
@@ -95,6 +103,14 @@ export interface QueueRecord {
 		readonly lastRanS?: number;
 		/** Why it waits, while it waits. */
 		readonly waitingOn?: WaitReason;
+		/** Waiting past when it was due to start, its waiter told so. */
+		readonly overdue?: true;
+		/**
+		 * Where it stood when first found overdue, as its waiter was told:
+		 * kept as it was then rather than read again, so the record changes
+		 * once as it is found, not with every pressure after (late.ts).
+		 */
+		readonly late?: Late;
 	}[];
 	/** Minutes some job waited today though the memory it needed was free. */
 	readonly wasted: {
@@ -148,7 +164,7 @@ export function queueRecord(
 		waitsWithRoom(jobs, reading) && carried.minute !== minute
 			? { today: carried.today + 1, day, minute }
 			: carried;
-	const waiting = waitingInOrder(jobs, awaited, first);
+	const waiting = waitingInOrder(jobs, now, awaited, first);
 	const reasons = waitReasons(jobs, reading, now, rules, awaited, first);
 	return {
 		v: 1,
@@ -190,6 +206,9 @@ export function queueRecord(
 				owner: job.owner,
 				what: job.what,
 				memoryGib: needsGibOf(job),
+				...(job.kind === "world-walk"
+					? { pushClass: pushClassOfJob(job) }
+					: {}),
 				since: job.started ?? job.since,
 				...(job.started === undefined && !job.planning
 					? { place: waiting.indexOf(job) + 1 }
@@ -207,6 +226,9 @@ export function queueRecord(
 				...(name !== undefined ? { name } : {}),
 				...(lastRanS !== undefined ? { lastRanS } : {}),
 				...(waitingOn !== undefined ? { waitingOn } : {}),
+				...(job.started === undefined && job.late !== undefined
+					? { overdue: true as const, late: job.late }
+					: {}),
 			};
 		}),
 		wasted,

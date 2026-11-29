@@ -213,6 +213,19 @@ its time, since a gate skipped whenever it breaks guards nothing. It
 came of four checks going red on core.nix's main on 8 November, each
 from a branch that built before rebasing.
 
+A merge that asks for a `method` hands it to the gate in
+`REVIEW_MERGE_METHOD`, and a merge that asks for none runs the gate
+with that variable unset, so one left in pi's own environment never
+reads as asked; merge-net reads it to merge each rider as asked. On
+a `github:` repo a method other than `merge`, `squash` or `rebase` is
+refused before the gate runs, since those are the only words its gate
+acts on; another forge's gate is handed the method as asked, text a
+model wrote, which that gate must treat as untrusted. A blank method
+is none. With none asked the backend chooses (GitHub by the repo's
+settings), so a gate that merges should take the same default as the
+repo, not guess one. The gate runs before the person confirms, so a
+gate that merges as it runs acts on a method nobody has approved yet.
+
 A gate has five minutes unless it names its own, from 1 to 180:
 
 ```json
@@ -333,21 +346,78 @@ round that would ask more than `maxReviewers` reviewers, eight by
 default, is refused with the count and how to raise it.
 
 Rounds on one machine start in the order they were asked, each as
-soon as the machine has memory for it: while the kernel's memory
-`full avg60` is under 10, read from `/proc/pressure/memory`
-(`lib/core/review/ask/memory-room.ts`), and at most two a minute,
-so a long line drains no faster than that minute-long average can
-show what the rounds before took. A machine that keeps no such
-reading, as a Mac, always has room, and keeps the two a minute. A
+soon as the machine has room for it. On Linux that is while the
+kernel's memory `full avg60` is under 5, `MemAvailable` is at least
+16 GiB (half of all memory on a machine with less than 32 GiB) and
+CPU `some avg60` is under 20 on the agents' slice and under 2 on
+Joel's app and session slices, read from `/proc/pressure`,
+`/proc/meminfo` and each slice's `cpu.pressure`
+(`lib/internal/machine/room.ts`). The jobs slice stalls on itself by
+design, so it holds nothing; where a slice can't be read, the
+machine's CPU `some avg60` must be under 40, and the hold says so. They
+start at most two a minute, so a long line drains no faster than those
+minute-long averages can show what the rounds before took. While
+the machine is quiet, well inside every bar (memory `full avg60`
+under 2, CPU `some avg60` under 25 and at least 20 GiB
+available), a round starts one look, fifteen seconds, after the
+last, and the live `MemAvailable` stops a burst the averages are
+slow to show (27 November). A figure Linux doesn't keep holds
+nothing back. The CPU bar came on 26 November, when optimus sat
+over 40 for an hour with 24 councils running, since only memory
+was read. A Mac is never quiet, and keeps none of those
+figures, so it reads the rule the machine queue reads there
+(`lib/core/review/ask/mac-room.ts`): it is short at the kernel's warning pressure, after a swap-out within
+the last minute, or with under 35% of its memory available. It reads
+only `/usr/sbin/sysctl` and `/usr/bin/vm_stat`, each apart and
+without blocking, and waits for a reading a minute old, from the
+swap history every session shares in the queue's lock folder. A
+program that takes past 5 seconds reads as short, as a Mac swapping
+hard makes it. A Mac starts one round at a time unless
+`roundsAtOnce` under `mac` sets more (a whole number; anything
+else reads as one): while that many rounds' reviewers are running
+or starting there, by the leases its rounds' folders keep, the next
+waits for one to end, saying how long each has run. Below that number
+with a round running, a further round starts only once every round
+running is 3 minutes in, when its reviewers have loaded and the
+reading includes them, and only while `kern.memorystatus_level`
+reads at least 60% free, since a round takes 3 to 4 GB; the wait
+says which of the count, a round too young or too little free held
+it. A round past two hours holds no start, however
+its supervisors stand, since the longest reviewer wall here is 90
+minutes and a wedged supervisor would otherwise hold every round
+behind it. A retry's reviewer counts while it runs, and so does a
+reviewer whose model runs elsewhere, since its supervisor runs here.
+It also starts at most one round every three minutes, which a
+`startSpacingMinutes` may widen but never narrow, since a round's
+reviewers show in its swap-outs only once they have loaded. That is
+the time a round takes to settle in, so the next start always finds
+the last round's folder to count and age: a round takes its start
+just before its reviewers start, and a closer start could pass beside
+one yet to leave its folder. One reading, or one failure to read, serves a session's
+rounds for 20 seconds, and a program that sits out its timeout is
+killed. A short reading holds a round for as long as it lasts, as on
+Linux. A wait with no verdict, for a figure it can't read or a
+baseline not yet a minute old, lasts at most 10 minutes of looks for
+the session's rounds, under the 15 the velocity cell allows. After
+that the next round to start starts and says why, and the next round
+waits its own 10 minutes. The wait starts over after a minute with
+no round looking, as while each waits behind a running round. On 25 November a Mac swapped hard while rounds still
+started on it, and Joel's window froze; on 26 November two rounds
+ran on it at once.
+Rounds with the same first ask, as two sessions' rounds on one
+change always have, take their turns by ticket id, so every look
+agrees which is ahead. A
 round that waited says how long, behind whom, and what the machine
 was short of. On 24 November a round waited half an hour behind ten
 others under the fixed three-minute gap this replaced, on a machine
 with room for all of them. `startSpacingMinutes` under `ask` sets a
-wider gap between starts, for a machine that wants one, held between
-half a minute and thirty minutes. Below half
-a minute a round could lose a start it took to the next one before
-it looked again, and a round reads its spacing once, so a mistyped
-hour would hold it that long even after the config was put right.
+gap between starts for a machine that wants one, held between half
+a minute and thirty minutes, and while it is set the quiet pace is
+not taken, since a gap set by hand may be for what pressure can't
+show, such as a provider's limit. Each waiting round reads it again
+at each look, keeping the last good value while the config can't be
+read. Below half a minute two rounds could start before a round that
+lost track of the start it took looked again.
 
 Persona charters are read from your persona directory first and
 then from `personas/` here, which ships seven: the four above,

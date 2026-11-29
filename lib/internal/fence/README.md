@@ -56,6 +56,14 @@ would miss what another binds over it.
 - **`fence-hidden.ts`**: what the fence keeps from every command,
   read from `data/fence-hidden.json`, which core's secret asks read
   too.
+- **`grantArgs` in `fence.ts`**: what the machine grants the strict
+  profile (`../sandbox/machine-grants.ts`), bound into the strict
+  fence's root after its own `/dev` and emptied runtime folder, which
+  would hide a granted device or token; read-only for a read,
+  writable for a write, a device for a path under `/dev`.
+- **`fence-let-through.ts`**: the names the fence lays in the runtime
+  folder itself, its doors and pi's folder, read by the fence and by a
+  machine's grants, which may bind over none of them.
 - **`fence-gpu.ts`**: the GPU's render nodes, bound into every
   fence's /dev, and never a card node.
 - **`fence-git-root.ts`**: a worktree's shared git folder, read-only
@@ -89,6 +97,10 @@ would miss what another binds over it.
   reviewers may start, which they do only while this package runs
   from pi's installed packages, since each loads its files outside
   the fence.
+- **`package-root.ts`**: this package's own folder as the process
+  loaded it, apart from `installed-only.ts`, which reads pi's settings
+  through pi's own package, so the fence's code that scripts and
+  reviewers' launchers reach under plain node loads without pi.
 - **`fence-run.ts`**: one command in the fence for a caller outside
   pi, such as the mycelium node's `runs` prefix: the agent fence, or
   the strict profile inside the fence's bubblewrap root, refusing a
@@ -135,12 +147,27 @@ would miss what another binds over it.
   files and programs' entries whose settings name a command, with
   the caches within them bound back and the programs given a home of
   their own in the sandbox's cache.
+- **`fence-repository-homes.ts`**: the folders outside the home folder
+  the person's settings name in `sections.fence.repositoryHomes`, read
+  from the settings file in the home folder whenever it changes, which
+  the fence keeps read-only as it keeps `~/src`; on Linux only, and
+  never the disk, the home folder, the harness's install, pi's own
+  cache or state folder, or a link. The git guard trusts a home only
+  while it is the folder pi's record, written by the first pi to read
+  it, says it first was.
 - **`fence-seed.ts`**: those own homes seeded from what the person's
   programs already downloaded (cargo's crates, index and git clones),
   copied one way by reflink, again at most every ten minutes.
 - **`fence-copy.ts`**: where the fence keeps the copies it binds over
   files inside, pi's folder in the runtime folder, written when they
   change.
+- **`fence-gcloud-ssh.ts`**: the session's copies of what gcloud's ssh
+  writes in `~/.ssh`: its known hosts, bound writable and brought up to
+  date before each command, and a stand-in for its private key, so
+  gcloud signs through pi's agent proxy rather than making a key.
+- **`fence-folders.ts`**: the folders those copies and dev's are kept
+  in, made for this account alone where several pis may race to, and
+  never a link or a folder another account left taken for pi's own.
 - **`fence-npmrc.ts`**: the copy of `~/.npmrc` the fence binds over it,
   every line but its registry tokens'.
 - **`fence-quest-locks.ts`**: the quest lock folder bound back writable

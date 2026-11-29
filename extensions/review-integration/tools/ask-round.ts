@@ -9,12 +9,18 @@
  * not with how any one kind of round runs.
  */
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { memoryShort } from "../../../lib/core/review/ask/memory-room.ts";
+import {
+	macRoundRoom,
+	type RoundRoom,
+} from "../../../lib/core/review/ask/mac-room.ts";
 import {
 	awaitCouncilStart,
+	COUNCIL_START_SPACING_MS,
 	type CouncilStart,
 	newestRosterStartIn,
+	type RoomHeld,
 } from "../../../lib/core/review/ask/start-spacing.ts";
 import {
 	type AskRun,
@@ -31,6 +37,10 @@ import {
 	touchedBy,
 } from "../../../lib/core/review/index.ts";
 import { loadPackageConfig } from "../../../lib/internal/config/loader.ts";
+import {
+	machineQuiet,
+	machineShort,
+} from "../../../lib/internal/machine/room.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { REVIEW_SLUG } from "../config.ts";
 import {
@@ -41,7 +51,17 @@ import {
 	sessionKey,
 } from "../engine.ts";
 import { rangeProposal } from "../range.ts";
-import { builtInPersonaDir, startSpacingMs } from "../roster.ts";
+import {
+	builtInPersonaDir,
+	macRoundsAtOnce,
+	startSpacingMs,
+} from "../roster.ts";
+import {
+	type RunningRound,
+	rosterRoundsRunning,
+	roundsHeld,
+	SETTLED_AFTER_MS,
+} from "../round-running.ts";
 import { roundToRead } from "../round-to-read.ts";
 import type { ReadableTree } from "../work.ts";
 import { isWorldWork, urgentMarks } from "./ask-line.ts";
@@ -170,40 +190,213 @@ export async function awaitRosterStart(
 	change: string,
 	signal: AbortSignal | undefined,
 	kind: RosterRound,
+	room: RosterRoom = roundRoom(process.platform),
 ): Promise<CouncilStart> {
 	// A round a session on an older install started never joined the
 	// line, but its reviewers' folder says when it began, read again at
 	// each look since such rounds start while this one waits.
 	const runs = join(runArtifactDir(), "runs");
-	const spacingMs = await configuredSpacing();
 	const line = councilStartsPath();
-	return await awaitCouncilStart(
+	const spacing = spacingAtLeast(
+		spacingKeptAcrossFailedReads(configuredSpacing),
+		room.spacingMs,
+	);
+	const start = await awaitCouncilStart(
 		line,
 		{
 			by: sessionKey(),
 			change,
 			kind,
 			leads: await isWorldWork(change),
+			...(room.away === true ? { away: true } : {}),
 			urgent: () => urgentMarks(line),
 			startedElsewhere: () => newestRosterStartIn(runs),
-			room: () => memoryShort(),
-			...(spacingMs === undefined ? {} : { spacingMs }),
+			room: () => room.short(),
+			...(room.quiet === undefined ? {} : { quiet: room.quiet }),
+			// Read at each look, so a spacing set while rounds wait reaches
+			// them; never under the room's own, which a config can't narrow.
+			spacing,
 		},
 		signal,
 	);
+	return withUnjudged(start, room.startedUnjudged());
 }
 
 /**
- * The spacing this machine's config sets between round starts, or
- * undefined for none, so rounds start on room, two a minute at most. A
- * config that can't be read is read as setting none, rather than
- * stopping a round over a setting it may not even hold.
+ * The start's answer, saying too that the round started though its
+ * room couldn't be judged, when `unjudged` says it did.
  */
-async function configuredSpacing(): Promise<number | undefined> {
+export function withUnjudged(
+	start: CouncilStart,
+	unjudged: string | undefined,
+): CouncilStart {
+	if (unjudged === undefined) return start;
+	return {
+		...start,
+		waited: [start.waited, unjudged].filter(Boolean).join(" "),
+	};
+}
+
+/**
+ * A spacing reader that never answers under `floor`, where one is
+ * given: a config may widen a machine's own spacing, never narrow it.
+ */
+export function spacingAtLeast(
+	read: () => Promise<number | undefined>,
+	floor: number | undefined,
+): () => Promise<number | undefined> {
+	if (floor === undefined) return read;
+	return async () => Math.max((await read()) ?? 0, floor);
+}
+
+/**
+ * The least a Mac leaves between round starts, whatever its config
+ * sets: its swap-outs show a round's reviewers only once they have
+ * loaded, a minute or more after the start, so two a minute would
+ * start a third before the first showed. It is the time a round takes
+ * to settle in, so the next start always finds the last round's folder
+ * and judges it by its age: a round takes its start last, just before
+ * its reviewers, and a shorter gap would let a start pass beside one
+ * that had yet to leave its folder, seen by neither the count nor the
+ * age (F1, F11, F13). A config may set it wider.
+ */
+export const MAC_SPACING_MS = SETTLED_AFTER_MS;
+
+/**
+ * The room a round reads on `platform`: a Mac waits while the roster
+ * rounds running there number the config's `review.mac.roundsAtOnce`,
+ * one unless it says more, and below that while any of them is young
+ * or its memory reads too little free for another, as `roundsHeld`
+ * judges; then it reads the queue's rule for a Mac, since it keeps no
+ * pressure file, and spaces its starts at least
+ * {@link MAC_SPACING_MS} apart, wider where config says; Linux
+ * reads its memory and CPU pressure and available memory, runs rounds
+ * side by side, and alone keeps the readings a quiet machine is judged
+ * on.
+ */
+export function roundRoom(
+	platform: NodeJS.Platform,
+	mac: () => RoundRoom = macRoundRoom,
+	running: () => Promise<readonly RunningRound[]> = macRoundsRunning,
+	atOnce: () => Promise<number> = configuredRoundsAtOnce,
+): RosterRoom {
+	if (platform === "darwin") {
+		const room = mac();
+		return {
+			short: async () => {
+				const held = await roundsHeld(await running(), await atOnce(), () =>
+					room.freePercent(),
+				);
+				if (held !== undefined) {
+					const reading = held.by === "free" ? MAC_ROOM : MAC_ROUND_RUNNING;
+					return macHeld(reading, held.said);
+				}
+				const short = await room.short();
+				return short === undefined ? undefined : macHeld(MAC_ROOM, short);
+			},
+			startedUnjudged: () => room.startedUnjudged(),
+			spacingMs: MAC_SPACING_MS,
+		};
+	}
+	return {
+		short: () => machineShort(),
+		startedUnjudged: () => undefined,
+		quiet: () => machineQuiet(),
+	};
+}
+
+/**
+ * The room a round whose reviewers run on a room waits on: none of this
+ * machine's, since its reviewers load and think there. It stands in the
+ * line ahead of the rounds that wait on this machine's bars, since none
+ * of those holds it, and keeps the spacing. On 27 November optimus's
+ * line held 57 rounds behind its memory bar, which a round sent to a
+ * room would have waited behind too.
+ */
+export const ROOM_ROUND: RosterRoom = {
+	short: async () => undefined,
+	startedUnjudged: () => undefined,
+	away: true,
+};
+
+/**
+ * The room a roster round waits on: what keeps it from starting, the
+ * spacing its machine keeps when the config sets none, and whether the
+ * machine is quiet enough to start sooner, where it can tell.
+ */
+export interface RosterRoom extends Omit<RoundRoom, "short" | "freePercent"> {
+	/** What keeps a round from starting now, or nothing when there's room. */
+	readonly short: () => Promise<RoomHeld | undefined>;
+	/** The least spacing between starts, which the config may only widen. */
+	readonly spacingMs?: number;
+	/** Whether the machine is quiet; left out where it can't be read. */
+	readonly quiet?: () => Promise<boolean>;
+	/** Whether the round's reviewers run on another machine. */
+	readonly away?: boolean;
+}
+
+/** The names the line shows for what holds a Mac's round. */
+const MAC_ROUND_RUNNING = "another round on this Mac";
+const MAC_ROOM = "the Mac's memory";
+
+/**
+ * A Mac's hold, which is never passed in time: its rounds start as
+ * many at a time as its config allows on what memory the queue's rule
+ * reads, and a start past either runs the Mac out of it.
+ */
+function macHeld(reading: string, said: string): RoomHeld {
+	return { said, readings: [reading], passable: false };
+}
+
+/** The roster rounds still running on this Mac, newest first. */
+function macRoundsRunning(): Promise<readonly RunningRound[]> {
+	return rosterRoundsRunning(runArtifactDir());
+}
+
+/**
+ * How many roster rounds this Mac's config lets run at once, read at
+ * each look as the spacing is, so a value set while rounds wait reaches
+ * them. One when the config can't be read, as for a bad value, since
+ * one at a time only waits longer.
+ */
+async function configuredRoundsAtOnce(): Promise<number> {
+	const loaded = await loadPackageConfig();
+	if (!loaded.ok) return 1;
+	const review = loaded.config.sections[REVIEW_SLUG];
+	return macRoundsAtOnce(isRecord(review) ? review.mac : undefined);
+}
+
+/** A config read: what it set, or that it couldn't be read. */
+type SpacingRead = { readonly ms: number | undefined } | undefined;
+
+/**
+ * A spacing reader that answers, when a read fails, what the last good
+ * read said, so a config caught half-saved while rounds wait takes none
+ * of them to the quickest pace. A first read that fails answers the
+ * line's default, as though nothing were known, since the config may
+ * set a wide spacing for what pressure can't show.
+ */
+export function spacingKeptAcrossFailedReads(
+	read: () => Promise<SpacingRead>,
+): () => Promise<number | undefined> {
+	let kept: { readonly ms: number | undefined } | undefined;
+	return async () => {
+		kept = (await read()) ?? kept;
+		return kept === undefined ? COUNCIL_START_SPACING_MS : kept.ms;
+	};
+}
+
+/**
+ * The spacing this machine's config sets between round starts, with ms
+ * undefined for none, so rounds start on room, two a minute at most, or
+ * quicker while the machine is quiet. Undefined when the config can't be
+ * read, rather than stopping a round over a setting it may not even hold.
+ */
+async function configuredSpacing(): Promise<SpacingRead> {
 	const loaded = await loadPackageConfig();
 	if (!loaded.ok) return undefined;
 	const review = loaded.config.sections[REVIEW_SLUG];
-	return startSpacingMs(isRecord(review) ? review.ask : undefined);
+	return { ms: startSpacingMs(isRecord(review) ? review.ask : undefined) };
 }
 
 /**
@@ -260,6 +453,99 @@ export async function material(bound: Awaited<ReturnType<typeof boundFor>>) {
 		);
 	}
 	return { proposal, diff };
+}
+
+/** Where a change a round reads stands: its head and its base. */
+interface ChangeStands {
+	readonly head: string | undefined;
+	readonly base: string | undefined;
+}
+
+/** Where each change a round reads stands, keyed by its label. */
+export type RoundRefs = ReadonlyMap<string, ChangeStands>;
+
+/** Where each of a round's changes stands, as its proposals say. */
+export function refsOf(
+	changes: readonly {
+		readonly change: { readonly label: string };
+		readonly proposal: {
+			readonly headCommit?: string | undefined;
+			readonly baseCommit?: string | undefined;
+		};
+	}[],
+): RoundRefs {
+	return new Map(
+		changes.map(({ change, proposal }) => [
+			change.label,
+			{ head: proposal.headCommit, base: proposal.baseCommit },
+		]),
+	);
+}
+
+/**
+ * What a round says of what changed while it waited for its start, or
+ * nothing when all held still. Heads first: each that moved, and each
+ * change that came into the round or left it. Else bases, since a still
+ * head over a moved base is another diff. Else a tree a sweep took,
+ * which building again cut afresh.
+ */
+export function waitChanged(
+	before: RoundRefs,
+	after: RoundRefs,
+	treeWasGone: boolean,
+): string | undefined {
+	const labels = [...new Set([...before.keys(), ...after.keys()])];
+	const heads = labels.flatMap((label) => {
+		const from = before.get(label);
+		const to = after.get(label);
+		if (from === undefined) return [`${label} came in at ${short(to?.head)}`];
+		if (to === undefined) return [`${label} left it`];
+		return from.head === to.head
+			? []
+			: [`${label} from ${short(from.head)} to ${short(to.head)}`];
+	});
+	if (heads.length > 0) {
+		const which = heads.length === 1 ? "a head" : `${heads.length} heads`;
+		return `While it waited, ${which} moved, so it reads what is there now: ${heads.join("; ")}.`;
+	}
+	const bases = labels.flatMap((label) => {
+		const from = before.get(label)?.base;
+		const to = after.get(label)?.base;
+		return from === to ? [] : [`${label} from ${short(from)} to ${short(to)}`];
+	});
+	if (bases.length > 0) {
+		const which = bases.length === 1 ? "a base" : `${bases.length} bases`;
+		return `While it waited, ${which} moved, so it reads the diff there is now: ${bases.join("; ")}.`;
+	}
+	return treeWasGone ? TREE_CUT_AGAIN : undefined;
+}
+
+/** A head as a round's answer names it: its first eight characters. */
+function short(head: string | undefined): string {
+	return head === undefined ? "nothing" : head.slice(0, 8);
+}
+
+/**
+ * Whether the folder a round was to read is gone, as a snapshot cut
+ * before an hours-long wait can be by its start. A reviewer started in a
+ * folder that isn't there fails at once: Node says so as ENOENT on the
+ * binary it spawned, not on the folder.
+ */
+export function treeGone(tree: ReadableTree): boolean {
+	return !existsSync(tree.path);
+}
+
+/** What a round says when the tree it cut was gone by its start. */
+const TREE_CUT_AGAIN =
+	"While it waited, the tree it was to read was gone, so it was cut again.";
+
+/**
+ * What a round says when the change couldn't be read again after its
+ * wait, so it starts nothing rather than reading what may be stale.
+ */
+export function rereadFailed(error: unknown): string {
+	const why = error instanceof Error ? error.message : String(error);
+	return `While it waited for its start, the change couldn't be read again, so it starts nothing rather than read what may have moved: ${why.replace(/\.$/, "")}. Its place in the line is given back; ask again once the change reads.`;
 }
 
 /**

@@ -297,7 +297,19 @@ Three minutes after a session starts, and every hour after, it
 takes back the git worktrees whose recorded sessions have all
 ended, by `reclaim`'s rules: clean, and merged into trunk or,
 detached, at a commit some ref holds. On 26 October, 185 such trees
-sat on one machine, 48 of them reclaimable. A snapshot also goes
+sat on one machine, 48 of them reclaimable. In the outside runner, a
+clean tree on a branch also goes when its HEAD is the head of a pull
+request GitHub merged into trunk, read once a repository from the
+newest thousand, since a squash merge leaves trunk without the
+branch's commits and GitHub then deletes the branch: on 25 November
+one machine kept 169 trees as squash merges or only copies, and 448
+worktrees sat at such a head. Under the tree's record lock, just
+before the move, who works there is asked again and HEAD and branch
+are read again; each such take but the first waits the runner's
+pause, and the branch stays. A repository gh can't list is named in
+the log line's `unlisted`, and its trees kept as before. Hosts list
+nothing, as the listing goes over the network with the lock held. A
+snapshot also goes
 when it is clean and its HEAD never left the commit its record says
 it was cut at, whatever holds that commit: on 18 November one
 machine kept 746 ended snapshots, 25 GiB, most at a pull request's
@@ -326,8 +338,10 @@ Dropping a merged branch with `git branch -D` still reads them all,
 but that cost 0.27 s with 1,130, and detached snapshots, most of
 what a sweep takes, have no branch to drop.
 A tree claimed
-over `work:tree-claims:v1`, one whose record names nobody, and one
-the broker never cut are left alone. The outside runner alone also
+over `work:tree-claims:v1` for good, one whose record names nobody,
+and one the broker never cut are left alone; one claimed only until
+spent goes by the rules above once its sessions end, and by the idle
+rules below only as they say. The outside runner alone also
 finishes up to ten removals a run that stopped part way: folders named
 as cut trees with no `.git` at their top or just below, which no record
 or claim names, reaches into or holds from above, untouched for a day
@@ -339,7 +353,12 @@ as below.
 One sweep runs at a time on a machine, and none starts within 20
 minutes of one ending, told by `sweep.lock.ended` beside the lock:
 each session sweeps on its own timer, and on 18 November about 120
-of them kept one sweep or another running without a break. Each
+of them kept one sweep or another running without a break. The
+outside runner alone waits up to half an hour, looking every ten
+seconds, for another sweep to end, where a host's sweep stands down
+at once: on 25 November its 09:00 and 10:00 runs stood down in about
+20 s, so the removals only it finishes waited. Its line says how long
+it waited in `waitedMs`. Each
 sweep writes a JSON line to `sweep.log` in the work state folder,
 but for one that rested. One that found another running says so,
 as the sign of a sweep that holds the lock and never ends.
@@ -391,8 +410,22 @@ file beyond what builds make again (ignored links, as Nix's `result`,
 and ignored folders builds name, as `node_modules/` and `target/`; any
 other ignored folder, as `.worktrees/`, may hold work), no file marked
 skip-worktree or assume-unchanged, no stash on its branch, no commit
-only its HEAD's reflog holds, not locked and no submodules. One whose
-record names no session stays, as nothing could tell or keep its
+only its HEAD's reflog holds, not locked and no submodules. One a
+holder claims stays, unless it claims it only until spent and some
+holder names it in `idleMayTake`, one list for them all: a live quest
+names there each tree it lists on this machine in a known repository
+but that repository's last whose folder stands, and never one any
+live quest keeps, so the tree its session reopens in stays. The
+holders are asked again as the idle phase begins, since a tree they
+kept may have gone since they chose, and the rules take only what
+both answers name; an ask that fails lets them take none. A list of
+claims, which can't be asked again, lets none go once the run took or
+refused a tree it kept. Once any tree the holders kept goes during
+the idle phase, the rest of the run takes none they let go. A taken tree leaves its
+quest's list, but its branch's alias stays while the branch does, so
+a change on that branch still finds the quest, and goes once a sweep
+deletes the branch. One whose record names no
+session stays, as nothing could tell or keep its
 branch for it. Worktrees go first, with half the share, so a backlog
 of snapshots never starves them, and `idleWorktreesLeft` says how many
 a run left.
@@ -520,12 +553,14 @@ holding commits the carried one lacks, is refused, never written
 over; a tree that already stands as carried is left as it is. Each
 note the memory store here lacks for the quest, judged by its text,
 is added, so arriving twice adds nothing. The session's file is
-placed where pi finds it from its folder here, over any older copy,
-and it ends with `{"kind": "sessions", "sessions": [{"id", "cwd"}],
-"fence"}`, the fence naming what the session ran under; the node
-starts pi under that one, never another. It exits 1 when a tree was
-refused, the notes couldn't be added or nothing came, so nothing
-starts half arrived, and 64 when it was asked wrongly.
+placed where pi finds it from its folder here, by that folder's real
+path, as pi reads it however the node's shell entered it, over any
+older copy, and it ends with `{"kind": "sessions", "sessions":
+[{"id", "cwd"}], "fence"}`, the fence naming what the session ran
+under; the node starts pi under that one, never another. It exits 1
+when a tree was refused, the notes couldn't be added or nothing
+came, so nothing starts half arrived, and 64 when it was asked
+wrongly.
 
 A tree is cloned from a twin, a repository near where it goes with
 the same origin that is neither shallow nor partial, with

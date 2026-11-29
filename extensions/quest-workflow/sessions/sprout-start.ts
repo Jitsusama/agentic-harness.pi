@@ -47,6 +47,10 @@ import {
 	withServed,
 } from "../../../lib/internal/quest/fields/serves.ts";
 import {
+	SPLIT_FROM,
+	splitFromOf,
+} from "../../../lib/internal/quest/fields/split-from.ts";
+import {
 	type SproutSeed,
 	sproutAlias,
 	sproutedWords,
@@ -58,7 +62,7 @@ import {
 	wroteSaid,
 } from "../../../lib/internal/quest/sessions/sprout-seed.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
-import { drawsAsNothing } from "../../../lib/internal/unseen.ts";
+import { shownLines } from "../../../lib/mesh/shown-line.ts";
 import { type RunProgram, runProgram } from "../../../lib/mesh/sprout.ts";
 import { parseRef, type Ref, urlForRef } from "../../../lib/refs/index.ts";
 import { pendingWords } from "../lifecycle.ts";
@@ -73,10 +77,10 @@ const started = (words: string): string =>
 const TIE_PATIENCE_MS = 15_000;
 
 /**
- * The most of mycelium's last line a tie that didn't land quotes in the
- * session's first words: enough for a line of a reason, never a page. It
- * is only what mycelium last wrote, which a kill (SIGKILL) leaves unsaid,
- * so it is quoted as that, never as why.
+ * The most of what mycelium wrote that a tie that didn't land quotes in
+ * the session's first words, every line that shows (stderrSaid): enough
+ * for a reason, never a page. It is only what mycelium wrote, which a
+ * kill (SIGKILL) leaves unsaid, so it is quoted as that, never as why.
  */
 const MOST_QUOTED = 200;
 
@@ -237,16 +241,26 @@ export async function startSprouted(
 		const missing = got === "locked" ? lost(joinMark) : logged !== "logged";
 		if (missing) unrecorded.push(RESTARTED);
 	}
-	if (seed.need && !servesNeed(state, id, seed, locked)) {
-		unrecorded.push(UNSERVED);
+	// A write whose lock didn't come sets `locked`, so the next write
+	// doesn't wait out the same lock again.
+	if (seed.need) {
+		const served = servesNeed(state, id, seed, locked);
+		locked ||= served === "locked";
+		if (served !== "held") unrecorded.push(UNSERVED);
 	}
-	// Only a quest it made, or its own replayed, is sprouted from the cell
-	// that asked: a live one it joined predates it, and may be that very
-	// cell's own, so the map is left saying where it really came from.
-	const tied =
-		held !== undefined && !made
-			? ({ kind: "none" } as const)
-			: await tie(id, seed.from, ctx.cwd, deps.run);
+	// Only a quest it made, or its own replayed, splits from and is
+	// sprouted from the cell that asked: a live one it joined predates it,
+	// and may be that very cell's own, so the map is left saying where it
+	// really came from. A sprout the person started names no cell.
+	const ownQuest = held === undefined || made !== undefined;
+	if (ownQuest && seed.from) {
+		const split = splitsFrom(state, id, seed.from, locked);
+		locked ||= split === "locked";
+		if (split !== "held") unrecorded.push(UNSPLIT);
+	}
+	const tied = ownQuest
+		? await tie(id, seed.from, ctx.cwd, deps.run)
+		: ({ kind: "none" } as const);
 	// The first words reach only the model, so the host's own log keeps
 	// what no quest log could, for whoever reads the machine later.
 	if (unrecorded.length > 0) {
@@ -271,18 +285,19 @@ export async function startSprouted(
  * (an earlier write's lock didn't come) it writes nothing. Answers
  * whether the quest holds all the seed's need gives it to, read from
  * the index without a lock first, so a need with no cell to name, or
- * one already held, is never said to be missing.
+ * one already held, is never said to be missing; locked when the write
+ * threw, as a lock that never came does.
  */
 function servesNeed(
 	state: QuestState,
 	id: string,
 	seed: SproutSeed,
 	locked: boolean,
-): boolean {
+): Written {
 	const cell = seed.need ? needAsker(seed.need) : undefined;
-	if (!seed.need || !cell) return true;
+	if (!seed.need || !cell) return "held";
 	const quest = discoverQuests(state.questsRoot).index.quests.get(id);
-	if (!quest) return false;
+	if (!quest) return "unwritten";
 	const taken = {
 		cell,
 		need: seed.words || seed.need,
@@ -290,19 +305,64 @@ function servesNeed(
 		id: seed.need,
 	};
 	if (withServed(quest.doc.frontMatter._extra?.serves, taken) === undefined) {
-		return true;
+		return "held";
 	}
-	if (locked) return false;
-	try {
-		return mutateQuestFrontMatter(quest.dir, (fm) => {
+	if (locked) return "unwritten";
+	return written(() =>
+		mutateQuestFrontMatter(quest.dir, (fm) => {
 			const serves = withServed(fm._extra?.serves, taken);
 			return serves ? { ...fm, _extra: { ...fm._extra, serves } } : undefined;
-		}).ok;
+		}),
+	);
+}
+
+/** Whether a README write's field is now held, unwritten, or its lock didn't come. */
+type Written = "held" | "unwritten" | "locked";
+
+/**
+ * Make a README write, answering whether it landed. A throw is a lock
+ * that didn't come or a write that failed: the quest stands without its
+ * lineage, the tie after this is still made, and no later write asks
+ * for that lock again.
+ */
+function written(write: () => { ok: boolean }): Written {
+	try {
+		return write().ok ? "held" : "unwritten";
 	} catch {
-		// A lock that didn't come or a write that failed: the quest stands
-		// without its lineage, and the tie after this is still made.
-		return false;
+		return "locked";
 	}
+}
+
+/**
+ * Record on quest `id`'s README the cell `from` its work split from, so
+ * its presence says so and the node's forage draws the split. A README
+ * that can't be written, or whose lock doesn't come, leaves the quest
+ * standing without it, as `servesNeed` does; while `locked` it writes
+ * nothing. A split already recorded is kept, even naming another cell,
+ * since the first start's claim is the one the map drew. Answers
+ * whether the quest says a cell it split from.
+ */
+function splitsFrom(
+	state: QuestState,
+	id: string,
+	from: string,
+	locked: boolean,
+): Written {
+	const quest = discoverQuests(state.questsRoot).index.quests.get(id);
+	if (!quest) return "unwritten";
+	if (splitFromOf(quest.doc.frontMatter._extra?.[SPLIT_FROM]) !== undefined) {
+		return "held";
+	}
+	if (locked) return "unwritten";
+	// Read again under the lock, so a split another start recorded since
+	// is kept rather than overwritten, and the file left as it is.
+	return written(() =>
+		mutateQuestFrontMatter(quest.dir, (fm) =>
+			splitFromOf(fm._extra?.[SPLIT_FROM]) !== undefined
+				? undefined
+				: { ...fm, _extra: { ...fm._extra, [SPLIT_FROM]: from } },
+		),
+	);
 }
 
 /**
@@ -384,6 +444,10 @@ const LINK_UNFOUND =
 /** What a joined quest's missing mark costs a replay of its sprout. */
 const RESTARTED =
 	"a replay of it after this quest ends may start its work again";
+
+/** What a split its quest doesn't record costs the node's forage. */
+const UNSPLIT =
+	"the cell it split from isn't recorded on the quest, so the map can't draw the split";
 
 /** What a need its quest doesn't record costs the node's forage. */
 const UNSERVED =
@@ -787,37 +851,6 @@ async function makeQuest(
 	return make({ ...base, title, note });
 }
 
-/**
- * What ends a line in what mycelium writes, Unicode's own ends too: the
- * next line (U+0085) and the line and paragraph separators.
- */
-const LINE_ENDS = /\r?\n|\r|\u0085|\u2028|\u2029/u;
-
-/** The code point that opens a terminal's escape sequence. */
-const ESCAPE_POINT = 0x1b;
-
-/** The escape, as text. */
-const ESC = String.fromCodePoint(ESCAPE_POINT);
-
-/**
- * A terminal's escape sequence, dropped whole so none of it reads as
- * text: a string (a title, a hyperlink's address) up to the bell or the
- * string's end, or the line's; a colour or a cursor move, 7-bit or
- * 8-bit; or an ESC and the character it takes.
- */
-const ESCAPES = new RegExp(
-	[
-		`${ESC}[\\]P_^X][^\\u0007${ESC}]*(?:\\u0007|${ESC}\\\\|$)`,
-		`${ESC}\\[[0-?]*[ -/]*[@-~]`,
-		"\\u009B[0-?]*[ -/]*[@-~]",
-		`${ESC}[ -/]*[0-~]`,
-	].join("|"),
-	"gu",
-);
-
-/** The control characters, a tab among them, each read as a space. */
-const CONTROLS = /\p{Cc}/u;
-
 /** Tie quest `id` to the cell it came from, saying how it went. */
 async function tie(
 	id: string,
@@ -841,8 +874,11 @@ async function tie(
 			!ran.noFolder &&
 			!ran.stopped)
 	) {
-		const said = lastLine(ran.stderr);
-		return said ? { kind: "unsure", from, said } : { kind: "unsure", from };
+		const said = stderrSaid(ran.stderr);
+		if (said) return { kind: "unsure", from, said };
+		return ran.stderr.trim()
+			? { kind: "unsure", from, hidden: true }
+			: { kind: "unsure", from };
 	}
 	if (ran.neverRan) {
 		return {
@@ -857,44 +893,23 @@ async function tie(
 			: "this session's folder is gone";
 		return { kind: "failed", from, why, retry: false };
 	}
-	const said = lastLine(ran.stderr);
-	const why = said ? wroteSaid(said) : `it ended with ${ran.code ?? "no code"}`;
+	const said = stderrSaid(ran.stderr);
+	const ended = `it ended with ${ran.code ?? "no code"}`;
+	// Words that hide alone are said to be there, in this harness's words
+	// rather than quoted as mycelium's, so withheld words never read as none.
+	const why = said
+		? wroteSaid(said)
+		: ran.stderr.trim()
+			? `${ended} and wrote nothing that shows`
+			: ended;
 	return { kind: "failed", from, why };
 }
 
 /**
- * The last line mycelium wrote with anything left once cleaned (shown),
- * a progress bar's last redraw included, so a line of only marks never
- * hides the reason above it. It's cut to MOST_QUOTED whole characters
- * and ended with "..." where it was cut, so a cut reason never reads as
- * the whole of it, or "" where it wrote none. Lines are read from the
- * end, so only the last few are cleaned however much came before.
+ * Every line mycelium wrote on stderr that shows (shownLines), cut to
+ * MOST_QUOTED characters, so a Rust panic keeps its message between
+ * where it panicked and the hint below; "" where none shows.
  */
-function lastLine(stderr: string): string {
-	const lines = stderr.split(LINE_ENDS);
-	let line = "";
-	for (let at = lines.length - 1; at >= 0 && line === ""; at -= 1) {
-		line = shown(lines[at] ?? "");
-	}
-	const characters = Array.from(line);
-	return characters.length > MOST_QUOTED
-		? `${characters.slice(0, MOST_QUOTED).join("")}...`
-		: line;
-}
-
-/**
- * A line mycelium wrote as it shows, since what it relays may come from a
- * node or a peer. Its escape sequences (ESCAPES) and every character that
- * draws as nothing, a format one or another the node counts as unseen,
- * are dropped. Each control left reads as a space. Its backticks become
- * plain quotes, so none reads as a command beside the one the words ask
- * to run.
- */
-function shown(line: string): string {
-	return Array.from(line.replace(ESCAPES, ""))
-		.filter((each) => !drawsAsNothing(each))
-		.map((each) => (CONTROLS.test(each) ? " " : each))
-		.join("")
-		.replaceAll("`", "'")
-		.trim();
+function stderrSaid(stderr: string): string {
+	return shownLines(stderr, MOST_QUOTED);
 }

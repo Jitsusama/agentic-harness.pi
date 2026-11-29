@@ -57,6 +57,8 @@ import type {
 	ProviderConfig,
 	ProviderModelConfig,
 } from "@earendil-works/pi-coding-agent";
+import { isRecord } from "../../../../lib/internal/record.ts";
+import { atMost } from "../../../support/processes.ts";
 
 /** The api the scripted provider answers under, in every pi. */
 export const SCRIPTED_API = "sealed-faux";
@@ -124,7 +126,7 @@ export const WAITED = "waited-out";
  * `timeout` after long enough for a case to act on its neighbour while
  * it runs, then a word its result shows.
  */
-export const WAITING = `timeout 20 tail -f /dev/null; echo ${WAITED}`;
+export const WAITING = `${atMost(20)} tail -f /dev/null; echo ${WAITED}`;
 
 /** What a conversation is told to leave a background job running past its turn. */
 export const LINGER = "linger";
@@ -134,7 +136,7 @@ export const LINGER = "linger";
  * ended by `timeout` once a case has seen the job outlive its turn, since
  * the harness refuses a long sleep and nothing else is left to stop it.
  */
-export const LINGERING = "timeout 20 tail -f /dev/null";
+export const LINGERING = `${atMost(20)} tail -f /dev/null`;
 
 /** What a conversation is told to leave a job running long enough to move it. */
 export const CARRY = "carry";
@@ -147,7 +149,30 @@ export const CARRIED_END = "carried-job-ended";
  * long enough that a move under way can't wait it out, then a word its
  * result shows.
  */
-export const CARRYING = `timeout 45 tail -f /dev/null; echo ${CARRIED_END}`;
+export const CARRYING = `${atMost(45)} tail -f /dev/null; echo ${CARRIED_END}`;
+
+/** What a conversation is told to leave a job running until its case ends it. */
+export const CARRY_ON = "carry on";
+
+/** The file in the command's home whose arrival ends `carry on`'s follow. */
+export const CARRY_RELEASE = "carry-released";
+
+/**
+ * The follow `carry on` runs: a wait, looking five times a second, for
+ * {@link CARRY_RELEASE}, which its case writes once it has seen the
+ * command outlive a move. No double quotes, which a session file holds
+ * escaped, so its cases still find the command there as it reads.
+ */
+export const CARRIED_FOLLOW = `until [ -e ~/${CARRY_RELEASE} ]; do sleep 0.2; done`;
+
+/**
+ * What bash runs in the background for `carry on`: the follow, so no
+ * wait before its release, however slow a loaded builder makes it, can
+ * see it end of itself, and then a word its result shows. Released
+ * rather than killed, it ends as a plain exit 0, with nothing a signal
+ * makes bash print. `timeout` only bounds a follow a failed case leaves.
+ */
+export const CARRYING_ON = `${atMost(600)} bash -c '${CARRIED_FOLLOW}'; echo ${CARRIED_END}`;
 
 /** The run id of the fleet `fleet-carry` dispatches, so its summary can be found. */
 export const CARRIED_FLEET = "e21-fleet";
@@ -162,8 +187,8 @@ export const LONG_NAP = "long nap";
  * What bash runs for `nap` and `long nap`: the endless follow, ended by
  * `timeout` within a move's time or well past it.
  */
-const NAPPING = "timeout 10 tail -f /dev/null; echo napped";
-const LONG_NAPPING = "timeout 50 tail -f /dev/null; echo napped";
+const NAPPING = `${atMost(10)} tail -f /dev/null; echo napped`;
+const LONG_NAPPING = `${atMost(50)} tail -f /dev/null; echo napped`;
 
 /** What a conversation is told to list the sessions it would reopen. */
 export const REOPEN = "reopen";
@@ -175,7 +200,7 @@ const ANSWERS = 200;
 export const TOKEN_SIZE = { min: 2, max: 2 } as const;
 
 /** Fifty rows from SQLite alone, whatever the ledger holds. */
-const FIFTY_ROWS = `SELECT value FROM json_each('${JSON.stringify(
+export const FIFTY_ROWS = `SELECT value FROM json_each('${JSON.stringify(
 	Array.from({ length: 50 }, (_, at) => at + 1),
 )}')`;
 
@@ -307,17 +332,47 @@ function toldTo(words: string, told: string): boolean {
 }
 
 /**
- * The words of the latest turn's user messages, joined: the harness puts
- * its own notes, such as the quest context, beside what was said, so the
- * words to act on needn't be the last of them.
+ * The words of the user messages since the model's last answer, joined:
+ * the harness puts its own notes, such as the quest context, beside what
+ * was said, so the words to act on needn't be the last of them. Asked
+ * again on a turn it already answered, as a carried run's continue may
+ * ask, it has nothing new to act on: reading back past its answer ran
+ * `carry` twice in h2353 on 27 November.
  */
 function latestWords(heard: readonly Said[]): string {
 	const said: string[] = [];
 	for (const one of [...heard].reverse()) {
-		if (one.role === "user") said.unshift(wordsOf(one));
-		else if (said.length > 0) break;
+		if (one.role !== "user") break;
+		said.unshift(wordsOf(one));
 	}
 	return said.join("\n");
+}
+
+/**
+ * The words of the turn still running: `latestWords` before the tool
+ * calls and results the model has made since, so a second step after
+ * tool_search reads what started the turn. A turn the model ended with
+ * an answer holds none, as `latestWords` says.
+ */
+function turnWords(heard: readonly Said[]): string {
+	let end = heard.length;
+	while (end > 0) {
+		const one = heard[end - 1];
+		if (one?.role !== "toolResult" && !callsTool(one)) break;
+		end -= 1;
+	}
+	return latestWords(heard.slice(0, end));
+}
+
+/** Whether `one` is the model's message calling a tool. */
+function callsTool(one: Said | undefined): boolean {
+	return (
+		one?.role === "assistant" &&
+		Array.isArray(one.content) &&
+		one.content.some(
+			(part: unknown) => isRecord(part) && part.type === "toolCall",
+		)
+	);
 }
 
 /**
@@ -329,7 +384,7 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 	const heard = messages.filter((one) => one.role !== "system");
 	const last = heard.at(-1);
 	if (last?.role === "toolResult") {
-		const told = latestWords(heard);
+		const told = turnWords(heard);
 		const ending = ENDING.exec(told)?.[1];
 		if (last.toolName === "tool_search" && toldTo(told, STORE))
 			return toolCall(faux, "spend", { query: FIFTY_ROWS, limit: 2 });
@@ -341,7 +396,7 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 		const carried = CARRIED.exec(told);
 		if (last.toolName === "tool_search" && carried?.[1] && carried[2])
 			return carriedFleetOf(faux, carried[1], carried[2]);
-		return faux.fauxAssistantMessage("sent");
+		return answerOf(faux, "sent");
 	}
 	const words = latestWords(heard);
 	const delivered =
@@ -353,7 +408,7 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 			text: "pong",
 		});
 	if (/Mesh message \[[0-9a-f]+\][^\n]*:\n\npong/.test(words))
-		return faux.fauxAssistantMessage("pong heard");
+		return answerOf(faux, "pong heard");
 	const ping = /^ping (\S+)$/m.exec(words);
 	if (ping?.[1])
 		return toolCall(faux, "mesh_send", {
@@ -365,7 +420,7 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 		return toolCall(faux, "tool_search", { query: "spend" });
 	if (toldTo(words, ACCOUNT))
 		return toolCall(faux, "bash", { command: ACCOUNTING });
-	if (toldTo(words, WHOAMI)) return faux.fauxAssistantMessage(ownPi());
+	if (toldTo(words, WHOAMI)) return answerOf(faux, ownPi());
 	if (toldTo(words, DAWDLE))
 		return toolCall(faux, "bash", { command: DAWDLING });
 	if (toldTo(words, FENCED))
@@ -378,6 +433,8 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 		return toolCall(faux, "bash", { command: LINGERING, background: true });
 	if (toldTo(words, CARRY))
 		return toolCall(faux, "bash", { command: CARRYING, background: true });
+	if (toldTo(words, CARRY_ON))
+		return toolCall(faux, "bash", { command: CARRYING_ON, background: true });
 	if (toldTo(words, NAP)) return toolCall(faux, "bash", { command: NAPPING });
 	if (toldTo(words, LONG_NAP))
 		return toolCall(faux, "bash", { command: LONG_NAPPING });
@@ -406,7 +463,7 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 			handle: handle[1],
 			expression: "$[*]",
 		});
-	return faux.fauxAssistantMessage("ok");
+	return answerOf(faux, "ok");
 }
 
 /**
@@ -434,6 +491,16 @@ function fleetOf(faux: Faux, cwd: string, extension: string): unknown {
 			extraExtensions: [extension],
 		})),
 	});
+}
+
+/**
+ * A turn that says `text` and stops. The stop is said, not left to the
+ * faux's default: the host cases take the faux from the pi built with the
+ * host's patches, which this script's own tests don't load, and their
+ * waits count only an answer that stopped.
+ */
+function answerOf(faux: Faux, text: string): unknown {
+	return faux.fauxAssistantMessage(text, { stopReason: "stop" });
 }
 
 /** A turn that calls the tool `name` with `args`. */

@@ -228,7 +228,9 @@ export interface TreeMemory {
 	 * process is gone, and gains this one, under the record's lock. A
 	 * record already naming only live holders and this one is left as it
 	 * is. Plain pi names no session on an owner, so only hosted records
-	 * follow.
+	 * follow. A record that can't be rewritten keeps its old owner while
+	 * the rest follow, and then the answer rejects, saying how many were
+	 * left and why the first was.
 	 */
 	reownSession(session: string, facts?: ProcessFacts): Promise<number>;
 }
@@ -360,13 +362,44 @@ export function recordWritesSince(
 	return new Map([...paths].filter(([, write]) => write.seq > after));
 }
 
-/** Let go of the writes to `dir` up to `upTo`, which a reading now holds. */
+// The writes each reading under way still lays over, by directory, as
+// the last write before it began: a reading that lands meanwhile lets go
+// of none after it, since the other may have listed the folder before
+// they landed. Its own key, so a process holding the writes' older shape
+// still finds this.
+const heldWrites = processGlobal(
+	"agentic-harness.core/work/memory/held-writes.v1",
+	() => new Map<string, Map<symbol, number>>(),
+);
+
+/**
+ * Keep this process's writes to `dir` after its write `after` until the
+ * answer's call, for a reading that began then and lays them over once
+ * it lands, whatever another reading lets go of meanwhile.
+ */
+export function holdRecordWrites(dir: string, after: number): () => void {
+	const at = recordDirKey(dir);
+	const held = heldWrites.get(at) ?? new Map<symbol, number>();
+	heldWrites.set(at, held);
+	const reading = Symbol("reading");
+	held.set(reading, after);
+	return () => {
+		held.delete(reading);
+		if (held.size === 0 && heldWrites.get(at) === held) heldWrites.delete(at);
+	};
+}
+
+/**
+ * Let go of the writes to `dir` up to `upTo`, which a reading now holds,
+ * but for those a reading still under way holds (holdRecordWrites).
+ */
 export function recordWritesRead(dir: string, upTo: number): void {
 	const at = recordDirKey(dir);
 	const paths = ourWrites.byDir.get(at);
 	if (paths === undefined) return;
+	const through = Math.min(upTo, ...(heldWrites.get(at)?.values() ?? []));
 	for (const [path, write] of paths) {
-		if (write.seq <= upTo) paths.delete(path);
+		if (write.seq <= through) paths.delete(path);
 	}
 	if (paths.size === 0) ourWrites.byDir.delete(at);
 }
@@ -587,9 +620,15 @@ async function standsOff(path: string): Promise<boolean> {
  * reading to one pass of reads plus its listings. A record
  * rewritten while one reading runs is seen as it was when first read,
  * and as rewritten by the next, since the kept listing is stamped from
- * before this one began.
+ * before this one began; a caller reading once lays this process's own
+ * writes over it (holdRecordWrites). Given `keep`, only the trees it keeps are
+ * looked for on disk: a caller that wants a session's few of thousands
+ * waits on a look for each of those alone.
  */
-export async function recallOff(dir: string): Promise<HeldTree[]> {
+export async function recallOff(
+	dir: string,
+	keep: (held: HeldTree) => boolean = () => true,
+): Promise<HeldTree[]> {
 	const read: ReadSoFar = new Map();
 	const seen = new Set<string>();
 	let settled: string[] | undefined;
@@ -603,7 +642,9 @@ export async function recallOff(dir: string): Promise<HeldTree[]> {
 		}
 		for (const name of names) seen.add(name);
 	}
-	const trees = recordsNamed(settled ?? seen, read).map(({ held }) => held);
+	const trees = recordsNamed(settled ?? seen, read)
+		.map(({ held }) => held)
+		.filter(keep);
 	const stands = await standingOff(trees.map((held) => held.path));
 	return trees.filter((_, at) => stands[at]);
 }
@@ -1042,7 +1083,13 @@ export function createTreeMemory(
 			// the lane's next job away from it.
 			const names = (tree: HeldTree) =>
 				named(tree).some((owner) => owner.session === session);
-			const ours = this.recall().filter(names);
+			// Listed off the thread, and each record read again alone: every
+			// session starting in a host runs this. Read on the thread, the
+			// whole folder was read once and again for each of the session's
+			// own records, holding every conversation in the host meanwhile.
+			// On 25 November one reading of 2,958 took 1.7 to 3.3 s, and one
+			// session owned 175.
+			const ours = (await recallOff(dir)).filter(names);
 			if (ours.length === 0) return 0;
 			const us = await holderNow(facts, session);
 			// The machine won't say when we started: the records stay as they
@@ -1052,11 +1099,12 @@ export function createTreeMemory(
 				facts === systemFacts ? tickFacts : facts,
 			);
 			let changed = 0;
+			const left: unknown[] = [];
 			for (const found of ours) {
 				// Read again under the lock, so a holder that arrived since the
 				// listing is kept.
 				const reowned = underLock(found.identity.key, async () => {
-					const tree = this.recall().find((one) => one.path === found.path);
+					const tree = recordAgainAt(found.identity.key, found.path);
 					if (tree === undefined || !names(tree)) return;
 					const owners = named(tree);
 					const kept: Owner[] = [];
@@ -1087,10 +1135,20 @@ export function createTreeMemory(
 				});
 				try {
 					await reowned;
-				} catch {
+				} catch (error) {
 					// One record that can't be rewritten keeps its old owner, as
-					// before; the rest of the session's trees still follow it.
+					// before; the rest of the session's trees still follow it, and
+					// the failure is said once they have.
+					left.push(error);
 				}
+			}
+			if (left.length > 0) {
+				const first = left[0];
+				const why = first instanceof Error ? first.message : String(first);
+				throw new Error(
+					`${left.length} of its ${ours.length} records kept the old owner, since rewriting failed (${why})`,
+					{ cause: first },
+				);
 			}
 			return changed;
 		},

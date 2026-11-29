@@ -190,9 +190,11 @@ export interface SweepDeps extends UseSigns {
 	 */
 	awake?: () => number;
 	/**
-	 * Waited on before each idle snapshot's take but the first, so a sweep
-	 * taking many leaves the disk's directory locks free between its
-	 * removals; nothing by default. Its time counts against `idleWithinMs`.
+	 * Waited on once between idle takes, so a sweep taking many leaves the
+	 * disk's directory locks free between its removals: before each
+	 * snapshot's take but the first, and after each worktree's take,
+	 * before the next is judged. Nothing by default. Its time counts
+	 * against `idleWithinMs`.
 	 */
 	betweenIdleTakes?: () => Promise<void>;
 	/**
@@ -208,16 +210,46 @@ export interface SweepDeps extends UseSigns {
 	 * part way are finished. Without it, they stay.
 	 */
 	treesDir?: string;
+	/**
+	 * The head commits of the pull requests merged into a checkout's
+	 * trunk, `base`, each with its number, or why its forge can't say. A
+	 * clean ended tree at one of them goes, as one trunk holds does.
+	 * Without it none is asked, as in a host, whose every sweep would
+	 * otherwise list each repository over the network with the lock held.
+	 */
+	mergedHeads?: (
+		checkout: string,
+		base: string,
+	) => Promise<ReadonlyMap<string, number> | string>;
+	/**
+	 * How long, in milliseconds of awake time, a sweep that finds another
+	 * running waits its turn for the lock, looking again every
+	 * `lockWaitEveryMs`; none by default, as a host's sweep stands down.
+	 */
+	lockWaitMs?: number;
+	/** How often a sweep waiting its turn looks at the lock again. */
+	lockWaitEveryMs?: number;
 }
+
+/** How often a sweep waiting its turn looks at the lock again, by default. */
+const LOCK_WAIT_EVERY_MS = 10 * 1000;
 
 /**
  * What holders claim: paths held for good, or those and the paths held
  * only while they are still work, which reclaim's rules may take once
  * nothing else holds them, as `orphanedTrees` says under `spendable`.
+ * Of those, `idleMayTake` names the ones a holder lets the idle rules
+ * take: a worktree a day idle in its open session, clean and pushed, is
+ * taken by them only when it is named there, and every other one held
+ * until spent stays. A snapshot held until spent stays either way.
  */
 export type SweepClaims =
 	| readonly string[]
-	| { held: readonly string[]; untilSpent: readonly string[] };
+	| {
+			held: readonly string[];
+			untilSpent: readonly string[];
+			idleMayTake?: readonly string[];
+	  };
 
 /** A tree the sweep took back, with the branch it leaves behind. */
 export interface SweptTree {
@@ -227,6 +259,8 @@ export interface SweptTree {
 	branchGone?: true;
 	/** The remote-tracking branch that holds its commit, when trunk didn't. */
 	remote?: string;
+	/** The pull request merged at its HEAD, when trunk didn't hold it. */
+	landed?: number;
 	/** The sessions its record named, so one reopened can recut it. */
 	sessions?: string[];
 	/** The commit a snapshot taken from a live session was pinned at. */
@@ -280,6 +314,14 @@ export interface SweepOutcome {
 	 */
 	idleWorktreesLeft?: number;
 	/**
+	 * Why the trees holders let idle rules take as the run began came to
+	 * none by the idle phase, so a run that takes none of them says why:
+	 * the run took or refused a tree a list kept, or asking the holders
+	 * again failed, with what failed. Unset when any stayed let go, or
+	 * none was to begin with.
+	 */
+	idleLetGoNone?: string;
+	/**
 	 * How long, in milliseconds of awake time, judging and taking those
 	 * snapshots took, so a slow run's idle phase can be told from the rest:
 	 * the census of processes, the pauses and the dating of every live
@@ -289,6 +331,17 @@ export interface SweepOutcome {
 	 * wall-clock span to time the rest.
 	 */
 	idleMs?: number;
+	/**
+	 * The checkouts whose merged pull requests couldn't be listed, and why,
+	 * so a runner without gh's login says so rather than keeping every
+	 * squash-merged tree in silence.
+	 */
+	unlisted?: { checkout: string; why: string }[];
+	/**
+	 * How long, in milliseconds of awake time, it waited its turn for the
+	 * lock, when it waited, which its own time then leaves out.
+	 */
+	waitedMs?: number;
 }
 
 /**
@@ -324,19 +377,44 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		dropped: [],
 		branches: [],
 	};
-	const now = deps.now?.() ?? Date.now();
+	let now = deps.now?.() ?? Date.now();
 	const awake = deps.awake ?? (() => performance.now());
 	const resting = restingSince(deps.lockPath, now, deps.restMs);
 	if (resting !== undefined) return { ...outcome, rested: resting };
-	const release = sweepLock(deps.lockPath, deps.lockFresh);
-	if (typeof release === "string") return { ...outcome, skipped: release };
+	let release = sweepLock(deps.lockPath, deps.lockFresh);
+	const waitFrom = awake();
+	const waitUntil = waitFrom + (deps.lockWaitMs ?? 0);
+	while (typeof release === "string" && awake() < waitUntil) {
+		await new Promise((done) =>
+			setTimeout(done, deps.lockWaitEveryMs ?? LOCK_WAIT_EVERY_MS),
+		);
+		release = sweepLock(deps.lockPath, deps.lockFresh);
+	}
+	const waitedMs = awake() - waitFrom;
+	if (typeof release === "string") {
+		return {
+			...outcome,
+			skipped: release,
+			...(waitedMs > 0 && deps.lockWaitMs ? { waitedMs } : {}),
+		};
+	}
+	if (
+		deps.lockWaitMs &&
+		waitedMs >= (deps.lockWaitEveryMs ?? LOCK_WAIT_EVERY_MS)
+	) {
+		outcome.waitedMs = waitedMs;
+		// The clock its cut-offs and ages read from, as of its turn.
+		now = deps.now?.() ?? Date.now();
+	}
 	try {
 		// Asked at once, before any wait, so a conversation that closes
 		// while the sweep runs has already said what its quests hold.
-		const asked =
+		const ask = async () =>
 			typeof deps.claims === "function" ? await deps.claims() : deps.claims;
+		const asked = await ask();
 		const claims = "held" in asked ? asked.held : asked;
 		const untilSpent = "held" in asked ? asked.untilSpent : [];
+		const idleMayTake = new Set("held" in asked ? asked.idleMayTake : []);
 		const facts = deps.facts ?? systemFacts;
 		const inUse = await treesInUse(deps, deps.memory.recall());
 		const held = [...(await deps.memory.heldNow(facts)), ...inUse];
@@ -388,6 +466,13 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			await branchesKeptFor(deps.exec, keptDir, await deps.liveSessions?.()),
 		);
 		const live = [...new Map(held.map((tree) => [tree.path, tree])).values()];
+		const letGo = await stillLetGo(
+			deps.claims,
+			ask,
+			untilSpent,
+			idleMayTake,
+			outcome,
+		);
 		const { idleWithinMs } = deps;
 		// Read as the idle phase begins, not as the run does: the ended trees
 		// before it can spend the whole bound, leaving only a host's share.
@@ -418,15 +503,37 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			// snapshots take the rest, and a run on a host's thread holds it
 			// no longer than before.
 			const share = deps.idleTakes ?? IDLE_TAKES_PER_SWEEP;
+			const letGoNow = new Set([...letGo].map(resolved));
+			const keptStood = keptStanding(untilSpent, letGo);
+			const heldBack = (tree: HeldTree): boolean => {
+				if (!letGoNow.has(resolved(tree.path))) return false;
+				if (!keptStood.some((path) => !existsSync(path))) return false;
+				outcome.kept.push({
+					path: tree.path,
+					why: "a tree its holders kept went during this sweep, so this one may be its quest's only one now",
+				});
+				return true;
+			};
 			const worktrees: IdleChoice = {
 				...choice,
+				// Once a tree its holders kept has gone, a let-go tree may be its
+				// quest's only one now, so it is passed over before it is judged,
+				// costing no git call, take or pause.
+				heldBack,
+				pause: async () => {
+					await deps.betweenIdleTakes?.();
+				},
+				// A quest lists every tree it ever cut, and those lists alone kept
+				// every idle worktree of an open quest: what its holder lets go, goes.
+				claims: [...claims, ...untilSpent.filter((path) => !letGo.has(path))],
 				most: Math.ceil(share / 2),
 				left: (count: number) => {
 					outcome.idleWorktreesLeft = count;
 				},
 			};
+			// The worktrees pause between themselves, before each is judged, so
+			// a tree held back in the pause is never judged.
 			for await (const idle of eachIdleWorktree(live, worktrees)) {
-				if (before) await deps.betweenIdleTakes?.();
 				before = true;
 				given += 1;
 				await takeIdleWorktree(deps, facts, idle, now, outcome, keptDir);
@@ -522,6 +629,68 @@ async function byRepository(
 		repositories.set(main, [...(repositories.get(main) ?? []), tree]);
 	}
 	return { byMain: repositories, orphans };
+}
+
+/**
+ * What idle rules may take of `idleMayTake`, the trees holders let them
+ * take as the run began. Holders chose before the trees above went, and
+ * minutes may pass before the idle phase: a tree they kept from those
+ * rules may go meanwhile, taken or stuck aside by this run, or released
+ * by its own session, and leave an older tree its only one. So holders
+ * that can be asked again always are, and only what both answers name
+ * may go, since a holder judges again by what stands. Claims that are a
+ * list, which can't be asked again, let none go once this run took or
+ * refused a tree they kept, and an ask that fails lets none go.
+ */
+async function stillLetGo(
+	claims: SweepDeps["claims"],
+	ask: () => Promise<SweepClaims>,
+	untilSpent: readonly string[],
+	idleMayTake: ReadonlySet<string>,
+	outcome: SweepOutcome,
+): Promise<ReadonlySet<string>> {
+	const keptFromIdle = new Set(
+		untilSpent.filter((path) => !idleMayTake.has(path)).map(resolved),
+	);
+	const touched = [...outcome.taken, ...outcome.refused].some((tree) =>
+		keptFromIdle.has(resolved(tree.path)),
+	);
+	if (idleMayTake.size === 0) return idleMayTake;
+	if (typeof claims !== "function") {
+		if (!touched) return idleMayTake;
+		outcome.idleLetGoNone =
+			"this run took or refused a tree a list of claims kept, and a list can't be asked again";
+		return new Set();
+	}
+	try {
+		const again = await ask();
+		const fresh = new Set("held" in again ? again.idleMayTake : []);
+		const both = new Set([...idleMayTake].filter((path) => fresh.has(path)));
+		if (both.size === 0) {
+			outcome.idleLetGoNone = "asked again, the holders let none of them go";
+		}
+		return both;
+	} catch (error) {
+		// Nobody answered again, so nobody let anything go again.
+		outcome.idleLetGoNone = `asking the holders again failed: ${messageOf(error)}`;
+		return new Set();
+	}
+}
+
+/**
+ * The trees holders claim and keep from idle rules that stand as the
+ * idle phase begins. Holders let an older tree go because its quest's
+ * newest stood; the phase takes one tree after another for minutes,
+ * and that newest may go meanwhile, released by its own session. So
+ * once any of these is gone, no tree a holder let go is taken in this
+ * run, and the next run asks the holders afresh.
+ */
+function keptStanding(
+	untilSpent: readonly string[],
+	letGo: ReadonlySet<string>,
+): string[] {
+	if (letGo.size === 0) return [];
+	return untilSpent.filter((path) => !letGo.has(path) && existsSync(path));
 }
 
 /**
@@ -689,6 +858,19 @@ async function sweepRepository(
 	let plan: ReturnType<typeof orphanedTrees>;
 	try {
 		const trunk = await trunkOf(deps.exec, main);
+		// One listing for the repository, not one ask a tree: core.nix's
+		// trees alone numbered 397 on 25 November.
+		const listing = await deps.mergedHeads?.(
+			main,
+			trunk.replace(/^origin\//, ""),
+		);
+		const merged = typeof listing === "string" ? undefined : listing;
+		if (typeof listing === "string") {
+			outcome.unlisted = [
+				...(outcome.unlisted ?? []),
+				{ checkout: main, why: listing },
+			];
+		}
 		const spendable = new Set(held.spendable);
 		// Only the trees this sweep judges are asked anything: every other
 		// worktree beside them, live sessions' and the person's own, is one
@@ -719,6 +901,7 @@ async function sweepRepository(
 				headStillSince(path, (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS),
 			stillPinned: (path, commit) =>
 				commit !== undefined && pins.get(path) === commit,
+			...(merged ? { landed: (commit: string) => merged.get(commit) } : {}),
 		});
 	} catch (error) {
 		for (const tree of trees) {
@@ -729,6 +912,7 @@ async function sweepRepository(
 	const offered = (tree: HeldTree) =>
 		plan.reclaimable.find((one) => one.path === resolved(tree.path));
 	const claimedPaths = new Set(held.spendable);
+	let landedTakes = 0;
 	for (const tree of trees) {
 		const path = resolved(tree.path);
 		const offer = offered(tree);
@@ -746,6 +930,21 @@ async function sweepRepository(
 		// Set under the lock, so a keep can say a reading that couldn't tell
 		// kept the tree rather than blame a session.
 		let unread = false;
+		// Set under the lock when a landed tree left its merged head.
+		let left = false;
+		const landed = offer.landed !== undefined;
+		// Merged at its HEAD when chosen, and taken only while it still sits
+		// there on the same branch, read again under its record's lock.
+		const stillLanded = async () =>
+			!landed ||
+			(offer.branch !== undefined &&
+				offer.commit !== undefined &&
+				(await stillAt(deps.exec, tree.path, offer.branch, offer.commit)));
+		// A landed tree goes the hour its pull request merged, with no day's
+		// settle, and the first run takes the backlog of hundreds: each but
+		// the first waits the runner's pause between removals, which hold
+		// the directory locks Joel's windows stalled on.
+		if (landed && landedTakes++ > 0) await deps.betweenIdleTakes?.();
 		await takeBack(
 			deps,
 			facts,
@@ -755,28 +954,53 @@ async function sweepRepository(
 				path: tree.path,
 				...(offer.branch ? { branch: offer.branch } : {}),
 				...(remote ? { remote } : {}),
+				...(offer.landed === undefined ? {} : { landed: offer.landed }),
 				...(tree.sessions?.length ? { sessions: [...tree.sessions] } : {}),
 			},
 			outcome,
-			// A claimed tree is one a session comes back to, and the takes
-			// before it may have taken minutes, so who works in it is asked
-			// again under its record's lock, just before the move, as an idle
-			// snapshot's is.
-			claimedPaths.has(path)
-				? (take) =>
-						deps.memory.whileUnheld(
-							tree.path,
-							async () => {
-								const again = await takenUpAgain(deps, tree);
-								unread = again === "can't say";
-								return again === "left" && take();
-							},
-							facts,
-						)
-				: undefined,
-			{ unread: () => unread },
+			// A claimed tree is one a session comes back to, as a landed one
+			// is just after its merge, and the takes before it may have taken
+			// minutes, so who works in it is asked again under its record's
+			// lock, just before the move, as an idle snapshot's is.
+			(take) =>
+				deps.memory.whileUnheld(
+					tree.path,
+					async () => {
+						if (claimedPaths.has(path) || landed) {
+							const again = await takenUpAgain(deps, tree);
+							unread = again === "can't say";
+							if (again !== "left") return false;
+						}
+						left = !(await stillLanded());
+						return !left && take();
+					},
+					facts,
+				),
+			{ unread: () => unread, left: () => left },
 		);
 	}
+}
+
+/**
+ * Whether a worktree's HEAD is still `branch`, at `commit`. A tree that
+ * can't say is not.
+ */
+async function stillAt(
+	exec: Exec,
+	path: string,
+	branch: string,
+	commit: string,
+): Promise<boolean> {
+	const git = (...args: string[]) =>
+		exec("git", ["-C", path, "--no-optional-locks", ...args]);
+	const ref = await git("symbolic-ref", "--quiet", "HEAD");
+	const head = await git("rev-parse", "HEAD");
+	return (
+		ref.code === 0 &&
+		head.code === 0 &&
+		ref.stdout.trim() === `refs/heads/${branch}` &&
+		head.stdout.trim() === commit
+	);
 }
 
 /**
@@ -998,7 +1222,11 @@ async function takeBack(
 	guard: (take: () => Promise<boolean>) => Promise<HeldTree | undefined> = (
 		take,
 	) => deps.memory.whileUnheld(tree.path, take, facts),
-	how: { keepBranch?: boolean; unread?: () => boolean } = {},
+	how: {
+		keepBranch?: boolean;
+		unread?: () => boolean;
+		left?: () => boolean;
+	} = {},
 ): Promise<void> {
 	const aside = `${tree.path}.going-${randomBytes(4).toString("hex")}`;
 	let moveRefused: string | undefined;
@@ -1026,7 +1254,9 @@ async function takeBack(
 				path: tree.path,
 				why: how.unread?.()
 					? "the machine can't say which processes hold it"
-					: "a session took it up again",
+					: how.left?.()
+						? "it left the merged pull request's head since it was judged"
+						: "a session took it up again",
 			});
 		}
 		return;

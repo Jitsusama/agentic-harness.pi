@@ -19,6 +19,7 @@ import {
 	ownChangesBeside,
 	proposedIn,
 	proposedKey,
+	proposingQuest,
 } from "../../../../lib/mesh/looks/own-changes.ts";
 
 const PR = "https://github.com/Jitsusama/agentic-harness.pi/pull/12";
@@ -50,13 +51,22 @@ describe("a session's own changes", () => {
 	});
 
 	it("finds a change by its tabs, diffs and comments, not by a longer number", () => {
-		expect(opensOneOf(PR, [PR])).toBe(true);
-		expect(opensOneOf(`${PR}/files`, [PR])).toBe(true);
-		expect(opensOneOf(`${PR}#discussion_r1`, [`${PR}/`])).toBe(true);
-		expect(opensOneOf(`${PR}?w=1`, [PR])).toBe(true);
-		expect(opensOneOf(`${PR}3`, [PR])).toBe(false);
-		expect(opensOneOf(PR, [])).toBe(false);
-		expect(opensOneOf(PR, [""])).toBe(false);
+		expect(opensOneOf(PR, [PR]), "the change opens itself").toBe(true);
+		expect(opensOneOf(`${PR}/files`, [PR]), "its files tab opens it").toBe(
+			true,
+		);
+		expect(
+			opensOneOf(`${PR}#discussion_r1`, [`${PR}/`]),
+			"a comment opens it",
+		).toBe(true);
+		expect(opensOneOf(`${PR}?w=1`, [PR]), "a query opens it").toBe(true);
+		expect(opensOneOf(`${PR}3`, [PR]), "a longer number doesn't open it").toBe(
+			false,
+		);
+		expect(opensOneOf(PR, []), "no proposals, nothing it opens").toBe(false);
+		expect(opensOneOf(PR, [""]), "an empty proposal is opened by nothing").toBe(
+			false,
+		);
 	});
 
 	it("finds a change however its URL is spelled", () => {
@@ -68,9 +78,16 @@ describe("a session's own changes", () => {
 			"https://www.github.com/Jitsusama/agentic-harness.pi/pull/12/files",
 			` ${PR}/ `,
 		];
-		for (const target of spelled) expect(opensOneOf(target, [PR])).toBe(true);
-		expect(opensOneOf(`${PR}3.diff`, [PR])).toBe(false);
-		expect(opensOneOf(PR, [`${PR}.diff`])).toBe(true);
+		for (const target of spelled)
+			expect(opensOneOf(target, [PR]), `${target} opens it`).toBe(true);
+		expect(
+			opensOneOf(`${PR}3.diff`, [PR]),
+			"a longer number's diff doesn't open it",
+		).toBe(false);
+		expect(
+			opensOneOf(PR, [`${PR}.diff`]),
+			"its diff, proposed, is opened by it",
+		).toBe(true);
 	});
 
 	it("reads Graphite's view and GitHub's issue path of a pull request as the pull request", () => {
@@ -79,17 +96,20 @@ describe("a session's own changes", () => {
 			"https://app.graphite.dev/github/pr/jitsusama/agentic-harness.pi/12/files",
 			"https://github.com/Jitsusama/agentic-harness.pi/issues/12",
 		];
-		for (const target of views) expect(opensOneOf(target, [PR])).toBe(true);
+		for (const target of views)
+			expect(opensOneOf(target, [PR]), `${target} opens it`).toBe(true);
 		expect(
 			opensOneOf(
 				"https://app.graphite.com/github/pr/Jitsusama/agentic-harness.pi/123",
 				[PR],
 			),
+			"Graphite's view of another number doesn't open it",
 		).toBe(false);
 		expect(
 			opensOneOf(PR, [
 				"https://app.graphite.com/github/pr/Jitsusama/agentic-harness.pi/12",
 			]),
+			"Graphite's view opens it",
 		).toBe(true);
 	});
 });
@@ -118,6 +138,29 @@ describe("the record of what a quest proposed", () => {
 			"https://github.com/o/r/pull/9",
 		]);
 		expect(keptProposed(dir, ["QEST-2", ""])).toEqual([]);
+	});
+
+	// FZ9MFJ, 25 November: a gate merging other cells' changes would be
+	// credited with what they wrote, unless the proposer is found.
+	it("names the one quest that proposed a change, however its URL is spelled", () => {
+		const dir = records();
+		keepProposed(dir, "QEST-20261115-FZ9MFJ", [PR]);
+		keepProposed(dir, "0193-session", [PR]);
+
+		expect(proposingQuest(dir, `${PR.toUpperCase()}/`)).toBe(
+			"QEST-20261115-FZ9MFJ",
+		);
+	});
+
+	it("names none for a change no quest kept, or one two quests kept", () => {
+		const dir = records();
+		keepProposed(dir, "0193-session", [PR]);
+		keepProposed(dir, "QEST-20261115-FZ9MFJ", [`${PR}3`]);
+		keepProposed(dir, "QEST-20261108-OSPHT4", [`${PR}3`]);
+
+		expect(proposingQuest(dir, PR)).toBeUndefined();
+		expect(proposingQuest(dir, `${PR}3`)).toBeUndefined();
+		expect(proposingQuest(join(dir, "none"), PR)).toBeUndefined();
 	});
 
 	it("keeps every change, and an owner's id never names a folder outside the record", () => {
@@ -189,11 +232,19 @@ describe("the record of what a quest proposed", () => {
 		keepProposed(dir, "QEST-1", wide);
 
 		expect(keptProposed(dir, ["QEST-1"])).toEqual([]);
-		for (const url of wide) expect(namesChange(proposedKey(url))).toBe(false);
+		for (const url of wide)
+			expect(
+				namesChange(proposedKey(url)),
+				`${url} names no single change`,
+			).toBe(false);
 		expect(
 			opensOneOf("https://github.com/Jitsusama/core.nix/pull/1", wide),
+			"wide targets open no single change",
 		).toBe(false);
-		expect(namesChange(proposedKey("https://gerrit.example/c/123"))).toBe(true);
+		expect(
+			namesChange(proposedKey("https://gerrit.example/c/123")),
+			"a Gerrit change names one",
+		).toBe(true);
 	});
 
 	it("keeps the rest of the changes when one can't be written, then says so", () => {

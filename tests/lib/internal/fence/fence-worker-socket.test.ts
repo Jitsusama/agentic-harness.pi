@@ -35,6 +35,7 @@ import {
 	wrapFor,
 } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { strictRules } from "../../../../lib/internal/sandbox/strict-rules.ts";
+import { SOCKET_ROOT } from "../../../setup/temp-root.ts";
 
 const RUNTIME = "/run/user/1000";
 const WORKER = `${WORKER_SOCKET_FOLDER}/work-worker.sock`;
@@ -173,7 +174,7 @@ describe("the worker socket a fenced command may reach", () => {
 });
 
 describe("the fence around a command on a machine whose node serves a worker socket", () => {
-	const place = { home: "/home/someone", runtimeDir: RUNTIME };
+	const place = { home: "/home/someone", env: {}, runtimeDir: RUNTIME };
 	const folders: Disk = {
 		kind: (path) =>
 			path === WORKER
@@ -398,7 +399,10 @@ describe("whose folder the worker socket may sit in", () => {
 			"/run/mycelium": { uid: NODE, mode: 0o40755, isFolder: true },
 		});
 
-		expect(ownerKeepsFolder("/run/mycelium", stat, SESSION)).toBe(true);
+		expect(
+			ownerKeepsFolder("/run/mycelium", stat, SESSION),
+			"the node's folder under root's is taken",
+		).toBe(true);
 	});
 
 	it("takes whichever account root gave the folder to, not the node's alone", () => {
@@ -407,7 +411,10 @@ describe("whose folder the worker socket may sit in", () => {
 			"/run/mycelium": { uid: 65_534, mode: 0o40700, isFolder: true },
 		});
 
-		expect(ownerKeepsFolder("/run/mycelium", stat, SESSION)).toBe(true);
+		expect(
+			ownerKeepsFolder("/run/mycelium", stat, SESSION),
+			"the folder root gave away is taken",
+		).toBe(true);
 	});
 
 	it("refuses another account's folder in a folder that isn't root's", () => {
@@ -416,7 +423,10 @@ describe("whose folder the worker socket may sit in", () => {
 			"/run/mycelium": { uid: NODE, mode: 0o40755, isFolder: true },
 		});
 
-		expect(ownerKeepsFolder("/run/mycelium", stat, SESSION)).toBe(false);
+		expect(
+			ownerKeepsFolder("/run/mycelium", stat, SESSION),
+			"another account's folder outside root's is refused",
+		).toBe(false);
 	});
 
 	it("refuses another account's folder in root's folder its group may write", () => {
@@ -425,7 +435,10 @@ describe("whose folder the worker socket may sit in", () => {
 			"/run/mycelium": { uid: NODE, mode: 0o40755, isFolder: true },
 		});
 
-		expect(ownerKeepsFolder("/run/mycelium", stat, SESSION)).toBe(false);
+		expect(
+			ownerKeepsFolder("/run/mycelium", stat, SESSION),
+			"another account's folder its group may write is refused",
+		).toBe(false);
 	});
 
 	it("refuses another account's folder whose parent can't be read as a folder", () => {
@@ -436,8 +449,14 @@ describe("whose folder the worker socket may sit in", () => {
 			"/run/mycelium": mycelium,
 		});
 
-		expect(ownerKeepsFolder("/run/mycelium", unread, SESSION)).toBe(false);
-		expect(ownerKeepsFolder("/run/mycelium", linked, SESSION)).toBe(false);
+		expect(
+			ownerKeepsFolder("/run/mycelium", unread, SESSION),
+			"an unreadable parent is refused",
+		).toBe(false);
+		expect(
+			ownerKeepsFolder("/run/mycelium", linked, SESSION),
+			"a linked parent is refused",
+		).toBe(false);
 	});
 
 	it("lets a strict command through to a worker socket in the node's own folder", () => {
@@ -473,7 +492,10 @@ describe("whose folder the worker socket may sit in", () => {
 			"/tmp/mycelium": { uid: NODE, mode: 0o40755, isFolder: true },
 		});
 
-		expect(ownerKeepsFolder("/tmp/mycelium", stat, SESSION)).toBe(false);
+		expect(
+			ownerKeepsFolder("/tmp/mycelium", stat, SESSION),
+			"a folder anyone could make is refused",
+		).toBe(false);
 	});
 
 	it("refuses a folder others may write, whoever made it", () => {
@@ -482,7 +504,10 @@ describe("whose folder the worker socket may sit in", () => {
 			"/run/mycelium": { uid: 0, mode: 0o40775, isFolder: true },
 		});
 
-		expect(ownerKeepsFolder("/run/mycelium", stat, SESSION)).toBe(false);
+		expect(
+			ownerKeepsFolder("/run/mycelium", stat, SESSION),
+			"a folder others may write is refused",
+		).toBe(false);
 	});
 
 	it("takes root's or the session's own folder wherever it is", () => {
@@ -491,8 +516,14 @@ describe("whose folder the worker socket may sit in", () => {
 			"/opt/roots": { uid: 0, mode: 0o40755, isFolder: true },
 		});
 
-		expect(ownerKeepsFolder("/home/s/mine", stat, SESSION)).toBe(true);
-		expect(ownerKeepsFolder("/opt/roots", stat, SESSION)).toBe(true);
+		expect(
+			ownerKeepsFolder("/home/s/mine", stat, SESSION),
+			"the session's own folder is taken",
+		).toBe(true);
+		expect(
+			ownerKeepsFolder("/opt/roots", stat, SESSION),
+			"root's folder is taken",
+		).toBe(true);
 	});
 });
 
@@ -501,7 +532,11 @@ describe("the disk a worker socket is judged on, as it is", () => {
 	let server: Server;
 	const socket = () => join(base, "open", "w.sock");
 	beforeAll(async () => {
-		base = realpathSync(mkdtempSync(join(tmpdir(), "wd-")));
+		// The socket goes in the run's short folder in /tmp where there is
+		// one: a session's TMPDIR can be long enough that a socket under it
+		// passes a Unix address's limit, and listen refuses it.
+		const roomy = process.env[SOCKET_ROOT] ?? tmpdir();
+		base = realpathSync(mkdtempSync(join(roomy, "wd-")));
 		mkdirSync(join(base, "kept"), { mode: 0o755 });
 		mkdirSync(join(base, "open"), { mode: 0o755 });
 		chmodSync(join(base, "open"), 0o777);

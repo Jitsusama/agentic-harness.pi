@@ -10,6 +10,8 @@ import {
 	type Holding,
 	isCurrent,
 	type Lease,
+	leaseSubject,
+	leaseWords,
 	ownerOf,
 } from "../../../lib/mesh/lease.ts";
 import { clock, shortId } from "../../../lib/mesh/message.ts";
@@ -58,13 +60,18 @@ export function leasesText(
 	return lines.length > 0 ? `\nLeases:\n${lines.join("\n")}` : "";
 }
 
-/** A job as the queue holds it: running, or waiting at its place. */
+/**
+ * A job as the queue holds it: running, or waiting at its place, and
+ * overdue once it waits past when it was due to start.
+ */
 function jobSaid(job: QueueRecord["jobs"][number]): string {
-	const kind = KIND_SAID[job.kind] ?? job.kind;
+	const pushClass =
+		job.pushClass !== undefined ? ` of push class ${job.pushClass}` : "";
+	const kind = `${KIND_SAID[job.kind] ?? job.kind}${pushClass}`;
 	const since = clock({ at: job.since });
 	return job.state === "running"
 		? `running ${kind} since ${since} (${job.what})`
-		: `waiting${job.place ? ` at place ${job.place}` : ""} to run ${kind}, since ${since} (${job.what})`;
+		: `waiting${job.place ? ` at place ${job.place}` : ""}${job.overdue ? ", overdue," : ""} to run ${kind}, since ${since} (${job.what})`;
 }
 
 /** A peer's leases in a phrase, its changes counted past the first few. */
@@ -72,14 +79,16 @@ function describeAll(leases: readonly Lease[]): string {
 	const changes = leases.filter(
 		(lease) => lease.kind === "change" && !claimsCheckout(lease),
 	);
-	const shown = changes.slice(0, 3).map((lease) => lease.subject);
+	// A holder writes its subjects and whys as it likes, so each is cut
+	// as a lease's words are, and none floods the listing.
+	const shown = changes.slice(0, 3).map((lease) => leaseSubject(lease.subject));
 	const more = changes.length - shown.length;
 	const changing = [
 		...leases
 			.filter(claimsCheckout)
 			.map(
 				(lease) =>
-					`rewrote the files of ${lease.subject}${lease.why ? ` (${lease.why})` : ""}`,
+					`rewrote the files of ${leaseSubject(lease.subject)}${lease.why ? ` (${leaseWords(lease.why)})` : ""}`,
 			),
 		...(changes.length > 0
 			? [`changing ${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}`]
@@ -89,7 +98,7 @@ function describeAll(leases: readonly Lease[]): string {
 		.filter((lease) => lease.kind !== "change")
 		.map((lease) => {
 			const id = `[${shortId({ id: lease.subject })}]`;
-			const why = lease.why ? ` (${lease.why})` : "";
+			const why = lease.why ? ` (${leaseWords(lease.why)})` : "";
 			switch (lease.kind) {
 				case "answer":
 					return `answering ${id}${why}`;

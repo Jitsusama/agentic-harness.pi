@@ -286,7 +286,12 @@ and can answer a question or a gate left open on screen.
   says which peers have it and which not yet, and under each
   one withdrawn, what replaced it. Under each question it
   asked, it says who answered and in which message, who is
-  answering, or for how long it has gone unanswered. It keeps
+  answering, or for how long it has gone unanswered. Under each
+  pivot it sent, it says who can't take it up (a session asks a
+  question re it), who has it by read marker or by anything else
+  it sent re the pivot, who not yet, and whose take-up is
+  unknown, being on another machine, whose marker stays there.
+  It keeps
   the newest that fit in 12 KB, at most 50, and names the
   oldest shown, so `before` with that id reads on.
 - `mesh_join`, `mesh_leave` and `mesh_groups`: the groups this
@@ -517,10 +522,14 @@ and its groups.
   for an orchestrator a finding or fyi sent to it by a session
   it leads, since passing those on to the person is its work
   (on 2026-11-07 three orchestrators sat on theirs until they
-  parked). An fyi that only answers what the orchestrator sent,
-  such as a pivot taken, is a note for its next turn, unless it
-  names a landing or the orchestrator is parked: on 2026-11-17,
-  532 of 1,097 such fyis to four orchestrators were answers. It
+  parked). Any other fyi that only answers what the
+  orchestrator sent is a note for its next turn, unless it
+  names a landing or the orchestrator is parked: on
+  2026-11-17, 532 of 1,097 such fyis to four orchestrators were
+  answers, 322 of them a pivot taken up. Sessions now take a
+  pivot up unanswered, since `mesh_read` shows who has it, and
+  one that can't asks its orchestrator a question re the pivot,
+  which takes a turn as any question answering it does. It
   waits 30 seconds and up to 30 more, the extra different for
   each session so peers hearing one message do not start at
   once, and what arrives meanwhile goes in the same turn. A
@@ -596,9 +605,20 @@ takes as `--owner`, read at each refresh from
 `~/.config/cadence/owners.txt` (under `XDG_CONFIG_HOME` when set;
 `PI_OWNERS_FILE` names another file). Then its quest's own
 `subjects`, set with the quest tool's `config` (`ref`
-`subjects=a,b`). At most 12, each plain text of at most 120
+`subjects=a,b`). At most 24, each plain text of at most 120
 characters, as the node reads them; presence leaves the key out
-while there are none. A subject routes a need and grants nothing.
+while there are none. A node before mycelium 22d57885 keeps only
+the first 12, the same 12 a cap of 12 would say, and says nothing
+of the rest. A need finds a cell by the words of a subject's
+narrowest part, after its last colon, dot or slash, so `config`
+refuses one whose narrowest part holds no word routing reads
+(each too short, past 32 letters or as common as can or after),
+as `x:can` or `hooks:after`. It refuses one holding any word
+there past 32 letters as well: a hub takes a need only when the
+need says every word of its subject, and no need keeps such a
+word. Its report names any subject of either kind the README
+already holds, and neither is ever a led area. A subject routes a
+need and grants nothing.
 
 A quest marked `hears: addressed` (set with the quest tool's
 `config`, `ref` `hears=addressed`, and cleared with `hears=all`)
@@ -976,8 +996,12 @@ acknowledgements and thanks are not.
 Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
 
 - `messages/`: one JSON file per message, written to a
-  dot-file and renamed into place, and watched with
-  `fs.watch`. The envelope is
+  dot-file and renamed into place. A peer of the home realm
+  hears them through the machine's node, hosted or in a
+  terminal of its own, and watches the folder with `fs.watch`
+  only while no node answers (`lib/mesh/node-transport.ts`).
+  `PI_MESH_NODE=off` makes a pi hear by the folder alone,
+  leaving the node running. The envelope is
   `{ v, id, at, from, to, intent, text, pid }`, with `re`,
   `supersedes` and `invite` when they apply; a reader ignores
   fields it does not know. A `.read-<address>` marker
@@ -986,7 +1010,13 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   has never read catches up on the last hour. A catch-up lists
   the day folders only from the day of where it starts, since
   a message settles into the day it was stamped on and the
-  days before hold nothing newer. A peer watches
+  days before hold nothing newer. It lists and reads them off
+  the thread, a few files at a time, since a host's every
+  conversation waits on it. Each message it lists is taken on
+  the read front before it is read, so what the watcher takes
+  meanwhile is routed at once and the read marker still never
+  passes a message being read; the minute's look waits until
+  the catch-up is done. A peer watches
   before it catches up, so what lands between the two is not
   missed, and looks in the folder again once a minute and as
   each run ends for anything its watcher never reported, since
@@ -1071,13 +1101,29 @@ renamed into `steer/<ADDRESS>/` as `<unix-ms>-<random>.json`,
 holding `{"text": "...", "at": "<ISO time>", "from": "joel"}`
 (only `text` is needed), reaches the session going by that
 address as the person's own message. That's a turn when idle.
-A session at work reads it once its run ends, so a task isn't
-broken into, unless the file holds `"now": true`, which reads
-it into the run under way after its current tool (Joel, 12
-November). Either way it reads as the person asking from
-outside the window, to be answered first in a line or two
-before the session carries on, since the launcher shows that
-first answer; a machine's steer says it isn't the person's.
+A session at work reads Joel's talk from the launcher, `from`
+`joel`, into the run under way once its current round of tools
+ends, as typing in its window does (Joel, 26 November). A long
+tool holds it that long, but a call that can move to the
+background moves two seconds after it, as for a typed line.
+The node's words on his word, `from` `person` (mycelium's
+swarm `say`), and words naming nobody, wait for the run to end
+unless they hold `"now": true` (swarm `say now`). A peer's or
+the machine's words wait whatever they hold, so an agent that
+names itself never breaks into another's task; the inbox can't
+tell who wrote a file, so a writer naming nobody, or naming
+Joel, is taken at its word. Only what runs as the person outside
+every sandbox can write one: pi itself, the launcher and the
+machine's node. No sandboxed command can, since the agent fence
+keeps pi's state folder, the steer folder within it, read-only
+(a Mac's fence hides it), and the strict sandbox reaches only the
+command's own folder and its own cache and temporary folder, and
+refuses a command's folder lying in or holding pi's state. So a
+forged `from` is the work of something the person runs unfenced,
+which could act as them anyway. Either way it reads as the
+person asking from outside the window, to
+be answered first in a line or two, since the launcher shows
+that first answer; a machine's steer says it isn't the person's.
 It isn't a mesh message, since peers read those as
 another agent's context. The session takes each file by
 renaming it, so it's delivered once, and sets one with no text
@@ -1172,8 +1218,11 @@ A steer may instead carry an `act`, with no text needed
   does. A run that starts from then on is ended. A carry with no
   machine, or one that isn't a hostname, is no act; one that
   fails, as with no quest loaded, leaves the session open and
-  says why. The work integration's README says what the handover
-  holds.
+  says why. A session still running a harness its install left
+  over 15 minutes ago refuses at once, naming both versions, so
+  it carries only once it has reloaded onto current code
+  ([`current-code.ts`](../../lib/internal/carry/current-code.ts)).
+  The work integration's README says what the handover holds.
 - `fill`, with `text`, puts the text in the session's prompt
   without sending it, for the person to read and send: what a
   to-do's act fills as it brings the session forward, as Joel
@@ -1403,8 +1452,18 @@ for its own and heard none, and one read marker served both.
 So the address is one live peer's. A peer starting while
 another live peer signs with it yields: it signs with its
 session id's eight characters, and keeps its own read marker.
-Two that took it at once settle by session id, the lower
-keeping it, so neither flips back and forth. The holder is
+Two that both sign with it settle by who has held it longer,
+and two that took it at once by session id, the lower
+keeping it, so neither flips back and forth. A holder keeps
+its time through a park, and through a kill only if it said
+something in its last ten minutes. A hosted conversation
+closed and reopened, or rolled over, within ten minutes keeps
+it too: a hosted
+conversation's presence goes as it ends, so its host's
+process keeps the time for its next start. One that starts
+again in another process starts afresh: handed to a plain pi,
+or reopened by a host that runs each conversation in a child
+of its own, since the child ends as it closes. The holder is
 told on the mesh and the one yielding is told in its session,
 each asked to agree which part of the quest it takes, since two
 sessions on one quest are how work gets done twice. Both still

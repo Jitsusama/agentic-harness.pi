@@ -295,7 +295,7 @@ describe("spacing council starts on one machine", () => {
 		expect(placed.askedAt, "the first ask's time").toBe(first);
 	});
 
-	it("keeps urgent rounds first, then those that lead, then by first ask", async () => {
+	it("keeps urgent rounds first, then those run elsewhere, then those that lead, then by first ask", async () => {
 		const at = (minutes: number) =>
 			new Date(Date.now() - minutes * 60_000).toISOString();
 		const now = new Date().toISOString();
@@ -312,6 +312,7 @@ describe("spacing council starts on one machine", () => {
 			ticket("plain", at(30)),
 			ticket("world", at(10), { change: "shop/world#1" }),
 			ticket("marked", at(20), { leads: true }),
+			ticket("room", at(5), { away: true }),
 		]);
 		const giving = new AbortController();
 
@@ -325,12 +326,85 @@ describe("spacing council starts on one machine", () => {
 		);
 		await expect
 			.poll(() => line().waiting.length, { timeout: 4_000, interval: 10 })
-			.toBe(4);
+			.toBe(5);
 		const order = line().waiting.map((each: { by: string }) => each.by);
 		giving.abort();
 		await waiting;
 
-		expect(order).toEqual(["ISXEG8", "marked", "world", "plain"]);
+		expect(order).toEqual(["ISXEG8", "room", "marked", "world", "plain"]);
+	});
+
+	// 25 November: two rounds one session asked in the same millisecond
+	// each saw the other ahead, so neither started, and every round behind
+	// them waited, from 15:48 to 16:31 on a Mac and 18:54 to 19:16 here.
+	it("starts both of two rounds first asked in the same millisecond", async () => {
+		const asked = new Date(Date.now() - 60_000).toISOString();
+		mkdirSync(join(folder, "starts"), { recursive: true });
+		writeFileSync(
+			linePath(),
+			JSON.stringify({
+				started: {
+					at: new Date().toISOString(),
+					by: "A2VLJN",
+					change: "o/r#A2VLJN",
+				},
+				waiting: [],
+				firstAsked: { "o/r#ISXEG8": asked, "o/r#85PKB2": asked },
+			}),
+		);
+		const giving = new AbortController();
+		const started: string[] = [];
+
+		const rounds = ["ISXEG8", "85PKB2"].map((by) =>
+			awaitCouncilStart(path, claim(by), giving.signal).then((start) => {
+				if (start.cancelled === undefined) started.push(by);
+			}),
+		);
+		// Two spacings and a wide margin for a loaded machine: without a tie
+		// broken, neither ever starts, and with one, this waits no longer.
+		// any time: a bound on a wrong wait, cleared once both have started.
+		const waited = setTimeout(() => giving.abort(), 10 * SPACING);
+		await Promise.all(rounds);
+		clearTimeout(waited);
+
+		expect([...started].sort(), "both started").toEqual(["85PKB2", "ISXEG8"]);
+	});
+
+	it("starts both of two sessions' rounds on one change, which share its first ask", async () => {
+		mkdirSync(join(folder, "starts"), { recursive: true });
+		writeFileSync(
+			linePath(),
+			JSON.stringify({
+				started: {
+					at: new Date().toISOString(),
+					by: "A2VLJN",
+					change: "o/r#A2VLJN",
+				},
+				waiting: [],
+				firstAsked: {
+					"o/r#shared": new Date(Date.now() - 60_000).toISOString(),
+				},
+			}),
+		);
+		const giving = new AbortController();
+		const started: string[] = [];
+
+		const rounds = ["ISXEG8", "85PKB2"].map((by) =>
+			awaitCouncilStart(
+				path,
+				claim(by, { change: "o/r#shared" }),
+				giving.signal,
+			).then((start) => {
+				if (start.cancelled === undefined) started.push(by);
+			}),
+		);
+		// As above: without a tie broken, neither ever starts.
+		// any time: a bound on a wrong wait, cleared once both have started.
+		const waited = setTimeout(() => giving.abort(), 10 * SPACING);
+		await Promise.all(rounds);
+		clearTimeout(waited);
+
+		expect([...started].sort(), "both started").toEqual(["85PKB2", "ISXEG8"]);
 	});
 
 	it("replaces an older ask of the session's for the change, keeping its place", async () => {
@@ -447,6 +521,58 @@ describe("spacing council starts on one machine", () => {
 			"85PKB2",
 		]);
 		expect(kept.waiting[0].leads, "kept on its ticket").toBe(true);
+	});
+
+	// 27 November: optimus's line held 57 rounds behind its memory bar,
+	// and a round whose reviewers run on a room waited behind them all.
+	it("starts a round run elsewhere past earlier asks a bar here holds", async () => {
+		const now = new Date().toISOString();
+		const held = (id: string, minutes: number) => ({
+			id,
+			by: id,
+			change: `o/r#${id}`,
+			pid: process.pid,
+			askedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+			seenAt: now,
+		});
+		startedAt("A2VLJN", new Date(Date.now() - 2 * SPACING), [
+			held("memory", 30),
+			held("cpu", 20),
+		]);
+
+		const start = await awaitCouncilStart(
+			path,
+			claim("85PKB2", { away: true }),
+			// any time: a bound on a wrong wait; a held start fails below.
+			AbortSignal.timeout(4_000),
+		);
+
+		expect(start.cancelled, "started, not given up").toBeUndefined();
+		expect(line().started.by).toBe("85PKB2");
+		expect(
+			line().waiting.map((each: { by: string }) => each.by),
+			"those it passed keep their places",
+		).toEqual(["memory", "cpu"]);
+	});
+
+	it("keeps the spacing for a round run elsewhere", async () => {
+		startedAt("A2VLJN", new Date());
+		const giving = new AbortController();
+
+		const waiting = awaitCouncilStart(
+			path,
+			claim("85PKB2", { away: true, spacingMs: 60_000 }),
+			giving.signal,
+		);
+		await expect
+			.poll(() => line().waiting.length, { timeout: 4_000, interval: 10 })
+			.toBe(1);
+		const kept = line();
+		giving.abort();
+		await waiting;
+
+		expect(kept.started.by, "the last start still stands").toBe("A2VLJN");
+		expect(kept.waiting[0].away, "kept on its ticket").toBe(true);
 	});
 
 	it("forgets a change's first ask once it has started", async () => {
@@ -686,6 +812,48 @@ describe("spacing council starts on one machine", () => {
 		await start.release?.();
 
 		expect(line().started).toEqual(before);
+	});
+
+	// A quiet machine starts the next round one look after a start, so a
+	// look that took one and failed may find another's start on top of it.
+	it("is started when the start it took and lost track of was followed by another", async () => {
+		mkdirSync(join(folder, "starts"), { recursive: true });
+		const mine = {
+			at: new Date(Date.now() - 20).toISOString(),
+			by: "ISXEG8",
+			change: "o/r#ISXEG8",
+			ticket: "mine",
+		};
+		writeFileSync(
+			linePath(),
+			JSON.stringify({
+				started: {
+					at: new Date().toISOString(),
+					by: "A2VLJN",
+					change: "o/r#A2VLJN",
+					ticket: "theirs",
+					follows: mine,
+				},
+				waiting: [],
+			}),
+		);
+		nextTicket.id = "mine";
+		const giving = new AbortController();
+
+		const waiting = awaitCouncilStart(
+			path,
+			claim("ISXEG8", { spacingMs: 60_000, lookAgainMs: 60_000 }),
+			giving.signal,
+		);
+		// any time: a bound on a wrong wait, cleared once the start comes.
+		const stopping = setTimeout(() => giving.abort(), 2_000);
+		const start = await waiting;
+		clearTimeout(stopping);
+
+		expect(start.cancelled, "started, not owed another").toBeUndefined();
+		await start.release?.();
+		expect(line().started.ticket, "the later start stands").toBe("theirs");
+		expect(line().waiting).toEqual([]);
 	});
 
 	it("gives back a start taken in its name when stopped before it looks again", async () => {

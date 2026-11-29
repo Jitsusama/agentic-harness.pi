@@ -12,6 +12,7 @@
  * marker, which its pi's start may have cleared, is written back.
  */
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
+import type { Booted } from "../../lib/internal/machine/booted.ts";
 import {
 	clearParked,
 	parkFolder,
@@ -31,6 +32,8 @@ export interface GivenUpPlace {
 	takeOn(entry: RosterEntry): void;
 	/** Where park markers are kept; park-workflow's by default. */
 	folder?: string;
+	/** When the machine booted, which tells a marker of an earlier boot; the kernel's by default. */
+	booted?: Booted;
 	/** The host process that rests it, named as the parker. */
 	readonly pid: number;
 }
@@ -53,7 +56,9 @@ export function restGivenUp(
 	if (place.runs(sessionId)) return "this host runs it now";
 	const folder = place.folder ?? parkFolder();
 	const wake = place.wakeFile(sessionId);
-	const marker = readParked(sessionId, folder);
+	const marker = place.booted
+		? readParked(sessionId, folder, place.booted)
+		: readParked(sessionId, folder);
 	if (marker !== undefined && marker.wake !== wake)
 		return `its marker names another holder's wake, ${marker.wake}`;
 	if (marker === undefined)
@@ -78,5 +83,31 @@ export function restGivenUp(
 		if (marker === undefined) clearParked(sessionId, folder);
 		throw error;
 	}
+	return undefined;
+}
+
+/**
+ * Leave `entry`, resting, for the host's next start to resume, as a stop
+ * that refused its wake after its child crashed mid-turn asks (F139):
+ * the marker from this boot naming this host's wake file is cleared, so
+ * that start's restsParked declines it and the start resumes it, as a
+ * restart carries other cut-off turns on. Answers why, doing nothing,
+ * while this host runs it or the marker names another holder's wake.
+ * No marker from this boot leaves nothing to clear.
+ */
+export function leaveToStart(
+	entry: RosterEntry,
+	place: Pick<GivenUpPlace, "runs" | "wakeFile" | "folder" | "booted">,
+): string | undefined {
+	const { sessionId } = entry;
+	if (place.runs(sessionId)) return "this host runs it now";
+	const folder = place.folder ?? parkFolder();
+	const marker = place.booted
+		? readParked(sessionId, folder, place.booted)
+		: readParked(sessionId, folder);
+	if (marker === undefined) return undefined;
+	if (marker.wake !== place.wakeFile(sessionId))
+		return `its marker names another holder's wake, ${marker.wake}`;
+	clearParked(sessionId, folder);
 	return undefined;
 }

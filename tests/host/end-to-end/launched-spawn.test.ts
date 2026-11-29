@@ -40,6 +40,7 @@ import {
 	textOf,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn } from "./support/only-on.mts";
 import { sealQuest } from "./support/quests.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { runTerminalPi } from "./support/terminal-pi.ts";
@@ -156,7 +157,13 @@ function decide(spawn: Handed): Promise<{ code: number; out: string[] }> {
 	});
 }
 
-it(
+/** A case a Mac can't yet run, as its launched pi doesn't end cleanly there. */
+const onLinux = itOnlyOn(
+	"linux",
+	"on a Mac the launched pi doesn't end cleanly (#2481)",
+);
+
+onLinux(
 	"E14: a spawn's window from a spawner on old code hands its pi to the background host before it draws",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {

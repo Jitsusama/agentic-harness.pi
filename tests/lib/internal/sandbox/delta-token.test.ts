@@ -120,6 +120,30 @@ describe("Delta's tokens from mint", () => {
 		expect(asked).toEqual([false, true]);
 	});
 
+	it("aren't asked of mint where no owner can be trusted, for either cause, nor once it's gone", () => {
+		for (const why of ["namespace", "unread"] as const) {
+			const { ask, asked } = mint(expiring(24 * HOUR));
+			let now = 0;
+			let unowned: typeof why | undefined = why;
+			const tokens = deltaTokens(
+				ask,
+				() => now,
+				() => unowned,
+			);
+			expect(tokens(), `the token handed on, ${why}`).toBeUndefined();
+			now = ASK_EVERY_MS;
+			expect(tokens(), `a quarter hour on, ${why}`).toBeUndefined();
+			expect(asked, `mint asked, ${why}`).toEqual([]);
+			// Trusted again, mint is asked at the next quarter hour, not before.
+			unowned = undefined;
+			now = 2 * ASK_EVERY_MS - 1;
+			expect(tokens(), `before the quarter hour, ${why}`).toBeUndefined();
+			now = 2 * ASK_EVERY_MS;
+			expect(tokens(), `once trusted, ${why}`).toBeDefined();
+			expect(asked, `mint asked once trusted, ${why}`).toEqual([false]);
+		}
+	});
+
 	it("are none when mint answers with something other than a token", () => {
 		for (const answer of [
 			"",

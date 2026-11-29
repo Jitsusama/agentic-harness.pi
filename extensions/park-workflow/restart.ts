@@ -5,15 +5,17 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { accessSync, constants, existsSync, writeFileSync } from "node:fs";
+import { accessSync, constants, writeFileSync } from "node:fs";
 import {
-	flagsLost,
 	holderCommand,
 	holderRecord,
-	opensOnlyItself,
 	PARK_SAID_ENV,
 	restartCommand,
 } from "../../lib/internal/session/park.ts";
+import {
+	logWritten,
+	restartRefused,
+} from "../../lib/internal/session/restart-checks.ts";
 
 /** What a window shows as its session starts again on a fresh log. */
 export const RESTART_LINE =
@@ -143,17 +145,31 @@ export function shownIn(wake: string): string[] | undefined {
 	);
 }
 
+/** What {@link exitWith} armed, while it may still be taken back. */
+let exiting: (() => void) | undefined;
+
 /**
  * Say to the process that, whatever pi exits with, it exits with this,
  * leaving `line` in its window.
  */
 export function exitWith(code: number): void {
+	takeBackExit();
 	// pi ends a quit with process.exit(0); an exit listener's code wins.
 	// The window stays with its holder, which says it parked, so this
 	// writes nothing: a line of its own said it twice (KP0L6A, 11 November).
-	process.once("exit", () => {
+	exiting = () => {
 		process.exitCode = code;
-	});
+	};
+	process.once("exit", exiting);
+}
+
+/**
+ * Takes back the code {@link exitWith} said, for a run that stays up
+ * after all, so a later quit exits as a quit rather than a park.
+ */
+export function takeBackExit(): void {
+	if (exiting !== undefined) process.removeListener("exit", exiting);
+	exiting = undefined;
 }
 
 /**
@@ -192,37 +208,4 @@ export function restartNamed(
 	} catch {
 		return "its holder couldn't be told how to start it again";
 	}
-}
-
-/**
- * Why its holder couldn't wake this session into itself, whatever its
- * log: fixed by how it was started, so a check reads it mid-run, and
- * writing nothing, so its holder is told nothing.
- */
-export function restartRefused(
-	again: string,
-	args: readonly string[],
-	session: string,
-	sessionFile: string,
-): string | undefined {
-	if (again === "") {
-		return opensOnlyItself(args, session, sessionFile)
-			? undefined
-			: "its holder would start it as a new session";
-	}
-	const lost = flagsLost(args);
-	return lost.length > 0
-		? `starting again would drop ${lost.join(", ")}`
-		: undefined;
-}
-
-/**
- * Why a session can't start again from its log, if it can't: pi writes a
- * log at its first answer, so one never asked anything would wake as a
- * new session, under another address.
- */
-export function logWritten(sessionFile: string): string | undefined {
-	if (sessionFile === "") return "it has no log to start again from";
-	if (!existsSync(sessionFile)) return "its log isn't written yet";
-	return undefined;
 }

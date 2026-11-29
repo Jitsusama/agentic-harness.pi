@@ -25,6 +25,8 @@ import {
 	HOST_RESTARTING_EVENT,
 	type HostReloadRequest,
 	type HostRestarting,
+	PARK_REFUSED_EVENT,
+	type ParkRefused,
 } from "../../lib/core/session/host.ts";
 import {
 	type LaunchHints,
@@ -32,6 +34,7 @@ import {
 	type SessionStamp,
 } from "../../lib/core/session/index.ts";
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
+import { messageOf } from "../../lib/internal/carry/message.ts";
 import { carryHoldsReload } from "../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { moveHoldsReload } from "../../lib/internal/session/move-waiting.ts";
@@ -55,8 +58,8 @@ import type {
 	HostEngine,
 } from "./contract.ts";
 import { conversationBuilds, type Live } from "./conversation-build.ts";
-import { restGivenUp } from "./given-up.ts";
-import { openStanding, type StandingOpen } from "./gone-folder.ts";
+import { leaveToStart, restGivenUp } from "./given-up.ts";
+import type { StandingOpen } from "./gone-folder.ts";
 import {
 	HARNESS_SETTINGS_VARIABLE,
 	type HarnessRequest,
@@ -80,8 +83,10 @@ import {
 	quietCollection,
 	runningTools,
 } from "./quiet-collection.ts";
+import { recordedCallsOf } from "./recorded-calls.ts";
 import { adoptable, folder, hintsFor } from "./requests.ts";
 import { resumeTurns, type TakeTurn } from "./resume-turns.ts";
+import { sayRolledIn } from "./rolled.ts";
 import { disposeRuntime, leavesItsRun } from "./runtime-release.ts";
 import {
 	backgroundIn,
@@ -113,7 +118,10 @@ export async function createEngine(
 	// modules, which pi-host resolves from the host's install. Bound as
 	// the program loads, a missing install would fail the import before
 	// the program's configuration check refuses it with exit 78.
-	const { holdKeptHistory } = await import("./kept-history.ts");
+	const { holdKeptHistory, retakeKeptHistory } = await import(
+		"./kept-history.ts"
+	);
+	const { hostOpen } = await import("./light-open.ts");
 	const { countLeftOut } = await import("./kept-history-session.ts");
 	// Before any conversation's extensions load, so the first subagent finds it.
 	pinSubagentInstall(hostedSubagentInstall(pi));
@@ -169,6 +177,9 @@ export async function createEngine(
 		stateDir: options.stateDir,
 		stop: (sessionId, why, carrying) => host.stop(sessionId, why, carrying),
 		carries: parkCarries,
+		// A child's process ends once it parks, so its next one takes up
+		// what it recorded; a shared host runs on, holding its records.
+		...(kept ? { recorded: recordedCallsOf } : {}),
 		asking: () => watched?.wake,
 		report,
 		said: report,
@@ -218,6 +229,7 @@ export async function createEngine(
 			trust,
 			library,
 			keptHistory: holdKeptHistory,
+			keptRetake: retakeKeptHistory,
 			keptCounts: countLeftOut,
 		},
 		options,
@@ -273,22 +285,12 @@ export async function createEngine(
 		return { tools: running, jobs, waiting, builds: buildsRunning };
 	}
 
-	/**
-	 * Open a conversation's log to hold its kept view, in the folder that
-	 * stands nearest the one it names when that one is gone, as a tree
-	 * released once its change merged is, rather than have pi refuse it.
-	 */
-	function openLog(file: string): StandingOpen {
-		const { manager, left } = openStanding(sessions.SessionManager, file);
-		if (left)
-			report(
-				`Conversation ${manager.getSessionId()}'s folder ${left} is gone, so it opens in ${manager.getCwd()}`,
-			);
-		return {
-			manager: holdKeptHistory(manager, report),
-			...(left ? { left } : {}),
-		};
-	}
+	/** A conversation's log opened holding its kept view (light-open.ts). */
+	const openLog = hostOpen(
+		sessions.SessionManager,
+		pi.modules.codingAgent.CURRENT_SESSION_VERSION,
+		report,
+	);
 
 	function held(sessionId: string, file: string): boolean {
 		return (
@@ -405,9 +407,18 @@ export async function createEngine(
 				record.bus.emit(HOST_RESTARTING_EVENT, restarting);
 			},
 			// Its close then keeps its screen's terminal for the wake.
-			park: () => {
+			// One whose stop never began runs on, so its watch takes back saying it parks.
+			park: async () => {
 				record.parking = true;
-				return parked.park(sessionId);
+				const stopHearing = sayRolledIn(host, sessionId, record, report);
+				const ranOn = await parked.park(sessionId).finally(stopHearing);
+				if (ranOn === undefined) return;
+				record.parking = false;
+				const refused: ParkRefused = {
+					session: sessionId,
+					why: messageOf(ranOn.error),
+				};
+				record.bus.emit(PARK_REFUSED_EVENT, refused);
 			},
 		});
 		// It reads its mesh as it starts, so nothing left from a park wakes it.
@@ -739,6 +750,14 @@ export async function createEngine(
 				watches: (sessionId) => parked.watches(sessionId),
 				takeOn: takeOnResting,
 				pid: host.owner.pid,
+			}),
+
+		// A stop refused its wake after its child crashed mid-turn: its marker
+		// goes, so the next start resumes it rather than resting it (F139).
+		leaveToStart: (entry) =>
+			leaveToStart(entry, {
+				runs: (sessionId) => host.holds(sessionId) !== undefined,
+				wakeFile: (sessionId) => parked.wakeFile(sessionId),
 			}),
 
 		parkSettled: (sessionId) => parked.settled(sessionId),

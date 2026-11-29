@@ -2,33 +2,131 @@
  * What the strict profile lets a command reach: the paths it may run,
  * read and write, the sockets it may use, and the sandbox's own folders
  * beside them, as landrun's rules and as pi's file tools read them.
+ *
+ * The working folder and the sandbox's temporary folder let a command
+ * run what it wrote there too, since a build runs what it builds: cargo's
+ * build scripts failed with "Permission denied (os error 13)" in rooms
+ * while those folders were only writable. That adds no reach. A strict
+ * command could already run any code from them through the store's
+ * interpreters (bash, python, node, ctypes), and what any of it touches
+ * is still bounded by Landlock's path, socket and network rules and,
+ * under the fence, by bubblewrap's binds. The temporary folder is the
+ * session's own, so what one session reading a stranger's text writes
+ * there is no program another runs. The cache, gcloud's settings and
+ * the devices stay only writable, since nothing is built there.
  */
-import { join } from "node:path";
+import { readlinkSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
+import type { MachineGrants } from "./machine-grants.ts";
 
 /** The Nix daemon's door for sandboxes, in the account's runtime folder. */
 export const NIX_DOOR = "nix-untrusted.sock";
 
 /**
  * The sandbox's own folder in the home folder, beneath the person's cache,
- * which it never reaches: its cache and its temporary folder, shared by
- * every sandboxed command and used by nothing outside.
+ * which it never reaches: its cache, shared by every sandboxed command,
+ * and a temporary folder for each session, used by nothing outside.
  */
 const SANDBOX_FOLDER = ".cache/pi-sandbox";
 
 /**
- * The sandbox's cache, temporary folder and gcloud's settings, for the
- * home folder `home`. gcloud writes its logs and settings where it's
- * pointed, so each session gets a folder of its own within `gcloud`.
+ * What a strict command is handed beside `TMPDIR`, naming the same
+ * folder, so a process inside one knows it is: only landrun's own rule
+ * sets it, and what a strict command starts inherits it with the
+ * Landlock rules that bind it.
  */
-export function sandboxFolders(home: string): {
+export const STRICT_TMPDIR = "PI_STRICT_TMPDIR";
+
+/** A name a folder may take whole: a session's id, or a process's. */
+const FOLDER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+
+/** The pid namespace this process runs in, by its inode, read once. */
+let namespace: string | undefined;
+
+/**
+ * This process's name as a folder takes it: its pid, and where Linux
+ * says so, the pid namespace that pid counts in. The fence runs each
+ * command in a namespace of its own (bubblewrap's `--unshare-pid`), where
+ * pids start again at 1, so two fenced processes with no session of
+ * their own would otherwise name one folder, and each would empty the
+ * other's. Where nothing says (a Mac has no pid namespaces), the pid
+ * alone.
+ */
+export function processFolderName(): string {
+	if (namespace === undefined) {
+		try {
+			namespace =
+				/^pid:\[(\d+)\]$/.exec(readlinkSync("/proc/self/ns/pid"))?.[1] ?? "";
+		} catch {
+			// No /proc, as on a Mac, where a pid names one process.
+			namespace = "";
+		}
+	}
+	return namespace === ""
+		? `pid-${process.pid}`
+		: `pid-${namespace}-${process.pid}`;
+}
+
+/** A session's name as a folder may take it, or the process's where there is none. */
+export function sessionFolderName(env: NodeJS.ProcessEnv): string {
+	const session = env.PI_SESSION_ID ?? "";
+	return FOLDER_NAME.test(session) ? session : processFolderName();
+}
+
+/** The folder every session's temporary folder lies in, for the home folder `home`. */
+export function temporaryFolders(home: string): string {
+	return join(home, SANDBOX_FOLDER, "tmp");
+}
+
+/**
+ * The temporary folder a strict command in the session `env` names is
+ * given: one of the session's own, since a command runs what it writes
+ * there and one shared folder would let a session reading a stranger's
+ * text plant a program another runs. The `TMPDIR` it was handed is kept
+ * only where this process is already a strict command handed that
+ * folder, as a strict pi's own commands are: it can make no other.
+ * Elsewhere, as under a spawner outside every sandbox whose `TMPDIR`
+ * names another session's, it takes its own.
+ *
+ * A strict command is known by what its rules hand it
+ * ({@link STRICT_TMPDIR}), never by what it can't list: a folder's mode
+ * says that too, and any command could set that mode on the folder
+ * every session's lies in (the #2460 council's F69).
+ */
+function temporaryFolder(home: string, env: NodeJS.ProcessEnv): string {
+	const every = temporaryFolders(home);
+	const inherited = env.TMPDIR;
+	if (
+		inherited !== undefined &&
+		dirname(inherited) === every &&
+		FOLDER_NAME.test(basename(inherited)) &&
+		env[STRICT_TMPDIR] === inherited
+	) {
+		// Spelt anew, since one ending in a slash would have the link
+		// check follow a link put in its place.
+		return join(every, basename(inherited));
+	}
+	return join(every, sessionFolderName(env));
+}
+
+/**
+ * The sandbox's cache, temporary folder and gcloud's settings, for the
+ * home folder `home` and the session `env` names. gcloud writes its logs
+ * and settings where it's pointed, so each session gets a folder of its
+ * own within `gcloud`, as it does a temporary folder.
+ */
+export function sandboxFolders(
+	home: string,
+	env: NodeJS.ProcessEnv,
+): {
 	cache: string;
 	temporary: string;
 	gcloud: string;
 } {
 	return {
 		cache: join(home, SANDBOX_FOLDER, "cache"),
-		temporary: join(home, SANDBOX_FOLDER, "tmp"),
+		temporary: temporaryFolder(home, env),
 		gcloud: join(home, SANDBOX_FOLDER, "gcloud"),
 	};
 }
@@ -36,6 +134,8 @@ export function sandboxFolders(home: string): {
 /** Where a command runs, as the sandbox's rules need it. */
 export interface SandboxPlace {
 	readonly home: string;
+	/** The command's environment, which names its session. */
+	readonly env: NodeJS.ProcessEnv;
 	/** `XDG_RUNTIME_DIR`, where the Nix door is. */
 	readonly runtimeDir: string | undefined;
 	readonly cwd: string;
@@ -49,6 +149,8 @@ export interface SandboxPlace {
 	readonly served?: boolean;
 	/** The node's worker socket, the one of its sockets a command may reach. */
 	readonly workerSocket?: string;
+	/** What the machine's owner adds, from `machine-grants.ts`. */
+	readonly grants?: MachineGrants;
 }
 
 /** A rule landrun takes: what it is, and the path or value it is for. */
@@ -58,7 +160,11 @@ export type Rule = readonly [flag: string, value: string];
 interface StrictPaths {
 	readonly runnable: readonly string[];
 	readonly readable: readonly string[];
+	/** Written, and what is written there run: where a command builds. */
+	readonly buildable: readonly string[];
 	readonly writable: readonly string[];
+	/** What the machine's owner lets be written, and run where not a device. */
+	readonly granted: readonly string[];
 	readonly sockets: readonly string[];
 }
 
@@ -91,11 +197,11 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		home(".config/dev"),
 		home(".config/nix/nix.conf"),
 		...(place.repository ? [place.repository] : []),
+		...(place.grants?.read ?? []),
 	];
-	const own = sandboxFolders(place.home);
+	const own = sandboxFolders(place.home, place.env);
+	const buildable = [place.cwd, own.temporary];
 	const writable = [
-		place.cwd,
-		own.temporary,
 		own.cache,
 		...(place.served ? [] : [own.gcloud]),
 		"/dev/null",
@@ -108,8 +214,12 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		...(place.runtimeDir ? [join(place.runtimeDir, NIX_DOOR)] : []),
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
 	];
-	return { runnable, readable, writable, sockets };
+	const granted = place.grants?.write ?? [];
+	return { runnable, readable, buildable, writable, granted, sockets };
 }
+
+/** Whether `path` is a device, which is written but never run. */
+const isDevice = (path: string) => path.startsWith("/dev/");
 
 /**
  * The strict profile's rules. Paths that don't exist on a machine are
@@ -117,14 +227,19 @@ function strictPaths(place: SandboxPlace): StrictPaths {
  * every machine.
  */
 export function strictRules(place: SandboxPlace): Rule[] {
-	const { runnable, readable, writable, sockets } = strictPaths(place);
-	const own = sandboxFolders(place.home);
+	const { runnable, readable, buildable, writable, granted, sockets } =
+		strictPaths(place);
+	const own = sandboxFolders(place.home, place.env);
 	return [
 		...runnable.map((path): Rule => ["--rox", path]),
 		...readable.map((path): Rule => ["--ro", path]),
+		...buildable.map((path): Rule => ["--rwx", path]),
 		...writable.map((path): Rule => ["--rw", path]),
+		// A build under a granted folder runs what it builds there.
+		...granted.map((path): Rule => [isDevice(path) ? "--rw" : "--rwx", path]),
 		...sockets.map((path): Rule => ["--unix", path]),
 		["--env", `TMPDIR=${own.temporary}`],
+		["--env", `${STRICT_TMPDIR}=${own.temporary}`],
 		["--env", `XDG_CACHE_HOME=${own.cache}`],
 		...(place.runtimeDir
 			? [
@@ -147,9 +262,10 @@ export type FileUse = "read" | "write";
  * sandbox keeps from commands.
  */
 export function fileReach(place: SandboxPlace, use: FileUse): string[] {
-	const { runnable, readable, writable } = strictPaths(place);
-	const ours = (path: string) => path !== "/proc" && !path.startsWith("/dev/");
-	const written = writable.filter(ours);
+	const { runnable, readable, buildable, writable, granted } =
+		strictPaths(place);
+	const ours = (path: string) => path !== "/proc" && !isDevice(path);
+	const written = [...buildable, ...writable, ...granted].filter(ours);
 	if (use === "write") return written;
 	return [...runnable, ...readable.filter(ours), ...written];
 }

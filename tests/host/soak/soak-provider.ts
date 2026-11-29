@@ -30,6 +30,7 @@ import {
 } from "node:http";
 import { setTimeout as later } from "node:timers/promises";
 import { isRecord } from "../../../lib/internal/record.ts";
+import { atMost } from "../../support/processes.ts";
 import {
 	drawn,
 	MOST_ROUNDS,
@@ -109,7 +110,7 @@ interface Hold {
 export const JOB_SAYS = "soak job done";
 
 /** What a job turn has bash run in the background: a moment's wait, then words. */
-export const JOB = `timeout 1 tail -f /dev/null; echo ${JOB_SAYS}`;
+export const JOB = `${atMost(1)} tail -f /dev/null; echo ${JOB_SAYS}`;
 
 /** How many lines a long answer has. */
 const LONG_LINES = 120;

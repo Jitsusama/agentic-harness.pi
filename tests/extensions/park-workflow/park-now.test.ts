@@ -4,22 +4,38 @@
  * everything else that holds a park still does.
  */
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus, type EventBus } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAILED_PARK_HOLDS_MS } from "../../../extensions/park-workflow/undo.ts";
 import {
 	type Parkable,
 	watch,
 } from "../../../extensions/park-workflow/watch.ts";
+import {
+	PARK_REFUSED_EVENT,
+	type ParkRefused,
+} from "../../../lib/core/session/host.ts";
+import { installHost } from "../../../lib/core/session/index.ts";
 import { RUN_UNDER_WAY } from "../../../lib/internal/session/free.ts";
 import {
+	awakePath,
 	isParkAsk,
 	PARK_ASK,
 	PARK_NOW_ASK,
+	PARK_UNDONE,
 	PARKED_EXIT,
 	type ParkNowAsk,
+	parkedPath,
 	parkSwitch,
 	readParked,
 } from "../../../lib/internal/session/park.ts";
@@ -194,7 +210,10 @@ describe("parking now, as the person asked", () => {
 		idle = false;
 
 		expect(ask(SESSION, true).why).toMatch(/^starting again would drop -e/);
-		expect(existsSync(join(folder, "held.again"))).toBe(false);
+		expect(
+			existsSync(join(folder, "held.again")),
+			"no again file is written mid-run",
+		).toBe(false);
 	});
 
 	it("checks mid-run that its holder would start it as itself", () => {
@@ -212,29 +231,261 @@ describe("parking now, as the person asked", () => {
 		watching();
 		idle = false;
 
-		expect(ask(SESSION, true).ready).toBe(true);
+		expect(ask(SESSION, true).ready, "the check is ready without the log").toBe(
+			true,
+		);
 	});
 
-	it("answers a park that failed part-way as one that may read as parked", () => {
-		watch(session(), events, {
-			env: holder(),
+	// A context gone stale throws as pi is shut down, after its holder was
+	// told and its exit code said.
+	it("takes back a park whose end fails, holding the clock's next while a later ask parks it", () => {
+		const parked = join(folder, "held.parked");
+		const undone: unknown[] = [];
+		events.on(PARK_UNDONE, (data) => undone.push(data));
+		let stale = true;
+		let now = 1_000;
+		const stalling: Parkable = {
+			...session(),
+			shutdown: () => {
+				if (stale) throw new Error("this context is stale");
+			},
+		};
+		const watched = watch(stalling, events, {
+			env: { ...holder(), MYCELIUM_PARKED: parked },
 			args: [],
 			pid: HELD_PID,
 			switchPath: parkSwitch(folder),
 			folder,
-			now: () => 1_000,
-			exitWith: () => {
-				throw new Error("its holder is gone");
-			},
+			now: () => now,
+			exitWith: (code) => exits.push(code),
 			clock: false,
 		});
 
-		expect(ask().why).toBe(
-			"its park failed part-way, so it may read as parked until it is restarted: its holder is gone",
+		expect(ask().why).toBe("its park failed: this context is stale");
+		expect(
+			readParked(SESSION, folder),
+			"its marker taken back",
+		).toBeUndefined();
+		expect(existsSync(parked), "its holder untold").toBe(false);
+		expect(undone).toEqual([{ session: SESSION }]);
+
+		// Idle long past its rule's wait, yet held.
+		now += FAILED_PARK_HOLDS_MS - 1;
+		expect(watched.look(), "its clock waits rather than fail again").toBe(
+			"its last park failed, so it tries again half an hour on: this context is stale",
 		);
-		// What it said of its park stands, as its answer warns.
-		expect(readParked(SESSION, folder)).toBeDefined();
-		expect(ask().why).toBe("parking already");
+
+		stale = false;
+		expect(ask().parked, "its person's Park tries at once").toBe(true);
+		// This fake keeps each code it was told; pi's own exitWith is taken
+		// back as the park is (undo.test.ts).
+		expect(exits).toEqual([PARKED_EXIT, PARKED_EXIT]);
+		expect(
+			existsSync(parked),
+			`its holder is told by the retry: ${parked}`,
+		).toBe(true);
+	});
+
+	// A host parks the conversation alone, after its marker and its word
+	// to the mesh: a host that refuses leaves them to be taken back.
+	it("takes back a park its host refused, leaving its process to run", () => {
+		const undone: unknown[] = [];
+		events.on(PARK_UNDONE, (data) => undone.push(data));
+		const parks: string[] = [];
+		let refuses = true;
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "test-park-now-background",
+			owner: { pid: process.pid, startedAt: 1 },
+			holds: () => "idle",
+			env: () => {
+				throw new Error("a park reads no host environment");
+			},
+			hints: () => ({}),
+			close: () => {},
+			stamp: () => {},
+			park: (id) => {
+				if (refuses) throw new Error("its host is restarting");
+				parks.push(id);
+			},
+		});
+		// Taken out within the test, since the teardown after each test
+		// reads no session while a host is in.
+		try {
+			watching();
+
+			expect(ask().why).toBe("its park failed: its host is restarting");
+			expect(
+				readParked(SESSION, folder),
+				"its marker taken back",
+			).toBeUndefined();
+			expect(undone).toEqual([{ session: SESSION }]);
+			expect(exits, "its process was never to exit").toEqual([]);
+
+			refuses = false;
+			expect(
+				ask().parked,
+				"once its host takes parks, the next ask parks it",
+			).toBe(true);
+			expect(parks).toEqual([SESSION]);
+		} finally {
+			uninstall();
+		}
+	});
+
+	// A host parks once the asking call returns, so its refusal comes later, on the bus.
+	it("takes back a park its host refuses after the asking call returned", () => {
+		const undone: unknown[] = [];
+		events.on(PARK_UNDONE, (data) => undone.push(data));
+		const parks: string[] = [];
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "test-park-now-background",
+			owner: { pid: process.pid, startedAt: 1 },
+			holds: () => "idle",
+			env: () => {
+				throw new Error("a park reads no host environment");
+			},
+			hints: () => ({}),
+			close: () => {},
+			stamp: () => {},
+			park: (id) => {
+				parks.push(id);
+			},
+		});
+		try {
+			const watched = watching();
+			// #2249 F3: a refusal while it isn't parking takes nothing back and
+			// holds no clock, as a late one from an earlier park would be.
+			const early: ParkRefused = { session: SESSION, why: "no park asked" };
+			events.emit(PARK_REFUSED_EVENT, early);
+			expect(undone, "nothing to take back").toEqual([]);
+			expect(watched.look(), "no failure holds its clock").toBe(
+				"not idle long enough",
+			);
+
+			expect(ask().parked, "the host took the ask").toBe(true);
+			expect(readParked(SESSION, folder)).toBeDefined();
+
+			const other: ParkRefused = { session: "another", why: "not this one" };
+			events.emit(PARK_REFUSED_EVENT, other);
+			expect(
+				readParked(SESSION, folder),
+				"another conversation's refusal is not its own",
+			).toBeDefined();
+
+			const refused: ParkRefused = {
+				session: SESSION,
+				why: "its stop threw before it began",
+			};
+			events.emit(PARK_REFUSED_EVENT, refused);
+
+			expect(
+				readParked(SESSION, folder),
+				"its marker taken back",
+			).toBeUndefined();
+			expect(undone).toEqual([{ session: SESSION }]);
+			expect(exits, "its process was never to exit").toEqual([]);
+			// #2249 F22: the person's Park said parked, so it says why it runs
+			// on at once, not at the clock's next look.
+			expect(
+				JSON.parse(readFileSync(awakePath(SESSION, folder), "utf8")).why,
+			).toBe(
+				"its last park failed, so it tries again half an hour on: its stop threw before it began",
+			);
+			expect(ask().parked, "awake again, the person's next Park parks it").toBe(
+				true,
+			);
+			expect(parks).toEqual([SESSION, SESSION]);
+		} finally {
+			uninstall();
+		}
+	});
+
+	// #2254 F5, F6: the host already said why it runs on, so only a part
+	// that may still read parked is thrown for pi's bus to say.
+	it("says on the bus only a refused park's take-back that still reads parked", async () => {
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "test-park-now-refused-left",
+			owner: { pid: process.pid, startedAt: 1 },
+			holds: () => "idle",
+			env: () => {
+				throw new Error("a park reads no host environment");
+			},
+			hints: () => ({}),
+			close: () => {},
+			stamp: () => {},
+			park: () => {},
+		});
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const refusalsSaid = (): number =>
+			logged.mock.calls.filter((call) =>
+				String(call[0]).includes(PARK_REFUSED_EVENT),
+			).length;
+		try {
+			watching();
+			expect(ask().parked, "the host took the ask").toBe(true);
+			// A wake it can't remove reads awake.
+			mkdirSync(join(folder, "held.wake", "in-the-way"), { recursive: true });
+			events.emit(PARK_REFUSED_EVENT, {
+				session: SESSION,
+				why: "its stop threw",
+			} satisfies ParkRefused);
+			await new Promise((done) => setImmediate(done));
+			expect(refusalsSaid(), "a wake left reads awake").toBe(0);
+
+			rmSync(join(folder, "held.wake"), { recursive: true, force: true });
+			expect(ask().parked, "the person's Park parks it again").toBe(true);
+			// A marker it can't remove may still read parked.
+			const marker = parkedPath(SESSION, folder);
+			rmSync(marker);
+			mkdirSync(join(marker, "in-the-way"), { recursive: true });
+			events.emit(PARK_REFUSED_EVENT, {
+				session: SESSION,
+				why: "its stop threw again",
+			} satisfies ParkRefused);
+			await new Promise((done) => setImmediate(done));
+			expect(refusalsSaid(), "a marker left may read parked").toBe(1);
+		} finally {
+			logged.mockRestore();
+			uninstall();
+		}
+	});
+
+	// A drain waits on this park to restart its host, so a failed one
+	// holds only the clock's own tries.
+	it("lets a draining host's park try again at once after one failed", () => {
+		const parks: string[] = [];
+		let refuses = true;
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "test-park-now-draining",
+			owner: { pid: process.pid, startedAt: 1 },
+			holds: () => "idle",
+			env: () => {
+				throw new Error("a park reads no host environment");
+			},
+			hints: () => ({}),
+			close: () => {},
+			stamp: () => {},
+			draining: () => true,
+			park: (id) => {
+				if (refuses) throw new Error("its host is restarting");
+				parks.push(id);
+			},
+		});
+		try {
+			const watched = watching();
+			expect(ask().why).toBe("its park failed: its host is restarting");
+
+			refuses = false;
+			watched.look();
+
+			expect(parks, "its drain's park went").toEqual([SESSION]);
+		} finally {
+			uninstall();
+		}
 	});
 
 	it("answers nothing once its watch has stopped", () => {

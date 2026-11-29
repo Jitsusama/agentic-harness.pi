@@ -33,7 +33,9 @@ import type {
 } from "../../../../host/engine/contract.ts";
 import { SETTLE_MS } from "../../../../host/engine/quiet-collection.ts";
 import type { SessionHost } from "../../../../host/engine/session-host.ts";
+import { NO_PROC_NOTICE } from "../../../../host/engine/tool-children.ts";
 import { piFromHost } from "../../../../host/service/pi-resolution.ts";
+import type { RolledCode } from "../../../../lib/core/session/host.ts";
 import type { RosterEntry } from "../../../../lib/core/session/roster.ts";
 import { watchSpawns } from "../../../support/spawns.ts";
 import { quietFor, until } from "../../../support/until.ts";
@@ -101,6 +103,7 @@ const {
 	warmingCarryDir,
 	writeWarmingCarry,
 } = await import("../../../../lib/internal/cache/warming-carry.ts");
+const { heldLight } = await import("../../../../host/engine/light-open.ts");
 const { holdForCarry } = await import(
 	"../../../../lib/internal/carry/under-way.ts"
 );
@@ -112,6 +115,9 @@ const { WAKE_ENV, writeParked } = await import(
 );
 const { ROLLOVER_RECORD } = await import(
 	"../../../../lib/internal/session/rollover.ts"
+);
+const { HOST_ROLLED_ENTRY } = await import(
+	"../../../../lib/core/session/host.ts"
 );
 
 /**
@@ -156,6 +162,10 @@ const BUILD_HOLD = Symbol.for("test-host.build-hold");
 const linkedLoads = join(folder, "linked.jsonl");
 const agentDir = join(folder, "home", ".pi", "agent");
 const entryFile = join(folder, "entry.json");
+/** The roster entry of a compacted log one step leaves for the next to resume first. */
+const comeBack = join(folder, "come-back.json");
+/** The probe's own record, which its load says stays behind (probe-extension.mts). */
+const PROBE_RECORD = "probe-record";
 const effects = join(folder, "effects");
 /** The pids of what the crashing tool left running, one in its group and one that left it. */
 const children = join(folder, "children");
@@ -187,6 +197,15 @@ const derived: string[] = [];
 const OPENED_AS = "OPENED_AS";
 /** What the engine reported, in this run. */
 const reported: string[] = [];
+
+/**
+ * Note what the engine reported, but for the notice a Mac's host gives
+ * as it starts, having no /proc: true there, and nothing a case asks.
+ */
+function noteReported(error: unknown): void {
+	const said = String(error);
+	if (said !== NO_PROC_NOTICE) reported.push(said);
+}
 /** Project folders, each with an extension of its own that notes its loads in projectLoads. */
 const projects = join(folder, "projects");
 const projectLoads = join(folder, "project-loads.jsonl");
@@ -221,6 +240,8 @@ interface TrustAsked {
 const trustAsked: TrustAsked[] = [];
 const screensOpened = new Set<string>();
 const screensClosed: string[] = [];
+/** Each conversation a screen was told parks, where `closed` would be. */
+const screensParked: string[] = [];
 
 /** Screens that bind nothing, note what they are handed, and hold each trust question for the scenario to answer; a close settles it unanswered. */
 function trustScreens(): EngineScreens {
@@ -302,9 +323,7 @@ const rebounds: {
 function rebindingScreens(): EngineScreens {
 	const bind = (view: HostedView) => {
 		if (!runningHost) throw new Error("A screen bound before its host ran");
-		return bindHeadless(view.runtime, runningHost, (error) =>
-			reported.push(String(error)),
-		);
+		return bindHeadless(view.runtime, runningHost, noteReported);
 	};
 	return {
 		opened: (view) => bind(view),
@@ -477,6 +496,8 @@ interface Scenario {
 	keyVariable?: string;
 	/** What the host's own process holds beyond the sealed environment it runs in. */
 	hostEnv?: Readonly<Record<string, string>>;
+	/** A window views every conversation, as the host's screens say, so none rolls. */
+	viewed?: true;
 	/** The engine runs one conversation, as a child's does, its notes kept apart. */
 	oneConversation?: true;
 	run: (
@@ -505,6 +526,13 @@ async function answerOnce(
 	await host.close(id);
 	return {};
 }
+
+/**
+ * The code the park-rolls steps roll the host from and onto. Above the
+ * scenarios, since the step runs from the top-level await below them,
+ * before any declaration after it is reached.
+ */
+const ROLLED_CODE: RolledCode = { from: "code-before", onto: "code-after" };
 
 const scenarios: Record<string, Scenario> = {
 	/** Open with first words, answer them, then close. */
@@ -550,6 +578,70 @@ const scenarios: Record<string, Scenario> = {
 			await engine.parkSettled?.(id);
 			return { held: host.holds(id) ?? "let go" };
 		},
+	},
+	/**
+	 * Park a conversation whose host can't say it parks, so its stop throws
+	 * before it begins, then close it: it runs on, its bus told why, and
+	 * its close is a close, not a park.
+	 */
+	"park-refused": {
+		responses: () => [say("hello there")],
+		screens: () => ({
+			opened: () => {},
+			rebound: () => {},
+			closed: (sessionId) => {
+				screensClosed.push(sessionId);
+			},
+			parked: (sessionId) => {
+				screensParked.push(sessionId);
+			},
+		}),
+		run: async (engine, host) => {
+			const id = await open(engine, { first: "hi" });
+			await idle(engine, id);
+			// A folder where the host's registry goes, so saying it parks throws.
+			const saved = `${host.registryPath}.saved`;
+			renameSync(host.registryPath, saved);
+			mkdirSync(host.registryPath);
+			try {
+				await parkNow(engine, host, id);
+			} finally {
+				rmSync(host.registryPath, { recursive: true });
+				renameSync(saved, host.registryPath);
+			}
+			const runsOn = host.holds(id) ?? "let go";
+			await host.close(id);
+			return {
+				sessionId: id,
+				runsOn,
+				screensClosed: [...screensClosed],
+				screensParked: [...screensParked],
+			};
+		},
+	},
+	/** Roll the host onto new code, naming it, then park a conversation: its log says the roll. */
+	"park-rolls": {
+		responses: () => [say("hello there")],
+		run: (engine, host) => parkRolling(engine, host, ROLLED_CODE),
+	},
+	/** The same roll, its park carrying a bash call, said twice: its log says the host wakes it, once. */
+	"park-rolls-carrying": {
+		responses: () => [say("hello there")],
+		run: (engine, host) => {
+			writeFileSync(join(folder, "carry-at-shutdown"), "");
+			return parkRolling(engine, host, ROLLED_CODE);
+		},
+	},
+	/** The same roll, while a window views the conversation, so it doesn't roll. */
+	"park-rolls-viewed": {
+		responses: () => [say("hello there")],
+		viewed: true,
+		run: (engine, host) => parkRolling(engine, host, ROLLED_CODE),
+	},
+	/** A roll that names no code, then a park. */
+	"park-rolls-unnamed": {
+		responses: () => [say("hello there")],
+		run: (engine, host) => parkRolling(engine, host),
 	},
 	/** Start again on a conversation parked before, which rests parked and is still kept warm. */
 	"warm-resting": {
@@ -677,6 +769,43 @@ const scenarios: Record<string, Scenario> = {
 					closedBefore,
 					switchedTo,
 					onHostPi: keptHistoryOnHostPi(),
+					// What the engine said of its light opens: that one fell back,
+					// or that the pi it was given isn't what they read.
+					lightOpens: reported.filter((said) =>
+						/light open|Light opens/.test(said),
+					),
+				},
+			};
+		},
+	},
+	/** Leave a compacted log holding the probe's record, for a fresh host to resume first. */
+	"compacted-to-come-back": {
+		responses: () => ["early", "kept", "after"].map((word) => say(word)),
+		run: async (engine, host) => {
+			const { entry } = await compacted(engine, host, PROBE_RECORD);
+			writeFileSync(comeBack, JSON.stringify(entry));
+			return {};
+		},
+	},
+	/**
+	 * Resume that log as a fresh host's first act, so it is held before any
+	 * load in the process says the probe's record stays behind: whether the
+	 * view holds that record once the conversation is built, and its own.
+	 */
+	"resumed-first": {
+		responses: () => [],
+		run: async (engine, host) => {
+			const entry: RosterEntry = JSON.parse(readFileSync(comeBack, "utf8"));
+			await engine.resume(entry);
+			await idle(engine, entry.sessionId);
+			const types = (logOf(engine, entry.sessionId)?.fileEntries ?? []).map(
+				(each) => each.customType,
+			);
+			await host.close(entry.sessionId);
+			return {
+				resumedFirst: {
+					record: types.includes(ROLLOVER_RECORD),
+					probeRecord: types.includes(PROBE_RECORD),
 				},
 			};
 		},
@@ -1686,6 +1815,37 @@ async function parkNow(
 	await engine.parkSettled?.(id);
 }
 
+/**
+ * Open a conversation and answer it, roll its host, naming `code` where
+ * given, then park it: whether the park let it go, and each roll entry
+ * its log holds.
+ */
+async function parkRolling(
+	engine: HostEngine,
+	host: SessionHost,
+	code?: RolledCode,
+): Promise<Record<string, unknown>> {
+	const id = await open(engine, { first: "hi" });
+	await idle(engine, id);
+	host.roll(code);
+	await parkNow(engine, host, id);
+	return {
+		held: host.holds(id) ?? "let go",
+		rolled: rolledIn(readEntry().file),
+	};
+}
+
+/** What each roll entry in the log at `file` holds, in the order written. */
+function rolledIn(file: string): unknown[] {
+	return lines(file)
+		.filter(
+			(entry) =>
+				field(entry, "type") === "custom" &&
+				field(entry, "customType") === HOST_ROLLED_ENTRY,
+		)
+		.map((entry) => field(entry, "data"));
+}
+
 /** Each descriptor this process holds open on `file`, as `read` or `write`. */
 function logHolds(file: string): string[] {
 	const real = realpathSync(file);
@@ -1798,6 +1958,7 @@ async function runHost(scenario: Scenario | undefined): Promise<void> {
 		key: `test-host-${basename(folder)}`,
 		owner: { pid: process.pid, startedAt: Date.now() },
 		registryDir: join(folder, "registry"),
+		...(scenario.viewed ? { viewed: () => true } : {}),
 	});
 	runningHost = host;
 	const engine = await createEngine({
@@ -1819,7 +1980,7 @@ async function runHost(scenario: Scenario | undefined): Promise<void> {
 				}
 			: {}),
 		...(scenario.screens ? { screens: scenario.screens() } : {}),
-		report: (error) => reported.push(String(error)),
+		report: noteReported,
 	});
 	// As the service's roster does: the conversation a held one became replaces it, in one write.
 	engine.watch({
@@ -1934,6 +2095,7 @@ interface HeldLog {
 		firstKeptEntryId: string,
 		tokens: number,
 	): string;
+	appendCustomEntry(customType: string, data?: unknown): string;
 }
 
 /** The parts of a conversation's session /session and /fork read. */
@@ -1960,14 +2122,17 @@ function logOf(engine: HostEngine, id: string): HeldLog | undefined {
 /**
  * Open a conversation, talk three turns, compact it from its second
  * user message on, and close it: its roster entry, the first entry the
- * compaction keeps, and that entry's parent.
+ * compaction keeps, and that entry's parent. A `record` of the custom type
+ * given follows the first turn, among the state the compaction keeps.
  */
 async function compacted(
 	engine: HostEngine,
 	host: SessionHost,
+	record?: string,
 ): Promise<{ entry: RosterEntry; kept: string; parent: string | null }> {
 	const id = await open(engine, { first: "early" });
 	await idle(engine, id);
+	if (record) logOf(engine, id)?.appendCustomEntry(record, { early: true });
 	await prompt(engine, id, "kept");
 	await idle(engine, id);
 	await prompt(engine, id, "after");
@@ -1992,8 +2157,9 @@ async function compacted(
  * kept history writes in place of what it leaves out, whether the entry
  * the compaction keeps is held with its parent on disk held before it, as
  * /fork from it needs, and whether
- * the turn before it is still held; and the user messages its session
- * counts for /session and lists for /fork, which take in those left out.
+ * the turn before it is still held; the user messages its session
+ * counts for /session and lists for /fork, which take in those left out;
+ * and whether the light open stood its manager with entries read lighter.
  */
 function heldOf(
 	engine: HostEngine,
@@ -2018,6 +2184,7 @@ function heldOf(
 		forks: sessionOf(engine, id)
 			?.getUserMessagesForForking()
 			.map((point) => point.text),
+		light: heldLight(logOf(engine, id)),
 	};
 }
 

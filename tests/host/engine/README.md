@@ -29,10 +29,17 @@ counts tool calls from session
 events, and runs V8's own collection and reads this process's Pss.
 pi-runs.test.ts opens the agent's own runs as pi's through a session
 standing in for pi's runForHost: one run for nested holds, none for a
-run pi began, and no settle once the host parks.
+run pi began, and no settle once the host parks. first-words.test.ts
+builds an open on fakes of pi's runtime, its screen and the agent,
+holding that its first words stop being pending once handed to pi, and
+once a build that failed before handing them on ends.
 
-hosted-agent.test.ts, call-signal.test.ts, engine.test.ts and
-carried-runs.test.ts are the exceptions. The last holds that a carried
+hosted-agent.test.ts, call-signal.test.ts, compacted-reads.test.ts,
+engine.test.ts and carried-runs.test.ts are the exceptions.
+compacted-reads.test.ts runs the session fixture twice in one folder,
+compacting, then reopening, and holds that durable reads a reopened
+conversation's context from what pi kept, counting its storage's scans.
+The last holds that a carried
 run's first request carries the sections a typed prompt's would, where
 the runtime has pi's run seam. The first runs fixtures/hosted-session.mts in child node
 processes, beside pi's own agent, on pi's scripted provider; the second
@@ -43,7 +50,8 @@ sealed folder: open, a refused key,
 a stop and resume, a kill mid-tool and the start after it, a park
 that keeps what an ended command left and the start after it, a
 restart's stop and a release that keep it too, a close that ends it,
-ordinary
+a rolling host's park, which says the roll in the log, and once more
+that the host wakes it where the park carries a bash call, ordinary
 pi reading the file, and an extension whose link moves onto another
 copy once its first is deleted, as a switch and a store collection
 leave Shopify's proxy. One step loads this package as a conversation's

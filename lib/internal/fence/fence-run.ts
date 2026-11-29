@@ -33,8 +33,9 @@
  * runs unfenced because the fence couldn't be laid.
  */
 
-import { existsSync, lstatSync, mkdirSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { machineGrants } from "../sandbox/machine-grants.ts";
 import {
 	makeScratches,
 	makeShares,
@@ -50,13 +51,10 @@ import {
 	tooLong,
 	wrapFor,
 } from "../sandbox/sandbox.ts";
+import { makeSandboxFolders } from "../sandbox/sandbox-folders.ts";
 import { quoted } from "../sandbox/sandbox-shell.ts";
 import { brokerTrees, sessionWorktrees } from "../sandbox/sandbox-trees.ts";
-import {
-	sandboxFolders,
-	strictHomeReads,
-	strictRules,
-} from "../sandbox/strict-rules.ts";
+import { strictHomeReads, strictRules } from "../sandbox/strict-rules.ts";
 import { real, worktreeRepository } from "../sandbox/tree-git.ts";
 import { onDisk, unfencedFolder } from "../sandbox/unfenced-folder.ts";
 import { cutTreeDir, treeRecordDir } from "../work-records.ts";
@@ -65,7 +63,7 @@ import { BWRAP_MOST_ARGS, bwrapArgsFile } from "./fence-args-file.ts";
 import { ARGS_FD } from "./fence-command.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
-import { REPOSITORY_HOMES } from "./fence-home.ts";
+import { repositoryHomes } from "./fence-home.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
 import {
 	SANDBOX_EXEC,
@@ -317,21 +315,23 @@ export function fenceRunText(
 			? { folder, text: wrap(command) }
 			: { refused: "this machine lays no fence, so nothing runs" };
 	}
-	// landrun skips a path that isn't there, and nothing inside could
-	// make one, so the strict profile's own folders are made first.
-	for (const own of Object.values(sandboxFolders(home))) {
-		mkdirSync(own, { recursive: true, mode: 0o700 });
-	}
+	const unmade = makeSandboxFolders(home, env);
+	if (unmade) return { refused: unmade };
 	const runtimeDir = env.XDG_RUNTIME_DIR;
 	const workerSocket = fencedWorkerSocket(env, sandbox.workerSockets);
 	const worker = workerSocket ? { workerSocket } : {};
+	// Read here, outside the fence, where root's file shows as root's;
+	// the same grants go to Landlock and to the root bubblewrap lays.
+	const grants = machineGrants();
 	const inner = sandboxedCommand(
 		command,
 		strictRules({
 			home,
+			env,
 			runtimeDir,
 			cwd: folder,
 			repository: worktreeRepository(folder, home),
+			grants,
 			...worker,
 		}),
 		sandbox.landrun,
@@ -346,6 +346,7 @@ export function fenceRunText(
 		...sessionWorktrees(folder, undefined, treesRoot),
 		npmrc: fenceNpmrc(home, runtimeDir),
 		docker: dockerHoldsCredentials(home),
+		grants,
 	});
 	return strictText(sandbox.bwrap, root, inner, command, {
 		home,
@@ -374,9 +375,9 @@ function strictText(
 	}: { home: string; runtimeDir: string | undefined; folder: string },
 ): FenceRunMade {
 	const listed = bwrapArgsFile(runtimeDir, root);
-	const homes = REPOSITORY_HOMES.map(({ where }) => join(home, where)).join(
-		", ",
-	);
+	const homes = repositoryHomes(home)
+		.map(({ top }) => top)
+		.join(", ");
 	// Every word after bubblewrap's name counts, the file's and the
 	// command's after `--` alike.
 	const counted =
@@ -567,6 +568,7 @@ function macFenceText(
 			? [
 					...strictHomeReads({
 						home: homeOnDisk,
+						env: place.env,
 						runtimeDir: undefined,
 						cwd: folder,
 						repository: worktreeRepository(tree ?? folder, homeOnDisk),

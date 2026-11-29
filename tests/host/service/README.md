@@ -12,8 +12,8 @@ backend.test.ts drives the backend over the real SessionHost, roster
 and socket with a fake engine: hold before registration, undo of an
 unregistered start, holds kept through stop and failed closes, resume
 at start with the launch environment held at open, refusal of one
-naming a credential, and two sessions each in its own environment. Its rollout
-gate tests check a second open, an adopt and a resume past the first
+naming a credential, and two sessions each in its own environment. Its gate
+tests check a second open, an adopt and a resume past the first
 are refused before anything is held, and that two opens at once can't
 both go first. Its start-order tests hold one resume back and check one
 asked for goes next, and that a window, wake and close asked meanwhile
@@ -21,19 +21,23 @@ each wait for the start's own resume rather than resuming again.
 backend-children.test.ts drives that backend with fake children: what
 moves resumes and wakes in a child, and a start's resume is hurried for
 whoever waits on it. backend-child-opens.test.ts has its opens and
-adopts in a child, and the refusals it passes on. Both share
-support/backend-children.ts.
-rollout.test.ts judges a `loaded/` folder with fake pid and dating
-facts, and dates roots against a throwaway git repository in a private
-folder: self, dead and malformed files, roots dated once, cleared roots
-kept and stale ones asked again, and a host run from a tree keeping to
-one conversation.
+adopts in a child, and the refusals it passes on.
+resume-held.test.ts checks the phases a start's resume marks, as the
+journal says them: the wait for an earlier host's child under left,
+apart from the log's open, and no left for one that moves. All three
+share support/backend-children.ts.
 serve.test.ts starts and stops whole hosts in a private folder: a second
 host of one key and a refused engine never listen, holds survive
 stop and resume at the next start, and a starting host answers a list
 before it has resumed what it held. The stale-rejection net is mocked,
 so the test worker keeps its own handling; the test checks a host sets
-it before its engine loads.
+it before its engine loads. Its cases, and run.test.ts's realm host,
+take their runtime folder from support/short-runtime.ts: under the
+run's temp folder when a child's socket fits there, else under the
+run's short folder in /tmp, since a session's temp folder is too long
+for one. Where /tmp may not be written there is no short folder, so it
+stays under the temp folder and only the cases needing children fail.
+short-runtime.test.ts checks all three, two at the limit's edge.
 children.test.ts checks a host passing what names a conversation a
 child runs to the child's socket over real sockets with fake backends:
 an attach and the window's keys and frames both ways, a frame split
@@ -75,7 +79,8 @@ now run, a busy one tried again with each try said, one systemd won't
 say has gone watched, a second one running a conversation stopped, and
 a start waiting on one it couldn't take up under another id.
 support/supervised-children.ts is their fake units, roster and
-children, each child's traits set by the test that starts it.
+children, each child's traits set by the test that starts it; its
+children listen in a folder from support/short-runtime.ts too.
 child-policy.test.ts checks the policy file read as it changes: one
 named, all, a missing file and an unreadable one each moving nothing.
 child-hosting.test.ts puts the routes, supervisor and policy together
@@ -91,6 +96,16 @@ of their own: while one conversation holds its child's thread for 3 s,
 the host answers a list, and the other conversation takes a turn and
 draws a window's first frame, each within 1 s. It is in the process
 lane.
+heap-summary.test.ts writes real snapshots in a node process of its
+own from support/marked-heap.ts, which holds a known marker string and
+a thousand instances of one class: the summary counts the class and one
+more large string, holds no slice of the marker while the raw file
+does, and is the same summed in its own process, owner-only and never
+written over; a cut file and synthetic snapshots check what is refused
+and which kinds are named. It is in the process lane.
+heap-snapshot.test.ts checks where a snapshot, its `.raw` folder and
+summary go, how private each is, the sweep of both, and that a failed
+sum keeps the raw file, with the sum injected so nothing is spawned.
 killed-host.test.ts runs a host in a node process of its own, kills it
 with SIGKILL after two opens, and starts the next host of the key here:
 it takes over the left lock and socket and resumes both holds. It is in

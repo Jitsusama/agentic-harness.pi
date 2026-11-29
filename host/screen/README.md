@@ -70,10 +70,40 @@ Each screen's start says where its time went, when the host gives the
 screens `said`: one journal line naming pi's init steps (the terminal's
 colours, binding the extensions, drawing the conversation, counting
 providers), what's left (finding fd and rg among it), and the five
-extensions whose handlers took longest. A wake's "screen" phase is this
+extensions whose handlers held the thread longest. A wake's "screen" phase is this
 start, and a warm spare can't pay it ahead, so the line says what in it
 to cut. `start-parts.ts` wraps pi's methods and the extensions' handlers
 only while the start runs, and puts back only its own wraps after.
+
+A handler's time runs until its promise settles, so it counts waiting
+on an asynchronous read, a child, or the other conversations on the
+host's thread. Beside each extension the line says what its handlers
+held the thread: their synchronous runs, a synchronous disk read among
+them. That is a floor, since a handler's work after its first await
+isn't seen. A handler still running as the start ends reads as its
+time so far. The line also says how busy the thread was over the start,
+and that share counts the start's own work too: a share near the whole
+with little held points at other conversations holding the thread,
+while one near the whole with as much held is the start's own work.
+
+Whose work that is, the held time can't say, so `start-profile.ts`
+samples the thread's CPU through one start now and then, when the host
+gives the screens `profile`. A second line follows the start's, naming
+whose code the samples fell in, busiest first: an extension or pack by
+its folder, the harness's library or host, pi, Node, a package, native
+code, garbage collection or idle. The samples count every conversation
+on the thread, which is the question when a start is slow for a busy
+thread. It profiles one start at a time, at most one in each
+ten-minute window across the realm's hosts of a kind, children
+included: the first start to make that window's claim file in the
+folder the profiles are kept in is profiled, and no other is. It
+samples for at most a minute. Only the sampling falls in the start:
+the claim waits at most 100 ms before it, and the stop, the keeping
+and the line come after it settles, so neither the start line nor a
+wake counts them. The newest five are kept under the host's state
+folder's `starts`, for a browser's profiler to open. Under an install,
+an extension read through `current` or another version is still named
+by its folder.
 
 A question pi asks before a conversation's screen exists, whether to
 trust its project folder, comes through `askProjectTrust` when the host

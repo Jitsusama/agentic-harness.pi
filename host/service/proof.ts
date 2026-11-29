@@ -1,6 +1,7 @@
 /**
  * A pi runtime's proof: what scripts/host-prove.ts writes once `pnpm
- * test:host` has passed on that runtime with no case skipped, and what a
+ * test:host` has passed on that runtime with no case skipped but, on a
+ * Mac, one only Linux can run, and what a
  * host won't start without. World's bump writes it beside the runtime's
  * store path, core's host module refuses at evaluation a runtime the
  * proof doesn't name, and the host program checks it again as it starts.
@@ -35,8 +36,83 @@ export interface HostProof {
 	/** How many test files ran, and how many cases, every one passing. */
 	readonly files: number;
 	readonly cases: number;
+	/**
+	 * The cases only Linux runs that a Mac's run let by, and the platform
+	 * it ran on, which alone the proof then stands for; none where every
+	 * case ran.
+	 */
+	readonly letBy?: LetBy;
 	/** When it passed, as an ISO time. */
 	readonly provenAt: string;
+}
+
+/** How many cases a run let by for another platform's, and what it ran on. */
+export interface LetBy {
+	readonly on: NodeJS.Platform;
+	readonly cases: number;
+}
+
+/**
+ * The key under which a host case's meta, in vitest's report, names the
+ * one platform it runs on, once it skipped for running on another
+ * (tests/host/end-to-end/support/only-on.mts writes it).
+ */
+export const ONLY_ON_KEY = "onlyOn";
+
+/**
+ * The key under which the same meta names the platform the case skipped
+ * on, so a report alone tells another platform's case from its own run's.
+ */
+export const SKIPPED_ON_KEY = "skippedOn";
+
+/** A platform a case runs on alone, and the one it may skip on for it. */
+export interface OnlyOnPair {
+	readonly onlyOn: NodeJS.Platform;
+	readonly skippedOn: NodeJS.Platform;
+}
+
+/**
+ * The one skip a host run lets by: a case only Linux runs, as one reading
+ * Linux's /proc, skipped on a Mac. Optimus, a Linux machine, is the only
+ * platform whose run clears a merge, so every case must run there; were
+ * any other pair let by, a case marked as only a Mac's, or its meta
+ * written so by hand, would skip on optimus and pass its gate unseen.
+ * `pnpm test:host`'s reporter (every-case-ran.mts), provenBy and
+ * proofRefusal all judge by this pair alone.
+ */
+export const LINUX_ONLY_ON_A_MAC: OnlyOnPair = {
+	onlyOn: "linux",
+	skippedOn: "darwin",
+};
+
+/**
+ * Whether a case whose meta says it runs only on `only`, skipped on `on`,
+ * is the one skip let by: LINUX_ONLY_ON_A_MAC's.
+ */
+export function letsBy(only: unknown, on: unknown): boolean {
+	return (
+		only === LINUX_ONLY_ON_A_MAC.onlyOn && on === LINUX_ONLY_ON_A_MAC.skippedOn
+	);
+}
+
+/** The platforms Node names: the only ones a proof may say it ran on. */
+const PLATFORMS: ReadonlySet<string> = new Set<NodeJS.Platform>([
+	"aix",
+	"android",
+	"cygwin",
+	"darwin",
+	"freebsd",
+	"haiku",
+	"linux",
+	"netbsd",
+	"openbsd",
+	"sunos",
+	"win32",
+]);
+
+/** Whether `name` is a platform Node names, so a proof names no made-up one. */
+function isPlatform(name: unknown): name is NodeJS.Platform {
+	return typeof name === "string" && PLATFORMS.has(name);
 }
 
 /** The part of vitest's JSON report a proof is judged from. */
@@ -64,7 +140,11 @@ export function parseProof(text: string): HostProof {
 		throw new Error(
 			`The runtime's proof is version ${String(value.version)}; this host reads ${PROOF_VERSION}`,
 		);
-	const { runtime, harness, files, cases, provenAt } = value;
+	const { runtime, harness, files, cases, provenAt, letBy } = value;
+	if (letBy !== undefined && !isLetBy(letBy))
+		throw new Error(
+			"The runtime's proof says what it let by without its platform or count",
+		);
 	if (
 		!(
 			typeof runtime === "string" &&
@@ -85,8 +165,16 @@ export function parseProof(text: string): HostProof {
 		harness,
 		files,
 		cases,
+		...(letBy === undefined ? {} : { letBy }),
 		provenAt,
 	};
+}
+
+/** Whether `value` says a platform and a count of cases let by. */
+function isLetBy(value: unknown): value is LetBy {
+	return (
+		isRecord(value) && isPlatform(value.on) && typeof value.cases === "number"
+	);
 }
 
 /** The proof a host unit names, read and checked against its pi. */
@@ -111,11 +199,24 @@ export function hostProof(
 	return proof;
 }
 
-/** Why a proof doesn't prove this pi, or nothing when it does. */
+/**
+ * Why a proof doesn't prove this pi, on `here`, or nothing when it does.
+ * A proof whose run let cases by stands only for a Mac, the one platform
+ * whose run may let any by (LINUX_ONLY_ON_A_MAC), and which never ran
+ * them: one made on Linux, where every case must run, proves nothing.
+ */
 export function proofRefusal(
 	proof: HostProof,
 	packageDir: string,
+	here: NodeJS.Platform = process.platform,
 ): string | undefined {
+	if (
+		proof.letBy !== undefined &&
+		proof.letBy.on !== LINUX_ONLY_ON_A_MAC.skippedOn
+	)
+		return `The runtime's proof was made on ${proof.letBy.on}, letting by ${proof.letBy.cases} case(s), though only a run on ${LINUX_ONLY_ON_A_MAC.skippedOn} may let any by, so it proves nothing; prove that pi with node scripts/host-prove.ts ${runtimeOf(packageDir)}, every case running`;
+	if (proof.letBy !== undefined && proof.letBy.on !== here)
+		return `The runtime's proof was made on ${proof.letBy.on}, letting by ${proof.letBy.cases} case(s) only ${LINUX_ONLY_ON_A_MAC.onlyOn} runs, so it proves nothing for a host on ${here}; prove that pi here with node scripts/host-prove.ts ${runtimeOf(packageDir)}`;
 	const pi = resolved(packageDir);
 	const runtime = resolved(proof.runtime);
 	if (pi.startsWith(`${runtime}/`)) return undefined;
@@ -124,21 +225,50 @@ export function proofRefusal(
 
 /**
  * Every case ran and passed, as a proof's counts, or why the run proves
- * nothing. A run with no case at all proves nothing either.
+ * nothing. The one skip let by is a case whose meta names Linux as the
+ * only platform it runs on, and a Mac as the one it skipped on
+ * (LINUX_ONLY_ON_A_MAC), as the Mac's run skips those reading Linux's
+ * /proc; the counts are of the cases that ran, and the proof says what it
+ * let by and on what, so a host on Linux refuses it. A report alone
+ * carries no exit, so the meta, not test:host's reporter, keeps any other
+ * skip from being let by. A run with no case run proves nothing.
  */
 export function provenBy(
 	summary: RunSummary,
-): { files: number; cases: number } | string {
+): { files: number; cases: number; letBy?: LetBy } | string {
 	const skipped = summary.numPendingTests + summary.numTodoTests;
+	const elsewhere = letByCount(summary);
 	if (summary.numFailedTests > 0)
 		return `${summary.numFailedTests} of ${summary.numTotalTests} cases failed`;
-	if (skipped > 0)
-		return `${skipped} of ${summary.numTotalTests} cases skipped`;
+	if (skipped > elsewhere)
+		return `${skipped - elsewhere} of ${summary.numTotalTests} cases skipped`;
 	if (!summary.success) return "the run failed outside any case";
-	if (summary.numTotalTests === 0) return "no case ran";
-	if (summary.numPassedTests !== summary.numTotalTests)
+	if (summary.numPassedTests === 0) return "no case ran";
+	if (summary.numPassedTests + elsewhere !== summary.numTotalTests)
 		return `${summary.numPassedTests} of ${summary.numTotalTests} cases passed`;
-	return { files: summary.testResults.length, cases: summary.numTotalTests };
+	const proven = {
+		files: summary.testResults.length,
+		cases: summary.numPassedTests,
+	};
+	if (elsewhere === 0) return proven;
+	return {
+		...proven,
+		letBy: { on: LINUX_ONLY_ON_A_MAC.skippedOn, cases: elsewhere },
+	};
+}
+
+/** How many of a report's cases skipped as LINUX_ONLY_ON_A_MAC lets by. */
+function letByCount(summary: RunSummary): number {
+	let count = 0;
+	for (const file of summary.testResults) {
+		if (!(isRecord(file) && Array.isArray(file.assertionResults))) continue;
+		for (const one of file.assertionResults) {
+			if (!(isRecord(one) && one.status === "skipped" && isRecord(one.meta)))
+				continue;
+			if (letsBy(one.meta[ONLY_ON_KEY], one.meta[SKIPPED_ON_KEY])) count += 1;
+		}
+	}
+	return count;
 }
 
 /** The line scripts/host-run.sh prints before a whole run's JSON report. */

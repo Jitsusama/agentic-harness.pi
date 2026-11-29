@@ -20,6 +20,10 @@
  * (`ran`); one that can't be written wakes it as soon as it parks, and
  * a close for good stops the calls, which nobody would take up.
  *
+ * In a child, what the stop says it carried is not all a park watches:
+ * a call the conversation recorded as it ran whose end it hasn't said
+ * is watched too (recorded-calls.ts).
+ *
  * While the host drains for a restart, or its code is stale and no
  * window views the conversation (`holding`), a wake through the file or a
  * steer is held: the file stays on disk and the steer in its inbox, so a
@@ -45,6 +49,11 @@
  * whether one waits while held is known only once its read comes back:
  * the count `letThrough` answers is of the wakes and steers seen held,
  * and a wake written but not yet seen is still woken as it lifts.
+ *
+ * Long because a park, its wake, the holds on that wake and the calls it
+ * carries all read and change one set of maps per conversation, which a
+ * split would pass between modules on every step; what reads apart from
+ * that state lives beside it, in parked-calls.ts and recorded-calls.ts.
  */
 import { type FSWatcher, mkdirSync, rmSync, watch } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
@@ -66,6 +75,7 @@ import {
 	stopCarriedCalls,
 	watchCarriedCalls,
 } from "./parked-calls.ts";
+import { RECORDED_READ_MS, untoldCalls } from "./recorded-calls.ts";
 
 /** The file inside a conversation's folder that, once written, wakes it from a park. */
 const WAKE_FILE = "wake";
@@ -113,14 +123,24 @@ export type FolderWatch = (
 const watchFolder: FolderWatch = (folder, heard) =>
 	watch(folder, (_, name) => heard(name));
 
+/** A park whose stop threw before it began, so its conversation runs on as it was. */
+export interface RanOn {
+	readonly error: unknown;
+}
+
 /** What parks and wakes the engine's conversations. */
 export interface Parking {
 	/** Where a sender wakes this conversation once it parks. */
 	wakeFile(sessionId: string): string;
 	/** It runs now: a wake left from an earlier park would wake its next at once. */
 	running(sessionId: string): void;
-	/** Park it, then watch for its wake; a wake asked meanwhile wakes it once parked. */
-	park(sessionId: string): Promise<void>;
+	/**
+	 * Park it, then watch for its wake; a wake asked meanwhile wakes it
+	 * once parked. Answers what refused it when its stop threw before it
+	 * began, so it runs on as it was, and nothing once it stopped or rests
+	 * owed its stop.
+	 */
+	park(sessionId: string): Promise<RanOn | undefined>;
 	/**
 	 * It parked under an earlier host and still rests: watch for its wake
 	 * as its park would have, waking it for one written meanwhile.
@@ -226,7 +246,7 @@ export interface SteerInboxes {
 
 /** A park under way: when it settles, and the wakes asked of it meanwhile. */
 interface Settling {
-	readonly done: Promise<void>;
+	readonly done: Promise<unknown>;
 	readonly asked: { resolve(): void; reject(error: unknown): void }[];
 }
 
@@ -271,6 +291,17 @@ export function parking(options: {
 	readonly carries?: () => boolean;
 	/** Whether a carried call still runs; its shell, read from the machine, by default. */
 	readonly callRuns?: (work: CarriedShell) => boolean | Promise<boolean>;
+	/**
+	 * The bash calls a conversation recorded as they ran, which a carrying
+	 * park watches beside those its stop said. Given only where the process
+	 * ends once it parks, as a child's does, since the conversation takes a
+	 * recorded call up only once the pi that recorded it has gone: in a
+	 * shared host that runs on, a wake for one would find nothing to take.
+	 * None are read where it isn't given.
+	 */
+	readonly recorded?: (sessionId: string) => Promise<readonly CarriedShell[]>;
+	/** How long a park waits on `recorded`; RECORDED_READ_MS by default. */
+	readonly recordedReadMs?: number;
 	/** How often a parked conversation's carried calls are looked at; CALLS_LOOK_MS by default. */
 	readonly lookEveryMs?: number;
 	/** How long before a wake for ended calls is asked again; CALLS_WAKE_AGAIN_MS by default. */
@@ -515,7 +546,11 @@ export function parking(options: {
 		});
 	}
 
-	async function park(sessionId: string, asked: Settling["asked"]) {
+	async function park(
+		sessionId: string,
+		asked: Settling["asked"],
+	): Promise<RanOn | undefined> {
+		let ranOn: RanOn | undefined;
 		let wakeAtOnce = false;
 		let watched = false;
 		let began = false;
@@ -544,6 +579,7 @@ export function parking(options: {
 			} finally {
 				stopping.delete(sessionId);
 			}
+			if (carrying) await keepRecorded(sessionId);
 			const held = unrecorded.get(sessionId);
 			unrecorded.delete(sessionId);
 			options.parked?.(sessionId);
@@ -561,12 +597,14 @@ export function parking(options: {
 			// half run cleanup left. One whose stop threw before it began was
 			// never stopped at all, and runs on as it was.
 			if (began && !stopped) watched = restOwed(sessionId, carrying);
+			else if (!began) ranOn = { error };
 			// Stopped but unwatched, only a viewer or an attach wakes it, and
 			// calls it carried would end with nobody to wake it: it wakes.
 			wakeAtOnce = !watched && carriedSome(sessionId);
 			unrecorded.delete(sessionId);
 		} finally {
-			settling.delete(sessionId);
+			// Its own entry only: a later park's waits on that park.
+			if (settling.get(sessionId)?.asked === asked) settling.delete(sessionId);
 		}
 		// A key or a message while it parked asked for it before it could
 		// wake; calls carried with nobody watching would wake it never.
@@ -579,6 +617,50 @@ export function parking(options: {
 					for (const one of asked) one.reject(error);
 				},
 			);
+		return ranOn;
+	}
+
+	// Add to what its park carried each call it recorded as it ran that its
+	// stop never said, so the watch wakes it once they end: at once for one
+	// already ended, whose end it hasn't said. Never throws: records that
+	// can't be read in time park it on what its stop said.
+	async function keepRecorded(sessionId: string): Promise<void> {
+		const read = options.recorded;
+		if (!read) return;
+		const folder = folderOf(sessionId);
+		let untold: CarriedShell[];
+		try {
+			untold = await untoldCalls(read(sessionId), {
+				folder,
+				held: unrecorded.get(sessionId) ?? [],
+				ms: options.recordedReadMs ?? RECORDED_READ_MS,
+				report,
+			});
+		} catch (error) {
+			report(error);
+			return;
+		}
+		if (untold.length === 0) return;
+		told.add(sessionId);
+		try {
+			mkdirSync(folder, { recursive: true });
+			keepCarriedCalls(folder, untold);
+			options.said?.(
+				`${sessionId}: its park carries ${untold.length} bash call(s) it recorded but never said it carried`,
+			);
+		} catch (error) {
+			// Unwritten, nothing would wake it as they end: it wakes as soon as
+			// it parks and carries none for a while, as a told call's does.
+			unrecorded.set(sessionId, [
+				...(unrecorded.get(sessionId) ?? []),
+				...untold,
+			]);
+			uncarried.set(sessionId, now() + UNRECORDED_HOLDS_MS);
+			report(error);
+			options.said?.(
+				`${sessionId}: its park found ${untold.length} bash call(s) it recorded but never said it carried, and can't record them; waking it`,
+			);
+		}
 	}
 
 	// Rest one whose park's stop failed, owed that stop, answering whether
@@ -618,8 +700,10 @@ export function parking(options: {
 		entry.trying = stop
 			.finally(() => stopping.delete(sessionId))
 			.then(
-				() => {
+				async () => {
 					// Run or closed meanwhile, nothing is owed it any more.
+					if (!ours()) return;
+					if (owing.carrying) await keepRecorded(sessionId);
 					if (!ours()) return;
 					owed.delete(sessionId);
 					parkedOnRetry(sessionId);
@@ -716,8 +800,19 @@ export function parking(options: {
 		},
 		park(sessionId) {
 			const asked: Settling["asked"] = [];
+			// Set before the park starts, so a stop that throws as it is asked
+			// still clears it, and a wake asked as it settles waits on this
+			// park, which answers it, rather than on an entry nobody settles.
+			let started: (done: Promise<unknown>) => void = () => undefined;
+			const until = new Promise<unknown>((resolve) => {
+				started = resolve;
+			});
+			// Its caller hears a failed park from `done`; a wait on `until`
+			// hears it from its own chain, so it isn't left unhandled here.
+			until.catch(() => undefined);
+			settling.set(sessionId, { done: until, asked });
 			const done = park(sessionId, asked);
-			settling.set(sessionId, { done, asked });
+			started(done);
 			return done;
 		},
 		rests: watchWake,

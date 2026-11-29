@@ -28,7 +28,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { hostKey } from "../../../host/service/address.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
@@ -44,6 +44,7 @@ import {
 	textOf,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
 import { harnessUnder, sealQuest } from "./support/quests.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
@@ -193,7 +194,10 @@ async function answers(file: string, address: string, what: string) {
 	});
 }
 
-it(
+/** Cases a Mac can't yet run, as BSD script there refuses its input. */
+const onLinux = itOnlyOn("linux", SCRIPT_REFUSES_A_SOCKET);
+
+onLinux(
 	"E9: ten conversations cut over into their hosts and released back keep their addresses and answer",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
@@ -297,7 +301,20 @@ it(
 				["--deadline", "20"],
 				env,
 			);
-			expect(cutover.code, cutover.out).toBe(0);
+			// A session still waiting says nothing of why in the cutover's words
+			// (99E276D4 in h2353 on 27 November), so its presence and every
+			// terminal's screen go with them.
+			expect(
+				cutover.code,
+				[
+					cutover.out,
+					...sessions.map(
+						(one, i) =>
+							`${address[i]}'s presence: ${JSON.stringify(presences().of(one.sessionId))}`,
+					),
+					said(),
+				].join("\n"),
+			).toBe(0);
 			expect(cutover.out).toContain(`${SESSIONS} moved.`);
 			for (const one of address.slice(DRIVEN))
 				expect(cutover.out).toContain(

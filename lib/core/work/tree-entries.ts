@@ -8,8 +8,9 @@
  * that is anything else is taken as somebody's own, never opened.
  */
 
-import { lstatSync, readdirSync, rmSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { removeTree } from "../../internal/files/remove-tree.ts";
 import { resolvedPath } from "./in-use.ts";
 import { readPlain, readPlainSaying } from "./plain-file.ts";
 
@@ -123,8 +124,7 @@ export function forgetGoneEntry(
 		return false;
 	}
 	try {
-		for (const entry of entries)
-			rmSync(entry, { recursive: true, force: true });
+		for (const entry of entries) removeTree(entry);
 		return true;
 	} catch {
 		// One going as it is forgotten: git's to finish.

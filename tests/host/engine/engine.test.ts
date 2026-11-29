@@ -26,6 +26,13 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Started } from "../../support/spawns.ts";
 import { hostPiFor } from "../end-to-end/support/host-pi.ts";
+import { itOnlyOn } from "../end-to-end/support/only-on.mts";
+
+/** A case that reads what a host holds open from /proc, which only Linux has. */
+const onLinux = itOnlyOn("linux", "it reads a host's open logs from /proc");
+
+/** A case that a host's tool processes are found and ended in, which only Linux's /proc lets a host do. */
+const reapsOnLinux = itOnlyOn("linux", "it finds tool processes in /proc");
 
 const run = promisify(execFile);
 /** The host's pi, found again for each case, which skips or fails without one. */
@@ -145,9 +152,16 @@ interface Seen {
 	readonly firstId?: string;
 	readonly firstViewed?: boolean;
 	readonly held?: readonly string[];
+	/** How its host held a conversation whose park was refused, before its close. */
+	readonly runsOn?: string;
+	/** Each conversation a screen was told closed, and each told it parks. */
+	readonly screensClosed?: readonly string[];
+	readonly screensParked?: readonly string[];
 	readonly bothIds?: readonly string[];
 	readonly header?: Readonly<Record<string, unknown>>;
 	readonly refused?: string;
+	/** What each roll entry a parked conversation's log holds, in the order written. */
+	readonly rolled?: readonly unknown[];
 	/** Whether a close for good left the calls a park carried recorded. */
 	readonly recordLeft?: boolean;
 	/** The warms a parked conversation's host kept for its next start. */
@@ -162,6 +176,8 @@ interface Seen {
 	 * not the engine's late import.
 	 */
 	readonly keptHistory?: Readonly<Record<string, unknown>>;
+	/** Whether a fresh host's first resume held the view's record, and the probe's own once its load said it stays behind. */
+	readonly resumedFirst?: Readonly<Record<string, unknown>>;
 	/** The folder each opened conversation was given, opened through a symlink to the work folder. */
 	readonly openedIn: readonly string[];
 	/** The work folder's own path, past any symlink. */
@@ -830,6 +846,64 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
+	// #2249 F8: the engine's half of a park its host refused after the ask.
+	it(
+		"tells a conversation its host refused its park, and closes it as one awake",
+		async () => {
+			const seen = await step(hostFolder(), "park-refused");
+			expect(
+				seen.probe.filter((line) => line.event === "park-refused"),
+				"its own bus heard why",
+			).toEqual([{ event: "park-refused", why: expect.stringMatching(/\S/) }]);
+			expect(seen.runsOn, "it runs on, idle as it was").toBe("idle");
+			expect(seen.screensParked, "its close is no park").toEqual([]);
+			expect(seen.screensClosed).toEqual([seen.sessionId]);
+		},
+		HOST_LIFE_MS,
+	);
+
+	// The engine's half of saying a roll in the log, which rolled.test.ts holds alone.
+	it(
+		"says in a rolling conversation's log, as it parks, the code it rolls from and onto",
+		async () => {
+			const seen = await step(hostFolder(), "park-rolls");
+			expect(seen.held, "the park let it go").toBe("let go");
+			expect(seen.rolled, "one entry, naming the code").toEqual([
+				{ from: "code-before", onto: "code-after", at: expect.any(String) },
+			]);
+		},
+		HOST_LIFE_MS,
+	);
+
+	it(
+		"says once more, and only once, that the host wakes it, where its park carries a bash call",
+		async () => {
+			const seen = await step(hostFolder(), "park-rolls-carrying");
+			const [rolled] = seen.rolled ?? [];
+			expect(
+				seen.rolled,
+				"the roll, then its wake, though the carry was said twice",
+			).toEqual([
+				{ from: "code-before", onto: "code-after", at: expect.any(String) },
+				{ ...(rolled as object), wakes: true },
+			]);
+		},
+		HOST_LIFE_MS,
+	);
+
+	it.each([
+		["a window views it", "park-rolls-viewed"],
+		["its host's roll names no code", "park-rolls-unnamed"],
+	])(
+		"says nothing of a roll in the log of a conversation that parks where %s",
+		async (_why, scenario) => {
+			const seen = await step(hostFolder(), scenario);
+			expect(seen.held, "the park let it go").toBe("let go");
+			expect(seen.rolled, "no roll entry").toEqual([]);
+		},
+		HOST_LIFE_MS,
+	);
+
 	it(
 		"keeps warming a conversation that rests parked through the host's restart",
 		async () => {
@@ -899,8 +973,7 @@ describe("the host's engine", () => {
 		2 * HOST_LIFE_MS,
 	);
 
-	// Read from /proc, which only Linux has.
-	it.skipIf(process.platform !== "linux")(
+	onLinux(
 		"holds each conversation's log open to read for as long as it holds the conversation, parked or running",
 		async () => {
 			const seen = await step(hostFolder(), "logs-held");
@@ -928,18 +1001,32 @@ describe("the host's engine", () => {
 				forks: ["early", "kept", "after"],
 			};
 			expect(seen.keptHistory).toEqual({
-				resumed: held,
-				adopted: held,
-				replaced: held,
+				// Resumed and adopted logs are opened light; a switch holds the
+				// manager pi built for it, which pi's own open read whole.
+				resumed: { ...held, light: true },
+				adopted: { ...held, light: true },
+				replaced: { ...held, light: false },
 				closedBefore: true,
 				switchedTo: true,
 				onHostPi: true,
+				lightOpens: [],
 			});
 		},
 		HOST_LIFE_MS,
 	);
 
-	it.skipIf(process.platform !== "linux")(
+	it(
+		"leaves out the records a conversation's extensions say stay behind, though its log was held before they loaded",
+		async () => {
+			const folder = hostFolder();
+			await step(folder, "compacted-to-come-back");
+			const seen = await step(folder, "resumed-first");
+			expect(seen.resumedFirst).toEqual({ record: true, probeRecord: false });
+		},
+		2 * HOST_LIFE_MS,
+	);
+
+	onLinux(
 		"holds the log of one resting parked through the host's restart",
 		async () => {
 			const folder = hostFolder();
@@ -951,7 +1038,7 @@ describe("the host's engine", () => {
 		2 * HOST_LIFE_MS,
 	);
 
-	it.skipIf(process.platform !== "linux")(
+	onLinux(
 		"lets go of the log of one resting parked once a child runs it",
 		async () => {
 			const folder = hostFolder();
@@ -1193,7 +1280,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"carries on a conversation whose host was killed mid-tool, running the tool once",
 		async () => {
 			const folder = hostFolder();
@@ -1227,7 +1314,7 @@ describe("the host's engine", () => {
 
 	// F35: a child's start on a key its siblings share must not end what
 	// their tools left running; the supervisor sweeps for the dead.
-	it(
+	reapsOnLinux(
 		"spares at a child's start what a host on its key left running",
 		async () => {
 			const folder = hostFolder();
@@ -1249,7 +1336,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"keeps through a park and the next host's start what an ended command left under its call's mark",
 		async () => {
 			const folder = hostFolder();
@@ -1273,7 +1360,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"keeps through a restart's stop of a conversation never parked what an ended command left",
 		async () => {
 			const folder = hostFolder();
@@ -1295,7 +1382,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"keeps what an ended command left once its conversation is released while it runs",
 		async () => {
 			const folder = hostFolder();
@@ -1313,7 +1400,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"keeps what a park kept once its conversation is released while parked",
 		async () => {
 			const folder = hostFolder();
@@ -1328,7 +1415,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"ends what a park kept once its conversation is closed for good while parked",
 		async () => {
 			const folder = hostFolder();
@@ -1344,7 +1431,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"ends what a park kept once its conversation, resumed by the next host, is closed for good",
 		async () => {
 			const folder = hostFolder();
@@ -1361,7 +1448,7 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it(
+	reapsOnLinux(
 		"ends at its start what a killed host's tools left, for a conversation it does not resume",
 		async () => {
 			const folder = hostFolder();

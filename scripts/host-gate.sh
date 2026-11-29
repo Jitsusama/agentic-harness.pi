@@ -21,6 +21,14 @@
 # clears it.
 set -euo pipefail
 
+# The changed paths are read whole with mapfile -d, which came in bash 4.4;
+# macOS's own bash is 3.2, and there it would fail on the list.
+if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4))); then
+  echo "host-gate: bash $BASH_VERSION can't read the changed paths whole, which needs bash 4.4." >&2
+  echo "Run it with a newer bash, as the dev shell's, then merge again." >&2
+  exit 1
+fi
+
 sha=${1:?Name the commit to merge: host-gate.sh SHA}
 # The runner beside this gate, the install's when the install runs it: a
 # branch's own copy can predate the runner the gate's records come from.
@@ -57,7 +65,7 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # library every extension does, as lib/internal/paths.ts, are left to
 # pnpm check: counting one would ask an hour's run of a change most
 # tests answer.
-hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
+hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
 # The extensions whose tools and turns the host cases drive, and the
 # libraries under them: background jobs, tool_search's loadout, the mesh,
 # parking, quests, reloads, stored results, spend and subagents. A host
@@ -72,23 +80,39 @@ driven='^(extensions/(job|loadout|mesh|park|quest|reload|result-store|spend|suba
 # counts, since a host could read it.
 prose='(^|/)README\.md$'
 
-# Main is fetched to its remote branch by name, since the checkout's own
-# refspec might leave origin/main where it was, and read by its full ref,
-# since a tag or branch of the checkout's named origin/main would outrank
-# it under the short name: either could set main at the head, so that
-# nothing reads as changed.
-git fetch -q origin +refs/heads/main:refs/remotes/origin/main
-if ! git cat-file -e "$sha^{commit}" 2> /dev/null; then git fetch -q origin "$sha"; fi
-base=$(git merge-base "refs/remotes/origin/main^{commit}" "$sha")
+# What changed is read from the gate's own store of hashed objects, which
+# gate-objects.sh fetches main and the head into, never from the checkout,
+# whose forged objects, replacements, grafts, commit-graph or origin/main
+# could each make the head read as main, so that nothing reads as changed.
+# Parents are read from the commits, never a commit-graph, since a graph
+# is never checked against the commits it names.
+# shellcheck source=gate-objects.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gate-objects.sh"
+gate_objects host-gate "$sha"
+# The list is kept beside the store rather than under TMPDIR: a session's
+# TMPDIR is its quest's, which any fenced session on the quest can write,
+# so one could empty the list between the diff and the read, and hosted
+# code would read as untouched.
+listed=$(mktemp "$gate_home/listed.XXXXXX")
+trap 'rm -f "$listed"' EXIT
+base=$(stored -c core.commitGraph=false merge-base "$main_id" "$head_id")
 # The diff is its own step, so a diff that fails stops the gate rather
 # than passing as a change that touches nothing. A rename is listed as
 # the path it left and the path it took, so hosted code moved to a README
-# still counts by the path it left.
-changed=$(git diff --name-only --no-renames "$base" "$sha")
-# A grep finding nothing exits 1, which means nothing a host runs; any
-# other failure stops the gate rather than passing the change.
-touched=$(echo "$changed" | grep -E "$hosted|$driven" | grep -vE "$prose") || [[ $? == 1 ]]
-if [[ -z $touched ]]; then
+# still counts by the path it left. Paths are read whole with -z, since
+# git quotes an odd name without it, and a quoted name opens with a quote
+# that none of the patterns below match, so hosted code named oddly would
+# skip the run. Each is matched whole, so a newline in one can't split it
+# into a README and a path that isn't hosted.
+stored -c core.commitGraph=false diff -z --name-only --no-renames "$base" "$head_id" > "$listed"
+mapfile -d '' -t changed < "$listed"
+touched=()
+for path in ${changed[@]+"${changed[@]}"}; do
+  if [[ $path =~ $hosted || $path =~ $driven ]] && [[ ! $path =~ $prose ]]; then
+    touched+=("$path")
+  fi
+done
+if [[ ${#touched[@]} == 0 ]]; then
   echo "host-gate: $sha touches nothing pi hosts run, so test:host isn't needed"
   exit 0
 fi
@@ -112,7 +136,9 @@ wanted=$(host_test_ran)
 why=""
 clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
 set +e
-ran=$(nix-offload passed ran "$sha")
+# The keeper keeps a run by the commit it ran at, so it's asked by the
+# commit, whatever name the head was given by.
+ran=$(nix-offload passed ran "$head_id")
 kept=$?
 set -e
 if [[ $kept == "$NO_KEEPER" ]]; then
@@ -141,8 +167,9 @@ else
   why="what passed at $sha isn't test:host on the proven $runtime with this machine's tools, now or in the last $EARLIER_HOURS hours"
 fi
 
-# Arithmetic drops the spaces macOS's wc pads its count with.
-count=$(($(echo "$touched" | wc -l)))
-echo "host-gate: $sha changes $count path(s) pi hosts run, such as $(echo "$touched" | head -n 1), and $why." >&2
+# The path is the head's to name, so it's quoted as bash would, and no
+# newline or terminal escape in it reaches the screen raw; shown takes
+# the bidi characters, which printf %q leaves.
+echo "host-gate: $sha changes ${#touched[@]} path(s) pi hosts run, such as $(printf '%q' "${touched[0]}" | shown), and $why." >&2
 echo "$clear." >&2
 exit 1

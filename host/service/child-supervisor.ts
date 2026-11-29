@@ -87,6 +87,7 @@ import {
 	slotSpare,
 	slotsIn,
 	slotWas,
+	type UnitEnding,
 	type Units,
 	writeSlot,
 	writeSpareSlot,
@@ -283,7 +284,7 @@ export interface ChildSupervisor {
 	 * routes or begins on already runs from, so a caller is told an error
 	 * of the host's. Its time runs from `taken`, when the host took the
 	 * request (now, by default), so what the host did before, such as
-	 * the rollout gate's census, comes out of it rather than out of the
+	 * the gate a second conversation passes, comes out of it rather than out of the
 	 * caller's wait.
 	 */
 	begin(request: Beginning, taken?: number): Promise<ControlReply>;
@@ -369,6 +370,25 @@ function pause(ms: number): Promise<void> {
 /** `ms` as seconds to a tenth, as the journal says a wait. */
 function inSeconds(ms: number): string {
 	return (ms / MS_PER_SECOND).toFixed(1);
+}
+
+/**
+ * Who waited on a start through its wait for its turn: someone from its
+ * first ask, someone who came `hurriedAfter` ms in and moved it ahead,
+ * or nobody, whose wait no person felt. Someone from its first ask is
+ * the gate's `ahead`: every begin and every wake, whose caller waits on
+ * it, whether a person or a peer, and a resume a wake hurried before it
+ * reached the gate. The start-wait probe outside this repository
+ * (new-session-answers.sh) skips the lines ending "with nobody waiting
+ * on it", so that phrase, as the line's end, is its contract.
+ */
+function whoWaited(
+	fromFirstAsk: boolean,
+	hurriedAfter: number | undefined,
+): string {
+	if (fromFirstAsk) return ", with someone waiting on it";
+	if (hurriedAfter === undefined) return ", with nobody waiting on it";
+	return `, going ahead of those nobody waits on ${inSeconds(hurriedAfter)} s in, once someone came to wait on it`;
 }
 
 /** The supervisor stopped watching while a child was being set up. */
@@ -462,8 +482,26 @@ export function childSupervisor(options: {
 	report: (error: unknown) => void;
 	/** Writes a line to the host's journal, as each child ends. */
 	say?: (line: string) => void;
-	/** A child's conversation ended, as it said, its route already gone. */
-	ended?: (sessionId: string, why: ChildEnding) => void;
+	/**
+	 * A child's conversation ended, as it said, its route already gone;
+	 * `busy` when the last state its child said of it was busy, as one
+	 * killed mid-turn leaves it; `elsewhere` when another slot's child
+	 * holds its route, so this child was stale and the other runs it.
+	 * `ending` settles with how systemd says the child's unit ended, read
+	 * once it has gone and before it is forgotten, for one that failed
+	 * busy, and with undefined for any other or when systemd won't say.
+	 */
+	ended?: (
+		sessionId: string,
+		why: ChildEnding,
+		busy: boolean,
+		elsewhere: boolean,
+		ending: Promise<UnitEnding | undefined>,
+	) => void;
+	/** A child forsaken as it ran `sessionId`, whose ending isn't heard. */
+	forsook?: (sessionId: string) => void;
+	/** A child said its conversation is not busy, its turn over. */
+	atRest?: (sessionId: string) => void;
 	/**
 	 * A resume's child was given up and stopped, as a bounded one is at
 	 * its listen or answer time, before any ending could be heard: its
@@ -570,6 +608,9 @@ export function childSupervisor(options: {
 	// Each graced leave's stop a forsaking hurried, which that leave waits
 	// out before it frees the slot, so no stop outlives it into the next.
 	const hurrying = new Map<string, Promise<void>>();
+	// Each leaving unit whose ending is asked for, by its unit, told how
+	// systemd says it ended once it has gone, or undefined if it never is.
+	const endingAsked = new Map<string, (ending?: UnitEnding) => void>();
 	// Each slot's claim under way, by its unit: a start's, from its check
 	// that the slot is free until its unit has started, or a check that
 	// frees it; so none clears a slot another has just taken.
@@ -1228,7 +1269,18 @@ export function childSupervisor(options: {
 	 * is given its grace is stopped at once all the same, beside the leave,
 	 * which waits that stop out before it frees the slot.
 	 */
-	function leave(slot: Slot, stopNow: boolean): Promise<void> {
+	function leave(
+		slot: Slot,
+		stopNow: boolean,
+		told?: (ending?: UnitEnding) => void,
+	): Promise<void> {
+		if (told) {
+			const before = endingAsked.get(slot.unit);
+			endingAsked.set(slot.unit, (ending) => {
+				before?.(ending);
+				told(ending);
+			});
+		}
 		const already = leaving.get(slot.unit);
 		if (already) {
 			if (stopNow && graced.delete(slot.unit))
@@ -1258,12 +1310,21 @@ export function childSupervisor(options: {
 				);
 				return;
 			}
+			// Read before the release forgets the unit, which loses it.
+			const asked = endingAsked.get(slot.unit);
+			if (asked) {
+				endingAsked.delete(slot.unit);
+				asked(await units.ending(slot.unit));
+			}
 			await release(slot);
 		})()
 			.catch((error) => {
 				if (!(error instanceof StoppedWatching)) options.report(error);
 			})
 			.finally(() => {
+				// One never read, as for a unit that still runs, says nothing.
+				endingAsked.get(slot.unit)?.();
+				endingAsked.delete(slot.unit);
 				leaving.delete(slot.unit);
 				graced.delete(slot.unit);
 				hurrying.delete(slot.unit);
@@ -1347,6 +1408,8 @@ export function childSupervisor(options: {
 			if (forsaken) return;
 			forsaken = true;
 			options.say?.(`${slot.unit}: stopped, since it ${why}`);
+			if (current && routes.routeOf(current)?.socket === slot.socket)
+				options.forsook?.(current);
 			if (current) dropOwn(current);
 			current = undefined;
 			markRunning(running);
@@ -1454,8 +1517,14 @@ export function childSupervisor(options: {
 								kept = first.catch(() => undefined);
 							},
 							state: (conversation, heap) => {
-								if (conversation.sessionId === current)
-									routes.update(conversation, heap);
+								if (conversation.sessionId !== current) return;
+								// A stale slot's child, whose conversation another slot's
+								// child runs now, speaks for neither that child's state
+								// nor its turn, as its ending doesn't.
+								if (routes.routeOf(current)?.socket !== slot.socket) return;
+								routes.update(conversation, heap);
+								if (conversation.state !== "busy")
+									options.atRest?.(conversation.sessionId);
 							},
 							became(previousId, conversation, entry) {
 								const next = conversation.sessionId;
@@ -1517,12 +1586,31 @@ export function childSupervisor(options: {
 								over = true;
 								// A forsaken child is left already, and said nothing true.
 								if (forsaken) return;
+								// Read before its route goes: the last state this child said.
+								const busy =
+									current !== undefined &&
+									routes.routeOf(current)?.socket === slot.socket &&
+									routes.child(current)?.conversation.state === "busy";
+								const routed =
+									current !== undefined ? routes.routeOf(current) : undefined;
+								const elsewhere =
+									routed !== undefined && routed.socket !== slot.socket;
 								if (current) dropOwn(current);
+								// How its unit ended is read only for one that failed busy,
+								// the one ending whose cause decides what follows.
+								let told: (ending?: UnitEnding) => void = () => undefined;
+								const ending = new Promise<UnitEnding | undefined>(
+									(resolve) => {
+										told = resolve;
+									},
+								);
 								// One refused as it ended may run on: it is stopped.
 								const left = leave(
 									slot,
 									why === "failed" || refused !== undefined,
+									why === "failed" && busy ? told : undefined,
 								);
+								if (!(why === "failed" && busy)) told();
 								if (!current) return;
 								const gone = current;
 								leftBy.set(keyed(gone), left);
@@ -1535,7 +1623,7 @@ export function childSupervisor(options: {
 								options.say?.(
 									`${sessionAddress(current)} (${current}): its process ended, ${why}`,
 								);
-								options.ended?.(current, why);
+								options.ended?.(current, why, busy, elsewhere, ending);
 							},
 							misread: (error) =>
 								options.report(new Error(`${slot.unit} ${error.message}`)),
@@ -1613,6 +1701,8 @@ export function childSupervisor(options: {
 		const hurried = () => {
 			hurriedAfter = Date.now() - asked;
 		};
+		// Whether someone waited on it from its first ask, as the gate reads it.
+		const waitedOnAlready = turn.ahead || turn.hurry?.aborted === true;
 		if (!turn.ahead && turn.hurry && !turn.hurry.aborted)
 			turn.hurry.addEventListener("abort", hurried, { once: true });
 		try {
@@ -1633,15 +1723,12 @@ export function childSupervisor(options: {
 				turn.hurry?.removeEventListener("abort", hurried);
 			}
 			// A wait the journal can see, so a slow start reads as queued, not
-			// stuck, and one a wake hurried reads as moved ahead (F106).
+			// stuck, one a wake hurried reads as moved ahead (F106), and a
+			// probe can tell a wait someone felt from one nobody did.
 			const waited = Date.now() - asked;
-			const moved =
-				hurriedAfter === undefined
-					? ""
-					: `, going ahead of those nobody waits on ${inSeconds(hurriedAfter)} s in, once someone came to wait on it`;
 			if (waited >= turnWaitSaidMs)
 				options.say?.(
-					`${slot.unit}: waited ${inSeconds(waited)} s for its turn to start, behind the children already starting${moved}`,
+					`${slot.unit}: waited ${inSeconds(waited)} s for its turn to start, behind the children already starting${whoWaited(waitedOnAlready, hurriedAfter)}`,
 				);
 			// Given back once held its time, whatever its child does by then.
 			lapse = setTimeout(() => {
@@ -1963,7 +2050,7 @@ export function childSupervisor(options: {
 				request.op === "adopt" ? resolve(request.sessionFile) : undefined;
 			if (file !== undefined && fileHeld(file))
 				return Promise.reject(new Error(`Conversation already held: ${file}`));
-			// What the host spent before this begin, its census under load, can
+			// What the host spent before this begin, a gate's ask under load, can
 			// leave the child too little time to start and answer: refused then,
 			// before a unit starts only to be stopped on a machine already
 			// loaded, and reported to the journal with the request and where

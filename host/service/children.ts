@@ -24,7 +24,7 @@
 import { startTicksFromProc } from "../../lib/internal/process-ticks.ts";
 import { settledWithin } from "../../lib/internal/settled.ts";
 import { pssBytesOf } from "../engine/quiet-collection.ts";
-import type { ControlBackend, HostIdentity } from "./dispatch.ts";
+import type { ControlBackend, ControlReply, HostIdentity } from "./dispatch.ts";
 import type {
 	ControlRequest,
 	Measured,
@@ -64,6 +64,17 @@ export interface ChildRoutes {
 	held(): readonly HeldChild[];
 	/** The child running a conversation, with its last heap, or nothing. */
 	child(sessionId: string): HeldChild | undefined;
+	/**
+	 * Note that `request` is being passed on to its conversation's child,
+	 * answering what to call with the child's reply, or with nothing when
+	 * it was never sent; nothing for a request whose ending nothing reads.
+	 * Where children are hosted, a close, release or abort asked of a
+	 * child that dies before it answers ended that conversation's turn, so
+	 * nothing wakes it to carry the turn on.
+	 */
+	asking?(
+		request: ControlRequest,
+	): ((reply: ControlReply | undefined) => void) | undefined;
 }
 
 /** The routes, kept as children start, change and end. */
@@ -127,15 +138,28 @@ export function heldChildren(now: () => Date = () => new Date()): HeldChildren {
 /**
  * The request as the child takes it: the host checked the identity the
  * caller expected against its own and this child's, so the child is
- * asked under its own.
+ * asked under its own. A heap snapshot goes without who asked, which
+ * the host journals itself as it passes it on (server.ts): a child keeps
+ * the host code it started with for an hour or more (stale-child.ts),
+ * and one older than `by` on a heap snapshot refuses it as unreadable.
  */
 export function passedOn(
 	request: ControlRequest,
 	route: ChildRoute,
 ): ControlRequest {
-	return request.expectedHost
-		? { ...request, expectedHost: route.identity }
-		: request;
+	const asked =
+		request.op === "heap-snapshot" ? withoutAsker(request) : request;
+	return asked.expectedHost
+		? { ...asked, expectedHost: route.identity }
+		: asked;
+}
+
+/** A heap snapshot's request without who asked. */
+function withoutAsker(
+	request: Extract<ControlRequest, { op: "heap-snapshot" }>,
+): ControlRequest {
+	const { by: _by, ...asked } = request;
+	return asked;
 }
 
 /**

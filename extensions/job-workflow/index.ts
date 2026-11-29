@@ -446,11 +446,25 @@ function showWaiting(line: TypedLine, ctx: ExtensionContext): void {
 	ctx.ui.setWorkingMessage(line.words());
 }
 
-/** Mark a typed line read, giving pi back its working line if one waited. */
-function lineRead(line: TypedLine, ctx: ExtensionContext): void {
+/**
+ * Let go the typed line pi read in a user message of `content`, or
+ * every line once the run ends (no `content`), giving pi back its
+ * working line when none waits any more.
+ */
+function lineRead(
+	line: TypedLine,
+	ctx: ExtensionContext,
+	content?: unknown,
+): void {
 	if (!line.waiting()) return;
-	line.read();
+	if (content === undefined) line.settled();
+	else line.read(content, ctx.hasPendingMessages());
 	showWaiting(line, ctx);
+}
+
+/** Tell a waiting line whether pi holds messages queued to be read. */
+function lineHeld(line: TypedLine, ctx: ExtensionContext): void {
+	if (line.waiting()) line.held(ctx.hasPendingMessages());
 }
 
 /** Why a session started, when it may be one the machine cut off. */
@@ -602,7 +616,7 @@ export default function jobWorkflow(
 		// A peer's or the machine's steer is no one there to say what next.
 		if (carriedWait && isPersonsOwnText(event.text)) carriedWait.typed = true;
 		if (steersTheRun(event)) {
-			line.typed();
+			line.typed(event.text);
 			showWaiting(line, ctx);
 			saySteered(pi.events);
 		}
@@ -616,6 +630,7 @@ export default function jobWorkflow(
 
 	pi.on("tool_execution_end", (event, ctx) => {
 		line.ended(event.toolCallId);
+		lineHeld(line, ctx);
 		if (line.waiting()) showWaiting(line, ctx);
 	});
 
@@ -655,10 +670,14 @@ export default function jobWorkflow(
 	});
 
 	pi.on("message_start", (event, ctx) => {
-		if (event.message.role === "user") lineRead(line, ctx);
+		// Only a read of the line itself lets it go: the run's prompt, or a
+		// steer from elsewhere, may be read before it (typed-line.ts).
+		if (event.message.role === "user")
+			lineRead(line, ctx, event.message.content);
 	});
 
-	pi.on("message_end", (event) => {
+	pi.on("message_end", (event, ctx) => {
+		lineHeld(line, ctx);
 		const text = textOf(event.message);
 		if (text === undefined) return;
 		shown.add(text);

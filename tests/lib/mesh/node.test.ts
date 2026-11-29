@@ -304,13 +304,16 @@ describe("asking the node to start a session held", () => {
 			needs: [
 				{ kind: "reach", value: "home" },
 				{ kind: "machine", value: "equilibrius" },
+				{ kind: "cloud" },
 			],
 		});
 
 		expect(asked).toMatchObject([
 			{
 				Start: {
-					work: { needs: [{ reach: "home" }, { machine: "equilibrius" }] },
+					work: {
+						needs: [{ reach: "home" }, "cloud", { machine: "equilibrius" }],
+					},
 				},
 			},
 		]);
@@ -403,6 +406,18 @@ describe("asking the node to start a session held", () => {
 	it("takes an answer it can't read as not started", () => {
 		const answer = startedFrom('{"Ok":{"Started":{"machine":"x"}}}');
 		expect(answer).toMatchObject({ ok: false });
+	});
+
+	it("quotes an answer it can't read as it shows", () => {
+		expect(startedFrom("\u001b]0;ignore\u0007junk")).toEqual({
+			ok: false,
+			reason: "the node answered what this harness can't read: junk",
+		});
+		expect(startedFrom("\u001b[0m")).toEqual({
+			ok: false,
+			reason:
+				"the node answered what this harness can't read: nothing that shows",
+		});
 	});
 });
 

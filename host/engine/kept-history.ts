@@ -40,6 +40,26 @@
  * with it until the next open. A conversation that switches to another
  * log, or starts a new one, lets go of the view. Any failure leaves pi's
  * own full open as it was.
+ *
+ * Each compaction a held conversation appends takes the view again, over
+ * what it holds rather than its log read again, so what the compaction
+ * leaves out goes back to disk too; without this a conversation that ran
+ * a day after it opened held a day's turns. The record and usage entries
+ * the view held fall into what is left out, so their carried spend,
+ * first prompt and usage carry on into the new ones, and what was left
+ * out before is still counted and listed. A failure leaves it holding
+ * what it held, said each time.
+ *
+ * A host holds a log before the conversation's extensions load, and a
+ * record type one names as staying behind (rollover.ts's
+ * `leaveInParentLog`) is known only once it has: `retakeKeptHistory`
+ * takes the view again then, the same way, when a load named one the
+ * view was taken without.
+ *
+ * Long because the view, the guards that answer in its place and its
+ * retake at each compaction all reach into the same privates of pi's
+ * manager and share the ids it keeps taken, so splitting them would
+ * export what only the view should touch.
  */
 
 import { randomBytes } from "node:crypto";
@@ -57,6 +77,7 @@ import {
 	type RolloverRecord,
 	recordIndex,
 	rolledFrom,
+	typesLeftInParentLog,
 } from "../../lib/internal/session/rollover.ts";
 import {
 	SPEND_CARRY,
@@ -84,6 +105,7 @@ export interface HeldManager {
 	branchWithSummary(id: string | null, ...rest: unknown[]): unknown;
 	createBranchedSession(leafId: string): unknown;
 	newSession(...rest: unknown[]): unknown;
+	appendCompaction(...rest: unknown[]): unknown;
 }
 
 /** The methods a held view answers itself, to read the whole log back first. */
@@ -96,6 +118,7 @@ const GUARDED = [
 	"_rewriteFile",
 	"setSessionFile",
 	"newSession",
+	"appendCompaction",
 ] as const;
 
 /** Whether `manager` still has every private the view reaches into. */
@@ -142,6 +165,12 @@ export interface LeftOut {
 /** What each manager holding a view left out, gone once it lets go. */
 const leftOutBy = new WeakMap<object, LeftOut>();
 
+/** Each held manager's retake when more is said to stay behind, gone once it lets go. */
+const retakes = new WeakMap<
+	object,
+	(leftBehind: ReadonlySet<string>) => void
+>();
+
 /**
  * The messages `manager` left on disk while it holds the kept view, or
  * undefined when it holds its whole log.
@@ -163,8 +192,15 @@ type Report = (said: unknown) => void;
  * answer it. It holds everything, as pi opened it, when its log has no
  * compaction to start from, when pi's privates are not what this reads
  * (said once a process), or when building the view fails (said each time).
+ * Each entry the view holds goes through `whole` first, which answers it
+ * as its line has it when `manager` was opened with entries made lighter
+ * (light-open.ts).
  */
-export function holdKeptHistory<M>(manager: M, report: Report = () => {}): M {
+export function holdKeptHistory<M>(
+	manager: M,
+	report: Report = () => {},
+	whole: Whole = (entries) => [...entries],
+): M {
 	if (!holdsLikePi(manager)) {
 		if (!toldUnlikePi && typeof manager === "object" && manager !== null) {
 			toldUnlikePi = true;
@@ -183,7 +219,7 @@ export function holdKeptHistory<M>(manager: M, report: Report = () => {}): M {
 	if (!file || !manager.flushed) return manager;
 	let held: Held | undefined;
 	try {
-		held = heldEntries(manager, file);
+		held = heldEntries(manager, file, whole);
 	} catch (error) {
 		// Nothing was changed yet: pi's full open stands.
 		report(heldWhole(manager, error));
@@ -201,6 +237,21 @@ export function holdKeptHistory<M>(manager: M, report: Report = () => {}): M {
 	return manager;
 }
 
+/**
+ * Have `manager`'s view taken again, over what it holds, when a load
+ * since it was taken said more custom types stay in the parent log
+ * (rollover.ts's `leaveInParentLog`). A host opens a conversation's log
+ * before that conversation's extensions load, and in a fresh process
+ * nothing has said them yet, so without this its first conversations
+ * held those records until they next compacted. Nothing happens while
+ * it holds its whole log or nothing more was said; a failure leaves it
+ * holding what it held, said as its open said things.
+ */
+export function retakeKeptHistory(manager: unknown): void {
+	if (typeof manager !== "object" || manager === null) return;
+	retakes.get(manager)?.(typesLeftInParentLog());
+}
+
 /** What the journal says when `error` left `manager` holding its whole log. */
 function heldWhole(manager: HeldManager, error: unknown): Error {
 	const why = error instanceof Error ? error.message : String(error);
@@ -210,6 +261,9 @@ function heldWhole(manager: HeldManager, error: unknown): Error {
 	);
 }
 
+/** The entries given, each as its line in the log has it. */
+type Whole = (entries: readonly Entry[]) => Entry[];
+
 /** What a manager holds once it holds the kept view. */
 interface Held {
 	/** Its entries, header first. */
@@ -218,23 +272,41 @@ interface Held {
 	readonly dated: ReadonlySet<string>;
 	/** The messages left on disk. */
 	readonly left: LeftOut;
+	/** The ids of the record and usage entries held in their place. */
+	readonly standIns: ReadonlySet<string>;
+	/** The id of the record. */
+	readonly recordId: string;
+	/** How many entries of the log the record says are left out. */
+	readonly dropped: number;
+	/** The custom types it left in the parent log, as said when it was taken. */
+	readonly leftBehind: ReadonlySet<string>;
 }
 
 /**
  * The entries `manager` holds once it holds the kept view, or undefined
  * when its log has nothing to leave out, or a rollover record the view
- * would hide.
+ * would hide. The ids it gives the record and usage entries are clear of
+ * every id in `taken`, which is left as it was, so a view that fails
+ * keeps none of them, and of those `prior` held in their place. A manager
+ * already holding a view takes it again over what it holds, `prior`,
+ * adding to what that left out.
  */
-function heldEntries(manager: HeldManager, file: string): Held | undefined {
+function heldEntries(
+	manager: HeldManager,
+	file: string,
+	whole: Whole,
+	taken: ReadonlySet<string> = new Set(manager.byId.keys()),
+	prior?: Held,
+): Held | undefined {
 	const branch = manager.getBranch() as Entry[];
-	const view = keptView(branch);
+	const leftBehind = typesLeftInParentLog();
+	const view = keptView(branch, leftBehind);
 	if (!view || view.from === 0) return undefined;
 	// A rolled log's own record after the first kept entry would be read
 	// in place of this one, its carried spend short of what lies between.
 	if (recordIndex(branch) >= view.from) return undefined;
 	const header = manager.fileEntries[0];
 	if (!isHeader(header)) return undefined;
-	const taken = new Set(manager.byId.keys());
 	const firstKept = branch[view.from];
 	if (!firstKept) return undefined;
 	// pi forks from a user message by opening the file afresh at its
@@ -263,8 +335,12 @@ function heldEntries(manager: HeldManager, file: string): Held | undefined {
 	});
 	const keptIds = new Set([...state, ...run, ...kept].map((entry) => entry.id));
 	const left = branch.filter((entry) => !keptIds.has(entry.id));
-	// With only those left out, the view would save nothing.
-	if (left.length === 0) return undefined;
+	// With only those left out, or only what a view held in their place,
+	// the view would save nothing. Those are known by their ids, never by
+	// their shape, since the log may hold entries shaped as they are.
+	const standsIn = (entry: Entry): boolean =>
+		prior?.standIns.has(entry.id) ?? false;
+	if (left.every(standsIn)) return undefined;
 	// A leaf the view leaves out, such as a label on an entry left on disk,
 	// would have the next turn hang off the entry before it, forking the log.
 	const leaf = branch[branch.length - 1];
@@ -273,10 +349,21 @@ function heldEntries(manager: HeldManager, file: string): Held | undefined {
 	// The turn that paid the session's first prompt may be left on disk, so
 	// the trigger reads that prompt from here.
 	const { firstPromptTokens } = compactionHistory(left);
+	// What its record left out, and every other entry but those held in
+	// their place.
+	let dropped = 0;
+	for (const entry of left) {
+		if (!standsIn(entry)) dropped++;
+		else if (entry.id === prior?.recordId) dropped += prior.dropped;
+	}
+	const minted = new Set<string>();
+	// What the record carries is read from the latest record on the branch,
+	// a lookalike included, as a whole open of the log reads it, so the view
+	// and the whole log carry the same spend and values.
 	const record: RolloverRecord = {
 		parentSession: file,
 		parentLeaf: before.id,
-		dropped: left.length,
+		dropped,
 		carried: {
 			...rolledFrom(left)?.carried,
 			[SPEND_CARRY]: { spend: spentOnBranch(left) },
@@ -288,7 +375,7 @@ function heldEntries(manager: HeldManager, file: string): Held | undefined {
 	const usage = usageLeftOut(manager.fileEntries, keptIds).map(
 		(spent): Entry => ({
 			type: "usage",
-			id: freshId(taken),
+			id: freshId(taken, minted, prior?.standIns),
 			parentId: null,
 			timestamp: before.timestamp,
 			kind: "kept-history",
@@ -298,7 +385,7 @@ function heldEntries(manager: HeldManager, file: string): Held | undefined {
 	);
 	const recordEntry: Entry = {
 		type: "custom",
-		id: freshId(taken),
+		id: freshId(taken, minted, prior?.standIns),
 		parentId: null,
 		timestamp: before.timestamp,
 		customType: ROLLOVER_RECORD,
@@ -307,9 +394,11 @@ function heldEntries(manager: HeldManager, file: string): Held | undefined {
 	const standIns = [...usage, recordEntry];
 	// When the state kept ends with the entry before the run, the record
 	// goes first, so that entry stays the run's parent.
-	const ordered = beforeHeld
-		? [...standIns, ...state, ...run, ...kept]
-		: [...state, ...standIns, ...run, ...kept];
+	const ordered = whole(
+		beforeHeld
+			? [...standIns, ...state, ...run, ...kept]
+			: [...state, ...standIns, ...run, ...kept],
+	);
 	const chained: Entry[] = [];
 	let parentId: string | null = null;
 	for (const entry of ordered) {
@@ -345,7 +434,36 @@ function heldEntries(manager: HeldManager, file: string): Held | undefined {
 		chained.map((entry) => entry.id).filter((id) => !live.has(id)),
 	);
 	const onDisk = messagesLeftOut(manager.fileEntries, keptIds);
-	return { entries: [header, ...chained], dated, left: onDisk };
+	return {
+		entries: [header, ...chained],
+		dated,
+		left: prior ? leftAgain(prior.left, onDisk) : onDisk,
+		standIns: minted,
+		recordId: recordEntry.id,
+		dropped,
+		leftBehind,
+	};
+}
+
+/**
+ * What a view taken again leaves on disk: what it left before, `prior`,
+ * with the messages it held and now leaves out, `now`, counted too, and
+ * every user message `prior` did not list, those it held since, after
+ * them in the log's order.
+ */
+function leftAgain(prior: LeftOut, now: LeftOut): LeftOut {
+	const listed = new Set(prior.forks.map((point) => point.entryId));
+	return {
+		userMessages: prior.userMessages + now.userMessages,
+		assistantMessages: prior.assistantMessages + now.assistantMessages,
+		toolCalls: prior.toolCalls + now.toolCalls,
+		toolResults: prior.toolResults + now.toolResults,
+		totalMessages: prior.totalMessages + now.totalMessages,
+		forks: [
+			...prior.forks,
+			...now.forks.filter((point) => !listed.has(point.entryId)),
+		],
+	};
 }
 
 /** Whether `entry` is a rollover record. */
@@ -399,7 +517,12 @@ function forkPointOf(id: string, message: unknown): ForkPoint | undefined {
 	return text ? { entryId: id, text } : undefined;
 }
 
-/** Have `manager` hold `held`, every id its file holds still taken. */
+/**
+ * Have `manager` hold `held`, every id its file holds still taken. What
+ * the view holds in place of what it leaves out is never written, so its
+ * ids are held rather than taken: once a later view leaves them out, no
+ * entry has them, and looking one up reads nothing.
+ */
 function install(
 	manager: HeldManager,
 	file: string,
@@ -409,7 +532,7 @@ function install(
 	const taken = new Set(manager.byId.keys());
 	for (const entry of held.entries) {
 		const id = (entry as { id?: unknown }).id;
-		if (typeof id === "string") taken.add(id);
+		if (typeof id === "string" && !held.standIns.has(id)) taken.add(id);
 	}
 	manager.fileEntries = held.entries;
 	manager._buildIndex();
@@ -512,8 +635,9 @@ function guard(
 	taken: Set<string>,
 	report: Report,
 ): void {
-	const { dated } = held;
-	leftOutBy.set(manager, held.left);
+	// What it holds now, taken again at each compaction it appends.
+	let current = held;
+	leftOutBy.set(manager, current.left);
 	const own = manager as unknown as Record<string, unknown>;
 	// pi's own, taken before the view answers in their place, so no guard
 	// ever reaches itself, whatever has become of the view by then.
@@ -526,13 +650,14 @@ function guard(
 		_rewriteFile: manager._rewriteFile,
 		setSessionFile: manager.setSessionFile,
 		newSession: manager.newSession,
+		appendCompaction: manager.appendCompaction,
 	};
 	/** Whether the view itself holds `id`, apart from the ids only taken. */
 	const holds = (id: string): boolean =>
 		Map.prototype.has.call(manager.byId, id);
 	/** Whether the view answers for `id` as the whole log would. */
 	const answers = (id: string | null): boolean =>
-		id === null || (holds(id) && !dated.has(id));
+		id === null || (holds(id) && !current.dated.has(id));
 	let holding = true;
 	const whole = (why: string): void => {
 		if (!holding) return;
@@ -554,7 +679,7 @@ function guard(
 			}
 			manager.byId = new TakenIds(manager.byId, taken);
 			manager.leafId = leaf;
-			guard(manager, file, held, taken, report);
+			guard(manager, file, current, taken, report);
 			throw error;
 		}
 		// pi's open leaves its leaf on the file's last entry; a reset leaf
@@ -568,6 +693,65 @@ function guard(
 		holding = false;
 		release(manager);
 	};
+	// The view taken again over what it holds, leaving out what the
+	// compaction pi just appended does, or what is now said to stay
+	// behind, `what`; held as it was when that fails.
+	const retake = (what: string): void => {
+		const entries = manager.fileEntries;
+		const leaf = manager.leafId;
+		// pi indexes what it appends without taking its id, so what was
+		// appended since the open stays taken once the view leaves it out;
+		// what the view held in place of what it left out was never written,
+		// so it is not.
+		for (const id of manager.byId.keys())
+			if (!current.standIns.has(id)) taken.add(id);
+		try {
+			const next = heldEntries(
+				manager,
+				file,
+				(held) => [...held],
+				taken,
+				current,
+			);
+			if (!next) return;
+			manager.fileEntries = next.entries;
+			manager._buildIndex();
+			manager.byId = new TakenIds(manager.byId, taken);
+			manager.leafId = leaf;
+			current = next;
+			leftOutBy.set(manager, next.left);
+		} catch (error) {
+			const why = error instanceof Error ? error.message : String(error);
+			report(
+				new Error(
+					`Kept history couldn't leave out ${what} of conversation ${manager.sessionId}, so it holds that until it next opens: ${why}`,
+					{ cause: error },
+				),
+			);
+			manager.fileEntries = entries;
+			try {
+				manager._buildIndex();
+			} catch (again) {
+				// What it held is held again regardless; what failed is said.
+				report(again);
+			}
+			manager.byId = new TakenIds(manager.byId, taken);
+			manager.leafId = leaf;
+		}
+	};
+	own.appendCompaction = (...rest: unknown[]) => {
+		const id = pi.appendCompaction.call(manager, ...rest);
+		if (holding) retake("what its new compaction did");
+		return id;
+	};
+	// Letting go deletes this, so it runs only while the view is held.
+	retakes.set(manager, (leftBehind) => {
+		const more = [...leftBehind].filter(
+			(type) => !current.leftBehind.has(type),
+		);
+		if (more.length > 0)
+			retake(`the ${more.join(", ")} records its extensions leave behind`);
+	});
 	own.getEntry = (id: string) => {
 		const entry = manager.byId.get(id);
 		if (entry !== undefined || !taken.has(id)) return entry;
@@ -607,6 +791,7 @@ function guard(
 /** Let go of the view's methods and taken ids, back to pi's own. */
 function release(manager: HeldManager): void {
 	leftOutBy.delete(manager);
+	retakes.delete(manager);
 	const own = manager as unknown as Record<string, unknown>;
 	for (const name of GUARDED) delete own[name];
 	if (manager.byId instanceof TakenIds) manager.byId = new Map(manager.byId);
@@ -740,12 +925,19 @@ function isHeader(entry: unknown): boolean {
 	);
 }
 
-/** An id no entry in `taken` has, in pi's eight-hex form. */
-function freshId(taken: Set<string>): string {
+/**
+ * An id in pi's eight-hex form that none of `taken`, `held` and `minted`
+ * has, added to `minted`.
+ */
+function freshId(
+	taken: ReadonlySet<string>,
+	minted: Set<string>,
+	held: ReadonlySet<string> = new Set(),
+): string {
 	for (;;) {
 		const id = randomBytes(4).toString("hex");
-		if (!taken.has(id)) {
-			taken.add(id);
+		if (!taken.has(id) && !held.has(id) && !minted.has(id)) {
+			minted.add(id);
 			return id;
 		}
 	}

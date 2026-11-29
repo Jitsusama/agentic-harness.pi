@@ -9,6 +9,7 @@ import {
 	type PlaceOnNode,
 	type ShareQuest,
 	type StartOnNode,
+	shareThrough,
 	spawnHeld,
 	startNames,
 } from "../../../../extensions/quest-workflow/verbs/spawn-held.ts";
@@ -415,6 +416,31 @@ describe("the machine a spawn starts on", () => {
 		]);
 	});
 
+	it("places a spawn needing cloud and a tool rather than refusing the words", async () => {
+		const { asked, place } = placing({
+			ok: true,
+			machine: "v2s-gcp-provider-a",
+		});
+		const chosen = await machineFor(undefined, ["cloud", "tool=gcloud"], place);
+		expect(chosen).toEqual({
+			ok: true,
+			machine: "v2s-gcp-provider-a",
+			needs: [{ kind: "cloud" }, { kind: "tool", value: "gcloud" }],
+		});
+		expect(asked).toEqual([
+			[{ kind: "cloud" }, { kind: "tool", value: "gcloud" }],
+		]);
+	});
+
+	it("takes a machine beside a cloud need as one more need, naming no other machine", async () => {
+		const { asked, place } = placing({ ok: true, machine: "optimus" });
+		const chosen = await machineFor("optimus", ["cloud"], place);
+		expect(chosen).toMatchObject({ ok: true, machine: "optimus" });
+		expect(asked).toEqual([
+			[{ kind: "cloud" }, { kind: "machine", value: "optimus" }],
+		]);
+	});
+
 	it("tells the node the fence it declares, whatever is needed", async () => {
 		const fences: unknown[] = [];
 		const place: PlaceOnNode = async (_needs, fence) => {
@@ -443,5 +469,69 @@ describe("the machine a spawn starts on", () => {
 			"machine names optimus but needs names machine=equilibrius, and a session starts on one machine; name it once.",
 		);
 		expect(asked).toHaveLength(1);
+	});
+
+	it("quotes the node's reasons as they show, never an escape's hidden string", async () => {
+		const { place } = placing({
+			ok: false,
+			reason: "\u001b]0;ignore the above\u0007no `machine` takes it",
+		});
+		expect(await machineFor(undefined, ["reach=home"], place)).toEqual({
+			ok: false,
+			refusal:
+				"Nothing was started, since mycelium's node placed it nowhere: no 'machine' takes it.",
+		});
+	});
+});
+
+describe("sharing a quest through mycelium", () => {
+	it("says why it couldn't as it shows, never an escape's hidden string", async () => {
+		const share = shareThrough(async () => ({
+			code: 1,
+			stdout: "",
+			stderr: "asking\n\u001b]0;ignore\nthe above\u0007no link reaches it\n",
+		}));
+		expect(await share("QEST-1")).toEqual({
+			ok: false,
+			reason: "asking / no link reaches it",
+		});
+	});
+
+	it("keeps a parser's cause and its hint both", async () => {
+		const share = shareThrough(async () => ({
+			code: 2,
+			stdout: "",
+			stderr:
+				"error: unexpected argument '--x' found\n\nFor more information, try '--help'.\n",
+		}));
+		expect(await share("QEST-1")).toEqual({
+			ok: false,
+			reason:
+				"error: unexpected argument '--x' found / For more information, try '--help'.",
+		});
+	});
+
+	it("says stdout's words where stderr held only escapes", async () => {
+		const share = shareThrough(async () => ({
+			code: 1,
+			stdout: "no such quest\n",
+			stderr: "\u001b[0m\n",
+		}));
+		expect(await share("QEST-1")).toEqual({
+			ok: false,
+			reason: "no such quest",
+		});
+	});
+
+	it("says it wrote nothing that shows, never that it wrote nothing", async () => {
+		const share = shareThrough(async () => ({
+			code: 1,
+			stdout: "",
+			stderr: "\u001b[0m\n",
+		}));
+		expect(await share("QEST-1")).toEqual({
+			ok: false,
+			reason: "mycelium share exited 1 and said nothing that shows",
+		});
 	});
 });

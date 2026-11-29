@@ -8,6 +8,7 @@ import {
 	registerLspBackend,
 } from "../../../lib/core/lsp/index.ts";
 import { endTurn } from "../../support/turn-end.ts";
+import { until } from "../../support/until.ts";
 
 /**
  * What the fast layer does when the language server will not answer.
@@ -134,6 +135,8 @@ describe("the fast layer at the end of a turn", () => {
 		serve(() => new Promise(() => {}));
 		const h = harness();
 		const turn = await endTurnAfterAnEdit(h, new AbortController());
+		// Handled now, so a rejection while the clock is wound on is not
+		// reported as unhandled; the turn is judged by settled() below.
 		turn.done.catch(() => {});
 
 		await vi.advanceTimersByTimeAsync(FAST_LAYER_WALL_MS + 100);
@@ -174,8 +177,7 @@ describe("the fast layer at the end of a turn", () => {
 		const h = harness();
 		const run = new AbortController();
 		const turn = await endTurnAfterAnEdit(h, run, ["/work/a.ts", "/work/b.ts"]);
-		while (handed.length < 2)
-			await new Promise((resolve) => setTimeout(resolve, 5));
+		await until("both files handed to the checker", () => handed.length >= 2);
 
 		run.abort();
 		await turn.done;

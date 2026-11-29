@@ -33,7 +33,8 @@ no caller reads by.
   it and why.
 - **`clipboard/`**: Ctrl+V under Wayland without the session
   forking: the shell it forks once for its clipboard reads, and what
-  a paste reads and puts in the editor, in pi's own order.
+  a paste reads and puts in the editor, in pi's own order; and a
+  held pi's copies sent to the terminal showing it, as OSC 52.
 - **`config/`**: the loader for the package's one configuration
   file, and which project a checkout is, for settings keyed by
   project.
@@ -65,13 +66,15 @@ no caller reads by.
   entries as plain turns, and searching a session's own log so what
   a compaction dropped stays within reach.
 - **`machine/`**: this machine: its name as its realm's other
-  machines say it, the realm a session lives in, and when it booted.
+  machines say it, the realm a session lives in, when it booted, and
+  whether it has room for heavy work now.
 - **`people/`**: the built-in handle types (Slack, GitHub, email),
   the resolvers and where people are stored.
 - **`pineapple/`**: Joel's safe word at the tool call: the stops
   core's pineapple reader writes, which tool calls are writes and
-  where they go, which stops reach them, which sessions they park,
-  the mesh holds they send, and the guard on their own records, for
+  where they go, which stops reach them (asking a change's branch
+  again until one is found), which sessions they park, the mesh holds
+  they send, and the guard on their own records, for
   `pineapple-workflow`.
 - **`priority/`**: the machine queue: when a session's heavy work
   may run, by memory, VM limits and who is waiting on it.

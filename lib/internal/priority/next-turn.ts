@@ -44,6 +44,7 @@ import {
 	WALKS_AT_ONCE,
 	walksAtOnce,
 } from "./needs.ts";
+import { walksLeadingFirst } from "./walk-order.ts";
 
 /** How far apart two turns are given. */
 export const SPREAD_MS = 3_000;
@@ -55,10 +56,13 @@ export const RAMP_MS = 60_000;
  * The jobs waiting, in the order they get their turns: within each
  * class, those of the sessions `awaited` names first, then those of the
  * quests `first` names. Never ahead of its class, so only bulk work is
- * ever behind a build. A job still planning has no place yet.
+ * ever behind a build. A job still planning has no place yet. Walks of
+ * World's objects wait among themselves as walk-order.ts orders them at
+ * `now`.
  */
 export function waitingInOrder(
 	jobs: readonly Job[],
+	now: number,
 	awaited: ReadonlySet<string> = NOBODY,
 	first: ReadonlySet<string> = NOBODY,
 ): Job[] {
@@ -67,7 +71,7 @@ export function waitingInOrder(
 		job.quest !== undefined && first.has(job.quest) ? 0 : 1;
 	return walksLeadingFirst(
 		jobs
-			.filter((job) => job.started === undefined && !job.planning)
+			.filter(isWaiting)
 			.sort(
 				(one, other) =>
 					rank(one) - rank(other) ||
@@ -76,35 +80,12 @@ export function waitingInOrder(
 					Date.parse(one.since) - Date.parse(other.since) ||
 					one.id.localeCompare(other.id),
 			),
+		now,
 	);
 }
 
-/**
- * The line, with its walks of World's objects reordered among the
- * places walks hold: pushes, fetches of main and a branch's own rebases,
- * cherry-picks, reverts, merges and sparse-checkouts first, then the
- * rest, as fetches of other people's branches, each group in the order
- * it had.
- * Other work keeps its place. On 5 November a push of Joel's waited 61
- * minutes behind review fetches of single branches (80ECO2).
- */
-function walksLeadingFirst(line: Job[]): Job[] {
-	const places = line.flatMap((job, at) =>
-		job.kind === "world-walk" ? [at] : [],
-	);
-	const walks = line.filter((job) => job.kind === "world-walk");
-	const leads = (job: Job) => job.walk !== undefined && job.walk !== "other";
-	const ordered = [
-		...walks.filter(leads),
-		...walks.filter((job) => !leads(job)),
-	];
-	const reordered = [...line];
-	for (const [index, job] of ordered.entries()) {
-		const at = places[index];
-		if (at !== undefined) reordered[at] = job;
-	}
-	return reordered;
-}
+/** Whether a job waits for its turn: not given one, nor still planning. */
+const isWaiting = (job: Job) => job.started === undefined && !job.planning;
 
 const rank = (job: Job) =>
 	CLASS_OF[job.kind] === "timed" ? 0 : isQuick(job) ? 1 : 2;
@@ -373,9 +354,16 @@ function memoryWaitedMs(job: Job, now: number): number {
  * `rg`, recursive `grep` or `fd` of the whole home folder or the disk
  * reads as a build, as a search of a whole World checkout does. 22:
  * so does one of pi's installed packages or session logs, or a folder
- * holding them.
+ * holding them. 23: a Mac is pressed under 35% available or on a
+ * swap-out in the last minute, read from one history the machine's
+ * sessions share. 24: walks of World's objects wait among themselves by
+ * the class their caller gave World's push gate (push-class.ts), 0
+ * first. 25: a quick push running holds no walk's place (job.ts's
+ * `isQuick`), so another walk starts beside it. 26: a job waiting past
+ * when it was due to start is marked so once, in its job, its `.late`
+ * and queue.json (late.ts).
  */
-export const RULES_VERSION = 22;
+export const RULES_VERSION = 26;
 
 /**
  * The job to start now, if any: the first waiting in order that its
@@ -404,7 +392,7 @@ export function nextTurn(
 	const { growing, vmsHere, vmsElsewhere, settling, builds, quick, walks } =
 		standing(jobs, room, now, rules);
 	const fits = (job: Job) => room.availableGib - growing >= needsGibOf(job);
-	const waiting = waitingInOrder(jobs, awaited, first);
+	const waiting = waitingInOrder(jobs, now, awaited, first);
 	const fetching = fetchingMain(jobs, now);
 	// Quick work passes older work, one job at a time: it ends in seconds,
 	// so what it passes waits seconds longer, never starved by a stream.
@@ -494,7 +482,7 @@ export function waitReasons(
 			reasons.set(job.id, "planning");
 		}
 	}
-	const waiting = waitingInOrder(jobs, awaited, first);
+	const waiting = waitingInOrder(jobs, now, awaited, first);
 	const heldByCall = callHolder(room);
 	const heldByMemory = memoryHolder(jobs, room);
 	const heldPressed = (job: Job) => heldByCall(job) || heldByMemory(job);
@@ -564,7 +552,8 @@ export function waitReasons(
 
 /**
  * Whether a walk of World's objects must wait for another to end: the
- * walks allowed at once are running, or it fetches main while a fetch
+ * walks allowed at once are running, a quick push counting as none
+ * (job.ts's `isQuick`), or it fetches main while a fetch
  * of main runs, which will answer it as it ends (fetched.ts). On the
  * evening of 5 November four fetches of main waited up to 75 minutes
  * behind one already running, each to fetch the same commits again
@@ -595,6 +584,7 @@ export const WALK_SETTLES_MS = 60_000;
 
 /** The walks of World's objects running, and whether one is settling. */
 interface Walks {
+	/** Those that map packs: every one but a quick push. */
 	readonly running: number;
 	/** One started within {@link WALK_SETTLES_MS}. */
 	readonly settling: boolean;
@@ -700,8 +690,11 @@ function standing(
 		builds,
 		quick,
 		walks: {
-			running: running.filter((job) => job.kind === "world-walk").length,
-			// A quick push maps no packs, so it has no pressure to settle.
+			// A quick push maps no packs, so it holds no walk's place and has
+			// no pressure to settle (job.ts's `isQuick`).
+			running: running.filter(
+				(job) => job.kind === "world-walk" && !isQuick(job),
+			).length,
 			settling: running.some(
 				(job) =>
 					job.kind === "world-walk" &&
@@ -748,7 +741,7 @@ function unpressedRoomLeft(
 		now,
 		rules,
 	);
-	const waiting = waitingInOrder(jobs);
+	const waiting = waitingInOrder(jobs, now);
 	const free =
 		room.availableGib -
 		growing -
@@ -790,8 +783,9 @@ export function waitsWithRoom(jobs: readonly Job[], room: Room): boolean {
 	const held = holder(jobs, room);
 	return (
 		!cpuHoldsBuilds(room) &&
-		waitingInOrder(jobs).some(
-			(job) => !held(job) && needsGibOf(job) <= room.availableGib,
+		jobs.some(
+			(job) =>
+				isWaiting(job) && !held(job) && needsGibOf(job) <= room.availableGib,
 		)
 	);
 }

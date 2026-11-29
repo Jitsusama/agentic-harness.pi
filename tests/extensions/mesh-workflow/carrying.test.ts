@@ -4,7 +4,14 @@
  * quest's handover, through real git.
  */
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	symlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -37,7 +44,7 @@ afterEach(() => {
 	// A carried hold stays until its session's close lands, so each test's
 	// lets go here rather than lingering in this process for its quarter
 	// hour (PV3TE0's round 10, F2).
-	for (const id of ["s-carry", "s-closing", "s-stale", "s-whole"])
+	for (const id of ["s-carry", "s-closing", "s-judged", "s-stale", "s-whole"])
 		closeLanded(id);
 	removeAll(made);
 });
@@ -78,6 +85,30 @@ function loaded(id: string, quest: string): void {
 			openedAt: "2026-11-07T20:00:00.000Z",
 		}),
 	);
+}
+
+/** The version a stale install left; its `current` names a newer one. */
+const LEFT = "03c16f4cfe6b0b8ed5afba531da67409c1d6729c";
+
+/**
+ * An install that left the version it answers a day ago, as core.nix's
+ * pi-packages leaves one: an empty marker in `retired/`, named for that
+ * version and dated to the move. The `current` link keeps the time it
+ * was made, now, so only the marker says the version was left.
+ */
+function leftInstall(): string {
+	const install = folder(made, "install");
+	const latest = "9255f6d13012e75c85e1b7e9dab118755c1d7f94";
+	const running = join(install, "versions", LEFT);
+	mkdirSync(running, { recursive: true });
+	mkdirSync(join(install, "versions", latest), { recursive: true });
+	symlinkSync(join("versions", latest), join(install, "current"));
+	mkdirSync(join(install, "retired"));
+	const marker = join(install, "retired", LEFT);
+	writeFileSync(marker, "");
+	const left = (Date.now() - 86_400_000) / 1000;
+	utimesSync(marker, left, left);
+	return running;
 }
 
 describe("carrying a steered session's work", () => {
@@ -214,7 +245,10 @@ describe("carrying a steered session's work", () => {
 		);
 
 		expect(inHandover()).toEqual(before);
-		expect(existsSync(join(into, "s-whole.done.json"))).toBe(false);
+		expect(
+			existsSync(join(into, "s-whole.done.json")),
+			"no done file is written for a refused carry",
+		).toBe(false);
 		expect(carryUnderWay("s-whole")).toBeUndefined();
 	});
 
@@ -230,6 +264,37 @@ describe("carrying a steered session's work", () => {
 				},
 			),
 		).rejects.toThrow("no quest is loaded");
+	});
+
+	it("refuses at once, saying why, while it runs code its install left long ago", async () => {
+		const home = folder(made, "home");
+		const running = leftInstall();
+
+		// A run that never ends, so only a refusal before winding down
+		// answers within the test.
+		await expect(
+			carryThisSession(
+				session("s-behind", home, "", Number.POSITIVE_INFINITY),
+				"penelope",
+				{ home, root: running, windDownMs: 50 },
+			),
+		).rejects.toThrow("it runs harness 03c16f4cfe6b, which its install left");
+		expect(carryUnderWay("s-behind")).toBeUndefined();
+	});
+
+	it("carries on where its caller judged its code before ending the run, though the bar has passed since", async () => {
+		const home = folder(made, "home");
+		const running = leftInstall();
+		loaded("s-judged", QUEST);
+
+		const done = await carryThisSession(
+			session("s-judged", home, join(home, "none.jsonl")),
+			"penelope",
+			{ home, root: running, judged: true },
+		);
+
+		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
+		expect(done).toBe(join(into, "s-judged.done.json"));
 	});
 
 	it("gives up when its run never winds down", async () => {

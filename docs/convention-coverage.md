@@ -339,8 +339,9 @@ On-disk shape of a quest README and the documents under it.
 | `status` enum (active, paused, blocked, concluded, retired) | Frontmatter | 🟢 | Same parser rejects unknown values. |
 | `priority` enum (driving, active, queued, bench, someday) | Frontmatter | 🟢 | Same parser rejects unknown values. |
 | Alias format `type:value` matching the refs registry | Frontmatter | 🚫 | The parser accepts any `type:value` pair; the refs registry decides at lookup time. Unregistered types simply have no URL. |
-| `needs` words are `kind=value` the node takes | Frontmatter | 🟢 | `need-add` and `need-remove` (`extensions/quest-workflow/verbs/needs.ts`) read each word with `needFrom` (`lib/mesh/placement.ts`) and refuse one it does not take, with its reason. A hand edit is not refused, but `spawn` reads the list through `machineFor`, which refuses a bad word the same way. Pinned by `tests/extensions/quest-workflow/verbs/needs.test.ts`, and for spawn by `tests/extensions/quest-workflow/spawn/spawn-held.test.ts`. |
+| `needs` words are `kind=value` or `cloud`, as the node takes them | Frontmatter | 🟢 | `need-add` and `need-remove` (`extensions/quest-workflow/verbs/needs.ts`) read each word with `needFrom` (`lib/mesh/placement.ts`) and refuse one it does not take, with its reason. A hand edit is not refused, but `spawn` reads the list through `machineFor`, which refuses a bad word the same way. Pinned by `tests/extensions/quest-workflow/verbs/needs.test.ts`, and for spawn by `tests/extensions/quest-workflow/spawn/spawn-held.test.ts`. |
 | `budget` is a name (letters, digits, dots, dashes, underscores), `none`, or absent | Frontmatter | 🟢 | The quest tool's `budget` (`extensions/quest-workflow/verbs/budget.ts`) refuses any other word with `isBudgetName` (`lib/budget/provider.ts`), which the file provider also checks before making a path of a name. A hand edit is not refused, but `budgetSaid` reads a value that can't be a name as unsaid, so the quest draws on its parent's. Pinned by `tests/extensions/quest-workflow/verbs/budget.test.ts` and `tests/lib/internal/quest/fields/budget.test.ts`. |
+| `subjects` each name the work in their narrowest part | Frontmatter | 🟢 | The quest tool's `config` (`extensions/quest-workflow/verbs/config.ts` `setSubjects`) refuses, changing nothing, a subject whose narrowest part holds no word routing reads (`routingWords` in `lib/mesh/need-route.ts`), as `x:can` or `hooks:after`, and one holding a word there past `LONGEST_WORD`, which no need keeps (`overLongWords`). A hand edit is not refused, but the config report names each declared subject that holds no word routing reads, or one past `LONGEST_WORD` (`hubTakesNone`), and `ledAreasAt` reads neither as led. Pinned by `tests/extensions/quest-workflow/orchestration/subjects.test.ts`. |
 | Four mandatory body sections (Summary, Purpose, Cast, Journey) | Body Sections | ⚪ | Skill-only for v1; convention drift would land here first. A content gate over quest READMEs can land later if drift shows up. |
 | Section emoji glyphs | Body Sections | ⚪ | Skill-only; the section extractor accepts the headings with or without an emoji prefix. |
 | Cast role-prefix bullets | Cast Bullets | ⚪ | The extractor only picks bullets that match the role-prefix pattern; non-matching bullets are silently ignored, so the rule is enforced by what gets indexed but not by a write gate. |
@@ -465,6 +466,13 @@ is followed by judgment, not by a regex.
 - **Style standards**: `code-style-standard`,
   `code-review-standard`. These describe how the agent should
   write and review code; the gates do not parse code semantics.
+  One code rule is held outright: 🟢 a recursive delete outside
+  `tests/` goes through `lib/internal/files/remove-tree.ts`, never
+  Node's own walk, which follows a link swapped in mid-walk. Biome's
+  plugin `lib/internal/files/recursive-delete.grit` refuses it in
+  `pnpm lint`, and
+  `tests/package/recursive-deletes-are-refused.test.ts` shows each
+  form it refuses and lets pass.
 
   `repo-quality-standard` sits with them, and six of its rules
   are held by the gate: 🟢 rule 1's code files past 800 lines and

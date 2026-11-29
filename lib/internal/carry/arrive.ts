@@ -24,11 +24,12 @@
  */
 
 import { existsSync, mkdirSync, realpathSync, renameSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { Exec, ExecResult } from "../../core/exec/index.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
-import { real, within } from "../sandbox/tree-git.ts";
+import { within } from "../sandbox/tree-git.ts";
 import { cutTreeDir } from "../work-records.ts";
+import { placeRefused } from "./arrival-place.ts";
 import { andLeft, claimed, letGoOf } from "./clone-aside.ts";
 import { type Cut, cutFrom, holderOf, uncut } from "./cut.ts";
 import {
@@ -168,10 +169,13 @@ export async function arrive(arriving: Arriving): Promise<boolean> {
 	mkdirSync(cwd, { recursive: true });
 	let placed: string | undefined;
 	try {
+		// pi finds a session in the folder it derives from where it runs, as
+		// its real path, though the node's shell enters `cwd` through any
+		// link in it, as a home under /home linked to /var/home is.
 		placed = await placeSession(
 			handover.session,
 			join(from, handover.sessionFile),
-			cwd,
+			realpathSync(cwd),
 			arriving,
 		);
 	} catch (error) {
@@ -363,6 +367,8 @@ async function arriveTree(
 			why: `Its done file names ${flag}, which git could read as an option, so it isn't given to git.`,
 		};
 	}
+	const astray = placeRefused(path, here.home, here.trees);
+	if (astray !== undefined) return { ...line, did: "refused", why: astray };
 	const readied = await readyTree(exec, git, tree, from, path, here);
 	if (readied.kind === "refused") {
 		return { ...line, did: "refused", why: readied.why };
@@ -451,8 +457,8 @@ async function readyTree(
 ): Promise<Readied> {
 	const no = (why: string): Readied => ({ kind: "refused", why });
 	if (!existsSync(path)) {
-		// The tree isn't there yet, so it is found through its parent's real path.
-		if (within(join(real(dirname(path)), basename(path)), here.trees)) {
+		// The tree isn't there yet: within judges it where it would be made.
+		if (within(path, here.trees)) {
 			const checkout = await guardedCheckoutOf(
 				exec,
 				path,
@@ -498,6 +504,9 @@ async function readyTree(
 				),
 			);
 		}
+		// Judged again, since a link above it may have moved while it cloned.
+		const astray = placeRefused(path, here.home, here.trees);
+		if (astray !== undefined) return no(andLeft(astray, letGoOf(cloning)));
 		try {
 			renameSync(cloning, path);
 		} catch (error) {

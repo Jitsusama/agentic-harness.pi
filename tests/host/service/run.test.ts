@@ -19,7 +19,15 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import type { SessionHost } from "../../../host/engine/index.ts";
 import { hostKey } from "../../../host/service/address.ts";
 import type { ConversationEngine } from "../../../host/service/backend.ts";
@@ -36,6 +44,7 @@ import { STEP_ALLOWANCE_MS } from "../../../host/service/systemd.ts";
 import { heldSessionStatus } from "../../../lib/core/session/roster.ts";
 import { placeChildren } from "../../../lib/internal/priority/place.ts";
 import { fakeUnits } from "./support/fake-children.ts";
+import { shortRuntime } from "./support/short-runtime.ts";
 
 // The net is process-wide; serve.test.ts checks a host sets it.
 vi.mock("../../../lib/internal/reload/stale-rejections.ts", () => ({
@@ -219,11 +228,13 @@ describe("a child host", () => {
 			close: () => undefined,
 		}));
 		const signals = new EventEmitter();
+		let hosting: SessionHost | undefined;
 		const run = await runHost({
 			argv: ["--child"],
 			env: { MYCELIUM_REALM: "work", XDG_RUNTIME_DIR: runtime },
 			child: { slot: started.slot, life: started.life },
 			engine: (host) => {
+				hosting = host;
 				started.hosts(host);
 				return engine(host);
 			},
@@ -244,6 +255,13 @@ describe("a child host", () => {
 			expect(reply.ok, "the child opened its conversation").toBe(true);
 			expect(policy, "nobody asked the key's policy").not.toHaveBeenCalled();
 			expect(units.started, "no unit started for it").toEqual([]);
+			// Busy, so a heap snapshot is refused as one, which it is only
+			// once the host knows its process is the conversation's own.
+			const { sessionId } = parseOpenResult(reply.ok ? reply.result : {});
+			hosting?.state(sessionId, "busy");
+			expect(await snapshotRefusal(run.serving.path, sessionId)).toContain(
+				"is busy",
+			);
 		} finally {
 			signals.emit("SIGTERM");
 			await run.stopped;
@@ -253,7 +271,11 @@ describe("a child host", () => {
 	// The other side of the guard: a realm host keeps its children, so a
 	// guard that dropped them for every host would fail here.
 	it("leaves a realm host asking its key's policy what moves to a child", async () => {
-		const runtime = join(dir, "run");
+		// A realm host whose children's sockets wouldn't fit runs without
+		// them and reports it, so this host's runtime folder is one they
+		// fit in, as /run/user/<uid> is.
+		const runtime = await shortRuntime("work-background");
+		onTestFinished(() => rm(runtime, { recursive: true, force: true }));
 		const folder = join(runtime, "pi-host", "work-background.d");
 		await mkdir(folder, { recursive: true, mode: 0o700 });
 		const unitFaults = vi.fn();
@@ -281,12 +303,39 @@ describe("a child host", () => {
 			expect(units.started, "its start opens no child").toEqual([]);
 			expect(report).not.toHaveBeenCalled();
 			expect(unitFaults).not.toHaveBeenCalled();
+			// One the policy keeps on the host's thread shares its process.
+			const reply = await controlRequest(run.serving.path, {
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: dir,
+				attended: false,
+			});
+			const { sessionId } = parseOpenResult(reply.ok ? reply.result : {});
+			expect(await snapshotRefusal(run.serving.path, sessionId)).toContain(
+				"runs on the host's own thread",
+			);
 		} finally {
 			signals.emit("SIGTERM");
 			await run.stopped;
 		}
 	});
 });
+
+/** Why the host on `socket` refused a heap snapshot of `sessionId`; fails where it wrote one. */
+async function snapshotRefusal(
+	socket: string,
+	sessionId: string,
+): Promise<string> {
+	const reply = await controlRequest(socket, {
+		v: 1,
+		id: randomUUID(),
+		op: "heap-snapshot",
+		sessionId,
+	});
+	if (reply.ok) throw new Error("it wrote a heap snapshot");
+	return reply.error.message;
+}
 
 /** When each ping came, in ms since the run began. */
 function pingTimes(): { at: number[]; alive: () => Promise<void> } {
@@ -1247,7 +1296,7 @@ describe("runHost", () => {
 			expect(said[0]).toMatch(/^\d+\.\d s: building the engine$/);
 			expect(said[1]).toMatch(/^\d+\.\d s: resuming 1 of 1: /);
 			expect(said[2]).toMatch(
-				/^\d+\.\d s: resumed 1 of 1 in \d+\.\d s \(ask \d+\.\d s, gate \d+\.\d s, rest \d+\.\d s\)$/,
+				/^\d+\.\d s: resumed 1 of 1 in \d+\.\d s \(ask \d+\.\d s, gate \d+\.\d s, left \d+\.\d s, rest \d+\.\d s\)$/,
 			);
 			// This engine's resume registers nothing, so the host runs none and
 			// counts the one it holds parked, as its list would show it.
@@ -1291,7 +1340,7 @@ describe("runHost", () => {
 		try {
 			const line = said.find((each) => each.includes("resumed 1 of 1"));
 			expect(line, `the resume of ${sessionId} is said`).toMatch(
-				/ \(ask \d+\.\d s, gate \d+\.\d s, log \d+\.\d s, runtime (\d+\.\d) s, rest (\d+\.\d) s\)$/,
+				/ \(ask \d+\.\d s, gate \d+\.\d s, left \d+\.\d s, log \d+\.\d s, runtime (\d+\.\d) s, rest (\d+\.\d) s\)$/,
 			);
 			const [, runtime, rest] =
 				line?.match(/runtime (\d+\.\d) s, rest (\d+\.\d) s/) ?? [];
@@ -1357,7 +1406,7 @@ describe("runHost", () => {
 					said.find((line) => line.includes(`resumed ${number} of 3`)),
 					"its phases alone",
 				).toMatch(
-					/ \(ask \d+\.\d s, gate \d+\.\d s, log \d+\.\d s, rest \d+\.\d s\)$/,
+					/ \(ask \d+\.\d s, gate \d+\.\d s, left \d+\.\d s, log \d+\.\d s, rest \d+\.\d s\)$/,
 				);
 		} finally {
 			second.emit("SIGTERM");

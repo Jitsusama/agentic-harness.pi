@@ -6,6 +6,10 @@
  * `nix-offload passed ran` does, or say it runs no keeper. The tools the
  * words name come from a profile of the test's own, as from the
  * account's and the system's on a machine.
+ *
+ * Long because every case drives the one gate through the same harness,
+ * stand-in keeper and profiles, and a second file would have to copy
+ * them and keep them in step, as merge-gate.test.ts says of its own.
  */
 
 import { execFile } from "node:child_process";
@@ -31,6 +35,8 @@ import {
 	removeAll,
 } from "../lib/internal/carry/support/machines.ts";
 import { git } from "../support/git-fixture.ts";
+import { plantParentByGraph } from "./support/commit-graph.ts";
+import { forgeAsMerged } from "./support/forged-object.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone; it runs them from their paths below.
 import "../../scripts/host-gate.sh";
@@ -209,8 +215,10 @@ async function answer(
 	script: string,
 	words: string[],
 	home = on.state,
+	given: NodeJS.ProcessEnv = {},
 ): Promise<{ code: number; out: string; said: string }> {
 	const env: NodeJS.ProcessEnv = {
+		...given,
 		PATH: `${on.bin}:${process.env.PATH ?? ""}`,
 		HOME: home,
 		XDG_STATE_HOME: on.state,
@@ -239,8 +247,8 @@ async function answer(
 }
 
 /** What the gate answers for `sha`. */
-function gate(on: Harness, sha: string) {
-	return answer(on, GATE, [sha]);
+function gate(on: Harness, sha: string, given: NodeJS.ProcessEnv = {}) {
+	return answer(on, GATE, [sha], on.state, given);
 }
 
 /**
@@ -354,6 +362,21 @@ describe("host-gate.sh", () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
 		expect(answered.said).toContain(`bash ${RUNNER}`);
+	});
+
+	it.each([
+		["git would quote", "host/engine/odd é.ts"],
+		["holds a newline after a README's", "host/README.md\nengine.ts"],
+	])("refuses hosted code whose name %s, with no run", async (_, file) => {
+		const on = await harness();
+		const sha = await change(on, file);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the change counted as hosted").toContain(
+			`nothing ran test:host at ${sha}`,
+		);
 	});
 
 	it.each([
@@ -487,13 +510,14 @@ describe("host-gate.sh", () => {
 		"tests/setup/scripts-as-text.ts",
 		"tests/setup/pi-install.ts",
 		"tests/setup/xdg-sandbox.ts",
+		"tests/setup/held-session.ts",
 		"tests/setup/temp-root.ts",
 		"tests/support/memory-secret-store.ts",
 		"lib/core/internal/keyring/store.ts",
 		"lib/core/internal/keyring/secret-service-call.mjs",
 		"scripts/spawn-decide.ts",
 	])("counts %s, which the host or its tests load, as hosted", (file) => {
-		expect(hostedPattern().test(file)).toBe(true);
+		expect(hostedPattern().test(file), `${file} is hosted`).toBe(true);
 	});
 
 	it.each([
@@ -507,7 +531,7 @@ describe("host-gate.sh", () => {
 	])(
 		"counts %s, which test:host loads only as any test does, as no host's",
 		(file) => {
-			expect(hostedPattern().test(file)).toBe(false);
+			expect(hostedPattern().test(file), `${file} is not hosted`).toBe(false);
 		},
 	);
 
@@ -563,6 +587,120 @@ describe("host-gate.sh", () => {
 		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
 	});
 
+	// The 27 November round: one replacement of the head by main's commit,
+	// or a graft making the head main's parent, reads as no change at all.
+	it("reads what changed past the checkout's replacement of the head", async () => {
+		const on = await harness();
+		const sha = await change(on, "host/engine/engine.ts");
+		const main = await git(on.checkout, "rev-parse", "origin/main");
+		await git(on.checkout, "replace", sha, main);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the replacement hid the change").toContain(
+			`nothing ran test:host at ${sha}`,
+		);
+	});
+
+	it("reads what changed past the checkout's grafts", async () => {
+		const on = await harness();
+		const sha = await change(on, "host/engine/engine.ts");
+		const cut = await git(on.checkout, "rev-parse", "origin/main");
+		// Main moves on, and a graft names the head as a second parent of
+		// main's new commit, so the head reads as merged already.
+		await git(on.checkout, "checkout", "-q", "-B", "onward", "origin/main");
+		await git(on.checkout, "commit", "-q", "--allow-empty", "-m", "onward");
+		const main = await git(on.checkout, "rev-parse", "HEAD");
+		await git(on.checkout, "push", "-q", "origin", "HEAD:main");
+		const grafts = join(
+			await git(on.checkout, "rev-parse", "--git-common-dir"),
+			"info",
+			"grafts",
+		);
+		mkdirSync(dirname(resolve(on.checkout, grafts)), { recursive: true });
+		writeFileSync(resolve(on.checkout, grafts), `${main} ${cut} ${sha}\n`);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the graft hid the change").toContain(
+			`nothing ran test:host at ${sha}`,
+		);
+	});
+
+	it("reads what changed past the checkout's commit-graph", async () => {
+		const on = await harness();
+		const sha = await change(on, "host/engine/engine.ts");
+		// Main moves on by two, and the checkout's graph, which its objects
+		// folder lets a strict session write, names the head as a second
+		// parent of the first, so the head reads as merged already.
+		await git(on.checkout, "checkout", "-q", "-B", "onward", "origin/main");
+		await git(on.checkout, "commit", "-q", "--allow-empty", "-m", "onward");
+		const behind = await git(on.checkout, "rev-parse", "HEAD");
+		await git(
+			on.checkout,
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"onward again",
+		);
+		await git(on.checkout, "push", "-q", "origin", "HEAD:main");
+		await plantParentByGraph(on.checkout, behind, sha);
+		const planted = await git(
+			on.checkout,
+			"merge-base",
+			"refs/remotes/origin/main^{commit}",
+			sha,
+		);
+		expect(planted, "the graph names the head as merged").toBe(sha);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the graph hid the change").toContain(
+			`nothing ran test:host at ${sha}`,
+		);
+	});
+
+	it("reads what changed in the head origin holds, though the checkout forges it as merged", async () => {
+		const on = await harness();
+		const sha = await change(on, "host/engine/engine.ts");
+		await git(on.checkout, "push", "-q", "origin", "HEAD:work");
+		// Read from the checkout, the head would hold main's tree and name
+		// main as its parent, and so change nothing.
+		const main = await git(on.checkout, "rev-parse", "origin/main");
+		await forgeAsMerged(on.checkout, sha, main);
+		const forged = await git(on.checkout, "diff", "--name-only", main, sha);
+		expect(forged, "the forged head reads as no change").toBe("");
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the forgery hid the change").toContain(
+			`nothing ran test:host at ${sha}`,
+		);
+	});
+
+	it("refuses a head the checkout forges and origin doesn't hold", async () => {
+		const on = await harness();
+		const sha = await change(on, "host/engine/engine.ts");
+		const main = await git(on.checkout, "rev-parse", "origin/main");
+		await forgeAsMerged(on.checkout, sha, main);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		const refusal = "the refusal names both places it fetched from";
+		expect(answered.said, refusal).toContain(
+			"couldn't be fetched whole, from this checkout or from origin",
+		);
+		expect(answered.said, "the refusal says how to clear it").toContain(
+			"Push the branch",
+		);
+	});
+
 	it("still refuses hosted code renamed to a README, by the path it left", async () => {
 		const on = await harness();
 		const code = "host/engine/engine.ts";
@@ -578,6 +716,41 @@ describe("host-gate.sh", () => {
 		expect(answered.said).toContain(`such as ${code}`);
 	});
 
+	it("quotes a path the head names, so no newline or escape in it reaches the screen raw", async () => {
+		const on = await harness();
+		const code = "host/a\nb\u001b[2J.ts";
+		const sha = await change(on, code);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the path, quoted as bash would").toContain(
+			"such as $'host/a\\nb\\E[2J.ts'",
+		);
+		expect(answered.said, "the escape, raw").not.toContain("\u001b");
+	});
+
+	// printf %q leaves bidi characters as they are in a UTF-8 locale, and
+	// escapes their bytes in the C one, so the path goes through shown too,
+	// and a right-to-left override can't show the rest reversed in either.
+	// The case runs in a UTF-8 locale, the one where only shown keeps them
+	// off, since in the C one printf alone would pass it.
+	it("keeps bidi characters a path the head names holds off the screen", async () => {
+		const on = await harness();
+		const sha = await change(on, "host/\u202e\u200fsh.ts");
+
+		const answered = await gate(on, sha, { LC_ALL: "C.UTF-8" });
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said, "the path, named").toContain("sh.ts");
+		for (const character of ["\u202e", "\u200f"]) {
+			expect(
+				answered.said.includes(character),
+				`U+${character.charCodeAt(0).toString(16)} reaches the screen`,
+			).toBe(false);
+		}
+	});
+
 	it("lets a change to the host merge once the keeper kept test:host passing at it", async () => {
 		const on = await harness();
 		const sha = await change(on, "lib/ui/panel/panel-screen.ts");
@@ -590,6 +763,16 @@ describe("host-gate.sh", () => {
 			code: 0,
 			said: expect.stringContaining(`test:host passed at ${sha}`),
 		});
+	});
+
+	it("takes a run the keeper kept at the commit a branch name names", async () => {
+		const on = await harness();
+		const sha = await change(on, "lib/ui/panel/panel-screen.ts");
+		kept(on, sha, testHost(on));
+
+		const answered = await gate(on, "work");
+
+		expect(answered.code, answered.said).toBe(0);
 	});
 
 	it("refuses another program the keeper kept as passing, such as true", async () => {

@@ -17,6 +17,7 @@ import { join, resolve, sep } from "node:path";
 import type { HeldTree } from "../core/work/broker.ts";
 import {
 	createTreeMemory,
+	holdRecordWrites,
 	recallOff,
 	recordDirKey,
 	recordWritesRead,
@@ -151,6 +152,15 @@ const listings = processGlobal(
 const readings = processGlobal(
 	"agentic-harness.internal/work-records/readings.v1",
 	() => ({ under: new Map<string, Reading>(), begun: 0 }),
+);
+
+// The first reading of each folder begun off the thread, for a caller
+// that answers without the records until it lands (`keptTreesHeldBy`),
+// and when it began, so one that hangs is let go as a reading is.
+const firsts = processGlobal(
+	"agentic-harness.internal/work-records/firsts.v1",
+	() =>
+		new Map<string, { readonly done: Promise<void>; readonly since: number }>(),
 );
 
 // What has been said on stderr of each folder, so a host's journal
@@ -528,12 +538,13 @@ export function recordedTrees(dir: string = treeRecordDir()): RecordedTree[] {
 
 /**
  * Settles once the reading of `dir` under way, if one is, has landed or
- * failed: for a caller, or a test, that needs another process's write
- * seen before it asks again.
+ * failed, the first one off the thread included: for a caller, or a
+ * test, that needs another process's write seen before it asks again.
  */
 export async function whenRefreshed(
 	dir: string = treeRecordDir(),
 ): Promise<void> {
+	await firsts.get(recordDirKey(dir))?.done;
 	await readings.under.get(recordDirKey(dir))?.done;
 }
 
@@ -581,6 +592,75 @@ export function treesHeldBy(
 	return heldIn(recordedTrees(dir), session);
 }
 
+/**
+ * `treesHeldBy`, for a caller that can answer without it for now: never
+ * read on the thread. Before the process has a listing of `dir` it
+ * begins the first reading off the thread and answers nothing
+ * (`undefined`); once that lands it answers as `treesHeldBy` does. A
+ * presence asks at every publish, and its first, as a session starts,
+ * read 3,278 records on the thread for 52.8 s of one child's start on
+ * 26 November, while the disk was full; it says the trees it last said
+ * until this answers. A folder gone or out of reach answers as
+ * `treesHeldBy` does, which reads nothing.
+ */
+export function keptTreesHeldBy(
+	session: string,
+	dir: string = treeRecordDir(),
+): string[] | undefined {
+	const folder = folderNow(dir);
+	if (typeof folder === "string" || listings.has(recordDirKey(dir))) {
+		return treesHeldBy(session, dir);
+	}
+	readFirstOff(dir, folder);
+	return undefined;
+}
+
+/**
+ * Begin the first reading of `dir` off the thread, unless one is under
+ * way and not yet hung, keeping what it reads as the listing unless a
+ * reading on the thread kept one first. One that fails keeps nothing,
+ * says so once, and is begun again at the next ask.
+ */
+function readFirstOff(dir: string, folder: Folder): void {
+	const at = recordDirKey(dir);
+	const under = firsts.get(at);
+	if (under !== undefined && Date.now() - under.since <= HUNG_AFTER_MS) return;
+	if (under !== undefined) {
+		tell(
+			at,
+			"first reading hung",
+			`the first reading of the tree records in ${dir} ran past ${HUNG_AFTER_MS} ms, so another is begun beside it`,
+		);
+	}
+	const started = Date.now();
+	const done = readOff(dir, folder, started).then(
+		(listing) => {
+			if (listings.has(at)) return;
+			listings.set(at, { listing, read: 0, failed: undefined });
+			recordWritesRead(dir, listing.through);
+			untell(
+				at,
+				(what) =>
+					what === "first reading failed" || what === "first reading hung",
+			);
+		},
+		(error: unknown) => {
+			tell(
+				at,
+				"first reading failed",
+				`the tree records in ${dir} couldn't be read off the thread; reading again at the next ask: ${whyOf(error)}`,
+			);
+		},
+	);
+	const first = {
+		done: done.finally(() => {
+			if (firsts.get(at) === first) firsts.delete(at);
+		}),
+		since: started,
+	};
+	firsts.set(at, first);
+}
+
 /** The folders of `trees` that `session` holds. */
 function heldIn(trees: readonly RecordedTree[], session: string): string[] {
 	return trees
@@ -589,57 +669,110 @@ function heldIn(trees: readonly RecordedTree[], session: string): string[] {
 }
 
 /**
- * `treesHeldBy`, read off the thread first whenever the records changed
- * since the last reading: for a caller that asks once and acts on the
- * answer, such as a carry, which a tree cut a read ago by another
- * process would otherwise be left out of. A reading already under way
- * may predate a change, so it waits for that one and then reads again
- * when the folder moved since, or when that reading came so soon after
- * a write that a later one may share its stamp, though a failed reading
- * waits out its minute: what it answers from began after it was asked.
- * It refuses, throwing, rather than answer from a listing it can't
- * vouch for: when the folder can't be looked at, when the reading
- * fails, and when none lands within `within` milliseconds.
+ * `treesHeldBy`, read afresh off the thread: for a caller that asks once
+ * and acts on the answer, such as a carry, which a tree cut a read ago
+ * by another process would otherwise be left out of. A kept listing
+ * the folder hasn't moved past answers at once; otherwise its reading
+ * is its own, begun after it was asked, so it never waits on the shared one,
+ * which a busy machine's writes keep starting again, and it looks on
+ * disk only for the trees `session` holds, not for every tree the
+ * records name: with thousands of them, a look for each, through a
+ * host's few threads under load, ran past a minute (A210E4CA, 25
+ * November). This process's own writes since are laid over it, as the
+ * kept listing's are, and held while it reads, so a shared reading
+ * landing meanwhile can't let go of one it never saw. It refuses, throwing, rather than answer from a
+ * reading it can't vouch for: when the folder can't be looked at, when
+ * the reading fails, and when it doesn't land within `within`
+ * milliseconds. A reading that ran late runs on to its end, so until
+ * then, or until it has run past the hung bound the shared reading
+ * keeps, a second ask for the same session refuses at once rather than
+ * start another beside it: a carry asked again on a pool too busy to
+ * answer would otherwise stack a reading on it at every try. Asks that
+ * overlap within their time each read.
  */
 export async function treesHeldByNow(
 	session: string,
 	dir: string = treeRecordDir(),
 	within: number = ASKED_ONCE_WITHIN_MS,
 ): Promise<string[]> {
+	const key = `${recordDirKey(dir)}\0${session}`;
+	const earlier = runningLate.get(key);
+	if (earlier !== undefined) {
+		if (Date.now() - earlier.since <= HUNG_AFTER_MS) {
+			throw new Error(
+				`the tree records in ${dir} are still being read from an earlier ask that ran late`,
+			);
+		}
+		// Hung, as the shared reading is let go: this ask reads again.
+		runningLate.delete(key);
+	}
+	const mine: Late = { since: Date.now() };
+	const reading = readNow(session, dir);
+	const ended = (): void => {
+		if (runningLate.get(key) === mine) runningLate.delete(key);
+	};
+	reading.then(ended, ended);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<never>((_, refuse) => {
-		timer = setTimeout(
-			() =>
-				refuse(
-					new Error(`the tree records in ${dir} weren't read in ${within} ms`),
-				),
-			within,
-		);
+		timer = setTimeout(() => {
+			runningLate.set(key, mine);
+			refuse(
+				new Error(`the tree records in ${dir} weren't read in ${within} ms`),
+			);
+		}, within);
 	});
 	try {
-		return await Promise.race([readNow(session, dir), late]);
+		return await Promise.race([reading, late]);
 	} finally {
 		clearTimeout(timer);
 	}
 }
 
-/** `treesHeldByNow`'s answer, however long its readings take. */
+/** A `treesHeldByNow` reading that ran past its caller's wait, begun at `since`. */
+interface Late {
+	readonly since: number;
+}
+
+// The `treesHeldByNow` readings that ran late and run on, by folder and
+// session, for the process and every copy of this module, so a reload
+// can't stack a reading beside one an older copy left running.
+const runningLate = processGlobal(
+	"agentic-harness.internal/work-records/running-late.v1",
+	() => new Map<string, Late>(),
+);
+
+/** `treesHeldByNow`'s answer, however long its reading takes. */
 async function readNow(session: string, dir: string): Promise<string[]> {
-	for (let under = underWay(dir); under; under = underWay(dir)) {
-		await under.done;
-	}
 	const folder = folderNow(dir);
 	if (folder === "gone") return [];
 	if (folder === "unseen") {
 		throw new Error(`the tree records in ${dir} can't be looked at`);
 	}
+	// A kept listing the folder hasn't moved past, read late enough after
+	// the last write that none can share its stamp, is as fresh as a new one.
 	const known = listings.get(recordDirKey(dir));
-	const kept = known ?? readFirst(dir, folder);
-	const unvouched =
+	if (
 		known !== undefined &&
-		(outOfDate(known.listing, folder) || known.listing.recheckAt !== undefined);
-	if (unvouched && !(await begin(dir, kept, folder, "reading").done)) {
-		throw new Error(`the tree records in ${dir} couldn't be read`);
+		!outOfDate(known.listing, folder) &&
+		known.listing.recheckAt === undefined
+	) {
+		return heldIn(laidOver(dir, known.listing), session);
 	}
-	return heldIn(laidOver(dir, kept.listing), session);
+	const started = Date.now();
+	const through = recordWritesSoFar();
+	const letGo = holdRecordWrites(dir, through);
+	try {
+		const trees = await recallOff(
+			dir,
+			(held) => Array.isArray(held.sessions) && held.sessions.includes(session),
+		);
+		const listing = listingOf(trees, folder, through, started);
+		return heldIn(laidOver(dir, listing), session);
+	} catch (error) {
+		throw new Error(
+			`the tree records in ${dir} couldn't be read: ${whyOf(error)}`,
+		);
+	} finally {
+		letGo();
+	}
 }

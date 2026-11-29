@@ -32,6 +32,7 @@ import {
 	type NeedRecord,
 	needId,
 	partOfNumbered,
+	saidAs,
 	saysWord,
 	wordsOf,
 } from "../../../lib/mesh/need-route.ts";
@@ -71,20 +72,23 @@ export const FIND_WHILE_QUIET =
 
 /**
  * What a lost need's refusal says to do, not knowing who, when the node
- * answered but the presences couldn't be read to find what is above
- * this peer: the node isn't why, and nothing above was settled.
- */
-export const FIND_WHILE_UNREAD =
-	"Not knowing who, nothing above this peer could be found while the mesh's presences couldn't be read, so find the owner in mesh_groups, which names what each peer works on and its own quest, and ask it by address.";
-
-/**
- * What a lost need's refusal says to do, not knowing who, when the node
  * answered but the mesh doesn't list this peer yet, as while its first
  * publish waits: nothing above can be found for a peer not listed, and
  * the node isn't why.
  */
 export const FIND_WHILE_UNLISTED =
 	"Not knowing who, nothing above this peer could be found while the mesh doesn't list it yet, so find the owner in mesh_groups, which names what each peer works on and its own quest, and ask it by address.";
+
+/**
+ * What a lost need's refusal says to do, not knowing who, when the node
+ * answered the need but the find for what is above couldn't settle for
+ * another reason, or failed, and this peer keeps no hub: the node was
+ * heard, so it isn't blamed, and the refusal says only that none could
+ * be found. A find reads the census, the presences and the node's ties,
+ * so a failure names none of them as why.
+ */
+export const FIND_NONE_FOUND =
+	"Not knowing who, nothing above this peer could be found just now, so find the owner in mesh_groups, which names what each peer works on and its own quest, and ask it by address.";
 
 /**
  * Whom a lost need's refusal says to ask who owns it, by where this peer
@@ -95,7 +99,9 @@ export const FIND_WHILE_UNLISTED =
  * it), and otherwise mesh_groups. A fresh hub is looked for only when
  * the node answered the need, since finding one asks the same node;
  * otherwise the kept hub alone is read, judged against `gone`, the
- * sessions the need's own census found no longer on the mesh.
+ * sessions the need's own census found no longer on the mesh. The fresh
+ * find reads the census and the node's ties again, as a send's does,
+ * so a lost refusal under no mark costs a second listing of each.
  */
 async function whomToAsk(
 	at: Local,
@@ -115,15 +121,19 @@ async function whomToAsk(
 		return kept === undefined ? FIND_WHILE_QUIET : hub(kept);
 	}
 	try {
-		const found = orKept(await findAbove(at), at.keptHub);
+		const fresh = await findAbove(at);
+		// As a send does, a settled find tells the kept hub the node is back,
+		// so a keeping backed off from a node that was down asks again.
+		if (fresh.settled) at.nodeAnswered?.();
+		const found = orKept(fresh, at.keptHub);
 		if ("address" in found.above) return hub(found.above.address);
 		if (found.settled) return FIND_WHO_OWNS_IT;
-		return found.unasked === true ? FIND_WHILE_UNLISTED : FIND_WHILE_QUIET;
+		return found.unasked === true ? FIND_WHILE_UNLISTED : FIND_NONE_FOUND;
 	} catch {
 		// No hub could be found, so nothing above can be named to ask; a
-		// throw says nothing settled, so the refusal says none was found,
-		// and why: the node answered, so it wasn't quiet.
-		return FIND_WHILE_UNREAD;
+		// throw from any of what the find reads says nothing settled, so the
+		// refusal says none was found, not why, nor that the node was quiet.
+		return FIND_NONE_FOUND;
 	}
 }
 
@@ -148,7 +158,8 @@ export async function needRead(
 		refused: answer(`Not sent: ${why}`, { sent: false } satisfies SendDetails),
 	});
 	const fromText = params.about === undefined;
-	const words = wordsOf(params.about ?? params.text);
+	const written = params.about ?? params.text;
+	const words = wordsOf(written);
 	const [asker, ...selves] = at.peer.addresses;
 	if (words.length === 0) {
 		return refused(
@@ -182,7 +193,7 @@ export async function needRead(
 			`no node answered to say which cell works on it, and a need is passed to nobody in its place. Name the peers it is for by address. ${await whomToAsk(at, false, gone)}`,
 		);
 	}
-	const about = found.words.join(" ");
+	const about = saidAs(found.words, written).join(" ");
 	if (found.words.length === 0) {
 		const retry = fromText
 			? "no word of its text is one any cell works on, so it is counted as lost and passed to nobody in its place. Say what it is about in about, or name the peers it is for by address."
@@ -205,18 +216,20 @@ export async function needRead(
 	// ended cells work on, which routing says, is said whatever was dropped.
 	const kept = new Set(found.words);
 	const saying = new Set(words);
+	const unworked = words.filter(
+		(word) =>
+			word.length <= LONGEST_WORD &&
+			!saysWord(word, kept) &&
+			!partOfNumbered(word, saying),
+	);
+	// Each list is said in the asker's words: roll back, not roll-back.
 	const unasked = (went: Went) =>
 		unaskedText(
 			fromText || found.words.length >= MOST_WORDS
 				? []
-				: words.filter(
-						(word) =>
-							word.length <= LONGEST_WORD &&
-							!saysWord(word, kept) &&
-							!partOfNumbered(word, saying),
-					),
-			found.unheld ?? [],
-			found.words,
+				: saidAs(unworked, written),
+			saidAs(found.unheld ?? [], written),
+			saidAs(found.by ?? [], written),
 			went,
 		);
 	if (found.fit === null && found.fellShort !== undefined) {
@@ -255,20 +268,20 @@ type Went = "sent" | "owned" | "lost";
  * The words of an about no cell works on, and of those kept no live
  * cell does, as a sentence, or nothing. A need sent says the words it
  * was routed by and one refused for its owner those its fit was found
- * by, a word only ended cells work on left out of either. A lost one,
- * having gone nowhere, says neither, and carries no `noLive`: routing
- * says words only ended cells work on just once it found a live cell.
+ * by, as routing says them in `by`: only words the live cell found
+ * works on as the need reads them, never one the asker, a stopper or a
+ * cell not reached alone holds. A lost one, having gone nowhere, says
+ * neither, and carries no `noLive`: routing says words only ended
+ * cells work on just once it found a live cell.
  */
 function unaskedText(
 	noCell: readonly string[],
 	noLive: readonly string[],
-	kept: readonly string[],
+	routed: readonly string[],
 	went: Went,
 ): string {
-	const unheld = new Set(noLive);
-	const routed = kept.filter((word) => !unheld.has(word));
 	const count = noCell.length + noLive.length;
-	if (count === 0 || routed.length === 0) return "";
+	if (count === 0 || (went !== "lost" && routed.length === 0)) return "";
 	const cells = [
 		...(noCell.length > 0 ? [`No cell works on ${noCell.join(", ")}`] : []),
 		...(noLive.length > 0

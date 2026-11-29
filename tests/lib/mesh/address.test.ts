@@ -11,7 +11,10 @@ import {
 	isAddress,
 	namedAtStart,
 	olderAddresses,
+	olderAddressesOff,
 	questAddress,
+	signedSince,
+	signingSince,
 	yieldsTo,
 } from "../../../lib/mesh/address.ts";
 
@@ -81,6 +84,374 @@ describe("a quest's address, when two sessions have it loaded", () => {
 		expect(yieldsTo("01-me", "7M6JKG", true, [older, holder])).toBe(older);
 		expect(yieldsTo("02-holder", "7M6JKG", true, [holder])).toBeUndefined();
 	});
+
+	it("is kept by the one that has signed with it longer, whatever its id", () => {
+		// On 25 November a session that resumed as optimus restarted saw
+		// nobody sign with its quest's address, since the holder on another
+		// machine wasn't heard yet, took it, and then kept it over that
+		// holder for having the lower id: its orchestrator's asks went to it.
+		const held = { ...holder, signsSince: "2026-11-21T20:47:00.000Z" };
+		const taken = { ...older, signsSince: "2026-11-25T13:53:49.000Z" };
+
+		expect(
+			yieldsTo("00-older", "7M6JKG", true, [held], taken.signsSince),
+			"the one that took it gives it back",
+		).toBe(held);
+		expect(
+			yieldsTo("02-holder", "7M6JKG", true, [taken], held.signsSince),
+			"the one that held it keeps it",
+		).toBeUndefined();
+	});
+
+	it("is kept by the lower id when either says no time, as an older harness doesn't", () => {
+		const held = { ...holder, signsSince: "2026-11-21T20:47:00.000Z" };
+
+		expect(yieldsTo("00-older", "7M6JKG", true, [held])).toBeUndefined();
+		expect(
+			yieldsTo("02-holder", "7M6JKG", true, [older], held.signsSince),
+		).toBe(older);
+	});
+
+	it("is kept by the lower id when both took it at the same time", () => {
+		const atOnce = "2026-11-25T13:53:49.000Z";
+
+		expect(
+			yieldsTo(
+				"00-older",
+				"7M6JKG",
+				true,
+				[{ ...holder, signsSince: atOnce }],
+				atOnce,
+			),
+		).toBeUndefined();
+		expect(
+			yieldsTo(
+				"02-holder",
+				"7M6JKG",
+				true,
+				[{ ...older, signsSince: atOnce }],
+				atOnce,
+			),
+		).toEqual({ ...older, signsSince: atOnce });
+	});
+
+	it("wins nothing with a time from before any harness stamped one, as a clock reset at boot writes", () => {
+		// #2218 F35/F41: a session resumed before its machine's clock was
+		// set would otherwise outrank every true holder for as long as it
+		// kept restarting within the bound.
+		const reset = { ...holder, signsSince: "1970-01-01T00:00:05.000Z" };
+		const taken = { ...older, signsSince: "2026-11-25T13:53:49.000Z" };
+
+		expect(
+			yieldsTo("00-older", "7M6JKG", true, [reset], taken.signsSince),
+			"the true one keeps it",
+		).toBeUndefined();
+		expect(
+			yieldsTo("02-holder", "7M6JKG", true, [taken], reset.signsSince),
+			"the one stamped early leaves it",
+		).toBe(taken);
+	});
+
+	it("wins nothing with a time from before any harness stamped one, whatever its id", () => {
+		// Read as no time, it put the set on the id rule, and a lower id won.
+		const reset = { ...older, signsSince: "1970-01-01T00:00:05.000Z" };
+		const held = { ...holder, signsSince: "2026-11-25T13:53:49.000Z" };
+
+		expect(
+			yieldsTo("00-older", "7M6JKG", true, [held], reset.signsSince),
+			"the one stamped early leaves it, for all its lower id",
+		).toBe(held);
+		expect(
+			yieldsTo("02-holder", "7M6JKG", true, [reset], held.signsSince),
+			"the true one keeps it, and so keeps its time",
+		).toBeUndefined();
+	});
+
+	it("is kept by exactly one of three signers when one was stamped early", () => {
+		const all = [
+			{
+				session: "01-reset",
+				addresses: ["7M6JKG"],
+				signsSince: "1970-01-01T00:00:05.000Z",
+			},
+			{
+				session: "02-held",
+				addresses: ["7M6JKG"],
+				signsSince: "2026-11-21T20:47:00.000Z",
+			},
+			{
+				session: "00-taken",
+				addresses: ["7M6JKG"],
+				signsSince: "2026-11-25T13:53:49.000Z",
+			},
+		];
+
+		const keepers = all.filter(
+			(one) =>
+				yieldsTo(one.session, "7M6JKG", true, all, one.signsSince) ===
+				undefined,
+		);
+
+		expect(keepers.map((one) => one.session)).toEqual(["02-held"]);
+	});
+
+	it("is kept by the lower id of two stamped early, whatever each says", () => {
+		const all = [
+			{
+				session: "02-later",
+				addresses: ["7M6JKG"],
+				signsSince: "1970-01-01T00:00:05.000Z",
+			},
+			{
+				session: "01-earlier",
+				addresses: ["7M6JKG"],
+				signsSince: "2026-10-31T00:00:00.000Z",
+			},
+		];
+
+		const keepers = all.filter(
+			(one) =>
+				yieldsTo(one.session, "7M6JKG", true, all, one.signsSince) ===
+				undefined,
+		);
+
+		expect(keepers.map((one) => one.session)).toEqual(["01-earlier"]);
+	});
+
+	it("believes a time from the first of November 2026, and not a moment before", () => {
+		const taken = { ...holder, signsSince: "2026-11-25T13:53:49.000Z" };
+
+		expect(
+			yieldsTo("00-older", "7M6JKG", true, [taken], "2026-11-01T00:00:00.000Z"),
+			"from it, it wins",
+		).toBeUndefined();
+		expect(
+			yieldsTo("00-older", "7M6JKG", true, [taken], "2026-10-31T23:59:59.999Z"),
+			"before it, it loses",
+		).toBe(taken);
+	});
+
+	it("ranks a time stamped ahead as it says, which only loses", () => {
+		const ahead = { ...older, signsSince: "2026-12-25T00:00:00.000Z" };
+
+		expect(
+			yieldsTo(
+				"02-holder",
+				"7M6JKG",
+				true,
+				[ahead],
+				"2026-11-25T13:53:49.000Z",
+			),
+		).toBeUndefined();
+	});
+
+	it("is contested by a restarted holder only where the signer says a time too", () => {
+		// Restarted, it signs with nothing yet but kept the time it held from.
+		const before = "2026-11-21T20:47:00.000Z";
+		const taken = { ...holder, signsSince: "2026-11-25T13:53:49.000Z" };
+
+		expect(
+			yieldsTo("03-me", "7M6JKG", false, [taken], before),
+			"it keeps it from one that took it since",
+		).toBeUndefined();
+		expect(
+			yieldsTo("00-me", "7M6JKG", false, [holder], before),
+			"and leaves it to an older harness's holder, as it always did",
+		).toBe(holder);
+	});
+
+	it("is kept by exactly one of three signers when one says no time", () => {
+		// Times for some and ids for others ranked a against b, b against c
+		// and c against a in a ring, so each could leave it to another.
+		const a = {
+			session: "03-a",
+			addresses: ["7M6JKG"],
+			signsSince: "2026-11-21T20:47:00.000Z",
+		};
+		const b = {
+			session: "01-b",
+			addresses: ["7M6JKG"],
+			signsSince: "2026-11-25T13:53:49.000Z",
+		};
+		const c = { session: "02-c", addresses: ["7M6JKG"] };
+		const all: { session: string; addresses: string[]; signsSince?: string }[] =
+			[a, b, c];
+
+		const keepers = all.filter(
+			(one) =>
+				yieldsTo(one.session, "7M6JKG", true, all, one.signsSince) ===
+				undefined,
+		);
+
+		expect(keepers).toEqual([b]);
+	});
+});
+
+describe("what a restart keeps of holding its quest's address", () => {
+	const now = Date.parse("2026-11-25T16:00:00.000Z");
+	const last = {
+		addresses: ["7M6JKG", "24B025FE"],
+		signsSince: "2026-11-21T20:47:00.000Z",
+		at: "2026-11-25T15:59:30.000Z",
+	};
+	const kept = { address: "7M6JKG", since: "2026-11-21T20:47:00.000Z" };
+
+	it("keeps the time across a kill that said nothing moments before", () => {
+		expect(signedSince(last, now)).toEqual(kept);
+	});
+
+	it("starts afresh after a kill that last said anything an hour ago", () => {
+		expect(
+			signedSince({ ...last, at: "2026-11-25T15:00:00.000Z" }, now),
+		).toBeUndefined();
+	});
+
+	it("keeps the time across a park however long it slept, while its marker stands", () => {
+		const slept = {
+			...last,
+			session: "s",
+			at: "2026-11-24T16:00:00.000Z",
+			state: "parked",
+		};
+
+		expect(signedSince(slept, now, { parked: () => true })).toEqual(kept);
+		expect(
+			signedSince(slept, now, { parked: () => false }),
+			"nor once a reboot voided its marker",
+		).toBeUndefined();
+	});
+
+	it("bounds a park that ended by when it ended, not by its marker", () => {
+		expect(
+			signedSince(
+				{
+					...last,
+					session: "s",
+					state: "parked",
+					ended: "2026-11-25T15:00:00.000Z",
+				},
+				now,
+				{ parked: () => true },
+			),
+		).toBeUndefined();
+	});
+
+	it("keeps the time across a reload, which the same process starts however long it was quiet", () => {
+		const owner = { pid: 4242, startedAt: 1_000, bootId: "b" };
+		const quiet = { ...last, at: "2026-11-25T12:00:00.000Z", owner };
+
+		expect(signedSince(quiet, now, { owner })).toEqual(kept);
+		expect(
+			signedSince(quiet, now, { owner: { ...owner, startedAt: 9_000_000 } }),
+			"nor for a new process wearing its pid",
+		).toBeUndefined();
+		expect(
+			signedSince(quiet, now, { owner: { ...owner, bootId: "c" } }),
+			"nor for one in another boot",
+		).toBeUndefined();
+	});
+
+	it("keeps it up to ten minutes after its last word, and not a moment past", () => {
+		expect(
+			signedSince({ ...last, at: "2026-11-25T15:50:00.000Z" }, now),
+		).toEqual(kept);
+		expect(
+			signedSince({ ...last, at: "2026-11-25T15:49:59.999Z" }, now),
+		).toBeUndefined();
+	});
+
+	it("starts afresh after a last word dated far ahead, as a clock set wrong writes", () => {
+		expect(
+			signedSince({ ...last, at: "2026-11-26T16:00:00.000Z" }, now),
+		).toBeUndefined();
+	});
+
+	it("starts afresh after a time from before any harness stamped one", () => {
+		expect(
+			signedSince({ ...last, signsSince: "1970-01-01T00:00:05.000Z" }, now),
+		).toBeUndefined();
+	});
+
+	it("keeps a time stamped ahead, which only loses", () => {
+		expect(
+			signedSince({ ...last, signsSince: "2026-11-25T17:00:00.000Z" }, now),
+		).toEqual({ address: "7M6JKG", since: "2026-11-25T17:00:00.000Z" });
+	});
+
+	it("stamps afresh only a time from before any harness stamped one", () => {
+		expect(
+			signingSince("7M6JKG", ["7M6JKG"], "1970-01-01T00:00:05.000Z", now),
+			"a time stamped before the clock was set",
+		).toEqual({ address: "7M6JKG", since: "2026-11-25T16:00:00.000Z" });
+		expect(
+			signingSince("7M6JKG", ["7M6JKG"], "2026-11-26T16:00:00.000Z", now),
+			"a time ahead of now is kept, lest a clock stepped back stamp earlier",
+		).toEqual({ address: "7M6JKG", since: "2026-11-26T16:00:00.000Z" });
+		expect(
+			signingSince(
+				"7M6JKG",
+				["7M6JKG"],
+				undefined,
+				Date.parse("1970-01-01T00:00:05.000Z"),
+			),
+			"a clock still before the floor stamps all the same, ranking last",
+		).toEqual({ address: "7M6JKG", since: "1970-01-01T00:00:05.000Z" });
+		expect(
+			signingSince(
+				"7M6JKG",
+				["7M6JKG"],
+				"1970-01-01T00:00:05.000Z",
+				Date.parse("1970-01-01T00:01:05.000Z"),
+			),
+			"and keeps that stamp while it still is, so its presence isn't rewritten each time",
+		).toEqual({ address: "7M6JKG", since: "1970-01-01T00:00:05.000Z" });
+	});
+
+	it("keeps it across one that ended moments before, as a rollover does", () => {
+		expect(
+			signedSince({ ...last, ended: "2026-11-25T15:59:30.000Z" }, now),
+		).toEqual(kept);
+	});
+
+	it("keeps it up to ten minutes after it ended, and not a moment past", () => {
+		expect(
+			signedSince({ ...last, ended: "2026-11-25T15:50:00.000Z" }, now),
+		).toEqual(kept);
+		expect(
+			signedSince({ ...last, ended: "2026-11-25T15:49:59.999Z" }, now),
+		).toBeUndefined();
+	});
+
+	it("starts afresh where it can't tell when it ended", () => {
+		expect(signedSince({ ...last, ended: "soon" }, now)).toBeUndefined();
+	});
+
+	it("starts afresh after a quit reopened later", () => {
+		expect(
+			signedSince({ ...last, ended: "2026-11-25T15:00:00.000Z" }, now),
+		).toBeUndefined();
+	});
+
+	it("keeps the time while it signs, starts it on taking, and drops it on yielding", () => {
+		const held = "2026-11-21T20:47:00.000Z";
+
+		expect(signingSince("7M6JKG", ["7M6JKG", "24B025FE"], held, now)).toEqual(
+			kept,
+		);
+		expect(signingSince("7M6JKG", ["7M6JKG"], undefined, now)).toEqual({
+			address: "7M6JKG",
+			since: "2026-11-25T16:00:00.000Z",
+		});
+		expect(signingSince("7M6JKG", ["24B025FE"], held, now)).toBeUndefined();
+		expect(signingSince(undefined, ["24B025FE"], held, now)).toBeUndefined();
+	});
+
+	it("keeps nothing where the last presence said no time", () => {
+		expect(
+			signedSince({ addresses: ["7M6JKG"], at: last.at }, now),
+		).toBeUndefined();
+		expect(signedSince(undefined, now)).toBeUndefined();
+	});
 });
 
 describe("a peer's addresses", () => {
@@ -141,8 +512,57 @@ describe("a peer's addresses", () => {
 		]);
 	});
 
+	it("hold its own address once, though its last presence already ends with it", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+
+		expect(addressesOf(session, records(), ["AF7P9P", "24B025FE"])).toEqual([
+			"AF7P9P",
+			"24B025FE",
+		]);
+	});
+
 	it("are the session id's tail alone with no quest store", () => {
 		expect(addressesOf(session, records())).toEqual(["24B025FE"]);
+	});
+});
+
+describe("a peer's older addresses, read off the thread", () => {
+	it("name what the reading on the thread names, past one batch of READMEs", async () => {
+		// 70 quests is more than two batches of 32, with listing ones in each.
+		for (let n = 0; n < 70; n += 1) {
+			const id = `QEST-20261101-Q${String(n).padStart(5, "0")}`;
+			quest(id, n % 9 === 0 ? `- ${session}` : "- someone-else");
+		}
+		// A README that is a folder, and a quest with no README, name nobody.
+		mkdirSync(join(root, "quests", "QEST-20261101-FOLDER", "README.md"), {
+			recursive: true,
+		});
+		mkdirSync(join(root, "quests", "QEST-20261101-NOREAD"));
+
+		const off = await olderAddressesOff(session, records());
+
+		expect(off, "one for every ninth quest").toHaveLength(8);
+		expect([...off].sort()).toEqual(
+			[...olderAddresses(session, records())].sort(),
+		);
+	});
+
+	it("name nothing with no quest store", async () => {
+		expect(await olderAddressesOff(session, records())).toEqual([]);
+	});
+
+	it("read no batch past the one where it is told to stop", async () => {
+		for (let n = 0; n < 70; n += 1) {
+			quest(`QEST-20261101-Q${String(n).padStart(5, "0")}`, `- ${session}`);
+		}
+		let asked = 0;
+
+		const off = await olderAddressesOff(session, records(), () => {
+			asked += 1;
+			return asked > 1;
+		});
+
+		expect(off, "the first batch of 32 alone").toHaveLength(32);
 	});
 });
 

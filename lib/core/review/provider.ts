@@ -36,7 +36,11 @@ import type { Stack } from "./stack.ts";
 
 /** What a provider is shown when asked to claim a repo. */
 export interface RepoProbe {
-	/** Absolute path to a local checkout, when there is one. */
+	/**
+	 * Absolute path to a local checkout, when there is one, or a bare
+	 * repository's git dir, which has no work tree: git reads its refs and
+	 * history there, but there are no files to read beside them.
+	 */
 	repoRoot?: string;
 	/** Remote URLs configured in that checkout. */
 	remoteUrls?: string[];

@@ -25,20 +25,20 @@
  * empty folder, and the clock one more each tick.
  */
 
-import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { spawnExec } from "../../lib/core/exec/index.ts";
 import { refusalUnder } from "../../lib/guardian/apply.ts";
 import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { sessionRealmName } from "../../lib/internal/machine/realm.ts";
 import { dataDir, stateDir } from "../../lib/internal/paths.ts";
 import type { HeadOf } from "../../lib/internal/pineapple/cover.ts";
+import { askedHead, keptHeads } from "../../lib/internal/pineapple/heads.ts";
 import { asksRepos, type Parked } from "../../lib/internal/pineapple/park.ts";
 import {
 	describeReach,
@@ -48,6 +48,9 @@ import {
 } from "../../lib/internal/pineapple/stops.ts";
 import {
 	type GitFacts,
+	pushedBranch,
+	pushRemote,
+	repoOfPushUrls,
 	repoOfUrl,
 } from "../../lib/internal/pineapple/writes.ts";
 import { isPersonText } from "../../lib/internal/session/driven.ts";
@@ -60,10 +63,11 @@ import { tendHolds } from "./holding.ts";
 import { createParking } from "./parking.ts";
 import { createWhereabouts, reposOf } from "./whereabouts.ts";
 
-const run = promisify(execFile);
-
-/** How long a lookup may take before the guard goes on without it. */
-const LOOKUP_MS = 10_000;
+/**
+ * How a lookup runs: never asking on a screen, and stopped with all it
+ * started after ten seconds, when the guard goes on without it.
+ */
+const LOOKUPS = spawnExec({ timeoutMs: 10_000 });
 
 /**
  * How often a session looks for a stop or a resume, and holds are
@@ -74,7 +78,7 @@ const CLOCK_MS = 10_000;
 
 export default function pineappleWorkflow(pi: ExtensionAPI) {
 	declareGuards(GUARDS.pineapple);
-	const heads = new Map<string, Promise<string | undefined>>();
+	const heads = keptHeads(askedHead(quietly));
 	let ctx: ExtensionContext | undefined;
 	const folder = stopsFolder();
 	const stops = (): Stop[] => [...standingStops(folder).stops];
@@ -187,15 +191,12 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 	});
 }
 
-function judging(
-	session: string,
-	heads: Map<string, Promise<string | undefined>>,
-): Judging {
+function judging(session: string, heads: HeadOf): Judging {
 	const folder = stopsFolder();
 	return {
 		standing: () => standingStops(folder),
 		git: gitFacts,
-		headOf: cachedHead(heads),
+		headOf: heads,
 		here: () => ({
 			realm: sessionRealmName(),
 			quests: questsOf(
@@ -246,73 +247,76 @@ const gitFacts: GitFacts = {
 		const url = await quietly("git", ["-C", dir, "remote", "get-url", remote]);
 		return url === undefined ? undefined : repoOfUrl(url);
 	},
+	// Where a push goes, which a remote's pushurl can send elsewhere than
+	// it fetches from.
+	async pushRepoOf(dir, remote) {
+		const urls = await quietly("git", [
+			"-C",
+			dir,
+			"remote",
+			"get-url",
+			"--push",
+			"--all",
+			remote,
+		]);
+		return urls === undefined ? undefined : repoOfPushUrls(urls);
+	},
 	branchOf: (dir) =>
 		quietly("git", ["-C", dir, "symbolic-ref", "--short", "HEAD"]),
+	// A setting that couldn't be read names no remote or branch, so the
+	// stop holds the push rather than judging it by git's defaults.
+	async pushRemoteOf(dir) {
+		const branch = await gitFacts.branchOf(dir);
+		return pushRemote(branch, config(dir)).catch(() => undefined);
+	},
+	async pushedOf(dir, remote, source) {
+		const branch =
+			source === undefined || source === "HEAD"
+				? await gitFacts.branchOf(dir)
+				: source;
+		const named = source !== undefined;
+		const head = source === "HEAD";
+		return pushedBranch(branch, remote, config(dir), named, head).catch(
+			() => undefined,
+		);
+	},
 };
 
 /**
- * A pull request's branch, asked of GitHub and then Delta, once a
- * session: a branch a change comes from doesn't move while it is open.
+ * One key of the git config of the checkout at `dir`: none where git
+ * says it isn't set, and a throw where it couldn't be read at all. A
+ * remote's mirror is read as git reads it, a boolean, so any way of
+ * saying true, a bare key included, answers `true`.
  */
-function cachedHead(heads: Map<string, Promise<string | undefined>>): HeadOf {
-	return (repo, pr) => {
-		if (repo === undefined) return Promise.resolve(undefined);
-		const key = `${repo}#${pr}`;
-		const known = heads.get(key);
-		if (known) return known;
-		const asked = (async () =>
-			(await quietly("gh", [
-				"pr",
-				"view",
-				String(pr),
-				"-R",
-				repo,
-				"--json",
-				"headRefName",
-				"-q",
-				".headRefName",
-			])) ?? (await deltaHead(repo, pr)))();
-		heads.set(key, asked);
-		return asked;
+function config(dir: string): (key: string) => Promise<string | undefined> {
+	return async (key) => {
+		const bool = /^remote\..+\.mirror$/i.test(key) ? ["--type=bool"] : [];
+		const { code, stdout, stderr } = await LOOKUPS("git", [
+			"-C",
+			dir,
+			"config",
+			...bool,
+			"--get",
+			key,
+		]);
+		const value = stdout.trim();
+		if (code === 0) return value === "" ? undefined : value;
+		// git says a key isn't set with 1 and nothing more; a git that
+		// couldn't start says 1 too, but with why.
+		if (code === 1 && value === "" && stderr.trim() === "") return undefined;
+		throw new Error(`git couldn't read ${key} at ${dir}`);
 	};
 }
 
-async function deltaHead(
-	repo: string,
-	pr: number,
-): Promise<string | undefined> {
-	const json = await quietly("dt", [
-		"pr",
-		"view",
-		String(pr),
-		"-R",
-		repo,
-		"--json",
-	]);
-	if (json === undefined) return undefined;
-	try {
-		const view = JSON.parse(json) as {
-			head?: { ref?: unknown };
-			headRefName?: unknown;
-		} | null;
-		const ref = view?.head?.ref ?? view?.headRefName;
-		return typeof ref === "string" ? ref : undefined;
-	} catch {
-		// Not JSON: Delta didn't say, and the stop holds the write.
-		return undefined;
-	}
-}
-
+/**
+ * What `program` prints, or nothing where it failed or said nothing: an
+ * unknown answer makes the stop hold the write.
+ */
 async function quietly(
 	program: string,
 	args: string[],
 ): Promise<string | undefined> {
-	try {
-		const { stdout } = await run(program, args, { timeout: LOOKUP_MS });
-		const out = stdout.trim();
-		return out === "" ? undefined : out;
-	} catch {
-		// Nothing to say: an unknown answer makes the stop hold the write.
-		return undefined;
-	}
+	const { code, stdout } = await LOOKUPS(program, args);
+	const out = stdout.trim();
+	return code === 0 && out !== "" ? out : undefined;
 }

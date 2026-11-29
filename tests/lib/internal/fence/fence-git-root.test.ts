@@ -10,9 +10,11 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
+	watch,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,9 +35,96 @@ import {
 	withAfterCheck,
 	withAfterCheckIn,
 } from "../../../../lib/internal/fence/fence-git-root.ts";
+import { systemRmCommand } from "../../../../lib/internal/files/remove-tree.ts";
 
-/** How soon a planted name must be gone (ISXEG8). */
+/** How soon a planted name must be gone (ISXEG8), at the least: the bar's floor. */
 const PROMPTLY_MS = 100;
+
+/**
+ * How many trivial round trips a wake may take. The watcher does little
+ * more than one: it hears the name, looks it up and removes it.
+ */
+const ROUND_TRIPS = 5;
+
+/** How many trivial round trips are timed; the slowest sets the bar. */
+const TIMED = 3;
+
+/**
+ * The most the bar may widen to, however loaded the run. A plant that
+ * stands longer stands long enough to be used, so a run too slow to be
+ * held under this fails, with the round trips that say why, rather than
+ * passing a guard that wasn't shown to be prompt (ISXEG8).
+ */
+const AT_MOST_MS = 1000;
+
+/**
+ * How long a wait for the watcher may run. A wait that gives up at the
+ * bar fails every case on a loaded machine, a Mac at load 33 to 41 among
+ * them (27 November), though only the bar's own case measures it; this
+ * leaves the others to say what the watcher did, however late, inside
+ * vitest's own 5 s for a case, so the wait says what it saw.
+ */
+const WAIT_MS = 3000;
+
+/**
+ * How long a case that sets its bar may run: each timed round trip and
+ * its own wait at their longest, with a second over, so vitest's 5 s
+ * for a case never ends one before its numbers are said.
+ */
+const BARRED_CASE_MS = (TIMED + 1) * WAIT_MS + 1000;
+
+/**
+ * How long a trivial fs-event round trip takes on this run: a watch of
+ * its own hears a file made and removes it, and a wait like the cases'
+ * sees it gone. A load average lags and says nothing of the disk, so the
+ * machine is timed doing the same thing, just before it is measured.
+ */
+async function roundTrip(folder: string): Promise<number> {
+	const file = join(folder, "made");
+	// A name the kernel couldn't say comes as null, which the live watcher
+	// sweeps its guarded names on, so this one removes the file on it too.
+	const watcher = watch(folder, { persistent: false }, (_event, name) => {
+		if (name === "made" || name === null) rmSync(file, { force: true });
+	});
+	try {
+		const at = performance.now();
+		writeFileSync(file, "");
+		await vi.waitFor(
+			() =>
+				expect(existsSync(file), "the trivial file still there").toBe(false),
+			{ timeout: WAIT_MS, interval: 2 },
+		);
+		return performance.now() - at;
+	} finally {
+		watcher.close();
+	}
+}
+
+/**
+ * The bar a wake is held to on this run: a fixed multiple of the slowest
+ * of a few trivial round trips, never under `PROMPTLY_MS` nor over
+ * `AT_MOST_MS`, with the numbers it was measured from, for a failure to
+ * say.
+ */
+async function promptly(): Promise<{
+	readonly ms: number;
+	readonly under: string;
+}> {
+	const folder = mkdtempSync(join(base, "round-trip-"));
+	const times: number[] = [];
+	for (let round = 0; round < TIMED; round += 1)
+		times.push(await roundTrip(folder));
+	const slowest = Math.max(...times);
+	const ms = Math.min(
+		AT_MOST_MS,
+		Math.max(PROMPTLY_MS, Math.ceil(ROUND_TRIPS * slowest)),
+	);
+	const took = times.map((time) => time.toFixed(1)).join(", ");
+	return {
+		ms,
+		under: `against a bar of ${ms} ms: ${ROUND_TRIPS} times the slowest trivial round trip of ${took} ms, ${PROMPTLY_MS} ms at least and ${AT_MOST_MS} ms at most`,
+	};
+}
 
 let base: string;
 let root: string;
@@ -98,18 +187,23 @@ describe("a plant in the shared git folder", () => {
 	])(
 		"removes %s at once and logs and stops the session",
 		async (_name, path) => {
+			const bar = await promptly();
 			const deps = watched();
 			expect(armSharedRoot(root, own, "s-1", deps), "the watch armed").toBe(
 				true,
 			);
 			const planted = path();
-			const at = Date.now();
+			const at = performance.now();
 			writeFileSync(planted, "/elsewhere\n");
 			await vi.waitFor(
 				() => expect(existsSync(planted), `${planted} still there`).toBe(false),
-				{ timeout: PROMPTLY_MS, interval: 2 },
+				{ timeout: WAIT_MS, interval: 2 },
 			);
-			expect(Date.now() - at, "how long it stood").toBeLessThan(PROMPTLY_MS);
+			const stood = performance.now() - at;
+			expect(
+				stood,
+				`how long it stood, ${stood.toFixed(1)} ms, ${bar.under}`,
+			).toBeLessThan(bar.ms);
 			expect(deps.refused, "the refusal logged").toHaveBeenCalledWith("s-1");
 			expect(deps.stop, "the session's commands stopped").toHaveBeenCalledWith(
 				"s-1",
@@ -121,6 +215,7 @@ describe("a plant in the shared git folder", () => {
 				"a new session works at once",
 			);
 		},
+		BARRED_CASE_MS,
 	);
 
 	it("stops the session however fast plants come, leaving none", async () => {
@@ -136,7 +231,7 @@ describe("a plant in the shared git folder", () => {
 		}
 		await vi.waitFor(
 			() => expect(existsSync(planted), "a plant still there").toBe(false),
-			{ timeout: PROMPTLY_MS, interval: 2 },
+			{ timeout: WAIT_MS, interval: 2 },
 		);
 		expect(plantStopped("s-loop"), "the session stopped").toBeDefined();
 		expect(deps.stop, "its commands ended").toHaveBeenCalledWith("s-loop");
@@ -149,26 +244,29 @@ describe("a plant in the shared git folder", () => {
 		writeFileSync(join(root, "gitdir"), "/elsewhere\n");
 		await vi.waitFor(
 			() => expect(plantStopped("s-b"), "s-b stopped").toBeDefined(),
-			{
-				timeout: PROMPTLY_MS,
-				interval: 2,
-			},
+			{ timeout: WAIT_MS, interval: 2 },
 		);
 		expect(plantStopped("s-a"), "s-a stopped").toBeDefined();
 		expect(deps.refused.mock.calls.flat().sort()).toEqual(["s-a", "s-b"]);
 	});
 
-	it("leaves the session alone for what git writes there", async () => {
-		const deps = watched();
-		armSharedRoot(root, own, "s-git", deps);
-		writeFileSync(join(root, "packed-refs.lock"), "");
-		writeFileSync(join(own, "index.lock"), "");
-		// Nothing should follow, so there is no event to wait on: a real
-		// pause past the time a plant takes to be removed is the point.
-		await new Promise((done) => setTimeout(done, 30));
-		expect(deps.refused, "no refusal").not.toHaveBeenCalled();
-		expect(plantStopped("s-git"), "not stopped").toBeUndefined();
-	});
+	it(
+		"leaves the session alone for what git writes there",
+		async () => {
+			const bar = await promptly();
+			const deps = watched();
+			armSharedRoot(root, own, "s-git", deps);
+			writeFileSync(join(root, "packed-refs.lock"), "");
+			writeFileSync(join(own, "index.lock"), "");
+			// Nothing should follow, so there is no event to wait on: a real
+			// pause as long as a plant's removal may take is the point, so a
+			// watcher that wakes for these names would be seen.
+			await new Promise((done) => setTimeout(done, bar.ms));
+			expect(deps.refused, "no refusal").not.toHaveBeenCalled();
+			expect(plantStopped("s-git"), "not stopped").toBeUndefined();
+		},
+		BARRED_CASE_MS,
+	);
 });
 
 describe("a shared git folder the watch can't guard", () => {
@@ -324,6 +422,95 @@ describe("the after-check", () => {
 		expect(ran.stdout.trim()).toBe("logged");
 		const linked = checked(`ln -s /nowhere ${planted}`, [planted]);
 		expect(linked.stdout.trim(), "a dangling link logged").toBe("logged");
+	});
+
+	it("removes with the rm it is given by path, never one PATH finds", () => {
+		const planted = join(root, "commondir");
+		const bin = join(base, "bin");
+		mkdirSync(bin);
+		const used = join(base, "used");
+		// A stand-in for the system's rm that says it ran, and one on PATH
+		// that would say so too, so only the named one may be heard.
+		const given = join(base, "given-rm");
+		const rm = systemRmCommand();
+		expect(rm, "an rm only root keeps on this machine").toBeDefined();
+		writeFileSync(
+			given,
+			`#!/bin/sh\necho given >> '${used}'\nexec '${rm}' "$@"\n`,
+			{
+				mode: 0o755,
+			},
+		);
+		writeFileSync(join(bin, "rm"), `#!/bin/sh\necho path >> '${used}'\n`, {
+			mode: 0o755,
+		});
+		const ran = spawnSync(
+			"sh",
+			[
+				"-c",
+				withAfterCheck(
+					`mkdir ${planted}`,
+					[planted],
+					"echo logged",
+					undefined,
+					given,
+				),
+			],
+			{
+				encoding: "utf8",
+				env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+			},
+		);
+
+		expect(ran.stdout.trim(), "the plant logged").toBe("logged");
+		expect(existsSync(planted), "the plant").toBe(false);
+		expect(readFileSync(used, "utf8"), "only the given rm ran").toBe("given\n");
+	});
+
+	it("removes with the system's rm as the fence runs it, whatever rm PATH finds first", () => {
+		// The fence calls withAfterCheckIn and names no rm, so this is the
+		// default a fenced command would most like to swap for its own.
+		const runtimeDir = join(root, "run");
+		mkdirSync(runtimeDir, { recursive: true });
+		const planted = join(root, "commondir");
+		const bin = join(base, "bin");
+		mkdirSync(bin);
+		const used = join(base, "used");
+		writeFileSync(join(bin, "rm"), `#!/bin/sh\necho path >> '${used}'\n`, {
+			mode: 0o755,
+		});
+		const text = withAfterCheckIn(
+			runtimeDir,
+			`mkdir '${planted}'`,
+			[planted],
+			"echo logged",
+		);
+
+		const ran = spawnSync("bash", ["-c", text], {
+			encoding: "utf8",
+			env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+		});
+
+		expect(ran.stdout, "the plant logged").toBe("logged\n");
+		expect(existsSync(planted), "the plant").toBe(false);
+		expect(existsSync(used), "PATH's rm ran").toBe(false);
+	});
+
+	it("leaves a plant and says so where no rm only root keeps is found", () => {
+		const planted = join(root, "commondir");
+		const text = withAfterCheck(
+			`mkdir ${planted}`,
+			[planted],
+			"echo logged",
+			undefined,
+			null,
+		);
+		const ran = spawnSync("sh", ["-c", text], { encoding: "utf8" });
+
+		expect(text, "no rm is run").not.toMatch(/\brm\b.*-rf/u);
+		expect(existsSync(planted), "the plant stays").toBe(true);
+		expect(ran.stderr).toContain("has no rm only root keeps to remove it");
+		expect(ran.stdout.trim(), "and is logged").toBe("logged");
 	});
 
 	it("logs nothing when nothing was planted", () => {

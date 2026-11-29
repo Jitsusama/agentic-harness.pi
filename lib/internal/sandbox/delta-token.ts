@@ -16,11 +16,17 @@
  * keeps its token outside. That risk is recorded (ISXEG8, 23 November)
  * and closes once Delta stands behind the door the way GitHub does, the
  * command holding only a stand-in. A machine without mint, or whose mint
- * gives none, hands none, and dt inside fails as it did before.
+ * gives none, hands none, and dt inside fails as it did before. Where no
+ * owner here can be trusted, mint isn't asked at all.
  */
 
 import { execFileSync } from "node:child_process";
-import { systemFolders, systemProgram } from "./system-program.ts";
+import {
+	type NoOwner,
+	noOwner,
+	systemFolders,
+	systemProgram,
+} from "./system-program.ts";
 
 /** Delta's host, as `WGH_HOST` names it, and the destination mint takes. */
 export const DELTA_HOST = "delta.shopify.io";
@@ -135,10 +141,17 @@ export function expiresAt(token: string): number | undefined {
  * serves until the quarter hour or its expiry, whichever is sooner, so a
  * failing mint is asked no more often than a working one. A token that
  * is spent, or isn't a JWT, is never handed on.
+ *
+ * Where `unowned` says no owner here can be trusted, mint isn't asked,
+ * since none found could be trusted either. Nothing is said of it: the
+ * fence is refused there before any command asks for a token, and that
+ * refusal already says why (`sandbox.ts`). The guard stays so that a fence
+ * built some other way still never runs a mint from an untrusted folder.
  */
 export function deltaTokens(
 	ask: MintAsk = askMint,
 	now: () => number = Date.now,
+	unowned: () => NoOwner | undefined = () => noOwner(),
 ): DeltaTokenSource {
 	let held: { token: string | undefined; until: number } | undefined;
 	const lasting = (token: string | undefined, at: number) =>
@@ -146,6 +159,10 @@ export function deltaTokens(
 	return () => {
 		const at = now();
 		if (held && at < held.until) return held.token;
+		if (unowned() !== undefined) {
+			held = { token: undefined, until: at + ASK_EVERY_MS };
+			return undefined;
+		}
 		let token = tried(ask, false);
 		// A fresh one only replaces it when one comes: a token with an hour
 		// left still serves a command that ends sooner.

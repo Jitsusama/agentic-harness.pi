@@ -21,8 +21,8 @@ input pipeline or screen. No unit or running host is installed yet.
   The engine it drives (prepare, start, discard, resume, abort) is H1's.
   Host stop never counts as an end. A conversation the
   engine parked while idle is held but not running; `wake` resumes it,
-  in turn with any close of it and through the rollout gate as another
-  start would, and an attach to it wakes it first. A wake of one whose
+  in turn with any close of it and through any gate a second
+  conversation passes, as another start would, and an attach to it wakes it first. A wake of one whose
   start or park failed, which leaves it held but not running, says so,
   since only a close lets it go.
   A rollback's release (scripts/host-release.ts) never cuts a run: a
@@ -43,17 +43,12 @@ input pipeline or screen. No unit or running host is installed yet.
   held and listed parked for a person to close, apart from one whose
   session file is gone, which nothing could resume: it is dropped, and
   the journal's ready line names it.
-- rollout.ts: the rollout gate. A host opens, adopts or resumes a
-  second conversation only once every live pi (each `loaded/<pid>`
-  in the install whose pid runs) loaded a harness holding 5b5b7260,
-  whose mesh census judges hosted presences each on its own; an older
-  one takes all but the newest as ended. A root that can't be read or
-  dated counts as stale, and the refusal names each stale pid and
-  root. A wake it refuses is told it stays parked and wakes at the
-  next message or key once those pis reload or end, since its sender
-  has nothing to fix. One conversation per host is never gated. A
-  host run from a tree keeps to one. `node scripts/host-rollout.ts` prints the same
-  verdict for a person.
+- rollout.ts: what a second conversation passes, and the root a host
+  runs. A host admits every conversation unless given a gate: a child
+  refuses a second (child.ts), and tests give their own. The census
+  gate it once held, which waited for every live pi to load a harness
+  holding 5b5b7260, was retired on 26 November once every live pi
+  held it.
 - serve.ts: one realm-kind host's life. It takes the roster's lock,
   installs SessionHost, loads the engine, listens, then resumes what is
   held, so a second host, an unreadable roster or a pi the engine
@@ -299,7 +294,50 @@ input pipeline or screen. No unit or running host is installed yet.
   parser, and tells the engine of each key and resize a viewer sends,
   so the quiet collection waits 30 s after one.
 - protocol.ts: strict v1 control requests, replies and viewer input.
-  A close or release may name its caller (`by`), for the journal.
+  A close, release, drain or heap snapshot may name its caller (`by`),
+  for the journal.
+- heap-snapshot.ts: `heap-snapshot`, which writes a V8 heap snapshot of
+  the process one conversation runs in, so what a long-lived child
+  holds can be named by what retains it; a child runs with SIGUSR1 off,
+  so no inspector can read it instead. The host passes the request to
+  the child that runs the conversation, as it passes any request naming
+  one. The write stops that thread for seconds, so a busy conversation
+  refuses it, and so does one on the host's own thread, since there it
+  would stop every other conversation and the watchdog's pings too.
+  The journal says each snapshot's size and pause. The raw file
+  holds every string the process does, secrets among them, so it is
+  made owner-only before V8 writes into it, in a hidden owner-only
+  `.raw` folder inside an owner-only folder under the host service's
+  state, and the journal names who asked for it, as the request's `by`
+  names its caller, or says the asker didn't name itself. A child is
+  asked without `by`, since one still running code from before the
+  field refuses the request; the host's own journal names the asker as
+  it passes the request on. The next snapshot removes any raw file or
+  summary over 2 hours old, raw files left beside the summaries by a
+  host from before `.raw` too, and a write that fails removes its
+  partial file.
+- heap-summary.ts: sums a raw snapshot by kind and by kind and name,
+  with how many strings are 64 KiB or more, into an owner-only
+  `.summary.json` beside `.raw`, which the snapshot's answer names. It
+  holds figures and the names of classes, closures and code, never a
+  string's contents: a kind not known to be structure, one a later V8
+  adds among them, is named by kind alone. A name may still hold a
+  file path or a URL, since node names some native objects by the file
+  or module they came from. A snapshot written, the host
+  sums it in a node process of its own, with no environment, rather
+  than a worker, since a worker's heap would count in the
+  conversation's process and may not go back to the system once it
+  ends; the journal says when it is summed, or why not, and the raw
+  file stays when it isn't. It reads the file in chunks, so a 500 MB
+  snapshot sums in about 5 s in about 100 MB.
+  `node scripts/host-memory.ts --snapshot [--keep-raw] KIND:SESSION`
+  asks for one, naming itself, and waits up to 10 minutes for it and
+  its summary together, then prints the summary and removes the raw
+  file, unless `--keep-raw` asks to keep it for a retainers read. With
+  no summary in time it keeps the raw file and exits 1; past that, the
+  files may still come. A host still running code from before `by`
+  refuses it, so the script asks that one again without, and one from
+  before summaries answers with none, so its raw file is kept.
 - framing.ts: bounded UTF-8 JSON lines; only LF separates records.
 - dispatch.ts: validates before engine calls and binds targeted calls
   through core/session's withSession; forwards failures to the host journal.
@@ -321,7 +359,7 @@ input pipeline or screen. No unit or running host is installed yet.
   once, whichever thread runs it.
 - child-requests.ts: reaching a child's socket and reading the one
   answer a request gets; a child answering as another process, or not
-  at all, is said as `child_unreachable`. A begin the host's census
+  at all, is said as `child_unreachable`. A begin the host's own work
   left too little time for a child to start and answer (20 s for its
   first ask, `LEAST_FIRST_ASK_MS`, past the watch kept back after it)
   is refused as `begin_too_late` before any child starts, with words
@@ -352,15 +390,46 @@ input pipeline or screen. No unit or running host is installed yet.
 - stale-child.ts: a child rolling onto new code. A child never
   restarts itself, so it keeps the host code it started with; on 22
   November 15 children ran host code 34 hours old. Every five
-  minutes it asks its install (what-starts.ts `installMovesFrom`, as
-  restart.ts does) whether the host code there differs, and once it
+  minutes it asks its install (what-starts.ts
+  `installMovesOrThrowsFrom`, as restart.ts asks `installMovesFrom`)
+  whether the host code there differs, and once it
   does, says so in the journal and marks its host stale for good
   (`SessionHost.roll`). Its conversation then parks at its next quiet
   moment, idle time aside, unless a window views it
   (`Host.rolling`), and the next wake starts a fresh child on current
   code. Its wakes are held as a drain's are (`SessionHost.holdsWakes`),
   so a woken one waits for that fresh child, but only while no window
-  views it, since a window keeps the child running.
+  views it, since a window keeps the child running. A child rolls no
+  sooner than an hour after it started (`ROLL_ONLY_AFTER_MS`): stale
+  before then, it says when it will roll and looks again at that
+  moment, so a conversation rolls at most once an hour however often
+  the install moves forward. A step back is the exception: once the
+  install's `current` names a version whose commit came before its own,
+  as off a bad release, it rolls at its next look, waiting for neither
+  its hour, its spread nor the machine's room
+  (`installStepsBackFrom`). Past the hour it first waits a random share of
+  ten minutes (`ROLL_SPREAD_MS`), so a machine's children roll apart,
+  and then rolls only while the CPU's `some avg60` is under 40, the
+  bar a council's round waits on (lib/internal/machine/room.ts
+  `cpuShort`). While it isn't, it looks again after five minutes and
+  its share again, so the children held go out apart as the CPU falls.
+  At its first look past an hour of waiting for room
+  (`ROLL_WAITS_FOR_ROOM_AT_MOST_MS`), so up to a look and a share
+  later, it rolls anyway and says so, since a child left on stale code
+  for hours is what the roll exists to end. A look that can't tell,
+  since the install's `current` can't be read or names a version not
+  done installing, keeps the wait and its spread, and holds the roll
+  for as long as it can't tell, since a fresh child would start on an
+  install nobody can read; it says so once for each doubt until a look
+  answers. One finding the code current again forgets the wait, saying
+  so. The child's roll asks its version's install itself
+  (`ChildRoll.version`), so its wiring can't hand it an ask that
+  answers nothing for not knowing.
+  The hour and the wait run on a clock a wall clock's steps don't move,
+  and may not count the time a machine sleeps (untested).
+  As it rolls it names the code it rolls from and onto, the child's own
+  version and the one `current` names (what-starts.ts `rolledCodeFrom`),
+  so the conversation's log can say so as it parks (../engine/rolled.ts).
 - child-watch.ts: watching one child on a connection kept open: its
   first answer names who it is and its conversation, then a line for
   each state, each new id the conversation takes, and its ending. A
@@ -458,7 +527,44 @@ input pipeline or screen. No unit or running host is installed yet.
   runs for a parked conversation. That needs a child's park marker to
   name the host's own wake file, as `parked.wakeFile` gives it under
   the host's key; one naming another is woken by nothing until a
-  window attaches.
+  window attaches. One whose child failed while its last state was
+  busy, as a child killed mid-turn leaves it, is then woken at once,
+  as a message wakes it, so the turn carries on as a host's restart
+  carries one on, rather than waiting for a window. It is woken so at
+  most once in `WOKEN_AGAIN_AFTER_MS` (10 minutes), and at most
+  `WAKES_A_DAY` (3) times in a day of one host's run, as the host
+  keeps the count in memory, so a turn that kills its child each time
+  asks the model again only so often; past either, it rests, and the
+  journal says so. One whose child dies as a close, release or abort
+  is asked of the host as a control request, whether a window asked
+  it through the server or the host asked it itself, rests too: until
+  `END_ASKED_HOLDS_MS` (90 seconds) after the child agrees, and, when
+  its connect fails or its answer can't be read, until the child ends,
+  since the child may have heard it; one whose window left before it
+  was sent holds nothing, as no child heard it. An abort's hold ends
+  sooner, once the child says its turn is at rest (a busy state says it
+  goes on), so a death in a later turn is its own. One the child refuses,
+  as it refuses a host it doesn't answer to, holds nothing, and a
+  stale child's ending leaves what was asked of the newer one. An
+  abort made inside an attached window, as Escape makes it, reaches
+  the child as the window's input, not as a request, so it holds
+  nothing either. Only a crash wakes one: the host asks systemd how
+  the child's unit ended, before it forgets the unit, and wakes it
+  when the result is `oom-kill`, `exit-code` (a child that said it
+  failed exits so) or `core-dump`, or a signal of SEGV, ABRT, BUS, ILL
+  or FPE. A person's kill or stop rests it, the journal saying so: a
+  signal of KILL, TERM, INT or HUP (`kill -9` on its process, or
+  `systemctl --user stop` on its unit, which parks a child that can
+  and kills one whose thread is held at its stop timeout), a stop that
+  timed out, or an ending systemd won't say. So `kill -9` on a busy
+  child is an emergency stop that holds. A wake is counted and said
+  once it lands and a child or the host runs the conversation; one
+  that started nothing counts toward neither limit, and nor does one
+  that doesn't land, which is said and reported too unless the host
+  is stopping or its start failed. Then it is left for the next start,
+  its park marker cleared where it names this host's wake, so that
+  start resumes it as a restart carries a cut-off turn on; the journal
+  says when the marker names another holder's wake and it rests.
 - client.ts: one-shot control requests with strict reply correlation and
   a bounded timeout. It never retries a possibly committed operation.
 - join.ts: what a window's pi hands its window to as it moves in place

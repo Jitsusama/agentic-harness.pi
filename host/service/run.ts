@@ -147,7 +147,7 @@ export interface HostRunOptions {
 	viewer?: (host: SessionHost) => ViewerBridge;
 	/** Whether a window views a conversation now, as the screens say. */
 	viewed?: (sessionId: string) => boolean;
-	/** What a second conversation must pass; serve's rollout gate by default. */
+	/** What a second conversation must pass; without one, every conversation is admitted. */
 	rollout?: AdmitAnother;
 	/** Where the process hears its stop signals; the process by default. */
 	signals?: { on(signal: string, listener: () => void): unknown };
@@ -223,8 +223,8 @@ export interface HostRunOptions {
 	 */
 	children?: Parameters<typeof serveHost>[0]["children"];
 	/**
-	 * Passed on to serveHost, for tests: a host run from a tree is given
-	 * its rollout gate, since it has no install to read one from.
+	 * Passed on to serveHost, for tests: where a host keeps its state,
+	 * and the gate a second conversation passes.
 	 */
 	places?: Pick<
 		Parameters<typeof serveHost>[0],
@@ -269,8 +269,9 @@ const ENDED_AS: Record<ResumeEnd, string> = {
  * What serveHost is given for a child: the slot's socket and folder, the
  * roster its slot names, written under the roster's lock, the
  * life that hears its changes and becomings and answers its watch, a
- * gate that keeps it to one conversation, and whether its supervisor
- * woke the conversation it resumes.
+ * gate that keeps it to one conversation, so its process is that
+ * conversation's own, and whether its supervisor woke the conversation
+ * it resumes.
  */
 function childPlaces(
 	slot: ChildSlot,
@@ -281,6 +282,7 @@ function childPlaces(
 		rosterDir: slot.folder,
 		rosterSeed: childRosterSeed(slot),
 		rollout: oneConversation,
+		ownProcess: true,
 		changes: life,
 		watch: life.watch,
 		becoming: life.becoming,

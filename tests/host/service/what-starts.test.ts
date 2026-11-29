@@ -12,17 +12,22 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	definitionMoves,
 	hostCodeOf,
 	hostModules,
 	installMovesFrom,
+	installMovesOrThrowsFrom,
+	installStepsBackFrom,
 	isUnitMain,
 	ownLaunchdJob,
 	ownUnit,
 	processLaunchdFacts,
 	relativeImports,
+	rolledCodeFrom,
 	unitDefinition,
 	versionsMove,
 } from "../../../host/service/what-starts.ts";
+import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -98,6 +103,29 @@ describe("hostCodeOf", () => {
 		await put("host/unused.ts", "export const unused = 2;\n");
 		await put("host/types.ts", "export type T = 2;\n");
 		expect(await hostCodeOf(root)).toBe(before);
+	});
+});
+
+describe("rolledCodeFrom", () => {
+	it("names its own version and the one the install's current link names as it rolls", async () => {
+		await put("install/versions/aaa/x", "");
+		await put("install/versions/bbb/x", "");
+		const current = join(root, "install", "current");
+		await symlink(join(root, "install", "versions", "aaa"), current);
+		const code = rolledCodeFrom(join(root, "install", "versions", "aaa"));
+		await rm(current);
+		await symlink(join(root, "install", "versions", "bbb"), current);
+		expect(code(), "read as it rolls").toEqual({ from: "aaa", onto: "bbb" });
+	});
+
+	it("names no code for a root outside an install, or one whose current can't be read", async () => {
+		await put("tree/x", "");
+		expect(rolledCodeFrom(join(root, "tree"))(), "a tree").toBeUndefined();
+		await put("install/versions/aaa/x", "");
+		expect(
+			rolledCodeFrom(join(root, "install", "versions", "aaa"))(),
+			"no current link",
+		).toBeUndefined();
 	});
 });
 
@@ -194,6 +222,156 @@ describe("installMovesFrom", () => {
 		await put("tree/scripts/pi-host.ts", "export {};\n");
 		const moved = installMovesFrom(join(root, "tree"));
 		expect(await moved()).toBeUndefined();
+	});
+
+	// 27 November (#2320's F25): a child's roll read an unreadable link as
+	// its code found current again, and dropped its hour's wait for room.
+	describe("asked as a child's roll asks", () => {
+		it("throws, rather than answering nothing, when the install's link can't be read", async () => {
+			const one = await version("one", "export const a = 1;\n");
+			const moved = installMovesOrThrowsFrom(one);
+			await expect(moved()).rejects.toThrow("can't be read");
+		});
+
+		it("throws while the version it names is still installing, then says why it moved", async () => {
+			const one = await version("one", "export const a = 1;\n");
+			await version("two", "export const a = 2;\n");
+			await put(
+				"install/versions/two/pnpm-lock.yaml",
+				"lockfileVersion: '9.0'\n",
+			);
+			await symlink(one, join(root, "install", "current"));
+			const moved = installMovesOrThrowsFrom(one);
+			await moveTo("two");
+
+			await expect(moved(), "still installing").rejects.toThrow(
+				"the install's two hasn't finished installing",
+			);
+			await put("install/versions/two/node_modules/.modules.yaml", "{}\n");
+			expect(await moved(), "installed").toBe(
+				"the install's two changes the host's own code",
+			);
+		});
+
+		it("answers nothing while the install names its own version or the same host code", async () => {
+			const one = await version("one", "export const a = 1;\n");
+			await version("same", "export const a = 1;\n");
+			await symlink(one, join(root, "install", "current"));
+			const moved = installMovesOrThrowsFrom(one);
+			expect(await moved(), "its own version").toBeUndefined();
+			await moveTo("same");
+			expect(await moved(), "the same host code").toBeUndefined();
+		});
+
+		it("never moves, nor throws, for a version outside an install", async () => {
+			await put("tree/scripts/pi-host.ts", "export {};\n");
+			const moved = installMovesOrThrowsFrom(join(root, "tree"));
+			expect(await moved()).toBeUndefined();
+		});
+	});
+
+	it("answers nothing when the install's link can't be read, as a host's restart asks", async () => {
+		const one = await version("one", "export const a = 1;\n");
+		const moved = installMovesFrom(one);
+		expect(await moved()).toBeUndefined();
+	});
+});
+
+// 27 November (F33): an operator moved the install's current link back
+// to an older version, and each child stayed on the bad one for one to
+// two hours; a step back is what lets a child roll at once.
+describe("installStepsBackFrom", () => {
+	let source: string;
+	let older: string;
+	let newer: string;
+	let aside: string;
+	beforeEach(async () => {
+		source = await freshRepo("steps-back");
+		older = await git(source, "rev-parse", "HEAD");
+		await git(source, "commit", "-q", "--allow-empty", "-m", "newer");
+		newer = await git(source, "rev-parse", "HEAD");
+		await git(source, "checkout", "-q", "-b", "aside", older);
+		await git(source, "commit", "-q", "--allow-empty", "-m", "aside");
+		aside = await git(source, "rev-parse", "HEAD");
+	});
+	afterEach(() => disposeRepo(source));
+
+	/** A version as pi-packages builds one: a shared clone of the install's mirror, detached at its commit. */
+	async function version(name: string, commit = name): Promise<string> {
+		const folder = join(root, "install", "versions", name);
+		await mkdir(dirname(folder), { recursive: true });
+		await git(root, "clone", "-q", "--shared", "--no-checkout", source, folder);
+		await git(folder, "checkout", "-q", "--detach", commit);
+		return folder;
+	}
+	async function current(folder: string): Promise<void> {
+		const next = join(root, "install", "next");
+		await symlink(folder, next);
+		await rename(next, join(root, "install", "current"));
+	}
+
+	it("says so once the install names a version whose commit came before its own", async () => {
+		const own = await version(newer);
+		const steps = installStepsBackFrom(own);
+		await current(own);
+		expect(await steps(), "its own version").toBe(false);
+		await current(await version(older));
+		expect(await steps()).toBe(true);
+	});
+
+	it("takes a move forward, or onto a commit beside its own history, as no step back", async () => {
+		const own = await version(older);
+		const steps = installStepsBackFrom(own);
+		await current(await version(newer));
+		expect(await steps(), "forward").toBe(false);
+		await current(await version(aside));
+		expect(await steps(), "beside").toBe(false);
+	});
+
+	it("takes a rebuild of its own commit as no step back", async () => {
+		const own = await version(newer);
+		await current(await version(`${newer}+1795740138`, newer));
+		expect(await installStepsBackFrom(own)()).toBe(false);
+	});
+
+	it("takes a version whose commit can't be read as no step back", async () => {
+		const own = await version(newer);
+		await put("install/versions/unread/package.json", "{}\n");
+		await current(join(root, "install", "versions", "unread"));
+		expect(await installStepsBackFrom(own)()).toBe(false);
+	});
+
+	it("takes an unreadable link, or a version outside an install, as no step back", async () => {
+		const own = await version(newer);
+		expect(await installStepsBackFrom(own)(), "no link").toBe(false);
+		await put("tree/package.json", "{}\n");
+		expect(await installStepsBackFrom(join(root, "tree"))()).toBe(false);
+	});
+
+	it("asks of each version once, since its commit never changes under its name", async () => {
+		const own = await version(newer);
+		const steps = installStepsBackFrom(own);
+		const back = await version(older);
+		await current(back);
+		expect(await steps()).toBe(true);
+		await rm(join(back, ".git"), { recursive: true, force: true });
+		expect(await steps(), "the first answer kept").toBe(true);
+	});
+
+	// 27 November (#2379's F1 to F4): a git that timed out once was kept
+	// as no step back for the child's whole life.
+	it("asks again after a git that answered nothing", async () => {
+		const own = await version(newer);
+		const steps = installStepsBackFrom(own);
+		await current(await version(older));
+		const path = process.env.PATH;
+		process.env.PATH = join(root, "no-git-here");
+		try {
+			expect(await steps(), "no git to ask").toBe(false);
+		} finally {
+			process.env.PATH = path;
+		}
+		expect(await steps(), "asked again").toBe(true);
 	});
 });
 
@@ -308,5 +486,198 @@ describe("unitDefinition", () => {
 			await unitDefinition("unit.service", async () => "NeedDaemonReload=no\n"),
 			"a unit with no file",
 		).toBeUndefined();
+	});
+
+	it("leaves out what set-property wrote, which changes nothing the unit starts", async () => {
+		await put("unit.service", "[Service]\n");
+		await put("unit.service.d/env.conf", "[Service]\n");
+		const fragment = join(root, "unit.service");
+		const dropIn = join(root, "unit.service.d/env.conf");
+		const controlled =
+			(...settings: string[]) =>
+			async () =>
+				[
+					"NeedDaemonReload=no",
+					`FragmentPath=${fragment}`,
+					`DropInPaths=${[
+						dropIn,
+						...settings.map(
+							(one) =>
+								`/run/user/1000/systemd/user.control/unit.service.d/50-${one}.conf`,
+						),
+					].join(" ")}`,
+					"",
+				].join("\n");
+		const before = await unitDefinition(
+			"unit.service",
+			controlled("CPUWeight"),
+		);
+		expect(before).toBe(`${fragment}\n${dropIn}`);
+		expect(
+			await unitDefinition("unit.service", controlled("CPUWeight", "IOWeight")),
+			"a jobs sorter setting one more control",
+		).toBe(before);
+		expect(
+			await unitDefinition("unit.service", controlled()),
+			"a jobs sorter taking its controls back as it stops",
+		).toBe(before);
+	});
+
+	it("leaves out the persistent user.control folder as well as the runtime one", async () => {
+		await put("unit.service", "[Service]\n");
+		const fragment = join(root, "unit.service");
+		const persistent =
+			"/home/joel/.config/systemd/user.control/unit.service.d/50-CPUWeight.conf";
+		expect(
+			await unitDefinition(
+				"unit.service",
+				async () =>
+					`NeedDaemonReload=no\nFragmentPath=${fragment}\nDropInPaths=${persistent}\n`,
+			),
+			"what set-property wrote without --runtime",
+		).toBe(fragment);
+	});
+
+	it("still counts a drop-in in the folders beside set-property's", async () => {
+		await put("unit.service", "[Service]\n");
+		const fragment = join(root, "unit.service");
+		// Named where a machine keeps them, so a filter anchored at the root
+		// is tested as it would match there; none exists here, so each is
+		// kept under its own name, as a drop-in systemd names but which is
+		// gone by the time it is resolved.
+		const beside = [
+			"/run/user/4242/systemd/user/unit.service.d/50-env.conf",
+			"/run/user/4242/systemd/transient/unit.service.d/50-env.conf",
+			"/home/nobody-here/.config/systemd/user/unit.service.d/override.conf",
+			"/run/user/4242/systemd/user.control.d/unit.service.d/50-env.conf",
+			// The system's set-property folder, which the user manager the host
+			// asks never reads, so a drop-in named there is no set-property's.
+			"/etc/systemd/system.control/unit.service.d/50-env.conf",
+		];
+		for (const dropIn of beside) {
+			expect(
+				await unitDefinition(
+					"unit.service",
+					async () =>
+						`NeedDaemonReload=no\nFragmentPath=${fragment}\nDropInPaths=${dropIn}\n`,
+				),
+				dropIn,
+			).toBe(`${fragment}\n${dropIn}`);
+		}
+	});
+
+	it("keeps a drop-in that can't be resolved under its own name, beside one that can", async () => {
+		await put("unit.service", "[Service]\n");
+		await put("store/env.conf", "[Service]\n");
+		const fragment = join(root, "unit.service");
+		const linked = join(root, "unit.service.d/env.conf");
+		await mkdir(dirname(linked), { recursive: true });
+		await symlink(join(root, "store/env.conf"), linked);
+		const gone = join(root, "unit.service.d/gone.conf");
+		expect(
+			await unitDefinition(
+				"unit.service",
+				async () =>
+					`NeedDaemonReload=no\nFragmentPath=${fragment}\nDropInPaths=${linked} ${gone}\n`,
+			),
+		).toBe(`${fragment}\n${join(root, "store/env.conf")}\n${gone}`);
+	});
+
+	it("says a file two drop-ins now resolve to is read twice, as a switch that links both to one store path", async () => {
+		await put("unit.service", "[Service]\n");
+		await put("store/env.conf", "[Service]\n");
+		const fragment = join(root, "unit.service");
+		const store = join(root, "store/env.conf");
+		const first = join(root, "unit.service.d/10-env.conf");
+		const second = join(root, "unit.service.d/20-env.conf");
+		await mkdir(dirname(first), { recursive: true });
+		await symlink(store, first);
+		await symlink(store, second);
+		const reading =
+			(...dropIns: string[]) =>
+			async () =>
+				`NeedDaemonReload=no\nFragmentPath=${fragment}\nDropInPaths=${dropIns.join(" ")}\n`;
+
+		const before = await unitDefinition("unit.service", reading(first));
+		const now = await unitDefinition("unit.service", reading(first, second));
+		expect(definitionMoves(String(before), String(now))).toBe(
+			`it reads ${store} twice, not once`,
+		);
+	});
+});
+
+describe("definitionMoves", () => {
+	it("names the files systemd now reads and those it no longer reads", () => {
+		expect(
+			definitionMoves("/a.service\n/old.conf", "/a.service\n/new.conf"),
+		).toBe("it now reads /new.conf; it no longer reads /old.conf");
+		expect(definitionMoves("/a.service", "/a.service\n/new.conf")).toBe(
+			"it now reads /new.conf",
+		);
+		expect(definitionMoves("/a.service\n/old.conf", "/a.service")).toBe(
+			"it no longer reads /old.conf",
+		);
+		expect(
+			definitionMoves(
+				"/a.service\n/b.conf\n/c.conf",
+				"/a.service\n/c.conf\n/b.conf",
+			),
+			"drop-ins whose order alone changed",
+		).toBe("it reads the same files in a new order");
+	});
+
+	it("lists every file on each side, in the order systemd reads them", () => {
+		expect(
+			definitionMoves(
+				"/a.service\n/old-2.conf\n/old-1.conf",
+				"/a.service\n/new-2.conf\n/new-1.conf",
+			),
+			"in systemd's order, not sorted",
+		).toBe(
+			"it now reads /new-2.conf, /new-1.conf; it no longer reads /old-2.conf, /old-1.conf",
+		);
+	});
+
+	it("says how many times a file that comes or goes is read, where it is more than once", () => {
+		expect(
+			definitionMoves(
+				"/a.service\n/old.conf\n/old.conf",
+				"/a.service\n/new.conf\n/new.conf\n/new.conf\n/one.conf",
+			),
+		).toBe(
+			"it now reads /new.conf 3 times, /one.conf; it no longer reads /old.conf twice",
+		);
+	});
+
+	it("gives each file read a new number of times a clause of its own", () => {
+		expect(
+			definitionMoves(
+				"/a.service\n/b.conf\n/c.conf\n/c.conf",
+				"/a.service\n/b.conf\n/b.conf\n/c.conf",
+			),
+		).toBe(
+			"it reads /b.conf twice, not once; it reads /c.conf once, not twice",
+		);
+	});
+
+	it("counts a file read more or fewer times rather than calling it a new order", () => {
+		expect(
+			definitionMoves("/a.service\n/b.conf", "/a.service\n/b.conf\n/b.conf"),
+			"two drop-ins that now resolve to one file",
+		).toBe("it reads /b.conf twice, not once");
+		expect(
+			definitionMoves(
+				"/a.service\n/b.conf\n/b.conf\n/b.conf",
+				"/a.service\n/b.conf",
+			),
+			"three that resolved to one, two of them gone",
+		).toBe("it reads /b.conf once, not 3 times");
+		expect(
+			definitionMoves(
+				"/a.service\n/b.conf\n/b.conf",
+				"/a.service\n/b.conf\n/c.conf",
+			),
+			"one of two copies replaced",
+		).toBe("it now reads /c.conf; it reads /b.conf once, not twice");
 	});
 });

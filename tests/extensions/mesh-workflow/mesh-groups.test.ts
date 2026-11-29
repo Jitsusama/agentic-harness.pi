@@ -8,6 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { SET_ASIDE } from "../../../extensions/mesh-workflow/peer/start.ts";
 import {
 	listable,
 	peersText,
@@ -148,7 +149,10 @@ describe("groups", () => {
 
 		const text = joined?.content[0]?.text ?? "";
 		const lines = text.split("\n");
-		expect(lines.some((line) => line.startsWith("OWNERQ"))).toBe(false);
+		expect(
+			lines.some((line) => line.startsWith("OWNERQ")),
+			`no line names the forged owner: ${lines.join(" | ")}`,
+		).toBe(false);
 		expect(text).not.toContain("\u0085");
 		expect(text, "its members name no forged signature").not.toContain(
 			"SIGNER",
@@ -661,7 +665,10 @@ describe("groups", () => {
 
 			const text = listed?.content[0]?.text ?? "";
 			const lines = text.split("\n");
-			expect(lines.some((line) => line.startsWith("OWNERQ"))).toBe(false);
+			expect(
+				lines.some((line) => line.startsWith("OWNERQ")),
+				`no line names the forged owner: ${lines.join(" | ")}`,
+			).toBe(false);
 			// A fixed list, not the helper's own class, so a class the helper
 			// leaves out still fails here.
 			const hidden = [
@@ -1069,6 +1076,74 @@ describe("a peer reads what it writes to", () => {
 
 		expect(answer).not.toContain("now, so it hears");
 	});
+
+	// As many real joins as a peer may make, as in the refusal above.
+	it("says it won't hear the answers in a group it is too full to join", async () => {
+		peer("session-p", ["P9R1KI"], ["#one-more"]);
+		const { tools } = await startSession();
+		for (let at = 0; at <= MOST_GROUPS; at += 1) {
+			await tools
+				.get("mesh_join")
+				?.execute(`call-${at}`, { group: `#many-${at}` });
+		}
+
+		const answer = await send(tools, "#one-more", "fyi", "rebooting");
+
+		expect(answer).not.toContain("This peer is in #one-more now");
+		expect(answer).toContain(
+			`won't hear the answers there (#one-more: this peer is in ${MOST_GROUPS} groups`,
+		);
+	}, 30_000);
+
+	// The part joined for the first recipient hears the second, so the
+	// second is not called unheard though it could not be joined.
+	it("says nothing is unheard that a part it just joined hears", async () => {
+		peer("session-p", ["P9R1KI"], ["#ops/power", "#ops"]);
+		const { tools } = await startSession();
+		for (let at = 0; at <= MOST_GROUPS; at += 1) {
+			await tools
+				.get("mesh_join")
+				?.execute(`call-${at}`, { group: `#many-${at}` });
+		}
+		await tools.get("mesh_leave")?.execute("call-leave", { group: "#many-0" });
+
+		const answer = await send(tools, "#ops/power, #ops", "fyi", "rebooting");
+
+		expect(answer).toContain("This peer is in #ops/power now");
+		expect(answer).not.toContain("won't hear the answers");
+	}, 30_000);
+
+	// No peer can join a group that long, so nobody would ever read it.
+	it("refuses a send to a group longer than any peer may join", async () => {
+		const { tools } = await startSession();
+		const long = `#${"a".repeat(MOST_GROUP_CHARS)}`;
+
+		const answer = await send(tools, long, "fyi", "rebooting");
+
+		expect(answer).toContain("Not sent:");
+		expect(answer).toContain(`longer than the ${MOST_GROUP_CHARS} characters`);
+		expect(
+			folderTransport(join(fixture.paths.mesh, "messages")).ids(),
+			"nothing written",
+		).toEqual([]);
+	});
+
+	it("writes to the groups beside one too long to join, leaving it out", async () => {
+		peer("session-p", ["P9R1KI"], ["#ops"]);
+		const { tools } = await startSession();
+		const long = `#${"a".repeat(MOST_GROUP_CHARS)}`;
+
+		const answer = await send(tools, `#ops,${long}`, "fyi", "rebooting");
+
+		expect(answer).not.toContain("Not sent:");
+		expect(answer).toContain(
+			`Not written to ${long}: ${long} runs longer than the ${MOST_GROUP_CHARS} characters`,
+		);
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		expect(transport.ids().map((id) => transport.read(id)?.to)).toEqual([
+			["#ops"],
+		]);
+	});
 });
 
 describe("an invitation", () => {
@@ -1107,6 +1182,240 @@ describe("an invitation", () => {
 			createPresences(join(fixture.paths.mesh, "presence")).of(session)?.joined,
 		).toEqual(["#jobs"]);
 	});
+
+	it("invites no peer already in the most groups, saying why", async () => {
+		const many = Array.from({ length: MOST_GROUPS }, (_, at) => `#many-${at}`);
+		peer("session-p", ["P9R1KI"], many);
+		const { tools } = await startSession();
+
+		const answer = await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#jobs", invite: "p9r1ki" });
+
+		const text = answer?.content[0]?.text ?? "";
+		expect(text).not.toContain("Invited P9R1KI");
+		expect(text).toContain(
+			`Not invited, since it is in ${MOST_GROUPS} groups, the most a peer may be in: P9R1KI.`,
+		);
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		expect(
+			transport.ids().map((id) => transport.read(id)?.invite),
+			"no invite written",
+		).not.toContain("#jobs");
+	});
+
+	// A guard, passing before the home rule too: it hears the group
+	// already, so the inviter asks nothing of its room and invites it.
+	it("invites a full peer that hears the group through a part of it", async () => {
+		const many = Array.from(
+			{ length: MOST_GROUPS - 1 },
+			(_, at) => `#many-${at}`,
+		);
+		peer("session-p", ["P9R1KI"], [...many, "#jobs/night"]);
+		const { tools } = await startSession();
+
+		const answer = await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#jobs", invite: "p9r1ki" });
+
+		const text = answer?.content[0]?.text ?? "";
+		expect(text).toContain("Invited P9R1KI.");
+		expect(text).not.toContain("Not invited");
+	});
+
+	// An invite to a home reaches every session that goes by it, so one
+	// full session there keeps none of the others from it.
+	it("invites a home that one session there is too full to join", async () => {
+		const many = Array.from({ length: MOST_GROUPS }, (_, at) => `#many-${at}`);
+		peer("session-p", ["P9R1KI"], many);
+		peer("session-q", ["P9R1KI"], []);
+		const { tools } = await startSession();
+
+		const answer = await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#jobs", invite: "p9r1ki" });
+
+		const text = answer?.content[0]?.text ?? "";
+		expect(text).toContain("Invited P9R1KI.");
+		expect(text).not.toContain("Not invited");
+	});
+
+	it("invites a peer with room beside one already in the most groups", async () => {
+		const many = Array.from({ length: MOST_GROUPS }, (_, at) => `#many-${at}`);
+		peer("session-p", ["P9R1KI"], many);
+		peer("session-k", ["K4T8WN"], []);
+		const { tools } = await startSession();
+
+		const answer = await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#jobs", invite: "p9r1ki,k4t8wn" });
+
+		const text = answer?.content[0]?.text ?? "";
+		expect(text).toContain("Invited K4T8WN.");
+		expect(text).toContain(
+			`Not invited, since it is in ${MOST_GROUPS} groups, the most a peer may be in: P9R1KI.`,
+		);
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		const invites = transport
+			.ids()
+			.map((id) => transport.read(id))
+			.filter((message) => message?.invite === "#jobs");
+		expect(invites.map((message) => message?.to)).toEqual([["@K4T8WN"]]);
+	});
+
+	it("says which names were no peer when every peer named is too full", async () => {
+		const many = Array.from({ length: MOST_GROUPS }, (_, at) => `#many-${at}`);
+		peer("session-p", ["P9R1KI"], many);
+		const { tools } = await startSession();
+
+		const answer = await tools
+			.get("mesh_join")
+			?.execute("call-1", { group: "#jobs", invite: "p9r1ki,#ops" });
+
+		const text = answer?.content[0]?.text ?? "";
+		expect(text).toContain("Nobody was invited.");
+		expect(text).toContain("Not invited, since they name no other peer: #ops.");
+	});
+
+	// As many real joins as a peer may make, as in the refusals above.
+	it("tells this peer when it is too full to join a group it is brought into", async () => {
+		const { sent, tools } = await startSession();
+		for (let at = 0; at <= MOST_GROUPS; at += 1) {
+			await tools
+				.get("mesh_join")
+				?.execute(`call-${at}`, { group: `#many-${at}` });
+		}
+
+		fromElsewhere({
+			from: "P9R1KI",
+			to: ["@7M6JKG"],
+			text: "P9R1KI brings this peer into #jobs. It is in #jobs from now on.",
+			invite: "#jobs",
+		});
+
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0]?.message.content).toContain(
+			`It couldn't join #jobs, though: it is in ${MOST_GROUPS} groups`,
+		);
+		expect(
+			createPresences(join(fixture.paths.mesh, "presence")).of(session)?.joined,
+		).not.toContain("#jobs");
+	}, 30_000);
+
+	// A quest loaded in the background brings scopes no join is asked
+	// about, so the session is told what it set aside, steered past its
+	// run's tool calls (#2243's fifth council, F2, F9 and F22).
+	it("tells the session of the groups a quest loaded sets aside", async () => {
+		const { sent, tools } = await startSession();
+		for (let at = 0; at < MOST_GROUPS; at += 1) {
+			await tools
+				.get("mesh_join")
+				?.execute(`call-${at}`, { group: `#many-${at}` });
+		}
+		const before = sent.length;
+		onQuest();
+
+		await tools.get("mesh_groups")?.execute("call-groups", {});
+
+		const told = sent
+			.slice(before)
+			.filter((one) => one.message.customType === SET_ASIDE);
+		expect(told, "told once").toHaveLength(1);
+		expect(told[0]?.message.content).toContain("This peer set aside #many-");
+		expect(told[0]?.message.display, "shown").toBe(true);
+		expect(told[0]?.options).toEqual({ deliverAs: "steer" });
+	}, 30_000);
+
+	// Joined already, a set-aside group waits for room, so the invite
+	// neither says it couldn't join nor asks it to join again (F8).
+	it("tells a peer brought into a group it set aside that it waits for room", async () => {
+		const { sent, tools } = await startSession();
+		for (let at = 0; at < MOST_GROUPS; at += 1) {
+			await tools
+				.get("mesh_join")
+				?.execute(`call-${at}`, { group: `#many-${at}` });
+		}
+		onQuest();
+		await tools.get("mesh_groups")?.execute("call-groups", {});
+		const before = sent.length;
+
+		fromElsewhere({
+			from: "P9R1KI",
+			to: ["@7M6JKG"],
+			text: "P9R1KI brings this peer into #many-9. It is in #many-9 from now on.",
+			invite: "#many-9",
+		});
+
+		await vi.waitFor(() => expect(sent.length).toBeGreaterThan(before));
+		const text = String(sent.at(-1)?.message.content ?? "");
+		expect(text).toContain("It joined #many-9 before, but set it aside");
+		expect(text).not.toContain("couldn't join");
+		expect(text).not.toContain("then join with mesh_join");
+	}, 30_000);
+
+	// An invite's own join refreshes first, so a quest loaded since the
+	// last refresh can leave it no room, and the join is set aside at
+	// once (#2243's fifth council, F10).
+	it("tells a peer whose invited join a quest set aside at once that it hears nothing there yet", async () => {
+		const { sent, tools } = await startSession();
+		for (let at = 0; at < MOST_GROUPS - 1; at += 1) {
+			await tools
+				.get("mesh_join")
+				?.execute(`call-${at}`, { group: `#many-${at}` });
+		}
+		onQuest();
+		const before = sent.length;
+
+		fromElsewhere({
+			from: "P9R1KI",
+			to: ["@7M6JKG"],
+			text: "P9R1KI brings this peer into #zzz-last. It is in #zzz-last from now on.",
+			invite: "#zzz-last",
+		});
+
+		await vi.waitFor(() => expect(sent.length).toBeGreaterThan(before));
+		const text = String(sent.at(-1)?.message.content ?? "");
+		expect(text, "says it waits").toContain(
+			"It joined #zzz-last, but set it aside at once",
+		);
+		expect(text, "not refused as full").not.toContain("couldn't join");
+		expect(
+			createPresences(join(fixture.paths.mesh, "presence")).of(session)?.groups,
+			"hears nothing there",
+		).not.toContain("#zzz-last");
+	}, 30_000);
+
+	// In #jobs/heavy it hears what is said in #jobs already.
+	it("tells a full peer nothing to make room for a group it hears through a part", async () => {
+		const { sent, tools } = await startSession();
+		await tools
+			.get("mesh_join")
+			?.execute("call-part", { group: "#jobs/heavy" });
+		for (let at = 0; at <= MOST_GROUPS; at += 1) {
+			await tools
+				.get("mesh_join")
+				?.execute(`call-${at}`, { group: `#many-${at}` });
+		}
+
+		const joined = await tools
+			.get("mesh_join")
+			?.execute("call-jobs", { group: "#jobs" });
+		fromElsewhere({
+			from: "P9R1KI",
+			to: ["@7M6JKG"],
+			text: "P9R1KI brings this peer into #jobs. It is in #jobs from now on.",
+			invite: "#jobs",
+		});
+
+		const text = joined?.content[0]?.text ?? "";
+		expect(text).not.toContain("Not in #jobs");
+		expect(text).toContain("Already hears #jobs through a group under it");
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0]?.message.content).not.toContain("couldn't join");
+		expect(
+			createPresences(join(fixture.paths.mesh, "presence")).of(session)?.joined,
+		).not.toContain("#jobs");
+	}, 30_000);
 
 	it("is not taken from a message sent to everyone", async () => {
 		const { sent } = await startSession();
@@ -1247,6 +1556,9 @@ describe("what a listing is handed", () => {
 		expect(lines.at(-1)).toBe(
 			"and 1 tie left out, the other end not an address",
 		);
-		expect(lines.some((line) => line.includes("weaker"))).toBe(false);
+		expect(
+			lines.some((line) => line.includes("weaker")),
+			`no line counts a tie as weaker: ${lines.join(" | ")}`,
+		).toBe(false);
 	});
 });

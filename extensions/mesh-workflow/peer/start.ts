@@ -28,12 +28,20 @@ import { loadedQuest } from "../../../lib/mesh/address.ts";
 import { MESH_SESSION_ENV } from "../../../lib/mesh/hand.ts";
 import { landingKeeper } from "../../../lib/mesh/landing-history.ts";
 import { carryLeases, ownLeases } from "../../../lib/mesh/lease.ts";
-import type { Message } from "../../../lib/mesh/message.ts";
+import { ledAreasAt } from "../../../lib/mesh/led-areas.ts";
+import {
+	ownChangesBeside,
+	proposingQuest,
+} from "../../../lib/mesh/looks/own-changes.ts";
 import { nodeSocket, tiesAt } from "../../../lib/mesh/node.ts";
 import { localPeer } from "../../../lib/mesh/peer.ts";
-import { questEnded, windowTitle } from "../../../lib/mesh/presence.ts";
+import {
+	MOST_GROUPS,
+	questEnded,
+	windowTitle,
+} from "../../../lib/mesh/presence.ts";
 import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
-import { createReadFront, seenAtStart } from "../../../lib/mesh/reading.ts";
+import { createReadFront } from "../../../lib/mesh/reading.ts";
 import { ownerLinesAt, ownersFile } from "../../../lib/mesh/subjects.ts";
 import { usageFromLog } from "../../../lib/mesh/usage.ts";
 import { JUDGE_MS, SLOW_LOOKUP } from "../../../lib/prose/claims.ts";
@@ -70,6 +78,17 @@ const FIRST_CATCH_UP_MS = 60 * 60 * 1000;
 
 /** The name the mesh carries its peer's session under across a rollover. */
 export const CARRY_NAME = "mesh";
+
+/** What a session is told when its work sets joined groups aside. */
+export const SET_ASIDE = "mesh-set-aside";
+
+/**
+ * What a session is told of the joined `groups` a refresh set aside: it
+ * hears none of them now, and why, and that they come back by themselves.
+ */
+export function setAsideSaid(groups: readonly string[]): string {
+	return `This peer set aside ${groups.join(", ")}, which it joined: its work's groups now leave no room among the ${MOST_GROUPS} a peer may be in, so it hears nothing there until there is room again, when the set-aside groups that sort first come back by themselves. mesh_groups says what it is in; mesh_leave lets go of a group it no longer works on.`;
+}
 
 /** The session a rolled-over log carried on from, as the mesh carried it. */
 /**
@@ -118,6 +137,10 @@ export function onSessionStart(
 		if (!hosted() && (await writerHold(started.sessionManager.getSessionId())))
 			return;
 		m.ctx = started;
+		// A front of its own before anything here waits, so a catch-up an
+		// earlier start left reading knows itself overtaken from now on,
+		// and neither takes nor says it caught up for this one.
+		m.front = createReadFront();
 		// Opened again in a host since its close, a carry still running from
 		// before holds it until this opening closes (PV3TE0's round 10, F1).
 		sessionOpened(sessionKeyOf(started));
@@ -187,8 +210,15 @@ export function onSessionStart(
 				: {}),
 			...(previous ? { previous } : {}),
 			...terminalOf(),
-			// Kept a month past the presence, for the desktop's Landed.
-			history: landingKeeper(m.paths.mesh),
+			// Kept a month past the presence, for the desktop's Landed, each
+			// change credited to the quest that proposed it where this machine's
+			// record of proposals says (looks/own-changes.ts).
+			history: landingKeeper(m.paths.mesh, {
+				proposerOf: (url) =>
+					m.paths.looks
+						? proposingQuest(ownChangesBeside(m.paths.looks), url)
+						: undefined,
+			}),
 			// Which mycelium matches against the machine it carries to.
 			fence: fenceKindOf(m.env),
 			// Its background commands hold heavy leases (leases/heavy-calls.ts),
@@ -197,6 +227,22 @@ export function onSessionStart(
 			// The subjects it owns by the machine's config, read at each refresh so
 			// a switch rewriting them is said with the next (subjects.ts).
 			owners: () => ownerLinesAt(ownersFile(m.env)),
+			// The areas its quest led in the machine's landings, kept beside them.
+			ledAreas: (quest) => ledAreasAt(m.paths.mesh, quest),
+			// A scope gained in the background, as a tree or a quest, can leave
+			// no room for groups it joined, so it is told it no longer hears
+			// them rather than finding out only from mesh_groups. Steered, it
+			// waits for a run's tool calls to finish and starts no turn while
+			// the session is idle, as it asks nothing of it now.
+			onSetAside: (groups) =>
+				m.pi.sendMessage(
+					{
+						customType: SET_ASIDE,
+						content: setAsideSaid(groups),
+						display: true,
+					},
+					{ deliverAs: "steer" },
+				),
 		});
 		for (const want of m.wanting.values()) m.peer.want(want);
 		// A move asked before a reload goes on waiting for the session.
@@ -278,7 +324,6 @@ export function onSessionStart(
 		m.left.clear();
 		m.unjudgedSaid.clear();
 		for (const id of handedIn(branch)) m.seen.add(id);
-		m.front = createReadFront();
 		// Watching before looking, so what lands between the two is heard
 		// by one of them, and seen keeps it to once.
 		m.stopWatching?.();
@@ -338,7 +383,7 @@ export function onSessionStart(
 				const clock = m.looksClock;
 				const stands = () => m.looksClock === clock;
 				keeping(looksDir, () =>
-					keepLooksFor(m.pi, looksDir, owner, ended, stands),
+					keepLooksFor(m.pi, looksDir, owner, ended, stands, m.presences),
 				).catch(() => {
 					// The looks unreadable now: kept again on the next tick.
 				});
@@ -352,21 +397,38 @@ export function onSessionStart(
 			m.transport.lastRead(m.peer.addresses) ??
 			`${Date.now() - FIRST_CATCH_UP_MS}`;
 		m.caughtUpFrom = since;
-		for (const id of seenAtStart(m.transport, since)) m.seen.add(id);
-		const missed: Message[] = [];
 		// Only the days a message after `since` can rest in: listing every
 		// day's folder took 325 ms of a wake on 15 November, for ids then
 		// passed by as read. What rests in the days before is never taken,
 		// since a watcher and the minute's look list only the top.
-		for (const id of m.transport.idsFromDayOf(since)) {
-			if (id <= since) continue;
-			const message = f.take(id);
-			if (message) missed.push(message);
-		}
-		void f.route(missed, true).finally(() => {
-			m.startCaughtUp = true;
-			f.readWhatWaited();
-		});
+		const front = m.front;
+		const peer = m.peer;
+		// Started again or ended meanwhile, this start has nothing more to say.
+		const standing = () => m.front === front && m.peer === peer;
+		void f
+			.catchUp(since)
+			// Routed whole before the start counts as caught up, as on the
+			// thread before, so what waited and the look passed over come after.
+			.then((missed) => f.route(missed, true))
+			.catch((error: unknown) => {
+				// Only a throw taking or routing what was caught up on: a folder
+				// that won't list or a file that won't read is none, as on the
+				// thread before. What it caught up on stays held, so the marker
+				// holds and the next start has it. Said, rather than a rejection
+				// nothing handles.
+				if (!standing() || !started.hasUI) return;
+				started.ui.notify(
+					`Mesh: catching up at start failed (${error instanceof Error ? error.message : String(error)}), so some messages sent before this start may reach this session only once it starts again.`,
+					"warning",
+				);
+			})
+			.finally(() => {
+				// Started again meanwhile, the new start's catch-up says when.
+				if (!standing()) return;
+				m.startCaughtUp = true;
+				f.readWhatWaited();
+				f.lookIfPassedOver();
+			});
 		f.steer(m.paths.steer);
 		f.identity();
 		void m.tidy();

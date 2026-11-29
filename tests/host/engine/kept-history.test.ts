@@ -18,6 +18,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	holdKeptHistory,
 	holdsLikePi,
+	leftOutOf,
+	retakeKeptHistory,
 } from "../../../host/engine/kept-history.ts";
 import { compactionHistory } from "../../../lib/compaction/history.ts";
 import {
@@ -29,13 +31,31 @@ import { markedOnDisk } from "../../../lib/internal/logs/recall-on-disk.ts";
 import {
 	carriedBy,
 	type Entry,
+	leaveInParentLog,
 	messagesOnDisk,
 	ROLLOVER_RECORD,
+	rolledFrom,
 } from "../../../lib/internal/session/rollover.ts";
 import {
 	SPEND_CARRY,
 	spentOnBranch,
 } from "../../../lib/internal/spend/session-spend.ts";
+
+/** Ids, in hex, the next random draws answer before any random one. */
+const drawn = vi.hoisted((): string[] => []);
+
+vi.mock("node:crypto", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:crypto")>();
+	return {
+		...actual,
+		randomBytes: (size: number) => {
+			const next = drawn.shift();
+			return next === undefined
+				? actual.randomBytes(size)
+				: Buffer.from(next, "hex");
+		},
+	};
+});
 
 let dir: string;
 
@@ -44,6 +64,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	drawn.length = 0;
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -111,6 +132,25 @@ interface LogShape {
 	 * answer costing 0.25 that says "zephyr".
 	 */
 	readonly before?: "note" | "answer";
+	/**
+	 * An entry early in the log shaped as one the view holds in place of
+	 * what it leaves out: a record naming this log as its parent, counting
+	 * -1000 entries dropped, or a usage entry of the view's kind.
+	 */
+	readonly lookalike?: "record" | "usage";
+	/** A custom entry of this type among the early state. */
+	readonly state?: string;
+}
+
+/** Append `entry` to `sessions` as pi appends its own, whatever its type. */
+function appendRaw(
+	sessions: SessionManager,
+	entry: Record<string, unknown>,
+): void {
+	const append: unknown = Reflect.get(sessions, "_appendEntry");
+	if (typeof append !== "function")
+		throw new Error("pi's session manager no longer appends with _appendEntry");
+	append.call(sessions, entry);
 }
 
 /**
@@ -128,6 +168,22 @@ function compactedLog(shape: LogShape = {}): string {
 		});
 	sessions.appendModelChange("faux", "faux-1");
 	sessions.appendThinkingLevelChange("high");
+	if (shape.lookalike === "record")
+		sessions.appendCustomEntry(ROLLOVER_RECORD, {
+			parentSession: fileOf(sessions),
+			parentLeaf: "00000000",
+			dropped: -1000,
+			carried: {},
+		});
+	if (shape.lookalike === "usage")
+		appendRaw(sessions, {
+			type: "usage",
+			id: "feed0001",
+			parentId: sessions.getLeafId(),
+			timestamp: new Date().toISOString(),
+			kind: "kept-history",
+			note: "written by another tool",
+		});
 	exchange(sessions, "early one", 1, shape.earlyBy, shape.earlyPrompt);
 	if (shape.abandoned) {
 		const fork = sessions.getLeafId() ?? "";
@@ -135,6 +191,7 @@ function compactedLog(shape: LogShape = {}): string {
 		sessions.branch(fork);
 	}
 	sessions.appendCustomEntry("away-state", { away: true });
+	if (shape.state) sessions.appendCustomEntry(shape.state, { early: true });
 	exchange(sessions, "early two", 2);
 	if (shape.before === "answer")
 		sessions.appendMessage(answer("zephyr has the last word", 0.25));
@@ -185,14 +242,19 @@ function texts(entries: readonly unknown[]): string[] {
 function hold(file: string, report?: (said: unknown) => void): SessionManager {
 	const held = holdKeptHistory(SessionManager.open(file), report);
 	expect(texts(held.getEntries())).not.toContain("early one");
-	expect(Object.hasOwn(held, "getTree")).toBe(true);
+	expect(Object.hasOwn(held, "getTree"), "the view's getTree is held").toBe(
+		true,
+	);
 	return held;
 }
 
 /** The lines `file` gained since it read `before`, parsed. */
 function linesAdded(file: string, before: string): Entry[] {
 	const after = readFileSync(file, "utf8");
-	expect(after.startsWith(before)).toBe(true);
+	expect(
+		after.startsWith(before),
+		`the log after starts with the log before: ${after}`,
+	).toBe(true);
 	expect(after).not.toContain(ROLLOVER_RECORD);
 	return after
 		.slice(before.length)
@@ -252,6 +314,7 @@ describe("a conversation held from a compacted log", () => {
 					(entry) =>
 						entry.type === "custom" && entry.customType === "away-state",
 				),
+			"the away state written before the kept entry is held",
 		).toBe(true);
 	});
 
@@ -446,6 +509,369 @@ function entryReading(manager: SessionManager, text: string) {
 	return found;
 }
 
+/**
+ * Turns after the compaction a held `manager` holds, then a compaction
+ * keeping from the second of them, an extension's note just before it,
+ * and a turn after it.
+ */
+function compactsAgain(manager: SessionManager): void {
+	exchange(manager, "later one", 0.75);
+	manager.appendCustomMessageEntry("peers", "another note", false);
+	exchange(manager, "later two", 0.25);
+	const kept = entryReading(manager, "later two").id;
+	exchange(manager, "later three");
+	manager.appendCompaction("what happened since", kept, 2000);
+	exchange(manager, "latest");
+}
+
+describe("a held conversation that compacts again", () => {
+	it("lets go of what its new compaction leaves out", () => {
+		const held = hold(compactedLog());
+		compactsAgain(held);
+		expect(texts(held.getEntries())).toEqual([
+			"later two",
+			"answer to later two",
+			"later three",
+			"answer to later three",
+			"latest",
+			"answer to latest",
+		]);
+	});
+
+	it("holds what its log held afresh holds, and answers as it does", async () => {
+		const breakdown = await pisBreakdown();
+		const file = compactedLog({
+			rolled: true,
+			earlyPrompt: 40_000,
+			earlyBy: { provider: "other", model: "other-1" },
+			abandoned: true,
+		});
+		const held = hold(file);
+		compactsAgain(held);
+		const whole = SessionManager.open(file);
+		const fresh = hold(file);
+		expect(texts(held.getEntries())).toEqual(texts(fresh.getEntries()));
+		expect(held.getLeafId()).toBe(whole.getLeafId());
+		expect(held.buildSessionContext()).toEqual(whole.buildSessionContext());
+		expect(spentOnBranch(held.getBranch())).toBeCloseTo(
+			spentOnBranch(whole.getBranch()),
+		);
+		expect(spentOnBranch(whole.getBranch())).toBeCloseTo(16.5);
+		expect(compactionHistory(held.getBranch()).firstPromptTokens).toBe(40_000);
+		expect(carriedBy(held.getBranch(), "other")).toEqual({ kept: true });
+		expect(rolledFrom(held.getBranch())?.dropped).toBe(
+			rolledFrom(fresh.getBranch())?.dropped,
+		);
+		expect(rounded(breakdown(held.getEntries()))).toEqual(
+			rounded(breakdown(whole.getEntries())),
+		);
+		expect(carriedBy(held.getBranch(), SPEND_CARRY)).toEqual(
+			carriedBy(fresh.getBranch(), SPEND_CARRY),
+		);
+	});
+
+	it("reads back what its new compaction left out, and says so", () => {
+		const file = compactedLog();
+		const report = vi.fn();
+		const held = hold(file, report);
+		compactsAgain(held);
+		const after = entryReading(SessionManager.open(file), "after");
+		expect(held.getEntry(after.id)).toEqual(after);
+		expect(report).toHaveBeenCalledWith(
+			expect.stringContaining("whole log back into memory"),
+		);
+	});
+
+	it("reads back what it appended since it opened and its new compaction left out", () => {
+		const file = compactedLog();
+		const report = vi.fn();
+		const held = hold(file, report);
+		compactsAgain(held);
+		const later = entryReading(SessionManager.open(file), "later one");
+		expect(held.getEntry(later.id)).toEqual(later);
+		expect(report).toHaveBeenCalledWith(
+			expect.stringContaining("whole log back into memory"),
+		);
+	});
+
+	it("gives what it holds in their place no id it appended since it opened", () => {
+		const file = compactedLog();
+		const held = hold(file);
+		exchange(held, "later one", 0.75);
+		const later = entryReading(held, "later one");
+		drawn.push(later.id, later.id);
+		exchange(held, "later two", 0.25);
+		const kept = entryReading(held, "later two").id;
+		held.appendCompaction("what happened since", kept, 2000);
+		expect(drawn, "the view drew ids for what it holds").not.toHaveLength(2);
+		const ids = held.getEntries().map((entry) => entry.id);
+		expect(ids, "a stand-in took the id of an entry left out").not.toContain(
+			later.id,
+		);
+		expect(held.getEntry(later.id)).toEqual(later);
+	});
+
+	it("lets session_recall read what each compaction left on disk", () => {
+		const file = compactedLog();
+		const held = hold(file);
+		compactsAgain(held);
+		const whole = SessionManager.open(file).getBranch();
+		for (const text of ["early one", "after", "answer to later one"]) {
+			const { id } = entryAt(whole, text);
+			const found = recalled(held.getBranch(), { entryId: id });
+			expect(found.kind, `session_recall finds ${text}`).toBe("entry");
+			expect(found).toEqual(recalled(whole, { entryId: id }));
+		}
+	});
+
+	it("gives what it holds in their place no id its log has", () => {
+		const file = compactedLog();
+		const held = hold(file);
+		const after = entryReading(SessionManager.open(file), "after");
+		const first = entryReading(SessionManager.open(file), "early one");
+		// The ids drawn first are those of entries left out before and now.
+		drawn.push(after.id, first.id, after.id, first.id);
+		compactsAgain(held);
+		expect(drawn, "the view drew ids for what it holds").not.toHaveLength(4);
+		// The entry left out before goes first: reading back one left out
+		// reads the whole log, which would hide a stand-in holding its id.
+		expect(held.getEntry(first.id)).toEqual(first);
+		expect(held.getEntry(after.id)).toEqual(after);
+	});
+
+	it("appends after its new leaf, every earlier line as it was", () => {
+		const file = compactedLog();
+		const held = hold(file);
+		compactsAgain(held);
+		const before = readFileSync(file, "utf8");
+		const leaf = held.getLeafId();
+		exchange(held, "newest");
+		const added = linesAdded(file, before);
+		expect(added).toHaveLength(2);
+		expect(added[0]?.parentId).toBe(leaf);
+		const ids = new Set(
+			SessionManager.open(file)
+				.getEntries()
+				.map((entry) => entry.id),
+		);
+		expect(ids.size, "no id in the log repeats").toBe(
+			SessionManager.open(file).getEntries().length,
+		);
+	});
+});
+
+describe("what a held conversation holds in place of what it leaves out", () => {
+	/** The record `held`'s view holds, its id and how many it left out. */
+	const recordOf = (held: SessionManager): { id: string; dropped: number } => {
+		const entry = held
+			.getBranch()
+			.find((e) => e.type === "custom" && e.customType === ROLLOVER_RECORD);
+		const dropped = rolledFrom(held.getBranch())?.dropped;
+		if (!entry || typeof dropped !== "number")
+			throw new Error("the view holds no record");
+		return { id: entry.id, dropped };
+	};
+
+	/** How many entries the record of `file`'s view says it left out. */
+	const droppedFrom = (file: string): number => {
+		const dropped = rolledFrom(hold(file).getBranch())?.dropped;
+		if (typeof dropped !== "number")
+			throw new Error("the view holds no record");
+		return dropped;
+	};
+
+	it("counts a record its log holds as an entry left out, though it names the log", () => {
+		const plain = droppedFrom(compactedLog());
+		expect(droppedFrom(compactedLog({ lookalike: "record" }))).toBe(plain + 1);
+	});
+
+	it("counts a usage entry its log holds as an entry left out, though it has the view's kind", () => {
+		const plain = droppedFrom(compactedLog());
+		expect(droppedFrom(compactedLog({ lookalike: "usage" }))).toBe(plain + 1);
+	});
+
+	it("counts a usage entry appended since it opened as one left out when it compacts again", () => {
+		const file = compactedLog();
+		const held = hold(file);
+		appendRaw(held, {
+			type: "usage",
+			id: "feed0002",
+			parentId: held.getLeafId(),
+			timestamp: new Date().toISOString(),
+			kind: "kept-history",
+			note: "written by another tool",
+		});
+		compactsAgain(held);
+		expect(
+			texts(held.getEntries()),
+			"it holds the view of its new compaction",
+		).not.toContain("after");
+		expect(rolledFrom(held.getBranch())?.dropped).toBe(droppedFrom(file));
+	});
+
+	it("holds what it held when a new compaction keeps from where the last one did", () => {
+		const file = compactedLog();
+		const held = hold(file);
+		const before = recordOf(held);
+		const compaction = SessionManager.open(file)
+			.getBranch()
+			.find((entry) => entry.type === "compaction");
+		if (compaction?.type !== "compaction")
+			throw new Error("the log holds no compaction");
+		exchange(held, "later one", 0.75);
+		held.appendCompaction("the same again", compaction.firstKeptEntryId, 2000);
+		const after = recordOf(held);
+		expect(after.id, "the view was taken again").toBe(before.id);
+		expect(after.dropped).toBe(before.dropped);
+	});
+
+	it("gives what it holds in their place no id an earlier view held there", () => {
+		const held = hold(compactedLog());
+		const earlier = held
+			.getBranch()
+			.filter(
+				(entry) => entry.type === "usage" || entry.id === recordOf(held).id,
+			)
+			.map((entry) => entry.id);
+		// The ids drawn first are those the earlier view held in their place.
+		drawn.push(...earlier, ...earlier);
+		compactsAgain(held);
+		expect(drawn, "the view drew ids for what it holds").not.toHaveLength(
+			2 * earlier.length,
+		);
+		const ids = held.getEntries().map((entry) => entry.id);
+		for (const id of earlier)
+			expect(ids, `a new stand-in took ${id}`).not.toContain(id);
+	});
+
+	it("looks up what an earlier view held in their place without reading its log back", () => {
+		const report = vi.fn();
+		const held = hold(compactedLog(), report);
+		const earlier = held
+			.getBranch()
+			.filter(
+				(entry) => entry.type === "usage" || entry.id === recordOf(held).id,
+			)
+			.map((entry) => entry.id);
+		expect(earlier.length, "the view holds a record and usage").toBeGreaterThan(
+			1,
+		);
+		compactsAgain(held);
+		for (const id of earlier)
+			expect(held.getEntry(id), `no entry has ${id}`).toBeUndefined();
+		expect(Object.hasOwn(held, "getTree"), "the view is still held").toBe(true);
+		expect(
+			texts(held.getEntries()),
+			"what its new compaction left out was read back",
+		).not.toContain("after");
+	});
+
+	it("keeps no id for what a compaction it couldn't leave out would have held", () => {
+		const report = vi.fn();
+		const held = hold(compactedLog(), report);
+		exchange(held, "later one", 0.75);
+		const kept = entryReading(held, "later one").id;
+		exchange(held, "later two", 0.25);
+		const drawnFor = ["abcd0001", "abcd0002", "abcd0003", "abcd0004"];
+		drawn.push(...drawnFor);
+		// The view taken again fails to index once, after drawing its ids.
+		Reflect.set(held, "_buildIndex", () => {
+			Reflect.deleteProperty(held, "_buildIndex");
+			throw new Error("no index this once");
+		});
+		held.appendCompaction("what happened since", kept, 2000);
+		expect(drawn, "the view drew ids for what it would hold").not.toHaveLength(
+			4,
+		);
+		expect(report).toHaveBeenCalledWith(
+			expect.objectContaining({
+				message: expect.stringContaining("couldn't leave out"),
+			}),
+		);
+		for (const id of drawnFor)
+			expect(held.getEntry(id), `no entry has ${id}`).toBeUndefined();
+		// Looking one up reads nothing back, so the view stands as it was.
+		expect(Object.hasOwn(held, "getTree"), "the view is still held").toBe(true);
+		expect(
+			texts(held.getEntries()),
+			"the log was read back whole",
+		).not.toContain("early one");
+	});
+});
+
+describe("a held conversation once its extensions say what stays behind", () => {
+	/** The custom types of what `held` holds. */
+	const customTypes = (held: SessionManager): string[] =>
+		held
+			.getEntries()
+			.flatMap((entry) => (entry.type === "custom" ? [entry.customType] : []));
+
+	it("leaves out the records they say stay behind, though it opened before", () => {
+		const type = "late-record-left";
+		const file = compactedLog({ state: type });
+		const before = readFileSync(file, "utf8");
+		const report = vi.fn();
+		const held = hold(file, report);
+		expect(customTypes(held), "the view holds it until told").toContain(type);
+		const messages = texts(held.getEntries());
+		const dropped = rolledFrom(held.getBranch())?.dropped ?? 0;
+		leaveInParentLog(type);
+		retakeKeptHistory(held);
+		expect(customTypes(held)).not.toContain(type);
+		expect(customTypes(held)).toContain("away-state");
+		expect(rolledFrom(held.getBranch())?.dropped).toBe(dropped + 1);
+		expect(texts(held.getEntries())).toEqual(messages);
+		expect(readFileSync(file, "utf8")).toBe(before);
+		expect(report).not.toHaveBeenCalled();
+	});
+
+	it("takes nothing again when none said more stays behind since it opened", () => {
+		const held = hold(compactedLog());
+		const before = held.getEntries();
+		retakeKeptHistory(held);
+		const after = held.getEntries();
+		// What it holds in place of what it left out stays as it was.
+		expect(
+			after.filter((entry, at) => entry !== before[at]).map((e) => e.id),
+			"the view was taken again",
+		).toEqual([]);
+	});
+
+	it("leaves them out again when it compacts again", () => {
+		const type = "late-record-compacted";
+		const held = hold(compactedLog({ state: type }));
+		leaveInParentLog(type);
+		retakeKeptHistory(held);
+		const dropped = rolledFrom(held.getBranch())?.dropped ?? 0;
+		compactsAgain(held);
+		expect(customTypes(held)).not.toContain(type);
+		expect(
+			rolledFrom(held.getBranch())?.dropped,
+			"what it left out before is still counted",
+		).toBeGreaterThan(dropped);
+	});
+
+	it("leaves a conversation holding its whole log as it is", () => {
+		const type = "late-record-whole";
+		const whole = SessionManager.open(compactedLog({ state: type }));
+		const count = whole.getEntries().length;
+		leaveInParentLog(type);
+		retakeKeptHistory(whole);
+		expect(whole.getEntries()).toHaveLength(count);
+	});
+
+	it("leaves one that read its whole log back as it is", () => {
+		const type = "late-record-read-back";
+		const held = hold(compactedLog({ state: type }));
+		held.getTree();
+		const count = held.getEntries().length;
+		leaveInParentLog(type);
+		retakeKeptHistory(held);
+		expect(held.getEntries()).toHaveLength(count);
+		expect(customTypes(held)).toContain(type);
+	});
+});
+
 describe("a held conversation and its whole log", () => {
 	it("keeps pi's usage totals by model, other models and abandoned branches included", async () => {
 		const breakdown = await pisBreakdown();
@@ -588,7 +1014,9 @@ describe("a held conversation and its whole log", () => {
 		const own = held as unknown as { byId: Map<string, unknown> };
 		own.byId = new Map(own.byId);
 		expect(held.getTree()).toEqual(whole);
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is let go").toBe(
+			false,
+		);
 	});
 
 	it("writes the whole log when pi rewrites its file", () => {
@@ -608,15 +1036,22 @@ describe("a held conversation and its whole log", () => {
 			"elsewhere",
 			"answer to elsewhere",
 		]);
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is let go").toBe(
+			false,
+		);
 	});
 
 	it("lets go of the view when it starts a new session", () => {
 		const held = hold(compactedLog());
 		held.newSession();
 		expect(held.getEntries()).toEqual([]);
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
-		expect(Object.hasOwn(held, "getEntry")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is let go").toBe(
+			false,
+		);
+		expect(
+			Object.hasOwn(held, "getEntry"),
+			"the view's getEntry is let go",
+		).toBe(false);
 	});
 
 	it("stays held and guarded when its log is gone", () => {
@@ -628,7 +1063,9 @@ describe("a held conversation and its whole log", () => {
 		expect(held.getSessionId()).toBe(id);
 		expect(texts(held.getEntries())).not.toContain("early one");
 		expect(texts(held.getEntries())).toContain("after");
-		expect(Object.hasOwn(held, "getTree")).toBe(true);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is held").toBe(
+			true,
+		);
 	});
 
 	it("stays held and guarded, and leaves the file alone, when its log is emptied", () => {
@@ -640,7 +1077,9 @@ describe("a held conversation and its whole log", () => {
 		expect(readFileSync(file, "utf8")).toBe("");
 		expect(held.getSessionId()).toBe(id);
 		expect(texts(held.getEntries())).toContain("after");
-		expect(Object.hasOwn(held, "getTree")).toBe(true);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is held").toBe(
+			true,
+		);
 	});
 
 	it("stays guarded when its view fails to index again after a refused read-back", () => {
@@ -655,8 +1094,13 @@ describe("a held conversation and its whole log", () => {
 		expect(report.mock.calls.map(([said]) => String(said))).toEqual([
 			"Error: index broke",
 		]);
-		expect(Object.hasOwn(held, "getTree")).toBe(true);
-		expect(Object.hasOwn(held, "_rewriteFile")).toBe(true);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is held").toBe(
+			true,
+		);
+		expect(
+			Object.hasOwn(held, "_rewriteFile"),
+			"the view's _rewriteFile guard is held",
+		).toBe(true);
 	});
 
 	it("stays held, guarded and appending when its file now holds another conversation", () => {
@@ -673,7 +1117,9 @@ describe("a held conversation and its whole log", () => {
 		expect(held.getSessionFile()).toBe(file);
 		expect(held.getLeafId()).toBe(leaf);
 		expect(texts(held.getEntries())).not.toContain("elsewhere");
-		expect(Object.hasOwn(held, "getTree")).toBe(true);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is held").toBe(
+			true,
+		);
 		exchange(held, "later");
 		const added = linesAdded(file, elsewhere);
 		expect(added).toHaveLength(2);
@@ -703,7 +1149,9 @@ describe("a held conversation and its whole log", () => {
 		]);
 		expect(texts(held.getEntries())).toContain("early one");
 		expect(held.getLeafId()).toBe(leaf);
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "no view is laid over the log").toBe(
+			false,
+		);
 	});
 
 	it("reads its log afresh, its leaf where it was, when its own entries fail to index again", () => {
@@ -730,7 +1178,9 @@ describe("a held conversation and its whole log", () => {
 		expect(texts(held.getEntries())).toContain("early one");
 		expect(held.getLeafId()).toBe(target);
 		expect(held.getLeafId()).not.toBe(SessionManager.open(file).getLeafId());
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "the view's getTree is let go").toBe(
+			false,
+		);
 	});
 
 	it("stays its own conversation when its entries fail to index again and its log is gone", () => {
@@ -799,12 +1249,15 @@ describe("a held conversation and its whole log", () => {
 		exchange(held, "later two");
 		held.appendCompaction("what happened since", kept, 1000);
 		exchange(held, "latest");
+		// The compaction already took the view again.
+		expect(texts(held.getEntries())).not.toContain("after");
 		const entries = held.getEntries();
 		const leaf = held.getLeafId();
+		const left = leftOutOf(held);
 		const report = vi.fn();
 		expect(holdKeptHistory(held, report)).toBe(held);
 		expect(held.getEntries()).toEqual(entries);
-		expect(texts(held.getEntries())).toContain("after");
+		expect(leftOutOf(held)).toBe(left);
 		expect(held.getLeafId()).toBe(leaf);
 		expect(report).not.toHaveBeenCalled();
 	});
@@ -832,7 +1285,9 @@ describe("a conversation the view leaves whole", () => {
 		sessions.appendCompaction("what happened early", kept.id, 1000);
 		const held = holdKeptHistory(sessions);
 		expect(texts(held.getEntries())).toContain("early one");
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "no view is laid over the log").toBe(
+			false,
+		);
 	});
 
 	it("holds everything when a rollover record sits after the kept entry", () => {
@@ -850,7 +1305,9 @@ describe("a conversation the view leaves whole", () => {
 		exchange(sessions, "after");
 		const held = holdKeptHistory(SessionManager.open(fileOf(sessions)));
 		expect(texts(held.getEntries())).toContain("early one");
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "no view is laid over the log").toBe(
+			false,
+		);
 	});
 
 	it("holds everything when a rollover record sits just before the kept turns", () => {
@@ -868,7 +1325,9 @@ describe("a conversation the view leaves whole", () => {
 		exchange(sessions, "after");
 		const held = holdKeptHistory(SessionManager.open(fileOf(sessions)));
 		expect(texts(held.getEntries())).toContain("early one");
-		expect(Object.hasOwn(held, "getTree")).toBe(false);
+		expect(Object.hasOwn(held, "getTree"), "no view is laid over the log").toBe(
+			false,
+		);
 	});
 
 	it("holds everything when its leaf is a label on an entry left on disk", () => {
@@ -903,7 +1362,10 @@ describe("a held conversation and pi's writes", () => {
 
 describe("pi's session manager", () => {
 	it("still has every private the view reaches into", () => {
-		expect(holdsLikePi(SessionManager.inMemory(dir))).toBe(true);
+		expect(
+			holdsLikePi(SessionManager.inMemory(dir)),
+			"pi's session manager still has every private the view reaches into",
+		).toBe(true);
 	});
 
 	it("writes its file only where the view knows it does", () => {

@@ -17,10 +17,12 @@ import { CHILD_SAID_UNSETTLED, leftRunning } from "./child-requests.ts";
 import { oneReadAtOnce, PSS_WAIT_MS } from "./children.ts";
 import { endedLine } from "./conversation-events.ts";
 import {
+	askedBy,
 	type ControlBackend,
 	type ControlReply,
 	hostRefusal,
 } from "./dispatch.ts";
+import { type SnapshotPlaces, snapshotHeap } from "./heap-snapshot.ts";
 import type { ControlRequest, Measured, SessionIdentity } from "./protocol.ts";
 import { type Outcome, REPEAT_WINDOW_MS, repeats } from "./repeats.ts";
 import type { HeldOrder } from "./resume-held.ts";
@@ -103,6 +105,14 @@ export interface ConversationEngine {
 	 * still resumes one that never parked.
 	 */
 	restGivenUp?(entry: RosterEntry): string | undefined;
+	/**
+	 * Leave a resting conversation for the host's next start to resume,
+	 * clearing its park marker where it names this host's wake, so that
+	 * start's `restsParked` declines it; answers why, doing nothing, while
+	 * the host runs it or another holder's marker stands. Asked by a stop
+	 * that refused the wake of one whose child crashed mid-turn.
+	 */
+	leaveToStart?(entry: RosterEntry): string | undefined;
 	/**
 	 * Whether a conversation the host holds has lost its session file, so
 	 * nothing could ever resume it: a start drops it rather than keep it.
@@ -262,14 +272,6 @@ export interface LiveHost {
 	close(id: string, why?: string, handedOn?: boolean): Promise<void>;
 }
 
-// Who sent a control request, as it named itself; a name is only a
-// caller's word, so it is kept to one plain line.
-function askedBy(by: string | undefined): string {
-	return by === undefined
-		? "a control request that didn't say who sent it"
-		: `${by.replace(/\p{Cc}/gu, " ")} over the control socket`;
-}
-
 /** A held conversation the engine could not resume, and why. */
 export interface Unresumed {
 	readonly sessionId: string;
@@ -309,8 +311,8 @@ const hostPss = oneReadAtOnce(pssBytesOf);
 /**
  * Answer every control operation in the order that keeps holds durable.
  * With `admitAnother`, an open, adopt or wake while the host already
- * holds a conversation, or is starting one, must pass it first (the
- * rollout gate, rollout.ts); a refusal prepares and holds nothing.
+ * holds a conversation, or is starting one, must pass it first (as a
+ * child's oneConversation, child.ts); a refusal prepares and holds nothing.
  */
 export function hostBackend(options: {
 	identity: ControlBackend["identity"];
@@ -341,6 +343,15 @@ export function hostBackend(options: {
 	own?: () => Measured | Promise<Measured>;
 	/** How the host reads its own Pss, unless given as hostPss reads it. */
 	ownPss?: () => Promise<number | undefined>;
+	/** Where and how a heap snapshot is written, unless as heap-snapshot.ts writes one. */
+	snapshots?: Omit<SnapshotPlaces, "say">;
+	/**
+	 * Whether this process is one conversation's own, a child's, so a heap
+	 * snapshot stops nothing else. Without it, a snapshot is refused: on the
+	 * host's own thread it would stop every conversation there and the
+	 * watchdog's pings, and hold all their memory in its file.
+	 */
+	ownProcess?: boolean;
 }): HostBackend {
 	const { host, roster, engine, children } = options;
 	const now = options.now ?? (() => new Date());
@@ -605,8 +616,8 @@ export function hostBackend(options: {
 	async function beginOnce(
 		request: OpenRequest | AdoptRequest,
 	): Promise<unknown> {
-		// A begin's time runs from here, so the gate's census below comes
-		// out of it: the caller's wait began when it asked (BEGINS_WITHIN_MS).
+		// A begin's time runs from here, so a gate's ask below comes out
+		// of it: the caller's wait began when it asked (BEGINS_WITHIN_MS).
 		const taken = Date.now();
 		const another = roster.entries().length + beginning > 0;
 		beginning += 1;
@@ -905,6 +916,29 @@ export function hostBackend(options: {
 							...stranded(),
 						].map(({ sessionId, state }) => ({ sessionId, state })),
 					};
+				case "heap-snapshot":
+					// Only the process a conversation runs in can write its heap. The
+					// server passes one a child runs to that child (server.ts), so
+					// one reaching here unheld runs nowhere, as a parked one.
+					if (host.holds(request.sessionId) === undefined)
+						throw hostRefusal(
+							"unsupported",
+							`Conversation ${request.sessionId} runs in no process here, so it has no heap to snapshot; resume it first`,
+						);
+					if (options.ownProcess !== true)
+						throw hostRefusal(
+							"unsupported",
+							`Conversation ${request.sessionId} runs on the host's own thread, beside every other conversation there and the watchdog, so a snapshot would stop them all; only one in a child of its own can be snapshot`,
+						);
+					return snapshotHeap(
+						request.sessionId,
+						live(request.sessionId).state,
+						request.by,
+						{
+							...options.snapshots,
+							...(options.say ? { say: options.say } : {}),
+						},
+					);
 				case "close":
 				case "release":
 					return end(request);
@@ -946,11 +980,13 @@ function namedIn(answer: unknown): string | undefined {
 
 /**
  * The phases of a conversation's start, each marked as it ends. A resume
- * has the start's own ask for more time, the gate on another one running
- * and the session file read; an open has its conversation prepared and
+ * has the start's own ask for more time, the gate on another one running,
+ * the wait for an earlier host's child to let go of one that stays in
+ * the host, and the session file read; an open has its conversation prepared and
  * held in the roster. Then both have an earlier host's tools reaped,
  * pi's runtime built (its model runtime, its services with every
- * extension loaded, durable's store opened and pi's session made, then
+ * extension loaded, its held log's view taken again over what they
+ * leave behind, durable's store opened and pi's session made, then
  * the rest, its extensions' session start among it), its screen or
  * headless binding, durable's recovery begun and, for an open with first
  * words, those words held. A start whose screen asks the person answers
@@ -961,12 +997,14 @@ export type StartPhase =
 	| "asked"
 	| "ask"
 	| "gate"
+	| "left"
 	| "log"
 	| "prepare"
 	| "roster"
 	| "reap"
 	| "models"
 	| "services"
+	| "retake"
 	| "store"
 	| "session"
 	| "runtime"

@@ -22,6 +22,8 @@
  *   wait, so its time limit can start there (clock.ts).
  * - `<id>.end`: its shell's exit status, written as the shell exits,
  *   which goes with the job into the outcome file when it is given up.
+ * - `<id>.late`: one line its waiting shell prints once, written once a
+ *   keep finds the job still waiting past when it was due (late.ts).
  * - `room`: the room left, as words ("2 VM tests and 8 builds more"),
  *   or nothing, written with queue.json, which a shell says when its
  *   work ends.
@@ -40,6 +42,7 @@ import {
 	statSync,
 } from "node:fs";
 import { join } from "node:path";
+import { removeTree } from "../files/remove-tree.ts";
 import { runtimeDir } from "../paths.ts";
 import { clearWriting, writeWhole } from "../write-whole.ts";
 import { awaitedNow, NOBODY } from "./awaited.ts";
@@ -50,8 +53,10 @@ import {
 	placeFetchedGit,
 	worldGit,
 } from "./fetched.ts";
+import type { Late } from "./job.ts";
 import { mayKeep } from "./keeper.ts";
 import { keptOutcomes } from "./kept-outcomes.ts";
+import { lateNow, lateSaid } from "./late.ts";
 import {
 	besideNow,
 	capFor,
@@ -98,7 +103,7 @@ const STALE_LOCK_MS = 10_000;
  * folder for queue.json. A watch isn't recursive, so one on the queue's
  * folder hears nothing made inside this one.
  */
-const LOCK_FOLDER = "locks";
+export const LOCK_FOLDER = "locks";
 
 /** How often queue.json is written when nothing in it changes. */
 export const HEARTBEAT_MS = 30_000;
@@ -166,6 +171,18 @@ export function machineQueueDir(
 	// cache folder, where its node looks too.
 	const runtime = runtimeDir(env);
 	return runtime ? join(runtime, "jobs") : undefined;
+}
+
+/**
+ * The queue's lock folder, where every session on the machine keeps
+ * what it shares beside the locks, such as a Mac's swap history: the
+ * queue and a council's start read the one folder.
+ */
+export function machineLockDir(
+	env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+	const queue = machineQueueDir(env);
+	return queue === undefined ? undefined : join(queue, LOCK_FOLDER);
 }
 
 /** Whether some session keeps the queue at `dir`, by queue.json's age. */
@@ -290,6 +307,7 @@ const JOB_FILES: readonly string[] = [
 	"began",
 	"capped",
 	"end",
+	"late",
 	"plan",
 	"plan.planning",
 	"fetched",
@@ -426,7 +444,7 @@ export function queueFolder(
 		try {
 			work();
 		} finally {
-			rmSync(lock, { recursive: true, force: true });
+			removeTree(lock);
 		}
 	};
 
@@ -535,6 +553,19 @@ export function queueFolder(
 				replace(path(job.id, "job"), `${JSON.stringify(noted)}\n`);
 			}
 			return noted;
+		});
+
+	/** Marks each job late that only now is, telling its waiter once. */
+	const noteLate = (queue: Job[], late: ReadonlyMap<string, Late>): Job[] =>
+		queue.map((job) => {
+			const found = late.get(job.id);
+			if (found === undefined) return job;
+			const marked = { ...job, late: found };
+			// Said before it is marked: a mark that fails is found again at the
+			// next keep, while a line that failed behind its mark never would be.
+			replace(path(job.id, "late"), `${lateSaid(marked, found)}\n`);
+			replace(path(job.id, "job"), `${JSON.stringify(marked)}\n`);
+			return marked;
 		});
 
 	/** A planning job as its plan leaves it, kept once that changed it. */
@@ -646,11 +677,17 @@ export function queueFolder(
 								: job,
 						)
 					: answered;
-				const queue = noteWaits(
+				const reasons = waitReasons(
 					turned,
-					waitReasons(turned, reading, now, ruled, awaited, first),
+					reading,
 					now,
+					ruled,
+					awaited,
+					first,
 				);
+				const waits = noteWaits(turned, reasons, now);
+				const late = lateNow(waits, reasons, reading, now, awaited, first);
+				const queue = noteLate(waits, late);
 				if (next) {
 					const turn = queue.find((job) => job.id === next.id) as Job;
 					replace(path(next.id, "job"), `${JSON.stringify(turn)}\n`);

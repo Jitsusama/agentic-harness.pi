@@ -11,6 +11,7 @@
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { lensFor, tooLargeToAsk } from "../../../lib/core/review/ask/prompt.ts";
+import type { CouncilStart } from "../../../lib/core/review/ask/start-spacing.ts";
 import {
 	type AskRound,
 	type ChangeRef,
@@ -56,6 +57,7 @@ import {
 	keepsItsOwnClocks,
 	substituting,
 } from "./ask-reviewer.ts";
+import { briefFitsARoom, roomFor, roomHarness } from "./ask-room.ts";
 import { type RoundSeat, rosterOrThrow } from "./ask-roster.ts";
 import {
 	type AskParams,
@@ -65,7 +67,12 @@ import {
 	councilFindingsBehind,
 	material,
 	nextSeq,
+	ROOM_ROUND,
+	refsOf,
 	renderFindings,
+	rereadFailed,
+	treeGone,
+	waitChanged,
 } from "./ask-round.ts";
 import { NARROWER_WEIGHING } from "./ask-weigh.ts";
 import { type Answer, type boundFor, refuse, say } from "./shared.ts";
@@ -77,11 +84,12 @@ export async function askCouncil(
 	params: AskParams,
 	seat: RoundSeat,
 	watch: RoundWatch,
+	rebind: () => Promise<Bound>,
 ): Promise<Answer> {
-	const set = await councilRound(bound, change, params, seat);
+	const set = await councilRound(bound, change, params, seat, rebind);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
-	const { waited } = set;
+	const { waited, room } = set;
 
 	const { run, warnings } = await runCouncil(
 		{
@@ -91,7 +99,7 @@ export async function askCouncil(
 			...readFrom(tree, proposal.headCommit, proposal.baseCommit),
 			...givenBy(ISOLATED, conventions),
 		},
-		deps(change, tree.path, watch, charters),
+		deps(change, tree.path, watch, charters, undefined, room),
 	);
 
 	// The same call `opened` made, and guarded the same way. `keep`
@@ -121,65 +129,142 @@ const NARROWER_COUNCIL =
  * a background round both make it: the roster, the change's material,
  * the tree it reads, each reviewer's lens and the prompt. Or the
  * refusal, when the round isn't earned or no tree can be cut.
+ *
+ * Built before its wait for a start and read again after it, since the
+ * wait can last hours: on 28 November a council on mycelium#572 read a
+ * head the change had moved past by its start, and two others failed
+ * every reviewer on a tree folder gone by theirs. Read again through
+ * `rebind`, since a bound target reads its diff once and would pair a
+ * moved head with the diff from before.
  */
 async function councilRound(
-	bound: Awaited<ReturnType<typeof boundFor>>,
+	bound: Bound,
 	change: ChangeRef,
 	params: AskParams,
 	seat: RoundSeat,
+	rebind: () => Promise<Bound>,
 ) {
 	const { roster, chosen } = await rosterOrThrow(params, "reviewers", seat);
 	await claimIdentities(change, "reviewer", roster.reviewers);
-	const { proposal, diff } = await material(bound);
-	const unearned = await councilRefused(change, proposal.headCommit, params);
-	if (unearned !== undefined) return { refused: refuse(unearned) };
-	const tree = await treeForRound(
-		bound.repo,
-		proposal.headCommit,
-		params.repo ?? seat.cwd,
-		filesToRead(diff),
+	// Everything that follows from the change's material, made once before
+	// the wait and again after it.
+	const build = async ({ proposal, diff }: Material) => {
+		const unearned = await councilRefused(change, proposal.headCommit, params);
+		if (unearned !== undefined) return { refused: refuse(unearned) };
+		const tree = await treeForRound(
+			bound.repo,
+			proposal.headCommit,
+			params.repo ?? seat.cwd,
+			filesToRead(diff),
+		);
+		if ("refusal" in tree) return { refused: refuse(tree.refusal) };
+		// After the tree, because a lens can come from the repo under review
+		// and that is the tree it comes from. Before the round, because a
+		// reviewer running without the lens it was asked for files generic
+		// findings under a specialist's name.
+		const charters = await chartersFor(roster, tree, "reviewers", diff);
+		const conventions = await guidanceFor(tree, diff);
+		const prompt = councilPrompt({
+			proposal,
+			diff,
+			...(params.intent === undefined ? {} : { intent: params.intent }),
+			...conventions,
+		});
+		const tooLarge = tooLargeToAsk(prompt, NARROWER_COUNCIL);
+		if (tooLarge !== undefined) return { refused: refuse(tooLarge) };
+		return { proposal, tree, charters, conventions, prompt };
+	};
+	const first = await build(await material(bound));
+	if (first.refused !== undefined) return { refused: first.refused };
+	let built = first;
+	// Before the start, since a round whose reviewers run on a room
+	// doesn't wait on this machine's memory or CPU, only its place in
+	// the line and the spacing. Of what is built now, so a room asked
+	// after a rebuild reads the head and the tree the round reads.
+	const roomNow = async () => {
+		const { prompt, proposal, tree } = built;
+		const briefFits = briefFitsARoom(prompt);
+		return briefFits
+			? await roomFor(change, proposal.headCommit, () => roomHarness(tree.path))
+			: undefined;
+	};
+	const asked = await roomNow();
+	let start = await awaitRosterStart(
+		change.label,
+		seat.signal,
+		"council",
+		asked === undefined ? undefined : ROOM_ROUND,
 	);
-	if ("refusal" in tree) return { refused: refuse(tree.refusal) };
-	// After the tree, because a lens can come from the repo under review
-	// and that is the tree it comes from. Before the round, because a
-	// reviewer running without the lens it was asked for files generic
-	// findings under a specialist's name.
-	const charters = await chartersFor(roster, tree, "reviewers", diff);
-	const conventions = await guidanceFor(tree, diff);
-	const prompt = councilPrompt({
-		proposal,
-		diff,
-		...(params.intent === undefined ? {} : { intent: params.intent }),
-		...conventions,
-	});
-	const tooLarge = tooLargeToAsk(prompt, NARROWER_COUNCIL);
-	if (tooLarge !== undefined) return { refused: refuse(tooLarge) };
-	const start = await awaitRosterStart(change.label, seat.signal, "council");
 	if (start.cancelled !== undefined)
 		return { refused: refuse(start.cancelled) };
-	// Asked again after the wait: a council on this head queued ahead of
-	// this one writes its ledger entry only as it opens, a spacing ago.
-	// Refused then, it gives its slot back, so the next round on the
-	// machine waits behind none that never started.
-	if (start.waited !== undefined) {
-		const since = await councilRefused(change, proposal.headCommit, params);
-		if (since !== undefined) {
-			await start.release?.();
-			return { refused: refuse(since) };
+	const said: string[] = [];
+	// Read again and built again after a wait, which can last hours,
+	// keeping the start held. Building asks for the tree again, which
+	// dates a still one so no sweep takes it as the reviewers start, and
+	// cuts afresh one a sweep took. It asks the ledger again too: a
+	// council on this head queued ahead of this one writes its entry only
+	// as it opens, a spacing ago. Refused, or failing, it gives its slot
+	// back, so the next round on the machine waits behind none that never
+	// started.
+	const readAgain = async (held: CouncilStart): Promise<Answer | undefined> => {
+		const wasGone = treeGone(built.tree);
+		let again: Material;
+		let rebuilt: Awaited<ReturnType<typeof build>>;
+		try {
+			again = await material(await rebind());
+			rebuilt = await build(again);
+		} catch (error) {
+			await held.release?.();
+			return refuse(rereadFailed(error));
+		}
+		if (rebuilt.refused !== undefined) {
+			await held.release?.();
+			return rebuilt.refused;
+		}
+		const changed = waitChanged(
+			refsOf([{ change, proposal: built.proposal }]),
+			refsOf([{ change, proposal: again.proposal }]),
+			wasGone,
+		);
+		built = rebuilt;
+		if (changed !== undefined) said.push(changed);
+		return undefined;
+	};
+	const firstWaited = start.waited;
+	if (firstWaited !== undefined) {
+		const refused = await readAgain(start);
+		if (refused !== undefined) return { refused };
+	}
+	// Read again, since the wait can last hours: a room taken out of the
+	// config while it waited sends the round back to wait on the bars
+	// here, which it didn't, and a room moved to another is the new one.
+	const room = asked === undefined ? undefined : await roomNow();
+	if (asked !== undefined && room === undefined) {
+		await start.release?.();
+		start = await awaitRosterStart(change.label, seat.signal, "council");
+		if (start.cancelled !== undefined)
+			return { refused: refuse(start.cancelled) };
+		if (start.waited !== undefined) {
+			const refused = await readAgain(start);
+			if (refused !== undefined) return { refused };
 		}
 	}
+	const waited = [start.waited ?? firstWaited, ...said].filter(Boolean);
 	return {
 		roster,
 		chosen,
-		proposal,
-		tree,
-		charters,
-		conventions,
-		prompt,
-		waited: start.waited,
+		...built,
+		room,
+		waited: waited.length === 0 ? undefined : waited.join(" "),
 		...(start.release === undefined ? {} : { release: start.release }),
 	};
 }
+
+/** The change and its diff, as a council round reads them. */
+type Material = Awaited<ReturnType<typeof material>>;
+
+/** A target bound to the change under review. */
+type Bound = Awaited<ReturnType<typeof boundFor>>;
 
 /**
  * Why a council on `change` at `head` is refused, from the rounds the
@@ -221,10 +306,12 @@ export async function startRound(
 	change: ChangeRef,
 	params: AskParams,
 	seat: RoundSeat,
+	rebind: () => Promise<Bound>,
 ): Promise<Answer> {
-	const set = await councilRound(bound, change, params, seat);
+	const set = await councilRound(bound, change, params, seat, rebind);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
+	const { room } = set;
 	const bounding = await boundsForRound();
 	const starter = reviewerStarter(getParentPiInstall(), runArtifactDir());
 	const store = createRunStore(runDir());
@@ -278,6 +365,7 @@ export async function startRound(
 					// disk, so a finding it did not write down before it
 					// died is a finding nothing can recover.
 					extraExtensions: [journalPack(), ...fencePacks(tree.path)],
+					...(room === undefined ? {} : { room }),
 					...lensFor(charters.get(participant.id)),
 					runId,
 					stateDir: runArtifactDir(),
@@ -309,16 +397,27 @@ export async function startRound(
 	// Held as a job where a host is loaded, so the model is told when
 	// the round is ready rather than polling for it. Only once something
 	// was started, since a round that started nobody is already settled.
-	const watched =
-		started === 0
-			? undefined
-			: watchStartedRound({
-					bus,
-					runId: run.id,
-					label: `council ${run.id} on ${change.label}`,
-					participants: run.participants.map((participant) => participant.id),
-					...roundReading(artifacts, run),
-				});
+	// A watch that can't be set up, as on a bus a switch left behind,
+	// leaves the round unwatched rather than answering as a refusal: its
+	// reviewers are running, and a refusal with no run id invites a
+	// second round beside them.
+	let unwatched: string | undefined;
+	let watched: ReturnType<typeof watchStartedRound>;
+	try {
+		watched =
+			started === 0
+				? undefined
+				: watchStartedRound({
+						bus,
+						runId: run.id,
+						label: `council ${run.id} on ${change.label}`,
+						participants: run.participants.map((participant) => participant.id),
+						...roundReading(artifacts, run),
+					});
+	} catch (error) {
+		watched = undefined;
+		unwatched = `It couldn't be held as a job: ${error instanceof Error ? error.message : String(error)}`;
+	}
 
 	// Through the same composition as every other answer. This built
 	// its own for as long as it existed, which is how it came to print
@@ -335,6 +434,7 @@ export async function startRound(
 				? []
 				: watched === undefined
 					? [
+							...(unwatched === undefined ? [] : [unwatched]),
 							"Finish it with review_ask collect once they are done. Until then it reads as opened and never settled, which is what it is.",
 						]
 					: [
@@ -487,6 +587,13 @@ export async function retryOne(
 		asked.role === "judge" ? NARROWER_WEIGHING : NARROWER_COUNCIL,
 	);
 	if (tooLarge !== undefined) return refuse(tooLarge);
+	// A reviewer goes to the room a round would take now, since one no
+	// room took is retried for it, and one sent here would be load past
+	// the bars its round skipped. A judge runs here, as a weighing does.
+	const room =
+		asked.role !== "judge" && briefFitsARoom(prompt)
+			? await roomFor(change, proposal.headCommit, () => roomHarness(tree.path))
+			: undefined;
 	const watch = watchFor(asked.role === "judge" ? "judge" : "council");
 	const { run: fresh, warnings } =
 		asked.role === "judge"
@@ -508,7 +615,7 @@ export async function retryOne(
 						...read,
 						...given,
 					},
-					substituting(deps(change, tree.path, watch, charters, held.id)),
+					substituting(deps(change, tree.path, watch, charters, held.id, room)),
 				);
 
 	const outcome = fresh.outcomes[0];

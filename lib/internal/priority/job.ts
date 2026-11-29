@@ -5,6 +5,7 @@
 
 import type { Kind, Walk } from "./needs.ts";
 import type { Beside } from "./outcome.ts";
+import type { PushClass } from "./push-class.ts";
 
 /** One piece of heavy work, waiting for its turn or running. */
 export interface Job {
@@ -32,6 +33,18 @@ export interface Job {
 	/** When it asked for its turn. */
 	readonly since: string;
 	/**
+	 * When its turn is due to start by, in epoch milliseconds: as its
+	 * command gave it through due-to-start.ts's `DUE_TO_START_VARIABLE`, or
+	 * its kind's bound past `since`. A job an older harness asked for
+	 * carries none, and is due by that bound (due-to-start.ts's `dueBy`).
+	 */
+	readonly dueToStart?: number;
+	/**
+	 * Where it stood when a keep first found it past {@link dueToStart}
+	 * with no turn yet, noted once, as its waiter was told (late.ts).
+	 */
+	readonly late?: Late;
+	/**
 	 * The token of the boot it was asked in, where the machine mints one,
 	 * so a queue folder that outlasts a reboot sets it aside after one.
 	 */
@@ -40,6 +53,14 @@ export interface Job {
 	readonly started?: string;
 	/** What a walk of World's objects does, read from its whole command. */
 	readonly walk?: Walk;
+	/**
+	 * The class a walk of World's objects gave World's push gate, as
+	 * push-class.ts's `pushClassOf` reads it from its command and the
+	 * environment its shell runs with: walks wait among themselves by it,
+	 * 0 first (next-turn.ts's `waitingInOrder`). A walk an older harness
+	 * asked for carries none, and waits as 2.
+	 */
+	readonly pushClass?: PushClass;
 	/**
 	 * It sends its whole run to a builder elsewhere, as a committed
 	 * changed-checks or a `nix-offload there --here-when-idle` does
@@ -126,6 +147,18 @@ export interface Job {
 	 */
 	readonly grewAt?: string;
 	readonly grewTo?: number;
+}
+
+/**
+ * A job found waiting past when it was due to start: when it was found,
+ * its place in line then, once it had one, why it waited, and what held
+ * it, in plain words, as its waiter was told.
+ */
+export interface Late {
+	readonly at: string;
+	readonly place?: number;
+	readonly reason: WaitReason;
+	readonly heldBy: string;
 }
 
 /** Time spent waiting on each reason, those it never waited on left out. */
@@ -225,8 +258,17 @@ export function isVm(job: Pick<Job, "kind">): boolean {
  * Whether a job takes the quick turn: a build marked quick whose shell
  * reads its own cap, which a shell an older harness started can't, or a
  * push of World marked quick, which it is when it leaves out its LFS
- * scan (see needs.ts's `PUSH_GIB`). A quick push still counts as a walk
- * while it runs, but waits for no other walk to end.
+ * scan (see needs.ts's `PUSH_GIB`). A quick push waits for no other walk
+ * to end, and while it runs it holds no walk's place: it maps no packs,
+ * and walks are held to a count only because walks side by side evict
+ * each other's (needs.ts's `WALKS_AT_ONCE`). On 28 November, with the
+ * minute's full stall at 5 to 7 and so one walk at a time, quick pushes
+ * held that place from 05:45Z to 06:31Z, each running 5 to 34 minutes
+ * as it waited on World's push gate yet peaking at 0 to 6 MB, and a
+ * fetch of two branches waited 3,704 s, the last 46 minutes behind them
+ * alone, to run 4 s. A push that does add an LFS file runs its scan
+ * under this light booking, and now beside a walk too; none of about 30
+ * that night did.
  */
 export function isQuick(job: Job): boolean {
 	if (job.quick !== true || job.cappable !== true) return false;

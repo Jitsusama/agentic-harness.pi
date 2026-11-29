@@ -10,6 +10,7 @@
  * draft about itself.
  */
 
+import { dirname } from "node:path";
 import type { Exec } from "../exec/index.ts";
 import { run } from "../exec/index.ts";
 import { resolveRepo, resolveTarget } from "./bind.ts";
@@ -158,10 +159,14 @@ export function createReviewEngine(deps: ReviewEngineDeps): ReviewEngine {
 			"rev-parse",
 			"--show-toplevel",
 		]);
+		// A bare repository has no work tree, so it answers no top level;
+		// its git dir stands in, where its remotes are kept. Without this a
+		// bare World clone probed as nothing, so nobody could claim it and
+		// no pin could match (28 November).
+		const repoRoot = top.code === 0 ? top.stdout.trim() : await bareGitDir(cwd);
 		// Not being in a repo is an ordinary answer, not a failure:
 		// a reference can still be a URL.
-		if (top.code !== 0) return {};
-		const repoRoot = top.stdout.trim();
+		if (repoRoot === undefined) return {};
 
 		const remotes = await deps.exec("git", [
 			"-C",
@@ -179,6 +184,33 @@ export function createReviewEngine(deps: ReviewEngineDeps): ReviewEngine {
 			.filter((url): url is string => Boolean(url));
 		const origin = lines.find((words) => words[0] === "remote.origin.url")?.[1];
 		return { repoRoot, remoteUrls, ...(origin ? { origin } : {}) };
+	}
+
+	/**
+	 * The git dir of the bare repository `cwd` is in, or nothing. One that
+	 * lies inside a work tree is nothing too: its config, remotes and all,
+	 * is whoever wrote that clone's to choose, as a test fixture's or a
+	 * planted one's would be, not a repository the person cloned.
+	 */
+	async function bareGitDir(cwd: string): Promise<string | undefined> {
+		const read = await deps.exec("git", [
+			"-C",
+			cwd,
+			"rev-parse",
+			"--is-bare-repository",
+			"--absolute-git-dir",
+		]);
+		if (read.code !== 0) return undefined;
+		const [bare, found] = read.stdout.trim().split("\n");
+		const dir = found?.trim();
+		if (bare !== "true" || !dir) return undefined;
+		const around = await deps.exec("git", [
+			"-C",
+			dirname(dir),
+			"rev-parse",
+			"--is-inside-work-tree",
+		]);
+		return around.stdout.trim() === "true" ? undefined : dir;
 	}
 
 	/** Wrap a resolved target in everything reachable from it. */

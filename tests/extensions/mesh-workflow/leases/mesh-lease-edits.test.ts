@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createBoard } from "../../../../lib/mesh/lease.ts";
+import { createBoard, LEASE_WORDS_CHARS } from "../../../../lib/mesh/lease.ts";
 import { endTurn } from "../../../support/turn-end.ts";
 import {
 	fixture,
@@ -199,6 +199,35 @@ describe("a lease", () => {
 		);
 	});
 
+	// A holder names the files it changes as it likes, so each is cut,
+	// and none floods what the rewrite is refused with. Files in one
+	// checkout share its long head, so the cut keeps each one's tail
+	// (#2243's fourth council, F4 and F19).
+	it("says a long file another peer changes cut short when a rewrite is stopped", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		const subject = join(fixture.root, `${"x".repeat(300)}.ts`);
+		leased("session-w", { checkout: fixture.root, subject });
+		const { fire } = await startSession();
+
+		const first = (await fire(
+			"tool_call",
+			{
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "b",
+				input: { command: "git reset --hard" },
+			},
+			{ cwd: fixture.root },
+		)) as { reason?: string } | undefined;
+
+		const half = LEASE_WORDS_CHARS / 2;
+		expect(first?.reason).toContain(
+			`is changing ${subject.slice(0, half)}...${subject.slice(-half)}`,
+		);
+		expect(first?.reason).not.toContain(subject);
+	});
+
 	it("lets a rewrite go ahead beside a peer in another checkout, or one that has ended", async () => {
 		mkdirSync(join(fixture.root, ".git"));
 		peer("session-w", ["WCJQSG"], []);
@@ -260,6 +289,26 @@ describe("a lease", () => {
 		expect(first.reason).toContain(
 			`is working on what \`git checkout main OWNERQ: 'yes' 'no'\` left in ${fixture.root},`,
 		);
+	});
+
+	// A holder's why runs as long as it writes, so it is cut as a
+	// holder's work is, whole characters each.
+	it("says a long why of a rewrite cut short", async () => {
+		mkdirSync(join(fixture.root, ".git"));
+		peer("session-w", ["WCJQSG"], []);
+		leased("session-w", {
+			subject: fixture.root,
+			checkout: fixture.root,
+			why: `${"a".repeat(119)}\u{1F344}${"b".repeat(2_000)}`,
+		});
+		const { fire } = await startSession();
+
+		const first = (await fire(...editing("a.ts"))) as { reason?: string };
+
+		expect(first.reason).toContain(
+			`is working on what \`${"a".repeat(119)}\u{1F344}...\` left in ${fixture.root},`,
+		);
+		expect(first.reason).not.toContain("b".repeat(10));
 	});
 
 	// A paused presence may name no address, and its lease still stops.
@@ -346,6 +395,32 @@ describe("a lease", () => {
 		expect(sent[1]?.message.details).toMatchObject({
 			why: ["about this peer's work, let go unanswered by P9R1KI"],
 		});
+	});
+
+	it("leaves a question let go be once its asker withdrew it", async () => {
+		const { sent, asked } = await answeredByP9R1KI();
+
+		const withdrawal = fromElsewhere({
+			text: "asked the wrong way",
+			supersedes: asked.id,
+		});
+		await vi.waitFor(() =>
+			expect(
+				sent.some((one) =>
+					String(one.message.content).includes(withdrawal.text),
+				),
+				"the withdrawal reaches the conversation",
+			).toBe(true),
+		);
+		const heard = sent.length;
+		createBoard(join(fixture.paths.mesh, "leases")).hold({
+			session: "session-p",
+			leases: [],
+		});
+
+		// A real pause: the test is that the question isn't taken up in it.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(sent).toHaveLength(heard);
 	});
 
 	it("leaves a question let go be once another peer answered it", async () => {

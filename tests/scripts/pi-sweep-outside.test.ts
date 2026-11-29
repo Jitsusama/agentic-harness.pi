@@ -22,7 +22,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { liveQuestTrees } from "../../extensions/quest-workflow/claims.ts";
@@ -56,6 +56,8 @@ const seen = vi.hoisted(() => ({
 	betweenIdleTakes: [] as (undefined | (() => Promise<void>))[],
 	treesDirs: [] as (string | undefined)[],
 	execs: [] as Exec[],
+	lockWaits: [] as (number | undefined)[],
+	listsMerged: [] as boolean[],
 }));
 
 vi.mock("../../extensions/quest-workflow/config.ts", () => ({
@@ -81,7 +83,11 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		treesDir?: string;
 		exec: Exec;
 		providers: () => readonly TreeProvider[];
+		lockWaitMs?: number;
+		mergedHeads?: unknown;
 	}) => {
+		seen.lockWaits.push(deps.lockWaitMs);
+		seen.listsMerged.push(deps.mergedHeads !== undefined);
 		seen.claims.push(deps.claims());
 		seen.rests.push(deps.restMs);
 		seen.idleTakes.push(deps.idleTakes);
@@ -140,6 +146,8 @@ beforeEach(() => {
 	seen.betweenIdleTakes.length = 0;
 	seen.treesDirs.length = 0;
 	seen.execs.length = 0;
+	seen.lockWaits.length = 0;
+	seen.listsMerged.length = 0;
 });
 afterEach(() => {
 	clearTreeProviders();
@@ -182,7 +190,7 @@ function questListing(
 		`---\nid: ${id}\nkind: quest\nstatus: ${status}\npriority: active\n` +
 			"rank: 1\nstarted: 2026-07-31\nupdated: 2026-07-31\n" +
 			`trees:\n  - path: ${path}\n    providerId: git-worktree\n` +
-			`    repoRoot: ${path}\n    origin: cut\n` +
+			`    repoRoot: ${path}\n    origin: scaffolded\n` +
 			"---\n\n# Holding trees\n\n## Summary\n\nA quest with a tree.\n",
 	);
 }
@@ -247,7 +255,7 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 
 	expect(ran, "how the run ended").toEqual({ end: "ran", troubles: [] });
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT] },
+		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
 	]);
 	expect(seen.rests, "the rest it was asked for").toEqual([undefined]);
 	expect(
@@ -261,6 +269,16 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 		"how long it may judge them for, so a loaded machine gets fewer",
 	).toBeGreaterThanOrEqual(60 * 1000);
 	expect(seen.idleWithin[0]).toBeLessThan(60 * 60 * 1000);
+	// Minutes behind a host's sweep, yet well inside the unit's two hours.
+	expect(
+		seen.lockWaits[0],
+		"how long it waits its turn for the lock",
+	).toBeGreaterThanOrEqual(5 * 60 * 1000);
+	expect(seen.lockWaits[0]).toBeLessThan(2 * 60 * 60 * 1000);
+	expect(
+		seen.listsMerged,
+		"it alone lists the pull requests merged into trunk",
+	).toEqual([true]);
 	expect(
 		seen.treesDirs[0],
 		"where it finishes removals stopped part way, as it paces them: the broker's own trees",
@@ -300,7 +318,34 @@ it("claims the trees another realm's live quests list, and no sealed one's", asy
 	await sweepOutside({ env: {} });
 
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT] },
+		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
+	]);
+});
+
+it("passes on to the idle rules a live quest's older tree here", async () => {
+	// The repository's last tree counts as newest only while its folder stands.
+	const trees = mkdtempSync(join(tmpdir(), "outside-trees-"));
+	const older = join(trees, "older");
+	const newest = join(trees, "newest");
+	mkdirSync(older);
+	mkdirSync(newest);
+	const id = "QEST-20260731-AAAAAA";
+	mkdirSync(join(seen.quests, id), { recursive: true });
+	const tree = (path: string) =>
+		`  - path: ${path}\n    providerId: git-worktree\n` +
+		`    repoRoot: /src/repo\n    host: ${hostname()}\n    origin: scaffolded\n`;
+	writeFileSync(
+		join(seen.quests, id, "README.md"),
+		`---\nid: ${id}\nkind: quest\nstatus: active\npriority: active\n` +
+			"rank: 1\nstarted: 2026-07-31\nupdated: 2026-07-31\n" +
+			`trees:\n${tree(older)}${tree(newest)}` +
+			"---\n\n# Holding trees\n\n## Summary\n\nA quest with two trees.\n",
+	);
+
+	await sweepOutside({ env: {} });
+
+	expect(seen.claims, "the claims the sweep was given").toEqual([
+		{ held: [], untilSpent: [older, newest], idleMayTake: [older] },
 	]);
 });
 
@@ -842,7 +887,7 @@ it("sweeps past a quest named apart from its id, and ones still being made", asy
 
 	expect(ran.end, "how the run ended").not.toBe("failed");
 	expect(seen.claims, "the claims the sweep was given").toEqual([
-		{ held: [], untilSpent: [SPENT] },
+		{ held: [], untilSpent: [SPENT], idleMayTake: [] },
 	]);
 });
 

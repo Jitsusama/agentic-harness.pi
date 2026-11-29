@@ -78,6 +78,10 @@ describe("a runtime's proof", () => {
 	it("reads back what was written", () => {
 		const proof = proofFor("/nix/store/abc-pi-host-runtime-1.5.0");
 		expect(parseProof(JSON.stringify(proof))).toEqual(proof);
+		const mac = { ...proof, letBy: { on: "darwin", cases: 15 } };
+		expect(parseProof(JSON.stringify(mac)), "one that let cases by").toEqual(
+			mac,
+		);
 	});
 
 	it("refuses what isn't a proof, saying what's wrong", () => {
@@ -88,6 +92,14 @@ describe("a runtime's proof", () => {
 			[JSON.stringify({ ...proof, version: 2 }), "is version 2"],
 			[JSON.stringify({ ...proof, runtime: "relative" }), "lacks its runtime"],
 			[JSON.stringify({ ...proof, cases: "71" }), "lacks its runtime"],
+			[
+				JSON.stringify({ ...proof, letBy: { on: "mac", cases: 15 } }),
+				"without its platform or count",
+			],
+			[
+				JSON.stringify({ ...proof, letBy: { on: "darwin" } }),
+				"without its platform or count",
+			],
 		];
 		for (const [text, said] of cases)
 			expect(() => parseProof(text)).toThrow(said);
@@ -114,6 +126,41 @@ describe("a runtime's proof", () => {
 		symlinkSync(runtime, link);
 		expect(proofRefusal(proofFor(runtime), join(link, "pi"))).toBeUndefined();
 		expect(proofRefusal(proofFor(link), join(runtime, "pi"))).toBeUndefined();
+	});
+
+	it("stands a Mac's proof that let Linux's cases by only for a Mac", () => {
+		const { runtime, pi } = runtimeAt("proven");
+		const mac: HostProof = {
+			...proofFor(runtime),
+			letBy: { on: "darwin", cases: 15 },
+		};
+		expect(proofRefusal(mac, pi, "darwin"), "on a Mac").toBeUndefined();
+		expect(proofRefusal(mac, pi, "linux")).toContain(
+			"made on darwin, letting by 15 case(s) only linux runs, so it proves nothing for a host on linux",
+		);
+		expect(
+			proofRefusal(proofFor(runtime), pi, "linux"),
+			"every case ran",
+		).toBeUndefined();
+	});
+
+	it("refuses a proof that let cases by on Linux, where every case must run, wherever it is read", () => {
+		const { runtime, pi } = runtimeAt("proven");
+		const said =
+			"made on linux, letting by 2 case(s), though only a run on darwin may let any by";
+		const linux: HostProof = {
+			...proofFor(runtime),
+			letBy: { on: "linux", cases: 2 },
+		};
+		expect(proofRefusal(linux, pi, "linux"), "on Linux").toContain(said);
+		expect(proofRefusal(linux, pi, "darwin"), "on a Mac").toContain(said);
+		const windows: HostProof = {
+			...proofFor(runtime),
+			letBy: { on: "win32", cases: 2 },
+		};
+		expect(proofRefusal(windows, pi, "win32"), "on Windows").toContain(
+			"though only a run on darwin may let any by",
+		);
 	});
 
 	it("refuses a pi in another runtime, even one whose name starts the same", () => {
@@ -175,6 +222,67 @@ describe("what a run proves", () => {
 		];
 		for (const [change, said] of cases)
 			expect(provenBy({ ...passed, ...change })).toBe(said);
+	});
+
+	/** A run of 14 files whose first holds `skips`, each a skipped case with that meta, the rest passing. */
+	function skipping(...skips: Record<string, unknown>[]): RunSummary {
+		const assertionResults = skips.map((meta) => ({ status: "skipped", meta }));
+		return {
+			...passed,
+			numPassedTests: passed.numTotalTests - skips.length,
+			numPendingTests: skips.length,
+			testResults: [{ assertionResults }, ...passed.testResults.slice(1)],
+		};
+	}
+
+	/** What a Mac's skip of a case only Linux runs leaves in its meta. */
+	const onMac = { onlyOn: "linux", skippedOn: "darwin" };
+
+	it("lets by a case only Linux runs that skipped on a Mac, counting the cases that ran and saying what it let by", () => {
+		expect(provenBy(skipping(onMac, onMac))).toEqual({
+			files: 14,
+			cases: 69,
+			letBy: { on: "darwin", cases: 2 },
+		});
+	});
+
+	it("refuses every other skip beside one let by", () => {
+		const cases: [Record<string, unknown>, string][] = [
+			[{}, "no meta"],
+			[{ ...onMac, onlyOn: "never" }, "a word Node names no platform"],
+			[{ ...onMac, onlyOn: 1 }, "no word at all"],
+			[{ onlyOn: "linux" }, "no platform it skipped on"],
+			[{ ...onMac, skippedOn: "mac" }, "no platform Node names"],
+			// A report carries no exit, so the reporter's refusal of this
+			// is lost on host-prove's bare --report path.
+			[{ onlyOn: "darwin", skippedOn: "darwin" }, "its own run's platform"],
+			// Optimus gates merges on Linux, so there every case must run.
+			[{ onlyOn: "darwin", skippedOn: "linux" }, "a Mac's case on Linux"],
+			[{ onlyOn: "win32", skippedOn: "linux" }, "Windows's case on Linux"],
+			[{ onlyOn: "never", skippedOn: "linux" }, "a made-up one on Linux"],
+			[{ onlyOn: "win32", skippedOn: "darwin" }, "Windows's case on a Mac"],
+		];
+		for (const [meta, why] of cases)
+			expect(provenBy(skipping(onMac, meta)), why).toBe(
+				"1 of 71 cases skipped",
+			);
+	});
+
+	it("refuses a todo, whatever its meta says", () => {
+		const todo: RunSummary = {
+			...passed,
+			numPassedTests: 70,
+			numTodoTests: 1,
+			testResults: [
+				{ assertionResults: [{ status: "todo", meta: { onlyOn: "linux" } }] },
+			],
+		};
+		expect(provenBy(todo)).toBe("1 of 71 cases skipped");
+	});
+
+	it("proves nothing when every case skipped for another platform", () => {
+		const all = Array.from({ length: 71 }, () => onMac);
+		expect(provenBy(skipping(...all))).toBe("no case ran");
 	});
 });
 

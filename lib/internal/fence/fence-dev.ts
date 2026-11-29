@@ -53,12 +53,13 @@ import {
 	readFileSync,
 	readlinkSync,
 	realpathSync,
-	rmSync,
 	statSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
+import { removeTree } from "../files/remove-tree.ts";
+import { isOwnFolder, isPrivateFolder, makeFolder } from "./fence-folders.ts";
 import { PLAIN_SESSION } from "./fence-github.ts";
 import { FENCE_HIDDEN } from "./fence-hidden.ts";
 
@@ -310,7 +311,7 @@ function freshCopies(
 		// what was made of this set goes, so no half set is left.
 		if (started) {
 			try {
-				rmSync(folder, { recursive: true, force: true });
+				removeTree(folder);
 			} catch {
 				// Left for this pi's end, as its other sets are.
 			}
@@ -338,17 +339,6 @@ function hiddenIn(
 		);
 }
 
-/** Makes the folder `path` for this account alone, where no one has yet. */
-function makeFolder(path: string): void {
-	try {
-		mkdirSync(path, { mode: 0o700 });
-	} catch (error) {
-		// Another pi made it first, which isOwnFolder then judges.
-		if (!(error instanceof Error && "code" in error && error.code === "EEXIST"))
-			throw error;
-	}
-}
-
 /**
  * Removes each folder in `sessions` whose process has ended, where this
  * process's pid namespace made it and no process still has it mounted,
@@ -373,7 +363,7 @@ function removeEnded(sessions: string, pi: DevMaker): void {
 			if (mounted === null) mounted = pi.mounts();
 			if (mounted === undefined || mounted.includes(`/${FOLDER}/${name}/`))
 				continue;
-			rmSync(path, { recursive: true, force: true });
+			removeTree(path);
 		} catch {
 			// Held by something this process can't remove; the next one tries.
 		}
@@ -628,28 +618,6 @@ export function running(pid: number): boolean {
 function isFolder(path: string): boolean {
 	try {
 		return lstatSync(path).isDirectory();
-	} catch {
-		// Not there.
-		return false;
-	}
-}
-
-/** Whether `path` is a folder itself, owned by this process's account. */
-function isOwnFolder(path: string): boolean {
-	try {
-		const stat = lstatSync(path);
-		const uid = process.getuid?.();
-		return stat.isDirectory() && (uid === undefined || stat.uid === uid);
-	} catch {
-		// Not there.
-		return false;
-	}
-}
-
-/** Whether `path` is this account's own folder, which no other may reach. */
-function isPrivateFolder(path: string): boolean {
-	try {
-		return isOwnFolder(path) && (lstatSync(path).mode & 0o077) === 0;
 	} catch {
 		// Not there.
 		return false;

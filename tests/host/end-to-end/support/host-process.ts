@@ -5,11 +5,10 @@
  * is a module the process imports by path, exporting `engine`: the fake
  * one now, H1's createEngine once it lands.
  *
- * The host is given an open rollout gate, since it runs from a tree and
- * has no install to read one from; the gate has tests of its own. One
+ * The host admits every conversation, as one given no gate does. One
  * asked to admit a single conversation is given a gate that refuses
- * every other, as a gate over stale harnesses does, for a case that
- * needs a host to refuse an adopt (E22).
+ * every other, as a child's does, for a case that needs a host to
+ * refuse an adopt (E22).
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -33,19 +32,19 @@ const DISPATCH = resolve(
 );
 
 /** How long a host may take to go once told to. */
-const HOST_WAIT_MS = 20_000;
+export const HOST_WAIT_MS = 20_000;
 
 /**
  * How long a host may take to listen: a real engine loads pi first, and a
  * restarted host resumes every conversation it held before it listens.
  */
-const LISTEN_WAIT_MS = 120_000;
+export const LISTEN_WAIT_MS = 120_000;
 
 /**
  * How long an open may take to answer: a real engine loads pi and every
  * extension of the harness for the conversation before it commits.
  */
-const OPEN_WAIT_MS = 120_000;
+export const OPEN_WAIT_MS = 120_000;
 
 /** A running host process and the control requests a test makes of it. */
 export interface HostProcess {
@@ -94,9 +93,9 @@ export async function startHost(options: {
 	/** Flags for node itself, ahead of the host's source, as an inspector. */
 	nodeArgs?: readonly string[];
 }): Promise<HostProcess> {
-	const rollout = options.admitsOne
-		? `() => Promise.reject(hostRefusal("rollout_refused", "this host admits one conversation"))`
-		: "() => Promise.resolve()";
+	const places = options.admitsOne
+		? `{ rollout: () => Promise.reject(hostRefusal("rollout_refused", "this host admits one conversation")) }`
+		: "{}";
 	const source = `
 const { runHost } = await import(${JSON.stringify(RUN)});
 const { hostRefusal } = await import(${JSON.stringify(DISPATCH)});
@@ -106,7 +105,7 @@ const run = await runHost({
 	env: process.env,
 	engine,
 	ready: async () => {},
-	places: { rollout: ${rollout} },
+	places: ${places},
 });
 // A restart the host asked for: coming, then systemd's stop.
 process.once("SIGUSR2", () => {
@@ -200,6 +199,8 @@ function listening(
 ): Promise<string> {
 	return new Promise((done, fail) => {
 		let out = "";
+		// any time: a backstop for a host that never listens, which fires
+		// only once the start has already failed.
 		const timer = setTimeout(() => {
 			child.kill("SIGKILL");
 			fail(

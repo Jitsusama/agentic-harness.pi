@@ -71,8 +71,9 @@ export interface Host {
 	 * viewers connected, and wakes it in place when its wake file is
 	 * written (MYCELIUM_WAKE in its environment), a viewer types or one
 	 * attaches. Asked by the conversation itself once its park rule holds;
-	 * the park happens after the asking call returns. A host that can't
-	 * park a conversation leaves it out.
+	 * the park happens after the asking call returns, and one that never
+	 * stopped the conversation is said with PARK_REFUSED_EVENT. A host
+	 * that can't park a conversation leaves it out.
 	 */
 	park?(sessionId: string): void;
 	/**
@@ -194,6 +195,59 @@ export function isHostRestarting(value: unknown): value is HostRestarting {
 		typeof value.session === "string" &&
 		value.session.length > 0
 	);
+}
+
+/**
+ * A host emits this on a conversation's bus, within withSession, when a
+ * park it was asked for never stopped the conversation: its stop threw
+ * before it began, so the conversation runs on as it was. The park ran
+ * after the asking call returned (Host.park), so whatever said the
+ * conversation parks hears it here and takes that back.
+ */
+export const PARK_REFUSED_EVENT = "agentic-harness:park-refused";
+
+/** What PARK_REFUSED_EVENT carries: the conversation, and why it runs on. */
+export interface ParkRefused {
+	session: string;
+	why: string;
+}
+
+/** Whether an event from the shared bus says a host refused a park. */
+export function isParkRefused(value: unknown): value is ParkRefused {
+	return (
+		!!value &&
+		typeof value === "object" &&
+		"session" in value &&
+		typeof value.session === "string" &&
+		value.session.length > 0 &&
+		"why" in value &&
+		typeof value.why === "string"
+	);
+}
+
+/**
+ * The custom entry a host leaves in a conversation's log as it parks it
+ * to roll onto new host code, which the next pi to start on that log
+ * reads (lib/internal/reload/rolled.ts) to tell the session of its roll.
+ */
+export const HOST_ROLLED_ENTRY = "host:rolled";
+
+/** The host code a conversation rolls from and onto, each a version's name. */
+export interface RolledCode {
+	readonly from: string;
+	readonly onto: string;
+}
+
+/** What HOST_ROLLED_ENTRY holds. */
+export interface HostRolled extends RolledCode {
+	/** When it parked, as an ISO time. */
+	readonly at: string;
+	/**
+	 * Whether the host wakes it on the new code with nobody sending it
+	 * anything, as it does once the bash calls its park carried end; left
+	 * out where it doesn't.
+	 */
+	readonly wakes?: true;
 }
 
 /** An entry in the host's list of currently open conversations. */

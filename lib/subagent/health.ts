@@ -29,7 +29,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { getParentPiInstall } from "./install.ts";
+import { getParentPiInstall, type ResolvePiInstallDeps } from "./install.ts";
 
 /**
  * Stable prefix every consumer can grep on to detect the
@@ -86,21 +86,25 @@ export function createSubagentHealthCheck(
 }
 
 /**
- * Default singleton bound to the running pi process.
- *
- * Captured at module load. Production code uses this; the
- * factory above stays exported for tests and any consumer
- * that wants a fresh probe.
+ * The check production dispatch runs, against the running pi's install
+ * as it reads at this dispatch: the startup snapshot, healed when its
+ * package folder has gone and the entry script's own package stands in
+ * (see `getParentPiInstall`). Read each time rather than at module
+ * load, so a healed reading passes and one gone since is named.
+ * `deps` reaches the heal's walk up from the entry script, as
+ * `getParentPiInstall` says; production passes none.
  */
-export const checkSubagentRuntime: () => SubagentRuntimeError | null = (() => {
-	const install = getParentPiInstall();
+export function checkSubagentRuntime(
+	deps: Pick<ResolvePiInstallDeps, "holdsPackage"> = {},
+): SubagentRuntimeError | null {
+	const install = getParentPiInstall(deps);
 	return createSubagentHealthCheck({
 		paths: [install.node, install.entry, install.packageDir].filter(
 			(p): p is string => typeof p === "string" && p.length > 0,
 		),
 		exists: existsSync,
-	});
-})();
+	})();
+}
 
 /**
  * Pattern that matches the canonical "stale pi install"

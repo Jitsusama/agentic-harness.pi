@@ -26,9 +26,11 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { hosted, sessionCell } from "../../core/session/index.ts";
 import { offeredShellEnvironment } from "../shell/environment.ts";
+import { DUE_TO_START_VARIABLE, dueToStartOf } from "./due-to-start.ts";
 import { FETCHED_FOLDER, readsMain, worldGit } from "./fetched.ts";
 import { type QueueFolder, UNKEPT_MS } from "./folder.ts";
 import { planFor, planLines } from "./plan.ts";
+import { PUSH_CLASS_VARIABLE, pushClassOf } from "./push-class.ts";
 import { placePushHooks, pushesLine } from "./pushes.ts";
 import {
 	CHANGED_CHECKS_SENT_GIB,
@@ -190,12 +192,24 @@ export function queuedCommand(
 	// to what one never seen is held to, since a run the builder turned
 	// away ran here whole and says nothing of a send.
 	const seen = queueing.folder.peakFor(what);
-	const quest = offeredShellEnvironment()[QUEST_VARIABLE];
+	const offered = offeredShellEnvironment();
+	const quest = offered[QUEST_VARIABLE];
 	const sent =
 		kind !== "world-walk" &&
 		cwd !== undefined &&
 		(queueing.sendsWholeRun?.(command, cwd, quest) ?? false);
 	const walk = kind === "world-walk" ? walkOf(command, where) : undefined;
+	// The class World's push gate will rank it by, so it waits among the
+	// walks by the same: from the command, else the environment its shell
+	// starts with, pi's own with what extensions offer laid over it.
+	const pushClass =
+		kind === "world-walk"
+			? pushClassOf(
+					command,
+					where,
+					offered[PUSH_CLASS_VARIABLE] ?? process.env[PUSH_CLASS_VARIABLE],
+				)
+			: undefined;
 	// A push of World leaves out its LFS scan when it holds no LFS file
 	// (pushes.ts), chained after a rebase or not; without the hooks placed
 	// it runs them as it would.
@@ -235,7 +249,7 @@ export function queuedCommand(
 		!quick && (kind === "build" || kind === "vm-check")
 			? planFor(command)
 			: undefined;
-	const job: Job = {
+	const asked: Job = {
 		id: `${now.toString(36)}-${randomBytes(4).toString("hex")}`,
 		kind,
 		what,
@@ -243,12 +257,24 @@ export function queuedCommand(
 		...(lastRanS !== undefined ? { lastRanS } : {}),
 		...(quick ? { quick: true as const } : {}),
 		...(walk ? { walk } : {}),
+		...(pushClass !== undefined ? { pushClass } : {}),
 		...(sent ? { sent: true as const } : {}),
 		...(quest ? { quest } : {}),
 		...(plan ? { planning: true as const } : {}),
 		owner: { session: queueing.session, pid: ownerPid() },
 		since: new Date(now).toISOString(),
 		cappable: true,
+	};
+	// When it is due to start, read as its class is: from the command,
+	// else the environment its shell starts with.
+	const job: Job = {
+		...asked,
+		dueToStart: dueToStartOf(
+			command,
+			asked,
+			where,
+			offered[DUE_TO_START_VARIABLE] ?? process.env[DUE_TO_START_VARIABLE],
+		),
 	};
 	try {
 		queueing.folder.ask(job);
@@ -312,8 +338,10 @@ export function waitsForTurn(
 			// wake and write it before its age counts. The age is read with
 			// GNU's stat, else a Mac's, which refuses -c and wants -f %m; with
 			// neither, no wait on a Mac ever waited (87KI6A, 15 November).
-			"__then=$(date +%s) __grace=0",
-			`while [ ! -e "$__queue/$__job.turn" ] && [ -e "$__queue/$__job.job" ] && { __now=$(date +%s); [ $(( __now - __then )) -gt ${JUMP_S} ] && __grace=$(( __now + ${GRACE_S} )); __then=$__now; [ $(( __now - $(stat -c %Y "$__queue/queue.json" 2>/dev/null || stat -f %m "$__queue/queue.json" 2>/dev/null || echo 0) )) -lt ${UNKEPT_MS / 1000} ] || [ "$__now" -lt "$__grace" ]; }; do sleep 1; done`,
+			// Once a keep finds the job late it writes a line saying where it
+			// stands (late.ts), which the wait prints once.
+			"__then=$(date +%s) __grace=0 __told=",
+			`while [ ! -e "$__queue/$__job.turn" ] && [ -e "$__queue/$__job.job" ] && { __now=$(date +%s); [ $(( __now - __then )) -gt ${JUMP_S} ] && __grace=$(( __now + ${GRACE_S} )); __then=$__now; [ $(( __now - $(stat -c %Y "$__queue/queue.json" 2>/dev/null || stat -f %m "$__queue/queue.json" 2>/dev/null || echo 0) )) -lt ${UNKEPT_MS / 1000} ] || [ "$__now" -lt "$__grace" ]; }; do [ -n "$__told" ] || [ ! -s "$__queue/$__job.late" ] || { __late=$(cat "$__queue/$__job.late" 2>/dev/null) && [ -n "$__late" ] && { printf '%s\\n' "$__late" >&2; __told=1; }; }; sleep 1; done`,
 			// The mark its time limit starts from (clock.ts): the run begins
 			// here, whether its turn was given or the wait gave way.
 			`{ : > "$__queue/$__job.began"; } 2>/dev/null || :`,
@@ -325,7 +353,7 @@ export function waitsForTurn(
 			`[ "$__since" -ge ${saidAfterS} ] && printf 'Waited %ss for its turn in the machine queue.\\n' "$__since" >&2`,
 			"__ran=$SECONDS",
 			`trap "__end=\\$?; ${ended}printf '%s\\\\n' \\"\\$__end\\" 2>/dev/null > '${dir}/${id}.end'; __room=\\$(cat '${dir}/room' 2>/dev/null); [ \\$(( SECONDS - $__ran )) -ge ${roomSaidAfterS} ] && [ -n \\"\\$__room\\" ] && printf '${ROOM_SAID}\\\\n' \\"\\$__room\\" >&2" EXIT`,
-			"unset __queue __job __since __into __ran __then __now __grace; :",
+			"unset __queue __job __since __into __ran __then __now __grace __told __late; :",
 		].join("\n");
 	};
 }

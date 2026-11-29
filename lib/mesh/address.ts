@@ -24,12 +24,39 @@
  * read marker. So the quest's address is one live peer's: a peer that
  * already signs with it keeps it, and one starting while another live
  * peer signs with it signs with its session's address instead, until
- * that peer ends. Two that took it at once settle it by session id,
- * the lower keeping it, so neither flips back and forth.
+ * that peer ends. Two that both sign with it settle it by how long each
+ * has: a presence says since when it signs with its quest's address,
+ * and the one that has longer keeps it. A peer that took the address
+ * while its holder couldn't be heard, as one resuming before the link
+ * to the holder's machine is back, gives it back once the holder is
+ * heard: on 25 November one such kept it for having the lower session
+ * id, and its quest's orchestrator, on another machine, lost its asks.
+ * A holder keeps its time through a reload, a park its marker still
+ * stands for, a restart in place and a rollover, so none of them hands
+ * the address on. A kill keeps it only where the holder said anything
+ * in its last ten minutes, which an idle one seldom has, and a reboot
+ * voids a park's marker, so after either the address mostly goes to
+ * whichever session is back first. Where any signer says no time, as
+ * an older harness's presence doesn't, the lower session id keeps it as
+ * it always did, and where two say the same, the lower id too, so none
+ * flips back and forth. Times are each machine's own clock, so a clock
+ * wrong by more than the gap between two takings picks the wrong one.
+ * A stamp is carried through every restart, so one wrong would last:
+ * one from before any harness stamped one, as a clock reset at boot
+ * writes, isn't believed (`believedSince`). It ranks after every time
+ * that is, rather than as no time, lest it put the whole set back on
+ * the id rule and win by a lower id, and a peer holding one stamps
+ * afresh. A clock ahead only loses, so nothing bounds it. A clock
+ * behind by hours, not years, still stands until its session stops
+ * holding.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { type Owner, sameProcess } from "../core/process/process.ts";
+import { isParked } from "../internal/session/park.ts";
+import type { ParkedAsk } from "./liveness.ts";
 
 /** Where the quest workflow keeps what addressing reads. */
 export interface QuestRecords {
@@ -108,8 +135,11 @@ export function addressesOf(
 ): string[] {
 	const own = sessionAddress(sessionId);
 	const signing = loadedAddress(sessionId, records);
+	// Its own address goes last, once, though an older list (its own last
+	// presence's) already ends with it.
 	const kept = older.filter(
-		(address) => address !== signing && !claimed.has(address),
+		(address) =>
+			address !== signing && address !== own && !claimed.has(address),
 	);
 	return [...(signing && !yielded ? [signing] : []), ...kept, own];
 }
@@ -132,26 +162,164 @@ export function loadedAddress(
 }
 
 /**
+ * No harness stamped a holding's time before November 2026, when
+ * presences began to say one, so an earlier one is a clock not yet set.
+ */
+const EARLIEST_SIGNS_SINCE = Date.parse("2026-11-01T00:00:00.000Z");
+
+/**
+ * A holding's time where it could be true, and none before any harness
+ * stamped one, since a stamp is carried through every restart and a
+ * wrong one would otherwise last as long as its session. Judged from
+ * the time alone, so every peer judges it alike.
+ */
+export function believedSince(since: string | undefined): string | undefined {
+	return since !== undefined && Date.parse(since) >= EARLIEST_SIGNS_SINCE
+		? since
+		: undefined;
+}
+
+/** Where a holding's time ranks: as it says, or after every one believed. */
+function rankOf(since: string): number {
+	const believed = believedSince(since);
+	return believed === undefined
+		? Number.POSITIVE_INFINITY
+		: Date.parse(believed);
+}
+
+/**
  * The live peer this session leaves its quest's address to, if any: one
  * already signing with it, when this session is not; or, when both are,
- * one whose session id is lower.
+ * one that has signed with it longer than `signsSince`, or, where a time
+ * is missing or the same, one whose session id is lower. A session with
+ * a time kept from before its restart contests the address before it
+ * signs again, but only against signers that say one too. A time that
+ * can't be true ranks after every one that can, by id among themselves.
  */
 export function yieldsTo<
 	One extends {
 		readonly session: string;
 		readonly addresses: readonly string[];
+		readonly signsSince?: string;
 	},
 >(
 	session: string,
 	signing: string | undefined,
 	signingNow: boolean,
 	live: readonly One[],
+	signsSince?: string,
 ): One | undefined {
 	if (signing === undefined) return undefined;
-	return live
+	const signers = live
 		.filter((one) => one.session !== session && one.addresses[0] === signing)
-		.sort((one, other) => one.session.localeCompare(other.session))
-		.find((one) => !signingNow || one.session < session);
+		.sort((one, other) => one.session.localeCompare(other.session));
+	// Times settle it only when every signer says one: one timeless signer
+	// puts all of them back on the old rule, so every peer, old harness or
+	// new, ranks the same live set the same way and none of three cycles.
+	// One that can't be true still says a time, so it stays on the time
+	// rule, ranked last: by time, then id, one order every peer computes.
+	if (
+		signsSince !== undefined &&
+		signers.every((one) => one.signsSince !== undefined)
+	) {
+		const mine = rankOf(signsSince);
+		return signers.find((one) => {
+			const theirs = rankOf(one.signsSince ?? signsSince);
+			return theirs < mine || (theirs === mine && one.session < session);
+		});
+	}
+	return signers.find((one) => !signingNow || one.session < session);
+}
+
+/**
+ * Since when a peer signs with its quest's address once its addresses
+ * are settled: the time it already held it from, or `now` when it has
+ * just taken it or held it from a time that can't be true, and none once
+ * it signs as itself. A clock still reading before any could be stamps
+ * all the same, which ranks last, rather than saying no time, which
+ * would put every signer back on the id rule; it keeps that first stamp
+ * until the clock is set, rather than rewriting its presence each time.
+ */
+export function signingSince(
+	signing: string | undefined,
+	addresses: readonly string[],
+	heldSince: string | undefined,
+	now: number,
+): { address: string; since: string } | undefined {
+	if (signing === undefined || addresses[0] !== signing) return undefined;
+	const stamp = new Date(now).toISOString();
+	const unset = believedSince(stamp) === undefined;
+	return {
+		address: signing,
+		since: believedSince(heldSince) ?? (unset ? (heldSince ?? stamp) : stamp),
+	};
+}
+
+/**
+ * How long before a start its session's last presence may say it ended,
+ * or last said anything, and still be a restart: a restart in place and
+ * a rollover end the old process through the same path a quit does,
+ * moments before the new one starts, while a quit reopened later is a
+ * new start, and so is a kill come back from long after.
+ */
+export const RESTARTED_WITHIN_MS = 10 * 60_000;
+
+/**
+ * The address a session's last presence signed with and since when, when
+ * it said a time and stopped no longer than a restart before `now`: what
+ * its peer keeps of its holding through its own restart. A session ended
+ * for good says when. One that never stopped counting as there, as
+ * liveness.ts counts it, kept signing, so nobody took the address
+ * meanwhile and it keeps its time: written by this very process (`owner`),
+ * as a reload leaves it, or parked while its marker stands (`parked`),
+ * which a reboot voids. Any other said nothing, killed, so its last word
+ * (`at`) bounds it, lest one back hours after a crash take the address
+ * from the peer that held it since; a word dated ahead by more than the
+ * bound, from a clock set wrong, bounds it too. A time that can't be
+ * true keeps nothing (`believedSince`).
+ */
+export function signedSince(
+	presence:
+		| {
+				readonly session?: string;
+				readonly addresses: readonly string[];
+				readonly signsSince?: string;
+				readonly ended?: string;
+				readonly at: string;
+				readonly state?: string;
+				readonly owner?: Owner;
+		  }
+		| undefined,
+	now: number,
+	still: { readonly owner?: Owner; readonly parked?: ParkedAsk } = {},
+): { address: string; since: string } | undefined {
+	if (presence === undefined) return undefined;
+	const address = presence.addresses[0];
+	const since = believedSince(presence.signsSince);
+	if (address === undefined || since === undefined) return undefined;
+	const parked = still.parked ?? isParked;
+	const stood =
+		presence.ended === undefined &&
+		(ownedBy(presence.owner, still.owner) ||
+			(presence.state === "parked" &&
+				presence.session !== undefined &&
+				parked(presence.session)));
+	if (stood) return { address, since };
+	const stopped = Date.parse(presence.ended ?? presence.at);
+	return Math.abs(now - stopped) <= RESTARTED_WITHIN_MS
+		? { address, since }
+		: undefined;
+}
+
+/** Whether a presence's owner is the process `owner` names, in its boot. */
+function ownedBy(said: Owner | undefined, owner: Owner | undefined): boolean {
+	return (
+		said !== undefined &&
+		owner !== undefined &&
+		said.pid === owner.pid &&
+		said.bootId === owner.bootId &&
+		sameProcess(said.startedAt, owner.startedAt)
+	);
 }
 
 /**
@@ -247,6 +415,45 @@ export function loadedQuest(
 	} catch {
 		return undefined;
 	}
+}
+
+/** How many READMEs the reading off the thread holds open at once. */
+const READMES_AT_ONCE = 32;
+
+/**
+ * `olderAddresses`, read off the thread: the READMEs are read by
+ * libuv's pool, a few at a time, so a start that already knows what it
+ * answered to before needn't wait on hundreds of reads. One unreadable
+ * README, or no quest store, names nothing, as on the thread. Once
+ * `stopped` says so, as when its peer is disposed, it reads no more
+ * batches and answers what it found so far.
+ */
+export async function olderAddressesOff(
+	sessionId: string,
+	records: QuestRecords,
+	stopped: () => boolean = () => false,
+): Promise<string[]> {
+	let ids: string[] = [];
+	try {
+		ids = await readdir(records.quests);
+	} catch {
+		// No quest store: the session id alone addresses the peer.
+	}
+	const listing: string[] = [];
+	for (let at = 0; at < ids.length && !stopped(); at += READMES_AT_ONCE) {
+		const batch = ids.slice(at, at + READMES_AT_ONCE);
+		const lists = await Promise.all(
+			batch.map((id) =>
+				readFile(join(records.quests, id, "README.md"), "utf8").then(
+					(text) => text.includes(sessionId),
+					// No README there, or none readable: that quest names nobody.
+					() => false,
+				),
+			),
+		);
+		listing.push(...batch.filter((_, index) => lists[index]));
+	}
+	return listing.map(questAddress);
 }
 
 /** Every quest whose README lists this session. */

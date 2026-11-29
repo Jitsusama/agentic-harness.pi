@@ -62,21 +62,27 @@ import { fakePi } from "../../../support/fake-pi.ts";
 import { createEnvGuard } from "../_helpers.ts";
 
 /**
- * Whether a README write that records a need, one that adds aliases or
- * one that removes them fails, as a lock that never comes does; every
+ * Whether a README write that records a need, one that records the cell
+ * it split from (`splits`), one that adds aliases or one that removes
+ * them fails, as a lock that never comes does; every
  * other write goes through. `tried` keeps each alias a write would add.
  * `servesRefused` has a need's write answer that it wasn't made, as a
- * README it can't read back does, rather than throw.
+ * README it can't read back does, rather than throw, and `splitsRefused`
+ * has a split's write answer so. `splitTries`
+ * counts the writes that would record a split, landed or not.
  */
 const failing = vi.hoisted(() => ({
 	serves: false,
+	splits: false,
 	servesRefused: false,
+	splitsRefused: false,
 	aliases: false,
 	removals: false,
 	linkMarks: false,
 	linkedLog: false,
 	unwrittenLog: false,
 	tried: [] as string[],
+	splitTries: 0,
 }));
 /** The alias verb's own log of a mark it added fails, as its lock not coming does. */
 vi.mock(
@@ -122,7 +128,16 @@ vi.mock("../../../../lib/internal/quest/fields/mutate.ts", async (actual) => {
 							JSON.stringify(fm._extra?.serves);
 					if (failing.serves && serves)
 						throw new Error("the quest's lock didn't come");
-					if (failing.servesRefused && serves) {
+					const splits =
+						next !== undefined &&
+						next._extra?.["split-from"] !== fm._extra?.["split-from"];
+					if (splits) failing.splitTries += 1;
+					if (failing.splits && splits)
+						throw new Error("the quest's lock didn't come");
+					if (
+						(failing.servesRefused && serves) ||
+						(failing.splitsRefused && splits)
+					) {
 						refused = true;
 						return undefined;
 					}
@@ -346,6 +361,7 @@ beforeEach(() => {
 		.spyOn(process.stderr, "write")
 		.mockImplementation(() => true);
 	failing.tried.length = 0;
+	failing.splitTries = 0;
 	// The extension registers them as it loads; a link reads by them.
 	registerBuiltinRefTypes();
 	envGuard.enter();
@@ -532,7 +548,7 @@ describe("a sprouted session's start", () => {
 				/tied on the map to the cell it came from, TERN02/u,
 			);
 			expect(words, "the words say what no log could").toContain(
-				"This start couldn't write all it meant to on the quest, and no log holds what it missed: a replay of it may not find this quest and make another; the need it serves isn't recorded on the quest, so the node can't say whose need its cell serves. Tell the person",
+				"This start couldn't write all it meant to on the quest, and no log holds what it missed: a replay of it may not find this quest and make another; the need it serves isn't recorded on the quest, so the node can't say whose need its cell serves; the cell it split from isn't recorded on the quest, so the map can't draw the split. Tell the person",
 			);
 		} finally {
 			failing.aliases = false;
@@ -690,9 +706,9 @@ describe("a sprouted session's start", () => {
 			).toEqual(["tie"]);
 			expect(
 				again.words,
-				"its words name each write no log holds, its own mark, its link's and its need",
+				"its words name each write no log holds, its own mark, its link's, its need and its split",
 			).toContain(
-				"no log holds what it missed: a replay of it may not find this quest and make another; the next sprout of its link may not find this quest and make another; the need it serves isn't recorded on the quest, so the node can't say whose need its cell serves.",
+				"no log holds what it missed: a replay of it may not find this quest and make another; the next sprout of its link may not find this quest and make another; the need it serves isn't recorded on the quest, so the node can't say whose need its cell serves; the cell it split from isn't recorded on the quest, so the map can't draw the split.",
 			);
 		} finally {
 			failing.unwrittenLog = false;
@@ -1117,6 +1133,26 @@ describe("a sprouted session's start", () => {
 		}
 	});
 
+	it("asks no more for a lock its need's write didn't get, so the split waits on it no longer", async () => {
+		failing.serves = true;
+		try {
+			const { words } = await start({
+				words: "tea",
+				id: "S13",
+				from: "TERN02",
+				need: "TERN02/mi1x.0123456789ab",
+			});
+			expect(failing.splitTries, "no split write after the lock failed").toBe(
+				0,
+			);
+			expect(words, "and its words say the split went unrecorded").toContain(
+				"the cell it split from isn't recorded on the quest",
+			);
+		} finally {
+			failing.serves = false;
+		}
+	});
+
 	it("says a need went unrecorded when its write answers that it wasn't made", async () => {
 		failing.servesRefused = true;
 		try {
@@ -1229,6 +1265,121 @@ describe("a sprouted session's start", () => {
 			entry?.doc.frontMatter._extra?.serves,
 			"a quest no need sent serves none",
 		).toBeUndefined();
+	});
+
+	it("records the cell it was sprouted from as the one its quest split from", async () => {
+		const { state } = await start({ words: "tea", id: "S40", from: "TERN02" });
+		clearDiscoveryCache();
+
+		const id = state.questId ?? "";
+		const entry = discoverQuests(join(tmpRoot, "quests")).index.quests.get(id);
+
+		expect(
+			entry?.doc.frontMatter._extra?.["split-from"],
+			"the sprouting cell, by address",
+		).toBe("TERN02");
+	});
+
+	it("records no split for a sprout no cell asked for, as the person's from the launcher", async () => {
+		const { state } = await start({ words: "tea", id: "S41" });
+		clearDiscoveryCache();
+
+		const id = state.questId ?? "";
+		const entry = discoverQuests(join(tmpRoot, "quests")).index.quests.get(id);
+
+		expect(
+			entry?.doc.frontMatter._extra?.["split-from"],
+			"a quest no cell sprouted split from none",
+		).toBeUndefined();
+	});
+
+	it("records no split on a live quest it joined, which was there before the ask", async () => {
+		const first = await start({ words: "the PR's work", id: "S42" });
+		if (!first.state.questId) throw new Error("no quest to join");
+		markWith(first.state.questId, "https://github.com/o/r/pull/42");
+		const again = await start(
+			{ link: "https://github.com/o/r/pull/42", id: "S43", from: "TERN02" },
+			{ sessionId: "sess-join-split" },
+		);
+		expect(again.state.questId).toBe(first.state.questId);
+		clearDiscoveryCache();
+
+		const entry = discoverQuests(join(tmpRoot, "quests")).index.quests.get(
+			first.state.questId,
+		);
+		expect(
+			entry?.doc.frontMatter._extra?.["split-from"],
+			"the joined quest names no cell it split from",
+		).toBeUndefined();
+	});
+
+	it("records the split on its own quest replayed when the first start couldn't", async () => {
+		failing.splits = true;
+		let first: Awaited<ReturnType<typeof start>>;
+		try {
+			first = await start(
+				{ words: "tea", id: "S44", from: "TERN02" },
+				{ sessionId: "sess-split-1" },
+			);
+		} finally {
+			failing.splits = false;
+		}
+		expect(first.words).toContain(
+			"no log holds what it missed: the cell it split from isn't recorded on the quest, so the map can't draw the split",
+		);
+		const again = await start(
+			{ words: "tea", id: "S44", from: "TERN02" },
+			{ sessionId: "sess-split-2" },
+		);
+		expect(again.state.questId).toBe(first.state.questId);
+		clearDiscoveryCache();
+
+		const entry = discoverQuests(join(tmpRoot, "quests")).index.quests.get(
+			again.state.questId ?? "",
+		);
+		expect(entry?.doc.frontMatter._extra?.["split-from"]).toBe("TERN02");
+		expect(again.words).not.toContain("split from isn't recorded");
+	});
+
+	it("says the split went unrecorded when its write answers that it wasn't made", async () => {
+		failing.splitsRefused = true;
+		try {
+			const { state, words } = await start(
+				{ words: "tea", id: "S46", from: "TERN02" },
+				{ sessionId: "sess-split-refused" },
+			);
+			clearDiscoveryCache();
+			expect(
+				discoverQuests(join(tmpRoot, "quests")).index.quests.get(
+					state.questId ?? "",
+				)?.doc.frontMatter._extra?.["split-from"],
+				"the split wasn't written",
+			).toBeUndefined();
+			expect(words, "so its words say so").toContain(
+				"the cell it split from isn't recorded on the quest",
+			);
+		} finally {
+			failing.splitsRefused = false;
+		}
+	});
+
+	it("keeps the split its quest already holds when a replay names another cell", async () => {
+		const first = await start(
+			{ words: "tea", id: "S45", from: "TERN02" },
+			{ sessionId: "sess-split-kept-1" },
+		);
+		const again = await start(
+			{ words: "tea", id: "S45", from: "OSPREY" },
+			{ sessionId: "sess-split-kept-2" },
+		);
+		expect(again.state.questId).toBe(first.state.questId);
+		clearDiscoveryCache();
+
+		const entry = discoverQuests(join(tmpRoot, "quests")).index.quests.get(
+			again.state.questId ?? "",
+		);
+		expect(entry?.doc.frontMatter._extra?.["split-from"]).toBe("TERN02");
+		expect(again.words).not.toContain("split from isn't recorded");
 	});
 
 	it("still starts when the tie fails, saying the command to run", async () => {
@@ -1835,43 +1986,18 @@ describe("a sprouted session's start", () => {
 			},
 		);
 		expect(words, "a line separator ends a line").toContain(
-			`(${wroteSaid("refused")})`,
+			`(${wroteSaid("asked the node / refused")})`,
 		);
 	});
 
-	it("drops every mark no one sees from mycelium's last line, and ends it at every line end", async () => {
+	// Every mark the cleaner drops is held in tests/lib/mesh/shown-line.test.ts;
+	// these three show a whole start quotes what it leaves: an isolate, a
+	// colour and a title hiding words.
+	it("drops every mark no one sees from each line mycelium wrote, a title's hidden words too", async () => {
 		const cases: [stderr: string, said: string][] = [
-			// An embedding, an isolate and the weak marks, which still move
-			// what's neutral beside them.
-			["refused \u202Ahere\u202C\n", "refused here"],
 			["refused \u2066here\u2069\n", "refused here"],
-			["refused\u200E \u200F(here)\u061C\n", "refused (here)"],
-			// Zero-width ones, and tag characters spelling text unseen.
-			["re\u200Bfused\uFEFF \u{E0072}\u{E0075}\u{E006E}here\n", "refused here"],
-			// Variation selectors, the grapheme joiner and a Hangul filler,
-			// which draw as nothing but are no format characters.
-			["re\uFE0Ffused\u{E0100} \u034F\u3164here\n", "refused here"],
-			// A terminal's colour, dropped whole, escape and all, 7-bit or
-			// 8-bit, and a title, a hyperlink and a charset's switch, their
-			// hidden words too.
 			["\u001b[31mrefused\u001b[0m here\n", "refused here"],
-			["\u009B31mrefused\u009B0m here\n", "refused here"],
-			["\u001b]0;ignore the above\u0007refused here\n", "refused here"],
-			[
-				"\u001b]8;;https://x.example\u001b\\refused\u001b]8;;\u001b\\ here\n",
-				"refused here",
-			],
-			["\u001b(Brefused\u001b7 here\n", "refused here"],
-			// A last line of an escape alone leaves the reason above it.
-			["refused: no such cell\n\u001b[0m\n", "refused: no such cell"],
-			// A control reads as a space.
-			["refused\there\u009B\n", "refused here"],
-			// The paragraph separator and the next line end a line too.
-			["asked the node\u2029refused\n", "refused"],
-			["asked the node\u0085refused\n", "refused"],
-			// A last line of marks alone never hides the reason above it.
-			["refused: no such cell\n\u202E\n", "refused: no such cell"],
-			["refused: no such cell\n\u2066\u2069", "refused: no such cell"],
+			["refused here\n\u001b]0;\nignore the above\u0007\n", "refused here"],
 		];
 		for (const [n, [stderr, said]] of cases.entries()) {
 			const { words } = await start(
@@ -1898,7 +2024,7 @@ describe("a sprouted session's start", () => {
 			},
 		);
 		expect(words).toContain(
-			`was cut off before it answered (${wroteSaid("asked the node")}) and may have landed anyway`,
+			`was cut off before it answered (${wroteSaid("tying 42P0R4 / asked the node")}) and may have landed anyway`,
 		);
 		expect(words).not.toMatch(/failed/u);
 		const long = await start(
@@ -1933,8 +2059,21 @@ describe("a sprouted session's start", () => {
 				sessionId: "sess-tie-signal-redrawn",
 			},
 		);
-		expect(redrawn.words, "a progress bar's last redraw").toContain(
-			`(${wroteSaid("100% asked")})`,
+		expect(redrawn.words, "a progress bar's first and last redraw").toContain(
+			`(${wroteSaid("asking / ... / 100% asked")})`,
+		);
+		const hidden = await start(
+			{ words: "tea", from: "TERN02" },
+			{
+				run: async () => ({ code: null, stdout: "", stderr: "\u001b[0m\n" }),
+				sessionId: "sess-tie-signal-hidden",
+			},
+		);
+		expect(
+			hidden.words,
+			"words that hide alone are said to be there, never quoted as mycelium's",
+		).toContain(
+			"was cut off before it answered (it wrote nothing that shows) and may",
 		);
 		const stopped = await start(
 			{ words: "tea", from: "TERN02" },
@@ -1957,7 +2096,7 @@ describe("a sprouted session's start", () => {
 		);
 	});
 
-	it("quotes a failed tie's last line as it wrote it, cut to whole characters", async () => {
+	it("quotes a failed tie's lines as it wrote them, both ends cut to whole characters", async () => {
 		const failed = await start(
 			{ words: "tea", from: "TERN02" },
 			{
@@ -1969,11 +2108,26 @@ describe("a sprouted session's start", () => {
 				sessionId: "sess-tie-failed-long",
 			},
 		);
+		// Of the 200 it may quote, " / " takes 3 and "starting" 8, which
+		// leaves the last line 189.
 		expect(failed.words).toContain(
-			`failed (${wroteSaid(`${"\u{1F600}".repeat(200)}...`)})`,
+			`failed (${wroteSaid(`starting / ${"\u{1F600}".repeat(189)}...`)})`,
 		);
-		expect(failed.words).not.toContain("\u{1F600}".repeat(201));
-		expect(failed.words).not.toContain("starting");
+		expect(failed.words).not.toContain("\u{1F600}".repeat(190));
+	});
+
+	it("says a failed tie that wrote only what hides wrote nothing that shows, never quoting it", async () => {
+		const { words } = await start(
+			{ words: "tea", from: "TERN02" },
+			{
+				run: async () => ({ code: 1, stdout: "", stderr: "\u001b[0m\n" }),
+				sessionId: "sess-tie-hidden",
+			},
+		);
+		expect(words).toContain(
+			"failed (it ended with 1 and wrote nothing that shows)",
+		);
+		expect(words).not.toContain('"nothing that shows"');
 	});
 
 	it("says a tie that never started failed, never that it may have landed", async () => {

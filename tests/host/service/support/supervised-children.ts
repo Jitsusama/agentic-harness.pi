@@ -1,9 +1,8 @@
 /** Children a supervisor under test starts, watches and adopts: fake units, a fake roster, and children run in this process. */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import {
@@ -14,6 +13,7 @@ import {
 import {
 	type Slot,
 	slotOf,
+	type UnitEnding,
 	type Units,
 } from "../../../../host/service/child-units.ts";
 import { heldChildren } from "../../../../host/service/children.ts";
@@ -25,6 +25,7 @@ import {
 	spareUntilTaken,
 } from "../../../../host/service/spare.ts";
 import type { RosterEntry } from "../../../../lib/core/session/roster.ts";
+import { shortRuntime } from "./short-runtime.ts";
 
 export const key = "work-background";
 export const a = "a0000000-0000-4000-8000-000000000001";
@@ -46,6 +47,12 @@ export let units: FakeUnits;
 export let reported: unknown[];
 export let said: string[];
 export let ended: [string, string][];
+/** For each ending, whether its child's last state was busy, as said. */
+export let endedBusy: boolean[];
+/** For each ending, how its unit ended, as the supervisor read it. */
+export let endedAs: Promise<UnitEnding | undefined>[];
+/** Each conversation a child said is at rest, in order. */
+export let atRest: string[];
 /** What each child's conversation became, as the supervisor told it on. */
 export let becameTold: [string, string][];
 export let supervisor: ChildSupervisor;
@@ -199,6 +206,10 @@ export interface FakeUnits extends Units {
 	stopFails?: number;
 	/** The next stop returns, or fails, only once this settles. */
 	stopReturns?: Promise<void>;
+	/** How systemd says each unit ended; none it can say where unset. */
+	unitEnding?: UnitEnding;
+	/** Each unit whose ending was asked, and whether it was forgotten first. */
+	readonly endingsAsked: { unit: string; forgotten: boolean }[];
 }
 
 /** How a fake child answers. */
@@ -358,6 +369,7 @@ function fakeUnits(): FakeUnits {
 		forgotten: [],
 		children: new Map(),
 		cpuAsks: 0,
+		endingsAsked: [],
 		async start(unit) {
 			fake.started.push(unit);
 			if (fake.refusesStart) {
@@ -466,6 +478,13 @@ function fakeUnits(): FakeUnits {
 			if (!fake.children.has(unit)) return undefined;
 			return typeof fake.spent === "function" ? fake.spent() : fake.spent;
 		},
+		async ending(unit) {
+			fake.endingsAsked.push({
+				unit,
+				forgotten: fake.forgotten.includes(unit),
+			});
+			return fake.unitEnding;
+		},
 	};
 	return fake;
 }
@@ -507,7 +526,12 @@ function supervise(clocks: Clocks = {}): ChildSupervisor {
 		roster,
 		report: (error) => reported.push(error),
 		say: (text) => said.push(text),
-		ended: (sessionId, why) => ended.push([sessionId, why]),
+		ended: (sessionId, why, busy, _elsewhere, ending) => {
+			ended.push([sessionId, why]);
+			endedBusy.push(busy);
+			endedAs.push(ending);
+		},
+		atRest: (sessionId) => atRest.push(sessionId),
 		became: (previousId, nextId) => becameTold.push([previousId, nextId]),
 		listensWithinMs: 5_000,
 		answersWithinMs: 500,
@@ -590,8 +614,9 @@ export function pause(ms: number): Promise<void> {
  */
 export function superviseEachTest(): void {
 	beforeEach(async () => {
-		// Short, since a socket's path may run to no more than 103 bytes.
-		folder = await mkdtemp(join(tmpdir(), "cs-"));
+		// A child's socket goes in it, and a quest session's TMPDIR is
+		// long enough to take one past a Unix address's limit.
+		folder = await shortRuntime(key);
 		routes = heldChildren();
 		// As a host holds what it resumes before it resumes it.
 		roster = fakeRoster([entry(a)]);
@@ -599,6 +624,9 @@ export function superviseEachTest(): void {
 		reported = [];
 		said = [];
 		ended = [];
+		endedBusy = [];
+		endedAs = [];
+		atRest = [];
 		becameTold = [];
 		supervisor = supervise();
 	});
@@ -606,6 +634,8 @@ export function superviseEachTest(): void {
 	afterEach(async () => {
 		supervisor.close();
 		for (const child of [...units.children.values()]) await child?.exit();
-		await rm(folder, { recursive: true, force: true });
+		// A child's last write can land as the walk empties its folder,
+		// which then reads ENOTEMPTY, so the walk is tried again.
+		await rm(folder, { recursive: true, force: true, maxRetries: 5 });
 	});
 }

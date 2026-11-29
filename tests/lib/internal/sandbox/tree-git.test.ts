@@ -22,8 +22,11 @@ import {
 	type GitRules,
 	gitRun,
 	guardedExec,
+	heldGit,
 	refusedIn,
 	treeGit,
+	within,
+	withoutFolders,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 import {
@@ -47,6 +50,123 @@ beforeEach(async () => {
 afterEach(() => {
 	rmSync(home, { recursive: true, force: true });
 	disposeRepo(template);
+});
+
+describe("a path within a folder", () => {
+	it("is one not there yet below a linked folder, judged where the link leads", () => {
+		// A Mac's /tmp is a link, so a folder not yet made in its caches was
+		// judged outside them.
+		const folder = join(home, "really");
+		mkdirSync(folder);
+		const linked = join(home, "linked");
+		symlinkSync(folder, linked);
+		const missing = join(linked, "not-yet", "deeper");
+		expect(
+			within(missing, linked),
+			"a path not made yet below the link is within the link",
+		).toBe(true);
+		expect(
+			within(missing, folder),
+			"a path not made yet below the link is within where it leads",
+		).toBe(true);
+		expect(
+			within(join(folder, "not-yet"), linked),
+			"a path not made yet in the real folder is within its link",
+		).toBe(true);
+		expect(
+			within(join(home, "beside", "not-yet"), linked),
+			"a path beside the real folder is not within its link",
+		).toBe(false);
+	});
+
+	it("is judged inside a folder not there yet below a linked one", () => {
+		const folder = join(home, "really");
+		mkdirSync(folder);
+		symlinkSync(folder, join(home, "linked"));
+		const missing = join(home, "linked", "not-yet");
+		expect(
+			within(join(folder, "not-yet", "deeper"), missing),
+			"a path below where the missing folder would be is within it",
+		).toBe(true);
+		expect(
+			within(join(home, "not-yet", "deeper"), missing),
+			"the same name beside the link is not within the missing folder",
+		).toBe(false);
+	});
+
+	it("climbs from where a link leads, not from how its path is spelled", () => {
+		mkdirSync(join(home, "really"));
+		mkdirSync(join(home, "two"));
+		symlinkSync(join(home, "really"), join(home, "two", "linked"));
+		// Built as a string, since join would fold the `..` before within saw it.
+		const climbed = `${join(home, "two", "linked")}/../beside`;
+		expect(
+			within(climbed, join(home, "two")),
+			"`..` climbs from where the link leads, out of the folder spelled",
+		).toBe(false);
+		expect(
+			within(climbed, home),
+			"`..` from where the link leads stays within home",
+		).toBe(true);
+	});
+
+	it("is judged where a link to nothing would make its file", () => {
+		const folder = join(home, "really");
+		mkdirSync(folder);
+		symlinkSync(join(home, "outside", "file"), join(folder, "dangling"));
+		expect(
+			within(join(folder, "dangling"), folder),
+			"a link to nothing outside is not within the folder holding it",
+		).toBe(false);
+		expect(
+			within(join(folder, "dangling"), join(home, "outside")),
+			"a link to nothing is within where it would make its file",
+		).toBe(true);
+	});
+
+	it("is judged as spelled past where its links loop, in the folder holding it", () => {
+		// A check refusing a folder that meets the work must still meet one
+		// whose links loop, as a self-linked cache folder would.
+		symlinkSync(join(home, "loop"), join(home, "loop"));
+		expect(
+			within(join(home, "loop"), home),
+			"a looping link is within the folder holding it",
+		).toBe(true);
+		expect(
+			within(join(home, "loop", "x"), join(home, "loop")),
+			"a path below a looping link is within it, as spelled",
+		).toBe(true);
+		expect(
+			within(home, join(home, "loop")),
+			"the folder holding a looping link is not within it",
+		).toBe(false);
+		expect(
+			within(join(home, "loop"), join(home, "beside")),
+			"a looping link is not within a folder beside it",
+		).toBe(false);
+	});
+
+	it("is judged past a linked folder above a loop", () => {
+		const folder = join(home, "really");
+		mkdirSync(folder);
+		symlinkSync(folder, join(home, "linked"));
+		symlinkSync(join(folder, "loop"), join(folder, "loop"));
+		expect(
+			within(join(home, "linked", "loop"), folder),
+			"a loop below a linked folder is within where the link leads",
+		).toBe(true);
+	});
+
+	it("keeps a relative path's way out", () => {
+		expect(
+			within(join("..", "x"), process.cwd()),
+			"a relative path climbing out is not within the working folder",
+		).toBe(false);
+		expect(
+			within("x", process.cwd()),
+			"a relative name is within the working folder",
+		).toBe(true);
+	});
 });
 
 /** What every git pi runs outside the fence is given first. */
@@ -248,11 +368,127 @@ describe("git that pi runs outside the sandbox", () => {
 
 		expect(gitRun(plain, ["ls-remote", "x"], rules())).toEqual({
 			args: [...NO_MONITOR, "ls-remote", "x"],
+			unrooted: plain,
 		});
 		expect(
 			gitRun(plain, ["--git-dir=/x", "status"], rules({ fenced: true })),
 		).toEqual({ args: [...NO_MONITOR, "--git-dir=/x", "status"] });
 	});
+
+	it("carries the folder that held no git, as it really is, from any path to it", () => {
+		const plain = join(home, "plain");
+		mkdirSync(join(plain, "below"), { recursive: true });
+		symlinkSync(plain, join(home, "alias"));
+
+		expect(gitRun(join(home, "alias", "below"), ["status"], rules())).toEqual({
+			args: [...NO_MONITOR, "status"],
+			unrooted: join(plain, "below"),
+		});
+	});
+
+	// The queue runs it there, so a link in the path it was given can't
+	// be repointed to a repository while it waits.
+	it("hands the queue the folder that held no git, and git's words without its folders", () => {
+		const plain = join(home, "plain");
+		mkdirSync(join(plain, "below"), { recursive: true });
+		symlinkSync(plain, join(home, "alias"));
+		const asked = ["-C", join(home, "alias"), "-C", "below", "push", "origin"];
+
+		expect(heldGit(() => rules())("git", asked)).toEqual({
+			args: [...NO_MONITOR, ...asked],
+			unrooted: {
+				folder: join(plain, "below"),
+				args: [...NO_MONITOR, "push", "origin"],
+			},
+		});
+		expect(withoutFolders(["-c", "a=-C", "-C", "x", "log", "-C"])).toEqual([
+			"-c",
+			"a=-C",
+			"log",
+			"-C",
+		]);
+	});
+
+	// git reads a bare repository's objects from the folder its commondir
+	// names, so HEAD and a commondir are a repository with settings of a
+	// command's own choosing.
+	it("finds a bare repository that names its objects through a commondir", () => {
+		const bare = join(home, "bare");
+		mkdirSync(join(bare, "below"), { recursive: true });
+		writeFileSync(join(bare, "HEAD"), "ref: refs/heads/x\n");
+		writeFileSync(join(bare, "commondir"), "/elsewhere\n");
+
+		expect(gitRun(join(bare, "below"), ["status"], rules())).toMatchObject({
+			top: bare,
+			refused: expect.stringContaining("holds a commondir"),
+		});
+	});
+
+	it("won't run where trees are cut when the repository it finds lies above them", () => {
+		// A home kept as a repository of its own has a tree whose .git was
+		// taken away answer to it.
+		const above = repository("dots");
+		const cutHere = join(above, "trees");
+		mkdirSync(join(cutHere, "t"), { recursive: true });
+
+		expect(
+			gitRun(join(cutHere, "t"), ["status"], rules({ trees: cutHere })),
+		).toMatchObject({
+			top: join(cutHere, "t"),
+			refused: expect.stringContaining("holds no .git"),
+		});
+		expect(gitRun(above, ["status"], rules({ trees: cutHere }))).toEqual({
+			args: [...NO_MONITOR, "status"],
+		});
+	});
+
+	// Any session's sandboxed commands can write a cut tree's folder, so
+	// one can take its `.git` away while a push waits for the queue and
+	// put back one naming a git folder of its own before the push runs.
+	it("won't run where trees are cut in a folder holding no .git", async () => {
+		const cut = await tree(repository("src/r"), "t");
+		rmSync(join(cut, ".git"));
+		const ran = await guardedExec(spawnExec(), () => rules())("git", [
+			"-C",
+			cut,
+			"status",
+		]);
+
+		expect(gitRun(cut, ["status"], rules())).toMatchObject({
+			top: cut,
+			refused: expect.stringContaining("holds no .git"),
+		});
+		expect(ran.code, ran.stderr).toBe(126);
+		expect(refusedIn(cut, rules()), "the tree refused").toBe(cut);
+		expect(
+			refusedIn(join(trees, "never-cut"), rules()),
+			"a tree's folder not there yet",
+		).toBe(join(trees, "never-cut"));
+	});
+
+	// Git takes a bare repository whose HEAD or objects is a link, so a
+	// folder shaped so is found, and held to the guard, rather than read
+	// as holding no git while pi's git runs its settings.
+	it.each(["objects", "HEAD"])(
+		"finds a bare repository whose %s is a link",
+		(linked) => {
+			const bare = join(home, ".cache/bare");
+			cpSync(join(template, ".git"), bare, { recursive: true });
+			cpSync(join(bare, linked), join(home, ".cache", `real-${linked}`), {
+				recursive: true,
+			});
+			rmSync(join(bare, linked), { recursive: true });
+			symlinkSync(join(home, ".cache", `real-${linked}`), join(bare, linked));
+
+			expect(gitRun(bare, ["status"], rules({ fenced: true }))).toMatchObject({
+				top: bare,
+				refused: expect.stringContaining("doesn't keep read-only"),
+			});
+			expect(gitRun(bare, ["status"], rules())).toEqual({
+				args: [...NO_MONITOR, "status"],
+			});
+		},
+	);
 });
 
 // A fenced command chooses what stands at a tree's `.git`, and the guard

@@ -37,8 +37,9 @@ export type PlainReading =
 	| { readonly kind: "unread"; readonly code: string };
 
 /**
- * Read the start of the plain file at `path`, at most `limit` bytes, as
- * {@link readPlain} does, saying why nothing plain was read: a lock that
+ * Read the start of the plain file at `path`, at most `limit` bytes and
+ * no more than it held when opened, so a large limit costs only what the
+ * file holds, as {@link readPlain} does, saying why nothing plain was read: a lock that
  * can't be read now may still be a cut's, and is told apart from one
  * that is no plain file, which no cut writes.
  */
@@ -60,9 +61,11 @@ export function readPlainSaying(
 		return { kind: "unread", code };
 	}
 	try {
-		if (!fstatSync(fd).isFile()) return { kind: "other" };
-		const buffer = Buffer.alloc(limit);
-		const read = readSync(fd, buffer, 0, limit, 0);
+		const opened = fstatSync(fd);
+		if (!opened.isFile()) return { kind: "other" };
+		const most = Math.min(limit, opened.size);
+		const buffer = Buffer.alloc(most);
+		const read = readSync(fd, buffer, 0, most, 0);
 		return { kind: "plain", text: buffer.toString("utf8", 0, read) };
 	} catch (error) {
 		return { kind: "unread", code: errorCode(error) };
@@ -72,8 +75,9 @@ export function readPlainSaying(
 }
 
 /**
- * The start of the plain file at `path`, at most `limit` bytes, or
- * nothing when no plain file stands there: none at all, a link, which
+ * The start of the plain file at `path`, at most `limit` bytes and no
+ * more than it held when opened, or nothing when no plain file stands
+ * there: none at all, a link, which
  * git never writes, or a fifo, a device or a folder, or when one
  * wouldn't read.
  */

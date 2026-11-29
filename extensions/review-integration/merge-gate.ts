@@ -48,6 +48,9 @@ import {
 	EXIT_ABORTED,
 	spawnExec,
 } from "../../lib/core/exec/index.ts";
+// The note's words, from the one place that writes them, kept off the
+// public barrel: they are spawnExec's to change, not a consumer's to match.
+import { abortedBeforeStart, abortedBy } from "../../lib/core/exec/spawn.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 
 /** How long a gate may take, in minutes, when it names no time of its own. */
@@ -190,11 +193,68 @@ export interface GateRun {
 	readonly aborted?: boolean;
 }
 
-/** Runs a gate's shell line in a folder, killing it past `timeoutMs`. */
+/**
+ * `stderr` without the note spawnExec wrote on a run it stopped, which
+ * names neither the gate nor its clock, as the refusal does. A run that
+ * never started has that note, `beforeStart`, as its whole stderr; one
+ * stopped once started has `stoppedBy`, the words for the signal that
+ * fired first, put last. Each is matched whole and only where it is
+ * written, so a reason ending in another note's words cuts nothing
+ * short. What the gate said before it, even a line reading the same,
+ * stays, and stderr holding neither is kept as it is.
+ */
+function withoutExecNote(
+	stderr: string,
+	beforeStart: string,
+	stoppedBy: string,
+): string {
+	if (stderr === beforeStart || stderr === stoppedBy) return "";
+	if (stderr.endsWith(`\n${stoppedBy}`))
+		return stderr.slice(0, -(stoppedBy.length + 1));
+	return stderr;
+}
+
+/**
+ * The variable a gate reads the asked merge method from: merge-net
+ * merges each rider with the method it was asked for, and without this
+ * every train merged with a merge commit whatever was asked.
+ */
+export const MERGE_METHOD_VARIABLE = "REVIEW_MERGE_METHOD";
+
+/**
+ * The forges whose merge methods are these three words, by the repo
+ * key's part before its colon, so an asked method outside them is
+ * refused before a gate reads a word it can't act on.
+ */
+const THREE_METHOD_FORGES = new Set(["github"]);
+
+/** The methods a gate on one of those forges reads. */
+const GATE_METHODS = new Set(["merge", "squash", "rebase"]);
+
+/**
+ * Why `method` can't be handed to `repo`'s gate, or nothing when it can
+ * or none was asked.
+ */
+export function gateMethodRefusal(
+	method: string | undefined,
+	repo: string,
+): string | undefined {
+	if (method === undefined || GATE_METHODS.has(method)) return undefined;
+	const forge = repo.split(":")[0] ?? "";
+	if (!THREE_METHOD_FORGES.has(forge)) return undefined;
+	return `${repo}'s merge gate reads the method as one of ${[...GATE_METHODS].join(", ")}, not "${method}". Not merged; ask again with one of those, or with none for the repo's own policy.`;
+}
+
+/**
+ * Runs a gate's shell line in a folder, killing it past `timeoutMs`,
+ * with the asked merge method in `REVIEW_MERGE_METHOD`, and that
+ * variable unset when none was asked.
+ */
 export type RunGate = (
 	line: string,
 	cwd: string,
 	timeoutMs: number,
+	method?: string,
 ) => Promise<GateRun>;
 
 /**
@@ -203,27 +263,43 @@ export type RunGate = (
  * started, not only the shell.
  */
 export function gateRunner(): RunGate {
-	return async (line, cwd, timeoutMs) => {
+	return async (line, cwd, timeoutMs, method) => {
 		// The clock is the runner's own signal rather than spawnExec's
 		// timeout, so whether it fired is known rather than guessed from an
 		// exit code the gate could give itself, as `timeout(1)` gives 124.
 		// The call is read when the gate starts, as spawnExec reads it.
 		const call = callSignal();
 		const clock = new AbortController();
+		// Whichever of the two fires first, with its reason, as the one
+		// spawnExec stops on carries it: what stopped the gate, even when
+		// the other fires while it is given its grace.
+		const first = call ? AbortSignal.any([clock.signal, call]) : clock.signal;
 		const timer = setTimeout(() => clock.abort(), timeoutMs);
 		try {
-			const ran = await spawnExec({ cwd, signal: clock.signal })("bash", [
+			// Unset rather than left to whatever this process was started
+			// with, which spawnExec lays the given variables over, so a gate
+			// told nothing never reads a method nobody asked for.
+			const ran = await spawnExec({
+				cwd,
+				signal: clock.signal,
+				...(method === undefined
+					? {}
+					: { env: { [MERGE_METHOD_VARIABLE]: method } }),
+			})("bash", [
 				"-c",
-				line,
+				method === undefined ? `unset ${MERGE_METHOD_VARIABLE}\n${line}` : line,
 			]);
 			const stoppedHere =
 				ran.code === EXIT_ABORTED &&
 				(clock.signal.aborted || call?.aborted === true);
 			if (!stoppedHere) return { ...ran, killed: false };
-			// spawnExec's own last line, "bash aborted", names neither the
-			// gate nor why; the refusal says both.
-			const stderr = ran.stderr.replace(/(^|\n)bash aborted$/, "");
-			const killed = clock.signal.aborted && call?.aborted !== true;
+			const stderr = withoutExecNote(
+				ran.stderr,
+				abortedBeforeStart("bash"),
+				abortedBy("bash", first.reason),
+			);
+			const killed =
+				clock.signal.aborted && first.reason === clock.signal.reason;
 			return { ...ran, stderr, killed, aborted: !killed };
 		} finally {
 			clearTimeout(timer);
@@ -261,12 +337,29 @@ export async function missingCheckout(
 }
 
 /**
+ * The commit an ls-remote listing gives `ref`, from the one line that is a
+ * 40 or 64 hex id, whitespace, then `ref` and nothing after, or nothing
+ * when no line names `ref` itself.
+ */
+function tipOf(listing: string, ref: string): string | undefined {
+	for (const line of listing.split("\n")) {
+		const listed = /^([0-9a-f]{40}|[0-9a-f]{64})\s+(\S+)$/.exec(line);
+		if (listed?.[2] === ref) return listed[1];
+	}
+	return undefined;
+}
+
+/**
  * The commit `base` is at on the checkout's origin, or why that couldn't
  * be read and what would mend it: naming a checkout mends a folder git
- * can't read origin in, not a stopped call or a change with no base. A gate reads the head merged onto the base as it was, so a base
- * that moves while the gate runs merges a pair nothing built: two gated
- * merges overlapping is how that happens, and the longer a gate runs the
- * likelier it is.
+ * can't read origin in, not a stopped call or a change with no base. A
+ * gate reads the head merged onto the base as it was, so a base that moves
+ * while the gate runs merges a pair nothing built: two gated merges
+ * overlapping is how that happens, and the longer a gate runs the likelier
+ * it is. The commit is read only from the line naming the base's ref
+ * itself, because ls-remote matches its pattern as a path's tail: a ref
+ * such as refs/heads/x/refs/heads/main is listed for main too, and when it
+ * sorts first its commit would be read as main's.
  */
 export async function baseTip(
 	base: string,
@@ -279,15 +372,14 @@ export async function baseTip(
 			fix: "a gated merge needs the base it lands on",
 		};
 	}
+	const ref = `refs/heads/${base}`;
 	const ran = await run(
-		`git ls-remote --exit-code origin ${quoted(`refs/heads/${base}`)}`,
+		`git ls-remote --exit-code origin ${quoted(ref)}`,
 		cwd,
 		BASE_READ_MS,
 	);
-	const at = ran.stdout.trim().split(/\s/)[0] ?? "";
-	if (ran.code === 0 && !ran.killed && /^[0-9a-f]{40,64}$/.test(at)) {
-		return { at };
-	}
+	const at = tipOf(ran.stdout, ref);
+	if (ran.code === 0 && !ran.killed && at !== undefined) return { at };
 	if (ran.killed) {
 		return {
 			unread: "origin didn't answer in 2 minutes",
@@ -297,9 +389,15 @@ export async function baseTip(
 	if (ran.aborted === true) {
 		return { unread: "the call was stopped", fix: "merge again when ready" };
 	}
+	if (ran.code === 0) {
+		return {
+			unread: `origin listed no ref named exactly ${ref}`,
+			fix: "name a checkout of the repo with `repo`",
+		};
+	}
 	const said = (ran.stderr.trim() || ran.stdout.trim()).split("\n").at(-1);
 	return {
-		unread: `git ls-remote origin refs/heads/${base} gave exit ${ran.code}${said ? `: ${said}` : ""}`,
+		unread: `git ls-remote origin ${ref} gave exit ${ran.code}${said ? `: ${said}` : ""}`,
 		fix: "name a checkout of the repo with `repo`",
 	};
 }
@@ -312,13 +410,19 @@ export async function gateRefusal(
 	head: string,
 	cwd: string,
 	run: RunGate,
+	method?: string,
 ): Promise<string | undefined> {
 	const { command } = gate;
 	const missing = await missingCheckout(gate, cwd);
 	if (missing !== undefined) return missing;
 	let ran: GateRun;
 	try {
-		ran = await run(`${command} ${quoted(head)}`, cwd, gateTimeoutMs(gate));
+		ran = await run(
+			`${command} ${quoted(head)}`,
+			cwd,
+			gateTimeoutMs(gate),
+			method,
+		);
 	} catch (error) {
 		return `The merge gate \`${command}\` couldn't run in ${cwd}: ${error instanceof Error ? error.message : String(error)}. Not merged.`;
 	}
