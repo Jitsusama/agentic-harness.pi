@@ -38,8 +38,13 @@ export const CLASS_HOLDS_FOR_MS = 20 * 60_000;
  * The line, with its walks of World's objects reordered among the
  * places walks hold. First those that have waited past
  * {@link CLASS_HOLDS_FOR_MS} at `now`, by the class their caller gave
- * World's push gate, 0 first (see push-class.ts), then by when they
- * were asked, so one aged keeps its class's order among them. Then the
+ * World's push gate, 0 first (see push-class.ts), less one for each
+ * further {@link CLASS_HOLDS_FOR_MS} a walk has waited, so aged walks
+ * keep their classes' order and none waits without end: ranking them
+ * by class alone would let a stream of aged class-0 walks hold an aged
+ * class-2 walk as long as it ran, as on 5 November. Aged walks of one
+ * rank keep the line's order, its awaited sessions and first quests
+ * among them. Then the
  * rest by that class, and within a class pushes, fetches of
  * main and a branch's own rebases, cherry-picks, reverts, merges and
  * sparse-checkouts first, then the rest, as fetches of other people's
@@ -63,23 +68,25 @@ export const CLASS_HOLDS_FOR_MS = 20 * 60_000;
 export function walksLeadingFirst(line: readonly Job[], now: number): Job[] {
 	const placed = line.map((job, at) => ({ job, at }));
 	const isWalk = ({ job }: { job: Job }) => job.kind === "world-walk";
-	const age = (job: Job) =>
-		now - Date.parse(job.since) > CLASS_HOLDS_FOR_MS ? AGED : FRESH;
+	const waited = (job: Job) => now - Date.parse(job.since);
+	const age = (job: Job) => (waited(job) > CLASS_HOLDS_FOR_MS ? AGED : FRESH);
 	const leads = (job: Job) =>
 		job.walk !== undefined && job.walk !== "other" ? LEADS : FOLLOWS;
-	// Among aged walks, when each was asked, since the line came in its
-	// own order (next-turn.ts's `waitingInOrder`); among fresh ones,
-	// whether it leads. A sort keeps the order it had among equals.
+	// An aged walk's class, less one for each further hold it has waited;
+	// a fresh walk's class, then whether it leads. A sort keeps the order
+	// the line came in among equals (next-turn.ts's `waitingInOrder`).
+	const rank = (job: Job) =>
+		age(job) === AGED
+			? pushClassOfJob(job) - Math.floor(waited(job) / CLASS_HOLDS_FOR_MS - 1)
+			: pushClassOfJob(job);
 	const after = (one: Job, other: Job) =>
-		age(one) === AGED
-			? Date.parse(one.since) - Date.parse(other.since)
-			: leads(one) - leads(other);
+		age(one) === AGED ? 0 : leads(one) - leads(other);
 	const walks = placed
 		.filter(isWalk)
 		.sort(
 			(one, other) =>
 				age(one.job) - age(other.job) ||
-				pushClassOfJob(one.job) - pushClassOfJob(other.job) ||
+				rank(one.job) - rank(other.job) ||
 				after(one.job, other.job),
 		);
 	// The places walks held, soonest first: the n-th walk placed takes the

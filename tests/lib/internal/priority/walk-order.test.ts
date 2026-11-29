@@ -140,7 +140,7 @@ describe("walks of World's objects by the class World's push gate ranks", () => 
 		expect(nextTurn(jobs, ROOMY, NOW)?.id).toBe("aged-review");
 	});
 
-	it("keeps aged walks in the order of their classes, then of when they asked", () => {
+	it("keeps aged walks in the order of their classes, then of the line", () => {
 		const aged = (id: string, pastMs: number, pushClass: 0 | 1 | 2) =>
 			walk(id, CLASS_HOLDS_FOR_MS + pastMs, { walk: "other", pushClass });
 		const jobs = [
@@ -156,13 +156,35 @@ describe("walks of World's objects by the class World's push gate ranks", () => 
 			"two",
 		]);
 		expect(nextTurn(jobs, ROOMY, NOW)?.id).toBe("zero");
-		// Asked later, it stays behind, though its quest is put first.
+		// Of one class and one hold, its quest put first leads, though it
+		// was asked later.
 		const firstQuest = jobs.map((one) =>
 			one.id === "zero-later" ? { ...one, quest: "q" } : one,
 		);
 		expect(
 			ids(waitingInOrder(firstQuest, NOW, new Set(), new Set(["q"]))),
-		).toEqual(["zero", "zero-later", "one", "two"]);
+		).toEqual(["zero-later", "zero", "one", "two"]);
+	});
+
+	it("lifts an aged walk one class for each further bound it waits, so no stream of aged sooner classes holds it", () => {
+		// Ranked by class alone, a class-2 walk aged for hours stayed
+		// behind each class-0 walk that had only just aged.
+		const aged = (id: string, waitedMs: number, pushClass: 0 | 1 | 2) =>
+			walk(id, waitedMs, { walk: "other", pushClass });
+		const order = (twoWaited: number) =>
+			ids(
+				waitingInOrder(
+					[
+						aged("two", twoWaited, 2),
+						aged("one", CLASS_HOLDS_FOR_MS + 2_000, 1),
+						aged("zero", CLASS_HOLDS_FOR_MS + 1_000, 0),
+					],
+					NOW,
+				),
+			);
+		expect(order(2 * CLASS_HOLDS_FOR_MS - 1)).toEqual(["zero", "one", "two"]);
+		expect(order(2 * CLASS_HOLDS_FOR_MS)).toEqual(["zero", "two", "one"]);
+		expect(order(4 * CLASS_HOLDS_FOR_MS)).toEqual(["two", "zero", "one"]);
 	});
 
 	it("never puts a walk behind other work asked after it, unless a walk placed ahead of it, asked after that work, goes first", () => {
