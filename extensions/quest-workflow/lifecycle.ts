@@ -49,6 +49,7 @@ import { sproutSeedFrom } from "../../lib/internal/quest/sessions/sprout-seed.ts
 import { firstPromptPending } from "../../lib/internal/session/first-prompt.ts";
 import { getLastEntry } from "../../lib/internal/session/state.ts";
 import { sessionNameFor, shortNameOf } from "./render.ts";
+import { readRecord } from "./sessions/records.ts";
 import type { QuestState } from "./state.ts";
 import { orchestrate } from "./verbs/orchestrate.ts";
 
@@ -647,8 +648,16 @@ export function sayFirstWords(
  * quest kept the dead pi's entry. On 7 November drill session 01a1b947
  * was spawned at 22:50, killed a minute on, resumed at 23:15 with no
  * quest, and when that pi was ended cleanly the entry stayed active and
- * cadence started it again (80ECO2). The newest such entry wins, should
- * a straggler list it too. Answers whether a quest was loaded.
+ * cadence started it again (80ECO2).
+ *
+ * Where several list it, the quest its registry record says it had
+ * loaded wins, and only then the newest entry, should a straggler list
+ * it too. An attach lists a session on a quest it carries without
+ * loading it, and its entry is the newest: on 28 November RTOIMQ's
+ * session, attached to 5D8E64's quest at 18:20, resumed at 20:14 onto
+ * that quest, so it signed as 5D8E64 and its five lanes' messages to
+ * RTOIMQ went unheard until a reload. Answers whether a quest was
+ * loaded.
  */
 export function restoreFromRecord(
 	state: QuestState,
@@ -668,9 +677,10 @@ export function restoreFromRecord(
 				})),
 		)
 		.sort((a, b) => b.started.localeCompare(a.started));
-	const newest = listing[0];
-	if (!newest) return false;
-	if (!loadQuest(state, pi, newest.id).ok) return false;
+	const had = readRecord(sessionId)?.quest;
+	const chosen = listing.find((entry) => entry.id === had) ?? listing[0];
+	if (!chosen) return false;
+	if (!loadQuest(state, pi, chosen.id).ok) return false;
 	autoFocusPlan(state);
 	return true;
 }

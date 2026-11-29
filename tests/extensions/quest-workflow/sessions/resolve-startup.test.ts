@@ -13,8 +13,10 @@ import {
 	questsAStartKnows,
 	resolveStartup,
 } from "../../../../extensions/quest-workflow/lifecycle.ts";
+import { saveRecord } from "../../../../extensions/quest-workflow/sessions/records.ts";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
+import { openRecord } from "../../../../lib/internal/quest/sessions/session-registry.ts";
 import {
 	parseQuestFrontMatter,
 	serializeQuestFrontMatter,
@@ -270,6 +272,34 @@ describe("resolveStartup precedence", () => {
 		);
 		expect(resolution.source).toBe("record");
 		expect(resolution.questId).toBe(drill);
+	});
+
+	// 28 November: RTOIMQ's session, attached at 18:20 to a quest it
+	// carried, resumed at 20:14 onto that quest, the newest listing, and
+	// signed as its address until a reload.
+	it("resumes onto the quest its record says it had, not one it was attached to since", async () => {
+		const own = await createQuest("Own");
+		const carried = await createQuest("Carried");
+		const session = "01a1ecc1-3fca-76e8-8e98-0c4cca748fc7";
+		addSession(own, session, "active");
+		addSession(carried, session, "active", "2026-11-28T23:20:24.475Z");
+		saveRecord(
+			openRecord({
+				sessionId: session,
+				instanceId: "00dee25f-first-pi",
+				cwd: tmpRoot,
+				questId: own,
+				now: new Date("2026-11-28T20:00:00.000Z"),
+			}),
+		);
+		const state = buildState({ autoloadFromCwd: false });
+		const resolution = resolveStartup(
+			state,
+			fakePi(),
+			ctxWith({ cwd: tmpRoot, sessionId: session }),
+		);
+		expect(resolution.source, "it resumed from the records").toBe("record");
+		expect(resolution.questId, "the quest it had loaded").toBe(own);
 	});
 
 	it("waits for the log's quest rather than taking one whose README lists the session", async () => {
