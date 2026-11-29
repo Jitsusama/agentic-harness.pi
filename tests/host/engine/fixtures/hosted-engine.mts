@@ -632,7 +632,7 @@ const scenarios: Record<string, Scenario> = {
 			return parkRolling(engine, host, ROLLED_CODE);
 		},
 	},
-	/** The same roll, while a window views the conversation, so it doesn't roll. */
+	/** The same roll, while a window views the conversation, which rolls all the same. */
 	"park-rolls-viewed": {
 		responses: () => [say("hello there")],
 		viewed: true,
