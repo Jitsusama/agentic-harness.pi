@@ -534,13 +534,15 @@ describe("a running host's sweep", () => {
 		await expect(stat(summary)).rejects.toThrow("ENOENT");
 	});
 
-	it("says nothing of a folder not made yet", () => {
+	it("makes the raw folder owner-only as it starts, so the fence hides it from every command after", async () => {
 		const said: string[] = [];
 
 		const stop = keepSwept({ folder, say: (line) => said.push(line) });
 		stop();
 
 		expect(said).toEqual([]);
+		expect((await stat(raws)).mode & 0o777).toBe(0o700);
+		expect((await stat(folder)).mode & 0o777).toBe(0o700);
 	});
 
 	it("says why it can't look in a folder, and never throws", async () => {
@@ -553,6 +555,11 @@ describe("a running host's sweep", () => {
 		stop();
 
 		expect(said).toEqual([
+			expect.stringMatching(
+				new RegExp(
+					`^Could not make ${raws} owner-only, so the agent fence may not hide it from a command started before it is made: ENOTDIR`,
+				),
+			),
 			expect.stringMatching(
 				new RegExp(
 					`^Could not look for heap snapshot files past their time in ${raws}, so none there was removed: ENOTDIR`,

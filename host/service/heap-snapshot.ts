@@ -35,7 +35,9 @@
  * which only a reader outside the fence can open. The list names paths
  * from the home folder, so it hides `.raw` only where the host's state
  * lies in `~/.local/state`; under an `XDG_STATE_HOME` elsewhere it is
- * not hidden.
+ * not hidden. The fence hides only a folder there as a command starts,
+ * so the supervising host makes `.raw` as it starts (keepSwept), before
+ * any session runs one.
  *
  * Whatever is left past SNAPSHOT_KEPT_MS, a raw file kept or never
  * summed or a summary, is removed by a sweep: as each new snapshot
@@ -139,11 +141,7 @@ export function snapshotHeap(
 			`Conversation ${sessionId} is busy, and a heap snapshot stops its thread while it is written; ask again once it is idle`,
 		);
 	const folder = places.folder ?? snapshotFolder();
-	const raws = join(folder, RAW_FOLDER);
-	mkdirSync(raws, { recursive: true, mode: OWNER_ONLY_FOLDER });
-	// mkdir leaves a folder that was already there as it stood.
-	chmodSync(folder, OWNER_ONLY_FOLDER);
-	chmodSync(raws, OWNER_ONLY_FOLDER);
+	const raws = makeOwnerOnly(folder);
 	const now = places.now?.() ?? new Date();
 	sweep(folder, now, places.say);
 	const stamp = now.toISOString().replaceAll(":", "-");
@@ -246,12 +244,34 @@ export interface SweepPlaces {
  */
 export function keepSwept(places: SweepPlaces = {}): () => void {
 	const folder = places.folder ?? snapshotFolder();
+	// The fence hides RAW_FOLDER only if it is there when a command
+	// starts, so it is made before any session runs one.
+	try {
+		makeOwnerOnly(folder);
+	} catch (error) {
+		places.say?.(
+			`Could not make ${join(folder, RAW_FOLDER)} owner-only, so the agent fence may not hide it from a command started before it is made: ${reasonOf(error)}`,
+		);
+	}
 	const sweepNow = () =>
 		sweep(folder, places.now?.() ?? new Date(), places.say);
 	sweepNow();
 	const timer = setInterval(sweepNow, places.everyMs ?? SWEEP_EVERY_MS);
 	timer.unref();
 	return () => clearInterval(timer);
+}
+
+/**
+ * Make `folder` and its RAW_FOLDER, owner-only, answering the raw
+ * folder; mkdir leaves a folder already there as it stood, so each is
+ * made owner-only after.
+ */
+function makeOwnerOnly(folder: string): string {
+	const raws = join(folder, RAW_FOLDER);
+	mkdirSync(raws, { recursive: true, mode: OWNER_ONLY_FOLDER });
+	chmodSync(folder, OWNER_ONLY_FOLDER);
+	chmodSync(raws, OWNER_ONLY_FOLDER);
+	return raws;
 }
 
 /**
