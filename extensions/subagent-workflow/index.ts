@@ -37,13 +37,11 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
 	fencedChildrenRefusal,
 	settingsRefusal,
 } from "../../lib/internal/fence/installed-only.ts";
-import { stateDir as stateDirOf } from "../../lib/internal/paths.ts";
 import { personsWords } from "../../lib/internal/session/asked-models.ts";
 import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
 import { ReviewerArtifactsStore } from "../../lib/subagent/artifacts.ts";
@@ -58,6 +56,11 @@ import {
 	SUBAGENT_REGISTER_DEFAULT_SKILL,
 } from "../../lib/subagent/events.ts";
 import { createFleetLedger } from "../../lib/subagent/fleet.ts";
+import {
+	claimFleetRun,
+	fleetLedgerDir,
+	fleetStateDir,
+} from "../../lib/subagent/fleet-reach.ts";
 import { getParentPiInstall } from "../../lib/subagent/install.ts";
 import { watchRun } from "../../lib/subagent/run-record.ts";
 import { createSupervisorRunPi } from "../../lib/subagent/runpi/supervisor.ts";
@@ -144,12 +147,12 @@ export interface SubagentWorkflowApi {
 }
 
 export default function subagentWorkflow(pi: ExtensionAPI) {
-	const stateDir = () => stateDirOf("subagent-workflow");
+	const stateDir = () => fleetStateDir();
 	// Beside the run directories rather than inside them: this is a
 	// small file read at every session start, and those are megabytes
 	// of event stream per subagent. The run id is the key on both
 	// sides, so either points at the other without holding it.
-	const fleetDir = () => join(stateDir(), "fleets");
+	const fleetDir = () => fleetLedgerDir(stateDir());
 	const cancellations = new FleetCancellationRegistry();
 	// What the person typed, for a job naming a model only they may ask for.
 	const person = personsWords();
@@ -356,6 +359,43 @@ export default function subagentWorkflow(pi: ExtensionAPI) {
 				};
 			}
 			const assignments: FleetAssignment[] = fenced.jobs;
+			// A strict session reads the run folders the ledger holds under
+			// its name, so a run id that writes another session's record over
+			// would hand it that session's reports, and run over its fleet.
+			// Claimed by making its record, last before it starts, so two
+			// sessions naming one run id never both pass a look at it. Its
+			// owner is named from the first, so a claim whose fleet never
+			// reaches the ledger's own record is settled once that owner goes.
+			const claimant = await ourOwner(session).catch(() => {
+				// A `ps` that failed must not cost a fleet: unnamed, its claim
+				// is kept as any ownerless open fleet's record is.
+				return undefined;
+			});
+			const claim = await claimFleetRun(
+				{
+					id: runId,
+					startedAt: new Date().toISOString(),
+					jobs: assignments.map((one) => one.spec.id),
+					...(claimant ? { owner: claimant } : {}),
+				},
+				session,
+				stateDir(),
+			);
+			if ("refused" in claim) {
+				return {
+					content: [
+						{
+							type: "text" as const,
+							text: `No subagent started: ${claim.refused}`,
+						},
+					],
+					details: { ok: false },
+				};
+			}
+			// Run all the same, since bookkeeping must not cost a fleet, and
+			// said in its answer, since its reports are then no strict
+			// parent's to read.
+			const unclaimed = "unwritten" in claim ? `\n\n${claim.unwritten}` : "";
 			// Held apart, since the fleet below runs in a function of its own,
 			// where the narrowing above does not reach.
 			const ranOn = sized.ranOn;
@@ -515,7 +555,7 @@ export default function subagentWorkflow(pi: ExtensionAPI) {
 						content: [
 							{
 								type: "text" as const,
-								text: `${ranOn}\n\n${formatFleetSummary(located)}`,
+								text: `${ranOn}\n\n${formatFleetSummary(located)}${unclaimed}`,
 							},
 						],
 						details: { ok: true, ...located },

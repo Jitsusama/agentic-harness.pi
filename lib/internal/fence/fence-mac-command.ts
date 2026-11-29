@@ -10,6 +10,7 @@
  * `fence-run.ts`, which reads the machine's sandbox from it.
  */
 
+import { ownFleetRuns } from "../../subagent/fleet-reach.ts";
 import {
 	heldBackCommand,
 	refusedCommand,
@@ -28,7 +29,7 @@ import { type FenceRunPlace, fenceRunText } from "./fence-run.ts";
  */
 export type SeatbeltMachine = Omit<
 	FenceRunPlace,
-	"env" | "home" | "sandbox" | "sandboxExec"
+	"env" | "home" | "sandbox" | "sandboxExec" | "fleetRuns"
 >;
 
 /**
@@ -65,6 +66,11 @@ export function commandWrapFor(
 			env: place.env,
 			home,
 			sandboxExec,
+			// Asked at each command, as on Linux, since a fleet the session
+			// dispatched since the last one has a folder of its own.
+			...(asked === STRICT
+				? { fleetRuns: ownFleetRuns(place.env.PI_SESSION_ID) }
+				: {}),
 		});
 		if ("refused" in fenced) return refused(fenced.refused);
 		return asked === STRICT ? heldBackCommand(fenced.text) : fenced.text;

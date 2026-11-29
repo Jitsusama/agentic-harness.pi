@@ -22,7 +22,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DISK, type Disk } from "../../../../lib/internal/fence/fence-disk.ts";
 import {
 	commandWrapFor,
@@ -230,6 +230,50 @@ describe("a Mac's command in the fence it lays itself", () => {
 		expect(macFenceSaid("fence"), "the fence's guidance").toMatch(
 			/agent fence.*keychain/,
 		);
+	});
+
+	it("reads a strict session's own fleets' run folders, and writes none", () => {
+		vi.stubEnv("XDG_STATE_HOME", join(home, ".local", "state"));
+		try {
+			const fleets = join(
+				home,
+				".local/state/pi/agentic-harness.pi/subagent-workflow",
+			);
+			mkdirSync(join(fleets, "fleets"), { recursive: true });
+			for (const [id, session] of [
+				["fleet-own", "session-own"],
+				["fleet-theirs", "session-theirs"],
+			]) {
+				writeFileSync(
+					join(fleets, "fleets", `${id}.json`),
+					JSON.stringify({ id, session }),
+				);
+				mkdirSync(join(fleets, "runs", id ?? ""), { recursive: true });
+			}
+			const laid = (asked: "fence" | "strict") =>
+				commandWrapFor(
+					seatbelt(asked),
+					{ cwd: work, env: { HOME: home, PI_SESSION_ID: "session-own" } },
+					home,
+					{
+						platform: "darwin",
+						treesRoot: join(home, "trees"),
+						heldTrees: [],
+						disk: withoutLenders,
+					},
+				)?.("true") ?? "";
+			const own = join(fleets, "runs", "fleet-own");
+			const strict = laid("strict");
+
+			expect(strict).toContain(`(allow file-read* (subpath "${own}"))`);
+			expect(strict).toContain(`(deny file-write* (subpath "${own}"))`);
+			expect(strict, "another session's run").not.toContain("fleet-theirs");
+			expect(laid("fence"), "fence lays strict's grant nowhere").not.toContain(
+				`(allow file-read* (subpath "${own}"))`,
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
 
