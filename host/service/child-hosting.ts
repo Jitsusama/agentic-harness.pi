@@ -198,9 +198,11 @@ export function hostChildren(options: {
 		spares: () => policy.spares?.() ?? false,
 		spareMoved: versionsMove(),
 		ended: (sessionId, why, busy, elsewhere, ending) => {
-			// A stale child's ending leaves the marks of the child that runs
-			// its conversation now, which were asked of that one.
-			const endAsked = !elsewhere && endWasAsked(sessionId);
+			// A stale child's ending touches nothing of the child that runs its
+			// conversation now: not the marks asked of that one, and not its
+			// rest, which would go over the conversation that child runs.
+			if (elsewhere) return;
+			const endAsked = endWasAsked(sessionId);
 			const cutOff = why === "failed" && busy;
 			// Its close, release or abort failed with it, so carrying the turn
 			// on would undo what the person asked; they ask again.

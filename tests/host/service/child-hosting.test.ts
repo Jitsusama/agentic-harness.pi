@@ -798,9 +798,9 @@ describe("a host's children", () => {
 			);
 		});
 
-		// F123: a stale child's ending leaves what was asked of the child
-		// that runs its conversation now.
-		it("keeps an end asked of one as a stale child of it ends", async () => {
+		// F123, F2, F14: a stale child's ending leaves what was asked of the
+		// child that runs its conversation now, and rests nothing of it.
+		it("keeps an end asked of one as a stale child of it ends, resting nothing", async () => {
 			held = [...held, entryIn(folder, b)];
 			await children.backend.resume(entryIn(folder, a), true);
 			await children.backend.resume(entryIn(folder, b), true);
@@ -814,15 +814,21 @@ describe("a host's children", () => {
 			);
 			marked(ending("close"));
 			await stale.exit();
-			await vi.waitFor(() => expect(rested).toHaveLength(1));
+			await vi.waitFor(() =>
+				expect(
+					said.some((line) => line.includes(`(${a}): its process ended`)),
+					"the supervisor says its end",
+				).toBe(true),
+			);
 			await decided();
+			expect(rested, "the newer child runs it, so it isn't rested").toEqual([]);
 
 			// A child of a that dies busy while the close still waits.
 			children.routes.drop(a);
 			await busy();
 			await units.childOf(a).exit();
 
-			await vi.waitFor(() => expect(rested).toHaveLength(2));
+			await vi.waitFor(() => expect(rested).toHaveLength(1));
 			// F6, F15: a wake is asked only once systemd says how the unit ended.
 			await decided();
 			expect(woken, "the close is still asked").toEqual([]);
