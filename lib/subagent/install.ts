@@ -15,7 +15,7 @@
  */
 
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { hosted } from "../core/session/index.ts";
 
 /** A pinned pi install: the node binary, entry script and asset dir. */
@@ -64,13 +64,18 @@ export interface ResolvePiInstallDeps {
 	 * the parent self-locates from its entry script.
 	 */
 	readonly piPackageDir?: string;
-	/**
-	 * Whether `dir` is a package's root, normally whether it holds a
-	 * `package.json`: how the entry script's own package is found when
-	 * `PI_PACKAGE_DIR` names a link an upgrade removed.
-	 */
-	readonly holdsPackage?: (dir: string) => boolean;
 }
+
+/**
+ * Whether `dir` is a package's root: how the entry script's own package
+ * is found when `PI_PACKAGE_DIR` names a link an upgrade removed.
+ * Production asks whether it holds a package.json; the `...With`
+ * functions below take one so a test can hold the walk inside its own
+ * temp folder. They stay out of the `./subagent` barrel: whatever a
+ * caller says here decides the snapshot and `PI_PACKAGE_DIR` for the
+ * whole process, which no consumer should be able to steer.
+ */
+export type HoldsPackage = (dir: string) => boolean;
 
 /** Whether `dir` holds a package.json, so is a package's root. */
 function holdsPackageJson(dir: string): boolean {
@@ -103,6 +108,18 @@ function holdsPackageJson(dir: string): boolean {
 export function resolveParentPiInstall(
 	deps: Partial<ResolvePiInstallDeps> = {},
 ): PiInstall {
+	return resolveParentPiInstallWith(deps, holdsPackageJson);
+}
+
+/**
+ * {@link resolveParentPiInstall}, with `holdsPackage` saying which
+ * folder is a package's root on the walk up from the entry script.
+ * For tests, by direct import; the barrel keeps it out.
+ */
+export function resolveParentPiInstallWith(
+	deps: Partial<ResolvePiInstallDeps>,
+	holdsPackage: HoldsPackage,
+): PiInstall {
 	const execPath = deps.execPath ?? process.execPath;
 	const argv = deps.argv ?? process.argv;
 	const realpath = deps.realpath ?? realpathSync;
@@ -112,7 +129,6 @@ export function resolveParentPiInstall(
 	// undefined from an absent key.
 	const piPackageDir =
 		"piPackageDir" in deps ? deps.piPackageDir : process.env.PI_PACKAGE_DIR;
-	const holdsPackage = deps.holdsPackage ?? holdsPackageJson;
 	const entryPath = argv[1] ?? "";
 	const entry = resolved(entryPath, realpath);
 	return {
@@ -135,16 +151,25 @@ export function resolveParentPiInstall(
  * none is, up to the file system's root. `entry` is the script's
  * dereferenced path, or undefined when it is gone: a package found
  * above a script that no longer exists would be some other package.
+ *
+ * This is the folder pi itself takes for its package when
+ * `PI_PACKAGE_DIR` is unset (`findNodePackageDir` in its config): the
+ * nearest package above its code, but for a `dist` folder holding a
+ * package.json of its own, as a build for Bun leaves one, inside a
+ * package, which stands for the package above it. Taking `dist` there
+ * would have pi read its assets from `dist/dist/`.
  */
 function packageOf(
 	entry: string | undefined,
-	holdsPackage: (dir: string) => boolean,
+	holdsPackage: HoldsPackage,
 ): string | undefined {
 	if (!entry) return undefined;
 	let dir = dirname(entry);
 	while (true) {
-		if (holdsPackage(dir)) return dir;
 		const up = dirname(dir);
+		if (holdsPackage(dir)) {
+			return basename(dir) === "dist" && holdsPackage(up) ? up : dir;
+		}
 		if (up === dir) return undefined;
 		dir = up;
 	}
@@ -185,18 +210,19 @@ type StartupInstallGlobal = {
  * the link went, takes the package its entry script sits in
  * instead and says it in `PI_PACKAGE_DIR`, so pi itself and its
  * children read their assets from the package pi runs.
- *
- * `deps.holdsPackage` says which folder is a package's root on that
- * walk up from the entry script, as it does for
- * {@link resolveParentPiInstall}; production passes none, so it is
- * whether the folder holds a package.json. Tests pass one, since the
- * walk otherwise climbs to the file system's root, and a package.json
- * in any folder above their temp folder would answer for them.
  */
-export function getParentPiInstall(
-	deps: Pick<ResolvePiInstallDeps, "holdsPackage"> = {},
-): PiInstall {
-	const holdsPackage = deps.holdsPackage ?? holdsPackageJson;
+export function getParentPiInstall(): PiInstall {
+	return getParentPiInstallWith(holdsPackageJson);
+}
+
+/**
+ * {@link getParentPiInstall}, with `holdsPackage` saying which folder
+ * is a package's root on the heal's walk up from the entry script. For
+ * tests, by direct import, since the walk otherwise climbs to the file
+ * system's root and a package.json in any folder above their temp
+ * folder would answer for them; the barrel keeps it out.
+ */
+export function getParentPiInstallWith(holdsPackage: HoldsPackage): PiInstall {
 	const store = globalThis as StartupInstallGlobal;
 	const existing = store[STARTUP_INSTALL_KEY];
 	if (existing !== undefined) {
@@ -213,7 +239,7 @@ export function getParentPiInstall(
 			"Hosted subagents need the host to pin pi.subagent.startupPiInstall to pi's CLI before loading extensions",
 		);
 	}
-	const install = resolveParentPiInstall({ holdsPackage });
+	const install = resolveParentPiInstallWith({}, holdsPackage);
 	sayFoundPackage(install);
 	store[STARTUP_INSTALL_KEY] = install;
 	return install;
@@ -243,7 +269,7 @@ function sayFoundPackage(install: PiInstall): void {
  */
 function healedInstall(
 	install: PiInstall,
-	holdsPackage: (dir: string) => boolean,
+	holdsPackage: HoldsPackage,
 ): PiInstall {
 	const { packageDir } = install;
 	if (packageDir === undefined || existsSync(packageDir)) return install;

@@ -1,54 +1,32 @@
 import {
-	existsSync,
 	mkdirSync,
-	mkdtempSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installHost, withSession } from "../../../lib/core/session/index.ts";
 import {
 	getParentPiInstall,
+	getParentPiInstallWith,
 	resolveParentPiInstall,
+	resolveParentPiInstallWith,
 } from "../../../lib/subagent/install.ts";
 import { sessionHost } from "../../support/session-host.ts";
+import {
+	packagesUnder,
+	removeTempFolders,
+	tempFolder,
+} from "./support/install-folders.ts";
 
 const STARTUP_INSTALL_KEY = Symbol.for("pi.subagent.startupPiInstall");
 function clearStartupSnapshot(): void {
 	delete (globalThis as Record<symbol, unknown>)[STARTUP_INSTALL_KEY];
 }
 
-const folders: string[] = [];
-afterEach(() => {
-	for (const folder of folders.splice(0))
-		rmSync(folder, { recursive: true, force: true });
-});
-
-/**
- * A fresh temp folder, dereferenced as the walk sees it, removed after
- * the case.
- */
-function tempFolder(prefix: string): string {
-	const folder = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-	folders.push(folder);
-	return folder;
-}
-
-/**
- * Whether `dir` is a package's root, answered only inside `root`: the
- * walk up from an entry script otherwise climbs to the file system's
- * root, and a package.json in any folder above the temp folder would
- * answer for the case.
- */
-function packagesUnder(root: string): (dir: string) => boolean {
-	return (dir) =>
-		(dir === root || dir.startsWith(root + sep)) &&
-		existsSync(join(dir, "package.json"));
-}
+afterEach(removeTempFolders);
 
 /** Write each file under `root`, its folders made as needed. */
 function writeFiles(root: string, files: readonly string[]): void {
@@ -132,48 +110,54 @@ describe("resolveParentPiInstall", () => {
 	// the link named, so that script outlives the link.
 	it("finds the package from the entry script when PI_PACKAGE_DIR is gone", () => {
 		const entry = "/nix/store/pi-0.80.7/pi-monorepo/dist/bundle/cli.js";
-		const install = resolveParentPiInstall({
-			execPath: "/usr/bin/node",
-			argv: ["/usr/bin/node", entry],
-			piPackageDir: "/home/x/.pi/pkg/pi-0.80.7",
-			realpath: (p) => {
-				if (p === entry || p === "/usr/bin/node") return p;
-				throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+		const install = resolveParentPiInstallWith(
+			{
+				execPath: "/usr/bin/node",
+				argv: ["/usr/bin/node", entry],
+				piPackageDir: "/home/x/.pi/pkg/pi-0.80.7",
+				realpath: (p) => {
+					if (p === entry || p === "/usr/bin/node") return p;
+					throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+				},
 			},
-			holdsPackage: (dir) => dir === "/nix/store/pi-0.80.7/pi-monorepo",
-		});
+			(dir) => dir === "/nix/store/pi-0.80.7/pi-monorepo",
+		);
 		expect(install.packageDir).toBe("/nix/store/pi-0.80.7/pi-monorepo");
 	});
 
 	// A package found above a script that is itself gone would be some
 	// other package, so nothing is looked for from a gone entry.
 	it("looks for no package above an entry script that is gone", () => {
-		const install = resolveParentPiInstall({
-			execPath: "/usr/bin/node",
-			argv: ["/usr/bin/node", "/gone/pi/dist/cli.js"],
-			piPackageDir: "/home/x/.pi/pkg/pi-0.80.7",
-			realpath: () => {
-				throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+		const install = resolveParentPiInstallWith(
+			{
+				execPath: "/usr/bin/node",
+				argv: ["/usr/bin/node", "/gone/pi/dist/cli.js"],
+				piPackageDir: "/home/x/.pi/pkg/pi-0.80.7",
+				realpath: () => {
+					throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+				},
 			},
-			holdsPackage: () => true,
-		});
+			() => true,
+		);
 		expect(install.entry).toBe("/gone/pi/dist/cli.js");
 		expect(install.packageDir).toBe("/home/x/.pi/pkg/pi-0.80.7");
 	});
 
 	it("keeps the raw PI_PACKAGE_DIR when neither it nor the entry's package resolves", () => {
-		const install = resolveParentPiInstall({
-			execPath: "/usr/bin/node",
-			argv: ["/usr/bin/node", "/usr/lib/pi/cli.js"],
-			piPackageDir: "/home/x/.pi/pkg/pi-0.80.7",
-			holdsPackage: () => false,
-			realpath: (p) => {
-				if (p === "/home/x/.pi/pkg/pi-0.80.7") {
-					throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-				}
-				return p;
+		const install = resolveParentPiInstallWith(
+			{
+				execPath: "/usr/bin/node",
+				argv: ["/usr/bin/node", "/usr/lib/pi/cli.js"],
+				piPackageDir: "/home/x/.pi/pkg/pi-0.80.7",
+				realpath: (p) => {
+					if (p === "/home/x/.pi/pkg/pi-0.80.7") {
+						throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+					}
+					return p;
+				},
 			},
-		});
+			() => false,
+		);
 		expect(install.packageDir).toBe("/home/x/.pi/pkg/pi-0.80.7");
 	});
 
@@ -181,12 +165,14 @@ describe("resolveParentPiInstall", () => {
 	// package that script runs in is the one the link leads to.
 	it("finds the package from the entry's real folder, not the link's", () => {
 		const { root, entry, real } = linkedPackage();
-		const install = resolveParentPiInstall({
-			execPath: process.execPath,
-			argv: [process.execPath, entry],
-			piPackageDir: join(root, "gone-link"),
-			holdsPackage: packagesUnder(root),
-		});
+		const install = resolveParentPiInstallWith(
+			{
+				execPath: process.execPath,
+				argv: [process.execPath, entry],
+				piPackageDir: join(root, "gone-link"),
+			},
+			packagesUnder(root),
+		);
 		expect(install.entry).toBe(join(real, "dist", "cli.js"));
 		expect(install.packageDir).toBe(real);
 	});
@@ -200,12 +186,17 @@ describe("resolveParentPiInstall", () => {
 			"outer/inner/package.json",
 			"outer/inner/dist/cli.js",
 		]);
-		const install = resolveParentPiInstall({
-			execPath: process.execPath,
-			argv: [process.execPath, join(root, "outer", "inner", "dist", "cli.js")],
-			piPackageDir: join(root, "gone-link"),
-			holdsPackage: packagesUnder(root),
-		});
+		const install = resolveParentPiInstallWith(
+			{
+				execPath: process.execPath,
+				argv: [
+					process.execPath,
+					join(root, "outer", "inner", "dist", "cli.js"),
+				],
+				piPackageDir: join(root, "gone-link"),
+			},
+			packagesUnder(root),
+		);
 		expect(install.packageDir).toBe(join(root, "outer", "inner"));
 	});
 });
@@ -321,9 +312,7 @@ describe("getParentPiInstall", () => {
 			packageDir: gone,
 		};
 		(globalThis as Record<symbol, unknown>)[STARTUP_INSTALL_KEY] = install;
-		expect(getParentPiInstall({ holdsPackage: packagesUnder(root) })).toBe(
-			install,
-		);
+		expect(getParentPiInstallWith(packagesUnder(root))).toBe(install);
 		expect(process.env.PI_PACKAGE_DIR).toBe(gone);
 	});
 
@@ -338,9 +327,31 @@ describe("getParentPiInstall", () => {
 			entry,
 			packageDir: gone,
 		};
-		const healed = getParentPiInstall({ holdsPackage: packagesUnder(root) });
+		const healed = getParentPiInstallWith(packagesUnder(root));
 		expect(healed.packageDir).toBe(real);
 		expect(process.env.PI_PACKAGE_DIR).toBe(real);
+	});
+
+	// A package built for Bun keeps a package.json of its own in dist/,
+	// and pi itself takes the package above it, so the heal takes that
+	// one too: in dist/ pi would read its theme from dist/dist/.
+	it("heals past a dist folder to the package above it, as pi does", () => {
+		const root = tempFolder("pi-pkg-");
+		writeFiles(root, [
+			"pi/package.json",
+			"pi/dist/package.json",
+			"pi/dist/bundle/cli.js",
+		]);
+		const gone = join(root, "gone-link");
+		process.env.PI_PACKAGE_DIR = gone;
+		(globalThis as Record<symbol, unknown>)[STARTUP_INSTALL_KEY] = {
+			node: process.execPath,
+			entry: join(root, "pi", "dist", "bundle", "cli.js"),
+			packageDir: gone,
+		};
+		const healed = getParentPiInstallWith(packagesUnder(root));
+		expect(healed.packageDir).toBe(join(root, "pi"));
+		expect(process.env.PI_PACKAGE_DIR).toBe(join(root, "pi"));
 	});
 
 	// A first capture taken after the link went finds the package from
