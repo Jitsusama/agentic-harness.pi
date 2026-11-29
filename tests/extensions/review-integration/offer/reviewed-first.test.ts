@@ -263,17 +263,38 @@ describe("holding a change until our own council has read it", () => {
 		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
 	});
 
-	it("can't read a change below its head beside more branches than it asks about", async () => {
-		// The council read `first`, which a branch among them could hold.
+	it("lets it through when the council read it before a last fix, beside more branches than it asks about", async () => {
 		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	it("holds a branch cut from reviewed work pushed as its own, beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", first);
 		await councilRead(first);
 
 		const said = await councilFirst(exec, topic(), "proposed");
 
-		expect(said).toContain(
-			`has more than ${BRANCHES_ASKED} remote branches, too many to ask`,
+		expect(said).toContain("commits reviewed also hold without its head");
+	});
+
+	it("walks no branch's history beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(first);
+		const asked: string[][] = [];
+		const watched: Exec = (command, args) => {
+			asked.push([...args]);
+			return exec(command, args);
+		};
+
+		await councilFirst(watched, topic(), "proposed");
+
+		const walked = asked.filter((args) =>
+			args.some((arg) => arg.startsWith("--contains")),
 		);
-		expect(said).not.toContain("Push the branch");
+		expect(walked, "a crowded clone asked which branches hold").toEqual([]);
 	});
 
 	it("lets a change through at its reviewed head beside more branches than it asks about", async () => {
@@ -289,7 +310,7 @@ describe("holding a change until our own council has read it", () => {
 		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
 
 		expect(await councilFirst(exec, topic(), "proposed")).toContain(
-			"too many to ask",
+			"No council of ours",
 		);
 	});
 
