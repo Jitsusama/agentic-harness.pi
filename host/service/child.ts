@@ -42,7 +42,8 @@
  * parking, since its socket closes first, so its exit says whether the
  * park finished. A conversation that parks itself, or that its start
  * left resting, keeps its child while a window views it, and for
- * ALONE_WITHIN_MS once none does, so a wake finds it. It never restarts itself, never tells systemd anything, and
+ * ALONE_WITHIN_MS once none does, so a wake finds it; one parked on
+ * stale code ends its child at once, its windows following it. It never restarts itself, never tells systemd anything, and
  * keeps no shared roster: the supervisor owns those, and clears the
  * slot's files once the child has gone.
  *
@@ -389,7 +390,8 @@ export interface ChildLife {
 	/**
 	 * A conversation left the host, ended as its stop or close said. One
 	 * stopped while the child isn't, as an idle park is, rests for a wake
-	 * while a window views it and for its grace once none does. One whose
+	 * while a window views it and for its grace once none does, unless its
+	 * code is stale, when it ends the child at once. One whose
 	 * start neither answered nor rested ends the child failed.
 	 */
 	left(ending: HostLeaving, why: string): void;

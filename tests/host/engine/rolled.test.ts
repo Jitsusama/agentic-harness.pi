@@ -1,6 +1,10 @@
 /** Saying in a parking conversation's log that it rolls onto new host code. */
 import { describe, expect, it } from "vitest";
-import { sayRolled, sayRolledIn } from "../../../host/engine/rolled.ts";
+import {
+	rolledNotice,
+	sayRolled,
+	sayRolledIn,
+} from "../../../host/engine/rolled.ts";
 import {
 	HOST_ROLLED_ENTRY,
 	type RolledCode,
@@ -194,5 +198,41 @@ describe("saying a roll from what the engine holds", () => {
 		expect(stop).not.toThrow();
 		expect(talk.entries).toEqual([]);
 		expect(talk.reported).toEqual([new Error("log is gone")]);
+	});
+});
+
+// A window that follows its conversation onto a fresh child redraws the
+// whole screen as it joins, wiping the line its old child sent before it
+// went, so the fresh child's screen says it again from the log.
+describe("the notice a rolled conversation's next start shows", () => {
+	const rolled = (data: unknown = { ...CODE, at: AT.toISOString() }) => ({
+		type: "custom",
+		customType: HOST_ROLLED_ENTRY,
+		data,
+	});
+	const said = { type: "message", message: { role: "user" } };
+
+	it("says it moved onto new host code where its last roll came after its last message", () => {
+		const notice = `Moved onto new host code, ${CODE.from} to ${CODE.onto}, as it parked at ${AT.toISOString()}: this conversation runs in a fresh process now.`;
+		expect(rolledNotice([said, rolled()])).toBe(notice);
+		expect(
+			rolledNotice([
+				said,
+				rolled(),
+				rolled({ ...CODE, at: AT.toISOString(), wakes: true }),
+			]),
+			"its host woke it",
+		).toBe(notice);
+	});
+
+	it("says nothing where it never rolled, answered since, or its roll can't be read", () => {
+		expect(rolledNotice([]), "an empty log").toBeUndefined();
+		expect(rolledNotice([said]), "never rolled").toBeUndefined();
+		expect(rolledNotice([rolled(), said]), "answered since").toBeUndefined();
+		expect(rolledNotice([said, rolled({ from: 1 })]), "unread").toBeUndefined();
+		expect(
+			rolledNotice([said, { type: "custom", customType: "other", data: {} }]),
+			"another entry",
+		).toBeUndefined();
 	});
 });

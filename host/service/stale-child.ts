@@ -7,8 +7,8 @@
  * (reload-workflow), but the host and engine don't. So the child looks
  * now and then at its install, and once the host code there differs it
  * rolls: its conversation parks at its next quiet moment, the parked
- * child with no window exits as it always does, and the next wake starts
- * a fresh child on current code.
+ * child exits, a window viewing it or not, and the next wake starts
+ * a fresh child on current code, which any such window follows.
  *
  * A child rolls no sooner than an hour after it started. Each roll ends
  * a conversation's process, and it reads as a cut to the cell in it: on

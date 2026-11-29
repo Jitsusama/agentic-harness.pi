@@ -63,7 +63,8 @@ remain usable. Dispose refuses until the host has no conversations.
 The cleanup callback must abort active work, emit pi's session_shutdown and
 dispose timers, subscriptions and runner resources. The optional stamp
 callback emits on the conversation's pi event bus: close sends closed;
-stop sends signalled for host restart, without marking a deliberate quit.
+stop sends signalled for host restart, without marking a deliberate quit;
+a park sends parked, so nothing reads it as a stop the machine made.
 Stamps do not recursively close. Reload keeps ownership and slots, not
 calling close or stop: `reload(id, { reason })` runs the registration's
 optional reload callback under withSession, joins a reload already
@@ -270,8 +271,17 @@ at once, and what fails after is reported and handed to the screen
 A close aborts what runs and stamps `closed`. A stop parks the agent and
 stamps `signalled`, leaving what durable had in flight for the next
 start, whose resume carries it on. A conversation park-workflow parks
-while idle (`Host.park`) is stopped the same way, so the service keeps
-its hold, and its screen keeps its viewers (`parked`). parking.ts
+while idle (`Host.park`), or as its host rolls onto new code, is stopped
+the same way but stamped `parked` (`SessionHost.parkStop`), so the
+service keeps its hold, and its screen keeps its viewers (`parked`).
+On 28 November three conversations were told the machine stopped them
+mid-run after an ordinary carry park, stamped `signalled` as a real
+SIGTERM is: job-workflow now records nothing cut off for a park, though
+it still carries the bash calls of a park that carries them, and
+quest-workflow records it as parked rather than as a quit. A rolled
+conversation's next start hands its screen a line saying it moved onto
+new host code (rolled.ts `rolledNotice`), which pi's chat keeps for a
+window that follows it onto the fresh child. parking.ts
 watches the wake file each conversation is told of in MYCELIUM_WAKE
 and asks the service to wake it (`ConversationEvents.wake`) when it is
 written or a viewer types; a wake asked while it is still parking

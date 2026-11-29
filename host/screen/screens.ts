@@ -49,6 +49,8 @@ export interface HostedView {
 	readonly sessionId: string;
 	/** pi's AgentSessionRuntime, the runtimeHost InteractiveMode takes. */
 	readonly runtime: unknown;
+	/** A line its chat shows as it starts, kept for a window that joins later. */
+	readonly notice?: string;
 	/** Close this conversation in the host; the screen's quit calls it. */
 	close(why: string): Promise<void>;
 }
@@ -376,7 +378,14 @@ export function hostScreens(options: {
 		};
 		const mode = options.create(view.runtime, {
 			terminal,
-			startupDiagnostics: diagnosticsOf(view.runtime),
+			// In pi's chat, which a joining window's redraw draws again, so a
+			// window that followed it onto this child still reads its notice.
+			startupDiagnostics: [
+				...diagnosticsOf(view.runtime),
+				...(view.notice
+					? [{ type: "info", message: view.notice } as const]
+					: []),
+			],
 			hosted: {
 				onExit: (code, error) =>
 					screen ? exited(screen, code, error) : Promise.resolve(),

@@ -448,6 +448,27 @@ describe("viewer connection lifecycle", () => {
 		viewing.destroy();
 		asking.destroy();
 	});
+	it("draws a restart's notice on each viewer's window before the frame sending it to join again", async () => {
+		await start({
+			attach: () => ({ input: vi.fn(), resize: vi.fn(), detach: vi.fn() }),
+		});
+		const viewing = createConnection(path);
+		const seen = readMessages(viewing);
+		viewing.write(
+			`${JSON.stringify({ v: 1, id: "view", op: "attach", sessionId: a, rows: 20, columns: 80 })}\n`,
+		);
+		expect((await seen.next()).value).toMatchObject({ ok: true });
+
+		const told = listener?.restarting("moved onto new code");
+
+		expect((await seen.next()).value).toEqual({
+			type: "output",
+			data: "\r\nmoved onto new code\r\n",
+		});
+		expect((await seen.next()).value).toEqual({ type: "restarting" });
+		await told;
+		viewing.destroy();
+	});
 	it("takes no new connection once it says it is restarting, so a viewer joining again waits for the next host", async () => {
 		await start({
 			attach: () => ({ input: vi.fn(), resize: vi.fn(), detach: vi.fn() }),

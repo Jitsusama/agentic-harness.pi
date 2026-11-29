@@ -14,6 +14,8 @@ import {
 	type Live,
 } from "../../../host/engine/conversation-build.ts";
 import type { SessionManager } from "../../../host/engine/pi-session.ts";
+import { rolledNotice } from "../../../host/engine/rolled.ts";
+import { HOST_ROLLED_ENTRY } from "../../../lib/core/session/host.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
 import { firstPromptPending } from "../../../lib/internal/session/first-prompt.ts";
 import { installTestHost } from "../../support/session-host.ts";
@@ -35,6 +37,8 @@ interface Seen {
 	pendingAtRecovery?: boolean;
 	/** The words pi was handed, in order. */
 	prompted: string[];
+	/** The notice its screen was handed as it opened, if any. */
+	notice?: string;
 }
 
 /**
@@ -46,6 +50,7 @@ async function open(
 	first: string,
 	recover: () => Promise<{ settled: Promise<void> }>,
 	seen: Seen,
+	entries: readonly object[] = [],
 ): Promise<void> {
 	const file = join(folder, "a.jsonl");
 	// Written already, so the build opens it as it is rather than writing it.
@@ -88,13 +93,20 @@ async function open(
 				},
 			},
 		},
-		options: { screens: { opened: async () => {} } },
+		options: {
+			screens: {
+				opened: async (view: { notice?: string }) => {
+					if (view.notice !== undefined) seen.notice = view.notice;
+				},
+			},
+		},
 		report: () => {},
 		stopping: { reap: async () => {} },
 		heard: () => {},
 	} as unknown as BuildContext;
 	const manager = {
 		getSessionFile: () => file,
+		getEntries: () => entries,
 	} as unknown as SessionManager;
 	await withSession("a", () =>
 		conversationBuilds(context).build(record, manager, {
@@ -137,5 +149,27 @@ describe("a hosted open's first words", () => {
 			withSession("a", firstPromptPending),
 			"no longer pending, though pi was never handed them",
 		).toBe(false);
+	});
+});
+
+// A window that followed its conversation onto this fresh child redraws
+// as it joins, wiping what the old child said; the screen says it again.
+describe("a hosted open after a roll", () => {
+	it("hands its screen the notice that it moved onto new host code, and none where it never rolled", async () => {
+		const rolled = {
+			type: "custom",
+			customType: HOST_ROLLED_ENTRY,
+			data: { from: "aaa", onto: "bbb", at: "2026-11-28T09:00:00.000Z" },
+		};
+		const seen: Seen = { prompted: [] };
+		await open("hello", async () => ({ settled: Promise.resolve() }), seen, [
+			rolled,
+		]);
+		expect(seen.notice).toBe(rolledNotice([rolled]));
+		expect(seen.notice).toContain("aaa to bbb");
+
+		const never: Seen = { prompted: [] };
+		await open("hello", async () => ({ settled: Promise.resolve() }), never);
+		expect(never.notice).toBeUndefined();
 	});
 });

@@ -418,11 +418,23 @@ input pipeline or screen. No unit or running host is installed yet.
   whether the host code there differs, and once it
   does, says so in the journal and marks its host stale for good
   (`SessionHost.roll`). Its conversation then parks at its next quiet
-  moment, idle time aside, unless a window views it
+  moment, idle time aside, whether or not a window views it
   (`Host.rolling`), and the next wake starts a fresh child on current
-  code. Its wakes are held as a drain's are (`SessionHost.holdsWakes`),
-  so a woken one waits for that fresh child, but only while no window
-  views it, since a window keeps the child running. A child rolls no
+  code. A run under a window isn't cut mid-turn: it parks once the run
+  ends, carrying its bash calls as a background park does. On 28
+  November two children kept on stale code by their windows held
+  1.39 GB, one on code from 25 November. Its wakes are held as a
+  drain's are (`SessionHost.holdsWakes`), so a woken one waits for
+  that fresh child, and the roll weighs a conversation already parked
+  at once (child.ts). A child parked under a window ends at once, and
+  run.ts tells each window, as an output line and then the
+  `restarting` frame (server.ts `restarting`), that the conversation
+  moved onto new code; the window joins it again once the next host
+  listens, and the relay sends no `detached` after that frame. The
+  join's redraw wipes that line, so the fresh child's screen says it
+  again in its chat, read from the log (../engine/rolled.ts
+  `rolledNotice`). A park, a roll's among them, stamps `parked`, not
+  `signalled`, so the conversation is told nothing was cut off. A child rolls no
   sooner than an hour after it started (`ROLL_ONLY_AFTER_MS`): stale
   before then, it says when it will roll and looks again at that
   moment, so a conversation rolls at most once an hour however often

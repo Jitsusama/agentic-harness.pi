@@ -323,6 +323,22 @@ it("records a host's stop of a conversation parking as a park, not as lost", () 
 	for (const off of follows) off();
 });
 
+// A roll parks a conversation that never said it parks, stamped parked.
+it("records a conversation its host stamps parked as a park, with no park said", () => {
+	const pi = fakePi();
+	const release = vi.fn();
+	withSession("a", () =>
+		trackSession({ sessionId: "a", cwd: root, ...captureSessionIdentity() }),
+	);
+	const off = followHostStamps(pi.events, "a", release);
+
+	pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "parked" });
+
+	expect(readRecord("a")?.endReason).toBe("parked");
+	expect(release).toHaveBeenCalledOnce();
+	off();
+});
+
 it("records a host's stop after a park that was taken back as the stop it is", () => {
 	const pi = fakePi();
 	const release = vi.fn();
