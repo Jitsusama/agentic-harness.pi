@@ -107,29 +107,33 @@ const STOP_SIGNALS: ReadonlySet<string> = new Set([
 
 /**
  * How a crash ended a child's unit, as the journal says it, or undefined
- * when systemd says no crash did, or says nothing. The child's unit sets
- * `OOMPolicy=continue` (core.nix's host module, checked there, not
- * here), under which systemd reads the OOM killer's kill of its node as
- * `Result=signal` by SIGKILL, not `oom-kill`; so a SIGKILL with an OOM
- * kill counted in its unit is a crash (F18 on #2423). That count takes
- * in every process of the unit, so a person's `kill -9` after a tool of
- * its was killed for memory wakes it too, as WOKEN_AGAIN_AFTER_MS and
- * WAKES_A_DAY bound.
+ * when systemd says no crash did, or says nothing. A SIGKILL is never a
+ * crash, whatever OOM kills systemd counted in the unit: that count
+ * takes in every process of it, so a busy turn whose tool was killed
+ * for memory and a person's `kill -9` after it read the same, and an
+ * emergency stop must hold (F15, F17 on #2499). Under the unit's
+ * `OOMPolicy=continue` the OOM killer's kill of the node itself reads
+ * so too, and rests, as it did before; telling the two apart wants the
+ * main process's own kill, which systemd doesn't say here.
  */
 function crashOf(ending: UnitEnding | undefined): string | undefined {
 	if (!ending) return undefined;
-	const { result, signal, oomKills } = ending;
+	const { result, signal } = ending;
 	if (CRASH_RESULTS.has(result))
 		return signal ? `${result} by ${signal}` : result;
 	if (signal === undefined) return undefined;
 	if (result === "signal" && CRASH_SIGNALS.has(signal)) return signal;
 	if (result === "core-dump" && CRASH_SIGNALS.has(signal))
 		return `${result} by ${signal}`;
-	if (result === "signal" && signal === "SIGKILL" && oomKills)
-		return oomKills === 1
-			? "SIGKILL, with an OOM kill in its unit"
-			: `SIGKILL, with ${oomKills} OOM kills in its unit`;
 	return undefined;
+}
+
+/** The OOM kills systemd counted in a unit, as the journal says them. */
+function oomKillsSaid(oomKills: number | undefined): string {
+	if (!oomKills) return "";
+	return oomKills === 1
+		? ", with an OOM kill in its unit"
+		: `, with ${oomKills} OOM kills in its unit`;
 }
 
 /**
@@ -141,11 +145,11 @@ function crashOf(ending: UnitEnding | undefined): string | undefined {
  */
 function noCrashOf(ending: UnitEnding | undefined): string {
 	if (!ending) return "systemd didn't say how its unit ended";
-	const { result, signal } = ending;
+	const { result, signal, oomKills } = ending;
 	if (result === "timeout")
 		return "systemd says its unit's stop timed out, as a stop that had to kill it does";
 	if (signal !== undefined && STOP_SIGNALS.has(signal))
-		return `systemd says ${signal} ended its unit (${result}), as a stop or a kill sends, a person's or the host's own`;
+		return `systemd says ${signal} ended its unit (${result}${oomKillsSaid(oomKills)}), as a stop or a kill sends, a person's or the host's own`;
 	if (signal !== undefined)
 		return `systemd says its unit ended ${result} by ${signal}, which isn't read as a crash`;
 	return `systemd says its unit ended ${result}, which isn't read as a crash`;

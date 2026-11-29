@@ -554,19 +554,23 @@ input pipeline or screen. No unit or running host is installed yet.
   failed exits so), or `signal` or `core-dump` by SEGV, ABRT, BUS,
   ILL, FPE, TRAP (V8's own crash) or SYS. A core dump by another
   signal, as a person's QUIT, rests, since a `core_pattern` piped to
-  systemd-coredump writes one whatever the unit's `LimitCORE=0`. The
-  unit's `OOMPolicy=continue` makes the OOM killer's kill read
-  `signal` by KILL, so a KILL with an OOM kill systemd counted in the
-  unit (`OOMKills` and `ManagedOOMKills`, from systemd 259) wakes it
-  too. A stop or a kill rests it, the journal naming no one, since a
+  systemd-coredump writes one whatever the unit's `LimitCORE=0`. A
+  KILL rests it whatever OOM kills systemd counted in the unit
+  (`OOMKills` and `ManagedOOMKills`, from systemd 259, which the
+  journal names): that count takes in every process of the unit, so
+  a person's `kill -9` after a tool's OOM kill reads the same as the
+  OOM killer's kill of the node itself, which the unit's
+  `OOMPolicy=continue` reads as `signal` by KILL. A stop or a kill
+  rests it, the journal naming no one, since a
   person's and the host's own read the same: a signal of KILL, TERM,
   INT or HUP (`kill -9` on its process, or `systemctl --user stop` on
   its unit, which parks a child that can and kills one whose thread
   is held at its stop timeout), a stop that timed out, or an ending
   systemd won't say. So `kill -9` on a busy child is an emergency stop
-  that holds. A host that stops watching its children, as it stops or
-  its start fails, before systemd says how the unit ended leaves the
-  turn to its next start. A stale child's ending touches nothing of
+  that holds. A child whose host stops watching it, as the host stops
+  or its start fails, before systemd says how its unit ended rests
+  too, its park marker kept, until it is asked for, since a person's
+  stop may have ended it. A stale child's ending touches nothing of
   the conversation the newer child runs. A wake is counted and said
   once it lands and a child or the host runs the conversation; one
   that started nothing counts toward neither limit, and nor does one

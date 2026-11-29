@@ -1203,7 +1203,7 @@ describe("a host's children", () => {
 		});
 
 		// F9, F16, F18 on #2423: every crash signal, a core dump only by one
-		// of them, and the OOM killer's SIGKILL under OOMPolicy=continue.
+		// of them.
 		it.each<[UnitEnding, string]>([
 			...[
 				"SIGSEGV",
@@ -1222,14 +1222,6 @@ describe("a host's children", () => {
 			[{ result: "exit-code" }, "exit-code"],
 			[{ result: "core-dump", signal: "SIGSEGV" }, "core-dump by SIGSEGV"],
 			[{ result: "core-dump", signal: "SIGABRT" }, "core-dump by SIGABRT"],
-			[
-				{ result: "signal", signal: "SIGKILL", oomKills: 1 },
-				"SIGKILL, with an OOM kill in its unit",
-			],
-			[
-				{ result: "signal", signal: "SIGKILL", oomKills: 2 },
-				"SIGKILL, with 2 OOM kills in its unit",
-			],
 		])("wakes one whose unit ended as a crash, %o", async (how, crash) => {
 			await busy();
 			await units.childOf(a).exit(how);
@@ -1240,7 +1232,9 @@ describe("a host's children", () => {
 			);
 		});
 
-		// F9, F16 on #2423: the borderline endings no crash reads as.
+		// F9, F16 on #2423: the borderline endings no crash reads as. F15,
+		// F17 on #2499: a SIGKILL rests whatever OOM kills its unit counted,
+		// since a person's `kill -9` after a tool's OOM kill reads the same.
 		it.each<[UnitEnding, string]>([
 			[
 				{ result: "core-dump", signal: "SIGQUIT" },
@@ -1273,6 +1267,14 @@ describe("a host's children", () => {
 			[
 				{ result: "signal", signal: "SIGKILL", oomKills: 0 },
 				"SIGKILL ended its unit (signal), as a stop or a kill sends, a person's or the host's own",
+			],
+			[
+				{ result: "signal", signal: "SIGKILL", oomKills: 1 },
+				"SIGKILL ended its unit (signal, with an OOM kill in its unit), as a stop or a kill sends, a person's or the host's own",
+			],
+			[
+				{ result: "signal", signal: "SIGKILL", oomKills: 2 },
+				"SIGKILL ended its unit (signal, with 2 OOM kills in its unit), as a stop or a kill sends, a person's or the host's own",
 			],
 		])(
 			"leaves one resting whose unit ended %o, which is no crash",
