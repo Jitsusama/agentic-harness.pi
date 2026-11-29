@@ -823,6 +823,8 @@ describe("a host's children", () => {
 			await units.childOf(a).exit();
 
 			await vi.waitFor(() => expect(rested).toHaveLength(2));
+			// F6, F15: a wake is asked only once systemd says how the unit ended.
+			await decided();
 			expect(woken, "the close is still asked").toEqual([]);
 		});
 
