@@ -524,7 +524,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		// before it can spend the whole bound, leaving only a host's share.
 		const began = awake();
 		const spent = () =>
-			past() || (idleWithinMs !== undefined && awake() - began >= idleWithinMs);
+			idleWithinMs !== undefined && awake() - began >= idleWithinMs;
 		try {
 			const askedAt = (path: string, key?: string) =>
 				deps.memory.askedAt(path, key);
@@ -536,6 +536,9 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				now,
 				askedAt,
 				spent,
+				// The run's moment holds whatever the floor: a runner its unit
+				// stops ends inside it.
+				stopped: past,
 				left: (count: number) => {
 					outcome.idleLeft = count;
 				},
@@ -594,6 +597,9 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				given += 1;
 				await takeIdleWorktree(deps, facts, idle, now, outcome, keptDir);
 			}
+			// Asked again before the snapshots' census, which the worktrees'
+			// last take or their own stop may have carried past the moment.
+			if (past()) outcome.idlePast = true;
 			for await (const idle of outcome.idlePast
 				? []
 				: eachIdleSnapshot(live, {

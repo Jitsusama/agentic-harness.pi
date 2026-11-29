@@ -728,6 +728,53 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(outcome.idlePast, "the idle phase stood down").toBe(true);
 	});
 
+	it("stops the idle phase when a pause carries the run past its moment, below its floor", async () => {
+		// The pause after the first take passes the moment: the second tree
+		// is never judged, and the snapshots' census is never made.
+		const setup = await setUp();
+		const { tree: first } = await pushedAndLeft(setup, "before", IDLE + HOUR);
+		const { tree: second } = await pushedAndLeft(setup, "after", IDLE);
+		const snapshot = join(setup.state, "after-snapshot");
+		await pinnedWhereNoRefHolds(setup.main, setup.memory, snapshot, [RUNNING]);
+		await leaveAlone(setup, snapshot, 2 * IDLE);
+		let clock = 0;
+		let snapshotCensuses = 0;
+		let secondJudged = 0;
+
+		const outcome = await sweepEndedTrees({
+			exec: (command: string, args: string[]) => {
+				if (args.includes(second) && args.includes("status")) secondJudged += 1;
+				return exec(command, args);
+			},
+			memory: setup.memory,
+			claims: [],
+			lockPath: setup.lockPath,
+			facts: machine,
+			liveSessions: async () => new Set([OPEN_SESSION]),
+			busyAmong: async (paths: readonly string[]) => {
+				if (paths.some((path) => path.endsWith("after-snapshot"))) {
+					snapshotCensuses += 1;
+				}
+				return new Set();
+			},
+			idleTakes: 4,
+			betweenIdleTakes: async () => {
+				clock = 10;
+			},
+			awake: () => clock,
+			stopsJudgingAt: 5,
+		});
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([first]);
+		expect(existsSync(second), "the worktree past the moment").toBe(true);
+		expect(existsSync(snapshot), "the snapshot past the moment").toBe(true);
+		expect(outcome.idlePast, "the idle phase stood down").toBe(true);
+		expect(snapshotCensuses, "censuses naming the snapshot").toBe(0);
+		expect(secondJudged, "times the worktree past the moment was judged").toBe(
+			0,
+		);
+	});
+
 	it("keeps one used within the day", async () => {
 		const setup = await setUp();
 		const { tree } = await pushedAndLeft(setup, "used-lately", IDLE - HOUR);

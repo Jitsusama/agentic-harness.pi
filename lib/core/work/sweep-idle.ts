@@ -101,6 +101,13 @@ export interface IdleChoice extends UseSigns {
 	 */
 	spent?(): boolean;
 	/**
+	 * Whether the run must take no more, asked before each is judged and
+	 * again after any pause, whatever has been given: unlike `spent`, the
+	 * floor doesn't hold against it, as a runner its unit stops at a set
+	 * time must end inside it. Never, by default.
+	 */
+	stopped?(): boolean;
+	/**
 	 * Told how many aged, unclaimed snapshots nothing was seen working in
 	 * were left unjudged, when `most` or `spent` stopped the choosing with
 	 * any left, so a sweep can say a backlog remains. Judging may yet
@@ -205,7 +212,11 @@ export async function* eachIdleSnapshot(
 		if (left > 0) choice.left?.(left);
 	};
 	for (const [at, { tree, usedAt, path }] of unclaimed.entries()) {
-		if (given >= most || (given >= floor && choice.spent?.() === true)) {
+		if (
+			given >= most ||
+			choice.stopped?.() === true ||
+			(given >= floor && choice.spent?.() === true)
+		) {
 			leaving(at);
 			return;
 		}
@@ -275,16 +286,28 @@ export async function* eachIdleWorktree(
 	// of trees judged and refused between two takes costs one pause, not
 	// one each.
 	let paused = true;
+	const leaving = (at: number): void => {
+		const left = aged.slice(at).filter((one) => !busy.has(one.path)).length;
+		if (left > 0) choice.left?.(left);
+	};
 	for (const [at, { tree, usedAt, path }] of aged.entries()) {
-		if (given >= most || (given >= floor && choice.spent?.() === true)) {
-			const left = aged.slice(at).filter((one) => !busy.has(one.path)).length;
-			if (left > 0) choice.left?.(left);
+		if (
+			given >= most ||
+			choice.stopped?.() === true ||
+			(given >= floor && choice.spent?.() === true)
+		) {
+			leaving(at);
 			return;
 		}
 		if (busy.has(path) || choice.heldBack?.(tree) === true) continue;
 		if (!paused && choice.pause !== undefined) {
 			await choice.pause();
 			paused = true;
+			// The pause may itself pass the run's moment.
+			if (choice.stopped?.() === true) {
+				leaving(at);
+				return;
+			}
 			// What holds a tree back may have changed in the pause.
 			if (choice.heldBack?.(tree) === true) continue;
 		}

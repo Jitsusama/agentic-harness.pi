@@ -290,7 +290,7 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 	// before it may take, so the run ends inside them, logged and stamped.
 	expect(
 		seen.stopsJudgingAt[0],
-		"when it stops judging other providers' trees",
+		"when it stops taking ended, idle and other providers' trees",
 	).toBeGreaterThanOrEqual(30 * 60 * 1000);
 	expect(seen.stopsJudgingAt[0]).toBeLessThanOrEqual(90 * 60 * 1000);
 	// Minutes behind a host's sweep, yet well inside the unit's two hours.
