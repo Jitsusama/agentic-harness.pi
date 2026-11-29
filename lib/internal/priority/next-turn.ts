@@ -363,10 +363,12 @@ function memoryWaitedMs(job: Job, now: number): number {
  * when it was due to start is marked so once, in its job, its `.late`
  * and queue.json (late.ts). 27: a walk waiting past walk-order.ts's
  * `CLASS_HOLDS_FOR_MS` goes ahead of every fresh walk, fetches of other
- * branches too, and aged walks keep their classes' order, then the order
- * they asked in; a lone `&` ends a step (steps.ts), and a walk's class
- * is read past `if`, `elif`, `while` and `until` and cleared by
- * `exec -c` (step-variable.ts).
+ * branches too; aged walks go by class, lifted one class for each further
+ * hold waited, and ties keep the line's order (awaited sessions and first
+ * quests, then the order they asked in), whether or not they lead; a
+ * lone `&` sends its whole list to the background (steps.ts), and a
+ * walk's class is read past `if`, `elif`, `while` and `until` and
+ * cleared by `exec -c` or `sudo` (step-variable.ts).
  */
 export const RULES_VERSION = 27;
 

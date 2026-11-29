@@ -89,7 +89,7 @@ describe("walks of World's objects by the class World's push gate ranks", () => 
 		]);
 	});
 
-	it("waits a walk as class 0 once it has waited past the bound, so no stream of sooner classes holds it", () => {
+	it("puts a walk ahead of every fresh walk once it has waited past the bound, so no stream of sooner classes holds it", () => {
 		const reviews = [1, 2, 3].map((n) =>
 			walk(`review-${n}`, n * 1_000, { walk: "other", pushClass: 1 }),
 		);
@@ -164,6 +164,28 @@ describe("walks of World's objects by the class World's push gate ranks", () => 
 		expect(
 			ids(waitingInOrder(firstQuest, NOW, new Set(), new Set(["q"]))),
 		).toEqual(["zero-later", "zero", "one", "two"]);
+	});
+
+	it("keeps aged walks of one rank in the line's order, whether or not they lead", () => {
+		// A push leads a fetch of another branch only while both are fresh:
+		// aged, one class and one hold, they go as they asked, its
+		// awaited session aside.
+		const jobs = [
+			walk("review", CLASS_HOLDS_FOR_MS + 2_000, {
+				walk: "other",
+				what: "git fetch origin someone/branch",
+			}),
+			walk("push", CLASS_HOLDS_FOR_MS + 1_000, {
+				walk: "push",
+				what: "git push",
+				owner: { session: "pusher", pid: 2 },
+			}),
+		];
+		expect(ids(waitingInOrder(jobs, NOW))).toEqual(["review", "push"]);
+		expect(ids(waitingInOrder(jobs, NOW, new Set(["pusher"])))).toEqual([
+			"push",
+			"review",
+		]);
 	});
 
 	it("lifts an aged walk one class for each further bound it waits, so no stream of aged sooner classes holds it", () => {

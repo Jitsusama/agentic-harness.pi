@@ -44,7 +44,13 @@ export const CLASS_HOLDS_FOR_MS = 20 * 60_000;
  * by class alone would let a stream of aged class-0 walks hold an aged
  * class-2 walk as long as it ran, as on 5 November. Aged walks of one
  * rank keep the line's order, its awaited sessions and first quests
- * among them. Then the
+ * among them. A walk's wait counts from when it asked, so time it was
+ * held on a call or on memory (next-turn.ts's holders) lifts it too:
+ * after a long stall the lift decides most of the order, and a class-2
+ * fetch asked when a two-hour call began (2 - 5 = -3) goes ahead of an
+ * awaited session's class-0 push asked 45 minutes before it ended
+ * (0 - 1 = -1). That is the order of recovery, not a walk held without
+ * end, and review fetches run seconds. Then the
  * rest by that class, and within a class pushes, fetches of
  * main and a branch's own rebases, cherry-picks, reverts, merges and
  * sparse-checkouts first, then the rest, as fetches of other people's
