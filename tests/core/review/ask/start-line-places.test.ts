@@ -233,6 +233,38 @@ describe("a start that fails before it opens", () => {
 		expect(line().gaveBack ?? {}, "marked once").not.toHaveProperty(held.id);
 	});
 
+	it("is marked failed when its start was given back after a later round started", async () => {
+		const held = await takePlace(path, asked("A2VLJN"));
+		const start = await awaitCouncilStart(path, claim("A2VLJN", { held }));
+		await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 0 }));
+		await start.release?.();
+
+		const failed = await failPlace(
+			path,
+			{ held, ...asked("A2VLJN") },
+			"its head moved while it waited",
+		);
+
+		expect(line().started.by, "the later start stands").toBe("ISXEG8");
+		expect(failed?.said).toBe("its head moved while it waited");
+	});
+
+	it("isn't marked when a start it gave back came again before it failed", async () => {
+		const held = await takePlace(path, asked("A2VLJN"));
+		const first = await awaitCouncilStart(path, claim("A2VLJN", { held }));
+		await first.release?.();
+		await awaitCouncilStart(path, claim("A2VLJN", { held }));
+
+		const failed = await failPlace(
+			path,
+			{ held, ...asked("A2VLJN") },
+			"every reviewer failed",
+		);
+
+		expect(failed, "its start came").toBeUndefined();
+		expect(line().gaveBack ?? {}).not.toHaveProperty(held.id);
+	});
+
 	it("goes a day after it failed", async () => {
 		await failPlace(path, asked("A2VLJN"), "it threw");
 

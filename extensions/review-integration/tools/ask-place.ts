@@ -10,6 +10,7 @@
  * past the time its start was promised by.
  */
 
+import { randomUUID } from "node:crypto";
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import {
 	type FailingStart,
@@ -133,19 +134,33 @@ export async function leaveAskPlace(
 /**
  * A place for a wait after the first, as after a room dropped: a fresh
  * ticket of its own, never the one the ask took, whose start may since
- * have been followed by another round's and would read as started.
+ * have been followed by another round's and would read as started. The
+ * round is told the new place, so a start that fails after it is
+ * judged by it rather than by the start the first wait gave back. Its
+ * first start came, so no promise of one is told late again.
  */
 export function placeAgain(place: TakenPlace | undefined): TakenPlace {
 	if (place === undefined) return {};
-	const { held: _held, ...rest } = place;
-	return rest;
+	const { held, onLate: _told, ...rest } = place;
+	if (held === undefined) return rest;
+	const again = { id: randomUUID(), askedAt: held.askedAt };
+	place.moved?.(again);
+	return { ...rest, held: again };
 }
 
-/** What the round's wait keeps of its place, and how it tells a late promise. */
-export function placeForWait(round: FailingStart, bus: EventBus): TakenPlace {
+/**
+ * What the round's wait keeps of its place, how it tells a late
+ * promise, and where it says a wait after the first holds its place.
+ */
+export function placeForWait(
+	round: FailingStart,
+	bus: EventBus,
+	moved?: TakenPlace["moved"],
+): TakenPlace {
 	return {
 		...(round.held === undefined ? {} : { held: round.held }),
 		...(round.owed === undefined ? {} : { owed: round.owed }),
+		...(moved === undefined ? {} : { moved }),
 		onLate: async (owed) => {
 			sayLineNotice(bus, {
 				asker: owed.asker,
@@ -163,26 +178,38 @@ export function refusalOf(answer: Answer): string | undefined {
 }
 
 /**
- * Marks the round's start failed, telling whoever it is owed to once.
- * A line that can't be written is not the round's failure, so it is
- * swallowed: the caller still answers with why the round failed.
+ * Marks the round's start failed, telling whoever it is owed to once,
+ * trying a busy line as often as a place is taken. A line that can't be
+ * written is not the round's failure, so it is swallowed: the caller
+ * still answers with why the round failed.
  */
 export async function markFailed(
 	round: FailingStart,
 	said: string,
 	bus: EventBus,
 	path: string = councilStartsPath(),
+	fail: typeof failPlace = failPlace,
 ): Promise<void> {
-	try {
-		const failed = await failPlace(path, round, said);
+	for (let tried = 1; tried <= PLACE_TRIES; tried += 1) {
+		let failed: Awaited<ReturnType<typeof failPlace>>;
+		try {
+			failed = await fail(path, round, said);
+		} catch (error) {
+			void messageOf(error);
+			continue;
+		}
 		const owed = failed?.owed;
-		if (owed === undefined) return;
-		sayLineNotice(bus, {
-			asker: owed.asker,
-			...(owed.question === undefined ? {} : { question: owed.question }),
-			text: `the review round you asked for on ${failed?.change} failed before it opened: ${failed?.said}`,
-		});
-	} catch (error) {
-		void messageOf(error);
+		if (failed === undefined || owed === undefined) return;
+		try {
+			sayLineNotice(bus, {
+				asker: owed.asker,
+				...(owed.question === undefined ? {} : { question: owed.question }),
+				text: `the review round you asked for on ${failed.change} failed before it opened: ${failed.said}`,
+			});
+		} catch (error) {
+			// Kept as failed all the same; a bus gone stale tells nobody.
+			void messageOf(error);
+		}
+		return;
 	}
 }

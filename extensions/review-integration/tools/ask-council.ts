@@ -438,27 +438,27 @@ export async function startRound(
 	// its own for as long as it existed, which is how it came to print
 	// the tree caveat last and bare while the other seven answers put
 	// the identical sentence second and marked, and how it came to
-	// report six reviewers running on a round that started none.
-	return say(
-		[
-			started === 0
-				? `Started nothing for ${run.id}, so there is nothing to collect.`
-				: `Started ${run.id} in the background: ${count(started, "reviewer")} running from ${chosen}, nothing waiting for them.`,
-			...(set.waited === undefined ? [] : [set.waited]),
-			...(started === 0
-				? []
-				: watched === undefined
-					? [
-							...(unwatched === undefined ? [] : [unwatched]),
-							"Finish it with review_ask collect once they are done. Until then it reads as opened and never settled, which is what it is.",
-						]
-					: [
-							`Held in the background as ${watched.id}: you will be told when no reviewer is left running, so do not poll. Collect it then. /jobs stops it.`,
-						]),
-			answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
-		].join("\n"),
-		{ run, warnings },
-	);
+	// report six reviewers running on a round that started none. One that
+	// started nobody answers as refused, so its start, given back above,
+	// is kept in the line as failed and its asker told.
+	const text = [
+		started === 0
+			? `Started nothing for ${run.id}, so there is nothing to collect.`
+			: `Started ${run.id} in the background: ${count(started, "reviewer")} running from ${chosen}, nothing waiting for them.`,
+		...(set.waited === undefined ? [] : [set.waited]),
+		...(started === 0
+			? []
+			: watched === undefined
+				? [
+						...(unwatched === undefined ? [] : [unwatched]),
+						"Finish it with review_ask collect once they are done. Until then it reads as opened and never settled, which is what it is.",
+					]
+				: [
+						`Held in the background as ${watched.id}: you will be told when no reviewer is left running, so do not poll. Collect it then. /jobs stops it.`,
+					]),
+		answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
+	].join("\n");
+	return started === 0 ? refuse(text) : say(text, { run, warnings });
 }
 
 /**

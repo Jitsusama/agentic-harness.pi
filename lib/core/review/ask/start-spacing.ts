@@ -459,10 +459,14 @@ export async function awaitCouncilStart(
 			// counts against the round.
 			if (!isLockHeld(error)) failed += 1;
 			if (failed >= FAILED_LOOKS_AT_MOST) {
-				await leave(at, ticket).catch(() => {
-					// The line can't be written either; the ticket is dropped
-					// by the next reader once this round stops looking.
-				});
+				// A place taken at the ask stays for `failPlace` to mark failed,
+				// which it can't once its ticket is gone; any other leaves.
+				if (claim.held === undefined) {
+					await leave(at, ticket).catch(() => {
+						// The line can't be written either; the ticket is dropped
+						// by the next reader once this round stops looking.
+					});
+				}
 				throw error;
 			}
 		}
@@ -780,6 +784,11 @@ function look(line: Line, at: LookAt): Look {
 		// Its change has had its start, so an ask after this one takes its
 		// own place rather than this one's.
 		const { [ticket.change]: _started, ...asked } = firstAsked;
+		// A start given back before is no longer its last word: this one
+		// came, so a failure after it is no failed start.
+		const { [ticket.id]: _givenBack, ...stillGivenBack } =
+			carried.gaveBack ?? {};
+		const { gaveBack: _gaveBack, ...carriedRest } = carried;
 		return {
 			turn: {
 				started,
@@ -795,7 +804,10 @@ function look(line: Line, at: LookAt): Look {
 					asked,
 					replaced,
 				),
-				...carried,
+				...carriedRest,
+				...(Object.keys(stillGivenBack).length === 0
+					? {}
+					: { gaveBack: stillGivenBack }),
 			},
 		};
 	}
@@ -1261,6 +1273,9 @@ async function leave(at: string, ticket: Ticket): Promise<void> {
  * Takes back a start for a round refused once its wait was over,
  * putting back the one before it while this is still the last, so the
  * next round is not held a spacing behind a start that never happened.
+ * The line keeps that it gave its start back either way, since a later
+ * round's start can follow it before it is refused, and its refusal is
+ * a failed start all the same (`failPlace`).
  */
 async function giveBack(
 	at: string,
@@ -1274,15 +1289,16 @@ async function giveBack(
 			started !== undefined &&
 			line.started?.at === started.at &&
 			line.started.ticket === ticket.id;
-		if (!ours) return;
-		const { started: _taken, ...rest } = line;
-		const given = {
-			...rest,
-			gaveBack: {
-				...rememberedFor(line.gaveBack, Date.now(), REMEMBERED_MS),
-				[ticket.id]: new Date().toISOString(),
-			},
+		const gaveBack = {
+			...rememberedFor(line.gaveBack, Date.now(), REMEMBERED_MS),
+			[ticket.id]: new Date().toISOString(),
 		};
+		if (!ours) {
+			await keep(at, { ...line, gaveBack });
+			return;
+		}
+		const { started: _taken, ...rest } = line;
+		const given = { ...rest, gaveBack };
 		await keep(
 			at,
 			before === undefined ? given : { ...given, started: before },

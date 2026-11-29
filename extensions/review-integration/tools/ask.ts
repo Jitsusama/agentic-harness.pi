@@ -139,10 +139,17 @@ export async function runAsk(
 		const placing = action === "council" || action === "start";
 		const owed = owedOf(params);
 		let round = roundOf(askedChange(params), owed);
+		// Whether the round went to take its place: one that found the line
+		// too busy to take one may yet open, so nothing marks it failed,
+		// since nothing could tell its start from another's.
+		let askedForPlace = false;
 		// A round stopped on purpose is no failed start: its place leaves
 		// the line and nobody is told, wherever the stop lands.
-		const ended = (said: string) =>
-			signal.aborted ? leaveAskPlace(round) : markFailed(round, said, bus);
+		const ended = async (said: string): Promise<void> => {
+			if (signal.aborted) return leaveAskPlace(round);
+			if (askedForPlace && round.held === undefined) return;
+			return markFailed(round, said, bus);
+		};
 		return answerWatching(ctx, signal, async (watch) => {
 			try {
 				const unkept = placing ? owedProblem(params) : undefined;
@@ -166,10 +173,13 @@ export async function runAsk(
 
 				const rebind = () => boundAgain(pi, bound);
 				if (placing) {
+					askedForPlace = true;
 					round = await takeAskPlace(roundOf(change.label, owed));
 					const seat = {
 						...(await seatFor(ctx, params, change, signal)),
-						line: placeForWait(round, bus),
+						line: placeForWait(round, bus, (held) => {
+							round = { ...round, held };
+						}),
 					};
 					const answer =
 						action === "council"

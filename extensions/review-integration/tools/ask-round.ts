@@ -185,7 +185,13 @@ export type RosterRound = "council" | "stack" | "critique";
  * its snapshot and diff, and whom its round is owed to: carried to the
  * wait, so the round keeps that place rather than joining at the back.
  */
-export type TakenPlace = Pick<StartClaim, "held" | "owed" | "onLate">;
+export type TakenPlace = Pick<StartClaim, "held" | "owed" | "onLate"> & {
+	/**
+	 * Told the place a wait after the first holds, as after a room
+	 * dropped, so a start that fails after it is judged by that place.
+	 */
+	readonly moved?: (held: NonNullable<StartClaim["held"]>) => void;
+};
 
 /**
  * Takes the machine's next start for a round that asks the whole

@@ -7,9 +7,15 @@
  * read, so one that threw reading them left nothing behind.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type {
 	AgentToolResult,
 	EventBus,
@@ -19,13 +25,14 @@ import type {
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	markFailed,
 	placeAgain,
 	takeAskPlace,
 } from "../../../../extensions/review-integration/tools/ask-place.ts";
 import { registerAskTool } from "../../../../extensions/review-integration/tools/ask-tool.ts";
 import {
 	failedInLine,
-	placesInLine,
+	type failPlace,
 } from "../../../../lib/core/review/ask/start-spacing.ts";
 import {
 	type LineNotice,
@@ -121,6 +128,14 @@ afterEach(() => {
 	rmSync(folder, { recursive: true, force: true });
 });
 
+/** Every ticket waiting in the line's own file, building or not. */
+function waitingIn(): unknown[] {
+	const read = JSON.parse(
+		readFileSync(join(dirname(fixture.starts), "line.json"), "utf8"),
+	) as { waiting?: unknown[] };
+	return read.waiting ?? [];
+}
+
 /** Ask for a background round, owed to CGFUHT's question. */
 async function start(
 	params: object = {},
@@ -207,10 +222,21 @@ describe("a round whose start fails before it opens", () => {
 		expect(await failedInLine(fixture.starts, "Jitsusama/core.nix#9")).toEqual(
 			[],
 		);
-		expect(
-			await placesInLine(fixture.starts, "Jitsusama/core.nix#9"),
-			"its early place left with it",
-		).toEqual([]);
+		// Read from the line itself: a place still reading its change is
+		// building, which no listing of places in line shows.
+		expect(waitingIn(), "its early place left with it").toEqual([]);
+		expect(notices).toEqual([]);
+	});
+
+	it("is no failed start when the line was too busy for an early place, since its start can't be told from another's", async () => {
+		const busy = join(folder, "busy");
+		mkdirSync(busy);
+		fixture.starts = join(busy, "file-not-folder", "last.json");
+		writeFileSync(join(busy, "file-not-folder"), "");
+		fixture.round = () => Promise.reject(new Error("it threw"));
+
+		await start();
+
 		expect(notices).toEqual([]);
 	});
 
@@ -292,11 +318,41 @@ describe("a place taken at the ask", () => {
 		);
 	});
 
-	it("is not carried to a wait after the first, which takes a ticket of its own", () => {
+	it("moves to a fresh ticket for a wait after the first, keeping its ask's time and telling the round", () => {
 		const onLate = async () => undefined;
+		const moved = vi.fn();
 		const held = { id: "t1", askedAt: "2026-11-29T19:00:00.000Z" };
 
-		expect(placeAgain({ held, onLate })).toEqual({ onLate });
+		const again = placeAgain({ held, onLate, moved });
+
+		expect(again.held).toEqual({
+			id: expect.any(String),
+			askedAt: held.askedAt,
+		});
+		expect(again.held?.id).not.toBe("t1");
+		expect(again.onLate, "a late promise is told once").toBeUndefined();
+		expect(moved).toHaveBeenCalledWith(again.held);
 		expect(placeAgain(undefined)).toEqual({});
+	});
+
+	it("is marked failed on a later try when the line's lock is held at first", async () => {
+		const fail = vi
+			.fn<typeof failPlace>()
+			.mockRejectedValueOnce(new Error("the line's lock is held"))
+			.mockResolvedValueOnce({
+				change: round.change,
+				said: "it threw",
+				owed: { asker: "CGFUHT" },
+			} as Awaited<ReturnType<typeof failPlace>>);
+
+		await markFailed(round, "it threw", bus, fixture.starts, fail);
+
+		expect(fail).toHaveBeenCalledTimes(2);
+		expect(notices).toEqual([
+			expect.objectContaining({
+				asker: "CGFUHT",
+				text: expect.stringContaining("failed before it opened: it threw"),
+			}),
+		]);
 	});
 });
