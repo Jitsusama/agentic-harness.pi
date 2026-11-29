@@ -64,6 +64,9 @@ import {
 
 afterEach(disposeAll);
 
+/** The runner that paces its removals, the only one taking unpushed trees. */
+const paced = { betweenIdleTakes: async () => {} };
+
 describe("sweeping the trees whose sessions have ended", () => {
 	it("takes an ended session's merged tree, and its branch trunk has", async () => {
 		const { main, memory, cut, sweep } = await setUp();
@@ -333,20 +336,167 @@ describe("sweeping the trees whose sessions have ended", () => {
 		);
 	});
 
-	it("keeps a tree with a commit on no remote, however long it sat", async () => {
-		const { cut, sweep } = await setUp();
+	it("takes a tree with a commit on no remote once it sat a day, keeping its branch at that commit", async () => {
+		// The tree isn't the copy of its work: its branch is, in the checkout,
+		// and no removal deletes a branch trunk doesn't hold.
+		const { main, cut, sweep } = await setUp();
 		const tree = await landed(cut, "unpushed");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		const head = (await git(tree, "rev-parse", "HEAD")).trim();
+		await settle(tree);
+
+		const outcome = await sweep([], undefined, paced);
+
+		expect(outcome.taken).toEqual([
+			{ path: tree, branch: "unpushed", unpushed: true },
+		]);
+		expect(existsSync(tree), `${tree} is taken`).toBe(false);
+		expect(
+			(await git(main, "rev-parse", "unpushed")).trim(),
+			"the branch, still at the commit no remote holds",
+		).toBe(head);
+	});
+
+	it("leaves a settled tree on a branch no remote holds to the runner that paces its removals", async () => {
+		// A host's sweep runs on its own thread, and the first run meets a
+		// backlog of hundreds, which it would take back to back.
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-host");
 		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
 		await settle(tree);
 
 		const outcome = await sweep();
 
 		expect(outcome.taken).toEqual([]);
-		expect(outcome.kept.map((one) => one.path)).toEqual([tree]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "nothing holds it, but unpushed-host is not contained in trunk, so it is either a squash merge or the only copy of that work",
+			},
+		]);
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("keeps a settled tree on a branch no remote holds that a process stands in as it would go", async () => {
+		// Its branch is read outside its record's lock, so who stands in it
+		// is asked under the lock, just before the move.
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-busy");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settle(tree);
+
+		const outcome = await sweep([], undefined, {
+			...paced,
+			busyAmong: async (paths) => new Set(paths),
+		});
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: "a session took it up again" },
+		]);
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("keeps a tree with a commit on no remote within the day, or one a quest claims", async () => {
+		const { cut, sweep } = await setUp();
+		const fresh = await landed(cut, "unpushed-fresh");
+		await git(fresh, "commit", "-q", "--allow-empty", "-m", "only here");
+		const claimed = await landed(cut, "unpushed-claimed");
+		await git(claimed, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settle(claimed);
+
+		const outcome = await sweep({ held: [], untilSpent: [claimed] });
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual(
+			expect.arrayContaining([
+				{
+					path: fresh,
+					why: "nothing holds it, but unpushed-fresh is not contained in trunk, so it is either a squash merge or the only copy of that work",
+				},
+				{
+					path: claimed,
+					why: "its quest claims it, and no remote holds its branch",
+				},
+			]),
+		);
+		expect(existsSync(fresh), `${fresh} is kept`).toBe(true);
+		expect(existsSync(claimed), `${claimed} is kept`).toBe(true);
+	});
+
+	it("keeps a settled tree on a branch no remote holds whose ignored file its branch can't keep", async () => {
+		// A git-ignored secret or note is in no commit, so it would go with
+		// the tree; only what is made again, as build output, may.
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-ignored");
+		writeFileSync(join(tree, ".gitignore"), ".env\n");
+		await git(tree, "add", ".gitignore");
+		await git(tree, "commit", "-q", "-m", "ignore .env");
+		writeFileSync(join(tree, ".env"), "only here\n");
+		await settle(tree);
+
+		const outcome = await sweep([], undefined, paced);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "no remote holds its branch, and git can't show its branch holds all it has",
+			},
+		]);
+		expect(existsSync(join(tree, ".env")), "the ignored file").toBe(true);
+	});
+
+	it("keeps a settled tree with a commit on no remote whose own reflog alone holds a commit it stood at", async () => {
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-reset");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "reset away");
+		await git(tree, "reset", "-q", "--hard", "HEAD~1");
+		await settle(tree);
+
+		const outcome = await sweep([], undefined, paced);
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "no remote holds its branch, and git can't show its branch holds all it has",
+			},
+		]);
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("takes no ended tree past the moment it stops judging, pausing between unpushed takes", async () => {
+		// The first run to take settled unpushed trees met 176 of them, and a
+		// run its unit stops logs nothing and stamps nothing.
+		const { cut, sweep } = await setUp();
+		const trees: string[] = [];
+		for (const branch of ["unpushed-one", "unpushed-two", "unpushed-three"]) {
+			const tree = await landed(cut, branch);
+			await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+			await settle(tree);
+			trees.push(tree);
+		}
+		let clock = 0;
+
+		const outcome = await sweep([], undefined, {
+			awake: () => clock,
+			stopsJudgingAt: 60_000,
+			betweenIdleTakes: async () => {
+				clock += 60_000;
+			},
+		});
+
 		expect(
-			existsSync(tree),
-			`${tree}, with a commit on no remote, is kept`,
-		).toBe(true);
+			outcome.taken,
+			"one taken, then a pause past the moment",
+		).toHaveLength(1);
+		expect(outcome.endedLeft, "how many it left").toBe(2);
+		expect(
+			trees.filter((tree) => existsSync(tree)),
+			"the trees past the moment",
+		).toHaveLength(2);
 	});
 
 	it("keeps a dirty tree and one with work trunk doesn't hold", async () => {
@@ -1116,6 +1266,41 @@ describe("trees another provider cut", () => {
 			trees.filter((tree) => existsSync(tree)),
 			"a sweep went on taking trees under another sweep's lock",
 		).toHaveLength(1);
+	});
+
+	it("judges none past the moment it stops judging, saying how many it left", async () => {
+		// A runner whose unit stops it at a set time ends inside it, so its
+		// line is logged and its stamp written, and the next run goes on.
+		const { memory, lockPath, elsewhereTree } = await setUp();
+		const trees = [
+			elsewhereTree("dev-one"),
+			elsewhereTree("dev-two"),
+			elsewhereTree("dev-three"),
+		];
+		for (const tree of trees) settleFolder(tree);
+		let clock = 0;
+		const provider = elsewhere(undefined, async (held) => {
+			clock += 60_000;
+			rmSync(held.path, { recursive: true, force: true });
+		});
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory,
+			claims: [],
+			lockPath,
+			facts: machineWithUs,
+			providers: () => [provider],
+			awake: () => clock,
+			stopsJudgingAt: 60_000,
+		});
+
+		expect(outcome.taken, "what it took").toHaveLength(1);
+		expect(outcome.othersLeft, "how many it left").toBe(2);
+		expect(
+			trees.filter((tree) => existsSync(tree)),
+			"the trees past the moment",
+		).toHaveLength(2);
 	});
 
 	it("keeps one a quest claims by the checkout inside it", async () => {

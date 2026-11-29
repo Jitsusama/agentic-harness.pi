@@ -246,6 +246,12 @@ export interface SweepAsks {
 	 */
 	idleWithinMs?: number;
 	/**
+	 * The moment on the sweep's awake clock, `performance.now`, past which
+	 * it takes no more ended worktrees, idle trees or other providers'
+	 * trees, for a runner its unit stops at a set time; no limit by default.
+	 */
+	stopsJudgingAt?: number;
+	/**
 	 * Waited on once between idle takes, before the next is judged or
 	 * taken; nothing by default.
 	 * Given, it marks a runner that paces its removals, the only one that
@@ -309,6 +315,9 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...(asks.idleWithinMs === undefined
 				? {}
 				: { idleWithinMs: asks.idleWithinMs }),
+			...(asks.stopsJudgingAt === undefined
+				? {}
+				: { stopsJudgingAt: asks.stopsJudgingAt }),
 			...(asks.betweenIdleTakes === undefined
 				? {}
 				: { betweenIdleTakes: asks.betweenIdleTakes }),
@@ -779,6 +788,13 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleWorktreesLeft === undefined
 			? {}
 			: { idleWorktreesLeft: outcome.idleWorktreesLeft }),
+		...(outcome.endedLeft === undefined
+			? {}
+			: { endedLeft: outcome.endedLeft }),
+		...(outcome.idlePast ? { idlePast: true } : {}),
+		...(outcome.othersLeft === undefined
+			? {}
+			: { othersLeft: outcome.othersLeft }),
 		// A run whose holders' let-go trees came to none says why, so eight
 		// runs taking none of them can't pass unexplained again.
 		...(outcome.idleLetGoNone === undefined

@@ -101,6 +101,13 @@ export interface IdleChoice extends UseSigns {
 	 */
 	spent?(): boolean;
 	/**
+	 * Whether the run must take no more, asked before each is judged and
+	 * again after any pause, whatever has been given: unlike `spent`, the
+	 * floor doesn't hold against it, as a runner its unit stops at a set
+	 * time must end inside it. Never, by default.
+	 */
+	stopped?(): boolean;
+	/**
 	 * Told how many aged, unclaimed snapshots nothing was seen working in
 	 * were left unjudged, when `most` or `spent` stopped the choosing with
 	 * any left, so a sweep can say a backlog remains. Judging may yet
@@ -205,7 +212,11 @@ export async function* eachIdleSnapshot(
 		if (left > 0) choice.left?.(left);
 	};
 	for (const [at, { tree, usedAt, path }] of unclaimed.entries()) {
-		if (given >= most || (given >= floor && choice.spent?.() === true)) {
+		if (
+			given >= most ||
+			choice.stopped?.() === true ||
+			(given >= floor && choice.spent?.() === true)
+		) {
 			leaving(at);
 			return;
 		}
@@ -275,16 +286,28 @@ export async function* eachIdleWorktree(
 	// of trees judged and refused between two takes costs one pause, not
 	// one each.
 	let paused = true;
+	const leaving = (at: number): void => {
+		const left = aged.slice(at).filter((one) => !busy.has(one.path)).length;
+		if (left > 0) choice.left?.(left);
+	};
 	for (const [at, { tree, usedAt, path }] of aged.entries()) {
-		if (given >= most || (given >= floor && choice.spent?.() === true)) {
-			const left = aged.slice(at).filter((one) => !busy.has(one.path)).length;
-			if (left > 0) choice.left?.(left);
+		if (
+			given >= most ||
+			choice.stopped?.() === true ||
+			(given >= floor && choice.spent?.() === true)
+		) {
+			leaving(at);
 			return;
 		}
 		if (busy.has(path) || choice.heldBack?.(tree) === true) continue;
 		if (!paused && choice.pause !== undefined) {
 			await choice.pause();
 			paused = true;
+			// The pause may itself pass the run's moment.
+			if (choice.stopped?.() === true) {
+				leaving(at);
+				return;
+			}
 			// What holds a tree back may have changed in the pause.
 			if (choice.heldBack?.(tree) === true) continue;
 		}
@@ -314,6 +337,21 @@ export async function nothingOnlyHere(
 ): Promise<{ branch: string; commit: string; remote: string } | undefined> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
+	const head = await headBranch(git);
+	if (head === undefined) return undefined;
+	const remote = await remoteHolding(git, head.commit, head.branch);
+	if (remote === undefined) return undefined;
+	const kept = await nothingButItsBranch(exec, path);
+	if (kept?.branch !== head.branch || kept.commit !== head.commit) {
+		return undefined;
+	}
+	return { ...kept, remote };
+}
+
+/** The branch a worktree's HEAD names, in full, and its commit. */
+async function headBranch(
+	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
+): Promise<{ branch: string; commit: string } | undefined> {
 	// The full ref, since a tag of the same name makes git shorten the
 	// branch to `heads/<name>`.
 	const branch = await git("symbolic-ref", "--quiet", "HEAD");
@@ -322,10 +360,27 @@ export async function nothingOnlyHere(
 	if (branch.code !== 0 || head.code !== 0 || !ref.startsWith("refs/heads/")) {
 		return undefined;
 	}
-	const name = ref.slice("refs/heads/".length);
-	const commit = head.stdout.trim();
-	const remote = await remoteHolding(git, commit, name);
-	if (remote === undefined) return undefined;
+	return {
+		branch: ref.slice("refs/heads/".length),
+		commit: head.stdout.trim(),
+	};
+}
+
+/**
+ * The branch and head of a worktree whose branch, which stays in the
+ * checkout, holds all it has: everything {@link nothingOnlyHere} asks
+ * but a remote holding the head. A tree on a branch no remote holds may
+ * go by this, as the branch keeps its commits.
+ */
+export async function nothingButItsBranch(
+	exec: Exec,
+	path: string,
+): Promise<{ branch: string; commit: string } | undefined> {
+	const git = (...args: string[]) =>
+		exec("git", ["-C", path, "--no-optional-locks", ...args]);
+	const head = await headBranch(git);
+	if (head === undefined) return undefined;
+	const { branch: name, commit } = head;
 	// The stash is the repository's, shared by every tree; git names the
 	// branch each entry was made on in its message.
 	const stashes = await git("stash", "list", "--format=%gs");
@@ -369,7 +424,7 @@ export async function nothingOnlyHere(
 	) {
 		return undefined;
 	}
-	return { branch: name, commit, remote };
+	return { branch: name, commit };
 }
 
 /**

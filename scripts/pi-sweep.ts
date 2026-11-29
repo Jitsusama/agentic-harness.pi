@@ -170,6 +170,18 @@ const OUTSIDE_LOCK_WAIT_MS = 30 * 60 * 1000;
  */
 const CALL_WITHIN_MS = 15 * 60 * 1000;
 
+/**
+ * When, on the clock `performance.now` reads from this process's start, a
+ * run takes no more ended worktrees, idle trees or other providers' trees,
+ * so it ends inside its unit's two hours, logged and stamped, and the next
+ * run goes on from what is left. The unit's clock starts before this process does, while its
+ * condition waits up to 15 minutes for room, and a call judged just before
+ * this moment may take {@link CALL_WITHIN_MS}, so 80 minutes leaves ten to
+ * spare. On 29 November the 03:00 run met about 600 ended shareable trees
+ * and was stopped at two hours, writing neither.
+ */
+const OUTSIDE_STOPS_JUDGING_AT_MS = 80 * 60 * 1000;
+
 /** What one run outside every host was given. */
 export interface SweepOutsideOptions {
 	/** Where PI_SWEEP_PROVIDERS is read from. */
@@ -244,6 +256,7 @@ export async function sweepOutside({
 		fencedGit: true,
 		idleTakes: OUTSIDE_IDLE_TAKES,
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
+		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
 		betweenIdleTakes: () =>
 			new Promise((done) => setTimeout(done, OUTSIDE_IDLE_PAUSE_MS)),
 		lockWaitMs: OUTSIDE_LOCK_WAIT_MS,

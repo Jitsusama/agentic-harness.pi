@@ -16,10 +16,18 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { SweepDeps } from "../../../../lib/core/work/sweep.ts";
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
-import { IDLE_WORKTREE_MS } from "../../../../lib/core/work/sweep-idle.ts";
 import { git } from "../../../support/git-fixture.ts";
+import {
+	branchAt,
+	HOUR,
+	IDLE,
+	leaveAlone,
+	OPEN_SESSION,
+	pushedAndLeft,
+	sweepWhileOpen,
+	untouchedFor,
+} from "../support/idle-worktree.ts";
 import {
 	disposeAll,
 	exec,
@@ -30,115 +38,6 @@ import {
 } from "../support/sweep-live.ts";
 
 afterEach(disposeAll);
-
-/** The session a live tree's record names, which is still open. */
-const OPEN_SESSION = "01open-session";
-
-/** Past the worktree idle window by a minute. */
-const IDLE = IDLE_WORKTREE_MS + 60_000;
-
-/** An hour, in milliseconds. */
-const HOUR = 60 * 60 * 1000;
-
-type Setup = Awaited<ReturnType<typeof setUp>>;
-
-/**
- * A worktree on `branch`, held by {@link RUNNING} for the open session,
- * with a commit pushed to origin's branch of that name, left alone `ago`
- * milliseconds: its record's use, its record file, its folder and its git.
- */
-async function pushedAndLeft(
-	setup: Setup,
-	branch: string,
-	ago: number,
-): Promise<{ tree: string; commit: string }> {
-	const tree = await setup.cut(branch, ["-b", branch, "@", "main"], [RUNNING]);
-	await git(tree, "commit", "-q", "--allow-empty", "-m", `work on ${branch}`);
-	await git(tree, "push", "-q", "origin", branch);
-	const commit = (await git(tree, "rev-parse", "HEAD")).trim();
-	await leaveAlone(setup, tree, ago);
-	return { tree, commit };
-}
-
-/**
- * Date a held tree's record, record file, git and folder `ago` back,
- * its record naming `sessions`.
- */
-async function leaveAlone(
-	setup: Setup,
-	tree: string,
-	ago: number,
-	sessions: readonly string[] = [OPEN_SESSION],
-): Promise<void> {
-	const record = setup.memory.recall().find((one) => one.path === tree);
-	if (record === undefined) throw new Error(`${tree} has no record`);
-	setup.memory.remember({
-		...record,
-		sessions: [...sessions],
-		usedAt: Date.now() - ago,
-	});
-	const then = new Date(Date.now() - ago);
-	const file = join(
-		setup.state,
-		"cut",
-		`${record.identity.key.replaceAll("/", "-")}.json`,
-	);
-	utimesSync(file, then, then);
-	await untouchedFor(tree, ago);
-}
-
-/** Date the files a tree's git moves, and its folder, `ago` back. */
-async function untouchedFor(tree: string, ago: number): Promise<void> {
-	const then = new Date(Date.now() - ago);
-	const gitDir = (await git(tree, "rev-parse", "--absolute-git-dir")).trim();
-	for (const one of ["HEAD", "index", join("logs", "HEAD")]) {
-		utimesSync(join(gitDir, one), then, then);
-	}
-	utimesSync(tree, then, then);
-}
-
-/** Sweep where the open session is live and nothing works in any tree. */
-function sweepWhileOpen(
-	setup: Setup,
-	known: Partial<
-		Pick<
-			SweepDeps,
-			| "betweenIdleTakes"
-			| "busyAmong"
-			| "claims"
-			| "exec"
-			| "idleTakes"
-			| "liveSessions"
-			| "memory"
-		>
-	> = {},
-) {
-	return sweepEndedTrees({
-		exec,
-		memory: setup.memory,
-		claims: [],
-		lockPath: setup.lockPath,
-		facts: machine,
-		liveSessions: async () => new Set([OPEN_SESSION]),
-		busyAmong: async () => new Set(),
-		...known,
-	});
-}
-
-/** Whether the main checkout still has `branch`, and at what. */
-async function branchAt(
-	main: string,
-	branch: string,
-): Promise<string | undefined> {
-	try {
-		return (
-			await git(main, "rev-parse", "--verify", "-q", `refs/heads/${branch}`)
-		).trim();
-	} catch {
-		// git exits 1 for a ref that isn't there.
-		return undefined;
-	}
-}
 
 describe("taking the worktrees a live session left clean and pushed", () => {
 	it("takes one an open session left unused a day, its branch on origin, saying whose and why", async () => {
@@ -698,6 +597,81 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 
 		expect(outcome.taken.map((one) => one.path)).toEqual([tree, snapshot]);
 		expect(outcome.idleWorktreesLeft, "worktrees left past their half").toBe(1);
+	});
+
+	it("takes no idle tree once the run's moment has passed, though its floor would", async () => {
+		// The idle rules' floor of takes holds against their own bound, never
+		// against the moment a runner's unit stops it at.
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "late", IDLE + HOUR);
+		const snapshot = join(setup.state, "late-snapshot");
+		await pinnedWhereNoRefHolds(setup.main, setup.memory, snapshot, [RUNNING]);
+		await leaveAlone(setup, snapshot, 2 * IDLE);
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory: setup.memory,
+			claims: [],
+			lockPath: setup.lockPath,
+			facts: machine,
+			liveSessions: async () => new Set([OPEN_SESSION]),
+			busyAmong: async () => new Set(),
+			idleTakes: 2,
+			awake: () => 1,
+			stopsJudgingAt: 0,
+		});
+
+		expect(outcome.taken, "idle trees taken past the moment").toEqual([]);
+		expect(existsSync(tree), "the idle worktree").toBe(true);
+		expect(existsSync(snapshot), "the idle snapshot").toBe(true);
+		expect(outcome.idlePast, "the idle phase stood down").toBe(true);
+	});
+
+	it("stops the idle phase when a pause carries the run past its moment, below its floor", async () => {
+		// The pause after the first take passes the moment: the second tree
+		// is never judged, and the snapshots' census is never made.
+		const setup = await setUp();
+		const { tree: first } = await pushedAndLeft(setup, "before", IDLE + HOUR);
+		const { tree: second } = await pushedAndLeft(setup, "after", IDLE);
+		const snapshot = join(setup.state, "after-snapshot");
+		await pinnedWhereNoRefHolds(setup.main, setup.memory, snapshot, [RUNNING]);
+		await leaveAlone(setup, snapshot, 2 * IDLE);
+		let clock = 0;
+		let snapshotCensuses = 0;
+		let secondJudged = 0;
+
+		const outcome = await sweepEndedTrees({
+			exec: (command: string, args: string[]) => {
+				if (args.includes(second) && args.includes("status")) secondJudged += 1;
+				return exec(command, args);
+			},
+			memory: setup.memory,
+			claims: [],
+			lockPath: setup.lockPath,
+			facts: machine,
+			liveSessions: async () => new Set([OPEN_SESSION]),
+			busyAmong: async (paths: readonly string[]) => {
+				if (paths.some((path) => path.endsWith("after-snapshot"))) {
+					snapshotCensuses += 1;
+				}
+				return new Set();
+			},
+			idleTakes: 4,
+			betweenIdleTakes: async () => {
+				clock = 10;
+			},
+			awake: () => clock,
+			stopsJudgingAt: 5,
+		});
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([first]);
+		expect(existsSync(second), "the worktree past the moment").toBe(true);
+		expect(existsSync(snapshot), "the snapshot past the moment").toBe(true);
+		expect(outcome.idlePast, "the idle phase stood down").toBe(true);
+		expect(snapshotCensuses, "censuses naming the snapshot").toBe(0);
+		expect(secondJudged, "times the worktree past the moment was judged").toBe(
+			0,
+		);
 	});
 
 	it("keeps one used within the day", async () => {

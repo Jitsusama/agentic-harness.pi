@@ -100,12 +100,19 @@ export interface OrphanAsk {
 	 */
 	spendable?: readonly string[];
 	/**
-	 * Whether a clean tree whose branch is on its remote has sat long
-	 * enough to take, given its path. Without it such a tree is a
-	 * decision for a person, as before: `reclaim` asks one, and only the
-	 * sweep, which runs with nobody watching, says how long is enough.
+	 * Whether a clean tree on a branch trunk doesn't hold has sat long
+	 * enough to take, given its path, whether or not its remote holds the
+	 * branch. Without it such a tree is a decision for a person, as before:
+	 * `reclaim` asks one, and only the sweep, which runs with nobody
+	 * watching, says how long is enough.
 	 */
 	settled?: (path: string) => boolean;
+	/**
+	 * Whether `settled` offers a tree on a branch no remote holds too; kept
+	 * otherwise, as before. Only for a runner that paces its removals and
+	 * reads each such tree's branch before it takes it.
+	 */
+	unpushedToo?: true;
 	/**
 	 * Whether a detached tree is a snapshot the broker cut that still sits
 	 * at the commit it was cut at and never left it, given its path and the
@@ -133,6 +140,8 @@ export interface Reclaimable {
 	branch?: string;
 	/** Set when only its remote, not trunk, holds the branch's commits. */
 	pushed?: boolean;
+	/** Set when only its branch, in the checkout, holds its commits. */
+	unpushed?: true;
 	/** The pull request merged at its HEAD, when trunk didn't hold it. */
 	landed?: number;
 	/** The commit it sat at when it was found merged there. */
@@ -295,6 +304,28 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		// touched in a while holds nothing more than ignored build output.
 		if (tree.pushed && ask.settled?.(tree.path)) {
 			reclaimable.push({ path: tree.path, branch: tree.branch, pushed: true });
+			continue;
+		}
+		// A quest's tree may hold work its session never pushed, and its
+		// session may come back to it there, as a detached one's may.
+		if (claimed && !tree.pushed) {
+			// Unnamed, so a sweep's keptFor counts these as one reason.
+			keep("its quest claims it, and no remote holds its branch");
+			continue;
+		}
+		// Off its remote, the branch's commits are still kept by the branch,
+		// which no removal deletes, as merged-branch.ts drops only one trunk
+		// holds. The tree is not the copy of that work while its branch holds
+		// all it has, which the paced sweep reads just before it takes the
+		// tree: no ignored or hidden file, no stash on its branch, and no
+		// commit its HEAD stood at that no branch or remote holds. On 29
+		// November each sweep kept 176 such trees, many weeks old.
+		if (ask.unpushedToo && ask.settled?.(tree.path)) {
+			reclaimable.push({
+				path: tree.path,
+				branch: tree.branch,
+				unpushed: true,
+			});
 			continue;
 		}
 		// The same ambiguity a branch has, for the same reason, and named
