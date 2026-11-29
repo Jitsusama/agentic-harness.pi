@@ -38,6 +38,11 @@ import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { type CarriedNote, notesOf } from "../../lib/internal/carry/notes.ts";
 import {
+	appendTiming,
+	type Stopwatch,
+	timedAct,
+} from "../../lib/internal/carry/timings.ts";
+import {
 	type CarryHold,
 	carryUnderWay,
 	type HoldTiming,
@@ -137,26 +142,17 @@ async function carryOut(
 			"no quest is loaded, and a carry goes in its quest's handover.",
 		);
 	}
-	const file = sessions.getSessionFile();
-	const title = sessions.getSessionName();
-	const carried = await carryAway({
-		exec: spawnExec(),
-		into: handoverOf(questWorkspacesRoot(), quest, thisMachine()),
-		home: places.home ?? homedir(),
-		quest,
-		session: {
-			id,
-			cwd: sessions.getCwd(),
-			...(title ? { title } : {}),
-			...(file !== undefined && existsSync(file) ? { file } : {}),
-		},
-		trees: await treesHeldByNow(id),
-		fence: fenceKindOf(places.env ?? process.env),
-		notes: await (places.notes ?? questNotes)(quest),
-		// The node closes this session once its done file is written, so a
-		// refused tree throws first and the carry is refused, saying why.
-		whole: true,
-	});
+	// Its handover is timed as pi-carry times a resting session's, so the
+	// line pairs with the arrival the other machine times.
+	const carried = await timedAct(
+		Date,
+		(timed) =>
+			appendTiming(
+				{ act: "handover", subject: id, from: thisMachine(), to },
+				timed,
+			),
+		(watch) => carryWatched(ctx, id, quest, places, watch),
+	);
 	// Only skipped trees can stay now: on no branch, or gone from here.
 	const stayed = carried.trees.flatMap((one) =>
 		one.kind === "skipped" ? [`${one.path}: ${one.why}`] : [],
@@ -175,6 +171,38 @@ async function carryOut(
 		// The screen is gone with its context; the carry went either way.
 	}
 	return carried.file;
+}
+
+/** Carries the session `id` into `quest`'s handover, each step on `watch`. */
+async function carryWatched(
+	ctx: CarriedContext,
+	id: string,
+	quest: string,
+	places: CarryingPlaces,
+	watch: Stopwatch,
+) {
+	const sessions = ctx.sessionManager;
+	const file = sessions.getSessionFile();
+	const title = sessions.getSessionName();
+	return carryAway({
+		exec: spawnExec(),
+		into: handoverOf(questWorkspacesRoot(), quest, thisMachine()),
+		home: places.home ?? homedir(),
+		quest,
+		session: {
+			id,
+			cwd: sessions.getCwd(),
+			...(title ? { title } : {}),
+			...(file !== undefined && existsSync(file) ? { file } : {}),
+		},
+		trees: await treesHeldByNow(id),
+		fence: fenceKindOf(places.env ?? process.env),
+		notes: await (places.notes ?? questNotes)(quest),
+		// The node closes this session once its done file is written, so a
+		// refused tree throws first and the carry is refused, saying why.
+		whole: true,
+		watch,
+	});
 }
 
 /** The quest's facts in this machine's memory store. */

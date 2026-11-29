@@ -54,7 +54,7 @@ import {
 } from "./origin-view.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import { standSparse } from "./sparse.ts";
-import { type Stopwatch, stopwatch, type Timed } from "./timings.ts";
+import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
 import { cloningAt, guardedCheckoutOf, twinOf } from "./twin.ts";
 
 /** How long a done file is waited for: the share may land late. */
@@ -142,13 +142,10 @@ export interface Arriving extends Placing {
  * However it ends, whole, failed or thrown, it hands `timed` how long
  * each step took, naming the first that failed.
  */
-export async function arrive(arriving: Arriving): Promise<boolean> {
-	const watch = stopwatch(arriving.clock);
-	try {
-		return await arriveTimed(arriving, watch);
-	} finally {
-		arriving.timed(watch.stop());
-	}
+export function arrive(arriving: Arriving): Promise<boolean> {
+	return timedAct(arriving.clock, arriving.timed, (watch) =>
+		arriveTimed(arriving, watch),
+	);
 }
 
 /** Arrives as {@link arrive} does, each step timed on `watch`. */

@@ -36,8 +36,8 @@ import type { QuestHere } from "./quest-here.ts";
 import {
 	type Reading,
 	type Stopwatch,
-	stopwatch,
 	type Timed,
+	timedAct,
 } from "./timings.ts";
 
 /** One line carrying the rest says, as `pi-carry` prints it. */
@@ -152,14 +152,16 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 				.map((tree) => tree.path),
 		]),
 	].filter(unhandled);
-	const carryQuest = (watch?: Stopwatch) =>
-		carryQuestTrees(exec, left, into, home, here.quest, largest, watch);
 	try {
-		// With no tree left, it only takes out the quest's earlier done
-		// file, which carries nothing to time.
-		const quest = await (left.length === 0
-			? carryQuest()
-			: timing(carrying, here.quest, carryQuest));
+		// Only a done file written, or a failure, is timed: with no tree
+		// left, or every tree skipped, nothing will arrive to pair with it.
+		const quest = await timing(
+			carrying,
+			here.quest,
+			(watch: Stopwatch) =>
+				carryQuestTrees(exec, left, into, home, here.quest, largest, watch),
+			(carried) => carried.file !== undefined,
+		);
 		tell(here.quest, quest.trees);
 		if (quest.file !== undefined) files.push(quest.file);
 	} catch (error) {
@@ -177,19 +179,21 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 
 /**
  * Runs `carry` on a stopwatch of its own, handing what it timed to
- * `carrying`'s `timed` under `subject` however it ends.
+ * `carrying`'s `timed` under `subject` as {@link timedAct} does, where
+ * it fails or answers what `timesIt` takes.
  */
-async function timing<T>(
+function timing<T>(
 	carrying: CarryingRest,
 	subject: string,
 	carry: (watch: Stopwatch) => Promise<T>,
+	timesIt?: (answer: T) => boolean,
 ): Promise<T> {
-	const watch = stopwatch(carrying.clock);
-	try {
-		return await carry(watch);
-	} finally {
-		carrying.timed(subject, watch.stop());
-	}
+	return timedAct(
+		carrying.clock,
+		(timed) => carrying.timed(subject, timed),
+		carry,
+		timesIt,
+	);
 }
 
 /**

@@ -22,6 +22,12 @@ const LINE_BYTES_UNDER = 4096;
 /** The step a cut line ends with, standing for the steps it dropped. */
 const CUT = "cut";
 
+/**
+ * What an act that threw before any step finished failed at, since it
+ * went no further than its start.
+ */
+const START = "start";
+
 /** Time as a stopwatch reads it, in milliseconds since the epoch. */
 export interface Reading {
 	now(): number;
@@ -66,6 +72,12 @@ export interface Stopwatch {
 	step<T>(step: string, work: () => T | Promise<T>): Promise<T>;
 	/** Says the act failed at `step`; only the first step said is kept. */
 	fail(step: string): void;
+	/**
+	 * Says the act threw outside every step, so it failed at the last
+	 * step that finished, the one it went no further than, or at its start
+	 * where none had; a failure already said is kept.
+	 */
+	thrown(): void;
 	/** The act as timed so far, finished now. */
 	stop(): Timed;
 }
@@ -93,6 +105,7 @@ export function stopwatch(clock: Reading): Stopwatch {
 			}
 		},
 		fail,
+		thrown: () => fail(steps.at(-1)?.step ?? START),
 		stop: () => {
 			const at = clock.now();
 			return {
@@ -103,6 +116,40 @@ export function stopwatch(clock: Reading): Stopwatch {
 			};
 		},
 	};
+}
+
+/**
+ * Runs `act` on a stopwatch started now, reading `clock`, and hands
+ * `timed` what it timed however it ends: thrown, failed, or answering
+ * what `timesIt` takes, by default anything. A throw outside every step
+ * fails the act as {@link Stopwatch.thrown} says. A `timed` that throws
+ * is let go, so timing an act never changes how it ends.
+ */
+export async function timedAct<T>(
+	clock: Reading,
+	timed: (timed: Timed) => void,
+	act: (watch: Stopwatch) => Promise<T>,
+	timesIt: (answer: T) => boolean = () => true,
+): Promise<T> {
+	const watch = stopwatch(clock);
+	let times = true;
+	try {
+		const answer = await act(watch);
+		times = timesIt(answer);
+		return answer;
+	} catch (error) {
+		watch.thrown();
+		throw error;
+	} finally {
+		const done = watch.stop();
+		if (times || done.failed !== undefined) {
+			try {
+				timed(done);
+			} catch {
+				// The act went as it went; only how long it took goes unsaid.
+			}
+		}
+	}
 }
 
 /**
@@ -117,14 +164,14 @@ export function appendTiming(
 	env: NodeJS.ProcessEnv = process.env,
 	home: string = homedir(),
 ): void {
-	const line = lineOf(act, timed);
-	if (line === undefined) return;
-	const logs = join(
-		env.XDG_STATE_HOME || join(home, ".local", "state"),
-		"mycelium",
-		"timings",
-	);
 	try {
+		const line = lineOf(act, timed);
+		if (line === undefined) return;
+		const logs = join(
+			env.XDG_STATE_HOME || join(home, ".local", "state"),
+			"mycelium",
+			"timings",
+		);
 		mkdirSync(logs, { recursive: true });
 		const log = openSync(join(logs, `${localDate(timed.at)}.jsonl`), "a");
 		try {

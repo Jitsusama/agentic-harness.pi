@@ -4,10 +4,11 @@
  * one act a done file, under the session or quest it is named for.
  */
 
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
+import { doneFileOf } from "../../../../lib/internal/carry/handover.ts";
 import type { QuestHere } from "../../../../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../../../../lib/internal/carry/rest.ts";
 import type { Timed } from "../../../../lib/internal/carry/timings.ts";
@@ -160,6 +161,66 @@ describe("timing a handover", () => {
 		expect(timings).toEqual([]);
 	});
 
+	it("times nothing for the quest when every tree it has left is skipped, since no done file is written", async () => {
+		const { home, app, into } = await homeWithApp();
+		await git(app, "checkout", "-q", "--detach");
+
+		const { whole, timings } = await carryTimed(
+			home,
+			into,
+			questHere({ trees: [app] }),
+		);
+
+		expect(whole, "a tree on no branch is skipped, not refused").toBe(true);
+		expect(timings).toEqual([]);
+	});
+
+	it("names its start when a carry throws before any step finished", async () => {
+		const { home, app, into } = await homeWithApp();
+		const elsewhere = folder(made, "elsewhere");
+		mkdirSync(dirname(into), { recursive: true });
+		symlinkSync(elsewhere, into);
+
+		const { whole, timings } = await carryTimed(
+			home,
+			into,
+			questHere({
+				resting: [{ id: "s-link", cwd: app, file: sessionFile("s-link") }],
+				held: [{ path: app, sessions: ["s-link"] }],
+			}),
+		);
+
+		expect(whole, "a handover through a link carries nothing").toBe(false);
+		expect(timings.find((one) => one.subject === "s-link")).toEqual({
+			subject: "s-link",
+			timed: { at: 0, ms: 0, failed: "start", steps: [] },
+		});
+	});
+
+	it("carries as it would have when timing it throws", async () => {
+		const { home, app, into } = await homeWithApp();
+
+		const whole = await carryRest({
+			exec,
+			into,
+			home,
+			here: questHere({
+				resting: [{ id: "s-rest", cwd: app, file: sessionFile("s-rest") }],
+				held: [{ path: app, sessions: ["s-rest"] }],
+			}),
+			say: () => {},
+			clock: Date,
+			timed: () => {
+				throw new Error("the log is gone");
+			},
+		});
+
+		expect(whole, "timing never fails the carry").toBe(true);
+		expect(existsSync(doneFileOf(into, "s-rest")), "its done file stands").toBe(
+			true,
+		);
+	});
+
 	it("names the tree when one is refused, and still times the done file written", async () => {
 		const { home, app, into } = await homeWithApp();
 		await git(app, "remote", "remove", "origin");
@@ -174,6 +235,10 @@ describe("timing a handover", () => {
 		);
 
 		expect(whole, "a carry with a tree refused is not whole").toBe(false);
+		expect(
+			existsSync(doneFileOf(into, "s-stuck")),
+			"its done file stands",
+		).toBe(true);
 		expect(timings).toMatchObject([
 			{
 				subject: "s-stuck",

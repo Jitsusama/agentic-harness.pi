@@ -121,6 +121,85 @@ describe("timing an arrival", () => {
 		expect(timings).toMatchObject([{ failed: "place" }]);
 	});
 
+	it("names the notes when they can't be taken up, and goes on to place the session", async () => {
+		const { from } = await carried(undefined, {
+			notes: [{ text: "kept for later", tags: [] }],
+		});
+		const timings: Timed[] = [];
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: () => {},
+			takeNotes: () => Promise.reject(new Error("the store is locked")),
+			timed: (timed) => timings.push(timed),
+		});
+
+		expect(whole, "notes not taken up aren't whole").toBe(false);
+		expect(timings).toMatchObject([
+			{
+				failed: "notes",
+				steps: [
+					{ step: "wait" },
+					{ step: "tree" },
+					{ step: "notes" },
+					{ step: "place" },
+				],
+			},
+		]);
+	});
+
+	it("names the last step that finished when a throw comes between steps", async () => {
+		const { from } = await carried();
+		const timings: Timed[] = [];
+
+		const arriving = arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: (line) => {
+				if (line.kind === "tree") throw new Error("its output is closed");
+			},
+			takeNotes: async (_quest, notes) => notes.length,
+			timed: (timed) => timings.push(timed),
+		});
+
+		await expect(arriving).rejects.toThrow("its output is closed");
+		expect(timings).toMatchObject([
+			{ failed: "tree", steps: [{ step: "wait" }, { step: "tree" }] },
+		]);
+	});
+
+	it("arrives as it would have when timing it throws", async () => {
+		const { from } = await carried();
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: () => {},
+			takeNotes: async (_quest, notes) => notes.length,
+			timed: () => {
+				throw new Error("the log is gone");
+			},
+		});
+
+		expect(whole, "timing never fails the arrival").toBe(true);
+	});
+
 	it("still times an arrival a throw ended, naming the step it was thrown in", async () => {
 		const { from } = await carried();
 		const failing: Exec = (command, args) =>
