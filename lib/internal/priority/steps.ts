@@ -6,8 +6,12 @@
 /** A heredoc's body, from the line after `<<WORD` to WORD alone. */
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g;
 
-/** A quoted string: single quotes, or double with its escapes. */
-const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
+/**
+ * A quoted string: `$'...'` or double with its escapes, or single; or a
+ * character escaped outside them, which opens no quote, as `it\'s` does
+ * not (F69 on #2506).
+ */
+const QUOTED = /\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\[\s\S]/g;
 
 /** Where a shell command's steps end, but for a lone `&` ({@link BACKGROUND}). */
 const STEPS = /\n|;|&&|\|\|/;
@@ -139,7 +143,10 @@ interface Frame {
 	readonly closer: string;
 	/** The step it opens in. */
 	readonly at: number;
-	/** Whether it is a `$(...)`, a substitution rather than a subshell. */
+	/**
+	 * Whether it is a `$(...)`, or a `<(...)` or `>(...)`, a substitution
+	 * rather than a subshell.
+	 */
 	readonly substitution?: boolean;
 }
 
@@ -200,9 +207,14 @@ function depths(steps: readonly string[]): {
 				command = LEAD_INTO.has(word);
 				continue;
 			}
-			if (command && CLOSERS.has(word)) {
-				close(word, at);
-				continue;
+			// A closer glued to a `)` or a redirection, as `fi)` and `done<f`
+			// are, closes as the shell splits it (F49, F64 on #2506); what is
+			// glued on is read on below.
+			const closer = /^[^)<>]*/.exec(word)?.[0] ?? word;
+			if (command && CLOSERS.has(closer)) {
+				close(closer, at);
+				if (closer === word) continue;
+				word = word.slice(closer.length);
 			}
 			if (command && LEAD_INTO.has(word)) continue;
 			command = false;
@@ -213,7 +225,11 @@ function depths(steps: readonly string[]): {
 				// An escaped paren, as `find . \( -name x \)` has, is a word.
 				if (after === "\\") continue;
 				if (char === "(") {
-					open.push({ closer: ")", at, substitution: after === "$" });
+					open.push({
+						closer: ")",
+						at,
+						substitution: after === "$" || after === "<" || after === ">",
+					});
 				} else if (char === ")") {
 					const pattern = open.at(-1)?.closer === "esac";
 					if (pattern) command = true;
@@ -297,19 +313,24 @@ function shellShape(
  * `state`: `read` gives a step's value and the state after it. A step
  * in a subshell leaves its state to the later steps of that subshell
  * alone; once the subshell ends, the state is the shell's own again, as
- * it was when the subshell began.
+ * it was when the subshell began. Where only part of the state is the
+ * shell's, as a variable is and the compound commands it is reading
+ * through are not, `restore` takes the state within and the one it began
+ * with and gives the state after.
  */
 export function throughSubshells<Step extends RunStep, State, Value>(
 	steps: readonly Step[],
 	start: State,
 	read: (step: Step, state: State) => readonly [Value, State],
+	restore: (within: State, began: State) => State = (_, began) => began,
 ): Value[] {
 	let state = start;
 	const open: { readonly id: number; readonly state: State }[] = [];
 	return steps.map((step) => {
 		const left = open.findIndex(({ id }) => !step.subshells.includes(id));
-		if (left >= 0) {
-			state = open[left]?.state ?? state;
+		const leaving = open[left];
+		if (leaving !== undefined) {
+			state = restore(state, leaving.state);
 			open.splice(left);
 		}
 		for (const id of step.subshells) {
@@ -418,8 +439,11 @@ function blanked(command: string, parens = false): string {
 			// Spaces only inside a `$(...)`, as in a flake pinned with
 			// `?rev=$(git rev-parse HEAD)`, still make one word.
 			.replace(QUOTED, (quoted) => {
+				if (quoted.startsWith("\\")) return quoted;
 				if (/\s/.test(quoted.replace(/\$\([^()]*\)/g, ""))) return "''";
-				const word = quoted.slice(1, -1).replace(/[|;&]/g, " ");
+				const word = quoted
+					.slice(quoted.startsWith("$") ? 2 : 1, -1)
+					.replace(/[|;&]/g, " ");
 				return parens
 					? word.replace(/\$\([^()]*\)|[()]/g, (part) =>
 							part.length === 1 ? " " : part,

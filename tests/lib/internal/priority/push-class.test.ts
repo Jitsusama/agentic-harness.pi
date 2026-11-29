@@ -238,6 +238,34 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		);
 	});
 
+	// F48, F49, F64, F65, F69 on #2506: a subshell ends where the shell
+	// ends it, and its end undoes the export alone, never the branch.
+	it("ends a subshell at a glued closer or past an escaped quote", () => {
+		for (const command of [
+			"(if true; then export WORLD_PUSH_CLASS=0; fi); git push",
+			"(export WORLD_PUSH_CLASS=0; for b in a; do :; done); git push",
+			"(export WORLD_PUSH_CLASS=0; echo it\\'s) ; echo that\\'s it ; git push",
+			"(export WORLD_PUSH_CLASS=0; echo $'it\\'s'); echo 'done'; git push",
+		]) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(1);
+		}
+	});
+
+	it("keeps a branch open past a pipe, an & or a subshell in its step", () => {
+		for (const command of [
+			"if true; then a | b; else export WORLD_PUSH_CLASS=0; fi; git push",
+			"if false; then true | cat; export WORLD_PUSH_CLASS=0; fi; git push",
+			"if false; then sleep 1 & export WORLD_PUSH_CLASS=0; fi; git push",
+			"if false; then (true); export WORLD_PUSH_CLASS=0; fi; git push",
+		]) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(1);
+		}
+		// A loop fed by a process substitution still closes at its done.
+		const fed =
+			"while read l; do :; done < <(git branch); export WORLD_PUSH_CLASS=0; git push";
+		expect(pushClassOf(fed, inWorld), fed).toBe(0);
+	});
+
 	it("reads a list on past a line break after &&, || or |, as the shell does", () => {
 		for (const command of [
 			"export WORLD_PUSH_CLASS=0 &&\n sleep 1 &\ngit push",

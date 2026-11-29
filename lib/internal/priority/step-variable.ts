@@ -97,18 +97,26 @@ export function valuesAtSteps(
 		condition: "maybe",
 		elif: false,
 	};
-	return throughSubshells(steps, start, ({ step }, shell) => {
-		const { variable } = shell;
-		const own = ownAssignment(step, name);
-		const shells =
-			variable.exported && !own.cleared ? variable.value : undefined;
-		const branched = branchesAfter(step, shell);
-		const after = afterStep(step, name, variable);
-		return [
-			own.given ?? shells,
-			{ ...branched, variable: setIn(branched.branches, variable, after) },
-		] as const;
-	});
+	return throughSubshells(
+		steps,
+		start,
+		({ step }, shell) => {
+			const { variable } = shell;
+			const own = ownAssignment(step, name);
+			const shells =
+				variable.exported && !own.cleared ? variable.value : undefined;
+			const branched = branchesAfter(step, shell);
+			const after = afterStep(step, name, variable);
+			return [
+				own.given ?? shells,
+				{ ...branched, variable: setIn(branched.branches, variable, after) },
+			] as const;
+		},
+		// A subshell's end puts back the variable alone: the branches it
+		// opened or closed are the command's words, read on past it, as a
+		// `then a | b` keeps its `then` (F48, F65 on #2506).
+		(within, began) => ({ ...within, variable: began.variable }),
+	);
 }
 
 /**
@@ -175,7 +183,10 @@ function branchesAfter(step: string, shell: Shell): Shell {
 			branches = [...inner, { taken: not(top.ran), ran: "yes" }];
 			continue;
 		}
-		if (word === "fi" || word === "done") {
+		// A closer glued to a `)` or a redirection, as `fi)` is, still
+		// closes (F49 on #2506).
+		const closer = word.replace(/[)<>].*$/, "");
+		if (closer === "fi" || closer === "done") {
 			branches = inner;
 			continue;
 		}

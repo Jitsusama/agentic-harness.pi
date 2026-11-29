@@ -459,6 +459,21 @@ describe("walks of World's objects among themselves", () => {
 		expect(walkOf(inside, atHome), inside).toBeUndefined();
 	});
 
+	// F49, F64, F69 on #2506: a subshell ends where the shell ends it.
+	it("ends a subshell's cd at a glued closer or past an escaped quote", () => {
+		const atHome = { cwd: home, home };
+		const cd = "cd ~/world/trees/x/src";
+		for (const command of [
+			`${cd} && (cd /tmp; if test -f x; then rm x; fi); git push`,
+			`${cd} && (cd /tmp; for f in x; do rm $f; done); git push`,
+			`${cd} && (cd /tmp; echo it\\'s); echo that\\'s; git push`,
+		]) {
+			expect(walkOf(command, atHome), command).toBe("push");
+		}
+		const escaped = `(${cd}; echo it\\'s); echo that\\'s; git push`;
+		expect(walkOf(escaped, atHome), escaped).toBeUndefined();
+	});
+
 	it("knows a push of World that skips its pre-push hooks", () => {
 		// Each as an agent ran it on 6 November.
 		for (const skipping of [
