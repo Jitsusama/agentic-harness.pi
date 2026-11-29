@@ -266,9 +266,12 @@ export function isVm(job: Pick<Job, "kind">): boolean {
  * held that place from 05:45Z to 06:31Z, each running 5 to 34 minutes
  * as it waited on World's push gate yet peaking at 0 to 6 MB, and a
  * fetch of two branches waited 3,704 s, the last 46 minutes behind them
- * alone, to run 4 s. A push that does add an LFS file runs its scan
- * under this light booking, and now beside a walk too; none of about 30
- * that night did.
+ * alone, to run 4 s. A push that does add an LFS file, or that the
+ * hooks can't spare its scan for any other reason, runs the scan under
+ * this light booking, and now beside a walk too; none of about 30 that
+ * night did. It can't be counted as a walk once it turns heavy, since
+ * neither the queue nor the hook can know it in time (push-hooks.mjs's
+ * `prePush` says why).
  */
 export function isQuick(job: Job): boolean {
 	if (job.quick !== true || job.cappable !== true) return false;

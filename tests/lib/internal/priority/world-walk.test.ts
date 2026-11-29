@@ -10,6 +10,7 @@ import {
 	pushesWorld,
 	RAMP_MS,
 	skipsWorldPushHooks,
+	stepsOf,
 	WALK_SETTLES_MS,
 	WALKS_AT_ONCE,
 	waitingInOrder,
@@ -195,6 +196,30 @@ describe("a walk of World's objects", () => {
 		expect(nextTurn(jobs, calm, NOW)?.id).toBe("rebase");
 	});
 
+	it("keeps a quick push just started from holding the walks to one", () => {
+		// With a settled walk running, a settling one would leave no place
+		// for the rebase: only the quick push's minute keeps it open.
+		const jobs = [
+			job("fetch", {
+				kind: "world-walk",
+				what: "git fetch",
+				started: startedAgo(RAMP_MS + 60_000),
+			}),
+			job("push", {
+				kind: "world-walk",
+				what: "git push",
+				walk: "push",
+				quick: true,
+				started: startedAgo(10_000),
+			}),
+			job("rebase", { kind: "world-walk", what: "git rebase", walk: "branch" }),
+		];
+		const calm = { ...ROOMY, availableGib: 100, memoryFullMinute: 0 };
+		expect(nextTurn(jobs, calm, NOW)?.id).toBe("rebase");
+		const settled = jobs.filter((one) => one.id !== "push");
+		expect(nextTurn(settled, calm, NOW)?.id).toBe("rebase");
+	});
+
 	it("runs at most two at once while memory flows, and lets others past", () => {
 		const long = startedAgo(RAMP_MS + 60_000);
 		const walk = (id: string, over: Partial<Job> = {}) =>
@@ -318,6 +343,33 @@ describe("walks of World's objects among themselves", () => {
 			pushesWorld("git push", { cwd: `${home}/src/core.nix`, home }),
 			"a push outside World is no World push",
 		).toBe(false);
+	});
+
+	it("reads a lone & as the end of a step, as the shell does", () => {
+		// The fetch sent to the background is a walk of its own, so the
+		// command is no push alone, and the build after it takes the turn.
+		expect(walkOf("git push origin x & git fetch origin y", inWorld)).toBe(
+			"other",
+		);
+		expect(kindOf("git push & nix build .#tool", inWorld)).toBe("build");
+		expect(whatOf("git push & nix build .#tool")).toBe("nix build .#tool");
+		expect(stepsOf("curl 'https://x/?a=1&b=2' & nix build")).toEqual([
+			"curl 'https://x/?a=1&b=2'",
+			"nix build",
+		]);
+		// An & that redirects, pipes or is quoted or escaped ends nothing.
+		for (const pushing of [
+			"git push origin x > $L 2>&1",
+			"git push origin x >&2",
+			"git push origin x &> $L",
+			"git push origin x &>> $L",
+			"git push origin x |& tee $L",
+			"git push origin x 'a&b'",
+			"git push origin x \\& ",
+			"git push origin x &",
+		]) {
+			expect(walkOf(pushing, inWorld), pushing).toBe("push");
+		}
 	});
 
 	it("knows a push of World that skips its pre-push hooks", () => {
@@ -461,7 +513,6 @@ describe("walks of World's objects among themselves", () => {
 		const fetch = walk("fetch", {
 			what: "git fetch origin a b",
 			walk: "other",
-			pushClass: 1,
 		});
 		const push = (over: Partial<Job> = {}) =>
 			walk("push", { what: "git push", walk: "push", started: long, ...over });
@@ -480,7 +531,9 @@ describe("walks of World's objects among themselves", () => {
 			]) {
 				const jobs = [running, fetch];
 				expect(nextTurn(jobs, stalled, NOW), running.id).toBeUndefined();
-				expect(waitReasons(jobs, stalled, NOW).get("fetch")).toBe("walks");
+				expect(waitReasons(jobs, stalled, NOW).get("fetch"), running.id).toBe(
+					"walks",
+				);
 			}
 		});
 	});

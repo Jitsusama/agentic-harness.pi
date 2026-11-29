@@ -6,7 +6,7 @@
  * start (due-to-start.ts), so both read a command alike.
  */
 
-import { runSteps } from "./steps.ts";
+import { markedRunSteps, type RunStep } from "./steps.ts";
 
 /**
  * A backslash ending a line, which joins the next line to it as one, as
@@ -26,9 +26,12 @@ interface Variable {
 	readonly exported: boolean;
 }
 
-/** A command's steps, with each line its backslash continues joined on. */
-export function stepsOf(command: string): string[] {
-	return runSteps(command.replace(CONTINUED, " "));
+/**
+ * A command's steps, with each line its backslash continues joined on,
+ * each marked whether a lone `&` sends it to the background.
+ */
+export function markedStepsOf(command: string): RunStep[] {
+	return markedRunSteps(command.replace(CONTINUED, " "));
 }
 
 /**
@@ -41,10 +44,11 @@ export function stepsOf(command: string): string[] {
  * command. Nothing for a step that sees none. A value is read as
  * written, so one set through another variable reads as its text, such
  * as `$C`, which no reader takes; one exported in a subshell is not
- * seen.
+ * seen, nor one exported in a list a lone `&` sends to the background
+ * past the end of that list.
  */
 export function valuesAtSteps(
-	steps: readonly string[],
+	steps: readonly RunStep[],
 	name: string,
 	inherited?: string,
 ): (string | undefined)[] {
@@ -52,7 +56,16 @@ export function valuesAtSteps(
 		value: inherited,
 		exported: inherited !== undefined,
 	};
-	return steps.map((step) => {
+	// The shell's own, kept while a list it sent to the background runs.
+	let outside:
+		| { readonly variable: Variable; readonly list: number }
+		| undefined;
+	return steps.map(({ step, background, list }) => {
+		if (outside !== undefined && outside.list !== list) {
+			variable = outside.variable;
+			outside = undefined;
+		}
+		if (background && outside === undefined) outside = { variable, list };
 		const own = ownAssignment(step, name);
 		const shells =
 			variable.exported && !own.cleared ? variable.value : undefined;
@@ -73,8 +86,9 @@ export function variableAtStep(
 	reaches: (steps: readonly string[]) => boolean,
 	inherited?: string,
 ): string | undefined {
-	const steps = stepsOf(command);
-	const values = valuesAtSteps(steps, name, inherited);
+	const marked = markedStepsOf(command);
+	const steps = marked.map(({ step }) => step);
+	const values = valuesAtSteps(marked, name, inherited);
 	for (const at of steps.keys()) {
 		if (reaches(steps.slice(0, at + 1))) return values[at];
 	}
@@ -92,11 +106,23 @@ interface Own {
 }
 
 /**
- * The words that open a group or a branch of the shell's own, which the
- * command after them runs in the same shell: `{`, `then`, `do`, `else`
- * and `!`. A subshell's `(` is read off the word it opens.
+ * The words that open a group, a branch or a test of the shell's own,
+ * which the command after them runs in the same shell, with the
+ * variables set before it as its own: `{`, `then`, `do`, `else`, `!`,
+ * and the `if`, `elif`, `while` and `until` whose command it tests. A
+ * subshell's `(` is read off the word it opens.
  */
-const OPENS = new Set(["{", "then", "do", "else", "!"]);
+const OPENS = new Set([
+	"{",
+	"then",
+	"do",
+	"else",
+	"!",
+	"if",
+	"elif",
+	"while",
+	"until",
+]);
 
 /**
  * A program that runs the command after it with the environment it was
@@ -111,7 +137,12 @@ interface Wrapper {
 	readonly assigns: boolean;
 }
 
-/** The programs {@link ownAssignment} reads through, by {@link Wrapper}. */
+/**
+ * The programs {@link ownAssignment} reads through, by {@link Wrapper}.
+ * `sudo` is not one: it resets the environment it runs its command with
+ * (its `env_reset`), so what a variable would be past it is sudo's
+ * policy's to say, not the command's.
+ */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
 	[
 		"timeout",
@@ -156,8 +187,9 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
  * `timeout 600 env WORLD_PUSH_CLASS=0 git push` gives 0. Nothing for a
  * step that gives none, or one that only assigns, which sets the
  * shell's own. An `env` that empties the environment or takes the
- * variable out of it clears what came before it and keeps the shell's
- * own from the command.
+ * variable out of it, or an `exec -c`, which runs its command with an
+ * empty one, clears what came before it and keeps the shell's own from
+ * the command.
  */
 function ownAssignment(step: string, name: string): Own {
 	const words = step.trim().split(/\s+/).filter(Boolean);
@@ -186,7 +218,11 @@ function ownAssignment(step: string, name: string): Own {
 			return { given, cleared };
 		}
 		const options = pastOptions(words, at + 1, wrapper.valued);
-		if (word === "env" && envClears(words.slice(at + 1, options), name)) {
+		const read = words.slice(at + 1, options);
+		if (
+			(word === "env" && envClears(read, name)) ||
+			(word === "exec" && execClears(read))
+		) {
 			given = undefined;
 			cleared = true;
 		}
@@ -210,6 +246,28 @@ function envClears(options: readonly string[], name: string): boolean {
 			option === `--unset=${name}` ||
 			((option === "-u" || option === "--unset") && options[at + 1] === name),
 	);
+}
+
+/**
+ * Whether `exec`'s options hold `-c`, which runs its command with an
+ * empty environment, alone or among others, as `-lc`: read up to an `a`,
+ * whose name is the rest of its word or the word after it.
+ */
+function execClears(options: readonly string[]): boolean {
+	let named = false;
+	for (const option of options) {
+		if (named) {
+			named = false;
+			continue;
+		}
+		if (option === "--" || !option.startsWith("-")) continue;
+		const letters = option.slice(1);
+		const name = letters.indexOf("a");
+		const read = name === -1 ? letters : letters.slice(0, name);
+		if (read.includes("c")) return true;
+		named = name === letters.length - 1;
+	}
+	return false;
 }
 
 /** `env`'s options that run its command with an empty environment. */
@@ -239,10 +297,14 @@ function pastOptions(
  * What the shell knows of `name` after a step: an `export` sets and
  * exports it, an `export -n` keeps it from the commands the shell runs,
  * an `unset` clears it, and a step of assignments alone sets it,
- * exported only if it was.
+ * exported only if it was. Each is read past the words of
+ * {@link OPENS}, which run it in the same shell, as
+ * `then export WORLD_PUSH_CLASS=0` does.
  */
 function afterStep(step: string, name: string, variable: Variable): Variable {
-	const [first, ...rest] = step.trim().split(/\s+/).filter(Boolean);
+	const all = step.trim().split(/\s+/).filter(Boolean);
+	const opened = all.findIndex((word) => !OPENS.has(word));
+	const [first, ...rest] = opened === -1 ? [] : all.slice(opened);
 	if (first === "unset") {
 		return rest.includes(name)
 			? { value: undefined, exported: false }

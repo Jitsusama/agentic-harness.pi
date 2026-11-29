@@ -11,7 +11,7 @@
  */
 
 import { homedir } from "node:os";
-import { stepsOf, valuesAtSteps } from "./step-variable.ts";
+import { markedStepsOf, valuesAtSteps } from "./step-variable.ts";
 import { type Where, worldWalkSteps } from "./world-walk.ts";
 
 /** A class World's push gate ranks by: 0 soonest, then 1, then 2. */
@@ -57,7 +57,7 @@ export function pushClassOfJob(job: {
  * continues included; else as an earlier step exported it, or assigned
  * it once exported; else `inherited`, the value the shell runs with,
  * until a step unsets it or takes its export with `export -n`, or the
- * walk's own `env -i` or `env -u` keeps it from git. Anything else, as a
+ * walk's own `env -i`, `env -u` or `exec -c` keeps it from git. Anything else, as a
  * value other than 0, 1 or 2, one set through a variable, or one
  * exported in a subshell, is {@link LAST_PUSH_CLASS}, as the gate counts
  * it. So is a command that walks none.
@@ -67,12 +67,13 @@ export function pushClassOf(
 	where: Where = { home: homedir() },
 	inherited?: string,
 ): PushClass {
-	const steps = stepsOf(command);
+	const marked = markedStepsOf(command);
+	const steps = marked.map(({ step }) => step);
 	// Read in one pass: each step's walk hangs on the folders and variables
 	// the steps before it set, so reading them again for each step costs
 	// the square of their count.
 	const walking = worldWalkSteps(steps, where).map(({ at }) => at);
-	const values = valuesAtSteps(steps, PUSH_CLASS_VARIABLE, inherited);
+	const values = valuesAtSteps(marked, PUSH_CLASS_VARIABLE, inherited);
 	let soonest = LAST_PUSH_CLASS;
 	for (const at of walking) {
 		const given = values[at];

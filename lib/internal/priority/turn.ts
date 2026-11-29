@@ -287,9 +287,14 @@ export function queuedCommand(
 	const fetches = walk === "main-fetch" ? worldGit() : undefined;
 	const waits = wait(job.id, plan ? planLines(plan) : [], fetches);
 	const before = hooks ? `${waits}\n${hooks}\n` : `${waits}\n`;
-	// What holds a walk's slot runs where the agents' disk target holds,
-	// since every other walk waits on it (shared-slice.ts), measured with
-	// the lines that go before it.
+	// Every walk the queue takes runs where the agents' disk target holds
+	// (shared-slice.ts), measured with the lines that go before it, since
+	// others wait on each: one holding a walk's place holds every other
+	// walk, and a quick push, which holds none (job.ts's `isQuick`), holds
+	// World's push gate, which takes pushes one at a time. A walk runs as
+	// it was only where the slice can't take it, as `inSharedSlice` says
+	// (no slice named, no systemd to reach, or a form too long), or where
+	// the queue couldn't take it, above.
 	const run =
 		kind === "world-walk"
 			? inSharedSlice(

@@ -9,7 +9,7 @@
  * nothing here can see into does.
  */
 
-import { shellSteps } from "./steps.ts";
+import { runsInBackground, shellSteps } from "./steps.ts";
 
 /** The words a step that only waits or reads may start with. */
 const WAITS = new Set([
@@ -376,6 +376,9 @@ export function onlyWaits(command: string): boolean {
 	}
 	// Only arithmetic that isn't on numbers alone is left.
 	if (/\$\(/.test(rest)) return false;
+	// The steps split at a lone `&`, losing it, so ask before: what runs
+	// behind one outlives the command a carry would stop.
+	if (runsInBackground(rest)) return false;
 	return stepsWait(
 		rest.replace(/"(?:[^"\\]|\\[\s\S])*"|([${])/g, (match, bare) =>
 			bare ? `${bare}~` : match,

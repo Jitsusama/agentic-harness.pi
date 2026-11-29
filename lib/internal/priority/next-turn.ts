@@ -361,9 +361,14 @@ function memoryWaitedMs(job: Job, now: number): number {
  * first. 25: a quick push running holds no walk's place (job.ts's
  * `isQuick`), so another walk starts beside it. 26: a job waiting past
  * when it was due to start is marked so once, in its job, its `.late`
- * and queue.json (late.ts).
+ * and queue.json (late.ts). 27: a walk waiting past walk-order.ts's
+ * `CLASS_HOLDS_FOR_MS` goes ahead of every fresh walk, fetches of other
+ * branches too, and aged walks keep their classes' order, then the order
+ * they asked in; a lone `&` ends a step (steps.ts), and a walk's class
+ * is read past `if`, `elif`, `while` and `until` and cleared by
+ * `exec -c` (step-variable.ts).
  */
-export const RULES_VERSION = 26;
+export const RULES_VERSION = 27;
 
 /**
  * The job to start now, if any: the first waiting in order that its

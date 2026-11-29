@@ -9,15 +9,70 @@ const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g;
 /** A quoted string: single quotes, or double with its escapes. */
 const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
 
-/** Where a shell command's steps end. */
+/** Where a shell command's steps end, but for a lone `&` ({@link BACKGROUND}). */
 const STEPS = /\n|;|&&|\|\|/;
+
+/**
+ * A lone `&`, which ends a step as `;` does, though the step it ends runs
+ * in the background: `git push origin x & git fetch origin y` is two
+ * steps. Never the `&` of `&&`, of a redirection (`>&2`, `2>&1`, `&>`,
+ * `&>>`, `<&3`), of bash's `|&` pipe, or one escaped as `\&`.
+ */
+const BACKGROUND = String.raw`(?<![&<>|\\])&(?![&>])`;
+
+/**
+ * A quoted string, kept as it is, or a lone `&` outside one, for
+ * {@link stepsOf}, which reads quotes as they are: `'a?b=1&c=2'` ends
+ * no step.
+ */
+const QUOTED_OR_BACKGROUND = new RegExp(
+	String.raw`'[^']*'|"(?:[^"\\]|\\.)*"|${BACKGROUND}`,
+	"g",
+);
 
 /**
  * A command's steps as the shell runs them: quoted prose and heredocs
  * blanked, and the steps that only look left out.
  */
 export function runSteps(command: string): string[] {
-	return shellSteps(command).filter((step) => !onlyLooks(step));
+	return markedRunSteps(command).map(({ step }) => step);
+}
+
+/**
+ * A step as {@link runSteps} gives it, and whether a lone `&` sends it
+ * to the background ({@link BACKGROUND}), where the shell runs it in a
+ * subshell of its own: what it exports, unsets or moves to reaches the
+ * rest of its list but never the steps after it. `list` counts the
+ * lists before the step's own, which `;`, a line or `&` end.
+ */
+export interface RunStep {
+	readonly step: string;
+	readonly background: boolean;
+	readonly list: number;
+}
+
+/**
+ * {@link runSteps}, each marked as {@link RunStep} says. The `&` sends
+ * its whole list to the background, back to the `;`, line or `&` before
+ * it, as `a && b | c &` runs all three there.
+ */
+export function markedRunSteps(command: string): RunStep[] {
+	const pieces = blanked(command).split(SEPARATED);
+	const steps = pieces.filter((_, at) => at % 2 === 0);
+	const ends = pieces.filter((_, at) => at % 2 === 1);
+	const background = steps.map(() => false);
+	for (let at = steps.length - 1; at >= 0; at -= 1) {
+		const end = ends[at] ?? "";
+		background[at] =
+			end === "&" || (JOINS.has(end) && (background[at + 1] ?? false));
+	}
+	let list = 0;
+	const marked = steps.map((step, at) => {
+		const run = { step, background: background[at] ?? false, list };
+		if (!JOINS.has(ends[at] ?? "")) list += 1;
+		return run;
+	});
+	return marked.filter(({ step }) => !onlyLooks(step));
 }
 
 /**
@@ -87,6 +142,15 @@ export function shellSteps(command: string): string[] {
 }
 
 /**
+ * Whether a command runs a step behind a lone `&` ({@link BACKGROUND}),
+ * outside quoted prose, comments and heredocs. {@link shellSteps} drops
+ * the `&` it splits at, so a reader that must refuse one asks this.
+ */
+export function runsInBackground(command: string): boolean {
+	return new RegExp(BACKGROUND).test(blanked(command));
+}
+
+/**
  * A command's steps as {@link shellSteps} gives them, each saying
  * whether a pipe feeds it, as `rg node` is fed in `ps aux | rg node`.
  */
@@ -117,11 +181,17 @@ function blanked(command: string): string {
 	);
 }
 
-/** Where a command's steps and the parts of its pipes end. */
-const SEGMENTS = /\n|;|&&|\|\|?/;
+/**
+ * Where a command's steps and the parts of its pipes end, a lone `&`
+ * among them ({@link BACKGROUND}). Read once quotes are blanked.
+ */
+const SEGMENTS = new RegExp(String.raw`\n|;|&&|\|\|?|${BACKGROUND}`);
+
+/** What joins a step to the next in one list, which a lone `&` ends. */
+const JOINS: ReadonlySet<string> = new Set(["|", "||", "&&"]);
 
 /** {@link SEGMENTS}, kept in the split so a step knows what came before it. */
-const SEPARATED = /(\n|;|&&|\|\|?)/;
+const SEPARATED = new RegExp(String.raw`(\n|;|&&|\|\|?|${BACKGROUND})`);
 
 /**
  * A git command that only reads the history, past options such as
@@ -154,6 +224,9 @@ export const ASSIGNMENTS =
 /** A command's steps, in order, each whole, never a line of a heredoc or a comment. */
 export function stepsOf(command: string): string[] {
 	return withoutComments(command)
+		.replace(QUOTED_OR_BACKGROUND, (match) =>
+			match.startsWith("'") || match.startsWith('"') ? match : "\n",
+		)
 		.split(STEPS)
 		.map((step) => step.replace(ASSIGNMENTS, "").trim())
 		.filter((step) => step !== "");
