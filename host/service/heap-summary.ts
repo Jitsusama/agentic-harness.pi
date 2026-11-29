@@ -51,8 +51,15 @@ const CHUNK_BYTES = 1024 * 1024;
 const OWNER_ONLY_FILE = 0o600;
 /** The heap a summing process may take, in MiB, whatever the snapshot's size. */
 const SUM_HEAP_MIB = 2048;
-/** How long a summing process may run before it is ended. */
-const SUM_LIMIT_MS = 10 * 60 * 1000;
+/**
+ * How long a summing process may run before it is ended: well inside
+ * the 10 minutes scripts/host-memory.ts waits for a snapshot and its
+ * summary together, which it counts from before the snapshot is
+ * written, so a sum that runs out is read there as a failure, saying
+ * why, rather than as a wait that timed out. A 500 MB snapshot sums in
+ * about 5 s, so this ends only a sum that is stuck.
+ */
+export const SUM_LIMIT_MS = 6 * 60 * 1000;
 /** How much of a failed summing process's stderr its failure keeps. */
 const REASON_CHARS = 2000;
 

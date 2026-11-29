@@ -11,10 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	LARGE_STRING_BYTES,
 	parseHeapSummary,
+	SUM_LIMIT_MS,
 	sumApart,
 	summarizeSnapshot,
 	TOP_ROWS,
@@ -150,6 +151,26 @@ describe("a heap snapshot's summary", () => {
 			}
 		},
 		PROCESS_MS,
+	);
+
+	it(
+		"ends a sum that runs past its limit, saying so, with no summary left",
+		async () => {
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			try {
+				const into = join(dir, "late.summary.json");
+				const summing = sumApart(after, into);
+				vi.advanceTimersByTime(SUM_LIMIT_MS);
+
+				await expect(summing).rejects.toThrow(
+					`summing took longer than ${SUM_LIMIT_MS} ms, so it was ended`,
+				);
+				await expect(stat(into)).rejects.toThrow("ENOENT");
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+		SUM_MS,
 	);
 
 	it(

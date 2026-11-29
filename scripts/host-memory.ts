@@ -62,6 +62,7 @@ import {
 	type HeapSummary,
 	parseHeapSummary,
 	parseSumFailure,
+	SUM_LIMIT_MS,
 	type SumFailure,
 } from "../host/service/heap-summary.ts";
 import {
@@ -77,11 +78,21 @@ const BYTES_PER_KIB = 1024;
 const BYTES_PER_MIB = 1024 * BYTES_PER_KIB;
 const MS_PER_HOUR = 60 * 60 * 1000;
 /**
- * How long a snapshot is waited for. The write's length grows with the
- * heap, and the 30 s every other request waits could give up on a large
- * one still being written.
+ * How long a large heap's write may take, before its sum starts: the
+ * write's length grows with the heap, seconds for hundreds of MiB.
  */
-export const SNAPSHOT_WAIT_MS = 10 * 60 * 1000;
+export const SNAPSHOT_WRITE_MS = 3 * 60 * 1000;
+/** How long a host takes to say a sum it ended at its limit failed. */
+const FAILURE_SAID_MS = 60 * 1000;
+/**
+ * How long a snapshot and its summary are waited for: the write, then
+ * the sum's whole limit, then the time to say it failed, so a sum the
+ * host ends at its limit is read as the failure it writes, never as
+ * this wait running out first. The 30 s every other request waits
+ * could give up on a large one still being written.
+ */
+export const SNAPSHOT_WAIT_MS =
+	SNAPSHOT_WRITE_MS + SUM_LIMIT_MS + FAILURE_SAID_MS;
 /** How often a summary not yet written is looked for again. */
 const SUMMARY_POLL_MS = 250;
 /** How many of a summary's rows by type and name are printed. */
@@ -454,6 +465,12 @@ export async function snapshotAt(
 	);
 	for (const fields of fallbacks) {
 		if (reply.ok || reply.error.code !== "invalid_request") break;
+		// Asked again, a host stops the conversation's thread to write a
+		// snapshot nobody waits for any more.
+		if (deadline - Date.now() <= 0)
+			throw new Error(
+				`it refused: ${reply.error.message}, and no time was left of the wait to ask it again without what it refused`,
+			);
 		reply = await ask(fields);
 	}
 	if (!reply.ok) throw new Error(`it refused: ${reply.error.message}`);

@@ -11,6 +11,7 @@ import {
 import { controlRequest } from "../../host/service/client.ts";
 import {
 	type HeapSummary,
+	SUM_LIMIT_MS,
 	writeSumFailure,
 	writeSummary,
 } from "../../host/service/heap-summary.ts";
@@ -26,6 +27,7 @@ import {
 	describeSummary,
 	SNAPSHOT_ASKER,
 	SNAPSHOT_WAIT_MS,
+	SNAPSHOT_WRITE_MS,
 	snapshotAt,
 } from "../../scripts/host-memory.ts";
 
@@ -520,6 +522,37 @@ describe("a heap snapshot, asked", () => {
 			expect(before, "a moment before the wait is out").toBe("pending");
 			expect(await standing(asking)).toBe(
 				"rejected: Host control request timed out; outcome unknown",
+			);
+		});
+
+		it("waits for a sum's whole limit and a large heap's write, so a sum ended at its limit reads as failed", () => {
+			expect(SUM_LIMIT_MS + SNAPSHOT_WRITE_MS).toBeLessThan(SNAPSHOT_WAIT_MS);
+		});
+
+		it("asks no more once a refusal comes with none of its wait left", async () => {
+			const WAIT = 1000;
+			const asked: Held[] = [];
+			const socket = await hostHolding((held) => asked.push(held));
+
+			const asking = snapshotAt(socket, ONE, { waitMs: WAIT });
+			await vi.waitFor(() => expect(asked).toHaveLength(1));
+			// The date alone moves, so the request's own timer hasn't fired.
+			vi.setSystemTime(Date.now() + WAIT);
+			asked[0]?.answer({
+				v: 1,
+				id: null,
+				ok: false,
+				error: {
+					code: "invalid_request",
+					message: "Invalid host control request",
+				},
+			});
+
+			await expect(asking).rejects.toThrow(
+				"it refused: Invalid host control request, and no time was left of the wait to ask it again without what it refused",
+			);
+			expect(asked, "no snapshot asked for that nobody waits for").toHaveLength(
+				1,
 			);
 		});
 
