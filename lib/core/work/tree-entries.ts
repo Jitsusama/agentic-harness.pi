@@ -63,7 +63,7 @@ export function lockUnseen(path: string): string | undefined {
  * other than a plain file, which is read as a hand lock, or one that
  * couldn't be looked at or read, with the error that kept it.
  */
-export type LockState =
+type LockState =
 	| { readonly kind: "none" }
 	| { readonly kind: "cut" }
 	| { readonly kind: "hand" }
