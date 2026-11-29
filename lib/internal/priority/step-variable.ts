@@ -271,7 +271,10 @@ const EMPTIES = new Set(["-i", "-", "--ignore-environment"]);
 /**
  * Where a program's options end among `words`, from `at`: past each word
  * starting with `-`, and the value after each of `valued`, up to `--`,
- * which ends them and is read with them.
+ * which ends them and is read with them. Short options run together, as
+ * getopt reads them: the first of `valued` among them takes the rest of
+ * the word as its value, or the next word when it ends it, so
+ * `exec -la name` names the command `name` and `exec -ac` names it `c`.
  */
 function pastOptions(
 	words: readonly string[],
@@ -283,9 +286,22 @@ function pastOptions(
 		const word = words[next] ?? "";
 		if (word === "--") return next + 1;
 		if (!word.startsWith("-")) return next;
-		next += valued.has(word) ? 2 : 1;
+		next += takesNextWord(word, valued) ? 2 : 1;
 	}
 	return next;
+}
+
+/**
+ * Whether an option word takes the next word as its value: one of
+ * `valued`, or short options run together whose first of `valued` ends
+ * the word, as `-la` does where `-a` is valued.
+ */
+function takesNextWord(word: string, valued: ReadonlySet<string>): boolean {
+	if (valued.has(word)) return true;
+	if (word.startsWith("--")) return false;
+	const letters = [...word.slice(1)];
+	const first = letters.findIndex((letter) => valued.has(`-${letter}`));
+	return first !== -1 && first === letters.length - 1;
 }
 
 /**

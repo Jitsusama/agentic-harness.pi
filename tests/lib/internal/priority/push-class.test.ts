@@ -327,6 +327,9 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"exec -lc git push",
 			"WORLD_PUSH_CLASS=0 exec -c git push",
 			"exec -a push -c git push",
+			// bash reads `-ca name` as -c, then -a taking the next word.
+			"exec -ca name git push",
+			"exec -la name -c git push",
 		]) {
 			expect(pushClassOf(command, inWorld, "0"), command).toBe(2);
 		}
@@ -346,6 +349,10 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"exec -c env WORLD_PUSH_CLASS=1 git push",
 			"exec -l git push",
 			"exec -a c git push",
+			// An -a takes the rest of its word, or the next word, as its name,
+			// even one that reads as -c, as bash 5.3 does.
+			"exec -a -c git push",
+			"exec -ac git push",
 		]) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(1);
 		}
