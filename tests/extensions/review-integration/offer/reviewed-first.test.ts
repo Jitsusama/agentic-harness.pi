@@ -59,6 +59,11 @@ function gitFed(cwd: string, args: string[], input: string): Promise<string> {
 	});
 }
 
+/** Whether a git command walks branches' history to ask which hold a commit. */
+function walksBranches(args: readonly string[]): boolean {
+	return args.some((arg) => /^--(no-)?(contains|merged)\b/.test(arg));
+}
+
 /** A remote branch for each name, each a commit of its own on `parent`. */
 function branchesOn(cwd: string, parent: string, names: readonly string[]) {
 	const stream = names
@@ -255,12 +260,21 @@ describe("holding a change until our own council has read it", () => {
 		expect(said).toContain("stale-000, stale-001, stale-002 and others");
 	});
 
-	it("lets a reviewed change through beside as many unrelated branches as it asks about", async () => {
+	it("lets a reviewed change through beside as many unrelated branches as it asks about, having asked which hold it", async () => {
 		// Branches off the trunk hold nothing the change does.
 		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED));
 		await councilRead(first);
+		const asked: string[][] = [];
+		const watched: Exec = (command, args) => {
+			asked.push([...args]);
+			return exec(command, args);
+		};
 
-		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+		expect(await councilFirst(watched, topic(), "proposed")).toBeUndefined();
+		expect(
+			asked.filter(walksBranches),
+			"at the bound, it asked which branches hold the range",
+		).not.toEqual([]);
 	});
 
 	it("lets it through when the council read it before a last fix, beside more branches than it asks about", async () => {
@@ -291,10 +305,10 @@ describe("holding a change until our own council has read it", () => {
 
 		await councilFirst(watched, topic(), "proposed");
 
-		const walked = asked.filter((args) =>
-			args.some((arg) => arg.startsWith("--contains")),
-		);
-		expect(walked, "a crowded clone asked which branches hold").toEqual([]);
+		expect(
+			asked.filter(walksBranches),
+			"a crowded clone asked which branches hold",
+		).toEqual([]);
 	});
 
 	it("lets a change through at its reviewed head beside more branches than it asks about", async () => {
@@ -365,10 +379,49 @@ describe("holding a change until our own council has read it", () => {
 		);
 	});
 
+	it("holds a branch made here from reviewed work that moved on, beside more branches than it asks about", async () => {
+		await git(repo, "switch", "-qc", "reviewed", fix);
+		writeFileSync(join(repo, "onward"), "onward\n");
+		await git(repo, "add", "onward");
+		await git(repo, "commit", "-qm", "onward");
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", "HEAD");
+		await git(repo, "switch", "-qc", "cut", fix);
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(fix);
+
+		const said = await councilFirst(
+			exec,
+			{ ...topic(), head: "cut" },
+			"proposed",
+		);
+
+		expect(said).toContain(`commits what it was made from (${fix}) also hold`);
+	});
+
+	it("counts a branch made from its own branch on a remote as its own, beside more branches than it asks about", async () => {
+		await git(repo, "update-ref", "refs/remotes/origin/again", fix);
+		await git(repo, "branch", "again", "origin/again");
+		await git(repo, "switch", "-q", "again");
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+		await git(repo, "update-ref", "refs/remotes/origin/again", "HEAD");
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(fix);
+
+		expect(
+			await councilFirst(exec, { ...topic(), head: "again" }, "proposed"),
+		).toBeUndefined();
+	});
+
 	it("can't see reviewed work it was cut from once that branch moved on, beside more branches than it asks about", async () => {
-		// The gap taken for walking no branch's history: `reviewed` holds
-		// `first` below a tip outside the range, so the council that read
-		// `first` counts for this change.
+		// The gap taken for walking no branch's history: `reviewed`, cut from
+		// `first` elsewhere than this branch's making, holds it below a tip
+		// outside the range, so the council that read `first` counts for
+		// this change.
 		await reviewedMovedOn();
 		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
 		await councilRead(first);

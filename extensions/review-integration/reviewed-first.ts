@@ -24,9 +24,14 @@
  * reviewed work's branch is pruned nothing tells its commits from the
  * change's. Past BRANCHES_ASKED remote branches, as in World's clone,
  * asking which hold a commit would walk every one, so only those whose
- * tips lie in the range count as holding it: reviewed work the change
- * was cut from goes unseen once its branch moves on past it, and its
- * council then counts for the change. One that can't be read is said as that, not as a
+ * tips lie in the range count as holding it, with where the branch's
+ * reflog here says it was made or copied, unless from its own branch on
+ * a remote. Any commit of the range at or below one of those is
+ * another's. Reviewed work the change was cut from, once its branch
+ * moves on past it, then goes unseen only where this checkout's reflog
+ * doesn't recall the making: a branch made elsewhere, or one whose
+ * reflog has expired. Work merged or pulled into the branch goes unseen
+ * the same way. One that can't be read is said as that, not as a
  * missing council, so nobody pays for a council that would be refused
  * the same way.
  *
@@ -135,6 +140,9 @@ const COPIED = "Branch: copied ";
 
 /** How many of the branches holding a change's reviewed commits a refusal names. */
 const HOLDERS_NAMED = 3;
+
+/** A branch on a remote as a reflog names it, the branch's own name caught. */
+const REMOTE_BRANCH = /^(?:refs\/remotes\/)?[^/\s]+\/(\S+)$/;
 
 /** A full commit id, as git prints one a line. */
 const COMMIT_ID = /^[0-9a-f]{40}$/;
@@ -458,10 +466,13 @@ async function rangeOf(
 	if (all === undefined) return undefined;
 	const walked = await othersHolding(git, head, branch, all);
 	const crowded = walked === CROWDED;
-	const others = crowded
+	const pointing = crowded
 		? await othersPointingInto(git, head, branch, all)
 		: walked;
-	if (others === undefined) return undefined;
+	if (pointing === undefined) return undefined;
+	const others = crowded
+		? withMaking(pointing, await madeFrom(git, branch), all)
+		: pointing;
 	// A commit is the change's own when no other branch holds it.
 	const kept = others.commits.length > 0 ? await list(...others.commits) : all;
 	if (kept === undefined) return undefined;
@@ -966,6 +977,59 @@ async function othersPointingInto(
 	return {
 		commits: [...new Set(held.map((one) => one.commit))],
 		names: [...new Set(held.map((one) => one.name))],
+	};
+}
+
+/**
+ * Where `branch` was made or copied, as its local reflog says, unless
+ * it was made from its own branch on a remote, whose commits were its
+ * own already; nothing when the reflog no longer reaches back to its
+ * making, or there is no such branch.
+ */
+async function madeFrom(
+	git: (...args: string[]) => ReturnType<Exec>,
+	branch: string,
+): Promise<{ commit: string; from: string } | undefined> {
+	const logged = await git(
+		"log",
+		"--walk-reflogs",
+		"--format=%H %gs",
+		"--end-of-options",
+		`refs/heads/${branch}`,
+		"--",
+	);
+	if (logged.code !== 0) return undefined;
+	for (const line of logged.stdout.split("\n")) {
+		const [commit = "", ...words] = line.split(" ");
+		if (!COMMIT_ID.test(commit)) continue;
+		const said = words.join(" ");
+		// A copy's older entries are its source's, so its copying is its making.
+		if (said.startsWith(COPIED)) return { commit, from: said };
+		if (!said.startsWith(MADE)) continue;
+		const from = said.slice(MADE.length);
+		return REMOTE_BRANCH.exec(from)?.[1] === branch
+			? undefined
+			: { commit, from };
+	}
+	return undefined;
+}
+
+/**
+ * `others`, with where the branch was made counted as another's when
+ * it lies in the range: the work it was cut from, whose branch may
+ * since have moved on past it.
+ */
+function withMaking(
+	others: { commits: string[]; names: string[] },
+	made: { commit: string; from: string } | undefined,
+	commits: readonly string[],
+): { commits: string[]; names: string[] } {
+	// The head itself is never another's, as for a branch pointing there.
+	if (made === undefined || !commits.slice(1).includes(made.commit))
+		return others;
+	return {
+		commits: [...new Set([...others.commits, made.commit])],
+		names: [...others.names, `what it was made from (${made.from})`],
 	};
 }
 
