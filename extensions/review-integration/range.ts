@@ -46,11 +46,34 @@ export function rangeChange(bound: BoundTarget): ChangeRef | undefined {
 }
 
 /**
- * What a reader of the round is told when its base was read upstream,
- * so a finding about commits the local branch lacks makes sense.
+ * What a reader of the round is told when its base was read somewhere
+ * other than as named, so a finding about commits the named base lacks
+ * makes sense and the record shows both commits.
  */
-export function upstreamNote(base: string, upstream: UpstreamBase): string {
-	return `The local ${base} is ${count(upstream.behind, "commit")} behind ${upstream.ref}, so ${base} is read at ${upstream.ref} (${upstream.commit.slice(0, SHORT_SHA)}).`;
+export function upstreamNote(
+	base: string,
+	head: string,
+	upstream: UpstreamBase,
+): string {
+	if (upstream.reason === "behind") {
+		return `The local ${base} is ${count(upstream.behind, "commit")} behind ${upstream.ref}, so ${base} is read at ${upstream.ref} (${short(upstream.commit)}).`;
+	}
+	const read =
+		upstream.commit === upstream.named
+			? []
+			: [
+					`${base === upstream.named ? "The base" : base} (${short(upstream.named)}) is read from ${short(upstream.commit)}, the merge base of ${upstream.ref} and ${head}.`,
+				];
+	const stale = upstream.stale
+		? [
+				`${upstream.ref} could not be fetched (${upstream.stale}), so it is read as this checkout last fetched it.`,
+			]
+		: [];
+	return [...read, ...stale].join(" ");
+}
+
+function short(commit: string): string {
+	return commit.slice(0, SHORT_SHA);
 }
 
 /** How much of a commit id a person reads. */
@@ -126,7 +149,9 @@ export async function rangeProposal(
 				? last.subject
 				: `${count(commits.length, "commit")} from ${range.base} to ${range.head}`,
 		body: [
-			...(range.upstream ? [upstreamNote(range.base, range.upstream)] : []),
+			...(range.upstream
+				? [upstreamNote(range.base, range.head, range.upstream)]
+				: []),
 			...messages,
 		].join("\n\n"),
 		state: "open",

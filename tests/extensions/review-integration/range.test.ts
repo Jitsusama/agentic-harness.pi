@@ -119,6 +119,7 @@ describe("a local range as a change", () => {
 
 		const proposal = await rangeProposal(
 			boundRange("main", "topic", {
+				reason: "behind",
 				ref: "origin/main",
 				commit: upstream,
 				behind: 1,
@@ -139,6 +140,7 @@ describe("a local range as a change", () => {
 
 		const proposal = await rangeProposal(
 			boundRange("main", "topic", {
+				reason: "behind",
 				ref: "origin/main",
 				commit: upstream,
 				behind: 1,
@@ -150,6 +152,49 @@ describe("a local range as a change", () => {
 			body: `The local main is 1 commit behind origin/main, so main is read at origin/main (${upstream.slice(0, 12)}).\n\nfix: mend b`,
 			base: "main",
 		});
+	});
+
+	it("tells only the commits past the trunk's merge base when its base is read there, naming both", async () => {
+		const named = await git(repo, "rev-parse", "main");
+		await git(repo, "checkout", "-q", "-b", "topic");
+		await commit("a.ts", "feat: add a");
+		const merged = await git(repo, "rev-parse", "HEAD");
+		await commit("b.ts", "fix: mend b");
+
+		const proposal = await rangeProposal(
+			boundRange(named, "topic", {
+				reason: "trunk",
+				ref: "origin/main",
+				commit: merged,
+				named,
+			}),
+		);
+
+		expect(proposal).toMatchObject({
+			title: "fix: mend b",
+			body: `The base (${named.slice(0, 12)}) is read from ${merged.slice(0, 12)}, the merge base of origin/main and topic.\n\nfix: mend b`,
+			baseCommit: merged,
+		});
+	});
+
+	it("says in one line that the trunk was read unfetched when its fetch failed", async () => {
+		const named = await git(repo, "rev-parse", "main");
+		await git(repo, "checkout", "-q", "-b", "topic");
+		await commit("a.ts", "feat: add a");
+
+		const proposal = await rangeProposal(
+			boundRange("main", "topic", {
+				reason: "trunk",
+				ref: "origin/main",
+				commit: named,
+				named,
+				stale: "fatal: unable to reach origin",
+			}),
+		);
+
+		expect(proposal?.body).toBe(
+			"origin/main could not be fetched (fatal: unable to reach origin), so it is read as this checkout last fetched it.\n\nfeat: add a",
+		);
 	});
 
 	it("takes a lone commit's subject as its title", async () => {

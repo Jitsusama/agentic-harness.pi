@@ -12,6 +12,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Exec } from "../../lib/core/exec/index.ts";
+import { TRUNK_FETCH_MS } from "../../lib/core/review/upstream-base.ts";
 import { UNATTENDED_HOST } from "../../lib/internal/sandbox/unattended-exec.ts";
 
 type Runner = Pick<ExtensionAPI, "exec">;
@@ -31,5 +32,17 @@ export const REVIEW_COMMANDS: Runner = {
 /** The extension's commands, in the shape of the library's exec seam. */
 export const reviewExec: Exec = async (command, args) => {
 	const { code, stdout, stderr } = await runner.exec(command, [...args]);
+	return { code, stdout, stderr };
+};
+
+/**
+ * The same seam, stopping a command after the trunk's fetch bound: a
+ * range's base waits on that fetch, and a remote that hangs would hold
+ * the round past any use.
+ */
+export const trunkFetchExec: Exec = async (command, args) => {
+	const { code, stdout, stderr } = await runner.exec(command, [...args], {
+		timeout: TRUNK_FETCH_MS,
+	});
 	return { code, stdout, stderr };
 };

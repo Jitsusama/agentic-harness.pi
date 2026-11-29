@@ -69,8 +69,9 @@ export interface ChangeRef {
  * its members.
  *
  * A range's `upstream`, when there is one, is where its base is read:
- * the base names a local branch strictly behind its upstream. The base
- * keeps the name it was given, so the range is held under that name.
+ * the merge base of a fresh trunk and the head, when the base names the
+ * trunk, or the upstream's tip of a local branch strictly behind it. The
+ * base keeps the name it was given, so the range is held under that name.
  */
 export type ReviewTarget =
 	| { kind: "change"; change: ChangeRef }
