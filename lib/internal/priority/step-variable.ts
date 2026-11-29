@@ -43,8 +43,9 @@ export function markedStepsOf(command: string): RunStep[] {
  * `export -n`, or the step's own `env -i` or `env -u` keeps it from the
  * command. Nothing for a step that sees none. A value is read as
  * written, so one set through another variable reads as its text, such
- * as `$C`, which no reader takes; one exported in a subshell, or by a
- * step a lone `&` sends to the background, is not seen.
+ * as `$C`, which no reader takes; one exported in a subshell is not
+ * seen, nor one exported in a list a lone `&` sends to the background
+ * past the end of that list.
  */
 export function valuesAtSteps(
 	steps: readonly RunStep[],
@@ -55,11 +56,20 @@ export function valuesAtSteps(
 		value: inherited,
 		exported: inherited !== undefined,
 	};
-	return steps.map(({ step, background }) => {
+	// The shell's own, kept while a list it sent to the background runs.
+	let outside:
+		| { readonly variable: Variable; readonly list: number }
+		| undefined;
+	return steps.map(({ step, background, list }) => {
+		if (outside !== undefined && outside.list !== list) {
+			variable = outside.variable;
+			outside = undefined;
+		}
+		if (background && outside === undefined) outside = { variable, list };
 		const own = ownAssignment(step, name);
 		const shells =
 			variable.exported && !own.cleared ? variable.value : undefined;
-		if (!background) variable = afterStep(step, name, variable);
+		variable = afterStep(step, name, variable);
 		return own.given ?? shells;
 	});
 }

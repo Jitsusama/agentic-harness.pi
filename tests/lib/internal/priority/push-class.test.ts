@@ -112,6 +112,17 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		expect(pushClassOf("unset WORLD_PUSH_CLASS & git push", inWorld, "0")).toBe(
 			0,
 		);
+		// Inside its own list the export reaches the walk, as in the subshell.
+		expect(
+			pushClassOf("export WORLD_PUSH_CLASS=0 && git push &", inWorld),
+		).toBe(0);
+		expect(
+			pushClassOf(
+				"export WORLD_PUSH_CLASS=2 && git fetch origin x & git push",
+				inWorld,
+				"0",
+			),
+		).toBe(0);
 		// A step before the list the & ends is the shell's own, as before.
 		expect(
 			pushClassOf("export WORLD_PUSH_CLASS=0; sleep 1 & git push", inWorld),

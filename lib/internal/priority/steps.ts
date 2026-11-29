@@ -41,12 +41,14 @@ export function runSteps(command: string): string[] {
 /**
  * A step as {@link runSteps} gives it, and whether a lone `&` sends it
  * to the background ({@link BACKGROUND}), where the shell runs it in a
- * subshell of its own: what it exports, unsets or moves to never reaches
- * the steps after it.
+ * subshell of its own: what it exports, unsets or moves to reaches the
+ * rest of its list but never the steps after it. `list` counts the
+ * lists before the step's own, which `;`, a line or `&` end.
  */
 export interface RunStep {
 	readonly step: string;
 	readonly background: boolean;
+	readonly list: number;
 }
 
 /**
@@ -56,13 +58,20 @@ export interface RunStep {
  */
 export function markedRunSteps(command: string): RunStep[] {
 	const pieces = blanked(command).split(SEPARATED);
-	const marked: RunStep[] = [];
-	let background = false;
-	for (let at = pieces.length - 1; at >= 0; at -= 2) {
-		const ends = pieces[at + 1];
-		background = ends === "&" || (JOINS.has(ends ?? "") && background);
-		marked.unshift({ step: pieces[at] ?? "", background });
+	const steps = pieces.filter((_, at) => at % 2 === 0);
+	const ends = pieces.filter((_, at) => at % 2 === 1);
+	const background = steps.map(() => false);
+	for (let at = steps.length - 1; at >= 0; at -= 1) {
+		const end = ends[at] ?? "";
+		background[at] =
+			end === "&" || (JOINS.has(end) && (background[at + 1] ?? false));
 	}
+	let list = 0;
+	const marked = steps.map((step, at) => {
+		const run = { step, background: background[at] ?? false, list };
+		if (!JOINS.has(ends[at] ?? "")) list += 1;
+		return run;
+	});
 	return marked.filter(({ step }) => !onlyLooks(step));
 }
 
