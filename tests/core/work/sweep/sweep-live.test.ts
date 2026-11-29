@@ -1135,7 +1135,8 @@ describe("trees another provider cut", () => {
 	it("keeps a shareable one a twin record filed since the run's listing says was just asked for", async () => {
 		// The run lists the records once, and a session that asked for the
 		// tree under a new key and ended before the sweep reached it holds it
-		// no more, so only reading the records again before it goes keeps it.
+		// no more, so only the hold's reading of every ask, under the locks
+		// it takes, keeps it, in words of its own.
 		const { state, memory, elsewhereTree, sweepWith } = await setUp();
 		const tree = elsewhereTree("dev-snapshot", { shareable: true });
 		settleFolder(tree);
@@ -1159,7 +1160,7 @@ describe("trees another provider cut", () => {
 		expect(outcome.taken, "what the sweep took").toEqual([]);
 		expect(outcome.kept, "what it kept, and why").toContainEqual({
 			path: tree,
-			why: "it is shareable and was asked for within the last day, so a session may join it again",
+			why: "a session asked for it since the run listed it, so it may join it again",
 		});
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 	});
@@ -2462,9 +2463,21 @@ describe("a tree whose record another process holds locked past the wait", () =>
 			refuse(path);
 			return await real.whileUnheld(path, take, facts);
 		};
-		memory.holdWhileUnheld = async (path, lock, facts, stopped) => {
+		memory.holdWhileUnheld = async (
+			path,
+			lock,
+			facts,
+			stopped,
+			unaskedSince,
+		) => {
 			refuse(path);
-			return await real.holdWhileUnheld(path, lock, facts, stopped);
+			return await real.holdWhileUnheld(
+				path,
+				lock,
+				facts,
+				stopped,
+				unaskedSince,
+			);
 		};
 		return memory;
 	}

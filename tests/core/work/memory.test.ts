@@ -1257,6 +1257,41 @@ describe("a tree a sweep is removing", () => {
 		}
 	});
 
+	it("isn't held for removal once any record at its path was asked for since the bar", async () => {
+		// A session filing a twin and ending between a sweep's last look and
+		// its hold leaves only the ask behind, so the hold judges it under
+		// the locks it takes.
+		const memory = memoryAt();
+		const tree = ended("asked-spent");
+		memory.remember(tree);
+		memory.remember({
+			...tree,
+			identity: { ...tree.identity, key: "asked-twin" },
+		});
+
+		const asked = await memory.holdWhileUnheld(
+			tree.path,
+			running().lock,
+			sweeping(),
+			undefined,
+			Date.now() - 60_000,
+		);
+		const marks = memory.recall().map((one) => one.going);
+		const unasked = await memory.holdWhileUnheld(
+			tree.path,
+			running().lock,
+			sweeping(),
+			undefined,
+			Date.now() + 60_000,
+		);
+
+		expect(asked, "the hold of a tree asked for since").toBeUndefined();
+		expect(marks, "the marks it left").toEqual([undefined, undefined]);
+		expect(unasked?.path, "the hold of one not asked for since").toBe(
+			tree.path,
+		);
+	});
+
 	it("keeps its record while the folder goes, until the sweep ends the removal", async () => {
 		const memory = memoryAt();
 		const tree = ended("snapshot");

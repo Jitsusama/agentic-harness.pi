@@ -188,12 +188,19 @@ export interface TreeMemory {
 	 * it (see {@link carriesMark}), or nothing is taken: a session may have
 	 * finished that removal since and cut the tree afresh, and a fresh cut
 	 * is a new tree, which only every gate may judge spent.
+	 *
+	 * Given `unaskedSince`, nothing is taken once any record at the path
+	 * was asked for after it, read under the same locks: a session that
+	 * filed a twin and ended since the caller last looked leaves only that
+	 * ask behind, which no other gate sees. A marked record's ask is the
+	 * one its mark kept, as for the marks written here.
 	 */
 	holdWhileUnheld(
 		path: string,
 		lock: RemovalLock,
 		facts?: ProcessFacts,
 		stopped?: GoingMark,
+		unaskedSince?: number,
 	): Promise<HeldTree | undefined>;
 	/**
 	 * End a removal {@link holdWhileUnheld} began: forget the tree's
@@ -1507,7 +1514,13 @@ export function createTreeMemory(
 			}
 		},
 
-		async holdWhileUnheld(path, lock, facts = systemFacts, stopped) {
+		async holdWhileUnheld(
+			path,
+			lock,
+			facts = systemFacts,
+			stopped,
+			unaskedSince,
+		) {
 			const found = this.recall().filter((one) => one.path === path);
 			if (found.length === 0) return undefined;
 			const locked = new Set(found.map((one) => one.identity.key));
@@ -1538,16 +1551,23 @@ export function createTreeMemory(
 					for (const tree of trees) {
 						if (!(await spent(tree, facts))) return;
 					}
-					for (const tree of trees) {
-						// A stopped mark's file was rewritten by the mark, which is no
-						// ask, so the time it kept stands; read off the file, each
-						// interrupted removal would date the tree's last ask later.
-						const asked =
-							tree.going === undefined
-								? this.askedAt(path, tree.identity.key)
-								: tree.going.asked;
-						this.remember(markedGoing(tree, us, by, lock, asked));
+					// A stopped mark's file was rewritten by the mark, which is no
+					// ask, so the time it kept stands; read off the file, each
+					// interrupted removal would date the tree's last ask later.
+					const asks = trees.map((tree) =>
+						tree.going === undefined
+							? this.askedAt(path, tree.identity.key)
+							: tree.going.asked,
+					);
+					if (
+						unaskedSince !== undefined &&
+						asks.some((asked) => asked !== undefined && asked > unaskedSince)
+					) {
+						return;
 					}
+					trees.forEach((tree, at) => {
+						this.remember(markedGoing(tree, us, by, lock, asks[at]));
+					});
 					const { going: _, ...unmarked } = first;
 					before = unmarked;
 				},
