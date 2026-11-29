@@ -10,7 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DUE_TO_START_VARIABLE } from "../../../../lib/internal/priority/due-to-start.ts";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import { PASS_AFTER_MS } from "../../../../lib/internal/priority/queue.ts";
 import type { Reading } from "../../../../lib/internal/priority/room.ts";
@@ -54,6 +55,7 @@ beforeEach(() => {
 	});
 });
 afterEach(() => {
+	vi.unstubAllEnvs();
 	undo?.();
 	undo = undefined;
 	rmSync(root, { recursive: true, force: true });
@@ -81,25 +83,30 @@ const LATE =
 	"Due to start by 21:40 and still waiting for its turn in the machine queue: 2nd in line, held by memory.";
 
 /**
- * Runs `command` in bash, its output and errors gathered as one, with a
- * promise that settles once its output holds `seen`.
+ * Runs `command` in bash, its output and its errors each gathered, with
+ * a promise that settles once either holds `seen`.
  */
 function run(command: string, seen: string) {
 	const shell = spawn("bash", ["-c", command]);
 	let out = "";
+	let err = "";
 	let saw: () => void = () => undefined;
 	const shown = new Promise<void>((resolve) => {
 		saw = resolve;
 	});
-	const gather = (data: Buffer) => {
+	shell.stdout.on("data", (data: Buffer) => {
 		out += data;
 		if (out.includes(seen)) saw();
-	};
-	shell.stdout.on("data", gather);
-	shell.stderr.on("data", gather);
-	const ended = new Promise<{ out: string; code: number | null }>((resolve) =>
-		shell.on("exit", (code) => resolve({ out, code })),
-	);
+	});
+	shell.stderr.on("data", (data: Buffer) => {
+		err += data;
+		if (err.includes(seen)) saw();
+	});
+	const ended = new Promise<{
+		out: string;
+		err: string;
+		code: number | null;
+	}>((resolve) => shell.on("exit", (code) => resolve({ out, err, code })));
 	return { shown, ended };
 }
 
@@ -126,12 +133,16 @@ describe("a late job's waiting shell", () => {
 		// which would say the line again were it not said once.
 		await new Promise((resolve) => setTimeout(resolve, 2_500));
 		writeFileSync(join(dir, "j1.turn"), "");
-		expect(await ended).toEqual({ out: `${LATE}\nran \n`, code: 0 });
+		// The line goes to its errors, as the wait's other words do, so the
+		// command's own output stays its own.
+		expect(await ended).toEqual({ out: "ran \n", err: `${LATE}\n`, code: 0 });
 	});
 });
 
 describe("heavy work saying when it is due to start", () => {
 	it("asks with the time its command or its shell gives, or its kind's bound", () => {
+		// The runner's own environment may give one; this reads none there.
+		vi.stubEnv(DUE_TO_START_VARIABLE, undefined);
 		queuedCommand("PI_DUE_TO_START=+10 cargo build", root);
 		queuedCommand(`PI_DUE_TO_START=${NOW / 1000 + 60} cargo test`, root);
 		queuedCommand("cargo clippy", root);
@@ -149,5 +160,11 @@ describe("heavy work saying when it is due to start", () => {
 			"cargo clippy": NOW + PASS_AFTER_MS,
 			"cargo doc": NOW + 3 * 60_000,
 		});
+	});
+
+	it("falls back to the environment pi runs with, when the shell offers none", () => {
+		vi.stubEnv(DUE_TO_START_VARIABLE, "+4");
+		queuedCommand("cargo build", root);
+		expect(dueAsked()).toEqual({ "cargo build": NOW + 4 * 60_000 });
 	});
 });
