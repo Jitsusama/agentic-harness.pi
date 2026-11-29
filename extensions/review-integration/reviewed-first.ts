@@ -24,14 +24,17 @@
  * reviewed work's branch is pruned nothing tells its commits from the
  * change's. Past BRANCHES_ASKED remote branches, as in World's clone,
  * asking which hold a commit would walk every one, so only those whose
- * tips lie in the range count as holding it, with where the branch's
- * reflog here says it was made or copied, unless from its own branch on
- * a remote. Any commit of the range at or below one of those is
- * another's. Reviewed work the change was cut from, once its branch
- * moves on past it, then goes unseen only where this checkout's reflog
- * doesn't recall the making: a branch made elsewhere, or one whose
- * reflog has expired. Work merged or pulled into the branch goes unseen
- * the same way. One that can't be read is said as that, not as a
+ * tips lie in the range count as holding it, with every commit the
+ * branch's reflog here says work from elsewhere brought it to: where it
+ * was made or copied, a reset, fast-forward, `branch -f` or
+ * `checkout -B` to a commit it never held, and a rebase's onto, unless
+ * the entry names its own branch on a remote. Any commit of the range
+ * at or below one of those is another's, so a pull its reflog doesn't
+ * name costs a council. Reviewed work the change was cut from, once its
+ * branch moves on past it, then goes unseen only where this checkout's
+ * reflog doesn't recall it: a branch made elsewhere, or a reflog that
+ * has expired. Work merged into the branch by a merge commit goes
+ * unseen the same way. One that can't be read is said as that, not as a
  * missing council, so nobody pays for a council that would be refused
  * the same way.
  *
@@ -142,7 +145,7 @@ const COPIED = "Branch: copied ";
 const HOLDERS_NAMED = 3;
 
 /** A branch on a remote as a reflog names it, the branch's own name caught. */
-const REMOTE_BRANCH = /^(?:refs\/remotes\/)?[^/\s]+\/(\S+)$/;
+const REMOTE_BRANCH = /^(?:refs\/remotes\/)?([^/\s]+)\/(\S+)$/;
 
 /** A full commit id, as git prints one a line. */
 const COMMIT_ID = /^[0-9a-f]{40}$/;
@@ -398,7 +401,7 @@ export async function councilFirst(
 		return `${range} isn't ${doing} yet: the council of ours that read it read commits ${named}${more} also hold without its head, so they count as that work's, not this change's (Joel's rule: our own review before anyone else's). If those are this change before its last fix, as a branch above it in a stack or an old copy, restack them onto its head or delete them, push, and ask again. Otherwise run review_ask council on this change at its head.${await said()}`;
 	}
 	const kept = read.crowded
-		? `(This checkout has more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range were asked about, and a rebase keeps no council here.)`
+		? `(This checkout has more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range, and what this branch's reflog here says it was cut from or brought to, were asked about, and a rebase keeps no council here.)`
 		: `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix.)`;
 	return `No council of ours has read ${range} yet, so it isn't ${doing} (Joel's rule: our own review before anyone else's). ${kept} Run review_ask council on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), check each finding against the source, fix and push what holds, then ask again. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
 }
@@ -471,7 +474,7 @@ async function rangeOf(
 		: walked;
 	if (pointing === undefined) return undefined;
 	const others = crowded
-		? withMaking(pointing, await madeFrom(git, branch), all)
+		? withArrivals(pointing, await arrivalsOf(git, branch), all)
 		: pointing;
 	// A commit is the change's own when no other branch holds it.
 	const kept = others.commits.length > 0 ? await list(...others.commits) : all;
@@ -980,16 +983,25 @@ async function othersPointingInto(
 	};
 }
 
+/** A commit work from elsewhere brought a branch to, and the reflog entry saying so. */
+interface Arrival {
+	readonly commit: string;
+	readonly said: string;
+}
+
 /**
- * Where `branch` was made or copied, as its local reflog says, unless
- * it was made from its own branch on a remote, whose commits were its
- * own already; nothing when the reflog no longer reaches back to its
- * making, or there is no such branch.
+ * Every commit `branch`'s local reflog says work from elsewhere brought
+ * it to, back to its making or copying or as far as the reflog reaches:
+ * where it was made, each reset, fast-forward, `branch -f` or
+ * `checkout -B` to a commit it never held before, and each commit a
+ * rebase went onto. One that names the branch's own branch on a remote
+ * brought its own work, so it is left out. Nothing when there is no
+ * such branch.
  */
-async function madeFrom(
+async function arrivalsOf(
 	git: (...args: string[]) => ReturnType<Exec>,
 	branch: string,
-): Promise<{ commit: string; from: string } | undefined> {
+): Promise<Arrival[] | undefined> {
 	const logged = await git(
 		"log",
 		"--walk-reflogs",
@@ -999,37 +1011,77 @@ async function madeFrom(
 		"--",
 	);
 	if (logged.code !== 0) return undefined;
+	const entries: Arrival[] = [];
 	for (const line of logged.stdout.split("\n")) {
 		const [commit = "", ...words] = line.split(" ");
 		if (!COMMIT_ID.test(commit)) continue;
 		const said = words.join(" ");
-		// A copy's older entries are its source's, so its copying is its making.
-		if (said.startsWith(COPIED)) return { commit, from: said };
-		if (!said.startsWith(MADE)) continue;
-		const from = said.slice(MADE.length);
-		return REMOTE_BRANCH.exec(from)?.[1] === branch
-			? undefined
-			: { commit, from };
+		entries.push({ commit, said });
+		// A copy's older entries are its source's.
+		if (said.startsWith(MADE) || said.startsWith(COPIED)) break;
 	}
-	return undefined;
+	const held = new Set<string>();
+	const arrivals: Arrival[] = [];
+	for (const { commit, said } of entries.reverse()) {
+		const onto = REBASED.exec(said)?.[3];
+		const landed = onto ?? (movedByItself(commit, said) ? undefined : commit);
+		if (
+			landed !== undefined &&
+			!held.has(landed) &&
+			!(await namesItsOwnRemote(git, said, branch))
+		)
+			arrivals.push({ commit: landed, said });
+		held.add(commit);
+	}
+	return arrivals;
 }
 
 /**
- * `others`, with where the branch was made counted as another's when
- * it lies in the range: the work it was cut from, whose branch may
- * since have moved on past it.
+ * Whether the reflog entry `said` ends naming `branch` on a remote the
+ * checkout has, as `origin/topic` or `refs/remotes/origin/topic`.
  */
-function withMaking(
+async function namesItsOwnRemote(
+	git: (...args: string[]) => ReturnType<Exec>,
+	said: string,
+	branch: string,
+): Promise<boolean> {
+	const named = said.split(" ").at(-1) ?? "";
+	const remote = REMOTE_BRANCH.exec(named);
+	if (remote?.[2] !== branch) return false;
+	const known = await git(
+		"rev-parse",
+		"--verify",
+		"--quiet",
+		"--end-of-options",
+		`refs/remotes/${remote[1]}/${branch}`,
+	);
+	return known.code === 0;
+}
+
+/**
+ * `others`, with each arrival lying in the range below its head counted
+ * as another's: work the branch was cut from or brought to, whose own
+ * branch may since have moved on past it.
+ */
+function withArrivals(
 	others: { commits: string[]; names: string[] },
-	made: { commit: string; from: string } | undefined,
+	arrivals: readonly Arrival[] | undefined,
 	commits: readonly string[],
 ): { commits: string[]; names: string[] } {
 	// The head itself is never another's, as for a branch pointing there.
-	if (made === undefined || !commits.slice(1).includes(made.commit))
-		return others;
+	const below = new Set(commits.slice(1));
+	const inRange = (arrivals ?? []).filter(({ commit }) => below.has(commit));
+	if (inRange.length === 0) return others;
 	return {
-		commits: [...new Set([...others.commits, made.commit])],
-		names: [...others.names, `what it was made from (${made.from})`],
+		commits: [
+			...new Set([...others.commits, ...inRange.map(({ commit }) => commit)]),
+		],
+		names: [
+			...others.names,
+			...inRange.map(
+				({ said }) => `the work it was cut from or brought to (${said})`,
+			),
+		],
 	};
 }
 
