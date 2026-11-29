@@ -125,6 +125,16 @@ export interface QuestSession {
 	started?: string;
 	status?: SessionStatus;
 	/**
+	 * Whether it was attached by hand, with `session-attach`, rather
+	 * than by loading the quest. A session keeps such a record active
+	 * beside the quest it has loaded: the start's reconcile, which
+	 * detaches the session from every other quest, spares it, where
+	 * before a deliberate attach to a second quest read detached at the
+	 * next reload or resume (CGFUHT, at 19:36 and 20:23). A detach clears
+	 * it. Written only when true.
+	 */
+	deliberate?: boolean;
+	/**
 	 * Id minted once per pi process start, identifying which process
 	 * holds this session so the lease can be released only by its owner.
 	 */

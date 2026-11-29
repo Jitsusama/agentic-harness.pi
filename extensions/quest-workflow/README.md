@@ -133,7 +133,12 @@ shipped and tested.
   orchestrator for a quest that never had one.
 - **Sessions**: `session-attach`, `session-detach`,
   `session-rename`, `session-audit` (report any session active on
-  more than one quest).
+  more than one quest). Loading a quest, and each start on one,
+  detaches the session from every other quest it still reads active
+  on, as a straggler of an earlier run. A `session-attach` marks its
+  record `deliberate`, so that one stays active beside the loaded
+  quest through a reload or resume, and the audit doesn't count it;
+  any detach clears the mark.
 - **Working trees**: `tree-add`, `tree-adopt`, `tree-list`,
   `tree-release`, `tree-expand`. `tree-add` scaffolds a fresh
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`

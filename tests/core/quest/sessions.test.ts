@@ -244,6 +244,30 @@ describe("reconcileSessionMembership", () => {
 			"detached",
 		]);
 	});
+
+	it("spares a record attached by hand, which a load's attach keeps so and a detach ends", () => {
+		const s = state();
+		const kept = seedQuest(s, "Kept", {
+			sessions: [{ id: "s1", status: "active" }],
+		});
+		const beside = seedQuest(s, "Beside", {
+			sessions: [{ id: "s1", status: "active", deliberate: true }],
+		});
+		attachSessionInQuestDir(beside, { id: "s1", cwd: "/work" });
+
+		expect(reconcileSessionMembership(s, "s1", questOnDisk(kept).id)).toEqual(
+			[],
+		);
+		expect(sessionOf(beside, "s1")).toMatchObject({
+			status: "active",
+			deliberate: true,
+		});
+
+		detachSessionInQuestDir(beside, "s1");
+
+		expect(sessionOf(beside, "s1")?.status).toBe("detached");
+		expect(sessionOf(beside, "s1")?.deliberate).toBeUndefined();
+	});
 });
 
 describe("renameSessionInQuestDir", () => {

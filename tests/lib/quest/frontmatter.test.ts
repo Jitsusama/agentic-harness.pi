@@ -386,6 +386,7 @@ describe("every front-matter field", () => {
 					cwd: "/Users/joel/world",
 					started: "2026-06-03T18:14:00Z",
 					status: "active",
+					deliberate: true,
 					instanceId: "inst-42",
 					process: {
 						hostId: "host-a",

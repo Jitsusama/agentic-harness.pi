@@ -146,10 +146,14 @@ export function sessionAttach(
 			"Could not determine current pi session id. Pass it explicitly in `sessionId`.",
 		);
 	}
+	// Attached by hand, so the start's reconcile keeps it beside the
+	// quest this session loads rather than detaching it at the next
+	// reload or resume, as CGFUHT's did at 19:36 and 20:23.
 	const session: QuestSession = {
 		id,
 		started: new Date().toISOString(),
 		status: "active",
+		deliberate: true,
 	};
 	if (params.name?.trim()) session.name = params.name.trim();
 	if (params.cwd?.trim()) session.cwd = params.cwd.trim();
