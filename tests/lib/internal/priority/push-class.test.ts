@@ -282,6 +282,11 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			],
 			["export WORLD_PUSH_CLASS=0 > >(cat); git push", 0],
 			["(if false; then :; fi); export WORLD_PUSH_CLASS=0; git push", 0],
+			// A compound command after a bare `(` or within `$(` still closes.
+			["( if false; then :; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
+			["( if false; then :; fi); export WORLD_PUSH_CLASS=0; git push", 0],
+			["X=$(if true; then echo; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
+			["X=$( for x in a; do :; done ); export WORLD_PUSH_CLASS=0; git push", 0],
 		];
 		for (const [command, expected] of cases) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);

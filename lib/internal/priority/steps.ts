@@ -227,10 +227,13 @@ function depths(steps: readonly string[]): {
 				if (closer === word) continue;
 				word = word.slice(closer.length);
 			}
-			if (command && LEAD_INTO.has(word)) continue;
+			// A bare `(` starts a command, so the word after it may open one,
+			// as `( if` does (F1, F2 of 2cb083a7's round on #2506).
+			if (word === "" || (command && LEAD_INTO.has(word))) continue;
 			command = false;
 			let previous = "";
-			for (const char of word) {
+			const chars = [...word];
+			for (const [index, char] of chars.entries()) {
 				const after = previous;
 				previous = after === "\\" ? "" : char;
 				// An escaped paren, as `find . \( -name x \)` has, is a word.
@@ -241,6 +244,17 @@ function depths(steps: readonly string[]): {
 						at,
 						substitution: after === "$" || after === "<" || after === ">",
 					});
+					// What follows a `(` within a word starts a command too: a
+					// `$(if` opens its if, and a word ending `$(` leaves the next
+					// word to open one.
+					const rest = chars.slice(index + 1).join("");
+					const opens = OPENED_BY.get(rest);
+					if (opens !== undefined) {
+						open.push({ closer: opens, at });
+						command = LEAD_INTO.has(rest);
+						break;
+					}
+					if (rest === "") command = true;
 				} else if (char === ")") {
 					const pattern = open.at(-1)?.closer === "esac";
 					if (pattern) command = true;
