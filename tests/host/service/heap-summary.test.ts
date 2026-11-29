@@ -1,5 +1,6 @@
 /** A heap snapshot summed by type: its figures, what it never names, and the process it is summed in. */
 import { execFile } from "node:child_process";
+import { EventEmitter } from "node:events";
 import {
 	mkdtemp,
 	readFile,
@@ -13,12 +14,18 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+	type HeapSummary,
 	LARGE_STRING_BYTES,
+	OWNER_ENDED,
 	parseHeapSummary,
+	parseSumFailure,
 	SUM_LIMIT_MS,
 	sumApart,
+	sumEnding,
 	summarizeSnapshot,
 	TOP_ROWS,
+	writeSumFailure,
+	writeSummary,
 } from "../../../host/service/heap-summary.ts";
 import { placeChildren } from "../../../lib/internal/priority/place.ts";
 import { MARKER_CHARS, markerText, THINGS } from "./support/marked-heap.ts";
@@ -174,6 +181,25 @@ describe("a heap snapshot's summary", () => {
 	);
 
 	it(
+		"ends a sum whose process exits first, saying so where its summary would be",
+		async () => {
+			const into = join(dir, "orphan.summary.json");
+			const exits = new EventEmitter();
+			const summing = sumApart(after, into, { exits });
+			exits.emit("exit");
+
+			await expect(summing).rejects.toThrow(
+				"the summing process ended by SIGKILL",
+			);
+			expect(parseSumFailure(JSON.parse(await readFile(into, "utf8")))).toEqual(
+				{ failed: OWNER_ENDED },
+			);
+			expect(exits.listenerCount("exit"), "nothing left listening").toBe(0);
+		},
+		SUM_MS,
+	);
+
+	it(
 		"never writes over a summary already there",
 		async () => {
 			const into = join(dir, "kept.summary.json");
@@ -201,6 +227,59 @@ describe("a heap snapshot's summary", () => {
 		},
 		SUM_MS,
 	);
+});
+
+describe("why a sum failed", () => {
+	const FIGURES: HeapSummary = {
+		nodes: 1,
+		selfSize: 8,
+		byType: [{ type: "object", count: 1, selfSize: 8 }],
+		byTypeAndName: [],
+		largeStrings: { atLeast: LARGE_STRING_BYTES, count: 0, selfSize: 0 },
+	};
+
+	it("says how the process ended and the end of what it said, however much it said", () => {
+		const said = `${"x".repeat(5000)}the last words`;
+
+		const reason = sumEnding(1, null, said);
+
+		expect(reason).toMatch(/^the summing process ended with status 1: x+/);
+		expect(reason.endsWith("the last words")).toBe(true);
+		expect(reason).toHaveLength(2000);
+		expect(sumEnding(null, "SIGKILL", " ")).toBe(
+			"the summing process ended by SIGKILL: it said nothing",
+		);
+	});
+
+	it("keeps how the process ended when written, however long the reason", async () => {
+		const into = join(dir, "long.summary.json");
+
+		writeSumFailure(sumEnding(null, "SIGKILL", "y".repeat(5000)), into);
+
+		const failed = parseSumFailure(JSON.parse(await readFile(into, "utf8")));
+		expect(failed?.failed).toMatch(
+			/^the summing process ended by SIGKILL: y+$/,
+		);
+	});
+
+	it("never takes the place of a whole summary already there, which a sum ended as it wrote leaves", async () => {
+		const into = join(dir, "whole.summary.json");
+		writeSummary(FIGURES, into);
+
+		expect(writeSumFailure("ended by SIGKILL", into)).toBe(false);
+		expect(parseHeapSummary(JSON.parse(await readFile(into, "utf8")))).toEqual(
+			FIGURES,
+		);
+	});
+
+	it("is written owner-only, nothing left aside", async () => {
+		const into = join(dir, "aside.summary.json");
+
+		expect(writeSumFailure("it failed", into)).toBe(true);
+
+		expect((await stat(into)).mode & PERMISSIONS).toBe(OWNER_ONLY_FILE);
+		await expect(stat(`${into}.failed.partial`)).rejects.toThrow("ENOENT");
+	});
 });
 
 describe("a heap snapshot's names", () => {

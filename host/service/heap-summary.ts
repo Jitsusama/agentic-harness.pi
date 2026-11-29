@@ -25,13 +25,24 @@
  *
  * it writes RAW's summary as JSON to SUMMARY, owner-only and never over a
  * file already there, and exits 1 saying why on stderr when it can't.
+ * The summary is written aside and linked into place whole, so a reader
+ * finds none or all of it, even of a sum killed as it writes.
  * heap-snapshot.ts runs it so, through sumApart, in a process of its own
  * with a bounded heap, so summing never stops the conversation's thread
  * and none of its memory lands in that conversation's process.
  */
 
 import { spawn } from "node:child_process";
-import { closeSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
+import {
+	closeSync,
+	linkSync,
+	openSync,
+	readFileSync,
+	readSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { z } from "zod";
 import { withPi } from "../../lib/internal/process/stays-with-pi.ts";
 
@@ -60,8 +71,11 @@ const SUM_HEAP_MIB = 2048;
  * about 5 s, so this ends only a sum that is stuck.
  */
 export const SUM_LIMIT_MS = 6 * 60 * 1000;
-/** How much of a failed summing process's stderr its failure keeps. */
+/** How much of why a sum failed is kept, how it ended first, then its stderr's tail. */
 const REASON_CHARS = 2000;
+/** Why a sum fails whose conversation's process exits before it ends. */
+export const OWNER_ENDED =
+	"the conversation's process ended before its sum did, so the sum was ended with it";
 
 /**
  * The kinds named beside their constructor or internal name: those whose
@@ -367,9 +381,14 @@ function readName(reader: Reader): string {
 			break;
 		}
 	}
-	const decoded: unknown = JSON.parse(
-		`"${Buffer.from(bytes).toString("utf8")}"`,
-	);
+	let decoded: unknown;
+	try {
+		decoded = JSON.parse(`"${Buffer.from(bytes).toString("utf8")}"`);
+	} catch {
+		// JSON's own words quote what they couldn't read, and a failure is
+		// written where any fenced command can read it.
+		throw malformed("a name isn't a string as JSON writes one");
+	}
 	if (typeof decoded !== "string") throw malformed("a name isn't a string");
 	const characters = [...decoded];
 	return characters.length > NAME_CHARS
@@ -541,40 +560,117 @@ function summarize(reader: Reader): HeapSummary {
 	throw malformed("it holds no strings");
 }
 
-/** Write `figures` to `into` as JSON, owner-only, never over a file already there. */
+/**
+ * Where what goes to `into` is written first, by `whom`, so that only a
+ * whole file is ever linked there.
+ */
+function partOf(into: string, whom: "summed" | "failed"): string {
+	return `${into}.${whom}.partial`;
+}
+
+/** Write `text` to `part`, owner-only, afresh. */
+function writePart(text: string, part: string): void {
+	rmSync(part, { force: true });
+	writeFileSync(part, text, { mode: OWNER_ONLY_FILE, flag: "wx" });
+}
+
+/**
+ * Write `figures` to `into` as JSON, owner-only, never over a file
+ * already there: written aside, then linked into place, so a reader
+ * finds none or all of it.
+ */
 export function writeSummary(figures: HeapSummary, into: string): void {
-	writeFileSync(into, `${JSON.stringify(figures, null, "\t")}\n`, {
-		mode: OWNER_ONLY_FILE,
-		flag: "wx",
-	});
+	const part = partOf(into, "summed");
+	writePart(`${JSON.stringify(figures, null, "\t")}\n`, part);
+	try {
+		linkSync(part, into);
+	} finally {
+		rmSync(part, { force: true });
+	}
+}
+
+/** Whether `file` holds a whole summary, or why a sum failed. */
+function holdsWhole(file: string): boolean {
+	try {
+		const value: unknown = JSON.parse(readFileSync(file, "utf8"));
+		return (
+			parseSumFailure(value) !== undefined || summary.safeParse(value).success
+		);
+	} catch {
+		return false;
+	}
 }
 
 /**
  * Write why a sum failed, `reason`, to `into`, where its summary would
- * have been, owner-only as a summary is. A sum that failed may have left
- * part of a summary there, which is removed first, since a failed sum's
- * figures are none to keep.
+ * have been, owner-only as a summary is, answering whether it did. It is
+ * written aside and moved into place whole, so a reader finds no file
+ * or a whole one. A whole summary or failure already there is kept, so
+ * a sum that wrote its summary as it was ended keeps it; anything else
+ * there, half a summary an older sum left, is replaced.
  */
-export function writeSumFailure(reason: string, into: string): void {
-	rmSync(into, { force: true });
-	const failed = reason.trim().slice(-REASON_CHARS) || "it said nothing";
-	writeFileSync(into, `${JSON.stringify({ failed }, null, "\t")}\n`, {
-		mode: OWNER_ONLY_FILE,
-		flag: "wx",
-	});
+export function writeSumFailure(reason: string, into: string): boolean {
+	const failed = reason.trim().slice(0, REASON_CHARS) || "it said nothing";
+	const part = partOf(into, "failed");
+	writePart(`${JSON.stringify({ failed }, null, "\t")}\n`, part);
+	try {
+		try {
+			linkSync(part, into);
+			return true;
+		} catch (error) {
+			if (!(error instanceof Error && Reflect.get(error, "code") === "EEXIST"))
+				throw error;
+		}
+		if (holdsWhole(into)) return false;
+		renameSync(part, into);
+		return true;
+	} finally {
+		rmSync(part, { force: true });
+	}
+}
+
+/**
+ * Why a summing process that ended as `code` or `signal` says failed:
+ * how it ended, then as much of what it said on stderr as is left of
+ * REASON_CHARS, from its end. A SIGKILL is how the kernel's OOM killer
+ * ends one, and how its limit or a stop does.
+ */
+export function sumEnding(
+	code: number | null,
+	signal: string | null,
+	said: string,
+): string {
+	const how = code === null ? `by ${signal}` : `with status ${code}`;
+	const head = `the summing process ended ${how}: `;
+	const told = said.trim() || "it said nothing";
+	return `${head}${told.slice(-(REASON_CHARS - head.length))}`;
+}
+
+/** What says the process a sum runs from is exiting: the process itself, unless given. */
+export interface Exits {
+	once(event: "exit", listener: () => void): unknown;
+	off(event: "exit", listener: () => void): unknown;
 }
 
 /** How a summing process is run, unless as sumApart runs one. */
 export interface SumLimits {
 	/** How long it may run before it is ended; SUM_LIMIT_MS unless given. */
 	readonly limitMs?: number;
+	/** What says the process that started it exits; the process unless given. */
+	readonly exits?: Exits;
 }
 
 /**
  * Sum the snapshot at `raw` into `into` in a node process of its own,
  * started from this one's node with a heap of at most SUM_HEAP_MIB and
- * no environment, and settle once it has: rejected with what it said on
- * stderr when it fails, or once it runs past its limit, when it is ended.
+ * no environment, and settle once it has ended: rejected with how it
+ * ended and what it said on stderr when it fails, or, once it runs past
+ * its limit, when it is ended, saying so. It settles only once it has
+ * exited, so a failure written then never races a summary it was
+ * still writing. One still running as this process exits is ended with
+ * it, and why is written where its summary would be, since nothing here
+ * runs after; a kill this process can't hear, SIGKILL or the OOM killer,
+ * leaves its unit to end the sum too, and its asker waits its wait out.
  * It stays in this process's own unit, where host work runs, rather than
  * going to jobs with the children the priority workflow places there,
  * whose idle CPU weight and oomd would starve or end it first.
@@ -604,25 +700,36 @@ export function sumApart(
 			said = `${said}${text}`.slice(-REASON_CHARS);
 		});
 		const limitMs = limits.limitMs ?? SUM_LIMIT_MS;
+		// Why this ended it, once it has.
+		let ended: string | undefined;
 		const limit = setTimeout(() => {
+			ended = `summing took longer than ${limitMs} ms, so it was ended`;
 			child.kill("SIGKILL");
-			reject(
-				new Error(`summing took longer than ${limitMs} ms, so it was ended`),
-			);
 		}, limitMs);
-		child.on("error", (error) => {
+		const exits = limits.exits ?? process;
+		const exiting = () => {
+			child.kill("SIGKILL");
+			try {
+				writeSumFailure(OWNER_ENDED, into);
+			} catch {
+				// The process exits whatever this couldn't write.
+			}
+		};
+		exits.once("exit", exiting);
+		const settle = () => {
 			clearTimeout(limit);
+			exits.off("exit", exiting);
+		};
+		child.on("error", (error) => {
+			settle();
 			reject(error);
 		});
 		child.on("close", (code, signal) => {
-			clearTimeout(limit);
+			settle();
+			// What a sum killed as it wrote left aside.
+			rmSync(partOf(into, "summed"), { force: true });
 			if (code === 0) resolve();
-			else
-				reject(
-					new Error(
-						`the summing process ended ${code === null ? `by ${signal}` : `with status ${code}`}: ${said.trim() || "it said nothing"}`,
-					),
-				);
+			else reject(new Error(ended ?? sumEnding(code, signal, said)));
 		});
 	});
 }

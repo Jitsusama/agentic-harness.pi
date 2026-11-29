@@ -361,6 +361,57 @@ describe("a heap snapshot", () => {
 		).toEqual({ failed: "the summing process ended by SIGKILL" });
 	});
 
+	it("keeps a whole summary its sum wrote as it failed, saying so", async () => {
+		const said: string[] = [];
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: async (raw, into) => {
+					await summed.sum(raw, into);
+					throw new Error("the summing process ended by SIGKILL");
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		expect(said[1]).toMatch(
+			/: the summing process ended by SIGKILL; its summary was written whole all the same, so it stays at /,
+		);
+		expect(
+			parseHeapSummary(JSON.parse(await readFile(summary, "utf8"))),
+		).toEqual(FIGURES);
+	});
+
+	it("says in the journal when it can't say why a sum failed where its summary would be", async () => {
+		const said: string[] = [];
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: async (_raw, into) => {
+					// A folder where the failure is written aside, so it can't be.
+					await mkdir(`${into}.failed.partial`);
+					throw new Error("the summing process ended with status 1");
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		expect(said[1]).toContain(
+			`: the summing process ended with status 1; nor could it say so at ${summary}: `,
+		);
+		await expect(stat(summary)).rejects.toThrow("ENOENT");
+	});
+
 	it("keeps the raw file when its sum throws as it starts, still answering", async () => {
 		const said: string[] = [];
 		const { file } = snapshotHeap(
