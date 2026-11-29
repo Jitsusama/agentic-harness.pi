@@ -442,9 +442,14 @@ export class SessionHost implements Host {
 		return this.viewedBy?.(id) ?? false;
 	}
 
-	/** Whether this conversation's screen is at rest; one without screens always is. */
+	/**
+	 * Whether this conversation's screen is at rest; one without screens
+	 * always is. A host told what its windows view but not whether their
+	 * screens rest says a viewed one isn't, so a missed option holds a
+	 * roll or park rather than cutting an open panel, gate or draft.
+	 */
 	rests(id: string): boolean {
-		return this.restingBy?.(id) ?? true;
+		return this.restingBy ? this.restingBy(id) : !this.viewed(id);
 	}
 
 	/**

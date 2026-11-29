@@ -501,6 +501,16 @@ export function watch(
 		}
 		return undefined;
 	};
+	// Why a park under a window waits, or nothing: parking stops pi's
+	// screen, so an open panel, a gate or a draft in the person's own
+	// editor would go with it, whatever the park is for.
+	const screenBusy = (): string | undefined => {
+		const host = hosted();
+		if (host?.viewed?.(session) !== true) return undefined;
+		return host.rests?.(session) === false
+			? "its screen isn't at rest"
+			: undefined;
+	};
 	// Why a roll under a window waits, or nothing: its window follows it
 	// onto a fresh child and redraws, losing an open panel, a gate or a
 	// draft in the person's own editor, so it waits for the rest a host
@@ -508,9 +518,8 @@ export function watch(
 	// restart in place waits (UNWATCHED_MS). Waiting, it parks as any
 	// conversation a window views does.
 	const rollWaits = (): string | undefined => {
-		const host = hosted();
-		if (host?.viewed?.(session) !== true) return undefined;
-		if (host.rests?.(session) === false) return "its screen isn't at rest";
+		const busy = screenBusy();
+		if (busy !== undefined || hosted()?.viewed?.(session) !== true) return busy;
 		return now() - presentAt < UNWATCHED_MS
 			? "its person was at its window in the last ten minutes"
 			: undefined;
@@ -630,6 +639,9 @@ export function watch(
 			refusals: ask.refusals,
 		});
 		if (why !== undefined) return why;
+		// Its person asking is the moment, as for the windows below.
+		const busy = asked || !parkingHost() ? undefined : screenBusy();
+		if (busy !== undefined) return busy;
 		const away = unheld();
 		if (away !== undefined) return away;
 		const sessionFile = ctx.sessionManager.getSessionFile() ?? "";

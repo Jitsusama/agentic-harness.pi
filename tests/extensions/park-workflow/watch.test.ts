@@ -2295,6 +2295,40 @@ describe("why a session stays awake", () => {
 		}
 	});
 
+	// #2500's council, F56: parking stops pi's screen, so a park on its
+	// usual timer waits for the rest a roll does, though its person needn't
+	// have left; their own Park goes at once.
+	it("parks a viewed conversation on its usual timer only once its screen rests", () => {
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		let rests = false;
+		host.host.park = (id) => asked.push(id);
+		host.host.viewed = () => true;
+		host.host.rests = () => rests;
+		try {
+			writeFileSync(parkSwitch(folder), "on\n");
+			clock = 0;
+			const watched = watching(
+				session(),
+				{ MYCELIUM_WAKE: join(folder, "conversation.wake") },
+				[],
+				"linux",
+			);
+			watched.present();
+			clock = PARK_AFTER_MS;
+			expect(watched.look(), "its time up, an overlay open").toBe(
+				"its screen isn't at rest",
+			);
+			expect(asked, "nothing parked over the overlay").toEqual([]);
+			rests = true;
+			expect(watched.look(), "its overlay closed").toBeUndefined();
+			expect(asked).toEqual([SESSION]);
+			watched.stop();
+		} finally {
+			host.dispose();
+		}
+	});
+
 	it("stays for every job a job host from before its holds says is out", () => {
 		const host = installTestHost("one-background");
 		const asked: string[] = [];

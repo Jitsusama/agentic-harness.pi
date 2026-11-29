@@ -100,7 +100,8 @@ export interface Host {
 	 * Whether this conversation's screen is at rest, as a host restart
 	 * waits for: pi's editor empty and focused with nothing over it, no
 	 * gate docked or waiting, nobody in their own editor. Asked at each
-	 * look. A host without screens leaves it out.
+	 * look. A host without screens leaves it out; one that knows what its
+	 * windows view but not whether they rest says a viewed one isn't.
 	 */
 	rests?(sessionId: string): boolean;
 	/**

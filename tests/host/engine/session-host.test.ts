@@ -134,6 +134,21 @@ it("says a conversation's screen rests as its screens do, and always without the
 	expect(host.rests("a"), "once its overlay closes").toBe(true);
 });
 
+// #2500's council, F63: an option dropped on its way to the host fails safe.
+it("says a viewed conversation's screen is busy when told what its windows view but not whether they rest", () => {
+	const dir = mkdtempSync(join(tmpdir(), "session-engine-"));
+	directories.push(dir);
+	const host = new SessionHost({
+		key: "test-host",
+		owner,
+		registryDir: dir,
+		viewed: (id) => id === "a",
+	});
+	hosts.push(host);
+	expect(host.rests("a"), "one a window views").toBe(false);
+	expect(host.rests("b"), "one nobody views").toBe(true);
+});
+
 it("dispatches interleaved callbacks under separate environments and slots", async () => {
 	const host = start();
 	host.register(registration("a"));
