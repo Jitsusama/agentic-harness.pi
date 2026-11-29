@@ -15,10 +15,11 @@
  * there is no program another runs. The cache, gcloud's settings and
  * the devices stay only writable, since nothing is built there.
  */
-import { readlinkSync } from "node:fs";
+import { lstatSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
 import type { MachineGrants } from "./machine-grants.ts";
+import { real, within } from "./tree-git.ts";
 
 /** The Nix daemon's door for sandboxes, in the account's runtime folder. */
 export const NIX_DOOR = "nix-untrusted.sock";
@@ -189,9 +190,6 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		"/bin",
 		home(".nix-profile"),
 		home(".local/state/nix/profile"),
-		// git runs the repository's hooks as it commits, and refuses the
-		// commit when it can't; read-only, a command can plant none there.
-		...(place.repository ? [join(place.repository, "hooks")] : []),
 	];
 	const readable = [
 		"/etc",
@@ -225,7 +223,39 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
 	];
 	const granted = place.grants?.write ?? [];
+	const hooks = runnableHooks(place.repository, [
+		...buildable,
+		...writable,
+		...granted,
+	]);
+	if (hooks !== undefined) runnable.push(hooks);
 	return { runnable, readable, buildable, writable, granted, sockets };
+}
+
+/**
+ * The repository's hooks folder as it really is, when git may run what
+ * it holds: git runs them as it commits, and refuses the commit when it
+ * can't. Only a plain folder, not a link, of this account's or root's,
+ * in a repository that no path `written` is, holds or lies in, so no
+ * strict command can plant a hook there. Nothing otherwise.
+ */
+function runnableHooks(
+	repository: string | undefined,
+	written: readonly string[],
+): string | undefined {
+	if (repository === undefined) return undefined;
+	const hooks = join(repository, "hooks");
+	try {
+		const found = lstatSync(hooks);
+		if (!found.isDirectory()) return undefined;
+		if (found.uid !== 0 && found.uid !== process.getuid?.()) return undefined;
+	} catch {
+		// No hooks folder, or one that can't be read: nothing to run.
+		return undefined;
+	}
+	const opens = (path: string) =>
+		within(repository, path) || within(path, repository);
+	return written.some(opens) ? undefined : real(hooks);
 }
 
 /** Whether `path` is a device, which is written but never run. */

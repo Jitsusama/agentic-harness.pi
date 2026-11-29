@@ -7,7 +7,14 @@
  * another planted.
  */
 
-import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -229,31 +236,83 @@ describe("the strict profile", () => {
 		expect(flags, "the repository is read-only").toEqual(["--ro"]);
 	});
 
-	it("lets a worktree's repository's hooks run, never be written", () => {
-		const hooks = "/world/world.git/hooks";
-		const given = strictRules({
-			home: "/home/someone",
-			env: SESSION,
-			runtimeDir: undefined,
-			cwd: "/world/trees/thing/src",
-			repository: "/world/world.git",
+	describe("a worktree's repository's hooks", () => {
+		let top: string;
+		let repository: string;
+		let cwd: string;
+		beforeEach(() => {
+			top = realpathSync(mkdtempSync(join(tmpdir(), "strict-hooks-")));
+			repository = join(top, "world.git");
+			cwd = join(top, "trees", "thing");
+			mkdirSync(repository);
+			mkdirSync(cwd, { recursive: true });
 		});
-		const flags = given
-			.filter(([, path]) => path === hooks)
-			.map(([flag]) => flag);
-		expect(flags, "the hooks run, read-only").toEqual(["--rox"]);
-		expect(
-			fileReach(
-				{
+		afterEach(() => rmSync(top, { recursive: true, force: true }));
+
+		const hooksRules = (place: { cwd: string; write?: string[] }) => {
+			const hooks = join(repository, "hooks");
+			const given = strictRules({
+				home: "/home/someone",
+				env: SESSION,
+				runtimeDir: undefined,
+				cwd: place.cwd,
+				repository,
+				...(place.write ? { grants: { write: place.write } } : {}),
+			});
+			return given.filter(([, path]) => path === hooks).map(([flag]) => flag);
+		};
+
+		it("run from a real folder of the account's, never written", () => {
+			mkdirSync(join(repository, "hooks"));
+			expect(hooksRules({ cwd }), "the hooks run, read-only").toEqual([
+				"--rox",
+			]);
+			expect(
+				fileReach(
+					{
+						home: "/home/someone",
+						env: SESSION,
+						runtimeDir: undefined,
+						cwd,
+						repository,
+					},
+					"write",
+				),
+			).not.toContain(join(repository, "hooks"));
+		});
+
+		it("never run through a link, which could lead anywhere", () => {
+			const elsewhere = join(top, "elsewhere");
+			mkdirSync(elsewhere);
+			symlinkSync(elsewhere, join(repository, "hooks"));
+			expect(hooksRules({ cwd })).toEqual([]);
+			expect(
+				strictRules({
 					home: "/home/someone",
 					env: SESSION,
 					runtimeDir: undefined,
-					cwd: "/world/trees/thing/src",
-					repository: "/world/world.git",
-				},
-				"write",
-			),
-		).not.toContain(hooks);
+					cwd,
+					repository,
+				}).filter(([, path]) => path === elsewhere),
+				"nothing reaches where the link leads",
+			).toEqual([]);
+		});
+
+		it("never run where the command may write the repository", () => {
+			mkdirSync(join(repository, "hooks"));
+			expect(hooksRules({ cwd: repository }), "cwd is the repository").toEqual(
+				[],
+			);
+			expect(hooksRules({ cwd: top }), "cwd holds the repository").toEqual([]);
+			expect(
+				hooksRules({ cwd, write: [join(repository, "objects")] }),
+				"a grant writes inside it",
+			).toEqual([]);
+		});
+
+		it("give no rule where there is no hooks folder", () => {
+			expect(hooksRules({ cwd })).toEqual([]);
+		});
 	});
 
 	it("reaches no socket but name lookups and Nix's door for sandboxes", () => {
