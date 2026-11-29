@@ -60,7 +60,8 @@ import {
 	systemFacts,
 } from "../process/index.ts";
 import { hosted, sessionOwner } from "../session/index.ts";
-import type { GoingMark, HeldTree, TreeProvider } from "./broker.ts";
+import type { HeldTree, TreeProvider } from "./broker.ts";
+import type { GoingMark } from "./going.ts";
 import { lockRuns, type RemovalLock, removalLock } from "./sweep-lock.ts";
 
 /** Somewhere to write down what was cut. */
