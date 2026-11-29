@@ -414,3 +414,70 @@ describe("the strict profile on a machine that grants more", () => {
 		expect(plain, "an empty grant changes nothing").toEqual(bare);
 	});
 });
+
+describe("the strict profile above a repository", () => {
+	// A World node starts its lanes in /world, beside world.git, and
+	// grants /world write whatever folder a lane starts in. Landlock only
+	// adds, so a folder granted whole grants the git folder in it.
+	let world: string;
+	const home = "/home/worker";
+	const flagsOf = (rules: ReturnType<typeof strictRules>, path: string) =>
+		rules.filter(([, given]) => given === path).map(([flag]) => flag);
+
+	beforeEach(() => {
+		world = mkdtempSync(join(tmpdir(), "strict-rules-world-"));
+		mkdirSync(join(world, "world.git/objects"), { recursive: true });
+		mkdirSync(join(world, "world.git/hooks"));
+		writeFileSync(join(world, "world.git/HEAD"), "ref: refs/heads/main\n");
+		writeFileSync(join(world, "world.git/config"), "");
+		mkdirSync(join(world, "trees/zone"), { recursive: true });
+		writeFileSync(join(world, "trees/zone/.git"), "gitdir: x\n");
+	});
+
+	afterEach(() => {
+		rmSync(world, { recursive: true, force: true });
+	});
+
+	it("runs the working folder, and writes only what lies beside its git folder", () => {
+		const rules = strictRules({
+			home,
+			env: SESSION,
+			runtimeDir: undefined,
+			cwd: world,
+		});
+		expect(flagsOf(rules, world), "the working folder").toEqual(["--rox"]);
+		expect(flagsOf(rules, join(world, "trees")), "beside it").toEqual([
+			"--rwx",
+		]);
+		const written = rules
+			.filter(([flag]) => flag === "--rw" || flag === "--rwx")
+			.map(([, path]) => path);
+		expect(
+			written.filter((path) => path.startsWith(join(world, "world.git"))),
+			"the git folder written",
+		).toEqual([]);
+	});
+
+	it("splits a folder the machine grants the same way, wherever the command starts", () => {
+		const cwd = join(world, "trees/zone");
+		const place = {
+			home,
+			env: SESSION,
+			runtimeDir: undefined,
+			cwd,
+			grants: { read: [], write: [world, "/dev/kvm"] },
+		};
+		const rules = strictRules(place);
+		expect(flagsOf(rules, world), "the granted folder").toEqual(["--rox"]);
+		expect(flagsOf(rules, cwd), "the working folder").toEqual(["--rwx"]);
+		expect(flagsOf(rules, "/dev/kvm"), "a granted device").toEqual(["--rw"]);
+		const writes = fileReach(place, "write");
+		expect(
+			writes.filter((path) => path.startsWith(join(world, "world.git"))),
+			"pi's file tools write the git folder",
+		).toEqual([]);
+		expect(writes, "pi's file tools write beside it").toContain(
+			join(world, "trees"),
+		);
+	});
+});

@@ -1,0 +1,120 @@
+/**
+ * The git folders a working folder holds, and what of the folder a
+ * sandbox may write around them, since a command that writes a git
+ * folder's settings or hooks has them run outside every sandbox at the
+ * person's next git.
+ *
+ * A working folder that lies in a git folder, or holds its own, is
+ * refused outright (unfenced-folder.ts). One a level or two above a
+ * repository is not: a World node starts its lanes in `/world`, beside
+ * `world.git` and the trees cut from it (ISXEG8's
+ * R-strict-cwd-above-world-git). Strict's rules on Linux are Landlock's,
+ * which only ever add, so no later rule can close the git folder inside
+ * a folder granted whole. The folder is granted read and run instead,
+ * and write goes to each entry beside the way down to each git folder,
+ * never to the git folders or the folders on that way. What follows is
+ * that a command can't make, rename or remove an entry in a folder on
+ * the way: in `/world`, no new file at its top. The fence's bubblewrap
+ * can lay a read-only bind after a writable one, so it closes what
+ * holds code instead (fence.ts).
+ *
+ * The same holds for a folder a machine grants write to, as a World
+ * node grants `/world` whatever folder a lane starts in.
+ *
+ * Found one and two levels down, where a node's and a quest's folders
+ * hold their repositories; one deeper is not, and stays as writable as
+ * the folder it lies in. A link is never followed nor granted, since
+ * Landlock grants what a link leads to.
+ */
+import { join } from "node:path";
+import { DISK, type Disk } from "../fence/fence-disk.ts";
+
+/** How far below a working folder a repository is looked for. */
+const DEPTH = 2;
+
+/** A repository's git folder at `path`, working or bare, or nothing when it holds none. */
+export function gitFolderAt(
+	path: string,
+	disk: Disk = DISK,
+): string | undefined {
+	if (disk.kind(join(path, ".git")) === "folder") return join(path, ".git");
+	const bare =
+		disk.kind(join(path, "HEAD")) === "file" &&
+		disk.kind(join(path, "objects")) === "folder";
+	return bare ? path : undefined;
+}
+
+/**
+ * The git folders of the repositories one and two levels below `cwd`,
+ * its own excepted: that one is refused as a working folder before any
+ * rule is laid. A walk goes into a folder, never a link, and stops at a
+ * repository.
+ */
+export function gitFoldersUnder(cwd: string, disk: Disk = DISK): string[] {
+	const found: string[] = [];
+	const walk = (folder: string, depth: number) => {
+		for (const entry of disk.entries(folder)) {
+			const path = join(folder, entry);
+			if (disk.kind(path) !== "folder") continue;
+			const git = gitFolderAt(path, disk);
+			if (git) found.push(git);
+			else if (depth < DEPTH) walk(path, depth + 1);
+		}
+	};
+	walk(cwd, 1);
+	return found.sort();
+}
+
+/**
+ * What a sandbox may write in `cwd` when it holds the git folders
+ * `gits`: the folder itself where it holds none, and otherwise each
+ * entry beside the way down to each, but for links. The folders on the
+ * way are left out with the git folders, so a command writes in each
+ * only what lies there already.
+ */
+export function writableAround(
+	cwd: string,
+	gits: readonly string[],
+	disk: Disk = DISK,
+): string[] {
+	if (gits.length === 0) return [cwd];
+	const way = new Set<string>();
+	for (const git of gits) {
+		for (let path = git; path !== cwd && path.startsWith(`${cwd}/`); ) {
+			way.add(path);
+			path = path.slice(0, path.lastIndexOf("/"));
+		}
+	}
+	const folders = [cwd, ...[...way].filter((path) => !gits.includes(path))];
+	return folders
+		.flatMap((folder) => disk.entries(folder).map((at) => join(folder, at)))
+		.filter((path) => !way.has(path) && disk.kind(path) !== "link")
+		.sort();
+}
+
+/** Folders to write, split where they hold a repository. */
+export interface AroundGits {
+	/** The folders that hold one, read and run but not written whole. */
+	readonly runnable: string[];
+	/** What is written: each folder holding none, and what lies around those that do. */
+	readonly written: string[];
+}
+
+/**
+ * `folders` to be written, each written whole where it holds no
+ * repository a level or two down, and otherwise read and run, with
+ * write to what lies around its git folders (`writableAround`).
+ */
+export function aroundGits(
+	folders: readonly string[],
+	disk: Disk = DISK,
+): AroundGits {
+	const runnable: string[] = [];
+	const written: string[] = [];
+	for (const folder of folders) {
+		const gits = gitFoldersUnder(folder, disk);
+		if (gits.length > 0) runnable.push(folder);
+		written.push(...writableAround(folder, gits, disk));
+	}
+	return { runnable, written };
+}

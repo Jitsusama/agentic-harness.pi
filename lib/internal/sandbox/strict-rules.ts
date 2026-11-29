@@ -18,6 +18,7 @@
 import { lstatSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
+import { aroundGits } from "./git-under.ts";
 import type { MachineGrants } from "./machine-grants.ts";
 import { real, within } from "./tree-git.ts";
 
@@ -175,9 +176,20 @@ interface StrictPaths {
 	readonly sockets: readonly string[];
 }
 
-/** The strict profile's paths, for the place a command runs in. */
+/** Whether `path` is a device, which is written but never run. */
+const isDevice = (path: string) => path.startsWith("/dev/");
+
+/**
+ * The strict profile's paths, for the place a command runs in. Where the
+ * working folder, or a folder the machine grants write to, holds a
+ * repository a level or two down, it is read and run, and only what lies
+ * beside the way to each git folder is written (git-under.ts).
+ */
 function strictPaths(place: SandboxPlace): StrictPaths {
 	const home = (path: string) => join(place.home, path);
+	const work = aroundGits([place.cwd]);
+	const grantedWrite = place.grants?.write ?? [];
+	const grantedFolders = aroundGits(grantedWrite.filter((at) => !isDevice(at)));
 	const runnable = [
 		"/nix/store",
 		"/run/current-system",
@@ -190,6 +202,8 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		"/bin",
 		home(".nix-profile"),
 		home(".local/state/nix/profile"),
+		...work.runnable,
+		...grantedFolders.runnable,
 	];
 	const readable = [
 		"/etc",
@@ -208,7 +222,7 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		...(place.fleetRuns ?? []),
 	];
 	const own = sandboxFolders(place.home, place.env);
-	const buildable = [place.cwd, own.temporary];
+	const buildable = [...work.written, own.temporary];
 	const writable = [
 		own.cache,
 		...(place.served ? [] : [own.gcloud]),
@@ -222,7 +236,7 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		...(place.runtimeDir ? [join(place.runtimeDir, NIX_DOOR)] : []),
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
 	];
-	const granted = place.grants?.write ?? [];
+	const granted = [...grantedFolders.written, ...grantedWrite.filter(isDevice)];
 	const hooks = runnableHooks(place.repository, [
 		...buildable,
 		...writable,
@@ -264,9 +278,6 @@ function runnableHooks(
 
 /** The mode bits that let the folder's group or anyone write it. */
 const OTHERS_WRITE = 0o022;
-
-/** Whether `path` is a device, which is written but never run. */
-const isDevice = (path: string) => path.startsWith("/dev/");
 
 /**
  * The strict profile's rules. Paths that don't exist on a machine are

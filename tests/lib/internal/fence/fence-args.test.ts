@@ -996,6 +996,82 @@ function diskOf(paths: readonly string[]): Disk {
 	};
 }
 
+describe("a fence whose working folder holds a repository", () => {
+	// A World node starts its lanes in /world, beside world.git. git runs
+	// the settings and hooks there at the next commit, outside the fence.
+	const home = "/home/worker";
+	const git = "/world/world.git";
+	const own = `${git}/worktrees/zone`;
+	const disk = diskOf([
+		`${git}/HEAD`,
+		`${git}/config`,
+		`${git}/packed-refs`,
+		`${git}/hooks/`,
+		`${git}/objects/`,
+		`${git}/refs/`,
+		`${git}/logs/`,
+		`${own}/HEAD`,
+		`${own}/gitdir`,
+		"/world/trees/zone/.git",
+		"/world/notes.txt",
+	]);
+	const place = {
+		home,
+		runtimeDir: "/run/user/1001",
+		cwd: "/world",
+		ownGitFolder: own,
+	};
+	const args = fenceArgs(place, disk);
+	const at = (flag: string, path: string) =>
+		args.findIndex(
+			(given, index) =>
+				given === flag && args[index + 1] === path && args[index + 2] === path,
+		);
+
+	it("binds the git folder read-only, and what a commit writes in it back", () => {
+		const closed = at("--ro-bind", git);
+		expect(closed, "the git folder bound read-only").toBeGreaterThan(-1);
+		for (const written of ["objects", "refs", "logs"]) {
+			expect(
+				at("--bind", `${git}/${written}`),
+				`${written} bound back after it`,
+			).toBeGreaterThan(closed);
+		}
+		expect(at("--bind", own), "the session's own worktree").toBeGreaterThan(
+			closed,
+		);
+		expect(at("--ro-bind", `${own}/gitdir`), "its links").toBeGreaterThan(
+			at("--bind", own),
+		);
+	});
+
+	it("keeps pi's file tools from its settings, hooks and packed refs, but not from what a commit writes", () => {
+		for (const path of [
+			"config",
+			"hooks/pre-commit",
+			"packed-refs",
+			"worktrees/zone/config.worktree",
+			"worktrees/other/HEAD",
+		]) {
+			expect(
+				fenceRefusesWrite(`${git}/${path}`, place, disk),
+				`${path} refused`,
+			).toBe(true);
+		}
+		for (const path of [
+			"objects/ab/cd",
+			"refs/heads/main",
+			"worktrees/zone/HEAD",
+		]) {
+			expect(
+				fenceRefusesWrite(`${git}/${path}`, place, disk),
+				`${path} refused`,
+			).toBe(false);
+		}
+		expect(fenceRefusesWrite("/world/notes.txt", place, disk)).toBe(false);
+	});
+});
+
 describe("the folders the person browses in the home folder", () => {
 	// A command could make ~/Downloads/x/.git with a clean filter in its
 	// settings, which git status runs when the person's prompt enters it.

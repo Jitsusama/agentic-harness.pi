@@ -1,0 +1,121 @@
+/**
+ * A folder a sandbox writes, holding a repository a level or two down,
+ * is written only around its git folder, so no command writes the
+ * settings or hooks git runs at the person's next commit.
+ */
+
+import { describe, expect, it } from "vitest";
+import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
+import {
+	aroundGits,
+	gitFolderAt,
+	gitFoldersUnder,
+	writableAround,
+} from "../../../../lib/internal/sandbox/git-under.ts";
+
+/** A disk holding `paths`, a trailing slash naming a folder, and the `links` named. */
+function diskOf(paths: readonly string[], links: readonly string[] = []): Disk {
+	const kinds = new Map<string, "folder" | "file" | "link">();
+	for (const given of paths) {
+		const folder = given.endsWith("/");
+		const path = folder ? given.slice(0, -1) : given;
+		kinds.set(path, folder ? "folder" : "file");
+		for (let up = path; up.lastIndexOf("/") > 0; ) {
+			up = up.slice(0, up.lastIndexOf("/"));
+			kinds.set(up, "folder");
+		}
+	}
+	for (const link of links) kinds.set(link, "link");
+	return {
+		kind: (path) => kinds.get(path),
+		entries: (folder) =>
+			[...kinds.keys()]
+				.filter((path) => path.slice(0, path.lastIndexOf("/")) === folder)
+				.map((path) => path.slice(folder.length + 1)),
+	};
+}
+
+/** A World node's folder: its bare repository, the trees cut from it, and a file. */
+const WORLD = [
+	"/world/world.git/HEAD",
+	"/world/world.git/config",
+	"/world/world.git/hooks/",
+	"/world/world.git/objects/",
+	"/world/trees/zone/.git",
+	"/world/trees/zone/README.md",
+	"/world/notes.txt",
+];
+
+describe("the git folders a working folder holds", () => {
+	it("finds a bare repository and a working one, a level or two down", () => {
+		const disk = diskOf([
+			...WORLD,
+			"/world/src/thing/.git/config",
+			"/world/src/thing/main.ts",
+		]);
+		expect(gitFoldersUnder("/world", disk)).toEqual([
+			"/world/src/thing/.git",
+			"/world/world.git",
+		]);
+	});
+
+	it("takes a tree's .git file for no git folder", () => {
+		const disk = diskOf(WORLD);
+		expect(gitFolderAt("/world/trees/zone", disk)).toBeUndefined();
+	});
+
+	it("looks no deeper than two levels", () => {
+		const disk = diskOf(["/work/a/b/c/.git/config"]);
+		expect(gitFoldersUnder("/work", disk)).toEqual([]);
+	});
+
+	it("never walks into a link", () => {
+		const disk = diskOf(["/elsewhere/repo/.git/config"], ["/work/linked"]);
+		expect(gitFoldersUnder("/work", disk)).toEqual([]);
+	});
+});
+
+describe("what a sandbox writes around them", () => {
+	it("writes the whole folder where it holds no repository", () => {
+		const disk = diskOf(["/work/thing/main.ts"]);
+		expect(writableAround("/work", [], disk)).toEqual(["/work"]);
+	});
+
+	it("writes what lies beside the way to each git folder, never the git folder", () => {
+		const disk = diskOf(WORLD);
+		const gits = gitFoldersUnder("/world", disk);
+		expect(writableAround("/world", gits, disk)).toEqual([
+			"/world/notes.txt",
+			"/world/trees",
+		]);
+	});
+
+	it("leaves out the folders on the way to a deeper one, and writes what is beside it", () => {
+		const disk = diskOf([
+			"/work/src/repo/.git/config",
+			"/work/src/other.ts",
+			"/work/docs/a.md",
+		]);
+		const gits = gitFoldersUnder("/work", disk);
+		expect(writableAround("/work", gits, disk)).toEqual([
+			"/work/docs",
+			"/work/src/other.ts",
+		]);
+	});
+
+	it("grants no link beside the way, since a grant follows it", () => {
+		const disk = diskOf(WORLD, ["/world/elsewhere"]);
+		const gits = gitFoldersUnder("/world", disk);
+		expect(writableAround("/world", gits, disk)).not.toContain(
+			"/world/elsewhere",
+		);
+	});
+
+	it("splits only the folders holding a repository, and runs each of those", () => {
+		const disk = diskOf([...WORLD, "/scratch/build/out.o"]);
+		expect(aroundGits(["/world", "/scratch"], disk)).toEqual({
+			runnable: ["/world"],
+			written: ["/world/notes.txt", "/world/trees", "/scratch"],
+		});
+	});
+});
