@@ -9,7 +9,15 @@
  * catch-up's cases need the live ones beside them to show both hold.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import {
+	closeSync,
+	constants,
+	existsSync,
+	mkdirSync,
+	openSync,
+	writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Delivered } from "../../../extensions/mesh-workflow/delivery.ts";
@@ -39,15 +47,15 @@ const listing = vi.hoisted(() => ({
 	dirs: undefined as string[] | undefined,
 	off: undefined as string[] | undefined,
 }));
-// The files read, on the thread and off it, while a test keeps a list
-// of them.
+// The files opened to be read, on the thread and off it, while a test
+// keeps a list of them.
 const reading = vi.hoisted(() => ({
 	files: undefined as string[] | undefined,
 	off: undefined as string[] | undefined,
 }));
 // A read off the thread held until a test lets it on: the first of the
 // file named, which says so as it is held, and the first read of it that
-// comes back once let on.
+// opens once let on, which says so once its file is closed.
 const holding = vi.hoisted(() => ({
 	name: undefined as string | undefined,
 	held: () => {},
@@ -67,10 +75,10 @@ vi.mock("node:fs", async (importOriginal) => {
 			listing.dirs?.push(String(args[0]));
 			return fs.readdirSync(...args);
 		}) as typeof fs.readdirSync,
-		readFileSync: ((...args: Parameters<typeof fs.readFileSync>) => {
+		openSync: ((...args: Parameters<typeof fs.openSync>) => {
 			reading.files?.push(String(args[0]));
-			return fs.readFileSync(...args);
-		}) as typeof fs.readFileSync,
+			return fs.openSync(...args);
+		}) as typeof fs.openSync,
 		watch: ((...args: Parameters<typeof fs.watch>) => {
 			if (basename(String(args[0])) === "messages") watching.messages += 1;
 			watching.armed?.();
@@ -103,22 +111,32 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			}) as typeof folder.close;
 			return folder;
 		}) as typeof fs.opendir,
-		readFile: (async (...args: Parameters<typeof fs.readFile>) => {
-			reading.off?.push(String(args[0]));
-			if (holding.name && String(args[0]).endsWith(holding.name)) {
+		open: (async (...args: Parameters<typeof fs.open>) => {
+			const path = String(args[0]);
+			reading.off?.push(path);
+			if (holding.name && path.endsWith(holding.name)) {
 				holding.name = undefined;
 				holding.held();
 				await holding.open;
 			}
-			// A settled message's read at the top fails, and its reader goes on
-			// to its day's folder, so only a read that comes back counts.
-			const read = await fs.readFile(...args);
-			if (holding.readOf && String(args[0]).endsWith(holding.readOf)) {
+			// A settled message's open at the top fails, and its reader goes on
+			// to its day's folder, so only a file that opens counts.
+			const opened = await fs.open(...args);
+			if (holding.readOf && path.endsWith(holding.readOf)) {
 				holding.readOf = undefined;
-				holding.read();
+				const read = holding.read;
+				const close = opened.close.bind(opened);
+				// Said once it has been read, as its file is closed.
+				opened.close = (async () => {
+					try {
+						await close();
+					} finally {
+						read();
+					}
+				}) as typeof opened.close;
 			}
-			return read;
-		}) as typeof fs.readFile,
+			return opened;
+		}) as typeof fs.open,
 	};
 });
 
@@ -146,6 +164,19 @@ function holdRead(id: string): {
 	});
 	holding.name = `${id}.json`;
 	return { held, read, release };
+}
+
+/**
+ * Lets go a read a pipe holds in its open: opened to be written, without
+ * waiting, and closed, it reads as ended. A pipe no reader holds can't
+ * be opened so, and needs nothing.
+ */
+function unblock(pipe: string): void {
+	try {
+		closeSync(openSync(pipe, constants.O_WRONLY | constants.O_NONBLOCK));
+	} catch {
+		// No read waits on it.
+	}
 }
 
 /**
@@ -619,6 +650,67 @@ describe("a message never lost", () => {
 			"7M6JKG: after?",
 		]);
 	});
+
+	// The catch-up's listing passed a pipe by, but its read opened the top
+	// first: one under a day's message's name held that read until written
+	// to, and every message behind it with it.
+	it.skipIf(process.platform === "win32")(
+		"is caught up on from its day's folder though a pipe at the top bears its name",
+		async () => {
+			const now = Date.now();
+			const dir = join(fixture.paths.mesh, "messages");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+			// Swept just now, so the pipe is met by the catch-up, not a sweep.
+			writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+			const yesterday = settled(now - day, "7M6JKG: yesterday?");
+			const pipe = join(dir, `${yesterday}.json`);
+			execFileSync("mkfifo", [pipe]);
+			onTestFinished(() => unblock(pipe));
+
+			const { sent } = await startSession({}, { isIdle: () => true });
+
+			await vi.waitFor(() =>
+				expect(handed(sent)).toEqual(["7M6JKG: yesterday?"]),
+			);
+		},
+	);
+
+	// The watcher reads what lands on the thread, so a pipe landing under a
+	// message's name held it, and every conversation in a host, until
+	// something wrote to the pipe. How long a pipe holds it here, at most:
+	// past any wait for a message heard, short of the test's own timeout.
+	const HELD_MS = 3000;
+	it.skipIf(process.platform === "win32")(
+		"hears what lands after a pipe lands at the top under a message's name",
+		async () => {
+			const dir = join(fixture.paths.mesh, "messages");
+			mkdirSync(dir, { recursive: true });
+			const { sent } = await startSession({}, { isIdle: () => true });
+			const pipe = join(dir, `${Date.now()}-QQQQQQ-1-ffffffff.json`);
+			const from = Date.now();
+			execFileSync("mkfifo", [pipe]);
+			// A thread held by the pipe runs nothing here, so another process
+			// lets it go once HELD_MS have passed: opened both ways, a pipe never
+			// waits, and closed, it reads as ended. So a held thread fails the
+			// test rather than hanging it.
+			const letGo = spawn(
+				"sh",
+				["-c", `sleep ${HELD_MS / 1000}; exec 3<>"$0"`, pipe],
+				{ stdio: "ignore" },
+			);
+			onTestFinished(() => {
+				letGo.kill();
+			});
+			fromElsewhere({ to: ["@7M6JKG"], text: "after the pipe" });
+
+			await vi.waitFor(() => expect(handed(sent)).toEqual(["after the pipe"]));
+			expect(
+				Date.now() - from,
+				"heard only once another process let go the pipe holding the thread",
+			).toBeLessThan(HELD_MS);
+		},
+	);
 
 	it("counts the start caught up only once what it caught up on is routed", async () => {
 		// Routing went unawaited, so the start counted as caught up while

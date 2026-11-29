@@ -22,9 +22,13 @@
 
 import { randomBytes } from "node:crypto";
 import {
+	closeSync,
+	constants,
 	type Dir,
 	existsSync,
+	fstatSync,
 	mkdirSync,
+	openSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
@@ -33,7 +37,7 @@ import {
 	statSync,
 	watch,
 } from "node:fs";
-import { opendir, readFile } from "node:fs/promises";
+import { type FileHandle, open, opendir } from "node:fs/promises";
 import { join } from "node:path";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
@@ -312,22 +316,61 @@ export async function readEachOff(
 	return read;
 }
 
-/** A message read from a file, or nothing when it will not read. */
+/**
+ * How a message file is opened: without waiting, so a pipe or a device
+ * under a message's name opens at once, to be refused, rather than
+ * holding its reader until something writes to it.
+ */
+const OPENED_AT_ONCE = constants.O_RDONLY | constants.O_NONBLOCK;
+
+/**
+ * A message read from a file, or nothing when it will not read. Read
+ * from the file opened, and only from a file alone: a pipe so named
+ * would hold the thread, and every conversation a host holds on it,
+ * until something wrote to it.
+ */
 function readMessage(path: string): Message | undefined {
+	let opened: number;
 	try {
-		return messageFrom(JSON.parse(readFileSync(path, "utf8")));
+		opened = openSync(path, OPENED_AT_ONCE);
 	} catch {
+		// Gone, or not to be opened: nothing to read.
 		return undefined;
+	}
+	try {
+		if (!fstatSync(opened).isFile()) return undefined;
+		return messageFrom(JSON.parse(readFileSync(opened, "utf8")));
+	} catch {
+		// Torn or not a message: nothing to read.
+		return undefined;
+	} finally {
+		closeSync(opened);
 	}
 }
 
-/** A message read from a file off the thread, as {@link readMessage}. */
+/**
+ * A message read from a file off the thread, as {@link readMessage}
+ * reads it: from the file opened, and only from a file alone, since a
+ * pipe so named would hold a start's catch-up until written to.
+ */
 async function readMessageOff(path: string): Promise<Message | undefined> {
+	let opened: FileHandle;
 	try {
-		return messageFrom(JSON.parse(await readFile(path, "utf8")));
+		opened = await open(path, OPENED_AT_ONCE);
 	} catch {
-		// Gone, torn or not a message: as readMessage, nothing to read.
+		// Gone, or not to be opened: as readMessage, nothing to read.
 		return undefined;
+	}
+	try {
+		if (!(await opened.stat()).isFile()) return undefined;
+		return messageFrom(JSON.parse(await opened.readFile("utf8")));
+	} catch {
+		// Torn or not a message: as readMessage, nothing to read.
+		return undefined;
+	} finally {
+		await opened.close().catch(() => {
+			// Closed already: nothing is left open either way.
+		});
 	}
 }
 
