@@ -25,6 +25,7 @@ import {
 import {
 	ANSWERS_WITHIN_MS,
 	type ChildSupervisor,
+	type ChildUnitEnding,
 	childSupervisor,
 	EXITS_WITHIN_MS,
 	type KeptRoster,
@@ -270,9 +271,11 @@ export function hostChildren(options: {
 	// WOKEN_AGAIN_AFTER_MS failed the same way, or it was woken so
 	// WAKES_A_DAY times in the day before. One a person's kill or stop
 	// ended, or whose ending systemd won't say, rests: an emergency stop
-	// of a turn gone wrong must not start it again. A child that says it
-	// failed while busy exits with an error, so it is woken too, since no
-	// word says which turn it left. Each conversation's wakes are kept
+	// of a turn gone wrong must not start it again. One whose host stopped
+	// watching before systemd said is left to the host's next start, which
+	// resumes it as it resumes every turn a restart cut off. A child that
+	// says it failed while busy exits with an error, so it is woken too,
+	// since no word says which turn it left. Each conversation's wakes are kept
 	// only for that day, by its id in either case, as the supervisor takes
 	// either case as one. A wake is counted, and said, once it lands and
 	// a child or the host runs the conversation, so one that started
@@ -389,7 +392,7 @@ export function hostChildren(options: {
 	// escapes into the watch's close or leaves the conversation landing.
 	function wakeCutOff(
 		sessionId: string,
-		ending: Promise<UnitEnding | undefined>,
+		ending: Promise<ChildUnitEnding | undefined>,
 	): void {
 		const { wake } = options;
 		if (!wake) return;
@@ -397,6 +400,19 @@ export function hostChildren(options: {
 		landing.add(id);
 		ending
 			.then(async (how) => {
+				// A host that stopped watching, as it stops or its start
+				// failed, wakes nothing, and its next start carries the turn on
+				// as a restart carries the others it cut off (F1, F12 on #2423).
+				if (how === "unwatched") {
+					const kept = leftToStart(sessionId);
+					const unwatched = `${sessionId}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended`;
+					options.say?.(
+						kept === undefined
+							? `${unwatched}, so the host's next start takes it up`
+							: `${unwatched}, and ${kept}, so it rests until it is asked for`,
+					);
+					return;
+				}
 				const crash = crashOf(how);
 				if (crash === undefined) {
 					options.say?.(

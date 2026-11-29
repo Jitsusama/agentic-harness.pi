@@ -113,6 +113,14 @@ export type KeptRoster = Pick<
 >;
 
 /**
+ * How a child's unit ended, as systemd says once it has gone, or
+ * `unwatched` when the host stopped watching its children, as it does as
+ * it stops or its start fails, before systemd was asked (F1, F12 on
+ * #2423).
+ */
+export type ChildUnitEnding = UnitEnding | "unwatched";
+
+/**
  * How long a child may take to listen once its unit starts: one with
  * every extension took 8 to 13 s on 19 November, on a loaded machine.
  */
@@ -489,14 +497,15 @@ export function childSupervisor(options: {
 	 * holds its route, so this child was stale and the other runs it.
 	 * `ending` settles with how systemd says the child's unit ended, read
 	 * once it has gone and before it is forgotten, for one that failed
-	 * busy, and with undefined for any other or when systemd won't say.
+	 * busy, with `unwatched` when the host stopped watching before then,
+	 * and with undefined for any other or when systemd won't say.
 	 */
 	ended?: (
 		sessionId: string,
 		why: ChildEnding,
 		busy: boolean,
 		elsewhere: boolean,
-		ending: Promise<UnitEnding | undefined>,
+		ending: Promise<ChildUnitEnding | undefined>,
 	) => void;
 	/** A child forsaken as it ran `sessionId`, whose ending isn't heard. */
 	forsook?: (sessionId: string) => void;
@@ -609,8 +618,9 @@ export function childSupervisor(options: {
 	// out before it frees the slot, so no stop outlives it into the next.
 	const hurrying = new Map<string, Promise<void>>();
 	// Each leaving unit whose ending is asked for, by its unit, told how
-	// systemd says it ended once it has gone, or undefined if it never is.
-	const endingAsked = new Map<string, (ending?: UnitEnding) => void>();
+	// systemd says it ended once it has gone, `unwatched` if the host
+	// stopped watching first, or undefined if it never is.
+	const endingAsked = new Map<string, (ending?: ChildUnitEnding) => void>();
 	// Each slot's claim under way, by its unit: a start's, from its check
 	// that the slot is free until its unit has started, or a check that
 	// frees it; so none clears a slot another has just taken.
@@ -1272,7 +1282,7 @@ export function childSupervisor(options: {
 	function leave(
 		slot: Slot,
 		stopNow: boolean,
-		told?: (ending?: UnitEnding) => void,
+		told?: (ending?: ChildUnitEnding) => void,
 	): Promise<void> {
 		if (told) {
 			const before = endingAsked.get(slot.unit);
@@ -1319,7 +1329,14 @@ export function childSupervisor(options: {
 			await release(slot);
 		})()
 			.catch((error) => {
-				if (!(error instanceof StoppedWatching)) options.report(error);
+				if (!(error instanceof StoppedWatching)) {
+					options.report(error);
+					return;
+				}
+				// One the host stopped watching may yet have crashed: the
+				// next host's start, not this one, decides what follows.
+				endingAsked.get(slot.unit)?.("unwatched");
+				endingAsked.delete(slot.unit);
 			})
 			.finally(() => {
 				// One never read, as for a unit that still runs, says nothing.
@@ -1598,8 +1615,8 @@ export function childSupervisor(options: {
 								if (current) dropOwn(current);
 								// How its unit ended is read only for one that failed busy,
 								// the one ending whose cause decides what follows.
-								let told: (ending?: UnitEnding) => void = () => undefined;
-								const ending = new Promise<UnitEnding | undefined>(
+								let told: (ending?: ChildUnitEnding) => void = () => undefined;
+								const ending = new Promise<ChildUnitEnding | undefined>(
 									(resolve) => {
 										told = resolve;
 									},

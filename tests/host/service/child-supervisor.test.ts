@@ -1542,6 +1542,28 @@ describe("what a child says", () => {
 		await vi.waitFor(() => expect(units.forgotten).toEqual([unit]));
 	});
 
+	// F1, F12 on #2423: a host that stops watching before the unit has gone
+	// says so, rather than that systemd said nothing.
+	it("tells a busy child's ending unwatched once the host stops watching before its unit has gone", async () => {
+		units.unitEnding = { result: "signal", signal: "SIGSEGV" };
+		units.lingers = true;
+		await supervisor.resume(entry(a));
+		childOf(a).say({
+			type: "state",
+			conversation: { ...conversation(a), state: "busy" },
+		});
+		await vi.waitFor(() =>
+			expect(routes.child(a)?.conversation.state).toBe("busy"),
+		);
+		await childOf(a).exit();
+		await vi.waitFor(() => expect(endedAs).toHaveLength(1));
+
+		supervisor.close();
+
+		expect(await endedAs[0]).toBe("unwatched");
+		expect(units.endingsAsked, "systemd isn't asked").toEqual([]);
+	});
+
 	it("asks systemd nothing of how an idle child's unit ended", async () => {
 		units.unitEnding = { result: "signal", signal: "SIGSEGV" };
 		await supervisor.resume(entry(a));

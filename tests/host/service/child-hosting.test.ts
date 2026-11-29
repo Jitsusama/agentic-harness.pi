@@ -1052,6 +1052,33 @@ describe("a host's children", () => {
 			expect(reported).toEqual([]);
 		});
 
+		// F1, F12 on #2423: a host that stops watching as a crashed child
+		// leaves, before systemd says how its unit ended, leaves the turn to
+		// its next start rather than to systemd's silence.
+		it("leaves one whose child failed mid-turn as the host stopped watching to the next start", async () => {
+			let lingering = true;
+			const gone = units.gone;
+			units.gone = async (named) => !lingering && gone(named);
+			await busy();
+			await units.childOf(a).exit();
+			await vi.waitFor(() => expect(rested).toHaveLength(1));
+
+			stopping = true;
+			children.close();
+
+			await vi.waitFor(() =>
+				expect(
+					said.filter((line) => line.startsWith(`${a}: its child failed`)),
+				).toEqual([
+					`${a}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended, so the host's next start takes it up`,
+				]),
+			);
+			expect(leftToStart, "its marker cleared for the next start").toEqual([a]);
+			expect(woken, "a stopping host wakes nothing").toEqual([]);
+			expect(reported).toEqual([]);
+			lingering = false;
+		});
+
 		// F136 on #2330: a person's kill or stop of a turn gone wrong is an
 		// emergency stop, which a wake must not undo.
 		it.each(["SIGKILL", "SIGTERM", "SIGINT", "SIGHUP"])(
