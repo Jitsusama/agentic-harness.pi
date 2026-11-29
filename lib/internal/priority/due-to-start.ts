@@ -11,8 +11,8 @@ import { QUICK_OUTRUN_MS, VM_SETTLE_MS } from "./bounds.ts";
 import { isQuick, type Job } from "./job.ts";
 import type { Kind } from "./needs.ts";
 import { JOINS_FOR_MS, PASS_AFTER_MS } from "./next-turn.ts";
-import { kindOf } from "./queue.ts";
-import { variableAtStep } from "./step-variable.ts";
+import { heavyStepAt } from "./queue.ts";
+import { markedStepsOf, valuesAtSteps } from "./step-variable.ts";
 import type { Where } from "./world-walk.ts";
 
 /**
@@ -72,9 +72,10 @@ function dueByKind(job: Job): number {
 
 /**
  * When job `asked`, run as `command`, is due to start, in epoch ms:
- * {@link DUE_TO_START_VARIABLE} as the command's heavy step sees it
- * (step-variable.ts's `variableAtStep`), set for that step, exported
- * before it, or `inherited` from the shell; else, or for a value read as
+ * {@link DUE_TO_START_VARIABLE} as the first step the queue reads as
+ * heavy work sees it (queue.ts's `heavyStepAt`), set for that step,
+ * exported before it, or `inherited` from the shell
+ * (step-variable.ts's `valuesAtSteps`); else, or for a value read as
  * neither form, its kind's bound past when it asked
  * ({@link DUE_WITHIN_MS}).
  */
@@ -84,12 +85,12 @@ export function dueToStartOf(
 	where: Where = { home: homedir() },
 	inherited?: string,
 ): number {
-	const given = variableAtStep(
-		command,
-		DUE_TO_START_VARIABLE,
-		(steps) => kindOf(steps.join("\n"), where) !== undefined,
-		inherited,
-	);
+	const steps = markedStepsOf(command);
+	const at = heavyStepAt(steps, command, where);
+	const given =
+		at === undefined
+			? undefined
+			: valuesAtSteps(steps, DUE_TO_START_VARIABLE, inherited)[at];
 	return (
 		(given === undefined ? undefined : dueOf(given, Date.parse(asked.since))) ??
 		dueByKind(asked)

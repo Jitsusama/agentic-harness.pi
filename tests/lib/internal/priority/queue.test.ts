@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
 	CHANGED_CHECKS_GIB,
 	EVALUATION_GIB,
+	heavyStepAt,
 	kindOf,
 	needsGibOf,
+	type Where,
 	whatOf,
 } from "../../../../lib/internal/priority/queue.ts";
+import { markedStepsOf } from "../../../../lib/internal/priority/step-variable.ts";
 import { job } from "./queue-line.ts";
 
 describe("the kind of heavy work a command runs", () => {
@@ -559,5 +562,54 @@ describe("the kind of heavy work a command runs", () => {
 			'nix build --no-link -L "$f#checks.x86_64-linux.formatting" > $L 2>&1',
 		);
 		expect(needsGibOf(job("committing", { kind: "build", what }))).toBe(4);
+	});
+});
+
+describe("the step of a command that runs its heavy work", () => {
+	const home = "/home/j";
+	const where = { home, cwd: `${home}/src/core.nix` };
+	/** Where `command`'s heavy step is among its steps, as the queue reads them. */
+	const heavyAt = (command: string, at: Where = where) =>
+		heavyStepAt(markedStepsOf(command), command, at);
+
+	it("is the first step kindOf reads as heavy, past those it reads as light", () => {
+		expect(heavyAt("cd x && cargo build")).toBe(1);
+		expect(heavyAt("cargo build; nix build .#vm-desktop-works")).toBe(0);
+		// A step that only looks is no step the queue reads at all.
+		expect(heavyAt("pgrep qemu-system-x86_64; ./result/bin/run-x-vm")).toBe(0);
+		expect(heavyAt("cd x; vitest run a.test.ts; vitest run")).toBe(2);
+		expect(
+			heavyAt(`cd ${home}/world/trees/w/src && git fetch origin main`),
+		).toBe(1);
+		const acceluary = { home, cwd: `${home}/src/acceluary` };
+		expect(heavyAt("cd y; npm test", acceluary)).toBe(1);
+		expect(heavyAt("cd x; node tools/timed.mjs a -- true", acceluary)).toBe(1);
+	});
+
+	it("is a step that evaluates a system its own quotes name", () => {
+		const evaluation =
+			"nix eval --raw --expr '(nixosSystem { modules = [ ]; }).config'";
+		expect(heavyAt(`cd x && ${evaluation}`)).toBe(1);
+		expect(heavyAt("cd x && nix eval --raw --expr '1 + 1'")).toBeUndefined();
+	});
+
+	it("is a step exactly when kindOf reads the command as heavy, but for a whole search", () => {
+		for (const command of [
+			"./result/bin/nixos-test-driver",
+			"cd x && cargo clippy --all",
+			"sudo nixos-rebuild switch",
+			"cargo bench",
+			"echo cargo build",
+			"git grep -n changed-checks origin/main",
+			"vitest run a.test.ts",
+			"ls; cat x",
+		]) {
+			expect(heavyAt(command) !== undefined, command).toBe(
+				kindOf(command, where) !== undefined,
+			);
+		}
+		// kindOf reads a search of the whole home off the whole command.
+		expect(kindOf("rg -l TODO ~", where)).toBe("build");
+		expect(heavyAt("rg -l TODO ~")).toBeUndefined();
 	});
 });

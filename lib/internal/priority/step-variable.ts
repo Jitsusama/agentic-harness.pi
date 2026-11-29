@@ -241,27 +241,6 @@ function or(one: Taken, other: Taken): Taken {
 }
 
 /**
- * The value `name` has for the first of `command`'s steps that `reaches`
- * holds of, given the steps up to and including it, as
- * {@link valuesAtSteps} reads it. Nothing when no step reaches, or the
- * step sees none.
- */
-export function variableAtStep(
-	command: string,
-	name: string,
-	reaches: (steps: readonly string[]) => boolean,
-	inherited?: string,
-): string | undefined {
-	const marked = markedStepsOf(command);
-	const steps = marked.map(({ step }) => step);
-	const values = valuesAtSteps(marked, name, inherited);
-	for (const at of steps.keys()) {
-		if (reaches(steps.slice(0, at + 1))) return values[at];
-	}
-	return undefined;
-}
-
-/**
  * What a step's own words give a variable for its command alone: a
  * value, and whether the value the shell holds is kept from it, as
  * `env -i` and `env -u` keep it.

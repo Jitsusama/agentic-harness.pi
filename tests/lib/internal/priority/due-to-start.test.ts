@@ -124,3 +124,49 @@ describe("when a queued job is due to start", () => {
 		expect(dueBy({ ...asked, dueToStart: NOW + 1 })).toBe(NOW + 1);
 	});
 });
+
+describe("the step a due time is read at", () => {
+	const home = "/home/j";
+	const where = { cwd: `${home}/src/core.nix`, home };
+	/** A whole machine's evaluation, which only its quoted expression names. */
+	const evaluation = (expression: string) =>
+		`nix eval --raw --expr '${expression}'`;
+
+	it("is the heavy step, even when only its quotes say it is heavy", () => {
+		const system = "(nixosSystem { modules = [ ]; }).config.system.build";
+		expect(
+			dueToStartOf(
+				`cd x && PI_DUE_TO_START=+7 ${evaluation(system)}`,
+				asked,
+				where,
+			),
+		).toBe(NOW + 7 * 60_000);
+		for (const inside of ["let a = 1; in", "a && b ||", "a;b", "a&&b"]) {
+			expect(
+				dueToStartOf(
+					`cd x; PI_DUE_TO_START=+7 ${evaluation(`${inside} nixosSystem`)}`,
+					asked,
+					where,
+				),
+				inside,
+			).toBe(NOW + 7 * 60_000);
+		}
+	});
+
+	it("is the first heavy step, not a light one before it", () => {
+		expect(
+			dueToStartOf(
+				`PI_DUE_TO_START=+1 ${evaluation("1 + 1")}; PI_DUE_TO_START=+7 cargo build`,
+				asked,
+				where,
+			),
+		).toBe(NOW + 7 * 60_000);
+		expect(
+			dueToStartOf(
+				`PI_DUE_TO_START=+7 ${evaluation("nixosSystem { }")}; PI_DUE_TO_START=+1 cargo build`,
+				asked,
+				where,
+			),
+		).toBe(NOW + 7 * 60_000);
+	});
+});
