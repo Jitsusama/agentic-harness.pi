@@ -7,11 +7,15 @@
  * says about them.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
+import {
+	EXIT_TIMED_OUT,
+	type Exec,
+	spawnExec,
+} from "../../../lib/core/exec/index.ts";
 import {
 	clearReviewProviders,
 	createDraftStore,
@@ -180,6 +184,81 @@ describe("a base that names the trunk", () => {
 		expect(
 			await upstreamBase(exec, fetch, clone, "main", "topic"),
 		).toBeUndefined();
+	});
+
+	it("reads the trunk's name from origin's HEAD only when it is a plain branch's, so a planted one never reaches the fetch as an option", async () => {
+		await branch("topic", "origin/main");
+		const marker = join(clone, "planted");
+		// Any command that writes the repository may write this file.
+		writeFileSync(
+			join(clone, ".git/refs/remotes/origin/HEAD"),
+			`ref: refs/remotes/origin/--upload-pack=touch\${IFS}${marker}\n`,
+		);
+		const { fetch: watched, runs } = counted();
+
+		expect(
+			await upstreamBase(exec, watched, clone, "origin/main", "topic"),
+		).toBeUndefined();
+		expect(existsSync(marker), "the planted program ran").toBe(false);
+		expect(runs.flat().filter((word) => word.includes("upload-pack"))).toEqual(
+			[],
+		);
+		expect(runs[0]?.slice(-3)).toEqual([
+			"--end-of-options",
+			"origin",
+			"+refs/heads/main:refs/remotes/origin/main",
+		]);
+	});
+
+	it("is read at the tracking ref when it is newer than the prefetch ref", async () => {
+		const tip = await trunkMoves(2);
+		await git(clone, "update-ref", "refs/prefetch/remotes/origin/main", first);
+		await git(clone, "fetch", "-q", "origin");
+		await branch("topic", "origin/main");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, first, "topic"),
+			"an older prefetch would read the trunk's two commits as the change's",
+		).toEqual({
+			reason: "trunk",
+			ref: "origin/main",
+			commit: tip,
+			named: first,
+		});
+	});
+
+	it("says a fetch that ran past its time as that", async () => {
+		await branch("topic", "origin/main");
+		const slow: Exec = async () => ({
+			code: EXIT_TIMED_OUT,
+			stdout: "",
+			stderr: "remote: counting objects\n",
+		});
+
+		expect(
+			await upstreamBase(exec, slow, clone, "main", "topic"),
+		).toMatchObject({ stale: `git fetch ran past ${TRUNK_FETCH_MS / 1000} s` });
+	});
+
+	it("counts a local branch of the trunk's name as the trunk only when the trunk holds it", async () => {
+		await git(clone, "checkout", "-q", "main");
+		const own = await commit(clone, "local-only.ts");
+		await branch("topic", "main");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, "main", "topic"),
+			"the merge base with origin's trunk would review the local main's own commit too",
+		).toBeUndefined();
+		expect(own).not.toBe(first);
+	});
+
+	it("refuses a landed head its base already holds, since the range is empty", async () => {
+		const landed = await trunkMoves(1);
+		await git(clone, "fetch", "-q", "origin");
+
+		await expect(
+			upstreamBase(exec, fetch, clone, "origin/main", landed),
+		).rejects.toThrow(/has landed on origin\/main.*range is empty/);
 	});
 
 	it("is read as named when the trunk already holds the head", async () => {

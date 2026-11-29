@@ -131,16 +131,19 @@ record, the mesh's `runs/` file the launcher reads under the
 session that asked, until each participant has ended
 (`run-records.ts`; the shape is in mesh-workflow's README).
 
-A local range whose base names the trunk (origin's HEAD, else
-`main`, else `master`), by its name, as `origin/<trunk>` or as a
-commit the trunk holds, is read from the merge base of the trunk
-and the head, and its description names both commits. The trunk
-is read at `refs/prefetch/remotes/origin/<trunk>` when the
-repository has one, fetching nothing; otherwise the trunk alone is
-fetched first, for at most 60 seconds, and a fetch that fails
-leaves the tracking ref read as it stands, which the description
-says. A head the trunk already holds is read from the base as
-named. A base off the trunk that the head holds, such as a stack's
+A local range whose base names the trunk (origin's HEAD when it
+names a plain branch, else `main`, else `master`), as
+`origin/<trunk>` or as a commit the trunk holds, is read from the
+merge base of the trunk and the head, and its description names
+both commits. A local branch of the trunk's name counts only as a
+commit the trunk holds. The trunk is read at
+`refs/prefetch/remotes/origin/<trunk>` when the repository has
+one, fetching nothing, unless the tracking ref is newer; otherwise
+the trunk alone is fetched first, for at most 60 seconds, and a
+fetch that fails leaves the tracking ref read as it stands, which
+the description says. A head the trunk already holds is read from
+the base as named, and refused when the base already holds it,
+since the range would be empty. A base off the trunk that the head holds, such as a stack's
 parent, is read as named, or from its upstream's tip when the local
 branch is only behind it. A base neither holds is refused before
 anyone is asked, naming the merge base to ask with. A checkout with

@@ -30,7 +30,7 @@
  * review commits that aren't the change's, so it is refused.
  */
 
-import type { Exec } from "../exec/index.ts";
+import { EXIT_TIMED_OUT, type Exec } from "../exec/index.ts";
 
 /** How long the trunk's fetch may take before it is read as it stands. */
 export const TRUNK_FETCH_MS = 60_000;
@@ -40,6 +40,9 @@ const REMOTE = "origin";
 
 /** How much of a commit id a person reads. */
 const SHORT_SHA = 12;
+
+/** Seconds in a millisecond count, for saying how long a fetch ran. */
+const MS_PER_SECOND = 1000;
 
 /** A base read at its upstream's tip rather than as the local branch. */
 export interface BehindUpstream {
@@ -144,27 +147,49 @@ async function freshTrunk(
 	if ((await git("config", "--get", `remote.${REMOTE}.url`)) === undefined)
 		return undefined;
 	const branch = await trunkBranch(git);
-	const prefetch = `refs/prefetch/remotes/${REMOTE}/${branch}`;
-	const prefetched = await commitOf(git, prefetch);
-	if (prefetched !== undefined)
-		return { branch, ref: prefetch, commit: prefetched };
-	const stale = await fetchTrunk(fetch, root, branch);
 	const ref = `${REMOTE}/${branch}`;
+	const prefetch = `refs/prefetch/remotes/${ref}`;
+	const prefetched = await commitOf(git, prefetch);
+	if (prefetched !== undefined) {
+		// The prefetch is read unless the tracking ref is newer, as after a
+		// fetch of the person's own since the last prefetch.
+		const tracked = await commitOf(git, `refs/remotes/${ref}`);
+		const newer =
+			tracked !== undefined &&
+			tracked !== prefetched &&
+			(await holds(git, tracked, prefetched));
+		return newer && tracked
+			? { branch, ref, commit: tracked }
+			: { branch, ref: prefetch, commit: prefetched };
+	}
+	const stale = await fetchTrunk(fetch, root, branch);
 	const commit = await commitOf(git, `refs/remotes/${ref}`);
 	if (commit === undefined) return undefined;
 	return { branch, ref, commit, ...(stale ? { stale } : {}) };
 }
 
-/** What the remote's HEAD names, else main, else master. */
+/**
+ * What the remote's HEAD names, else main, else master. The remote's HEAD
+ * is a file any command that writes the repository may set, and its name
+ * reaches an unfenced fetch, so a name that isn't a plain branch's (one
+ * opening with a dash would be read as an option) is passed over.
+ */
 async function trunkBranch(git: Git): Promise<string> {
 	const prefix = `refs/remotes/${REMOTE}/`;
 	const head = await git("symbolic-ref", "--quiet", `${prefix}HEAD`);
-	if (head?.startsWith(prefix)) return head.slice(prefix.length);
+	const named = head?.startsWith(prefix) ? head.slice(prefix.length) : "";
+	if (await isBranchName(git, named)) return named;
 	for (const branch of ["main", "master"]) {
 		for (const ref of [`${prefix}${branch}`, `refs/heads/${branch}`])
 			if ((await commitOf(git, ref)) !== undefined) return branch;
 	}
 	return "main";
+}
+
+/** Whether `name` is a branch's name git takes, and opens with no dash. */
+async function isBranchName(git: Git, name: string): Promise<boolean> {
+	if (name === "" || name.startsWith("-")) return false;
+	return (await git("check-ref-format", `refs/heads/${name}`)) !== undefined;
 }
 
 /**
@@ -187,16 +212,24 @@ async function fetchTrunk(
 		"fetch",
 		"--no-tags",
 		"--no-auto-maintenance",
+		"--end-of-options",
 		REMOTE,
-		branch,
+		`+refs/heads/${branch}:refs/remotes/${REMOTE}/${branch}`,
 	]);
 	if (result.code === 0) return undefined;
+	if (result.code === EXIT_TIMED_OUT)
+		return `git fetch ran past ${TRUNK_FETCH_MS / MS_PER_SECOND} s`;
 	// Its first line names the cause; the rest is advice for a person.
 	const said = result.stderr.trim().split("\n")[0]?.trim();
 	return said || `git fetch exited ${result.code}`;
 }
 
-/** Whether `base` is the trunk's name or a commit the trunk holds. */
+/**
+ * Whether `base` is the remote's trunk by name, or a commit the trunk
+ * holds. A local branch of the trunk's name counts only as a commit the
+ * trunk holds, since it may track something else or hold commits of its
+ * own, which the merge base would bring into the range.
+ */
 async function namesTrunk(
 	git: Git,
 	base: string,
@@ -204,8 +237,6 @@ async function namesTrunk(
 	trunk: Trunk,
 ): Promise<boolean> {
 	const names = [
-		trunk.branch,
-		`refs/heads/${trunk.branch}`,
 		`${REMOTE}/${trunk.branch}`,
 		`refs/remotes/${REMOTE}/${trunk.branch}`,
 	];
@@ -215,8 +246,11 @@ async function namesTrunk(
 /**
  * The merge base of the trunk and the head, or nothing when that is the
  * commit named and the trunk was fetched, since the note would say
- * nothing. A head the trunk holds has landed, and reads from the base
- * as named.
+ * nothing. A head the trunk holds has landed, and reads from where it
+ * leaves the base as named: the base itself when the head holds it, or,
+ * on a trunk that merges, their merge base, so the diff shows only what
+ * the range's commits do. A landed head the base already holds has
+ * nothing to review, which is refused.
  */
 async function fromTrunk(
 	git: Git,
@@ -225,9 +259,13 @@ async function fromTrunk(
 	tip: string,
 ): Promise<TrunkBase | undefined> {
 	const landed = await holds(git, trunk.commit, tip);
-	const merged = landed
-		? named
-		: ((await git("merge-base", trunk.commit, tip)) ?? named);
+	if (landed && (await holds(git, named, tip))) {
+		throw new Error(
+			`${tip.slice(0, SHORT_SHA)} has landed on ${trunk.ref}, and ${named.slice(0, SHORT_SHA)} already holds it, so the range is empty. Ask with the commit the change was cut from as the base.`,
+		);
+	}
+	const from = landed ? named : trunk.commit;
+	const merged = (await git("merge-base", from, tip)) ?? named;
 	if (merged === named && trunk.stale === undefined) return undefined;
 	return {
 		reason: "trunk",
