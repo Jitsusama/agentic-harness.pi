@@ -117,6 +117,43 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		).toBe(0);
 	});
 
+	it("reads an export in a branch only where the branch runs", () => {
+		// `if false` once read 0 here: an export the shell never ran.
+		const read = (given: Record<string, number>, inherited?: string) => {
+			for (const [command, pushClass] of Object.entries(given)) {
+				expect(pushClassOf(command, inWorld, inherited), command).toBe(
+					pushClass,
+				);
+			}
+		};
+		read({
+			"if true; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"if ! false; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"if :; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"if false; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"until false; do export WORLD_PUSH_CLASS=0; break; done; git push": 0,
+			"if false; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+			"while false; do export WORLD_PUSH_CLASS=0; done; git push": 2,
+			"if true; then if false; then export WORLD_PUSH_CLASS=0; fi; fi; git push": 2,
+		});
+		read(
+			{
+				"if false; then export WORLD_PUSH_CLASS=0; fi; git push": 1,
+				"if true; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 1,
+				"if true; then :; elif true; then export WORLD_PUSH_CLASS=0; fi; git push": 1,
+				"if false; then :; elif true; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+				// A branch that may not run leaves the class unknown, so 2.
+				"if test -f x; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"if test -f x; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"for b in a; do export WORLD_PUSH_CLASS=0; done; git push": 2,
+				"while read b; do export WORLD_PUSH_CLASS=0; done < f; git push": 2,
+				// Past its fi, an export is the shell's own again.
+				"if test -f x; then export WORLD_PUSH_CLASS=0; fi\nexport WORLD_PUSH_CLASS=0; git push": 0,
+			},
+			"1",
+		);
+	});
+
 	it("reads nothing a step sent to the background sets, since it runs in a subshell", () => {
 		for (const command of [
 			"export WORLD_PUSH_CLASS=0 & git push",

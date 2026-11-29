@@ -27,6 +27,42 @@ interface Variable {
 }
 
 /**
+ * Whether a branch of an `if`, `while` or `until` runs: as its
+ * condition says when that is `true`, `:` or `false` alone, perhaps
+ * negated with `!`, else maybe, as for a `for` or `select` loop.
+ */
+type Taken = "yes" | "no" | "maybe";
+
+/**
+ * A branch the shell is in: whether it runs, and whether one before it
+ * in its `if` did, which an `elif` or `else` runs only without.
+ */
+interface Branch {
+	readonly taken: Taken;
+	readonly ran: Taken;
+}
+
+/**
+ * What the shell knows between steps: the variable, the branches it is
+ * in, innermost last, and the condition the last `if`, `elif`,
+ * `while`, `until`, `for` or `select` opened, which its `then` or
+ * `do` takes, and whether an `elif` opened it.
+ */
+interface Shell {
+	readonly variable: Variable;
+	readonly branches: readonly Branch[];
+	readonly condition: Taken;
+	readonly elif: boolean;
+}
+
+/**
+ * The value a variable reads as when a branch that may not run set it:
+ * no reader takes it, so the queue reads it as given none (as push
+ * class 2), rather than crediting what only some branches set.
+ */
+const UNKNOWN = "?";
+
+/**
  * A command's steps, with each line its backslash continues joined on,
  * each marked whether a lone `&` sends it to the background.
  */
@@ -45,23 +81,140 @@ export function markedStepsOf(command: string): RunStep[] {
  * written, so one set through another variable reads as its text, such
  * as `$C`, which no reader takes; one exported in a subshell is seen
  * only within it, as steps.ts's `RunStep` says: a list a lone `&`
- * sends to the background, a part of a pipe, or a `( ... )`.
+ * sends to the background, a part of a pipe, or a `( ... )`. One
+ * set in a branch that never runs, as `if false; then` opens, changes
+ * nothing; one set in a branch that may not run reads as unknown
+ * ({@link UNKNOWN}), but where `true`, `:` or `false` decides it.
  */
 export function valuesAtSteps(
 	steps: readonly RunStep[],
 	name: string,
 	inherited?: string,
 ): (string | undefined)[] {
-	const start: Variable = {
-		value: inherited,
-		exported: inherited !== undefined,
+	const start: Shell = {
+		variable: { value: inherited, exported: inherited !== undefined },
+		branches: [],
+		condition: "maybe",
+		elif: false,
 	};
-	return throughSubshells(steps, start, ({ step }, variable) => {
+	return throughSubshells(steps, start, ({ step }, shell) => {
+		const { variable } = shell;
 		const own = ownAssignment(step, name);
 		const shells =
 			variable.exported && !own.cleared ? variable.value : undefined;
-		return [own.given ?? shells, afterStep(step, name, variable)] as const;
+		const branched = branchesAfter(step, shell);
+		const after = afterStep(step, name, variable);
+		return [
+			own.given ?? shells,
+			{ ...branched, variable: setIn(branched.branches, variable, after) },
+		] as const;
 	});
+}
+
+/**
+ * The variable after a step that changed it from `before` to `after`
+ * within `branches`: unchanged where one never runs, unknown where one
+ * may not ({@link UNKNOWN}), else as the step left it.
+ */
+function setIn(
+	branches: readonly Branch[],
+	before: Variable,
+	after: Variable,
+): Variable {
+	if (branches.some(({ taken }) => taken === "no")) return before;
+	const changed =
+		after.value !== before.value || after.exported !== before.exported;
+	if (!changed || branches.every(({ taken }) => taken === "yes")) {
+		return after;
+	}
+	return { value: UNKNOWN, exported: before.exported || after.exported };
+}
+
+/**
+ * The branches the shell is in once a step's leading words are read:
+ * `then` and `do` open one on the condition before them, `else`
+ * turns it, `fi` and `done` close it, and `if`, `elif`, `while`,
+ * `until`, `for` and `select` set the condition the rest reads as.
+ * A `case` opens none: an export in its branches is not read at all.
+ */
+function branchesAfter(step: string, shell: Shell): Shell {
+	const words = step.trim().split(/\s+/).filter(Boolean);
+	let { branches, condition, elif } = shell;
+	for (const [at, raw] of words.entries()) {
+		const word = raw.replace(/^\(+/, "");
+		const top = branches.at(-1);
+		const inner = branches.slice(0, -1);
+		if (word === "" || word === "{" || word === "!") continue;
+		if (CONDITIONS.has(word)) {
+			const read = conditionOf(words.slice(at + 1));
+			condition = word === "until" ? not(read) : read;
+			elif = word === "elif";
+			break;
+		}
+		if (word === "for" || word === "select") {
+			condition = "maybe";
+			elif = false;
+			break;
+		}
+		if (word === "then" || word === "do") {
+			branches =
+				elif && top !== undefined
+					? [
+							...inner,
+							{
+								taken: and(not(top.ran), condition),
+								ran: or(top.ran, condition),
+							},
+						]
+					: [...branches, { taken: condition, ran: condition }];
+			condition = "maybe";
+			elif = false;
+			continue;
+		}
+		if (word === "else" && top !== undefined) {
+			branches = [...inner, { taken: not(top.ran), ran: "yes" }];
+			continue;
+		}
+		if (word === "fi" || word === "done") {
+			branches = inner;
+			continue;
+		}
+		break;
+	}
+	return { variable: shell.variable, branches, condition, elif };
+}
+
+/** The words that open a condition its `then` or `do` takes. */
+const CONDITIONS = new Set(["if", "elif", "while", "until"]);
+
+/**
+ * Whether a condition holds, from its words: `true` or `:` alone
+ * holds and `false` does not, each perhaps after `!`, which turns it;
+ * anything else may or may not.
+ */
+function conditionOf(words: readonly string[]): Taken {
+	const negated = words[0] === "!";
+	const rest = (negated ? words.slice(1) : words).join(" ");
+	const read: Taken =
+		rest === "true" || rest === ":" ? "yes" : rest === "false" ? "no" : "maybe";
+	return negated ? not(read) : read;
+}
+
+/** The other way: what runs when `taken` does not. */
+function not(taken: Taken): Taken {
+	return taken === "yes" ? "no" : taken === "no" ? "yes" : "maybe";
+}
+
+/** Both: whether a branch runs that needs `one` and `other`. */
+function and(one: Taken, other: Taken): Taken {
+	if (one === "no" || other === "no") return "no";
+	return one === "yes" && other === "yes" ? "yes" : "maybe";
+}
+
+/** Either: whether one of two branches ran. */
+function or(one: Taken, other: Taken): Taken {
+	if (one === "yes" || other === "yes") return "yes";
+	return one === "no" && other === "no" ? "no" : "maybe";
 }
 
 /**
