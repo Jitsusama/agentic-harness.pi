@@ -1061,10 +1061,13 @@ export function clearParked(
 /**
  * Say this session is parked no more where its marker from this boot
  * names `wake`, answering the marker that stands instead, or nothing
- * once none from this boot does. The marker is moved aside before it is
- * read, so one another holder writes after the read isn't the one
- * cleared (F19 on #2423); one put back finds a newer one there first
- * and leaves it, as the newer holder's word.
+ * once none from this boot does. Another holder's marker is read and
+ * left where it is, never moved, so it is neither hidden nor put back
+ * over a start that cleared it (F6, F14 on #2499). One naming `wake` is
+ * moved aside and read again before it is cleared, so one another
+ * holder wrote since the first read isn't the one cleared (F19 on
+ * #2423); that one is put back unless a newer one stands there first,
+ * as the newer holder's word.
  */
 export function clearParkedNaming(
 	session: string,
@@ -1073,6 +1076,8 @@ export function clearParkedNaming(
 	booted: Booted = machineBooted,
 ): Parked | undefined {
 	const path = parkedPath(session, folder);
+	const standing = markerAt(path, booted);
+	if (standing?.wake !== wake) return standing;
 	const aside = `${path}.${process.pid}.${randomUUID()}.clearing`;
 	try {
 		renameSync(path, aside);

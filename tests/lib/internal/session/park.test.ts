@@ -3,6 +3,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	linkSync,
 	mkdirSync,
@@ -15,13 +16,14 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	askWake,
 	clearEase,
 	clearOutlivedParks,
 	clearParked,
+	clearParkedNaming,
 	EASE_LASTS_MS,
 	EASE_SKEW_MS,
 	easePath,
@@ -319,6 +321,37 @@ describe("a parked session's marker and wake", () => {
 			isParked("s-1", folder),
 			"s-1 is not parked once its marker is cleared",
 		).toBe(false);
+	});
+
+	// F6, F14 on #2499: another holder's marker is never moved, so it is
+	// neither hidden while read nor put back over a start that cleared it.
+	it("clears only a marker naming the wake that clears it", () => {
+		const mine = join(folder, "s-1.mine.wake");
+		const theirs = join(folder, "s-1.theirs.wake");
+		writeParked(marker(theirs), folder);
+		const markers = dirname(parkedPath("s-1", folder));
+		const named = () =>
+			readdirSync(markers).filter((name) => name.startsWith("s-1."));
+
+		// A folder it can't change shows it only reads the other's marker:
+		// moving it aside there would throw.
+		chmodSync(markers, 0o555);
+		try {
+			expect(clearParkedNaming("s-1", mine, folder)?.wake).toBe(theirs);
+		} finally {
+			chmodSync(markers, 0o755);
+		}
+		expect(named(), "the other holder's marker stays put").toEqual([
+			basename(parkedPath("s-1", folder)),
+		]);
+
+		writeParked(marker(mine), folder);
+		expect(clearParkedNaming("s-1", mine, folder)).toBeUndefined();
+		expect(isParked("s-1", folder), "its own marker is cleared").toBe(false);
+		expect(clearParkedNaming("s-1", mine, folder), "none to clear").toBe(
+			undefined,
+		);
+		expect(named(), "nothing left aside").toEqual([]);
 	});
 
 	it("wakes it by writing to the file its holder watches", () => {
