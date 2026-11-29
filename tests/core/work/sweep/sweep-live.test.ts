@@ -982,6 +982,38 @@ describe("trees another provider cut", () => {
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 	});
 
+	it("keeps a shareable one a twin record filed since the run's listing says was just asked for", async () => {
+		// The run lists the records once, and a session that asked for the
+		// tree under a new key and ended before the sweep reached it holds it
+		// no more, so only reading the records again before it goes keeps it.
+		const { state, memory, elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot", { shareable: true });
+		settleFolder(tree);
+		const then = new Date(Date.now() - 2 * PUSHED_SETTLE_MS);
+		utimesSync(join(state, "cut", "dev-snapshot.json"), then, then);
+		const [record] = memory.recall();
+		if (record === undefined) throw new Error("no record was written");
+		const provider = {
+			...elsewhere(undefined),
+			whyKept: async () => {
+				memory.remember({
+					...record,
+					identity: { ...record.identity, key: "dev-snapshot-by-name" },
+				});
+				return undefined;
+			},
+		};
+
+		const outcome = await sweepWith(provider);
+
+		expect(outcome.taken, "what the sweep took").toEqual([]);
+		expect(outcome.kept, "what it kept, and why").toContainEqual({
+			path: tree,
+			why: "it is shareable and was asked for within the last day, so a session may join it again",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
 	it("takes a shareable one filed under two keys once, and says only that it took it", async () => {
 		const { state, memory, elsewhereTree, sweepWith } = await setUp();
 		const tree = elsewhereTree("dev-snapshot", { shareable: true });
