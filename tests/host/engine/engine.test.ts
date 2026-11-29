@@ -92,6 +92,8 @@ interface Seen {
 	readonly env?: Readonly<Record<string, unknown>>;
 	/** Whether a start left the conversation parked, as one that parked before it. */
 	readonly rests?: boolean;
+	/** What leaving it to the next start answered: `left`, or why it couldn't be. */
+	readonly left?: string;
 	/** What the conversation's screen was handed to show as it started. */
 	readonly diagnostics?: readonly { type: string; message: string }[];
 	/**
@@ -1036,6 +1038,22 @@ describe("the host's engine", () => {
 			expect(seen.logs).toEqual({ resting: ["read"] });
 		},
 		2 * HOST_LIFE_MS,
+	);
+
+	// F10 on #2423: the engine's own leaveToStart clears the marker its
+	// park wrote, so its next start resumes it rather than resting it.
+	onLinux(
+		"leaves one resting parked to its next start, which resumes it",
+		async () => {
+			const folder = hostFolder();
+			await step(folder, "park-to-restart");
+			const left = await step(folder, "left-to-start");
+			expect(left.rests, "rested as it parked").toBe(true);
+			expect(left.left, "its marker cleared").toBe("left");
+			const next = await step(folder, "log-resting");
+			expect(next.rests, "its next start resumes it").toBe(false);
+		},
+		3 * HOST_LIFE_MS,
 	);
 
 	onLinux(

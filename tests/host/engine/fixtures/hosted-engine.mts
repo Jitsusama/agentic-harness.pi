@@ -819,6 +819,19 @@ const scenarios: Record<string, Scenario> = {
 			return { rests, logs: { resting: logHolds(entry.file) } };
 		},
 	},
+	/**
+	 * Rest one parked before, then leave it to the next start, as a host
+	 * stopping does with one it couldn't wake (F10 on #2423).
+	 */
+	"left-to-start": {
+		responses: () => [],
+		run: async (engine) => {
+			const entry = readEntry();
+			const rests = engine.restsParked?.(entry) ?? false;
+			const left = engine.leaveToStart?.(entry);
+			return { rests, left: left ?? "left" };
+		},
+	},
 	/** Rest one parked before, then give it up to a child that runs it now. */
 	"moved-out": {
 		responses: () => [],
