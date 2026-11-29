@@ -16,7 +16,7 @@
 
 import { mkdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { takeBackMove } from "../../../lib/internal/session/move.ts";
 import { saidAfter, startHeldPi } from "./support/held-pi.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
@@ -27,6 +27,7 @@ import {
 	turnEnded,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
 import { CARRIED_FLEET, SCRIPTED } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
@@ -127,7 +128,10 @@ async function summarySaid(file: string, from: number): Promise<string> {
 	return there;
 }
 
-it(
+/** Cases a Mac can't yet run, as BSD script there refuses its input. */
+const onLinux = itOnlyOn("linux", SCRIPT_REFUSES_A_SOCKET);
+
+onLinux(
 	"E21: /host moves a plain pi with its background fleet running, and the fleet's summary is said in the host",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
@@ -170,7 +174,7 @@ it(
 	ROUND_TRIP_MS * 3 + MOVE_MS * 2 + FLEET_MS,
 );
 
-it(
+onLinux(
 	"E22: a move the host refuses leaves the fleet to plain pi, which says its summary",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {

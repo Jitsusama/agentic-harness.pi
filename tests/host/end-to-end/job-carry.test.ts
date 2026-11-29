@@ -33,7 +33,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { systemProgram } from "../../../lib/internal/sandbox/system-program.ts";
 import { SPAWNER_PROGRAM } from "../../../lib/internal/shell/spawner.ts";
@@ -47,6 +47,7 @@ import {
 	turnEnded,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
 import {
 	CARRIED_END,
 	CARRIED_FOLLOW,
@@ -296,7 +297,10 @@ function keptIn(seal: Seal): string[] {
 		: [];
 }
 
-it(
+/** Cases a Mac can't yet run, as BSD script there refuses its input. */
+const onLinux = itOnlyOn("linux", SCRIPT_REFUSES_A_SOCKET);
+
+onLinux(
 	"E17: /host moves a plain pi with its background command running, and the command's end is said in the host",
 	async ({ skip }) => {
 		const spawner = machineSpawner();
@@ -388,7 +392,13 @@ async function releaseAll(): Promise<{ code: number; out: string }> {
 	}
 }
 
-it(
+/** A case a Mac can't yet run, as its timeout stand-in reads as a command still out. */
+const onLinuxTimeout = itOnlyOn(
+	"linux",
+	"on a Mac its perl timeout stand-in reads as a command still out (#2481)",
+);
+
+onLinuxTimeout(
 	"E19: a hosted conversation released to plain pi with its command running, and the command's end is said in plain pi",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {

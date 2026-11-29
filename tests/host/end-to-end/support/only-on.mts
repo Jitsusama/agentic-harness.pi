@@ -24,6 +24,14 @@ declare module "vitest" {
 	}
 }
 
+/**
+ * Why a case driving pi in a terminal of BSD script's skips on a Mac:
+ * there it ends as it starts, script saying `tcgetattr/ioctl: Operation
+ * not supported on socket`, until #2481 makes it run.
+ */
+export const SCRIPT_REFUSES_A_SOCKET =
+	"on a Mac, BSD script refuses a socket as its terminal's input (#2481)";
+
 /** What a platform's own case says as it skips elsewhere. */
 export function onlyOnNote(platform: NodeJS.Platform, why: string): string {
 	return `only on ${platform}: ${why}`;
