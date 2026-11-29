@@ -126,6 +126,19 @@ describe("which calls are planned", () => {
 		});
 	});
 
+	// F1, F6, F12 on #2506: what follows the build, a step that only
+	// looks or a pipe among it, still leaves the build its plan.
+	it("plans a build whatever follows it", () => {
+		const build = "nix build .#checks.x86_64-linux.vm-x";
+		for (const after of ["&& echo done", "; echo rc=$?", "&& ls x | wc -l"]) {
+			const command = `X=1 && cd ~/src/a & cd ~/src/core.nix && ${build} ${after}`;
+			expect(planFor(command), command).toEqual({
+				cds: ["~/src/core.nix"],
+				args: ".#checks.x86_64-linux.vm-x",
+			});
+		}
+	});
+
 	it("leaves to what was learned what its text can't say before it runs", () => {
 		for (const command of [
 			'for c in vm-a vm-b; do nix build ".#checks.x86_64-linux.$c"; done',

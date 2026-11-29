@@ -24,7 +24,7 @@
 
 import { limited } from "./limited.ts";
 import { heavySteps, type Job, stepsOf } from "./queue.ts";
-import { markedRunSteps } from "./steps.ts";
+import { ASSIGNMENTS, markedShellSteps } from "./steps.ts";
 
 /** How long the shell's dry run may take. */
 export const DRY_RUN_S = 45;
@@ -83,9 +83,8 @@ export function planFor(command: string): Planned | undefined {
 	const steps = stepsOf(command);
 	const at = steps.indexOf(only);
 	if (at < 0) return undefined;
-	// Plain cds and a build split alike both ways, quotes and pipes aside.
-	const marked = markedRunSteps(command).filter(({ step }) => step.trim());
-	if (marked.length !== steps.length) return undefined;
+	const marked = shapeOfSteps(command, steps, at);
+	if (!marked) return undefined;
 	const builds = marked[at]?.subshells ?? [];
 	const cds: string[] = [];
 	for (const [index, step] of steps.slice(0, at).entries()) {
@@ -100,6 +99,32 @@ export function planFor(command: string): Planned | undefined {
 		return undefined;
 	}
 	return { cds, args };
+}
+
+/**
+ * The shell's shape of a command's steps up to its build at `at`, each
+ * beside the step of `steps` it is, or nothing when they don't pair.
+ * What follows the build, a step that only looks or a pipe among it,
+ * needn't pair (F1, F6, F12 on #2506). Plain cds and a build hold no
+ * quotes or pipes, which the plan refuses, so both split them alike;
+ * each pair's words are checked, so a quoted separator that splits them
+ * apart plans nothing rather than the wrong step's shape.
+ */
+function shapeOfSteps(
+	command: string,
+	steps: readonly string[],
+	at: number,
+): ReturnType<typeof markedShellSteps> | undefined {
+	const marked = markedShellSteps(command).filter(({ step }) =>
+		step.replace(ASSIGNMENTS, "").trim(),
+	);
+	const paired = steps
+		.slice(0, at + 1)
+		.every(
+			(step, index) =>
+				marked[index]?.step.replace(ASSIGNMENTS, "").trim() === step,
+		);
+	return paired ? marked : undefined;
 }
 
 /**
