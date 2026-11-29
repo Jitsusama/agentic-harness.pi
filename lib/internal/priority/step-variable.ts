@@ -189,14 +189,13 @@ function branchesAfter(
 			continue;
 		}
 		// A closer glued to a redirection, as `done<f` and `fi&>log` are,
-		// still closes (F49, F19 on #2506). One glued to a `)` closes only
-		// where the step's shape says it closed a compound command: a case
-		// pattern spelled `done)` closes none, and popping a branch there
-		// would credit an export the shell may never run (F1, F16).
+		// still closes (F49, F19 on #2506), and one closes only where the
+		// step's shape says it closed a compound command: a case pattern
+		// spelled `done)`, `done )` or `done|b)` closes none, and popping a
+		// branch there would credit an export the shell may never run (F1,
+		// F16, F8, F11).
 		const closer = /^[^)<>&]*/.exec(word)?.[0] ?? word;
-		const glued = closer !== word && word.charAt(closer.length) === ")";
-		if (glued && !closes.includes(closer)) break;
-		if (closer === "fi" || closer === "done") {
+		if ((closer === "fi" || closer === "done") && closes.includes(closer)) {
 			branches = inner;
 			continue;
 		}

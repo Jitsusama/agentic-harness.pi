@@ -265,7 +265,19 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 				1,
 			],
 			[
+				"if test -f x; then case y in a) :;; done ) :;; esac; export WORLD_PUSH_CLASS=0; fi; git push",
+				2,
+			],
+			[
+				"if test -f x; then case y in a) :;; done|b) :;; esac; export WORLD_PUSH_CLASS=0; fi; git push",
+				2,
+			],
+			[
 				"if test -f x; then :; fi>/dev/null; export WORLD_PUSH_CLASS=0; git push",
+				0,
+			],
+			[
+				"if test -f x; then :; fi&>/dev/null; export WORLD_PUSH_CLASS=0; git push",
 				0,
 			],
 			["export WORLD_PUSH_CLASS=0 > >(cat); git push", 0],
