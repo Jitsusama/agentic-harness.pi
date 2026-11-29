@@ -333,20 +333,52 @@ describe("sweeping the trees whose sessions have ended", () => {
 		);
 	});
 
-	it("keeps a tree with a commit on no remote, however long it sat", async () => {
-		const { cut, sweep } = await setUp();
+	it("takes a tree with a commit on no remote once it sat a day, keeping its branch at that commit", async () => {
+		// The tree isn't the copy of its work: its branch is, in the checkout,
+		// and no removal deletes a branch trunk doesn't hold.
+		const { main, cut, sweep } = await setUp();
 		const tree = await landed(cut, "unpushed");
 		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		const head = (await git(tree, "rev-parse", "HEAD")).trim();
 		await settle(tree);
 
 		const outcome = await sweep();
 
-		expect(outcome.taken).toEqual([]);
-		expect(outcome.kept.map((one) => one.path)).toEqual([tree]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, branch: "unpushed", unpushed: true },
+		]);
+		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(
-			existsSync(tree),
-			`${tree}, with a commit on no remote, is kept`,
-		).toBe(true);
+			(await git(main, "rev-parse", "unpushed")).trim(),
+			"the branch, still at the commit no remote holds",
+		).toBe(head);
+	});
+
+	it("keeps a tree with a commit on no remote within the day, or one a quest claims", async () => {
+		const { cut, sweep } = await setUp();
+		const fresh = await landed(cut, "unpushed-fresh");
+		await git(fresh, "commit", "-q", "--allow-empty", "-m", "only here");
+		const claimed = await landed(cut, "unpushed-claimed");
+		await git(claimed, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settle(claimed);
+
+		const outcome = await sweep({ held: [], untilSpent: [claimed] });
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual(
+			expect.arrayContaining([
+				{
+					path: fresh,
+					why: "nothing holds it, but unpushed-fresh is not contained in trunk, so it is either a squash merge or the only copy of that work",
+				},
+				{
+					path: claimed,
+					why: "its quest claims it, and no remote holds unpushed-claimed",
+				},
+			]),
+		);
+		expect(existsSync(fresh), `${fresh} is kept`).toBe(true);
+		expect(existsSync(claimed), `${claimed} is kept`).toBe(true);
 	});
 
 	it("keeps a dirty tree and one with work trunk doesn't hold", async () => {

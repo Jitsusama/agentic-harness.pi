@@ -275,6 +275,11 @@ export interface SweptTree {
 	branchGone?: true;
 	/** The remote-tracking branch that holds its commit, when trunk didn't. */
 	remote?: string;
+	/**
+	 * Set when no remote held its commit, so the branch it leaves in the
+	 * checkout is the one copy, and the one to recut it at.
+	 */
+	unpushed?: true;
 	/** The pull request merged at its HEAD, when trunk didn't hold it. */
 	landed?: number;
 	/** The sessions its record named, so one reopened can recut it. */
@@ -1145,6 +1150,7 @@ async function sweepRepository(
 				path: tree.path,
 				...(offer.branch ? { branch: offer.branch } : {}),
 				...(remote ? { remote } : {}),
+				...(offer.unpushed ? { unpushed: true } : {}),
 				...(offer.landed === undefined ? {} : { landed: offer.landed }),
 				...(tree.sessions?.length ? { sessions: [...tree.sessions] } : {}),
 			},
