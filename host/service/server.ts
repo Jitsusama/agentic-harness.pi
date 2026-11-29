@@ -38,6 +38,7 @@ import {
 	parseControl,
 	parseViewer,
 } from "./protocol.ts";
+import { RESTARTING_LINE, restartingTail } from "./restarting-tail.ts";
 
 const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const SOCKET_MODE = 0o600;
@@ -48,10 +49,6 @@ const SOCKET_MODE = 0o600;
  */
 const RESTART_FLUSH_MS = 2_000;
 const DIRECTORY_MODE = 0o700;
-/** The frame sending a window to join its conversation again, as it goes on the wire. */
-const RESTARTING_LINE = Buffer.from(
-	`${JSON.stringify({ type: "restarting" })}\n`,
-);
 
 /** One viewer's connection to a persistent Terminal, not the session itself. */
 export interface ViewerConnection {
@@ -368,13 +365,11 @@ export async function listenControl(options: {
 			let answer: Buffer | null = Buffer.alloc(0);
 			// Whether the last byte sent ended a frame, so another may follow.
 			let atEdge = false;
-			// The last bytes the child sent, to tell when it sent the window to
-			// join again, as a child rolled onto new code under it does.
-			let tail = Buffer.alloc(0);
+			const tail = restartingTail();
 			let leaving = false;
 			const leave = () => {
 				if (open()) {
-					socket.write(`${JSON.stringify({ type: "restarting" })}\n`);
+					socket.write(RESTARTING_LINE);
 					socket.end();
 				}
 				child.destroy();
@@ -398,7 +393,7 @@ export async function listenControl(options: {
 					return;
 				}
 				atEdge = chunk.at(-1) === 10;
-				tail = Buffer.concat([tail, chunk]).subarray(-RESTARTING_LINE.length);
+				tail.saw(chunk);
 				if (!socket.write(chunk)) child.pause();
 			};
 			child.on("data", (chunk: Buffer) => {
@@ -433,7 +428,7 @@ export async function listenControl(options: {
 				if (answer !== null) return refuse(childUnreachable(id));
 				if (!open() || leaving) return;
 				// A window the child sent to join again needs no more said.
-				if (tail.equals(RESTARTING_LINE)) {
+				if (tail.restarting()) {
 					socket.end();
 					return;
 				}

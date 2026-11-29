@@ -453,6 +453,9 @@ input pipeline or screen. No unit or running host is installed yet.
   As it rolls it names the code it rolls from and onto, the child's own
   version and the one `current` names (what-starts.ts `rolledCodeFrom`),
   so the conversation's log can say so as it parks (../engine/rolled.ts).
+- restarting-tail.ts: whether the last frame a child sent a window it
+  was handed sent the window to join again, as a child rolled onto new
+  code does, so server.ts ends that window with nothing more said.
 - child-watch.ts: watching one child on a connection kept open: its
   first answer names who it is and its conversation, then a line for
   each state, each new id the conversation takes, and its ending. A
