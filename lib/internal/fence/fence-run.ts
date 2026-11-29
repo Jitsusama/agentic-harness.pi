@@ -321,7 +321,14 @@ export function fenceRunText(
 	}
 	const command = ask.words.map(quoted).join(" ");
 	if (ask.kind === "fence") {
-		const wrap = wrapFor(sandbox, { cwd: folder, env }, home);
+		// What pi-fence starts is an agent, as the mycelium node's held pi
+		// is, sending its own model requests from inside, so it keeps the
+		// gateway's key that the commands it runs in turn are refused.
+		const wrap = wrapFor(
+			sandbox,
+			{ cwd: folder, env, keepsModelKey: true },
+			home,
+		);
 		return wrap
 			? { folder, text: wrap(command) }
 			: { refused: "this machine lays no fence, so nothing runs" };
