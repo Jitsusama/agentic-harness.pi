@@ -130,6 +130,7 @@ beforeEach(() => {
 	fixture.starts = join(folder, "council-starts", "last.json");
 	fixture.unbound = false;
 	fixture.busy = false;
+	fixture.round = () => Promise.reject(new Error("unset"));
 	bus = createEventBus();
 	notices = [];
 	onLineNotice(bus, (notice) => notices.push(notice));

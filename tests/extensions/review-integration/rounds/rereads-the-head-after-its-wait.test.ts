@@ -470,7 +470,7 @@ describe("a council that waited for its start", () => {
 });
 
 describe("a background round that started nobody", () => {
-	it("answers as refused and gives its start back, so its start counts as failed", async () => {
+	it("answers as refused, its first line saying why, and gives its start back", async () => {
 		const answer = await startRound(
 			createEventBus(),
 			bindNow() as never,
