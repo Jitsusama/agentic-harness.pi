@@ -75,11 +75,19 @@ describe("releasing a tree git won't run in, part of the way", () => {
 	it("says whole where a stuck tree stands, and holds it no longer", async () => {
 		const { key, path } = await unread();
 		// Deep enough that a cut at 200 characters would lose its end.
-		const deep = join(scratchDir(), "set-aside", "a".repeat(120), "b".repeat(120));
+		const deep = join(
+			scratchDir(),
+			"set-aside",
+			"a".repeat(120),
+			"b".repeat(120),
+		);
 		mkdirSync(join(deep, ".."), { recursive: true });
 		failing.move = (from) => {
 			renameSync(from, deep);
-			throw new StuckAside(deep, "still naming git's entry: its .git couldn't be renamed (EACCES)");
+			throw new StuckAside(
+				deep,
+				"still naming git's entry: its .git couldn't be renamed (EACCES)",
+			);
 		};
 
 		const released = await work({ action: "release", tree: key });
