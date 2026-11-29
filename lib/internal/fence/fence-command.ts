@@ -1,7 +1,8 @@
 /**
  * The shell text that runs a command in the agent fence (fence.ts):
  * bubblewrap around landrun, with every variable the shell exports but
- * those naming the desktop, and the doors each fenced command is handed
+ * those naming the desktop or holding the model gateway's key, and the
+ * doors each fenced command is handed
  * to Nix, SSH's agent and GitHub, and the fence's own `wl-copy` and
  * `wl-paste` ahead on its path.
  */
@@ -46,6 +47,12 @@ const UNSET = [
 	"GCLOUD_KEYFILE_JSON",
 	"GOOGLE_IMPERSONATE_SERVICE_ACCOUNT",
 	"GOOGLE_GHA_CREDS_PATH",
+	// The model gateway's key, which pi's own requests send from outside
+	// the fence and no fenced command reads: one there that read it could
+	// spend the person's budget or carry the key off.
+	"SHOPIFY_PROXY_KEY",
+	"PI_PROXY_API_KEY",
+	"PI_PROXY_AUTH_HEADER",
 	// Handed on as `passed` only when the fence lets its socket through
 	// (`fence-worker-socket.ts`), so a path it refused never goes in.
 	"MYCELIUM_WORKER_SOCKET",
@@ -62,7 +69,8 @@ export const ARGS_FD = 3;
 /**
  * The shell text that runs `command` in the agent fence: bubblewrap
  * with `args`, around landrun with `rules`. Every variable the shell
- * exports goes in but those naming the desktop, Nix is reached
+ * exports goes in but those naming the desktop or holding the model
+ * gateway's key, Nix is reached
  * through `door`, its daemon's door for sandboxes, SSH's agent is
  * `agent`, the proxy, GitHub is reached through `github`, its door,
  * `shims`, the fence's `wl-copy` and `wl-paste`, go first on

@@ -488,7 +488,7 @@ describe("a command in the fence, through stand-ins", () => {
 		expect(none.stdout.trim(), "a token came from nowhere").toBe("none");
 	});
 
-	it("is handed every variable but those naming the desktop, and reaches Nix by its door", () => {
+	it("is handed every variable but those naming the desktop or the gateway's key, and reaches Nix by its door", () => {
 		const result = run("env", {
 			WAYLAND_DISPLAY: "wayland-1",
 			DISPLAY: ":0",
@@ -501,6 +501,9 @@ describe("a command in the fence, through stand-ins", () => {
 				".local/state/pi/agentic-harness.pi/node-compile-cache",
 			),
 			CARGO_HOME: join(home, ".cargo"),
+			SHOPIFY_PROXY_KEY: "gateway-key",
+			PI_PROXY_API_KEY: "older-gateway-key",
+			PI_PROXY_AUTH_HEADER: "Bearer gateway-key",
 			FENCE_TEST_KEPT: "kept",
 		});
 		const env = result.stdout;
@@ -528,6 +531,10 @@ describe("a command in the fence, through stand-ins", () => {
 			"PI_SANDBOXED_COMMAND",
 			// Read-only inside: node there uses the temporary folder's.
 			"NODE_COMPILE_CACHE",
+			// The model gateway's key, which only pi's own requests send.
+			"SHOPIFY_PROXY_KEY",
+			"PI_PROXY_API_KEY",
+			"PI_PROXY_AUTH_HEADER",
 		]) {
 			expect(env, `${name} reached the command`).not.toMatch(
 				new RegExp(`^${name}=`, "m"),
