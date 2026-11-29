@@ -277,9 +277,26 @@ describe("a start claimed before its round's folder", () => {
 			{
 				runId: "a round on shop/world#1 taking its start",
 				reviewersRunning: 0,
-				runningMs: 40_000,
+				runningMs: 0,
 			},
 		]);
+	});
+
+	// Its own round found a claim older than the settling time stopped
+	// keeping back its share, though none of its reviewers had loaded.
+	it("keeps its share back past the settling time, as no reviewer of it has loaded", async () => {
+		const now = Date.now();
+		await claimRosterStart(
+			root,
+			"shop/world#1",
+			now - SETTLED_AFTER_MS - 30_000,
+			SUPERVISOR,
+		);
+
+		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
+		const held = await roundsHeld(running, 5, async () => 70, 20);
+
+		expect(held?.by).toBe("young");
 	});
 
 	it("gives way to its own round's folder once named for it, counted once", async () => {
@@ -330,8 +347,8 @@ describe("a start claimed before its round's folder", () => {
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
 		expect(running.map((round) => round.runId)).toEqual([
-			other,
 			"a round on shop/world#1 taking its start",
+			other,
 		]);
 		expect(claimsLeft()).toHaveLength(1);
 	});
@@ -345,8 +362,8 @@ describe("a start claimed before its round's folder", () => {
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
 		expect(running.map((round) => round.runId)).toEqual([
-			newer,
 			"a round on shop/world#1 taking its start",
+			newer,
 		]);
 	});
 
@@ -392,7 +409,7 @@ describe("a start claimed before its round's folder", () => {
 		expect(claimsLeft()).toEqual(["young.json"]);
 	});
 
-	it("is given back by its round, refused after its wait, and counts no more", async () => {
+	it("is dropped by its round giving its start back, and counts no more", async () => {
 		const now = Date.now();
 		const claim = await claimRosterStart(root, "a#1", now, SUPERVISOR);
 

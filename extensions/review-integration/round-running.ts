@@ -214,7 +214,10 @@ export async function rosterRoundsRunning(
 	const store = new ReviewerArtifactsStore(stateDir);
 	// One process listing for every reviewer this look reads, not one each.
 	const once = askedOnceWithTicks(facts);
-	const recent = (await namesIn(store.runsDir))
+	// One listing for the whole look: a folder that comes after it counts
+	// by its claim, and one before it by itself, never neither.
+	const listed = await namesIn(store.runsDir);
+	const recent = listed
 		.map((name) => ({ name, at: rosterStartOf(name) }))
 		.filter(
 			(run): run is { name: string; at: number } =>
@@ -226,12 +229,15 @@ export async function rosterRoundsRunning(
 		const round = await stillRunning(store, run, once, now);
 		if (round !== undefined) running.push(round);
 	}
-	const folders = new Set(await namesIn(store.runsDir));
+	const folders = new Set(listed);
 	for (const claim of await claimsStanding(stateDir, folders, facts, now)) {
 		running.push({
 			runId: `a round on ${claim.change} taking its start`,
 			reviewersRunning: 0,
-			runningMs: now - claim.at,
+			// No reviewer of a claimed round has loaded, however long ago
+			// it was taken, so it keeps its share back until its folder
+			// comes or the claim ends.
+			runningMs: 0,
 		});
 	}
 	return running.sort((a, b) => (a.runningMs ?? 0) - (b.runningMs ?? 0));
