@@ -20,7 +20,10 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { Delivered } from "../../../extensions/mesh-workflow/delivery.ts";
+import {
+	CATCH_UP_FAILED,
+	type Delivered,
+} from "../../../extensions/mesh-workflow/delivery.ts";
 import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
 import { SWEPT_STAMP } from "../../../lib/mesh/retention.ts";
 import { folderTransport, stampedAt } from "../../../lib/mesh/transport.ts";
@@ -70,6 +73,22 @@ const holding = vi.hoisted(() => ({
 	listOpen: Promise.resolve(),
 	closed: () => {},
 }));
+// A group whose joining throws, as a presence that can't be written does:
+// an invite to it throws as it is taken.
+const { THROWS_JOINING } = vi.hoisted(() => ({
+	THROWS_JOINING: "#throws-joining",
+}));
+vi.mock("../../../lib/mesh/group.ts", async (importOriginal) => {
+	const group =
+		await importOriginal<typeof import("../../../lib/mesh/group.ts")>();
+	return {
+		...group,
+		isJoinable: (name: string) => {
+			if (name === THROWS_JOINING) throw new Error("no room to join");
+			return group.isJoinable(name);
+		},
+	};
+});
 vi.mock("node:fs", async (importOriginal) => {
 	const fs = await importOriginal<typeof import("node:fs")>();
 	return {
@@ -305,7 +324,12 @@ describe("a message never lost", () => {
 		);
 
 	/** A question to this peer, or `to`, stamped at this time, kept in its day's folder. */
-	const settled = (at: number, text: string, to = ["@7M6JKG"]): string => {
+	const settled = (
+		at: number,
+		text: string,
+		to = ["@7M6JKG"],
+		over: Record<string, unknown> = {},
+	): string => {
 		const id = `${at}-WCJQSG-7-dddddddd`;
 		mkdirSync(dayFolder(at), { recursive: true });
 		writeFileSync(
@@ -319,6 +343,7 @@ describe("a message never lost", () => {
 				intent: "question",
 				text,
 				pid: 7,
+				...over,
 			}),
 		);
 		return id;
@@ -551,6 +576,38 @@ describe("a message never lost", () => {
 		await vi.waitFor(() => expect(marker()).toBe(lately.id));
 	});
 
+	it("hands over the rest of what it caught up on when taking one throws", async () => {
+		// A throw taking one message threw out the whole catch-up, so every
+		// message in it waited for the next start, said only on a screen.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const first = settled(now - day, "7M6JKG: first?");
+		const throwing = settled(now - day + 1, "7M6JKG: join us?", ["@7M6JKG"], {
+			invite: THROWS_JOINING,
+		});
+		settled(now - day + 2, "7M6JKG: last?");
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+
+		const { sent, entries } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: first?", "7M6JKG: last?"]),
+		);
+		expect(
+			entries.filter(({ type }) => type === CATCH_UP_FAILED),
+			"what couldn't be taken, said in the session's log by id",
+		).toEqual([
+			{
+				type: CATCH_UP_FAILED,
+				data: { id: throwing, why: "no room to join" },
+			},
+		]);
+		expect(marker(), "the marker, behind the one held").toBe(first);
+	});
+
 	it("is caught up on at the next start when handing what it caught up on over throws", async () => {
 		// Let go on a throw, what was caught up on, already seen here, was
 		// passed by the marker, so no later start had it either.
@@ -586,9 +643,13 @@ describe("a message never lost", () => {
 		await vi.waitFor(() =>
 			expect(handed(first.sent)).toContain("7M6JKG: lately?"),
 		);
-		expect(handed(first.sent), "handed over though it threw").not.toContain(
-			"7M6JKG: yesterday?",
-		);
+		expect(handed(first.sent), "handed over though it threw").toEqual([
+			"7M6JKG: lately?",
+		]);
+		expect(
+			first.entries.filter(({ type }) => type === CATCH_UP_FAILED),
+			"the throw, said in the session's log though it has no screen",
+		).toEqual([{ type: CATCH_UP_FAILED, data: { why: "no turn to tell" } }]);
 		expect(marker(), "the marker, past what the throw left unshown").toBe(
 			floor,
 		);

@@ -48,6 +48,7 @@ import { JUDGE_MS, SLOW_LOOKUP } from "../../../lib/prose/claims.ts";
 import { identifyCurrentTerminal } from "../../../lib/terminal/resolve.ts";
 import type { TerminalSessionHandle } from "../../../lib/terminal/types.ts";
 import { createActs } from "../acts.ts";
+import { CATCH_UP_FAILED } from "../delivery.ts";
 import { type Entry, handedIn, leftToIn, saidIn } from "../glances.ts";
 import { hostedPresence } from "../in-place.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
@@ -411,14 +412,19 @@ export function onSessionStart(
 			// thread before, so what waited and the look passed over come after.
 			.then((missed) => f.route(missed, true))
 			.catch((error: unknown) => {
-				// Only a throw taking or routing what was caught up on: a folder
+				// Only a throw routing what was caught up on, since one taking a
+				// message holds that one alone (catchUp), or listing it: a folder
 				// that won't list or a file that won't read is none, as on the
 				// thread before. What it caught up on stays held, so the marker
 				// holds and the next start has it. Said, rather than a rejection
-				// nothing handles.
-				if (!standing() || !started.hasUI) return;
+				// nothing handles: in the session's log whatever the screen, and
+				// on the screen where there is one.
+				if (!standing()) return;
+				const why = error instanceof Error ? error.message : String(error);
+				m.pi.appendEntry(CATCH_UP_FAILED, { why });
+				if (!started.hasUI) return;
 				started.ui.notify(
-					`Mesh: catching up at start failed (${error instanceof Error ? error.message : String(error)}), so some messages sent before this start may reach this session only once it starts again.`,
+					`Mesh: catching up at start failed (${why}), so some messages sent before this start may reach this session only once it starts again.`,
 					"warning",
 				);
 			})

@@ -70,7 +70,7 @@ import { dayOf, isUnread, readEachOff } from "../../../lib/mesh/transport.ts";
 // How long a message heard may take to judge, as a send may: the same
 // classifier over the same network, so one bound serves both.
 import { JUDGE_MS } from "../../../lib/prose/claims.ts";
-import { NOTED, UNVOUCHED } from "../delivery.ts";
+import { CATCH_UP_FAILED, NOTED, UNVOUCHED } from "../delivery.ts";
 import { takenAtNextLook } from "../steer.ts";
 import type { Handing } from "./handing.ts";
 import {
@@ -114,6 +114,17 @@ function dayBefore(id: string, other: string): boolean {
 	const day = dayOf(id);
 	const otherDay = dayOf(other);
 	return day !== undefined && otherDay !== undefined && day < otherDay;
+}
+
+/** A message the catch-up couldn't take, and why. */
+interface Untaken {
+	readonly id: string;
+	readonly why: string;
+}
+
+/** What a throw says, whatever was thrown. */
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** How this peer hears and routes what reaches it. */
@@ -575,6 +586,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		if (!standing()) return [];
 		const caught: Message[] = [];
 		const passed: string[] = [];
+		const untaken: Untaken[] = [];
 		for (const [at, id] of claimed.entries()) {
 			const read = written[at];
 			// Couldn't be read now: held, so the marker stays behind it and the
@@ -584,12 +596,36 @@ export function createHearing(m: MeshState, f: Handing) {
 				m.seen.delete(id);
 				continue;
 			}
-			const one = taken(id, read);
+			// One whose taking throws is held alone, as one unread is, so the
+			// rest of the backlog is handed over as it would have been.
+			let one: Message | undefined;
+			try {
+				one = taken(id, read);
+			} catch (error) {
+				untaken.push({ id, why: errorText(error) });
+				continue;
+			}
 			if (one && !withdrawn.has(one.id)) caught.push(one);
 			else passed.push(id);
 		}
 		letGo(passed);
+		if (untaken.length > 0) sayUntaken(untaken);
 		return caught;
+	};
+
+	/**
+	 * What the catch-up couldn't take, said by id in the session's log
+	 * whatever the screen, and on the screen where there is one: held, each
+	 * reaches this session only once it starts again.
+	 */
+	const sayUntaken = (untaken: readonly Untaken[]) => {
+		for (const one of untaken) m.pi.appendEntry(CATCH_UP_FAILED, one);
+		if (!m.ctx?.hasUI) return;
+		const each = untaken.map(({ id, why }) => `${id} (${why})`).join(", ");
+		m.ctx.ui.notify(
+			`Mesh: catching up at start couldn't take ${each}, so ${untaken.length === 1 ? "it reaches" : "they reach"} this session only once it starts again.`,
+			"warning",
+		);
 	};
 
 	/**
