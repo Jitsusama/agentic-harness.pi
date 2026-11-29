@@ -16,6 +16,7 @@ import {
 	existsSync,
 	mkdirSync,
 	openSync,
+	readFileSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
@@ -1151,6 +1152,38 @@ describe("a message never lost", () => {
 		);
 	});
 
+	it("reads a message of its floor's day written back at the top, though it hands it over never", async () => {
+		// Only the top's ids are marked seen at start: marking every id listed
+		// would hold the floor's whole day in memory in each conversation, and
+		// one written back at the top would go unread, its answers and ends
+		// never counted.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floorAt = now - 2000;
+		writeFileSync(join(dir, ".read-7M6JKG"), `${floorAt}-X-1-bbbbbbbb`);
+		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+		const read = settled(floorAt - 1000, "7M6JKG: read already?");
+		const { sent } = await startSession({}, { isIdle: () => true });
+		fromElsewhere({ to: ["@7M6JKG"], text: "news" });
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["news"]));
+		reading.files = [];
+
+		writeFileSync(
+			join(dir, `${read}.json`),
+			readFileSync(join(dayFolder(floorAt - 1000), `${read}.json`)),
+		);
+		fromElsewhere({ to: ["@7M6JKG"], text: "after" });
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["news", "after"]));
+		const opened = reading.files;
+		reading.files = undefined;
+
+		expect(
+			opened.some((file) => file.endsWith(`${read}.json`)),
+			"the copy written back, read for what it answers and ends",
+		).toBe(true);
+	});
+
 	it("is caught up on once, by the start that overtook a catch-up still reading", async () => {
 		const now = Date.now();
 		const dir = join(fixture.paths.mesh, "messages");
@@ -1177,6 +1210,11 @@ describe("a message never lost", () => {
 		await new Promise((resolve) => setImmediate(resolve));
 
 		expect(handed(sent), "handed over once, by the start that stands").toEqual([
+			"7M6JKG: yesterday?",
+		]);
+		// And on the turn after, should the first start's catch-up route late.
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(handed(sent), "handed over once, a turn later").toEqual([
 			"7M6JKG: yesterday?",
 		]);
 	});
@@ -1217,9 +1255,7 @@ describe("a message never lost", () => {
 		// start's catch-up has ended, however slow the machine.
 		await first.closed;
 		await new Promise((resolve) => setImmediate(resolve));
-		expect(marker(), "the marker, before the backlog is handed over").toBe(
-			floor,
-		);
+		expect(handed(sent), "handed over by the catch-up overtaken").toEqual([]);
 
 		second.release();
 		await vi.waitFor(() =>
