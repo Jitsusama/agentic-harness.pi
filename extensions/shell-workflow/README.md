@@ -287,7 +287,9 @@ with `PI_SANDBOX=strict` and each command runs under Landlock through
   holds under this session are readable, by its commands and by pi's
   file tools, for as long as the ledger keeps them. Nothing else there
   is: not another session's runs, nor the ledger. Never writable, since
-  each run's supervisor reads its instructions there.
+  each run's supervisor reads its instructions there. On a Mac the
+  profile sandbox-exec lays around each strict command grants the same
+  folders, read alone, after it hides pi's state.
 - **The network** stays open.
 
 The strict profile costs 20 to 35 ms a command. The queue still reads the command as

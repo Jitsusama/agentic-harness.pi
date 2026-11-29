@@ -174,6 +174,15 @@ export interface SeatbeltReach {
 	 */
 	readonly regranted?: readonly Regrant[];
 	/**
+	 * Folders read, never written, granted after every hide: a strict
+	 * session's own fleets' run folders in pi's state, whose reports its
+	 * fleet's answer names (`lib/subagent/fleet-reach.ts`). Each is read
+	 * whole, the folders above it stated only so a program can find its
+	 * way down, and kept from writes, since each run's supervisor reads
+	 * its instructions there.
+	 */
+	readonly readsGranted?: readonly string[];
+	/**
 	 * Paths outside the home whose rules must hold however the folders
 	 * above them are named: the temporary folder's code caches
 	 * (fence-temp-caches.ts). A Mac's own temporary folder is the
@@ -452,6 +461,16 @@ export function seatbeltProfile(
 			...closing
 				.filter(({ to }) => within(to, tree) && to !== tree)
 				.map(({ rule }) => rule),
+		]),
+		...(reach.readsGranted ?? []).flatMap((folder) => [
+			...wayDown(folder, home).map(
+				(above) => `(allow file-read-metadata (literal ${path(above)}))`,
+			),
+			`(allow file-read* (subpath ${path(folder)}))`,
+			// As for a held tree: strict's metadata deny on pi's state, which
+			// names that one operation, would outrank file-read* above.
+			`(allow file-read-metadata (subpath ${path(folder)}))`,
+			`(deny file-write* (subpath ${path(folder)}))`,
 		]),
 		// A rule names a path, not what lies there, so a folder holding a
 		// closed one moved aside would carry it out from under its rule:

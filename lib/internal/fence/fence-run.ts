@@ -243,6 +243,13 @@ export interface FenceRunPlace {
 	 * Mac's profile, the machine's unless given.
 	 */
 	readonly disk?: Disk;
+	/**
+	 * On a Mac, the run folders of the asking session's own fleets, which
+	 * a strict command reads and never writes, as landrun's rules let it
+	 * on Linux (`strict-rules.ts`); none unless given, as for pi-fence
+	 * run by hand.
+	 */
+	readonly fleetRuns?: readonly string[];
 }
 
 /** The Nix daemon's socket on a Mac, which a fenced command builds through. */
@@ -593,6 +600,11 @@ function macFenceText(
 		path: (place.env.PATH ?? "").split(":").filter(Boolean),
 		folder,
 		...(homeReads ? { homeReads } : {}),
+		// pi's state is hidden last of all, so a strict session's own
+		// fleets' run folders in it are granted again after, read alone.
+		...(ask.kind === STRICT && place.fleetRuns?.length
+			? { readsGranted: place.fleetRuns }
+			: {}),
 		// A tree the work broker cut lies in pi's state, which the profile
 		// hides last of all, so the asker's is granted again after: read
 		// whole, and written where the kind writes.

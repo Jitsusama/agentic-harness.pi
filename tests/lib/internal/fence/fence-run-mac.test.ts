@@ -710,4 +710,65 @@ describe("the fence on a Mac", () => {
 			}
 		}
 	});
+
+	it("reads a strict session's own fleets' run folders, never writing them, and no other run", () => {
+		const fleets = join(
+			home,
+			".local/state/pi/agentic-harness.pi/subagent-workflow",
+		);
+		const runs = join(fleets, "runs");
+		const own = join(runs, "fleet-own");
+		const theirs = join(runs, "fleet-theirs");
+		mkdirSync(join(own, "reviewers", "one"), { recursive: true });
+		mkdirSync(theirs, { recursive: true });
+		const report = join(own, "reviewers", "one", "result.json");
+		const laid = (kind: FenceRunAsk["kind"]) => {
+			const made = fenceRunText(
+				{ kind, folder, words: ["true"] },
+				{
+					env: {},
+					home,
+					platform: "darwin",
+					sandboxExec: "/usr/bin/sandbox-exec",
+					fleetRuns: [own],
+				},
+			);
+			if (!("text" in made)) throw new Error(JSON.stringify(made));
+			return made.text;
+		};
+		const strict = laid("strict");
+
+		for (const op of [
+			"file-read-data",
+			"file-read-metadata",
+			"file-read-xattr",
+		] as const) {
+			expect(deciding(strict, report, op), `its report's ${op}`).toMatch(
+				/^\(allow /,
+			);
+		}
+		expect(
+			deciding(strict, runs, "file-read-metadata"),
+			"the way down to it",
+		).toMatch(/^\(allow /);
+		for (const path of [own, report]) {
+			for (const op of ["file-write*", "file-write-unlink"] as const) {
+				expect(deciding(strict, path, op), `${op} at ${path}`).toMatch(
+					/^\(deny /,
+				);
+			}
+		}
+		for (const [what, path, op] of [
+			["another run's report", join(theirs, "result.json"), "file-read*"],
+			["another run's stat", theirs, "file-read-metadata"],
+			["the runs listed", runs, "file-read-data"],
+			["the ledger", join(fleets, "fleets", "fleet-own.json"), "file-read*"],
+		] as const) {
+			expect(deciding(strict, path, op), what).toMatch(/^\(deny /);
+		}
+		expect(
+			deciding(laid("fence"), report, "file-read*"),
+			"fence lays strict's grant nowhere",
+		).toMatch(/^\(deny /);
+	});
 });
