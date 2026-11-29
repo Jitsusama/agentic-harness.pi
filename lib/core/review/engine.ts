@@ -37,6 +37,12 @@ import { upstreamBase } from "./upstream-base.ts";
 /** What the engine needs to work. */
 export interface ReviewEngineDeps {
 	exec: Exec;
+	/**
+	 * Runs the fetch that freshens the trunk a range's base is read
+	 * against, which should stop it after `TRUNK_FETCH_MS`. `exec` when
+	 * absent.
+	 */
+	fetch?: Exec;
 	store: DraftStore;
 	/** The user's `review` config section, when there is one. */
 	config?: ReviewConfig;
@@ -415,7 +421,13 @@ export function createReviewEngine(deps: ReviewEngineDeps): ReviewEngine {
 			const upstream =
 				"refs" in spec
 					? undefined
-					: await upstreamBase(deps.exec, root, spec.base, spec.head);
+					: await upstreamBase(
+							deps.exec,
+							deps.fetch ?? deps.exec,
+							root,
+							spec.base,
+							spec.head,
+						);
 			const target: ReviewTarget =
 				"refs" in spec
 					? { kind: "stack", repo, refs: spec.refs }

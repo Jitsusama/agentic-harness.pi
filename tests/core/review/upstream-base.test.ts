@@ -1,36 +1,64 @@
 /**
- * Where a local range's base is read: at its upstream's tip when the
- * local branch has only fallen behind it, and as named otherwise. Run
- * against real repositories, a clone tracking an origin, since what is
- * checked is what git says about them.
+ * Where a local range's base is read: from where its head leaves a fresh
+ * trunk when the base names the trunk, at its upstream's tip when a
+ * local branch off the trunk has only fallen behind it, and as named
+ * otherwise. Run against real repositories, a clone of a bare origin
+ * that another checkout pushes to, since what is checked is what git
+ * says about them.
  */
 
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { spawnExec } from "../../../lib/core/exec/index.ts";
-import { upstreamBase } from "../../../lib/core/review/upstream-base.ts";
+import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
+import {
+	clearReviewProviders,
+	createDraftStore,
+	createGitProvider,
+	createReviewEngine,
+	filePath,
+	registerReviewProvider,
+} from "../../../lib/core/review/index.ts";
+import {
+	TRUNK_FETCH_MS,
+	upstreamBase,
+} from "../../../lib/core/review/upstream-base.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 
+/** The checkout other people push the trunk from. */
+let elsewhere: string;
+/** The bare repository both checkouts call origin. */
 let origin: string;
+/** The checkout the range is asked about in. */
 let clone: string;
+/** The trunk's first commit, where the clone's origin/main stands. */
+let first: string;
 const exec = spawnExec();
+const fetch = spawnExec({ timeoutMs: TRUNK_FETCH_MS });
 
 beforeEach(async () => {
+	elsewhere = await freshRepo("upstream-elsewhere");
 	origin = await freshRepo("upstream-origin");
 	clone = await freshRepo("upstream-clone");
+	disposeRepo(origin);
 	disposeRepo(clone);
-	await git(origin, "clone", "-q", origin, clone);
+	await git(elsewhere, "clone", "-q", "--bare", elsewhere, origin);
+	await git(elsewhere, "remote", "add", "origin", origin);
+	await git(elsewhere, "clone", "-q", origin, clone);
 	await git(clone, "config", "user.name", "Test");
 	// A clone keeps none of its origin's config, so the fixture's own
 	// identity, and its signing turned off, are set again here.
 	await git(clone, "config", "user.email", "test@example.com");
 	await git(clone, "config", "commit.gpgsign", "false");
+	first = await git(clone, "rev-parse", "origin/main");
 });
 
 afterEach(() => {
+	disposeRepo(elsewhere);
 	disposeRepo(origin);
 	disposeRepo(clone);
+	clearReviewProviders();
 });
 
 async function commit(repo: string, file: string): Promise<string> {
@@ -40,88 +68,263 @@ async function commit(repo: string, file: string): Promise<string> {
 	return git(repo, "rev-parse", "HEAD");
 }
 
-async function originMoves(by: number): Promise<string> {
+/** How many commits the trunk has moved on by, so each adds a file of its own. */
+let moved = 0;
+
+/** The trunk moves on in origin, which the clone has not fetched. */
+async function trunkMoves(by: number): Promise<string> {
 	let tip = "";
-	for (let at = 0; at < by; at += 1) tip = await commit(origin, `o${at}.ts`);
-	await git(clone, "fetch", "-q", "origin");
+	for (let at = 0; at < by; at += 1) {
+		moved += 1;
+		tip = await commit(elsewhere, `t${moved}.ts`);
+	}
+	await git(elsewhere, "push", "-q", "origin", "main");
 	return tip;
 }
 
-describe("where a range's base is read", () => {
-	it("is its upstream's tip when the local branch has only fallen behind", async () => {
-		const tip = await originMoves(3);
+/** A branch cut from `from` in the clone, with one commit of its own. */
+async function branch(name: string, from: string): Promise<string> {
+	await git(clone, "checkout", "-q", "-b", name, from);
+	return commit(clone, `${name}.ts`);
+}
 
-		expect(await upstreamBase(exec, clone, "main")).toEqual({
+/** The fetch, counting the times it is asked to run. */
+function counted(): { fetch: Exec; runs: string[][] } {
+	const runs: string[][] = [];
+	return {
+		runs,
+		fetch: (command, args) => {
+			runs.push(args);
+			return fetch(command, args);
+		},
+	};
+}
+
+describe("a base that names the trunk", () => {
+	it("is read from the merge base when its sha is from before the head was rebased", async () => {
+		await branch("topic", "origin/main");
+		const tip = await trunkMoves(2);
+		await git(clone, "fetch", "-q", "origin");
+		await git(clone, "rebase", "-q", "origin/main", "topic");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, first, "topic"),
+			"the old base sha would hand reviewers the trunk's two commits too",
+		).toEqual({
+			reason: "trunk",
 			ref: "origin/main",
 			commit: tip,
-			behind: 3,
+			named: first,
+		});
+	});
+
+	it("is read against origin's trunk as it is now, fetching a stale tracking ref first", async () => {
+		const tip = await trunkMoves(2);
+		// The head was cut from the fresh trunk elsewhere; only it was fetched.
+		await git(elsewhere, "checkout", "-q", "-b", "topic");
+		await commit(elsewhere, "topic.ts");
+		await git(elsewhere, "push", "-q", "origin", "topic");
+		await git(clone, "fetch", "-q", "origin", "topic:topic");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, "origin/main", "topic"),
+		).toEqual({
+			reason: "trunk",
+			ref: "origin/main",
+			commit: tip,
+			named: first,
+		});
+		expect(
+			await git(clone, "rev-parse", "origin/main"),
+			"the trunk alone was fetched into its tracking ref",
+		).toBe(tip);
+	});
+
+	it("is read at a prefetch ref, fetching nothing", async () => {
+		const tip = await trunkMoves(2);
+		await git(elsewhere, "checkout", "-q", "-b", "topic");
+		await commit(elsewhere, "topic.ts");
+		await git(elsewhere, "push", "-q", "origin", "topic");
+		await git(clone, "fetch", "-q", "origin", "topic:topic");
+		await git(clone, "update-ref", "refs/prefetch/remotes/origin/main", tip);
+		const { fetch: watched, runs } = counted();
+
+		expect(await upstreamBase(exec, watched, clone, "main", "topic")).toEqual({
+			reason: "trunk",
+			ref: "refs/prefetch/remotes/origin/main",
+			commit: tip,
+			named: first,
+		});
+		expect(runs, "a prefetched repository was fetched").toEqual([]);
+		expect(await git(clone, "rev-parse", "origin/main")).toBe(first);
+	});
+
+	it("is read from the tracking ref as it stands when the fetch fails, and says why", async () => {
+		await branch("topic", "origin/main");
+		await git(clone, "remote", "set-url", "origin", join(clone, "gone"));
+
+		expect(
+			await upstreamBase(exec, fetch, clone, "main", "topic"),
+		).toMatchObject({
+			reason: "trunk",
+			ref: "origin/main",
+			commit: first,
+			named: first,
+			stale: expect.stringMatching(/gone/),
+		});
+	});
+
+	it("is read as named when the merge base is what it names", async () => {
+		await branch("topic", "origin/main");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, "main", "topic"),
+		).toBeUndefined();
+	});
+
+	it("is read as named when the trunk already holds the head", async () => {
+		const landed = await trunkMoves(1);
+		await trunkMoves(1);
+		await git(clone, "fetch", "-q", "origin");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, first, landed),
+			"a landed head reads the commits since the base named",
+		).toBeUndefined();
+	});
+});
+
+describe("a base off the trunk", () => {
+	it("is read as named when the head holds it, as a stack's parent", async () => {
+		const parent = await branch("parent", "origin/main");
+		await branch("child", "parent");
+		await trunkMoves(1);
+
+		expect(
+			await upstreamBase(exec, fetch, clone, "parent", "child"),
+		).toBeUndefined();
+		expect(
+			await upstreamBase(exec, fetch, clone, parent, "child"),
+		).toBeUndefined();
+	});
+
+	it("is refused when neither the head nor the trunk holds it, naming the merge base", async () => {
+		await branch("side", "origin/main");
+		await branch("topic", "origin/main");
+
+		await expect(
+			upstreamBase(exec, fetch, clone, "side", "topic"),
+		).rejects.toThrow(
+			`Ask with ${first} as the base, the merge base of origin/main and topic.`,
+		);
+	});
+
+	it("is its upstream's tip when the local branch has only fallen behind", async () => {
+		await git(elsewhere, "checkout", "-q", "-b", "release");
+		await commit(elsewhere, "release.ts");
+		await git(elsewhere, "push", "-q", "origin", "release");
+		await git(clone, "fetch", "-q", "origin");
+		await git(clone, "branch", "-q", "release", "origin/release");
+		await commit(elsewhere, "r1.ts");
+		const r2 = await commit(elsewhere, "r2.ts");
+		await git(elsewhere, "push", "-q", "origin", "release");
+		await git(clone, "fetch", "-q", "origin");
+		await branch("topic", "origin/release");
+
+		expect(await upstreamBase(exec, fetch, clone, "release", "topic")).toEqual({
+			reason: "behind",
+			ref: "origin/release",
+			commit: r2,
+			behind: 2,
 		});
 	});
 
 	it("is the tracking ref's tip, never a tag of the same short name", async () => {
-		const first = await git(clone, "rev-parse", "HEAD");
-		const tip = await originMoves(2);
+		await git(elsewhere, "checkout", "-q", "-b", "release");
+		const cut = await commit(elsewhere, "release.ts");
+		await git(elsewhere, "push", "-q", "origin", "release");
+		await git(clone, "fetch", "-q", "origin");
+		await git(clone, "branch", "-q", "release", "origin/release");
+		const tip = await commit(elsewhere, "r1.ts");
+		await git(elsewhere, "push", "-q", "origin", "release");
+		await git(clone, "fetch", "-q", "origin");
 		// A tag of the upstream's short name, which git finds before a
 		// remote-tracking ref of the same name.
-		await git(clone, "update-ref", "refs/tags/origin/main", first);
+		await git(clone, "update-ref", "refs/tags/origin/release", cut);
+		await branch("topic", "remotes/origin/release");
 
 		expect(
-			await upstreamBase(exec, clone, "main"),
+			await upstreamBase(exec, fetch, clone, "release", "topic"),
 			"the upstream's own tip, under the name git gives it beside the tag",
-		).toMatchObject({ ref: "remotes/origin/main", commit: tip });
+		).toMatchObject({ ref: "remotes/origin/release", commit: tip });
 	});
 
-	it("is the branch as named when it is level with its upstream", async () => {
-		expect(await upstreamBase(exec, clone, "main")).toBeUndefined();
-	});
-
-	it("is the branch as named when it holds commits its upstream lacks", async () => {
-		await originMoves(2);
-		await commit(clone, "mine.ts");
-
-		expect(await upstreamBase(exec, clone, "main")).toBeUndefined();
-	});
-
-	it("is the branch as named when its upstream already holds the head", async () => {
-		const landed = await commit(origin, "landed.ts");
-		await originMoves(2);
-
-		expect(
-			await upstreamBase(exec, clone, "main", landed),
-			"a landed branch reads the commits since the base named",
-		).toBeUndefined();
-		expect(
-			await upstreamBase(exec, clone, "main", "origin/main"),
-		).toBeUndefined();
-	});
-
-	it("is its upstream's tip when the head is past it, HEAD included", async () => {
-		const tip = await originMoves(2);
-		await git(clone, "checkout", "-q", "-b", "topic", "origin/main");
-		await commit(clone, "topic.ts");
-
-		for (const head of ["topic", "HEAD"]) {
-			expect(await upstreamBase(exec, clone, "main", head), head).toEqual({
-				ref: "origin/main",
-				commit: tip,
-				behind: 2,
-			});
-		}
-	});
-
-	it("is the branch as named when it tracks nothing", async () => {
+	it("is read as named when it tracks nothing", async () => {
 		// Not even where git would set one up for a branch cut from a
 		// remote's, as branch.autoSetupMerge may say.
-		await git(clone, "branch", "-q", "--no-track", "solo", "origin/main");
-		await originMoves(1);
+		await git(
+			clone,
+			"checkout",
+			"-q",
+			"--no-track",
+			"-b",
+			"solo",
+			"origin/main",
+		);
+		await commit(clone, "solo.ts");
+		await branch("topic", "solo");
 
-		expect(await upstreamBase(exec, clone, "solo")).toBeUndefined();
+		expect(
+			await upstreamBase(exec, fetch, clone, "solo", "topic"),
+		).toBeUndefined();
 	});
+});
 
-	it("is the ref as named when it is no local branch", async () => {
-		const tip = await originMoves(1);
+describe("a checkout with no origin", () => {
+	it("reads its base as named, refusing nothing, since there is no trunk to read", async () => {
+		const repo = await freshRepo("upstream-alone");
+		try {
+			await git(repo, "checkout", "-q", "-b", "side");
+			await commit(repo, "side.ts");
+			await git(repo, "checkout", "-q", "-b", "topic", "main");
+			await commit(repo, "topic.ts");
 
-		expect(await upstreamBase(exec, clone, "origin/main")).toBeUndefined();
-		expect(await upstreamBase(exec, clone, tip)).toBeUndefined();
+			expect(
+				await upstreamBase(exec, fetch, repo, "side", "topic"),
+			).toBeUndefined();
+		} finally {
+			disposeRepo(repo);
+		}
+	});
+});
+
+describe("a range bound from a checkout", () => {
+	it("diffs from the merge base it describes", async () => {
+		await branch("topic", "origin/main");
+		await trunkMoves(2);
+		await git(clone, "fetch", "-q", "origin");
+		await git(clone, "rebase", "-q", "origin/main", "topic");
+		registerReviewProvider(createGitProvider({ exec }));
+		const drafts = mkdtempSync(join(tmpdir(), "upstream-drafts-"));
+		try {
+			const engine = createReviewEngine({
+				exec,
+				fetch,
+				store: createDraftStore(drafts),
+			});
+
+			const bound = await engine.fromLocal(clone, {
+				base: first,
+				head: "topic",
+			});
+			const files = (await bound.diffModel()).files.map(filePath);
+
+			expect(files, "the trunk's own commits were diffed too").toEqual([
+				"topic.ts",
+			]);
+			expect(bound.target).toMatchObject({ kind: "range", base: first });
+		} finally {
+			rmSync(drafts, { recursive: true, force: true });
+		}
 	});
 });

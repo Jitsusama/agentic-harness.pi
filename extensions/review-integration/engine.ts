@@ -25,7 +25,7 @@ import {
 } from "../../lib/core/review/index.ts";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
-import { reviewExec } from "./commands.ts";
+import { reviewExec, trunkFetchExec } from "./commands.ts";
 import { loadReviewConfig } from "./config.ts";
 
 /** Where drafts live. */
@@ -360,6 +360,7 @@ export async function reviewEngine(_pi: ExtensionAPI): Promise<Session> {
 	mine.session = {
 		engine: createReviewEngine({
 			exec: reviewExec,
+			fetch: trunkFetchExec,
 			store: createDraftStore(draftDir()),
 			...(Object.keys(config).length > 0 ? { config } : {}),
 		}),
