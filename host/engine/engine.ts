@@ -17,7 +17,8 @@
  * service. How pi builds, replaces and loses a session is in
  * conversation-build.ts; what its requests keep past a park, in
  * kept-requests.ts; what a stop keeps, a close ends and a restart would
- * end, in stopping.ts.
+ * end, in stopping.ts. Long because those steps and answers share one
+ * engine's state, which a further split would pass between files.
  */
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -68,6 +69,7 @@ import {
 import { heldLogs } from "./held-logs.ts";
 import { loadHostPi } from "./host-pi.ts";
 import { KEY_VARIABLES, keptRequests } from "./kept-requests.ts";
+import { parkPresence } from "./park-presence.ts";
 import { parking } from "./parking.ts";
 import { piLibrary } from "./pi-library.ts";
 import {
@@ -175,6 +177,8 @@ export async function createEngine(
 	const { warming } = requests;
 	const parked = parking({
 		stateDir: options.stateDir,
+		// Said for a conversation its own pi can't speak for (#2483).
+		presence: parkPresence({ report }),
 		stop: (sessionId, why, carrying) => host.stop(sessionId, why, carrying),
 		carries: parkCarries,
 		// A child's process ends once it parks, so its next one takes up
@@ -761,6 +765,9 @@ export async function createEngine(
 			}),
 
 		parkSettled: (sessionId) => parked.settled(sessionId),
+
+		// Said running at once, before a start that waits its turn (#2483).
+		waking: (sessionId) => parked.waking(sessionId),
 
 		// What restsParked took on, given up to the child that runs it now.
 		movedOut(sessionId) {

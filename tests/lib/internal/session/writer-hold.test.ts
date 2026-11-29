@@ -141,6 +141,7 @@ describe("the hold that keeps plain pi off a log", () => {
 			realm: "work",
 			open: false,
 			parked: true,
+			wake: join(root, "wake"),
 		});
 		expect(
 			Date.now() - asked,

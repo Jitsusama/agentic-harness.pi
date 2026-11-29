@@ -317,7 +317,21 @@ plain pi's marker still naming this host's wake file
 (`restsParked`): it builds nothing, watches the wake file as the park
 did, and a wake written while the host was down wakes it once the host
 listens. Any other it resumes clearing the marker, so the conversation
-counts idle from its log and parks again at its first look. While a conversation is parked, parked-warming.ts keeps its
+counts idle from its log and parks again at its first look.
+
+The host says these turns in the conversation's presence itself
+(park-presence.ts), since its own pi can't: one it takes on resting,
+as a child that crashed or was stopped is (`restGivenUp`), reads
+`parked` with its wake file, as an idle park says, so the census takes
+it as there and a question or hold sent to it wakes it, where before it
+read as gone under its dead child's pid (#2483). A wake says it runs
+at once, as the service's wake begins (`ConversationEngine.waking`),
+naming no process until its new pi publishes, rather than parked
+until a start that waits its turn has run; a wake that starts nothing
+says parked again while its wake is still watched. Each rewrite is on
+the thread, whole, past the host's mirror, so it lands before the
+child's own first publish; one that fails is reported, and the
+conversation's pi says the truth once it runs. While a conversation is parked, parked-warming.ts keeps its
 cache entry warm, on what kept-requests.ts kept of it, from the carry its session's warming wrote as it
 parked (`lib/internal/cache/warming-carry.ts`): on the session's schedule, at
 most four warms in all, through pi's model runtime with the

@@ -67,6 +67,7 @@ import {
 } from "../../lib/internal/session/refused-wake.ts";
 import type { CarriedShell } from "../../lib/internal/shell/carried.ts";
 import { type SteerWatch, watchWakingSteers } from "../../lib/mesh/parked.ts";
+import type { ParkPresence } from "./park-presence.ts";
 import {
 	carriedCalls,
 	forgetCarriedCalls,
@@ -146,6 +147,12 @@ export interface Parking {
 	 * as its park would have, waking it for one written meanwhile.
 	 */
 	rests(sessionId: string): void;
+	/**
+	 * A wake is starting it: say so in its presence at once, answering what
+	 * to call once that wake settles, which says it parked again while its
+	 * wake is still watched, as after a wake that started nothing.
+	 */
+	waking(sessionId: string): () => void;
 	/**
 	 * It is asked for: wake it, or once its park settles. Settles once the
 	 * wake has, rejecting with why it failed, so whoever asked can say so
@@ -310,6 +317,11 @@ export function parking(options: {
 	readonly watch?: FolderWatch;
 	/** A line for the journal: a park that carried calls, and their end. */
 	readonly said?: (line: string) => void;
+	/**
+	 * What its presence says while the host speaks for it: parked as it
+	 * rests, running as it wakes (park-presence.ts). None, its pi alone says.
+	 */
+	readonly presence?: ParkPresence;
 	/** Keeps a refused wake, unless `signal` aborts first; on disk off the thread unless a test says. */
 	readonly keepRefusal?: (
 		wake: string,
@@ -815,7 +827,19 @@ export function parking(options: {
 			started(done);
 			return done;
 		},
-		rests: watchWake,
+		// Rested by the host, not parked by its own pi, as a child that
+		// crashed or was stopped is: the host says parked for it (#2483).
+		rests(sessionId) {
+			watchWake(sessionId);
+			options.presence?.parked(sessionId, wakeFile(sessionId));
+		},
+		waking(sessionId) {
+			options.presence?.woken(sessionId);
+			return () => {
+				if (sleepers.has(sessionId) || owed.has(sessionId))
+					options.presence?.parked(sessionId, wakeFile(sessionId));
+			};
+		},
 		wake,
 		// A park still under way may fail its stop, which is owed once it settles.
 		settled: (sessionId) => {

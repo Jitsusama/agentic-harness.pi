@@ -44,6 +44,62 @@ export function saysParked(presence: Pick<Presence, "state">): boolean {
 	return presence.state === "parked";
 }
 
+/**
+ * What a presence says once its holder rests its session parked, its pi
+ * having ended without parking itself, as a child that crashed or was
+ * stopped does: what an idle park says (peer.ts's `park`), its wake file
+ * and all, so a sender wakes it as it would one parked idle (#2483).
+ * Nothing where it says so already.
+ */
+export function parkedPresence(
+	presence: Presence,
+	wake: string,
+	at: Date,
+): Presence | undefined {
+	if (
+		saysParked(presence) &&
+		presence.wake === wake &&
+		!presence.busy &&
+		presence.ended === undefined
+	)
+		return undefined;
+	const {
+		ended: _ended,
+		since: _since,
+		step: _step,
+		stepDetail: _stepDetail,
+		...kept
+	} = presence;
+	return {
+		...kept,
+		busy: false,
+		state: "parked",
+		wake,
+		at: at.toISOString(),
+	};
+}
+
+/**
+ * What a parked presence says once its holder starts it again, before
+ * its own pi can: running, idle, with no wake, and no process named, since
+ * the one it names is gone and the next isn't known yet, which a census
+ * takes as there (liveness.ts). Its pi's first publish names its own.
+ * Nothing for a presence not parked, which its running pi keeps.
+ */
+export function wokenPresence(
+	presence: Presence,
+	at: Date,
+): Presence | undefined {
+	if (!saysParked(presence)) return undefined;
+	const { wake: _wake, owner: _owner, ...kept } = presence;
+	return {
+		...kept,
+		busy: false,
+		state: presence.wants === undefined ? "listening" : "waiting",
+		at: at.toISOString(),
+	};
+}
+
 /** A parked peer as one listening for a message. */
 function listenerOf(parked: Presence) {
 	return {

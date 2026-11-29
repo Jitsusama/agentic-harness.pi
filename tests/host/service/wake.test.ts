@@ -119,6 +119,35 @@ describe("waking a parked conversation", () => {
 		expect(host.holds(sessionId), "it runs again").toBe("idle");
 	});
 
+	it("says it runs before its start, and settles what it says once that start is through", async () => {
+		const said: string[] = [];
+		const fake = engine({
+			waking: vi.fn((id: string) => {
+				said.push(`waking ${id}`);
+				return () => said.push(`settled ${id}`);
+			}),
+			resume: vi.fn(async (entry) => {
+				said.push(`resumed ${entry.sessionId}`);
+				register(entry);
+			}),
+		});
+		const backend = backendWith(fake);
+		const sessionId = await parked(backend);
+
+		await backend.wake(sessionId);
+
+		expect(said, "running to its readers before its start begins").toEqual([
+			`waking ${sessionId}`,
+			`resumed ${sessionId}`,
+			`settled ${sessionId}`,
+		]);
+		await backend.wake(sessionId);
+		expect(
+			fake.waking,
+			"one awake already is said nothing of",
+		).toHaveBeenCalledOnce();
+	});
+
 	it("leaves one released while it slept gone, telling its screen why, even with the wake asked first", async () => {
 		const fake = engine();
 		const backend = backendWith(fake);

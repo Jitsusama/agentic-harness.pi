@@ -27,7 +27,8 @@ export interface SessionDivergence {
  * repairs this the moment a session loads a quest, but until then an
  * operator has no way to see it; this surfaces it read-only, without
  * loading or mutating anything. A single-membership store returns an
- * empty list.
+ * empty list. A record attached by hand (`deliberate`) is left out, as
+ * reconcile leaves it: being active beside the loaded quest is meant.
  */
 export function auditSessionMembership(state: QuestState): SessionDivergence[] {
 	const { index } = discoverQuests(state.questsRoot);
@@ -36,8 +37,9 @@ export function auditSessionMembership(state: QuestState): SessionDivergence[] {
 		for (const s of entry.doc.frontMatter.sessions) {
 			// A missing status reads as active, matching how the rest of
 			// the code treats legacy records, so a status-less duplicate is
-			// still caught as a conflict.
-			if ((s.status ?? "active") === "active") {
+			// still caught as a conflict. One attached by hand beside its
+			// loaded quest is meant, so it is no divergence to repair.
+			if ((s.status ?? "active") === "active" && !s.deliberate) {
 				const list = bySession.get(s.id) ?? [];
 				list.push(entry.doc.frontMatter.id);
 				bySession.set(s.id, list);

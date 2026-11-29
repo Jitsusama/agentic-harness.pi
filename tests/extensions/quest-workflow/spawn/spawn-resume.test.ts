@@ -1,10 +1,23 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import { rosterDir, rosterPath } from "../../../../lib/core/session/roster.ts";
+import { stateDir } from "../../../../lib/internal/paths.ts";
+import { tickedOwnerNow } from "../../../../lib/internal/process-ticks.ts";
+import {
+	parkFolder,
+	writeParked,
+} from "../../../../lib/internal/session/park.ts";
 import {
 	clearTerminalDrivers,
 	registerTerminalDriver,
@@ -68,6 +81,27 @@ afterEach(() => {
 	envGuard.leave();
 });
 
+/** Keep a session on a host's roster, as that host does. */
+function keepOnRoster(key: string, sessionId: string): void {
+	mkdirSync(rosterDir(), { recursive: true });
+	writeFileSync(
+		rosterPath(key),
+		JSON.stringify({
+			v: 1,
+			key,
+			sessions: [
+				{
+					sessionId,
+					file: join(tmpRoot, `${sessionId}.jsonl`),
+					cwd: tmpRoot,
+					attended: false,
+					since: new Date().toISOString(),
+				},
+			],
+		}),
+	);
+}
+
 async function questWithIdleSession() {
 	const state = buildState();
 	const created = await handle(state, fakePi(), fakeCtx(tmpRoot, "spawner"), {
@@ -112,23 +146,7 @@ describe("spawn resume", () => {
 		// Its log stands still for an hour, and its record names a plain pi
 		// long gone: only the roster says it is the host's.
 		writeLog(kept, 60 * 60 * 1000);
-		mkdirSync(rosterDir(), { recursive: true });
-		writeFileSync(
-			rosterPath("work-background"),
-			JSON.stringify({
-				v: 1,
-				key: "work-background",
-				sessions: [
-					{
-						sessionId: kept,
-						file: join(tmpRoot, `${kept}.jsonl`),
-						cwd: tmpRoot,
-						attended: false,
-						since: new Date().toISOString(),
-					},
-				],
-			}),
-		);
+		keepOnRoster("work-background", kept);
 
 		const result = await handle(state, fakePi(), ctx, {
 			action: "spawn-tab",
@@ -144,6 +162,125 @@ describe("spawn resume", () => {
 		expect(result.message).toContain(
 			`mycelium --realm work attach --host work-background --session ${kept}`,
 		);
+	});
+
+	it("wakes a session its running host rested parked after its process ended, answering as for one open there", async () => {
+		// 1DZYLJ on 28 November: its child crashed, its host rested it
+		// parked, and a spawn refused it for four hours.
+		const state = buildState();
+		const ctx = fakeCtx(tmpRoot, "spawner");
+		await handle(state, fakePi(), ctx, { action: "create", title: "Alpha" });
+		const crashed = "01a1be5c-fff0-70a1-9301-f505d5634bf6";
+		await handle(state, fakePi(), ctx, {
+			action: "session-attach",
+			sessionId: crashed,
+		});
+		writeLog(crashed, 60 * 60 * 1000);
+		keepOnRoster("work-background", crashed);
+		// Its host runs: this very process stands for it.
+		const owner = await tickedOwnerNow();
+		if (!owner) throw new Error("this process's start can't be told");
+		const hosts = stateDir("hosts");
+		mkdirSync(hosts, { recursive: true });
+		writeFileSync(
+			join(hosts, `${owner.pid}-${owner.startTicks}.json`),
+			JSON.stringify({ key: "work-background", owner, sessions: [] }),
+		);
+		const wake = join(tmpRoot, "wake");
+		writeParked({
+			session: crashed,
+			sessionFile: join(tmpRoot, `${crashed}.jsonl`),
+			cwd: tmpRoot,
+			addresses: ["1DZYLJ"],
+			parkedAt: new Date().toISOString(),
+			pid: owner.pid,
+			wake,
+		});
+
+		try {
+			const result = await handle(state, fakePi(), ctx, {
+				action: "spawn-tab",
+				id: state.questId as string,
+			});
+
+			expect(spawned, "a second pi on the host's log").toBeUndefined();
+			expect(result).toMatchObject({
+				ok: true,
+				details: {
+					how: "hosted",
+					host: "work-background",
+					sessionId: crashed,
+					open: true,
+					woken: true,
+				},
+			});
+			expect(existsSync(wake), "its wake file written").toBe(true);
+			expect(JSON.parse(readFileSync(wake, "utf8"))).toMatchObject({
+				session: crashed,
+				messageId: "quest-spawn",
+			});
+		} finally {
+			rmSync(hosts, { recursive: true, force: true });
+			rmSync(parkFolder(), { recursive: true, force: true });
+		}
+	});
+
+	it("only says it would wake a session its host rested parked when the spawn is a dry run", async () => {
+		const state = buildState();
+		const ctx = fakeCtx(tmpRoot, "spawner");
+		await handle(state, fakePi(), ctx, { action: "create", title: "Alpha" });
+		const crashed = "01a1be5c-fff0-70a1-9301-f505d5634bf6";
+		await handle(state, fakePi(), ctx, {
+			action: "session-attach",
+			sessionId: crashed,
+		});
+		writeLog(crashed, 60 * 60 * 1000);
+		keepOnRoster("work-background", crashed);
+		const owner = await tickedOwnerNow();
+		if (!owner) throw new Error("this process's start can't be told");
+		const hosts = stateDir("hosts");
+		mkdirSync(hosts, { recursive: true });
+		writeFileSync(
+			join(hosts, `${owner.pid}-${owner.startTicks}.json`),
+			JSON.stringify({ key: "work-background", owner, sessions: [] }),
+		);
+		const wake = join(tmpRoot, "wake");
+		writeParked({
+			session: crashed,
+			sessionFile: join(tmpRoot, `${crashed}.jsonl`),
+			cwd: tmpRoot,
+			addresses: ["1DZYLJ"],
+			parkedAt: new Date().toISOString(),
+			pid: owner.pid,
+			wake,
+		});
+
+		try {
+			const result = await handle(state, fakePi(), ctx, {
+				action: "spawn-tab",
+				id: state.questId as string,
+				dryRun: true,
+			});
+
+			expect(spawned, "a second pi on the host's log").toBeUndefined();
+			expect(existsSync(wake), "its wake file written").toBe(false);
+			expect(result).toMatchObject({
+				ok: true,
+				details: {
+					how: "hosted",
+					host: "work-background",
+					sessionId: crashed,
+					open: false,
+					wouldWake: true,
+				},
+			});
+			if (!result.ok) throw new Error("expected ok");
+			expect(result.details).not.toHaveProperty("woken");
+			expect(result.message).toContain(`Would wake session ${crashed}`);
+		} finally {
+			rmSync(hosts, { recursive: true, force: true });
+			rmSync(parkFolder(), { recursive: true, force: true });
+		}
 	});
 
 	it("suppresses the resume note when an explicit command is given", async () => {

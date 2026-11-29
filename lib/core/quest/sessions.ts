@@ -147,7 +147,7 @@ export function detachSessionIfOwner(
 			// A different live instance owns the record: leave it be.
 			if (s.instanceId !== undefined && s.instanceId !== instanceId) return s;
 			hit = true;
-			return { ...s, status: "detached" as const };
+			return detachedRecord(s);
 		});
 		if (!hit) return undefined;
 		detached = true;
@@ -155,6 +155,15 @@ export function detachSessionIfOwner(
 	});
 	if (!result.ok) return result;
 	return { ok: true, detached };
+}
+
+/**
+ * A session's record once detached: a detach, by hand or not, ends a
+ * deliberate attach too, so a later load's attach is reconciled as any.
+ */
+function detachedRecord(session: QuestSession): QuestSession {
+	const { deliberate: _ended, ...rest } = session;
+	return { ...rest, status: "detached" };
 }
 
 /** Mark a session as detached on the loaded quest. */
@@ -171,8 +180,10 @@ export function detachSessionFromLoaded(
  * quest: detach the session from every quest other than the one being
  * kept. The switch path already releases the immediate prior quest;
  * this catches stragglers left by earlier runs or a lost state, so a
- * session never lingers active on several quests at once. Returns the
- * ids it detached the session from.
+ * session never lingers active on several quests at once. A record
+ * attached by hand (`deliberate`) is no straggler: the session was put
+ * there beside its loaded quest on purpose, so it stays active until
+ * a detach. Returns the ids it detached the session from.
  */
 export function reconcileSessionMembership(
 	state: QuestState,
@@ -185,7 +196,7 @@ export function reconcileSessionMembership(
 		const fm = entry.doc.frontMatter;
 		if (fm.id === keepQuestId) continue;
 		const holdsActive = fm.sessions.some(
-			(s) => s.id === sessionId && s.status !== "detached",
+			(s) => s.id === sessionId && s.status !== "detached" && !s.deliberate,
 		);
 		if (!holdsActive) continue;
 		const result = detachSessionInQuestDir(entry.dir, sessionId);
@@ -209,7 +220,7 @@ export function detachSessionInQuestDir(
 			if (s.id !== sessionId) return s;
 			if (s.status === "detached") return s;
 			hit = true;
-			return { ...s, status: "detached" as const };
+			return detachedRecord(s);
 		});
 		if (!hit) return undefined;
 		detached = true;

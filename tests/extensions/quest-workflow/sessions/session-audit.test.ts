@@ -45,13 +45,22 @@ async function createQuest(
 	return { id, dir: join(tmpRoot, "quests", id) };
 }
 
-function addActiveSession(dir: string, sessionId: string): void {
+function addActiveSession(
+	dir: string,
+	sessionId: string,
+	deliberate?: true,
+): void {
 	const path = join(dir, "README.md");
 	const parsed = parseQuestFrontMatter(readFileSync(path, "utf8"));
 	if (!parsed) throw new Error("unreadable");
 	parsed.frontMatter.sessions = [
 		...parsed.frontMatter.sessions.filter((s) => s.id !== sessionId),
-		{ id: sessionId, started: new Date().toISOString(), status: "active" },
+		{
+			id: sessionId,
+			started: new Date().toISOString(),
+			status: "active",
+			...(deliberate ? { deliberate } : {}),
+		},
 	];
 	writeFileSync(
 		path,
@@ -114,6 +123,16 @@ describe("auditSessionMembership", () => {
 		const state = buildState();
 		const a = await createQuest(state, "Alpha");
 		addActiveSession(a.dir, "sess-y");
+		expect(auditSessionMembership(state)).toEqual([]);
+	});
+
+	it("counts no record attached by hand beside the loaded quest as a divergence", async () => {
+		const state = buildState();
+		const a = await createQuest(state, "Alpha");
+		const b = await createQuest(state, "Bravo");
+		addActiveSession(a.dir, "sess-z");
+		addActiveSession(b.dir, "sess-z", true);
+
 		expect(auditSessionMembership(state)).toEqual([]);
 	});
 

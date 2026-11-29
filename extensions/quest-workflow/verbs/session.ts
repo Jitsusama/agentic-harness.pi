@@ -334,7 +334,10 @@ async function spawnNaming(
 	const resuming =
 		resume && "id" in resume && !params.command?.trim() ? resume.id : undefined;
 	const hold = resuming ? await hostHold(resuming) : undefined;
-	if (resuming && hold) return reachedInHost(resuming, hold);
+	if (resuming && hold)
+		return reachedInHost(resuming, hold, {
+			...(params.dryRun ? { dryRun: true } : {}),
+		});
 	// Named before the session starts, so it starts drawing on it, once
 	// where it runs is settled: a reopen runs where its session ran, below.
 	// Only for this machine: its providers know its folders, not another's.

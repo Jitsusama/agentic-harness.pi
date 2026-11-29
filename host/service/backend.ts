@@ -114,6 +114,12 @@ export interface ConversationEngine {
 	 */
 	leaveToStart?(entry: RosterEntry): string | undefined;
 	/**
+	 * A wake is about to start a held conversation: its presence says it
+	 * runs at once. Answers what to call once the wake settles, which says
+	 * it parked again where it still rests.
+	 */
+	waking?(sessionId: string): () => void;
+	/**
 	 * Whether a conversation the host holds has lost its session file, so
 	 * nothing could ever resume it: a start drops it rather than keep it.
 	 */
@@ -462,6 +468,9 @@ export function hostBackend(options: {
 				roster.entries().some((held) => held.sessionId !== sessionId) ||
 				beginning > 0;
 			beginning += 1;
+			// Running from now, to anyone reading its presence, rather than
+			// parked until its start has passed every gate (#2483).
+			const woke = engine.waking?.(sessionId);
 			try {
 				if (another) await options.admitAnother?.("wake");
 				if (children?.moves(sessionId)) {
@@ -475,6 +484,7 @@ export function hostBackend(options: {
 				} else await engine.resume(entry, true);
 			} finally {
 				beginning -= 1;
+				woke?.();
 			}
 		});
 	}

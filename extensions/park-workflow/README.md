@@ -178,7 +178,14 @@ leave it out.
 
 1. The mesh says `parked` in the session's presence. Senders take a
    parked peer as there while its marker stands, so what they send
-   it rests on disk until it starts again, as between runs.
+   it rests on disk until it starts again, as between runs. A host
+   says the same for a conversation it rests parked once its process
+   ended without a park, and says it runs as it wakes one
+   (`host/engine/park-presence.ts`), so a crash park wakes on a
+   question as an idle park does. While its host runs, a reader of
+   its hold (`hostHold`) says it is parked and names its wake file,
+   and a quest spawn or reopen of it writes that file, waking it
+   rather than refusing it.
 2. It writes its marker,
    `park-workflow/parked/<session-id>.json`, naming its log, its
    folder, its addresses, its quest, when it parked, the idle limit

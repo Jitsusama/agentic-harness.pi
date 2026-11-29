@@ -22,7 +22,11 @@ import {
 	type SessionRecord,
 	startedAgain,
 } from "../../../lib/internal/quest/sessions/session-registry.ts";
-import { attachWords } from "../../../lib/internal/session/host-holds.ts";
+import {
+	attachWords,
+	type WakeWriter,
+	wakeHeld,
+} from "../../../lib/internal/session/host-holds.ts";
 import {
 	describePlan,
 	type OpenOptions,
@@ -125,6 +129,8 @@ export async function reopenLostSessions(
 		 * (reopen-in-place.ts).
 		 */
 		readonly settle?: (sessions: readonly string[]) => Promise<Settled>;
+		/** Writes the wake file of one a host holds parked; a whole write by default. */
+		readonly writeWake?: WakeWriter;
 		/** Where each session's window goes under niri. */
 		readonly placeOf?: (record: SessionRecord) => WindowPlace | undefined;
 		/** The orchestrator, workspace and title each window is placed by. */
@@ -138,6 +144,7 @@ export async function reopenLostSessions(
 		saved = savedSessions(),
 		handOver,
 		settle,
+		writeWake,
 		placeOf,
 		handedPlaceOf = () => ({}),
 		...open
@@ -157,12 +164,21 @@ export async function reopenLostSessions(
 			? await settle(records.map((record) => record.sessionId))
 			: undefined;
 	if (settled) {
+		let woke = 0;
 		for (const { session, hold } of settled.hosted) {
+			// One its host holds parked is woken there, as one open is left
+			// there, never reopened beside it nor refused (#2483).
+			if (wakeHeld(session, hold, "quest-reopen", writeWake)) woke += 1;
 			outcome.hosted.push({
 				sessionId: session,
 				host: hold.key,
 				attach: attachWords(hold, session),
 			});
+		}
+		if (woke > 0) {
+			outcome.notes.push(
+				`woke ${count(woke, "session")} a host held parked, through ${woke === 1 ? "its wake file" : "their wake files"}`,
+			);
 		}
 		outcome.woken.push(...settled.woken);
 		outcome.running.push(...settled.running);

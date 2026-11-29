@@ -811,6 +811,49 @@ describe("a reopen that replaces windows", () => {
 			"closed 1 window a dead session had left with no pi in it",
 		);
 	});
+
+	it("wakes one its running host holds parked through its wake file, answering it as one the host holds open", async () => {
+		const typed = recordingDriver();
+		const records = [lostSession("sess-crashed", "QEST-1")];
+		for (const record of records) saveRecord(record);
+		const written: string[][] = [];
+
+		const outcome = await reopenLostSessions(records, {
+			confirmMs: 300,
+			settle: async () => ({
+				hosted: [
+					{
+						session: "sess-crashed",
+						hold: {
+							key: "work-background",
+							realm: "work",
+							open: false,
+							parked: true,
+							wake: "/run/pi-host/sess-crashed/wake",
+						},
+					},
+				],
+				running: [],
+				woken: [],
+				parked: [],
+				reopen: [],
+				closed: 0,
+			}),
+			writeWake: (file, sessionId, by) => written.push([file, sessionId, by]),
+		});
+
+		expect(written).toEqual([
+			["/run/pi-host/sess-crashed/wake", "sess-crashed", "quest-reopen"],
+		]);
+		expect(typed, "nothing opened beside its host").toEqual([]);
+		expect(outcome.failed, "never refused").toEqual([]);
+		expect(outcome.hosted.map((one) => one.sessionId)).toEqual([
+			"sess-crashed",
+		]);
+		expect(outcome.notes).toContain(
+			"woke 1 session a host held parked, through its wake file",
+		);
+	});
 });
 
 /** A hosted session's record, its host's to keep running, from the boot before. */

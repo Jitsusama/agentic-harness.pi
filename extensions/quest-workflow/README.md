@@ -133,7 +133,12 @@ shipped and tested.
   orchestrator for a quest that never had one.
 - **Sessions**: `session-attach`, `session-detach`,
   `session-rename`, `session-audit` (report any session active on
-  more than one quest).
+  more than one quest). Loading a quest, and each start on one,
+  detaches the session from every other quest it still reads active
+  on, as a straggler of an earlier run. A `session-attach` marks its
+  record `deliberate`, so that one stays active beside the loaded
+  quest through a reload or resume, and the audit doesn't count it;
+  any detach clears the mark.
 - **Working trees**: `tree-add`, `tree-adopt`, `tree-list`,
   `tree-release`, `tree-expand`. `tree-add` scaffolds a fresh
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`
@@ -182,7 +187,10 @@ shipped and tested.
   with `force`, or a `spawn` that resumes a session, opens anything,
   it asks the machine's node what it holds (`mycelium held`). A
   session a holder still runs is left alone; one held parked is
-  woken in its own window; and for the rest, every window still
+  woken in its own window, and one a running pi host holds parked,
+  for an idle park or because its process ended, is woken through
+  its park's wake file and answered as one the host holds open,
+  never refused (#2483); and for the rest, every window still
   showing it with no pi left under it is closed: the holder's, and
   any kitty window marked `pi_session=<id>`. A window it opens
   itself ends with its pi (`exec`), carries that mark, and sits

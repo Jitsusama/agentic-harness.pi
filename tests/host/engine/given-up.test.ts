@@ -6,11 +6,16 @@
  * its child crashed mid-turn loses that marker, so the next start
  * resumes it (F139).
  */
-import { mkdtemp, rm, utimes } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leaveToStart, restGivenUp } from "../../../host/engine/given-up.ts";
+import {
+	type ParkPresence,
+	parkPresence,
+} from "../../../host/engine/park-presence.ts";
 import { parking } from "../../../host/engine/parking.ts";
 import type { RosterEntry } from "../../../lib/core/session/roster.ts";
 import {
@@ -19,6 +24,7 @@ import {
 	readParked,
 	writeParked,
 } from "../../../lib/internal/session/park.ts";
+import { type Presence, presenceFileName } from "../../../lib/mesh/presence.ts";
 import { until } from "../../support/until.ts";
 
 const A = "a0000000-0000-4000-8000-000000000001";
@@ -44,13 +50,14 @@ function entry(): RosterEntry {
 }
 
 /** A host's parking, whose wakes `asking` hears, and where its markers lie. */
-function hostParking(runs = false) {
+function hostParking(runs = false, presence?: ParkPresence) {
 	const asking = vi.fn((_sessionId: string) => Promise.resolve());
 	const parked = parking({
 		stateDir: join(dir, "engine"),
 		stop: async () => undefined,
 		asking: () => asking,
 		report: vi.fn(),
+		...(presence ? { presence } : {}),
 	});
 	const takenOn: string[] = [];
 	const parks = join(dir, "parks");
@@ -70,6 +77,76 @@ function hostParking(runs = false) {
 	};
 	return { asking, parked, takenOn, parks, place };
 }
+
+/** What a child that crashed mid-turn leaves in its presence: busy, its dead process named. */
+const crashLeft: Presence = {
+	session: A,
+	addresses: ["1DZYLJ"],
+	groups: [],
+	worksOn: "",
+	owns: [],
+	busy: true,
+	state: "busy",
+	since: "2026-11-28T01:50:00.000Z",
+	owner: { pid: 40, startedAt: 1000 },
+	hosted: { host: "work-background", conversation: A },
+	at: "2026-11-28T01:50:00.000Z",
+};
+
+describe("a given-up child's conversation, as its presence says", () => {
+	/** A host whose parking says parks and wakes in presences under the case's folder. */
+	async function speaking() {
+		const presences = join(dir, "presence");
+		await mkdir(presences, { recursive: true });
+		const file = join(presences, presenceFileName(A));
+		writeFileSync(file, JSON.stringify(crashLeft));
+		const host = hostParking(
+			false,
+			parkPresence({ report: vi.fn(), dir: presences }),
+		);
+		const says = (): Presence => JSON.parse(readFileSync(file, "utf8"));
+		return { host, says };
+	}
+
+	it("stands parked, with its wake, once the host rests it after its process ended, and wakes at a question's wake", async () => {
+		const { host, says } = await speaking();
+
+		restGivenUp(entry(), host.place);
+
+		expect(says()).toMatchObject({
+			busy: false,
+			state: "parked",
+			wake: host.parked.wakeFile(A),
+		});
+		expect(says().since, "no turn runs").toBeUndefined();
+		expect(askWake(A, "2f95756a", host.parks), "a sender asked").toBe(true);
+		await until("the question's wake to wake it", () =>
+			host.asking.mock.calls.some(([id]) => id === A),
+		);
+		host.parked.unwatch(A);
+	});
+
+	it("reads running as a wake starts it, parked again where that wake left it resting", async () => {
+		const { host, says } = await speaking();
+		restGivenUp(entry(), host.place);
+
+		const settled = host.parked.waking(A);
+		expect(says().state, "running before its start passes its gates").toBe(
+			"listening",
+		);
+		expect(says().wake).toBeUndefined();
+		settled();
+		expect(says(), "a wake that started nothing").toMatchObject({
+			state: "parked",
+			wake: host.parked.wakeFile(A),
+		});
+
+		const ran = host.parked.waking(A);
+		host.parked.unwatch(A);
+		ran();
+		expect(says().state, "a wake that started it").toBe("listening");
+	});
+});
 
 describe("a given-up child's conversation", () => {
 	it("rests with a park marker naming this host's wake file, and wakes at a sender's wake", async () => {

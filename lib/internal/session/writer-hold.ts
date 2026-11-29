@@ -22,7 +22,6 @@ import {
 	rosterHolds,
 } from "./host-holds.ts";
 import { hostRunning } from "./one-writer.ts";
-import { isParked } from "./park.ts";
 
 /** How long a running host is given to drop from its roster what it let go. */
 export const ROSTER_SETTLE_MS = 2000;
@@ -33,8 +32,6 @@ const SETTLE_POLL_MS = 100;
 /** Where to look, and how long a drop may take; the machine's unless a test sets them. */
 export interface WriterLooking extends HoldsLooking {
 	readonly settleMs?: number;
-	/** park-workflow's folder, whose markers say which conversations are parked. */
-	readonly parks?: string;
 }
 
 /**
@@ -45,14 +42,14 @@ export async function writerHold(
 	sessionId: string,
 	looking: WriterLooking = {},
 ): Promise<HostHold | undefined> {
+	// Parked, idle or after its process ended: park-workflow or the host
+	// writes the marker before the host takes it up resting, the woken
+	// conversation clears it as it starts, and the engine as a restart
+	// resumes one, so hostHold says it at once.
 	const hold = await hostHold(sessionId, looking);
-	if (!hold || hold.open) return hold;
+	if (!hold || hold.open || hold.parked) return hold;
 	// Kept by a host that is down: it takes the conversation up as it starts.
 	if (!(await hostRunning(hold.key, looking))) return hold;
-	// Parked while idle: park-workflow writes the marker before it asks the
-	// host and clears it as the woken conversation starts, and the engine
-	// clears it as a restart resumes one.
-	if (isParked(sessionId, looking.parks)) return { ...hold, parked: true };
 	const until = Date.now() + (looking.settleMs ?? ROSTER_SETTLE_MS);
 	while (Date.now() < until) {
 		if (rosterHolds(looking.rosters).get(sessionId) !== hold.key)

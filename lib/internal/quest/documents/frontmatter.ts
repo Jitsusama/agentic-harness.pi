@@ -185,6 +185,7 @@ function parseSession(raw: unknown): QuestSession | undefined {
 		if (started) session.started = started;
 		const status = asEnum(obj.status, SESSION_STATUSES);
 		if (status) session.status = status;
+		if (obj.deliberate === true) session.deliberate = true;
 		const instanceId = asString(obj.instanceId);
 		if (instanceId) session.instanceId = instanceId;
 		const process = parseSessionProcess(obj.process);
@@ -734,6 +735,7 @@ function sessionToPlain(session: QuestSession): Record<string, unknown> {
 	if (session.cwd !== undefined) out.cwd = session.cwd;
 	if (session.started !== undefined) out.started = session.started;
 	if (session.status !== undefined) out.status = session.status;
+	if (session.deliberate === true) out.deliberate = true;
 	if (session.instanceId !== undefined) out.instanceId = session.instanceId;
 	if (session.process !== undefined) {
 		out.process = processToPlain(session.process);

@@ -29,7 +29,9 @@ import {
 	rosterHolds,
 	viewingWords,
 	viewWords,
+	wakeHeld,
 } from "../../../../lib/internal/session/host-holds.ts";
+import { writeParked } from "../../../../lib/internal/session/park.ts";
 
 const kept = "01a1be5c-fff0-70a1-9301-f505d5634bf6";
 const open = "019e0c11-2b2c-7bd5-9e04-1c3c0a5b7a10";
@@ -90,6 +92,22 @@ function roster(
 				since: "2026-11-11T00:30:00.000Z",
 			})),
 		}),
+	);
+}
+
+/** Write a park marker as the host's rest after a crash does, naming a wake under the case's root. */
+function markParked(session: string, parks: string, pid: number): void {
+	writeParked(
+		{
+			session,
+			sessionFile: `/home/someone/.pi/sessions/${session}.jsonl`,
+			cwd: "/home/someone/src/core.nix",
+			addresses: ["1DZYLJ"],
+			parkedAt: "2026-11-28T01:56:00.000Z",
+			pid,
+			wake: join(root, "wake"),
+		},
+		parks,
 	);
 }
 
@@ -167,11 +185,83 @@ describe("the host holding a conversation", () => {
 		});
 	});
 
+	it("is parked in a running host whose roster keeps it under a park marker, naming its wake", async () => {
+		list("work-background", running, [open]);
+		roster("work-background", [open, kept]);
+		const parks = join(root, "park-workflow");
+		markParked(kept, parks, running.pid);
+
+		expect(
+			await hostHold(kept, { dir, standing, rosters, parks }),
+			"as a child that crashed leaves it, its marker written by the host",
+		).toEqual({
+			key: "work-background",
+			realm: "work",
+			open: false,
+			parked: true,
+			wake: join(root, "wake"),
+		});
+	});
+
+	it("is only kept under a park marker while its host is down, which takes it up as it starts", async () => {
+		list("work-background", { ...running, pid: 4300 }, [open]);
+		roster("work-background", [open, kept]);
+		const parks = join(root, "park-workflow");
+		markParked(kept, parks, 4300);
+
+		expect(await hostHold(kept, { dir, standing, rosters, parks })).toEqual({
+			key: "work-background",
+			realm: "work",
+			open: false,
+		});
+	});
+
 	it("is none when no list or roster names it", async () => {
 		list("work-background", running, [open]);
 		roster("work-background", [kept]);
 
 		expect(await hostHold(loose, { dir, standing, rosters })).toBeUndefined();
+	});
+});
+
+describe("waking a conversation its host holds parked", () => {
+	const parkedHold = {
+		...holdOf("work-background", false),
+		parked: true,
+		wake: "/run/pi-host/kept/wake",
+	};
+
+	it("writes its wake file, naming what asked, and answers the hold it is open under", () => {
+		const written: string[][] = [];
+
+		const woken = wakeHeld(kept, parkedHold, "quest-spawn", (...asked) =>
+			written.push(asked),
+		);
+
+		expect(written).toEqual([["/run/pi-host/kept/wake", kept, "quest-spawn"]]);
+		expect(woken).toEqual(holdOf("work-background", true));
+	});
+
+	it("writes a sender's record whole by default", () => {
+		const wake = join(root, "wake");
+
+		wakeHeld(kept, { ...parkedHold, wake }, "quest-reopen");
+
+		expect(JSON.parse(readFileSync(wake, "utf8"))).toMatchObject({
+			session: kept,
+			messageId: "quest-reopen",
+		});
+	});
+
+	it("wakes nothing not parked, nor one whose wake can't be written", () => {
+		const write = () => {
+			throw new Error("EACCES");
+		};
+
+		expect(
+			wakeHeld(kept, holdOf("work-background", false), "quest-spawn"),
+		).toBeUndefined();
+		expect(wakeHeld(kept, parkedHold, "quest-spawn", write)).toBeUndefined();
 	});
 });
 
@@ -201,14 +291,15 @@ describe("reaching a held conversation", () => {
 		);
 	});
 
-	it("says a conversation its running host parked wakes at a key in its window or a message", () => {
+	it("says a conversation its running host parked wakes through its wake file", () => {
 		const said = heldByHost(kept, {
 			...holdOf("work-background", false),
 			parked: true,
+			wake: "/run/pi-host/work-background/wake",
 		});
 
 		expect(said).toContain(
-			"is parked in the work-background host, and a key in its window or a message to it wakes it",
+			"is parked in the work-background host, and wakes as anything is written to its wake file, /run/pi-host/work-background/wake, as a message to it, a key in its window, or a quest spawn or reopen of it writes",
 		);
 		expect(said, "no start is waited on").not.toContain("as it starts");
 	});
