@@ -9,6 +9,10 @@
  * steered session's does, isn't carried again under another. A done
  * file whose session file the share refuses as too large, as an earlier
  * harness left one, counts as not written, so that session goes again.
+ *
+ * Each done file's carry is timed step by step and handed back under the
+ * done file's name, the session's id or the quest's, so a line in
+ * mycelium's timings log pairs with the arrival that takes it up.
  */
 
 import { readdirSync, statSync } from "node:fs";
@@ -29,6 +33,12 @@ import {
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
 import type { QuestHere } from "./quest-here.ts";
+import {
+	type Reading,
+	type Stopwatch,
+	stopwatch,
+	type Timed,
+} from "./timings.ts";
 
 /** One line carrying the rest says, as `pi-carry` prints it. */
 export type RestLine =
@@ -55,6 +65,14 @@ export interface CarryingRest {
 	readonly home: string;
 	readonly here: QuestHere;
 	readonly say: (line: RestLine) => void;
+	/** The time each carry is timed by; a test gives a fake one. */
+	readonly clock: Reading;
+	/**
+	 * Takes how long each done file's carry took, step by step, once it
+	 * ends, whole, refused or thrown, under the name of the done file: the
+	 * session's id, or the quest's for its own trees, as arriving names it.
+	 */
+	readonly timed: (subject: string, timed: Timed) => void;
 	/**
 	 * The largest session file that goes as it is, and the largest bundle
 	 * or patch any tree may send; `SHARE_LARGEST_FILE` unless a test names
@@ -104,15 +122,18 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 			.filter(unhandled);
 		let away: Awaited<ReturnType<typeof carryAway>>;
 		try {
-			away = await carryAway({
-				exec,
-				into,
-				home,
-				quest: here.quest,
-				session,
-				trees,
-				largestFile: largest,
-			});
+			away = await timing(carrying, session.id, (watch) =>
+				carryAway({
+					exec,
+					into,
+					home,
+					quest: here.quest,
+					session,
+					trees,
+					largestFile: largest,
+					watch,
+				}),
+			);
 		} catch (error) {
 			// Its trees wait for it here, unhandled, so they aren't carried
 			// under the quest without it.
@@ -131,15 +152,14 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 				.map((tree) => tree.path),
 		]),
 	].filter(unhandled);
+	const carryQuest = (watch?: Stopwatch) =>
+		carryQuestTrees(exec, left, into, home, here.quest, largest, watch);
 	try {
-		const quest = await carryQuestTrees(
-			exec,
-			left,
-			into,
-			home,
-			here.quest,
-			largest,
-		);
+		// With no tree left, it only takes out the quest's earlier done
+		// file, which carries nothing to time.
+		const quest = await (left.length === 0
+			? carryQuest()
+			: timing(carrying, here.quest, carryQuest));
 		tell(here.quest, quest.trees);
 		if (quest.file !== undefined) files.push(quest.file);
 	} catch (error) {
@@ -153,6 +173,23 @@ export async function carryRest(carrying: CarryingRest): Promise<boolean> {
 		why: `${refused.length === 1 ? "one thing was" : `${refused.length} things were`} refused, so the carry isn't whole: ${refused.join("; ")}`,
 	});
 	return false;
+}
+
+/**
+ * Runs `carry` on a stopwatch of its own, handing what it timed to
+ * `carrying`'s `timed` under `subject` however it ends.
+ */
+async function timing<T>(
+	carrying: CarryingRest,
+	subject: string,
+	carry: (watch: Stopwatch) => Promise<T>,
+): Promise<T> {
+	const watch = stopwatch(carrying.clock);
+	try {
+		return await carry(watch);
+	} finally {
+		carrying.timed(subject, watch.stop());
+	}
 }
 
 /**

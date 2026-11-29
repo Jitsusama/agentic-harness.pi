@@ -75,6 +75,8 @@ async function carry(
 		home,
 		here,
 		say: (line) => said.push(line),
+		clock: { now: () => 0 },
+		timed: () => {},
 		...(largestFile === undefined ? {} : { largestFile }),
 	});
 	return { whole, said };

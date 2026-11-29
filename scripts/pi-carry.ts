@@ -14,7 +14,9 @@
  * The first, run on the machine the quest leaves once its steered
  * sessions have carried their own, carries the rest into the quest's
  * handover: the sessions no pi runs and the trees no session holds
- * (lib/internal/carry/rest.ts). It ends with `{"kind": "done", "files"}`.
+ * (lib/internal/carry/rest.ts). It ends with `{"kind": "done", "files"}`,
+ * having appended how long each done file's carry took, whole or failed,
+ * to mycelium's timings log (lib/internal/carry/timings.ts).
  *
  * The second, run on the machine it goes to, waits for one session's
  * done file, puts its trees in place and places its file for
@@ -351,5 +353,8 @@ const whole = await carryRest({
 	home,
 	here,
 	say,
+	clock: Date,
+	timed: (subject, timed) =>
+		appendTiming({ act: "handover", subject, from: thisMachine(), to }, timed),
 });
 process.exit(whole ? 0 : 1);
