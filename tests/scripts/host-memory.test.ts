@@ -13,6 +13,7 @@ import {
 	writeSumFailure,
 	writeSummary,
 } from "../../host/service/heap-summary.ts";
+import { controlRequest } from "../../host/service/client.ts";
 import type { MemoryAnswer } from "../../host/service/protocol.ts";
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
 import {
@@ -201,6 +202,30 @@ describe("a host's memory, described", () => {
 	});
 });
 
+/** What client.ts rejects with when a host hears a request and never answers. */
+async function waitedOut(): Promise<unknown> {
+	const dir = await mkdtemp(join(tmpdir(), "host-memory-"));
+	const socket = join(dir, "host.sock");
+	const silent = createServer(() => {});
+	try {
+		await new Promise<void>((resolve) => silent.listen(socket, resolve));
+		return await controlRequest(
+			socket,
+			{ v: 1, id: "waited-out", op: "memory" },
+			SILENT_WAIT_MS,
+		).then(
+			() => new Error("a host that never answers was heard to answer"),
+			(error: unknown) => error,
+		);
+	} finally {
+		silent.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+}
+
+// Long enough to be sure the request was sent, short enough not to wait.
+const SILENT_WAIT_MS = 50;
+
 describe("a heap snapshot, described", () => {
 	it("says where it went, its size and how long the process stopped", () => {
 		const said = { sessionId: ONE, bytes: 412 * MIB, tookMs: 3100 };
@@ -218,13 +243,12 @@ describe("a heap snapshot, described", () => {
 		).not.toContain("\u001b");
 	});
 
-	it("says a request that gave up waiting may still see its file come, and when it goes", () => {
-		expect(
-			describeSnapshotFailure(
-				`background:${ONE}`,
-				new Error("Host control request timed out; outcome unknown"),
-			),
-		).toBe(
+	it("says a request that gave up waiting may still see its file come, and when it goes", async () => {
+		// The client's own words for a wait that ran out, from a host that
+		// hears and never answers, so a change to them fails here rather
+		// than leaving the script keyed to words no client says.
+		const gaveUp = await waitedOut();
+		expect(describeSnapshotFailure(`background:${ONE}`, gaveUp)).toBe(
 			`background:${ONE}: no snapshot: Host control request timed out; outcome unknown; the host may still be writing it into its heap-snapshots folder, where a sweep removes it once 2 hours old`,
 		);
 		expect(
