@@ -11,6 +11,8 @@ import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -240,5 +242,49 @@ describe("a fleet's claim on its run id", () => {
 		expect(await claim("unkept", "b")).toHaveProperty("refused");
 		expect(await claim("unkept", "a")).toEqual({ claimed: true });
 		expect(ownFleetRuns("a", state)).toEqual([runOf("unkept")]);
+	});
+
+	// The #2490 council's F1: a claim with no owner was open for good,
+	// since the sweep settles only an open fleet whose owner is gone.
+	it("names its owner, so the sweep can settle a fleet that never started", async () => {
+		const owner = { pid: 4242, startedAt: 1_700_000_000_000, startTicks: 99 };
+		await claimFleetRun(
+			{
+				id: "owned",
+				jobs: ["one"],
+				startedAt: new Date(0).toISOString(),
+				owner,
+			},
+			"a",
+			state,
+		);
+
+		const written = JSON.parse(
+			readFileSync(join(state, "fleets", "owned.json"), "utf8"),
+		);
+		expect(written).toMatchObject({ open: true, session: "a", owner });
+	});
+
+	// The #2490 council's F17: written in place, a claim cut short left a
+	// record that read as nothing to every session's sweep.
+	it("leaves the whole record under its name and nothing else beside it", async () => {
+		await claim("whole", "a");
+
+		expect(readdirSync(join(state, "fleets"))).toEqual(["whole.json"]);
+		const written = JSON.parse(
+			readFileSync(join(state, "fleets", "whole.json"), "utf8"),
+		);
+		expect(written).toMatchObject({ id: "whole", open: true, session: "a" });
+	});
+
+	it("leaves nothing under its name when the record can't be written", async () => {
+		chmodSync(join(state, "fleets"), 0o555);
+		try {
+			await claim("nothing", "a");
+		} finally {
+			chmodSync(join(state, "fleets"), 0o755);
+		}
+
+		expect(readdirSync(join(state, "fleets"))).toEqual([]);
 	});
 });

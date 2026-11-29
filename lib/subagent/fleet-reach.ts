@@ -44,13 +44,15 @@
  * it would still read as the last session's to the sandbox.
  */
 
+import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { link, mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stateDir } from "../internal/paths.ts";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { ReviewerArtifactsStore } from "./artifacts.ts";
 import { isAlreadyThere, safeSegment } from "./errno.ts";
+import type { FleetRun } from "./fleet.ts";
 
 /** Where the subagent tool keeps its fleets' run folders and ledger. */
 export function fleetStateDir(): string {
@@ -232,6 +234,12 @@ export interface ClaimedRun {
 	readonly id: string;
 	readonly jobs: readonly string[];
 	readonly startedAt: string;
+	/**
+	 * Who waits on it, as the ledger names an owner, so the sweep settles a
+	 * claim whose fleet never started once that owner is gone, as it does
+	 * any open fleet's. Absent where the machine won't say, as there.
+	 */
+	readonly owner?: FleetRun["owner"];
 }
 
 /**
@@ -242,7 +250,10 @@ export interface ClaimedRun {
  * A record of this same session's goes on, as a fleet run again under
  * its own name does. The record is the ledger's own shape, open, so the
  * fleet tool's fuller record replaces it, and the sweep reads it as any
- * other.
+ * other. It is written whole to a file of its own first and only then
+ * linked in under its name, which fails where one is there, so no reader
+ * ever finds a claim half written, and a write that fails leaves nothing
+ * under the name.
  */
 export async function claimFleetRun(
 	run: ClaimedRun,
@@ -268,6 +279,7 @@ export async function claimFleetRun(
 		jobs: run.jobs,
 		open: true,
 		...(session ? { session } : {}),
+		...(run.owner === undefined ? {} : { owner: run.owner }),
 	};
 	const unwritten = (error: unknown): FleetClaim => {
 		kept.unwritten.set(path, session);
@@ -282,11 +294,19 @@ export async function claimFleetRun(
 		// Apart from the write, whose EEXIST alone says another claim won.
 		return unwritten(error);
 	}
+	// Hidden and not `.json`, so the ledger's readers pass it by, and
+	// named at random, since two claims in one process share a pid and a
+	// millisecond, and the second's file would otherwise be the first's.
+	const whole = join(
+		ledger,
+		`.${safeSegment(run.id)}.claim-${process.pid}-${randomUUID()}`,
+	);
 	try {
-		await writeFile(path, JSON.stringify(record, null, 2), {
+		await writeFile(whole, JSON.stringify(record, null, 2), {
 			encoding: "utf8",
 			flag: "wx",
 		});
+		await link(whole, path);
 	} catch (error) {
 		// Made by another claim since the look above: that claim holds it,
 		// unless it was this session's own.
@@ -296,6 +316,10 @@ export async function claimFleetRun(
 				: refused;
 		}
 		return unwritten(error);
+	} finally {
+		await unlink(whole).catch(() => {
+			// Never made, or gone already: the name holds the record, or none.
+		});
 	}
 	kept.unwritten.delete(path);
 	return { claimed: true };

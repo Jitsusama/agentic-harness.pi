@@ -601,9 +601,16 @@ function macFenceText(
 		folder,
 		...(homeReads ? { homeReads } : {}),
 		// pi's state is hidden last of all, so a strict session's own
-		// fleets' run folders in it are granted again after, read alone.
+		// fleets' run folders in it are granted again after, read alone,
+		// spelled as the volume spells them, as every other path here is:
+		// the profile follows links itself, but a name in other case stays
+		// outside the home it is checked against.
 		...(ask.kind === STRICT && place.fleetRuns?.length
-			? { readsGranted: place.fleetRuns }
+			? {
+					readsGranted: place.fleetRuns.map((path) =>
+						onDisk(real(resolve(path))),
+					),
+				}
 			: {}),
 		// A tree the work broker cut lies in pi's state, which the profile
 		// hides last of all, so the asker's is granted again after: read

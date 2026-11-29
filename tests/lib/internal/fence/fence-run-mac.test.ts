@@ -771,4 +771,33 @@ describe("the fence on a Mac", () => {
 			"fence lays strict's grant nowhere",
 		).toMatch(/^\(deny /);
 	});
+
+	// The sandbox decides by where a folder is on disk, not by how the
+	// ledger named it. The other half of the #2490 council's F7, a name in
+	// other case, needs a Mac volume, which this runs without.
+	it("reads a strict session's own fleet's run folder where it is, however it was named", () => {
+		const runs = join(
+			home,
+			".local/state/pi/agentic-harness.pi/subagent-workflow/runs",
+		);
+		const own = join(runs, "fleet-linked");
+		mkdirSync(own, { recursive: true });
+		const report = join(own, "result.json");
+		const named = join(home, "runs-by-another-name");
+		symlinkSync(runs, named);
+
+		const made = fenceRunText(
+			{ kind: "strict", folder, words: ["true"] },
+			{
+				env: {},
+				home,
+				platform: "darwin",
+				sandboxExec: "/usr/bin/sandbox-exec",
+				fleetRuns: [join(named, "fleet-linked")],
+			},
+		);
+		if (!("text" in made)) throw new Error(JSON.stringify(made));
+
+		expect(deciding(made.text, report, "file-read-data")).toMatch(/^\(allow /);
+	});
 });

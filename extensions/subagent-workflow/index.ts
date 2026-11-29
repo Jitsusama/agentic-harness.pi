@@ -363,12 +363,20 @@ export default function subagentWorkflow(pi: ExtensionAPI) {
 			// its name, so a run id that writes another session's record over
 			// would hand it that session's reports, and run over its fleet.
 			// Claimed by making its record, last before it starts, so two
-			// sessions naming one run id never both pass a look at it.
+			// sessions naming one run id never both pass a look at it. Its
+			// owner is named from the first, so a claim whose fleet never
+			// reaches the ledger's own record is settled once that owner goes.
+			const claimant = await ourOwner(session).catch(() => {
+				// A `ps` that failed must not cost a fleet: unnamed, its claim
+				// is kept as any ownerless open fleet's record is.
+				return undefined;
+			});
 			const claim = await claimFleetRun(
 				{
 					id: runId,
 					startedAt: new Date().toISOString(),
 					jobs: assignments.map((one) => one.spec.id),
+					...(claimant ? { owner: claimant } : {}),
 				},
 				session,
 				stateDir(),
