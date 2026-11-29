@@ -476,11 +476,18 @@ export function createHearing(m: MeshState, f: Handing) {
 		);
 	};
 
-	/** The earlier message this one validly replaces, if any. */
+	/**
+	 * The earlier message this one validly replaces, if any: only one whose
+	 * envelope names the id its file is read under, since what it replaces
+	 * is handed over by that id, and an envelope naming another, such as
+	 * the catch-up's listing's, would let go a hold it never took.
+	 */
 	const replacedBy = (message: Message): Message | undefined => {
 		if (message.supersedes === undefined) return undefined;
 		const original = m.transport.read(message.supersedes);
-		return original && mayReplace(message, original) ? original : undefined;
+		return original?.id === message.supersedes && mayReplace(message, original)
+			? original
+			: undefined;
 	};
 
 	/**

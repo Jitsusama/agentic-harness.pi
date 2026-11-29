@@ -22,7 +22,7 @@ import { basename, join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Delivered } from "../../../extensions/mesh-workflow/delivery.ts";
 import { SWEPT_STAMP } from "../../../lib/mesh/retention.ts";
-import { folderTransport } from "../../../lib/mesh/transport.ts";
+import { folderTransport, stampedAt } from "../../../lib/mesh/transport.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -617,29 +617,45 @@ describe("a message never lost", () => {
 		).toBe(false);
 	});
 
-	it("hands over no file whose message names another id", async () => {
+	/**
+	 * A file under this id whose message says its id is the empty one,
+	 * the catch-up's listing's, as anyone on the account can write one.
+	 */
+	const forged = (id: string, over: Record<string, unknown> = {}) => {
+		writeFileSync(
+			join(fixture.paths.mesh, "messages", `${id}.json`),
+			JSON.stringify({
+				v: 1,
+				id: "",
+				at: new Date(stampedAt(id) ?? Date.now()).toISOString(),
+				from: "QQQQQQ",
+				to: ["@7M6JKG"],
+				intent: "question",
+				text: "7M6JKG: forged?",
+				pid: 1,
+				...over,
+			}),
+		);
+	};
+
+	it("hands over no file whose message names another id, the marker kept behind the backlog", async () => {
 		// The front is held by file and handed by envelope, so an envelope
 		// naming another id let go a hold it never took, the catch-up's
 		// listing among them, whose id is the empty one.
 		const now = Date.now();
 		const dir = join(fixture.paths.mesh, "messages");
 		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		// Swept just now, so the listing held is the catch-up's, not a sweep's.
+		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+		settled(now - day, "7M6JKG: yesterday?");
+		const listed = holdListing(dir);
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		const { sent } = await startSession({}, { isIdle: () => true });
-		const file = `${now}-QQQQQQ-1-eeeeeeee`;
-		writeFileSync(
-			join(dir, `${file}.json`),
-			JSON.stringify({
-				v: 1,
-				id: "",
-				at: new Date(now).toISOString(),
-				from: "QQQQQQ",
-				to: ["@7M6JKG"],
-				intent: "question",
-				text: "7M6JKG: forged?",
-				pid: 1,
-			}),
-		);
-		fromElsewhere({
+		await listed.held;
+		forged(`${now}-QQQQQQ-1-eeeeeeee`);
+		const after = fromElsewhere({
 			to: ["@7M6JKG"],
 			intent: "question",
 			text: "7M6JKG: after?",
@@ -649,6 +665,53 @@ describe("a message never lost", () => {
 		expect(handed(sent), "the file whose message names another id").toEqual([
 			"7M6JKG: after?",
 		]);
+		expect(marker(), "the marker, while the backlog is listed").toBe(floor);
+		listed.release();
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: after?", "7M6JKG: yesterday?"]),
+		);
+		await vi.waitFor(() => expect(marker()).toBe(after.id));
+	});
+
+	it("keeps the marker behind the backlog when what a withdrawal names says it is another message", async () => {
+		// Replaced as the message its file was named for, an original whose
+		// envelope said its id was the empty one was handed over under that
+		// id, which let go the catch-up's listing, so the marker passed the
+		// backlog not yet read.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		// Swept just now, so the listing held is the catch-up's, not a sweep's.
+		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+		settled(now - day, "7M6JKG: yesterday?");
+		const listed = holdListing(dir);
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		const { sent } = await startSession({}, { isIdle: () => true });
+		await listed.held;
+		const original = `${now}-WCJQSG-7-eeeeeeee`;
+		forged(original, { from: "WCJQSG", pid: 7 });
+		const withdrawal = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: never mind?",
+			pid: 7,
+			supersedes: original,
+		});
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: never mind?"]),
+		);
+		expect(marker(), "the marker, while the backlog is listed").toBe(floor);
+		listed.release();
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual([
+				"7M6JKG: never mind?",
+				"7M6JKG: yesterday?",
+			]),
+		);
+		await vi.waitFor(() => expect(marker()).toBe(withdrawal.id));
 	});
 
 	// The catch-up's listing passed a pipe by, but its read opened the top
