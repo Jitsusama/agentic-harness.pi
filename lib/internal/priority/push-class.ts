@@ -12,7 +12,8 @@
 
 import { homedir } from "node:os";
 import { markedStepsOf, valuesAtSteps } from "./step-variable.ts";
-import { type Where, worldWalkSteps } from "./world-walk.ts";
+import { worldWalkSteps } from "./world-git-walks.ts";
+import type { Where } from "./world-walk.ts";
 
 /** A class World's push gate ranks by: 0 soonest, then 1, then 2. */
 export type PushClass = 0 | 1 | 2;

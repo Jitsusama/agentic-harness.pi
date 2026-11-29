@@ -70,12 +70,11 @@ import {
 	THERE_HERE,
 } from "./needs.ts";
 import { markedRunSteps, runSteps, stepsOf } from "./steps.ts";
+import { GIT_WALK, worldWalks } from "./world-git-walks.ts";
 import {
-	GIT_WALK,
 	searchesHomeWhole,
 	searchesWorldWhole,
 	type Where,
-	worldWalks,
 } from "./world-walk.ts";
 
 export {

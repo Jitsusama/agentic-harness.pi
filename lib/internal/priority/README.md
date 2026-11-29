@@ -10,6 +10,8 @@ reason: the readings of the machine (`room.ts`, `room-darwin.ts`,
 the order walks of World's objects wait in, by the class World's push
 gate ranks them (`walk-order.ts`, `push-class.ts`), what a command
 tells the queue through a variable its step sees (`step-variable.ts`),
+which steps walk World's objects, by the folder each runs in
+(`world-git-walks.ts`),
 when a job is due to start (`due-to-start.ts`), what its waiter is
 told once it is late (`late.ts`), the folder and its
 record (`folder.ts`, `queue-record.ts`), and the shell's side of a
