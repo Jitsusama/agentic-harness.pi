@@ -195,7 +195,9 @@ function sumInBackground(
 		.then(
 			() => {
 				const summed = `Summed heap snapshot ${file} into ${summary} in ${clock() - started} ms`;
-				places.say?.(`${summed}, ${keepsRaw ? keptRaw() : removedRaw(file)}`);
+				// Removed whether or not a journal hears of it.
+				const fate = keepsRaw ? keptRaw() : removedRaw(file);
+				places.say?.(`${summed}, ${fate}`);
 			},
 			(error: unknown) =>
 				places.say?.(

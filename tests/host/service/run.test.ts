@@ -645,6 +645,33 @@ describe("runHost's watchdog", () => {
 		expect(said, "what it removes, in the host's journal").toContain("swept");
 	});
 
+	it("makes the snapshot folder before it starts serving, so the fence hides it from every resumed conversation", async () => {
+		const said: string[] = [];
+		let saidBeforeSweeping: string[] | undefined;
+		const signals = new EventEmitter();
+		const run = await runHost({
+			argv: ["background"],
+			env: env(),
+			engine,
+			signals,
+			ready: async () => {},
+			status: async () => {},
+			alive: async () => {},
+			sweeps: () => {
+				saidBeforeSweeping = [...said];
+				return () => {};
+			},
+			say: (line) => said.push(line),
+			report: () => {},
+			places: places(),
+		});
+		signals.emit("SIGTERM");
+		await run.stopped;
+
+		expect(said.length, "the start says its steps").toBeGreaterThan(0);
+		expect(saidBeforeSweeping, "no start step before the sweep").toEqual([]);
+	});
+
 	it("watches what holds its loop while systemd watches it, and stops with it", async () => {
 		const serve = async (extra: NodeJS.ProcessEnv) => {
 			const watches = { started: 0, stopped: 0 };

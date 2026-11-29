@@ -55,6 +55,12 @@ const summed = {
 	},
 };
 
+/**
+ * A sum still running, so the raw file stays as written: one summed is
+ * removed, journal or not.
+ */
+const summing = { sum: () => new Promise<void>(() => undefined) };
+
 let dir: string;
 let folder: string;
 let raws: string;
@@ -159,7 +165,7 @@ describe("a heap snapshot", () => {
 			"idle",
 			{},
 			{
-				...summed,
+				...summing,
 				folder,
 				write: () => undefined,
 			},
@@ -203,6 +209,29 @@ describe("a heap snapshot", () => {
 		);
 		// The fence hides the raw file from its asker, who can't remove it.
 		await expect(stat(file), "the raw file is gone").rejects.toThrow("ENOENT");
+	});
+
+	it("removes the raw file once summed though no journal is attached", async () => {
+		let sums = 0;
+		const { file } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				now: () => AT,
+				write: (into) => writeFileSync(into, "raw"),
+				sum: async (raw, into) => {
+					await summed.sum(raw, into);
+					sums += 1;
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(sums).toBe(1));
+		await vi.waitFor(() =>
+			expect(stat(file), "the raw file is gone").rejects.toThrow("ENOENT"),
+		);
 	});
 
 	it("keeps the raw file once summed when its asker asks, until the sweep, answering so", async () => {
@@ -463,7 +492,7 @@ describe("a heap snapshot", () => {
 				"idle",
 				{},
 				{
-					...summed,
+					...summing,
 					folder,
 				},
 			);

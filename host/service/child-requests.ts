@@ -76,6 +76,9 @@ export function leftRunning(reply: ControlReply): string | undefined {
 	return leftRunningBy.get(reply);
 }
 
+/** The code of a request refused unread (dispatch.ts). */
+const INVALID_REQUEST = "invalid_request";
+
 /** The code a reply carries when its child didn't answer. */
 const CHILD_UNREACHABLE = "child_unreachable";
 
@@ -203,6 +206,12 @@ export function fromChild(line: Buffer, id: string): ControlReply {
 			"The process running this conversation answered something unreadable",
 		);
 	}
+	// A child refuses a request it couldn't read with no id, since it read
+	// none, as one older than a field the request carries does; it is asked
+	// one request a connection, so that refusal answers this one, and its
+	// caller can ask again without the field.
+	if (!reply.ok && reply.id === null && reply.error.code === INVALID_REQUEST)
+		return { ...reply, id };
 	if (reply.id !== id)
 		return childUnreachable(
 			id,

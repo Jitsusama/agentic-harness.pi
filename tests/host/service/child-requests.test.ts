@@ -1,6 +1,10 @@
-// The host's words for a begin it refused as too late.
+// The host's words for a begin it refused as too late, and what it tells
+// a caller of a child's answer.
 import { describe, expect, it } from "vitest";
-import { beganTooLate } from "../../../host/service/child-requests.ts";
+import {
+	beganTooLate,
+	fromChild,
+} from "../../../host/service/child-requests.ts";
 
 describe("a begin refused as too late", () => {
 	// F17 on #2097: each part rounded alone could add up past the whole.
@@ -13,5 +17,71 @@ describe("a begin refused as too late", () => {
 		expect(reply.ok ? "" : reply.error.message).toContain(
 			"The host spent 2 s of its 10 s before it could begin this one, 2 s weighing the conversations it runs and 0 s waiting for its turn",
 		);
+	});
+});
+
+/** A child's answer as the line it writes. */
+function line(reply: unknown): Buffer {
+	return Buffer.from(JSON.stringify(reply));
+}
+
+describe("what the host tells a caller of a child's answer", () => {
+	// F5 on #2492: a child older than a field the request carries refuses
+	// it unread, with no id, since it read none. The host asks a child one
+	// request a connection, so that refusal answers this one, and its
+	// caller asks again without the field (scripts/host-memory.ts).
+	it("passes on a refusal the child gave unread as the caller's own request's", () => {
+		const told = fromChild(
+			line({
+				v: 1,
+				id: null,
+				ok: false,
+				error: {
+					code: "invalid_request",
+					message: "Invalid host control request",
+				},
+			}),
+			"snap",
+		);
+
+		expect(told).toEqual({
+			v: 1,
+			id: "snap",
+			ok: false,
+			error: {
+				code: "invalid_request",
+				message: "Invalid host control request",
+			},
+		});
+	});
+
+	it("says a child that answered another request didn't answer", () => {
+		const told = fromChild(
+			line({ v: 1, id: "other", ok: true, result: {} }),
+			"snap",
+		);
+
+		expect(told).toMatchObject({
+			id: "snap",
+			ok: false,
+			error: { code: "child_unreachable" },
+		});
+	});
+
+	it("says a child that refused another request unread didn't answer", () => {
+		const told = fromChild(
+			line({
+				v: 1,
+				id: "other",
+				ok: false,
+				error: { code: "invalid_request", message: "Invalid" },
+			}),
+			"snap",
+		);
+
+		expect(told).toMatchObject({
+			ok: false,
+			error: { code: "child_unreachable" },
+		});
 	});
 });

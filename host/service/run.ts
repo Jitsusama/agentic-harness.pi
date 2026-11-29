@@ -438,6 +438,15 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 	// once takes nothing off them.
 	const sinceSignal = () =>
 		signalledAt === undefined ? 0 : Math.floor(performance.now() - signalledAt);
+	// The children write the snapshots, but a child may end within the
+	// hour, long before one it wrote is past its time, so the host that
+	// supervises them sweeps, for as long as any snapshot can be asked.
+	// It starts before the host serves, since the sweep makes the raw
+	// folder the fence hides only if it is there as a command starts,
+	// and the start resumes conversations that run commands.
+	const unsweep = child
+		? undefined
+		: (options.sweeps ?? ((said) => keepSwept({ say: said })))(say);
 	let serving: ServingHost;
 	try {
 		serving = await serveHost({
@@ -460,6 +469,7 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 			runtimeDir: runtimeDir(options.env),
 		});
 	} catch (error) {
+		unsweep?.();
 		child?.life.fail();
 		throw error;
 	} finally {
@@ -498,12 +508,6 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 						? { beat: { every, env: options.env }, profile }
 						: { profile },
 				);
-	// The children write the snapshots, but a child may end within the
-	// hour, long before one it wrote is past its time, so the host that
-	// supervises them sweeps, for as long as any snapshot can be asked.
-	const unsweep = child
-		? undefined
-		: (options.sweeps ?? ((said) => keepSwept({ say: said })))(say);
 	const unwatch = () => {
 		unwatchBeats?.();
 		unwatchHolds?.();
