@@ -158,6 +158,25 @@ describe("a heap snapshot", () => {
 		);
 	});
 
+	it("names its asker with no bidi override, isolate or line separator left to reorder the line", () => {
+		const said: string[] = [];
+		snapshotHeap(
+			ONE,
+			"idle",
+			{ by: "one\u202Eowt\u2066three\u2069\u2028four\u200F" },
+			{
+				...summed,
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+			},
+		);
+
+		expect(said[0]).toContain(
+			"asked by what named itself one owt three  four  over the control socket",
+		);
+	});
+
 	it("keeps the raw file in a hidden folder, it and both folders for the owner alone, folders already there too", async () => {
 		await mkdir(raws, { recursive: true, mode: 0o755 });
 		await mkdir(folder, { recursive: true, mode: 0o755 });
