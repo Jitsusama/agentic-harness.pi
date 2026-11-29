@@ -31,7 +31,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { closeSync, openSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 
 /** How many rows of each table a summary keeps, largest first. */
@@ -121,6 +121,10 @@ const header = z.object({
 	}),
 });
 
+// Why a sum failed, written where its summary would have been, so whoever
+// waits for that summary stops waiting and says why.
+const failure = z.strictObject({ failed: z.string().min(1) });
+
 /** One row of a summary: a kind, its name where it is named, and its nodes' count and self size. */
 export type HeapRow = z.infer<typeof row>;
 
@@ -130,6 +134,15 @@ export type HeapSummary = z.infer<typeof summary>;
 /** `value` as a summary, as a summing process wrote it; throws on anything else. */
 export function parseHeapSummary(value: unknown): HeapSummary {
 	return summary.parse(value);
+}
+
+/** Why a sum failed, as written where its summary would be. */
+export type SumFailure = z.infer<typeof failure>;
+
+/** `value` as why a sum failed, or undefined when it says no such thing. */
+export function parseSumFailure(value: unknown): SumFailure | undefined {
+	const parsed = failure.safeParse(value);
+	return parsed.success ? parsed.data : undefined;
 }
 
 /** A snapshot file, read a chunk at a time. */
@@ -523,6 +536,21 @@ function summarize(reader: Reader): HeapSummary {
 /** Write `figures` to `into` as JSON, owner-only, never over a file already there. */
 export function writeSummary(figures: HeapSummary, into: string): void {
 	writeFileSync(into, `${JSON.stringify(figures, null, "\t")}\n`, {
+		mode: OWNER_ONLY_FILE,
+		flag: "wx",
+	});
+}
+
+/**
+ * Write why a sum failed, `reason`, to `into`, where its summary would
+ * have been, owner-only as a summary is. A sum that failed may have left
+ * part of a summary there, which is removed first, since a failed sum's
+ * figures are none to keep.
+ */
+export function writeSumFailure(reason: string, into: string): void {
+	rmSync(into, { force: true });
+	const failed = reason.trim().slice(-REASON_CHARS) || "it said nothing";
+	writeFileSync(into, `${JSON.stringify({ failed }, null, "\t")}\n`, {
 		mode: OWNER_ONLY_FILE,
 		flag: "wx",
 	});

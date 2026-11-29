@@ -4,7 +4,7 @@
  * same fake engine, session host and roster, which a split would copy.
  */
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -242,8 +242,9 @@ describe("hostBackend", () => {
 			snapshots: {
 				folder: join(dir, "heap-snapshots"),
 				write: (file) => wrote.push(file),
-				// Summed elsewhere: a sum spawns node, which the unit lane never does.
-				sum: () => Promise.resolve(),
+				// Summed elsewhere: a sum spawns node, which the unit lane never does;
+				// this writes a stand-in where a summary goes, as a sum that succeeds does.
+				sum: (_file, into) => writeFile(into, "{}\n"),
 			},
 		});
 		const running = parseOpenResult(await backend.execute(anOpen()));
@@ -326,8 +327,9 @@ describe("hostBackend", () => {
 			snapshots: {
 				folder: join(dir, "heap-snapshots"),
 				write: (file) => wrote.push(file),
-				// Summed elsewhere: a sum spawns node, which the unit lane never does.
-				sum: () => Promise.resolve(),
+				// Summed elsewhere: a sum spawns node, which the unit lane never does;
+				// this writes a stand-in where a summary goes, as a sum that succeeds does.
+				sum: (_file, into) => writeFile(into, "{}\n"),
 			},
 		});
 		const running = parseOpenResult(await backend.execute(anOpen()));
