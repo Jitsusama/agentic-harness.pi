@@ -221,6 +221,39 @@ const UNSAID: Readonly<Record<string, number>> = {
 	"--dev-bind": 2,
 };
 
+/** bubblewrap's options that lay a path, with how many values each takes; the last is the path. */
+const LAYING: Readonly<Record<string, number>> = {
+	"--bind": 2,
+	"--ro-bind": 2,
+	"--ro-bind-try": 2,
+	"--overlay-src": 3,
+	"--tmpfs": 1,
+	"--remount-ro": 1,
+};
+
+/**
+ * The mounts in bubblewrap's `args` that lie inside `folder`, not on it,
+ * in their order, to lay again after a grant of the whole folder: the
+ * last rule wins, so a writable folder laid after them would reopen the
+ * git folders the fence closed in it (ISXEG8's
+ * R-mac-strict-git-folders-open).
+ */
+export function mountsWithin(
+	args: readonly string[],
+	folder: string,
+): string[] {
+	const found: string[] = [];
+	for (let at = 0; at < args.length; ) {
+		const option = args[at] ?? "";
+		const count = LAYING[option] ?? UNSAID[option] ?? 0;
+		const taken = args.slice(at, at + 1 + count);
+		const to = taken.at(-1) ?? "";
+		if (option in LAYING && to.startsWith(`${folder}/`)) found.push(...taken);
+		at += 1 + count;
+	}
+	return found;
+}
+
 /**
  * The sandbox-exec profile for a fenced command with bubblewrap's
  * `args`: allow by default, mach services only by name, its own

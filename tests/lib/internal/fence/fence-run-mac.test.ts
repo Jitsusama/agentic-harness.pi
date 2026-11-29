@@ -386,6 +386,39 @@ describe("the fence on a Mac", () => {
 		}
 	});
 
+	it("keeps a git folder in its folder closed when strict, though it writes the folder", () => {
+		const lanes = join(home, "lanes");
+		const git = join(lanes, "world.git");
+		mkdirSync(join(git, "objects"), { recursive: true });
+		mkdirSync(join(git, "hooks"), { recursive: true });
+		writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
+		writeFileSync(join(git, "config"), "[core]\n");
+		const made = fenceRunText(
+			{ kind: "strict", folder: lanes, words: ["true"] },
+			{
+				env: {},
+				home,
+				platform: "darwin",
+				sandboxExec: "/usr/bin/sandbox-exec",
+			},
+		);
+		if (!("text" in made)) throw new Error(JSON.stringify(made));
+		for (const closed of ["hooks/pre-commit", "config"]) {
+			expect(
+				deciding(made.text, join(git, closed), "file-write*"),
+				closed,
+			).toMatch(/^\(deny /);
+		}
+		expect(
+			deciding(made.text, join(git, "objects", "ab"), "file-write*"),
+			"what a commit writes",
+		).toMatch(/^\(allow /);
+		expect(
+			deciding(made.text, join(lanes, "out"), "file-write*"),
+			"the rest of its folder",
+		).toMatch(/^\(allow /);
+	});
+
 	it("writes nothing in the home but its folder when strict, so nothing it plants runs later", () => {
 		const text = onMac("strict");
 		for (const planted of [
