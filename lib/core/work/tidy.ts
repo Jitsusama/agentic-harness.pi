@@ -309,10 +309,10 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		}
 		// Off its remote, the branch's commits are still kept by the branch,
 		// which no removal deletes, as merged-branch.ts drops only one trunk
-		// holds. The tree is not the copy of that work, so what goes with it
-		// is ignored build output and its own HEAD's reflog, the branch's
-		// staying in the checkout; the sweep reads that reflog before it
-		// takes, keeping a tree whose reflog alone holds a commit. On 29
+		// holds. The tree is not the copy of that work while its branch holds
+		// all it has, which the sweep reads under the tree's lock before it
+		// takes: no ignored or hidden file, no stash on its branch, and no
+		// commit its HEAD stood at that no branch or remote holds. On 29
 		// November each sweep kept 176 such trees, many weeks old.
 		if (ask.settled?.(tree.path)) {
 			reclaimable.push({

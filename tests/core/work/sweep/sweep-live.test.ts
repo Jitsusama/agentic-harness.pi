@@ -381,6 +381,29 @@ describe("sweeping the trees whose sessions have ended", () => {
 		expect(existsSync(claimed), `${claimed} is kept`).toBe(true);
 	});
 
+	it("keeps a settled tree on a branch no remote holds whose ignored file its branch can't keep", async () => {
+		// A git-ignored secret or note is in no commit, so it would go with
+		// the tree; only what is made again, as build output, may.
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-ignored");
+		writeFileSync(join(tree, ".gitignore"), ".env\n");
+		await git(tree, "add", ".gitignore");
+		await git(tree, "commit", "-q", "-m", "ignore .env");
+		writeFileSync(join(tree, ".env"), "only here\n");
+		await settle(tree);
+
+		const outcome = await sweep();
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "no remote holds its branch, and git can't show its branch holds all it has",
+			},
+		]);
+		expect(existsSync(join(tree, ".env")), "the ignored file").toBe(true);
+	});
+
 	it("keeps a settled tree with a commit on no remote whose own reflog alone holds a commit it stood at", async () => {
 		const { cut, sweep } = await setUp();
 		const tree = await landed(cut, "unpushed-reset");
@@ -395,7 +418,7 @@ describe("sweeping the trees whose sessions have ended", () => {
 		expect(outcome.kept).toEqual([
 			{
 				path: tree,
-				why: "no remote holds its branch, and its own reflog alone holds a commit it stood at",
+				why: "no remote holds its branch, and git can't show its branch holds all it has",
 			},
 		]);
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);

@@ -314,6 +314,21 @@ export async function nothingOnlyHere(
 ): Promise<{ branch: string; commit: string; remote: string } | undefined> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
+	const head = await headBranch(git);
+	if (head === undefined) return undefined;
+	const remote = await remoteHolding(git, head.commit, head.branch);
+	if (remote === undefined) return undefined;
+	const kept = await nothingButItsBranch(exec, path);
+	if (kept?.branch !== head.branch || kept.commit !== head.commit) {
+		return undefined;
+	}
+	return { ...kept, remote };
+}
+
+/** The branch a worktree's HEAD names, in full, and its commit. */
+async function headBranch(
+	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
+): Promise<{ branch: string; commit: string } | undefined> {
 	// The full ref, since a tag of the same name makes git shorten the
 	// branch to `heads/<name>`.
 	const branch = await git("symbolic-ref", "--quiet", "HEAD");
@@ -322,10 +337,27 @@ export async function nothingOnlyHere(
 	if (branch.code !== 0 || head.code !== 0 || !ref.startsWith("refs/heads/")) {
 		return undefined;
 	}
-	const name = ref.slice("refs/heads/".length);
-	const commit = head.stdout.trim();
-	const remote = await remoteHolding(git, commit, name);
-	if (remote === undefined) return undefined;
+	return {
+		branch: ref.slice("refs/heads/".length),
+		commit: head.stdout.trim(),
+	};
+}
+
+/**
+ * The branch and head of a worktree whose branch, which stays in the
+ * checkout, holds all it has: everything {@link nothingOnlyHere} asks
+ * but a remote holding the head. A tree on a branch no remote holds may
+ * go by this, as the branch keeps its commits.
+ */
+export async function nothingButItsBranch(
+	exec: Exec,
+	path: string,
+): Promise<{ branch: string; commit: string } | undefined> {
+	const git = (...args: string[]) =>
+		exec("git", ["-C", path, "--no-optional-locks", ...args]);
+	const head = await headBranch(git);
+	if (head === undefined) return undefined;
+	const { branch: name, commit } = head;
 	// The stash is the repository's, shared by every tree; git names the
 	// branch each entry was made on in its message.
 	const stashes = await git("stash", "list", "--format=%gs");
@@ -369,7 +401,7 @@ export async function nothingOnlyHere(
 	) {
 		return undefined;
 	}
-	return { branch: name, commit, remote };
+	return { branch: name, commit };
 }
 
 /**
@@ -457,7 +489,7 @@ const REFLOG_MOST = 2000;
  * Whether every commit a worktree's HEAD has been at is held by some
  * branch or remote-tracking branch, so nothing goes with its reflog.
  */
-export async function reflogHeldElsewhere(
+async function reflogHeldElsewhere(
 	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
 ): Promise<boolean> {
 	const reflog = await git("reflog", "--format=%H", "HEAD");

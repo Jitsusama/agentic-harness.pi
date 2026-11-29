@@ -700,6 +700,34 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(outcome.idleWorktreesLeft, "worktrees left past their half").toBe(1);
 	});
 
+	it("takes no idle tree once the run's moment has passed, though its floor would", async () => {
+		// The idle rules' floor of takes holds against their own bound, never
+		// against the moment a runner's unit stops it at.
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "late", IDLE + HOUR);
+		const snapshot = join(setup.state, "late-snapshot");
+		await pinnedWhereNoRefHolds(setup.main, setup.memory, snapshot, [RUNNING]);
+		await leaveAlone(setup, snapshot, 2 * IDLE);
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory: setup.memory,
+			claims: [],
+			lockPath: setup.lockPath,
+			facts: machine,
+			liveSessions: async () => new Set([OPEN_SESSION]),
+			busyAmong: async () => new Set(),
+			idleTakes: 2,
+			awake: () => 1,
+			stopsJudgingAt: 0,
+		});
+
+		expect(outcome.taken, "idle trees taken past the moment").toEqual([]);
+		expect(existsSync(tree), "the idle worktree").toBe(true);
+		expect(existsSync(snapshot), "the idle snapshot").toBe(true);
+		expect(outcome.idlePast, "the idle phase stood down").toBe(true);
+	});
+
 	it("keeps one used within the day", async () => {
 		const setup = await setUp();
 		const { tree } = await pushedAndLeft(setup, "used-lately", IDLE - HOUR);

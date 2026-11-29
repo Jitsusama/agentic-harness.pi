@@ -48,6 +48,7 @@ const seen = vi.hoisted(() => ({
 	partly: undefined as string | undefined,
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
+	stopped: false,
 	fails: undefined as string | undefined,
 	claims: [] as SweepClaims[],
 	rests: [] as (number | undefined)[],
@@ -123,6 +124,10 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			...(seen.partly === undefined ? {} : { idleUnjudged: seen.partly }),
 			...(seen.left === undefined ? {} : { idleLeft: seen.left }),
 			...(seen.idleMs === undefined ? {} : { idleMs: seen.idleMs }),
+			// As a run its moment stopped: some of each kind left for the next.
+			...(seen.stopped
+				? { endedLeft: 4, othersLeft: 2, idlePast: true as const }
+				: {}),
 		};
 	},
 }));
@@ -146,6 +151,7 @@ beforeEach(() => {
 	seen.partly = undefined;
 	seen.left = undefined;
 	seen.idleMs = undefined;
+	seen.stopped = false;
 	seen.fails = undefined;
 	seen.claims.length = 0;
 	seen.needsFolder.length = 0;
@@ -614,6 +620,21 @@ it("logs how many idle snapshots its time left, and how long their phase took, a
 	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({ idleLeft: 3, idleMs: 1234 }),
+	);
+});
+
+it("logs what a run its moment stopped left for the next, stamped as a run that ran", async () => {
+	// The next run goes on from what is left, so the stamp is written; the
+	// line says how much was left, and that the idle phase stood down.
+	seen.stopped = true;
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(exitCodeOf(ran), "the code the run exits with").toBe(0);
+	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({ endedLeft: 4, othersLeft: 2, idlePast: true }),
 	);
 });
 

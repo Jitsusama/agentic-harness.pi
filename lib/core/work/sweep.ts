@@ -84,8 +84,8 @@ import {
 	type IdleWorktree,
 	lastUsed,
 	mainCheckoutOf,
+	nothingButItsBranch,
 	nothingOnlyHere,
-	reflogHeldElsewhere,
 } from "./sweep-idle.ts";
 import {
 	branchesKeptFor,
@@ -189,14 +189,17 @@ export interface SweepDeps extends UseSigns {
 	 */
 	idleWithinMs?: number;
 	/**
-	 * The moment on the `awake` clock past which the sweep judges none of
-	 * the other providers' trees it hasn't reached, so a runner its unit
-	 * stops at a set time ends inside it, its line logged and its stamp
-	 * written, and the next run goes on from what is left; no limit by
-	 * default. On 29 November the first run to take ended shareable trees
-	 * met about 600 of them, at seconds each on a loaded disk, and its
-	 * unit stopped it at two hours with nothing logged or stamped. It
-	 * stops new judging only, as `idleWithinMs` does.
+	 * The moment on the `awake` clock past which the sweep takes nothing
+	 * more of the ended worktrees, the idle trees or the other providers'
+	 * trees, so a runner its unit stops at a set time ends inside it, its
+	 * line logged and its stamp written, and the next run goes on from
+	 * what is left; no limit by default. On 29 November the first run to
+	 * take ended shareable trees met about 600 of them, at seconds each on
+	 * a loaded disk, and its unit stopped it at two hours with nothing
+	 * logged or stamped. Each of those phases asks before every take, and
+	 * a take begun runs to its end, as under `idleWithinMs`. The phases
+	 * before them, orphaned trees and stopped removals, and the branch and
+	 * dev-shell drops, ask nothing: each is a few, or costs no removal.
 	 */
 	stopsJudgingAt?: number;
 	/**
@@ -336,6 +339,11 @@ export interface SweepOutcome {
 	 */
 	idleWorktreesLeft?: number;
 	/**
+	 * Whether `stopsJudgingAt` came before or during the idle phase, which
+	 * then took nothing more.
+	 */
+	idlePast?: true;
+	/**
 	 * How many ended worktrees it left unjudged or untaken when
 	 * `stopsJudgingAt` came, each kept for the next run.
 	 */
@@ -411,8 +419,9 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 	};
 	let now = deps.now?.() ?? Date.now();
 	const awake = deps.awake ?? (() => performance.now());
-	// Every phase that takes asks this before each take, so a run given a
-	// moment ends inside its unit wherever the backlog lies.
+	// Each phase that takes trees by the hundred asks this before each
+	// take, so a run given a moment ends inside its unit wherever the
+	// backlog lies.
 	const past = () =>
 		deps.stopsJudgingAt !== undefined && awake() >= deps.stopsJudgingAt;
 	const resting = restingSince(deps.lockPath, now, deps.restMs);
@@ -570,16 +579,32 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			};
 			// The worktrees pause between themselves, before each is judged, so
 			// a tree held back in the pause is never judged.
-			for await (const idle of eachIdleWorktree(live, worktrees)) {
+			// The idle rules' floor of takes holds against their own bound, not
+			// against the run's moment: past it, the idle phase takes nothing,
+			// and its census is never made.
+			if (past()) outcome.idlePast = true;
+			for await (const idle of outcome.idlePast
+				? []
+				: eachIdleWorktree(live, worktrees)) {
+				if (past()) {
+					outcome.idlePast = true;
+					break;
+				}
 				before = true;
 				given += 1;
 				await takeIdleWorktree(deps, facts, idle, now, outcome, keptDir);
 			}
-			for await (const idle of eachIdleSnapshot(live, {
-				...choice,
-				most: share - given,
-			})) {
-				if (before) await deps.betweenIdleTakes?.();
+			for await (const idle of outcome.idlePast
+				? []
+				: eachIdleSnapshot(live, {
+						...choice,
+						most: share - given,
+					})) {
+				if (before && !past()) await deps.betweenIdleTakes?.();
+				if (past()) {
+					outcome.idlePast = true;
+					break;
+				}
 				before = true;
 				// Any failure but a held lock, which every take may meet or which
 				// may leave a tree moved aside, ends the run unjudged, so the run
@@ -1137,15 +1162,10 @@ async function sweepRepository(
 			});
 			continue;
 		}
-		// A tree on a branch no remote holds goes only once every commit its
-		// HEAD stood at is held by a branch or a remote: one it made and
-		// reset away, or one a rebase replaced, is in its own reflog alone,
-		// which goes with it. On 29 November 92 of 191 such trees held one.
-		if (offer.unpushed && !(await reflogHeldElsewhere(gitIn(deps, path)))) {
-			outcome.kept.push({
-				path: tree.path,
-				why: "no remote holds its branch, and its own reflog alone holds a commit it stood at",
-			});
+		// Asked before the pause too, so what is left past the moment waits
+		// for nothing.
+		if (held.past()) {
+			leftForTheNextRun(tree, outcome);
 			continue;
 		}
 		const remote = offer.pushed
@@ -1156,6 +1176,18 @@ async function sweepRepository(
 		let unread = false;
 		// Set under the lock when a landed tree left its merged head.
 		let left = false;
+		// Set under the lock when an unpushed tree holds more than its branch.
+		let beyondItsBranch = false;
+		// A tree on a branch no remote holds goes only while its branch holds
+		// all it has, read under its record's lock just before the move, as
+		// an idle worktree's is: no ignored or hidden file, no stash, and no
+		// commit its HEAD stood at that no branch or remote holds, as one
+		// reset away or replaced by a rebase. On 29 November 92 of 191 such
+		// trees held a commit of that last kind.
+		const onlyItsBranch = async () =>
+			!offer.unpushed ||
+			(await nothingButItsBranch(deps.exec, tree.path))?.branch ===
+				offer.branch;
 		const landed = offer.landed !== undefined;
 		// Merged at its HEAD when chosen, and taken only while it still sits
 		// there on the same branch, read again under its record's lock.
@@ -1205,11 +1237,20 @@ async function sweepRepository(
 							if (again !== "left") return false;
 						}
 						left = !(await stillLanded());
-						return !left && take();
+						if (left) return false;
+						beyondItsBranch = !(await onlyItsBranch());
+						return !beyondItsBranch && take();
 					},
 					facts,
 				),
-			{ unread: () => unread, left: () => left },
+			{
+				unread: () => unread,
+				left: () => left,
+				why: () =>
+					beyondItsBranch
+						? "no remote holds its branch, and git can't show its branch holds all it has"
+						: undefined,
+			},
 		);
 	}
 }
@@ -1221,12 +1262,6 @@ function leftForTheNextRun(tree: HeldTree, outcome: SweepOutcome): void {
 		why: "the run stopped judging to end inside its unit, so the next run judges it",
 	});
 	outcome.endedLeft = (outcome.endedLeft ?? 0) + 1;
-}
-
-/** Runs git in `path`, taking no optional locks. */
-function gitIn(deps: SweepDeps, path: string) {
-	return (...args: string[]) =>
-		deps.exec("git", ["-C", path, "--no-optional-locks", ...args]);
 }
 
 /**
@@ -1474,6 +1509,8 @@ async function takeBack(
 		keepBranch?: boolean;
 		unread?: () => boolean;
 		left?: () => boolean;
+		/** Why the guard kept it, when it read a reason of its own. */
+		why?: () => string | undefined;
 	} = {},
 ): Promise<void> {
 	const aside = `${tree.path}.going-${randomBytes(4).toString("hex")}`;
@@ -1500,11 +1537,13 @@ async function takeBack(
 			// keeps saying it shows the reader failing, not the sessions.
 			outcome.kept.push({
 				path: tree.path,
-				why: how.unread?.()
-					? "the machine can't say which processes hold it"
-					: how.left?.()
-						? "it left the merged pull request's head since it was judged"
-						: "a session took it up again",
+				why:
+					how.why?.() ??
+					(how.unread?.()
+						? "the machine can't say which processes hold it"
+						: how.left?.()
+							? "it left the merged pull request's head since it was judged"
+							: "a session took it up again"),
 			});
 		}
 		return;

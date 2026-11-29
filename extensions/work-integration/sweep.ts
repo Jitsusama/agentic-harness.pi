@@ -247,8 +247,8 @@ export interface SweepAsks {
 	idleWithinMs?: number;
 	/**
 	 * The moment on the sweep's awake clock, `performance.now`, past which
-	 * it judges none of the other providers' trees it hasn't reached, for a
-	 * runner its unit stops at a set time; no limit by default.
+	 * it takes no more ended worktrees, idle trees or other providers'
+	 * trees, for a runner its unit stops at a set time; no limit by default.
 	 */
 	stopsJudgingAt?: number;
 	/**
@@ -791,6 +791,7 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.endedLeft === undefined
 			? {}
 			: { endedLeft: outcome.endedLeft }),
+		...(outcome.idlePast ? { idlePast: true } : {}),
 		...(outcome.othersLeft === undefined
 			? {}
 			: { othersLeft: outcome.othersLeft }),
