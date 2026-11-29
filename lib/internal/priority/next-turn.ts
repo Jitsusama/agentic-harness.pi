@@ -1,7 +1,9 @@
 /**
  * Who goes next: the order of the line, the turn a keep gives, why each
  * waiting job waits, and the room left over once the line has had its
- * turns.
+ * turns. Long because the turn a keep gives, why each job waits and the
+ * room left must read the line by the same private holds and standings,
+ * which a split would have to export to keep the three in step.
  */
 
 import { noun } from "../../ui/count.ts";
