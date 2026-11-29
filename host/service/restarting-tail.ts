@@ -20,7 +20,7 @@ export interface RestartingTail {
  */
 export function restartingTail(): RestartingTail {
 	const length = RESTARTING_LINE.length;
-	let tail = Buffer.alloc(0);
+	let tail: Buffer = Buffer.alloc(0);
 	return {
 		saw(chunk) {
 			tail =
