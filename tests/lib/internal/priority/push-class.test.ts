@@ -282,11 +282,27 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			],
 			["export WORLD_PUSH_CLASS=0 > >(cat); git push", 0],
 			["(if false; then :; fi); export WORLD_PUSH_CLASS=0; git push", 0],
-			// A compound command after a bare `(` or within `$(` still closes.
-			["( if false; then :; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
 			["( if false; then :; fi); export WORLD_PUSH_CLASS=0; git push", 0],
+		];
+		for (const [command, expected] of cases) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);
+		}
+	});
+
+	// F1, F2 of 2cb083a7's round and F5 of d990bdee's on #2506: a compound
+	// after a bare `(` or within `$(` opens and closes, and a word in an
+	// array's `(` opens nothing.
+	it("opens a compound after a paren that starts a command, never an array's", () => {
+		const cases: readonly (readonly [string, number])[] = [
+			["( if false; then :; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
 			["X=$(if true; then echo; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
 			["X=$( for x in a; do :; done ); export WORLD_PUSH_CLASS=0; git push", 0],
+			["( kw=( if x ); export WORLD_PUSH_CLASS=0 ); git push", 1],
+			[
+				"for f in a; do ( kw=( for x ); export WORLD_PUSH_CLASS=0 ); done; git push",
+				1,
+			],
+			["(kw+=(for x); export WORLD_PUSH_CLASS=0); git push", 1],
 		];
 		for (const [command, expected] of cases) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);

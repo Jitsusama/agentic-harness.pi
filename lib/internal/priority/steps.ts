@@ -244,6 +244,9 @@ function depths(steps: readonly string[]): {
 						at,
 						substitution: after === "$" || after === "<" || after === ">",
 					});
+					// An array's `(`, as `kw=(` and `kw+=(` have, holds words, not a
+					// command, so a `for` in it opens nothing (F5 of d990bdee's round).
+					if (after === "=") continue;
 					// What follows a `(` within a word starts a command too: a
 					// `$(if` opens its if, and a word ending `$(` leaves the next
 					// word to open one.
