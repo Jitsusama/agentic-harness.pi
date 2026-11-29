@@ -98,6 +98,26 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		).toBe(0);
 	});
 
+	it("reads nothing a step sent to the background sets, since it runs in a subshell", () => {
+		for (const command of [
+			"export WORLD_PUSH_CLASS=0 & git push",
+			"export WORLD_PUSH_CLASS=0 | cat & git push",
+			"export WORLD_PUSH_CLASS=0 &\ngit push",
+			// The & sends its whole list there, not only the step before it.
+			"export WORLD_PUSH_CLASS=0 && sleep 1 & git push",
+			"export WORLD_PUSH_CLASS=0 || true | cat & git push",
+		]) {
+			expect(pushClassOf(command, inWorld), command).toBe(2);
+		}
+		expect(pushClassOf("unset WORLD_PUSH_CLASS & git push", inWorld, "0")).toBe(
+			0,
+		);
+		// A step before the list the & ends is the shell's own, as before.
+		expect(
+			pushClassOf("export WORLD_PUSH_CLASS=0; sleep 1 & git push", inWorld),
+		).toBe(0);
+	});
+
 	it("reads the soonest class of any walk, since the whole command waits one turn", () => {
 		expect(
 			pushClassOf(

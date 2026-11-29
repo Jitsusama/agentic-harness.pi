@@ -35,7 +35,35 @@ const QUOTED_OR_BACKGROUND = new RegExp(
  * blanked, and the steps that only look left out.
  */
 export function runSteps(command: string): string[] {
-	return shellSteps(command).filter((step) => !onlyLooks(step));
+	return markedRunSteps(command).map(({ step }) => step);
+}
+
+/**
+ * A step as {@link runSteps} gives it, and whether a lone `&` sends it
+ * to the background ({@link BACKGROUND}), where the shell runs it in a
+ * subshell of its own: what it exports, unsets or moves to never reaches
+ * the steps after it.
+ */
+export interface RunStep {
+	readonly step: string;
+	readonly background: boolean;
+}
+
+/**
+ * {@link runSteps}, each marked as {@link RunStep} says. The `&` sends
+ * its whole list to the background, back to the `;`, line or `&` before
+ * it, as `a && b | c &` runs all three there.
+ */
+export function markedRunSteps(command: string): RunStep[] {
+	const pieces = blanked(command).split(SEPARATED);
+	const marked: RunStep[] = [];
+	let background = false;
+	for (let at = pieces.length - 1; at >= 0; at -= 2) {
+		const ends = pieces[at + 1];
+		background = ends === "&" || (JOINS.has(ends ?? "") && background);
+		marked.unshift({ step: pieces[at] ?? "", background });
+	}
+	return marked.filter(({ step }) => !onlyLooks(step));
 }
 
 /**
@@ -149,6 +177,9 @@ function blanked(command: string): string {
  * among them ({@link BACKGROUND}). Read once quotes are blanked.
  */
 const SEGMENTS = new RegExp(String.raw`\n|;|&&|\|\|?|${BACKGROUND}`);
+
+/** What joins a step to the next in one list, which a lone `&` ends. */
+const JOINS: ReadonlySet<string> = new Set(["|", "||", "&&"]);
 
 /** {@link SEGMENTS}, kept in the split so a step knows what came before it. */
 const SEPARATED = new RegExp(String.raw`(\n|;|&&|\|\|?|${BACKGROUND})`);

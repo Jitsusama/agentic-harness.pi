@@ -6,7 +6,7 @@
  * start (due-to-start.ts), so both read a command alike.
  */
 
-import { runSteps } from "./steps.ts";
+import { markedRunSteps, type RunStep } from "./steps.ts";
 
 /**
  * A backslash ending a line, which joins the next line to it as one, as
@@ -26,9 +26,12 @@ interface Variable {
 	readonly exported: boolean;
 }
 
-/** A command's steps, with each line its backslash continues joined on. */
-export function stepsOf(command: string): string[] {
-	return runSteps(command.replace(CONTINUED, " "));
+/**
+ * A command's steps, with each line its backslash continues joined on,
+ * each marked whether a lone `&` sends it to the background.
+ */
+export function markedStepsOf(command: string): RunStep[] {
+	return markedRunSteps(command.replace(CONTINUED, " "));
 }
 
 /**
@@ -40,11 +43,11 @@ export function stepsOf(command: string): string[] {
  * `export -n`, or the step's own `env -i` or `env -u` keeps it from the
  * command. Nothing for a step that sees none. A value is read as
  * written, so one set through another variable reads as its text, such
- * as `$C`, which no reader takes; one exported in a subshell is not
- * seen.
+ * as `$C`, which no reader takes; one exported in a subshell, or by a
+ * step a lone `&` sends to the background, is not seen.
  */
 export function valuesAtSteps(
-	steps: readonly string[],
+	steps: readonly RunStep[],
 	name: string,
 	inherited?: string,
 ): (string | undefined)[] {
@@ -52,11 +55,11 @@ export function valuesAtSteps(
 		value: inherited,
 		exported: inherited !== undefined,
 	};
-	return steps.map((step) => {
+	return steps.map(({ step, background }) => {
 		const own = ownAssignment(step, name);
 		const shells =
 			variable.exported && !own.cleared ? variable.value : undefined;
-		variable = afterStep(step, name, variable);
+		if (!background) variable = afterStep(step, name, variable);
 		return own.given ?? shells;
 	});
 }
@@ -73,8 +76,9 @@ export function variableAtStep(
 	reaches: (steps: readonly string[]) => boolean,
 	inherited?: string,
 ): string | undefined {
-	const steps = stepsOf(command);
-	const values = valuesAtSteps(steps, name, inherited);
+	const marked = markedStepsOf(command);
+	const steps = marked.map(({ step }) => step);
+	const values = valuesAtSteps(marked, name, inherited);
 	for (const at of steps.keys()) {
 		if (reaches(steps.slice(0, at + 1))) return values[at];
 	}
