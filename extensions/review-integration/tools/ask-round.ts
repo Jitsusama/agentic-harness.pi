@@ -57,10 +57,11 @@ import {
 	startSpacingMs,
 } from "../roster.ts";
 import {
+	type ClaimedStart,
+	claimRosterStart,
 	type RunningRound,
 	rosterRoundsRunning,
 	roundsHeld,
-	SETTLED_AFTER_MS,
 } from "../round-running.ts";
 import { roundToRead } from "../round-to-read.ts";
 import type { ReadableTree } from "../work.ts";
@@ -219,7 +220,96 @@ export async function awaitRosterStart(
 		},
 		signal,
 	);
-	return withUnjudged(start, room.startedUnjudged());
+	return withUnjudged(
+		await claimed(start, change, room),
+		room.startedUnjudged(),
+	);
+}
+
+/**
+ * The start, claimed for its round on a Mac until the round's folder
+ * comes, so a start a minute later counts it however long its
+ * reviewers take to be handed out. A round sent to a room, or a start
+ * that was stopped, claims nothing; giving the start back drops the
+ * claim with it, and naming the round's run ties the claim to its
+ * folder. A claim that can't be written gives the start back and says
+ * why, since a round started unclaimed would let the next start pass
+ * beside it unseen.
+ */
+export async function claimed(
+	start: CouncilStart,
+	change: string,
+	room: Pick<RosterRoom, "spacingMs" | "away">,
+	claim: (change: string) => Promise<ClaimedStart> = (asked) =>
+		claimRosterStart(runArtifactDir(), asked),
+): Promise<CouncilStart> {
+	if (
+		room.spacingMs === undefined ||
+		room.away === true ||
+		start.cancelled !== undefined
+	) {
+		return start;
+	}
+	let held: ClaimedStart;
+	try {
+		held = await claim(change);
+	} catch (error) {
+		await start.release?.();
+		const why = error instanceof Error ? error.message : String(error);
+		throw new Error(
+			`The round couldn't claim its start on this Mac, so it gave the start back: ${why}`,
+		);
+	}
+	return {
+		...start,
+		release: async () => {
+			await held.drop();
+			await start.release?.();
+		},
+		named: held.named,
+	};
+}
+
+/**
+ * Names `start`'s claim for the run a round asks in, once whatever its
+ * first ask: called before each reviewer is asked, so the claim is tied
+ * to the run before its folder can come. A claim that can't be named
+ * still ends five minutes after it was taken, so a failure
+ * here costs the next start a wait, never the round.
+ */
+export function namesItsStart(
+	start: Pick<CouncilStart, "named">,
+): (runId: string) => Promise<void> {
+	let named: string | undefined;
+	return async (runId) => {
+		if (start.named === undefined || named === runId) return;
+		named = runId;
+		try {
+			await start.named(runId);
+		} catch {
+			// The claim ends by itself, as the doc above says.
+		}
+	};
+}
+
+/**
+ * `ask`, naming `start`'s claim for the run it asks in before it asks,
+ * as a round that waits on its reviewers asks each.
+ */
+export function askNamingItsStart<
+	P,
+	Q,
+	C extends { readonly runId: string },
+	R,
+>(
+	ask: (participant: P, prompt: Q, context: C) => Promise<R>,
+	start: Pick<CouncilStart, "named">,
+): (participant: P, prompt: Q, context: C) => Promise<R> {
+	const name = namesItsStart(start);
+	return async (participant, prompt, context) => {
+		await name(context.runId);
+		return await ask(participant, prompt, context);
+	};
 }
 
 /**
@@ -251,23 +341,22 @@ export function spacingAtLeast(
 
 /**
  * The least a Mac leaves between round starts, whatever its config
- * sets: its swap-outs show a round's reviewers only once they have
- * loaded, a minute or more after the start, so two a minute would
- * start a third before the first showed. It is the time a round takes
- * to settle in, so the next start always finds the last round's folder
- * and judges it by its age: a round takes its start last, just before
- * its reviewers, and a shorter gap would let a start pass beside one
- * that had yet to leave its folder, seen by neither the count nor the
- * age (F1, F11, F13). A config may set it wider.
+ * sets. Each start claims its round before the round's folder comes,
+ * and each young round keeps back what its reviewers will take of the
+ * Mac's memory, so the next start counts every round started before it
+ * and judges the room left after them; a minute keeps the starts from
+ * piling into one moment of reviewers loading. A config may set it
+ * wider.
  */
-export const MAC_SPACING_MS = SETTLED_AFTER_MS;
+export const MAC_SPACING_MS = 60_000;
 
 /**
  * The room a round reads on `platform`: a Mac waits while the roster
  * rounds running there number the config's `review.mac.roundsAtOnce`,
  * one unless it says more, and below that while any of them is young
- * or its memory reads too little free for another, as `roundsHeld`
- * judges; then it reads the queue's rule for a Mac, since it keeps no
+ * and its memory, less what each young round's reviewers will take
+ * (`takes`, a share of the Mac's memory), reads too little free for
+ * another, as `roundsHeld` judges; then it reads the queue's rule for a Mac, since it keeps no
  * pressure file, and spaces its starts at least
  * {@link MAC_SPACING_MS} apart, wider where config says; Linux
  * reads its memory and CPU pressure and available memory, runs rounds
@@ -279,13 +368,17 @@ export function roundRoom(
 	mac: () => RoundRoom = macRoundRoom,
 	running: () => Promise<readonly RunningRound[]> = macRoundsRunning,
 	atOnce: () => Promise<number> = configuredRoundsAtOnce,
+	takes?: number,
 ): RosterRoom {
 	if (platform === "darwin") {
 		const room = mac();
 		return {
 			short: async () => {
-				const held = await roundsHeld(await running(), await atOnce(), () =>
-					room.freePercent(),
+				const held = await roundsHeld(
+					await running(),
+					await atOnce(),
+					() => room.freePercent(),
+					takes,
 				);
 				if (held !== undefined) {
 					const reading = held.by === "free" ? MAC_ROOM : MAC_ROUND_RUNNING;

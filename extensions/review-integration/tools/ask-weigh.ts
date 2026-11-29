@@ -36,6 +36,7 @@ import { deps, ISOLATED } from "./ask-reviewer.ts";
 import { type RoundSeat, rosterOrThrow } from "./ask-roster.ts";
 import {
 	type AskParams,
+	askNamingItsStart,
 	awaitRosterStart,
 	chartersFor,
 	claimIdentities,
@@ -209,7 +210,7 @@ export async function askCritique(
 			...givenBy(ISOLATED, conventions),
 		},
 		{
-			ask: asking.ask,
+			ask: askNamingItsStart(asking.ask, start),
 			warmed: asking.warmed,
 			now: () => new Date(),
 			progress: watch.progress,
