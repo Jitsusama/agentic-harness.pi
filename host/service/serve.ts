@@ -274,7 +274,12 @@ export async function serveHost(options: {
 					// One whose child failed mid-turn is woken as a message wakes it.
 					wake,
 					hostRuns: (sessionId) => host?.holds(sessionId) !== undefined,
-					stopping: () => stopping !== undefined || startFailed,
+					stopping: () =>
+						startFailed
+							? "the host's start failed"
+							: stopping !== undefined
+								? "the host is stopping"
+								: undefined,
 					report: options.report,
 					...(options.say ? { say: options.say } : {}),
 				});

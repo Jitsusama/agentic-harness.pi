@@ -1593,8 +1593,17 @@ export function childSupervisor(options: {
 									} catch (error) {
 										// Unheld, so stopped: nothing runs a conversation no
 										// later host would resume.
-										if (current === next)
+										if (current === next) {
 											forsake(next, `became ${next}, which couldn't be held`);
+											// Nor is what was asked of what it was kept, as
+											// `became` would have dropped it, unless another
+											// child runs that now (F4 on #2423).
+											if (
+												keyed(left) !== keyed(next) &&
+												routes.routeOf(left) === undefined
+											)
+												options.forsook?.(left);
+										}
 										throw error;
 									}
 								});
@@ -1610,7 +1619,8 @@ export function childSupervisor(options: {
 									routes.child(current)?.conversation.state === "busy";
 								const routed =
 									current !== undefined ? routes.routeOf(current) : undefined;
-								const elsewhere =
+								// Not elsewhere(), which this would shadow (F20 on #2423).
+								const routedElsewhere =
 									routed !== undefined && routed.socket !== slot.socket;
 								if (current) dropOwn(current);
 								// How its unit ended is read only for one that failed busy,
@@ -1640,7 +1650,7 @@ export function childSupervisor(options: {
 								options.say?.(
 									`${sessionAddress(current)} (${current}): its process ended, ${why}`,
 								);
-								options.ended?.(current, why, busy, elsewhere, ending);
+								options.ended?.(current, why, busy, routedElsewhere, ending);
 							},
 							misread: (error) =>
 								options.report(new Error(`${slot.unit} ${error.message}`)),

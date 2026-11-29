@@ -150,7 +150,11 @@ describe("a child's unit, as systemd says", () => {
 			signal: "SIGKILL",
 		});
 		expect(asked).toEqual([
-			["show", "--property=Result,ExecMainCode,ExecMainStatus", unit],
+			[
+				"show",
+				"--property=Result,ExecMainCode,ExecMainStatus,OOMKills,ManagedOOMKills",
+				unit,
+			],
 		]);
 		expect(
 			await saying(
@@ -164,6 +168,52 @@ describe("a child's unit, as systemd says", () => {
 			).units.ending(unit),
 			"killed for memory",
 		).toEqual({ result: "oom-kill", signal: "SIGKILL" });
+	});
+
+	// F18 on #2423: under OOMPolicy=continue the OOM killer's kill reads
+	// Result=signal by SIGKILL, told apart by the kills systemd counts.
+	it("says the OOM kills systemd counts in a unit, the kernel's and systemd-oomd's", async () => {
+		const killed = "Result=signal\nExecMainCode=2\nExecMainStatus=9\n";
+		expect(
+			await saying(`${killed}OOMKills=1\nManagedOOMKills=0\n`).units.ending(
+				unit,
+			),
+		).toEqual({ result: "signal", signal: "SIGKILL", oomKills: 1 });
+		expect(
+			await saying(`${killed}OOMKills=1\nManagedOOMKills=2\n`).units.ending(
+				unit,
+			),
+			"summed",
+		).toEqual({ result: "signal", signal: "SIGKILL", oomKills: 3 });
+		for (const counts of [
+			"OOMKills=0\nManagedOOMKills=0\n",
+			"OOMKills=18446744073709551615\nManagedOOMKills=18446744073709551615\n",
+			"OOMKills=[not set]\n",
+			"",
+		])
+			expect(
+				await saying(`${killed}${counts}`).units.ending(unit),
+				`none counted: ${counts}`,
+			).toEqual({ result: "signal", signal: "SIGKILL" });
+	});
+
+	// F8 on #2423: SIGABRT and SIGIOT share 6, and SIGIO and SIGPOLL 29;
+	// each crash signal reads by the name the crash table knows.
+	it.each([
+		["4", "SIGILL"],
+		["5", "SIGTRAP"],
+		["6", "SIGABRT"],
+		["7", "SIGBUS"],
+		["8", "SIGFPE"],
+		["11", "SIGSEGV"],
+		["31", "SIGSYS"],
+		["9", "SIGKILL"],
+		["15", "SIGTERM"],
+	])("names signal %s %s", async (status, signal) => {
+		const { units } = saying(
+			`Result=signal\nExecMainCode=2\nExecMainStatus=${status}\n`,
+		);
+		expect(await units.ending(unit)).toEqual({ result: "signal", signal });
 	});
 
 	it("names no signal for a unit whose process exited", async () => {
