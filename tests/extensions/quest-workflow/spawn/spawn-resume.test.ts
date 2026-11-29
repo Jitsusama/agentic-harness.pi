@@ -225,6 +225,64 @@ describe("spawn resume", () => {
 		}
 	});
 
+	it("only says it would wake a session its host rested parked when the spawn is a dry run", async () => {
+		const state = buildState();
+		const ctx = fakeCtx(tmpRoot, "spawner");
+		await handle(state, fakePi(), ctx, { action: "create", title: "Alpha" });
+		const crashed = "01a1be5c-fff0-70a1-9301-f505d5634bf6";
+		await handle(state, fakePi(), ctx, {
+			action: "session-attach",
+			sessionId: crashed,
+		});
+		writeLog(crashed, 60 * 60 * 1000);
+		keepOnRoster("work-background", crashed);
+		const owner = await tickedOwnerNow();
+		if (!owner) throw new Error("this process's start can't be told");
+		const hosts = stateDir("hosts");
+		mkdirSync(hosts, { recursive: true });
+		writeFileSync(
+			join(hosts, `${owner.pid}-${owner.startTicks}.json`),
+			JSON.stringify({ key: "work-background", owner, sessions: [] }),
+		);
+		const wake = join(tmpRoot, "wake");
+		writeParked({
+			session: crashed,
+			sessionFile: join(tmpRoot, `${crashed}.jsonl`),
+			cwd: tmpRoot,
+			addresses: ["1DZYLJ"],
+			parkedAt: new Date().toISOString(),
+			pid: owner.pid,
+			wake,
+		});
+
+		try {
+			const result = await handle(state, fakePi(), ctx, {
+				action: "spawn-tab",
+				id: state.questId as string,
+				dryRun: true,
+			});
+
+			expect(spawned, "a second pi on the host's log").toBeUndefined();
+			expect(existsSync(wake), "its wake file written").toBe(false);
+			expect(result).toMatchObject({
+				ok: true,
+				details: {
+					how: "hosted",
+					host: "work-background",
+					sessionId: crashed,
+					open: false,
+					wouldWake: true,
+				},
+			});
+			if (!result.ok) throw new Error("expected ok");
+			expect(result.details).not.toHaveProperty("woken");
+			expect(result.message).toContain(`Would wake session ${crashed}`);
+		} finally {
+			rmSync(hosts, { recursive: true, force: true });
+			rmSync(parkFolder(), { recursive: true, force: true });
+		}
+	});
+
 	it("suppresses the resume note when an explicit command is given", async () => {
 		const { state, id } = await questWithIdleSession();
 		const result = await handle(state, fakePi(), fakeCtx(tmpRoot, "spawner"), {

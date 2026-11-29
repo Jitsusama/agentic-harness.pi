@@ -563,14 +563,30 @@ export async function resumeInHost(
  * after its process ended, is woken through its wake file first and
  * answered as one open there (#2483): refusing it left 1DZYLJ parked for
  * four hours while its quest owned four open PRs. One whose wake can't be
- * written is answered as held, saying how it wakes.
+ * written is answered as held, saying how it wakes. A dry run wakes
+ * nothing: it only says it would, as it opens nothing either.
  */
 export function reachedInHost(
 	sessionId: string,
 	hold: HostHold,
-	write?: WakeWriter,
+	options: { readonly dryRun?: boolean; readonly write?: WakeWriter } = {},
 ): QuestResult {
-	const woken = wakeHeld(sessionId, hold, "quest-spawn", write);
+	if (options.dryRun && hold.parked && hold.wake !== undefined)
+		return ok(
+			`Would wake session ${sessionId}, which the ${hold.key} host holds parked, through its wake file, so nothing else would open on its log. ${heldByHost(sessionId, hold)}`,
+			{
+				how: "hosted",
+				host: hold.key,
+				sessionId,
+				open: hold.open,
+				wouldWake: true,
+				adopted: false,
+				attach: attachWords(hold, sessionId),
+			},
+		);
+	const woken = options.dryRun
+		? undefined
+		: wakeHeld(sessionId, hold, "quest-spawn", options.write);
 	const said = woken
 		? `Woke session ${sessionId}, which the ${hold.key} host held parked, through its wake file, so nothing else was opened on its log. ${heldByHost(sessionId, woken)}`
 		: heldByHost(sessionId, hold);
