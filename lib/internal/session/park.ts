@@ -55,10 +55,13 @@
  * marker counts as no park, and the next session to start clears it.
  */
 
+import { randomUUID } from "node:crypto";
 import {
+	linkSync,
 	lstatSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -847,16 +850,7 @@ export function readParked(
 	folder: string = parkFolder(),
 	booted: Booted = machineBooted,
 ): Parked | undefined {
-	if (!isParked(session, folder, booted)) return undefined;
-	try {
-		const value: unknown = JSON.parse(
-			readFileSync(parkedPath(session, folder), "utf8"),
-		);
-		return isParkedMarker(value) ? value : undefined;
-	} catch {
-		// No marker, or one half written, is a session not parked.
-		return undefined;
-	}
+	return markerAt(parkedPath(session, folder), booted);
 }
 
 /**
@@ -1062,6 +1056,60 @@ export function clearParked(
 	folder: string = parkFolder(),
 ): void {
 	rmSync(parkedPath(session, folder), { force: true });
+}
+
+/**
+ * Say this session is parked no more where its marker from this boot
+ * names `wake`, answering the marker that stands instead, or nothing
+ * once none from this boot does. The marker is moved aside before it is
+ * read, so one another holder writes after the read isn't the one
+ * cleared (F19 on #2423); one put back finds a newer one there first
+ * and leaves it, as the newer holder's word.
+ */
+export function clearParkedNaming(
+	session: string,
+	wake: string,
+	folder: string = parkFolder(),
+	booted: Booted = machineBooted,
+): Parked | undefined {
+	const path = parkedPath(session, folder);
+	const aside = `${path}.${process.pid}.${randomUUID()}.clearing`;
+	try {
+		renameSync(path, aside);
+	} catch (error) {
+		if (errorCoded(error, "ENOENT")) return undefined;
+		throw error;
+	}
+	const marker = markerAt(aside, booted);
+	if (marker?.wake === wake) {
+		rmSync(aside, { force: true });
+		return undefined;
+	}
+	try {
+		linkSync(aside, path);
+	} catch (error) {
+		if (!errorCoded(error, "EEXIST")) throw error;
+	} finally {
+		rmSync(aside, { force: true });
+	}
+	return marker;
+}
+
+/** The marker from this boot at `path`, or nothing where none reads. */
+function markerAt(path: string, booted: Booted): Parked | undefined {
+	if (!writtenThisBoot(path, booted)) return undefined;
+	try {
+		const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+		return isParkedMarker(value) ? value : undefined;
+	} catch {
+		// No marker, or one half written, is a session not parked.
+		return undefined;
+	}
+}
+
+/** Whether `error` is the system's, coded `code`. */
+function errorCoded(error: unknown, code: string): boolean {
+	return error instanceof Error && "code" in error && error.code === code;
 }
 
 /**

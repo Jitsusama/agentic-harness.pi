@@ -283,6 +283,31 @@ describe("a conversation left for the next start", () => {
 		expect(readParked(A, host.parks)).toEqual(own);
 	});
 
+	// F19 on #2423: a marker another holder writes once this host's was
+	// read isn't the one cleared.
+	it("leaves another holder's marker written as its own was checked", () => {
+		const host = hostParking();
+		const own = markerNaming(host.parked.wakeFile(A));
+		writeParked(own, host.parks);
+		const elsewhere = markerNaming(join(dir, "other-host", A, "wake"));
+		const place = {
+			...host.place,
+			// Another holder parks it as this host asks where its wake is.
+			wakeFile: (sessionId: string) => {
+				writeParked(elsewhere, host.parks);
+				return host.place.wakeFile(sessionId);
+			},
+		};
+
+		expect(leaveToStart(entry(), place)).toBe(
+			`its marker names another holder's wake, ${elsewhere.wake}`,
+		);
+
+		expect(readParked(A, host.parks), "the other holder's stands").toEqual(
+			elsewhere,
+		);
+	});
+
 	it("has nothing to clear where no marker stands", () => {
 		const host = hostParking();
 
