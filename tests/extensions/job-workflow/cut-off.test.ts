@@ -549,6 +549,34 @@ describe("the job workflow, at a session's end and its return", () => {
 		}
 	});
 
+	// #2500's council, F44 and F55: the close after a park ends a job its
+	// carry left behind, which its next start must be told of.
+	it("in a host, records a job a park left running cut off, but not its run", async () => {
+		const host = installTestHost();
+		try {
+			const pi = activate([], new EventEmitter(), "a");
+			await pi.fire("session_start", { reason: "startup" });
+			pi.session.busy = true;
+			findJobHost(pi.events)?.start({ kind: "shell", label: "make test" });
+			pi.events.emit(HOST_RESTARTING_EVENT, { session: "a" });
+			pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how: "parked" });
+			await pi.fire("session_shutdown", { reason: "quit" });
+
+			const cut = pi.appended.filter(({ type }) => type === CUT_OFF_ENTRY);
+			expect(cut).toEqual([
+				{
+					type: CUT_OFF_ENTRY,
+					data: expect.objectContaining({
+						running: false,
+						jobs: [expect.objectContaining({ label: "make test" })],
+					}),
+				},
+			]);
+		} finally {
+			host.dispose();
+		}
+	});
+
 	it("in a host, records nothing for a close, or another conversation's stop", async () => {
 		const host = installTestHost();
 		try {

@@ -87,12 +87,22 @@ export interface Host {
 	draining?(sessionId: string): boolean;
 	/**
 	 * Whether this conversation rolls onto new host code: its host's own
-	 * code is stale and no window views it, so it parks as soon as its park
-	 * rule holds, idle time aside, and its next wake starts on current
+	 * code is stale, a window viewing it or not, so it parks as soon as its
+	 * park rule holds, idle time aside, and its next wake starts on current
 	 * code: its wake is held here, as a drain's is, until its child ends.
-	 * Asked at each look. A host that never rolls leaves it out.
+	 * One a window views waits for its screen to rest (`rests`) and its
+	 * person to leave it, since the window follows it onto a fresh child
+	 * and loses whatever the screen showed. Asked at each look. A host
+	 * that never rolls leaves it out.
 	 */
 	rolling?(sessionId: string): boolean;
+	/**
+	 * Whether this conversation's screen is at rest, as a host restart
+	 * waits for: pi's editor empty and focused with nothing over it, no
+	 * gate docked or waiting, nobody in their own editor. Asked at each
+	 * look. A host without screens leaves it out.
+	 */
+	rests?(sessionId: string): boolean;
 	/**
 	 * Whether a wake of this conversation asked now would be held for its
 	 * next start, rather than wake it in this host at once: a run steps off

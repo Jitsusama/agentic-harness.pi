@@ -145,6 +145,8 @@ export class SessionHost implements Host {
 	private wokenInDrain?: Set<string>;
 	// Whether a window views a conversation, as the host's screens say.
 	private readonly viewedBy?: (sessionId: string) => boolean;
+	// Whether a conversation's screen is at rest, as the host's screens say.
+	private readonly restingBy?: (sessionId: string) => boolean;
 	// Whether the host's own code is stale, so its conversations roll.
 	private stale = false;
 	// The code it rolls from and onto, where its roll named them.
@@ -164,6 +166,8 @@ export class SessionHost implements Host {
 		changes?: HostChanges;
 		/** Whether a window views a conversation, as the host's screens say. */
 		viewed?: (sessionId: string) => boolean;
+		/** Whether a conversation's screen is at rest, as the host's screens say. */
+		rests?: (sessionId: string) => boolean;
 	}) {
 		if (
 			!options.key ||
@@ -183,6 +187,7 @@ export class SessionHost implements Host {
 		this.closedAtStart = closedIn(folder, this.closedState);
 		if (options.changes) this.changes = options.changes;
 		if (options.viewed) this.viewedBy = options.viewed;
+		if (options.rests) this.restingBy = options.rests;
 		const unhost = installHost(this);
 		// Code that reads process.env directly sees its own conversation's.
 		const unview = installConversationEnv(this);
@@ -437,12 +442,18 @@ export class SessionHost implements Host {
 		return this.viewedBy?.(id) ?? false;
 	}
 
+	/** Whether this conversation's screen is at rest; one without screens always is. */
+	rests(id: string): boolean {
+		return this.restingBy?.(id) ?? true;
+	}
+
 	/**
 	 * Whether this conversation parks at its next quiet moment, as its
 	 * host's code is stale, whether or not a window views it: on 28
 	 * November two children kept on stale code by their windows held
 	 * 1.39 GB, one of them since 25 November. A window that views it
-	 * follows it onto the fresh child.
+	 * follows it onto the fresh child, once its screen rests and its person
+	 * leaves it, as its park watch waits for.
 	 */
 	rolling(_id: string): boolean {
 		return this.stale;

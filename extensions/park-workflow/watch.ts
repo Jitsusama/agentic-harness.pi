@@ -501,6 +501,20 @@ export function watch(
 		}
 		return undefined;
 	};
+	// Why a roll under a window waits, or nothing: its window follows it
+	// onto a fresh child and redraws, losing an open panel, a gate or a
+	// draft in the person's own editor, so it waits for the rest a host
+	// restart waits for, and for its person to have left it as long as a
+	// restart in place waits (UNWATCHED_MS). Waiting, it parks as any
+	// conversation a window views does.
+	const rollWaits = (): string | undefined => {
+		const host = hosted();
+		if (host?.viewed?.(session) !== true) return undefined;
+		if (host.rests?.(session) === false) return "its screen isn't at rest";
+		return now() - presentAt < UNWATCHED_MS
+			? "its person was at its window in the last ten minutes"
+			: undefined;
+	};
 	// How long it waits idle before it parks: not at all while its host
 	// drains for a restart, since on 16 November the background host's 17
 	// conversations took turns that overlapped for over an hour, and no
@@ -512,7 +526,8 @@ export function watch(
 		if (env[PARK_ENV] === "off") return usual;
 		if (parkingHost()) {
 			if (hosted()?.draining?.(session) === true) return 0;
-			if (hosted()?.rolling?.(session) === true) return 0;
+			if (hosted()?.rolling?.(session) === true && rollWaits() === undefined)
+				return 0;
 			if (!inBackgroundHost(options.platform)) return usual;
 			// One a window views may be read by the person, whose next key
 			// would wait out its wake, so it waits as an attended one does,

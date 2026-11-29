@@ -113,6 +113,27 @@ it("says a conversation is viewed as its screens do, and none without them", () 
 	expect(host.viewed("a"), "once its window has gone").toBe(false);
 });
 
+it("says a conversation's screen rests as its screens do, and always without them", () => {
+	const plain = start();
+	expect(plain.rests("a"), "a host with no screens").toBe(true);
+	plain.dispose();
+	hosts.splice(hosts.indexOf(plain), 1);
+	const dir = mkdtempSync(join(tmpdir(), "session-engine-"));
+	directories.push(dir);
+	const busy = new Set(["a"]);
+	const host = new SessionHost({
+		key: "test-host",
+		owner,
+		registryDir: dir,
+		rests: (id) => !busy.has(id),
+	});
+	hosts.push(host);
+	expect(hosted()?.rests?.("a"), "one with an overlay open").toBe(false);
+	expect(host.rests("b"), "one at rest").toBe(true);
+	busy.delete("a");
+	expect(host.rests("a"), "once its overlay closes").toBe(true);
+});
+
 it("dispatches interleaved callbacks under separate environments and slots", async () => {
 	const host = start();
 	host.register(registration("a"));

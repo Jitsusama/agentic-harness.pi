@@ -707,6 +707,8 @@ describe("resting screens", () => {
 	it("rests with pi's empty editor focused and nothing running", async () => {
 		const { screens } = await resting();
 		expect(screens.resting(), "an empty, focused editor").toBe(true);
+		expect(screens.rests("a"), "its own screen").toBe(true);
+		expect(screens.rests("none"), "a conversation with no screen").toBe(true);
 	});
 
 	it.each([
@@ -750,6 +752,7 @@ describe("resting screens", () => {
 		const at = await resting();
 		change(at);
 		expect(at.screens.resting(), "a screen in use").toBe(false);
+		expect(at.screens.rests("a"), "its own screen in use").toBe(false);
 	});
 
 	it("is in use while a viewer edits in its own editor", async () => {
@@ -764,6 +767,7 @@ describe("resting screens", () => {
 			.input("g");
 		void mode.options.hosted.editText("draft");
 		expect(screens.resting(), "a draft out in a viewer's editor").toBe(false);
+		expect(screens.rests("a"), "its draft out, it doesn't roll").toBe(false);
 	});
 
 	it("is in use while a gate the person hopped away from waits in the dock", async () => {
@@ -774,6 +778,7 @@ describe("resting screens", () => {
 		);
 		try {
 			expect(screens.resting(), "a docked gate, unfocused").toBe(false);
+			expect(screens.rests("a"), "its docked gate").toBe(false);
 		} finally {
 			withSession("a", () => keepOnScreen(DOCK_NAME, undefined));
 		}

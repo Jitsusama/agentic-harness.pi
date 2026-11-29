@@ -152,6 +152,8 @@ export interface HostRunOptions {
 	viewer?: (host: SessionHost) => ViewerBridge;
 	/** Whether a window views a conversation now, as the screens say. */
 	viewed?: (sessionId: string) => boolean;
+	/** Whether a conversation's screen is at rest, as the screens say. */
+	rests?: (sessionId: string) => boolean;
 	/** What a second conversation must pass; without one, every conversation is admitted. */
 	rollout?: AdmitAnother;
 	/** Where the process hears its stop signals; the process by default. */
@@ -460,6 +462,7 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 			engine: options.engine,
 			...(options.viewer ? { viewer: options.viewer } : {}),
 			...(options.viewed ? { viewed: options.viewed } : {}),
+			...(options.rests ? { rests: options.rests } : {}),
 			...(options.rollout ? { rollout: options.rollout } : {}),
 			...(child ? childPlaces(child.slot, child.life) : {}),
 			// A child shares its supervisor's key, so that key's policy would

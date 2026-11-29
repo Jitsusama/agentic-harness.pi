@@ -124,16 +124,18 @@ function* userTexts(ctx: {
 /**
  * Leave a record that a signal or an uncaught error ended the session
  * with work under way, for the session to be told when it returns
- * (cut-off.ts).
+ * (cut-off.ts). A park cuts no run off, its next start carrying it
+ * on, so `parked` records only the jobs it left running.
  */
 function recordCutOff(
 	pi: ExtensionAPI,
 	session: JobSession | undefined,
 	ctx: ExtensionContext,
+	parked = false,
 ): void {
 	let running: boolean;
 	try {
-		running = !ctx.isIdle();
+		running = !parked && !ctx.isIdle();
 	} catch {
 		// A context that can't say is taken as idle: a job still says why.
 		running = false;
@@ -567,9 +569,12 @@ export default function jobWorkflow(
 				recordCutOff(pi, session, ctx);
 			} else if (signals?.parked?.()) {
 				// Its host parked it, as a reload cut nothing off: a park that
-				// carries its bash calls carries them, and none is recorded cut off.
+				// carries its bash calls carries them, and only a job left
+				// behind, started after the park was decided or not carried, is
+				// recorded cut off, since the close ends it.
 				if (session && signals.restarting?.())
 					carried = carry(pi, session, ctx);
+				recordCutOff(pi, session, ctx, true);
 			} else ownQuit = true;
 		}
 		signals?.stop();

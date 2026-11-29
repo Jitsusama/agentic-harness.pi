@@ -291,6 +291,8 @@ export async function startHostProgram(
 		viewer: () => noticingInput(screens.viewer, () => engine?.viewed()),
 		// A conversation a window views parks as an attended one would.
 		viewed: (id) => screens.viewed(id),
+		// One a window views rolls only once its screen rests, as a restart waits.
+		rests: (id) => screens.rests(id),
 		// Each moves to a process of its own only as its key's policy file says.
 		children: {
 			units: systemdUnits,

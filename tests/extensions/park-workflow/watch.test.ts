@@ -2248,6 +2248,53 @@ describe("why a session stays awake", () => {
 		}
 	});
 
+	// #2500's council, F43 and F28: a roll redraws the window it follows
+	// onto the fresh child, so it waits for the screen rest a host restart
+	// waits for, and for its person to leave it, as a restart in place does.
+	it("rolls a viewed conversation only once its screen rests and its person has left it", () => {
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		let rests = false;
+		host.host.park = (id) => asked.push(id);
+		host.host.viewed = () => true;
+		host.host.rolling = () => true;
+		host.host.rests = () => rests;
+		try {
+			writeFileSync(parkSwitch(folder), "on\n");
+			clock = 0;
+			const watched = watching(
+				session(),
+				{ MYCELIUM_WAKE: join(folder, "conversation.wake") },
+				[],
+				"linux",
+			);
+			watched.present();
+			expect(watched.look(), "an overlay open, it waits its time").toBe(
+				"not idle long enough",
+			);
+			rests = true;
+			expect(watched.look(), "at rest, its person just there").toBe(
+				"not idle long enough",
+			);
+			clock = UNWATCHED_MS - 1;
+			watched.stirred();
+			expect(watched.look(), "its person there under ten minutes ago").toBe(
+				"not idle long enough",
+			);
+			expect(asked, "nothing redrawn under its person").toEqual([]);
+			clock = UNWATCHED_MS;
+			watched.stirred();
+			expect(
+				watched.look(),
+				"at rest, its person gone ten minutes, it rolls at once",
+			).toBeUndefined();
+			expect(asked).toEqual([SESSION]);
+			watched.stop();
+		} finally {
+			host.dispose();
+		}
+	});
+
 	it("stays for every job a job host from before its holds says is out", () => {
 		const host = installTestHost("one-background");
 		const asked: string[] = [];
