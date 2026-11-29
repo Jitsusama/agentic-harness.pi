@@ -65,6 +65,7 @@ import { messageOf } from "./message.ts";
 import type { CarriedNote } from "./notes.ts";
 import { sparseOf } from "./sparse.ts";
 import { handoverMade, type Stage, staged } from "./stage.ts";
+import { type Stopwatch, stopwatch } from "./timings.ts";
 
 /** What is carried, and where. */
 export interface Carrying {
@@ -97,6 +98,12 @@ export interface Carrying {
 	 * carries what it can.
 	 */
 	readonly whole?: boolean;
+	/**
+	 * Times the carry's steps: its session file, each tree and its done
+	 * file, a refused tree said to have failed. A carry no one times keeps
+	 * a stopwatch of its own that nothing reads.
+	 */
+	readonly watch?: Stopwatch;
 }
 
 /** A carry asked to go whole that a refused tree kept here. */
@@ -155,12 +162,16 @@ async function carryAll(
 	stage: Stage,
 ): Promise<CarriedAway> {
 	const { exec, into, home, session } = carrying;
+	const watch = carrying.watch ?? stopwatch(Date);
 	// The file first, so one refused takes no tree's time.
 	const largest = carrying.largestFile ?? SHARE_LARGEST_FILE;
+	const { file } = session;
 	const sessionFile =
-		session.file === undefined
+		file === undefined
 			? undefined
-			: await copyBeside(session.file, stage.folder, largest);
+			: await watch.step("session", () =>
+					copyBeside(file, stage.folder, largest),
+				);
 	const trees = await stageTrees(
 		exec,
 		carrying.trees,
@@ -168,6 +179,7 @@ async function carryAll(
 		home,
 		session.id,
 		largest,
+		watch,
 	);
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
@@ -200,7 +212,9 @@ async function carryAll(
 			: { notes: carrying.notes }),
 	};
 	return {
-		file: stage.placeLast((folder) => writeHandover(folder, handover)),
+		file: await watch.step("done", () =>
+			stage.placeLast((folder) => writeHandover(folder, handover)),
+		),
 		handover,
 		trees,
 	};
@@ -295,7 +309,8 @@ export interface QuestTreesCarried {
  * no tree after it is staged: each other tree is answered as held back
  * with it, since its bundle goes with the staging. A bundle or patch
  * larger than `largest` refuses its tree, since the share would refuse
- * it.
+ * it. `watch` times each tree and the done file, as a session's carry
+ * does.
  */
 export async function carryQuestTrees(
 	exec: Exec,
@@ -304,6 +319,7 @@ export async function carryQuestTrees(
 	home: string,
 	quest: string,
 	largest = SHARE_LARGEST_FILE,
+	watch: Stopwatch = stopwatch(Date),
 ): Promise<QuestTreesCarried> {
 	handoverMade(into);
 	return staged(into, quest, async (stage) => {
@@ -314,6 +330,7 @@ export async function carryQuestTrees(
 			home,
 			quest,
 			largest,
+			watch,
 			true,
 		);
 		const refused = trees.find((one) => one.kind === "refused");
@@ -325,19 +342,24 @@ export async function carryQuestTrees(
 		);
 		stage.place(filesOf(trees), earlierOf(into, home, quest));
 		if (handed.length === 0) return { trees };
-		const file = stage.placeLast((folder) =>
-			writeHandover(folder, {
-				session: quest,
-				quest,
-				cwd: "~",
-				trees: handed,
-			}),
+		const file = await watch.step("done", () =>
+			stage.placeLast((folder) =>
+				writeHandover(folder, {
+					session: quest,
+					quest,
+					cwd: "~",
+					trees: handed,
+				}),
+			),
 		);
 		return { trees, file };
 	});
 }
 
-/** Each tree at `paths` carried into the staging folder `stage`. */
+/**
+ * Each tree at `paths` carried into the staging folder `stage`, each
+ * timed on `watch`, which hears of every one refused.
+ */
 async function stageTrees(
 	exec: Exec,
 	paths: readonly string[],
@@ -345,14 +367,22 @@ async function stageTrees(
 	home: string,
 	owner: string,
 	largest: number,
+	watch: Stopwatch,
 	untilRefused = false,
 ): Promise<TreeCarried[]> {
 	const trees: TreeCarried[] = [];
 	for (const path of paths) {
-		const one = await carryTreeAway(exec, path, stage, home, owner);
-		const within = withinShare(one, stage, largest);
+		const within = await watch.step("tree", async () =>
+			withinShare(
+				await carryTreeAway(exec, path, stage, home, owner),
+				stage,
+				largest,
+			),
+		);
 		trees.push(within);
-		if (untilRefused && within.kind === "refused") break;
+		if (within.kind !== "refused") continue;
+		watch.fail("tree");
+		if (untilRefused) break;
 	}
 	return trees;
 }

@@ -1,0 +1,229 @@
+/**
+ * How long arriving took, step by step, through real git on a fake
+ * clock: what it hands back for the timings log once it ends, whole,
+ * refused or thrown.
+ */
+
+import { renameSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../../lib/core/exec/index.ts";
+import {
+	ARRIVAL_WAIT_MS,
+	arrive,
+} from "../../../../lib/internal/carry/arrive.ts";
+import {
+	doneFileOf,
+	readHandover,
+	writeHandover,
+} from "../../../../lib/internal/carry/handover.ts";
+import type { Timed } from "../../../../lib/internal/carry/timings.ts";
+import {
+	arrivals,
+	fakeClock,
+	QUEST,
+	SESSION,
+	scratchOf,
+} from "./support/arriving.ts";
+import {
+	bareOrigin,
+	cloneAt,
+	exec,
+	folder,
+	removeAll,
+} from "./support/machines.ts";
+
+const made: string[] = [];
+afterEach(() => removeAll(made));
+
+const { carried, arriveAt } = arrivals(made);
+
+describe("timing an arrival", () => {
+	it("times each step, from waiting for the done file to placing the session", async () => {
+		const { from } = await carried(undefined, {
+			notes: [{ text: "kept for later", tags: [] }],
+		});
+		const late = `${from}-landing`;
+		renameSync(from, late);
+		const clock = fakeClock((now) => {
+			if (now === 4_000) renameSync(late, from);
+		});
+
+		const { whole, timings } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			clock,
+		);
+
+		expect(whole, "it arrived whole").toBe(true);
+		expect(timings).toEqual<Timed[]>([
+			{
+				at: 4_000,
+				ms: 4_000,
+				steps: [
+					{ step: "wait", ms: 4_000 },
+					{ step: "tree", ms: 0 },
+					{ step: "notes", ms: 0 },
+					{ step: "place", ms: 0 },
+				],
+			},
+		]);
+	});
+
+	it("names the tree it failed at when one is refused, and goes on to place the session", async () => {
+		const { from } = await carried();
+		const home = folder(made, "arriving");
+		await cloneAt(await bareOrigin(made), join(home, "src", "app"));
+
+		const { whole, timings } = await arriveAt(home, from);
+
+		expect(whole, "an arrival with a tree refused is not whole").toBe(false);
+		expect(timings).toMatchObject([
+			{
+				failed: "tree",
+				steps: [
+					{ step: "wait" },
+					{ step: "tree" },
+					{ step: "notes" },
+					{ step: "place" },
+				],
+			},
+		]);
+	});
+
+	it("names the wait when nothing came in time", async () => {
+		const from = join(folder(made, "scratch"), QUEST, "handover", "box");
+
+		const { whole, timings } = await arriveAt(folder(made, "arriving"), from);
+
+		expect(whole, "nothing arrived").toBe(false);
+		expect(timings).toEqual<Timed[]>([
+			{
+				at: ARRIVAL_WAIT_MS,
+				ms: ARRIVAL_WAIT_MS,
+				failed: "wait",
+				steps: [{ step: "wait", ms: ARRIVAL_WAIT_MS }],
+			},
+		]);
+	});
+
+	it("names the place when its session file can't be read here", async () => {
+		const { from } = await carried();
+		const handover = readHandover(doneFileOf(from, SESSION));
+		if (handover?.sessionFile === undefined) throw new Error("none carried");
+		const newer = `${handover.sessionFile}.zst`;
+		renameSync(join(from, handover.sessionFile), join(from, newer));
+		writeHandover(from, { ...handover, sessionFile: newer });
+
+		const { whole, timings } = await arriveAt(folder(made, "arriving"), from);
+
+		expect(whole, "a session not placed hasn't arrived").toBe(false);
+		expect(timings).toMatchObject([{ failed: "place" }]);
+	});
+
+	it("names the notes when they can't be taken up, and goes on to place the session", async () => {
+		const { from } = await carried(undefined, {
+			notes: [{ text: "kept for later", tags: [] }],
+		});
+		const timings: Timed[] = [];
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: () => {},
+			takeNotes: () => Promise.reject(new Error("the store is locked")),
+			timed: (timed) => timings.push(timed),
+		});
+
+		expect(whole, "notes not taken up aren't whole").toBe(false);
+		expect(timings).toMatchObject([
+			{
+				failed: "notes",
+				steps: [
+					{ step: "wait" },
+					{ step: "tree" },
+					{ step: "notes" },
+					{ step: "place" },
+				],
+			},
+		]);
+	});
+
+	it("names the last step that finished when a throw comes between steps", async () => {
+		const { from } = await carried();
+		const timings: Timed[] = [];
+
+		const arriving = arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: (line) => {
+				if (line.kind === "tree") throw new Error("its output is closed");
+			},
+			takeNotes: async (_quest, notes) => notes.length,
+			timed: (timed) => timings.push(timed),
+		});
+
+		await expect(arriving).rejects.toThrow("its output is closed");
+		expect(timings).toMatchObject([
+			{ failed: "tree", steps: [{ step: "wait" }, { step: "tree" }] },
+		]);
+	});
+
+	it("arrives as it would have when timing it throws", async () => {
+		const { from } = await carried();
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: () => {},
+			takeNotes: async (_quest, notes) => notes.length,
+			timed: () => {
+				throw new Error("the log is gone");
+			},
+		});
+
+		expect(whole, "timing never fails the arrival").toBe(true);
+	});
+
+	it("still times an arrival a throw ended, naming the step it was thrown in", async () => {
+		const { from } = await carried();
+		const failing: Exec = (command, args) =>
+			args.includes("clone")
+				? Promise.reject(new Error("the link went down"))
+				: exec(command, args);
+		const timings: Timed[] = [];
+
+		const arriving = arrive({
+			exec: failing,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: () => {},
+			takeNotes: async (_quest, notes) => notes.length,
+			timed: (timed) => timings.push(timed),
+		});
+
+		await expect(arriving).rejects.toThrow("the link went down");
+		expect(timings).toMatchObject([
+			{ failed: "tree", steps: [{ step: "wait" }, { step: "tree" }] },
+		]);
+	});
+});

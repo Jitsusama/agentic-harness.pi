@@ -8,6 +8,7 @@ import {
 	existsSync,
 	mkdirSync,
 	readdirSync,
+	readFileSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -87,6 +88,17 @@ function loaded(id: string, quest: string): void {
 	);
 }
 
+/** The timings log's lines of `subject`, across every day's file. */
+function timingsOf(subject: string): Record<string, unknown>[] {
+	const logs = join(process.env.XDG_STATE_HOME ?? "", "mycelium", "timings");
+	if (!existsSync(logs)) return [];
+	return readdirSync(logs)
+		.flatMap((day) => readFileSync(join(logs, day), "utf8").split("\n"))
+		.filter((line) => line !== "")
+		.map((line) => JSON.parse(line) as Record<string, unknown>)
+		.filter((line) => line.subject === subject);
+}
+
 /** The version a stale install left; its `current` names a newer one. */
 const LEFT = "03c16f4cfe6b0b8ed5afba531da67409c1d6729c";
 
@@ -152,6 +164,18 @@ describe("carrying a steered session's work", () => {
 			fence: "fence",
 			notes: [{ text: `what ${QUEST} learned`, tags: ["move"] }],
 		});
+		expect(
+			timingsOf("s-carry"),
+			"its handover is timed to pair with its arrival",
+		).toMatchObject([
+			{
+				act: "handover",
+				subject: "s-carry",
+				from: thisMachine(),
+				to: "penelope",
+				steps: [{ step: "session" }, { step: "tree" }, { step: "done" }],
+			},
+		]);
 	});
 
 	// PV3TE0's round 7 (F6): a carry that carried let go before its

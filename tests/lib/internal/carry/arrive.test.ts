@@ -682,6 +682,7 @@ describe("arriving with a carried session", () => {
 			sessions: folder(made, "store"),
 			clock: fakeClock(),
 			say: (line) => said.push(line),
+			timed: () => {},
 			takeNotes: async () => {
 				throw new Error("database is locked");
 			},
@@ -709,6 +710,7 @@ describe("arriving with a carried session", () => {
 			sessions: folder(made, "store"),
 			clock: fakeClock(),
 			say: (line) => said.push(line),
+			timed: () => {},
 			takeNotes: async () => {
 				// No prototype, so no toString: String() of it throws.
 				throw Object.create(null);
