@@ -189,6 +189,9 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 		"/bin",
 		home(".nix-profile"),
 		home(".local/state/nix/profile"),
+		// git runs the repository's hooks as it commits, and refuses the
+		// commit when it can't; read-only, a command can plant none there.
+		...(place.repository ? [join(place.repository, "hooks")] : []),
 	];
 	const readable = [
 		"/etc",

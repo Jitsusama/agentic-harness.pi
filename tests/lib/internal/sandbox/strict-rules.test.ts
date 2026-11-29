@@ -229,6 +229,33 @@ describe("the strict profile", () => {
 		expect(flags, "the repository is read-only").toEqual(["--ro"]);
 	});
 
+	it("lets a worktree's repository's hooks run, never be written", () => {
+		const hooks = "/world/world.git/hooks";
+		const given = strictRules({
+			home: "/home/someone",
+			env: SESSION,
+			runtimeDir: undefined,
+			cwd: "/world/trees/thing/src",
+			repository: "/world/world.git",
+		});
+		const flags = given
+			.filter(([, path]) => path === hooks)
+			.map(([flag]) => flag);
+		expect(flags, "the hooks run, read-only").toEqual(["--rox"]);
+		expect(
+			fileReach(
+				{
+					home: "/home/someone",
+					env: SESSION,
+					runtimeDir: undefined,
+					cwd: "/world/trees/thing/src",
+					repository: "/world/world.git",
+				},
+				"write",
+			),
+		).not.toContain(hooks);
+	});
+
 	it("reaches no socket but name lookups and Nix's door for sandboxes", () => {
 		expect(paths("--unix"), "the sockets a command reaches").toEqual([
 			"/run/nscd/socket",
