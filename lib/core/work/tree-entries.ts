@@ -110,21 +110,20 @@ function entryLock(entry: string): LockState {
 }
 
 /**
- * The error that kept the lock of any of git's entries for a worktree at
- * `path`, in the repository whose common folder is `commonDir`, from
- * being looked at or read, or nothing: {@link lockUnseen} through the
- * clone's entries, which still name the tree once its `.git` points
- * elsewhere.
+ * What the locks of git's entries for a worktree at `path`, in the
+ * repository whose common folder is `commonDir`, say together, each read
+ * once: {@link lockState} through the clone's entries, which still name
+ * the tree once its `.git` points elsewhere. One that couldn't be looked
+ * at or read answers first, since it may be a cut's still running; then
+ * one locked by hand, then a cut's.
  */
-export function lockUnseenIn(
-	commonDir: string,
-	path: string,
-): string | undefined {
-	for (const entry of entriesNaming(commonDir, path)) {
-		const unseen = entryLockUnseen(entry);
-		if (unseen !== undefined) return unseen;
-	}
-	return undefined;
+export function cloneLockState(commonDir: string, path: string): LockState {
+	const states = entriesNaming(commonDir, path).map(entryLock);
+	return (
+		states.find((state) => state.kind === "unseen") ??
+		states.find((state) => state.kind === "hand") ??
+		states.find((state) => state.kind === "cut") ?? { kind: "none" }
+	);
 }
 
 /**
@@ -309,12 +308,20 @@ function oddFileIn(entry: string, withLock: boolean): string | undefined {
  * file git reads that isn't a plain file, so that nothing runs git over it.
  */
 export function oddLockWords(entry: string): string {
-	const name = oddFileIn(entry, true) ?? "locked";
+	const found = oddFileIn(entry, true) ?? "locked";
+	// A ref's name is whatever ran in the tree wrote into HEAD, so it is
+	// said in words of ours rather than repeated.
+	const file = found.startsWith("refs/")
+		? "the ref its HEAD names"
+		: `its ${found}`;
 	const held =
-		name === "locked"
+		found === "locked"
 			? "is locked by something other than a plain file"
-			: `holds its ${name} as something other than a plain file`;
-	return `git's entry at ${entry} ${held}, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; move that entry's ${name} aside by hand, without reading it, and ask again`;
+			: `holds ${file} as something other than a plain file`;
+	const moved = found.startsWith("refs/")
+		? "that ref"
+		: `that entry's ${found}`;
+	return `git's entry at ${entry} ${held}, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; move ${moved} aside by hand, without reading it, and ask again`;
 }
 
 /** Every folder among git's entries in the repository at `commonDir`. */

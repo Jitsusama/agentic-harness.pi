@@ -524,7 +524,13 @@ describe("a re-cut's cleanup", () => {
 		);
 
 		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
-		expect(oddLockWords(own)).toMatch(/holds its refs\/worktree\/mine as/);
+		expect(oddLockWords(own)).toMatch(
+			/holds the ref its HEAD names as.*move that ref aside/,
+		);
+		expect(
+			oddLockWords(own),
+			"the ref's name, which the tree chose, isn't repeated",
+		).not.toContain("refs/worktree/mine");
 	});
 
 	it("never climbs out of an entry for a ref its HEAD names", () => {
@@ -532,7 +538,8 @@ describe("a re-cut's cleanup", () => {
 		const { repo, own, tree } = layout("climbing-ref");
 		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
 		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/../../../outside\n");
-		writers.push(lateWriter(join(repo, "outside"), "anything\n"));
+		// Where the climbing ref leads, so only the guard keeps it unread.
+		writers.push(lateWriter(join(repo, "worktrees", "outside"), "anything\n"));
 
 		expect(oddLockIn(repo)).toBeUndefined();
 	});

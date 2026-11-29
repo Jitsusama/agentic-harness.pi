@@ -29,12 +29,11 @@ import { GUARD_WORDS, looksCut, plainWords, strandedWhy } from "../stranded.ts";
 import { type TreeRequest, treeIdentity, treeSource } from "../tree.ts";
 import {
 	checkoutGitFolder,
+	cloneLockState,
 	cutRunning,
 	cutRunningIn,
 	forgetGoneEntry,
-	handLockedIn,
 	lockState,
-	lockUnseenIn,
 	namedIn,
 	namingCount,
 	oddLockIn,
@@ -92,13 +91,14 @@ function unreadTree(
 	// `git worktree unlock` over it, as a hand lock's way out says, waits too.
 	const odd = cloneGit === undefined ? undefined : oddLockIn(cloneGit, path);
 	if (odd !== undefined) return `${where} In the clone, ${oddLockWords(odd)}.`;
-	const unseenIn =
-		cloneGit === undefined ? undefined : lockUnseenIn(cloneGit, path);
-	if (unseenIn !== undefined) {
-		return `${where} The lock on git's entry for it in the clone couldn't be looked at or read (${unseenIn}), so whether a cut still holds it can't be told, and nothing here sets it aside. Ask again once it can be read.`;
+	// Each lock read once, so a second read failing can't say the hand
+	// lock's words for a lock nobody could see.
+	const inClone =
+		cloneGit === undefined ? undefined : cloneLockState(cloneGit, path);
+	if (inClone?.kind === "unseen") {
+		return `${where} The lock on git's entry for it in the clone couldn't be looked at or read (${inClone.code}), so whether a cut still holds it can't be told, and nothing here sets it aside. Ask again once it can be read.`;
 	}
-	const lockedInClone = cloneGit !== undefined && handLockedIn(cloneGit, path);
-	// Read once, so a second read failing can't say the hand lock's words.
+	const lockedInClone = inClone?.kind === "hand";
 	const lock = lockedInClone ? undefined : lockState(path);
 	if (lock?.kind === "unseen") {
 		return `${where} Git's entry for it, where its \`.git\` points, couldn't be looked at or its lock read (${lock.code}), so whether a lock stands there, or whose, can't be told, and nothing here sets it aside. Once that folder can be read, ask again. Otherwise move it aside by hand once nothing in it is wanted, after which this ${intent} can be cut.`;
@@ -109,7 +109,7 @@ function unreadTree(
 			entries > 1
 				? ` ${entries} of git's entries there name this path, as git leaves when a folder is cut again after its tree was moved by hand, or a process outside the fence writes one, so unlock only the entry whose \`gitdir\` you know is this tree's.`
 				: "";
-		return `${where} Git's entry for it is locked for a reason other than the English one a cut gives, as \`git worktree lock\` leaves, or a cut killed before git here was told English, or a sandboxed command in it writes, and nothing here takes that lock away. If nothing in it is wanted, run \`git worktree unlock\` on it from ${clone === undefined ? "the clone that cut it" : `${displayPath(clone)}, the clone this cut comes from`}, never inside it or in a folder its \`.git\` names, which a sandboxed command could have written, then \`work tidy\` says whether \`work reclaim\`, run from there, can set it aside. Reclaim leaves alone a tree that clone's \`git worktree list\` names, so where tidy doesn't list it, move it aside by hand once unlocked, and the next cut forgets git's entry for it. A lock that is neither a plain file nor a link to one, such as a fifo or a folder, which git never writes, may hold \`git worktree unlock\` and \`git worktree list\` waiting or fail them, so delete it from that clone's entry by hand without reading it. Where that clone doesn't know it, another checkout of the repository may have cut it, or a sandboxed command written the lock, so unlock it from a checkout of yours whose \`git worktree list\` names it, never one found through its \`.git\`, or move it aside by hand.${which}`;
+		return `${where} Git's entry for it is locked for a reason other than the English one a cut gives, as \`git worktree lock\` leaves, or a cut killed before git here was told English, or a sandboxed command in it writes, and nothing here takes that lock away. If nothing in it is wanted, run \`git worktree unlock\` on it from ${clone === undefined ? "the clone that cut it" : `${displayPath(clone)}, the clone this cut comes from`}, never inside it or in a folder its \`.git\` names, which a sandboxed command could have written, then \`work tidy\` says whether \`work reclaim\`, run from there, can set it aside. Reclaim leaves alone a tree that clone's \`git worktree list\` names, so where tidy doesn't list it, move it aside by hand once unlocked, and the next cut forgets git's entry for it. A lock that is neither a plain file nor a link to one, such as a fifo or a folder, which git never writes, may hold \`git worktree unlock\` and \`git worktree list\` waiting or fail them, so move it aside from that clone's entry by hand without reading it. Where that clone doesn't know it, another checkout of the repository may have cut it, or a sandboxed command written the lock, so unlock it from a checkout of yours whose \`git worktree list\` names it, never one found through its \`.git\`, or move it aside by hand.${which}`;
 	}
 	if (
 		cutRunning(path) ||
