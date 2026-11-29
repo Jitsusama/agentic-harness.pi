@@ -105,6 +105,15 @@ export function shellSteps(command: string): string[] {
 }
 
 /**
+ * Whether a command runs a step behind a lone `&` ({@link BACKGROUND}),
+ * outside quoted prose, comments and heredocs. {@link shellSteps} drops
+ * the `&` it splits at, so a reader that must refuse one asks this.
+ */
+export function runsInBackground(command: string): boolean {
+	return new RegExp(BACKGROUND).test(blanked(command));
+}
+
+/**
  * A command's steps as {@link shellSteps} gives them, each saying
  * whether a pipe feeds it, as `rg node` is fed in `ps aux | rg node`.
  */

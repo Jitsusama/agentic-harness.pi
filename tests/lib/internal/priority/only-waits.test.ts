@@ -97,6 +97,9 @@ describe("a command that only waits", () => {
 		["a script nothing here can read", "bash ./watchlog.sh run.log"],
 		["a write to a file", "while true; do date >> beats.log; sleep 5; done"],
 		["work behind an ampersand", "sleep 5 & pnpm test"],
+		// A lone & splits the steps, so each side alone reads as a wait.
+		["a wait behind an ampersand, then a wait", "tail -f run.log & sleep 9"],
+		["a wait sent to the background", "sleep 5 &"],
 		[
 			"a build inside a substitution",
 			"x=$(nix build .#a --print-out-paths); echo $x",
