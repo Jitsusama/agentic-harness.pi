@@ -1,0 +1,62 @@
+tests/host/service/heap-snapshot.test.ts format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    318 318 │     it("says a sum failed when it ends without writing its summary", async () => {
+    319 319 │       const said: string[] = [];
+    320     │ - → → const·{·summary·}·=·snapshotHeap(ONE,·"idle",·{},·{
+    321     │ - → → → folder,
+    322     │ - → → → say:·(line)·=>·said.push(line),
+    323     │ - → → → write:·()·=>·undefined,
+    324     │ - → → → sum:·()·=>·Promise.resolve(),
+    325     │ - → → });
+        320 │ + → → const·{·summary·}·=·snapshotHeap(
+        321 │ + → → → ONE,
+        322 │ + → → → "idle",
+        323 │ + → → → {},
+        324 │ + → → → {
+        325 │ + → → → → folder,
+        326 │ + → → → → say:·(line)·=>·said.push(line),
+        327 │ + → → → → write:·()·=>·undefined,
+        328 │ + → → → → sum:·()·=>·Promise.resolve(),
+        329 │ + → → → },
+        330 │ + → → );
+    326 331 │   
+    327 332 │       await vi.waitFor(() => expect(said).toHaveLength(2));
+    ······· │ 
+    336 341 │     it("says why a sum failed in place of the half a summary it left", async () => {
+    337 342 │       const said: string[] = [];
+    338     │ - → → const·{·summary·}·=·snapshotHeap(ONE,·"idle",·{},·{
+    339     │ - → → → folder,
+    340     │ - → → → say:·(line)·=>·said.push(line),
+    341     │ - → → → write:·()·=>·undefined,
+    342     │ - → → → sum:·async·(_raw,·into)·=>·{
+    343     │ - → → → → await·writeFile(into,·"{");
+    344     │ - → → → → throw·new·Error("the·summing·process·ended·by·SIGKILL");
+    345     │ - → → → },
+    346     │ - → → });
+        343 │ + → → const·{·summary·}·=·snapshotHeap(
+        344 │ + → → → ONE,
+        345 │ + → → → "idle",
+        346 │ + → → → {},
+        347 │ + → → → {
+        348 │ + → → → → folder,
+        349 │ + → → → → say:·(line)·=>·said.push(line),
+        350 │ + → → → → write:·()·=>·undefined,
+        351 │ + → → → → sum:·async·(_raw,·into)·=>·{
+        352 │ + → → → → → await·writeFile(into,·"{");
+        353 │ + → → → → → throw·new·Error("the·summing·process·ended·by·SIGKILL");
+        354 │ + → → → → },
+        355 │ + → → → },
+        356 │ + → → );
+    347 357 │   
+    348 358 │       await vi.waitFor(() => expect(said).toHaveLength(2));
+  
+
+Checked 13 files in 1843ms. No fixes applied.
+Found 1 error.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+

@@ -297,7 +297,7 @@ describe("hostBackend", () => {
 				folder: join(dir, "heap-snapshots"),
 				write: () => undefined,
 				// Summed elsewhere: a sum spawns node, which the unit lane never does.
-				sum: () => Promise.resolve(),
+				sum: (_file, into) => writeFile(into, "{}\n"),
 			},
 		});
 		const running = parseOpenResult(await backend.execute(anOpen()));

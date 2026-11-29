@@ -8,12 +8,12 @@ import {
 	writeSlot,
 	writeSpareSlot,
 } from "../../host/service/child-units.ts";
+import { controlRequest } from "../../host/service/client.ts";
 import {
 	type HeapSummary,
 	writeSumFailure,
 	writeSummary,
 } from "../../host/service/heap-summary.ts";
-import { controlRequest } from "../../host/service/client.ts";
 import type { MemoryAnswer } from "../../host/service/protocol.ts";
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
 import {

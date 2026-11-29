@@ -317,12 +317,17 @@ describe("a heap snapshot", () => {
 
 	it("says a sum failed when it ends without writing its summary", async () => {
 		const said: string[] = [];
-		const { summary } = snapshotHeap(ONE, "idle", undefined, {
-			folder,
-			say: (line) => said.push(line),
-			write: () => undefined,
-			sum: () => Promise.resolve(),
-		});
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: () => Promise.resolve(),
+			},
+		);
 
 		await vi.waitFor(() => expect(said).toHaveLength(2));
 		expect(said[1]).toMatch(
@@ -335,15 +340,20 @@ describe("a heap snapshot", () => {
 
 	it("says why a sum failed in place of the half a summary it left", async () => {
 		const said: string[] = [];
-		const { summary } = snapshotHeap(ONE, "idle", undefined, {
-			folder,
-			say: (line) => said.push(line),
-			write: () => undefined,
-			sum: async (_raw, into) => {
-				await writeFile(into, "{");
-				throw new Error("the summing process ended by SIGKILL");
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: async (_raw, into) => {
+					await writeFile(into, "{");
+					throw new Error("the summing process ended by SIGKILL");
+				},
 			},
-		});
+		);
 
 		await vi.waitFor(() => expect(said).toHaveLength(2));
 		expect(
@@ -477,10 +487,11 @@ describe("a heap snapshot", () => {
 		await utimes(stuck, past, past);
 		const said: string[] = [];
 
+		// Kept once summed, so the stat below can't race its removal.
 		const { file } = snapshotHeap(
 			ONE,
 			"idle",
-			{},
+			{ keepRaw: true },
 			{
 				...summed,
 				folder,
