@@ -21,6 +21,7 @@ import {
 import { basename, join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Delivered } from "../../../extensions/mesh-workflow/delivery.ts";
+import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
 import { SWEPT_STAMP } from "../../../lib/mesh/retention.ts";
 import { folderTransport, stampedAt } from "../../../lib/mesh/transport.ts";
 import {
@@ -587,6 +588,142 @@ describe("a message never lost", () => {
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(handed(sent), "the question withdrawn").toEqual([
 			"7M6JKG: not yours after all?",
+		]);
+	});
+
+	/** A classifier's answer that a message is about this peer's own work. */
+	const yours = {
+		type: "choice",
+		choice: "receiver",
+		probabilities: { receiver: 0.93, other: 0.05, machine: 0.02 },
+	};
+
+	/** A classifier each of whose verdicts waits until the test gives it. */
+	const heldVerdicts = () => {
+		const asked: ((value: unknown) => void)[] = [];
+		return {
+			asked,
+			ctx: {
+				isIdle: () => true,
+				modelRegistry: {
+					getAvailableOfType: async () => [
+						{ provider: "typesafe", id: "jev-latest" },
+					],
+					classify: () =>
+						new Promise((resolve) => {
+							asked.push(resolve);
+						}),
+				},
+			},
+			/** Give the verdict asked for at this turn: not this peer's work, unless said. */
+			answer: (at: number, about: unknown = notYours) =>
+				asked[at]?.({ stopReason: "stop", answers: { about } }),
+		};
+	};
+
+	/** What this peer is asked again, as a while has passed unanswered. */
+	const askedAgain = async (fire: (event: string) => unknown, sent: Sent[]) => {
+		const later = Date.now() + ASK_AGAIN_MS + 1;
+		const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+		try {
+			const before = sent.length;
+			await fire("agent_end");
+			return handedIn(sent.slice(before));
+		} finally {
+			clock.mockRestore();
+		}
+	};
+
+	/** Every message text handed over again with a turn asking for it. */
+	const handedIn = (sent: Sent[]) =>
+		sent
+			.filter(({ message }) => String(message.content).includes("Asked again"))
+			.flatMap(
+				({ message }) =>
+					(message.details as Delivered | undefined)?.messages.map(
+						(one) => one.text,
+					) ?? [],
+			);
+
+	it("hands over no message whose withdrawal was still judged as the catch-up read it", async () => {
+		// Withdrawn only once its withdrawal was judged, a question the
+		// catch-up read meanwhile was handed over after it had been withdrawn.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+		const asked = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: still yours?",
+			pid: 7,
+		});
+		const read = holdRead(asked.id);
+		const verdicts = heldVerdicts();
+		const { sent, fire } = await startSession({}, verdicts.ctx);
+		await read.held;
+		fromElsewhere({
+			text: "never mind that question",
+			pid: 7,
+			supersedes: asked.id,
+		});
+		await vi.waitFor(() =>
+			expect(verdicts.asked, "the withdrawal judged").toHaveLength(1),
+		);
+
+		read.release();
+		// Once its read is back and the thread has turned, the catch-up has
+		// routed what it read, however slow the machine.
+		await read.read;
+		await new Promise((resolve) => setImmediate(resolve));
+		verdicts.answer(0);
+		await vi.waitFor(() =>
+			expect(handed(sent)).toContain("never mind that question"),
+		);
+
+		expect(handed(sent), "the question withdrawn").toEqual([
+			"never mind that question",
+		]);
+		expect(
+			await askedAgain(fire, sent),
+			"owed for the question withdrawn",
+		).toEqual([]);
+	});
+
+	it("hands over no message withdrawn while it was judged", async () => {
+		// Routed once judged, a message whose withdrawal was taken while it
+		// was judged was handed over as if it still stood.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+		const original = fromElsewhere({
+			text: "merging core.nix#330 now",
+			pid: 7,
+		});
+		const verdicts = heldVerdicts();
+		const { sent } = await startSession({}, verdicts.ctx);
+		await vi.waitFor(() =>
+			expect(verdicts.asked, "the catch-up judged").toHaveLength(1),
+		);
+		fromElsewhere({
+			text: "not merging core.nix#330 after all",
+			pid: 7,
+			supersedes: original.id,
+		});
+		await vi.waitFor(() =>
+			expect(verdicts.asked, "the withdrawal judged").toHaveLength(2),
+		);
+
+		// Its own work, so it would be handed over in full, not glanced at.
+		verdicts.answer(0, yours);
+		verdicts.answer(1);
+		await vi.waitFor(() =>
+			expect(handed(sent)).toContain("not merging core.nix#330 after all"),
+		);
+
+		expect(handed(sent), "the message withdrawn").toEqual([
+			"not merging core.nix#330 after all",
 		]);
 	});
 

@@ -250,8 +250,9 @@ export function createHearing(m: MeshState, f: Handing) {
 		return result?.stopReason === "stop" ? result.answers.to : undefined;
 	};
 
-	// What a withdrawal heard while a start caught up handed over in its
-	// place: the catch-up, reading off the thread, would else hand the
+	// What the withdrawals taken since a start began withdraw, counted as
+	// each is taken rather than once it is judged: the catch-up, reading
+	// off the thread, and a message still judged would else hand the
 	// message withdrawn over after what withdrew it.
 	let withdrawnMeanwhile = new Set<string>();
 
@@ -354,6 +355,18 @@ export function createHearing(m: MeshState, f: Handing) {
 			),
 		);
 		if (m.peer !== routedFor) return;
+		// Withdrawn while it was judged, a message is never handed over after
+		// what withdrew it, nor owed: let go, as the withdrawal hands it over.
+		const routed = messages.flatMap((message, at) =>
+			withdrawnMeanwhile.has(message.id) ? [] : [{ message, at }],
+		);
+		if (routed.length < messages.length) {
+			letGo(
+				messages
+					.filter((message) => withdrawnMeanwhile.has(message.id))
+					.map((message) => message.id),
+			);
+		}
 		// Never while starting: the first prompt is about to run, and pi
 		// refuses a second turn asked for beside it.
 		const idle = !starting && (m.ctx.isIdle?.() ?? false);
@@ -379,7 +392,7 @@ export function createHearing(m: MeshState, f: Handing) {
 				mentions({ text: blocked }, { addresses: sender.addresses, owns: [] })
 			);
 		});
-		const raisedAll: Heed[] = messages.map((message, at) => {
+		const raisedAll: Heed[] = routed.map(({ message, at }) => {
 			const replaced = replacedBy(message);
 			if (replaced) {
 				// A question withdrawn is owed no answer, so it is never asked
@@ -391,7 +404,6 @@ export function createHearing(m: MeshState, f: Handing) {
 				m.glances.drop(replaced.id);
 				m.acts?.drop((one) => one.message.id === replaced.id);
 				f.handedOver([replaced]);
-				withdrawnMeanwhile.add(replaced.id);
 			}
 			// Stopped is absolute: a line, never more, whatever it is.
 			if (stopped[at]) return { attention: "glance", why: STOPPED };
@@ -431,11 +443,11 @@ export function createHearing(m: MeshState, f: Handing) {
 		});
 		const homes = m.peer.addresses.map(homeOf);
 		const raisedEach =
-			starting && messages.length > MOST_CAUGHT_UP
+			starting && routed.length > MOST_CAUGHT_UP
 				? caughtUp(
-						messages.map((message, at) => ({
+						routed.map(({ message, at }, raised) => ({
 							message,
-							heed: raisedAll[at] as Heed,
+							heed: raisedAll[raised] as Heed,
 							own:
 								message.intent === "hold" ||
 								answeringAt(answering, at) ||
@@ -446,7 +458,7 @@ export function createHearing(m: MeshState, f: Handing) {
 				: raisedAll;
 		const damped: string[] = [];
 		const inFull: Message[] = [];
-		const heeded: Heeded[] = messages.map((message, at) => {
+		const heeded: Heeded[] = routed.map(({ message }, at) => {
 			const raised = raisedEach[at] as Heed;
 			const heed = m.damper.damp(
 				message,
@@ -624,6 +636,11 @@ export function createHearing(m: MeshState, f: Handing) {
 		m.front.taken(id);
 		// One under a receptor's name brings nobody into a group either.
 		if (!message) return written;
+		// What it withdraws is withdrawn from now, while it is still to be
+		// judged, so the catch-up or a route still judging what it withdraws
+		// never hands that over after it.
+		const replaced = replacedBy(message);
+		if (replaced) withdrawnMeanwhile.add(replaced.id);
 		// Brought into a group by another peer: it joins without being
 		// asked, as Joel wants agents to organise themselves, and the note
 		// it gets says how to leave.
