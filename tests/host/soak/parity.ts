@@ -1,0 +1,165 @@
+/**
+ * How a hosted conversation's log differs from plain pi's of the same
+ * turns, with each side's own folders, times and ids made labels first,
+ * as the parity suite does, and what differs on every run told apart
+ * from what differs in substance.
+ */
+import { isRecord } from "../../../lib/internal/record.ts";
+import {
+	alignedEvents,
+	type Difference,
+	normalise,
+} from "../parity/compare.ts";
+
+/** How one conversation's two logs differ. */
+export interface Parity {
+	/** Set when a restart cut the conversation, so its custom entries went uncompared. */
+	readonly customsLeftOut?: true;
+	readonly entries: { readonly hosted: number; readonly plain: number };
+	readonly differences: number;
+	/** How many differ at each place, its entry's index left out. */
+	readonly where: Readonly<Record<string, number>>;
+	/** How many differ at a place that doesn't differ on every run. */
+	readonly unexpected: number;
+	/** The first few, for the report, those of substance first. */
+	readonly first: readonly Difference[];
+}
+
+/**
+ * Places a hosted log and plain pi's differ at on every run, by what
+ * each side is: where an entry came from, a job's own id, the journal's
+ * trace of the call that wrote it, and the entry a compaction keeps from,
+ * named by an id each side draws at random.
+ */
+const EVERY_RUN = [
+	/\.data\.source$/,
+	/\.data\.workItemId$/,
+	/\.data\.journal\.last\./,
+	/\.firstKeptEntryId$/,
+];
+
+/**
+ * Values a hosted log and plain pi's differ by on every run at a place
+ * that otherwise counts: pi's interactive mode, which a hosted viewer
+ * types into, names an aborted answer's error itself, where RPC mode
+ * keeps the provider's.
+ */
+const EVERY_RUN_VALUES = [
+	{
+		place: /\.message\.errorMessage$/,
+		expected: "Request aborted",
+		actual: "Operation aborted",
+	},
+];
+
+/** Where a message's words are, whether said whole or as a part. */
+const MESSAGE_TEXT = /\.message\.content(\[\d+\]\.text)?$/;
+
+/**
+ * How long a background job took, as its report says it
+ * (lib/jobs/hand-off.ts, `status` and `spoken`): "exited 0 after 1
+ * second", "failed after 2 minutes 5s". The time is the machine's, a
+ * loaded one taking a second longer, so two reports alike but for it
+ * are the same report; what ran, how it ended and what it said still count.
+ */
+const JOB_ELAPSED =
+	/\b(exited -?\d+|failed|finished) after (?:\d+ seconds?|\d+ minutes?(?: \d+s)?)/g;
+
+/** A message's words, each job report's elapsed time made one label. */
+function withoutElapsed(text: string): string {
+	return text.replace(JOB_ELAPSED, "$1 after <elapsed>");
+}
+
+/** Whether a difference is a message's words differing only by a job's elapsed time. */
+function differsByElapsed(one: Difference): boolean {
+	return (
+		MESSAGE_TEXT.test(one.path) &&
+		typeof one.expected === "string" &&
+		typeof one.actual === "string" &&
+		withoutElapsed(one.expected) === withoutElapsed(one.actual)
+	);
+}
+
+/** How many differences a parity report names. */
+const FIRST_DIFFERENCES = 10;
+
+/**
+ * How a hosted conversation's log differs from plain pi's, each side's
+ * own folder made the label `<root>` first, by each of its `roots` in
+ * turn: a seal's link before the real folder pi names, since the link's
+ * path is the folder's with a letter added. Entries are aligned by type,
+ * as the parity suite aligns events, so one extra entry reads as one;
+ * and each entry's own id, its parent's and its time are left out, since
+ * a shifted id would make every later one differ. A conversation a
+ * restart cut mid-turn is `restarted`: the host keeps its own records of
+ * the restart and the turn it carried on, which plain pi, never
+ * restarted, has none of, so both sides' custom entries are left out and
+ * its messages alone compared.
+ */
+export function parityOf(
+	hosted: readonly Record<string, unknown>[],
+	plain: readonly Record<string, unknown>[],
+	roots: {
+		readonly hosted: readonly string[];
+		readonly plain: readonly string[];
+	},
+	restarted = false,
+): Parity {
+	const comparable = (
+		log: readonly Record<string, unknown>[],
+		folders: readonly string[],
+	) => {
+		const kept = restarted
+			? log.filter((entry) => entry.type !== "custom")
+			: log;
+		const labelled = normalise(
+			kept.map(withoutPlace),
+			folders.map((folder): readonly [string, string] => [folder, "<root>"]),
+		);
+		return Array.isArray(labelled) ? labelled : [];
+	};
+	const found = alignedEvents(
+		comparable(plain, roots.plain),
+		comparable(hosted, roots.hosted),
+	);
+	const where: Record<string, number> = {};
+	for (const { path } of found) {
+		const place = path.replace(/\[\d+(:|\])/g, "[$1");
+		where[place] = (where[place] ?? 0) + 1;
+	}
+	const everyRun = (one: Difference) =>
+		EVERY_RUN.some((place) => place.test(one.path)) ||
+		EVERY_RUN_VALUES.some(
+			({ place, expected, actual }) =>
+				place.test(one.path) &&
+				one.expected === expected &&
+				one.actual === actual,
+		) ||
+		differsByElapsed(one);
+	const unexpected = found.filter((one) => !everyRun(one));
+	return {
+		...(restarted ? { customsLeftOut: true } : {}),
+		entries: { hosted: hosted.length, plain: plain.length },
+		differences: found.length,
+		where,
+		unexpected: unexpected.length,
+		first: [...unexpected, ...found.filter(everyRun)].slice(
+			0,
+			FIRST_DIFFERENCES,
+		),
+	};
+}
+
+/**
+ * An entry without its id, its parent's id and its time, and a message
+ * without the id the soak's provider numbers its answers by, which runs
+ * on across both sides.
+ */
+function withoutPlace(
+	entry: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+	const { id: _id, parentId: _parent, timestamp: _time, ...rest } = entry;
+	if (!isRecord(rest.message)) return rest;
+	const { responseId: _response, ...message } = rest.message;
+	return { ...rest, message };
+}

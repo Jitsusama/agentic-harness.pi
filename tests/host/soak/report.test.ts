@@ -1,13 +1,9 @@
 /**
  * What the soak reports: each turn's latency from its prompt's entry to
- * its final answer's, the 50th and 99th percentiles, a series of
- * weighings judged settled or growing, and the differences between a
- * hosted log and plain pi's once each side's folder is a label.
- * soak-provider.test.ts says what its provider answers.
- *
- * Long because the latencies, the bar and the parity reports all read
- * the same report module, and each parity case needs its own pair of
- * logs to show what a label hides.
+ * its final answer's, the 50th and 99th percentiles, and a series of
+ * weighings judged settled or growing. parity.test.ts says how a hosted
+ * log is told from plain pi's, and soak-provider.test.ts what its
+ * provider answers.
  */
 import { describe, expect, it } from "vitest";
 import { plainKeys } from "./keys.ts";
@@ -19,7 +15,6 @@ import {
 	latencies,
 	pairedCost,
 	pairSteps,
-	parityOf,
 	screenSplit,
 	showsTag,
 	slowKeys,
@@ -30,7 +25,7 @@ import {
 	turnRecords,
 	turnTimes,
 } from "./report.ts";
-import { steerOf, summaryOf } from "./turns.ts";
+import { steerOf } from "./turns.ts";
 
 /** A message entry of a log, at `at` seconds past a fixed minute. */
 function entry(
@@ -638,186 +633,5 @@ describe("a series of weighings", () => {
 
 	it("can't be judged on fewer than three weighings past its warm-up", () => {
 		expect(growthOf([1, 2, 3]).verdict, "too short").toBe("too short");
-	});
-});
-
-describe("a parity report", () => {
-	it("finds no difference between logs that differ only by folder, time and id", () => {
-		const hosted = [
-			{ ...entry("user", "soak c0-t0 echo, please", 0), cwd: "/h/w1" },
-		];
-		const plain = [
-			{
-				...entry("user", "soak c0-t0 echo, please", 7),
-				id: "other",
-				cwd: "/p/w1",
-			},
-		];
-		expect(
-			parityOf(hosted, plain, { hosted: ["/h"], plain: ["/p"] }).differences,
-			"the same turn",
-		).toBe(0);
-	});
-
-	it("labels each folder a side is reached by, through its link and as pi names it", () => {
-		// A seal reaches its folder through a link, and pi names the folder by
-		// its real path, which is the link's less its last letter.
-		const hosted = [
-			{
-				...entry("user", "soak c0-t0 echo, please", 0),
-				cwd: "/tmp/e-a/w1",
-				home: "/tmp/e-al/h",
-			},
-		];
-		const plain = [
-			{
-				...entry("user", "soak c0-t0 echo, please", 0),
-				cwd: "/tmp/e-b/w1",
-				home: "/tmp/e-bl/h",
-			},
-		];
-		expect(
-			parityOf(hosted, plain, {
-				hosted: ["/tmp/e-al", "/tmp/e-a"],
-				plain: ["/tmp/e-bl", "/tmp/e-b"],
-			}).first,
-			"the same turn, each folder by either name",
-		).toEqual([]);
-	});
-
-	it("counts an entry only one side wrote once", () => {
-		const turn = entry("user", "soak c0-t0 echo, please", 0);
-		const parity = parityOf(
-			[{ type: "custom", customType: "host-only" }, turn],
-			[turn],
-			{ hosted: ["/h"], plain: ["/p"] },
-		);
-		expect(parity.first, "one extra entry, the turn alike").toEqual([
-			{ path: "events.actual[0]", kind: "extra-event", actual: "custom" },
-		]);
-	});
-
-	it("names where the words differ", () => {
-		const parity = parityOf(
-			[entry("user", "soak c0-t0 echo, please", 0)],
-			[entry("user", "soak c0-t0 long, please", 0)],
-			{ hosted: ["/h"], plain: ["/p"] },
-		);
-		expect(parity.where, "counted by place").toEqual({
-			"events[:message].message.content": 1,
-		});
-		expect(parity.first, "the one difference").toEqual([
-			{
-				path: "events[0:message].message.content",
-				expected: "soak c0-t0 long, please",
-				actual: "soak c0-t0 echo, please",
-			},
-		]);
-	});
-});
-
-/** How many differences a parity report names. */
-const FIRST_NAMED = 10;
-
-describe("a soak's parity, past what differs on every run", () => {
-	it("names a difference of substance before those", () => {
-		const sourced = (source: string) =>
-			Array.from({ length: 11 }, () => ({
-				type: "custom",
-				customType: "journal",
-				data: { source, journal: { last: { trace_id: source } } },
-			}));
-		const result = (text: string) =>
-			entry("toolResult", [{ type: "text", text }], 2);
-		const parity = parityOf(
-			[...sourced("hosted"), result("(no output)")],
-			[...sourced("plain"), result("soak bash c3-t5")],
-			{ hosted: ["/h"], plain: ["/p"] },
-		);
-		expect(
-			parity.differences,
-			"each side's source and trace, and one",
-		).toBeGreaterThan(FIRST_NAMED);
-		expect(parity.unexpected, "only the result's words").toBe(1);
-		expect(parity.first[0], "named first").toEqual({
-			path: "events[11:message].message.content[0].text",
-			expected: "soak bash c3-t5",
-			actual: "(no output)",
-		});
-	});
-});
-
-describe("a soak's parity, past what each mode and restart writes", () => {
-	const roots = { hosted: ["/h"], plain: ["/p"] };
-	const aborted = (errorMessage: string) => ({
-		...entry("assistant", [], 1),
-		message: { role: "assistant", stopReason: "aborted", errorMessage },
-	});
-	const compacted = (firstKeptEntryId: string) => ({
-		type: "compaction",
-		summary: summaryOf("c0-t14"),
-		firstKeptEntryId,
-	});
-	const cutOff = { type: "custom", customType: "job-session-cut-off" };
-
-	it("expects interactive mode's name for an aborted answer's error, and no other", () => {
-		expect(
-			parityOf(
-				[aborted("Operation aborted")],
-				[aborted("Request aborted")],
-				roots,
-			).unexpected,
-			"interactive mode names it itself",
-		).toBe(0);
-		expect(
-			parityOf(
-				[aborted("Operation aborted")],
-				[aborted("Connection reset")],
-				roots,
-			).unexpected,
-			"another error still counts",
-		).toBe(1);
-	});
-
-	it("expects a compaction to keep from an entry each side names its own way", () => {
-		expect(
-			parityOf([compacted("a1b2c3d4")], [compacted("e5f6a7b8")], roots)
-				.unexpected,
-			"ids drawn apart",
-		).toBe(0);
-	});
-
-	it("compares a restarted conversation's messages alone, and says so", () => {
-		const echo = entry("assistant", "heard, ack c1-t5.", 3);
-		const restarted = parityOf([cutOff, echo], [echo], roots, true);
-		expect(restarted, "the host's own record of the restart").toMatchObject({
-			customsLeftOut: true,
-			unexpected: 0,
-		});
-		expect(
-			parityOf([cutOff, echo], [echo], roots).unexpected,
-			"counted where nothing restarted",
-		).toBe(1);
-		expect(
-			parityOf([cutOff, entry("assistant", "other", 3)], [echo], roots, true)
-				.unexpected,
-			"its messages still compared",
-		).toBeGreaterThan(0);
-	});
-});
-
-describe("a soak's parity, past the provider's numbering", () => {
-	it("leaves out the id the provider numbers its answers by", () => {
-		const answered = (id: string) => ({
-			...entry("assistant", "heard, ack c0-t0.", 1),
-			message: { role: "assistant", content: "heard", responseId: id },
-		});
-		expect(
-			parityOf([answered("msg_soak_2")], [answered("msg_soak_76")], {
-				hosted: ["/h"],
-				plain: ["/p"],
-			}).differences,
-			"the same answer, numbered apart",
-		).toBe(0);
 	});
 });
