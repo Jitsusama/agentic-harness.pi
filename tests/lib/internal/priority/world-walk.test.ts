@@ -18,6 +18,11 @@ import {
 	walkOf,
 	whatOf,
 } from "../../../../lib/internal/priority/queue.ts";
+import {
+	pipedSteps,
+	runSteps,
+	shellSteps,
+} from "../../../../lib/internal/priority/steps.ts";
 import { searchesWorldWhole } from "../../../../lib/internal/priority/world-walk.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
 
@@ -353,6 +358,8 @@ describe("walks of World's objects among themselves", () => {
 			"other",
 		);
 		expect(kindOf("git push & nix build .#tool", inWorld)).toBe("build");
+		// Read whole, the line opens with a look and builds nothing.
+		expect(kindOf("echo hi & nix build .#tool", inWorld)).toBe("build");
 		expect(whatOf("git push & nix build .#tool")).toBe("nix build .#tool");
 		expect(stepsOf("curl 'https://x/?a=1&b=2' & nix build")).toEqual([
 			"curl 'https://x/?a=1&b=2'",
@@ -371,6 +378,32 @@ describe("walks of World's objects among themselves", () => {
 		]) {
 			expect(walkOf(pushing, inWorld), pushing).toBe("push");
 		}
+		// Read by the steps alone, as a reader that takes the last step's
+		// walk would miss them: each is one step, none behind a lone &.
+		for (const redirecting of [
+			"git push origin x > $L 2>&1",
+			"git push origin x >&2",
+			"git push origin x &> $L",
+			"git push origin x &>> $L",
+			"git push origin x <&3",
+			"git push origin x \\& ",
+		]) {
+			expect(runSteps(redirecting), redirecting).toEqual([redirecting]);
+			expect(shellSteps(redirecting), redirecting).toEqual([redirecting]);
+			expect(
+				pipedSteps(redirecting).map(({ background }) => background),
+				redirecting,
+			).toEqual([false]);
+		}
+		// A `|&` pipes the push's errors too: two steps, neither sent off.
+		const piping = "git push origin x |& tee $L";
+		expect(runSteps(piping)).toEqual(["git push origin x ", "& tee $L"]);
+		expect(
+			pipedSteps(piping).map(({ background, piped }) => [background, piped]),
+		).toEqual([
+			[false, false],
+			[false, true],
+		]);
 	});
 
 	it("moves no folder for a cd the shell runs in a subshell", () => {
