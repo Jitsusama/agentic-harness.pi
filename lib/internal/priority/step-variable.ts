@@ -129,9 +129,13 @@ interface Wrapper {
 
 /**
  * The programs {@link ownAssignment} reads through, by {@link Wrapper}.
- * `sudo` is not one: it resets the environment it runs its command with
- * (its `env_reset`), so what a variable would be past it is sudo's
- * policy's to say, not the command's.
+ * `sudo` is not one: under its default `env_reset` it runs its command
+ * with a fresh environment that keeps only what `env_keep` names, so a
+ * variable exported before it, or one the shell inherited, is not its
+ * command's, and {@link ownAssignment} clears it. `sudo VAR=value cmd`
+ * may still pass `VAR` where the policy grants `SETENV` (as `ALL`
+ * does), so reading it as unknown is a conservative choice, as is
+ * reading `sudo -E` the same way.
  */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
 	[
@@ -179,7 +183,7 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
  * shell's own. An `env` that empties the environment or takes the
  * variable out of it, or an `exec -c`, which runs its command with an
  * empty one, clears what came before it and keeps the shell's own from
- * the command.
+ * the command, as `sudo` does (see {@link WRAPPERS}).
  */
 function ownAssignment(step: string, name: string): Own {
 	const words = step.trim().split(/\s+/).filter(Boolean);
@@ -202,6 +206,7 @@ function ownAssignment(step: string, name: string): Own {
 			at += 1;
 			continue;
 		}
+		if (word === "sudo") return { given: undefined, cleared: true };
 		const wrapper = WRAPPERS.get(word);
 		if (wrapper === undefined) return { given, cleared };
 		if (word === "direnv" && words[at + 1] !== "exec") {

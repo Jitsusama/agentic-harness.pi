@@ -81,8 +81,18 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		]) {
 			expect(pushClassOf(command, inWorld), command).toBe(2);
 		}
-		// sudo resets the environment, so the class past it is unread.
-		expect(pushClassOf("sudo WORLD_PUSH_CLASS=0 git push", inWorld)).toBe(2);
+		// Under sudo's env_reset a class exported or inherited before it is
+		// not git's, and one set past it passes only where the policy grants
+		// SETENV, so each reads as unknown.
+		for (const command of [
+			"sudo WORLD_PUSH_CLASS=0 git push",
+			"export WORLD_PUSH_CLASS=0; sudo git push",
+			"WORLD_PUSH_CLASS=0 sudo git push",
+			"export WORLD_PUSH_CLASS=0; nice sudo git push",
+		]) {
+			expect(pushClassOf(command, inWorld), command).toBe(2);
+		}
+		expect(pushClassOf("sudo git push", inWorld, "0")).toBe(2);
 	});
 
 	it("reads the class exported earlier in the command", () => {
