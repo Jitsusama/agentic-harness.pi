@@ -10,7 +10,13 @@
  */
 
 import type { Owner } from "../process/index.ts";
-import type { TreeMemory } from "./memory.ts";
+import {
+	endTwinsRemoval,
+	GOING_WAIT_MS,
+	type GoingMark,
+	waitWhileGoing,
+} from "./going.ts";
+import { TreeGoing, TreeHalfGone, type TreeMemory } from "./memory.ts";
 import { chooseTreeProvider, type TreeProviderInfo } from "./provider.ts";
 import { StuckAside } from "./stranded.ts";
 import {
@@ -65,6 +71,14 @@ export interface HeldTree {
 	 * record's own file, rewritten on every ask, dates those.
 	 */
 	usedAt?: number;
+	/**
+	 * A sweep removing it. While the sweep that wrote it runs, no session
+	 * may take the tree up: one asking waits for the record to go and cuts
+	 * the tree afresh, so a shareable tree is never handed out
+	 * mid-removal. Absent from every record nobody is removing, and from
+	 * one put back after a removal failed.
+	 */
+	going?: GoingMark;
 }
 
 /**
@@ -95,6 +109,17 @@ export interface TreeProvider extends TreeProviderInfo {
 	 * that means deleting it, leaving it, or nothing at all.
 	 */
 	release(held: HeldTree, options?: TreeCallOptions): Promise<void>;
+	/**
+	 * Whether its release finds a tree by its folder, so one that failed
+	 * once the folder is gone can never finish: git's `worktree remove`
+	 * fails on a folder that went. A removal of such a tree that failed
+	 * with its folder gone is forgotten as finished. Without it, the
+	 * removal stays stopped and is released again before anybody takes
+	 * the tree up, since a release may undo more than the folder, as
+	 * World's resets a tree's processes and datastores, and may finish
+	 * without one.
+	 */
+	readonly releaseNeedsFolder?: boolean;
 	/**
 	 * Why a tree whose sessions have all ended must stay, or nothing
 	 * when releasing it loses nothing its repository can't give back:
@@ -229,6 +254,12 @@ export interface BrokerDeps {
 	 * a broker over made-up paths in a test needs.
 	 */
 	stands?(path: string): boolean;
+	/**
+	 * How long to wait for a sweep to finish removing a tree asked for
+	 * meanwhile, in milliseconds, before saying so; {@link GOING_WAIT_MS}
+	 * when absent. Removing a World tree can take minutes.
+	 */
+	goingWaitMs?: number;
 }
 
 /**
@@ -418,58 +449,132 @@ export function createTreeBroker(
 			// Said only once it is cut afresh, since a tree caught mid-move
 			// by a sweep that put it back is found again below.
 			let again = askedAgain(request);
-			const reusable = everything().find((tree) =>
-				satisfies(tree.identity, request),
-			);
-			if (reusable) {
+			const waitMs = deps.goingWaitMs ?? GOING_WAIT_MS;
+			const wait = { until: Date.now() + waitMs, ms: waitMs };
+			let reusable: HeldTree | undefined;
+			// The tree last waited for while a sweep removed it, cut afresh
+			// below when its record went meanwhile.
+			let waitedFor: HeldTree | undefined;
+			// Every check below is made again after a wait, on the record as it
+			// stands then, since the removal may have failed and another session
+			// taken the tree up meanwhile.
+			for (;;) {
+				reusable = everything().find((tree) =>
+					satisfies(tree.identity, request),
+				);
+				if (reusable === undefined || memory === undefined) break;
+				if ((await memory.goingState(reusable)) === "going") {
+					waitedFor = reusable;
+					await waitWhileGoing(memory, reusable, wait, options?.signal);
+					continue;
+				}
 				// A worktree is one session's at a time: what is uncommitted in
 				// it is that session's work, and a second session writing there
 				// loses it. Reusing on identity alone once handed one stream
 				// another's half-done change. A snapshot is shareable by design,
 				// and a tree whose holders have all stopped is free to take.
-				const ours = trees.some((tree) => tree.path === reusable.path);
-				if (!reusable.identity.shareable && !ours) {
-					const others = (await memory?.otherHolders(reusable.path)) ?? [];
+				const found = reusable;
+				const ours = trees.some((tree) => tree.path === found.path);
+				if (!found.identity.shareable && !ours) {
+					const others = await memory.otherHolders(found.path);
 					if (others.length > 0) {
 						const pids = others.map((owner) => `pid ${owner.pid}`).join(", ");
 						throw new Error(
-							`${reusable.path} is the worktree for this branch, and another running session (${pids}) is working in it. A worktree is one session's at a time, so name a different branch for this work.`,
+							`${found.path} is the worktree for this branch, and another running session (${pids}) is working in it. A worktree is one session's at a time, so name a different branch for this work.`,
 						);
 					}
 				}
+				// Taking a tree is holding it, however it was obtained. A
+				// reused tree still carries whoever cut it, and that session
+				// is usually gone: without this, the tree this session is
+				// working in reads as nobody's, and reclaiming it is exactly
+				// the thing that must never happen. Held before its provider is
+				// asked, so a sweep judging it after reads it held, and a sweep
+				// that began removing it since refuses the hold: no provider is
+				// asked to find a tree as it is removed, and none is handed out
+				// gone.
+				try {
+					await memory.rememberHeldByUs(found);
+					break;
+				} catch (error) {
+					if (error instanceof TreeHalfGone) {
+						// A sweep stopped partway, or its removal failed: what stands
+						// may be half undone, and a provider that treats already-there
+						// as ready would hand it out. So the removal is finished
+						// first, and the tree cut afresh.
+						const by = roster().find(
+							(provider) => provider.id === found.providerId,
+						);
+						if (by === undefined) {
+							throw new Error(
+								`${found.path} was left part-removed by a sweep that stopped, and ${found.providerId}, which could finish removing it, isn't loaded here`,
+							);
+						}
+						try {
+							await memory.finishGoing(
+								found,
+								() => by.release(found, options),
+								undefined,
+								by,
+							);
+							waitedFor = found;
+							continue;
+						} catch (finishing) {
+							// Another session finishes the removal now, or holds its
+							// lock: waited for as any removal is, rather than refused.
+							if (!(finishing instanceof TreeGoing)) throw finishing;
+						}
+					} else if (!(error instanceof TreeGoing)) throw error;
+				}
+				waitedFor = found;
+				await waitWhileGoing(memory, found, wait, options?.signal, true);
+			}
+			if (reusable === undefined && waitedFor !== undefined) again = waitedFor;
+			if (reusable && again !== reusable) {
+				const found = reusable;
+				// Ours already when this process cut it, or when its record, read
+				// before the hold above, named this session: after a reload or a
+				// host resuming the conversation, the list here starts empty.
+				const named = (await memory?.heldByUs([found])) ?? new Set<string>();
+				const ours =
+					trees.some((tree) => tree.path === found.path) ||
+					named.has(found.path);
 				const by = roster().find(
-					(provider) => provider.id === reusable.providerId,
+					(provider) => provider.id === found.providerId,
 				);
 				// Nothing to ask when whoever cut it is not loaded. The
 				// directory is still there and still the right one to hand
 				// back; only the check goes missing, which is where this
 				// stood for every tree until now.
-				const answer = await by?.ensure(request, options);
+				let answer: Awaited<ReturnType<TreeProvider["ensure"]>> | undefined;
+				try {
+					answer = await by?.ensure(request, options);
+				} catch (error) {
+					// The hold above names this session on a tree it never got,
+					// which would refuse every other session the worktree.
+					if (!ours) await memory?.forgetUsAsHolder(found.path);
+					throw error;
+				}
 				// Where the provider says the tree is now wins over the record.
 				// World's provider once handed back a tree's container and now
 				// hands back the checkout inside it, and a record from before
 				// kept every later status, record and release running git in
 				// the container, where it is not a repository (2026-10-26).
 				const taken =
-					answer !== undefined && answer.path !== reusable.path
-						? { ...reusable, path: answer.path }
-						: reusable;
-				// Taking a tree is holding it, however it was obtained. A
-				// reused tree still carries whoever cut it, and that session
-				// is usually gone: without this, the tree this session is
-				// working in reads as nobody's, and reclaiming it is exactly
-				// the thing that must never happen. Held locally as well,
-				// since our own list is what makes this session's answer true
-				// whatever the record on disk says.
-				const mine = trees.findIndex((tree) => tree.path === reusable.path);
+					answer !== undefined && answer.path !== found.path
+						? { ...found, path: answer.path }
+						: found;
+				// Held locally as well, since our own list is what makes this
+				// session's answer true whatever the record on disk says.
+				const mine = trees.findIndex((tree) => tree.path === found.path);
 				if (mine >= 0) trees.splice(mine, 1, taken);
 				else if (!trees.some((tree) => tree.path === taken.path)) {
 					trees.push(taken);
 				}
-				await memory?.rememberHeldByUs(taken);
-				// A sweep may have taken the tree between the provider finding
-				// it and that write, since it judges under the record's lock and
-				// we only now dated our ask. That holds for a tree this session
+				if (taken !== found) await memory?.rememberHeldByUs(taken);
+				// A sweep may have taken the tree before the hold above was
+				// written, since it judges under the record's lock and only
+				// then did we date our ask. That holds for a tree this session
 				// cut as much as another's, since one left unused is taken while
 				// its session stays open. The record goes with the folder, so a
 				// tree whose record memory no longer recalls was taken, and is
@@ -499,23 +604,43 @@ export function createTreeBroker(
 				);
 			}
 
-			const { path } = await choice.provider.ensure(request, options);
-			const held: HeldTree = {
-				identity: treeIdentity(request),
-				path,
-				providerId: choice.provider.id,
-			};
-			trees.push(held);
-			// Awaited, though it costs a `ps` on the way out of every cut.
-			// Left running in the background it is a write that may not
-			// have happened when the caller gets the tree, and a one-shot
-			// session can be gone by then: the record exists precisely so
-			// the next session finds the tree, so losing the race loses
-			// the tree, which is the fault this whole module was written
-			// for. A few milliseconds against cutting a worktree is not a
-			// cost worth that.
-			await memory?.rememberHeldByUs(held);
-			return held;
+			for (;;) {
+				const { path } = await choice.provider.ensure(request, options);
+				const held: HeldTree = {
+					identity: treeIdentity(request),
+					path,
+					providerId: choice.provider.id,
+				};
+				trees.push(held);
+				// Awaited, though it costs a `ps` on the way out of every cut.
+				// Left running in the background it is a write that may not
+				// have happened when the caller gets the tree, and a one-shot
+				// session can be gone by then: the record exists precisely so
+				// the next session finds the tree, so losing the race loses
+				// the tree, which is the fault this whole module was written
+				// for. A few milliseconds against cutting a worktree is not a
+				// cost worth that.
+				try {
+					await memory?.rememberHeldByUs(held);
+					return held;
+				} catch (error) {
+					if (
+						memory === undefined ||
+						!(error instanceof TreeGoing || error instanceof TreeHalfGone)
+					) {
+						throw error;
+					}
+					// The provider handed back a path a twin record under another
+					// key names, as World files one tree under two, and a sweep
+					// marked that twin: the tree isn't this session's while it is
+					// removed, so it leaves the list, and the removal is waited
+					// out or finished as the loop above does for a record of its
+					// own, before the tree is cut afresh.
+					const at = trees.indexOf(held);
+					if (at >= 0) trees.splice(at, 1);
+					await endTwinsRemoval(memory, roster(), held, error, wait, options);
+				}
+			}
 		},
 
 		async release(held, options) {
