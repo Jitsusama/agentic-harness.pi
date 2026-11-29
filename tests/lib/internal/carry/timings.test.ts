@@ -1,0 +1,252 @@
+/**
+ * How long each act of a carry took, as the line pi-carry appends to the
+ * day's timings log: its fields and their order, the day it goes under,
+ * one write a line, a line too long cut to fit, and a write that fails
+ * never failing the carry.
+ */
+
+import {
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+	writeSync,
+} from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	type Act,
+	appendTiming,
+	type Reading,
+	stopwatch,
+} from "../../../../lib/internal/carry/timings.ts";
+import { folder, removeAll } from "./support/machines.ts";
+
+vi.mock("node:fs", async (original) => {
+	const fs = await original<typeof import("node:fs")>();
+	return { ...fs, writeSync: vi.fn(fs.writeSync) };
+});
+
+const made: string[] = [];
+afterEach(() => {
+	removeAll(made);
+	vi.mocked(writeSync).mockClear();
+	vi.unstubAllEnvs();
+});
+
+/** When the timed act starts: 15:00 UTC on 27 November 2026. */
+const START = Date.UTC(2026, 10, 27, 15, 0, 0);
+
+/** An arrival of one session, from the machine it ran on here. */
+const ARRIVAL: Act = {
+	act: "arrive",
+	subject: "01a19111-timed",
+	from: "arriving-box",
+	to: "leaving-box",
+};
+
+/** A clock that reads `START` until moved on by `by` milliseconds. */
+function fakeReading(): Reading & { by(ms: number): void } {
+	let now = START;
+	return {
+		now: () => now,
+		by: (ms) => {
+			now += ms;
+		},
+	};
+}
+
+/** A state folder of its own, as `XDG_STATE_HOME` names it. */
+function stateEnv(): { env: NodeJS.ProcessEnv; logs: string } {
+	const state = folder(made, "state");
+	return {
+		env: { XDG_STATE_HOME: state },
+		logs: join(state, "mycelium", "timings"),
+	};
+}
+
+/** Every line of the one log in `logs`. */
+function linesIn(logs: string): string[] {
+	const [only, ...others] = readdirSync(logs);
+	expect(others, "one day's log").toEqual([]);
+	return readFileSync(join(logs, only ?? ""), "utf8").split("\n");
+}
+
+describe("timing an act of a carry", () => {
+	it("appends one line, its fields in order, each step's time as it finished", async () => {
+		const clock = fakeReading();
+		const watch = stopwatch(clock);
+		await watch.step("wait", () => clock.by(1500));
+		await watch.step("clone", async () => clock.by(42_000));
+		await watch.step("place", () => clock.by(25));
+		const { env, logs } = stateEnv();
+
+		appendTiming(ARRIVAL, watch.stop(), env);
+
+		expect(linesIn(logs)).toEqual([
+			'{"at":"2026-11-27T15:00:43.525Z","act":"arrive","subject":"01a19111-timed","from":"arriving-box","to":"leaving-box","ms":43525,"steps":[{"step":"wait","ms":1500},{"step":"clone","ms":42000},{"step":"place","ms":25}]}',
+			"",
+		]);
+	});
+
+	it("leaves out the other machine when it isn't known", async () => {
+		const clock = fakeReading();
+		const watch = stopwatch(clock);
+		await watch.step("notes", () => clock.by(7));
+		const { env, logs } = stateEnv();
+
+		appendTiming(
+			{ act: "handover", subject: "s1", from: "here" },
+			watch.stop(),
+			env,
+		);
+
+		expect(JSON.parse(linesIn(logs)[0] ?? "")).toEqual({
+			at: "2026-11-27T15:00:00.007Z",
+			act: "handover",
+			subject: "s1",
+			from: "here",
+			ms: 7,
+			steps: [{ step: "notes", ms: 7 }],
+		});
+	});
+
+	it("names the step a throw stopped it at, and lets the throw go on", async () => {
+		const clock = fakeReading();
+		const watch = stopwatch(clock);
+		await watch.step("wait", () => clock.by(10));
+
+		const thrown = watch.step("clone", () => {
+			clock.by(20);
+			throw new Error("no origin");
+		});
+
+		await expect(thrown).rejects.toThrow("no origin");
+		expect(watch.stop()).toEqual({
+			at: START + 30,
+			ms: 30,
+			failed: "clone",
+			steps: [
+				{ step: "wait", ms: 10 },
+				{ step: "clone", ms: 20 },
+			],
+		});
+	});
+
+	it("names the first step said to have failed, since the act stopped going well there", async () => {
+		const clock = fakeReading();
+		const watch = stopwatch(clock);
+		await watch.step("tree", () => clock.by(5));
+		watch.fail("tree");
+		await watch.step("place", () => clock.by(5));
+		watch.fail("place");
+		const { env, logs } = stateEnv();
+
+		appendTiming(ARRIVAL, watch.stop(), env);
+
+		const line = JSON.parse(linesIn(logs)[0] ?? "");
+		expect(line.failed).toBe("tree");
+		expect(Object.keys(line), "failed comes after to, before ms").toEqual([
+			"at",
+			"act",
+			"subject",
+			"from",
+			"to",
+			"failed",
+			"ms",
+			"steps",
+		]);
+	});
+
+	it("goes under the local date it finished on, not the UTC one", () => {
+		vi.stubEnv("TZ", "Etc/GMT+5");
+		const { env, logs } = stateEnv();
+
+		appendTiming(
+			ARRIVAL,
+			{ at: Date.UTC(2026, 10, 28, 3, 0, 0), ms: 1, steps: [] },
+			env,
+		);
+
+		expect(readdirSync(logs)).toEqual(["2026-11-27.jsonl"]);
+	});
+
+	it("goes under ~/.local/state where XDG_STATE_HOME is empty", () => {
+		const home = folder(made, "home");
+
+		appendTiming(
+			ARRIVAL,
+			{ at: START, ms: 1, steps: [] },
+			{ XDG_STATE_HOME: "" },
+			home,
+		);
+
+		expect(
+			readdirSync(join(home, ".local", "state", "mycelium", "timings")),
+		).toHaveLength(1);
+	});
+
+	it("writes each line whole in one write, after the lines already there", () => {
+		const { env, logs } = stateEnv();
+		const timed = { at: START, ms: 3, steps: [{ step: "unpack", ms: 3 }] };
+
+		appendTiming({ ...ARRIVAL, subject: "first" }, timed, env);
+		appendTiming({ ...ARRIVAL, subject: "second" }, timed, env);
+
+		const lines = linesIn(logs);
+		expect(lines.map((line) => line && JSON.parse(line).subject)).toEqual([
+			"first",
+			"second",
+			"",
+		]);
+		expect(
+			vi.mocked(writeSync).mock.calls.map(([, data]) => data),
+			"one write call a line, holding all of it",
+		).toEqual(lines.slice(0, 2).map((line) => `${line}\n`));
+	});
+
+	it("cuts a line too long for one append, dropping steps from the end and saying so", () => {
+		const steps = Array.from({ length: 400 }, (_, at) => ({
+			step: `step${at}`,
+			ms: 2,
+		}));
+		const { env, logs } = stateEnv();
+
+		appendTiming(ARRIVAL, { at: START, ms: 800, steps }, env);
+
+		const [line = ""] = linesIn(logs);
+		expect(Buffer.byteLength(`${line}\n`)).toBeLessThan(4096);
+		const kept = JSON.parse(line).steps;
+		const cut = kept.at(-1);
+		expect(cut.step).toBe("cut");
+		expect(kept.slice(0, -1), "the steps kept are the first").toEqual(
+			steps.slice(0, kept.length - 1),
+		);
+		expect(cut.ms, "cut stands for the time of the steps dropped").toBe(
+			2 * (steps.length - (kept.length - 1)),
+		);
+		expect(JSON.parse(line).ms, "the act's own time stays whole").toBe(800);
+	});
+
+	it("never throws when the line can't be written", () => {
+		vi.mocked(writeSync).mockImplementationOnce(() => {
+			throw new Error("no space left on device");
+		});
+		const { env } = stateEnv();
+
+		expect(() =>
+			appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env),
+		).not.toThrow();
+	});
+
+	it("never throws when its folder can't be made", () => {
+		const { env } = stateEnv();
+		const state = env.XDG_STATE_HOME ?? "";
+		mkdirSync(state, { recursive: true });
+		writeFileSync(join(state, "mycelium"), "a file where a folder goes\n");
+
+		expect(() =>
+			appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env),
+		).not.toThrow();
+	});
+});

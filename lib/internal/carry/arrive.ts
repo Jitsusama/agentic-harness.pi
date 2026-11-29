@@ -54,6 +54,7 @@ import {
 } from "./origin-view.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import { standSparse } from "./sparse.ts";
+import { type Timed } from "./timings.ts";
 import { cloningAt, guardedCheckoutOf, twinOf } from "./twin.ts";
 
 /** How long a done file is waited for: the share may land late. */
@@ -122,6 +123,11 @@ export interface Arriving extends Placing {
 	readonly home: string;
 	readonly clock: Clock;
 	readonly say: (line: ArrivalLine) => void;
+	/**
+	 * Takes how long arriving took, step by step, once it ends, whole,
+	 * failed or thrown, for the timings log.
+	 */
+	readonly timed: (timed: Timed) => void;
 	/** Adds the quest's carried facts that this machine lacks, answering how many. */
 	readonly takeNotes: (
 		quest: string,

@@ -19,6 +19,7 @@ import {
 	carryAway,
 } from "../../../../../lib/internal/carry/carry-away.ts";
 import type { CarriedNote } from "../../../../../lib/internal/carry/notes.ts";
+import type { Timed } from "../../../../../lib/internal/carry/timings.ts";
 import { sessionFolderOf } from "../../../../../lib/internal/quest/reopening/carried.ts";
 import { git } from "../../../../support/git-fixture.ts";
 import { bareOrigin, cloneAt, commit, exec, folder } from "./machines.ts";
@@ -164,8 +165,8 @@ export function arrivals(made: string[]) {
 	}
 
 	/**
-	 * Arrives on a machine whose home is `home`, keeping every line said,
-	 * running its commands through `through`.
+	 * Arrives on a machine whose home is `home`, keeping every line said
+	 * and how long each step took, running its commands through `through`.
 	 */
 	async function arriveAt(
 		home: string,
@@ -176,6 +177,7 @@ export function arrivals(made: string[]) {
 		through: Exec = exec,
 	) {
 		const said: ArrivalLine[] = [];
+		const timings: Timed[] = [];
 		const store = folder(made, "store");
 		const whole = await arrive({
 			takeNotes: async (quest, notes) => {
@@ -191,9 +193,10 @@ export function arrivals(made: string[]) {
 			sessions: store,
 			clock,
 			say: (line) => said.push(line),
+			timed: (timed) => timings.push(timed),
 			...limits,
 		});
-		return { whole, said, store };
+		return { whole, said, store, timings };
 	}
 
 	return { carried, needingOrigin, arriveAt };

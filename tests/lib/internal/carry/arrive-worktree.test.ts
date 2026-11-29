@@ -83,6 +83,7 @@ async function arriveAt(home: string, from: string, through: Exec = exec) {
 		sessions: folder(made, "store"),
 		clock: fakeClock(),
 		say: (line) => said.push(line),
+		timed: () => {},
 		takeNotes: async (_quest, notes) => notes.length,
 		trees: join(home, TREES),
 	});
