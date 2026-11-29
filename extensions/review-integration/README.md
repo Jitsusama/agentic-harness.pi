@@ -387,18 +387,18 @@ it takes it, and the claim counts as a young round until the first
 folder after it comes, since a round builds its tree and writes its
 ledger before its first reviewer leaves a folder; a claim whose
 process is gone, or with no folder 5 minutes on, counts no more, and
-a round that gives its start back drops its claim. A round past two hours holds no start, however
-its supervisors stand, since the longest reviewer wall here is 90
-minutes and a wedged supervisor would otherwise hold every round
-behind it. A retry's reviewer counts while it runs, and so does a
+a round that gives its start back drops its claim. A round past two
+hours holds no start, however its supervisors stand, since the
+longest reviewer wall here is 90 minutes and a wedged supervisor
+would otherwise hold every round behind it. A retry's reviewer counts while it runs, and so does a
 reviewer whose model runs elsewhere, since its supervisor runs here.
 It also starts at most one round a minute, which a
 `startSpacingMinutes` may widen but never narrow: the claims and the
 share kept back let the next start count and make room for every
 round started before it, and the minute keeps starts from piling into
-one moment of reviewers loading. One reading, or one failure to read, serves a session's
-rounds for 20 seconds, and a program that sits out its timeout is
-killed. A short reading holds a round for as long as it lasts, as on
+one moment of reviewers loading. One reading, or one failure to
+read, serves a session's rounds for 20 seconds, and a program that
+sits out its timeout is killed. A short reading holds a round for as long as it lasts, as on
 Linux. A wait with no verdict, for a figure it can't read or a
 baseline not yet a minute old, lasts at most 10 minutes of looks for
 the session's rounds, under the 15 the velocity cell allows. After
