@@ -35,11 +35,13 @@
  * fence can open. The host removes any raw file or summary once 2 hours
  * old, and keeps a raw file whose sum failed until then. A large heap
  * takes a while to write and sum, so this waits up to SNAPSHOT_WAIT_MS
- * for both; one that gives up says the file may still be coming. A host
- * from before summaries says none is coming, and one from before it
- * removed raw files itself says nothing of keeping one: its raw file
- * stays until that host's next snapshot finds it 2 hours old, and this
- * says so, since it no longer removes one itself.
+ * for both; one that gives up says the file may still be coming. A sum
+ * the host failed is written where its summary would be, so the wait
+ * ends then, saying why, and the host keeps the raw file until the
+ * sweep. A host from before summaries says none is coming, and one from
+ * before it removed raw files itself says nothing of keeping one: its
+ * raw file stays until that host's next snapshot finds it 2 hours old,
+ * and this says so, since it no longer removes one itself.
  */
 
 import { randomUUID } from "node:crypto";
@@ -59,6 +61,8 @@ import {
 	type HeapRow,
 	type HeapSummary,
 	parseHeapSummary,
+	parseSumFailure,
+	type SumFailure,
 } from "../host/service/heap-summary.ts";
 import {
 	type MemoryAnswer,
@@ -269,21 +273,31 @@ export function describeSummary(summary: HeapSummary): string[] {
 	];
 }
 
+/** What a summary's file held once written: its figures, or why its sum failed. */
+type Summed = { readonly summary: HeapSummary } | SumFailure;
+
+/** `text` as a summary's file, written whole; throws on anything else. */
+function summedOf(text: string): Summed {
+	const value: unknown = JSON.parse(text);
+	return parseSumFailure(value) ?? { summary: parseHeapSummary(value) };
+}
+
 /**
- * The summary at `file` once it is written whole, looked for again every
- * `pollMs` until `deadline`; undefined when none came by then.
+ * The summary at `file` once it is written whole, or why the host says
+ * its sum failed, looked for again every `pollMs` until `deadline`;
+ * undefined when neither came by then.
  */
 async function summaryBy(
 	file: string,
 	deadline: number,
 	pollMs: number,
-): Promise<HeapSummary | undefined> {
+): Promise<Summed | undefined> {
 	for (;;) {
-		const summary = await readFile(file, "utf8")
-			.then((text) => parseHeapSummary(JSON.parse(text)))
+		const summed = await readFile(file, "utf8")
+			.then(summedOf)
 			// Not there yet, or not yet written whole: looked for again.
 			.catch(() => undefined);
-		if (summary !== undefined) return summary;
+		if (summed !== undefined) return summed;
 		const left = deadline - Date.now();
 		if (left <= 0) return undefined;
 		await delay(Math.min(pollMs, left));
@@ -293,7 +307,7 @@ async function summaryBy(
 /** What asking for a snapshot said, and whether it did all it set out to. */
 export interface SnapshotTold {
 	readonly lines: readonly string[];
-	/** False when no summary came, or the host didn't keep the raw file as asked. */
+	/** False when no summary came, its sum failed, or the host didn't keep the raw file as asked. */
 	readonly done: boolean;
 }
 
@@ -355,7 +369,8 @@ function rawOnceSummed(
 /**
  * The summary of the snapshot `answer` names, as lines, then what the
  * host does with the raw file, as its answer says: this never removes
- * one, which a fenced run of it couldn't see to remove.
+ * one, which a fenced run of it couldn't see to remove. Where the host
+ * says its sum failed, or no summary comes by `deadline`, it says so.
  */
 async function summed(
 	answer: ReturnType<typeof parseHeapSnapshotResult>,
@@ -372,8 +387,8 @@ async function summed(
 			],
 			done: true,
 		};
-	const summary = await summaryBy(answer.summary, deadline, pollMs);
-	if (summary === undefined)
+	const summed = await summaryBy(answer.summary, deadline, pollMs);
+	if (summed === undefined)
 		return {
 			lines: [
 				...said,
@@ -383,9 +398,17 @@ async function summed(
 			],
 			done: false,
 		};
+	if ("failed" in summed)
+		return {
+			lines: [
+				...said,
+				`  no summary: the host could not sum it, so the raw snapshot stays at ${raw} until the host removes it once ${HOURS_KEPT} hours old: ${printable(summed.failed)}`,
+			],
+			done: false,
+		};
 	const fate = rawOnceSummed(answer, raw, keepRaw);
 	return {
-		lines: [...said, ...describeSummary(summary), ...fate.lines],
+		lines: [...said, ...describeSummary(summed.summary), ...fate.lines],
 		done: fate.done,
 	};
 }
@@ -406,7 +429,8 @@ export const SNAPSHOT_ASKER = "scripts/host-memory.ts";
  * it passes the request to, not yet restarted onto code that takes what
  * the request says refuses it unread, having done nothing, so it is
  * asked again without: first without `keepRaw`, which such a host never
- * needs, since it keeps every raw file, then without who asks too.
+ * needs, since it keeps every raw file, then without who asks too, each
+ * in what is left of that one wait rather than a whole one of its own.
  */
 export async function snapshotAt(
 	socket: string,
@@ -419,7 +443,9 @@ export async function snapshotAt(
 		controlRequest(
 			socket,
 			{ v: 1, id: randomUUID(), op: "heap-snapshot", sessionId, ...fields },
-			waitMs,
+			// At least a millisecond, which a client takes as its least, so a
+			// wait already out ends as a timeout does, in the client's words.
+			Math.max(1, deadline - Date.now()),
 		);
 	const named = { by: SNAPSHOT_ASKER };
 	const fallbacks = asked.keepRaw === true ? [named, {}] : [{}];

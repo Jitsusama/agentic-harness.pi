@@ -25,7 +25,9 @@
  * already paused once for the write, never pauses for it, and none of
  * its memory is the conversation's process's to hold or give back. The
  * journal says when the summary is written and how long it took, or why
- * it failed, in which case the raw file stays.
+ * it failed, in which case the raw file stays and why is written where
+ * the summary would be, so whoever waits for it stops waiting. A sum
+ * that ends without writing its summary has failed too.
  *
  * The agent fence hides `.raw` from every command it runs
  * (data/fence-hidden.json), so a fenced asker can neither read the raw
@@ -53,6 +55,7 @@
 
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	readdirSync,
 	rmSync,
@@ -63,7 +66,7 @@ import { join } from "node:path";
 import { writeHeapSnapshot } from "node:v8";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { askedBy, hostRefusal } from "./dispatch.ts";
-import { sumApart } from "./heap-summary.ts";
+import { sumApart, writeSumFailure } from "./heap-summary.ts";
 
 /** Only the owner may enter the folders snapshots are written in. */
 const OWNER_ONLY_FOLDER = 0o700;
@@ -177,7 +180,8 @@ export function snapshotHeap(
  * Sum `file` into `summary` without waiting, then remove `file` unless
  * `keepsRaw`, saying in the journal when it is written, how long it took
  * and what became of the raw file, or why the sum failed, which leaves
- * the raw file where it is.
+ * the raw file where it is. A failure is written to `summary` too,
+ * since its asker reads that and not the journal.
  */
 function sumInBackground(
 	file: string,
@@ -192,6 +196,10 @@ function sumInBackground(
 	// that rejects does, never in the request's own call.
 	Promise.resolve()
 		.then(() => sum(file, summary))
+		.then(() => {
+			if (!existsSync(summary))
+				throw new Error("it ended without writing its summary");
+		})
 		.then(
 			() => {
 				const summed = `Summed heap snapshot ${file} into ${summary} in ${clock() - started} ms`;
@@ -199,10 +207,13 @@ function sumInBackground(
 				const fate = keepsRaw ? keptRaw() : removedRaw(file);
 				places.say?.(`${summed}, ${fate}`);
 			},
-			(error: unknown) =>
+			(error: unknown) => {
+				const reason = reasonOf(error);
+				const unsaid = sayFailure(reason, summary);
 				places.say?.(
-					`Heap snapshot ${file} could not be summed after ${clock() - started} ms, so the raw file stays until the sweep, once ${SNAPSHOT_KEPT_MS / MS_PER_MINUTE} minutes old: ${reasonOf(error)}`,
-				),
+					`Heap snapshot ${file} could not be summed after ${clock() - started} ms, so the raw file stays until the sweep, once ${SNAPSHOT_KEPT_MS / MS_PER_MINUTE} minutes old: ${reason}${unsaid}`,
+				);
+			},
 		);
 }
 
@@ -221,6 +232,20 @@ function removedRaw(file: string): string {
 		return "and removed the raw file";
 	} catch (error) {
 		return `but the raw file could not be removed, so it stays until the sweep, once ${SNAPSHOT_KEPT_MS / MS_PER_MINUTE} minutes old: ${reasonOf(error)}`;
+	}
+}
+
+/**
+ * Write why a sum failed where its summary would be, answering what the
+ * journal adds when even that can't be written: then its asker waits out
+ * its wait.
+ */
+function sayFailure(reason: string, summary: string): string {
+	try {
+		writeSumFailure(reason, summary);
+		return "";
+	} catch (error) {
+		return `; nor could it say so at ${summary}: ${reasonOf(error)}`;
 	}
 }
 

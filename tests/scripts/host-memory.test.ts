@@ -2,14 +2,16 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	slotOf,
 	writeSlot,
 	writeSpareSlot,
 } from "../../host/service/child-units.ts";
+import { controlRequest } from "../../host/service/client.ts";
 import {
 	type HeapSummary,
+	writeSumFailure,
 	writeSummary,
 } from "../../host/service/heap-summary.ts";
 import type { MemoryAnswer } from "../../host/service/protocol.ts";
@@ -23,6 +25,7 @@ import {
 	describeSnapshotFailure,
 	describeSummary,
 	SNAPSHOT_ASKER,
+	SNAPSHOT_WAIT_MS,
 	snapshotAt,
 } from "../../scripts/host-memory.ts";
 
@@ -199,6 +202,30 @@ describe("a host's memory, described", () => {
 	});
 });
 
+/** What client.ts rejects with when a host hears a request and never answers. */
+async function waitedOut(): Promise<unknown> {
+	const dir = await mkdtemp(join(tmpdir(), "host-memory-"));
+	const socket = join(dir, "host.sock");
+	const silent = createServer(() => {});
+	try {
+		await new Promise<void>((resolve) => silent.listen(socket, resolve));
+		return await controlRequest(
+			socket,
+			{ v: 1, id: "waited-out", op: "memory" },
+			SILENT_WAIT_MS,
+		).then(
+			() => new Error("a host that never answers was heard to answer"),
+			(error: unknown) => error,
+		);
+	} finally {
+		silent.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+}
+
+// Long enough to be sure the request was sent, short enough not to wait.
+const SILENT_WAIT_MS = 50;
+
 describe("a heap snapshot, described", () => {
 	it("says where it went, its size and how long the process stopped", () => {
 		const said = { sessionId: ONE, bytes: 412 * MIB, tookMs: 3100 };
@@ -216,13 +243,12 @@ describe("a heap snapshot, described", () => {
 		).not.toContain("\u001b");
 	});
 
-	it("says a request that gave up waiting may still see its file come, and when it goes", () => {
-		expect(
-			describeSnapshotFailure(
-				`background:${ONE}`,
-				new Error("Host control request timed out; outcome unknown"),
-			),
-		).toBe(
+	it("says a request that gave up waiting may still see its file come, and when it goes", async () => {
+		// The client's own words for a wait that ran out, from a host that
+		// hears and never answers, so a change to them fails here rather
+		// than leaving the script keyed to words no client says.
+		const gaveUp = await waitedOut();
+		expect(describeSnapshotFailure(`background:${ONE}`, gaveUp)).toBe(
 			`background:${ONE}: no snapshot: Host control request timed out; outcome unknown; the host may still be writing it into its heap-snapshots folder, where a sweep removes it once 2 hours old`,
 		);
 		expect(
@@ -404,6 +430,127 @@ describe("a heap snapshot, asked", () => {
 		expect(host.asked.map((request) => "by" in request)).toEqual([true, false]);
 	});
 
+	/** A request a host holding its answers was sent, and how to answer it. */
+	interface Held {
+		readonly request: Record<string, unknown>;
+		readonly answer: (reply: unknown) => void;
+	}
+
+	/**
+	 * A host on a socket that answers nothing until the test does, each
+	 * request handed to `heard` as it comes.
+	 */
+	async function hostHolding(heard: (held: Held) => void): Promise<string> {
+		const socket = join(dir, "host.sock");
+		server = createServer((connection) => {
+			let held = "";
+			connection.on("data", (chunk: Buffer) => {
+				held += chunk.toString("utf8");
+				const lf = held.indexOf("\n");
+				if (lf === -1) return;
+				heard({
+					request: JSON.parse(held.slice(0, lf)),
+					answer: (reply) => connection.end(`${JSON.stringify(reply)}\n`),
+				});
+			});
+		});
+		const listening = server;
+		await new Promise<void>((resolve) => listening.listen(socket, resolve));
+		return socket;
+	}
+
+	/** The requests a holding host hears, each awaited in turn. */
+	function heardInTurn(): {
+		readonly heard: (held: Held) => void;
+		readonly next: () => Promise<Held>;
+	} {
+		const waiting: ((held: Held) => void)[] = [];
+		const early: Held[] = [];
+		return {
+			heard: (held) => {
+				const taker = waiting.shift();
+				if (taker) taker(held);
+				else early.push(held);
+			},
+			next: () => {
+				const held = early.shift();
+				return held
+					? Promise.resolve(held)
+					: new Promise((resolve) => waiting.push(resolve));
+			},
+		};
+	}
+
+	/** How a promise stands, once what is due now has run. */
+	async function standing(promise: Promise<unknown>): Promise<string> {
+		let state = "pending";
+		promise.then(
+			() => {
+				state = "resolved";
+			},
+			(error: unknown) => {
+				state = `rejected: ${error instanceof Error ? error.message : String(error)}`;
+			},
+		);
+		// setImmediate is left real, so this lets every callback due run.
+		await new Promise((resolve) => setImmediate(resolve));
+		return state;
+	}
+
+	describe("on a clock of the test's own", () => {
+		beforeEach(() => {
+			// Timers and the date only, so the socket's own I/O runs as ever.
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it("waits 10 minutes for a snapshot unless told otherwise, and no longer", async () => {
+			const requests = heardInTurn();
+			const socket = await hostHolding(requests.heard);
+
+			const asking = snapshotAt(socket, ONE);
+			await requests.next();
+			vi.advanceTimersByTime(SNAPSHOT_WAIT_MS - 1);
+			const before = await standing(asking);
+			vi.advanceTimersByTime(1);
+
+			expect(SNAPSHOT_WAIT_MS).toBe(10 * 60 * 1000);
+			expect(before, "a moment before the wait is out").toBe("pending");
+			expect(await standing(asking)).toBe(
+				"rejected: Host control request timed out; outcome unknown",
+			);
+		});
+
+		it("asks a host on code older than who asks once more with only what is left of its one wait", async () => {
+			const WAIT = 1000;
+			const SPENT = 600;
+			const requests = heardInTurn();
+			const socket = await hostHolding(requests.heard);
+
+			const asking = snapshotAt(socket, ONE, { waitMs: WAIT });
+			const first = await requests.next();
+			vi.advanceTimersByTime(SPENT);
+			first.answer({
+				v: 1,
+				id: null,
+				ok: false,
+				error: {
+					code: "invalid_request",
+					message: "Invalid host control request",
+				},
+			});
+			const again = await requests.next();
+			vi.advanceTimersByTime(WAIT - SPENT);
+
+			expect("by" in again.request, "asked again without").toBe(false);
+			expect(await standing(asking), "the one wait is out").toBe(
+				"rejected: Host control request timed out; outcome unknown",
+			);
+		});
+	});
+
 	it("asks only once when the host refuses for any other reason", async () => {
 		const host = await hostAnswering((request) => ({
 			v: 1,
@@ -563,6 +710,28 @@ describe("a heap snapshot, asked", () => {
 			`  the process that wrote it runs host code from before the host removed raw files itself, so the raw snapshot stays at ${raw}: the fence hides its folder, so only a reader outside the agent fence can open or remove it, or that host's next snapshot removes it once 2 hours old`,
 		);
 		expect(said.done).toBe(true);
+		expect(await readFile(raw, "utf8")).toBe("raw");
+	});
+
+	it("stops waiting once the host says its sum failed, saying why and that the raw file stays", async () => {
+		const { raw, summary } = await rawAndSummary();
+		writeSumFailure(
+			"the summing process ended with status 1: \u001b[2Jout of memory",
+			summary,
+		);
+		const host = await hostAnswering(summing(raw, summary));
+
+		// A wait far past the test's own: one that polled it out would fail
+		// by timing out rather than by what it said.
+		const said = await snapshotAt(host.socket, ONE, {
+			waitMs: SNAPSHOT_WAIT_MS,
+			pollMs: POLL_MS,
+		});
+
+		expect(said.lines.at(-1)).toBe(
+			`  no summary: the host could not sum it, so the raw snapshot stays at ${raw} until the host removes it once 2 hours old: the summing process ended with status 1: ?[2Jout of memory`,
+		);
+		expect(said.done).toBe(false);
 		expect(await readFile(raw, "utf8")).toBe("raw");
 	});
 

@@ -308,10 +308,12 @@ input pipeline or screen. No unit or running host is installed yet.
   holds every string the process does, secrets among them, so it is
   made owner-only before V8 writes into it, in a hidden owner-only
   `.raw` folder inside an owner-only folder under the host service's
-  state, and the journal names who asked for it, as the request's `by`
-  names its caller, or says the asker didn't name itself. A child is
-  asked without `by`, since one still running code from before the
-  field refuses the request; the host's own journal names the asker as
+  state, and the journal names what asked for it as the request's `by`
+  named itself, or says the asker didn't name itself. That name is the
+  caller's own, unchecked: any process of this user can reach the
+  socket, and the host reads no peer's credentials. A child is asked
+  without `by`, since one still running code from before the field
+  refuses the request; the host's own journal names the asker as
   it passes the request on. The agent fence hides `.raw`
   (`data/fence-hidden.json`, under `~/.local/state` only, since the
   list names paths from the home folder), so the child removes the raw
@@ -335,20 +337,30 @@ input pipeline or screen. No unit or running host is installed yet.
   sums it in a node process of its own, with no environment, rather
   than a worker, since a worker's heap would count in the
   conversation's process and may not go back to the system once it
-  ends; the journal says when it is summed and what became of the raw
-  file, or why not, and the raw file stays when it isn't. It reads the file in chunks, so a 500 MB
-  snapshot sums in about 5 s in about 100 MB.
+  ends. That process stays in the conversation's own unit, never in
+  jobs with the children the priority workflow places there, whose
+  idle CPU weight and oomd would starve or end it first. The journal
+  says when it is summed and what became of the raw file, or why not,
+  and the raw file stays when it isn't. A sum that fails, or ends
+  without writing its summary, has why written where the summary would
+  be, so whoever waits for it stops waiting. It reads the file in
+  chunks, so a 500 MB snapshot sums in about 5 s in about 100 MB.
   `node scripts/host-memory.ts --snapshot [--keep-raw] KIND:SESSION`
   asks for one, naming itself, and waits up to 10 minutes for it and
   its summary together, then prints the summary and what the host
   does with the raw file, as its answer says, never removing it
   itself, which a fenced run couldn't. `--keep-raw` asks the host to
   keep it for a retainers read, which only a reader outside the fence
-  can open. With no summary in time it exits 1; past that, the files
-  may still come. A host still running code from before `keepRaw` or
-  `by` refuses it, so the script asks that one again without each in
-  turn; one from before summaries answers with none, and one from
-  before `keepRaw` keeps its raw file, so the script says it stays.
+  can open. A sum the host says failed ends the wait, saying why; with
+  that or no summary in time it exits 1, and the raw file stays for
+  the sweep; past the wait, the files may still come. A host still
+  running code from before `keepRaw` or `by` refuses it, so the script
+  asks that one again without each in turn, within what is left of
+  the same 10 minutes; one from before summaries answers with none,
+  and one from before `keepRaw` keeps its raw file, so the script says
+  it stays. A script from before summaries refuses a newer host's
+  answer, which names one, as an invalid result, though the snapshot
+  was written; its raw file waits for the sweep.
 - framing.ts: bounded UTF-8 JSON lines; only LF separates records.
 - dispatch.ts: validates before engine calls and binds targeted calls
   through core/session's withSession; forwards failures to the host journal.

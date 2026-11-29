@@ -31,8 +31,9 @@
  */
 
 import { spawn } from "node:child_process";
-import { closeSync, openSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
+import { withPi } from "../../lib/internal/process/stays-with-pi.ts";
 
 /** How many rows of each table a summary keeps, largest first. */
 export const TOP_ROWS = 40;
@@ -121,6 +122,10 @@ const header = z.object({
 	}),
 });
 
+// Why a sum failed, written where its summary would have been, so whoever
+// waits for that summary stops waiting and says why.
+const failure = z.strictObject({ failed: z.string().min(1) });
+
 /** One row of a summary: a kind, its name where it is named, and its nodes' count and self size. */
 export type HeapRow = z.infer<typeof row>;
 
@@ -130,6 +135,15 @@ export type HeapSummary = z.infer<typeof summary>;
 /** `value` as a summary, as a summing process wrote it; throws on anything else. */
 export function parseHeapSummary(value: unknown): HeapSummary {
 	return summary.parse(value);
+}
+
+/** Why a sum failed, as written where its summary would be. */
+export type SumFailure = z.infer<typeof failure>;
+
+/** `value` as why a sum failed, or undefined when it says no such thing. */
+export function parseSumFailure(value: unknown): SumFailure | undefined {
+	const parsed = failure.safeParse(value);
+	return parsed.success ? parsed.data : undefined;
 }
 
 /** A snapshot file, read a chunk at a time. */
@@ -528,6 +542,21 @@ export function writeSummary(figures: HeapSummary, into: string): void {
 	});
 }
 
+/**
+ * Write why a sum failed, `reason`, to `into`, where its summary would
+ * have been, owner-only as a summary is. A sum that failed may have left
+ * part of a summary there, which is removed first, since a failed sum's
+ * figures are none to keep.
+ */
+export function writeSumFailure(reason: string, into: string): void {
+	rmSync(into, { force: true });
+	const failed = reason.trim().slice(-REASON_CHARS) || "it said nothing";
+	writeFileSync(into, `${JSON.stringify({ failed }, null, "\t")}\n`, {
+		mode: OWNER_ONLY_FILE,
+		flag: "wx",
+	});
+}
+
 /** How a summing process is run, unless as sumApart runs one. */
 export interface SumLimits {
 	/** How long it may run before it is ended; SUM_LIMIT_MS unless given. */
@@ -539,6 +568,9 @@ export interface SumLimits {
  * started from this one's node with a heap of at most SUM_HEAP_MIB and
  * no environment, and settle once it has: rejected with what it said on
  * stderr when it fails, or once it runs past its limit, when it is ended.
+ * It stays in this process's own unit, where host work runs, rather than
+ * going to jobs with the children the priority workflow places there,
+ * whose idle CPU weight and oomd would starve or end it first.
  */
 export function sumApart(
 	raw: string,
@@ -546,16 +578,18 @@ export function sumApart(
 	limits: SumLimits = {},
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const child = spawn(
-			process.execPath,
-			[
-				`--max-old-space-size=${SUM_HEAP_MIB}`,
-				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-				import.meta.filename,
-				raw,
-				into,
-			],
-			{ env: {}, stdio: ["ignore", "ignore", "pipe"] },
+		const child = withPi(() =>
+			spawn(
+				process.execPath,
+				[
+					`--max-old-space-size=${SUM_HEAP_MIB}`,
+					"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+					import.meta.filename,
+					raw,
+					into,
+				],
+				{ env: {}, stdio: ["ignore", "ignore", "pipe"] },
+			),
 		);
 		let said = "";
 		child.stderr.setEncoding("utf8");

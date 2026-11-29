@@ -4,7 +4,7 @@
  * same fake engine, session host and roster, which a split would copy.
  */
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -242,8 +242,9 @@ describe("hostBackend", () => {
 			snapshots: {
 				folder: join(dir, "heap-snapshots"),
 				write: (file) => wrote.push(file),
-				// Summed elsewhere: a sum spawns node, which the unit lane never does.
-				sum: () => Promise.resolve(),
+				// Summed elsewhere: a sum spawns node, which the unit lane never does;
+				// this writes a stand-in where a summary goes, as a sum that succeeds does.
+				sum: (_file, into) => writeFile(into, "{}\n"),
 			},
 		});
 		const running = parseOpenResult(await backend.execute(anOpen()));
@@ -265,7 +266,7 @@ describe("hostBackend", () => {
 		await vi.waitFor(() =>
 			expect(said).toEqual([
 				expect.stringMatching(
-					`^Wrote a heap snapshot of conversation ${running.sessionId}'s process, .*, asked by scripts/host-memory\\.ts over the control socket; `,
+					`^Wrote a heap snapshot of conversation ${running.sessionId}'s process, .*, asked by what named itself scripts/host-memory\\.ts over the control socket; `,
 				),
 				expect.stringMatching(
 					/^Summed heap snapshot .+ into .+\.summary\.json in \d+ ms, and removed the raw file$/,
@@ -296,7 +297,7 @@ describe("hostBackend", () => {
 				folder: join(dir, "heap-snapshots"),
 				write: () => undefined,
 				// Summed elsewhere: a sum spawns node, which the unit lane never does.
-				sum: () => Promise.resolve(),
+				sum: (_file, into) => writeFile(into, "{}\n"),
 			},
 		});
 		const running = parseOpenResult(await backend.execute(anOpen()));
@@ -326,8 +327,9 @@ describe("hostBackend", () => {
 			snapshots: {
 				folder: join(dir, "heap-snapshots"),
 				write: (file) => wrote.push(file),
-				// Summed elsewhere: a sum spawns node, which the unit lane never does.
-				sum: () => Promise.resolve(),
+				// Summed elsewhere: a sum spawns node, which the unit lane never does;
+				// this writes a stand-in where a summary goes, as a sum that succeeds does.
+				sum: (_file, into) => writeFile(into, "{}\n"),
 			},
 		});
 		const running = parseOpenResult(await backend.execute(anOpen()));
@@ -732,14 +734,14 @@ describe("hostBackend", () => {
 			cleanup,
 			"a running one closes naming its caller, kept to one line",
 		).toHaveBeenCalledWith(
-			"closed, asked by the launcher  over the control socket",
+			"closed, asked by what named itself the launcher  over the control socket",
 		);
 		const address = stranded.replace(/-/g, "").slice(-8).toUpperCase();
 		expect(
 			said,
 			"one not running has no end to say it, so it's said here",
 		).toEqual([
-			`${address} (${stranded}) ended: closed, asked by mycelium close over the control socket, held but not running`,
+			`${address} (${stranded}) ended: closed, asked by what named itself mycelium close over the control socket, held but not running`,
 		]);
 	});
 
@@ -773,7 +775,10 @@ describe("hostBackend", () => {
 
 			const ending = op === "close" ? "closed" : "released";
 			expect(left).toEqual([
-				[ending, `${ending}, asked by the launcher over the control socket`],
+				[
+					ending,
+					`${ending}, asked by what named itself the launcher over the control socket`,
+				],
 			]);
 		},
 	);
@@ -1592,7 +1597,7 @@ describe("hostBackend", () => {
 		expect(lifted).toMatchObject({ draining: false, heavy: [] });
 		expect(drains, "the engine was asked each time").toEqual([true, false]);
 		expect(said[0]).toContain(
-			"Draining for a restart, asked by integration over the control socket",
+			"Draining for a restart, asked by what named itself integration over the control socket",
 		);
 		expect(said[1]).toContain("Drain lifted");
 	});

@@ -41,13 +41,15 @@ function refusalCode(error: unknown): string | undefined {
 }
 
 /**
- * Who sent a control request, as it named itself (`by`), for the journal;
- * a name is only a caller's word, so it is kept to one plain line.
+ * Who sent a control request, as it named itself (`by`), for the journal.
+ * Only this user's processes can reach the socket, and node reads no
+ * peer's credentials, so the name is the caller's unchecked word: the
+ * journal says so, and keeps it to one plain line.
  */
 export function askedBy(by: string | undefined): string {
 	return by === undefined
 		? "a control request that didn't say who sent it"
-		: `${by.replace(/\p{Cc}/gu, " ")} over the control socket`;
+		: `what named itself ${by.replace(/\p{Cc}/gu, " ")} over the control socket`;
 }
 
 /** A host's identity, as a request names the one it expects. */

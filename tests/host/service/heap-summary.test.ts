@@ -19,6 +19,7 @@ import {
 	summarizeSnapshot,
 	TOP_ROWS,
 } from "../../../host/service/heap-summary.ts";
+import { placeChildren } from "../../../lib/internal/priority/place.ts";
 import { MARKER_CHARS, markerText, THINGS } from "./support/marked-heap.ts";
 
 const MARKED_HEAP = join(import.meta.dirname, "support", "marked-heap.ts");
@@ -28,6 +29,11 @@ const PERMISSIONS = 0o777;
 const SLICE_CHARS = 20;
 /** Two snapshots of a small process, and their sums, on a busy machine. */
 const PROCESS_MS = 60_000;
+/**
+ * One sum in a process of its own: a node started afresh, which a loaded
+ * machine can keep past vitest's 5 s default though nothing is wrong.
+ */
+const SUM_MS = 60_000;
 
 const run = promisify(execFile);
 
@@ -84,23 +90,27 @@ describe("a heap snapshot's summary", () => {
 		);
 	});
 
-	it("holds none of the marker's text, nor any slice of it", async () => {
-		const marker = markerText();
-		const into = join(dir, "after.summary.json");
+	it(
+		"holds none of the marker's text, nor any slice of it",
+		async () => {
+			const marker = markerText();
+			const into = join(dir, "after.summary.json");
 
-		await sumApart(after, into);
+			await sumApart(after, into);
 
-		const text = await readFile(into, "utf8");
-		expect(
-			(await readFile(after, "utf8")).includes(marker.slice(0, SLICE_CHARS)),
-			"the raw snapshot holds its opening, as far as V8 writes a string",
-		).toBe(true);
-		expect(text.includes(marker)).toBe(false);
-		expect(holdsMarker(text, marker)).toBe(false);
-		expect(holdsMarker(JSON.stringify(summarizeSnapshot(after)), marker)).toBe(
-			false,
-		);
-	});
+			const text = await readFile(into, "utf8");
+			expect(
+				(await readFile(after, "utf8")).includes(marker.slice(0, SLICE_CHARS)),
+				"the raw snapshot holds its opening, as far as V8 writes a string",
+			).toBe(true);
+			expect(text.includes(marker)).toBe(false);
+			expect(holdsMarker(text, marker)).toBe(false);
+			expect(
+				holdsMarker(JSON.stringify(summarizeSnapshot(after)), marker),
+			).toBe(false);
+		},
+		SUM_MS,
+	);
 
 	it(
 		"is summed in a process of its own into an owner-only file, as it sums here",
@@ -117,26 +127,59 @@ describe("a heap snapshot's summary", () => {
 		PROCESS_MS,
 	);
 
-	it("never writes over a summary already there", async () => {
-		const into = join(dir, "kept.summary.json");
-		await writeFile(into, "kept");
+	it(
+		"is summed where the conversation runs, never in jobs where its children go",
+		async () => {
+			const into = join(dir, "stays.summary.json");
+			const placed: number[] = [];
+			const undo = placeChildren("/nowhere/cgroup.procs", (_path, pid) => {
+				placed.push(pid);
+			});
+			try {
+				const other = execFile(process.execPath, ["--version"]);
+				await new Promise((resolve) => other.on("close", resolve));
+				expect(placed, "a child spawned plainly is placed").toEqual([
+					other.pid,
+				]);
 
-		await expect(sumApart(after, into)).rejects.toThrow("EEXIST");
-		expect(await readFile(into, "utf8")).toBe("kept");
-	});
+				await sumApart(after, into);
 
-	it("is refused for a snapshot cut short, saying why", async () => {
-		const cut = join(dir, "cut.heapsnapshot");
-		await writeFile(cut, await readFile(after));
-		await truncate(cut, Math.floor((await stat(after)).size / 2));
+				expect(placed, "the summing process is not").toEqual([other.pid]);
+			} finally {
+				undo();
+			}
+		},
+		PROCESS_MS,
+	);
 
-		expect(() => summarizeSnapshot(cut)).toThrow(
-			"Not a heap snapshot as V8 writes one",
-		);
-		await expect(sumApart(cut, join(dir, "cut.summary.json"))).rejects.toThrow(
-			"Not a heap snapshot as V8 writes one",
-		);
-	});
+	it(
+		"never writes over a summary already there",
+		async () => {
+			const into = join(dir, "kept.summary.json");
+			await writeFile(into, "kept");
+
+			await expect(sumApart(after, into)).rejects.toThrow("EEXIST");
+			expect(await readFile(into, "utf8")).toBe("kept");
+		},
+		SUM_MS,
+	);
+
+	it(
+		"is refused for a snapshot cut short, saying why",
+		async () => {
+			const cut = join(dir, "cut.heapsnapshot");
+			await writeFile(cut, await readFile(after));
+			await truncate(cut, Math.floor((await stat(after)).size / 2));
+
+			expect(() => summarizeSnapshot(cut)).toThrow(
+				"Not a heap snapshot as V8 writes one",
+			);
+			await expect(
+				sumApart(cut, join(dir, "cut.summary.json")),
+			).rejects.toThrow("Not a heap snapshot as V8 writes one");
+		},
+		SUM_MS,
+	);
 });
 
 describe("a heap snapshot's names", () => {

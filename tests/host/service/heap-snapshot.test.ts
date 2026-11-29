@@ -24,6 +24,7 @@ import {
 import {
 	type HeapSummary,
 	parseHeapSummary,
+	parseSumFailure,
 	writeSummary,
 } from "../../../host/service/heap-summary.ts";
 
@@ -114,7 +115,7 @@ describe("a heap snapshot", () => {
 			OWNER_ONLY_FILE,
 		]);
 		expect(said).toEqual([
-			`Wrote a heap snapshot of conversation ${ONE}'s process, 3 MiB, to ${answer.file}, asked by scripts/host-memory.ts over the control socket; its thread stopped for 2400 ms`,
+			`Wrote a heap snapshot of conversation ${ONE}'s process, 3 MiB, to ${answer.file}, asked by what named itself scripts/host-memory.ts over the control socket; its thread stopped for 2400 ms`,
 		]);
 	});
 
@@ -153,7 +154,7 @@ describe("a heap snapshot", () => {
 		);
 
 		expect(said[0]).toContain(
-			"asked by one Wrote a heap snapshot [2J over the control socket",
+			"asked by what named itself one Wrote a heap snapshot [2J over the control socket",
 		);
 	});
 
@@ -285,7 +286,7 @@ describe("a heap snapshot", () => {
 		expect(await readFile(file, "utf8")).toBe("raw");
 	});
 
-	it("keeps the raw file when its sum fails, the journal saying why", async () => {
+	it("keeps the raw file when its sum fails, the journal and the summary's place saying why", async () => {
 		const said: string[] = [];
 		const { file, summary } = snapshotHeap(
 			ONE,
@@ -307,7 +308,57 @@ describe("a heap snapshot", () => {
 			),
 		);
 		expect(await readFile(file, "utf8"), "the raw file stays").toBe("raw");
-		await expect(stat(summary), "no summary written").rejects.toThrow("ENOENT");
+		expect(
+			parseSumFailure(JSON.parse(await readFile(summary, "utf8"))),
+			"its asker reads why, rather than waiting for a summary never coming",
+		).toEqual({ failed: "the summing process ended with status 1" });
+		expect((await stat(summary)).mode & PERMISSIONS).toBe(OWNER_ONLY_FILE);
+	});
+
+	it("says a sum failed when it ends without writing its summary", async () => {
+		const said: string[] = [];
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: () => Promise.resolve(),
+			},
+		);
+
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		expect(said[1]).toMatch(
+			/could not be summed after \d+ ms, .*: it ended without writing its summary$/,
+		);
+		expect(
+			parseSumFailure(JSON.parse(await readFile(summary, "utf8"))),
+		).toEqual({ failed: "it ended without writing its summary" });
+	});
+
+	it("says why a sum failed in place of the half a summary it left", async () => {
+		const said: string[] = [];
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: async (_raw, into) => {
+					await writeFile(into, "{");
+					throw new Error("the summing process ended by SIGKILL");
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		expect(
+			parseSumFailure(JSON.parse(await readFile(summary, "utf8"))),
+		).toEqual({ failed: "the summing process ended by SIGKILL" });
 	});
 
 	it("keeps the raw file when its sum throws as it starts, still answering", async () => {
@@ -436,10 +487,11 @@ describe("a heap snapshot", () => {
 		await utimes(stuck, past, past);
 		const said: string[] = [];
 
+		// Kept once summed, so the stat below can't race its removal.
 		const { file } = snapshotHeap(
 			ONE,
 			"idle",
-			{},
+			{ keepRaw: true },
 			{
 				...summed,
 				folder,
@@ -480,7 +532,7 @@ describe("a heap snapshot", () => {
 
 		expect(await readdir(raws), "no partial snapshot kept").toEqual([]);
 		expect(said).toEqual([
-			`A heap snapshot of conversation ${ONE}'s process, asked by scripts/host-memory.ts over the control socket, failed after 700 ms, and its partial file was removed: ENOSPC: no space left on device`,
+			`A heap snapshot of conversation ${ONE}'s process, asked by what named itself scripts/host-memory.ts over the control socket, failed after 700 ms, and its partial file was removed: ENOSPC: no space left on device`,
 		]);
 	});
 
