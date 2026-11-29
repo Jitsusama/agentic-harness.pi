@@ -17,7 +17,8 @@
  * service. How pi builds, replaces and loses a session is in
  * conversation-build.ts; what its requests keep past a park, in
  * kept-requests.ts; what a stop keeps, a close ends and a restart would
- * end, in stopping.ts.
+ * end, in stopping.ts. Long because those steps and answers share one
+ * engine's state, which a further split would pass between files.
  */
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
