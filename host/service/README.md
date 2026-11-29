@@ -312,10 +312,18 @@ input pipeline or screen. No unit or running host is installed yet.
   names its caller, or says the asker didn't name itself. A child is
   asked without `by`, since one still running code from before the
   field refuses the request; the host's own journal names the asker as
-  it passes the request on. The next snapshot removes any raw file or
-  summary over 2 hours old, raw files left beside the summaries by a
-  host from before `.raw` too, and a write that fails removes its
-  partial file.
+  it passes the request on. The agent fence hides `.raw`
+  (`data/fence-hidden.json`, under `~/.local/state` only, since the
+  list names paths from the home folder), so the child removes the raw
+  file itself once summed, unless the request's `keepRaw` asks to keep
+  it, and its answer's `keepsRaw` says which; a child older than
+  `keepRaw` refuses the request unread. A sweep removes any raw file
+  or summary over 2 hours old, raw files left beside the summaries by
+  a host from before `.raw` too: as each snapshot starts, and in the
+  host that supervises the children as it starts and every 10 minutes,
+  since a child may end first. One that can't read a folder or remove
+  a file says why in the journal and stops no snapshot. A write that
+  fails removes its partial file.
 - heap-summary.ts: sums a raw snapshot by kind and by kind and name,
   with how many strings are 64 KiB or more, into an owner-only
   `.summary.json` beside `.raw`, which the snapshot's answer names. It
@@ -327,17 +335,20 @@ input pipeline or screen. No unit or running host is installed yet.
   sums it in a node process of its own, with no environment, rather
   than a worker, since a worker's heap would count in the
   conversation's process and may not go back to the system once it
-  ends; the journal says when it is summed, or why not, and the raw
-  file stays when it isn't. It reads the file in chunks, so a 500 MB
+  ends; the journal says when it is summed and what became of the raw
+  file, or why not, and the raw file stays when it isn't. It reads the file in chunks, so a 500 MB
   snapshot sums in about 5 s in about 100 MB.
   `node scripts/host-memory.ts --snapshot [--keep-raw] KIND:SESSION`
   asks for one, naming itself, and waits up to 10 minutes for it and
-  its summary together, then prints the summary and removes the raw
-  file, unless `--keep-raw` asks to keep it for a retainers read. With
-  no summary in time it keeps the raw file and exits 1; past that, the
-  files may still come. A host still running code from before `by`
-  refuses it, so the script asks that one again without, and one from
-  before summaries answers with none, so its raw file is kept.
+  its summary together, then prints the summary and what the host
+  does with the raw file, as its answer says, never removing it
+  itself, which a fenced run couldn't. `--keep-raw` asks the host to
+  keep it for a retainers read, which only a reader outside the fence
+  can open. With no summary in time it exits 1; past that, the files
+  may still come. A host still running code from before `keepRaw` or
+  `by` refuses it, so the script asks that one again without each in
+  turn; one from before summaries answers with none, and one from
+  before `keepRaw` keeps its raw file, so the script says it stays.
 - framing.ts: bounded UTF-8 JSON lines; only LF separates records.
 - dispatch.ts: validates before engine calls and binds targeted calls
   through core/session's withSession; forwards failures to the host journal.

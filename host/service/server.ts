@@ -503,7 +503,7 @@ export async function listenControl(options: {
 			// journal names who asked for the snapshot, before the write starts.
 			if (request.op === "heap-snapshot")
 				options.say?.(
-					`${sessionAddress(request.sessionId)} (${request.sessionId}): a heap snapshot of its process, asked by ${askedBy(request.by)}, passed on to its child`,
+					`${sessionAddress(request.sessionId)} (${request.sessionId}): a heap snapshot of its process, asked by ${askedBy(request.by)}${request.keepRaw === true ? ", keeping its raw file once summed" : ""}, passed on to its child`,
 				);
 			const line = `${JSON.stringify(passedOn(request, route))}\n`;
 			if (request.op === "attach") {
@@ -518,7 +518,17 @@ export async function listenControl(options: {
 			// host's again once it comes, for whatever is asked next.
 			const gone = () => child.destroy();
 			socket.once("close", gone);
-			const reply = await askOnce(child, line, request.id, options.report);
+			// Only a heap snapshot's asker asks again without what an older
+			// child refused (scripts/host-memory.ts); any other is told the
+			// child didn't answer, as a spawn would shed the fence's stage.
+			const reply = await askOnce(
+				child,
+				line,
+				request.id,
+				options.report,
+				undefined,
+				{ unreadRefusalAnswers: request.op === "heap-snapshot" },
+			);
 			settle?.(reply);
 			send(reply);
 			socket.off("close", gone);

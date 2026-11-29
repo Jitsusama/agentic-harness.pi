@@ -71,6 +71,11 @@ describe("result validation", () => {
 			summary: "/state/heap-snapshots/a.summary.json",
 		};
 		expect(parseHeapSnapshotResult(summed)).toEqual(summed);
+		// A host that removes raw files once summed says whether it keeps this one.
+		for (const keepsRaw of [true, false]) {
+			const kept = { ...summed, keepsRaw };
+			expect(parseHeapSnapshotResult(kept)).toEqual(kept);
+		}
 		expect(
 			() => parseDrainResult({ ...drained, busy: -1 }),
 			"a count is never negative",
@@ -97,6 +102,7 @@ describe("result validation", () => {
 			{ ...snapshot, file: "a.heapsnapshot" },
 			{ ...snapshot, summary: "a.summary.json" },
 			{ ...snapshot, summary: "" },
+			{ ...snapshot, keepsRaw: "yes" },
 			{ ...snapshot, bytes: -1 },
 			{ ...snapshot, tookMs: 0.5 },
 			{ ...snapshot, sessionId: "short" },
@@ -207,6 +213,14 @@ describe("wire validation", () => {
 			// Who asks for a snapshot, for the journal, in up to 128 characters.
 			{ ...close, op: "heap-snapshot", by: "scripts/host-memory.ts" },
 			{ ...close, op: "heap-snapshot", by: "x".repeat(128) },
+			// Whether to keep the raw file once summed, which is otherwise removed.
+			{
+				...close,
+				op: "heap-snapshot",
+				by: "scripts/host-memory.ts",
+				keepRaw: true,
+			},
+			{ ...close, op: "heap-snapshot", keepRaw: false },
 			{ ...close, op: "attach", rows: 24, columns: 80 },
 			// A newer client may say it can do what this host doesn't know yet.
 			{
@@ -235,6 +249,7 @@ describe("wire validation", () => {
 			// An asker names itself in a word or more, and no more than 128.
 			{ ...close, op: "heap-snapshot", by: "x".repeat(129) },
 			{ ...close, op: "heap-snapshot", by: "" },
+			{ ...close, op: "heap-snapshot", keepRaw: "yes" },
 			{ v: 1, id: "a", op: "adopt", sessionFile: "relative", attended: true },
 			// Only how a session runs its commands, never a key or a path.
 			...[

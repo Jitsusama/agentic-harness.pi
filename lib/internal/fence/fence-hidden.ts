@@ -18,7 +18,14 @@
  * leaves for an offline guess either (IDEGAT, 13 November); and the
  * Aquifer cells' state, where each basin's provider login lies, which
  * only the mycelium node's provider reads, outside every fence (ISXEG8
- * and S99IA2, 17 November); and the default history files of the
+ * and S99IA2, 17 November); and the pi host's raw heap snapshots, each
+ * holding every string its process held, its environment's secrets
+ * among them, whose figures-only summaries beside that folder stay
+ * readable for `scripts/host-memory.ts` (`host/service/heap-snapshot.ts`,
+ * ISXEG8's R-host-heap-snapshot-readable, 28 November): named under
+ * `~/.local/state`, since the list holds paths from the home folder and
+ * nothing that reads it follows `XDG_STATE_HOME`, so a host whose state
+ * lies elsewhere keeps them unhidden; and the default history files of the
  * person's shells (zsh's, the Mac Terminal's per-window sessions,
  * bash's and fish's) and of six consoles (Python, node, psql, mysql,
  * sqlite and irb), where a pasted token lingers and which no agent's

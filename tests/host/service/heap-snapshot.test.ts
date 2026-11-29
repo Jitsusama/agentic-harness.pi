@@ -1,5 +1,5 @@
 /** A heap snapshot of a conversation's process: where, how private, its summary, its sweep and when refused. */
-import { statSync, writeFileSync } from "node:fs";
+import { chmodSync, statSync, writeFileSync } from "node:fs";
 import {
 	mkdir,
 	mkdtemp,
@@ -15,8 +15,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	keepSwept,
 	RAW_FOLDER,
 	SNAPSHOT_KEPT_MS,
+	SWEEP_EVERY_MS,
 	snapshotHeap,
 } from "../../../host/service/heap-snapshot.ts";
 import {
@@ -53,6 +55,12 @@ const summed = {
 	},
 };
 
+/**
+ * A sum still running, so the raw file stays as written: one summed is
+ * removed, journal or not.
+ */
+const summing = { sum: () => new Promise<void>(() => undefined) };
+
 let dir: string;
 let folder: string;
 let raws: string;
@@ -76,23 +84,29 @@ describe("a heap snapshot", () => {
 	it("is written to a file named by the conversation and the time, and answered with its size, its pause and who asked", () => {
 		const said: string[] = [];
 		const modes: number[] = [];
-		const answer = snapshotHeap(ONE, "idle", "scripts/host-memory.ts", {
-			...summed,
-			folder,
-			now: () => AT,
-			clock: clockTaking(2400),
-			say: (line) => said.push(line),
-			write: (file) => {
-				// What another reader would find while V8 writes into it.
-				modes.push(statSync(file).mode & PERMISSIONS);
-				writeFileSync(file, Buffer.alloc(3 * MIB));
+		const answer = snapshotHeap(
+			ONE,
+			"idle",
+			{ by: "scripts/host-memory.ts" },
+			{
+				...summed,
+				folder,
+				now: () => AT,
+				clock: clockTaking(2400),
+				say: (line) => said.push(line),
+				write: (file) => {
+					// What another reader would find while V8 writes into it.
+					modes.push(statSync(file).mode & PERMISSIONS);
+					writeFileSync(file, Buffer.alloc(3 * MIB));
+				},
 			},
-		});
+		);
 
 		expect(answer).toStrictEqual({
 			sessionId: ONE,
 			file: join(raws, `${ONE}-${STAMP}.heapsnapshot`),
 			summary: join(folder, `${ONE}-${STAMP}.summary.json`),
+			keepsRaw: false,
 			bytes: 3 * MIB,
 			tookMs: 2400,
 		});
@@ -106,13 +120,18 @@ describe("a heap snapshot", () => {
 
 	it("is written for an asker that didn't name itself, the journal saying so", () => {
 		const said: string[] = [];
-		const answer = snapshotHeap(ONE, "idle", undefined, {
-			...summed,
-			folder,
-			clock: clockTaking(10),
-			say: (line) => said.push(line),
-			write: () => undefined,
-		});
+		const answer = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				...summed,
+				folder,
+				clock: clockTaking(10),
+				say: (line) => said.push(line),
+				write: () => undefined,
+			},
+		);
 
 		expect(said).toEqual([
 			`Wrote a heap snapshot of conversation ${ONE}'s process, 0 MiB, to ${answer.file}, asked by a control request that didn't say who sent it; its thread stopped for 10 ms`,
@@ -121,12 +140,17 @@ describe("a heap snapshot", () => {
 
 	it("names its asker on one plain line, whatever the name holds", () => {
 		const said: string[] = [];
-		snapshotHeap(ONE, "idle", "one\nWrote a heap snapshot\u001b[2J", {
-			...summed,
-			folder,
-			say: (line) => said.push(line),
-			write: () => undefined,
-		});
+		snapshotHeap(
+			ONE,
+			"idle",
+			{ by: "one\nWrote a heap snapshot\u001b[2J" },
+			{
+				...summed,
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+			},
+		);
 
 		expect(said[0]).toContain(
 			"asked by one Wrote a heap snapshot [2J over the control socket",
@@ -136,11 +160,16 @@ describe("a heap snapshot", () => {
 	it("keeps the raw file in a hidden folder, it and both folders for the owner alone, folders already there too", async () => {
 		await mkdir(raws, { recursive: true, mode: 0o755 });
 		await mkdir(folder, { recursive: true, mode: 0o755 });
-		const { file } = snapshotHeap(ONE, "idle", undefined, {
-			...summed,
-			folder,
-			write: () => undefined,
-		});
+		const { file } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				...summing,
+				folder,
+				write: () => undefined,
+			},
+		);
 
 		expect(file.startsWith(`${raws}/`), "in the hidden folder").toBe(true);
 		expect((await stat(folder)).mode & PERMISSIONS).toBe(OWNER_ONLY_FOLDER);
@@ -148,20 +177,25 @@ describe("a heap snapshot", () => {
 		expect((await stat(file)).mode & PERMISSIONS).toBe(OWNER_ONLY_FILE);
 	});
 
-	it("is summed into an owner-only summary beside the hidden folder, the journal saying when and how long", async () => {
+	it("is summed into an owner-only summary beside the hidden folder, then its raw file removed, the journal saying when and how long", async () => {
 		const said: string[] = [];
 		const asked: string[][] = [];
-		const { file, summary } = snapshotHeap(ONE, "idle", undefined, {
-			folder,
-			now: () => AT,
-			clock: clockTaking(900),
-			say: (line) => said.push(line),
-			write: () => undefined,
-			sum: (raw, into) => {
-				asked.push([raw, into]);
-				return summed.sum(raw, into);
+		const { file, summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				now: () => AT,
+				clock: clockTaking(900),
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: (raw, into) => {
+					asked.push([raw, into]);
+					return summed.sum(raw, into);
+				},
 			},
-		});
+		);
 
 		await vi.waitFor(() => expect(said).toHaveLength(2));
 		expect(asked).toEqual([[file, summary]]);
@@ -171,24 +205,105 @@ describe("a heap snapshot", () => {
 			parseHeapSummary(JSON.parse(await readFile(summary, "utf8"))),
 		).toEqual(FIGURES);
 		expect(said[1]).toBe(
-			`Summed heap snapshot ${file} into ${summary} in 0 ms`,
+			`Summed heap snapshot ${file} into ${summary} in 0 ms, and removed the raw file`,
 		);
+		// The fence hides the raw file from its asker, who can't remove it.
+		await expect(stat(file), "the raw file is gone").rejects.toThrow("ENOENT");
+	});
+
+	it("removes the raw file once summed though no journal is attached", async () => {
+		let sums = 0;
+		const { file } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				now: () => AT,
+				write: (into) => writeFileSync(into, "raw"),
+				sum: async (raw, into) => {
+					await summed.sum(raw, into);
+					sums += 1;
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(sums).toBe(1));
+		await vi.waitFor(() =>
+			expect(stat(file), "the raw file is gone").rejects.toThrow("ENOENT"),
+		);
+	});
+
+	it("keeps the raw file once summed when its asker asks, until the sweep, answering so", async () => {
+		const said: string[] = [];
+		const answer = snapshotHeap(
+			ONE,
+			"idle",
+			{ keepRaw: true },
+			{
+				...summed,
+				folder,
+				say: (line) => said.push(line),
+				write: (into) => writeFileSync(into, "raw"),
+			},
+		);
+
+		expect(answer.keepsRaw).toBe(true);
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		expect(said[1]).toMatch(
+			/, keeping the raw file, as its asker asked, until the sweep, once 120 minutes old$/,
+		);
+		expect(await readFile(answer.file, "utf8"), "the raw file stays").toBe(
+			"raw",
+		);
+		await expect(stat(answer.summary)).resolves.toBeDefined();
+	});
+
+	it("says a summed raw file that can't be removed stays for the sweep, and why", async () => {
+		const said: string[] = [];
+		const { file } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: (into) => writeFileSync(into, "raw"),
+				sum: (raw, into) => {
+					// A folder whose files can't be unlinked.
+					chmodSync(raws, 0o500);
+					return summed.sum(raw, into);
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		chmodSync(raws, OWNER_ONLY_FOLDER);
+		expect(said[1]).toMatch(
+			/, but the raw file could not be removed, so it stays until the sweep, once 120 minutes old: EACCES/,
+		);
+		expect(await readFile(file, "utf8")).toBe("raw");
 	});
 
 	it("keeps the raw file when its sum fails, the journal saying why", async () => {
 		const said: string[] = [];
-		const { file, summary } = snapshotHeap(ONE, "idle", undefined, {
-			folder,
-			say: (line) => said.push(line),
-			write: (into) => writeFileSync(into, "raw"),
-			sum: () =>
-				Promise.reject(new Error("the summing process ended with status 1")),
-		});
+		const { file, summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: (into) => writeFileSync(into, "raw"),
+				sum: () =>
+					Promise.reject(new Error("the summing process ended with status 1")),
+			},
+		);
 
 		await vi.waitFor(() => expect(said).toHaveLength(2));
 		expect(said[1]).toMatch(
 			new RegExp(
-				`^Heap snapshot ${file} could not be summed after \\d+ ms, so the raw file stays for its asker, or the sweep once 120 minutes old: the summing process ended with status 1$`,
+				`^Heap snapshot ${file} could not be summed after \\d+ ms, so the raw file stays until the sweep, once 120 minutes old: the summing process ended with status 1$`,
 			),
 		);
 		expect(await readFile(file, "utf8"), "the raw file stays").toBe("raw");
@@ -197,14 +312,19 @@ describe("a heap snapshot", () => {
 
 	it("keeps the raw file when its sum throws as it starts, still answering", async () => {
 		const said: string[] = [];
-		const { file } = snapshotHeap(ONE, "idle", undefined, {
-			folder,
-			say: (line) => said.push(line),
-			write: () => undefined,
-			sum: () => {
-				throw new Error("spawn ENOENT");
+		const { file } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: () => {
+					throw new Error("spawn ENOENT");
+				},
 			},
-		});
+		);
 
 		await vi.waitFor(() => expect(said).toHaveLength(2));
 		expect(said[1]).toContain("could not be summed");
@@ -215,13 +335,18 @@ describe("a heap snapshot", () => {
 	it("is refused while its conversation is busy, writing nothing", async () => {
 		let wrote = false;
 		expect(() =>
-			snapshotHeap(ONE, "busy", undefined, {
-				...summed,
-				folder,
-				write: () => {
-					wrote = true;
+			snapshotHeap(
+				ONE,
+				"busy",
+				{},
+				{
+					...summed,
+					folder,
+					write: () => {
+						wrote = true;
+					},
 				},
-			}),
+			),
 		).toThrow("is busy, and a heap snapshot stops its thread");
 		expect(wrote, "V8 never asked to write").toBe(false);
 		await expect(readdir(folder), "no folder made either").rejects.toThrow();
@@ -234,12 +359,17 @@ describe("a heap snapshot", () => {
 		await writeFile(file, "kept");
 
 		expect(() =>
-			snapshotHeap(ONE, "idle", undefined, {
-				...summed,
-				folder,
-				now: () => AT,
-				write: () => undefined,
-			}),
+			snapshotHeap(
+				ONE,
+				"idle",
+				{},
+				{
+					...summed,
+					folder,
+					now: () => AT,
+					write: () => undefined,
+				},
+			),
 		).toThrow("EEXIST");
 	});
 
@@ -264,13 +394,18 @@ describe("a heap snapshot", () => {
 		}
 		const said: string[] = [];
 
-		const { file, summary } = snapshotHeap(ONE, "idle", undefined, {
-			...summed,
-			folder,
-			now: () => AT,
-			say: (line) => said.push(line),
-			write: () => undefined,
-		});
+		const { file, summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				...summed,
+				folder,
+				now: () => AT,
+				say: (line) => said.push(line),
+				write: () => undefined,
+			},
+		);
 
 		expect((await readdir(raws)).sort()).toEqual(
 			["notes.txt", "young.heapsnapshot", file.slice(raws.length + 1)].sort(),
@@ -292,19 +427,55 @@ describe("a heap snapshot", () => {
 		]);
 	});
 
+	it("still snapshots when the sweep can't remove a file past its time, the journal saying why", async () => {
+		await mkdir(raws, { recursive: true });
+		// A folder by a summary's name: no plain removal takes it.
+		const stuck = join(folder, "stuck.summary.json");
+		await mkdir(join(stuck, "inside"), { recursive: true });
+		const past = new Date(AT.getTime() - SNAPSHOT_KEPT_MS - MS_PER_MINUTE);
+		await utimes(stuck, past, past);
+		const said: string[] = [];
+
+		const { file } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				...summed,
+				folder,
+				now: () => AT,
+				say: (line) => said.push(line),
+				write: () => undefined,
+			},
+		);
+
+		await expect(stat(file), "the snapshot is written").resolves.toBeDefined();
+		expect(said[0]).toMatch(
+			new RegExp(
+				`^Could not remove heap snapshot summary ${stuck}, though it may be past its time: `,
+			),
+		);
+		expect(said[1]).toContain("Wrote a heap snapshot");
+	});
+
 	it("removes the partial file of a write that fails, saying so, and still fails", async () => {
 		const said: string[] = [];
 		expect(() =>
-			snapshotHeap(ONE, "idle", "scripts/host-memory.ts", {
-				...summed,
-				folder,
-				clock: clockTaking(700),
-				say: (line) => said.push(line),
-				write: (file) => {
-					writeFileSync(file, "half");
-					throw new Error("ENOSPC: no space left on device");
+			snapshotHeap(
+				ONE,
+				"idle",
+				{ by: "scripts/host-memory.ts" },
+				{
+					...summed,
+					folder,
+					clock: clockTaking(700),
+					say: (line) => said.push(line),
+					write: (file) => {
+						writeFileSync(file, "half");
+						throw new Error("ENOSPC: no space left on device");
+					},
 				},
-			}),
+			),
 		).toThrow("ENOSPC");
 
 		expect(await readdir(raws), "no partial snapshot kept").toEqual([]);
@@ -316,10 +487,15 @@ describe("a heap snapshot", () => {
 	it(
 		"is V8's own snapshot unless told how to write one, into the file made for it",
 		async () => {
-			const { file, bytes } = snapshotHeap(ONE, "idle", undefined, {
-				...summed,
-				folder,
-			});
+			const { file, bytes } = snapshotHeap(
+				ONE,
+				"idle",
+				{},
+				{
+					...summing,
+					folder,
+				},
+			);
 
 			expect(bytes, "a whole process's heap").toBeGreaterThan(MIB);
 			expect((await stat(file)).mode & PERMISSIONS, "V8 kept its mode").toBe(
@@ -335,4 +511,94 @@ describe("a heap snapshot", () => {
 		},
 		REAL_WRITE_MS,
 	);
+});
+
+describe("a running host's sweep", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("removes a raw file once past its time though no snapshot is asked, until stopped", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		await mkdir(raws, { recursive: true });
+		const raw = join(raws, "kept.heapsnapshot");
+		await writeFile(raw, "raw");
+		await utimes(raw, AT, AT);
+		let now = new Date(AT.getTime() + SNAPSHOT_KEPT_MS - MS_PER_MINUTE);
+		const said: string[] = [];
+
+		const stop = keepSwept({
+			folder,
+			now: () => now,
+			say: (line) => said.push(line),
+		});
+
+		expect(await readFile(raw, "utf8"), "not yet past its time").toBe("raw");
+		now = new Date(AT.getTime() + SNAPSHOT_KEPT_MS + MS_PER_MINUTE);
+		vi.advanceTimersByTime(SWEEP_EVERY_MS);
+		await expect(stat(raw), "swept on the timer").rejects.toThrow("ENOENT");
+		expect(said).toEqual([
+			`Removed heap snapshot ${raw}, written ${SNAPSHOT_KEPT_MS / MS_PER_MINUTE + 1} minutes ago`,
+		]);
+
+		stop();
+		await writeFile(raw, "raw");
+		await utimes(raw, AT, AT);
+		vi.advanceTimersByTime(SWEEP_EVERY_MS);
+		expect(await readFile(raw, "utf8"), "no sweep once stopped").toBe("raw");
+	});
+
+	it("sweeps as it starts", async () => {
+		await mkdir(folder, { recursive: true });
+		const summary = join(folder, "old.summary.json");
+		await writeFile(summary, "{}");
+		await utimes(summary, AT, AT);
+
+		const stop = keepSwept({
+			folder,
+			now: () => new Date(AT.getTime() + SNAPSHOT_KEPT_MS + MS_PER_MINUTE),
+		});
+		stop();
+
+		await expect(stat(summary)).rejects.toThrow("ENOENT");
+	});
+
+	it("makes the raw folder owner-only as it starts, so the fence hides it from every command after", async () => {
+		const said: string[] = [];
+
+		const stop = keepSwept({ folder, say: (line) => said.push(line) });
+		stop();
+
+		expect(said).toEqual([]);
+		expect((await stat(raws)).mode & 0o777).toBe(0o700);
+		expect((await stat(folder)).mode & 0o777).toBe(0o700);
+	});
+
+	it("says why it can't look in a folder, and never throws", async () => {
+		// A file where the folder should be, as a mistyped state folder leaves.
+		await mkdir(join(dir, "state"), { recursive: true });
+		await writeFile(folder, "not a folder");
+		const said: string[] = [];
+
+		const stop = keepSwept({ folder, say: (line) => said.push(line) });
+		stop();
+
+		expect(said).toEqual([
+			expect.stringMatching(
+				new RegExp(
+					`^Could not make ${raws} owner-only, so the agent fence may not hide it from a command started before it is made: ENOTDIR`,
+				),
+			),
+			expect.stringMatching(
+				new RegExp(
+					`^Could not look for heap snapshot files past their time in ${raws}, so none there was removed: ENOTDIR`,
+				),
+			),
+			expect.stringMatching(
+				new RegExp(
+					`^Could not look for heap snapshot files past their time in ${folder}, so none there was removed: ENOTDIR`,
+				),
+			),
+		]);
+	});
 });

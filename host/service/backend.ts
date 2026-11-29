@@ -933,7 +933,7 @@ export function hostBackend(options: {
 					return snapshotHeap(
 						request.sessionId,
 						live(request.sessionId).state,
-						request.by,
+						{ by: request.by, keepRaw: request.keepRaw },
 						{
 							...options.snapshots,
 							...(options.say ? { say: options.say } : {}),

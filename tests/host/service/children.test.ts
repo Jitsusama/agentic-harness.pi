@@ -135,6 +135,14 @@ function conversation(sessionId: string): SessionIdentity {
 	};
 }
 
+/** What a child writes for a request it couldn't read (dispatch.ts). */
+const UNREAD = {
+	v: 1,
+	id: null,
+	ok: false,
+	error: { code: "invalid_request", message: "Invalid host control request" },
+};
+
 /**
  * A child that does what a test says once it is asked, for what a real
  * one would only do by chance: half a frame, an answer under another
@@ -580,6 +588,26 @@ describe("a host with conversations in children", () => {
 		]);
 		expect(asked).toEqual([]);
 	});
+	it("passes on a heap snapshot's ask to keep its raw file, which only the child can keep, saying so in its own journal", async () => {
+		const reply = await controlRequest(hostPath, {
+			v: 1,
+			id: "h",
+			op: "heap-snapshot",
+			sessionId: a,
+			by: "scripts/host-memory.ts",
+			keepRaw: true,
+		});
+
+		expect(reply).toMatchObject({ ok: true, result: { sessionId: a } });
+		expect(childAsked).toStrictEqual([
+			{ v: 1, id: "h", op: "heap-snapshot", sessionId: a, keepRaw: true },
+		]);
+		expect(said).toEqual([
+			expect.stringMatching(
+				`\\(${a}\\): a heap snapshot of its process, asked by scripts/host-memory\\.ts over the control socket, keeping its raw file once summed, passed on to its child$`,
+			),
+		]);
+	});
 	it("has a child on code older than who asks write a snapshot all the same", async () => {
 		// A child started before `by` on a heap snapshot reads one carrying
 		// it as no request at all, as its strict schema does.
@@ -613,6 +641,42 @@ describe("a host with conversations in children", () => {
 		});
 
 		expect(reply).toMatchObject({ ok: true, result: { sessionId: b } });
+	});
+	it("tells the asker of a raw file kept that a child older than keeping refused it unread, so it asks again without", async () => {
+		// F5 on #2492: scripts/host-memory.ts asks again without keepRaw.
+		await strangeChild(b, (socket) => socket.write(line(UNREAD)));
+
+		const reply = await controlRequest(hostPath, {
+			v: 1,
+			id: "h",
+			op: "heap-snapshot",
+			sessionId: b,
+			keepRaw: true,
+		});
+
+		expect(reply).toMatchObject({
+			id: "h",
+			ok: false,
+			error: { code: "invalid_request" },
+		});
+	});
+	it("says a child that refused any other request unread doesn't answer", async () => {
+		// F36/F43 on #2492: a spawn told invalid_request sheds the fence's
+		// first stage and asks again, so only a heap snapshot is told it.
+		await strangeChild(b, (socket) => socket.write(line(UNREAD)));
+
+		const reply = await controlRequest(hostPath, {
+			v: 1,
+			id: "close",
+			op: "close",
+			sessionId: b,
+			expectedHost: host,
+		});
+
+		expect(reply).toMatchObject({
+			ok: false,
+			error: { code: "child_unreachable" },
+		});
 	});
 	it("says an asker that didn't name itself, and refuses one named past 128 characters before the child hears of it", async () => {
 		const unnamed = await controlRequest(hostPath, {
