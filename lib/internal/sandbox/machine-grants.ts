@@ -511,9 +511,14 @@ function holds(outer: string, inner: string): boolean {
  * Why `path` can't be granted as the disk lays it, or none: a link along
  * it, or a folder along it any account may write, sticky or not, where
  * an account could lay a missing part as a link before bubblewrap
- * follows it. The walk stops where the path runs out on disk, since a
- * missing path is left out of the fence anyway; a folder only its group
- * may write is the group's to trust.
+ * follows it. The path itself is held to the same bar as the folders
+ * above it: a granted folder any account may write is refused too, even
+ * though nothing below it is named, since what bubblewrap binds there
+ * is whatever another account last laid in it. That is stricter than
+ * the link reason alone needs, and kept so on purpose: a refusal costs
+ * one grant, and a wrong pass costs the fence. The walk stops where the
+ * path runs out on disk, since a missing path is left out of the fence
+ * anyway; a folder only its group may write is the group's to trust.
  */
 function pathRefusal(path: string, disk: GrantDisk): string | undefined {
 	const parts = path.split("/").slice(1);
