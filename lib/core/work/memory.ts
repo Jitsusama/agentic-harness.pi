@@ -1172,6 +1172,12 @@ export function createTreeMemory(
 	 * asked for, so it is dated as the mark says, or left as it stood when
 	 * the mark says nothing: written as now, a tree no session asked for
 	 * would read as just asked for and be kept a day.
+	 *
+	 * A stopped removal whose holders nobody joined keeps none, so cleared
+	 * as it stands, its record would name nobody, which is never spent,
+	 * and the sweep would keep the tree for good. Its remover was its last
+	 * holder, so it is named again, and the record reads as spent once
+	 * that process has ended, to be judged through every gate.
 	 */
 	function unmark(
 		trees: readonly HeldTree[],
@@ -1185,8 +1191,12 @@ export function createTreeMemory(
 				typeof asked === "number" && Number.isFinite(asked)
 					? new Date(asked)
 					: statSync(file).mtime;
-			const { going: _, ...unmarked } = one;
-			remember(unmarked);
+			const { going, ...unmarked } = one;
+			remember(
+				named(unmarked).length > 0
+					? unmarked
+					: { ...unmarked, owners: [going.holder ?? going.by] },
+			);
 			utimesSync(file, when, when);
 		}
 	}
