@@ -55,10 +55,15 @@
  * marker counts as no park, and the next session to start clears it.
  */
 
+import { randomUUID } from "node:crypto";
 import {
+	constants,
+	copyFileSync,
+	linkSync,
 	lstatSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -847,16 +852,7 @@ export function readParked(
 	folder: string = parkFolder(),
 	booted: Booted = machineBooted,
 ): Parked | undefined {
-	if (!isParked(session, folder, booted)) return undefined;
-	try {
-		const value: unknown = JSON.parse(
-			readFileSync(parkedPath(session, folder), "utf8"),
-		);
-		return isParkedMarker(value) ? value : undefined;
-	} catch {
-		// No marker, or one half written, is a session not parked.
-		return undefined;
-	}
+	return markerAt(parkedPath(session, folder), booted);
 }
 
 /**
@@ -1062,6 +1058,88 @@ export function clearParked(
 	folder: string = parkFolder(),
 ): void {
 	rmSync(parkedPath(session, folder), { force: true });
+}
+
+/**
+ * Say this session is parked no more where its marker from this boot
+ * names `wake`, answering the marker that stands instead, or nothing
+ * once none from this boot does. Another holder's marker is read and
+ * left where it is, never moved, so it is neither hidden nor put back
+ * over a start that cleared it (F6, F14 on #2499). One naming `wake` is
+ * moved aside and read again before it is cleared, so one another
+ * holder wrote since the first read isn't the one cleared (F19 on
+ * #2423); that one is put back unless a newer one stands there first,
+ * as the newer holder's word. Where it can't be linked back for any
+ * other reason, it is moved back, or else left aside, never removed,
+ * since it is that holder's only marker (F21 on #2499).
+ */
+export function clearParkedNaming(
+	session: string,
+	wake: string,
+	folder: string = parkFolder(),
+	booted: Booted = machineBooted,
+): Parked | undefined {
+	const path = parkedPath(session, folder);
+	const standing = markerAt(path, booted);
+	if (standing?.wake !== wake) return standing;
+	const aside = `${path}.${process.pid}.${randomUUID()}.clearing`;
+	try {
+		renameSync(path, aside);
+	} catch (error) {
+		if (errorCoded(error, "ENOENT")) return undefined;
+		throw error;
+	}
+	const marker = markerAt(aside, booted);
+	if (marker?.wake === wake) {
+		rmSync(aside, { force: true });
+		return undefined;
+	}
+	try {
+		linkSync(aside, path);
+	} catch (error) {
+		if (!errorCoded(error, "EEXIST")) {
+			putBack(aside, path);
+			throw error;
+		}
+	}
+	rmSync(aside, { force: true });
+	return marker;
+}
+
+/**
+ * Copy another holder's marker set `aside` back to `path`, where it
+ * couldn't be linked back, as on a filesystem that refuses hard links.
+ * The copy never replaces a marker standing there, a newer holder's
+ * word (F40, F46 on #2499); then the aside goes, as after a link. Where
+ * the copy fails otherwise, the marker stays aside, kept, rather than
+ * lost.
+ */
+function putBack(aside: string, path: string): void {
+	try {
+		copyFileSync(aside, path, constants.COPYFILE_EXCL);
+	} catch (error) {
+		// Kept aside, whole, unless a newer marker stands; the caller
+		// throws the link's error either way.
+		if (!errorCoded(error, "EEXIST")) return;
+	}
+	rmSync(aside, { force: true });
+}
+
+/** The marker from this boot at `path`, or nothing where none reads. */
+function markerAt(path: string, booted: Booted): Parked | undefined {
+	if (!writtenThisBoot(path, booted)) return undefined;
+	try {
+		const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+		return isParkedMarker(value) ? value : undefined;
+	} catch {
+		// No marker, or one half written, is a session not parked.
+		return undefined;
+	}
+}
+
+/** Whether `error` is the system's, coded `code`. */
+function errorCoded(error: unknown, code: string): boolean {
+	return error instanceof Error && "code" in error && error.code === code;
 }
 
 /**

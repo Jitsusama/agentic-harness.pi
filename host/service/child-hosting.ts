@@ -8,8 +8,8 @@
  * the host watches its wake again (the engine's restsParked) and a wake
  * starts a child for it anew. No process runs for a parked conversation.
  * One whose child a crash ended mid-turn is woken at once instead, so
- * the turn carries on as a host's restart carries one on; one an
- * operator's kill or stop ended rests, since that is a person's stop.
+ * the turn carries on as a host's restart carries one on; one a stop
+ * or a kill ended rests, since that may be a person's emergency stop.
  */
 
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
@@ -25,6 +25,7 @@ import {
 import {
 	ANSWERS_WITHIN_MS,
 	type ChildSupervisor,
+	type ChildUnitEnding,
 	childSupervisor,
 	EXITS_WITHIN_MS,
 	type KeptRoster,
@@ -68,20 +69,23 @@ const ENDS_A_TURN: ReadonlySet<string> = new Set(
 );
 
 /**
- * What systemd's `Result` says of a unit a crash ended: the kernel's OOM
- * killer, an exit with an error, or a core dump.
+ * What systemd's `Result` says of a unit a crash ended, whatever signal
+ * ended it: the kernel's OOM killer, under an OOMPolicy that reads it so,
+ * or an exit with an error.
  */
-const CRASH_RESULTS: ReadonlySet<string> = new Set([
-	"oom-kill",
-	"exit-code",
-	"core-dump",
-]);
+const CRASH_RESULTS: ReadonlySet<string> = new Set(["oom-kill", "exit-code"]);
 
 /**
- * The signals a crash ends a process by, which no operator's stop sends.
- * A child's unit runs with a hard core limit of 0, so one of these reads
- * `Result=signal` rather than `core-dump`. SIGKILL, SIGTERM, SIGINT and
- * SIGHUP are a person's, as `kill -9` and `systemctl stop` send.
+ * The signals a crash ends a process by, which no stop sends: SIGTRAP is
+ * how V8's own crash ends it, and SIGSYS a call the kernel refused,
+ * which only a crash makes, as the child's unit filters no calls.
+ * SIGQUIT is a person's, as Ctrl-\ and `kill -QUIT` send it, and
+ * SIGKILL, SIGTERM, SIGINT and SIGHUP are a stop's or a kill's. These
+ * decide a core dump too (F16 on #2423): whether one is written isn't
+ * the child's to say, since a `core_pattern` that pipes to
+ * systemd-coredump, as NixOS's does, ignores the hard core limit of 0
+ * the child's unit sets (`LimitCORE=0`, in core.nix's host module), so a
+ * person's SIGQUIT may read `Result=core-dump`.
  */
 const CRASH_SIGNALS: ReadonlySet<string> = new Set([
 	"SIGSEGV",
@@ -89,31 +93,66 @@ const CRASH_SIGNALS: ReadonlySet<string> = new Set([
 	"SIGBUS",
 	"SIGILL",
 	"SIGFPE",
+	"SIGTRAP",
+	"SIGSYS",
+]);
+
+/** The signals a stop or a kill sends, a person's or the host's own. */
+const STOP_SIGNALS: ReadonlySet<string> = new Set([
+	"SIGKILL",
+	"SIGTERM",
+	"SIGINT",
+	"SIGHUP",
 ]);
 
 /**
  * How a crash ended a child's unit, as the journal says it, or undefined
- * when systemd says no crash did, or says nothing.
+ * when systemd says no crash did, or says nothing. A SIGKILL is never a
+ * crash, whatever OOM kills systemd counted in the unit: that count
+ * takes in every process of it, so a busy turn whose tool was killed
+ * for memory and a person's `kill -9` after it read the same, and an
+ * emergency stop must hold (F15, F17 on #2499). Under the unit's
+ * `OOMPolicy=continue` the OOM killer's kill of the node itself reads
+ * so too, and rests, as it did before; telling the two apart wants the
+ * main process's own kill, which systemd doesn't say here.
  */
 function crashOf(ending: UnitEnding | undefined): string | undefined {
 	if (!ending) return undefined;
 	const { result, signal } = ending;
 	if (CRASH_RESULTS.has(result))
 		return signal ? `${result} by ${signal}` : result;
-	if (result === "signal" && signal !== undefined && CRASH_SIGNALS.has(signal))
-		return signal;
+	if (signal === undefined) return undefined;
+	if (result === "signal" && CRASH_SIGNALS.has(signal)) return signal;
+	if (result === "core-dump" && CRASH_SIGNALS.has(signal))
+		return `${result} by ${signal}`;
 	return undefined;
 }
 
-/** Why a child's unit's ending is no crash, as the journal says it. */
+/** The OOM kills systemd counted in a unit, as the journal says them. */
+function oomKillsSaid(oomKills: number | undefined): string {
+	if (!oomKills) return "";
+	return oomKills === 1
+		? ", with an OOM kill in its unit"
+		: `, with ${oomKills} OOM kills in its unit`;
+}
+
+/**
+ * Why a child's unit's ending is no crash, as the journal says it. A stop
+ * or a kill names no one, since a person's and the host's own read the
+ * same: the host stops a busy child whose watch failed as `systemctl
+ * stop` would, and that rests too, as an emergency stop must (F3, F5,
+ * F13, F17 on #2423).
+ */
 function noCrashOf(ending: UnitEnding | undefined): string {
 	if (!ending) return "systemd didn't say how its unit ended";
-	const { result, signal } = ending;
+	const { result, signal, oomKills } = ending;
 	if (result === "timeout")
 		return "systemd says its unit's stop timed out, as a stop that had to kill it does";
+	if (signal !== undefined && STOP_SIGNALS.has(signal))
+		return `systemd says ${signal} ended its unit (${result}${oomKillsSaid(oomKills)}), as a stop or a kill sends, a person's or the host's own`;
 	if (signal !== undefined)
-		return `systemd says ${signal} ended its unit (${result}), as a person's kill or stop does`;
-	return `systemd says its unit ended ${result}, which is no crash`;
+		return `systemd says its unit ended ${result} by ${signal}, which isn't read as a crash`;
+	return `systemd says its unit ended ${result}, which isn't read as a crash`;
 }
 
 /**
@@ -164,11 +203,11 @@ export function hostChildren(options: {
 	 */
 	hostRuns?: (sessionId: string) => boolean;
 	/**
-	 * Whether the host is stopping, or its start failed, when a wake it
-	 * refuses is as it should be; any other wake that doesn't land is
-	 * reported.
+	 * Why the host refuses wakes, as `the host is stopping` or `the
+	 * host's start failed`, when a wake that doesn't land is as it
+	 * should be, or undefined while any that doesn't is reported.
 	 */
-	stopping?: () => boolean;
+	stopping?: () => string | undefined;
 	/**
 	 * Leave a resting conversation for the host's next start to resume,
 	 * clearing the park marker naming this host's wake, or answer why it
@@ -198,9 +237,11 @@ export function hostChildren(options: {
 		spares: () => policy.spares?.() ?? false,
 		spareMoved: versionsMove(),
 		ended: (sessionId, why, busy, elsewhere, ending) => {
-			// A stale child's ending leaves the marks of the child that runs
-			// its conversation now, which were asked of that one.
-			const endAsked = !elsewhere && endWasAsked(sessionId);
+			// A stale child's ending touches nothing of the child that runs its
+			// conversation now: not the marks asked of that one, and not its
+			// rest, which would go over the conversation that child runs.
+			if (elsewhere) return;
+			const endAsked = endWasAsked(sessionId);
 			const cutOff = why === "failed" && busy;
 			// Its close, release or abort failed with it, so carrying the turn
 			// on would undo what the person asked; they ask again.
@@ -266,11 +307,14 @@ export function hostChildren(options: {
 	// is woken at once, as a message wakes one, when systemd says a crash
 	// ended its unit (crashOf), unless one woken so within
 	// WOKEN_AGAIN_AFTER_MS failed the same way, or it was woken so
-	// WAKES_A_DAY times in the day before. One a person's kill or stop
+	// WAKES_A_DAY times in the day before. One a stop or a kill
 	// ended, or whose ending systemd won't say, rests: an emergency stop
-	// of a turn gone wrong must not start it again. A child that says it
-	// failed while busy exits with an error, so it is woken too, since no
-	// word says which turn it left. Each conversation's wakes are kept
+	// of a turn gone wrong must not start it again. One whose host stopped
+	// watching before systemd said rests too, since a person's stop may
+	// have ended it and the next start doesn't ask systemd (F7, F9 on
+	// #2499). A child that says it failed while busy exits with an error,
+	// so it is woken too, since no word says which turn it left. Each
+	// conversation's wakes are kept
 	// only for that day, by its id in either case, as the supervisor takes
 	// either case as one. A wake is counted, and said, once it lands and
 	// a child or the host runs the conversation, so one that started
@@ -387,7 +431,7 @@ export function hostChildren(options: {
 	// escapes into the watch's close or leaves the conversation landing.
 	function wakeCutOff(
 		sessionId: string,
-		ending: Promise<UnitEnding | undefined>,
+		ending: Promise<ChildUnitEnding | undefined>,
 	): void {
 		const { wake } = options;
 		if (!wake) return;
@@ -395,6 +439,17 @@ export function hostChildren(options: {
 		landing.add(id);
 		ending
 			.then(async (how) => {
+				// A host that stopped watching, as it stops or its start
+				// failed, wakes nothing and leaves the turn resting on its
+				// marker: a person's stop may have ended it, which the next
+				// start can't tell from a crash (F1, F12 on #2423; F7, F9 on
+				// #2499). Only the journal says why, rather than blaming systemd.
+				if (how === "unwatched") {
+					options.say?.(
+						`${sessionId}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended, so it rests until it is asked for, as a person's stop may have ended it`,
+					);
+					return;
+				}
 				const crash = crashOf(how);
 				if (crash === undefined) {
 					options.say?.(
@@ -432,12 +487,15 @@ export function hostChildren(options: {
 	}
 
 	// A host stopping, or whose start failed, refuses every wake, as it
-	// should, so that is only said, and the conversation is left for the
-	// next start to resume, as a restart carries other cut-off turns on;
-	// any other refusal, as a slot that won't free, is a fault reported too.
+	// should, so that is only said, as what it is (F21 on #2423), and the
+	// conversation is left for the next start to resume, as a restart
+	// carries other cut-off turns on; any other refusal, as a slot that
+	// won't free, is a fault reported too. A stop cuts a wake's start off
+	// however it can, so what it failed of then is taken as the stop's.
 	function wakeRefused(sessionId: string, error: unknown): void {
 		const why = error instanceof Error ? error.message : String(error);
-		if (!options.stopping?.()) {
+		const refusing = options.stopping?.();
+		if (refusing === undefined) {
 			options.say?.(
 				`${sessionId}: its wake after its child failed mid-turn didn't land: ${why}, so it rests until it is asked for`,
 			);
@@ -445,10 +503,11 @@ export function hostChildren(options: {
 			return;
 		}
 		const kept = leftToStart(sessionId);
+		const landed = `didn't land, as ${refusing} (${why})`;
 		options.say?.(
 			kept === undefined
-				? `${sessionId}: its wake after its child failed mid-turn didn't land, as the host is stopping (${why}), so the host's next start takes it up`
-				: `${sessionId}: its wake after its child failed mid-turn didn't land, as the host is stopping (${why}), and ${kept}, so it rests until it is asked for`,
+				? `${sessionId}: its wake after its child failed mid-turn ${landed}, so the host's next start takes it up`
+				: `${sessionId}: its wake after its child failed mid-turn ${landed}, and ${kept}, so it rests until it is asked for`,
 		);
 	}
 

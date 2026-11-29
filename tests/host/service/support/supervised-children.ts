@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import {
 	type ChildSupervisor,
+	type ChildUnitEnding,
 	childSupervisor,
 	type KeptRoster,
 } from "../../../../host/service/child-supervisor.ts";
@@ -50,7 +51,7 @@ export let ended: [string, string][];
 /** For each ending, whether its child's last state was busy, as said. */
 export let endedBusy: boolean[];
 /** For each ending, how its unit ended, as the supervisor read it. */
-export let endedAs: Promise<UnitEnding | undefined>[];
+export let endedAs: Promise<ChildUnitEnding | undefined>[];
 /** Each conversation a child said is at rest, in order. */
 export let atRest: string[];
 /** What each child's conversation became, as the supervisor told it on. */

@@ -93,6 +93,11 @@ export interface UnitEnding {
 	readonly result: string;
 	/** The signal that ended its main process, as `SIGKILL`, when one did. */
 	readonly signal?: string;
+	/**
+	 * The processes in its unit the kernel's OOM killer and systemd-oomd
+	 * killed, as systemd counts them from 259 on, when it counted any.
+	 */
+	readonly oomKills?: number;
 }
 
 /** The folder a host's children keep their slots in. */
@@ -334,13 +339,33 @@ function shown(out: string, property: string): string | undefined {
  */
 const ENDED_BY_SIGNAL: ReadonlySet<string> = new Set(["2", "3"]);
 
-/** The signal numbered `status`, by name, or undefined for one unknown. */
+/**
+ * The signal numbered `status`, by name, or undefined for one unknown.
+ * Where two names share a number, node lists the one the crash table
+ * reads first, SIGABRT before SIGIOT and SIGIO before SIGPOLL, and the
+ * first is taken; child-units.test.ts pins each crash signal's name (F8
+ * on #2423).
+ */
 function signalNamed(status: string | undefined): string | undefined {
 	if (!status || !/^\d+$/.test(status)) return undefined;
 	const number = Number(status);
 	return Object.entries(constants.signals).find(
 		([, value]) => value === number,
 	)?.[0];
+}
+
+/**
+ * The OOM kills systemd counted in a unit, the kernel's and
+ * systemd-oomd's summed, or undefined for none or none it keeps.
+ */
+function oomKilled(out: string): number | undefined {
+	let kills = 0;
+	for (const property of ["OOMKills", "ManagedOOMKills"]) {
+		const count = shown(out, property);
+		if (count && count !== UNSET_COUNT && /^\d+$/.test(count))
+			kills += Number(count);
+	}
+	return kills > 0 ? kills : undefined;
 }
 
 /** The states a unit with nothing queued for it has gone in. */
@@ -405,7 +430,7 @@ export function unitsOver(run: Systemctl): Units {
 			try {
 				const said = await run([
 					"show",
-					"--property=Result,ExecMainCode,ExecMainStatus",
+					"--property=Result,ExecMainCode,ExecMainStatus,OOMKills,ManagedOOMKills",
 					unit,
 				]);
 				if (said.code !== 0) return undefined;
@@ -415,7 +440,13 @@ export function unitsOver(run: Systemctl): Units {
 				const signal = ENDED_BY_SIGNAL.has(code)
 					? signalNamed(shown(said.out, "ExecMainStatus"))
 					: undefined;
-				return signal ? { result, signal } : { result };
+				// A systemd before 259 shows neither count, so says no kills.
+				const oomKills = oomKilled(said.out);
+				return {
+					result,
+					...(signal ? { signal } : {}),
+					...(oomKills ? { oomKills } : {}),
+				};
 			} catch {
 				// A user manager that hangs says nothing of how the unit ended.
 				return undefined;

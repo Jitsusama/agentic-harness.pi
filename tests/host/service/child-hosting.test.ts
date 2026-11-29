@@ -23,6 +23,7 @@ import {
 	fromChild,
 } from "../../../host/service/child-requests.ts";
 import type { KeptRoster } from "../../../host/service/child-supervisor.ts";
+import type { UnitEnding } from "../../../host/service/child-units.ts";
 import type { ControlReply } from "../../../host/service/dispatch.ts";
 import type { ControlRequest } from "../../../host/service/protocol.ts";
 import type { RosterEntry } from "../../../lib/core/session/roster.ts";
@@ -53,8 +54,8 @@ let woken: string[];
 // Each rest and wake, in the order they came.
 let order: string[];
 let waking: () => Promise<void>;
-// Whether the host is stopping, as a refused wake is read by.
-let stopping: boolean;
+// Why the host refuses wakes, as a refused wake is read by, if it does.
+let stopping: string | undefined;
 // Whether the host itself runs what a wake started, as it does for one
 // that doesn't move; a child that runs it is read from the routes.
 let hostRunning: boolean;
@@ -62,6 +63,8 @@ let hostRunning: boolean;
 let leftToStart: string[];
 let leavingToStart: string | undefined;
 let clock: number;
+// Whether the roster refuses to replace one, as a write that fails does.
+let replaceFails: boolean;
 let policy: ChildPolicy & { moving: Set<string>; opening: boolean };
 let children: HostedChildren;
 
@@ -73,6 +76,7 @@ function roster(): KeptRoster {
 			held = [...held, entry];
 		},
 		async replace(previousId, entry) {
+			if (replaceFails) throw new Error("the roster won't write");
 			held = held.map((one) => (one.sessionId === previousId ? entry : one));
 		},
 		async drop(sessionId) {
@@ -96,11 +100,12 @@ beforeEach(async () => {
 	woken = [];
 	order = [];
 	waking = async () => undefined;
-	stopping = false;
+	stopping = undefined;
 	hostRunning = true;
 	leftToStart = [];
 	leavingToStart = undefined;
 	clock = 0;
+	replaceFails = false;
 	const moving = new Set<string>();
 	policy = {
 		moving,
@@ -798,9 +803,65 @@ describe("a host's children", () => {
 			);
 		});
 
-		// F123: a stale child's ending leaves what was asked of the child
-		// that runs its conversation now.
-		it("keeps an end asked of one as a stale child of it ends", async () => {
+		// F4 on #2423: one whose new name couldn't be held is forsaken, and
+		// what was asked of its old name goes with it, as became would drop it.
+		it("forgets an end asked of one forsaken as its new name couldn't be held", async () => {
+			await busy();
+			const first = units.childOf(a);
+			marked(ending("close"));
+			replaceFails = true;
+			first.say({
+				type: "became",
+				previousId: a,
+				conversation: conversationIn(folder, b),
+				entry: entryIn(folder, b),
+			});
+			await vi.waitFor(() => expect(units.children.size).toBe(0));
+			replaceFails = false;
+
+			await busy();
+			await units.childOf(a).exit();
+
+			await vi.waitFor(() =>
+				expect(woken, "the close went with the child forsaken").toEqual([a]),
+			);
+		});
+
+		// F7 on #2423: a stale child forsaken leaves what was asked of the
+		// conversation another child runs now.
+		it("keeps an end asked of one as a stale child of it is forsaken", async () => {
+			held = [...held, entryIn(folder, b)];
+			await children.backend.resume(entryIn(folder, a), true);
+			await children.backend.resume(entryIn(folder, b), true);
+			const stale = units.childOf(a);
+			const newer = children.routes.routeOf(b);
+			if (!newer) throw new Error("b's child holds no route");
+			children.routes.hold(
+				{ ...conversationIn(folder, a), state: "busy" },
+				newer,
+			);
+			marked(ending("close"));
+			// Onto the one another child runs, so it is forsaken and stopped.
+			stale.say({
+				type: "became",
+				previousId: a,
+				conversation: conversationIn(folder, b),
+				entry: entryIn(folder, b),
+			});
+			await vi.waitFor(() => expect(units.children.size).toBe(1));
+
+			children.routes.drop(a);
+			await busy();
+			await units.childOf(a).exit();
+
+			await vi.waitFor(() => expect(rested).toHaveLength(1));
+			await decided();
+			expect(woken, "the close is still asked").toEqual([]);
+		});
+
+		// F123, F2, F14: a stale child's ending leaves what was asked of the
+		// child that runs its conversation now, and rests nothing of it.
+		it("keeps an end asked of one as a stale child of it ends, resting nothing", async () => {
 			held = [...held, entryIn(folder, b)];
 			await children.backend.resume(entryIn(folder, a), true);
 			await children.backend.resume(entryIn(folder, b), true);
@@ -814,15 +875,23 @@ describe("a host's children", () => {
 			);
 			marked(ending("close"));
 			await stale.exit();
-			await vi.waitFor(() => expect(rested).toHaveLength(1));
+			await vi.waitFor(() =>
+				expect(
+					said.some((line) => line.includes(`(${a}): its process ended`)),
+					"the supervisor says its end",
+				).toBe(true),
+			);
 			await decided();
+			expect(rested, "the newer child runs it, so it isn't rested").toEqual([]);
 
 			// A child of a that dies busy while the close still waits.
 			children.routes.drop(a);
 			await busy();
 			await units.childOf(a).exit();
 
-			await vi.waitFor(() => expect(rested).toHaveLength(2));
+			await vi.waitFor(() => expect(rested).toHaveLength(1));
+			// F6, F15: a wake is asked only once systemd says how the unit ended.
+			await decided();
 			expect(woken, "the close is still asked").toEqual([]);
 		});
 
@@ -1015,7 +1084,7 @@ describe("a host's children", () => {
 		// F139 on #2330: a stopping host's refusal leaves the conversation for
 		// its next start, which a park marker would have it decline.
 		it("says a wake a stopping host refused, rather than reporting it, and leaves it to the next start", async () => {
-			stopping = true;
+			stopping = "the host is stopping";
 			waking = () => Promise.reject(new Error("the host is stopping"));
 			await busy();
 			await units.childOf(a).exit();
@@ -1029,8 +1098,24 @@ describe("a host's children", () => {
 			expect(reported).toEqual([]);
 		});
 
+		// F21 on #2423: the journal says why the host refuses wakes as it is.
+		it("says a wake refused as the host's start failed, as the start's", async () => {
+			stopping = "the host's start failed";
+			waking = () => Promise.reject(new Error("its resume didn't start"));
+			await busy();
+			await units.childOf(a).exit();
+
+			await vi.waitFor(() =>
+				expect(said).toContain(
+					`${a}: its wake after its child failed mid-turn didn't land, as the host's start failed (its resume didn't start), so the host's next start takes it up`,
+				),
+			);
+			expect(leftToStart).toEqual([a]);
+			expect(reported, "the start's own refusal").toEqual([]);
+		});
+
 		it("says why a wake a stopping host refused can't be left to the next start", async () => {
-			stopping = true;
+			stopping = "the host is stopping";
 			leavingToStart = "its marker names another holder's wake, elsewhere";
 			waking = () => Promise.reject(new Error("the host is stopping"));
 			await busy();
@@ -1044,17 +1129,48 @@ describe("a host's children", () => {
 			expect(reported).toEqual([]);
 		});
 
+		// F1, F12 on #2423 and F7, F9 on #2499: a host that stops watching
+		// as a child that failed mid-turn leaves, before systemd says how its
+		// unit ended, can't tell a crash from a person's stop, so the turn
+		// rests on its marker and the journal says why.
+		it("rests one whose child failed mid-turn as the host stopped watching", async () => {
+			let lingering = true;
+			const gone = units.gone;
+			units.gone = async (named) => !lingering && gone(named);
+			await busy();
+			await units.childOf(a).exit();
+			await vi.waitFor(() => expect(rested).toHaveLength(1));
+
+			stopping = "the host is stopping";
+			children.close();
+
+			await vi.waitFor(() =>
+				expect(
+					said.filter((line) => line.startsWith(`${a}: its child failed`)),
+				).toEqual([
+					`${a}: its child failed mid-turn, but the host stopped watching its children before systemd said how its unit ended, so it rests until it is asked for, as a person's stop may have ended it`,
+				]),
+			);
+			expect(leftToStart, "its marker kept, so it rests").toEqual([]);
+			expect(rested, "rested once, as it left").toHaveLength(1);
+			expect(woken, "a stopping host wakes nothing").toEqual([]);
+			expect(reported).toEqual([]);
+			lingering = false;
+		});
+
 		// F136 on #2330: a person's kill or stop of a turn gone wrong is an
-		// emergency stop, which a wake must not undo.
+		// emergency stop, which a wake must not undo. F3, F5, F13, F17 on
+		// #2423: the host's own stop of one whose watch failed reads the same,
+		// so the words name no one.
 		it.each(["SIGKILL", "SIGTERM", "SIGINT", "SIGHUP"])(
-			"leaves one resting whose child %s ended mid-turn, as a person's kill does",
+			"leaves one resting whose child %s ended mid-turn, as a stop or a kill sends",
 			async (signal) => {
 				await busy();
 				await units.childOf(a).exit({ result: "signal", signal });
 
 				await vi.waitFor(() =>
 					expect(said).toContain(
-						`${a}: its child failed mid-turn, but systemd says ${signal} ended its unit (signal), as a person's kill or stop does, so it rests until it is asked for`,
+						`${a}: its child failed mid-turn, but systemd says ${signal} ended its unit (signal), as a stop or a kill sends, a person's or the host's own, so it rests until it is asked for`,
 					),
 				);
 				expect(woken, "no crash, so not woken").toEqual([]);
@@ -1086,12 +1202,26 @@ describe("a host's children", () => {
 			expect(woken, "fails closed").toEqual([]);
 		});
 
-		it.each([
-			[{ result: "signal", signal: "SIGABRT" }, "SIGABRT"],
+		// F9, F16, F18 on #2423: every crash signal, a core dump only by one
+		// of them.
+		it.each<[UnitEnding, string]>([
+			...[
+				"SIGSEGV",
+				"SIGABRT",
+				"SIGBUS",
+				"SIGILL",
+				"SIGFPE",
+				"SIGTRAP",
+				"SIGSYS",
+			].map((signal): [UnitEnding, string] => [
+				{ result: "signal", signal },
+				signal,
+			]),
 			[{ result: "oom-kill" }, "oom-kill"],
 			[{ result: "oom-kill", signal: "SIGKILL" }, "oom-kill by SIGKILL"],
 			[{ result: "exit-code" }, "exit-code"],
 			[{ result: "core-dump", signal: "SIGSEGV" }, "core-dump by SIGSEGV"],
+			[{ result: "core-dump", signal: "SIGABRT" }, "core-dump by SIGABRT"],
 		])("wakes one whose unit ended as a crash, %o", async (how, crash) => {
 			await busy();
 			await units.childOf(a).exit(how);
@@ -1101,6 +1231,65 @@ describe("a host's children", () => {
 				`${a}: its child failed mid-turn (${crash}), so it is woken to carry the turn on`,
 			);
 		});
+
+		// F9, F16 on #2423: the borderline endings no crash reads as. F15,
+		// F17 on #2499: a SIGKILL rests whatever OOM kills its unit counted,
+		// since a person's `kill -9` after a tool's OOM kill reads the same.
+		it.each<[UnitEnding, string]>([
+			[
+				{ result: "core-dump", signal: "SIGQUIT" },
+				"its unit ended core-dump by SIGQUIT, which isn't read as a crash",
+			],
+			[
+				{ result: "signal", signal: "SIGQUIT" },
+				"its unit ended signal by SIGQUIT, which isn't read as a crash",
+			],
+			[
+				{ result: "watchdog", signal: "SIGABRT" },
+				"its unit ended watchdog by SIGABRT, which isn't read as a crash",
+			],
+			[
+				{ result: "resources" },
+				"its unit ended resources, which isn't read as a crash",
+			],
+			[
+				{ result: "protocol" },
+				"its unit ended protocol, which isn't read as a crash",
+			],
+			[
+				{ result: "start-limit-hit" },
+				"its unit ended start-limit-hit, which isn't read as a crash",
+			],
+			[
+				{ result: "success", signal: "SIGTERM" },
+				"SIGTERM ended its unit (success), as a stop or a kill sends, a person's or the host's own",
+			],
+			[
+				{ result: "signal", signal: "SIGKILL", oomKills: 0 },
+				"SIGKILL ended its unit (signal), as a stop or a kill sends, a person's or the host's own",
+			],
+			[
+				{ result: "signal", signal: "SIGKILL", oomKills: 1 },
+				"SIGKILL ended its unit (signal, with an OOM kill in its unit), as a stop or a kill sends, a person's or the host's own",
+			],
+			[
+				{ result: "signal", signal: "SIGKILL", oomKills: 2 },
+				"SIGKILL ended its unit (signal, with 2 OOM kills in its unit), as a stop or a kill sends, a person's or the host's own",
+			],
+		])(
+			"leaves one resting whose unit ended %o, which is no crash",
+			async (how, why) => {
+				await busy();
+				await units.childOf(a).exit(how);
+
+				await vi.waitFor(() =>
+					expect(said).toContain(
+						`${a}: its child failed mid-turn, but systemd says ${why}, so it rests until it is asked for`,
+					),
+				);
+				expect(woken).toEqual([]);
+			},
+		);
 
 		it("spends none of the spacing on one a person's kill ended", async () => {
 			await busy();
@@ -1137,6 +1326,26 @@ describe("a host's children", () => {
 			await vi.waitFor(() =>
 				expect(woken, "woken again within the spacing").toEqual([a, a]),
 			);
+		});
+
+		// F11 on #2423: a wake a child carries on is read from the routes,
+		// with the host itself running nothing.
+		it("counts a wake that started a child, as its routes say", async () => {
+			hostRunning = false;
+			waking = () =>
+				children.backend.resume(entryIn(folder, a), true).then(() => undefined);
+			await busy();
+			await units.childOf(a).exit();
+
+			await vi.waitFor(() =>
+				expect(said).toContain(
+					`${a}: its child failed mid-turn (SIGSEGV), so it is woken to carry the turn on`,
+				),
+			);
+			expect(
+				said.some((line) => line.includes("started nothing")),
+				"a child runs it",
+			).toBe(false);
 		});
 
 		it("wakes nothing the roster no longer holds", async () => {

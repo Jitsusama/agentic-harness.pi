@@ -15,6 +15,7 @@ import type { RosterEntry } from "../../lib/core/session/roster.ts";
 import type { Booted } from "../../lib/internal/machine/booted.ts";
 import {
 	clearParked,
+	clearParkedNaming,
 	parkFolder,
 	readParked,
 	writeParked,
@@ -102,12 +103,13 @@ export function leaveToStart(
 	const { sessionId } = entry;
 	if (place.runs(sessionId)) return "this host runs it now";
 	const folder = place.folder ?? parkFolder();
-	const marker = place.booted
-		? readParked(sessionId, folder, place.booted)
-		: readParked(sessionId, folder);
-	if (marker === undefined) return undefined;
-	if (marker.wake !== place.wakeFile(sessionId))
-		return `its marker names another holder's wake, ${marker.wake}`;
-	clearParked(sessionId, folder);
-	return undefined;
+	// Checked and cleared as one, so another holder's marker written as it
+	// is checked stands (F19 on #2423).
+	const wake = place.wakeFile(sessionId);
+	const other = place.booted
+		? clearParkedNaming(sessionId, wake, folder, place.booted)
+		: clearParkedNaming(sessionId, wake, folder);
+	return other === undefined
+		? undefined
+		: `its marker names another holder's wake, ${other.wake}`;
 }

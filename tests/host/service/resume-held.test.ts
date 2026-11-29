@@ -137,6 +137,51 @@ describe("a start's resume of one that stays in the host", () => {
 			" (ask 0.0 s, gate 0.0 s, letgo 30.0 s, rest 0.0 s)",
 		);
 	});
+
+	// F1, F3, F5, F7 on #2477: a mark that throws as the wait fails leaves
+	// the wait's refusal the reason, and is asked once.
+	it("keeps a failed wait's refusal as its reason though its mark throws", async () => {
+		const staying = entry();
+		await roster.hold(staying);
+		const moved = children([]);
+		const stillRuns = new Error(`${staying.sessionId} still runs in a child`);
+		moved.fake.left.mockRejectedValueOnce(stillRuns);
+		const marked: StartPhase[] = [];
+
+		const { unresumed } = await resumeHeld({
+			roster,
+			engine: opening(phaseClock()),
+			children: moved.fake,
+			mark: (_step, phase) => {
+				marked.push(phase);
+				if (phase === "letgo") throw new Error("the mark can't say");
+			},
+		});
+
+		expect(unresumed).toEqual([
+			{ sessionId: staying.sessionId, reason: stillRuns },
+		]);
+		expect(marked.filter((phase) => phase === "letgo")).toHaveLength(1);
+	});
+
+	it("fails a resume whose letgo mark throws once its wait is over", async () => {
+		const staying = entry();
+		await roster.hold(staying);
+		const thrown = new Error("the mark can't say");
+
+		const { unresumed } = await resumeHeld({
+			roster,
+			engine: opening(phaseClock()),
+			children: children([]).fake,
+			mark: (_step, phase) => {
+				if (phase === "letgo") throw thrown;
+			},
+		});
+
+		expect(unresumed).toEqual([
+			{ sessionId: staying.sessionId, reason: thrown },
+		]);
+	});
 });
 
 describe("a start's resume of one that moves into a child", () => {

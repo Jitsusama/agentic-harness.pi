@@ -573,21 +573,36 @@ input pipeline or screen. No unit or running host is installed yet.
   the child as the window's input, not as a request, so it holds
   nothing either. Only a crash wakes one: the host asks systemd how
   the child's unit ended, before it forgets the unit, and wakes it
-  when the result is `oom-kill`, `exit-code` (a child that said it
-  failed exits so) or `core-dump`, or a signal of SEGV, ABRT, BUS, ILL
-  or FPE. A person's kill or stop rests it, the journal saying so: a
-  signal of KILL, TERM, INT or HUP (`kill -9` on its process, or
-  `systemctl --user stop` on its unit, which parks a child that can
-  and kills one whose thread is held at its stop timeout), a stop that
-  timed out, or an ending systemd won't say. So `kill -9` on a busy
-  child is an emergency stop that holds. A wake is counted and said
+  when the result is `oom-kill` or `exit-code` (a child that said it
+  failed exits so), or `signal` or `core-dump` by SEGV, ABRT, BUS,
+  ILL, FPE, TRAP (V8's own crash) or SYS. A core dump by another
+  signal, as a person's QUIT, rests, since a `core_pattern` piped to
+  systemd-coredump writes one whatever the unit's `LimitCORE=0`. A
+  KILL rests it whatever OOM kills systemd counted in the unit
+  (`OOMKills` and `ManagedOOMKills`, from systemd 259, which the
+  journal names): that count takes in every process of the unit, so
+  a person's `kill -9` after a tool's OOM kill reads the same as the
+  OOM killer's kill of the node itself, which the unit's
+  `OOMPolicy=continue` reads as `signal` by KILL. A stop or a kill
+  rests it, the journal naming no one, since a
+  person's and the host's own read the same: a signal of KILL, TERM,
+  INT or HUP (`kill -9` on its process, or `systemctl --user stop` on
+  its unit, which parks a child that can and kills one whose thread
+  is held at its stop timeout), a stop that timed out, or an ending
+  systemd won't say. So `kill -9` on a busy child is an emergency stop
+  that holds. A child whose host stops watching it, as the host stops
+  or its start fails, before systemd says how its unit ended rests
+  too, its park marker kept, until it is asked for, since a person's
+  stop may have ended it. A stale child's ending touches nothing of
+  the conversation the newer child runs. A wake is counted and said
   once it lands and a child or the host runs the conversation; one
   that started nothing counts toward neither limit, and nor does one
   that doesn't land, which is said and reported too unless the host
-  is stopping or its start failed. Then it is left for the next start,
-  its park marker cleared where it names this host's wake, so that
-  start resumes it as a restart carries a cut-off turn on; the journal
-  says when the marker names another holder's wake and it rests.
+  is stopping or its start failed, which the journal names. Then it
+  is left for the next start, its park marker cleared where it names
+  this host's wake, so that start resumes it as a restart carries a
+  cut-off turn on; the journal says when the marker names another
+  holder's wake and it rests.
 - client.ts: one-shot control requests with strict reply correlation and
   a bounded timeout. It never retries a possibly committed operation.
 - join.ts: what a window's pi hands its window to as it moves in place

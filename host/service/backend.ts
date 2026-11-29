@@ -983,10 +983,11 @@ function namedIn(answer: unknown): string | undefined {
  * has the start's own ask for more time, the gate on another one running,
  * then, for one the host runs itself, the wait until no child an earlier
  * host left still runs it (`letgo`, with the systemd queries and roster
- * writes that wait makes), and the session file read (`log`, which held
- * that wait too until 28 November); an open has its conversation
- * prepared and held in the roster. Then both have an earlier host's
- * tools reaped, pi's runtime built (its model runtime, its services with
+ * writes that wait makes, marked too for a host with no children, whose
+ * wait is then nothing; F4 on #2477), and the session file read (`log`,
+ * which held that wait too until 28 November); an open has its
+ * conversation prepared and held in the roster. Then both have an earlier
+ * host's tools reaped, pi's runtime built (its model runtime, its services with
  * every extension loaded, its held log's view taken again over what they
  * leave behind, durable's store opened and pi's session made, then the
  * rest, its extensions' session start among it), its screen or headless

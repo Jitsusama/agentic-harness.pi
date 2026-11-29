@@ -932,7 +932,8 @@ describe("serveHost with children", () => {
 	});
 
 	// F137 on #2330: a start that fails refuses a wake under way as a stop
-	// does, so its failure is said beside the start's, not reported.
+	// does, so its failure is said beside the start's, not reported; F21 on
+	// #2423: said as the start's, not as a stop.
 	it("says a wake a failed start cut off, rather than reporting it beside the start's failure", async () => {
 		roomForChildren();
 		const first = await serveHost({
@@ -999,7 +1000,7 @@ describe("serveHost with children", () => {
 			Promise.resolve(
 				said.some((line) =>
 					line.startsWith(
-						`${woken}: its wake after its child failed mid-turn didn't land, as the host is stopping (`,
+						`${woken}: its wake after its child failed mid-turn didn't land, as the host's start failed (`,
 					),
 				),
 			),
