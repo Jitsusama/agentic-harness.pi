@@ -14,6 +14,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
+	failedInLine,
 	hostedByWorld,
 	placesInLine,
 } from "../../../lib/core/review/ask/start-spacing.ts";
@@ -172,16 +173,24 @@ const NAME_AT_MOST = 40;
 
 /**
  * Where the rounds waiting on `change` stand in the line kept beside
- * `path`, said one a line, with what holds the machine, or nothing
- * when none waits.
+ * `path`, said one a line, with what holds the machine, then each round
+ * on it whose start failed before it opened, with why; nothing when
+ * none waits or failed.
  */
 export async function lineSaid(
 	path: string,
 	change: string,
 ): Promise<string[]> {
 	const places = await placesInLine(path, change);
-	return places.map(
-		(place) =>
-			`- waiting in the start line, position ${place.position} of ${place.of}, asked ${place.askedAt} by ${place.by}${heldSaid(place.heldBy)}`,
-	);
+	const failed = await failedInLine(path, change);
+	return [
+		...places.map(
+			(place) =>
+				`- waiting in the start line, position ${place.position} of ${place.of}, asked ${place.askedAt} by ${place.by}${heldSaid(place.heldBy)}`,
+		),
+		...failed.map(
+			(start) =>
+				`- its start failed at ${start.failedAt}, asked ${start.askedAt} by ${start.by}: ${start.said}`,
+		),
+	];
 }

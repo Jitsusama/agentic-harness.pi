@@ -43,6 +43,15 @@ import { councilStartsPath, liveBus, runDir } from "../engine.ts";
 import { answerWatching } from "../progress.ts";
 import { askCouncil, retryOne, startRound } from "./ask-council.ts";
 import { lineSaid } from "./ask-line.ts";
+import {
+	askedChange,
+	markFailed,
+	owedOf,
+	placeForWait,
+	refusalOf,
+	roundOf,
+	takeAskPlace,
+} from "./ask-place.ts";
 import { type RoundSeat, reportRoster } from "./ask-roster.ts";
 import { type AskParams, releaseIdentity } from "./ask-round.ts";
 import { collectOne, stopRound } from "./ask-settle.ts";
@@ -122,6 +131,12 @@ export async function runAsk(
 	// every board this call opens comes down as its answer is handed
 	// back, including the answer to a round that threw.
 	function answerAsk(signal: AbortSignal): Promise<Answer> {
+		// A council or a background round takes its place in the start
+		// line at its ask, and one that fails before it opens is kept
+		// there marked failed (ask-place.ts).
+		const placing = action === "council" || action === "start";
+		const owed = owedOf(params);
+		let round = roundOf(askedChange(params), owed);
 		return answerWatching(ctx, signal, async (watch) => {
 			try {
 				// Before the change is bound, because this one is about the
@@ -141,24 +156,35 @@ export async function runAsk(
 					);
 				}
 
-				const seat = await seatFor(ctx, params, change, signal);
 				const rebind = () => boundAgain(pi, bound);
+				if (placing) {
+					round = await takeAskPlace(roundOf(change.label, owed));
+					const seat = {
+						...(await seatFor(ctx, params, change, signal)),
+						line: placeForWait(round, bus),
+					};
+					const answer =
+						action === "council"
+							? await askCouncil(
+									bound,
+									change,
+									params,
+									seat,
+									watch("council"),
+									rebind,
+								)
+							: await startRound(bus, bound, change, params, seat, rebind);
+					const refused = refusalOf(answer);
+					if (refused !== undefined) await markFailed(round, refused, bus);
+					return answer;
+				}
+
+				const seat = await seatFor(ctx, params, change, signal);
 				switch (action) {
 					case "runs":
 						return await reportRuns(change);
 					case "collect":
 						return await collectOne(change, params);
-					case "council":
-						return await askCouncil(
-							bound,
-							change,
-							params,
-							seat,
-							watch("council"),
-							rebind,
-						);
-					case "start":
-						return await startRound(bus, bound, change, params, seat, rebind);
 					case "stop":
 						return await stopRound(change, params);
 					case "judge":
@@ -182,7 +208,9 @@ export async function runAsk(
 						return releaseIdentity(params);
 				}
 			} catch (error) {
-				return refuse(messageOf(error));
+				const said = messageOf(error);
+				if (placing) await markFailed(round, said, bus);
+				return refuse(said);
 			}
 		});
 	}

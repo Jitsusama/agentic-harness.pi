@@ -40,6 +40,7 @@ import {
 	tooMany,
 } from "../roster.ts";
 import { reviewersRefused } from "./ask-reviewer.ts";
+import type { TakenPlace } from "./ask-round.ts";
 import { type Answer, say } from "./shared.ts";
 
 /** What of a call's parameters choosing its roster reads. */
@@ -62,6 +63,8 @@ export interface RoundSeat {
 	readonly said: readonly string[];
 	/** Tripped when the call is given up, which ends a wait for a start. */
 	readonly signal?: AbortSignal;
+	/** The start-line place the call took when asked, and whom it is owed to. */
+	readonly line?: TakenPlace;
 }
 
 /** Which of a roster a round puts to work. */

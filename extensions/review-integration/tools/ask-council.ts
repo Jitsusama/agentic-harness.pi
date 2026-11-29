@@ -198,6 +198,7 @@ async function councilRound(
 		seat.signal,
 		"council",
 		asked === undefined ? undefined : ROOM_ROUND,
+		seat.line,
 	);
 	if (start.cancelled !== undefined)
 		return { refused: refuse(start.cancelled) };
@@ -245,7 +246,13 @@ async function councilRound(
 	const room = asked === undefined ? undefined : await roomNow();
 	if (asked !== undefined && room === undefined) {
 		await start.release?.();
-		start = await awaitRosterStart(change.label, seat.signal, "council");
+		start = await awaitRosterStart(
+			change.label,
+			seat.signal,
+			"council",
+			undefined,
+			seat.line,
+		);
 		if (start.cancelled !== undefined)
 			return { refused: refuse(start.cancelled) };
 		if (start.waited !== undefined) {
