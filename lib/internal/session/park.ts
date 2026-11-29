@@ -1067,7 +1067,9 @@ export function clearParked(
  * moved aside and read again before it is cleared, so one another
  * holder wrote since the first read isn't the one cleared (F19 on
  * #2423); that one is put back unless a newer one stands there first,
- * as the newer holder's word.
+ * as the newer holder's word. Where it can't be linked back for any
+ * other reason, it is moved back, or else left aside, never removed,
+ * since it is that holder's only marker (F21 on #2499).
  */
 export function clearParkedNaming(
 	session: string,
@@ -1093,11 +1095,26 @@ export function clearParkedNaming(
 	try {
 		linkSync(aside, path);
 	} catch (error) {
-		if (!errorCoded(error, "EEXIST")) throw error;
-	} finally {
-		rmSync(aside, { force: true });
+		if (!errorCoded(error, "EEXIST")) {
+			putBack(aside, path);
+			throw error;
+		}
 	}
+	rmSync(aside, { force: true });
 	return marker;
+}
+
+/**
+ * Move another holder's marker set `aside` back to `path`, where it
+ * couldn't be linked back, as on a filesystem that refuses hard links;
+ * where even that fails it stays aside, kept, rather than lost.
+ */
+function putBack(aside: string, path: string): void {
+	try {
+		renameSync(aside, path);
+	} catch {
+		// The marker stays aside, whole; the caller throws the link's error.
+	}
 }
 
 /** The marker from this boot at `path`, or nothing where none reads. */
