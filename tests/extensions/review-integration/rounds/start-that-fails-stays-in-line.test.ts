@@ -7,13 +7,7 @@
  * read, so one that threw reading them left nothing behind.
  */
 
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type {
@@ -39,10 +33,15 @@ import {
 	onLineNotice,
 } from "../../../../lib/internal/session/line-notice.ts";
 
-/** Where the test's start line lives, and what its round does. */
+/**
+ * Where the test's start line lives, what its round does, and whether
+ * the line is too busy to give an early place while it can still be
+ * written.
+ */
 const fixture = vi.hoisted(() => ({
 	starts: "",
 	unbound: false,
+	busy: false,
 	round: (): Promise<unknown> => Promise.reject(new Error("unset")),
 }));
 
@@ -98,6 +97,25 @@ vi.mock(
 	}),
 );
 
+// A busy line refuses only the early place: failing a start still
+// writes, so a round wrongly marked failed would show.
+vi.mock(
+	"../../../../lib/core/review/ask/start-spacing.ts",
+	async (importOriginal) => {
+		const real =
+			await importOriginal<
+				typeof import("../../../../lib/core/review/ask/start-spacing.ts")
+			>();
+		return {
+			...real,
+			takePlace: (...args: Parameters<typeof real.takePlace>) => {
+				if (fixture.busy) throw new Error("the line's lock is held");
+				return real.takePlace(...args);
+			},
+		};
+	},
+);
+
 vi.mock("../../../../lib/internal/quest/sessions/loaded.ts", () => ({
 	questLoadedIn: async () => undefined,
 }));
@@ -111,6 +129,7 @@ beforeEach(() => {
 	folder = mkdtempSync(join(tmpdir(), "start-that-fails-"));
 	fixture.starts = join(folder, "council-starts", "last.json");
 	fixture.unbound = false;
+	fixture.busy = false;
 	bus = createEventBus();
 	notices = [];
 	onLineNotice(bus, (notice) => notices.push(notice));
@@ -229,14 +248,14 @@ describe("a round whose start fails before it opens", () => {
 	});
 
 	it("is no failed start when the line was too busy for an early place, since its start can't be told from another's", async () => {
-		const busy = join(folder, "busy");
-		mkdirSync(busy);
-		fixture.starts = join(busy, "file-not-folder", "last.json");
-		writeFileSync(join(busy, "file-not-folder"), "");
+		fixture.busy = true;
 		fixture.round = () => Promise.reject(new Error("it threw"));
 
 		await start();
 
+		expect(await failedInLine(fixture.starts, "Jitsusama/core.nix#9")).toEqual(
+			[],
+		);
 		expect(notices).toEqual([]);
 	});
 

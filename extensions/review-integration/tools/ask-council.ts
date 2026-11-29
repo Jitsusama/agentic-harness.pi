@@ -441,9 +441,11 @@ export async function startRound(
 	// report six reviewers running on a round that started none. One that
 	// started nobody answers as refused, so its start, given back above,
 	// is kept in the line as failed and its asker told.
+	// Its first line is why, since that is the line a failed start keeps
+	// and its asker is told.
 	const text = [
 		started === 0
-			? `Started nothing for ${run.id}, so there is nothing to collect.`
+			? `Started nothing for ${run.id}, so there is nothing to collect: ${warnings[0] ?? "no reviewer could be started"}`
 			: `Started ${run.id} in the background: ${count(started, "reviewer")} running from ${chosen}, nothing waiting for them.`,
 		...(set.waited === undefined ? [] : [set.waited]),
 		...(started === 0

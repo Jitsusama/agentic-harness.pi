@@ -15,8 +15,12 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { askCouncil } from "../../../../extensions/review-integration/tools/ask-council.ts";
+import {
+	askCouncil,
+	startRound,
+} from "../../../../extensions/review-integration/tools/ask-council.ts";
 import { askStack } from "../../../../extensions/review-integration/tools/ask-stack.ts";
 
 /** What the stubs read and record, set by each case. */
@@ -156,6 +160,13 @@ vi.mock("../../../../lib/core/review/index.ts", async (importOriginal) => ({
 		state.witnessed.push(input.witness);
 		return { run: { id: "council-1" }, warnings: [] };
 	},
+	// A background round that dispatched nobody, the case its answer
+	// must refuse.
+	startCouncil: async () => ({
+		run: { id: "council-2", participants: [] },
+		warnings: ["r1 could not start: spawn pi ENOENT"],
+		started: 0,
+	}),
 	runStackCouncil: async (input: { witnesses: string[] }) => {
 		state.stackSent.push(input.witnesses);
 		return { run: { id: "stack-1" }, warnings: [] };
@@ -455,6 +466,29 @@ describe("a council that waited for its start", () => {
 			"While it waited, the tree it was to read was gone, so it was cut again.",
 		);
 		expect(state.released).toBe(0);
+	});
+});
+
+describe("a background round that started nobody", () => {
+	it("answers as refused and gives its start back, so its start counts as failed", async () => {
+		const answer = await startRound(
+			createEventBus(),
+			bindNow() as never,
+			changeRef(CHANGE) as never,
+			{ action: "start" },
+			seat() as never,
+			async () => bindNow() as never,
+		);
+
+		const [first] = textOf(answer).split("\n");
+		expect(first, "the line a failed start keeps says why").toContain(
+			"r1 could not start: spawn pi ENOENT",
+		);
+		expect(first).toContain("Started nothing for council-2");
+		expect(answer.details).toEqual(
+			expect.objectContaining({ error: expect.any(String) }),
+		);
+		expect(state.released).toBe(1);
 	});
 });
 
