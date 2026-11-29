@@ -9,15 +9,27 @@
  * (15:06 and 15:12), each started on a reading the other was about to
  * spend, and the Mac fell under 30% free. So a Mac starts one roster
  * round at a time unless its config's `review.mac.roundsAtOnce` lets
- * it run more (1OGSE7), and even then a further round starts only once
- * every round running is {@link SETTLED_AFTER_MS} in, so their
- * reviewers have loaded and the reading includes them, and only on a
- * reading of at least {@link LEAST_FREE_FOR_ANOTHER_PERCENT}% free. A
- * round takes its start just before its reviewers, and a Mac spaces its
- * starts no closer than {@link SETTLED_AFTER_MS}, so by the next start
- * the last round's folder is there to be counted and aged: two waiting
- * rounds never both pass on one count. A round that took its start and
- * still has no folder that long after has failed before its reviewers.
+ * it run more (1OGSE7), and even then a further round starts only on a
+ * reading of at least {@link LEAST_FREE_FOR_ANOTHER_PERCENT}% free once
+ * what each round under {@link SETTLED_AFTER_MS} in will take is kept
+ * back for it ({@link roundTakesPercent}), since its reviewers may not
+ * have loaded and the reading may leave them out.
+ *
+ * A round takes its start, then builds its tree again and writes its
+ * ledger, which for a World change can take a minute or more, and its
+ * folder comes only with its first reviewer. So a start on a Mac claims
+ * its round under {@link STARTS_CLAIMED} as it takes it, and the claim
+ * counts as a young round until the first folder to come after it
+ * answers it: two waiting rounds never both pass on one count, however
+ * closely they start. A claim whose process is gone, or whose round
+ * still has no folder {@link STARTING_FOR_MS} after, has failed before
+ * its reviewers and counts no more; a round that gives its start back
+ * drops its claim.
+ *
+ * On 27 November a round first in line waited two hours on a roomy Mac,
+ * since every start beside another then waited until it was 3 minutes
+ * in, however much was free; the share kept back lets the next start
+ * come a minute after the last where the Mac has room for both.
  *
  * A round is read from the folders its reviewers leave under the
  * transcripts' `runs`, judged by the same supervisor lease the collect
@@ -30,13 +42,24 @@
  * and nothing on disk says where a reviewer's model ran.
  */
 
-import { readdir, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import {
+	mkdir,
+	readdir,
+	readFile,
+	stat,
+	unlink,
+	writeFile,
+} from "node:fs/promises";
+import { totalmem } from "node:os";
+import { join } from "node:path";
 import { rosterStartOf } from "../../lib/core/review/ask/start-spacing.ts";
 import {
 	askedOnceWithTicks,
 	type TickFacts,
 	tickFacts,
 } from "../../lib/internal/process-ticks.ts";
+import { isRecord } from "../../lib/internal/record.ts";
 import { ReviewerArtifactsStore } from "../../lib/subagent/artifacts.ts";
 import {
 	STARTING_FOR_MS,
@@ -54,12 +77,65 @@ import {
 export const RUNNING_LOOK_BACK_MS = 2 * 60 * 60_000;
 
 /**
- * How long every running round must have run before a Mac starts
- * another beside it: a round's reviewers load a minute or more after
- * it starts, so by three minutes they have, and the memory reading
- * includes what they take.
+ * How long a round runs before its reviewers have surely loaded: they
+ * load a minute or more after it starts, so by three minutes they
+ * have, and the memory reading includes what they take. A round
+ * younger than this has its share kept back from the reading.
  */
 export const SETTLED_AFTER_MS = 3 * 60_000;
+
+/**
+ * What a round's reviewers take of a Mac once they have loaded: 3 to
+ * 4 GB, as the work Mac reads them (1OGSE7), so the most of that.
+ */
+export const ROUND_TAKES_BYTES = 4 * 1024 ** 3;
+
+/**
+ * The share of a machine of `totalBytes` a round's reviewers take, as
+ * a whole percent rounded up; the whole of it where the machine's
+ * memory can't be read, so a young round then holds every start.
+ */
+export function roundTakesPercent(totalBytes: number): number {
+	if (!(totalBytes > 0)) return 100;
+	return Math.ceil((ROUND_TAKES_BYTES / totalBytes) * 100);
+}
+
+/**
+ * The folder under the transcripts where a start on a Mac claims its
+ * round until the round's own folder comes.
+ */
+export const STARTS_CLAIMED = "starting";
+
+/** A start a round claimed, as its file says it. */
+interface Claim {
+	readonly file: string;
+	readonly at: number;
+	readonly pid: number;
+	readonly change: string;
+}
+
+/** A start claimed, which its round drops if it gives the start back. */
+export interface ClaimedStart {
+	readonly drop: () => Promise<void>;
+}
+
+/**
+ * Claims a roster round's start on `change` under `stateDir`, taken at
+ * `now` by the process `pid`, so the starts after it count the round
+ * before its folder comes.
+ */
+export async function claimRosterStart(
+	stateDir: string,
+	change: string,
+	now: number = Date.now(),
+	pid: number = process.pid,
+): Promise<ClaimedStart> {
+	const folder = join(stateDir, STARTS_CLAIMED);
+	await mkdir(folder, { recursive: true });
+	const file = join(folder, `${now}-${pid}-${randomUUID()}.json`);
+	await writeFile(file, JSON.stringify({ at: now, pid, change }));
+	return { drop: () => forget(file) };
+}
 
 /**
  * The least free memory, as `kern.memorystatus_level` reads it, on
@@ -90,7 +166,8 @@ export interface RoundsHeld {
  * Every roster round under `stateDir` that still runs on this machine,
  * newest first, or none. A round whose folder holds no reviewer yet
  * counts as running while it is young, as a supervisor's own missing
- * lease does, since its reviewers are being handed out.
+ * lease does, since its reviewers are being handed out; so does a start
+ * claimed that no folder has yet answered.
  */
 export async function rosterRoundsRunning(
 	stateDir: string,
@@ -112,38 +189,135 @@ export async function rosterRoundsRunning(
 		const round = await stillRunning(store, run, once, now);
 		if (round !== undefined) running.push(round);
 	}
-	return running;
+	const claims = await claimsStanding(stateDir, facts, now);
+	for (const claim of await unanswered(claims, recent)) {
+		running.push({
+			runId: `a round on ${claim.change} taking its start`,
+			reviewersRunning: 0,
+			runningMs: now - claim.at,
+		});
+	}
+	return running.sort((a, b) => (a.runningMs ?? 0) - (b.runningMs ?? 0));
+}
+
+/**
+ * The claims under `stateDir` whose process still runs and whose round
+ * may yet leave its folder, oldest first; the rest are removed.
+ */
+async function claimsStanding(
+	stateDir: string,
+	facts: TickFacts,
+	now: number,
+): Promise<Claim[]> {
+	const folder = join(stateDir, STARTS_CLAIMED);
+	let names: string[];
+	try {
+		names = await readdir(folder);
+	} catch {
+		// No folder yet means no start has been claimed here.
+		return [];
+	}
+	const standing: Claim[] = [];
+	for (const name of names) {
+		const file = join(folder, name);
+		const claim = await claimIn(file);
+		if (claim === undefined) continue;
+		if (!facts.alive(claim.pid) || now - claim.at >= STARTING_FOR_MS) {
+			await forget(file);
+			continue;
+		}
+		standing.push(claim);
+	}
+	return standing.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * The claims among `claims` no folder in `recent` answers, removing
+ * those one does: each claim, oldest first, is answered by the oldest
+ * folder not yet taken that its round could have left, one started at
+ * or after it.
+ */
+async function unanswered(
+	claims: readonly Claim[],
+	recent: readonly { readonly at: number }[],
+): Promise<Claim[]> {
+	const folders = recent.map((run) => run.at).sort((a, b) => a - b);
+	let next = 0;
+	const left: Claim[] = [];
+	for (const claim of claims) {
+		while (next < folders.length && (folders[next] ?? 0) < claim.at) next += 1;
+		if (next < folders.length) {
+			next += 1;
+			await forget(claim.file);
+		} else {
+			left.push(claim);
+		}
+	}
+	return left;
+}
+
+/** The claim `file` holds, or nothing when it can't be read as one. */
+async function claimIn(file: string): Promise<Claim | undefined> {
+	try {
+		const said: unknown = JSON.parse(await readFile(file, "utf8"));
+		if (!isRecord(said)) return undefined;
+		const { at, pid, change } = said;
+		if (typeof at !== "number" || typeof pid !== "number") return undefined;
+		return {
+			file,
+			at,
+			pid,
+			change: typeof change === "string" ? change : "a change",
+		};
+	} catch {
+		// Half written, or removed by another look: not a claim to count.
+		return undefined;
+	}
+}
+
+/** Removes `file`, which another look may already have removed. */
+async function forget(file: string): Promise<void> {
+	try {
+		await unlink(file);
+	} catch {
+		// Gone already, as another look or the round's own drop left it.
+	}
 }
 
 /**
  * What holds a start on a Mac running `running`, where it may run
  * `atOnce` roster rounds at a time, or nothing when it may start: the
- * count once it is reached; below it, a round not yet
- * {@link SETTLED_AFTER_MS} in; then a free reading under
- * {@link LEAST_FREE_FOR_ANOTHER_PERCENT}%, or none to be had. With no
- * round running nothing here holds it, and `freePercent` is asked only
- * once the count and the ages let a start through.
+ * count once it is reached; below it, a free reading under
+ * {@link LEAST_FREE_FOR_ANOTHER_PERCENT}% once `takes`% is kept back
+ * for each round not yet {@link SETTLED_AFTER_MS} in, whose reviewers
+ * the reading may leave out; then the same bar on the reading alone,
+ * or none to be had. With no round running nothing here holds it, and
+ * `freePercent` is asked only once the count lets a start through.
  */
 export async function roundsHeld(
 	running: readonly RunningRound[],
 	atOnce: number,
 	freePercent: () => Promise<number | undefined>,
+	takes: number = roundTakesPercent(totalmem()),
 ): Promise<RoundsHeld | undefined> {
 	if (running.length === 0) return undefined;
 	if (running.length >= atOnce) {
 		return { by: "count", said: countSaid(running, atOnce) };
 	}
-	// A round whose age is unknown reads as young, to hold rather than guess.
-	const young = running.find(
+	const free = await freePercent();
+	// A round whose age is unknown reads as young, to keep back rather than guess.
+	const young = running.filter(
 		(round) => (round.runningMs ?? 0) < SETTLED_AFTER_MS,
 	);
-	if (young !== undefined) {
-		return {
-			by: "young",
-			said: `${young.runId} has run ${minutesSaid(young.runningMs ?? 0)} on this Mac, and another round starts beside it only once every round running is ${minutesSaid(SETTLED_AFTER_MS)} in, when their reviewers have loaded`,
-		};
+	if (free !== undefined && young.length > 0) {
+		const kept = young.length * takes;
+		if (free - kept < LEAST_FREE_FOR_ANOTHER_PERCENT) {
+			return {
+				by: "young",
+				said: `${youngSaid(young)}; this Mac reads ${free}% free, ${Math.max(0, free - kept)}% once ${kept}% is kept back for ${young.length === 1 ? "it" : "them"}, and another round starts beside ${running.length} running only at ${LEAST_FREE_FOR_ANOTHER_PERCENT}% free or more`,
+			};
+		}
 	}
-	const free = await freePercent();
 	if (free === undefined || free < LEAST_FREE_FOR_ANOTHER_PERCENT) {
 		const reads =
 			free === undefined
@@ -155,6 +329,17 @@ export async function roundsHeld(
 		};
 	}
 	return undefined;
+}
+
+/** The young rounds `young`, and why the reading may leave them out. */
+function youngSaid(young: readonly RunningRound[]): string {
+	const [only] = young;
+	if (young.length === 1 && only !== undefined) {
+		return `${only.runId} has run ${minutesSaid(only.runningMs ?? 0)} on this Mac, so its reviewers may not have loaded`;
+	}
+	const names = young.map((round) => round.runId);
+	const last = names.pop();
+	return `${names.join(", ")} and ${last} have run under ${minutesSaid(SETTLED_AFTER_MS)} on this Mac, so their reviewers may not have loaded`;
 }
 
 /** Why a start waits for a round still running, said for its answer. */
