@@ -96,9 +96,10 @@ const TAKEN_KEPT = 64;
  * and stops well inside it, since it asks whether its lock is still its
  * own before each tree. One wedged on an answer that never comes would
  * otherwise keep its trees refused to every session until its host
- * ends, which can be days. As long as a sweep keeps touching its lock.
+ * ends, which can be days. As long as a sweep keeps touching its lock,
+ * so tests read it as {@link LOCK_FRESH_FOR_MS}.
  */
-export const TAKEN_STANDS_MS = LOCK_FRESH_FOR_MS;
+const TAKEN_STANDS_MS = LOCK_FRESH_FOR_MS;
 
 /**
  * Whether `lock` still stands as the file that was made, holding `pid`,

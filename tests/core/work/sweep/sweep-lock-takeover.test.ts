@@ -24,7 +24,9 @@ import {
 	type RemovalLock,
 	SWEEP_STALE_MS,
 	sweepLock,
-	TAKEN_STANDS_MS,
+	// A takeover keeps the taken sweep's marks standing as long as a
+	// sweep's lock stays fresh.
+	LOCK_FRESH_FOR_MS as TAKEN_STANDS_MS,
 } from "../../../../lib/core/work/sweep-lock.ts";
 import { NO_SUCH_PID } from "../support/sweep-live.ts";
 
