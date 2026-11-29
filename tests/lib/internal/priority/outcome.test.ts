@@ -385,6 +385,19 @@ describe("how heavy work ended", () => {
 		expect(gaveUp).not.toHaveProperty("quick");
 	});
 
+	it("keeps where a job stood when it was found late, as its waiter was told", () => {
+		const started = new Date(NOW - 30_000).toISOString();
+		const late = {
+			at: new Date(NOW - 40_000).toISOString(),
+			place: 2,
+			reason: "memory" as const,
+			heldBy: "memory (some avg10 4.1, 2.5 GiB free of the 6 it needs)",
+		};
+
+		expect(outcomeOf(job({ started, late }), NOW, 0).late).toEqual(late);
+		expect(outcomeOf(job({ started }), NOW, 0)).not.toHaveProperty("late");
+	});
+
 	it("says what memory a job was booked, beside what it held", () => {
 		const started = new Date(NOW - 30_000).toISOString();
 		const booked = job({

@@ -26,6 +26,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { Late } from "./job.ts";
 import {
 	CAPPED_NIX,
 	CLASS_OF,
@@ -120,6 +121,12 @@ export interface Outcome {
 	 * be answered from it (fetched.ts).
 	 */
 	readonly movedMain?: true;
+	/**
+	 * Where it stood when a keep first found it waiting past when it was
+	 * due to start, as its waiter was told (late.ts), so how often each
+	 * kind waits past its bound can be counted from how work ran.
+	 */
+	readonly late?: Late;
 }
 
 /** How large the outcome file grows before it keeps its newer half. */
@@ -268,6 +275,7 @@ export function outcomeOf(
 		...(job.walk !== undefined ? { walk: job.walk } : {}),
 		...(job.answered ? { answered: true as const } : {}),
 		...(movedMain ? { movedMain: true as const } : {}),
+		...(job.late !== undefined ? { late: job.late } : {}),
 	};
 }
 
