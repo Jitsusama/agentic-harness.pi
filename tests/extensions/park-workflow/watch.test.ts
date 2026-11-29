@@ -2187,6 +2187,7 @@ describe("why a session stays awake", () => {
 		host.host.park = (id) => asked.push(id);
 		host.host.carries = () => true;
 		host.host.viewed = () => true;
+		host.host.rests = () => true;
 		host.host.rolling = () => rolling;
 		host.host.wakeHeld = () => rolling;
 		const out = [
@@ -2293,6 +2294,44 @@ describe("why a session stays awake", () => {
 		} finally {
 			host.dispose();
 		}
+	});
+
+	// #2500's council, F87 and F105: the reload an install move brings
+	// starts the watch afresh, on a stale child whose host may be from
+	// before it could say its screen rests. Neither reads as a person gone
+	// from a screen at rest: the watch's start counts as its person's last
+	// presence, and a host that can't say its screen rests parks at its
+	// usual time rather than rolling at once.
+	it("rolls a viewed conversation under a fresh watch only once its person has had ten minutes to leave, and never at once on a host that can't say its screen rests", () => {
+		const rollsAt = (says: boolean): number | undefined => {
+			const host = installTestHost("one-background");
+			const asked: string[] = [];
+			host.host.park = (id) => asked.push(id);
+			host.host.viewed = () => true;
+			host.host.rolling = () => true;
+			if (says) host.host.rests = () => true;
+			try {
+				writeFileSync(parkSwitch(folder), "on\n");
+				clock = 0;
+				const watched = watching(
+					session(),
+					{ MYCELIUM_WAKE: join(folder, "conversation.wake") },
+					[],
+					"linux",
+				);
+				for (const at of [0, UNWATCHED_MS - 1, UNWATCHED_MS, PARK_AFTER_MS]) {
+					clock = at;
+					watched.stirred();
+					if (at === PARK_AFTER_MS) clock += 1;
+					if (watched.look() === undefined && asked.length > 0) return at;
+				}
+				return undefined;
+			} finally {
+				host.dispose();
+			}
+		};
+		expect(rollsAt(true), "a host that says it rests").toBe(UNWATCHED_MS);
+		expect(rollsAt(false), "a host from before it could say").toBeUndefined();
 	});
 
 	// #2500's council, F56: parking stops pi's screen, so a park on its

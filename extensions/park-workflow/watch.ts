@@ -469,6 +469,10 @@ export function watch(
 	let closedWindows = 0;
 	// Its person was last at its window, as far as this process saw.
 	let presentAt = Number.NEGATIVE_INFINITY;
+	// The watch began, which a roll counts as its person's last presence,
+	// since the reload an install move brings starts it afresh under a
+	// person who may still be there.
+	const watchedFrom = now();
 	const holding = (): Holding => ({
 		agentIdle: ctx.isIdle(),
 		pendingMessages: ctx.hasPendingMessages(),
@@ -520,7 +524,11 @@ export function watch(
 	const rollWaits = (): string | undefined => {
 		const busy = screenBusy();
 		if (busy !== undefined || hosted()?.viewed?.(session) !== true) return busy;
-		return now() - presentAt < UNWATCHED_MS
+		// A host that can't say its screen rests, as one started before it
+		// could, may hold a draft: it parks at its usual time instead.
+		if (hosted()?.rests === undefined)
+			return "its host can't say its screen rests";
+		return now() - Math.max(presentAt, watchedFrom) < UNWATCHED_MS
 			? "its person was at its window in the last ten minutes"
 			: undefined;
 	};
