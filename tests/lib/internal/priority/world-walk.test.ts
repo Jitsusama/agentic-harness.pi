@@ -467,6 +467,8 @@ describe("walks of World's objects among themselves", () => {
 			`${cd} && (cd /tmp; if test -f x; then rm x; fi); git push`,
 			`${cd} && (cd /tmp; for f in x; do rm $f; done); git push`,
 			`${cd} && (cd /tmp; echo it\\'s); echo that\\'s; git push`,
+			// F19: a closer glued to a redirection still closes.
+			`${cd} && (cd /tmp; for f in x; do rm $f; done&>/dev/null); git push`,
 		]) {
 			expect(walkOf(command, atHome), command).toBe("push");
 		}

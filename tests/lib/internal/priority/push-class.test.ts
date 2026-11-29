@@ -251,6 +251,31 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		}
 	});
 
+	// F1, F16, F19 on #2506: a closer glued to a redirection closes, and
+	// one glued to a `)` closes only what the shell closes, never a case
+	// pattern's word.
+	it("closes only what the shell closes at a glued closer", () => {
+		const cases: readonly (readonly [string, number])[] = [
+			[
+				"if test -f x; then case y in a) :;; done) :;; esac; export WORLD_PUSH_CLASS=0; fi; git push",
+				2,
+			],
+			[
+				"(export WORLD_PUSH_CLASS=0; for b in a; do :; done&>/dev/null); git push",
+				1,
+			],
+			[
+				"if test -f x; then :; fi>/dev/null; export WORLD_PUSH_CLASS=0; git push",
+				0,
+			],
+			["export WORLD_PUSH_CLASS=0 > >(cat); git push", 0],
+			["(if false; then :; fi); export WORLD_PUSH_CLASS=0; git push", 0],
+		];
+		for (const [command, expected] of cases) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);
+		}
+	});
+
 	it("keeps a branch open past a pipe, an & or a subshell in its step", () => {
 		for (const command of [
 			"if true; then a | b; else export WORLD_PUSH_CLASS=0; fi; git push",

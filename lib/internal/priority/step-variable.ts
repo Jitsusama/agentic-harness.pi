@@ -100,12 +100,12 @@ export function valuesAtSteps(
 	return throughSubshells(
 		steps,
 		start,
-		({ step }, shell) => {
+		({ step, closes }, shell) => {
 			const { variable } = shell;
 			const own = ownAssignment(step, name);
 			const shells =
 				variable.exported && !own.cleared ? variable.value : undefined;
-			const branched = branchesAfter(step, shell);
+			const branched = branchesAfter(step, closes, shell);
 			const after = afterStep(step, name, variable);
 			return [
 				own.given ?? shells,
@@ -144,8 +144,13 @@ function setIn(
  * turns it, `fi` and `done` close it, and `if`, `elif`, `while`,
  * `until`, `for` and `select` set the condition the rest reads as.
  * A `case` opens none: an export in its branches is not read at all.
+ * `closes` names the closing words that closed a compound command.
  */
-function branchesAfter(step: string, shell: Shell): Shell {
+function branchesAfter(
+	step: string,
+	closes: readonly string[],
+	shell: Shell,
+): Shell {
 	const words = step.trim().split(/\s+/).filter(Boolean);
 	let { branches, condition, elif } = shell;
 	for (const [at, raw] of words.entries()) {
@@ -183,9 +188,14 @@ function branchesAfter(step: string, shell: Shell): Shell {
 			branches = [...inner, { taken: not(top.ran), ran: "yes" }];
 			continue;
 		}
-		// A closer glued to a `)` or a redirection, as `fi)` is, still
-		// closes (F49 on #2506).
-		const closer = word.replace(/[)<>].*$/, "");
+		// A closer glued to a redirection, as `done<f` and `fi&>log` are,
+		// still closes (F49, F19 on #2506). One glued to a `)` closes only
+		// where the step's shape says it closed a compound command: a case
+		// pattern spelled `done)` closes none, and popping a branch there
+		// would credit an export the shell may never run (F1, F16).
+		const closer = /^[^)<>&]*/.exec(word)?.[0] ?? word;
+		const glued = closer !== word && word.charAt(closer.length) === ")";
+		if (glued && !closes.includes(closer)) break;
 		if (closer === "fi" || closer === "done") {
 			branches = inner;
 			continue;

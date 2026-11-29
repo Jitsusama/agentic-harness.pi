@@ -55,6 +55,11 @@ export interface RunStep {
 	readonly step: string;
 	readonly background: boolean;
 	readonly subshells: readonly number[];
+	/**
+	 * The closing words, as `fi` and `done`, that close a compound
+	 * command open at this step, in order; never a case pattern's.
+	 */
+	readonly closes: readonly string[];
 }
 
 /**
@@ -97,11 +102,12 @@ export function markedShellSteps(
 		shaped.push(shapes[at] ?? step);
 		ends.push(end);
 	}
-	const { background, subshells } = shellShape(shaped, ends);
+	const { background, subshells, closes } = shellShape(shaped, ends);
 	return steps.map((step, at) => ({
 		step,
 		background: background[at] ?? false,
 		subshells: subshells[at] ?? [],
+		closes: closes[at] ?? [],
 		piped: ends[at - 1] === "|",
 	}));
 }
@@ -165,6 +171,7 @@ function depths(steps: readonly string[]): {
 	readonly after: number[];
 	readonly low: number[];
 	readonly opened: number[];
+	readonly closes: string[][];
 	readonly subshells: { readonly from: number; readonly to: number }[];
 } {
 	const open: Frame[] = [];
@@ -172,10 +179,11 @@ function depths(steps: readonly string[]): {
 	const after: number[] = [];
 	const low: number[] = [];
 	const opened: number[] = [];
+	const closes: string[][] = [];
 	const subshells: { from: number; to: number }[] = [];
-	const close = (closer: string, at: number) => {
+	const close = (closer: string, at: number): boolean => {
 		const frame = open.at(-1);
-		if (frame?.closer !== closer) return;
+		if (frame?.closer !== closer) return false;
 		open.pop();
 		// A `$(...)` within one step runs apart from the step, but the step
 		// itself still runs in the shell, as `cd ~/w $(true)` does; so it, and
@@ -189,11 +197,13 @@ function depths(steps: readonly string[]): {
 			low[at] = open.length;
 			opened[at] = frame.at;
 		}
+		return true;
 	};
 	for (const [at, step] of steps.entries()) {
 		before[at] = open.length;
 		low[at] = open.length;
 		opened[at] = at;
+		closes[at] = [];
 		let command = true;
 		for (const whole of step.trim().split(/\s+/).filter(Boolean)) {
 			let word = whole;
@@ -201,18 +211,19 @@ function depths(steps: readonly string[]): {
 				open.push({ closer: ")", at });
 				word = word.slice(1);
 			}
-			const closes = OPENED_BY.get(word);
-			if (command && closes !== undefined) {
-				open.push({ closer: closes, at });
+			const opens = OPENED_BY.get(word);
+			if (command && opens !== undefined) {
+				open.push({ closer: opens, at });
 				command = LEAD_INTO.has(word);
 				continue;
 			}
-			// A closer glued to a `)` or a redirection, as `fi)` and `done<f`
-			// are, closes as the shell splits it (F49, F64 on #2506); what is
-			// glued on is read on below.
-			const closer = /^[^)<>]*/.exec(word)?.[0] ?? word;
+			// A closer glued to a `)` or a redirection, as `fi)`, `done<f` and
+			// `done&>log` are, closes as the shell splits it (F49, F64, F19 on
+			// #2506); what is glued on is read on below. A case pattern
+			// spelled `done)` closes nothing, since no `done` is open on top.
+			const closer = /^[^)<>&]*/.exec(word)?.[0] ?? word;
 			if (command && CLOSERS.has(closer)) {
-				close(closer, at);
+				if (close(closer, at)) closes[at]?.push(closer);
 				if (closer === word) continue;
 				word = word.slice(closer.length);
 			}
@@ -241,7 +252,7 @@ function depths(steps: readonly string[]): {
 	}
 	const last = steps.length - 1;
 	while (open.length > 0) close(open.at(-1)?.closer ?? "", last);
-	return { before, after, low, opened, subshells };
+	return { before, after, low, opened, closes, subshells };
 }
 
 /**
@@ -254,7 +265,11 @@ function depths(steps: readonly string[]): {
 function shellShape(
 	steps: readonly string[],
 	ends: readonly string[],
-): { readonly background: boolean[]; readonly subshells: number[][] } {
+): {
+	readonly background: boolean[];
+	readonly subshells: number[][];
+	readonly closes: string[][];
+} {
 	const shape = depths(steps);
 	const { before, after, low, opened } = shape;
 	// The step a command ending at `at` starts in: the one that opened
@@ -305,7 +320,7 @@ function shellShape(
 	const subshells = steps.map((_, at) =>
 		ordered.flatMap(({ from, to }, id) => (from <= at && at <= to ? [id] : [])),
 	);
-	return { background, subshells };
+	return { background, subshells, closes: shape.closes };
 }
 
 /**
