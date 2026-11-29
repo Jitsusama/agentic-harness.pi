@@ -26,7 +26,11 @@ import {
 } from "../../../extensions/mesh-workflow/delivery.ts";
 import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
 import { SWEPT_STAMP } from "../../../lib/mesh/retention.ts";
-import { folderTransport, stampedAt } from "../../../lib/mesh/transport.ts";
+import {
+	dayOf,
+	folderTransport,
+	stampedAt,
+} from "../../../lib/mesh/transport.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -61,13 +65,12 @@ const reading = vi.hoisted(() => ({
 	// The files read off the thread that have been closed again.
 	closed: undefined as string[] | undefined,
 }));
-// A read off the thread held until a test lets it on: the first of the
-// file named, which says so as it is held, and the first read of it that
-// opens once let on, which says so once its file is closed.
+// A read off the thread held until a test lets it on: the first open of
+// the file at this path, which says so as it is held, and, let on, says
+// so again once that read has closed its file, whoever else reads it.
 const holding = vi.hoisted(() => ({
-	name: undefined as string | undefined,
+	path: undefined as string | undefined,
 	held: () => {},
-	readOf: undefined as string | undefined,
 	read: () => {},
 	open: Promise.resolve(),
 	dir: undefined as string | undefined,
@@ -154,13 +157,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 					code: reading.failing.code,
 				});
 			}
-			if (holding.name && path.endsWith(holding.name)) {
-				holding.name = undefined;
+			const held = holding.path !== undefined && path === holding.path;
+			if (held) {
+				holding.path = undefined;
 				holding.held();
 				await holding.open;
 			}
-			// A settled message's open at the top fails, and its reader goes on
-			// to its day's folder, so only a file that opens counts.
 			const opened = await fs.open(...args);
 			const closed = reading.closed;
 			if (closed) {
@@ -173,8 +175,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 					}
 				}) as typeof opened.close;
 			}
-			if (holding.readOf && path.endsWith(holding.readOf)) {
-				holding.readOf = undefined;
+			if (held) {
 				const read = holding.read;
 				const close = opened.close.bind(opened);
 				// Said once it has been read, as its file is closed.
@@ -192,8 +193,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 /**
- * Hold the first read off the thread of this message until `release`;
- * `read` settles once, let go, it has read.
+ * Hold the first read off the thread of this message's file, at the top
+ * or in its day's folder, until `release`; `read` settles once that read,
+ * let go, has read it.
  */
 function holdRead(id: string): {
 	held: Promise<void>;
@@ -202,10 +204,7 @@ function holdRead(id: string): {
 } {
 	let release = () => {};
 	holding.open = new Promise((resolve) => {
-		release = () => {
-			holding.readOf = `${id}.json`;
-			resolve();
-		};
+		release = resolve;
 	});
 	const held = new Promise<void>((resolve) => {
 		holding.held = resolve;
@@ -213,7 +212,11 @@ function holdRead(id: string): {
 	const read = new Promise<void>((resolve) => {
 		holding.read = resolve;
 	});
-	holding.name = `${id}.json`;
+	const messages = join(fixture.paths.mesh, "messages");
+	const top = join(messages, `${id}.json`);
+	holding.path = existsSync(top)
+		? top
+		: join(messages, dayOf(id) ?? "", `${id}.json`);
 	return { held, read, release };
 }
 
@@ -281,8 +284,7 @@ beforeEach(() => {
 	reading.failing = undefined;
 	reading.closed = undefined;
 	holding.names = undefined;
-	holding.name = undefined;
-	holding.readOf = undefined;
+	holding.path = undefined;
 });
 
 // A deaf watcher the mesh never armed through this fake proves nothing:
