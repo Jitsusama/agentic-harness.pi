@@ -19,9 +19,11 @@ import {
 	writeParked,
 } from "../../../lib/internal/session/park.ts";
 import { MOST_HOLD_MS } from "../../../lib/mesh/lease.ts";
+import { census } from "../../../lib/mesh/liveness.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
 	holderSteers,
+	parkedPresence,
 	steerWakes,
 	WAKING_STEERS,
 	wakeForCarriedIn,
@@ -29,6 +31,7 @@ import {
 	wakeSteered,
 	wakes,
 	watchWakingSteers,
+	wokenPresence,
 } from "../../../lib/mesh/parked.ts";
 import type { Presence } from "../../../lib/mesh/presence.ts";
 import {
@@ -780,5 +783,133 @@ describe("telling a holder in another language which steers wake", () => {
 			],
 			wakes: WAKING_STEERS,
 		});
+	});
+});
+
+describe("a presence its host speaks for", () => {
+	// What a child that crashed or was stopped leaves: busy, mid-step, its
+	// dead process named. On 28 November 1DZYLJ sat so for four hours.
+	const crashed: Presence = {
+		...parked,
+		session: "c-crashed",
+		addresses: ["1DZYLJ"],
+		busy: true,
+		state: "busy",
+		since: "2026-11-28T01:50:00.000Z",
+		step: "bash",
+		owner: { pid: 40, startedAt: 1000 },
+		hosted: { host: "work-background", conversation: "c-crashed" },
+	};
+	const WAKE = "/run/pi-host/c-crashed/wake";
+	const AT = new Date("2026-11-28T01:56:00.000Z");
+	/** A machine on which nothing runs, as after the child ended. */
+	const nobody = {
+		alive: () => false,
+		startedAt: async () => undefined,
+	};
+	/** A host that isn't bringing it back as it starts, since it runs. */
+	const unheld = async () => false;
+
+	it("stands parked in a census once rested, as an idle park does, where its end read gone", async () => {
+		const rested = parkedPresence(crashed, WAKE, AT);
+
+		expect(rested).toEqual({
+			...parked,
+			session: "c-crashed",
+			addresses: ["1DZYLJ"],
+			owner: { pid: 40, startedAt: 1000 },
+			hosted: { host: "work-background", conversation: "c-crashed" },
+			busy: false,
+			state: "parked",
+			wake: WAKE,
+			at: AT.toISOString(),
+		});
+		const marked = () => true;
+		const left = await census([crashed], nobody, undefined, marked, unheld);
+		expect(
+			left.gone.map((one) => one.session),
+			"as it was left",
+		).toEqual(["c-crashed"]);
+		const standing = await census(
+			[rested ?? crashed],
+			nobody,
+			undefined,
+			marked,
+			unheld,
+		);
+		expect(standing.present.map((one) => one.session)).toEqual(["c-crashed"]);
+	});
+
+	it("wakes on a question sent to it once rested, where its end left it deaf", () => {
+		const asked: [string, string][] = [];
+		const ask = (session: string, id: string) => asked.push([session, id]);
+
+		expect(
+			wakeParked(
+				message({ to: ["@1DZYLJ"] }),
+				[crashed],
+				nothing,
+				() => true,
+				ask,
+			),
+			"as it was left",
+		).toEqual([]);
+		const rested = parkedPresence(crashed, WAKE, AT) ?? crashed;
+		expect(
+			wakeParked(
+				message({ to: ["@1DZYLJ"] }),
+				[rested],
+				nothing,
+				() => true,
+				ask,
+			),
+		).toEqual(["c-crashed"]);
+		expect(asked).toEqual([["c-crashed", "2-80ECO2-1-aaaa"]]);
+	});
+
+	it("is rested once: one already parked through that wake is left as it is", () => {
+		const rested = parkedPresence(crashed, WAKE, AT) ?? crashed;
+
+		expect(parkedPresence(rested, WAKE, AT)).toBeUndefined();
+		expect(
+			parkedPresence(rested, "/run/pi-host/elsewhere/wake", AT)?.wake,
+			"a wake of its own",
+		).toBe("/run/pi-host/elsewhere/wake");
+	});
+
+	it("reads running at once as it wakes, and present before its pi names its process", async () => {
+		const rested = parkedPresence(crashed, WAKE, AT) ?? crashed;
+		const later = new Date("2026-11-28T06:00:00.000Z");
+
+		const woken = wokenPresence(rested, later);
+
+		expect(woken?.state).toBe("listening");
+		expect(woken?.wake, "no wake to write to while it runs").toBeUndefined();
+		expect(woken?.owner, "the child that ended is no holder").toBeUndefined();
+		expect(woken?.at).toBe(later.toISOString());
+		const { present } = await census(
+			[woken ?? rested],
+			nobody,
+			undefined,
+			() => false,
+			unheld,
+		);
+		expect(present.map((one) => one.session)).toEqual(["c-crashed"]);
+		expect(
+			wokenPresence(
+				{
+					...rested,
+					wants: {
+						id: "question-2026-11-28T01:40:00.000Z",
+						kind: "question",
+						since: "2026-11-28T01:40:00.000Z",
+						said: "a word on the plan",
+					},
+				},
+				later,
+			)?.state,
+			"one waiting on its person still is",
+		).toBe("waiting");
+		expect(wokenPresence(crashed, later), "one not parked").toBeUndefined();
 	});
 });

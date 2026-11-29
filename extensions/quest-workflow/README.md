@@ -182,7 +182,10 @@ shipped and tested.
   with `force`, or a `spawn` that resumes a session, opens anything,
   it asks the machine's node what it holds (`mycelium held`). A
   session a holder still runs is left alone; one held parked is
-  woken in its own window; and for the rest, every window still
+  woken in its own window, and one a running pi host holds parked,
+  for an idle park or because its process ended, is woken through
+  its park's wake file and answered as one the host holds open,
+  never refused (#2483); and for the rest, every window still
   showing it with no pi left under it is closed: the holder's, and
   any kitty window marked `pi_session=<id>`. A window it opens
   itself ends with its pi (`exec`), carries that mark, and sits

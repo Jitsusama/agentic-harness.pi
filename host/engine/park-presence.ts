@@ -1,0 +1,58 @@
+/**
+ * What a hosted conversation's presence says while its host speaks for
+ * it: parked as the host rests it, and running as the host wakes it.
+ *
+ * A conversation's own pi writes its presence, and says parked as it
+ * parks idle. One whose child crashed or was stopped never said so: the
+ * host rested it parked ("its process ended, parked"), but its presence
+ * still named the dead child, busy or ended, so the census read it gone
+ * and no question woke it; on 28 November 1DZYLJ sat so for four hours
+ * (#2483). The other way round, a woken one kept saying parked until its
+ * new pi first published, which a start waiting its turn put off for
+ * minutes (1HE06W, I9ZA9A, OYZZ3G, 15277F02). So the host rewrites the
+ * presence itself at both turns: parked, with its wake file, as it takes
+ * one on resting; running as a wake starts it; parked again where that
+ * wake started nothing and its wake is still watched.
+ */
+import { join } from "node:path";
+import { stateDir } from "../../lib/internal/paths.ts";
+import { parkedPresence, wokenPresence } from "../../lib/mesh/parked.ts";
+import { rewritePresence } from "../../lib/mesh/presence.ts";
+
+/** What the host says of a conversation in its presence. */
+export interface ParkPresence {
+	/** It rests parked, woken through `wake`: said as an idle park says it. */
+	parked(sessionId: string, wake: string): void;
+	/** A wake starts it: said as running until its own pi says more. */
+	woken(sessionId: string): void;
+}
+
+/**
+ * The presences under `dir`, the mesh's by default, rewritten for the
+ * host. A rewrite that fails is reported, never thrown: the park or wake
+ * goes on, and the conversation's own pi says the truth once it runs.
+ */
+export function parkPresence(options: {
+	readonly report: (error: unknown) => void;
+	readonly dir?: string;
+	readonly now?: () => Date;
+}): ParkPresence {
+	const dir = options.dir ?? join(stateDir("mesh-workflow"), "presence");
+	const now = options.now ?? (() => new Date());
+	const rewrite = (
+		sessionId: string,
+		change: Parameters<typeof rewritePresence>[2],
+	) => {
+		try {
+			rewritePresence(dir, sessionId, change);
+		} catch (error) {
+			options.report(error);
+		}
+	};
+	return {
+		parked: (sessionId, wake) =>
+			rewrite(sessionId, (presence) => parkedPresence(presence, wake, now())),
+		woken: (sessionId) =>
+			rewrite(sessionId, (presence) => wokenPresence(presence, now())),
+	};
+}

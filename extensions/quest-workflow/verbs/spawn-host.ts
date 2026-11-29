@@ -43,6 +43,8 @@ import {
 	heldByHost,
 	holdOf,
 	hostHold,
+	type WakeWriter,
+	wakeHeld,
 } from "../../../lib/internal/session/host-holds.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import {
@@ -557,14 +559,27 @@ export async function resumeInHost(
 
 /**
  * The answer for a conversation a host holds: nothing opened, and how to
- * reach it through that host.
+ * reach it through that host. One its running host holds parked, idle or
+ * after its process ended, is woken through its wake file first and
+ * answered as one open there (#2483): refusing it left 1DZYLJ parked for
+ * four hours while its quest owned four open PRs. One whose wake can't be
+ * written is answered as held, saying how it wakes.
  */
-export function reachedInHost(sessionId: string, hold: HostHold): QuestResult {
-	return ok(heldByHost(sessionId, hold), {
+export function reachedInHost(
+	sessionId: string,
+	hold: HostHold,
+	write?: WakeWriter,
+): QuestResult {
+	const woken = wakeHeld(sessionId, hold, "quest-spawn", write);
+	const said = woken
+		? `Woke session ${sessionId}, which the ${hold.key} host held parked, through its wake file, so nothing else was opened on its log. ${heldByHost(sessionId, woken)}`
+		: heldByHost(sessionId, hold);
+	return ok(said, {
 		how: "hosted",
 		host: hold.key,
 		sessionId,
-		open: hold.open,
+		open: (woken ?? hold).open,
+		...(woken ? { woken: true } : {}),
 		adopted: false,
 		attach: attachWords(hold, sessionId),
 	});

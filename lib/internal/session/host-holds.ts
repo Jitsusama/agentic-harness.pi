@@ -28,7 +28,9 @@ import {
 	rosterDir,
 } from "../../core/session/roster.ts";
 import { lastingPath } from "../reload/loaded.ts";
-import { type Looking, liveHolder } from "./one-writer.ts";
+import { writeWhole } from "../write-whole.ts";
+import { hostRunning, type Looking, liveHolder } from "./one-writer.ts";
+import { readParked } from "./park.ts";
 
 /** A host holding a conversation. */
 export interface HostHold {
@@ -38,8 +40,13 @@ export interface HostHold {
 	readonly realm: string;
 	/** Open in a running host now, rather than only kept for its resume. */
 	readonly open: boolean;
-	/** Kept, not open, by a running host that parked it while idle, so a wake takes it up rather than a start. */
+	/**
+	 * Kept, not open, by a running host that holds it parked, idle or after
+	 * its process ended, so a wake takes it up rather than a start.
+	 */
 	readonly parked?: boolean;
+	/** The file that wakes it while it is parked, as its park marker names it. */
+	readonly wake?: string;
 	/** Kept, not open, by a running host that couldn't run it, so only the host's next start takes it up. */
 	readonly stranded?: boolean;
 }
@@ -47,6 +54,8 @@ export interface HostHold {
 /** Where the lists and rosters are; the machine's unless a test sets them. */
 export interface HoldsLooking extends Looking {
 	readonly rosters?: string;
+	/** park-workflow's folder, whose markers say which conversations are parked. */
+	readonly parks?: string;
 }
 
 /** A host key's realm: the key without its kind. */
@@ -138,7 +147,11 @@ export function holdOf(key: string, open: boolean): HostHold {
 
 /**
  * The host holding a conversation: open in a running host, else kept on
- * a roster for resume, else none.
+ * a roster, parked where that host runs and its park marker stands, else
+ * for resume, else none. A host parks one idle, and rests one parked once
+ * its child ended, writing the marker either way (#2483), so the hold
+ * says how a wake reaches it rather than waiting on a start that, with
+ * its host running, never comes.
  */
 export async function hostHold(
 	sessionId: string,
@@ -147,7 +160,11 @@ export async function hostHold(
 	const live = await liveHolder(sessionId, looking);
 	if (live) return holdOf(live.key, true);
 	const key = rosterHolds(looking.rosters).get(sessionId);
-	return key === undefined ? undefined : holdOf(key, false);
+	if (key === undefined) return undefined;
+	const kept = holdOf(key, false);
+	const marker = readParked(sessionId, looking.parks);
+	if (marker === undefined || !(await hostRunning(key, looking))) return kept;
+	return { ...kept, parked: true, wake: marker.wake };
 }
 
 /**
@@ -278,6 +295,41 @@ export function viewingWords(
 	return ["sh", "-c", script, "sh", ...attach, ...after];
 }
 
+/** Writes a parked conversation's wake file, naming what asked; throws where it can't. */
+export type WakeWriter = (file: string, sessionId: string, by: string) => void;
+
+/**
+ * Wake a conversation its running host holds parked, through its wake
+ * file, as a sender's wake does (park.ts's askWake), so a spawn or reopen
+ * answers it as one open there rather than refusing it (#2483). Answers
+ * the hold it is open under, or nothing for one not parked or whose wake
+ * couldn't be written, which stays parked.
+ */
+export function wakeHeld(
+	sessionId: string,
+	hold: HostHold,
+	by: string,
+	write: WakeWriter = writeWakeFile,
+): HostHold | undefined {
+	if (!hold.parked || hold.wake === undefined) return undefined;
+	try {
+		write(hold.wake, sessionId, by);
+	} catch {
+		// Unwritten, it stays parked, and its answer says how it wakes.
+		return undefined;
+	}
+	const { parked: _parked, wake: _wake, ...held } = hold;
+	return { ...held, open: true };
+}
+
+/** Write a wake file whole, never in place, since a host reads it as it appears. */
+function writeWakeFile(file: string, sessionId: string, by: string): void {
+	writeWhole(
+		file,
+		`${JSON.stringify({ session: sessionId, messageId: by, at: new Date().toISOString() })}\n`,
+	);
+}
+
 /** What a reader says of a conversation a host holds, and how to reach it. */
 export function heldByHost(sessionId: string, hold: HostHold): string {
 	if (hold.stranded)
@@ -288,7 +340,7 @@ export function heldByHost(sessionId: string, hold: HostHold): string {
 	const where = hold.open
 		? `is open in the ${hold.key} host`
 		: hold.parked
-			? `is parked in the ${hold.key} host, and a key in its window or a message to it wakes it`
+			? `is parked in the ${hold.key} host, and wakes as anything is written to its wake file${hold.wake ? `, ${hold.wake}` : ""}, as a message to it, a key in its window, or a quest spawn or reopen of it writes`
 			: `is kept by the ${hold.key} host, which takes it up again as it starts`;
 	return `Session ${sessionId} ${where}, so nothing else was opened on its log, which would give it a second writer. Reach it through its host, with the launcher's Go To or: ${attachWords(hold, sessionId).join(" ")}`;
 }

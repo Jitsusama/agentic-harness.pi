@@ -65,6 +65,7 @@ import {
 	overWaiting,
 	type WholeWritesOptions,
 	wholeWrites,
+	writeWhole,
 } from "../internal/write-whole.ts";
 import type { QuestFrontMatter } from "../quest/types.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
@@ -736,6 +737,28 @@ export function createPresences(
 	};
 }
 
+/**
+ * Rewrite one session's presence file now, as `change` makes what it says,
+ * for a holder speaking for a session whose own pi can't: a host whose
+ * child ended, or that wakes one (parked.ts). Read and written on the
+ * thread, past any host's mirror, so it lands before whatever the holder
+ * does next, a child's own first publish among it. Answers what it wrote;
+ * nothing where there is no presence, or `change` leaves it as it is.
+ */
+export function rewritePresence(
+	dir: string,
+	session: string,
+	change: (presence: Presence) => Presence | undefined,
+): Presence | undefined {
+	const path = join(dir, presenceFileName(session));
+	const now = read(path);
+	if (now === undefined) return undefined;
+	const next = change(now);
+	if (next === undefined) return undefined;
+	writeWhole(path, JSON.stringify(next));
+	return next;
+}
+
 /** Presence files, as a folder of them is read or mirrored. */
 const PRESENCE_FILES: MirroredFiles<Presence> = {
 	suffix: ".json",
@@ -781,7 +804,7 @@ function endedAtOnce(events: FeedEvents<Presence>): Feed {
 }
 
 /** A session's presence file's name, by its id. */
-function presenceFileName(session: string): string {
+export function presenceFileName(session: string): string {
 	return `${session.replace(/[^A-Za-z0-9-]/g, "_")}.json`;
 }
 
