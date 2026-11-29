@@ -249,11 +249,14 @@ async function namesTrunk(
 }
 
 /**
- * The merge base of the trunk and the head, or nothing when that is the
- * commit named and the trunk was fetched, since the note would say
- * nothing. A head the trunk holds has landed, and reads from the base
- * as named; one the base already holds has nothing to review, which is
- * refused.
+ * Where the range reads from: of the trunk's merge base with the head
+ * and the named base's, the one that holds the other, so neither the
+ * trunk's commits nor the base's own (a local main's unpushed work) are
+ * read as the change's; or nothing when that is the commit named and
+ * the trunk was fetched, since the note would say nothing. Two that
+ * have parted are refused, since no one base leaves both out. A head
+ * the trunk holds has landed, and reads from the base as named; one the
+ * base already holds has nothing to review, which is refused.
  */
 async function fromTrunk(
 	git: Git,
@@ -267,9 +270,7 @@ async function fromTrunk(
 			`${tip.slice(0, SHORT_SHA)} has landed on ${trunk.ref}, and ${named.slice(0, SHORT_SHA)} already holds it, so the range is empty. Ask with the commit the change was cut from as the base.`,
 		);
 	}
-	const merged = landed
-		? named
-		: ((await git("merge-base", trunk.commit, tip)) ?? named);
+	const merged = landed ? named : await laterBase(git, trunk, named, tip);
 	if (merged === named && trunk.stale === undefined) return undefined;
 	return {
 		reason: "trunk",
@@ -278,6 +279,27 @@ async function fromTrunk(
 		named,
 		...(trunk.stale ? { stale: trunk.stale } : {}),
 	};
+}
+
+/**
+ * The later of the head's merge bases with the trunk and with the named
+ * base, refused when neither holds the other.
+ */
+async function laterBase(
+	git: Git,
+	trunk: Trunk,
+	named: string,
+	tip: string,
+): Promise<string> {
+	const byTrunk = await git("merge-base", trunk.commit, tip);
+	const byNamed = await git("merge-base", named, tip);
+	if (byTrunk === undefined) return byNamed ?? named;
+	if (byNamed === undefined || (await holds(git, byTrunk, byNamed)))
+		return byTrunk;
+	if (await holds(git, byNamed, byTrunk)) return byNamed;
+	throw new Error(
+		`${tip.slice(0, SHORT_SHA)} parted from ${trunk.ref} at ${byTrunk.slice(0, SHORT_SHA)} and from ${named.slice(0, SHORT_SHA)} at ${byNamed.slice(0, SHORT_SHA)}, and neither holds the other, so no one base leaves out both lines' own commits. Ask with the commit the change was cut from as the base.`,
+	);
 }
 
 /** A base the head doesn't hold and the trunk doesn't hold, refused. */

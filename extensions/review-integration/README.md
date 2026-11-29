@@ -134,10 +134,13 @@ session that asked, until each participant has ended
 A local range whose base names the trunk (origin's HEAD when it
 names a plain branch, else `main`, else `master`), as
 `origin/<trunk>` or as a commit the trunk holds, is read from the
-merge base of the trunk and the head, and its description names
-both commits. A local branch of the trunk's name counts as the
-trunk while it tracks origin's, and otherwise only as a commit the
-trunk holds. The trunk is read at
+later of the head's merge bases with the trunk and with the base,
+so neither the trunk's commits nor the base's own unpushed ones are
+read as the change's, and its description names both commits. A
+head that parted from both, neither base holding the other, is
+refused. A local branch of the trunk's name counts as the trunk
+while it tracks origin's, and otherwise only as a commit the trunk
+holds. The trunk is read at
 `refs/prefetch/remotes/origin/<trunk>` when the repository has
 one, fetching nothing, unless the tracking ref is newer; otherwise
 the trunk alone is fetched first, for at most 60 seconds, and a

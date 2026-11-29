@@ -256,6 +256,43 @@ describe("a base that names the trunk", () => {
 		});
 	});
 
+	it("leaves a tracking local trunk's unpushed commits out of a topic cut from it", async () => {
+		await git(clone, "checkout", "-q", "main");
+		await commit(clone, "local-only.ts");
+		await branch("topic", "main");
+
+		expect(
+			await upstreamBase(exec, fetch, clone, "main", "topic"),
+			"the merge base with origin's trunk would review the local main's own commit as the change's",
+		).toBeUndefined();
+	});
+
+	it("counts no local branch of the trunk's name that tracks another branch", async () => {
+		await git(clone, "push", "-q", "origin", "origin/main:refs/heads/other");
+		await git(clone, "fetch", "-q", "origin", "other");
+		await git(clone, "branch", "-q", "--set-upstream-to=origin/other", "main");
+		await git(clone, "checkout", "-q", "main");
+		await commit(clone, "local-only.ts");
+		await branch("topic", "origin/main");
+
+		await expect(
+			upstreamBase(exec, fetch, clone, "main", "topic"),
+		).rejects.toThrow(/is on neither topic nor origin\/main/);
+	});
+
+	it("refuses a head that parted from both the trunk and a tracking local trunk", async () => {
+		await git(clone, "checkout", "-q", "main");
+		await commit(clone, "local-only.ts");
+		await branch("topic", "main");
+		await trunkMoves(1);
+		await git(clone, "fetch", "-q", "origin", "main");
+		await git(clone, "merge", "-q", "--no-edit", "origin/main");
+
+		await expect(
+			upstreamBase(exec, fetch, clone, "main", "topic"),
+		).rejects.toThrow(/neither holds the other/);
+	});
+
 	it("reads a local branch of the trunk's name that tracks nothing as named", async () => {
 		await git(clone, "checkout", "-q", "main");
 		await commit(clone, "local-only.ts");
