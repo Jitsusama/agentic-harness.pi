@@ -64,6 +64,9 @@ import {
 
 afterEach(disposeAll);
 
+/** The runner that paces its removals, the only one taking unpushed trees. */
+const paced = { betweenIdleTakes: async () => {} };
+
 describe("sweeping the trees whose sessions have ended", () => {
 	it("takes an ended session's merged tree, and its branch trunk has", async () => {
 		const { main, memory, cut, sweep } = await setUp();
@@ -342,7 +345,7 @@ describe("sweeping the trees whose sessions have ended", () => {
 		const head = (await git(tree, "rev-parse", "HEAD")).trim();
 		await settle(tree);
 
-		const outcome = await sweep();
+		const outcome = await sweep([], undefined, paced);
 
 		expect(outcome.taken).toEqual([
 			{ path: tree, branch: "unpushed", unpushed: true },
@@ -352,6 +355,46 @@ describe("sweeping the trees whose sessions have ended", () => {
 			(await git(main, "rev-parse", "unpushed")).trim(),
 			"the branch, still at the commit no remote holds",
 		).toBe(head);
+	});
+
+	it("leaves a settled tree on a branch no remote holds to the runner that paces its removals", async () => {
+		// A host's sweep runs on its own thread, and the first run meets a
+		// backlog of hundreds, which it would take back to back.
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-host");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settle(tree);
+
+		const outcome = await sweep();
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "nothing holds it, but unpushed-host is not contained in trunk, so it is either a squash merge or the only copy of that work",
+			},
+		]);
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("keeps a settled tree on a branch no remote holds that a process stands in as it would go", async () => {
+		// Its branch is read outside its record's lock, so who stands in it
+		// is asked under the lock, just before the move.
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-busy");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settle(tree);
+
+		const outcome = await sweep([], undefined, {
+			...paced,
+			busyAmong: async (paths) => new Set(paths),
+		});
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{ path: tree, why: "a session took it up again" },
+		]);
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 	});
 
 	it("keeps a tree with a commit on no remote within the day, or one a quest claims", async () => {
@@ -392,7 +435,7 @@ describe("sweeping the trees whose sessions have ended", () => {
 		writeFileSync(join(tree, ".env"), "only here\n");
 		await settle(tree);
 
-		const outcome = await sweep();
+		const outcome = await sweep([], undefined, paced);
 
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.kept).toEqual([
@@ -412,7 +455,7 @@ describe("sweeping the trees whose sessions have ended", () => {
 		await git(tree, "reset", "-q", "--hard", "HEAD~1");
 		await settle(tree);
 
-		const outcome = await sweep();
+		const outcome = await sweep([], undefined, paced);
 
 		expect(outcome.taken).toEqual([]);
 		expect(outcome.kept).toEqual([

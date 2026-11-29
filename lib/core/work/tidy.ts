@@ -108,6 +108,12 @@ export interface OrphanAsk {
 	 */
 	settled?: (path: string) => boolean;
 	/**
+	 * Whether `settled` offers a tree on a branch no remote holds too; kept
+	 * otherwise, as before. Only for a runner that paces its removals and
+	 * reads each such tree's branch before it takes it.
+	 */
+	unpushedToo?: true;
+	/**
 	 * Whether a detached tree is a snapshot the broker cut that still sits
 	 * at the commit it was cut at and never left it, given its path and the
 	 * commit it sits at. Such a
@@ -310,11 +316,11 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		// Off its remote, the branch's commits are still kept by the branch,
 		// which no removal deletes, as merged-branch.ts drops only one trunk
 		// holds. The tree is not the copy of that work while its branch holds
-		// all it has, which the sweep reads under the tree's lock before it
-		// takes: no ignored or hidden file, no stash on its branch, and no
+		// all it has, which the paced sweep reads just before it takes the
+		// tree: no ignored or hidden file, no stash on its branch, and no
 		// commit its HEAD stood at that no branch or remote holds. On 29
 		// November each sweep kept 176 such trees, many weeks old.
-		if (ask.settled?.(tree.path)) {
+		if (ask.unpushedToo && ask.settled?.(tree.path)) {
 			reclaimable.push({
 				path: tree.path,
 				branch: tree.branch,

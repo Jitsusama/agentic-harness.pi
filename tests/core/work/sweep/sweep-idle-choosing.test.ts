@@ -132,6 +132,36 @@ describe("choosing the snapshots to take", () => {
 		expect(left, "the one its count left").toEqual([1]);
 	});
 
+	it("judges no more once the run's moment passes during a take, below its floor", async () => {
+		// A take may carry the run past its moment with no pause between, so
+		// the moment is asked before each judgement, whatever the floor.
+		const many = idleFakes(IDLE_TAKES_PER_SWEEP + 2);
+		const left: number[] = [];
+		let past = false;
+		const chosen: string[] = [];
+
+		for await (const one of eachIdleSnapshot(many.trees, {
+			...many.choice,
+			most: 200,
+			spent: () => false,
+			stopped: () => past,
+			left: (count) => left.push(count),
+		})) {
+			chosen.push(one.tree.path);
+			past = true;
+		}
+
+		expect(chosen, "the one taken before the moment").toEqual(
+			many.oldestFirst.slice(0, 1),
+		);
+		expect([...many.judgedIn], "git asked only in that one").toEqual(
+			many.oldestFirst.slice(0, 1),
+		);
+		expect(left, "every other, left for the next run").toEqual([
+			IDLE_TAKES_PER_SWEEP + 1,
+		]);
+	});
+
 	it("says nothing is left when its count stops it with only busy ones after", async () => {
 		const many = idleFakes(4);
 		const left: number[] = [];

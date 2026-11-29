@@ -1143,6 +1143,10 @@ async function sweepRepository(
 			unattributed: held.unattributed,
 			settled: (path) =>
 				headStillSince(path, (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS),
+			// Only a runner that paces its removals takes trees no remote holds:
+			// the first run meets a backlog of hundreds, which a host's sweep
+			// would take back to back on its own thread.
+			...(deps.betweenIdleTakes === undefined ? {} : { unpushedToo: true }),
 			stillPinned: (path, commit) =>
 				commit !== undefined && pins.get(path) === commit,
 			...(merged ? { landed: (commit: string) => merged.get(commit) } : {}),
@@ -1182,26 +1186,7 @@ async function sweepRepository(
 		let unread = false;
 		// Set under the lock when a landed tree left its merged head.
 		let left = false;
-		// Set under the lock when an unpushed tree holds more than its branch.
-		let beyondItsBranch = false;
-		// A tree on a branch no remote holds goes only while its branch holds
-		// all it has, read under its record's lock just before the move, as
-		// an idle worktree's is: no ignored or hidden file, no stash, and no
-		// commit its HEAD stood at that no branch or remote holds, as one
-		// reset away or replaced by a rebase. On 29 November 92 of 191 such
-		// trees held a commit of that last kind.
-		const onlyItsBranch = async () =>
-			!offer.unpushed ||
-			(await nothingButItsBranch(deps.exec, tree.path))?.branch ===
-				offer.branch;
 		const landed = offer.landed !== undefined;
-		// Merged at its HEAD when chosen, and taken only while it still sits
-		// there on the same branch, read again under its record's lock.
-		const stillLanded = async () =>
-			!landed ||
-			(offer.branch !== undefined &&
-				offer.commit !== undefined &&
-				(await stillAt(deps.exec, tree.path, offer.branch, offer.commit)));
 		// A landed tree goes the hour its pull request merged, with no day's
 		// settle, and the first run takes the backlog of hundreds, as it does
 		// of settled unpushed trees: each but the first waits the runner's
@@ -1215,6 +1200,34 @@ async function sweepRepository(
 			leftForTheNextRun(tree, outcome);
 			continue;
 		}
+		// A tree on a branch no remote holds goes only while its branch holds
+		// all it has: no ignored or hidden file, no stash, and no commit its
+		// HEAD stood at that no branch or remote holds, as one reset away or
+		// replaced by a rebase. On 29 November 92 of 191 such trees held a
+		// commit of that last kind. Read after the pause and outside its
+		// record's lock, which others take over at thirty seconds, as a status
+		// and a reflog walk of a large tree may take longer on a loaded
+		// machine; under the lock, the tree must still sit where this read it,
+		// with nobody in it.
+		const read = offer.unpushed
+			? await nothingButItsBranch(deps.exec, tree.path)
+			: undefined;
+		if (offer.unpushed && read?.branch !== offer.branch) {
+			outcome.kept.push({
+				path: tree.path,
+				why: "no remote holds its branch, and git can't show its branch holds all it has",
+			});
+			continue;
+		}
+		// Where it was read: merged at its HEAD when chosen, or holding only
+		// its branch just now. It goes only while it still sits there on the
+		// same branch, read again under its record's lock.
+		const at = read?.commit ?? offer.commit;
+		const stillWhereRead = async () =>
+			(!landed && !offer.unpushed) ||
+			(offer.branch !== undefined &&
+				at !== undefined &&
+				(await stillAt(deps.exec, tree.path, offer.branch, at)));
 		await takeBack(
 			deps,
 			facts,
@@ -1232,20 +1245,20 @@ async function sweepRepository(
 			// A claimed tree is one a session comes back to, as a landed one
 			// is just after its merge, and the takes before it may have taken
 			// minutes, so who works in it is asked again under its record's
-			// lock, just before the move, as an idle snapshot's is.
+			// lock, just before the move, as an idle snapshot's is. An unpushed
+			// one's reading above was made outside the lock, so whoever stands
+			// in it is asked there too: a session writing since would be one.
 			(take) =>
 				deps.memory.whileUnheld(
 					tree.path,
 					async () => {
-						if (claimedPaths.has(path) || landed) {
+						if (claimedPaths.has(path) || landed || offer.unpushed) {
 							const again = await takenUpAgain(deps, tree);
 							unread = again === "can't say";
 							if (again !== "left") return false;
 						}
-						left = !(await stillLanded());
-						if (left) return false;
-						beyondItsBranch = !(await onlyItsBranch());
-						return !beyondItsBranch && take();
+						left = !(await stillWhereRead());
+						return !left && take();
 					},
 					facts,
 				),
@@ -1253,8 +1266,8 @@ async function sweepRepository(
 				unread: () => unread,
 				left: () => left,
 				why: () =>
-					beyondItsBranch
-						? "no remote holds its branch, and git can't show its branch holds all it has"
+					left && offer.unpushed
+						? "it left the branch and head it was read at"
 						: undefined,
 			},
 		);
