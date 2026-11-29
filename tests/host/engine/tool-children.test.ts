@@ -115,7 +115,7 @@ describe("reaping a conversation's tool children", () => {
 		});
 		expect(table.killed, "one kill for the one group").toEqual(["group 10"]);
 		expect(
-			[...table.pids()].sort(),
+			[...(await table.pids())].sort(),
 			"the host, b's child and a stranger live on",
 		).toEqual([1, 20, 30]);
 	});
@@ -131,7 +131,7 @@ describe("reaping a conversation's tool children", () => {
 			pids: [5],
 		});
 		expect(
-			[...table.pids()].sort(),
+			[...(await table.pids())].sort(),
 			"the host's group otherwise untouched",
 		).toEqual([1, 2]);
 	});
@@ -146,9 +146,10 @@ describe("reaping a conversation's tool children", () => {
 			groups: [20],
 			pids: [],
 		});
-		expect([...table.pids()].sort(), "the carried call runs on").toEqual([
-			1, 10,
-		]);
+		expect(
+			[...(await table.pids())].sort(),
+			"the carried call runs on",
+		).toEqual([1, 10]);
 	});
 
 	// A record that won't read, for EIO or too many open files, may be a
@@ -195,7 +196,7 @@ describe("reaping a conversation's tool children", () => {
 		const carried = { marks: new Set(["call-1"]), groups: new Set([10]) };
 		expect((await reapToolChildren("a", table, carried)).groups).toEqual([20]);
 		expect(
-			[...table.pids()].sort(),
+			[...(await table.pids())].sort(),
 			"the carried call and what it started run on",
 		).toEqual([1, 10, 11]);
 	});
@@ -221,7 +222,7 @@ describe("reaping a conversation's tool children", () => {
 				pids: [30],
 			});
 			expect(
-				[...table.pids()].sort(),
+				[...(await table.pids())].sort(),
 				"the host and the two moved out live on",
 			).toEqual([1, 20, 31]);
 		});
@@ -324,7 +325,9 @@ describe("reaping a conversation's tool children", () => {
 			groups: [],
 			pids: [11],
 		});
-		expect([...table.pids()].sort(), "the kept one lives on").toEqual([1, 10]);
+		expect([...(await table.pids())].sort(), "the kept one lives on").toEqual([
+			1, 10,
+		]);
 	});
 
 	it("answers nothing when no process carries the marker", async () => {
@@ -509,7 +512,9 @@ describe("reaping what a dead host left behind", () => {
 				},
 			});
 			expect((await reapLeftBehind("test-host", table)).groups).toEqual([10]);
-			expect([...table.pids()].sort(), "the tunnel lives on").toEqual([1, 20]);
+			expect([...(await table.pids())].sort(), "the tunnel lives on").toEqual([
+				1, 20,
+			]);
 		} finally {
 			vi.unstubAllEnvs();
 		}
@@ -574,7 +579,7 @@ describe("reading the process table", () => {
 		markAsOwner(report, linuxProcessTable(noProc()));
 		expect(report).toHaveBeenCalledExactlyOnceWith(NO_PROC_NOTICE);
 		expect(NO_PROC_NOTICE, "the notice says what it costs").toMatch(
-			/^This machine has no \/proc, so no conversation's tool processes are ever ended/,
+			/^This machine has no \/proc, and no ps that reads this process, so no conversation's tool processes are ever ended/,
 		);
 	});
 

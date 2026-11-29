@@ -4,6 +4,7 @@
  * once removed or swept.
  */
 
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
@@ -12,6 +13,7 @@ import {
 	readdirSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -128,6 +130,36 @@ describe("the stub a call is kept with", () => {
 		expect(stub).not.toMatch(/\bwait\b/);
 		expect(stub).not.toContain("<>");
 		expect(stub, "it looks for its tee").toContain("kill -0 $t");
+	});
+
+	// With no `sleep` on the PATH a look can't pause, and bash said
+	// "command not found" at each of its fifty.
+	it("says nothing of a `sleep` the PATH lacks", async () => {
+		const found = (name: string) =>
+			execFileSync("sh", ["-c", `command -v ${name}`], {
+				encoding: "utf8",
+			}).trim();
+		const onlyTee = mkdtempSync(join(tmpdir(), "tee-"));
+		made.push(onlyTee);
+		symlinkSync(found("tee"), join(onlyTee, "tee"));
+		const stub = await keepingStub(onlyTee, "darwin");
+		if (stub === undefined) throw new Error("this machine's tee can't keep");
+		const keep = await makeKept(folder());
+		// Its child holds the tee open, so the stub looks for it.
+		// Nothing on its stdin, or a bash built to read its bashrc when that
+		// is a socket, as from sshd, would find a PATH of its own there.
+		const said = spawnSync(found("bash"), ["-c", stub], {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+			env: {
+				PATH: onlyTee,
+				PI_BASH_KEEP: keep,
+				PI_BASH_COMMAND: `${found("sleep")} 0.3 & echo out`,
+			},
+		});
+		expect(said.stderr, "nothing said of sleep").toBe("");
+		expect(said.status).toBe(0);
+		expect(endOf(keep), "its status still written").toBe(0);
 	});
 });
 

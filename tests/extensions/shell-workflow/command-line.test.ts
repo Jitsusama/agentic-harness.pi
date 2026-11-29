@@ -58,7 +58,7 @@ describe("a command whose shell no longer carries it", () => {
 		const said = await run(
 			[
 				"sleep 271 & target=$!",
-				"pkill -f 'sleep 271'",
+				"pkill -f '^sleep 271$'",
 				'wait $target; echo "target ended $?"',
 				"echo survived",
 			].join("\n"),
@@ -72,7 +72,7 @@ describe("a command whose shell no longer carries it", () => {
 		const said = await run(
 			[
 				"sleep 272 & target=$!",
-				"found=$(pgrep -f 'sleep 272' | tr '\\n' ' ')",
+				"found=$(pgrep -f '^sleep 272$' | tr '\\n' ' ')",
 				'kill $target; echo "found [$found] target [$target ]"',
 			].join("\n"),
 		);

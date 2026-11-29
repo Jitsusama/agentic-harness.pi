@@ -2,7 +2,8 @@
 
 Helpers tests across the package share: reading a list's item without
 reading past its end, waiting on a condition rather than sleeping, asking
-about real processes, a fake for running commands, a watch over the child
+about real processes, a Mac's `ps` stood in for, a fake for running
+commands, a watch over the child
 processes this process starts and whether each held the loop, a stand-in
 pi-spawner that reads pi's requests and answers with
 frames, a stand-in landrun that keeps only the variables it is told

@@ -139,7 +139,8 @@ no caller reads by.
   there and says its end in the words its own pi would have, and the
   record of each one a session hands to a job, so the session takes it
   up again after a kill that carried nothing (`kept-jobs.ts`); and the
-  reaper that kills what a call left, by its mark; and the shell
+  reaper that kills what a call left, by its mark, read on a Mac from
+  `ps` (`darwin-ps.ts`); and the shell
   habits the standing rules forbid (output cut with tail, long
   sleeps, git stash), as `shell-habit-interceptor` catches them
   (`shell-habits.ts`).

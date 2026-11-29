@@ -532,7 +532,8 @@ const TEE_LOOKS = 50;
  * XNU's /dev/fd refuses for a pipe's read end. So it looks whether the
  * tee is there every {@link TEE_LOOK_SECONDS}, for at most a second, as
  * Linux's watchdog stops its wait. With no `sleep` on the PATH it waits
- * for nothing, as a shell that could not wait did before.
+ * for nothing, as a shell that could not wait did before, rather than
+ * saying "command not found" at each look.
  */
 function darwinKeepingStub(teeFlags: string): string {
 	return [
@@ -541,7 +542,7 @@ function darwinKeepingStub(teeFlags: string): string {
 		"s=$?",
 		"t=$!",
 		"n=0",
-		`while kill -0 $t 2>/dev/null && [ $n -lt ${TEE_LOOKS} ]; do sleep ${TEE_LOOK_SECONDS}; n=$((n+1)); done`,
+		`command -v sleep >/dev/null 2>&1 && while kill -0 $t 2>/dev/null && [ $n -lt ${TEE_LOOKS} ]; do sleep ${TEE_LOOK_SECONDS}; n=$((n+1)); done`,
 		`printf '%s\\n' "$s" > "$${KEEP_VARIABLE}.end"`,
 		"exit $s",
 	].join("; ");

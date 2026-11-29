@@ -116,6 +116,7 @@ describe("carried shells", () => {
 	): ReturnType<typeof carriedShells> {
 		return carriedShells({
 			stateDir,
+			platform: "linux",
 			jobs: "jobs.slice/jobs.service",
 			ownCgroup: () => OWN_CGROUP,
 			scoped: false,
@@ -173,6 +174,47 @@ describe("carried shells", () => {
 		}).look(() => false);
 		expect(stopped, "no group is killed on a pid's word alone").toEqual([]);
 		expect(kept(), "the record is let go").toEqual([]);
+	});
+
+	// A Mac has no cgroup to move a call into, and launchd's stop of the
+	// host leaves the groups its calls lead; its `ps` proves each one's mark.
+	describe("on a Mac", () => {
+		const due = (mark: string): KeptCall => ({
+			session: "s1",
+			job: "j1",
+			label: "make test",
+			at: 0,
+			work: shell(mark, { pid: 200 }),
+		});
+
+		it("keeps calls with neither a jobs cgroup nor scopes", () => {
+			expect(make({ jobs: "", scoped: false, platform: "darwin" }).keeps).toBe(
+				true,
+			);
+		});
+
+		it("stops a due call only once its table shows the call's own mark", async () => {
+			now = STRAY_FOR_MS + 1;
+			const look = async (environ: Record<string, string>) => {
+				writeFileSync(
+					join(stateDir, KEPT_FILE),
+					`${JSON.stringify([due("m1")])}\n`,
+				);
+				await make({
+					platform: "darwin",
+					running: undefined,
+					table: table({ 200: { cgroup: OWN, environ } }),
+				}).look(() => false);
+			};
+
+			await look({ [CALL_VARIABLE]: "m1" });
+			expect(stopped, "its mark proves it the call").toHaveLength(1);
+
+			stopped = [];
+			await look({ [CALL_VARIABLE]: "m2" });
+			expect(stopped, "a pid taken again is never stopped").toEqual([]);
+			expect(kept(), "and its record is let go").toEqual([]);
+		});
 	});
 
 	it("keeps nothing where there is no jobs cgroup", () => {

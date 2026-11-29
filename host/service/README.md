@@ -249,9 +249,11 @@ input pipeline or screen. No unit or running host is installed yet.
   module does, since without it the 45 s default outlasts launchd's
   own 20 s. It says as it starts which way it
   decided, and keeps its Label from its conversations, so a pi-host a
-  tool starts never passes for the job. A Mac has no /proc, so what
-  its conversations' tools leave running is never ended, and no
-  carried call is killed on its pid's word alone; it says so as it
+  tool starts never passes for the job. A Mac has no /proc, so it
+  reads its processes through `ps`
+  (host/engine/darwin-process-table.ts): a carried call is killed only once `ps` shows its mark, never on its
+  pid's word alone. Where `ps` can't read the host itself, what its
+  conversations' tools leave running is never ended; it says so as it
   starts.
 - quiet.ts: the probes a host's restart waits on, from the unit's
   PI_HOST_RESTART_WAITS_ON, a JSON list of `{ "while", "run" }`. A

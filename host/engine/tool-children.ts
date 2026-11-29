@@ -13,8 +13,9 @@
  * whatever conversation it was for, held or not. A host holds its key alone,
  * so another live host's children are never touched. A reused pid carries no marker, so it is never mistaken for a
  * child, and an owner is its pid and the tick it started at, which no later
- * process with that pid shares. Linux's /proc is the process table. A Mac
- * has none, so there nothing is reaped, and its host says so as it starts.
+ * process with that pid shares. Linux's /proc is the process table, and
+ * on a Mac, which has none, `ps` is (darwin-process-table.ts). Where
+ * neither reads, nothing is reaped, and its host says so as it starts.
  *
  * A command a move or a release handed to another process runs on under
  * the marks of the conversation that started it, so it is spared until
@@ -48,6 +49,7 @@ import {
 	movedOut,
 	unifiedCgroup,
 } from "../../lib/internal/shell/reap.ts";
+import { darwinProcessTable } from "./darwin-process-table.ts";
 
 /** The variable naming the conversation a process was started for. */
 export const CONVERSATION_MARKER = "PI_HOST_CONVERSATION";
@@ -75,7 +77,7 @@ export interface ProcessTable {
 	/** This process's own id, never reaped. */
 	readonly self: number;
 	/** Every process id the table holds. */
-	pids(): readonly number[];
+	pids(): readonly number[] | Promise<readonly number[]>;
 	/**
 	 * A process's environment, or undefined once it is gone or unreadable. A
 	 * table may answer undefined too for one whose environment never mentions
@@ -131,13 +133,13 @@ export function conversationMarker(
 }
 
 /**
- * This process's mark as an owner: its pid and the tick it started at.
- * Where the machine keeps no table, as a Mac keeps no /proc, no reap
+ * This process's mark as an owner: its pid and the tick it started at
+ * (on a Mac, the second). Where the machine keeps no table, no reap
  * reads the mark back, so it takes the moment this process began, in
  * milliseconds. A table that is there but can't say, as an empty /proc
  * on Linux, refuses it.
  */
-export function ownerMark(table: ProcessTable = linuxProcessTable()): string {
+export function ownerMark(table: ProcessTable = processTable()): string {
 	const started = table.started(table.self);
 	if (started !== undefined) return `${table.self}:${started}`;
 	if (!readsProcesses(table))
@@ -147,18 +149,17 @@ export function ownerMark(table: ProcessTable = linuxProcessTable()): string {
 
 /**
  * Whether the machine keeps a process table at all: Linux keeps /proc,
- * and a Mac none, so nothing is ever reaped there. An empty /proc still
+ * and a Mac one `ps` reads; a Mac whose `ps` can't say when this process
+ * started keeps none, so nothing is ever reaped there. An empty /proc still
  * counts as one, so its host refuses to start rather than reap nothing.
  */
-export function readsProcesses(
-	table: ProcessTable = linuxProcessTable(),
-): boolean {
+export function readsProcesses(table: ProcessTable = processTable()): boolean {
 	return !(table.absent?.() ?? false);
 }
 
 /** What a host says once as it starts where the machine keeps no process table. */
 export const NO_PROC_NOTICE =
-	"This machine has no /proc, so no conversation's tool processes are ever ended: what a stop, a close or a restart leaves running runs on until someone ends it";
+	"This machine has no /proc, and no ps that reads this process, so no conversation's tool processes are ever ended: what a stop, a close or a restart leaves running runs on until someone ends it";
 
 /**
  * This process's owner mark as its host starts, saying once, where the
@@ -167,7 +168,7 @@ export const NO_PROC_NOTICE =
  */
 export function markAsOwner(
 	report: (said: string) => void,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 ): string {
 	const mark = ownerMark(table);
 	if (!readsProcesses(table)) report(NO_PROC_NOTICE);
@@ -186,7 +187,7 @@ interface Sought {
  */
 export async function reapToolChildren(
 	sessionId: string,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 	spared?: CarriedCalls,
 	among?: readonly number[],
 ): Promise<Reaped> {
@@ -206,7 +207,7 @@ export async function reapToolChildren(
  * before pi builds it.
  */
 export async function markedByConversation(
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 ): Promise<Map<string, number[]>> {
 	const byConversation = new Map<string, number[]>();
 	const found = await markedWhere(
@@ -235,7 +236,7 @@ export async function markedByConversation(
  */
 export async function reapLeftBehind(
 	key: string,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 	sparedOr?: CarriedCalls,
 	held: (sessionId: string) => boolean = () => false,
 ): Promise<Reaped> {
@@ -271,7 +272,7 @@ export async function reapLeftBehind(
  */
 export async function callsLeftRunning(
 	sessionId: string,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 	carriedOr?: CarriedCalls,
 ): Promise<Set<string>> {
 	const carried = carriedOr ?? (await carriedCalls());
@@ -383,7 +384,9 @@ async function markedWhere(
 	table: ProcessTable,
 	among?: readonly number[],
 ): Promise<Map<number, Readonly<Record<string, string>>>> {
-	const others = (among ?? table.pids()).filter((pid) => pid !== table.self);
+	const others = (among ?? (await table.pids())).filter(
+		(pid) => pid !== table.self,
+	);
 	const found = new Map<number, Readonly<Record<string, string>>>();
 	for (let at = 0; at < others.length; at += READ_AT_ONCE) {
 		const some = others.slice(at, at + READ_AT_ONCE);
@@ -515,4 +518,14 @@ function statField(stat: string, field: number): number | undefined {
 		.split(/\s+/);
 	const value = Number(fields.at(field));
 	return Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * The process table `platform` keeps: `ps`'s on a Mac, which has no
+ * /proc, and /proc's anywhere else.
+ */
+export function processTable(
+	platform: NodeJS.Platform = process.platform,
+): ProcessTable {
+	return platform === "darwin" ? darwinProcessTable() : linuxProcessTable();
 }

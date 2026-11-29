@@ -5,6 +5,10 @@
  * in its pi takes its files with it, and one handed on leaves them, its
  * status written whatever the command did on its way out, and all it
  * says once whatever read it has gone.
+ *
+ * Long because every case drives the one keeping stub on a real bash,
+ * through the same fixtures for its tee, its folder and its platform, so
+ * splitting it would copy those fixtures into each part.
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -33,6 +37,7 @@ import { keepsOnDisk } from "../../../extensions/shell-workflow/keeping.ts";
 import { isCarriedShell } from "../../../lib/internal/shell/carried.ts";
 import {
 	endOf,
+	KEEPING_STUB,
 	keepingStub,
 	outputOf,
 } from "../../../lib/internal/shell/kept.ts";
@@ -142,7 +147,7 @@ function keeping(platform: NodeJS.Platform = process.platform) {
 	return {
 		folder,
 		...keepsOnDisk(createLocalBashOperations(), {
-			stub: (env) => keepingStub(env?.PATH, platform),
+			stub: () => (platform === "darwin" ? macStub : machineStub),
 			folder: () => folder,
 		}),
 	};
@@ -220,10 +225,16 @@ async function run(
 }
 
 // What the stub writes goes through a tee that writes on once pi has
-// gone: GNU's `-p`, or a Mac's own (kept.ts). Linux carries coreutils'
-// tee, which has had -p since 8.24, so there a slow probe never skips these.
-const teeKeeps =
-	process.platform === "linux" || (await keepingStub()) !== undefined;
+// gone: GNU's `-p`, or a Mac's own (kept.ts), asked of this machine's tee
+// once rather than at each call. Linux carries coreutils' tee, which has
+// had -p since 8.24, so there a slow probe never skips these: Linux's own
+// stub is taken as it is.
+const machineStub =
+	(await keepingStub()) ??
+	(process.platform === "linux" ? KEEPING_STUB : undefined);
+const macStub = await keepingStub(undefined, "darwin");
+const teeKeeps = machineStub !== undefined;
+const macKeeps = macStub !== undefined;
 
 /**
  * How long a kept call's files may take to show or go on a loaded machine:
@@ -389,7 +400,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 			const folder = join(dir, "kept");
 			const reader = readsUntilItLeaves();
 			const kept = keepsOnDisk(reader.operations, {
-				stub: (env) => keepingStub(env?.PATH),
+				stub: () => machineStub,
 				folder: () => folder,
 			});
 			const signal = new AbortController().signal;
@@ -462,7 +473,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 					return { exitCode: 0 };
 				},
 			},
-			{ stub: (env) => keepingStub(env?.PATH), folder: () => folder },
+			{ stub: () => KEEPING_STUB, folder: () => folder },
 		);
 		await run(kept.operations, "true", signal);
 		expect(
@@ -700,8 +711,14 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 // A Mac's bash is 3.2, whose `wait` can't wait for the stub's tee, so its
 // stub looks for the tee instead (kept.ts); these drive that stub here,
 // with this machine's tee and bash.
+/** How many quick calls are timed together, against a second's looks each. */
+const QUICK_CALLS = 10;
+
+/** How long a Mac's stub looks for its tee at most: a second. */
+const LOOKS_MS = 1000;
+
 describe("a kept call, kept as on a Mac", { timeout: LOADED_CASE_MS }, () => {
-	it.skipIf(!teeKeeps)("reads as it did and says its status", async () => {
+	it.skipIf(!macKeeps)("reads as it did and says its status", async () => {
 		const kept = keeping("darwin");
 		const { code, read } = await run(
 			kept.operations,
@@ -711,7 +728,7 @@ describe("a kept call, kept as on a Mac", { timeout: LOADED_CASE_MS }, () => {
 		expect(read.split("\n").sort()).toEqual(["", "err", "out"]);
 	});
 
-	it.skipIf(!teeKeeps)(
+	it.skipIf(!macKeeps)(
 		"ends only once its tee has written what it said",
 		async () => {
 			const kept = keeping("darwin");
@@ -725,7 +742,7 @@ describe("a kept call, kept as on a Mac", { timeout: LOADED_CASE_MS }, () => {
 		},
 	);
 
-	it.skipIf(!teeKeeps)(
+	it.skipIf(!macKeeps)(
 		"isn't held by what it left writing to its output",
 		async () => {
 			const kept = keeping("darwin");
@@ -736,6 +753,19 @@ describe("a kept call, kept as on a Mac", { timeout: LOADED_CASE_MS }, () => {
 			expect(Date.now() - started, "before its child").toBeLessThan(10_000);
 		},
 	);
+
+	// Its looks end with its tee, so a call that says little ends at once,
+	// not a second's looks later: each such call alone would take a second.
+	it.skipIf(!macKeeps)("ends as soon as its tee has", async () => {
+		const kept = keeping("darwin");
+		const started = Date.now();
+		for (let call = 0; call < QUICK_CALLS; call++) {
+			expect((await run(kept.operations, "echo out")).read).toBe("out\n");
+		}
+		expect(Date.now() - started, "under a second a call").toBeLessThan(
+			QUICK_CALLS * LOOKS_MS,
+		);
+	});
 });
 
 /**
@@ -823,7 +853,7 @@ function endsRecorded({
 				return { exitCode: 0 };
 			},
 		},
-		{ stub: (env) => keepingStub(env?.PATH), folder: () => folder },
+		{ stub: () => KEEPING_STUB, folder: () => folder },
 	);
 	return {
 		folder,

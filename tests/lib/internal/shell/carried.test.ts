@@ -4,23 +4,42 @@
  * with its output, and a stop or a time limit killing its work.
  */
 
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	alive,
 	CALLS_WATCHED_MS,
 	type CarriedShell,
 	carriesMark,
 	isCarriedShell,
+	type MacReading,
 	provedCall,
+	stopCarried,
 	watchCarried,
 	withinWatch,
 } from "../../../../lib/internal/shell/carried.ts";
 import { makeKept } from "../../../../lib/internal/shell/kept.ts";
 
+/** How long a killed process may take to go. */
+const GONE_WITHIN_MS = 5_000;
+
+/** How long a spared process is watched for an end that never comes. */
+const SPARED_FOR_MS = 300;
+
+// The processes a test started, killed after it whatever it asserted.
+const running: number[] = [];
 const made: string[] = [];
 afterEach(() => {
+	for (const pid of running.splice(0)) {
+		try {
+			process.kill(pid, "SIGKILL");
+		} catch {
+			// Gone already, as the test meant.
+		}
+	}
 	for (const dir of made.splice(0))
 		rmSync(dir, { recursive: true, force: true });
 });
@@ -204,5 +223,81 @@ describe("carried work", () => {
 			isCarriedShell({ ...(await carried()), dumps: "yes" }),
 			"one that says it otherwise",
 		).toBe(false);
+	});
+});
+
+// A Mac has no /proc: its proof is what `ps` shows of the pid, and a pid
+// it shows no mark for, gone or another account's, is never the call, so
+// a stop never kills a pid taken again with its group (#2495 F23, F17).
+describe("whether a pid is still the call it was, on a Mac", () => {
+	const unreadable = () => {
+		throw new Error("no /proc");
+	};
+	const showing =
+		(environment: Record<string, string> | undefined) => (): MacReading => ({
+			platform: "darwin",
+			environment: () => environment,
+			environments: () => new Map(),
+		});
+	const marked = showing({ PI_BASH_CALL: "m1" });
+	const another = showing({ PI_BASH_CALL: "m2" });
+	const none = showing(undefined);
+
+	it("is only where ps shows the call's mark", () => {
+		expect(carriesMark(4242, "m1", unreadable, marked()), "marked").toBe(true);
+		expect(carriesMark(4242, "m1", unreadable, another()), "another's").toBe(
+			false,
+		);
+		expect(
+			carriesMark(4242, "m1", unreadable, none()),
+			"one ps can't read is not the call",
+		).toBe(false);
+	});
+
+	it("is there only while ps shows its mark", () => {
+		expect(alive(process.pid, "m1", marked()), "shown marked").toBe(true);
+		expect(alive(process.pid, "m1", none()), "shown none").toBe(false);
+	});
+
+	it("is proved only where ps shows the mark, never for pid 1 or below", () => {
+		expect(provedCall(4242, "m1", unreadable, marked())).toBe(true);
+		expect(provedCall(4242, "m1", unreadable, another())).toBe(false);
+		expect(provedCall(4242, "m1", unreadable, none())).toBe(false);
+		expect(provedCall(1, "m1", unreadable, marked()), "pid 1").toBe(false);
+	});
+
+	it("is stopped with its group only once ps proves it, its stragglers reaped by mark", async () => {
+		const leader = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+		const pid = leader.pid ?? 0;
+		running.push(pid);
+		const exited = new Promise<"exited">((done) =>
+			leader.once("exit", () => done("exited")),
+		);
+		const runningAfter = (ms: number) =>
+			new Promise<"running">((done) => setTimeout(() => done("running"), ms));
+		let reapLooks = 0;
+		const work = await carried({ pid, mark: "m1" });
+		stopCarried(work, {
+			platform: "darwin",
+			environment: () => undefined,
+			environments: () => {
+				reapLooks++;
+				return new Map();
+			},
+		});
+		expect(
+			await Promise.race([exited, runningAfter(SPARED_FOR_MS)]),
+			"a pid ps can't prove is spared",
+		).toBe("running");
+		expect(reapLooks, "its mark still reaped").toBeGreaterThan(0);
+		stopCarried(work, {
+			platform: "darwin",
+			environment: () => ({ PI_BASH_CALL: "m1" }),
+			environments: () => new Map(),
+		});
+		expect(
+			await Promise.race([exited, runningAfter(GONE_WITHIN_MS)]),
+			"one ps proves is killed",
+		).toBe("exited");
 	});
 });

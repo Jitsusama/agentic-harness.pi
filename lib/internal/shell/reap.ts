@@ -2,8 +2,9 @@
  * Killing every process one bash call left, by the mark its environment
  * carries, whatever group or session each moved to. shell-workflow's
  * stop does it in the pi that started the call (its reap.ts says why),
- * and job-workflow's in the one a move carried the call to. Linux only:
- * elsewhere there is no /proc to read.
+ * and job-workflow's in the one a move carried the call to. Linux reads
+ * /proc; a Mac, which has none, reads `ps` (darwin-ps.ts), where no
+ * cgroup moves a process out.
  *
  * A process moved out on purpose is spared: one whose cgroup lies outside
  * the reaper's own and outside the slice `JOBS_CGROUP` puts work in, as
@@ -18,6 +19,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { environmentsNow } from "./darwin-ps.ts";
 import { inSpawnerScope } from "./spawner-scope.ts";
 
 /** The variable each command's environment carries its mark in. */
@@ -33,6 +35,15 @@ export interface ReapOptions {
 	kill?: (pid: number) => void;
 	/** The variable the mark is read from; `CALL_VARIABLE` by default. */
 	variable?: string;
+	/** The platform whose table is read: /proc's, or on a Mac `ps`'s. */
+	platform?: NodeJS.Platform;
+	/**
+	 * Every process's environment on a Mac, or undefined when none can be
+	 * read; `ps`'s by default.
+	 */
+	environments?: () =>
+		| ReadonlyMap<number, Readonly<Record<string, string>>>
+		| undefined;
 }
 
 /** The cgroup a `/proc/<pid>/cgroup` text names on the unified hierarchy. */
@@ -106,6 +117,10 @@ export function reap(mark: string, options: ReapOptions = {}): void {
 				// Gone already, or never ours to kill.
 			}
 		});
+	if ((options.platform ?? process.platform) === "darwin") {
+		reapThroughPs(mark, self, kill, options.environments ?? environmentsNow);
+		return;
+	}
 	const marked = `${options.variable ?? CALL_VARIABLE}=${mark}`;
 	const jobs = "jobs" in options ? options.jobs : process.env.JOBS_CGROUP;
 	const own = cgroupIn(procRoot, self);
@@ -130,6 +145,31 @@ export function reap(mark: string, options: ReapOptions = {}): void {
 			}
 			if (!environ.split("\0").includes(marked)) continue;
 			if (movedOut(cgroupIn(procRoot, name), own, jobs)) continue;
+			kill(pid);
+			killed.add(pid);
+			found++;
+		}
+		if (found === 0) return;
+	}
+}
+
+/** Kill every process `ps` shows carrying `mark`, as {@link reap} does /proc's. */
+function reapThroughPs(
+	mark: string,
+	self: number,
+	kill: (pid: number) => void,
+	environments: () =>
+		| ReadonlyMap<number, Readonly<Record<string, string>>>
+		| undefined,
+): void {
+	const killed = new Set<number>();
+	for (let pass = 0; pass < PASSES; pass++) {
+		const table = environments();
+		if (table === undefined) return;
+		let found = 0;
+		for (const [pid, environment] of table) {
+			if (pid === self || killed.has(pid)) continue;
+			if (environment[CALL_VARIABLE] !== mark) continue;
 			kill(pid);
 			killed.add(pid);
 			found++;

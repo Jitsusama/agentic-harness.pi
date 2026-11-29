@@ -39,8 +39,8 @@ import {
 } from "./carried-shells.ts";
 import { conversationsUnder, LEFT_FILE, sparedUnder } from "./left-running.ts";
 import {
-	linuxProcessTable,
 	type ProcessTable,
+	processTable,
 	REAP_WAITED,
 	type Reaped,
 	reapLeftBehind,
@@ -99,7 +99,7 @@ export async function sweepUnheld(
 	);
 	const reaped = await reapLeftBehind(
 		key,
-		options.table ?? linuxProcessTable(),
+		options.table ?? processTable(),
 		spared,
 		held,
 	);

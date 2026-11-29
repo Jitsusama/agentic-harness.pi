@@ -16,9 +16,9 @@ import { leftRunning, sparedUnder } from "./left-running.ts";
 import type { EventBus } from "./pi-session.ts";
 import {
 	callsLeftRunning,
-	linuxProcessTable,
 	markedByConversation,
 	type ProcessTable,
+	processTable,
 	REAP_WAITED,
 	reapLeftBehind,
 	reapToolChildren,
@@ -89,7 +89,7 @@ export function stopKeeping(options: {
 	readonly table?: ProcessTable;
 }): StopKeeping {
 	const { report } = options;
-	const table = options.table ?? linuxProcessTable();
+	const table = options.table ?? processTable();
 	// The start's one reading of the table, taken at the first reap of a
 	// conversation it holds, and the held ones whose first reap hasn't had it.
 	let start:
