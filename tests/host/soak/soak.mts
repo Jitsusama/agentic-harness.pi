@@ -119,6 +119,7 @@ import {
 	paceOf,
 	staggerOf,
 } from "./pace.ts";
+import { parityOf } from "./parity.ts";
 import {
 	type PlainProcess,
 	plainProcessesOf,
@@ -144,7 +145,6 @@ import {
 	latencies,
 	pairedCost,
 	pairSteps,
-	parityOf,
 	type ScreenSplit,
 	type SlowKey,
 	type Spread,

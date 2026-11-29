@@ -56,8 +56,11 @@ host adds, and records that drift from plain pi's.
   and each side's end fault on any extension missing, naming it, and a
   run on a vanished tree reads as a fault rather than a quick open.
 - `report.ts`: latencies from the logs, what the screens add to them,
-  their percentiles, whether the weighings settle, and the differences
-  between each pair of logs.
+  their percentiles, and whether the weighings settle.
+- `parity.ts`: the differences between each pair of logs, each side's
+  folders, times and ids made labels first, and what differs on every
+  run (a job report's elapsed time among it) told from what differs in
+  substance.
 - `profile.ts`: where each side's time went, from the CPU profiles node
   writes under `--profile`, by area and by function, in all or within a
   stretch of wall time.
