@@ -18,6 +18,12 @@ import {
 	walkOf,
 	whatOf,
 } from "../../../../lib/internal/priority/queue.ts";
+import {
+	pipedSteps,
+	runSteps,
+	shellSteps,
+} from "../../../../lib/internal/priority/steps.ts";
+import { searchesWorldWhole } from "../../../../lib/internal/priority/world-walk.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
 
 describe("a walk of World's objects", () => {
@@ -352,6 +358,8 @@ describe("walks of World's objects among themselves", () => {
 			"other",
 		);
 		expect(kindOf("git push & nix build .#tool", inWorld)).toBe("build");
+		// Read whole, the line opens with a look and builds nothing.
+		expect(kindOf("echo hi & nix build .#tool", inWorld)).toBe("build");
 		expect(whatOf("git push & nix build .#tool")).toBe("nix build .#tool");
 		expect(stepsOf("curl 'https://x/?a=1&b=2' & nix build")).toEqual([
 			"curl 'https://x/?a=1&b=2'",
@@ -370,6 +378,128 @@ describe("walks of World's objects among themselves", () => {
 		]) {
 			expect(walkOf(pushing, inWorld), pushing).toBe("push");
 		}
+		// Read by the steps alone, as a reader that takes the last step's
+		// walk would miss them: each is one step, none behind a lone &.
+		for (const redirecting of [
+			"git push origin x > $L 2>&1",
+			"git push origin x >&2",
+			"git push origin x &> $L",
+			"git push origin x &>> $L",
+			"git push origin x <&3",
+			"git push origin x \\& ",
+		]) {
+			expect(runSteps(redirecting), redirecting).toEqual([redirecting]);
+			expect(shellSteps(redirecting), redirecting).toEqual([redirecting]);
+			expect(
+				pipedSteps(redirecting).map(({ background }) => background),
+				redirecting,
+			).toEqual([false]);
+		}
+		// A `|&` pipes the push's errors too: two steps, neither sent off.
+		const piping = "git push origin x |& tee $L";
+		expect(runSteps(piping)).toEqual(["git push origin x ", "& tee $L"]);
+		expect(
+			pipedSteps(piping).map(({ background, piped }) => [background, piped]),
+		).toEqual([
+			[false, false],
+			[false, true],
+		]);
+	});
+
+	it("moves no folder for a cd the shell runs in a subshell", () => {
+		const atHome = { cwd: home, home };
+		// A cd sent to the background moves its own subshell, not the shell.
+		expect(walkOf("cd /tmp & git push", inWorld)).toBe("push");
+		expect(pushesWorld("cd /tmp & git push", inWorld)).toBe(true);
+		for (const command of [
+			"cd ~/world/trees/x/src & git push",
+			"pushd ~/world/trees/x/src & git push",
+			"{ cd ~/world/trees/x/src; } & git push",
+			"if true; then cd ~/world/trees/x/src; fi & git push",
+			"(cd ~/world/trees/x/src); git push",
+			"cd ~/world/trees/x/src | cat; git push",
+			"cd ~/world/trees/x/src &&\n true &\ngit push",
+		]) {
+			expect(walkOf(command, atHome), command).toBeUndefined();
+		}
+		// Within its own subshell the cd moves what runs after it there.
+		for (const command of [
+			"cd ~/world/trees/x/src && git push &",
+			"(cd ~/world/trees/x/src && git push)",
+			"{ cd ~/world/trees/x/src; git push; } &",
+		]) {
+			expect(walkOf(command, atHome), command).toBe("push");
+		}
+		// A search reads from where the shell is, not where the cd went.
+		const rootSearch = "cd ~/world/trees/x/src & rg x";
+		expect(searchesWorldWhole("cd ~/world/trees/x/src && rg x", atHome)).toBe(
+			true,
+		);
+		expect(searchesWorldWhole(rootSearch, atHome)).toBe(false);
+		expect(searchesWorldWhole("cd ~/src & rg x", inWorld)).toBe(true);
+	});
+
+	// F76, F77, F91 of ce03a6df's round on #2506: a body that may never run
+	// moves the walk only into World, and an array's line moves nothing.
+	it("reads a push as World's when a branch may keep it there", () => {
+		const atTmp = { cwd: "/tmp", home };
+		for (const command of [
+			"if false; then cd /tmp; fi; git push",
+			"if [ -d x ]; then cd /tmp; else :; fi; git push",
+			"for x in a; do cd /tmp; done; git push",
+			"case a in b) cd /tmp;; esac; git push",
+			"kw=(\ncd /tmp\n); git push",
+		]) {
+			expect(pushesWorld(command, inWorld), command).toBe(true);
+		}
+		for (const command of [
+			"if [ -d x ]; then cd ~/world/trees/x/src; fi; git push",
+			"if false; then :; else cd ~/world/trees/x/src; fi; git push",
+		]) {
+			expect(pushesWorld(command, atTmp), command).toBe(true);
+		}
+		// A block always runs, so its cd moves the shell; an array's never does.
+		expect(pushesWorld("{ cd /tmp; }; git push", inWorld)).toBe(false);
+		expect(
+			pushesWorld("kw=(\ncd ~/world/trees/x/src\n); git push", atTmp),
+		).toBe(false);
+	});
+
+	// F31, F43 on #2506: a paren the shell doesn't read as one opens no
+	// subshell, so the cd beside it still moves the shell.
+	it("opens no subshell at a paren quoted, escaped or substituted", () => {
+		const atHome = { cwd: home, home };
+		const cd = "cd ~/world/trees/x/src";
+		for (const command of [
+			`echo "(" ; ${cd}; echo ")" ; git push`,
+			`echo '(x' ; ${cd} ; git push`,
+			`echo \\( ; ${cd}; echo \\) ; git push`,
+			`${cd} $(true) && git push`,
+			`${cd} $((1 + 2)) && git push`,
+			`(${cd} && grep -c ')' f && git push)`,
+		]) {
+			expect(walkOf(command, atHome), command).toBe("push");
+		}
+		// A substitution across steps keeps its cd to itself.
+		const inside = `X=$(${cd}; pwd); git push`;
+		expect(walkOf(inside, atHome), inside).toBeUndefined();
+	});
+
+	// F49, F64, F69 on #2506: a subshell ends where the shell ends it.
+	it("ends a subshell's cd at a glued closer or past an escaped quote", () => {
+		const atHome = { cwd: home, home };
+		const cd = "cd ~/world/trees/x/src";
+		for (const command of [
+			`${cd} && (cd /tmp; if test -f x; then rm x; fi); git push`,
+			`${cd} && (cd /tmp; for f in x; do rm $f; done); git push`,
+			`${cd} && (cd /tmp; echo it\\'s); echo that\\'s; git push`,
+			// F19: a closer glued to a redirection still closes.
+			`${cd} && (cd /tmp; for f in x; do rm $f; done&>/dev/null); git push`,
+		]) {
+			expect(walkOf(command, atHome), command).toBe("push");
+		}
+		const escaped = `(${cd}; echo it\\'s); echo that\\'s; git push`;
+		expect(walkOf(escaped, atHome), escaped).toBeUndefined();
 	});
 
 	it("knows a push of World that skips its pre-push hooks", () => {

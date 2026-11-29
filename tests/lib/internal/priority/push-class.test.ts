@@ -3,6 +3,15 @@ import {
 	isPushClass,
 	pushClassOf,
 } from "../../../../lib/internal/priority/push-class.ts";
+import {
+	markedStepsOf,
+	valuesAtSteps,
+} from "../../../../lib/internal/priority/step-variable.ts";
+
+/** The class each step of a command sees, as the queue reads it. */
+function classesAtSteps(command: string, inherited?: string) {
+	return valuesAtSteps(markedStepsOf(command), "WORLD_PUSH_CLASS", inherited);
+}
 
 describe("the class a walk of World's objects gives World's push gate", () => {
 	const home = "/home/j";
@@ -72,8 +81,18 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		]) {
 			expect(pushClassOf(command, inWorld), command).toBe(2);
 		}
-		// sudo resets the environment, so the class past it is unread.
-		expect(pushClassOf("sudo WORLD_PUSH_CLASS=0 git push", inWorld)).toBe(2);
+		// Under sudo's env_reset a class exported or inherited before it is
+		// not git's, and one set past it passes only where the policy grants
+		// SETENV, so each reads as unknown.
+		for (const command of [
+			"sudo WORLD_PUSH_CLASS=0 git push",
+			"export WORLD_PUSH_CLASS=0; sudo git push",
+			"WORLD_PUSH_CLASS=0 sudo git push",
+			"export WORLD_PUSH_CLASS=0; nice sudo git push",
+		]) {
+			expect(pushClassOf(command, inWorld), command).toBe(2);
+		}
+		expect(pushClassOf("sudo git push", inWorld, "0")).toBe(2);
 	});
 
 	it("reads the class exported earlier in the command", () => {
@@ -96,6 +115,43 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 				inWorld,
 			),
 		).toBe(0);
+	});
+
+	it("reads an export in a branch only where the branch runs", () => {
+		// `if false` once read 0 here: an export the shell never ran.
+		const read = (given: Record<string, number>, inherited?: string) => {
+			for (const [command, pushClass] of Object.entries(given)) {
+				expect(pushClassOf(command, inWorld, inherited), command).toBe(
+					pushClass,
+				);
+			}
+		};
+		read({
+			"if true; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"if ! false; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"if :; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"if false; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 0,
+			"until false; do export WORLD_PUSH_CLASS=0; break; done; git push": 0,
+			"if false; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+			"while false; do export WORLD_PUSH_CLASS=0; done; git push": 2,
+			"if true; then if false; then export WORLD_PUSH_CLASS=0; fi; fi; git push": 2,
+		});
+		read(
+			{
+				"if false; then export WORLD_PUSH_CLASS=0; fi; git push": 1,
+				"if true; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 1,
+				"if true; then :; elif true; then export WORLD_PUSH_CLASS=0; fi; git push": 1,
+				"if false; then :; elif true; then export WORLD_PUSH_CLASS=0; fi; git push": 0,
+				// A branch that may not run leaves the class unknown, so 2.
+				"if test -f x; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"if test -f x; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"for b in a; do export WORLD_PUSH_CLASS=0; done; git push": 2,
+				"while read b; do export WORLD_PUSH_CLASS=0; done < f; git push": 2,
+				// Past its fi, an export is the shell's own again.
+				"if test -f x; then export WORLD_PUSH_CLASS=0; fi\nexport WORLD_PUSH_CLASS=0; git push": 0,
+			},
+			"1",
+		);
 	});
 
 	it("reads nothing a step sent to the background sets, since it runs in a subshell", () => {
@@ -127,6 +183,202 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		expect(
 			pushClassOf("export WORLD_PUSH_CLASS=0; sleep 1 & git push", inWorld),
 		).toBe(0);
+	});
+
+	it("reads nothing a compound command sent to the background sets", () => {
+		// The & sends the whole of it there, not only the step holding its
+		// closing word: main before #2480 read 2 for the first, as the shell
+		// does, and #2480 read 0.
+		for (const command of [
+			"{ export WORLD_PUSH_CLASS=0; } & git push",
+			"{ true; export WORLD_PUSH_CLASS=0; } & git push",
+			"if true; then export WORLD_PUSH_CLASS=0; fi & git push",
+			"if false; then :; else export WORLD_PUSH_CLASS=0; fi & git push",
+			"while true; do export WORLD_PUSH_CLASS=0; break; done & git push",
+			"for r in a; do export WORLD_PUSH_CLASS=0; done & git push",
+			"case x in x) export WORLD_PUSH_CLASS=0;; esac & git push",
+			"( export WORLD_PUSH_CLASS=0; true ) & git push",
+			"true && { export WORLD_PUSH_CLASS=0; } & git push",
+			"{ if true; then export WORLD_PUSH_CLASS=0; fi; } & git push",
+			"{\nexport WORLD_PUSH_CLASS=0\n} &\ngit push",
+		]) {
+			expect(pushClassOf(command, inWorld), command).toBe(2);
+		}
+		// Within it the export reaches the walk, as in the subshell.
+		for (const command of [
+			"{ export WORLD_PUSH_CLASS=0; git push; } &",
+			"if true; then export WORLD_PUSH_CLASS=0; git push; fi &",
+			// An & inside the group sends only its own list.
+			"{ sleep 1 & export WORLD_PUSH_CLASS=0; }; git push",
+			"{ export WORLD_PUSH_CLASS=0; }; git push",
+		]) {
+			expect(pushClassOf(command, inWorld), command).toBe(0);
+		}
+	});
+
+	it("reads nothing a subshell sets past its end", () => {
+		for (const command of [
+			"( if true; then export WORLD_PUSH_CLASS=0; fi ); git push",
+			"(export WORLD_PUSH_CLASS=0); git push",
+			"x=$(export WORLD_PUSH_CLASS=0; echo); git push",
+			// Each part of a pipe runs in a subshell of its own.
+			"export WORLD_PUSH_CLASS=0 | cat; git push",
+			"ls | while read b; do export WORLD_PUSH_CLASS=0; done; git push",
+			"export WORLD_PUSH_CLASS=0 | git push",
+			"true | export WORLD_PUSH_CLASS=0 | git push",
+		]) {
+			expect(pushClassOf(command, inWorld), command).toBe(2);
+		}
+		// What the shell exports before the pipe reaches every part of it.
+		expect(
+			pushClassOf("export WORLD_PUSH_CLASS=0 && git push | cat", inWorld),
+		).toBe(0);
+		expect(pushClassOf("(export WORLD_PUSH_CLASS=0; git push)", inWorld)).toBe(
+			0,
+		);
+	});
+
+	// F48, F49, F64, F65, F69 on #2506: a subshell ends where the shell
+	// ends it, and its end undoes the export alone, never the branch.
+	it("ends a subshell at a glued closer or past an escaped quote", () => {
+		for (const command of [
+			"(if true; then export WORLD_PUSH_CLASS=0; fi); git push",
+			"(export WORLD_PUSH_CLASS=0; for b in a; do :; done); git push",
+			"(export WORLD_PUSH_CLASS=0; echo it\\'s) ; echo that\\'s it ; git push",
+			"(export WORLD_PUSH_CLASS=0; echo $'it\\'s'); echo 'done'; git push",
+		]) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(1);
+		}
+	});
+
+	// F1, F16, F19 on #2506: a closer glued to a redirection closes, and
+	// one glued to a `)` closes only what the shell closes, never a case
+	// pattern's word.
+	it("closes only what the shell closes at a glued closer", () => {
+		const cases: readonly (readonly [string, number])[] = [
+			[
+				"if test -f x; then case y in a) :;; done) :;; esac; export WORLD_PUSH_CLASS=0; fi; git push",
+				2,
+			],
+			[
+				"(export WORLD_PUSH_CLASS=0; for b in a; do :; done&>/dev/null); git push",
+				1,
+			],
+			[
+				"if test -f x; then case y in a) :;; done ) :;; esac; export WORLD_PUSH_CLASS=0; fi; git push",
+				2,
+			],
+			[
+				"if test -f x; then case y in a) :;; done|b) :;; esac; export WORLD_PUSH_CLASS=0; fi; git push",
+				2,
+			],
+			[
+				"if test -f x; then :; fi>/dev/null; export WORLD_PUSH_CLASS=0; git push",
+				0,
+			],
+			[
+				"if test -f x; then :; fi&>/dev/null; export WORLD_PUSH_CLASS=0; git push",
+				0,
+			],
+			["export WORLD_PUSH_CLASS=0 > >(cat); git push", 0],
+			["(if false; then :; fi); export WORLD_PUSH_CLASS=0; git push", 0],
+			["( if false; then :; fi); export WORLD_PUSH_CLASS=0; git push", 0],
+		];
+		for (const [command, expected] of cases) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);
+		}
+	});
+
+	// F1, F2 of 2cb083a7's round on #2506: a compound after a bare `(` or
+	// within `$(` opens and closes.
+	it("opens a compound after a paren that starts a command", () => {
+		const cases: readonly (readonly [string, number])[] = [
+			["( if false; then :; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
+			["X=$(if true; then echo; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
+			["X=$( for x in a; do :; done ); export WORLD_PUSH_CLASS=0; git push", 0],
+		];
+		for (const [command, expected] of cases) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);
+		}
+	});
+
+	// F5 of d990bdee's round, F1, F2 of 5512eb30's and F1, F4, F8 of
+	// 8ba236c1's on #2506: an array's words, on any of its lines, open,
+	// close and set nothing, and its `)` ends no subshell.
+	it("reads an array's words as words, on every line", () => {
+		const cases: readonly (readonly [string, number])[] = [
+			["( kw=( if x ); export WORLD_PUSH_CLASS=0 ); git push", 1],
+			[
+				"for f in a; do ( kw=( for x ); export WORLD_PUSH_CLASS=0 ); done; git push",
+				1,
+			],
+			["(kw+=(for x); export WORLD_PUSH_CLASS=0); git push", 1],
+			["(kw=(\nif\nx\n); export WORLD_PUSH_CLASS=0); git push", 1],
+			["export WORLD_PUSH_CLASS=0 kw=(a); git push", 0],
+			["kw=(\nif\nthen\nelse\nfi\n)\nexport WORLD_PUSH_CLASS=0; git push", 0],
+			["if true; then kw=(\nfi\n); export WORLD_PUSH_CLASS=0; fi; git push", 0],
+			["kw=(\nexport WORLD_PUSH_CLASS=0\n); git push", 1],
+		];
+		for (const [command, expected] of cases) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);
+		}
+	});
+
+	it("keeps a branch open past a pipe, an & or a subshell in its step", () => {
+		for (const command of [
+			"if true; then a | b; else export WORLD_PUSH_CLASS=0; fi; git push",
+			"if false; then true | cat; export WORLD_PUSH_CLASS=0; fi; git push",
+			"if false; then sleep 1 & export WORLD_PUSH_CLASS=0; fi; git push",
+			"if false; then (true); export WORLD_PUSH_CLASS=0; fi; git push",
+		]) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(1);
+		}
+		// A loop fed by a process substitution still closes at its done.
+		const fed =
+			"while read l; do :; done < <(git branch); export WORLD_PUSH_CLASS=0; git push";
+		expect(pushClassOf(fed, inWorld), fed).toBe(0);
+	});
+
+	it("reads a list on past a line break after &&, || or |, as the shell does", () => {
+		for (const command of [
+			"export WORLD_PUSH_CLASS=0 &&\n sleep 1 &\ngit push",
+			"export WORLD_PUSH_CLASS=0 && # why\n sleep 1 &\ngit push",
+			"export WORLD_PUSH_CLASS=0 ||\n\n true &\ngit push",
+			"export WORLD_PUSH_CLASS=0 |\n cat &\ngit push",
+		]) {
+			expect(pushClassOf(command, inWorld), command).toBe(2);
+		}
+	});
+
+	it("puts the shell's own class back where each background list ends", () => {
+		// Two lists side by side: each starts from the shell's own.
+		expect(
+			classesAtSteps(
+				"export WORLD_PUSH_CLASS=1 && git fetch origin x & export WORLD_PUSH_CLASS=0 && git push & git fetch origin y",
+				"2",
+			),
+		).toEqual(["2", "1", "2", "0", "2"]);
+		expect(
+			pushClassOf(
+				"export WORLD_PUSH_CLASS=0 & export WORLD_PUSH_CLASS=1 & git push",
+				inWorld,
+			),
+		).toBe(2);
+		expect(
+			pushClassOf(
+				"export WORLD_PUSH_CLASS=0 & git fetch origin x & git push",
+				inWorld,
+			),
+		).toBe(2);
+		// An export after a background list is the shell's own.
+		expect(
+			pushClassOf("sleep 1 & export WORLD_PUSH_CLASS=0; git push", inWorld),
+		).toBe(0);
+		expect(
+			classesAtSteps(
+				"export WORLD_PUSH_CLASS=1 & export WORLD_PUSH_CLASS=0 && git fetch origin x & git push",
+			),
+		).toEqual([undefined, undefined, "0", undefined]);
 	});
 
 	it("reads the soonest class of any walk, since the whole command waits one turn", () => {
@@ -213,6 +465,9 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"exec -lc git push",
 			"WORLD_PUSH_CLASS=0 exec -c git push",
 			"exec -a push -c git push",
+			// bash reads `-ca name` as -c, then -a taking the next word.
+			"exec -ca name git push",
+			"exec -la name -c git push",
 		]) {
 			expect(pushClassOf(command, inWorld, "0"), command).toBe(2);
 		}
@@ -232,6 +487,10 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"exec -c env WORLD_PUSH_CLASS=1 git push",
 			"exec -l git push",
 			"exec -a c git push",
+			// An -a takes the rest of its word, or the next word, as its name,
+			// even one that reads as -c, as bash 5.3 does.
+			"exec -a -c git push",
+			"exec -ac git push",
 		]) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(1);
 		}

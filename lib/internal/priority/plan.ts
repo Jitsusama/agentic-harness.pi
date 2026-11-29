@@ -24,6 +24,7 @@
 
 import { limited } from "./limited.ts";
 import { heavySteps, type Job, stepsOf } from "./queue.ts";
+import { ASSIGNMENTS, markedShellSteps } from "./steps.ts";
 
 /** How long the shell's dry run may take. */
 export const DRY_RUN_S = 45;
@@ -70,7 +71,10 @@ export interface Planned {
 /**
  * The plan to ask Nix for before `command` gets its turn, or nothing
  * when it can't be planned from its text: its one heavy step must be a
- * `nix build` naming checks in full, after nothing but `cd`s.
+ * `nix build` naming checks in full, after nothing but `cd`s. A `cd`
+ * the shell runs in a subshell the build is not in, as one a lone `&`
+ * sends to the background, moves no folder the build reads, so the plan
+ * leaves it out (steps.ts's `RunStep`).
  */
 export function planFor(command: string): Planned | undefined {
 	const heavy = heavySteps(command);
@@ -79,11 +83,15 @@ export function planFor(command: string): Planned | undefined {
 	const steps = stepsOf(command);
 	const at = steps.indexOf(only);
 	if (at < 0) return undefined;
+	const marked = shapeOfSteps(command, steps, at);
+	if (!marked) return undefined;
+	const builds = marked[at]?.subshells ?? [];
 	const cds: string[] = [];
-	for (const step of steps.slice(0, at)) {
+	for (const [index, step] of steps.slice(0, at).entries()) {
 		const cd = CD.exec(step);
 		if (!cd?.[1]) return undefined;
-		cds.push(cd[1]);
+		const shells = marked[index]?.subshells ?? [];
+		if (shells.every((shell) => builds.includes(shell))) cds.push(cd[1]);
 	}
 	const build = NIX_BUILD.exec(only.replace(REDIRECTION, "").trim());
 	const args = build?.[1]?.replace(OUTPUT_FLAGS, "").trim();
@@ -91,6 +99,32 @@ export function planFor(command: string): Planned | undefined {
 		return undefined;
 	}
 	return { cds, args };
+}
+
+/**
+ * The shell's shape of a command's steps up to its build at `at`, each
+ * beside the step of `steps` it is, or nothing when they don't pair.
+ * What follows the build, a step that only looks or a pipe among it,
+ * needn't pair (F1, F6, F12 on #2506). Plain cds and a build hold no
+ * quotes or pipes, which the plan refuses, so both split them alike;
+ * each pair's words are checked, so a quoted separator that splits them
+ * apart plans nothing rather than the wrong step's shape.
+ */
+function shapeOfSteps(
+	command: string,
+	steps: readonly string[],
+	at: number,
+): ReturnType<typeof markedShellSteps> | undefined {
+	const marked = markedShellSteps(command).filter(({ step }) =>
+		step.replace(ASSIGNMENTS, "").trim(),
+	);
+	const paired = steps
+		.slice(0, at + 1)
+		.every(
+			(step, index) =>
+				marked[index]?.step.replace(ASSIGNMENTS, "").trim() === step,
+		);
+	return paired ? marked : undefined;
 }
 
 /**

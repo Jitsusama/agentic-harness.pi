@@ -6,7 +6,7 @@
  * start (due-to-start.ts), so both read a command alike.
  */
 
-import { markedRunSteps, type RunStep } from "./steps.ts";
+import { markedRunSteps, type RunStep, throughSubshells } from "./steps.ts";
 
 /**
  * A backslash ending a line, which joins the next line to it as one, as
@@ -27,6 +27,42 @@ interface Variable {
 }
 
 /**
+ * Whether a branch of an `if`, `while` or `until` runs: as its
+ * condition says when that is `true`, `:` or `false` alone, perhaps
+ * negated with `!`, else maybe, as for a `for` or `select` loop.
+ */
+type Taken = "yes" | "no" | "maybe";
+
+/**
+ * A branch the shell is in: whether it runs, and whether one before it
+ * in its `if` did, which an `elif` or `else` runs only without.
+ */
+interface Branch {
+	readonly taken: Taken;
+	readonly ran: Taken;
+}
+
+/**
+ * What the shell knows between steps: the variable, the branches it is
+ * in, innermost last, and the condition the last `if`, `elif`,
+ * `while`, `until`, `for` or `select` opened, which its `then` or
+ * `do` takes, and whether an `elif` opened it.
+ */
+interface Shell {
+	readonly variable: Variable;
+	readonly branches: readonly Branch[];
+	readonly condition: Taken;
+	readonly elif: boolean;
+}
+
+/**
+ * The value a variable reads as when a branch that may not run set it:
+ * no reader takes it, so the queue reads it as given none (as push
+ * class 2), rather than crediting what only some branches set.
+ */
+const UNKNOWN = "?";
+
+/**
  * A command's steps, with each line its backslash continues joined on,
  * each marked whether a lone `&` sends it to the background.
  */
@@ -43,35 +79,165 @@ export function markedStepsOf(command: string): RunStep[] {
  * `export -n`, or the step's own `env -i` or `env -u` keeps it from the
  * command. Nothing for a step that sees none. A value is read as
  * written, so one set through another variable reads as its text, such
- * as `$C`, which no reader takes; one exported in a subshell is not
- * seen, nor one exported in a list a lone `&` sends to the background
- * past the end of that list.
+ * as `$C`, which no reader takes; one exported in a subshell is seen
+ * only within it, as steps.ts's `RunStep` says: a list a lone `&`
+ * sends to the background, a part of a pipe, or a `( ... )`. One
+ * set in a branch that never runs, as `if false; then` opens, changes
+ * nothing; one set in a branch that may not run reads as unknown
+ * ({@link UNKNOWN}), but where `true`, `:` or `false` decides it.
  */
 export function valuesAtSteps(
 	steps: readonly RunStep[],
 	name: string,
 	inherited?: string,
 ): (string | undefined)[] {
-	let variable: Variable = {
-		value: inherited,
-		exported: inherited !== undefined,
+	const start: Shell = {
+		variable: { value: inherited, exported: inherited !== undefined },
+		branches: [],
+		condition: "maybe",
+		elif: false,
 	};
-	// The shell's own, kept while a list it sent to the background runs.
-	let outside:
-		| { readonly variable: Variable; readonly list: number }
-		| undefined;
-	return steps.map(({ step, background, list }) => {
-		if (outside !== undefined && outside.list !== list) {
-			variable = outside.variable;
-			outside = undefined;
+	return throughSubshells(
+		steps,
+		start,
+		({ step, closes, inArray }, shell) => {
+			const { variable } = shell;
+			const own = ownAssignment(step, name);
+			const shells =
+				variable.exported && !own.cleared ? variable.value : undefined;
+			// An array's line holds words, not a command, so its `then` or
+			// `fi` opens or closes no branch, and its `export` sets nothing
+			// (F1, F4, F8 of 8ba236c1's round).
+			const branched = inArray ? shell : branchesAfter(step, closes, shell);
+			const after = inArray ? variable : afterStep(step, name, variable);
+			return [
+				own.given ?? shells,
+				{ ...branched, variable: setIn(branched.branches, variable, after) },
+			] as const;
+		},
+		// A subshell's end puts back the variable alone: the branches it
+		// opened or closed are the command's words, read on past it, as a
+		// `then a | b` keeps its `then` (F48, F65 on #2506).
+		(within, began) => ({ ...within, variable: began.variable }),
+	);
+}
+
+/**
+ * The variable after a step that changed it from `before` to `after`
+ * within `branches`: unchanged where one never runs, unknown where one
+ * may not ({@link UNKNOWN}), else as the step left it.
+ */
+function setIn(
+	branches: readonly Branch[],
+	before: Variable,
+	after: Variable,
+): Variable {
+	if (branches.some(({ taken }) => taken === "no")) return before;
+	const changed =
+		after.value !== before.value || after.exported !== before.exported;
+	if (!changed || branches.every(({ taken }) => taken === "yes")) {
+		return after;
+	}
+	return { value: UNKNOWN, exported: before.exported || after.exported };
+}
+
+/**
+ * The branches the shell is in once a step's leading words are read:
+ * `then` and `do` open one on the condition before them, `else`
+ * turns it, `fi` and `done` close it, and `if`, `elif`, `while`,
+ * `until`, `for` and `select` set the condition the rest reads as.
+ * A `case` opens none: an export in its branches is not read at all.
+ * `closes` names the closing words that closed a compound command.
+ */
+function branchesAfter(
+	step: string,
+	closes: readonly string[],
+	shell: Shell,
+): Shell {
+	const words = step.trim().split(/\s+/).filter(Boolean);
+	let { branches, condition, elif } = shell;
+	for (const [at, raw] of words.entries()) {
+		const word = raw.replace(/^\(+/, "");
+		const top = branches.at(-1);
+		const inner = branches.slice(0, -1);
+		if (word === "" || word === "{" || word === "!") continue;
+		if (CONDITIONS.has(word)) {
+			const read = conditionOf(words.slice(at + 1));
+			condition = word === "until" ? not(read) : read;
+			elif = word === "elif";
+			break;
 		}
-		if (background && outside === undefined) outside = { variable, list };
-		const own = ownAssignment(step, name);
-		const shells =
-			variable.exported && !own.cleared ? variable.value : undefined;
-		variable = afterStep(step, name, variable);
-		return own.given ?? shells;
-	});
+		if (word === "for" || word === "select") {
+			condition = "maybe";
+			elif = false;
+			break;
+		}
+		if (word === "then" || word === "do") {
+			branches =
+				elif && top !== undefined
+					? [
+							...inner,
+							{
+								taken: and(not(top.ran), condition),
+								ran: or(top.ran, condition),
+							},
+						]
+					: [...branches, { taken: condition, ran: condition }];
+			condition = "maybe";
+			elif = false;
+			continue;
+		}
+		if (word === "else" && top !== undefined) {
+			branches = [...inner, { taken: not(top.ran), ran: "yes" }];
+			continue;
+		}
+		// A closer glued to a redirection, as `done<f` and `fi&>log` are,
+		// still closes (F49, F19 on #2506), and one closes only where the
+		// step's shape says it closed a compound command: a case pattern
+		// spelled `done)`, `done )` or `done|b)` closes none, and popping a
+		// branch there would credit an export the shell may never run (F1,
+		// F16, F8, F11).
+		const closer = /^[^)<>&]*/.exec(word)?.[0] ?? word;
+		if ((closer === "fi" || closer === "done") && closes.includes(closer)) {
+			branches = inner;
+			continue;
+		}
+		break;
+	}
+	return { variable: shell.variable, branches, condition, elif };
+}
+
+/** The words that open a condition its `then` or `do` takes. */
+const CONDITIONS = new Set(["if", "elif", "while", "until"]);
+
+/**
+ * Whether a condition holds, from its words: `true` or `:` alone
+ * holds and `false` does not, each perhaps after `!`, which turns it;
+ * anything else may or may not.
+ */
+function conditionOf(words: readonly string[]): Taken {
+	const negated = words[0] === "!";
+	const rest = (negated ? words.slice(1) : words).join(" ");
+	const read: Taken =
+		rest === "true" || rest === ":" ? "yes" : rest === "false" ? "no" : "maybe";
+	return negated ? not(read) : read;
+}
+
+/** The other way: what runs when `taken` does not. */
+function not(taken: Taken): Taken {
+	return taken === "yes" ? "no" : taken === "no" ? "yes" : "maybe";
+}
+
+/** Both: whether a branch runs that needs `one` and `other`. */
+function and(one: Taken, other: Taken): Taken {
+	if (one === "no" || other === "no") return "no";
+	return one === "yes" && other === "yes" ? "yes" : "maybe";
+}
+
+/** Either: whether one of two branches ran. */
+function or(one: Taken, other: Taken): Taken {
+	if (one === "yes" || other === "yes") return "yes";
+	return one === "no" && other === "no" ? "no" : "maybe";
 }
 
 /**
@@ -139,9 +305,13 @@ interface Wrapper {
 
 /**
  * The programs {@link ownAssignment} reads through, by {@link Wrapper}.
- * `sudo` is not one: it resets the environment it runs its command with
- * (its `env_reset`), so what a variable would be past it is sudo's
- * policy's to say, not the command's.
+ * `sudo` is not one: under its default `env_reset` it runs its command
+ * with a fresh environment that keeps only what `env_keep` names, so a
+ * variable exported before it, or one the shell inherited, is not its
+ * command's, and {@link ownAssignment} clears it. `sudo VAR=value cmd`
+ * may still pass `VAR` where the policy grants `SETENV` (as `ALL`
+ * does), so reading it as unknown is a conservative choice, as is
+ * reading `sudo -E` the same way.
  */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
 	[
@@ -189,7 +359,7 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
  * shell's own. An `env` that empties the environment or takes the
  * variable out of it, or an `exec -c`, which runs its command with an
  * empty one, clears what came before it and keeps the shell's own from
- * the command.
+ * the command, as `sudo` does (see {@link WRAPPERS}).
  */
 function ownAssignment(step: string, name: string): Own {
 	const words = step.trim().split(/\s+/).filter(Boolean);
@@ -212,6 +382,7 @@ function ownAssignment(step: string, name: string): Own {
 			at += 1;
 			continue;
 		}
+		if (word === "sudo") return { given: undefined, cleared: true };
 		const wrapper = WRAPPERS.get(word);
 		if (wrapper === undefined) return { given, cleared };
 		if (word === "direnv" && words[at + 1] !== "exec") {
@@ -276,7 +447,10 @@ const EMPTIES = new Set(["-i", "-", "--ignore-environment"]);
 /**
  * Where a program's options end among `words`, from `at`: past each word
  * starting with `-`, and the value after each of `valued`, up to `--`,
- * which ends them and is read with them.
+ * which ends them and is read with them. Short options run together, as
+ * getopt reads them: the first of `valued` among them takes the rest of
+ * the word as its value, or the next word when it ends it, so
+ * `exec -la name` names the command `name` and `exec -ac` names it `c`.
  */
 function pastOptions(
 	words: readonly string[],
@@ -288,9 +462,22 @@ function pastOptions(
 		const word = words[next] ?? "";
 		if (word === "--") return next + 1;
 		if (!word.startsWith("-")) return next;
-		next += valued.has(word) ? 2 : 1;
+		next += takesNextWord(word, valued) ? 2 : 1;
 	}
 	return next;
+}
+
+/**
+ * Whether an option word takes the next word as its value: one of
+ * `valued`, or short options run together whose first of `valued` ends
+ * the word, as `-la` does where `-a` is valued.
+ */
+function takesNextWord(word: string, valued: ReadonlySet<string>): boolean {
+	if (valued.has(word)) return true;
+	if (word.startsWith("--")) return false;
+	const letters = [...word.slice(1)];
+	const first = letters.findIndex((letter) => valued.has(`-${letter}`));
+	return first !== -1 && first === letters.length - 1;
 }
 
 /**
@@ -299,10 +486,11 @@ function pastOptions(
  * an `unset` clears it, and a step of assignments alone sets it,
  * exported only if it was. Each is read past the words of
  * {@link OPENS}, which run it in the same shell, as
- * `then export WORLD_PUSH_CLASS=0` does.
+ * `then export WORLD_PUSH_CLASS=0` does, and past a subshell's `(`,
+ * whose end steps.ts's `RunStep` marks.
  */
 function afterStep(step: string, name: string, variable: Variable): Variable {
-	const all = step.trim().split(/\s+/).filter(Boolean);
+	const all = step.trim().replace(/^\(+/, "").split(/\s+/).filter(Boolean);
 	const opened = all.findIndex((word) => !OPENS.has(word));
 	const [first, ...rest] = opened === -1 ? [] : all.slice(opened);
 	if (first === "unset") {
