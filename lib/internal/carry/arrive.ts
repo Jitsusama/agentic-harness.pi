@@ -54,7 +54,7 @@ import {
 } from "./origin-view.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import { standSparse } from "./sparse.ts";
-import { type Timed } from "./timings.ts";
+import { type Stopwatch, stopwatch, type Timed } from "./timings.ts";
 import { cloningAt, guardedCheckoutOf, twinOf } from "./twin.ts";
 
 /** How long a done file is waited for: the share may land late. */
@@ -137,37 +137,81 @@ export interface Arriving extends Placing {
 	readonly trees?: string;
 }
 
-/** Arrives with the session; answers whether everything came and stands. */
+/**
+ * Arrives with the session; answers whether everything came and stands.
+ * However it ends, whole, failed or thrown, it hands `timed` how long
+ * each step took, naming the first that failed.
+ */
 export async function arrive(arriving: Arriving): Promise<boolean> {
+	const watch = stopwatch(arriving.clock);
+	try {
+		return await arriveTimed(arriving, watch);
+	} finally {
+		arriving.timed(watch.stop());
+	}
+}
+
+/** Arrives as {@link arrive} does, each step timed on `watch`. */
+async function arriveTimed(
+	arriving: Arriving,
+	watch: Stopwatch,
+): Promise<boolean> {
 	const { from, home, say } = arriving;
-	const handover = await waitForHandover(arriving);
-	if (handover === undefined) return false;
+	const handover = await watch.step("wait", () => waitForHandover(arriving));
+	if (handover === undefined) {
+		watch.fail("wait");
+		return false;
+	}
 	const trees = arriving.trees ?? cutTreeDir();
 	const brought: HandedTree[] = [];
 	for (const tree of handover.trees) {
-		const line = await arriveTree(arriving.exec, tree, from, {
-			home,
-			trees,
-			left: secondsLeft(arriving.clock, CATCHING_UP),
-		});
+		const line = await watch.step("tree", () =>
+			arriveTree(arriving.exec, tree, from, {
+				home,
+				trees,
+				left: secondsLeft(arriving.clock, CATCHING_UP),
+			}),
+		);
 		say(line);
-		if (line.did !== "refused") brought.push(tree);
+		if (line.did === "refused") watch.fail("tree");
+		else brought.push(tree);
 	}
-	const noted = await notesTaken(arriving, handover);
+	const noted = await watch.step("notes", () => notesTaken(arriving, handover));
+	if (!noted) watch.fail("notes");
 	const whole = brought.length === handover.trees.length && noted;
-	if (handover.sessionFile === undefined) {
+	const { sessionFile } = handover;
+	if (sessionFile === undefined) {
 		say({ kind: "sessions", sessions: [] });
 		return whole;
 	}
+	const placed = await watch.step("place", () =>
+		placeArrived(arriving, handover, sessionFile, brought),
+	);
+	if (!placed) watch.fail("place");
+	return whole && placed;
+}
+
+/**
+ * Places the carried session's file `sessionFile` for the folder it
+ * arrives in, `brought` being the trees that came, saying which sessions
+ * now stand here; answers whether it was placed.
+ */
+async function placeArrived(
+	arriving: Arriving,
+	handover: Handover,
+	sessionFile: string,
+	brought: readonly HandedTree[],
+): Promise<boolean> {
+	const { from, home, say } = arriving;
 	const cwd = arrivalFolder(
 		{ ...handover, trees: brought },
 		home,
 		arriving.scratch,
 	);
-	if (!isReadForm(handover.sessionFile)) {
+	if (!isReadForm(sessionFile)) {
 		say({
 			kind: "failed",
-			why: `${handover.sessionFile} is in a form this machine's harness can't read, so it wasn't placed: this harness is likely older than the carrying machine's, and arriving again once it is updated places it.`,
+			why: `${sessionFile} is in a form this machine's harness can't read, so it wasn't placed: this harness is likely older than the carrying machine's, and arriving again once it is updated places it.`,
 		});
 		say({ kind: "sessions", sessions: [] });
 		return false;
@@ -180,14 +224,14 @@ export async function arrive(arriving: Arriving): Promise<boolean> {
 		// link in it, as a home under /home linked to /var/home is.
 		placed = await placeSession(
 			handover.session,
-			join(from, handover.sessionFile),
+			join(from, sessionFile),
 			realpathSync(cwd),
 			arriving,
 		);
 	} catch (error) {
 		say({
 			kind: "failed",
-			why: `${handover.sessionFile} couldn't be placed: ${messageOf(error)}`,
+			why: `${sessionFile} couldn't be placed: ${messageOf(error)}`,
 		});
 		say({ kind: "sessions", sessions: [] });
 		return false;
@@ -195,7 +239,7 @@ export async function arrive(arriving: Arriving): Promise<boolean> {
 	if (placed === undefined) {
 		say({
 			kind: "failed",
-			why: `${handover.sessionFile} doesn't hold session ${handover.session}, so it wasn't placed.`,
+			why: `${sessionFile} doesn't hold session ${handover.session}, so it wasn't placed.`,
 		});
 		say({ kind: "sessions", sessions: [] });
 		return false;
@@ -207,7 +251,7 @@ export async function arrive(arriving: Arriving): Promise<boolean> {
 		sessions: [{ id: handover.session, cwd }],
 		...(handover.fence === undefined ? {} : { fence: handover.fence }),
 	});
-	return whole;
+	return true;
 }
 
 /**

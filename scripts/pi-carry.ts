@@ -21,7 +21,9 @@
  * `pi --session <id>` (lib/internal/carry/arrive.ts), ending with
  * `{"kind": "sessions", "sessions", "fence"}`, the fence naming what the
  * session ran under for the node to start it under again. It adds the
- * quest's carried notes this machine's memory lacks. Given `--by` and `--why`, which
+ * quest's carried notes this machine's memory lacks, and appends how
+ * long each step took, whole or failed, to mycelium's timings log
+ * (lib/internal/carry/timings.ts). Given `--by` and `--why`, which
  * the mycelium node passes only for a carry an orchestrator ordered, or
  * one the node of the machine it left chose (`node@<that machine>`), it
  * then tells the session, by a steer from this machine's pi-carry, who
@@ -95,6 +97,7 @@ import {
 	processCwds,
 	settle,
 } from "../lib/internal/carry/settle.ts";
+import { appendTiming } from "../lib/internal/carry/timings.ts";
 import {
 	getSection,
 	loadPackageConfig,
@@ -280,6 +283,11 @@ if (arriving) {
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
 		say: sayKept,
+		timed: (timed) =>
+			appendTiming(
+				{ act: "arrive", subject: session, from: thisMachine(), to: from },
+				timed,
+			),
 		takeNotes: async (carried, notes) => {
 			const store = await openMemoryStore(await memoryDbPath());
 			try {

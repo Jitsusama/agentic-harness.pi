@@ -123,10 +123,10 @@ describe("timing an arrival", () => {
 
 	it("still times an arrival a throw ended, naming the step it was thrown in", async () => {
 		const { from } = await carried();
-		const failing: Exec = (command, args, options) =>
+		const failing: Exec = (command, args) =>
 			args.includes("clone")
 				? Promise.reject(new Error("the link went down"))
-				: exec(command, args, options);
+				: exec(command, args);
 		const timings: Timed[] = [];
 
 		const arriving = arrive({
