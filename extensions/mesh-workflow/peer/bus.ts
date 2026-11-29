@@ -13,6 +13,7 @@ import {
 	onUnlanded,
 	withoutLanding,
 } from "../../../lib/internal/session/landings.ts";
+import { onLineNotice } from "../../../lib/internal/session/line-notice.ts";
 import { onNoModel } from "../../../lib/internal/session/no-model.ts";
 import {
 	isParkAsk,
@@ -45,6 +46,7 @@ import { waitingOf } from "../../../lib/mesh/waiting.ts";
 import { wantFrom } from "../../../lib/mesh/want.ts";
 import { tellRepository } from "../landing-notes.ts";
 import { ended } from "../talks.ts";
+import { tellAsker } from "../tells.ts";
 import { meshWakers, type Own } from "../wakers.ts";
 import type { Handing } from "./handing.ts";
 import { endLooksOfQuests, resolveLooksAt } from "./looks.ts";
@@ -169,6 +171,17 @@ export function onBus(m: MeshState, f: Handing) {
 	// A session on no model answers nothing it is sent, so its
 	// orchestrator hears it from the mesh rather than from its window.
 	if (m.pi.events) onNoModel(m.pi.events, f.tellNoModel);
+	// A review round owed to another session failed to start or is past
+	// its promised time: the start line says so once, and the asker hears
+	// it as an answer to the question that asked for the round. Said
+	// before this peer is made, it is told to nobody, since the line has
+	// already counted it told; the asker still reads it with `runs`.
+	if (m.pi.events) {
+		onLineNotice(m.pi.events, (notice) => {
+			const message = tellAsker(m.peer, m.transport, notice, m.presences.all());
+			if (message) m.seen.add(message.id);
+		});
+	}
 	// A model chosen since: a finding still kept for want of a hub to
 	// hear it would now be false, so it is dropped rather than told late.
 	m.pi.on("model_select", async () => {

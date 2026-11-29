@@ -21,6 +21,7 @@ import {
 	type CouncilStart,
 	newestRosterStartIn,
 	type RoomHeld,
+	type StartClaim,
 } from "../../../lib/core/review/ask/start-spacing.ts";
 import {
 	type AskRun,
@@ -107,6 +108,8 @@ export interface AskParams extends TargetParams {
 	participant?: string;
 	run?: string;
 	set?: string;
+	/** Who asked for the round, when another session did, and by when. */
+	owed?: { asker: string; question?: string; promised?: string };
 	who?: Record<string, ParticipantOverride>;
 }
 
@@ -178,6 +181,19 @@ export function nextSeq(): number {
 export type RosterRound = "council" | "stack" | "critique";
 
 /**
+ * The place a call took in the start line when it was asked, before
+ * its snapshot and diff, and whom its round is owed to: carried to the
+ * wait, so the round keeps that place rather than joining at the back.
+ */
+export type TakenPlace = Pick<StartClaim, "held" | "owed" | "onLate"> & {
+	/**
+	 * Told the place a wait after the first holds, as after a room
+	 * dropped, so a start that fails after it is judged by that place.
+	 */
+	readonly moved?: (held: NonNullable<StartClaim["held"]>) => void;
+};
+
+/**
  * Takes the machine's next start for a round that asks the whole
  * roster at once (a council, a stack or a critique) and waits for it,
  * answering what the round should say about the wait, or why it was
@@ -192,6 +208,7 @@ export async function awaitRosterStart(
 	signal: AbortSignal | undefined,
 	kind: RosterRound,
 	room: RosterRoom = roundRoom(process.platform),
+	place: TakenPlace = {},
 ): Promise<CouncilStart> {
 	// A round a session on an older install started never joined the
 	// line, but its reviewers' folder says when it began, read again at
@@ -209,6 +226,7 @@ export async function awaitRosterStart(
 			change,
 			kind,
 			leads: await isWorldWork(change),
+			...place,
 			...(room.away === true ? { away: true } : {}),
 			urgent: () => urgentMarks(line),
 			startedElsewhere: () => newestRosterStartIn(runs),

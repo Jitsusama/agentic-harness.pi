@@ -46,6 +46,7 @@ import { roundReading } from "../round-reading.ts";
 import { roundDispatched, roundOpened } from "../run-records.ts";
 import { filesToRead, readFrom, saidOfTree, treeForRound } from "../work.ts";
 import { answerFor, keptOnLedger } from "./ask-answer.ts";
+import { placeAgain } from "./ask-place.ts";
 import {
 	boundsForRound,
 	contractSkills,
@@ -198,6 +199,7 @@ async function councilRound(
 		seat.signal,
 		"council",
 		asked === undefined ? undefined : ROOM_ROUND,
+		seat.line,
 	);
 	if (start.cancelled !== undefined)
 		return { refused: refuse(start.cancelled) };
@@ -245,7 +247,13 @@ async function councilRound(
 	const room = asked === undefined ? undefined : await roomNow();
 	if (asked !== undefined && room === undefined) {
 		await start.release?.();
-		start = await awaitRosterStart(change.label, seat.signal, "council");
+		start = await awaitRosterStart(
+			change.label,
+			seat.signal,
+			"council",
+			undefined,
+			placeAgain(seat.line),
+		);
 		if (start.cancelled !== undefined)
 			return { refused: refuse(start.cancelled) };
 		if (start.waited !== undefined) {
@@ -430,27 +438,29 @@ export async function startRound(
 	// its own for as long as it existed, which is how it came to print
 	// the tree caveat last and bare while the other seven answers put
 	// the identical sentence second and marked, and how it came to
-	// report six reviewers running on a round that started none.
-	return say(
-		[
-			started === 0
-				? `Started nothing for ${run.id}, so there is nothing to collect.`
-				: `Started ${run.id} in the background: ${count(started, "reviewer")} running from ${chosen}, nothing waiting for them.`,
-			...(set.waited === undefined ? [] : [set.waited]),
-			...(started === 0
-				? []
-				: watched === undefined
-					? [
-							...(unwatched === undefined ? [] : [unwatched]),
-							"Finish it with review_ask collect once they are done. Until then it reads as opened and never settled, which is what it is.",
-						]
-					: [
-							`Held in the background as ${watched.id}: you will be told when no reviewer is left running, so do not poll. Collect it then. /jobs stops it.`,
-						]),
-			answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
-		].join("\n"),
-		{ run, warnings },
-	);
+	// report six reviewers running on a round that started none. One that
+	// started nobody answers as refused, so its start, given back above,
+	// is kept in the line as failed and its asker told.
+	// Its first line is why, since that is the line a failed start keeps
+	// and its asker is told.
+	const text = [
+		started === 0
+			? `Started nothing for ${run.id}, so there is nothing to collect: ${warnings[0] ?? "no reviewer could be started"}`
+			: `Started ${run.id} in the background: ${count(started, "reviewer")} running from ${chosen}, nothing waiting for them.`,
+		...(set.waited === undefined ? [] : [set.waited]),
+		...(started === 0
+			? []
+			: watched === undefined
+				? [
+						...(unwatched === undefined ? [] : [unwatched]),
+						"Finish it with review_ask collect once they are done. Until then it reads as opened and never settled, which is what it is.",
+					]
+				: [
+						`Held in the background as ${watched.id}: you will be told when no reviewer is left running, so do not poll. Collect it then. /jobs stops it.`,
+					]),
+		answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
+	].join("\n");
+	return started === 0 ? refuse(text) : say(text, { run, warnings });
 }
 
 /**

@@ -96,6 +96,31 @@ const ASK_PARAMETERS = Type.Object({
 				"A named roster from review.ask.sets to ask this round, or 'built-in' for the package's own. Only when the person asked for one: otherwise the quest's, the project's or the configured roster is chosen.",
 		}),
 	),
+	owed: Type.Optional(
+		Type.Object(
+			{
+				asker: Type.String({
+					description: "The asking session's mesh address, e.g. 5GV2AH.",
+				}),
+				question: Type.Optional(
+					Type.String({
+						description:
+							"The id of the mesh message that asked for the round, which what is told answers.",
+					}),
+				),
+				promised: Type.Optional(
+					Type.String({
+						description:
+							"When its start was promised by, as an ISO time with its offset.",
+					}),
+				),
+			},
+			{
+				description:
+					"For council and start, when another session asked for the round: the line keeps whom it is owed to, and tells them once if its start fails or goes past its promised time.",
+			},
+		),
+	),
 	// Last, and deliberately after every other parameter: the gate
 	// that checks the actions offered against the actions handled
 	// reads the file from the action union to the next parameter, so

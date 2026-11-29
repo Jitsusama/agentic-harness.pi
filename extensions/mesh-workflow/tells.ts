@@ -15,6 +15,7 @@
  */
 
 import type { ConcludedEvent } from "../../lib/internal/quest/fields/concluded.ts";
+import type { LineNotice } from "../../lib/internal/session/line-notice.ts";
 import type { NoModelEvent } from "../../lib/internal/session/no-model.ts";
 import { homeOf } from "../../lib/mesh/group.ts";
 import type { Message } from "../../lib/mesh/message.ts";
@@ -75,6 +76,29 @@ export function tellOnNoModel(
 	);
 }
 
+/**
+ * Tell the session a review round was owed to that its start failed or
+ * went past its promised time, as an fyi answering the question that
+ * asked for it; nothing, as `tellOrchestrator`, when this peer isn't
+ * made yet or the asker has stopped it.
+ */
+export function tellAsker(
+	peer: Peer | undefined,
+	transport: Transport,
+	notice: LineNotice,
+	everyone: readonly Presence[],
+): Message | undefined {
+	return told(
+		peer,
+		notice.asker,
+		transport,
+		everyone,
+		"fyi",
+		quoted(notice.text),
+		notice.question,
+	);
+}
+
 function told(
 	peer: Peer | undefined,
 	orchestrator: string | undefined,
@@ -82,6 +106,7 @@ function told(
 	everyone: readonly Presence[],
 	intent: "fyi" | "finding",
 	said: string,
+	re?: string,
 ): Message | undefined {
 	if (!peer || !orchestrator) return undefined;
 	const stopped = stoppedBy(peer, everyone).some(({ stopper }) =>
@@ -93,6 +118,7 @@ function told(
 		to: [homeOf(orchestrator)],
 		intent,
 		text: `${peer.signature}, said by the mesh: ${said}`,
+		...(re === undefined ? {} : { re }),
 		...senderIdentity(),
 	});
 }
