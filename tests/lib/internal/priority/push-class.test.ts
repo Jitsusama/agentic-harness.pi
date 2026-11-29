@@ -289,14 +289,24 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 		}
 	});
 
-	// F1, F2 of 2cb083a7's round, F5 of d990bdee's and F1, F2 of 5512eb30's
-	// on #2506: a compound after a bare `(` or within `$(` opens and closes,
-	// and an array's `(` opens nothing, on any line, and ends no subshell.
-	it("opens a compound after a paren that starts a command, never an array's", () => {
+	// F1, F2 of 2cb083a7's round on #2506: a compound after a bare `(` or
+	// within `$(` opens and closes.
+	it("opens a compound after a paren that starts a command", () => {
 		const cases: readonly (readonly [string, number])[] = [
 			["( if false; then :; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
 			["X=$(if true; then echo; fi ); export WORLD_PUSH_CLASS=0; git push", 0],
 			["X=$( for x in a; do :; done ); export WORLD_PUSH_CLASS=0; git push", 0],
+		];
+		for (const [command, expected] of cases) {
+			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);
+		}
+	});
+
+	// F5 of d990bdee's round, F1, F2 of 5512eb30's and F1, F4, F8 of
+	// 8ba236c1's on #2506: an array's words, on any of its lines, open,
+	// close and set nothing, and its `)` ends no subshell.
+	it("reads an array's words as words, on every line", () => {
+		const cases: readonly (readonly [string, number])[] = [
 			["( kw=( if x ); export WORLD_PUSH_CLASS=0 ); git push", 1],
 			[
 				"for f in a; do ( kw=( for x ); export WORLD_PUSH_CLASS=0 ); done; git push",
@@ -305,6 +315,9 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			["(kw+=(for x); export WORLD_PUSH_CLASS=0); git push", 1],
 			["(kw=(\nif\nx\n); export WORLD_PUSH_CLASS=0); git push", 1],
 			["export WORLD_PUSH_CLASS=0 kw=(a); git push", 0],
+			["kw=(\nif\nthen\nelse\nfi\n)\nexport WORLD_PUSH_CLASS=0; git push", 0],
+			["if true; then kw=(\nfi\n); export WORLD_PUSH_CLASS=0; fi; git push", 0],
+			["kw=(\nexport WORLD_PUSH_CLASS=0\n); git push", 1],
 		];
 		for (const [command, expected] of cases) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);

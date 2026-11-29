@@ -100,13 +100,16 @@ export function valuesAtSteps(
 	return throughSubshells(
 		steps,
 		start,
-		({ step, closes }, shell) => {
+		({ step, closes, inArray }, shell) => {
 			const { variable } = shell;
 			const own = ownAssignment(step, name);
 			const shells =
 				variable.exported && !own.cleared ? variable.value : undefined;
-			const branched = branchesAfter(step, closes, shell);
-			const after = afterStep(step, name, variable);
+			// An array's line holds words, not a command, so its `then` or
+			// `fi` opens or closes no branch, and its `export` sets nothing
+			// (F1, F4, F8 of 8ba236c1's round).
+			const branched = inArray ? shell : branchesAfter(step, closes, shell);
+			const after = inArray ? variable : afterStep(step, name, variable);
 			return [
 				own.given ?? shells,
 				{ ...branched, variable: setIn(branched.branches, variable, after) },
