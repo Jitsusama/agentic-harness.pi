@@ -74,7 +74,13 @@ export function markedShellSteps(
 	command: string,
 ): (RunStep & { readonly piped: boolean })[] {
 	const pieces = blanked(command).split(SEPARATED);
+	// The same split with quoted parens blanked too, for the shape alone:
+	// a quoted `(` opens nothing (F43 on #2506), while the step itself
+	// keeps them, as a quoted `cd "a(b)"` names `a(b)`. A paren blanked to
+	// a space makes or ends no step, so the two split alike.
+	const shapes = blanked(command, true).split(SEPARATED);
 	const steps: string[] = [];
+	const shaped: string[] = [];
 	const ends: string[] = [];
 	for (let at = 0; at < pieces.length; at += 2) {
 		const step = pieces[at] ?? "";
@@ -84,9 +90,10 @@ export function markedShellSteps(
 			continue;
 		}
 		steps.push(step);
+		shaped.push(shapes[at] ?? step);
 		ends.push(end);
 	}
-	const { background, subshells } = shellShape(steps, ends);
+	const { background, subshells } = shellShape(shaped, ends);
 	return steps.map((step, at) => ({
 		step,
 		background: background[at] ?? false,
@@ -132,6 +139,8 @@ interface Frame {
 	readonly closer: string;
 	/** The step it opens in. */
 	readonly at: number;
+	/** Whether it is a `$(...)`, a substitution rather than a subshell. */
+	readonly substitution?: boolean;
 }
 
 /**
@@ -161,7 +170,14 @@ function depths(steps: readonly string[]): {
 		const frame = open.at(-1);
 		if (frame?.closer !== closer) return;
 		open.pop();
-		if (closer === ")") subshells.push({ from: frame.at, to: at });
+		// A `$(...)` within one step runs apart from the step, but the step
+		// itself still runs in the shell, as `cd ~/w $(true)` does; so it, and
+		// a subshell inside it, is none of the step's (F31 on #2506). One
+		// across steps still keeps the steps inside it to itself.
+		const within = (one: Frame) => one.substitution === true && one.at === at;
+		if (closer === ")" && !within(frame) && !open.some(within)) {
+			subshells.push({ from: frame.at, to: at });
+		}
 		if (open.length < (low[at] ?? 0)) {
 			low[at] = open.length;
 			opened[at] = frame.at;
@@ -190,9 +206,14 @@ function depths(steps: readonly string[]): {
 			}
 			if (command && LEAD_INTO.has(word)) continue;
 			command = false;
+			let previous = "";
 			for (const char of word) {
+				const after = previous;
+				previous = after === "\\" ? "" : char;
+				// An escaped paren, as `find . \( -name x \)` has, is a word.
+				if (after === "\\") continue;
 				if (char === "(") {
-					open.push({ closer: ")", at });
+					open.push({ closer: ")", at, substitution: after === "$" });
 				} else if (char === ")") {
 					const pattern = open.at(-1)?.closer === "esac";
 					if (pattern) command = true;
@@ -385,19 +406,26 @@ export function pipedSteps(
 	return markedShellSteps(command);
 }
 
-/** A command with its heredocs, comments and quoted prose blanked. */
-function blanked(command: string): string {
+/**
+ * A command with its heredocs, comments and quoted prose blanked, and
+ * with `parens`, the parens left in a quoted word too, but a `$(...)`'s.
+ */
+function blanked(command: string, parens = false): string {
 	return (
 		withoutComments(command)
 			// A pipe or a semicolon inside the word is its own, as in
 			// `pgrep -af 'run-subtests|changed-checks'`, and splits no step.
 			// Spaces only inside a `$(...)`, as in a flake pinned with
 			// `?rev=$(git rev-parse HEAD)`, still make one word.
-			.replace(QUOTED, (quoted) =>
-				/\s/.test(quoted.replace(/\$\([^()]*\)/g, ""))
-					? "''"
-					: quoted.slice(1, -1).replace(/[|;&]/g, " "),
-			)
+			.replace(QUOTED, (quoted) => {
+				if (/\s/.test(quoted.replace(/\$\([^()]*\)/g, ""))) return "''";
+				const word = quoted.slice(1, -1).replace(/[|;&]/g, " ");
+				return parens
+					? word.replace(/\$\([^()]*\)|[()]/g, (part) =>
+							part.length === 1 ? " " : part,
+						)
+					: word;
+			})
 	);
 }
 

@@ -439,6 +439,26 @@ describe("walks of World's objects among themselves", () => {
 		expect(searchesWorldWhole("cd ~/src & rg x", inWorld)).toBe(true);
 	});
 
+	// F31, F43 on #2506: a paren the shell doesn't read as one opens no
+	// subshell, so the cd beside it still moves the shell.
+	it("opens no subshell at a paren quoted, escaped or substituted", () => {
+		const atHome = { cwd: home, home };
+		const cd = "cd ~/world/trees/x/src";
+		for (const command of [
+			`echo "(" ; ${cd}; echo ")" ; git push`,
+			`echo '(x' ; ${cd} ; git push`,
+			`echo \\( ; ${cd}; echo \\) ; git push`,
+			`${cd} $(true) && git push`,
+			`${cd} $((1 + 2)) && git push`,
+			`(${cd} && grep -c ')' f && git push)`,
+		]) {
+			expect(walkOf(command, atHome), command).toBe("push");
+		}
+		// A substitution across steps keeps its cd to itself.
+		const inside = `X=$(${cd}; pwd); git push`;
+		expect(walkOf(inside, atHome), inside).toBeUndefined();
+	});
+
 	it("knows a push of World that skips its pre-push hooks", () => {
 		// Each as an agent ran it on 6 November.
 		for (const skipping of [
