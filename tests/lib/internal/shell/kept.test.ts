@@ -21,6 +21,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	carriedCalls,
 	endOf,
+	KEEPING_STUB,
+	keepingStub,
 	makeKept,
 	markCarried,
 	outputOf,
@@ -86,6 +88,46 @@ describe("whether tee persists", () => {
 		const answer = await teePersists(slow);
 		expect(turned, "the loop turned before tee answered").toBe(true);
 		expect(answer, "whether tee writes on").toBe(true);
+	});
+});
+
+describe("the stub a call is kept with", () => {
+	// A Mac's tee is BSD's, which takes no -p yet writes on as GNU's -p does.
+	const refusingP = 'for word; do [ "$word" = -p ] && exit 1; done';
+
+	it("is Linux's own on Linux, where tee takes -p", async () => {
+		expect(await keepingStub(teeEnding(0), "linux")).toBe(KEEPING_STUB);
+	});
+
+	it("is none on Linux when tee takes no -p", async () => {
+		expect(await keepingStub(teeEnding(0, refusingP), "linux")).toBeUndefined();
+	});
+
+	it("is a Mac's own tee's on a Mac, without -p", async () => {
+		const stub = await keepingStub(teeEnding(0, refusingP), "darwin");
+		expect(stub, "kept").toBeDefined();
+		expect(stub, "its tee asked for nothing it lacks").toContain(
+			'exec tee -a "$PI_BASH_KEEP.out"',
+		);
+	});
+
+	it("gives a GNU tee on a Mac its -p", async () => {
+		const stub = await keepingStub(teeEnding(0), "darwin");
+		expect(stub).toContain('exec tee -p -a "$PI_BASH_KEEP.out"');
+		expect(stub, "still a Mac's").not.toBe(KEEPING_STUB);
+	});
+
+	it("is none on a Mac with no tee that runs", async () => {
+		expect(await keepingStub(teeEnding(1), "darwin")).toBeUndefined();
+	});
+
+	// bash 3.2's `wait` says a process substitution "is not a child of this
+	// shell" and returns at once, and XNU's /dev/fd refuses `<>` on a pipe.
+	it("waits on a Mac without `wait` or a pipe opened both ways", async () => {
+		const stub = (await keepingStub(teeEnding(0), "darwin")) ?? "";
+		expect(stub).not.toMatch(/\bwait\b/);
+		expect(stub).not.toContain("<>");
+		expect(stub, "it looks for its tee").toContain("kill -0 $t");
 	});
 });
 

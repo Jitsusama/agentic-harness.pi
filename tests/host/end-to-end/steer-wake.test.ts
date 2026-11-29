@@ -28,6 +28,7 @@ import {
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
+import { OPEN_WAIT_MS } from "./support/host-process.ts";
 import { steerInbox, textOf, untilAnswered } from "./support/hosted-case.ts";
 import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
 import { type Seal, seal } from "./support/seal.ts";
@@ -48,6 +49,11 @@ const PARK_MS = NAMED_PARK_AFTER_MS + LOOK_MS + 30_000;
  * the inbox meets it.
  */
 const STEER_WAKES_MS = LOOK_MS / 10;
+/**
+ * How long a case's teardown may take: past mesh-workflow's 21 s
+ * shutdown, so a slow one doesn't read as the case failing.
+ */
+const TEARDOWN_MS = 30_000;
 /** What the person says to it while it sleeps. */
 const TALK = "are you there after your nap?";
 
@@ -60,7 +66,7 @@ afterEach(async () => {
 	await host?.stop();
 	host = undefined;
 	await sealed.dispose();
-});
+}, TEARDOWN_MS);
 
 const presences = () =>
 	createPresences(
@@ -140,13 +146,14 @@ describe.skipIf(!packageDir)(
 				await untilAnswered(
 					"the woken conversation takes the talk",
 					async () => textOf(file).includes(TALK),
-					TURN_MS,
+					// A slow open on a Mac once took the whole of a turn alone.
+					OPEN_WAIT_MS + TURN_MS,
 				).catch((error: unknown) => {
 					throw new Error(`${String(error)}; ${said()}`);
 				});
 			},
-			// A turn, a park, a wake, and room for each.
-			TURN_MS * 3 + PARK_MS,
+			// A turn, a park, a wake, and room for each, the take its open too.
+			OPEN_WAIT_MS + TURN_MS * 3 + PARK_MS,
 		);
 	},
 );

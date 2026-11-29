@@ -241,8 +241,9 @@ rules, and where it doesn't yet.
   that hides a non-dumpable process's exe from its own account (not
   root, `fs.suid_dumpable` not 1), a `/proc` that shows every
   process's folders (`seesEveryProcess`), a `/proc` at all (a
-  process's command line), off Linux a `tee` that takes `-p`
-  (`teePersists`), a hard core limit of 0, as a pi host's unit
+  process's command line), a `tee` that writes on once pi has
+  gone (`keepingStub`: off Linux one that takes `-p`, on a Mac its
+  own), a hard core limit of 0, as a pi host's unit
   sets, under which a killed host can't be given 1 (`givesNoCore`),
   a git built without its fsmonitor daemon (`gitHasTheDaemon`), a
   `/tmp` the run may write (the sandbox grants only `TMPDIR`), or a

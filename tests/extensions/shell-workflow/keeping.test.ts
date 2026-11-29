@@ -33,8 +33,8 @@ import { keepsOnDisk } from "../../../extensions/shell-workflow/keeping.ts";
 import { isCarriedShell } from "../../../lib/internal/shell/carried.ts";
 import {
 	endOf,
+	keepingStub,
 	outputOf,
-	teePersists,
 } from "../../../lib/internal/shell/kept.ts";
 import {
 	forgetKeptJob,
@@ -131,15 +131,18 @@ afterEach(() => {
 		rmSync(dir, { recursive: true, force: true });
 });
 
-/** Keeping operations over real bash, their files in a folder of their own. */
-function keeping() {
+/**
+ * Keeping operations over real bash, their files in a folder of their
+ * own, each call kept with the stub this machine's tee gives on `platform`.
+ */
+function keeping(platform: NodeJS.Platform = process.platform) {
 	const dir = mkdtempSync(join(tmpdir(), "keeping-"));
 	made.push(dir);
 	const folder = join(dir, "kept");
 	return {
 		folder,
 		...keepsOnDisk(createLocalBashOperations(), {
-			can: () => true,
+			stub: (env) => keepingStub(env?.PATH, platform),
 			folder: () => folder,
 		}),
 	};
@@ -216,10 +219,11 @@ async function run(
 	return { code: result.exitCode, read };
 }
 
-// What the stub writes goes through `tee -p`, which a Mac's tee lacks, so
-// pi keeps no call there (agent-bash.ts). Linux carries coreutils' tee,
-// which has had -p since 8.24, so there a slow probe never skips these.
-const teeKeeps = process.platform === "linux" || (await teePersists());
+// What the stub writes goes through a tee that writes on once pi has
+// gone: GNU's `-p`, or a Mac's own (kept.ts). Linux carries coreutils'
+// tee, which has had -p since 8.24, so there a slow probe never skips these.
+const teeKeeps =
+	process.platform === "linux" || (await keepingStub()) !== undefined;
 
 /**
  * How long a kept call's files may take to show or go on a loaded machine:
@@ -283,7 +287,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 		made.push(dir);
 		const folder = join(dir, "kept");
 		const off = keepsOnDisk(createLocalBashOperations(), {
-			can: () => false,
+			stub: () => undefined,
 			folder: () => folder,
 		});
 		const signal = new AbortController().signal;
@@ -385,7 +389,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 			const folder = join(dir, "kept");
 			const reader = readsUntilItLeaves();
 			const kept = keepsOnDisk(reader.operations, {
-				can: () => true,
+				stub: (env) => keepingStub(env?.PATH),
 				folder: () => folder,
 			});
 			const signal = new AbortController().signal;
@@ -458,7 +462,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 					return { exitCode: 0 };
 				},
 			},
-			{ can: () => true, folder: () => folder },
+			{ stub: (env) => keepingStub(env?.PATH), folder: () => folder },
 		);
 		await run(kept.operations, "true", signal);
 		expect(
@@ -693,6 +697,47 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 	});
 });
 
+// A Mac's bash is 3.2, whose `wait` can't wait for the stub's tee, so its
+// stub looks for the tee instead (kept.ts); these drive that stub here,
+// with this machine's tee and bash.
+describe("a kept call, kept as on a Mac", { timeout: LOADED_CASE_MS }, () => {
+	it.skipIf(!teeKeeps)("reads as it did and says its status", async () => {
+		const kept = keeping("darwin");
+		const { code, read } = await run(
+			kept.operations,
+			"echo out; echo err >&2; exit 3",
+		);
+		expect(code).toBe(3);
+		expect(read.split("\n").sort()).toEqual(["", "err", "out"]);
+	});
+
+	it.skipIf(!teeKeeps)(
+		"ends only once its tee has written what it said",
+		async () => {
+			const kept = keeping("darwin");
+			const { read } = await run(
+				kept.operations,
+				"echo out",
+				new AbortController().signal,
+				{ PATH: `${slowTee(0.3)}:${process.env.PATH ?? ""}` },
+			);
+			expect(read, "pi read it before the shell had gone").toBe("out\n");
+		},
+	);
+
+	it.skipIf(!teeKeeps)(
+		"isn't held by what it left writing to its output",
+		async () => {
+			const kept = keeping("darwin");
+			const started = Date.now();
+			const { code, read } = await run(kept.operations, "sleep 20 & echo out");
+			expect(code).toBe(0);
+			expect(read).toBe("out\n");
+			expect(Date.now() - started, "before its child").toBeLessThan(10_000);
+		},
+	);
+});
+
 /**
  * How long a call whose disk is held is given to settle: under the 5 s a
  * call waits for its record's removal, so one that waits on the disk at
@@ -778,7 +823,7 @@ function endsRecorded({
 				return { exitCode: 0 };
 			},
 		},
-		{ can: () => true, folder: () => folder },
+		{ stub: (env) => keepingStub(env?.PATH), folder: () => folder },
 	);
 	return {
 		folder,
