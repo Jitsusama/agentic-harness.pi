@@ -22,7 +22,11 @@
  * another council. Only branches the checkout has as remote refs are
  * seen: a council records the head it read, not its range, so once
  * reviewed work's branch is pruned nothing tells its commits from the
- * change's. One that can't be read is said as that, not as a
+ * change's. Past BRANCHES_ASKED remote branches, as in World's clone,
+ * asking which hold a commit would walk every one, so only those whose
+ * tips lie in the range count as holding it: reviewed work the change
+ * was cut from goes unseen once its branch moves on past it, and its
+ * council then counts for the change. One that can't be read is said as that, not as a
  * missing council, so nobody pays for a council that would be refused
  * the same way.
  *
@@ -350,6 +354,8 @@ type Read =
 			/** The base and head as read, each as the remote has it when it does. */
 			base: string;
 			head: string;
+			/** Read beside more remote branches than are asked about. */
+			crowded?: true;
 	  }
 	| { unread: string };
 
@@ -371,7 +377,10 @@ export async function councilFirst(
 	if ("unread" in read) {
 		return `${range} isn't ${doing}: ${read.unread}, so whether our own council read it can't be told (Joel's rule: our own review before anyone else's). Push the branch, or pass repo naming a checkout that has it, then ask again.${await said()}`;
 	}
-	if (await rebasedReviewed(exec, change, read, witnessed)) return undefined;
+	// Crowded, every earlier head would be refused at the end of its
+	// replay, so none is replayed.
+	if (!read.crowded && (await rebasedReviewed(exec, change, read, witnessed)))
+		return undefined;
 	if (
 		read.shared.length > 0 &&
 		(await witnessed(change.repo, new Set(read.shared)))
@@ -380,7 +389,10 @@ export async function councilFirst(
 		const more = read.holders.length > HOLDERS_NAMED ? " and others" : "";
 		return `${range} isn't ${doing} yet: the council of ours that read it read commits ${named}${more} also hold without its head, so they count as that work's, not this change's (Joel's rule: our own review before anyone else's). If those are this change before its last fix, as a branch above it in a stack or an old copy, restack them onto its head or delete them, push, and ask again. Otherwise run review_ask council on this change at its head.${await said()}`;
 	}
-	return `No council of ours has read ${range} yet, so it isn't ${doing} (Joel's rule: our own review before anyone else's). (A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix.) Run review_ask council on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), check each finding against the source, fix and push what holds, then ask again. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
+	const kept = read.crowded
+		? `(This checkout has more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range were asked about, and a rebase keeps no council here.)`
+		: `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix.)`;
+	return `No council of ours has read ${range} yet, so it isn't ${doing} (Joel's rule: our own review before anyone else's). ${kept} Run review_ask council on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), check each finding against the source, fix and push what holds, then ask again. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
 }
 
 /** The change's commits, newest first. */

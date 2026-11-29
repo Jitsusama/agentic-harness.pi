@@ -309,9 +309,71 @@ describe("holding a change until our own council has read it", () => {
 		await rebasedOntoNewMain();
 		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
 
-		expect(await councilFirst(exec, topic(), "proposed")).toContain(
-			"No council of ours",
+		const asked: string[][] = [];
+		const watched: Exec = (command, args) => {
+			asked.push([...args]);
+			return exec(command, args);
+		};
+
+		const said = await councilFirst(watched, topic(), "proposed");
+
+		expect(said).toContain("No council of ours");
+		expect(said).toContain(
+			`more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range were asked about, and a rebase keeps no council here`,
 		);
+		expect(said).not.toContain("A rebase keeps a council when");
+		expect(
+			asked.filter((args) => args.includes("merge-tree")),
+			"a crowded clone replayed a rebase it would lend nothing of",
+		).toEqual([]);
+	});
+
+	it("counts nothing a branch at its head holds as another's, beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await git(repo, "update-ref", "refs/remotes/origin/copy", fix);
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	it("counts what its own branch on another remote holds as its own, beside more branches than it asks about", async () => {
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await git(repo, "update-ref", "refs/remotes/fork/topic", first);
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
+	});
+
+	/** Reviewed work the topic was cut from, pushed and since moved on past `first`. */
+	async function reviewedMovedOn() {
+		await git(repo, "switch", "-qc", "reviewed", first);
+		writeFileSync(join(repo, "onward"), "onward\n");
+		await git(repo, "add", "onward");
+		await git(repo, "commit", "-qm", "onward");
+		const onward = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "switch", "-q", "topic");
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", onward);
+	}
+
+	it("holds a branch cut from reviewed work that moved on, among as many branches as it asks about", async () => {
+		await reviewedMovedOn();
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED - 1));
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toContain(
+			"commits reviewed also hold without its head",
+		);
+	});
+
+	it("can't see reviewed work it was cut from once that branch moved on, beside more branches than it asks about", async () => {
+		// The gap taken for walking no branch's history: `reviewed` holds
+		// `first` below a tip outside the range, so the council that read
+		// `first` counts for this change.
+		await reviewedMovedOn();
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(first);
+
+		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
 	});
 
 	it("keeps a lower change's commits its own, though the branch above holds them", async () => {
