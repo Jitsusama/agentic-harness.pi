@@ -57,6 +57,33 @@ describe("a presence the host speaks for", () => {
 		expect(report).not.toHaveBeenCalled();
 	});
 
+	it("names the process it named before as it rests one parked again whose wake started nothing", () => {
+		// With no process named, a census can never read it gone, however
+		// long after its host lets it go.
+		writeFileSync(file(), JSON.stringify(busy));
+		const presence = parkPresence({ report: vi.fn(), dir, now: () => AT });
+
+		presence.parked(A, WAKE);
+		presence.woken(A);
+		expect(says().owner, "none while it starts").toBeUndefined();
+		presence.parked(A, WAKE);
+
+		expect(says()).toMatchObject({ state: "parked", owner: busy.owner });
+	});
+
+	it("keeps the process a woken one's own pi named as it rests it parked again", () => {
+		writeFileSync(file(), JSON.stringify(busy));
+		const presence = parkPresence({ report: vi.fn(), dir, now: () => AT });
+		presence.parked(A, WAKE);
+		presence.woken(A);
+		const itsOwn = { pid: 41, startedAt: 2000 };
+		writeFileSync(file(), JSON.stringify({ ...says(), owner: itsOwn }));
+
+		presence.parked(A, WAKE);
+
+		expect(says().owner).toEqual(itsOwn);
+	});
+
 	it("writes none for a conversation that has no presence", () => {
 		const report = vi.fn();
 

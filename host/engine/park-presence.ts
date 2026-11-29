@@ -12,10 +12,15 @@
  * minutes (1HE06W, I9ZA9A, OYZZ3G, 15277F02). So the host rewrites the
  * presence itself at both turns: parked, with its wake file, as it takes
  * one on resting; running as a wake starts it; parked again where that
- * wake started nothing and its wake is still watched.
+ * wake started nothing and its wake is still watched. A wake drops the
+ * process its presence named, which has ended, so a census doesn't read
+ * it gone before its new pi names its own; resting it parked again
+ * names that process once more, or else, with none named, a census could
+ * never read it gone.
  */
 import { join } from "node:path";
 import { stateDir } from "../../lib/internal/paths.ts";
+import type { TickedOwner } from "../../lib/internal/process-ticks.ts";
 import { parkedPresence, wokenPresence } from "../../lib/mesh/parked.ts";
 import { rewritePresence } from "../../lib/mesh/presence.ts";
 
@@ -49,10 +54,28 @@ export function parkPresence(options: {
 			options.report(error);
 		}
 	};
+	// What each wake dropped, until the conversation rests again; one a
+	// conversation's own pi named since is its own, and is kept.
+	const dropped = new Map<string, TickedOwner>();
 	return {
-		parked: (sessionId, wake) =>
-			rewrite(sessionId, (presence) => parkedPresence(presence, wake, now())),
+		parked: (sessionId, wake) => {
+			const owner = dropped.get(sessionId);
+			dropped.delete(sessionId);
+			rewrite(sessionId, (presence) =>
+				parkedPresence(
+					presence.owner === undefined && owner !== undefined
+						? { ...presence, owner }
+						: presence,
+					wake,
+					now(),
+				),
+			);
+		},
 		woken: (sessionId) =>
-			rewrite(sessionId, (presence) => wokenPresence(presence, now())),
+			rewrite(sessionId, (presence) => {
+				const woken = wokenPresence(presence, now());
+				if (woken && presence.owner) dropped.set(sessionId, presence.owner);
+				return woken;
+			}),
 	};
 }
