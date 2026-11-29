@@ -14,8 +14,8 @@ import {
 	markedRunSteps,
 	markedShellSteps,
 	pipedSteps,
-	type RunStep,
 	UNDER as RUNS_UNDER,
+	type RunStep,
 	throughSubshells,
 } from "./steps.ts";
 
