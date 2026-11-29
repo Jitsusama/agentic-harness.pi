@@ -57,6 +57,8 @@
 
 import { randomUUID } from "node:crypto";
 import {
+	constants,
+	copyFileSync,
 	linkSync,
 	lstatSync,
 	readdirSync,
@@ -1105,16 +1107,22 @@ export function clearParkedNaming(
 }
 
 /**
- * Move another holder's marker set `aside` back to `path`, where it
- * couldn't be linked back, as on a filesystem that refuses hard links;
- * where even that fails it stays aside, kept, rather than lost.
+ * Copy another holder's marker set `aside` back to `path`, where it
+ * couldn't be linked back, as on a filesystem that refuses hard links.
+ * The copy never replaces a marker standing there, a newer holder's
+ * word (F40, F46 on #2499); then the aside goes, as after a link. Where
+ * the copy fails otherwise, the marker stays aside, kept, rather than
+ * lost.
  */
 function putBack(aside: string, path: string): void {
 	try {
-		renameSync(aside, path);
-	} catch {
-		// The marker stays aside, whole; the caller throws the link's error.
+		copyFileSync(aside, path, constants.COPYFILE_EXCL);
+	} catch (error) {
+		// Kept aside, whole, unless a newer marker stands; the caller
+		// throws the link's error either way.
+		if (!errorCoded(error, "EEXIST")) return;
 	}
+	rmSync(aside, { force: true });
 }
 
 /** The marker from this boot at `path`, or nothing where none reads. */

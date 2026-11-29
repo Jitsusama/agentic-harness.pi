@@ -449,7 +449,26 @@ describe("a parked session's marker and wake", () => {
 			};
 			expect(clearMine).toThrow("operation not permitted");
 			expect(readParked("s-1", folder)?.wake, "theirs survives").toBe(theirs());
-			expect(named(), "moved back, nothing left aside").toEqual([
+			expect(named(), "put back, nothing left aside").toEqual([
+				basename(parkedPath("s-1", folder)),
+			]);
+		});
+
+		// F40, F46 on #2499: putting back without a link never writes over
+		// a marker a newer holder wrote meanwhile.
+		it("leaves a newer marker where it can't link the other back", () => {
+			const newer = join(folder, "s-1.newer.wake");
+			writeParked(marker(mine()), folder);
+			theirsWritten();
+			fsRaces.link = () => {
+				writeParked(marker(newer), folder);
+				throw Object.assign(new Error("operation not permitted"), {
+					code: "EPERM",
+				});
+			};
+			expect(clearMine).toThrow("operation not permitted");
+			expect(readParked("s-1", folder)?.wake, "the newer stands").toBe(newer);
+			expect(named(), "nothing left aside").toEqual([
 				basename(parkedPath("s-1", folder)),
 			]);
 		});
