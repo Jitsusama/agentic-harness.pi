@@ -88,6 +88,10 @@ import {
 /** The signals that stop a host: systemd's stop, and Ctrl+C by hand. */
 const STOP_SIGNALS = ["SIGTERM", "SIGINT"] as const;
 
+/** What a window reads as its conversation's child rolls onto new code under it. */
+export const ROLLED_NOTICE =
+	"pi-host: this conversation moved onto new code, so its window joins it again on a fresh process.";
+
 /** How often a step still under way asks systemd for its allowance again. */
 export const STEP_RENEW_MS = 30_000;
 
@@ -519,6 +523,9 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 		if (stopping) return stopping;
 		// A child says why it ends before its socket closes, so its watch hears it.
 		child?.life.stopping();
+		// A child rolled under a window sends it to join the conversation
+		// again, which its supervisor resumes on a fresh child.
+		if (child?.life.rolledUnderWindow()) serving.viewersRejoin?.(ROLLED_NOTICE);
 		following?.();
 		// Parking many can take a while; the status says so meanwhile, and
 		// the watchdog hears the loop still turns until every one is parked.

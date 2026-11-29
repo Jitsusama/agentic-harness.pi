@@ -476,7 +476,10 @@ export function watch(
 			findJobHost(bus),
 			inBackgroundHost(options.platform) &&
 				hosted()?.carries?.(session) === true &&
-				hosted()?.viewed?.(session) !== true,
+				// A roll carries them under a window too, since the window
+				// follows the conversation onto its fresh child.
+				(hosted()?.viewed?.(session) !== true ||
+					hosted()?.rolling?.(session) === true),
 			now(),
 		),
 		prompting: prompts > 0,

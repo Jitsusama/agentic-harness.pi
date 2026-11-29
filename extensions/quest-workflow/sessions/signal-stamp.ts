@@ -220,8 +220,9 @@ export function followHostStamps(
 	});
 	const offStamps = bus.on(SESSION_STAMP_EVENT, (data) => {
 		if (!isSessionStamp(data) || data.session !== session) return;
-		if (data.how !== "signalled") recordSessionEnd(session, "quit");
-		else if (parking) recordSessionEnd(session, "parked");
+		if (data.how === "closed") recordSessionEnd(session, "quit");
+		else if (data.how === "parked" || parking)
+			recordSessionEnd(session, "parked");
 		else stampSignalled(session, new Date());
 		release();
 	});

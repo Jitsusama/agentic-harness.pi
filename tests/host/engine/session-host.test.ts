@@ -474,9 +474,10 @@ it("drains every conversation but one woken from a park since, until the drain l
 
 // 22 November: 15 children ran host code 34 hours old, since a child
 // never restarts. Once its install's host code moves on, its conversation
-// parks at its next quiet moment, so its next wake starts a fresh child;
-// one a window views stays, as its person may be reading it.
-it("rolls each conversation no window views once its host code is stale", () => {
+// parks at its next quiet moment, so its next wake starts a fresh child,
+// a window viewing it or not: on 28 November two children kept on stale
+// code by their windows held 1.39 GB. The window follows it.
+it("rolls each conversation, viewed or not, once its host code is stale", () => {
 	const dir = mkdtempSync(join(tmpdir(), "session-engine-"));
 	directories.push(dir);
 	const viewed = new Set(["b"]);
@@ -498,7 +499,7 @@ it("rolls each conversation no window views once its host code is stale", () => 
 
 	expect({ a: host.rolling("a"), b: host.rolling("b") }).toEqual({
 		a: true,
-		b: false,
+		b: true,
 	});
 	viewed.clear();
 	expect(host.rolling("b"), "its window closed").toBe(true);
@@ -507,6 +508,56 @@ it("rolls each conversation no window views once its host code is stale", () => 
 		"a roll is no drain",
 	).toEqual({ drains: false, a: false });
 	expect(hosted()?.rolling?.("a"), "as the park watch asks").toBe(true);
+});
+
+// A child weighs its parked conversation at the roll, not only at its
+// next change, so one already parked under a window rolls at once.
+it("tells what hears its changes once as it rolls", () => {
+	const dir = mkdtempSync(join(tmpdir(), "session-roll-heard-"));
+	directories.push(dir);
+	let changes = 0;
+	const host = new SessionHost({
+		key: "test-host",
+		owner,
+		registryDir: dir,
+		changes: { changed: () => changes++, left: () => undefined },
+	});
+	hosts.push(host);
+	const before = changes;
+	host.roll();
+	expect(changes - before, "the roll").toBe(1);
+	host.roll();
+	expect(changes - before, "stale already").toBe(1);
+});
+
+// Three cells were told on 28 November that the machine stopped them
+// mid-run after an ordinary carry park, read from a park stamped signalled.
+it("stamps a park parked, telling a carrying one the host restarts, and says it left parked", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "session-park-stamp-"));
+	directories.push(dir);
+	const left: string[] = [];
+	const host = new SessionHost({
+		key: "test-host",
+		owner,
+		registryDir: dir,
+		changes: { changed: () => undefined, left: (how) => left.push(how) },
+	});
+	hosts.push(host);
+	const told: string[] = [];
+	for (const id of ["a", "b"])
+		host.register({
+			...registration(id),
+			stamp: (how) => {
+				told.push(`${id} ${how}`);
+			},
+			restarting: () => {
+				told.push(`${id} restarting`);
+			},
+		});
+	await host.parkStop("a", "parked while idle");
+	await host.parkStop("b", "parked while idle", true);
+	expect(told).toEqual(["a parked", "b restarting", "b parked"]);
+	expect(left).toEqual(["parked", "parked"]);
 });
 
 it("keeps the code a roll names, and keeps it through a roll naming none", () => {
@@ -527,8 +578,8 @@ it("keeps the code a roll names, and keeps it through a roll naming none", () =>
 
 // 23 November: a run that steps off as its child rolls writes its wake as
 // it parks; woken in the stale child, it would run the old code again.
-// A window keeps a stale child running, so one it views wakes there.
-it("holds the wakes of those it parked while it drains, and once its code is stale of each no window views", () => {
+// A window no longer keeps a stale child running, so one it views is held too.
+it("holds the wakes of those it parked while it drains, and once its code is stale, viewed or not", () => {
 	const dir = mkdtempSync(join(tmpdir(), "engine-holds-"));
 	directories.push(dir);
 	const viewed = new Set(["b"]);
@@ -546,9 +597,9 @@ it("holds the wakes of those it parked while it drains, and once its code is sta
 	host.drain(false);
 	expect(holds(), "the drain lifted").toEqual({ a: false, b: false });
 	host.roll();
-	expect(holds(), "stale, the viewed one woken here").toEqual({
+	expect(holds(), "stale, the viewed one held too").toEqual({
 		a: true,
-		b: false,
+		b: true,
 	});
 	expect(host.wakeHeld("a"), "as it holds, until told otherwise").toBe(true);
 	host.holdsWakesAs(() => false);

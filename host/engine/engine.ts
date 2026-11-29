@@ -175,7 +175,7 @@ export async function createEngine(
 	const { warming } = requests;
 	const parked = parking({
 		stateDir: options.stateDir,
-		stop: (sessionId, why, carrying) => host.stop(sessionId, why, carrying),
+		stop: (sessionId, why, carrying) => host.parkStop(sessionId, why, carrying),
 		carries: parkCarries,
 		// A child's process ends once it parks, so its next one takes up
 		// what it recorded; a shared host runs on, holding its records.
