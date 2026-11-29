@@ -22,6 +22,7 @@ import {
 	blocksRepoint,
 	type WorkHistory,
 } from "../../../lib/core/work/history.ts";
+import { resolvedPath } from "../../../lib/core/work/in-use.ts";
 import { RecordWent } from "../../../lib/core/work/memory.ts";
 import { readPlain } from "../../../lib/core/work/plain-file.ts";
 import {
@@ -37,7 +38,10 @@ import {
 	KEPT_BRANCHES,
 	type KeptBranch,
 } from "../../../lib/core/work/sweep-kept-branches.ts";
-import { handLocked } from "../../../lib/core/work/tree-entries.ts";
+import {
+	awayFromRepository,
+	handLocked,
+} from "../../../lib/core/work/tree-entries.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import {
 	gitRun,
@@ -48,7 +52,7 @@ import {
 import { displayPath } from "../../../lib/ui/path.ts";
 import { treeDir } from "../broker.ts";
 import { GLYPH, treeLine } from "../render.ts";
-import { sweepLockPath } from "../sweep.ts";
+import { sweepLockPath, useSigns } from "../sweep.ts";
 import { CLAIMED_PROVIDER } from "./held.ts";
 import { type Answer, refuse, say } from "./shared.ts";
 
@@ -222,7 +226,7 @@ function unreadHere(path: string): Unread | undefined {
 	if (real(run.top) !== real(path) || !within(path, treeDir())) {
 		return undefined;
 	}
-	if (isAway(path)) return { kind: "away" };
+	if (awayFromRepository(path)) return { kind: "away" };
 	return { kind: "unread", refused: refusalWords(run.refused, run.top) };
 }
 
@@ -270,24 +274,6 @@ function refusalWords(refused: string, top: string): string {
 	const said = refused.slice(top.length);
 	const kind = REFUSALS.find(([shape]) => shape.test(said));
 	return kind === undefined ? GUARD_WORDS : kind[1];
-}
-
-/**
- * Whether the `.git` file at `path` names a worktree's git folder, shaped
- * as `<repository>/worktrees/<name>`, whose repository's objects aren't
- * there, as when the checkout moved or its volume isn't mounted. An
- * entry gone from a repository that stands was pruned or removed, which
- * a repair can't bring back, and a `.git` naming any other folder is no
- * tree a repair could mend: both are set aside. Objects that are a link
- * to a folder stand, as the guard reads them, as `git-new-workdir` or an
- * objects folder moved to another disk leaves them.
- */
-function isAway(path: string): boolean {
-	const own = namedGitFolder(path);
-	if (own === undefined || basename(dirname(own)) !== "worktrees") {
-		return false;
-	}
-	return !standsAsFolder(join(dirname(dirname(own)), "objects"));
 }
 
 /** What a tree's `.git` was, as far as saying where its commits are. */
@@ -391,6 +377,15 @@ function ledByWholePath(path: string): string | undefined {
 	}
 }
 
+/**
+ * Why a tree git won't run in stays where a process works in it or
+ * holds a file open there, as reclaim keeps one: moved, that process
+ * would carry on in what was set aside, and anything naming the tree's
+ * path would find nothing.
+ */
+const WORKED_IN_HELD =
+	"something still works in it or holds a file open there. End that, then release it again";
+
 /** What reclaim says of every tree it sets aside, said here too. */
 const RUN_NO_GIT =
 	"Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run";
@@ -423,6 +418,17 @@ function standsAsFolder(path: string): boolean {
 	}
 }
 
+/** Whether anything stands at `path`, a link to nothing included. */
+function standsAt(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch {
+		// Nothing there, or nothing that may be looked at.
+		return false;
+	}
+}
+
 /** Whether a folder stands at `path`, without following a link there. */
 function isFolder(path: string): boolean {
 	try {
@@ -438,8 +444,9 @@ function isFolder(path: string): boolean {
  * reclaim sets the trees git can't read: what it holds can't be read,
  * so every file is kept. Only our share goes while another session
  * holds it too, as a release's does, and a tree whose git entry is
- * locked by hand stays, as reclaim leaves one; the lock is judged only
- * when it would move, so a session sharing such a tree can still go.
+ * locked by hand stays, as reclaim leaves one, as does one something
+ * still works in; both are judged only when it would move, so a session
+ * sharing such a tree can still go.
  */
 async function setUnreadAside(
 	broker: TreeBroker,
@@ -464,16 +471,30 @@ async function setUnreadAside(
 			: read;
 	let aside: string | undefined;
 	const into = strandedDir(treeDir());
+	// Asked before the record's lock is taken, since the machine's
+	// processes take a while to read, and judged only when this release
+	// would move it, as the hand lock is.
+	const busy = await useSigns().busyAmong?.([resolvedPath(found.path)]);
+	const worked = busy?.has(resolvedPath(found.path)) === true;
 	let others = 0;
 	let locked = false;
+	let working = false;
 	let tried = false;
+	// The parting keeps the `.git` as `.git-was` unless the tree holds one
+	// of its own, when it takes a free name past it; read just before.
+	let ownWas = false;
 	try {
 		const outcome = await broker.setAside(found, (path) => {
 			if (handLocked(path)) {
 				locked = true;
 				throw new Error(HAND_LOCKED);
 			}
+			if (worked) {
+				working = true;
+				throw new Error(WORKED_IN_HELD);
+			}
 			tried = true;
+			ownWas = standsAt(join(path, ".git-was"));
 			aside = setAsideWhole(path, into);
 		});
 		if (outcome.kind === "released") others = outcome.kept ?? 0;
@@ -481,6 +502,11 @@ async function setUnreadAside(
 		if (locked) {
 			return refuse(
 				`${GLYPH.refused} ${where} is still held, and still there: ${HAND_LOCKED}.`,
+			);
+		}
+		if (working) {
+			return refuse(
+				`${GLYPH.refused} Git won't run in ${where}, but nothing moved and it is still held: ${WORKED_IN_HELD}. ${because}.`,
 			);
 		}
 		const why = plainWords(
@@ -524,8 +550,18 @@ async function setUnreadAside(
 			{ ok: true, released: found.identity.key, kept: others },
 		);
 	}
+	// Moved all the same when the machine can't say, since the person
+	// asked for this tree to go, but said, so a process still in it is
+	// looked for there.
+	const keptAs = ownWas
+		? " Its .git is kept under a name beginning .git-was-, since the tree held a .git-was of its own."
+		: " Its .git is kept as .git-was.";
+	const unsure =
+		busy === undefined
+			? " This machine couldn't say whether anything still worked in it, so look there for anything that did."
+			: "";
 	return say(
-		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]}${ledTo === undefined ? "" : ` Its link named that repository by a whole path, where the tree no longer is: the repository is at ${ledTo} in what was set aside.`} ${RUN_NO_GIT}. ${because}.`,
+		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]}${keptAs}${ledTo === undefined ? "" : ` Its link named that repository by a whole path, where the tree no longer is: the repository is at ${ledTo} in what was set aside.`}${unsure} ${RUN_NO_GIT}. ${because}.`,
 		{ ok: true, released: found.identity.key, aside },
 	);
 }

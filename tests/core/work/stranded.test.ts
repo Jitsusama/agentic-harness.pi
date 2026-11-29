@@ -31,6 +31,7 @@ import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import { readPlain } from "../../../lib/core/work/plain-file.ts";
 import { createGitTreeProvider } from "../../../lib/core/work/providers/git.ts";
 import {
+	AWAY,
 	CANT_SAY,
 	CUT_GRACE_MS,
 	HAND_LOCKED,
@@ -88,8 +89,10 @@ function treeNaming(name: string, gitDir: string): string {
 
 /** A git folder that is there, as a standing repository's would be. */
 function standingGitDir(name: string): string {
-	const gitDir = join(root, "elsewhere", ".git", "worktrees", name);
+	const repository = join(root, "elsewhere", ".git");
+	const gitDir = join(repository, "worktrees", name);
 	mkdirSync(gitDir, { recursive: true });
+	mkdirSync(join(repository, "objects"), { recursive: true });
 	return gitDir;
 }
 
@@ -299,6 +302,41 @@ describe("splitStranded", () => {
 
 		expect(split.free).toEqual([]);
 		expect(split.kept[0]?.why).toBe(HAND_LOCKED);
+	});
+
+	it("keeps a tree whose repository isn't there for a repair, as release does", async () => {
+		// Its checkout moved, or the volume it is on isn't mounted: a move
+		// would undo what `git worktree repair` there could mend.
+		const path = treeNaming(
+			"snapshot-v",
+			join(root, "unmounted", ".git", "worktrees", "snapshot-v"),
+		);
+		const at = (Date.now() - LONG_AGO) / 1000;
+		utimesSync(join(path, ".git"), at, at);
+
+		const split = await splitStranded([{ path, why: REFUSED }], {
+			busyAmong: nobody,
+		});
+
+		expect(split).toEqual({ free: [], kept: [{ path, why: AWAY }] });
+	});
+
+	it("frees a tree whose entry went from a repository that stands", async () => {
+		// Pruned or removed: no repair brings the entry back.
+		const repository = join(root, "pruned", ".git");
+		mkdirSync(join(repository, "objects"), { recursive: true });
+		const path = treeNaming(
+			"snapshot-w",
+			join(repository, "worktrees", "snapshot-w"),
+		);
+		const at = (Date.now() - LONG_AGO) / 1000;
+		utimesSync(join(path, ".git"), at, at);
+
+		const split = await splitStranded([{ path, why: REFUSED }], {
+			busyAmong: nobody,
+		});
+
+		expect(split).toEqual({ free: [{ path, why: REFUSED }], kept: [] });
 	});
 
 	it("keeps an old cut's lock git wrote in French, saying a cut may have", async () => {

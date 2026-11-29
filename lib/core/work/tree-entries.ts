@@ -335,6 +335,31 @@ function lockedSince(entry: string, now: number): boolean {
 	}
 }
 
+/**
+ * Whether the tree at `path` is away: its `.git` file names a worktree's
+ * git folder, shaped as `<repository>/worktrees/<name>`, whose
+ * repository's objects aren't there, as when the checkout that cut it
+ * moved or its volume isn't mounted. `git worktree repair`, run from
+ * that checkout where it stands now, mends it where it is, which moving
+ * it would undo, so release and reclaim both leave it. An entry gone
+ * from a repository that stands was pruned, which a repair can't bring
+ * back. Objects that are a link to a folder stand, as the guard reads
+ * them, as `git-new-workdir` or objects moved to another disk leave them.
+ */
+export function awayFromRepository(path: string): boolean {
+	const named = namedGitDir(path);
+	const own = named === undefined ? undefined : resolvedPath(named);
+	if (own === undefined || basename(dirname(own)) !== "worktrees") {
+		return false;
+	}
+	try {
+		return !statSync(join(dirname(dirname(own)), "objects")).isDirectory();
+	} catch {
+		// Nothing there, or nothing that may be looked at.
+		return true;
+	}
+}
+
 /** The git folder a worktree's `.git` file names, or nothing. */
 function namedGitDir(path: string): string | undefined {
 	const said = /^gitdir: (.+)$/m.exec(readPlain(join(path, ".git")) ?? "")?.[1];

@@ -567,7 +567,10 @@ and refuses while anything is uncommitted, using the same sentence
 that guards a repoint. An untracked file counts: overwriting a
 modified file is bad and recoverable, and overwriting an untracked
 one is neither. A tree git won't run in can't be read, so it is
-set aside whole with everything in it rather than removed. Its
+set aside whole with everything in it rather than removed, unless
+something still works in it or holds a file open there, when it
+stays held, as reclaim keeps one; where the machine can't say, it
+moves and the answer says so. Its
 branch stays, but git's entry for it, with its index and HEAD, goes
 when the clone that cut it next cuts that name, or at `git worktree
 prune` there. A snapshot was on no branch, so whatever was committed

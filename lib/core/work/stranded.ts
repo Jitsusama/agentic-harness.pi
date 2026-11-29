@@ -27,7 +27,12 @@ import {
 import { basename, dirname, join } from "node:path";
 import { resolvedPath } from "./in-use.ts";
 import { goneGitDir } from "./sweep-orphan.ts";
-import { cutRunning, handLocked, lockUnseen } from "./tree-entries.ts";
+import {
+	awayFromRepository,
+	cutRunning,
+	handLocked,
+	lockUnseen,
+} from "./tree-entries.ts";
 
 /** A tree nothing can use, and why git can't read it. */
 export interface StrandedTree {
@@ -199,16 +204,22 @@ export const CANT_SAY =
  * seen from here, so that tree is set aside whole, and the clone's next
  * cut of its name fails with git's word that it is missing but locked.
  */
+/** Why a stranded tree whose repository isn't there stays for a repair. */
+export const AWAY =
+	"git won't read it: its .git names a worktree's git folder whose repository isn't there, as when the checkout that cut it moved or its volume isn't mounted, so it stays for `git worktree repair`, run from that checkout where it stands now and never from a folder its .git names, to mend where it is; if that checkout is gone for good, move it aside by hand";
+
 export const HAND_LOCKED =
 	"git won't read it, but git's entry for it is locked for a reason other than the English one a cut gives, as `git worktree lock` leaves, or a cut killed before git here was told English, or a sandboxed command in it writes, so it stays until `git worktree unlock`, run from the clone that cut it and never inside it or in a folder its `.git` names, which a sandboxed command could have written, takes that lock away; a lock that is neither a plain file nor a link to one, such as a fifo or a folder, which git never writes, may hold `git worktree unlock` and `git worktree list` waiting or fail them, so delete it from that clone's entry by hand without reading it; where that clone doesn't know it, another checkout of the repository may have cut it, or a sandboxed command written the lock, so unlock it from a checkout of yours whose `git worktree list` names it, never one found through its `.git`, or move it aside by hand";
 
 /**
  * Why a tree may still be being cut, or must stay where it is, or
  * nothing: git marks a worktree locked while `worktree add` fills it,
- * a cut writes its record only once it ends, and a lock no cut put
- * there is never taken away here.
+ * a cut writes its record only once it ends, a lock no cut put there is
+ * never taken away here, and an away tree is left for a repair, as
+ * release leaves one.
  */
 function makingWhy(path: string, now: number): string | undefined {
+	if (awayFromRepository(path)) return AWAY;
 	const unseen = lockUnseen(path);
 	if (unseen !== undefined) {
 		return `git won't read it, and git's entry for it, where its .git points, couldn't be looked at (${unseen}), so whether it is locked can't be told and it stays; once that folder can be read, \`work tidy\` judges it again, or move it aside by hand`;

@@ -4,6 +4,8 @@
  * means.
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
 	existsSync,
 	lstatSync,
@@ -165,7 +167,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Its link named that repository by a whole path, where the tree no longer is: the repository is at .git-real in what was set aside. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Its .git is kept as .git-was. Its link named that repository by a whole path, where the tree no longer is: the repository is at .git-real in what was set aside. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
 		);
 		expect(released.details).toEqual({ ok: true, released: key, aside });
 		expect(dirname(aside), "set aside where reclaim sets them").toBe(
@@ -179,13 +181,41 @@ describe("giving a tree back", () => {
 		expect((await work({})).details).toEqual({ ok: true, held: 0 });
 	});
 
+	it("keeps a tree git won't run in held while something works in it", async () => {
+		cutWhereTheToolCuts();
+		const { key, path } = await unread();
+		const inside = spawn("sleep", ["60"], { cwd: path, stdio: "ignore" });
+		await once(inside, "spawn");
+
+		try {
+			const refused = await work({ action: "release", tree: key });
+
+			expect(refused.text).toBe(
+				`${GLYPH.refused} Git won't run in ${displayPath(path)}, but nothing moved and it is still held: something still works in it or holds a file open there. End that, then release it again. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
+			);
+			expect(existsSync(join(path, ".git-real")), "left where it is").toBe(
+				true,
+			);
+			expect((await work({})).details).toEqual({ ok: true, held: 1 });
+		} finally {
+			inside.kill();
+			await once(inside, "exit");
+		}
+
+		const released = await work({ action: "release", tree: key });
+		expect(typeof released.details.aside, released.text).toBe("string");
+	});
+
 	it("keeps a .git-was the tree holds, parting its .git under a free name", async () => {
 		cutWhereTheToolCuts();
 		const { key, path } = await unread();
 		writeFileSync(join(path, ".git-was"), "mine\n");
 
-		const { details } = await work({ action: "release", tree: key });
+		const { text, details } = await work({ action: "release", tree: key });
 
+		expect(text).toContain(
+			"Its .git is kept under a name beginning .git-was-, since the tree held a .git-was of its own.",
+		);
 		const aside = String(details.aside);
 		expect(readFileSync(join(aside, ".git-was"), "utf8")).toBe("mine\n");
 		const parted = readdirSync(aside).filter((name) =>
@@ -279,7 +309,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed. Where it led wasn't read, so whatever was committed in it may be there alone, on no branch of the checkout that cut it. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git file names no worktree whose repository names it back, so git won't run there: a command may have pointed it at a git folder of its own.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed. Where it led wasn't read, so whatever was committed in it may be there alone, on no branch of the checkout that cut it. Its .git is kept as .git-was. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git file names no worktree whose repository names it back, so git won't run there: a command may have pointed it at a git folder of its own.`,
 		);
 	});
 
@@ -353,7 +383,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed so it no longer names git's entry for it. Its branch stays where it was, but that entry, with its index and HEAD, goes when the clone that cut it next cuts the name, or at \`git worktree prune\` there. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it is a worktree of a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed so it no longer names git's entry for it. Its branch stays where it was, but that entry, with its index and HEAD, goes when the clone that cut it next cuts the name, or at \`git worktree prune\` there. Its .git is kept as .git-was. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it is a worktree of a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox.`,
 		);
 	});
 
@@ -514,7 +544,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it lies where the work tool cuts trees but holds a repository of its own rather than a worktree, so git won't run there.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Its .git is kept as .git-was. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it lies where the work tool cuts trees but holds a repository of its own rather than a worktree, so git won't run there.`,
 		);
 	});
 
