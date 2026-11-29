@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -641,6 +642,30 @@ describe("giving a tree back", () => {
 		expect(existsSync(join(path, ".git")), "nothing moved").toBe(true);
 		expect(heldHere(), "this session still holds it").toBe(true);
 	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps a tree git won't run in whose git entry may not be looked in, sending nobody to unlock it",
+		async () => {
+			// A lock that can't be seen may be a cut's still running, or not be
+			// there at all for `git worktree unlock` to take away.
+			cutWhereTheToolCuts();
+			const { key, path } = await cut();
+			const entry = handLockable();
+			writeFileSync(join(entry, "locked"), "on a stick\n");
+			pointAtEntry(path, entry);
+			chmodSync(entry, 0o600);
+			try {
+				const released = await work({ action: "release", tree: key });
+
+				expect(released.text).toContain("couldn't be looked at (EACCES)");
+				expect(released.text).not.toContain("git worktree unlock");
+				expect(existsSync(join(path, ".git")), "nothing moved").toBe(true);
+				expect(heldHere(), "this session still holds it").toBe(true);
+			} finally {
+				chmodSync(entry, 0o700);
+			}
+		},
+	);
 
 	it("lets a session go from a hand-locked tree git won't run in that another still holds", async () => {
 		// Nothing moves while another holds it, so its lock asks nothing

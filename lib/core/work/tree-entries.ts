@@ -58,6 +58,58 @@ export function lockUnseen(path: string): string | undefined {
 }
 
 /**
+ * What one look at a git entry's lock found: none standing, a cut's
+ * English one, one locked for any other reason or standing as something
+ * other than a plain file, which is read as a hand lock, or one that
+ * couldn't be looked at or read, with the error that kept it.
+ */
+export type LockState =
+	| { readonly kind: "none" }
+	| { readonly kind: "cut" }
+	| { readonly kind: "hand" }
+	| { readonly kind: "unseen"; readonly code: string };
+
+/**
+ * What the lock in the git entry the worktree at `path` names says, read
+ * once, so a caller telling an unseen lock from a hand lock asks a single
+ * reading rather than two that may differ: nothing when `.git` names no
+ * entry.
+ */
+export function lockState(path: string): LockState | undefined {
+	const gitDir = namedGitDir(path);
+	return gitDir === undefined ? undefined : entryLock(gitDir);
+}
+
+/** What git's entry `entry`'s lock says, read once: {@link LockState}. */
+function entryLock(entry: string): LockState {
+	const lock = join(entry, "locked");
+	try {
+		lstatSync(lock);
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code === "ENOENT" || code === "ENOTDIR") return { kind: "none" };
+		return { kind: "unseen", code: code ?? "an error with no code" };
+	}
+	const reading = readPlainSaying(lock);
+	switch (reading.kind) {
+		case "unread":
+			return { kind: "unseen", code: reading.code };
+		case "plain":
+			// An empty lock is `git worktree lock`'s with no reason given. A
+			// read between git's open of its own lock and its write of
+			// `initializing` reads empty too, and says the hand lock's words for
+			// that moment, keeping the tree either way, the side to err on.
+			return reading.text.trim() === "initializing"
+				? { kind: "cut" }
+				: { kind: "hand" };
+		default:
+			// Something other than a plain file, or one gone since it was looked
+			// at, which keeps the tree.
+			return { kind: "hand" };
+	}
+}
+
+/**
  * The error that kept the lock of any of git's entries for a worktree at
  * `path`, in the repository whose common folder is `commonDir`, from
  * being looked at or read, or nothing: {@link lockUnseen} through the
@@ -81,16 +133,8 @@ export function lockUnseenIn(
  * stands there is no plain file, which is read as a hand lock.
  */
 function entryLockUnseen(entry: string): string | undefined {
-	const lock = join(entry, "locked");
-	try {
-		lstatSync(lock);
-	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		if (code === "ENOENT" || code === "ENOTDIR") return undefined;
-		return code ?? "an error with no code";
-	}
-	const reading = readPlainSaying(lock);
-	return reading.kind === "unread" ? reading.code : undefined;
+	const state = entryLock(entry);
+	return state.kind === "unseen" ? state.code : undefined;
 }
 
 /**
@@ -183,9 +227,38 @@ export function namingCount(commonDir: string, path: string): number {
 
 /**
  * The files of each entry git reads whenever it lists its worktrees, in
- * `worktree list` and in the listing `worktree add` makes before it cuts.
+ * `worktree list` and in the listing `worktree add` makes before it cuts:
+ * its HEAD, its gitdir and its commondir as it opens the entry's refs,
+ * and, as a cut or a checkout asks whether the branch is checked out in
+ * it, what a rebase or a bisect running there names. Files git reads only
+ * when run inside the tree itself, its index among them, are not here:
+ * nothing here runs git there.
  */
-const EVERY_ENTRY_READS = ["HEAD", "gitdir"];
+const EVERY_ENTRY_READS = [
+	"HEAD",
+	"gitdir",
+	"commondir",
+	"rebase-apply/head-name",
+	"rebase-apply/onto",
+	"rebase-merge/head-name",
+	"rebase-merge/onto",
+	"BISECT_START",
+];
+
+/**
+ * The ref of the entry's own that its HEAD names, which git reads from
+ * the entry as it resolves that HEAD, or nothing: git keeps only refs
+ * under `refs/worktree/`, `refs/bisect/` and `refs/rewritten/` in the
+ * entry, and a HEAD naming any other is read from the common folder.
+ */
+function ownRefNamed(entry: string): string | undefined {
+	const head = readPlain(join(entry, "HEAD"));
+	const named = /^ref: (refs\/(?:worktree|bisect|rewritten)\/\S+)/.exec(
+		head ?? "",
+	)?.[1];
+	// Git refuses a ref with a `..` in it, and one would climb out.
+	return named === undefined || named.includes("..") ? undefined : named;
+}
 
 /**
  * The first of git's entries, in the repository whose common folder is
@@ -214,7 +287,12 @@ export function oddLockIn(
  * them when `withLock`, that is there but isn't a plain file, or nothing.
  */
 function oddFileIn(entry: string, withLock: boolean): string | undefined {
-	const names = withLock ? ["locked", ...EVERY_ENTRY_READS] : EVERY_ENTRY_READS;
+	const own = ownRefNamed(entry);
+	const names = [
+		...(withLock ? ["locked"] : []),
+		...EVERY_ENTRY_READS,
+		...(own === undefined ? [] : [own]),
+	];
 	return names.find((name) => {
 		try {
 			return !lstatSync(join(entry, name)).isFile();
@@ -236,7 +314,7 @@ export function oddLockWords(entry: string): string {
 		name === "locked"
 			? "is locked by something other than a plain file"
 			: `holds its ${name} as something other than a plain file`;
-	return `git's entry at ${entry} ${held}, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; delete that entry's ${name} by hand, without reading it, and ask again`;
+	return `git's entry at ${entry} ${held}, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; move that entry's ${name} aside by hand, without reading it, and ask again`;
 }
 
 /** Every folder among git's entries in the repository at `commonDir`. */
@@ -311,32 +389,10 @@ function entriesNaming(commonDir: string, path: string): string[] {
  * which would only ask again in a minute for as long as it stands.
  */
 function lockedByHand(entry: string): boolean {
-	const lock = join(entry, "locked");
-	// Asked in this order, a cut's lock written between the two reads is
-	// read as the cut's, and one gone between them keeps the tree.
-	if (!standsAt(lock)) return false;
-	// An empty lock is `git worktree lock`'s with no reason given. A read
-	// between git's open of its own lock and its write of `initializing`
-	// reads empty too, and says the hand lock's words for that moment,
-	// keeping the tree either way, which is the side to err on.
-	const reason = readPlain(lock);
-	return reason === undefined || reason.trim() !== "initializing";
-}
-
-/**
- * Whether anything at all stands at `path`, a link included. Only an
- * answer that nothing is there says no: one that can't be looked at, a
- * folder it won't search or a loop of links, may hold a lock, and a lock
- * read as none would set aside a tree somebody locked.
- */
-function standsAt(path: string): boolean {
-	try {
-		lstatSync(path);
-		return true;
-	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		return code !== "ENOENT" && code !== "ENOTDIR";
-	}
+	// One that can't be looked at or read may be anybody's, so it keeps the
+	// tree as a hand lock does.
+	const state = entryLock(entry);
+	return state.kind === "hand" || state.kind === "unseen";
 }
 
 /** Whether anything stands at `path` other than an empty folder. */

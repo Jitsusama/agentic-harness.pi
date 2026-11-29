@@ -102,6 +102,14 @@ function errorCode(error: unknown): string {
 const CHUNK = 64 * 1024;
 
 /**
+ * The most of a whole file {@link readPlainAll} will read. A conflicted
+ * file is text a person merges, far under this; whatever ran in a tree
+ * can make a sparse file claim any size, which read whole would hold
+ * pi's one thread and its memory, so one past this is not read at all.
+ */
+export const WHOLE_LIMIT = 32 * 1024 * 1024;
+
+/**
  * The path of `file`, a name git gives relative to the tree at `top`,
  * or nothing when a folder on the way to it is a link or not a folder.
  * Opening without following links guards only the last name, and
@@ -112,6 +120,11 @@ const CHUNK = 64 * 1024;
  */
 export function pathInTree(top: string, file: string): string | undefined {
 	const names = file.split("/");
+	// Git never names a file with an empty, `.` or `..` part, and one
+	// would climb out of the tree with no link on the way.
+	if (names.some((name) => name === "" || name === "." || name === "..")) {
+		return undefined;
+	}
 	let at = top;
 	for (const name of names.slice(0, -1)) {
 		at = join(at, name);
@@ -130,9 +143,13 @@ export function pathInTree(top: string, file: string): string | undefined {
  * or nothing when no plain file stands there, as {@link readPlain} judges
  * it: a replay reads a tree's conflicted files whole, and whatever ran in
  * the tree chose what stands at each of their names, so a file it keeps
- * writing to is read only as far as it reached, never chased for ever.
+ * writing to is read only as far as it reached, never chased for ever,
+ * and one claiming more than `limit` is not read at all.
  */
-export function readPlainAll(path: string): Buffer | undefined {
+export function readPlainAll(
+	path: string,
+	limit = WHOLE_LIMIT,
+): Buffer | undefined {
 	let fd: number;
 	try {
 		fd = openSync(
@@ -146,19 +163,80 @@ export function readPlainAll(path: string): Buffer | undefined {
 	try {
 		const opened = fstatSync(fd);
 		if (!opened.isFile()) return undefined;
-		const chunks: Buffer[] = [];
-		const chunk = Buffer.alloc(CHUNK);
-		let left = opened.size;
-		while (left > 0) {
-			const read = readSync(fd, chunk, 0, Math.min(CHUNK, left), null);
-			if (read === 0) break;
-			chunks.push(Buffer.from(chunk.subarray(0, read)));
-			left -= read;
-		}
-		return Buffer.concat(chunks);
+		return readOpened(fd, opened.size, limit);
 	} catch {
 		// It went or changed as it was read: nothing plain to say.
 		return undefined;
+	} finally {
+		closeQuietly(fd);
+	}
+}
+
+/**
+ * The whole of the open file `fd`, as far as the `size` it had when
+ * opened, or nothing when that is past `limit`.
+ */
+function readOpened(
+	fd: number,
+	size: number,
+	limit: number,
+): Buffer | undefined {
+	if (size > limit) return undefined;
+	const chunks: Buffer[] = [];
+	const chunk = Buffer.alloc(CHUNK);
+	let left = size;
+	let at = 0;
+	while (left > 0) {
+		const read = readSync(fd, chunk, 0, Math.min(CHUNK, left), at);
+		if (read === 0) break;
+		chunks.push(Buffer.from(chunk.subarray(0, read)));
+		left -= read;
+		at += read;
+	}
+	return Buffer.concat(chunks);
+}
+
+/**
+ * Rewrite the plain file at `path` through one open of it, answering
+ * whether it was written: `rewrite` is given the text it holds and says
+ * what to write in its place, or nothing to leave it be. Reading and
+ * writing through the one open keeps a folder swapped between the two
+ * from sending the write elsewhere. Nothing is read or written where
+ * something other than a plain file of one name stands, as
+ * {@link writePlain} judges it, or where the file claims more than
+ * {@link WHOLE_LIMIT}.
+ */
+export function rewritePlain(
+	path: string,
+	rewrite: (text: string) => string | undefined,
+): boolean {
+	let fd: number;
+	try {
+		fd = openSync(
+			path,
+			constants.O_RDWR | constants.O_NONBLOCK | constants.O_NOFOLLOW,
+		);
+	} catch {
+		// Nothing there to open, a link, or a fifo with no writer.
+		return false;
+	}
+	try {
+		const opened = fstatSync(fd);
+		if (!opened.isFile() || opened.nlink !== 1) return false;
+		const content = readOpened(fd, opened.size, WHOLE_LIMIT);
+		if (content === undefined) return false;
+		const text = rewrite(content.toString("utf8"));
+		if (text === undefined) return false;
+		const bytes = Buffer.from(text, "utf8");
+		let written = 0;
+		while (written < bytes.length) {
+			written += writeSync(fd, bytes, written, bytes.length - written, written);
+		}
+		ftruncateSync(fd, bytes.length);
+		return true;
+	} catch {
+		// It went or changed as it was read or written.
+		return false;
 	} finally {
 		closeQuietly(fd);
 	}

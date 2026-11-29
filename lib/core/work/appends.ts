@@ -35,7 +35,12 @@
 
 import { basename } from "node:path";
 import type { Exec } from "../exec/index.ts";
-import { pathInTree, readPlainAll, writePlain } from "./plain-file.ts";
+import {
+	pathInTree,
+	readPlainAll,
+	rewritePlain,
+	writePlain,
+} from "./plain-file.ts";
 
 /** One entry the replayed side moved to a free number, as a reader cites it. */
 export interface Renumbered {
@@ -642,18 +647,20 @@ export async function settleAdditions(
 			const mine = new Set(lines.map(({ text }) => text));
 			const at = pathInTree(top, file);
 			if (at === undefined) continue;
-			const content = readPlainAll(at)?.toString("utf8");
-			if (content === undefined) continue;
-			if (content.includes("\u0000")) continue;
-			const rewritten = linesOf(content)
-				.map((line) =>
-					mine.has(line.replace(/\r?\n$/, ""))
-						? recite(line, every, file)
-						: line,
-				)
-				.join("");
-			if (rewritten === content) continue;
-			if (!writePlain(at, rewritten)) continue;
+			// Read and written through one open, so a folder swapped on the way
+			// between the two can't send the write elsewhere.
+			const rewrote = rewritePlain(at, (content) => {
+				if (content.includes("\u0000")) return undefined;
+				const rewritten = linesOf(content)
+					.map((line) =>
+						mine.has(line.replace(/\r?\n$/, ""))
+							? recite(line, every, file)
+							: line,
+					)
+					.join("");
+				return rewritten === content ? undefined : rewritten;
+			});
+			if (!rewrote) continue;
 			cited.push(file);
 		}
 	}

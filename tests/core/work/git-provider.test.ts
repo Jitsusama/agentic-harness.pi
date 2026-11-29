@@ -1116,7 +1116,7 @@ describe("a tree standing where git won't read it", () => {
 		await expect(cut).rejects.toThrow(
 			`git's entry at ${entry} is locked by something other than a plain file`,
 		);
-		await expect(cut).rejects.toThrow("delete that entry's locked by hand");
+		await expect(cut).rejects.toThrow("move that entry's locked aside by hand");
 		expect(addition(calls), "no worktree add").toBeUndefined();
 	});
 

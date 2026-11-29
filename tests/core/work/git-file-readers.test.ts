@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../lib/core/exec/index.ts";
+import { markedMarkdown } from "../../../lib/core/work/appends.ts";
 import type { HeldTree } from "../../../lib/core/work/broker.ts";
 import { createGitHistory } from "../../../lib/core/work/history.ts";
 import { gitMovedAt } from "../../../lib/core/work/in-use.ts";
@@ -211,6 +212,83 @@ describe("a replay's notes", () => {
 			asked.some((args) => args.includes("add")),
 			"nothing was staged",
 		).toBe(false);
+	});
+
+	it("settles no conflicted file reached through a folder that is a link", async () => {
+		// Read through the link, the outside file, with no marker in it,
+		// would have had the replay stage the tree's file as settled.
+		const first = join(root, "rebase-merge");
+		const tree = join(root, "tree");
+		const outside = join(root, "outside");
+		mkdirSync(first);
+		mkdirSync(tree);
+		mkdirSync(outside);
+		writeFileSync(join(outside, "LOG.md"), "both sides, joined\n");
+		symlinkSync(outside, join(tree, "docs"));
+		const replay = replayExec(
+			first,
+			first,
+			Number.POSITIVE_INFINITY,
+			"docs/LOG.md",
+		);
+		const asked: string[][] = [];
+		const exec: Exec = (command, args) => {
+			asked.push(args);
+			const said = (stdout: string) =>
+				Promise.resolve({ code: 0, stdout, stderr: "" });
+			if (args.includes("--show-toplevel")) return said(`${tree}\n`);
+			if (args.includes("ls-files") && args.includes("-u")) {
+				return said(
+					"100644 1111 2\tdocs/LOG.md\u0000100644 2222 3\tdocs/LOG.md\u0000",
+				);
+			}
+			return replay(command, args);
+		};
+
+		await createGitRebaser({ exec }).resume(tree);
+
+		expect(
+			asked.some((args) => args.includes("add")),
+			"nothing was staged",
+		).toBe(false);
+	});
+
+	it("marks no conflicted file reached through a folder that is a link", async () => {
+		// Read through the link, the outside file's markers would have had
+		// the replay rewrite and stage what stands outside the tree.
+		const tree = join(root, "tree");
+		const outside = join(root, "outside");
+		mkdirSync(tree);
+		mkdirSync(outside);
+		writeFileSync(
+			join(outside, "LOG.md"),
+			"<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n",
+		);
+		symlinkSync(outside, join(tree, "docs"));
+		const exec: Exec = (_command, args) => {
+			const said = (stdout: string) =>
+				Promise.resolve({ code: 0, stdout, stderr: "" });
+			if (args.includes("--show-toplevel")) return said(`${tree}\n`);
+			if (args.includes("ls-files") && args.includes("-u")) {
+				return said(
+					[1, 2, 3]
+						.map((stage) => `100644 111${stage} ${stage}\tdocs/LOG.md\u0000`)
+						.join(""),
+				);
+			}
+			return Promise.resolve({ code: 1, stdout: "", stderr: "not asked" });
+		};
+
+		expect(await markedMarkdown(exec, tree)).toEqual([]);
+		// The same file in the tree itself is marked, so the guard, not the
+		// fake, is what keeps it out.
+		rmSync(join(tree, "docs"));
+		mkdirSync(join(tree, "docs"));
+		writeFileSync(
+			join(tree, "docs", "LOG.md"),
+			readFileSync(join(outside, "LOG.md")),
+		);
+		expect(await markedMarkdown(exec, tree)).toEqual(["docs/LOG.md"]);
 	});
 
 	it("writes no onto name into a fifo, at once", async () => {
@@ -417,6 +495,46 @@ describe("a re-cut's cleanup", () => {
 		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
 		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBe(own);
 		expect(oddLockWords(own)).toMatch(/holds its HEAD as something other/);
+	});
+
+	it("finds a fifo where a rebase in any entry names its branch, which a cut reads", () => {
+		// A cut asks whether its branch is checked out in every entry, reading
+		// what a rebase running there names.
+		const { repo, own, tree } = layout("odd-rebase");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		mkdirSync(join(own, "rebase-merge"));
+		writers.push(
+			lateWriter(join(own, "rebase-merge", "head-name"), "refs/heads/main\n"),
+		);
+
+		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBe(own);
+		expect(oddLockWords(own)).toMatch(
+			/holds its rebase-merge\/head-name as something other/,
+		);
+		expect(oddLockWords(own)).toMatch(/move that entry's .* aside by hand/);
+	});
+
+	it("finds a fifo at the entry's own ref its HEAD names, which git resolves", () => {
+		const { repo, own, tree } = layout("odd-own-ref");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/mine\n");
+		mkdirSync(join(own, "refs", "worktree"), { recursive: true });
+		writers.push(
+			lateWriter(join(own, "refs", "worktree", "mine"), `${"0".repeat(40)}\n`),
+		);
+
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+		expect(oddLockWords(own)).toMatch(/holds its refs\/worktree\/mine as/);
+	});
+
+	it("never climbs out of an entry for a ref its HEAD names", () => {
+		// Git refuses such a ref, and following it would look outside.
+		const { repo, own, tree } = layout("climbing-ref");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/../../../outside\n");
+		writers.push(lateWriter(join(repo, "outside"), "anything\n"));
+
+		expect(oddLockIn(repo)).toBeUndefined();
 	});
 
 	it("finds no odd lock where each is a plain file or none", () => {

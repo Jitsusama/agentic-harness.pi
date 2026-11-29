@@ -16,6 +16,7 @@ import {
 	readlinkSync,
 	rmSync,
 	symlinkSync,
+	truncateSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +26,8 @@ import {
 	pathInTree,
 	readPlainAll,
 	readPlainSaying,
+	rewritePlain,
+	WHOLE_LIMIT,
 	writePlain,
 } from "../../../lib/core/work/plain-file.ts";
 import {
@@ -73,6 +76,70 @@ describe("readPlainAll", () => {
 		expect(value).toBeUndefined();
 		expect(tookMs, "it didn't wait for the writer").toBeLessThan(1000);
 	});
+
+	it("reads nothing from a file claiming more than it reads whole", () => {
+		// A sparse file claims its size for no disk, and read whole would
+		// hold all of it in memory.
+		const file = join(root, "file");
+		writeFileSync(file, "<<<<<<< ours\n");
+		truncateSync(file, WHOLE_LIMIT + 1);
+
+		expect(readPlainAll(file)).toBeUndefined();
+		expect(readPlainAll(file, WHOLE_LIMIT + 1)?.length).toBe(WHOLE_LIMIT + 1);
+	});
+});
+
+describe("rewritePlain", () => {
+	it("rewrites a plain file through one open, cutting what was longer", () => {
+		const file = join(root, "file");
+		writeFileSync(file, "a longer text than the next\n");
+
+		expect(rewritePlain(file, (text) => text.slice(0, 9))).toBe(true);
+		expect(readFileSync(file, "utf8")).toBe("a longer ");
+	});
+
+	it("leaves the file be when the rewrite says nothing", () => {
+		const file = join(root, "file");
+		writeFileSync(file, KEPT);
+
+		expect(rewritePlain(file, () => undefined)).toBe(false);
+		expect(readFileSync(file, "utf8")).toBe(KEPT);
+	});
+
+	it("neither reads nor writes through a link, a shared file or a fifo", () => {
+		const target = join(root, "elsewhere");
+		writeFileSync(target, KEPT);
+		const linked = join(root, "linked");
+		symlinkSync(target, linked);
+		const shared = join(root, "shared");
+		linkSync(target, shared);
+		const fifo = join(root, "fifo");
+		writers.push(lateWriter(fifo, "<<<<<<< ours\n"));
+		const asked: string[] = [];
+		const rewrite = (text: string): string => {
+			asked.push(text);
+			return "main\n";
+		};
+
+		const { value, tookMs } = timed(() => [
+			rewritePlain(linked, rewrite),
+			rewritePlain(shared, rewrite),
+			rewritePlain(fifo, rewrite),
+		]);
+
+		expect(value).toEqual([false, false, false]);
+		expect(asked, "nothing was read").toEqual([]);
+		expect(readFileSync(target, "utf8")).toBe(KEPT);
+		expect(tookMs, "it didn't wait for the writer").toBeLessThan(1000);
+	});
+
+	it("reads nothing from a file claiming more than it reads whole", () => {
+		const file = join(root, "file");
+		writeFileSync(file, "<<<<<<< ours\n");
+		truncateSync(file, WHOLE_LIMIT + 1);
+
+		expect(rewritePlain(file, () => "main\n")).toBe(false);
+	});
 });
 
 describe("pathInTree", () => {
@@ -101,6 +168,20 @@ describe("pathInTree", () => {
 
 		expect(pathInTree(root, "gone/a.md")).toBeUndefined();
 		expect(pathInTree(root, "plain/a.md")).toBeUndefined();
+	});
+
+	it("names nothing with an empty, `.` or `..` part, which git never names", () => {
+		mkdirSync(join(root, "docs"));
+
+		for (const file of [
+			"../a.md",
+			"docs/../../a.md",
+			"/a.md",
+			"docs//a.md",
+			"./a.md",
+		]) {
+			expect(pathInTree(root, file), file).toBeUndefined();
+		}
 	});
 });
 

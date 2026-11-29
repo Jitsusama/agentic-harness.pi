@@ -27,7 +27,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { resolvedPath } from "./in-use.ts";
 import { goneGitDir } from "./sweep-orphan.ts";
-import { cutRunning, handLocked, lockUnseen } from "./tree-entries.ts";
+import { cutRunning, lockState } from "./tree-entries.ts";
 
 /** A tree nothing can use, and why git can't read it. */
 export interface StrandedTree {
@@ -213,11 +213,12 @@ export const HAND_LOCKED =
  * file and its `.git` as `.git-was`, from which it can still be mended.
  */
 function makingWhy(path: string, now: number): string | undefined {
-	const unseen = lockUnseen(path);
-	if (unseen !== undefined) {
-		return `git won't read it, and git's entry for it, where its .git points, couldn't be looked at (${unseen}), so whether it is locked can't be told and it stays; once that folder can be read, \`work tidy\` judges it again, or move it aside by hand`;
+	// Read once, so a second read failing can't say the hand lock's words.
+	const lock = lockState(path);
+	if (lock?.kind === "unseen") {
+		return `git won't read it, and git's entry for it, where its .git points, couldn't be looked at (${lock.code}), so whether it is locked can't be told and it stays; once that folder can be read, \`work tidy\` judges it again, or move it aside by hand`;
 	}
-	if (handLocked(path)) return HAND_LOCKED;
+	if (lock?.kind === "hand") return HAND_LOCKED;
 	if (cutRunning(path, now)) {
 		return "git won't read it, but git marks it locked, as it does while a cut runs, so it stays; said again past an hour, something still running in it may be writing the lock";
 	}

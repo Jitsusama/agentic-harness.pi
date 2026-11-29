@@ -40,8 +40,7 @@ import {
 } from "../../../lib/core/work/sweep-kept-branches.ts";
 import {
 	awayFromRepository,
-	handLocked,
-	lockUnseen,
+	lockState,
 } from "../../../lib/core/work/tree-entries.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import {
@@ -500,10 +499,14 @@ async function setUnreadAside(
 	try {
 		const outcome = await broker.setAside(found, (path) => {
 			// A lock that won't be read is no hand lock: it may be a cut's,
-			// still running, which unlocking by hand would cut across.
-			unseen = lockUnseen(path);
-			if (unseen !== undefined) throw new Error(unseen);
-			if (handLocked(path)) {
+			// still running, which unlocking by hand would cut across. Read
+			// once, so a second read failing can't say the hand lock's words.
+			const lock = lockState(path);
+			if (lock?.kind === "unseen") {
+				unseen = lock.code;
+				throw new Error(unseen);
+			}
+			if (lock?.kind === "hand") {
 				locked = true;
 				throw new Error(HAND_LOCKED);
 			}
