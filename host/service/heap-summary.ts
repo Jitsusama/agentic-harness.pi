@@ -33,6 +33,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
+import { withPi } from "../../lib/internal/process/stays-with-pi.ts";
 
 /** How many rows of each table a summary keeps, largest first. */
 export const TOP_ROWS = 40;
@@ -567,6 +568,9 @@ export interface SumLimits {
  * started from this one's node with a heap of at most SUM_HEAP_MIB and
  * no environment, and settle once it has: rejected with what it said on
  * stderr when it fails, or once it runs past its limit, when it is ended.
+ * It stays in this process's own unit, where host work runs, rather than
+ * going to jobs with the children the priority workflow places there,
+ * whose idle CPU weight and oomd would starve or end it first.
  */
 export function sumApart(
 	raw: string,
@@ -574,16 +578,18 @@ export function sumApart(
 	limits: SumLimits = {},
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const child = spawn(
-			process.execPath,
-			[
-				`--max-old-space-size=${SUM_HEAP_MIB}`,
-				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-				import.meta.filename,
-				raw,
-				into,
-			],
-			{ env: {}, stdio: ["ignore", "ignore", "pipe"] },
+		const child = withPi(() =>
+			spawn(
+				process.execPath,
+				[
+					`--max-old-space-size=${SUM_HEAP_MIB}`,
+					"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+					import.meta.filename,
+					raw,
+					into,
+				],
+				{ env: {}, stdio: ["ignore", "ignore", "pipe"] },
+			),
 		);
 		let said = "";
 		child.stderr.setEncoding("utf8");

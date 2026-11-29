@@ -337,12 +337,14 @@ input pipeline or screen. No unit or running host is installed yet.
   sums it in a node process of its own, with no environment, rather
   than a worker, since a worker's heap would count in the
   conversation's process and may not go back to the system once it
-  ends; the journal says when it is summed and what became of the raw
-  file, or why not, and the raw file stays when it isn't. A sum that
-  fails, or ends without writing its summary, has why written where
-  the summary would be, so whoever waits for it stops waiting. It
-  reads the file in chunks, so a 500 MB snapshot sums in about 5 s in
-  about 100 MB.
+  ends. That process stays in the conversation's own unit, never in
+  jobs with the children the priority workflow places there, whose
+  idle CPU weight and oomd would starve or end it first. The journal
+  says when it is summed and what became of the raw file, or why not,
+  and the raw file stays when it isn't. A sum that fails, or ends
+  without writing its summary, has why written where the summary would
+  be, so whoever waits for it stops waiting. It reads the file in
+  chunks, so a 500 MB snapshot sums in about 5 s in about 100 MB.
   `node scripts/host-memory.ts --snapshot [--keep-raw] KIND:SESSION`
   asks for one, naming itself, and waits up to 10 minutes for it and
   its summary together, then prints the summary and what the host

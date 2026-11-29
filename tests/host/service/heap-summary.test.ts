@@ -19,6 +19,7 @@ import {
 	summarizeSnapshot,
 	TOP_ROWS,
 } from "../../../host/service/heap-summary.ts";
+import { placeChildren } from "../../../lib/internal/priority/place.ts";
 import { MARKER_CHARS, markerText, THINGS } from "./support/marked-heap.ts";
 
 const MARKED_HEAP = join(import.meta.dirname, "support", "marked-heap.ts");
@@ -113,6 +114,31 @@ describe("a heap snapshot's summary", () => {
 			expect(
 				parseHeapSummary(JSON.parse(await readFile(into, "utf8"))),
 			).toEqual(summarizeSnapshot(after));
+		},
+		PROCESS_MS,
+	);
+
+	it(
+		"is summed where the conversation runs, never in jobs where its children go",
+		async () => {
+			const into = join(dir, "stays.summary.json");
+			const placed: number[] = [];
+			const undo = placeChildren("/nowhere/cgroup.procs", (_path, pid) => {
+				placed.push(pid);
+			});
+			try {
+				const other = execFile(process.execPath, ["--version"]);
+				await new Promise((resolve) => other.on("close", resolve));
+				expect(placed, "a child spawned plainly is placed").toEqual([
+					other.pid,
+				]);
+
+				await sumApart(after, into);
+
+				expect(placed, "the summing process is not").toEqual([other.pid]);
+			} finally {
+				undo();
+			}
 		},
 		PROCESS_MS,
 	);
