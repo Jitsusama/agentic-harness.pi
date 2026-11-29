@@ -865,10 +865,14 @@ describe("the host's engine", () => {
 	);
 
 	// The engine's half of saying a roll in the log, which rolled.test.ts holds alone.
-	it(
-		"says in a rolling conversation's log, as it parks, the code it rolls from and onto",
-		async () => {
-			const seen = await step(hostFolder(), "park-rolls");
+	// A window viewing it no longer keeps it on stale code, so it rolls as well.
+	it.each([
+		["no window views it", "park-rolls"],
+		["a window views it", "park-rolls-viewed"],
+	])(
+		"says in a rolling conversation's log, as it parks where %s, the code it rolls from and onto",
+		async (_where, scenario) => {
+			const seen = await step(hostFolder(), scenario);
 			expect(seen.held, "the park let it go").toBe("let go");
 			expect(seen.rolled, "one entry, naming the code").toEqual([
 				{ from: "code-before", onto: "code-after", at: expect.any(String) },
@@ -893,13 +897,10 @@ describe("the host's engine", () => {
 		HOST_LIFE_MS,
 	);
 
-	it.each([
-		["a window views it", "park-rolls-viewed"],
-		["its host's roll names no code", "park-rolls-unnamed"],
-	])(
-		"says nothing of a roll in the log of a conversation that parks where %s",
-		async (_why, scenario) => {
-			const seen = await step(hostFolder(), scenario);
+	it(
+		"says nothing of a roll in the log of a conversation that parks where its host's roll names no code",
+		async () => {
+			const seen = await step(hostFolder(), "park-rolls-unnamed");
 			expect(seen.held, "the park let it go").toBe("let go");
 			expect(seen.rolled, "no roll entry").toEqual([]);
 		},
