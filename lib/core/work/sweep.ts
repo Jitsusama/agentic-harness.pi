@@ -593,6 +593,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				facts,
 				release.lock,
 				unmarked ?? tree,
+				others,
 				[...remembered, ...spendable],
 				outcome,
 			);
@@ -751,10 +752,19 @@ function unreadWhy(
  * ask, so it counts the time its mark kept, or none; a run killed
  * mid-removal would otherwise leave its tree kept a day as just asked
  * for. Nothing when no record is there any more.
+ *
+ * The `records` are the run's own listing, read once, rather than the
+ * directory read again for each shareable tree, which cost a whole
+ * reading of every record per tree. An ask since the listing touches
+ * its record's file, which `askedAt` reads now; a record filed since by
+ * a session is held, and the hold refuses it.
  */
-function lastAsked(memory: TreeMemory, path: string): number | undefined {
-	const times = memory
-		.recall()
+function lastAsked(
+	memory: TreeMemory,
+	records: readonly HeldTree[],
+	path: string,
+): number | undefined {
+	const times = records
 		.filter((one) => one.path === path)
 		.map((one) =>
 			one.going === undefined
@@ -793,10 +803,12 @@ async function releaseThroughProvider(
 	facts: ProcessFacts,
 	lock: RemovalLock,
 	listed: HeldTree,
+	listing: readonly HeldTree[],
 	remembered: readonly string[],
 	outcome: SweepOutcome,
 ): Promise<void> {
 	let tree = listed;
+	let records = listing;
 	const keep = (why: string): void => {
 		outcome.kept.push({ path: tree.path, why });
 	};
@@ -838,10 +850,13 @@ async function releaseThroughProvider(
 		}
 		const { going: _, ...unmarked } = tree;
 		tree = unmarked;
+		// Its records are unmarked now, which the listing doesn't know, so
+		// they're read again: rare, as a reopened removal is.
+		records = deps.memory.recall();
 	}
 	const since = (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS;
 	if (tree.identity.shareable) {
-		const asked = lastAsked(deps.memory, tree.path);
+		const asked = lastAsked(deps.memory, records, tree.path);
 		if (asked === undefined || asked > since) {
 			keep(
 				"it is shareable and was asked for within the last day, so a session may join it again",
