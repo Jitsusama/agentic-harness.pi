@@ -58,6 +58,8 @@ const reading = vi.hoisted(() => ({
 	off: undefined as string[] | undefined,
 	// A file whose open off the thread fails with this code while set.
 	failing: undefined as { name: string; code: string } | undefined,
+	// The files read off the thread that have been closed again.
+	closed: undefined as string[] | undefined,
 }));
 // A read off the thread held until a test lets it on: the first of the
 // file named, which says so as it is held, and the first read of it that
@@ -72,6 +74,9 @@ const holding = vi.hoisted(() => ({
 	listed: () => {},
 	listOpen: Promise.resolve(),
 	closed: () => {},
+	names: undefined as string | undefined,
+	named: () => {},
+	namesOpen: Promise.resolve(),
 }));
 // A group whose joining throws, as a presence that can't be written does:
 // an invite to it throws as it is taken.
@@ -133,6 +138,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			}) as typeof folder.close;
 			return folder;
 		}) as typeof fs.opendir,
+		readdir: (async (...args: Parameters<typeof fs.readdir>) => {
+			if (holding.names && String(args[0]) === holding.names) {
+				holding.names = undefined;
+				holding.named();
+				await holding.namesOpen;
+			}
+			return fs.readdir(...args);
+		}) as typeof fs.readdir,
 		open: (async (...args: Parameters<typeof fs.open>) => {
 			const path = String(args[0]);
 			reading.off?.push(path);
@@ -149,6 +162,17 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			// A settled message's open at the top fails, and its reader goes on
 			// to its day's folder, so only a file that opens counts.
 			const opened = await fs.open(...args);
+			const closed = reading.closed;
+			if (closed) {
+				const close = opened.close.bind(opened);
+				opened.close = (async () => {
+					try {
+						await close();
+					} finally {
+						closed.push(path);
+					}
+				}) as typeof opened.close;
+			}
 			if (holding.readOf && path.endsWith(holding.readOf)) {
 				holding.readOf = undefined;
 				const read = holding.read;
@@ -207,6 +231,22 @@ function unblock(pipe: string): void {
 }
 
 /**
+ * Hold the first read of this folder's names off the thread until
+ * `release`, as a look lists who is present; `held` says it is held.
+ */
+function holdNames(dir: string): { held: Promise<void>; release: () => void } {
+	let release = () => {};
+	holding.namesOpen = new Promise((resolve) => {
+		release = resolve;
+	});
+	const held = new Promise<void>((resolve) => {
+		holding.named = resolve;
+	});
+	holding.names = dir;
+	return { held, release };
+}
+
+/**
  * Hold the first listing off the thread of this folder until `release`;
  * `closed` settles once, let go, it has listed the folder to its end.
  */
@@ -239,6 +279,8 @@ beforeEach(() => {
 	reading.files = undefined;
 	reading.off = undefined;
 	reading.failing = undefined;
+	reading.closed = undefined;
+	holding.names = undefined;
 	holding.name = undefined;
 	holding.readOf = undefined;
 });
@@ -686,9 +728,10 @@ describe("a message never lost", () => {
 		);
 
 		read.release();
-		// A real pause: the test is that the catch-up, let on now, hands
-		// nothing over in it.
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		// Once its read is back and the thread has turned, the catch-up has
+		// handed over what it would, however slow the machine.
+		await read.read;
+		await new Promise((resolve) => setImmediate(resolve));
 		expect(handed(sent), "the question withdrawn").toEqual([
 			"7M6JKG: not yours after all?",
 		]);
@@ -830,6 +873,9 @@ describe("a message never lost", () => {
 		]);
 	});
 
+	// How many messages the catch-up reads at once (READING_AT_ONCE).
+	const FIRST_BATCH = 32;
+
 	it("reads no further once its session has ended", async () => {
 		// Only a start in the same runtime stopped it, so a session closed
 		// or reloaded mid catch-up read its whole backlog to the end.
@@ -843,17 +889,27 @@ describe("a message never lost", () => {
 		);
 		const read = holdRead(ids[0] ?? "");
 		reading.off = [];
+		reading.closed = [];
 		const { fire } = await startSession({}, { isIdle: () => true });
 		await read.held;
 		await fire("session_shutdown");
 
 		read.release();
-		// A real pause: the test is that no later batch is read in it.
-		await new Promise((resolve) => setTimeout(resolve, 200));
-		const last = ids.at(-1) ?? "";
+		// Once every read of the first batch has closed and the thread has
+		// turned, a catch-up reading on would have opened the next batch.
+		const batch = ids.slice(0, FIRST_BATCH);
+		await vi.waitFor(() =>
+			expect(
+				batch.filter((id) =>
+					reading.closed?.some((file) => file.endsWith(`${id}.json`)),
+				),
+			).toEqual(batch),
+		);
+		await new Promise((resolve) => setImmediate(resolve));
+		const next = ids[FIRST_BATCH] ?? "";
 		expect(
-			reading.off.some((file) => file.endsWith(`${last}.json`)),
-			"read the backlog's last batch after the session ended",
+			reading.off.some((file) => file.endsWith(`${next}.json`)),
+			"read the backlog's next batch after the session ended",
 		).toBe(false);
 	});
 
@@ -1043,10 +1099,17 @@ describe("a message never lost", () => {
 		);
 		fromElsewhere({ text: "merging core.nix#331 now" });
 		// A look asked for as a run ends, while the catch-up is still judged.
+		// A look that reads lists the folder as it is asked for, before it
+		// waits on anything, so what it listed is known once the thread turns.
+		listing.off = [];
 		await fire("agent_end");
-		// A real pause: the test is that the look asked for judges nothing
-		// while the catch-up is still judged.
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		await new Promise((resolve) => setImmediate(resolve));
+		const listed = listing.off;
+		listing.off = undefined;
+		expect(
+			listed,
+			"the messages listed by a look while the catch-up was judged",
+		).not.toContain(join(fixture.paths.mesh, "messages"));
 		expect(asked, "judged by a look while the catch-up was").toHaveLength(1);
 
 		for (const answer of asked)
@@ -1329,16 +1392,29 @@ describe("a message never lost", () => {
 		void look.held.then(() => {
 			looked = true;
 		});
+		// Who is present, as the look passed over lists it, held, so that look
+		// is still under way once the catch-up ends: the look owed must come
+		// after it, since one asked for while it runs only joins it.
+		const present = holdNames(join(fixture.paths.mesh, "presence"));
 		await fire("agent_end");
+		await present.held;
 		await new Promise((resolve) => setImmediate(resolve));
 		expect(looked, "a look listed the top while the catch-up read").toBe(false);
 		expect(handed(sent), "nothing, while the catch-up reads").toEqual([]);
 
 		read.release();
-		await look.held;
+		// Once its read is back and the thread has turned, the catch-up has
+		// ended, so the look owed is asked for, however slow the machine.
+		await read.read;
+		await new Promise((resolve) => setImmediate(resolve));
 		expect(handed(sent), "the catch-up, handed before the look owed").toEqual([
 			"7M6JKG: yesterday?",
 		]);
+		expect(looked, "the look owed, before the one passed over ended").toBe(
+			false,
+		);
+		present.release();
+		await look.held;
 		look.release();
 		await vi.waitFor(() =>
 			expect(handed(sent).sort()).toEqual([
