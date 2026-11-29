@@ -107,7 +107,7 @@ import {
 } from "./fence-home.ts";
 import { COVERED_AFTER_GRANTS, LET_THROUGH } from "./fence-let-through.ts";
 import { NPMRC } from "./fence-npmrc.ts";
-import { type OwnFolders, ownArgs } from "./fence-own.ts";
+import { inOthersFolder, type OwnFolders, ownArgs } from "./fence-own.ts";
 import { pinnedAbove } from "./fence-pins.ts";
 import { questLockArgs } from "./fence-quest-locks.ts";
 import { pastQuestTempLink, questTempArgs } from "./fence-quest-temp.ts";
@@ -494,9 +494,11 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...homeArgs(place, disk),
 		...brokerTreeArgs(place.trees, place.cwd, disk),
 		...sshArgs(place.home, disk, place.gcloudSsh),
-		...gitArgs(place, disk),
 		...ownArgs(place.scratch, disk),
 		...ownArgs(place.share, disk),
+		// After the quests' folders, whose own is bound writable whole, so a
+		// clone in it keeps its git folder as any other repository does.
+		...gitArgs(place, disk),
 		...devArgs(place, disk),
 		...hiddenArgs(place.home, disk),
 		...npmrcArgs(place, disk),
@@ -815,7 +817,9 @@ export function guardsGitFolder(
  * in `/world`, beside `world.git` (ISXEG8's
  * R-strict-cwd-above-world-git), and a fence that writes everything
  * would otherwise let a command write that repository's settings and
- * hooks, which git runs at the next commit outside the fence.
+ * hooks, which git runs at the next commit outside the fence. One in
+ * another quest's scratch or shared folder is left read-only whole, as
+ * `ownArgs` lays it.
  */
 function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const there = (path: string) => {
@@ -830,7 +834,13 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const homeGits = gitFolders(place.home, disk);
 	// Kept whole, as a repository home is, but for what a commit writes.
 	const beneath = (place.cwd ? gitFoldersUnder(place.cwd, disk) : []).filter(
-		(git) => !(homeGits.includes(git) || inKept(git)),
+		(git) =>
+			!(
+				homeGits.includes(git) ||
+				inKept(git) ||
+				inOthersFolder(place.scratch, git) ||
+				inOthersFolder(place.share, git)
+			),
 	);
 	const kept: string[] = [];
 	const written: string[] = [];

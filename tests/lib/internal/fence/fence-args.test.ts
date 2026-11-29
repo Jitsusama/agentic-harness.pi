@@ -1070,6 +1070,57 @@ describe("a fence whose working folder holds a repository", () => {
 		}
 		expect(fenceRefusesWrite("/world/notes.txt", place, disk)).toBe(false);
 	});
+
+	// A quest's scratch folder holds clones, and the fence binds the
+	// session's own writable whole, which would otherwise reopen them.
+	const scratch = {
+		root: `${home}/.cache/quests`,
+		own: `${home}/.cache/quests/QEST-1`,
+	};
+	const inScratch = (quest: string) => {
+		const clone = `${scratch.root}/${quest}/clone.git`;
+		const given = fenceArgs(
+			{
+				home,
+				runtimeDir: "/run/user/1001",
+				cwd: `${scratch.root}/${quest}`,
+				scratch,
+			},
+			diskOf([
+				`${clone}/HEAD`,
+				`${clone}/config`,
+				`${clone}/objects/`,
+				`${clone}/refs/`,
+				`${scratch.own}/`,
+			]),
+		);
+		const last = (flag: string, path: string) =>
+			given.findLastIndex(
+				(word, index) =>
+					word === flag &&
+					given[index + 1] === path &&
+					given[index + 2] === path,
+			);
+		return { clone, last };
+	};
+
+	it("keeps a clone's git folder in the session's own scratch read-only over the scratch's writable bind", () => {
+		const { clone, last } = inScratch("QEST-1");
+		const closed = last("--ro-bind", clone);
+		expect(closed, "the clone's git folder bound read-only").toBeGreaterThan(
+			last("--bind", scratch.own),
+		);
+		expect(
+			last("--bind", `${clone}/objects`),
+			"what a commit writes bound back after it",
+		).toBeGreaterThan(closed);
+	});
+
+	it("binds nothing of a clone in another quest's scratch back writable", () => {
+		const { clone, last } = inScratch("QEST-2");
+		expect(last("--bind", `${clone}/objects`)).toBe(-1);
+		expect(last("--bind", `${clone}/refs`)).toBe(-1);
+	});
 });
 
 describe("the folders the person browses in the home folder", () => {
