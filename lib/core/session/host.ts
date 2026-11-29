@@ -58,7 +58,7 @@ export interface Host {
 	/** Returns and consumes the launch hints for this session. */
 	hints(sessionId: string): LaunchHints;
 	close(sessionId: string, why: string): void | Promise<void>;
-	stamp(sessionId: string, how: "signalled" | "closed"): void | Promise<void>;
+	stamp(sessionId: string, how: SessionStamp["how"]): void | Promise<void>;
 	/**
 	 * Reload one conversation's extensions, keeping its ownership, slots
 	 * and environment, and leaving every other conversation running. A
@@ -152,7 +152,12 @@ export const SESSION_STAMP_EVENT = "agentic-harness:session-stamp";
 /** A host ending, never a runner reload or a viewer detachment. */
 export interface SessionStamp {
 	session: string;
-	how: "signalled" | "closed";
+	/**
+	 * `signalled` for a stop the machine made (a signal, or a host's stop
+	 * or restart), `parked` for a park, a roll's among them, and `closed`
+	 * for a close for good.
+	 */
+	how: "signalled" | "parked" | "closed";
 }
 
 /** Narrow an event from the shared bus before changing a session record. */
@@ -164,7 +169,9 @@ export function isSessionStamp(value: unknown): value is SessionStamp {
 		typeof value.session === "string" &&
 		value.session.length > 0 &&
 		"how" in value &&
-		(value.how === "signalled" || value.how === "closed")
+		(value.how === "signalled" ||
+			value.how === "parked" ||
+			value.how === "closed")
 	);
 }
 

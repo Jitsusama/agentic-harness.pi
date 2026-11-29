@@ -427,7 +427,7 @@ async function configuration(options: HostProgramOptions): Promise<{
 }> {
 	try {
 		const child = childArgv(options.argv)
-			? childHost(options.env, hostRoot())
+			? childHost(options.env, hostRoot(), options.report ?? reportToJournal)
 			: undefined;
 		if (!child) {
 			hostKind(options.argv);

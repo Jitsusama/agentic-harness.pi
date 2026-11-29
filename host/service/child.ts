@@ -271,7 +271,11 @@ export interface ChildHost {
  * builds, saying `version` as the child's version.
  * Refuses as childSlot does.
  */
-export function childHost(env: NodeJS.ProcessEnv, version: string): ChildHost {
+export function childHost(
+	env: NodeJS.ProcessEnv,
+	version: string,
+	say?: (line: string) => void,
+): ChildHost {
 	scrubSystemd(env);
 	const slot = childSlot(env);
 	let hosted: SessionHost | undefined;
@@ -283,6 +287,7 @@ export function childHost(env: NodeJS.ProcessEnv, version: string): ChildHost {
 		entry: childEntry(slot),
 		resumes: slot.held !== undefined,
 		stale: () => hosted?.rolls() ?? false,
+		...(say ? { say } : {}),
 	});
 	return {
 		slot,
@@ -353,10 +358,13 @@ export interface ChildLifeOptions {
 	readonly aloneWithin?: number;
 	/**
 	 * Whether its host's own code is stale, so it ends as soon as its
-	 * conversation parks away unviewed, with no grace: a wake within one
-	 * would resume it on the code it rolled to leave. Never, by default.
+	 * conversation parks away, with no grace, whether or not a window
+	 * views it: a wake within one would resume it on the code it rolled to
+	 * leave, and a window kept a stale child for days. Never, by default.
 	 */
 	readonly stale?: () => boolean;
+	/** Told each line for the journal, as when a viewed conversation rolls. */
+	readonly say?: (line: string) => void;
 }
 
 /** A conversation as the host's registry holds it. */
@@ -401,6 +409,12 @@ export interface ChildLife {
 	stopping(): void;
 	/** The conversation it runs, or last ran, by id; none before the first. */
 	conversation(): string | undefined;
+	/**
+	 * Whether it ended to roll onto new code while a window viewed its
+	 * conversation, so its windows are told to join it again on the fresh
+	 * child, as a host's restart tells them.
+	 */
+	rolledUnderWindow(): boolean;
 	/** The child can't go on, whatever it holds. */
 	fail(): void;
 	/** Stop every timer it keeps. */
@@ -452,6 +466,8 @@ export function childLife(options: ChildLifeOptions): ChildLife {
 	// nobody viewing it, once one runs.
 	let viewing = 0;
 	let stopAlone: (() => void) | undefined;
+	// It ended to roll while a window viewed the conversation.
+	let rolledViewed = false;
 
 	// Whether an end that stops it parks or ends it as asked rather than
 	// calling the child failed: its start answered, or it still rests
@@ -488,12 +504,21 @@ export function childLife(options: ChildLifeOptions): ChildLife {
 		});
 	}
 
-	// A conversation parked away that nobody views ends its child once its
-	// grace passes, or at once on stale host code; a window joining, or a
-	// wake, ends the grace. One the host still lists, parked only while it
-	// closes, never arms it.
+	// A conversation parked away ends its child at once on stale host code,
+	// a window viewing it or not, since the window follows it onto the
+	// fresh child; one nobody views ends it once its grace passes, which a
+	// window joining, or a wake, ends. One the host still lists, parked
+	// only while it closes, never arms it. Weighed again at every change,
+	// a roll's among them, and every window's coming and going.
 	function weighAlone(): void {
-		if (away && viewing === 0 && options.stale?.() === true) {
+		if (away && options.stale?.() === true) {
+			if (viewing > 0 && !ended) {
+				rolledViewed = true;
+				const id = current()?.id ?? sent?.id ?? "its conversation";
+				options.say?.(
+					`${id}: rolling onto new code under ${viewing === 1 ? "a window" : `${viewing} windows`}, which follow it onto a fresh child`,
+				);
+			}
 			end("parked");
 			return;
 		}
@@ -637,7 +662,7 @@ export function childLife(options: ChildLifeOptions): ChildLife {
 				end("failed");
 				return;
 			}
-			if (stop !== "signalled") {
+			if (stop === "closed" || stop === "released") {
 				end(stop);
 				return;
 			}
@@ -660,6 +685,7 @@ export function childLife(options: ChildLifeOptions): ChildLife {
 		conversation() {
 			return current()?.id ?? sent?.id;
 		},
+		rolledUnderWindow: () => rolledViewed,
 		fail() {
 			end("failed");
 		},

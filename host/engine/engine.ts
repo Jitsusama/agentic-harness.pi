@@ -179,7 +179,7 @@ export async function createEngine(
 		stateDir: options.stateDir,
 		// Said for a conversation its own pi can't speak for (#2483).
 		presence: parkPresence({ report }),
-		stop: (sessionId, why, carrying) => host.stop(sessionId, why, carrying),
+		stop: (sessionId, why, carrying) => host.parkStop(sessionId, why, carrying),
 		carries: parkCarries,
 		// A child's process ends once it parks, so its next one takes up
 		// what it recorded; a shared host runs on, holding its records.

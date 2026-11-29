@@ -12,8 +12,8 @@
 
 import type { AgentSessionRuntime } from "./pi-session.ts";
 
-/** How a conversation's host said it ended: closed for good, signalled away, or neither yet. */
-export type RuntimeEnding = "signalled" | "closed" | undefined;
+/** How a conversation's host said it ended: closed for good, signalled away, parked, or neither yet. */
+export type RuntimeEnding = "signalled" | "parked" | "closed" | undefined;
 
 /** Whether a conversation ending so leaves its run for the next host, rather than ending it. */
 export function leavesItsRun(ending: RuntimeEnding): boolean {

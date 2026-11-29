@@ -28,6 +28,7 @@ import {
 	releaseSession,
 	type SessionEnvironment,
 	type SessionOwner,
+	type SessionStamp,
 	withSession,
 } from "../../lib/core/session/index.ts";
 import type { FenceKind } from "../../lib/mesh/presence.ts";
@@ -44,7 +45,7 @@ export interface ConversationRegistration {
 	/** Abort, emit session_shutdown and dispose this conversation's resources. */
 	readonly close: (why: string) => void | Promise<void>;
 	/** Emit the typed session stamp on this conversation\'s pi event bus. */
-	readonly stamp?: (how: "signalled" | "closed") => void | Promise<void>;
+	readonly stamp?: (how: SessionStamp["how"]) => void | Promise<void>;
 	/** Await idle and reload this conversation's runner, as pi's own reload does. */
 	readonly reload?: (request: HostReloadRequest) => void | Promise<void>;
 	/** Park this idle conversation, keeping it held for a wake. */
@@ -90,20 +91,20 @@ interface Conversation extends ConversationIdentity {
 	parkCallback: ConversationRegistration["park"];
 	restartingCallback: ConversationRegistration["restarting"];
 	reloading?: Promise<void>;
-	ending?: "signalled" | "closed";
+	ending?: SessionStamp["how"];
 	/** Whether its close hands it on, keeping what it left running (handsOn). */
 	handsOn?: boolean;
 	// Closed because it was handed to another holder, as a release is, so
 	// its ending reads released rather than closed.
 	handedOn?: boolean;
-	stamped?: "signalled" | "closed";
+	stamped?: SessionStamp["how"];
 	closing?: Promise<void>;
 	accepting: boolean;
 	disposed: boolean;
 }
 
-/** How a conversation left its host: stopped, closed, or closed to another holder. */
-export type HostLeaving = "signalled" | "closed" | "released";
+/** How a conversation left its host: stopped, parked, closed, or closed to another holder. */
+export type HostLeaving = "signalled" | "parked" | "closed" | "released";
 
 /** What hears a host's changes, each once it is published. */
 export interface HostChanges {
@@ -436,19 +437,29 @@ export class SessionHost implements Host {
 		return this.viewedBy?.(id) ?? false;
 	}
 
-	/** Whether this conversation parks at its next quiet moment, as its host's code is stale and no window views it. */
-	rolling(id: string): boolean {
-		return this.stale && !this.viewed(id);
+	/**
+	 * Whether this conversation parks at its next quiet moment, as its
+	 * host's code is stale, whether or not a window views it: on 28
+	 * November two children kept on stale code by their windows held
+	 * 1.39 GB, one of them since 25 November. A window that views it
+	 * follows it onto the fresh child.
+	 */
+	rolling(_id: string): boolean {
+		return this.stale;
 	}
 
 	/**
 	 * Say the host's own code is stale for good; each conversation reads it
-	 * at its next look. `code` names what it rolls from and onto, kept for
-	 * the conversations' logs; a later roll naming none keeps the last.
+	 * at its next look, and what hears the host's changes weighs it at
+	 * once, as a child ends one already parked. `code` names what it rolls
+	 * from and onto, kept for the conversations' logs; a later roll naming
+	 * none keeps the last.
 	 */
 	roll(code?: RolledCode): void {
+		const was = this.stale;
 		this.stale = true;
 		if (code !== undefined) this.rolledFrom = code;
+		if (!was) this.changes?.changed();
 	}
 
 	/** The code the host rolls from and onto, as its roll named them, or nothing. */
@@ -464,10 +475,9 @@ export class SessionHost implements Host {
 	/**
 	 * Whether this conversation's wakes are held now: while the host
 	 * drains, until the next host reads them, and while it rolls, its code
-	 * stale and no window viewing it, since its child then ends and the
-	 * wake starts a fresh one, where waking here would run the stale code
-	 * again. A window keeps a stale child running, so one viewed wakes here
-	 * rather than miss its peers and steers until the window closes.
+	 * stale, since its child then ends and the wake starts a fresh one,
+	 * where waking here would run the stale code again. A window viewing
+	 * it no longer keeps the stale child: it follows the conversation.
 	 */
 	holdsWakes(id: string): boolean {
 		return this.drains() || this.rolling(id);
@@ -513,10 +523,20 @@ export class SessionHost implements Host {
 		return this.finish(id, why, "signalled", restarting);
 	}
 
+	/**
+	 * Stop one conversation for its park, a roll's among them, as a stop
+	 * does but stamped `parked`, so nothing on its bus reads the park as
+	 * the machine cutting it off mid-run. `carrying` when the park carries
+	 * its bash calls, which a restart's stop is told as `restarting`.
+	 */
+	parkStop(id: string, why: string, carrying = false): Promise<void> {
+		return this.finish(id, why, "parked", carrying);
+	}
+
 	private finish(
 		id: string,
 		why: string,
-		how: "signalled" | "closed",
+		how: SessionStamp["how"],
 		restarting = false,
 	): Promise<void> {
 		const conversation = this.conversations.get(id);
@@ -532,7 +552,7 @@ export class SessionHost implements Host {
 		// Start cleanup in a microtask so a reentrant close sees the same promise.
 		conversation.closing = Promise.resolve()
 			.then(async () => {
-				if (restarting && conversation.ending === "signalled")
+				if (restarting && conversation.ending !== "closed")
 					withSession(id, () => conversation.restartingCallback?.());
 				await this.stamp(id, conversation.ending ?? how);
 				if (!conversation.disposed) {
@@ -571,10 +591,10 @@ export class SessionHost implements Host {
 	}
 
 	/** Notify the session bus without recursively closing or discarding resources. */
-	async stamp(id: string, how: "signalled" | "closed"): Promise<void> {
+	async stamp(id: string, how: SessionStamp["how"]): Promise<void> {
 		const conversation = this.conversations.get(id);
 		if (!conversation || conversation.stamped === how) return;
-		if (how === "signalled") this.changeState(conversation, "parked");
+		if (how !== "closed") this.changeState(conversation, "parked");
 		await withSession(id, () => conversation.stampCallback?.(how));
 		conversation.stamped = how;
 	}

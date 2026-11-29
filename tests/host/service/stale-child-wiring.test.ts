@@ -104,7 +104,7 @@ describe("rollChildWhenStale", () => {
 		await child.timers.fire();
 		expect(child.rolled).toEqual(["made after the wiring"]);
 		expect(child.reported).toEqual([
-			"Rolling onto new code, as the host's code differs: the conversation parks at its next quiet moment unless a window views it",
+			"Rolling onto new code, as the host's code differs: the conversation parks at its next quiet moment, and any window viewing it follows it onto a fresh child",
 		]);
 	});
 

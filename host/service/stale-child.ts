@@ -319,7 +319,7 @@ export function rollChildWhenStale(wiring: ChildRoll): void {
 		wiring.moved ?? installMovesOrThrowsFrom(wiring.version),
 		(why) => {
 			wiring.report(
-				`Rolling onto new code, as ${why}: the conversation parks at its next quiet moment unless a window views it`,
+				`Rolling onto new code, as ${why}: the conversation parks at its next quiet moment, and any window viewing it follows it onto a fresh child`,
 			);
 			wiring.host()?.roll(wiring.code?.());
 		},

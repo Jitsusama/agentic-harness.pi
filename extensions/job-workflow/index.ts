@@ -565,6 +565,11 @@ export default function jobWorkflow(
 				if (session && signals.restarting?.())
 					carried = carry(pi, session, ctx);
 				recordCutOff(pi, session, ctx);
+			} else if (signals?.parked?.()) {
+				// Its host parked it, as a reload cut nothing off: a park that
+				// carries its bash calls carries them, and none is recorded cut off.
+				if (session && signals.restarting?.())
+					carried = carry(pi, session, ctx);
 			} else ownQuit = true;
 		}
 		signals?.stop();
