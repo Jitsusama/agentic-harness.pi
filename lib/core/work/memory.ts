@@ -151,13 +151,14 @@ export interface TreeMemory {
 		facts?: ProcessFacts,
 	): Promise<number>;
 	/**
-	 * Run `take` on a tree only while every session its record names has
-	 * ended, and forget the record once `take` says the tree is out of
+	 * Run `take` on a tree only while every session each of its records
+	 * names has ended, and forget them once `take` says the tree is out of
 	 * the way.
 	 *
-	 * Judged again under the record's lock, the one a session taking the
-	 * tree up writes its claim under, so a session that took it up since
-	 * the caller looked is seen and the tree is left alone. That lock is
+	 * Judged again under the locks of every record at the path, the ones a
+	 * session taking the tree up writes its claim under, so a session that
+	 * took it up since the caller looked, under any key, is seen and the
+	 * tree is left alone. Those locks are
 	 * held for milliseconds by everyone else and taken over at thirty
 	 * seconds, so `take` must be quick: a move, never a removal. A record
 	 * that names nobody is never taken, since nothing can say it is spent.
@@ -1447,9 +1448,14 @@ export function createTreeMemory(
 			const found = this.recall().find((one) => one.path === path);
 			if (found === undefined) return undefined;
 			let taken: HeldTree | undefined;
-			await underLock(found.identity.key, async () => {
-				const tree = this.recall().find((one) => one.path === path);
-				if (tree === undefined || !(await spent(tree, facts))) return;
+			// Every record at the path, under all their locks, as a write takes
+			// them: the take forgets them all, so a twin a running session
+			// filed would go with the one judged.
+			await underLocks(keysAt(found), async () => {
+				const trees = this.recall().filter((one) => one.path === path);
+				const [tree] = trees;
+				if (tree === undefined) return;
+				for (const one of trees) if (!(await spent(one, facts))) return;
 				if (!(await take())) return;
 				this.forget(path);
 				taken = tree;

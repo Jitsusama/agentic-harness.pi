@@ -1205,6 +1205,58 @@ describe("a tree a sweep is removing", () => {
 		expect(taken, "what an unheld take took").toEqual([]);
 	});
 
+	it("isn't taken unheld while any record at its path names a running session", async () => {
+		// World files one tree under two keys, and a take forgets every
+		// record at the path, so judging the first a listing hands back
+		// would take the folder from a session that filed the other. A
+		// listing comes back in no set order, so each filing is tried.
+		const THEIRS: Owner = { pid: 4002, startedAt: 2000 };
+		const facts: ProcessFacts = {
+			alive: (pid) => pid === process.pid || pid === THEIRS.pid,
+			startedAt: async (pid) =>
+				pid === process.pid
+					? 5000
+					: pid === THEIRS.pid
+						? THEIRS.startedAt
+						: undefined,
+		};
+		for (const [spentKey, heldKey] of [
+			["aa-spent", "zz-held"],
+			["zz-spent", "aa-held"],
+		] as const) {
+			const memory = memoryAt();
+			const tree = ended(spentKey);
+			memory.remember(tree);
+			memory.remember({
+				...tree,
+				identity: { ...tree.identity, key: heldKey },
+				owners: [THEIRS],
+			});
+			const taken: string[] = [];
+
+			const answer = await memory.whileUnheld(
+				tree.path,
+				async () => {
+					taken.push(tree.path);
+					return true;
+				},
+				facts,
+			);
+
+			expect(answer, `the take, spent under ${spentKey}`).toBeUndefined();
+			expect(taken, `what was taken, spent under ${spentKey}`).toEqual([]);
+			expect(
+				byKey(memory.recall()).map((one) => one.identity.key),
+				`the records kept, spent under ${spentKey}`,
+			).toEqual(
+				["aa-", "zz-"].map((at) =>
+					spentKey.startsWith(at) ? spentKey : heldKey,
+				),
+			);
+			rmSync(tree.path, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps its record while the folder goes, until the sweep ends the removal", async () => {
 		const memory = memoryAt();
 		const tree = ended("snapshot");
