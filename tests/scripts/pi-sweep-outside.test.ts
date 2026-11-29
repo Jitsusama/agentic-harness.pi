@@ -53,6 +53,7 @@ const seen = vi.hoisted(() => ({
 	rests: [] as (number | undefined)[],
 	idleTakes: [] as (number | undefined)[],
 	idleWithin: [] as (number | undefined)[],
+	stopsJudgingAt: [] as (number | undefined)[],
 	betweenIdleTakes: [] as (undefined | (() => Promise<void>))[],
 	treesDirs: [] as (string | undefined)[],
 	execs: [] as Exec[],
@@ -80,6 +81,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		restMs?: number;
 		idleTakes?: number;
 		idleWithinMs?: number;
+		stopsJudgingAt?: number;
 		betweenIdleTakes?: () => Promise<void>;
 		treesDir?: string;
 		exec: Exec;
@@ -93,6 +95,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		seen.rests.push(deps.restMs);
 		seen.idleTakes.push(deps.idleTakes);
 		seen.idleWithin.push(deps.idleWithinMs);
+		seen.stopsJudgingAt.push(deps.stopsJudgingAt);
 		seen.betweenIdleTakes.push(deps.betweenIdleTakes);
 		seen.treesDirs.push(deps.treesDir);
 		seen.execs.push(deps.exec);
@@ -149,6 +152,7 @@ beforeEach(() => {
 	seen.rests.length = 0;
 	seen.idleTakes.length = 0;
 	seen.idleWithin.length = 0;
+	seen.stopsJudgingAt.length = 0;
 	seen.betweenIdleTakes.length = 0;
 	seen.treesDirs.length = 0;
 	seen.execs.length = 0;
@@ -275,6 +279,14 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 		"how long it may judge them for, so a loaded machine gets fewer",
 	).toBeGreaterThanOrEqual(60 * 1000);
 	expect(seen.idleWithin[0]).toBeLessThan(60 * 60 * 1000);
+	// The unit's two hours, less the 15 minutes its condition may wait for
+	// room before this process starts and the 15 one call judged just
+	// before it may take, so the run ends inside them, logged and stamped.
+	expect(
+		seen.stopsJudgingAt[0],
+		"when it stops judging other providers' trees",
+	).toBeGreaterThanOrEqual(30 * 60 * 1000);
+	expect(seen.stopsJudgingAt[0]).toBeLessThanOrEqual(90 * 60 * 1000);
 	// Minutes behind a host's sweep, yet well inside the unit's two hours.
 	expect(
 		seen.lockWaits[0],

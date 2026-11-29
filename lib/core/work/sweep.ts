@@ -188,6 +188,17 @@ export interface SweepDeps extends UseSigns {
 	 */
 	idleWithinMs?: number;
 	/**
+	 * The moment on the `awake` clock past which the sweep judges none of
+	 * the other providers' trees it hasn't reached, so a runner its unit
+	 * stops at a set time ends inside it, its line logged and its stamp
+	 * written, and the next run goes on from what is left; no limit by
+	 * default. On 29 November the first run to take ended shareable trees
+	 * met about 600 of them, at seconds each on a loaded disk, and its
+	 * unit stopped it at two hours with nothing logged or stamped. It
+	 * stops new judging only, as `idleWithinMs` does.
+	 */
+	stopsJudgingAt?: number;
+	/**
 	 * Milliseconds on a clock that stands still while the machine sleeps,
 	 * as the sweep lock's freshness counts, so a suspend or a clock set
 	 * back neither spends `idleWithinMs` nor stretches it;
@@ -318,6 +329,11 @@ export interface SweepOutcome {
 	 * stopped it with some left.
 	 */
 	idleWorktreesLeft?: number;
+	/**
+	 * How many folders of other providers' trees it left unjudged, when
+	 * `stopsJudgingAt` came with some left.
+	 */
+	othersLeft?: number;
 	/**
 	 * Why the trees holders let idle rules take as the run began came to
 	 * none by the idle phase, so a run that takes none of them says why:
@@ -569,7 +585,15 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		// World files one tree under two keys, and a second would find none
 		// left and report the tree taken as kept too.
 		const judged = new Set<string>();
+		const past = () =>
+			deps.stopsJudgingAt !== undefined && awake() >= deps.stopsJudgingAt;
 		for (const tree of others) {
+			if (!judged.has(tree.path) && past()) {
+				outcome.othersLeft = new Set(
+					others.map((one) => one.path).filter((path) => !judged.has(path)),
+				).size;
+				break;
+			}
 			// A lock taken over, after a long sleep or past its touching, is
 			// another sweep's. Its note has this one's marks read as running
 			// while this one lives, so none is finished under it, but marking

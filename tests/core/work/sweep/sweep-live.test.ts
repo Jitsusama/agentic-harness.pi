@@ -1057,6 +1057,41 @@ describe("trees another provider cut", () => {
 		).toHaveLength(1);
 	});
 
+	it("judges none past the moment it stops judging, saying how many it left", async () => {
+		// A runner whose unit stops it at a set time ends inside it, so its
+		// line is logged and its stamp written, and the next run goes on.
+		const { memory, lockPath, elsewhereTree } = await setUp();
+		const trees = [
+			elsewhereTree("dev-one"),
+			elsewhereTree("dev-two"),
+			elsewhereTree("dev-three"),
+		];
+		for (const tree of trees) settleFolder(tree);
+		let clock = 0;
+		const provider = elsewhere(undefined, async (held) => {
+			clock += 60_000;
+			rmSync(held.path, { recursive: true, force: true });
+		});
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory,
+			claims: [],
+			lockPath,
+			facts: machineWithUs,
+			providers: () => [provider],
+			awake: () => clock,
+			stopsJudgingAt: 60_000,
+		});
+
+		expect(outcome.taken, "what it took").toHaveLength(1);
+		expect(outcome.othersLeft, "how many it left").toBe(2);
+		expect(
+			trees.filter((tree) => existsSync(tree)),
+			"the trees past the moment",
+		).toHaveLength(2);
+	});
+
 	it("keeps one a quest claims by the checkout inside it", async () => {
 		const { elsewhereTree, sweepWith } = await setUp();
 		const tree = elsewhereTree("dev-tree");
