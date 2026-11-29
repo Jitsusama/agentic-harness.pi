@@ -58,6 +58,20 @@ describe("when a queued job is due to start", () => {
 		expect(
 			dueToStartOf("unset PI_DUE_TO_START; cargo build", asked, where, "+5"),
 		).toBe(NOW + PASS_AFTER_MS);
+		// Exported in a list sent to the background, it reaches that list.
+		expect(
+			dueToStartOf("export PI_DUE_TO_START=+30 & cargo build", asked, where),
+		).toBe(NOW + PASS_AFTER_MS);
+		expect(
+			dueToStartOf("export PI_DUE_TO_START=+30 && cargo build &", asked, where),
+		).toBe(NOW + 30 * 60_000);
+		expect(
+			dueToStartOf(
+				"{ export PI_DUE_TO_START=+30; } & cargo build",
+				asked,
+				where,
+			),
+		).toBe(NOW + PASS_AFTER_MS);
 	});
 
 	it("is its kind's bound past asking without one, or with one it can't read", () => {

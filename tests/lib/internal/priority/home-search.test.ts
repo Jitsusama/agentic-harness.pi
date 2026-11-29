@@ -117,6 +117,19 @@ describe("a search of the whole home folder", () => {
 			tool: "find",
 			root: home,
 		});
+		// A cd the shell runs in a subshell moves no folder after it.
+		for (const command of [
+			"cd ~ & find . -name x",
+			"{ cd ~; } & find . -name x",
+			"cd ~ | cat; find . -name x",
+			"(cd ~); find . -name x",
+		]) {
+			expect(searchesHomeWhole(command, inSrc), command).toBeUndefined();
+		}
+		expect(searchesHomeWhole("cd ~ && find . -name x &", inSrc)).toEqual({
+			tool: "find",
+			root: home,
+		});
 		expect(searchesHomeWhole("cd && grep -r x", inSrc)).toEqual({
 			tool: "grep",
 			root: home,

@@ -69,7 +69,7 @@ import {
 	SYSTEM_EVALUATION,
 	THERE_HERE,
 } from "./needs.ts";
-import { runSteps, stepsOf } from "./steps.ts";
+import { markedRunSteps, runSteps, stepsOf } from "./steps.ts";
 import {
 	GIT_WALK,
 	searchesHomeWhole,
@@ -287,8 +287,10 @@ export function kindOf(
 	command: string,
 	where: Where = { home: homedir() },
 ): Kind | undefined {
-	const steps = runSteps(command).filter((step) => !testsOneFile(step));
-	const runs = steps.join("\n");
+	const marked = markedRunSteps(command).filter(
+		({ step }) => !testsOneFile(step),
+	);
+	const runs = marked.map(({ step }) => step).join("\n");
 	// Before a stamp: what a timed run times may be the stamp's own suite.
 	if (timesARun(runs, where)) return "timed-run";
 	if (stamps(runs, where)) return "stamp";
@@ -302,7 +304,7 @@ export function kindOf(
 	if (EVALUATES.test(runs) && SYSTEM_EVALUATION.test(command)) return "build";
 	const kind = KINDS.find(([pattern]) => pattern.test(runs))?.[1];
 	if (kind !== undefined) return kind;
-	return worldWalks(steps, where).length > 0 ? "world-walk" : undefined;
+	return worldWalks(marked, where).length > 0 ? "world-walk" : undefined;
 }
 
 /**

@@ -11,11 +11,20 @@ import type { Walk } from "./needs.ts";
 import {
 	ASSIGNMENTS,
 	asksHowToCall,
+	markedRunSteps,
+	markedShellSteps,
 	pipedSteps,
+	type RunStep,
 	UNDER as RUNS_UNDER,
-	runSteps,
-	shellSteps,
+	throughSubshells,
 } from "./steps.ts";
+
+/**
+ * The words that open a step's subshell, group or branch, which the
+ * command after them runs past: steps.ts marks where each ends, so a
+ * `cd` after them moves what runs within it alone.
+ */
+const OPENING = /^(?:\(+\s*|\{\s+|(?:then|do|else|!)\s+)+/;
 
 /** A World checkout's root: its folder, or a tree's `src`. */
 const WORLD_ROOT = /\/world(?:\/trees\/[^/]+\/src|\/src)?\/?$/;
@@ -64,21 +73,32 @@ export function searchesWorldWhole(command: string, where: Where): boolean {
 	const atRoot = (path: string | undefined) =>
 		(path?.startsWith(join(where.home, WORLD_FOLDER)) ?? false) &&
 		WORLD_ROOT.test(path ?? "");
-	let folder = where.cwd;
-	for (const whole of shellSteps(command)) {
-		const words = whole.trim().split(/\s+/).filter(Boolean);
-		if (words[0] === "cd" || words[0] === "pushd") {
-			const to = words[1] ? expand(words[1]) : where.home;
-			folder = isAbsolute(to) ? resolve(to) : folder && resolve(folder, to);
-			continue;
-		}
-		if (words[0] === "rg") {
-			if (atRoot(folder) && narrowest(words.slice(1), RG_VALUED) <= 1) {
-				return true;
+	const searches = throughSubshells(
+		markedShellSteps(command),
+		where.cwd,
+		({ step }, folder) => {
+			const words = step
+				.trim()
+				.replace(OPENING, "")
+				.split(/\s+/)
+				.filter(Boolean);
+			if (words[0] === "cd" || words[0] === "pushd") {
+				const to = words[1] ? expand(words[1]) : where.home;
+				const moved = isAbsolute(to)
+					? resolve(to)
+					: folder && resolve(folder, to);
+				return [false, moved] as const;
 			}
-			continue;
+			return [searchesFrom(words, folder), folder] as const;
+		},
+	);
+	return searches.includes(true);
+
+	function searchesFrom(words: readonly string[], folder: string | undefined) {
+		if (words[0] === "rg") {
+			return atRoot(folder) && narrowest(words.slice(1), RG_VALUED) <= 1;
 		}
-		if (words[0] !== "git") continue;
+		if (words[0] !== "git") return false;
 		let at = folder;
 		let next = 1;
 		while (words[next]?.startsWith("-")) {
@@ -88,13 +108,12 @@ export function searchesWorldWhole(command: string, where: Where): boolean {
 				next += 2;
 			} else next += words[next] === "-c" ? 2 : 1;
 		}
-		if (words[next] !== "grep") continue;
+		if (words[next] !== "grep") return false;
 		const rest = words.slice(next + 1);
-		if (atRoot(at) && !rest.includes("--") && narrowest(rest, RG_VALUED) <= 1) {
-			return true;
-		}
+		return (
+			atRoot(at) && !rest.includes("--") && narrowest(rest, RG_VALUED) <= 1
+		);
 	}
-	return false;
 }
 
 /**
@@ -251,35 +270,52 @@ export function searchesHomeWhole(
 	};
 	const tooWide = (path: string | undefined) =>
 		path !== undefined && whatItTakesIn(path, where.home) !== undefined;
-	let folder = where.cwd;
-	for (const { step, piped } of pipedSteps(command)) {
-		const { bare, viaXargs } = pastWhatItRunsUnder(step);
-		const words = bare.split(/\s+/).filter(Boolean);
-		const [typed = "", ...rest] = words;
-		const tool = basename(typed.replace(/^\\/, ""));
-		if (tool === "cd" || tool === "pushd") {
-			folder = rest[0] ? pathOf(rest[0], folder) : where.home;
-			continue;
-		}
-		if (asksHowToCall(bare)) continue;
+	const found = throughSubshells(
+		pipedSteps(command),
+		where.cwd,
+		({ step, piped }, folder) => {
+			const { bare, viaXargs } = pastWhatItRunsUnder(step);
+			const words = bare.split(/\s+/).filter(Boolean);
+			const [typed = "", ...rest] = words;
+			const tool = basename(typed.replace(/^\\/, ""));
+			if (tool === "cd" || tool === "pushd") {
+				const moved = rest[0] ? pathOf(rest[0], folder) : where.home;
+				return [undefined, moved] as const;
+			}
+			return [
+				searchOfStep(tool, rest, bare, viaXargs, piped, folder),
+				folder,
+			] as const;
+		},
+	);
+	return found.find((search) => search !== undefined);
+
+	function searchOfStep(
+		tool: string,
+		rest: readonly string[],
+		bare: string,
+		viaXargs: boolean,
+		piped: boolean,
+		folder: string | undefined,
+	): HomeSearch | undefined {
+		if (asksHowToCall(bare)) return undefined;
 		const search = searchFor(tool, rest);
-		if (search === undefined) continue;
+		if (search === undefined) return undefined;
 		const named = search.paths.length > 0;
-		if (!named && viaXargs) continue;
+		if (!named && viaXargs) return undefined;
 		const readsInput = piped || rest.some((word) => /^</.test(word));
 		if (!named && readsInput && (READS_AS.get(tool) ?? tool) === "rg") {
-			continue;
+			return undefined;
 		}
 		const from =
 			search.base === undefined ? folder : pathOf(search.base, folder);
 		const roots = named
 			? search.paths.map((path) => pathOf(path, from))
 			: [from];
-		if (spared(tool, search, roots, where.home)) continue;
+		if (spared(tool, search, roots, where.home)) return undefined;
 		const root = roots.find(tooWide);
-		if (root !== undefined) return { tool, root };
+		return root === undefined ? undefined : { tool, root };
 	}
-	return undefined;
 }
 
 /**
@@ -534,7 +570,7 @@ export function walkOf(
 	command: string,
 	where: Where = { home: homedir() },
 ): Walk | undefined {
-	const walks = worldWalks(runSteps(command), where).map(walkDoes);
+	const walks = worldWalks(markedRunSteps(command), where).map(walkDoes);
 	if (walks.length === 0) return undefined;
 	if (walks.every((walk) => walk === "main-fetch")) return "main-fetch";
 	if (walks.includes("other")) return "other";
@@ -551,7 +587,7 @@ export function pushesWorld(
 	command: string,
 	where: Where = { home: homedir() },
 ): boolean {
-	return worldWalks(runSteps(command), where).some(
+	return worldWalks(markedRunSteps(command), where).some(
 		(walk) => walk[2] === "push",
 	);
 }
@@ -569,7 +605,7 @@ export function skipsWorldPushHooks(
 	command: string,
 	where: Where = { home: homedir() },
 ): boolean {
-	return worldWalks(runSteps(command), where).some(
+	return worldWalks(markedRunSteps(command), where).some(
 		(walk) => walk[2] === "push" && lastSayOnHooks(walk[3] ?? "") === NO_VERIFY,
 	);
 }
@@ -691,7 +727,7 @@ const VARIABLE = /\$(?:\{(\w+)\}|(\w+))/g;
  * repository's git is left alone.
  */
 export function worldWalks(
-	steps: readonly string[],
+	steps: readonly RunStep[],
 	where: Where,
 ): RegExpExecArray[] {
 	return worldWalkSteps(steps, where).map(({ walk }) => walk);
@@ -702,31 +738,21 @@ export function worldWalks(
  * steps of the step that runs it, read in one pass over the steps.
  */
 export function worldWalkSteps(
-	steps: readonly string[],
+	steps: readonly RunStep[],
 	where: Where,
 ): { readonly at: number; readonly walk: RegExpExecArray }[] {
-	const walks: { at: number; walk: RegExpExecArray }[] = [];
 	const world = join(where.home, WORLD_FOLDER);
 	const inWorld = (path: string | undefined) =>
 		path !== undefined && (path === world || path.startsWith(`${world}/`));
-	const variables = new Map([["HOME", where.home]]);
-	const pathOf = (word: string, from: string | undefined) => {
-		let unknown = false;
-		const expanded = word
-			.replace(/^file:\/\//, "")
-			.replace(/^~(?=\/|$)/, where.home)
-			.replace(VARIABLE, (_, braced, bare) => {
-				const value = variables.get(braced ?? bare);
-				if (value === undefined) unknown = true;
-				return value ?? "";
-			});
-		if (unknown) return undefined;
-		if (isAbsolute(expanded)) return resolve(expanded);
-		return from === undefined ? undefined : resolve(from, expanded);
+	const start: Walking = {
+		folder: where.cwd,
+		variables: new Map([["HOME", where.home]]),
 	};
-	let folder = where.cwd;
-	for (const [stepAt, whole] of steps.entries()) {
-		let step = whole.trim();
+	const walks = throughSubshells(steps, start, ({ step: whole }, walking) => {
+		const variables = new Map(walking.variables);
+		const pathOf = (word: string, from: string | undefined) =>
+			pathIn(word, from, variables, where.home);
+		let step = whole.trim().replace(OPENING, "");
 		for (let set = SETS.exec(step); set !== null; set = SETS.exec(step)) {
 			const [matched, name = "", raw = ""] = set;
 			const value = raw.startsWith("$(") ? undefined : pathOf(raw, "/");
@@ -736,13 +762,14 @@ export function worldWalkSteps(
 		}
 		const words = step.split(/\s+/);
 		if (words[0] === "cd" || words[0] === "pushd") {
-			folder = words[1] ? pathOf(words[1], folder) : where.home;
-			continue;
+			const folder = words[1] ? pathOf(words[1], walking.folder) : where.home;
+			return [undefined, { folder, variables }] as const;
 		}
+		const after = { folder: walking.folder, variables };
 		const walk = GIT_WALK.exec(step);
-		if (walk === null) continue;
+		if (walk === null) return [undefined, after] as const;
 		const options = (walk[1] ?? "").trim().split(/\s+/);
-		let at = folder;
+		let at = walking.folder;
 		const named: (string | undefined)[] = [];
 		options.forEach((option, index) => {
 			const next = options[index + 1] ?? "";
@@ -756,7 +783,44 @@ export function worldWalkSteps(
 		for (const word of (walk[3] ?? "").trim().split(/\s+/)) {
 			if (/^(?:[/~.$]|file:\/\/)/.test(word)) named.push(pathOf(word, at));
 		}
-		if (inWorld(at) || named.some(inWorld)) walks.push({ at: stepAt, walk });
-	}
-	return walks;
+		const walks = inWorld(at) || named.some(inWorld);
+		return [walks ? walk : undefined, after] as const;
+	});
+	return walks.flatMap((walk, at) =>
+		walk === undefined ? [] : [{ at, walk }],
+	);
+}
+
+/**
+ * What {@link worldWalkSteps} carries from step to step: the folder the
+ * shell is in, when known, and the variables set on the way.
+ */
+interface Walking {
+	readonly folder: string | undefined;
+	readonly variables: ReadonlyMap<string, string>;
+}
+
+/**
+ * A path a step names, as the shell would expand it from `from`, its
+ * `~` and its variables read from `variables`; nothing when a variable
+ * it names is unknown, or it is relative to a folder that is.
+ */
+function pathIn(
+	word: string,
+	from: string | undefined,
+	variables: ReadonlyMap<string, string>,
+	home: string,
+): string | undefined {
+	let unknown = false;
+	const expanded = word
+		.replace(/^file:\/\//, "")
+		.replace(/^~(?=\/|$)/, home)
+		.replace(VARIABLE, (_, braced, bare) => {
+			const value = variables.get(braced ?? bare);
+			if (value === undefined) unknown = true;
+			return value ?? "";
+		});
+	if (unknown) return undefined;
+	if (isAbsolute(expanded)) return resolve(expanded);
+	return from === undefined ? undefined : resolve(from, expanded);
 }

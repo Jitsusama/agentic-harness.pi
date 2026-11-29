@@ -68,11 +68,10 @@ export function pushClassOf(
 	inherited?: string,
 ): PushClass {
 	const marked = markedStepsOf(command);
-	const steps = marked.map(({ step }) => step);
 	// Read in one pass: each step's walk hangs on the folders and variables
 	// the steps before it set, so reading them again for each step costs
 	// the square of their count.
-	const walking = worldWalkSteps(steps, where).map(({ at }) => at);
+	const walking = worldWalkSteps(marked, where).map(({ at }) => at);
 	const values = valuesAtSteps(marked, PUSH_CLASS_VARIABLE, inherited);
 	let soonest = LAST_PUSH_CLASS;
 	for (const at of walking) {

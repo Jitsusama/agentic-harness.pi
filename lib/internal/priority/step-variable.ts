@@ -6,7 +6,7 @@
  * start (due-to-start.ts), so both read a command alike.
  */
 
-import { markedRunSteps, type RunStep } from "./steps.ts";
+import { markedRunSteps, type RunStep, throughSubshells } from "./steps.ts";
 
 /**
  * A backslash ending a line, which joins the next line to it as one, as
@@ -43,34 +43,24 @@ export function markedStepsOf(command: string): RunStep[] {
  * `export -n`, or the step's own `env -i` or `env -u` keeps it from the
  * command. Nothing for a step that sees none. A value is read as
  * written, so one set through another variable reads as its text, such
- * as `$C`, which no reader takes; one exported in a subshell is not
- * seen, nor one exported in a list a lone `&` sends to the background
- * past the end of that list.
+ * as `$C`, which no reader takes; one exported in a subshell is seen
+ * only within it, as steps.ts's `RunStep` says: a list a lone `&`
+ * sends to the background, a part of a pipe, or a `( ... )`.
  */
 export function valuesAtSteps(
 	steps: readonly RunStep[],
 	name: string,
 	inherited?: string,
 ): (string | undefined)[] {
-	let variable: Variable = {
+	const start: Variable = {
 		value: inherited,
 		exported: inherited !== undefined,
 	};
-	// The shell's own, kept while a list it sent to the background runs.
-	let outside:
-		| { readonly variable: Variable; readonly list: number }
-		| undefined;
-	return steps.map(({ step, background, list }) => {
-		if (outside !== undefined && outside.list !== list) {
-			variable = outside.variable;
-			outside = undefined;
-		}
-		if (background && outside === undefined) outside = { variable, list };
+	return throughSubshells(steps, start, ({ step }, variable) => {
 		const own = ownAssignment(step, name);
 		const shells =
 			variable.exported && !own.cleared ? variable.value : undefined;
-		variable = afterStep(step, name, variable);
-		return own.given ?? shells;
+		return [own.given ?? shells, afterStep(step, name, variable)] as const;
 	});
 }
 
@@ -299,10 +289,11 @@ function pastOptions(
  * an `unset` clears it, and a step of assignments alone sets it,
  * exported only if it was. Each is read past the words of
  * {@link OPENS}, which run it in the same shell, as
- * `then export WORLD_PUSH_CLASS=0` does.
+ * `then export WORLD_PUSH_CLASS=0` does, and past a subshell's `(`,
+ * whose end steps.ts's `RunStep` marks.
  */
 function afterStep(step: string, name: string, variable: Variable): Variable {
-	const all = step.trim().split(/\s+/).filter(Boolean);
+	const all = step.trim().replace(/^\(+/, "").split(/\s+/).filter(Boolean);
 	const opened = all.findIndex((word) => !OPENS.has(word));
 	const [first, ...rest] = opened === -1 ? [] : all.slice(opened);
 	if (first === "unset") {

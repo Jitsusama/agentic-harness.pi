@@ -110,6 +110,22 @@ describe("which calls are planned", () => {
 		});
 	});
 
+	it("repeats no directory a subshell moves to", () => {
+		const build = "nix build .#checks.x86_64-linux.vm-x";
+		expect(planFor(`cd ~/src/core.nix & ${build}`)).toEqual({
+			cds: [],
+			args: ".#checks.x86_64-linux.vm-x",
+		});
+		expect(planFor(`cd ~/src/a & cd ~/src/core.nix && ${build}`)).toEqual({
+			cds: ["~/src/core.nix"],
+			args: ".#checks.x86_64-linux.vm-x",
+		});
+		expect(planFor(`cd ~/src/core.nix && ${build} &`)).toEqual({
+			cds: ["~/src/core.nix"],
+			args: ".#checks.x86_64-linux.vm-x",
+		});
+	});
+
 	it("leaves to what was learned what its text can't say before it runs", () => {
 		for (const command of [
 			'for c in vm-a vm-b; do nix build ".#checks.x86_64-linux.$c"; done',

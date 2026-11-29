@@ -24,6 +24,7 @@
 
 import { limited } from "./limited.ts";
 import { heavySteps, type Job, stepsOf } from "./queue.ts";
+import { markedRunSteps } from "./steps.ts";
 
 /** How long the shell's dry run may take. */
 export const DRY_RUN_S = 45;
@@ -70,7 +71,10 @@ export interface Planned {
 /**
  * The plan to ask Nix for before `command` gets its turn, or nothing
  * when it can't be planned from its text: its one heavy step must be a
- * `nix build` naming checks in full, after nothing but `cd`s.
+ * `nix build` naming checks in full, after nothing but `cd`s. A `cd`
+ * the shell runs in a subshell the build is not in, as one a lone `&`
+ * sends to the background, moves no folder the build reads, so the plan
+ * leaves it out (steps.ts's `RunStep`).
  */
 export function planFor(command: string): Planned | undefined {
 	const heavy = heavySteps(command);
@@ -79,11 +83,16 @@ export function planFor(command: string): Planned | undefined {
 	const steps = stepsOf(command);
 	const at = steps.indexOf(only);
 	if (at < 0) return undefined;
+	// Plain cds and a build split alike both ways, quotes and pipes aside.
+	const marked = markedRunSteps(command).filter(({ step }) => step.trim());
+	if (marked.length !== steps.length) return undefined;
+	const builds = marked[at]?.subshells ?? [];
 	const cds: string[] = [];
-	for (const step of steps.slice(0, at)) {
+	for (const [index, step] of steps.slice(0, at).entries()) {
 		const cd = CD.exec(step);
 		if (!cd?.[1]) return undefined;
-		cds.push(cd[1]);
+		const shells = marked[index]?.subshells ?? [];
+		if (shells.every((shell) => builds.includes(shell))) cds.push(cd[1]);
 	}
 	const build = NIX_BUILD.exec(only.replace(REDIRECTION, "").trim());
 	const args = build?.[1]?.replace(OUTPUT_FLAGS, "").trim();

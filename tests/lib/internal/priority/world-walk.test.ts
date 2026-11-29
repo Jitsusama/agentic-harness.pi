@@ -18,6 +18,7 @@ import {
 	walkOf,
 	whatOf,
 } from "../../../../lib/internal/priority/queue.ts";
+import { searchesWorldWhole } from "../../../../lib/internal/priority/world-walk.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
 
 describe("a walk of World's objects", () => {
@@ -370,6 +371,39 @@ describe("walks of World's objects among themselves", () => {
 		]) {
 			expect(walkOf(pushing, inWorld), pushing).toBe("push");
 		}
+	});
+
+	it("moves no folder for a cd the shell runs in a subshell", () => {
+		const atHome = { cwd: home, home };
+		// A cd sent to the background moves its own subshell, not the shell.
+		expect(walkOf("cd /tmp & git push", inWorld)).toBe("push");
+		expect(pushesWorld("cd /tmp & git push", inWorld)).toBe(true);
+		for (const command of [
+			"cd ~/world/trees/x/src & git push",
+			"pushd ~/world/trees/x/src & git push",
+			"{ cd ~/world/trees/x/src; } & git push",
+			"if true; then cd ~/world/trees/x/src; fi & git push",
+			"(cd ~/world/trees/x/src); git push",
+			"cd ~/world/trees/x/src | cat; git push",
+			"cd ~/world/trees/x/src &&\n true &\ngit push",
+		]) {
+			expect(walkOf(command, atHome), command).toBeUndefined();
+		}
+		// Within its own subshell the cd moves what runs after it there.
+		for (const command of [
+			"cd ~/world/trees/x/src && git push &",
+			"(cd ~/world/trees/x/src && git push)",
+			"{ cd ~/world/trees/x/src; git push; } &",
+		]) {
+			expect(walkOf(command, atHome), command).toBe("push");
+		}
+		// A search reads from where the shell is, not where the cd went.
+		const rootSearch = "cd ~/world/trees/x/src & rg x";
+		expect(searchesWorldWhole("cd ~/world/trees/x/src && rg x", atHome)).toBe(
+			true,
+		);
+		expect(searchesWorldWhole(rootSearch, atHome)).toBe(false);
+		expect(searchesWorldWhole("cd ~/src & rg x", inWorld)).toBe(true);
 	});
 
 	it("knows a push of World that skips its pre-push hooks", () => {

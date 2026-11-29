@@ -39,40 +39,265 @@ export function runSteps(command: string): string[] {
 }
 
 /**
- * A step as {@link runSteps} gives it, and whether a lone `&` sends it
- * to the background ({@link BACKGROUND}), where the shell runs it in a
- * subshell of its own: what it exports, unsets or moves to reaches the
- * rest of its list but never the steps after it. `list` counts the
- * lists before the step's own, which `;`, a line or `&` end.
+ * A step as {@link runSteps} gives it, whether a lone `&` sends it to
+ * the background ({@link BACKGROUND}), and the subshells it runs in,
+ * outermost first, each by a number of its own: what a step exports,
+ * unsets or moves to reaches the later steps of its own subshells but
+ * never a step outside them. The shell runs a subshell for a list a
+ * lone `&` sends to the background, a compound command among it, each
+ * part of a pipe of more than one, and each `( ... )` or `$( ... )`.
  */
 export interface RunStep {
 	readonly step: string;
 	readonly background: boolean;
-	readonly list: number;
+	readonly subshells: readonly number[];
 }
 
 /**
  * {@link runSteps}, each marked as {@link RunStep} says. The `&` sends
  * its whole list to the background, back to the `;`, line or `&` before
- * it, as `a && b | c &` runs all three there.
+ * it, as `a && b | c &` runs all three there, and a compound command
+ * whole, as `{ a; b; } &` and `if a; then b; fi &` run every step of it
+ * there (see {@link shellShape}).
  */
 export function markedRunSteps(command: string): RunStep[] {
+	return markedShellSteps(command).filter(({ step }) => !onlyLooks(step));
+}
+
+/**
+ * Every step of a command as {@link shellSteps} gives it, marked as
+ * {@link RunStep} says, and whether a pipe feeds it. A line break after
+ * `&&`, `||` or `|` goes on with the list, as the shell reads it, so
+ * it ends no step.
+ */
+export function markedShellSteps(
+	command: string,
+): (RunStep & { readonly piped: boolean })[] {
 	const pieces = blanked(command).split(SEPARATED);
-	const steps = pieces.filter((_, at) => at % 2 === 0);
-	const ends = pieces.filter((_, at) => at % 2 === 1);
-	const background = steps.map(() => false);
-	for (let at = steps.length - 1; at >= 0; at -= 1) {
-		const end = ends[at] ?? "";
-		background[at] =
-			end === "&" || (JOINS.has(end) && (background[at + 1] ?? false));
+	const steps: string[] = [];
+	const ends: string[] = [];
+	for (let at = 0; at < pieces.length; at += 2) {
+		const step = pieces[at] ?? "";
+		const end = pieces[at + 1] ?? "";
+		const before = ends.at(-1);
+		if (step.trim() === "" && end === "\n" && JOINS.has(before ?? "")) {
+			continue;
+		}
+		steps.push(step);
+		ends.push(end);
 	}
-	let list = 0;
-	const marked = steps.map((step, at) => {
-		const run = { step, background: background[at] ?? false, list };
-		if (!JOINS.has(ends[at] ?? "")) list += 1;
-		return run;
+	const { background, subshells } = shellShape(steps, ends);
+	return steps.map((step, at) => ({
+		step,
+		background: background[at] ?? false,
+		subshells: subshells[at] ?? [],
+		piped: ends[at - 1] === "|",
+	}));
+}
+
+/**
+ * The words that open a compound command, by the word that closes it.
+ * A `(` opens a subshell wherever it starts a word, or follows a `$`.
+ */
+const OPENED_BY: ReadonlyMap<string, string> = new Map([
+	["if", "fi"],
+	["while", "done"],
+	["until", "done"],
+	["for", "done"],
+	["select", "done"],
+	["case", "esac"],
+	["{", "}"],
+]);
+
+/** The words that close a compound command {@link OPENED_BY} opens. */
+const CLOSERS: ReadonlySet<string> = new Set(OPENED_BY.values());
+
+/** The words a command may follow in the same step, as `then` and `!` do. */
+const LEAD_INTO: ReadonlySet<string> = new Set([
+	"then",
+	"do",
+	"else",
+	"elif",
+	"!",
+	"time",
+	"if",
+	"while",
+	"until",
+	"{",
+]);
+
+/** A compound command or subshell as {@link shellShape} opens it. */
+interface Frame {
+	/** The word that closes it, `)` for a subshell. */
+	readonly closer: string;
+	/** The step it opens in. */
+	readonly at: number;
+}
+
+/**
+ * How deep each step of a command sits in its compound commands and
+ * subshells, read from its words without a full parser: `if` to `fi`,
+ * `while`, `until`, `for` and `select` to `done`, `case` to `esac`, `{`
+ * to `}`, and `(` or `$(` to `)`. A closer that closes nothing open is
+ * read as a word, as a `case` pattern's `)` is. Each step says the depth
+ * it starts at, the depth it ends at, the least depth it reaches, and the
+ * step that opened what it closed to reach that, so a list that ends in
+ * `fi &` reaches back to its `if`.
+ */
+function depths(steps: readonly string[]): {
+	readonly before: number[];
+	readonly after: number[];
+	readonly low: number[];
+	readonly opened: number[];
+	readonly subshells: { readonly from: number; readonly to: number }[];
+} {
+	const open: Frame[] = [];
+	const before: number[] = [];
+	const after: number[] = [];
+	const low: number[] = [];
+	const opened: number[] = [];
+	const subshells: { from: number; to: number }[] = [];
+	const close = (closer: string, at: number) => {
+		const frame = open.at(-1);
+		if (frame?.closer !== closer) return;
+		open.pop();
+		if (closer === ")") subshells.push({ from: frame.at, to: at });
+		if (open.length < (low[at] ?? 0)) {
+			low[at] = open.length;
+			opened[at] = frame.at;
+		}
+	};
+	for (const [at, step] of steps.entries()) {
+		before[at] = open.length;
+		low[at] = open.length;
+		opened[at] = at;
+		let command = true;
+		for (const whole of step.trim().split(/\s+/).filter(Boolean)) {
+			let word = whole;
+			while (word.startsWith("(")) {
+				open.push({ closer: ")", at });
+				word = word.slice(1);
+			}
+			const closes = OPENED_BY.get(word);
+			if (command && closes !== undefined) {
+				open.push({ closer: closes, at });
+				command = LEAD_INTO.has(word);
+				continue;
+			}
+			if (command && CLOSERS.has(word)) {
+				close(word, at);
+				continue;
+			}
+			if (command && LEAD_INTO.has(word)) continue;
+			command = false;
+			for (const char of word) {
+				if (char === "(") {
+					open.push({ closer: ")", at });
+				} else if (char === ")") {
+					const pattern = open.at(-1)?.closer === "esac";
+					if (pattern) command = true;
+					else close(")", at);
+				}
+			}
+		}
+		after[at] = open.length;
+	}
+	const last = steps.length - 1;
+	while (open.length > 0) close(open.at(-1)?.closer ?? "", last);
+	return { before, after, low, opened, subshells };
+}
+
+/**
+ * Which of a command's steps a lone `&` sends to the background, and the
+ * subshells each runs in, as {@link RunStep} says: a list the `&` ends,
+ * back across `&&`, `||` and `|` at its own depth and across each
+ * compound command it holds, from its first word; each part of a pipe of
+ * more than one, a compound command whole; and each `( ... )`.
+ */
+function shellShape(
+	steps: readonly string[],
+	ends: readonly string[],
+): { readonly background: boolean[]; readonly subshells: number[][] } {
+	const shape = depths(steps);
+	const { before, after, low, opened } = shape;
+	// The step a command ending at `at` starts in: the one that opened
+	// the compound command it closes, or its own.
+	const commandStart = (at: number) =>
+		(after[at] ?? 0) === (low[at] ?? 0) ? (opened[at] ?? at) : at;
+	const listStart = (at: number) => {
+		const depth = after[at] ?? 0;
+		let start = commandStart(at);
+		while (
+			start > 0 &&
+			JOINS.has(ends[start - 1] ?? "") &&
+			(after[start - 1] ?? 0) === depth
+		) {
+			start = commandStart(start - 1);
+		}
+		return start;
+	};
+	// The step a command starting at `at` ends in: the one that closes
+	// every compound command it opens.
+	const commandEnd = (at: number) => {
+		let end = at;
+		while (end < steps.length - 1 && (after[end] ?? 0) > (before[at] ?? 0)) {
+			end += 1;
+		}
+		return end;
+	};
+	const background = steps.map(() => false);
+	const units = new Map<string, { from: number; to: number }>();
+	const unit = (from: number, to: number) => {
+		units.set(`${from}-${to}`, { from, to });
+	};
+	for (const { from, to } of shape.subshells) unit(from, to);
+	for (const [at, end] of ends.entries()) {
+		if (end === "&") {
+			const from = listStart(at);
+			for (let step = from; step <= at; step += 1) background[step] = true;
+			unit(from, at);
+		}
+		if (end === "|" && at + 1 < steps.length) {
+			unit(commandStart(at), at);
+			unit(at + 1, commandEnd(at + 1));
+		}
+	}
+	const ordered = [...units.values()].sort(
+		(one, other) => one.from - other.from || other.to - one.to,
+	);
+	const subshells = steps.map((_, at) =>
+		ordered.flatMap(({ from, to }, id) => (from <= at && at <= to ? [id] : [])),
+	);
+	return { background, subshells };
+}
+
+/**
+ * Each of `steps`, read in order with what the steps before it left in
+ * `state`: `read` gives a step's value and the state after it. A step
+ * in a subshell leaves its state to the later steps of that subshell
+ * alone; once the subshell ends, the state is the shell's own again, as
+ * it was when the subshell began.
+ */
+export function throughSubshells<Step extends RunStep, State, Value>(
+	steps: readonly Step[],
+	start: State,
+	read: (step: Step, state: State) => readonly [Value, State],
+): Value[] {
+	let state = start;
+	const open: { readonly id: number; readonly state: State }[] = [];
+	return steps.map((step) => {
+		const left = open.findIndex(({ id }) => !step.subshells.includes(id));
+		if (left >= 0) {
+			state = open[left]?.state ?? state;
+			open.splice(left);
+		}
+		for (const id of step.subshells) {
+			if (!open.some((one) => one.id === id)) open.push({ id, state });
+		}
+		const [value, next] = read(step, state);
+		state = next;
+		return value;
 	});
-	return marked.filter(({ step }) => !onlyLooks(step));
 }
 
 /**
@@ -138,7 +363,7 @@ function withoutComments(command: string): string {
 
 /** A command's steps as the shell runs them, quoted prose, comments and heredocs blanked. */
 export function shellSteps(command: string): string[] {
-	return blanked(command).split(SEGMENTS);
+	return markedShellSteps(command).map(({ step }) => step);
 }
 
 /**
@@ -156,13 +381,8 @@ export function runsInBackground(command: string): boolean {
  */
 export function pipedSteps(
 	command: string,
-): { readonly step: string; readonly piped: boolean }[] {
-	const parts = blanked(command).split(SEPARATED);
-	const steps: { step: string; piped: boolean }[] = [];
-	for (let at = 0; at < parts.length; at += 2) {
-		steps.push({ step: parts[at] ?? "", piped: parts[at - 1] === "|" });
-	}
-	return steps;
+): (RunStep & { readonly piped: boolean })[] {
+	return markedShellSteps(command);
 }
 
 /** A command with its heredocs, comments and quoted prose blanked. */
@@ -181,16 +401,14 @@ function blanked(command: string): string {
 	);
 }
 
-/**
- * Where a command's steps and the parts of its pipes end, a lone `&`
- * among them ({@link BACKGROUND}). Read once quotes are blanked.
- */
-const SEGMENTS = new RegExp(String.raw`\n|;|&&|\|\|?|${BACKGROUND}`);
-
 /** What joins a step to the next in one list, which a lone `&` ends. */
 const JOINS: ReadonlySet<string> = new Set(["|", "||", "&&"]);
 
-/** {@link SEGMENTS}, kept in the split so a step knows what came before it. */
+/**
+ * Where a command's steps and the parts of its pipes end, a lone `&`
+ * among them ({@link BACKGROUND}), kept in the split so a step knows
+ * what came before it. Read once quotes are blanked.
+ */
 const SEPARATED = new RegExp(String.raw`(\n|;|&&|\|\|?|${BACKGROUND})`);
 
 /**
