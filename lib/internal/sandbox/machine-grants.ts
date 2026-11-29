@@ -31,8 +31,8 @@
  * not, where an account could lay a missing part as a link. A file whose
  * folder this account can't search shows as missing, so it grants
  * nothing too, but says so. The file is read for the session's own
- * place: its home, its runtime folder and the node's worker socket the
- * fence lets through, and a served session takes no grant at all.
+ * place: its home and its runtime folder, and a served session takes no
+ * grant at all.
  *
  * A grant must also leave alone what the fence lays itself, since it is
  * bound after most of it and would undo it. A written entry may not be,
@@ -40,7 +40,8 @@
  * keeps read-only so git runs there unfenced, nor lie in a runtime
  * folder, the session's own as well as `/run/user/*`, whose doors the
  * fence lets through read-only. No entry may be, hold or lie in one of
- * those doors or pi's folder beside them, nor in `/tmp`, `/var/tmp` or
+ * those doors, pi's folder beside them or the quest lock folder the fence
+ * binds back writable, nor in `/tmp`, `/var/tmp` or
  * `/dev/shm`, which the fence lays itself, nor in the worker socket's
  * folder, which it binds read-only, nor in a folder it covers after the
  * grants, such as the system bus's. And no entry
@@ -70,6 +71,7 @@ import {
 import { namedRepositoryHomes } from "../fence/fence-repository-homes.ts";
 import { plainRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import { WORKER_SOCKET_FOLDER } from "../fence/fence-worker-socket.ts";
+import { QUEST_LOCKS } from "../quest/lock-folder.ts";
 
 /** Where a machine's owner writes what the strict profile adds there. */
 export const MACHINE_GRANTS = "/etc/pi-sandbox/strict-grants.json";
@@ -206,9 +208,9 @@ export function rootMapped(map: string): boolean {
 
 /**
  * The session a machine's grants are judged for: the home the fence
- * lays for it, its runtime folder, the node's worker socket it lets
- * through, and the repository homes its settings name, read from the
- * home's settings unless given.
+ * lays for it, its runtime folder, and the repository homes its settings
+ * name, read from the home's settings unless given. The node's worker
+ * socket is no part of it: its folder is refused to every session alike.
  */
 export interface GrantPlace {
 	readonly home: string;
@@ -375,11 +377,15 @@ function runtimeFolders(place: GrantPlace): readonly string[] {
 /**
  * What the fence lays in each runtime folder itself, which no grant may
  * name, hold or lie in: bound again, a door the fence lets through only
- * read-only, or keeps from a language server, would come back as granted.
+ * read-only, or keeps from a language server, would come back as granted,
+ * and the quest lock folder it binds back writable would turn read-only,
+ * so no fenced writer could lock a quest.
  */
 function fencesOwn(runtime: readonly string[]): readonly string[] {
 	return runtime.flatMap((folder) =>
-		[...LET_THROUGH, FENCE_RUNTIME_FOLDER].map((name) => `${folder}/${name}`),
+		[...LET_THROUGH, FENCE_RUNTIME_FOLDER, QUEST_LOCKS].map(
+			(name) => `${folder}/${name}`,
+		),
 	);
 }
 

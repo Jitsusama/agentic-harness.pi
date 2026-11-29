@@ -261,6 +261,18 @@ describe("a machine's grants to the strict profile", () => {
 			"/run/user/1001/pi-fence/direnv",
 			"/run/user/*/pi-fence",
 		],
+		[
+			"the quest lock folder the fence binds back writable",
+			"read",
+			"/run/user/1001/agentic-harness.pi/quest-locks",
+			"/run/user/*/agentic-harness.pi/quest-locks",
+		],
+		[
+			"a folder holding the quest lock folder",
+			"read",
+			"/run/user/1001/agentic-harness.pi",
+			"/run/user/*/agentic-harness.pi/quest-locks",
+		],
 	])(
 		"grant nothing from a file naming %s, and name it",
 		(_, use, entry, why) => {

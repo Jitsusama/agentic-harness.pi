@@ -870,6 +870,9 @@ export function wrapFor(
 			const session = place.env.PI_SESSION_ID;
 			// The folder the fence empties, as every reader below judges it.
 			const runtimeDir = fenceRuntimeDir(place.env);
+			// The session's settings with that folder, for the readers below
+			// that take the whole env: they lay their copies where it is.
+			const fenceEnv = { ...place.env, XDG_RUNTIME_DIR: runtimeDir };
 			const stopped = plantStopped(session);
 			if (stopped) return () => refused(stopped);
 			const worktrees = sessionWorktrees(place.cwd, session);
@@ -885,10 +888,10 @@ export function wrapFor(
 				sandbox.githubDoor && session && githubFolder
 					? { program: sandbox.githubDoor, session, folder: githubFolder }
 					: undefined;
-			const direnv = fencedDirenv(home, place.env, direnvTrusts());
+			const direnv = fencedDirenv(home, fenceEnv, direnvTrusts());
 			// dev's setup writes its settings and git's global ones on every
 			// call, so the session writes copies of its own (fence-dev.ts).
-			const devCopies = fenceDevCopies(home, place.env, session);
+			const devCopies = fenceDevCopies(home, fenceEnv, session);
 			const served = sandbox.served === true;
 			// gcloud's ssh writes its known hosts and wants its key's two
 			// halves in ~/.ssh, which the fence keeps read-only and empties of

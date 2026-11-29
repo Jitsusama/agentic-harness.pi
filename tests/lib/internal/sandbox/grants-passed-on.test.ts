@@ -1,7 +1,7 @@
 /**
  * A machine's grants reach what strict runs and what pi's file tools may
  * touch, read for the session's own place: the home the fence lays for
- * it, its runtime folder and the node's worker socket it lets through.
+ * it and its runtime folder, as the fence lays that folder.
  * Every case hands in its own reader, so none reads this machine's
  * `/etc/pi-sandbox/strict-grants.json` or the person's settings.
  */
@@ -82,6 +82,27 @@ describe("a strict command's grants", () => {
 		]);
 	});
 
+	it.each([
+		["a trailing slash", (at: string) => `${at}/run/`],
+		["a doubled slash", (at: string) => `${at}//run`],
+		["a dotted part", (at: string) => `${at}/./run`],
+	])(
+		"are read for the runtime folder named with %s in its plainest form",
+		(_, named) => {
+			const grants = reading(() => granted);
+			wrapped(strict(grants), { XDG_RUNTIME_DIR: named(base) });
+			expect(grants.asked, "the folder the fence lays").toEqual([
+				{ home, runtimeDir: join(base, "run") },
+			]);
+		},
+	);
+
+	it("are read for no runtime folder where it is named relative", () => {
+		const grants = reading(() => granted);
+		wrapped(strict(grants), { XDG_RUNTIME_DIR: "run" });
+		expect(grants.asked, "the home alone").toEqual([{ home }]);
+	});
+
 	it("reach landrun, read-only for a read and buildable for a write", () => {
 		const text = wrapped(strict(reading(() => granted)));
 		expect(text, "the read").toContain(`--ro '${granted.read[0]}'`);
@@ -120,6 +141,23 @@ describe("pi's file tools under the machine's grants", () => {
 			grants.asked.map((place) => place.home),
 			"each judged for the session's home",
 		).toEqual([home, home]);
+	});
+
+	it("judge for the runtime folder in its plainest form", () => {
+		const grants = reading(() => granted);
+		const read = join(granted.read[0] ?? "", "notes.md");
+		fileToolRefusal(
+			{ toolName: "read", input: { path: read } },
+			{
+				cwd: work,
+				env: { ...env, XDG_RUNTIME_DIR: `${base}//run/` },
+				home,
+				grants,
+			},
+		);
+		expect(grants.asked, "the folder the fence lays").toEqual([
+			{ home, runtimeDir: join(base, "run") },
+		]);
 	});
 
 	it("never write what the machine grants only to read", () => {
