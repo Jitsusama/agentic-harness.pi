@@ -501,11 +501,11 @@ describe("the job workflow, at a session's end and its return", () => {
 	it("in a host, records nothing cut off for a park, where a stop it stamps signalled still is", async () => {
 		const host = installTestHost();
 		try {
-			const ends = async (how: string) => {
+			const ends = async (how: "parked" | "signalled") => {
 				const pi = activate([], new EventEmitter(), "a");
 				await pi.fire("session_start", { reason: "startup" });
 				pi.session.busy = true;
-				pi.events.emit(SESSION_STAMP_EVENT, { session: "a", how });
+				pi.events.emit(SESSION_STAMP_EVENT, sessionStamp("a", how));
 				await pi.fire("session_shutdown", { reason: "quit" });
 				return pi.appended.map(({ type }) => type);
 			};
