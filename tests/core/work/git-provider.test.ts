@@ -8,10 +8,12 @@
  * without making a case easier to find.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -932,7 +934,9 @@ describe("a tree standing where git won't read it", () => {
 			try {
 				const cut = provider.ensure(snapshot());
 
-				await expect(cut).rejects.toThrow("couldn't be looked at (EACCES)");
+				await expect(cut).rejects.toThrow(
+					"couldn't be looked at or its lock read (EACCES)",
+				);
 				await expect(cut).rejects.not.toThrow("git worktree unlock");
 			} finally {
 				chmodSync(gitDirOf(), 0o700);
@@ -972,6 +976,156 @@ describe("a tree standing where git won't read it", () => {
 			}
 		},
 	);
+
+	/**
+	 * An entry for the snapshot's tree in a clone's common git folder,
+	 * which git there names as `common`, and the exec that says so.
+	 */
+	function cloneEntry(common: string): {
+		entry: string;
+		exec: ReturnType<typeof fakeExec>["exec"];
+	} {
+		const path = join(stateDir, treeIdentity(snapshot()).key);
+		const entry = join(common, "worktrees", "x");
+		mkdirSync(entry, { recursive: true });
+		writeFileSync(join(entry, "gitdir"), `${join(path, ".git")}\n`);
+		const { exec } = fakeExec([
+			{ when: ["--git-common-dir"], stdout: `${common}\n` },
+			{ when: ["rev-parse", "HEAD"], code: 126, stderr: REFUSED },
+			{ when: ["cat-file"], stdout: "" },
+		]);
+		return { entry, exec };
+	}
+
+	it("reads a hand lock in a clone whose .git is a file, through the common folder git names", async () => {
+		// A `--separate-git-dir` clone keeps its entries apart from its
+		// `.git`, which is a file, so only git's own answer finds them.
+		const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+		writeFileSync(join(entry, "locked"), "on a drive away\n");
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow("nothing here takes that lock away");
+	});
+
+	it("says when more than one entry names the path, so the right one is unlocked", async () => {
+		const common = join(stateDir, "apart");
+		const { entry, exec } = cloneEntry(common);
+		writeFileSync(join(entry, "locked"), "on a drive away\n");
+		const second = join(common, "worktrees", "y");
+		mkdirSync(second, { recursive: true });
+		writeFileSync(
+			join(second, "gitdir"),
+			readFileSync(join(entry, "gitdir"), "utf8"),
+		);
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			"2 of git's entries there name this path, as git leaves when a folder is cut again",
+		);
+	});
+
+	it("says a clone's fifo lock alone, sending nobody to unlock over it", async () => {
+		// `git worktree unlock` reads the lock it takes away, so over a fifo it
+		// waits as long as any git would.
+		const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+		execFileSync("mkfifo", [join(entry, "locked")]);
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			`In the clone, git's entry at ${entry} is locked by something other than a plain file`,
+		);
+		await expect(cut).rejects.not.toThrow("git worktree unlock");
+	});
+
+	it("asks again in a minute while only the clone's entry says a cut is filling it", async () => {
+		const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+		writeFileSync(join(entry, "locked"), "initializing\n");
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow("so ask again in a minute");
+		// A process left running in the tree can keep that lock fresh.
+		await expect(cut).rejects.toThrow(
+			"something still running in the tree may be writing that lock",
+		);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"asks again, never unlocking by hand, while the clone's entry lock won't read",
+		async () => {
+			// A lock too many open files keep from reading may be a cut's
+			// still running, which a hand unlock would cut across.
+			const { entry, exec } = cloneEntry(join(stateDir, "apart"));
+			const lock = join(entry, "locked");
+			writeFileSync(lock, "initializing\n");
+			chmodSync(lock, 0o000);
+			try {
+				const provider = createGitTreeProvider({ exec, stateDir });
+				standingTree();
+
+				const refused = await provider.ensure(snapshot()).then(
+					() => "",
+					(error: unknown) => String(error),
+				);
+
+				expect(refused).toContain("couldn't be looked at or read (EACCES)");
+				expect(refused).toContain("Ask again once it can be read.");
+				expect(refused).not.toContain("git worktree unlock");
+			} finally {
+				chmodSync(lock, 0o600);
+			}
+		},
+	);
+
+	it("names no reclaim from a clone whose git still lists the tree", async () => {
+		// Reclaim leaves alone a tree its checkout's `git worktree list`
+		// names, so sending the person there would come to nothing.
+		const { exec } = cloneEntry(join(stateDir, "apart"));
+		const provider = createGitTreeProvider({ exec, stateDir });
+		standingTree();
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			"The clone this cut comes from still names it in its `git worktree list`, so `work reclaim` run there leaves it. Once nothing in it is wanted, move it aside by hand, and the next cut forgets git's entry for it",
+		);
+		await expect(cut).rejects.not.toThrow("`work tidy` lists it");
+	});
+
+	it("asks git for no cut where an entry naming the path is locked by a fifo", async () => {
+		// git reads that entry's lock waiting before it cuts, so the cut
+		// would hold until its time ran out and then say only that.
+		const common = join(stateDir, "clone", ".git");
+		const { exec, calls } = fakeExec([
+			{ when: ["--git-common-dir"], stdout: `${common}\n` },
+			...ok,
+		]);
+		const provider = createGitTreeProvider({ exec, stateDir });
+		const path = join(stateDir, treeIdentity(snapshot()).key);
+		const entry = join(common, "worktrees", "x");
+		mkdirSync(entry, { recursive: true });
+		writeFileSync(join(entry, "gitdir"), `${join(path, ".git")}\n`);
+		execFileSync("mkfifo", [join(entry, "locked")]);
+
+		const cut = provider.ensure(snapshot());
+
+		await expect(cut).rejects.toThrow(
+			`git's entry at ${entry} is locked by something other than a plain file`,
+		);
+		await expect(cut).rejects.toThrow("move that entry's locked aside by hand");
+		expect(addition(calls), "no worktree add").toBeUndefined();
+	});
 
 	it("cuts into an empty folder, as git does", async () => {
 		const { exec, calls } = fakeExec(ok);

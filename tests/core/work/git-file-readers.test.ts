@@ -26,15 +26,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../lib/core/exec/index.ts";
+import { markedMarkdown } from "../../../lib/core/work/appends.ts";
 import type { HeldTree } from "../../../lib/core/work/broker.ts";
+import { createGitHistory } from "../../../lib/core/work/history.ts";
 import { gitMovedAt } from "../../../lib/core/work/in-use.ts";
 import { createGitRebaser, recordOnto } from "../../../lib/core/work/rebase.ts";
+import { dropSettledBranches } from "../../../lib/core/work/sweep-branches.ts";
+import { goneGitDir } from "../../../lib/core/work/sweep-orphan.ts";
 import {
 	forgetGoneEntry,
 	LOCK_STALE_MS,
-} from "../../../lib/core/work/stranded.ts";
-import { dropSettledBranches } from "../../../lib/core/work/sweep-branches.ts";
-import { goneGitDir } from "../../../lib/core/work/sweep-orphan.ts";
+	oddLockIn,
+	oddLockWords,
+} from "../../../lib/core/work/tree-entries.ts";
 import {
 	LATE_MS,
 	type LateWriter,
@@ -149,6 +153,142 @@ describe("a replay's notes", () => {
 			kind: "halted",
 			conflicted: ["LOG.md"],
 		});
+	});
+
+	it("writes the moves note back where git's third answer names, as the fifo test counts on", async () => {
+		// The test above holds a write that waits only if the resume writes
+		// at its third ask, so this one fails once that count moves.
+		const first = join(root, "rebase-merge");
+		const later = join(root, "rebase-merge-later");
+		mkdirSync(first);
+		mkdirSync(later);
+		const moves = [{ path: "LOG.md", prefix: "#", from: 1, to: 2 }];
+		writeFileSync(
+			join(first, "agentic-harness-moves.json"),
+			JSON.stringify(moves),
+		);
+		const rebaser = createGitRebaser({
+			exec: replayExec(first, later, 2, "LOG.md"),
+		});
+
+		await rebaser.resume(join(root, "tree"));
+
+		expect(
+			JSON.parse(
+				readFileSync(join(later, "agentic-harness-moves.json"), "utf8"),
+			),
+			"the note, where the third answer named",
+		).toEqual(moves);
+	});
+
+	it("settles no conflicted file a fifo stands at, nor waits on it", async () => {
+		// Read waiting, the fifo's late words, with no marker in them,
+		// would have had the replay stage the file as settled.
+		const first = join(root, "rebase-merge");
+		const tree = join(root, "tree");
+		mkdirSync(first);
+		mkdirSync(tree);
+		writers.push(lateWriter(join(tree, "LOG.md"), "both sides, joined\n"));
+		const replay = replayExec(first, first, Number.POSITIVE_INFINITY, "LOG.md");
+		const asked: string[][] = [];
+		const exec: Exec = (command, args) => {
+			asked.push(args);
+			const said = (stdout: string) =>
+				Promise.resolve({ code: 0, stdout, stderr: "" });
+			if (args.includes("--show-toplevel")) return said(`${tree}\n`);
+			if (args.includes("ls-files") && args.includes("-u")) {
+				return said("100644 1111 2\tLOG.md\u0000100644 2222 3\tLOG.md\u0000");
+			}
+			return replay(command, args);
+		};
+
+		const started = performance.now();
+		await createGitRebaser({ exec }).resume(tree);
+
+		expect(performance.now() - started, "nothing waited").toBeLessThan(
+			LATE_MS / 2,
+		);
+		expect(
+			asked.some((args) => args.includes("add")),
+			"nothing was staged",
+		).toBe(false);
+	});
+
+	it("settles no conflicted file reached through a folder that is a link", async () => {
+		// Read through the link, the outside file, with no marker in it,
+		// would have had the replay stage the tree's file as settled.
+		const first = join(root, "rebase-merge");
+		const tree = join(root, "tree");
+		const outside = join(root, "outside");
+		mkdirSync(first);
+		mkdirSync(tree);
+		mkdirSync(outside);
+		writeFileSync(join(outside, "LOG.md"), "both sides, joined\n");
+		symlinkSync(outside, join(tree, "docs"));
+		const replay = replayExec(
+			first,
+			first,
+			Number.POSITIVE_INFINITY,
+			"docs/LOG.md",
+		);
+		const asked: string[][] = [];
+		const exec: Exec = (command, args) => {
+			asked.push(args);
+			const said = (stdout: string) =>
+				Promise.resolve({ code: 0, stdout, stderr: "" });
+			if (args.includes("--show-toplevel")) return said(`${tree}\n`);
+			if (args.includes("ls-files") && args.includes("-u")) {
+				return said(
+					"100644 1111 2\tdocs/LOG.md\u0000100644 2222 3\tdocs/LOG.md\u0000",
+				);
+			}
+			return replay(command, args);
+		};
+
+		await createGitRebaser({ exec }).resume(tree);
+
+		expect(
+			asked.some((args) => args.includes("add")),
+			"nothing was staged",
+		).toBe(false);
+	});
+
+	it("marks no conflicted file reached through a folder that is a link", async () => {
+		// Read through the link, the outside file's markers would have had
+		// the replay rewrite and stage what stands outside the tree.
+		const tree = join(root, "tree");
+		const outside = join(root, "outside");
+		mkdirSync(tree);
+		mkdirSync(outside);
+		writeFileSync(
+			join(outside, "LOG.md"),
+			"<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n",
+		);
+		symlinkSync(outside, join(tree, "docs"));
+		const exec: Exec = (_command, args) => {
+			const said = (stdout: string) =>
+				Promise.resolve({ code: 0, stdout, stderr: "" });
+			if (args.includes("--show-toplevel")) return said(`${tree}\n`);
+			if (args.includes("ls-files") && args.includes("-u")) {
+				return said(
+					[1, 2, 3]
+						.map((stage) => `100644 111${stage} ${stage}\tdocs/LOG.md\u0000`)
+						.join(""),
+				);
+			}
+			return Promise.resolve({ code: 1, stdout: "", stderr: "not asked" });
+		};
+
+		expect(await markedMarkdown(exec, tree)).toEqual([]);
+		// The same file in the tree itself is marked, so the guard, not the
+		// fake, is what keeps it out.
+		rmSync(join(tree, "docs"));
+		mkdirSync(join(tree, "docs"));
+		writeFileSync(
+			join(tree, "docs", "LOG.md"),
+			readFileSync(join(outside, "LOG.md")),
+		);
+		expect(await markedMarkdown(exec, tree)).toEqual(["docs/LOG.md"]);
 	});
 
 	it("writes no onto name into a fifo, at once", async () => {
@@ -305,5 +445,112 @@ describe("a re-cut's cleanup", () => {
 
 		expect(forgetGoneEntry(repo, gone), "forgotten once none is").toBe(true);
 		expect([existsSync(own), existsSync(other)]).toEqual([false, false]);
+	});
+
+	it("lists no worktrees beside a checkout one of whose entries a fifo locks, asking git nothing of them", async () => {
+		// git reads each entry's lock waiting, so its listing would hold
+		// every tidy, reclaim and sweep of the checkout.
+		const { repo, own, tree } = layout("listed");
+		writers.push(lateWriter(join(own, "locked"), "on a drive away\n"));
+		const asked: string[][] = [];
+		const exec: Exec = (command, args) => {
+			asked.push([command, ...args]);
+			const common = args.includes("--git-common-dir");
+			return Promise.resolve({
+				code: 0,
+				stdout: common ? `${repo}\n` : "",
+				stderr: "",
+			});
+		};
+
+		const listing = createGitHistory({ exec }).worktrees(tree, "main");
+
+		await expect(listing).rejects.toThrow(
+			/locked by something other than a plain file/,
+		);
+		expect(
+			asked.some((one) => one.includes("list")),
+			"git was asked for no listing",
+		).toBe(false);
+	});
+
+	it("finds the fifo lock of an entry naming a path, and only of one naming it", () => {
+		// git reads only the entry naming the path it cuts at, so another
+		// entry's lock is no reason to refuse the cut.
+		const { repo, own, tree } = layout("cut-at");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writers.push(lateWriter(join(own, "locked"), "on a drive away\n"));
+
+		expect(oddLockIn(repo, tree)).toBe(own);
+		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBeUndefined();
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+	});
+
+	it("finds a fifo HEAD in any entry, which every listing and cut reads", () => {
+		// git lists every entry, reading its HEAD, before it cuts at any path.
+		const { repo, own, tree } = layout("odd-head");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writers.push(lateWriter(join(own, "HEAD"), "ref: refs/heads/main\n"));
+
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBe(own);
+		expect(oddLockWords(own)).toMatch(/holds its HEAD as something other/);
+	});
+
+	it("finds a fifo where a rebase in any entry names its branch, which a cut reads", () => {
+		// A cut asks whether its branch is checked out in every entry, reading
+		// what a rebase running there names.
+		const { repo, own, tree } = layout("odd-rebase");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		mkdirSync(join(own, "rebase-merge"));
+		writers.push(
+			lateWriter(join(own, "rebase-merge", "head-name"), "refs/heads/main\n"),
+		);
+
+		expect(oddLockIn(repo, join(root, "trees", "elsewhere"))).toBe(own);
+		expect(oddLockWords(own)).toMatch(
+			/holds its rebase-merge\/head-name as something other/,
+		);
+		expect(oddLockWords(own)).toMatch(/move that entry's .* aside by hand/);
+	});
+
+	it("finds a fifo at the entry's own ref its HEAD names, which git resolves", () => {
+		const { repo, own, tree } = layout("odd-own-ref");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/mine\n");
+		mkdirSync(join(own, "refs", "worktree"), { recursive: true });
+		writers.push(
+			lateWriter(join(own, "refs", "worktree", "mine"), `${"0".repeat(40)}\n`),
+		);
+
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+		expect(oddLockWords(own)).toMatch(
+			/holds the ref its HEAD names as.*move that ref aside/,
+		);
+		expect(
+			oddLockWords(own),
+			"the ref's name, which the tree chose, isn't repeated",
+		).not.toContain("refs/worktree/mine");
+	});
+
+	it("never climbs out of an entry for a ref its HEAD names", () => {
+		// Git refuses such a ref, and following it would look outside.
+		const { repo, own, tree } = layout("climbing-ref");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/../../../outside\n");
+		// Where the climbing ref leads, so only the guard keeps it unread.
+		writers.push(lateWriter(join(repo, "worktrees", "outside"), "anything\n"));
+
+		expect(oddLockIn(repo)).toBeUndefined();
+	});
+
+	it("finds no odd lock where each is a plain file or none", () => {
+		const { repo, own, tree } = layout("plain-lock");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "locked"), "on a drive away\n");
+		mkdirSync(join(repo, "worktrees", "unlocked"));
+
+		expect(oddLockIn(repo)).toBeUndefined();
+		expect(oddLockIn(repo, tree)).toBeUndefined();
 	});
 });

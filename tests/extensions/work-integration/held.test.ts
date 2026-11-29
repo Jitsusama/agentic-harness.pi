@@ -4,7 +4,10 @@
  * means.
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -21,6 +24,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { treeDir } from "../../../extensions/work-integration/broker.ts";
 import { GLYPH } from "../../../extensions/work-integration/render.ts";
+import { useSigns } from "../../../extensions/work-integration/sweep.ts";
 import { systemFacts } from "../../../lib/core/process/process.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
 import { HAND_LOCKED, strandedDir } from "../../../lib/core/work/stranded.ts";
@@ -35,6 +39,19 @@ import {
 	scratchDir,
 	work,
 } from "./worked.ts";
+
+/**
+ * Whether this machine can say what works in a folder: it can't where
+ * this process sees only a namespace's share of the processes, as in a
+ * fence, and a release then moves the tree and says it couldn't tell.
+ */
+const machineCanSay =
+	(await useSigns().busyAmong?.([process.cwd()])) !== undefined;
+
+/** What a release adds where the machine couldn't say what works in it. */
+const UNSURE = machineCanSay
+	? ""
+	: " This machine couldn't say whether anything still worked in it, so look there for anything that did.";
 
 describe("listing what is held", () => {
 	it("says how to get a tree when none is held", async () => {
@@ -165,7 +182,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Its .git is kept as .git-was. Its link named that repository by a whole path, where the tree no longer is: the repository is a folder in what was set aside.${UNSURE} Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
 		);
 		expect(released.details).toEqual({ ok: true, released: key, aside });
 		expect(dirname(aside), "set aside where reclaim sets them").toBe(
@@ -181,6 +198,34 @@ describe("giving a tree back", () => {
 		expect(existsSync(join(aside, ".git-real")), "git's own kept").toBe(true);
 		expect((await work({})).details).toEqual({ ok: true, held: 0 });
 	});
+
+	it.runIf(machineCanSay)(
+		"keeps a tree git won't run in held while something works in it",
+		async () => {
+			cutWhereTheToolCuts();
+			const { key, path } = await unread();
+			const inside = spawn("sleep", ["60"], { cwd: path, stdio: "ignore" });
+			await once(inside, "spawn");
+
+			try {
+				const refused = await work({ action: "release", tree: key });
+
+				expect(refused.text).toBe(
+					`${GLYPH.refused} Git won't run in ${displayPath(path)}, but nothing moved and it is still held: something still works in it or holds a file open there, which may be a session started in it, this one included. End that, or release it from a session started elsewhere, then release it again. Git's refusal: its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to.`,
+				);
+				expect(existsSync(join(path, ".git-real")), "left where it is").toBe(
+					true,
+				);
+				expect((await work({})).details).toEqual({ ok: true, held: 1 });
+			} finally {
+				inside.kill();
+				await once(inside, "exit");
+			}
+
+			const released = await work({ action: "release", tree: key });
+			expect(typeof released.details.aside, released.text).toBe("string");
+		},
+	);
 
 	it("sets a tree whose .git was taken away aside, saying nothing was renamed", async () => {
 		cutWhereTheToolCuts();
@@ -198,6 +243,7 @@ describe("giving a tree back", () => {
 			"Git's refusal: it lies where the work tool cuts trees but holds no .git, as when a command removed it",
 		);
 		expect(released.text, "its path is never said").not.toContain(path);
+		expect(released.text, "no .git-was is promised").not.toContain(".git-was");
 		expect(existsSync(join(aside, ".git-was")), "nothing was parted").toBe(
 			false,
 		);
@@ -208,8 +254,11 @@ describe("giving a tree back", () => {
 		const { key, path } = await unread();
 		writeFileSync(join(path, ".git-was"), "mine\n");
 
-		const { details } = await work({ action: "release", tree: key });
+		const { text, details } = await work({ action: "release", tree: key });
 
+		expect(text).toContain(
+			"Its .git is kept under a name beginning .git-was-, since the tree held a .git-was of its own.",
+		);
 		const aside = String(details.aside);
 		expect(readFileSync(join(aside, ".git-was"), "utf8")).toBe("mine\n");
 		const parted = readdirSync(aside).filter((name) =>
@@ -306,7 +355,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed. Where it led wasn't read, so whatever was committed in it may be there alone, on no branch of the checkout that cut it. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git file names no worktree whose repository names it back, so git won't run there: a command may have pointed it at a git folder of its own.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed. Where it led wasn't read, so whatever was committed in it may be there alone, on no branch of the checkout that cut it. Its .git is kept as .git-was.${UNSURE} Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: its .git file names no worktree whose repository names it back, so git won't run there: a command may have pointed it at a git folder of its own.`,
 		);
 	});
 
@@ -339,6 +388,35 @@ describe("giving a tree back", () => {
 		);
 	});
 
+	it("tells a refusal's kind by its start, not by a folder named in it", async () => {
+		// A command in the tree chooses the repository's folder, and so the
+		// words the guard names it by.
+		cutWhereTheToolCuts();
+		const { key, path } = await cut();
+		const repository = join(
+			path,
+			"r's .git is a link, which pi won't follow outside the sandbox",
+			".git",
+		);
+		const entry = join(repository, "worktrees", "x");
+		mkdirSync(join(repository, "objects"), { recursive: true });
+		mkdirSync(entry, { recursive: true });
+		writeFileSync(join(entry, "gitdir"), `${join(path, ".git")}\n`);
+		writeFileSync(join(entry, "commondir"), "../..\n");
+		rmSync(join(path, ".git"), { recursive: true, force: true });
+		writeFileSync(join(path, ".git"), `gitdir: ${entry}\n`);
+
+		const released = await work({ action: "release", tree: key });
+
+		if (typeof released.details.aside !== "string") {
+			throw new Error(released.text);
+		}
+		expect(released.text).toMatch(
+			/Git's refusal: it is a worktree of a repository the sandbox doesn't keep read-only/,
+		);
+		expect(released.text).not.toContain("Git's refusal: its .git is a link");
+	});
+
 	it("says a tree cut from a checkout the fence doesn't guard keeps its branch there", async () => {
 		// The case this answer exists for: an entry, in a repository
 		// outside the tree, that names the tree back.
@@ -351,7 +429,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed so it no longer names git's entry for it. Its branch stays where it was, but that entry, with its index and HEAD, goes when the clone that cut it next cuts the name, or at \`git worktree prune\` there. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it is a worktree of a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git was renamed so it no longer names git's entry for it. Its branch stays where it was, but that entry, with its index and HEAD, goes when the clone that cut it next cuts the name, or at \`git worktree prune\` there. Its .git is kept as .git-was.${UNSURE} Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it is a worktree of a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox.`,
 		);
 	});
 
@@ -424,6 +502,47 @@ describe("giving a tree back", () => {
 		expect(released.text).toContain("Where it led wasn't read");
 	});
 
+	it("never says a .git folder's commits are there alone when it holds a commondir", async () => {
+		// Git takes the commits from the repository commondir names, which
+		// stays where it stands.
+		cutWhereTheToolCuts();
+		const { key, path } = await cut();
+		const elsewhere = join(scratchDir(), "elsewhere", ".git");
+		mkdirSync(join(elsewhere, "objects"), { recursive: true });
+		writeFileSync(join(path, ".git", "commondir"), `${elsewhere}\n`);
+
+		const released = await work({ action: "release", tree: key });
+
+		if (typeof released.details.aside !== "string") {
+			throw new Error(released.text);
+		}
+		expect(released.text).not.toContain("is there alone");
+		expect(released.text).toContain("Where it led wasn't read");
+	});
+
+	it("says where a link by a whole path to a repository inside the tree went", async () => {
+		// Set aside, the link still names where the tree stood.
+		cutWhereTheToolCuts();
+		const { key, path } = await cut();
+		const inner = join(path, "kept", "repository");
+		mkdirSync(join(inner, "objects"), { recursive: true });
+		rmSync(join(path, ".git"), { recursive: true, force: true });
+		symlinkSync(inner, join(path, ".git"));
+
+		const released = await work({ action: "release", tree: key });
+
+		if (typeof released.details.aside !== "string") {
+			throw new Error(released.text);
+		}
+		expect(released.text).toContain("is there alone");
+		expect(released.text).toContain(
+			"the repository is a folder in what was set aside",
+		);
+		expect(released.text, "where it led is a command's to name").not.toContain(
+			join("kept", "repository"),
+		);
+	});
+
 	it("never says the branch stays for an entry whose commondir names a repository inside the tree", async () => {
 		// Git takes the repository from commondir, so the commits went
 		// where it names, which goes aside with the tree.
@@ -474,7 +593,7 @@ describe("giving a tree back", () => {
 		const aside = released.details.aside;
 		if (typeof aside !== "string") throw new Error(released.text);
 		expect(released.text).toBe(
-			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it lies where the work tool cuts trees but holds a repository of its own rather than a worktree, so git won't run there.`,
+			`${GLYPH.named} Released ${key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. Its .git, a repository of its own rather than a worktree's, or a link to one, was renamed, and whatever was committed in it is there alone, on no branch of the checkout that cut it. Its .git is kept as .git-was.${UNSURE} Run no git in it, nor in any repository inside it: a command in the sandbox may have written the settings and hooks git would run. Git's refusal: it lies where the work tool cuts trees but holds a repository of its own rather than a worktree, so git won't run there.`,
 		);
 	});
 
@@ -523,6 +642,30 @@ describe("giving a tree back", () => {
 		expect(existsSync(join(path, ".git")), "nothing moved").toBe(true);
 		expect(heldHere(), "this session still holds it").toBe(true);
 	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps a tree git won't run in whose git entry may not be looked in, sending nobody to unlock it",
+		async () => {
+			// A lock that can't be seen may be a cut's still running, or not be
+			// there at all for `git worktree unlock` to take away.
+			cutWhereTheToolCuts();
+			const { key, path } = await cut();
+			const entry = handLockable();
+			writeFileSync(join(entry, "locked"), "on a stick\n");
+			pointAtEntry(path, entry);
+			chmodSync(entry, 0o600);
+			try {
+				const released = await work({ action: "release", tree: key });
+
+				expect(released.text).toContain("couldn't be looked at (EACCES)");
+				expect(released.text).not.toContain("git worktree unlock");
+				expect(existsSync(join(path, ".git")), "nothing moved").toBe(true);
+				expect(heldHere(), "this session still holds it").toBe(true);
+			} finally {
+				chmodSync(entry, 0o700);
+			}
+		},
+	);
 
 	it("lets a session go from a hand-locked tree git won't run in that another still holds", async () => {
 		// Nothing moves while another holds it, so its lock asks nothing

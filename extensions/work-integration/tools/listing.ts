@@ -5,8 +5,15 @@
  * won't run in it to say what it holds.
  */
 
-import { existsSync, lstatSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, lstatSync, readlinkSync, statSync } from "node:fs";
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+} from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { citeListing } from "../../../lib/core/result/listing.ts";
 import { openSessionStore } from "../../../lib/core/result/location.ts";
@@ -15,12 +22,12 @@ import {
 	blocksRepoint,
 	type WorkHistory,
 } from "../../../lib/core/work/history.ts";
+import { resolvedPath } from "../../../lib/core/work/in-use.ts";
 import { RecordWent } from "../../../lib/core/work/memory.ts";
 import { readPlain } from "../../../lib/core/work/plain-file.ts";
 import {
 	GUARD_WORDS,
 	HAND_LOCKED,
-	handLocked,
 	plainWords,
 	StuckAside,
 	setAsideWhole,
@@ -31,6 +38,10 @@ import {
 	KEPT_BRANCHES,
 	type KeptBranch,
 } from "../../../lib/core/work/sweep-kept-branches.ts";
+import {
+	awayFromRepository,
+	lockState,
+} from "../../../lib/core/work/tree-entries.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import {
 	gitRun,
@@ -41,7 +52,7 @@ import {
 import { displayPath } from "../../../lib/ui/path.ts";
 import { treeDir } from "../broker.ts";
 import { GLYPH, treeLine } from "../render.ts";
-import { sweepLockPath } from "../sweep.ts";
+import { sweepLockPath, useSigns } from "../sweep.ts";
 import { CLAIMED_PROVIDER } from "./held.ts";
 import { type Answer, refuse, say } from "./shared.ts";
 
@@ -215,68 +226,58 @@ function unreadHere(path: string): Unread | undefined {
 	if (real(run.top) !== real(path) || !within(path, treeDir())) {
 		return undefined;
 	}
-	if (isAway(path)) return { kind: "away" };
-	return { kind: "unread", refused: refusalWords(run.refused) };
+	if (awayFromRepository(path)) return { kind: "away" };
+	return { kind: "unread", refused: refusalWords(run.refused, run.top) };
 }
 
 /**
  * The guard's refusals, each in fixed words that name no path. Some of
  * its own name a folder a command in the tree could choose, so they are
- * never said back; reclaim keeps the same rule.
+ * never said back; reclaim keeps the same rule. Each shape is read from
+ * just past the tree's own folder, where every refusal starts, so a
+ * folder named later in it can't pass for another kind.
  */
 const REFUSALS: readonly (readonly [RegExp, string])[] = [
 	[
-		/ holds a commondir, which would have git read the settings of another folder/,
+		/^'s git folder .* holds a commondir, which would have git read the settings of another folder/s,
 		"its git folder holds a commondir, which would have git read the settings of another folder, so git won't run there",
 	],
 	[
-		/'s \.git is a link, which pi won't follow outside the sandbox/,
+		/^'s \.git is a link, which pi won't follow outside the sandbox/,
 		"its .git is a link, which pi won't follow outside the sandbox: git would run whatever settings it leads to",
 	],
 	[
-		/ lies where the work tool cuts trees but holds no \.git, as when a command removed it/,
+		/^ lies where the work tool cuts trees but holds no \.git, as when a command removed it/,
 		"it lies where the work tool cuts trees but holds no .git, as when a command removed it, so git won't run there: a .git put back later could name a git folder of a command's own",
 	],
 	[
-		/ lies where the work tool cuts trees but holds a repository of its own/,
+		/^ lies where the work tool cuts trees but holds a repository of its own/,
 		"it lies where the work tool cuts trees but holds a repository of its own rather than a worktree, so git won't run there",
 	],
 	[
-		/'s \.git file names no worktree whose repository names it back/,
+		/^'s \.git file names no worktree whose repository names it back/,
 		"its .git file names no worktree whose repository names it back, so git won't run there: a command may have pointed it at a git folder of its own",
 	],
 	[
-		/ is a worktree of .*, which the sandbox doesn't keep read-only/s,
+		/^ is a worktree of .*, which the sandbox doesn't keep read-only/s,
 		"it is a worktree of a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox",
 	],
 	[
-		/ is a repository the sandbox doesn't keep read-only/,
+		/^ is a repository the sandbox doesn't keep read-only/,
 		"it is a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox",
 	],
 ];
 
-/** What the guard's refusal says, in words of its kind alone. */
-function refusalWords(refused: string): string {
-	const kind = REFUSALS.find(([shape]) => shape.test(refused));
-	return kind === undefined ? GUARD_WORDS : kind[1];
-}
-
 /**
- * Whether the `.git` file at `path` names a worktree's git folder, shaped
- * as `<repository>/worktrees/<name>`, whose repository's objects aren't
- * there, as when the checkout moved or its volume isn't mounted. An
- * entry gone from a repository that stands was pruned or removed, which
- * a repair can't bring back, and a `.git` naming any other folder is no
- * tree a repair could mend: both are set aside. Objects that are a link
- * to a folder stand, as the guard reads them, as `git-new-workdir` or an
- * objects folder moved to another disk leaves them.
+ * What the guard's refusal of the tree at `top` says, in words of its
+ * kind alone, or the guard's general words for one that doesn't start
+ * with that folder.
  */
-function isAway(path: string): boolean {
-	const own = namedGitFolder(path);
-	if (own === undefined || basename(dirname(own)) !== "worktrees") {
-		return false;
-	}
-	return !standsAsFolder(join(dirname(dirname(own)), "objects"));
+function refusalWords(refused: string, top: string): string {
+	if (!refused.startsWith(top)) return GUARD_WORDS;
+	const said = refused.slice(top.length);
+	const kind = REFUSALS.find(([shape]) => shape.test(said));
+	return kind === undefined ? GUARD_WORDS : kind[1];
 }
 
 /** What a tree's `.git` was, as far as saying where its commits are. */
@@ -296,7 +297,9 @@ type GitShape =
  */
 function gitShape(path: string): GitShape {
 	const dotGit = join(path, ".git");
-	if (isFolder(dotGit)) return "repository";
+	if (isFolder(dotGit)) {
+		return keepsItsOwn(dotGit) ? "repository" : "unknown";
+	}
 	if (!standsAt(dotGit)) return "none";
 	try {
 		if (lstatSync(dotGit).isSymbolicLink()) {
@@ -306,6 +309,7 @@ function gitShape(path: string): GitShape {
 			const led = statSync(dotGit);
 			return led.isDirectory() &&
 				existsSync(join(dotGit, "objects")) &&
+				keepsItsOwn(dotGit) &&
 				within(dotGit, path)
 				? "repository"
 				: "unknown";
@@ -342,6 +346,52 @@ function gitShape(path: string): GitShape {
 		? "entry"
 		: "unknown";
 }
+
+/**
+ * Whether git keeps a repository's commits in the git folder `dir`
+ * itself: a `commondir` standing there, a link or anything else, has git
+ * take them from the folder it names instead.
+ */
+function keepsItsOwn(dir: string): boolean {
+	try {
+		lstatSync(join(dir, "commondir"));
+		return false;
+	} catch (error) {
+		// Only nothing there at all leaves the commits in the folder; one
+		// that can't be looked at may name another.
+		const code =
+			error instanceof Error && "code" in error ? error.code : undefined;
+		return code === "ENOENT" || code === "ENOTDIR";
+	}
+}
+
+/**
+ * Where in the tree at `path` its `.git`, a link naming a folder inside
+ * the tree by a whole path, leads, or nothing for any other `.git`. Set
+ * aside, such a link names where the tree no longer is, so the answer
+ * says where in what was set aside its repository went.
+ */
+function ledByWholePath(path: string): string | undefined {
+	const dotGit = join(path, ".git");
+	try {
+		if (!isAbsolute(readlinkSync(dotGit)) || !within(dotGit, path)) {
+			return undefined;
+		}
+		return relative(real(path), real(dotGit));
+	} catch {
+		// No link there, or one that can't be read: nothing to name.
+		return undefined;
+	}
+}
+
+/**
+ * Why a tree git won't run in stays where a process works in it or
+ * holds a file open there, as reclaim keeps one: moved, that process
+ * would carry on in what was set aside, and anything naming the tree's
+ * path would find nothing.
+ */
+const WORKED_IN_HELD =
+	"something still works in it or holds a file open there, which may be a session started in it, this one included. End that, or release it from a session started elsewhere, then release it again";
 
 /** What reclaim says of every tree it sets aside, said here too. */
 const RUN_NO_GIT =
@@ -403,8 +453,9 @@ function isFolder(path: string): boolean {
  * reclaim sets the trees git can't read: what it holds can't be read,
  * so every file is kept. Only our share goes while another session
  * holds it too, as a release's does, and a tree whose git entry is
- * locked by hand stays, as reclaim leaves one; the lock is judged only
- * when it would move, so a session sharing such a tree can still go.
+ * locked by hand stays, as reclaim leaves one, as does one something
+ * still works in; both are judged only when it would move, so a session
+ * sharing such a tree can still go.
  */
 async function setUnreadAside(
 	broker: TreeBroker,
@@ -417,6 +468,10 @@ async function setUnreadAside(
 	// Read before the move, so the answer says where its commits are: a
 	// repository of its own keeps them alone, not on the clone's branch.
 	const read = gitShape(found.path);
+	// Where in the tree the link led is never said: every folder name on
+	// the way is the choice of whatever ran in it.
+	const ledByPath =
+		read === "repository" && ledByWholePath(found.path) !== undefined;
 	const shape =
 		// By what the record says it was cut as, never by its commit's
 		// form: a snapshot cut at a short id or a ref's name is as
@@ -428,23 +483,56 @@ async function setUnreadAside(
 			: read;
 	let aside: string | undefined;
 	const into = strandedDir(treeDir());
+	// Asked before the record's lock is taken, since the machine's
+	// processes take a while to read, and judged only when this release
+	// would move it, as the hand lock is.
+	const busy = await useSigns().busyAmong?.([resolvedPath(found.path)]);
+	const worked = busy?.has(resolvedPath(found.path)) === true;
 	let others = 0;
 	let locked = false;
+	let unseen: string | undefined;
+	let working = false;
 	let tried = false;
+	// The parting keeps the `.git` as `.git-was` unless the tree holds one
+	// of its own, when it takes a free name past it; read just before.
+	let ownWas = false;
 	try {
 		const outcome = await broker.setAside(found, (path) => {
-			if (handLocked(path)) {
+			// A lock that won't be read is no hand lock: it may be a cut's,
+			// still running, which unlocking by hand would cut across. Read
+			// once, so a second read failing can't say the hand lock's words.
+			const lock = lockState(path);
+			if (lock?.kind === "unseen") {
+				unseen = lock.code;
+				throw new Error(unseen);
+			}
+			if (lock?.kind === "hand") {
 				locked = true;
 				throw new Error(HAND_LOCKED);
 			}
+			if (worked) {
+				working = true;
+				throw new Error(WORKED_IN_HELD);
+			}
 			tried = true;
+			ownWas = standsAt(join(path, ".git-was"));
 			aside = setAsideWhole(path, into);
 		});
 		if (outcome.kind === "released") others = outcome.kept ?? 0;
 	} catch (error) {
+		if (unseen !== undefined) {
+			return refuse(
+				`${GLYPH.refused} Git won't run in ${where}, and git's entry for it, where its .git points, couldn't be looked at (${unseen}), so whether it is locked can't be told. Nothing moved, and it is still held: release it again once that folder can be read.`,
+			);
+		}
 		if (locked) {
 			return refuse(
 				`${GLYPH.refused} ${where} is still held, and still there: ${HAND_LOCKED}.`,
+			);
+		}
+		if (working) {
+			return refuse(
+				`${GLYPH.refused} Git won't run in ${where}, but nothing moved and it is still held: ${WORKED_IN_HELD}. ${because}.`,
 			);
 		}
 		const why = plainWords(
@@ -488,8 +576,22 @@ async function setUnreadAside(
 			{ ok: true, released: found.identity.key, kept: others },
 		);
 	}
+	// Moved all the same when the machine can't say, since the person
+	// asked for this tree to go, but said, so a process still in it is
+	// looked for there.
+	// A tree that held no .git had nothing to keep.
+	const keptAs =
+		shape === "none"
+			? ""
+			: ownWas
+				? " Its .git is kept under a name beginning .git-was-, since the tree held a .git-was of its own."
+				: " Its .git is kept as .git-was.";
+	const unsure =
+		busy === undefined
+			? " This machine couldn't say whether anything still worked in it, so look there for anything that did."
+			: "";
 	return say(
-		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]} ${RUN_NO_GIT}. ${because}.`,
+		`${GLYPH.named} Released ${found.identity.key} by setting it aside whole at ${displayPath(aside)}: git won't run in it outside the sandbox, so what it holds couldn't be read, and every file in it was kept. ${PARTED[shape]}${keptAs}${ledByPath ? " Its link named that repository by a whole path, where the tree no longer is: the repository is a folder in what was set aside." : ""}${unsure} ${RUN_NO_GIT}. ${because}.`,
 		{ ok: true, released: found.identity.key, aside },
 	);
 }

@@ -33,13 +33,7 @@ import { createGitTreeProvider } from "../../../lib/core/work/providers/git.ts";
 import {
 	CANT_SAY,
 	CUT_GRACE_MS,
-	checkoutGitFolder,
-	cutRunning,
 	HAND_LOCKED,
-	handLocked,
-	handLockedIn,
-	LOCK_STALE_MS,
-	lockUnseen,
 	plainWords,
 	type StrandedRecords,
 	StuckAside,
@@ -51,6 +45,14 @@ import {
 	WORKED_IN,
 } from "../../../lib/core/work/stranded.ts";
 import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
+import {
+	checkoutGitFolder,
+	cutRunning,
+	handLocked,
+	handLockedIn,
+	LOCK_STALE_MS,
+	lockUnseen,
+} from "../../../lib/core/work/tree-entries.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import {
 	LATE_MS,
@@ -86,8 +88,10 @@ function treeNaming(name: string, gitDir: string): string {
 
 /** A git folder that is there, as a standing repository's would be. */
 function standingGitDir(name: string): string {
-	const gitDir = join(root, "elsewhere", ".git", "worktrees", name);
+	const repository = join(root, "elsewhere", ".git");
+	const gitDir = join(repository, "worktrees", name);
 	mkdirSync(gitDir, { recursive: true });
+	mkdirSync(join(repository, "objects"), { recursive: true });
 	return gitDir;
 }
 
@@ -257,6 +261,10 @@ describe("splitStranded", () => {
 
 		expect(split.free).toEqual([]);
 		expect(split.kept[0]?.why).toMatch(/git marks it locked/);
+		// A process left running in the tree can keep that lock fresh.
+		expect(split.kept[0]?.why).toMatch(
+			/something still running in it may be writing the lock/,
+		);
 	});
 
 	it("frees a tree whose lock a killed cut left long ago", async () => {
@@ -293,6 +301,43 @@ describe("splitStranded", () => {
 
 		expect(split.free).toEqual([]);
 		expect(split.kept[0]?.why).toBe(HAND_LOCKED);
+	});
+
+	it("sets aside a tree nothing holds whose repository isn't there", async () => {
+		// Its clone may be gone for good, or moved, or on a volume not
+		// mounted, which nothing here can tell apart; release keeps one its
+		// session holds for a repair, but one nothing holds is set aside
+		// whole, its `.git` kept, so its name can be cut again.
+		const path = treeNaming(
+			"snapshot-v",
+			join(root, "unmounted", ".git", "worktrees", "snapshot-v"),
+		);
+		const at = (Date.now() - LONG_AGO) / 1000;
+		utimesSync(join(path, ".git"), at, at);
+
+		const split = await splitStranded([{ path, why: REFUSED }], {
+			busyAmong: nobody,
+		});
+
+		expect(split).toEqual({ free: [{ path, why: REFUSED }], kept: [] });
+	});
+
+	it("frees a tree whose entry went from a repository that stands", async () => {
+		// Pruned or removed: no repair brings the entry back.
+		const repository = join(root, "pruned", ".git");
+		mkdirSync(join(repository, "objects"), { recursive: true });
+		const path = treeNaming(
+			"snapshot-w",
+			join(repository, "worktrees", "snapshot-w"),
+		);
+		const at = (Date.now() - LONG_AGO) / 1000;
+		utimesSync(join(path, ".git"), at, at);
+
+		const split = await splitStranded([{ path, why: REFUSED }], {
+			busyAmong: nobody,
+		});
+
+		expect(split).toEqual({ free: [{ path, why: REFUSED }], kept: [] });
 	});
 
 	it("keeps an old cut's lock git wrote in French, saying a cut may have", async () => {
@@ -374,8 +419,9 @@ describe("splitStranded", () => {
 	});
 
 	it("finds a clone's lock whichever of two entries naming the tree holds it", () => {
-		// Anything in a tree could point a second entry at it, and one
-		// unlocked must hide no lock, whichever git lists first.
+		// Git leaves a second entry naming the tree when its folder is cut
+		// again after a move by hand, and one unlocked must hide no lock,
+		// whichever git lists first.
 		const clone = join(root, "two", ".git");
 		const path = treeNaming("snapshot-two", join(root, "gone", "snapshot-two"));
 		for (const name of ["a", "b"]) {
@@ -437,6 +483,30 @@ describe("splitStranded", () => {
 				expect(split.kept[0]?.why).not.toContain("git worktree unlock");
 			} finally {
 				chmodSync(gitDir, 0o700);
+			}
+		},
+	);
+
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps a tree whose plain lock won't read, saying so rather than that it is locked by hand",
+		async () => {
+			// A lock that fails to read, as one does with too many files open,
+			// may be a cut's still running, so unlocking it by hand is wrong.
+			const gitDir = standingGitDir("snapshot-x");
+			const path = treeNaming("snapshot-x", gitDir);
+			const lock = join(gitDir, "locked");
+			writeFileSync(lock, "initializing\n");
+			chmodSync(lock, 0o000);
+			try {
+				expect(handLocked(path), "kept, as a lock stands").toBe(true);
+				expect(lockUnseen(path)).toBe("EACCES");
+				const split = await splitStranded([{ path, why: REFUSED }], {
+					busyAmong: nobody,
+				});
+				expect(split.kept[0]?.why).toMatch(/couldn't be looked at \(EACCES\)/);
+				expect(split.kept[0]?.why).not.toBe(HAND_LOCKED);
+			} finally {
+				chmodSync(lock, 0o600);
 			}
 		},
 	);
