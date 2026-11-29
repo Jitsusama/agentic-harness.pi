@@ -45,8 +45,10 @@ import { askCouncil, retryOne, startRound } from "./ask-council.ts";
 import { lineSaid } from "./ask-line.ts";
 import {
 	askedChange,
+	leaveAskPlace,
 	markFailed,
 	owedOf,
+	owedProblem,
 	placeForWait,
 	refusalOf,
 	roundOf,
@@ -137,8 +139,14 @@ export async function runAsk(
 		const placing = action === "council" || action === "start";
 		const owed = owedOf(params);
 		let round = roundOf(askedChange(params), owed);
+		// A round stopped on purpose is no failed start: its place leaves
+		// the line and nobody is told, wherever the stop lands.
+		const ended = (said: string) =>
+			signal.aborted ? leaveAskPlace(round) : markFailed(round, said, bus);
 		return answerWatching(ctx, signal, async (watch) => {
 			try {
+				const unkept = placing ? owedProblem(params) : undefined;
+				if (unkept !== undefined) return refuse(unkept);
 				// Before the change is bound, because this one is about the
 				// roster and not about any change. Binding first made the
 				// listing refuse from exactly the position it exists to be
@@ -175,7 +183,7 @@ export async function runAsk(
 								)
 							: await startRound(bus, bound, change, params, seat, rebind);
 					const refused = refusalOf(answer);
-					if (refused !== undefined) await markFailed(round, refused, bus);
+					if (refused !== undefined) await ended(refused);
 					return answer;
 				}
 
@@ -209,7 +217,7 @@ export async function runAsk(
 				}
 			} catch (error) {
 				const said = messageOf(error);
-				if (placing) await markFailed(round, said, bus);
+				if (placing) await ended(said);
 				return refuse(said);
 			}
 		});

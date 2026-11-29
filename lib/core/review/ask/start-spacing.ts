@@ -278,6 +278,11 @@ interface Line {
 	readonly failed?: readonly FailedStart[];
 	/** What the line has told an asker, by what it told, with when. */
 	readonly told?: Readonly<Record<string, string>>;
+	/**
+	 * The tickets whose start was given back unopened, with when, so a
+	 * round refused once its wait was over is still kept as failed.
+	 */
+	readonly gaveBack?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -473,10 +478,12 @@ export async function awaitCouncilStart(
 		if (turn?.short !== undefined) lastShort = turn.short;
 		const started = turn?.started;
 		if (started === undefined && !lateSaid && promiseGone(claim.owed)) {
-			lateSaid = true;
-			await tellLate(at, ticket, claim).catch(() => {
-				// Told nobody this time; the round still waits its turn.
-			});
+			// A notice that could not be given, its lock busy, is tried again
+			// at the next look; the line's own record keeps it to once.
+			lateSaid = await tellLate(at, ticket, claim).then(
+				() => true,
+				() => false,
+			);
 		}
 		if (turn !== undefined && started !== undefined) {
 			const release = () =>
@@ -711,14 +718,25 @@ function look(line: Line, at: LookAt): Look {
 		mine = joined.mine;
 		still = joined.still;
 		carried = carriedOn(line, now, ticket);
+	} else if (kept.building === true) {
+		// Its first look after taking its place at the ask: it holds the
+		// line as any other ticket does from now on, with what its wait
+		// knows (away, leads, whom it is owed to) over what the ask knew.
+		// An older ask of this session's for the same change gives way only
+		// now, once this one has read its change and can start.
+		const older = others.filter((each) => sameAsk(each, ticket));
+		for (const each of older) replaced[each.id] = new Date(now).toISOString();
+		still = others.filter((each) => !older.includes(each));
+		mine = {
+			...ticket,
+			askedAt: earliest([kept.askedAt, ticket.askedAt]),
+			seenAt: new Date(now).toISOString(),
+		};
+		carried = carriedOn(line, now, ticket);
 	} else {
-		// Its first look after taking its place at the ask holds the line
-		// as any other ticket does from now on.
-		const { building: _building, ...looking } = kept;
 		mine =
-			kept.building === true ||
 			Math.abs(now - Date.parse(kept.seenAt)) >= SEEN_REFRESH_MS
-				? { ...looking, seenAt: new Date(now).toISOString() }
+				? { ...kept, seenAt: new Date(now).toISOString() }
 				: kept;
 	}
 	const waiting = inOrder([...still, mine], at.urgent);
@@ -856,24 +874,27 @@ function sameAsk(
 }
 
 /**
- * What a look keeps of the line's failed starts and what it has told,
- * as of `now`: a failed start a day old goes, and so does one that
- * `joining`'s ask for the same change takes the place of.
+ * What a look keeps of the line's failed starts, what it has told and
+ * which starts were given back, as of `now`: a failed start a day old
+ * goes, and so does one that `joining`'s ask for the same change takes
+ * the place of.
  */
 function carriedOn(
 	line: Line,
 	now: number,
 	joining?: Ticket,
-): Pick<Line, "failed" | "told"> {
+): Pick<Line, "failed" | "told" | "gaveBack"> {
 	const failed = (line.failed ?? []).filter(
 		(each) =>
 			now - Date.parse(each.failedAt) < FAILED_KEPT_MS &&
 			(joining === undefined || !sameAsk(each, joining)),
 	);
 	const told = rememberedFor(line.told, now, FAILED_KEPT_MS);
+	const gaveBack = rememberedFor(line.gaveBack, now, REMEMBERED_MS);
 	return {
 		...(failed.length === 0 ? {} : { failed }),
 		...(Object.keys(told).length === 0 ? {} : { told }),
+		...(Object.keys(gaveBack).length === 0 ? {} : { gaveBack }),
 	};
 }
 
@@ -911,12 +932,25 @@ export async function takePlace(
 		const others = line.waiting.filter((each) => alive(each.pid));
 		const firstAsked = remembered(line.firstAsked, now);
 		const replaced = remembered(line.replaced, now);
-		const { mine, still } = joining(ticket, others, firstAsked, replaced, now);
+		// Placed as an older ask of this session's for the change was, but
+		// beside it rather than in its place: the older one gives way only
+		// at this one's first look, once it has read its change, so an ask
+		// again that fails reading it leaves the first still waiting.
+		const mine: Ticket = {
+			...ticket,
+			askedAt: earliest([
+				asked,
+				firstAsked[ticket.change],
+				...others
+					.filter((each) => sameAsk(each, ticket))
+					.map((each) => each.askedAt),
+			]),
+		};
 		await keep(at, {
 			...remembering(
 				{
 					...(line.started === undefined ? {} : { started: line.started }),
-					waiting: [...still, mine],
+					waiting: [...others, mine],
 					...(line.heldBy === undefined ? {} : { heldBy: line.heldBy }),
 				},
 				firstAsked,
@@ -945,8 +979,9 @@ export interface FailingStart {
  * about the change again, rather than going without a trace. Answers
  * the failed start when this marked it, or nothing when it was marked
  * already, its place was taken by a newer ask, or it took a place that
- * no longer waits (its round started, and failed after), so the asker
- * is told once and only of a start that never came.
+ * no longer waits and whose start was not given back (its round
+ * started, and failed after), so the asker is told once and only of a
+ * start that never came.
  */
 export async function failPlace(
 	path: string,
@@ -962,7 +997,8 @@ export async function failPlace(
 		if (line.replaced?.[id] !== undefined) return undefined;
 		if ((line.failed ?? []).some((each) => each.id === id)) return undefined;
 		const waits = line.waiting.some((each) => each.id === id);
-		if (round.held !== undefined && !waits) return undefined;
+		const gaveBack = line.gaveBack?.[id] !== undefined;
+		if (round.held !== undefined && !waits && !gaveBack) return undefined;
 		const failing: FailedStart = {
 			id,
 			by: round.by,
@@ -974,14 +1010,36 @@ export async function failPlace(
 			...(round.owed === undefined ? {} : { owed: round.owed }),
 		};
 		const carried = carriedOn(line, now);
-		const { failed: _failed, told: _told, ...rest } = line;
+		const { failed: _failed, told: _told, gaveBack: _gaveBack, ...rest } = line;
+		const { [id]: _marked, ...stillGivenBack } = carried.gaveBack ?? {};
 		await keep(at, {
 			...rest,
 			...(carried.told === undefined ? {} : { told: carried.told }),
+			...(Object.keys(stillGivenBack).length === 0
+				? {}
+				: { gaveBack: stillGivenBack }),
 			waiting: line.waiting.filter((each) => each.id !== id),
 			failed: [...(carried.failed ?? []), failing].slice(-FAILED_AT_MOST),
 		});
 		return failing;
+	});
+}
+
+/**
+ * Takes a place taken at the ask out of the line kept beside `path`,
+ * for a round stopped on purpose before it opened: a stop is no failed
+ * start, so it is kept as nothing and nobody is told.
+ */
+export async function leavePlace(path: string, held: HeldPlace): Promise<void> {
+	const at = linePath(path);
+	await mkdir(dirname(at), { recursive: true });
+	await withFileLock(at, async () => {
+		const line = await readLine(at);
+		if (!line.waiting.some((each) => each.id === held.id)) return;
+		await keep(at, {
+			...line,
+			waiting: line.waiting.filter((each) => each.id !== held.id),
+		});
 	});
 }
 
@@ -1165,6 +1223,7 @@ function normal(line: Line): Line {
 		...(line.heldBy === undefined ? {} : { heldBy: line.heldBy }),
 		...(line.failed === undefined ? {} : { failed: line.failed }),
 		...(line.told === undefined ? {} : { told: line.told }),
+		...(line.gaveBack === undefined ? {} : { gaveBack: line.gaveBack }),
 	};
 }
 
@@ -1217,7 +1276,17 @@ async function giveBack(
 			line.started.ticket === ticket.id;
 		if (!ours) return;
 		const { started: _taken, ...rest } = line;
-		await keep(at, before === undefined ? rest : { ...rest, started: before });
+		const given = {
+			...rest,
+			gaveBack: {
+				...rememberedFor(line.gaveBack, Date.now(), REMEMBERED_MS),
+				[ticket.id]: new Date().toISOString(),
+			},
+		};
+		await keep(
+			at,
+			before === undefined ? given : { ...given, started: before },
+		);
 	});
 }
 
@@ -1322,6 +1391,8 @@ async function readLine(at: string, now = Date.now()): Promise<Line> {
 				? parsed.failed.filter(isFailedStart)
 				: [];
 		const told = "told" in parsed ? timesIn(parsed.told) : undefined;
+		const gaveBack =
+			"gaveBack" in parsed ? timesIn(parsed.gaveBack) : undefined;
 		return {
 			...(started === undefined ? {} : { started }),
 			waiting,
@@ -1330,6 +1401,7 @@ async function readLine(at: string, now = Date.now()): Promise<Line> {
 			...(heldBy === undefined ? {} : { heldBy }),
 			...(failed.length === 0 ? {} : { failed }),
 			...(told === undefined ? {} : { told }),
+			...(gaveBack === undefined ? {} : { gaveBack }),
 		};
 	} catch {
 		// Cut short or overwritten by hand: spaced from now.
@@ -1635,8 +1707,12 @@ export async function placesInLine(
 		// A line that can't be read this moment holds nobody it can name.
 		return [];
 	}
+	// A place still reading its change holds nobody back, so it has no
+	// position yet, and counts in nobody else's.
 	const holding = line.waiting.filter(
-		(each) => Math.abs(now - Date.parse(each.seenAt)) < UNSEEN_TICKET_MS,
+		(each) =>
+			each.building !== true &&
+			Math.abs(now - Date.parse(each.seenAt)) < UNSEEN_TICKET_MS,
 	);
 	return holding.flatMap((each, place) =>
 		each.change === change

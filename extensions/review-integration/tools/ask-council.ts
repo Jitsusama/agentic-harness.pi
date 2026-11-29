@@ -46,6 +46,7 @@ import { roundReading } from "../round-reading.ts";
 import { roundDispatched, roundOpened } from "../run-records.ts";
 import { filesToRead, readFrom, saidOfTree, treeForRound } from "../work.ts";
 import { answerFor, keptOnLedger } from "./ask-answer.ts";
+import { placeAgain } from "./ask-place.ts";
 import {
 	boundsForRound,
 	contractSkills,
@@ -251,7 +252,7 @@ async function councilRound(
 			seat.signal,
 			"council",
 			undefined,
-			seat.line,
+			placeAgain(seat.line),
 		);
 		if (start.cancelled !== undefined)
 			return { refused: refuse(start.cancelled) };

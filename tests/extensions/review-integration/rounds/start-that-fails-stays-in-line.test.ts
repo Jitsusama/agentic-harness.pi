@@ -18,8 +18,15 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	placeAgain,
+	takeAskPlace,
+} from "../../../../extensions/review-integration/tools/ask-place.ts";
 import { registerAskTool } from "../../../../extensions/review-integration/tools/ask-tool.ts";
-import { failedInLine } from "../../../../lib/core/review/ask/start-spacing.ts";
+import {
+	failedInLine,
+	placesInLine,
+} from "../../../../lib/core/review/ask/start-spacing.ts";
 import {
 	type LineNotice,
 	onLineNotice,
@@ -115,7 +122,10 @@ afterEach(() => {
 });
 
 /** Ask for a background round, owed to CGFUHT's question. */
-async function start(params: object = {}): Promise<string> {
+async function start(
+	params: object = {},
+	signal?: AbortSignal,
+): Promise<string> {
 	if (!tool) throw new Error("review_ask was not registered");
 	const answer = (await tool.execute(
 		"call-1",
@@ -125,7 +135,7 @@ async function start(params: object = {}): Promise<string> {
 			owed: { asker: "CGFUHT", question: "cd3d8017" },
 			...params,
 		},
-		undefined,
+		signal,
 		undefined,
 		{ mode: "json", sessionManager: { getSessionId: () => "s1" } } as never,
 	)) as AgentToolResult<unknown>;
@@ -183,6 +193,27 @@ describe("a round whose start fails before it opens", () => {
 		expect(notices).toHaveLength(1);
 	});
 
+	it("is no failed start when it was stopped on purpose, and leaves the line untold", async () => {
+		const stop = new AbortController();
+		fixture.round = () => {
+			stop.abort();
+			return Promise.reject(
+				new Error("It was stopped before it took a start."),
+			);
+		};
+
+		await start({}, stop.signal);
+
+		expect(await failedInLine(fixture.starts, "Jitsusama/core.nix#9")).toEqual(
+			[],
+		);
+		expect(
+			await placesInLine(fixture.starts, "Jitsusama/core.nix#9"),
+			"its early place left with it",
+		).toEqual([]);
+		expect(notices).toEqual([]);
+	});
+
 	it("leaves nothing failed when its round starts", async () => {
 		fixture.round = async () => ({
 			content: [{ type: "text", text: "Started" }],
@@ -195,5 +226,77 @@ describe("a round whose start fails before it opens", () => {
 			[],
 		);
 		expect(notices).toEqual([]);
+	});
+});
+
+describe("whom a round is owed to", () => {
+	it("refuses an asker that is no mesh address, keeping nothing and telling nobody", async () => {
+		fixture.round = () => Promise.reject(new Error("never reached"));
+
+		const said = await start({
+			owed: { asker: "the velocity cell", question: "cd3d8017" },
+		});
+
+		expect(said).toContain("mesh address");
+		expect(await failedInLine(fixture.starts, "Jitsusama/core.nix#9")).toEqual(
+			[],
+		);
+		expect(notices).toEqual([]);
+	});
+
+	it("refuses a promised time that is no time", async () => {
+		const said = await start({
+			owed: { asker: "CGFUHT", promised: "about four" },
+		});
+
+		expect(said).toContain("owed.promised");
+		expect(await failedInLine(fixture.starts, "Jitsusama/core.nix#9")).toEqual(
+			[],
+		);
+	});
+
+	it("keeps its asker in capitals and its promise as an instant", async () => {
+		fixture.round = () => Promise.reject(new Error("it threw"));
+
+		await start({
+			owed: { asker: "cgfuht", promised: "2026-11-29T15:00:00-05:00" },
+		});
+
+		expect(await failedInLine(fixture.starts, "Jitsusama/core.nix#9")).toEqual([
+			expect.objectContaining({
+				owed: { asker: "CGFUHT", promisedBy: "2026-11-29T20:00:00.000Z" },
+			}),
+		]);
+	});
+});
+
+describe("a place taken at the ask", () => {
+	const round = { by: "s1", change: "Jitsusama/core.nix#9", kind: "council" };
+
+	it("costs a round only its early place when the line stays busy, never the round", async () => {
+		const take = vi.fn(async () => {
+			throw new Error("the line's lock is held");
+		});
+
+		const taken = await takeAskPlace(round, fixture.starts, take);
+
+		expect(take).toHaveBeenCalledTimes(3);
+		expect(taken).toEqual(round);
+	});
+
+	it("is taken when the line is free", async () => {
+		const taken = await takeAskPlace(round, fixture.starts);
+
+		expect(taken.held).toEqual(
+			expect.objectContaining({ id: expect.any(String) }),
+		);
+	});
+
+	it("is not carried to a wait after the first, which takes a ticket of its own", () => {
+		const onLate = async () => undefined;
+		const held = { id: "t1", askedAt: "2026-11-29T19:00:00.000Z" };
+
+		expect(placeAgain({ held, onLate })).toEqual({ onLate });
+		expect(placeAgain(undefined)).toEqual({});
 	});
 });

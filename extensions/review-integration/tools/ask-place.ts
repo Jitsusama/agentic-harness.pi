@@ -14,6 +14,7 @@ import type { EventBus } from "@earendil-works/pi-coding-agent";
 import {
 	type FailingStart,
 	failPlace,
+	leavePlace,
 	type Owed,
 	takePlace,
 } from "../../../lib/core/review/ask/start-spacing.ts";
@@ -23,14 +24,41 @@ import { isWorldWork } from "./ask-line.ts";
 import type { AskParams, TakenPlace } from "./ask-round.ts";
 import { type Answer, messageOf } from "./shared.ts";
 
+/**
+ * A mesh address as a session is named on the mesh: letters and digits
+ * only, which `owedOf` says in capitals, so a notice reaches the same
+ * peer however the model cased it.
+ */
+const ADDRESS = /^[A-Za-z0-9]{4,16}$/;
+
+/**
+ * Why a call's `owed` can't be kept, or nothing when it can: an asker
+ * that is no mesh address, or a promised time that is no time, would be
+ * kept and then never told, so the call is refused instead.
+ */
+export function owedProblem(params: AskParams): string | undefined {
+	const owed = params.owed;
+	if (owed === undefined) return undefined;
+	if (!ADDRESS.test(owed.asker.trim()))
+		return `owed.asker must be the asker's mesh address, such as 5GV2AH; "${owed.asker}" is not one.`;
+	if (
+		owed.promised !== undefined &&
+		!Number.isFinite(Date.parse(owed.promised))
+	)
+		return `owed.promised must be a time in ISO form, such as 2026-11-29T15:00:00-05:00; "${owed.promised}" is not one.`;
+	return undefined;
+}
+
 /** Whom a call's round is owed to, as the line keeps it. */
 export function owedOf(params: AskParams): Owed | undefined {
 	const owed = params.owed;
-	if (owed === undefined || owed.asker.trim() === "") return undefined;
+	if (owed === undefined || owedProblem(params) !== undefined) return undefined;
 	return {
-		asker: owed.asker.trim(),
+		asker: owed.asker.trim().toUpperCase(),
 		...(owed.question === undefined ? {} : { question: owed.question }),
-		...(owed.promised === undefined ? {} : { promisedBy: owed.promised }),
+		...(owed.promised === undefined
+			? {}
+			: { promisedBy: new Date(owed.promised).toISOString() }),
 	};
 }
 
@@ -52,19 +80,65 @@ export function roundOf(change: string, owed: Owed | undefined): FailingStart {
 	};
 }
 
-/** Takes the round's place in the line, answering the round holding it. */
+/** How many times taking a place is tried while the line's lock is busy. */
+const PLACE_TRIES = 3;
+
+/**
+ * Takes the round's place in the line, answering the round holding it.
+ * A line busy past a few tries, or one that can't be written, costs the
+ * round only its early place: it is answered without one, and its wait
+ * joins the line at its first look as a round always did, so a busy
+ * line never refuses a round its wait would have taken.
+ */
 export async function takeAskPlace(
 	round: FailingStart,
 	path: string = councilStartsPath(),
+	take: typeof takePlace = takePlace,
 ): Promise<FailingStart> {
-	const held = await takePlace(path, {
-		by: round.by,
-		change: round.change,
-		leads: await isWorldWork(round.change),
-		...(round.kind === undefined ? {} : { kind: round.kind }),
-		...(round.owed === undefined ? {} : { owed: round.owed }),
-	});
-	return { ...round, held };
+	for (let tried = 1; tried <= PLACE_TRIES; tried += 1) {
+		try {
+			const held = await take(path, {
+				by: round.by,
+				change: round.change,
+				leads: await isWorldWork(round.change),
+				...(round.kind === undefined ? {} : { kind: round.kind }),
+				...(round.owed === undefined ? {} : { owed: round.owed }),
+			});
+			return { ...round, held };
+		} catch (error) {
+			void messageOf(error);
+		}
+	}
+	return round;
+}
+
+/**
+ * Takes the round's early place back out of the line, for a round
+ * stopped on purpose before it opened, which is no failed start.
+ */
+export async function leaveAskPlace(
+	round: FailingStart,
+	path: string = councilStartsPath(),
+): Promise<void> {
+	if (round.held === undefined) return;
+	try {
+		await leavePlace(path, round.held);
+	} catch (error) {
+		// Left in the line as reading: it holds nobody back, and goes when
+		// this process does.
+		void messageOf(error);
+	}
+}
+
+/**
+ * A place for a wait after the first, as after a room dropped: a fresh
+ * ticket of its own, never the one the ask took, whose start may since
+ * have been followed by another round's and would read as started.
+ */
+export function placeAgain(place: TakenPlace | undefined): TakenPlace {
+	if (place === undefined) return {};
+	const { held: _held, ...rest } = place;
+	return rest;
 }
 
 /** What the round's wait keeps of its place, and how it tells a late promise. */

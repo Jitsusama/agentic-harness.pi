@@ -15,7 +15,9 @@ import {
 	awaitCouncilStart,
 	failedInLine,
 	failPlace,
+	leavePlace,
 	type Owed,
+	placesInLine,
 	takePlace,
 } from "../../../../lib/core/review/ask/start-spacing.ts";
 
@@ -74,21 +76,94 @@ describe("a place taken at the ask", () => {
 	});
 
 	it("is kept by the round's wait, with the id and time of its ask", async () => {
-		await awaitCouncilStart(path, claim("ISXEG8"));
+		const stop = new AbortController();
+		const long = { spacingMs: 60_000 };
+		await awaitCouncilStart(path, claim("ISXEG8", long));
 		const held = await takePlace(path, asked("A2VLJN"));
+		// Asked after the place was taken, so it is behind it only if the
+		// wait keeps the place the ask wrote.
+		const later = awaitCouncilStart(path, claim("RTOIMQ", long), stop.signal);
+		await vi.waitFor(() => expect(line().waiting).toHaveLength(2));
 
-		const start = awaitCouncilStart(path, claim("A2VLJN", { held }));
+		const start = awaitCouncilStart(
+			path,
+			claim("A2VLJN", { ...long, held }),
+			stop.signal,
+		);
 		// Its first look keeps the place and ends its reading.
 		await vi.waitFor(() =>
-			expect(line().waiting).toEqual([
+			expect(line().waiting[0]).toEqual(
 				expect.not.objectContaining({ building: true }),
-			]),
+			),
 		);
 		expect(line().waiting).toEqual([
-			expect.objectContaining({ id: held.id, askedAt: held.askedAt }),
+			expect.objectContaining({
+				id: held.id,
+				by: "A2VLJN",
+				askedAt: held.askedAt,
+			}),
+			expect.objectContaining({ by: "RTOIMQ" }),
 		]);
-		await start;
-		expect(line().started.by).toBe("A2VLJN");
+		expect(line().replaced ?? {}).not.toHaveProperty(held.id);
+		stop.abort();
+		await Promise.all([start, later]);
+	});
+
+	it("takes what its wait knows over what its ask knew", async () => {
+		const stop = new AbortController();
+		await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 60_000 }));
+		const held = await takePlace(path, asked("A2VLJN"));
+
+		const waiting = awaitCouncilStart(
+			path,
+			claim("A2VLJN", { held, away: true, spacingMs: 60_000 }),
+			stop.signal,
+		);
+		await vi.waitFor(() =>
+			expect(line().waiting).toEqual([
+				expect.objectContaining({ id: held.id, away: true }),
+			]),
+		);
+		expect(line().waiting[0].building).toBeUndefined();
+		stop.abort();
+		await waiting;
+	});
+
+	it("leaves an older ask of the same change waiting until it has read its change", async () => {
+		const stop = new AbortController();
+		await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 60_000 }));
+		const first = awaitCouncilStart(
+			path,
+			claim("A2VLJN", { spacingMs: 60_000 }),
+			stop.signal,
+		);
+		await vi.waitFor(() => expect(line().waiting).toHaveLength(1));
+		const older = line().waiting[0];
+
+		const held = await takePlace(path, asked("A2VLJN"));
+
+		expect(line().waiting.map((each: { id: string }) => each.id)).toEqual([
+			older.id,
+			held.id,
+		]);
+		expect(held.askedAt, "it keeps the older ask's time").toBe(older.askedAt);
+		stop.abort();
+		await first;
+	});
+
+	it("goes when a round stopped on purpose leaves it", async () => {
+		const held = await takePlace(path, asked("A2VLJN"));
+
+		await leavePlace(path, held);
+
+		expect(line().waiting).toEqual([]);
+		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([]);
+	});
+
+	it("has no position in the line while it reads its change", async () => {
+		await takePlace(path, asked("A2VLJN"));
+
+		expect(await placesInLine(path, "o/r#A2VLJN")).toEqual([]);
 	});
 });
 
@@ -143,6 +218,37 @@ describe("a start that fails before it opens", () => {
 		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([]);
 	});
 
+	it("is marked failed when its start was given back unopened", async () => {
+		const held = await takePlace(path, asked("A2VLJN"));
+		const start = await awaitCouncilStart(path, claim("A2VLJN", { held }));
+		await start.release?.();
+
+		const failed = await failPlace(
+			path,
+			{ held, ...asked("A2VLJN") },
+			"its head moved while it waited",
+		);
+
+		expect(failed?.said).toBe("its head moved while it waited");
+		expect(line().gaveBack ?? {}, "marked once").not.toHaveProperty(held.id);
+	});
+
+	it("goes a day after it failed", async () => {
+		await failPlace(path, asked("A2VLJN"), "it threw");
+
+		expect(
+			await failedInLine(path, "o/r#A2VLJN", Date.now() + 25 * 3_600_000),
+		).toEqual([]);
+	});
+
+	it("stays when another session asks for the same change", async () => {
+		await failPlace(path, asked("A2VLJN"), "it threw");
+
+		await takePlace(path, { ...asked("RTOIMQ"), change: "o/r#A2VLJN" });
+
+		expect(await failedInLine(path, "o/r#A2VLJN")).toHaveLength(1);
+	});
+
 	it("gives way to a new ask of the same change by the same session", async () => {
 		const held = await takePlace(path, asked("A2VLJN"));
 		await failPlace(path, { held, ...asked("A2VLJN") }, "it threw");
@@ -162,18 +268,30 @@ describe("a promised start that goes by", () => {
 
 	it("tells its asker once, through a reload that waits again", async () => {
 		const onLate = vi.fn(async () => undefined);
-		await awaitCouncilStart(path, claim("ISXEG8"));
+		// A spacing long enough that both waits are still waiting when they
+		// look, so the second asks the line whether it has told already.
 		const held = await takePlace(path, { ...asked("A2VLJN"), owed: gone });
+		await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 60_000 }));
+		const waitFor = async () => {
+			const stop = new AbortController();
+			const waiting = awaitCouncilStart(
+				path,
+				claim("A2VLJN", { held, owed: gone, onLate, spacingMs: 60_000 }),
+				stop.signal,
+			);
+			await vi.waitFor(() =>
+				expect(line().told).toHaveProperty(`late:${held.id}`),
+			);
+			// Several looks, each of which would tell again were it not kept.
+			await new Promise((done) => setTimeout(done, 10 * LOOK));
+			stop.abort();
+			return await waiting;
+		};
 
-		await awaitCouncilStart(
-			path,
-			claim("A2VLJN", { held, owed: gone, onLate }),
-		);
-		await awaitCouncilStart(path, claim("RTOIMQ"));
-		await awaitCouncilStart(
-			path,
-			claim("A2VLJN", { held, owed: gone, onLate }),
-		);
+		expect((await waitFor()).cancelled).toBeDefined();
+		// The reload: a fresh wait for the same place, whose own memory of
+		// having told is gone.
+		expect((await waitFor()).cancelled).toBeDefined();
 
 		expect(onLate).toHaveBeenCalledTimes(1);
 		expect(onLate).toHaveBeenCalledWith(gone);
