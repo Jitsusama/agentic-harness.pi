@@ -128,6 +128,11 @@ export {
 	quotable,
 	stackPrompt,
 } from "./ask/prompt.ts";
+export {
+	retryCannotResettle,
+	retryHeadMoved,
+	substituteOutcome,
+} from "./ask/retry.ts";
 export type { ParticipantParse, Roster, RosterParse } from "./ask/roster.ts";
 export {
 	overrideRoster,
@@ -148,12 +153,9 @@ export {
 	askedOf,
 	failureLines,
 	newRunId,
-	retryCannotResettle,
-	retryHeadMoved,
 	runSummary,
 	staleRuntimeAdvisory,
 	stoppedNotes,
-	substituteOutcome,
 	whatItRead,
 } from "./ask/run.ts";
 export type {

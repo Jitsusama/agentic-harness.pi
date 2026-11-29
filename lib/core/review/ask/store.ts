@@ -20,8 +20,8 @@ import { withFileLock } from "../../internal/file-lock.ts";
 import type { ChangeRef } from "../change.ts";
 import { changeKey } from "../keys.ts";
 import { answeredOutcome } from "./answered.ts";
+import { substituteOutcome } from "./retry.ts";
 import type { AskRound, AskRun, ParticipantOutcome, TreeRead } from "./run.ts";
-import { substituteOutcome } from "./run.ts";
 
 /** Rounds held against a change. */
 export interface RunStore {
