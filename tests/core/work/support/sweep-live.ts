@@ -164,6 +164,8 @@ export async function setUp() {
 			| "lockWaitMs"
 			| "lockWaitEveryMs"
 			| "betweenIdleTakes"
+			| "awake"
+			| "stopsJudgingAt"
 		> = {},
 	) =>
 		sweepEndedTrees({

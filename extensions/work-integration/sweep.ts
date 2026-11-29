@@ -788,6 +788,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleWorktreesLeft === undefined
 			? {}
 			: { idleWorktreesLeft: outcome.idleWorktreesLeft }),
+		...(outcome.endedLeft === undefined
+			? {}
+			: { endedLeft: outcome.endedLeft }),
 		...(outcome.othersLeft === undefined
 			? {}
 			: { othersLeft: outcome.othersLeft }),

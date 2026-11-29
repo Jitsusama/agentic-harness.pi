@@ -303,15 +303,17 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 		// A quest's tree may hold work its session never pushed, and its
 		// session may come back to it there, as a detached one's may.
 		if (claimed && !tree.pushed) {
-			keep(`its quest claims it, and no remote holds ${tree.branch}`);
+			// Unnamed, so a sweep's keptFor counts these as one reason.
+			keep("its quest claims it, and no remote holds its branch");
 			continue;
 		}
 		// Off its remote, the branch's commits are still kept by the branch,
 		// which no removal deletes, as merged-branch.ts drops only one trunk
 		// holds. The tree is not the copy of that work, so what goes with it
-		// is what goes with a pushed one: ignored build output, and its own
-		// HEAD's reflog, the branch's staying in the checkout. On 29 November
-		// each sweep kept 176 such trees, most from quests long concluded.
+		// is ignored build output and its own HEAD's reflog, the branch's
+		// staying in the checkout; the sweep reads that reflog before it
+		// takes, keeping a tree whose reflog alone holds a commit. On 29
+		// November each sweep kept 176 such trees, many weeks old.
 		if (ask.settled?.(tree.path)) {
 			reclaimable.push({
 				path: tree.path,

@@ -373,12 +373,64 @@ describe("sweeping the trees whose sessions have ended", () => {
 				},
 				{
 					path: claimed,
-					why: "its quest claims it, and no remote holds unpushed-claimed",
+					why: "its quest claims it, and no remote holds its branch",
 				},
 			]),
 		);
 		expect(existsSync(fresh), `${fresh} is kept`).toBe(true);
 		expect(existsSync(claimed), `${claimed} is kept`).toBe(true);
+	});
+
+	it("keeps a settled tree with a commit on no remote whose own reflog alone holds a commit it stood at", async () => {
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-reset");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "reset away");
+		await git(tree, "reset", "-q", "--hard", "HEAD~1");
+		await settle(tree);
+
+		const outcome = await sweep();
+
+		expect(outcome.taken).toEqual([]);
+		expect(outcome.kept).toEqual([
+			{
+				path: tree,
+				why: "no remote holds its branch, and its own reflog alone holds a commit it stood at",
+			},
+		]);
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("takes no ended tree past the moment it stops judging, pausing between unpushed takes", async () => {
+		// The first run to take settled unpushed trees met 176 of them, and a
+		// run its unit stops logs nothing and stamps nothing.
+		const { cut, sweep } = await setUp();
+		const trees: string[] = [];
+		for (const branch of ["unpushed-one", "unpushed-two", "unpushed-three"]) {
+			const tree = await landed(cut, branch);
+			await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+			await settle(tree);
+			trees.push(tree);
+		}
+		let clock = 0;
+
+		const outcome = await sweep([], undefined, {
+			awake: () => clock,
+			stopsJudgingAt: 60_000,
+			betweenIdleTakes: async () => {
+				clock += 60_000;
+			},
+		});
+
+		expect(
+			outcome.taken,
+			"one taken, then a pause past the moment",
+		).toHaveLength(1);
+		expect(outcome.endedLeft, "how many it left").toBe(2);
+		expect(
+			trees.filter((tree) => existsSync(tree)),
+			"the trees past the moment",
+		).toHaveLength(2);
 	});
 
 	it("keeps a dirty tree and one with work trunk doesn't hold", async () => {

@@ -85,6 +85,7 @@ import {
 	lastUsed,
 	mainCheckoutOf,
 	nothingOnlyHere,
+	reflogHeldElsewhere,
 } from "./sweep-idle.ts";
 import {
 	branchesKeptFor,
@@ -335,6 +336,11 @@ export interface SweepOutcome {
 	 */
 	idleWorktreesLeft?: number;
 	/**
+	 * How many ended worktrees it left unjudged or untaken when
+	 * `stopsJudgingAt` came, each kept for the next run.
+	 */
+	endedLeft?: number;
+	/**
 	 * How many folders of other providers' trees it left unjudged, when
 	 * `stopsJudgingAt` came with some left.
 	 */
@@ -405,6 +411,10 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 	};
 	let now = deps.now?.() ?? Date.now();
 	const awake = deps.awake ?? (() => performance.now());
+	// Every phase that takes asks this before each take, so a run given a
+	// moment ends inside its unit wherever the backlog lies.
+	const past = () =>
+		deps.stopsJudgingAt !== undefined && awake() >= deps.stopsJudgingAt;
 	const resting = restingSince(deps.lockPath, now, deps.restMs);
 	if (resting !== undefined) return { ...outcome, rested: resting };
 	let release = sweepLock(deps.lockPath, deps.lockFresh);
@@ -476,6 +486,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		}
 		for (const [main, trees] of repositories.byMain) {
 			await sweepRepository(deps, facts, main, trees, {
+				past,
 				remembered,
 				spendable,
 				unattributed: [...unattributed].map(resolved),
@@ -504,7 +515,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		// before it can spend the whole bound, leaving only a host's share.
 		const began = awake();
 		const spent = () =>
-			idleWithinMs !== undefined && awake() - began >= idleWithinMs;
+			past() || (idleWithinMs !== undefined && awake() - began >= idleWithinMs);
 		try {
 			const askedAt = (path: string, key?: string) =>
 				deps.memory.askedAt(path, key);
@@ -590,8 +601,6 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		// World files one tree under two keys, and a second would find none
 		// left and report the tree taken as kept too.
 		const judged = new Set<string>();
-		const past = () =>
-			deps.stopsJudgingAt !== undefined && awake() >= deps.stopsJudgingAt;
 		for (const tree of others) {
 			if (!judged.has(tree.path) && past()) {
 				outcome.othersLeft = new Set(
@@ -1043,6 +1052,8 @@ async function sweepRepository(
 	main: string,
 	trees: readonly HeldTree[],
 	held: {
+		/** Whether the run's moment to stop has come. */
+		past: () => boolean;
 		remembered: readonly string[];
 		spendable: readonly string[];
 		unattributed: readonly string[];
@@ -1050,6 +1061,12 @@ async function sweepRepository(
 	},
 ): Promise<void> {
 	const { outcome } = held;
+	// Asked before the listing too, which reads every tree's status and can
+	// take minutes in a repository of hundreds.
+	if (held.past()) {
+		for (const tree of trees) leftForTheNextRun(tree, outcome);
+		return;
+	}
 	const pins = await neverLeftPins(deps.exec, trees);
 	let plan: ReturnType<typeof orphanedTrees>;
 	try {
@@ -1108,7 +1125,7 @@ async function sweepRepository(
 	const offered = (tree: HeldTree) =>
 		plan.reclaimable.find((one) => one.path === resolved(tree.path));
 	const claimedPaths = new Set(held.spendable);
-	let landedTakes = 0;
+	let pacedTakes = 0;
 	for (const tree of trees) {
 		const path = resolved(tree.path);
 		const offer = offered(tree);
@@ -1117,6 +1134,17 @@ async function sweepRepository(
 			outcome.kept.push({
 				path: tree.path,
 				why: retained?.why ?? "git doesn't list it as a worktree",
+			});
+			continue;
+		}
+		// A tree on a branch no remote holds goes only once every commit its
+		// HEAD stood at is held by a branch or a remote: one it made and
+		// reset away, or one a rebase replaced, is in its own reflog alone,
+		// which goes with it. On 29 November 92 of 191 such trees held one.
+		if (offer.unpushed && !(await reflogHeldElsewhere(gitIn(deps, path)))) {
+			outcome.kept.push({
+				path: tree.path,
+				why: "no remote holds its branch, and its own reflog alone holds a commit it stood at",
 			});
 			continue;
 		}
@@ -1137,10 +1165,18 @@ async function sweepRepository(
 				offer.commit !== undefined &&
 				(await stillAt(deps.exec, tree.path, offer.branch, offer.commit)));
 		// A landed tree goes the hour its pull request merged, with no day's
-		// settle, and the first run takes the backlog of hundreds: each but
-		// the first waits the runner's pause between removals, which hold
-		// the directory locks Joel's windows stalled on.
-		if (landed && landedTakes++ > 0) await deps.betweenIdleTakes?.();
+		// settle, and the first run takes the backlog of hundreds, as it does
+		// of settled unpushed trees: each but the first waits the runner's
+		// pause between removals, which hold the directory locks Joel's
+		// windows stalled on.
+		if ((landed || offer.unpushed) && pacedTakes++ > 0) {
+			await deps.betweenIdleTakes?.();
+		}
+		// After the pause, which may itself pass the moment.
+		if (held.past()) {
+			leftForTheNextRun(tree, outcome);
+			continue;
+		}
 		await takeBack(
 			deps,
 			facts,
@@ -1176,6 +1212,21 @@ async function sweepRepository(
 			{ unread: () => unread, left: () => left },
 		);
 	}
+}
+
+/** Keeps an ended tree its rules offered, for a run with time to take it. */
+function leftForTheNextRun(tree: HeldTree, outcome: SweepOutcome): void {
+	outcome.kept.push({
+		path: tree.path,
+		why: "the run stopped judging to end inside its unit, so the next run judges it",
+	});
+	outcome.endedLeft = (outcome.endedLeft ?? 0) + 1;
+}
+
+/** Runs git in `path`, taking no optional locks. */
+function gitIn(deps: SweepDeps, path: string) {
+	return (...args: string[]) =>
+		deps.exec("git", ["-C", path, "--no-optional-locks", ...args]);
 }
 
 /**

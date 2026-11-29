@@ -457,7 +457,7 @@ const REFLOG_MOST = 2000;
  * Whether every commit a worktree's HEAD has been at is held by some
  * branch or remote-tracking branch, so nothing goes with its reflog.
  */
-async function reflogHeldElsewhere(
+export async function reflogHeldElsewhere(
 	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
 ): Promise<boolean> {
 	const reflog = await git("reflog", "--format=%H", "HEAD");
