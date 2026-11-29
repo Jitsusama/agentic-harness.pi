@@ -720,6 +720,25 @@ export function substituteOutcome(
 	const at = run.outcomes.findIndex(
 		(o) => o.participantId === outcome.participantId,
 	);
+	// A failure never stands over an answer. Two retries of one reviewer
+	// into the same round land in either order, and the last to land
+	// used to win, so a failed one erased the sibling's findings (the
+	// #2464 council's F8 and F18). The answer stays, and the failed
+	// attempt only adds to its bill; what that attempt read changes
+	// nothing, since nothing it read is kept.
+	const standing = run.outcomes[at];
+	if (
+		standing !== undefined &&
+		standing.failure === undefined &&
+		outcome.failure !== undefined
+	) {
+		return {
+			...run,
+			outcomes: run.outcomes.map((held, index) =>
+				index === at ? billedWith(held, outcome) : held,
+			),
+		};
+	}
 	const outcomes =
 		at === -1
 			? [...run.outcomes, outcome]

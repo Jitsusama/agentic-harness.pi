@@ -134,6 +134,54 @@ describe("writing one change's ledger from several places at once", () => {
 		expect([answers(owl), answers(wren)]).toContainEqual(answers(held));
 	});
 
+	// The #2464 council's F8 and F18: two retries of one reviewer into
+	// one round, the one that failed landing last, erased the answer.
+	it("keeps a reviewer's answer when another retry of it fails, in either order, billing both", async () => {
+		const landing = async (order: readonly ("answer" | "failure")[]) => {
+			const within = mkdtempSync(join(root, "order-"));
+			const store = createRunStore(within);
+			await store.record(
+				change,
+				run({
+					outcomes: [
+						{ participantId: "hawk", findingIds: [], failure: "timed out" },
+					],
+				}),
+			);
+			const attempts = {
+				answer: {
+					participantId: "hawk",
+					findingIds: [9],
+					usage: { tokens: 100, cost: 1 },
+				},
+				failure: {
+					participantId: "hawk",
+					findingIds: [],
+					failure: "timed out again",
+					usage: { tokens: 10, cost: 0.5 },
+				},
+			};
+			for (const one of order) {
+				await substituteInRound(store, change, run().id, attempts[one], {});
+			}
+			return (await store.byId(change, run().id))?.outcomes;
+		};
+
+		const kept = [
+			{
+				participantId: "hawk",
+				findingIds: [9],
+				usage: { tokens: 110, cost: 1.5 },
+			},
+		];
+		expect(await landing(["answer", "failure"]), "the failure last").toEqual(
+			kept,
+		);
+		expect(await landing(["failure", "answer"]), "the answer last").toEqual(
+			kept,
+		);
+	});
+
 	it("settles a closed round once retries landing together have answered all of it", async () => {
 		// What hurt on 28 Nov: a round stopped unfinished, whose every
 		// reviewer was then asked again at once. Built from the copy each

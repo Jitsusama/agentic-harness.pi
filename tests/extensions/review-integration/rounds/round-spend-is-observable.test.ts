@@ -215,7 +215,9 @@ describe("what a round spends", () => {
 		// than the throwaway one it ran under, which is a run id the
 		// ledger never names.
 		expect(source).toContain("runId: billTo ?? context.runId");
-		expect(source.split("charters, held.id)").length - 1).toBe(2);
+		// The argument, not its closing parenthesis: a council's call
+		// passes its room after it.
+		expect(source.split("charters, held.id").length - 1).toBe(2);
 		// And a round started and left running is counted when it is
 		// collected, since nothing else ever sees what it cost.
 		expect(
