@@ -20,6 +20,14 @@ describe("a begin refused as too late", () => {
 	});
 });
 
+/** What a child writes for a request it couldn't read (dispatch.ts). */
+const UNREAD = {
+	v: 1,
+	id: null,
+	ok: false,
+	error: { code: "invalid_request", message: "Invalid host control request" },
+};
+
 /** A child's answer as the line it writes. */
 function line(reply: unknown): Buffer {
 	return Buffer.from(JSON.stringify(reply));
@@ -30,19 +38,10 @@ describe("what the host tells a caller of a child's answer", () => {
 	// it unread, with no id, since it read none. The host asks a child one
 	// request a connection, so that refusal answers this one, and its
 	// caller asks again without the field (scripts/host-memory.ts).
-	it("passes on a refusal the child gave unread as the caller's own request's", () => {
-		const told = fromChild(
-			line({
-				v: 1,
-				id: null,
-				ok: false,
-				error: {
-					code: "invalid_request",
-					message: "Invalid host control request",
-				},
-			}),
-			"snap",
-		);
+	it("passes on a refusal the child gave unread as the caller's own request's, where the caller asks again", () => {
+		const told = fromChild(line(UNREAD), "snap", {
+			unreadRefusalAnswers: true,
+		});
 
 		expect(told).toEqual({
 			v: 1,
@@ -52,6 +51,19 @@ describe("what the host tells a caller of a child's answer", () => {
 				code: "invalid_request",
 				message: "Invalid host control request",
 			},
+		});
+	});
+
+	// F36/F43 on #2492: every routed request reads a child's answer, and a
+	// spawn that is told invalid_request sheds the fence's first stage and
+	// asks again, so only a caller that asks for it is told the refusal.
+	it("says a child that refused unread didn't answer, where the caller didn't ask to be told", () => {
+		const told = fromChild(line(UNREAD), "begin");
+
+		expect(told).toMatchObject({
+			id: "begin",
+			ok: false,
+			error: { code: "child_unreachable" },
 		});
 	});
 

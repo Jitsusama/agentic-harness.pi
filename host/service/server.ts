@@ -518,7 +518,17 @@ export async function listenControl(options: {
 			// host's again once it comes, for whatever is asked next.
 			const gone = () => child.destroy();
 			socket.once("close", gone);
-			const reply = await askOnce(child, line, request.id, options.report);
+			// Only a heap snapshot's asker asks again without what an older
+			// child refused (scripts/host-memory.ts); any other is told the
+			// child didn't answer, as a spawn would shed the fence's stage.
+			const reply = await askOnce(
+				child,
+				line,
+				request.id,
+				options.report,
+				undefined,
+				{ unreadRefusalAnswers: request.op === "heap-snapshot" },
+			);
 			settle?.(reply);
 			send(reply);
 			socket.off("close", gone);

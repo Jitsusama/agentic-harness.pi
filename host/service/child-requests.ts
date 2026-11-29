@@ -190,12 +190,27 @@ export function beganTooLate(
 	return reply;
 }
 
+/** How a caller reads a child's answer. */
+interface FromChildOptions {
+	/**
+	 * Whether a refusal the child gave unread answers the caller's own
+	 * request, for a caller that asks again without a newer field. Left
+	 * out, it says the child didn't answer, since a spawn told
+	 * invalid_request sheds the fence's first stage and asks again.
+	 */
+	readonly unreadRefusalAnswers?: boolean;
+}
+
 /**
  * What the caller is told of the line a child answered `id` with: the
  * line itself, unless it can't be read or says the child isn't the
  * process the route named.
  */
-export function fromChild(line: Buffer, id: string): ControlReply {
+export function fromChild(
+	line: Buffer,
+	id: string,
+	options: FromChildOptions = {},
+): ControlReply {
 	let reply: ControlReply;
 	try {
 		reply = parseReply(JSON.parse(line.toString("utf8")));
@@ -208,9 +223,14 @@ export function fromChild(line: Buffer, id: string): ControlReply {
 	}
 	// A child refuses a request it couldn't read with no id, since it read
 	// none, as one older than a field the request carries does; it is asked
-	// one request a connection, so that refusal answers this one, and its
-	// caller can ask again without the field.
-	if (!reply.ok && reply.id === null && reply.error.code === INVALID_REQUEST)
+	// one request a connection, so that refusal answers this one, and a
+	// caller that asks again without the field is told it.
+	if (
+		options.unreadRefusalAnswers === true &&
+		!reply.ok &&
+		reply.id === null &&
+		reply.error.code === INVALID_REQUEST
+	)
 		return { ...reply, id };
 	if (reply.id !== id)
 		return childUnreachable(
@@ -232,7 +252,8 @@ export function fromChild(line: Buffer, id: string): ControlReply {
  * Ask a reached child one request and settle with what the caller is
  * told, then leave the child: an answer, or that it doesn't answer when
  * it ends, fails or overruns MAX_ANSWER_BYTES before its first line ends,
- * or gives none within `answersWithinMs` when that is set.
+ * or gives none within `answersWithinMs` when that is set. Its answer is
+ * read as `reading` says (fromChild).
  */
 export function askOnce(
 	child: Socket,
@@ -240,6 +261,7 @@ export function askOnce(
 	id: string,
 	report: (error: unknown) => void,
 	answersWithinMs?: number,
+	reading: FromChildOptions = {},
 ): Promise<ControlReply> {
 	return new Promise((resolve) => {
 		let held = Buffer.alloc(0);
@@ -266,7 +288,7 @@ export function askOnce(
 		child.on("data", (chunk: Buffer) => {
 			held = Buffer.concat([held, chunk]);
 			const lf = held.indexOf(10);
-			if (lf !== -1) settle(fromChild(held.subarray(0, lf), id));
+			if (lf !== -1) settle(fromChild(held.subarray(0, lf), id, reading));
 			else if (held.length > MAX_ANSWER_BYTES) settle(childUnreachable(id));
 		});
 		// Its close follows, and settles the answer.
