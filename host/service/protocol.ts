@@ -76,8 +76,14 @@ const request = z.discriminatedUnion("op", [
 	z.strictObject({ ...envelope, op: z.literal("memory") }),
 	// A heap snapshot of the process running one conversation, asked of
 	// that process itself, as a child on its own socket (heap-snapshot.ts),
-	// with who asks for the journal, since the file holds its secrets.
-	z.strictObject({ ...session, op: z.literal("heap-snapshot"), by: caller }),
+	// with who asks for the journal, since the file holds its secrets, and
+	// whether to keep the raw file once summed, which is otherwise removed.
+	z.strictObject({
+		...session,
+		op: z.literal("heap-snapshot"),
+		by: caller,
+		keepRaw: z.boolean().optional(),
+	}),
 	// A child host's one conversation, followed for as long as the
 	// connection lasts (child.ts): what the supervisor that started it
 	// hears it by.
@@ -192,12 +198,15 @@ const memory = z.object({
 	),
 });
 
-// A heap snapshot's raw file, and where its summary will be written once
-// summed (heap-snapshot.ts); a host from before summaries says none.
+// A heap snapshot's raw file, where its summary will be written once
+// summed, and whether the raw file is then kept rather than removed
+// (heap-snapshot.ts); a host from before summaries says no summary, and
+// one from before it removed raw files says nothing of keeping one.
 const snapshot = z.strictObject({
 	sessionId,
 	file: path,
 	summary: path.optional(),
+	keepsRaw: z.boolean().optional(),
 	bytes: count,
 	tookMs: count,
 });

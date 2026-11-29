@@ -48,6 +48,7 @@ import {
 	childRosterSeed,
 	oneConversation,
 } from "./child.ts";
+import { keepSwept } from "./heap-snapshot.ts";
 import { type HoldWatchOptions, watchHolds } from "./hold-watch.ts";
 import type { ResumeEnd, Resuming } from "./resume-held.ts";
 import type { AdmitAnother } from "./rollout.ts";
@@ -192,6 +193,12 @@ export interface HostRunOptions {
 	 * default.
 	 */
 	holds?: (watch: HoldWatchOptions) => () => void;
+	/**
+	 * Keeps the heap snapshot folder swept while a host that is no child
+	 * runs, given where to say what it removes, and answers how to stop;
+	 * heap-snapshot.ts's keepSwept by default.
+	 */
+	sweeps?: (say: (line: string) => void) => () => void;
 	/**
 	 * Says the start still moves and where it is, given the step in words;
 	 * systemd's notify by default, extending the start timeout.
@@ -491,9 +498,16 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 						? { beat: { every, env: options.env }, profile }
 						: { profile },
 				);
+	// The children write the snapshots, but a child may end within the
+	// hour, long before one it wrote is past its time, so the host that
+	// supervises them sweeps, for as long as any snapshot can be asked.
+	const unsweep = child
+		? undefined
+		: (options.sweeps ?? ((said) => keepSwept({ say: said })))(say);
 	const unwatch = () => {
 		unwatchBeats?.();
 		unwatchHolds?.();
+		unsweep?.();
 	};
 	let following: (() => void) | undefined;
 	let stopping: Promise<void> | undefined;

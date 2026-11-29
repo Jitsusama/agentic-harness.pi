@@ -580,6 +580,26 @@ describe("a host with conversations in children", () => {
 		]);
 		expect(asked).toEqual([]);
 	});
+	it("passes on a heap snapshot's ask to keep its raw file, which only the child can keep, saying so in its own journal", async () => {
+		const reply = await controlRequest(hostPath, {
+			v: 1,
+			id: "h",
+			op: "heap-snapshot",
+			sessionId: a,
+			by: "scripts/host-memory.ts",
+			keepRaw: true,
+		});
+
+		expect(reply).toMatchObject({ ok: true, result: { sessionId: a } });
+		expect(childAsked).toStrictEqual([
+			{ v: 1, id: "h", op: "heap-snapshot", sessionId: a, keepRaw: true },
+		]);
+		expect(said).toEqual([
+			expect.stringMatching(
+				`\\(${a}\\): a heap snapshot of its process, asked by scripts/host-memory\\.ts over the control socket, keeping its raw file once summed, passed on to its child$`,
+			),
+		]);
+	});
 	it("has a child on code older than who asks write a snapshot all the same", async () => {
 		// A child started before `by` on a heap snapshot reads one carrying
 		// it as no request at all, as its strict schema does.

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -223,7 +223,7 @@ describe("a heap snapshot, described", () => {
 				new Error("Host control request timed out; outcome unknown"),
 			),
 		).toBe(
-			`background:${ONE}: no snapshot: Host control request timed out; outcome unknown; the host may still be writing it into its heap-snapshots folder, where the next snapshot removes it once 2 hours old`,
+			`background:${ONE}: no snapshot: Host control request timed out; outcome unknown; the host may still be writing it into its heap-snapshots folder, where a sweep removes it once 2 hours old`,
 		);
 		expect(
 			describeSnapshotFailure(
@@ -425,36 +425,50 @@ describe("a heap snapshot, asked", () => {
 		return { raw, summary: join(dir, "one.summary.json") };
 	}
 
-	/** A host answering that it wrote `raw`, whose summary goes to `summary`. */
+	/**
+	 * A host answering that it wrote `raw`, whose summary goes to `summary`,
+	 * saying it keeps the raw file once summed as `keepsRaw` says, or saying
+	 * nothing of it, as one from before it removed raw files.
+	 */
 	const summing =
-		(raw: string, summary: string) => (request: Record<string, unknown>) => ({
+		(raw: string, summary: string, keepsRaw?: (asked: boolean) => boolean) =>
+		(request: Record<string, unknown>) => ({
 			...written(request),
-			result: { sessionId: ONE, file: raw, summary, bytes: MIB, tookMs: 40 },
+			result: {
+				sessionId: ONE,
+				file: raw,
+				summary,
+				...(keepsRaw === undefined
+					? {}
+					: { keepsRaw: keepsRaw(request.keepRaw === true) }),
+				bytes: MIB,
+				tookMs: 40,
+			},
 		});
+	const asAsked = (asked: boolean) => asked;
 
-	it("prints the summary's figures, then removes the raw file, since it summed it", async () => {
+	it("prints the summary's figures, then says the host removes the raw file, removing none itself", async () => {
 		const { raw, summary } = await rawAndSummary();
 		writeSummary(FIGURES, summary);
-		const host = await hostAnswering(summing(raw, summary));
+		const host = await hostAnswering(summing(raw, summary, asAsked));
 
 		const said = await snapshotAt(host.socket, ONE, { waitMs: WAIT_MS });
 
 		expect(said.lines).toEqual([
 			`${ONE}: a heap snapshot of 1 MiB, written in 40 ms, to ${raw}`,
 			...describeSummary(FIGURES),
-			`  removed the raw snapshot at ${raw}, since this summed it; --keep-raw keeps one for a retainers read`,
+			`  the host removes the raw snapshot at ${raw} once summed, as its answer says, and its journal says if it couldn't; --keep-raw keeps one for a retainers read`,
 		]);
 		expect(said.done).toBe(true);
-		await expect(stat(raw), "the raw file is gone").rejects.toThrow("ENOENT");
-		expect(await readFile(summary, "utf8"), "the summary stays").toContain(
-			"MarkedThing",
-		);
+		// The fence hides the raw file from this script, so the host removes it.
+		expect(await readFile(raw, "utf8"), "this left it to the host").toBe("raw");
+		expect(host.asked[0], "no keeping asked").not.toHaveProperty("keepRaw");
 	});
 
-	it("keeps the raw file, once summed, when asked to keep it", async () => {
+	it("asks the host to keep the raw file, once summed, when asked to keep it, saying who can open it", async () => {
 		const { raw, summary } = await rawAndSummary();
 		writeSummary(FIGURES, summary);
-		const host = await hostAnswering(summing(raw, summary));
+		const host = await hostAnswering(summing(raw, summary, asAsked));
 
 		const said = await snapshotAt(host.socket, ONE, {
 			waitMs: WAIT_MS,
@@ -462,18 +476,116 @@ describe("a heap snapshot, asked", () => {
 		});
 
 		expect(said.lines.at(-1)).toBe(
-			`  kept the raw snapshot at ${raw}, as --keep-raw asked; remove it once read, or the host does once 2 hours old`,
+			`  the host keeps the raw snapshot at ${raw}, as --keep-raw asked, for a retainers read: the fence hides its folder, so only a reader outside the agent fence can open or remove it, and the host removes it once 2 hours old`,
 		);
 		expect(said.lines).toEqual(
 			expect.arrayContaining(describeSummary(FIGURES)),
 		);
 		expect(said.done).toBe(true);
+		expect(host.asked).toEqual([
+			expect.objectContaining({ by: SNAPSHOT_ASKER, keepRaw: true }),
+		]);
+	});
+
+	it("asks a host on code older than keeping once more, without, saying it isn't done", async () => {
+		const { raw, summary } = await rawAndSummary();
+		writeSummary(FIGURES, summary);
+		// Such a host, or its child, reads a request carrying `keepRaw` as none.
+		const answer = summing(raw, summary, asAsked);
+		const host = await hostAnswering((request) =>
+			"keepRaw" in request
+				? {
+						v: 1,
+						id: null,
+						ok: false,
+						error: {
+							code: "invalid_request",
+							message: "Invalid host control request",
+						},
+					}
+				: answer(request),
+		);
+
+		const said = await snapshotAt(host.socket, ONE, {
+			waitMs: WAIT_MS,
+			keepRaw: true,
+		});
+
+		expect(said.lines.at(-1)).toBe(
+			`  the host removes the raw snapshot at ${raw} once summed, as its answer says, though --keep-raw asked to keep it: it refused the ask that said so unread, and was asked again without`,
+		);
+		expect(said.done).toBe(false);
+		expect(
+			host.asked.map((request) => ["by" in request, "keepRaw" in request]),
+		).toEqual([
+			[true, true],
+			[true, false],
+		]);
+	});
+
+	it("asks a host older than who asks without keeping, then without who asks", async () => {
+		const { raw, summary } = await rawAndSummary();
+		writeSummary(FIGURES, summary);
+		const answer = summing(raw, summary);
+		const host = await hostAnswering((request) =>
+			"by" in request
+				? {
+						v: 1,
+						id: null,
+						ok: false,
+						error: {
+							code: "invalid_request",
+							message: "Invalid host control request",
+						},
+					}
+				: answer(request),
+		);
+
+		await snapshotAt(host.socket, ONE, { waitMs: WAIT_MS, keepRaw: true });
+
+		expect(
+			host.asked.map((request) => ["by" in request, "keepRaw" in request]),
+		).toEqual([
+			[true, true],
+			[true, false],
+			[false, false],
+		]);
+	});
+
+	it("says a host from before it removed raw files leaves its raw file, removing none itself", async () => {
+		const { raw, summary } = await rawAndSummary();
+		writeSummary(FIGURES, summary);
+		const host = await hostAnswering(summing(raw, summary));
+
+		const said = await snapshotAt(host.socket, ONE, { waitMs: WAIT_MS });
+
+		expect(said.lines.at(-1)).toBe(
+			`  the process that wrote it runs host code from before the host removed raw files itself, so the raw snapshot stays at ${raw}: the fence hides its folder, so only a reader outside the agent fence can open or remove it, or that host's next snapshot removes it once 2 hours old`,
+		);
+		expect(said.done).toBe(true);
 		expect(await readFile(raw, "utf8")).toBe("raw");
 	});
 
-	it("keeps the raw file, and says it isn't done, when no summary comes in time", async () => {
+	it("says what becomes of the raw file, and that it isn't done, when no summary comes in time", async () => {
 		const { raw, summary } = await rawAndSummary();
 		// Half a summary, as one still being written reads.
+		await writeFile(summary, "{");
+		const host = await hostAnswering(summing(raw, summary, asAsked));
+
+		const said = await snapshotAt(host.socket, ONE, {
+			waitMs: SHORT_WAIT_MS,
+			pollMs: POLL_MS,
+		});
+
+		expect(said.lines.at(-1)).toBe(
+			`  no summary came to ${summary} in time: the host removes the raw snapshot once it is summed, or keeps it until 2 hours old where its sum fails, and its journal says which`,
+		);
+		expect(said.done).toBe(false);
+		expect(await readFile(raw, "utf8")).toBe("raw");
+	});
+
+	it("says the raw file stays, when no summary comes in time from a host from before it removed them", async () => {
+		const { raw, summary } = await rawAndSummary();
 		await writeFile(summary, "{");
 		const host = await hostAnswering(summing(raw, summary));
 
@@ -483,10 +595,9 @@ describe("a heap snapshot, asked", () => {
 		});
 
 		expect(said.lines.at(-1)).toBe(
-			`  no summary came to ${summary} in time, so the raw file is kept; the host's journal says whether its sum failed`,
+			`  no summary came to ${summary} in time: the raw snapshot stays at ${raw} until a sweep removes it once 2 hours old, and the host's journal says whether its sum failed`,
 		);
 		expect(said.done).toBe(false);
-		expect(await readFile(raw, "utf8")).toBe("raw");
 	});
 });
 

@@ -233,6 +233,10 @@ describe("a child host", () => {
 			argv: ["--child"],
 			env: { MYCELIUM_REALM: "work", XDG_RUNTIME_DIR: runtime },
 			child: { slot: started.slot, life: started.life },
+			// The host that supervises it sweeps the snapshots a child writes.
+			sweeps: () => {
+				throw new Error("a child never sweeps the heap snapshots");
+			},
 			engine: (host) => {
 				hosting = host;
 				started.hosts(host);
@@ -604,6 +608,41 @@ describe("runHost's watchdog", () => {
 		).toBeGreaterThanOrEqual(TIMEOUT_MS / 1000);
 		expect(held?.[2], "the watchdog's own timeout").toBe("1.0");
 		expect(held?.slice(3), "none mid-turn, of none held").toEqual(["0", "0"]);
+	});
+
+	it("keeps the heap snapshots swept while it serves, and stops sweeping with it", async () => {
+		const sweeps = { started: 0, stopped: 0 };
+		const said: string[] = [];
+		const signals = new EventEmitter();
+		const run = await runHost({
+			argv: ["background"],
+			env: env(),
+			engine,
+			signals,
+			ready: async () => {},
+			status: async () => {},
+			alive: async () => {},
+			sweeps: (say) => {
+				sweeps.started += 1;
+				say("swept");
+				return () => {
+					sweeps.stopped += 1;
+				};
+			},
+			say: (line) => said.push(line),
+			report: () => {},
+			places: places(),
+		});
+		const serving = { ...sweeps };
+		signals.emit("SIGTERM");
+		await run.stopped;
+
+		expect(serving, "sweeping while serving").toEqual({
+			started: 1,
+			stopped: 0,
+		});
+		expect(sweeps, "stopped with the host").toEqual({ started: 1, stopped: 1 });
+		expect(said, "what it removes, in the host's journal").toContain("swept");
 	});
 
 	it("watches what holds its loop while systemd watches it, and stops with it", async () => {

@@ -142,6 +142,10 @@ export function heldChildren(now: () => Date = () => new Date()): HeldChildren {
  * the host journals itself as it passes it on (server.ts): a child keeps
  * the host code it started with for an hour or more (stale-child.ts),
  * and one older than `by` on a heap snapshot refuses it as unreadable.
+ * Whether to keep the raw file goes on, since only the child that
+ * writes it can keep or remove it; one older than `keepRaw` refuses it
+ * unread, and is asked again without (scripts/host-memory.ts), which
+ * loses nothing, since such a child keeps every raw file.
  */
 export function passedOn(
 	request: ControlRequest,

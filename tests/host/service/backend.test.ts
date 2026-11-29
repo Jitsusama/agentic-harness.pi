@@ -4,7 +4,7 @@
  * same fake engine, session host and roster, which a split would copy.
  */
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -268,7 +268,7 @@ describe("hostBackend", () => {
 					`^Wrote a heap snapshot of conversation ${running.sessionId}'s process, .*, asked by scripts/host-memory\\.ts over the control socket; `,
 				),
 				expect.stringMatching(
-					/^Summed heap snapshot .+ into .+\.summary\.json in \d+ ms$/,
+					/^Summed heap snapshot .+ into .+\.summary\.json in \d+ ms, and removed the raw file$/,
 				),
 			]),
 		);
@@ -285,6 +285,39 @@ describe("hostBackend", () => {
 			"runs in no process here",
 		);
 		expect(wrote, "nothing written for a refusal").toHaveLength(1);
+	});
+
+	it("keeps a heap snapshot's raw file once summed when its request asks, answering so", async () => {
+		const said: string[] = [];
+		const backend = backendWith(engine().fake, undefined, {
+			ownProcess: true,
+			say: besideStarts(said),
+			snapshots: {
+				folder: join(dir, "heap-snapshots"),
+				write: () => undefined,
+				// Summed elsewhere: a sum spawns node, which the unit lane never does.
+				sum: () => Promise.resolve(),
+			},
+		});
+		const running = parseOpenResult(await backend.execute(anOpen()));
+
+		const answer = parseHeapSnapshotResult(
+			await backend.execute({
+				v: 1,
+				id: randomUUID(),
+				op: "heap-snapshot",
+				sessionId: running.sessionId,
+				keepRaw: true,
+			}),
+		);
+
+		expect(answer.keepsRaw).toBe(true);
+		await vi.waitFor(() =>
+			expect(said.at(-1)).toMatch(
+				/, keeping the raw file, as its asker asked, /,
+			),
+		);
+		await expect(stat(answer.file), "the raw file kept").resolves.toBeDefined();
 	});
 
 	it("refuses a heap snapshot of a conversation on the host's own thread, which would stop every other", async () => {

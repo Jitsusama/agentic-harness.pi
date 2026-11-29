@@ -26,20 +26,24 @@
  * refuses it. The raw file holds what the process holds, secrets among
  * them, so it is written for its owner alone, in a hidden folder, and the
  * host's journal names this script as who asked for it. The host sums it
- * by type, figures only, into a summary beside that folder; this waits for
- * the summary, prints its figures as a short table, then removes the raw
- * file, since this has summed it. With --keep-raw the raw file is kept,
- * for a retainers read; remove it once read. Either way it says which.
- * The host removes any raw file or summary left more than 2 hours before
- * its next snapshot. A large heap takes a while to write and sum, so this
- * waits up to SNAPSHOT_WAIT_MS for both; one that gives up says the file
- * may still be coming, and keeps a raw file whose summary never came. A
- * host from before summaries says none is coming, and its raw file is
- * kept for its asker to remove.
+ * by type, figures only, into a summary beside that folder, then removes
+ * the raw file itself, since the agent fence hides that folder: a fenced
+ * run of this can neither read the raw file nor remove it. This waits for
+ * the summary, prints its figures as a short table, then says what the
+ * host does with the raw file, as its answer says. With --keep-raw the
+ * host keeps it, for a retainers read, which only a reader outside the
+ * fence can open. The host removes any raw file or summary once 2 hours
+ * old, and keeps a raw file whose sum failed until then. A large heap
+ * takes a while to write and sum, so this waits up to SNAPSHOT_WAIT_MS
+ * for both; one that gives up says the file may still be coming. A host
+ * from before summaries says none is coming, and one from before it
+ * removed raw files itself says nothing of keeping one: its raw file
+ * stays until that host's next snapshot finds it 2 hours old, and this
+ * says so, since it no longer removes one itself.
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import {
 	childFolder,
@@ -232,7 +236,7 @@ export function describeSnapshot(
 export function describeSnapshotFailure(label: string, error: unknown): string {
 	const said = why(error);
 	const late = said.includes("timed out")
-		? `; the host may still be writing it into its heap-snapshots folder, where the next snapshot removes it once ${SNAPSHOT_KEPT_MS / MS_PER_HOUR} hours old`
+		? `; the host may still be writing it into its heap-snapshots folder, where a sweep removes it once ${SNAPSHOT_KEPT_MS / MS_PER_HOUR} hours old`
 		: "";
 	return `${label}: no snapshot: ${said}${late}`;
 }
@@ -289,13 +293,13 @@ async function summaryBy(
 /** What asking for a snapshot said, and whether it did all it set out to. */
 export interface SnapshotTold {
 	readonly lines: readonly string[];
-	/** False when no summary came, or the raw file couldn't be removed. */
+	/** False when no summary came, or the host didn't keep the raw file as asked. */
 	readonly done: boolean;
 }
 
 /** How a snapshot is asked for, beyond where. */
 export interface SnapshotAsk {
-	/** Keep the raw file once summed, for a retainers read; it is removed otherwise. */
+	/** Ask the host to keep the raw file once summed, for a retainers read; it removes it otherwise. */
 	readonly keepRaw?: boolean;
 	/** How long the request and the summary may take together. */
 	readonly waitMs?: number;
@@ -303,9 +307,55 @@ export interface SnapshotAsk {
 	readonly pollMs?: number;
 }
 
+/** How long the host keeps a raw file or summary, in hours. */
+const HOURS_KEPT = SNAPSHOT_KEPT_MS / MS_PER_HOUR;
+
+/** Who can open a raw file the host keeps, which the fence hides. */
+const OPENED_OUTSIDE =
+	"the fence hides its folder, so only a reader outside the agent fence can open or remove it";
+
 /**
- * The summary of the snapshot `answer` names, as lines, then the raw file
- * removed, or kept where `keepRaw` asks or no summary came by `deadline`.
+ * What the host does with the raw file at `raw` once summed, as its
+ * answer says, and whether that is what this asked for (`keepRaw`).
+ */
+function rawOnceSummed(
+	answer: ReturnType<typeof parseHeapSnapshotResult>,
+	raw: string,
+	keepRaw: boolean,
+): SnapshotTold {
+	if (answer.keepsRaw === undefined)
+		return {
+			lines: [
+				`  the process that wrote it runs host code from before the host removed raw files itself, so the raw snapshot stays at ${raw}: ${OPENED_OUTSIDE}, or that host's next snapshot removes it once ${HOURS_KEPT} hours old`,
+			],
+			done: true,
+		};
+	if (answer.keepsRaw)
+		return {
+			lines: [
+				`  the host keeps the raw snapshot at ${raw}${keepRaw ? ", as --keep-raw asked," : ""} for a retainers read: ${OPENED_OUTSIDE}, and the host removes it once ${HOURS_KEPT} hours old`,
+			],
+			done: true,
+		};
+	if (keepRaw)
+		return {
+			lines: [
+				`  the host removes the raw snapshot at ${raw} once summed, as its answer says, though --keep-raw asked to keep it: it refused the ask that said so unread, and was asked again without`,
+			],
+			done: false,
+		};
+	return {
+		lines: [
+			`  the host removes the raw snapshot at ${raw} once summed, as its answer says, and its journal says if it couldn't; --keep-raw keeps one for a retainers read`,
+		],
+		done: true,
+	};
+}
+
+/**
+ * The summary of the snapshot `answer` names, as lines, then what the
+ * host does with the raw file, as its answer says: this never removes
+ * one, which a fenced run of it couldn't see to remove.
  */
 async function summed(
 	answer: ReturnType<typeof parseHeapSnapshotResult>,
@@ -327,40 +377,23 @@ async function summed(
 		return {
 			lines: [
 				...said,
-				`  no summary came to ${printable(answer.summary)} in time, so the raw file is kept; the host's journal says whether its sum failed`,
+				answer.keepsRaw === false
+					? `  no summary came to ${printable(answer.summary)} in time: the host removes the raw snapshot once it is summed, or keeps it until ${HOURS_KEPT} hours old where its sum fails, and its journal says which`
+					: `  no summary came to ${printable(answer.summary)} in time: the raw snapshot stays at ${raw} until a sweep removes it once ${HOURS_KEPT} hours old, and the host's journal says whether its sum failed`,
 			],
 			done: false,
 		};
-	said.push(...describeSummary(summary));
-	if (keepRaw)
-		return {
-			lines: [
-				...said,
-				`  kept the raw snapshot at ${raw}, as --keep-raw asked; remove it once read, or the host does once ${SNAPSHOT_KEPT_MS / MS_PER_HOUR} hours old`,
-			],
-			done: true,
-		};
-	try {
-		await rm(answer.file, { force: true });
-	} catch (error) {
-		return {
-			lines: [
-				...said,
-				`  could not remove the raw snapshot at ${raw}: ${why(error)}`,
-			],
-			done: false,
-		};
-	}
+	const fate = rawOnceSummed(answer, raw, keepRaw);
 	return {
-		lines: [
-			...said,
-			`  removed the raw snapshot at ${raw}, since this summed it; --keep-raw keeps one for a retainers read`,
-		],
-		done: true,
+		lines: [...said, ...describeSummary(summary), ...fate.lines],
+		done: fate.done,
 	};
 }
 
-/** The flag that keeps a snapshot's raw file once summed. */
+/**
+ * The flag that asks the host to keep a snapshot's raw file once summed,
+ * where only a reader outside the agent fence can open it.
+ */
 const KEEP_RAW = "--keep-raw";
 
 /** Who this script tells a host asks for a snapshot, for its journal. */
@@ -368,10 +401,12 @@ export const SNAPSHOT_ASKER = "scripts/host-memory.ts";
 
 /**
  * The heap snapshot the host on `socket` has written of `sessionId`'s
- * process and its summary, then what became of its raw file, or why not,
- * waiting up to `waitMs` for all of it. A host not yet restarted onto
- * code that takes who asks refuses the request unread, having done
- * nothing, so it is asked once more without.
+ * process and its summary, then what the host does with its raw file,
+ * or why not, waiting up to `waitMs` for all of it. A host, or the child
+ * it passes the request to, not yet restarted onto code that takes what
+ * the request says refuses it unread, having done nothing, so it is
+ * asked again without: first without `keepRaw`, which such a host never
+ * needs, since it keeps every raw file, then without who asks too.
  */
 export async function snapshotAt(
 	socket: string,
@@ -380,20 +415,21 @@ export async function snapshotAt(
 ): Promise<SnapshotTold> {
 	const waitMs = asked.waitMs ?? SNAPSHOT_WAIT_MS;
 	const deadline = Date.now() + waitMs;
-	const ask = (by?: string) =>
+	const ask = (fields: { by?: string; keepRaw?: true }) =>
 		controlRequest(
 			socket,
-			{
-				v: 1,
-				id: randomUUID(),
-				op: "heap-snapshot",
-				sessionId,
-				...(by === undefined ? {} : { by }),
-			},
+			{ v: 1, id: randomUUID(), op: "heap-snapshot", sessionId, ...fields },
 			waitMs,
 		);
-	let reply = await ask(SNAPSHOT_ASKER);
-	if (!reply.ok && reply.error.code === "invalid_request") reply = await ask();
+	const named = { by: SNAPSHOT_ASKER };
+	const fallbacks = asked.keepRaw === true ? [named, {}] : [{}];
+	let reply = await ask(
+		asked.keepRaw === true ? { ...named, keepRaw: true } : named,
+	);
+	for (const fields of fallbacks) {
+		if (reply.ok || reply.error.code !== "invalid_request") break;
+		reply = await ask(fields);
+	}
 	if (!reply.ok) throw new Error(`it refused: ${reply.error.message}`);
 	return summed(parseHeapSnapshotResult(reply.result), deadline, asked);
 }
@@ -439,8 +475,9 @@ async function readOne(
 
 /**
  * Write a snapshot for the conversation the words name, printing its
- * summary and what became of its raw file; exits 1 where it wasn't
- * written, summed or removed as asked.
+ * summary and what the host does with its raw file; exits 1 where it
+ * wasn't written or summed, or the host doesn't keep its raw file as
+ * asked.
  */
 async function snapshotOne(words: readonly string[]): Promise<void> {
 	const keepRaw = words.includes(KEEP_RAW);

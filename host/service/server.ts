@@ -503,7 +503,7 @@ export async function listenControl(options: {
 			// journal names who asked for the snapshot, before the write starts.
 			if (request.op === "heap-snapshot")
 				options.say?.(
-					`${sessionAddress(request.sessionId)} (${request.sessionId}): a heap snapshot of its process, asked by ${askedBy(request.by)}, passed on to its child`,
+					`${sessionAddress(request.sessionId)} (${request.sessionId}): a heap snapshot of its process, asked by ${askedBy(request.by)}${request.keepRaw === true ? ", keeping its raw file once summed" : ""}, passed on to its child`,
 				);
 			const line = `${JSON.stringify(passedOn(request, route))}\n`;
 			if (request.op === "attach") {

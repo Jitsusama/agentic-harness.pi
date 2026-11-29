@@ -1387,6 +1387,28 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		).toBe(true);
 	});
 
+	it("empties the pi host's raw heap snapshots whole, every secret its process held in each, keeping their summaries readable", () => {
+		const snapshots = `${home}/.local/state/pi/agentic-harness.pi/host-service/heap-snapshots`;
+		const raws = `${snapshots}/.raw`;
+		const raw = `${raws}/one-2026-11-28T08-00-00.000Z.heapsnapshot`;
+		const summary = `${snapshots}/one-2026-11-28T08-00-00.000Z.summary.json`;
+		const place = { home, runtimeDir: "/run/user/1000" };
+		const given = fenceArgs(place, diskOf([raw, summary]));
+		const at = given.indexOf(raws);
+
+		expect(
+			given.slice(at - 1, at + 3),
+			"the folder, empty and read-only",
+		).toEqual(["--tmpfs", raws, "--remount-ro", raws]);
+		expect(fenceRefusesRead(raw, place), "pi's read tool is refused it").toBe(
+			true,
+		);
+		expect(
+			fenceRefusesRead(summary, place),
+			"its figures-only summary stays readable",
+		).toBe(false);
+	});
+
 	it("empties the person's own cloud login, a folder of them whole, since fenced gcloud reads its own", () => {
 		const gcloud = `${home}/.config/gcloud`;
 		const legacy = `${gcloud}/legacy_credentials`;
