@@ -888,6 +888,35 @@ describe("trees another provider cut", () => {
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 	});
 
+	it("reads every record no more often for many shareable trees than for one", async () => {
+		// Asking whether a shareable tree was asked for within the day once
+		// read every record per tree, minutes a run over hundreds of them.
+		async function recallsFor(trees: number): Promise<number> {
+			const { memory, elsewhereTree, sweepWith } = await setUp();
+			for (let one = 0; one < trees; one++) {
+				settleFolder(elsewhereTree(`dev-snapshot-${one}`, { shareable: true }));
+			}
+			const recall = memory.recall.bind(memory);
+			let recalls = 0;
+			memory.recall = () => {
+				recalls++;
+				return recall();
+			};
+			const outcome = await sweepWith(elsewhere(undefined));
+			expect(outcome.kept, "every tree, asked for within the day").toHaveLength(
+				trees,
+			);
+			return recalls;
+		}
+
+		const forOne = await recallsFor(1);
+		const forFive = await recallsFor(5);
+
+		expect(forFive, `reads for five trees against ${forOne} for one`).toBe(
+			forOne,
+		);
+	});
+
 	it("takes a spent shareable one nobody asked for in a day, marking it going as it goes", async () => {
 		const { state, memory, elsewhereTree, sweepWith } = await setUp();
 		const tree = elsewhereTree("dev-snapshot", { shareable: true });
@@ -944,6 +973,38 @@ describe("trees another provider cut", () => {
 		judgedByKey(memory);
 
 		const outcome = await sweepWith(elsewhere(undefined));
+
+		expect(outcome.taken, "what the sweep took").toEqual([]);
+		expect(outcome.kept, "what it kept, and why").toContainEqual({
+			path: tree,
+			why: "it is shareable and was asked for within the last day, so a session may join it again",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("keeps a shareable one a twin record filed since the run's listing says was just asked for", async () => {
+		// The run lists the records once, and a session that asked for the
+		// tree under a new key and ended before the sweep reached it holds it
+		// no more, so only reading the records again before it goes keeps it.
+		const { state, memory, elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot", { shareable: true });
+		settleFolder(tree);
+		const then = new Date(Date.now() - 2 * PUSHED_SETTLE_MS);
+		utimesSync(join(state, "cut", "dev-snapshot.json"), then, then);
+		const [record] = memory.recall();
+		if (record === undefined) throw new Error("no record was written");
+		const provider = {
+			...elsewhere(undefined),
+			whyKept: async () => {
+				memory.remember({
+					...record,
+					identity: { ...record.identity, key: "dev-snapshot-by-name" },
+				});
+				return undefined;
+			},
+		};
+
+		const outcome = await sweepWith(provider);
 
 		expect(outcome.taken, "what the sweep took").toEqual([]);
 		expect(outcome.kept, "what it kept, and why").toContainEqual({

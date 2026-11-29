@@ -593,6 +593,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				facts,
 				release.lock,
 				unmarked ?? tree,
+				others,
 				[...remembered, ...spendable],
 				outcome,
 			);
@@ -751,10 +752,20 @@ function unreadWhy(
  * ask, so it counts the time its mark kept, or none; a run killed
  * mid-removal would otherwise leave its tree kept a day as just asked
  * for. Nothing when no record is there any more.
+ *
+ * The `records` are the run's own listing, read once, rather than the
+ * directory read again for each shareable tree, which cost a whole
+ * reading of every record per tree. An ask since the listing touches
+ * its record's file, which `askedAt` reads now; a record filed since
+ * under a new key is not in it, so a tree that would go is asked again
+ * of every record, just before it goes.
  */
-function lastAsked(memory: TreeMemory, path: string): number | undefined {
-	const times = memory
-		.recall()
+function lastAsked(
+	memory: TreeMemory,
+	records: readonly HeldTree[],
+	path: string,
+): number | undefined {
+	const times = records
 		.filter((one) => one.path === path)
 		.map((one) =>
 			one.going === undefined
@@ -793,6 +804,7 @@ async function releaseThroughProvider(
 	facts: ProcessFacts,
 	lock: RemovalLock,
 	listed: HeldTree,
+	listing: readonly HeldTree[],
 	remembered: readonly string[],
 	outcome: SweepOutcome,
 ): Promise<void> {
@@ -840,15 +852,20 @@ async function releaseThroughProvider(
 		tree = unmarked;
 	}
 	const since = (deps.now?.() ?? Date.now()) - PUSHED_SETTLE_MS;
-	if (tree.identity.shareable) {
-		const asked = lastAsked(deps.memory, tree.path);
-		if (asked === undefined || asked > since) {
-			keep(
-				"it is shareable and was asked for within the last day, so a session may join it again",
-			);
-			return;
-		}
-	}
+	/** Keeps a shareable tree some record of `among` says was just asked for. */
+	const keptAsAsked = (among: () => readonly HeldTree[]): boolean => {
+		if (!tree.identity.shareable) return false;
+		const asked = lastAsked(deps.memory, among(), tree.path);
+		if (asked !== undefined && asked <= since) return false;
+		keep(
+			"it is shareable and was asked for within the last day, so a session may join it again",
+		);
+		return true;
+	};
+	// Its listed marks, should its removal have been reopened, say only
+	// when it was asked for before them: the reading before it goes says
+	// the rest.
+	if (keptAsAsked(() => listing)) return;
 	if (!treeStillSince(tree.path, since)) {
 		keep("it moved within the last day, so a session may come back to it");
 		return;
@@ -867,6 +884,11 @@ async function releaseThroughProvider(
 		keep(why);
 		return;
 	}
+	// The listing can't know a record a session filed since under a new key
+	// and left as it ended, which no hold refuses, so a shareable tree that
+	// would go is judged by every record read now: once a tree taken, not a
+	// tree judged.
+	if (keptAsAsked(() => deps.memory.recall())) return;
 	await removeMarked(deps, facts, lock, tree, provider, outcome);
 }
 
