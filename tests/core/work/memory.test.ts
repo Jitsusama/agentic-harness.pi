@@ -1406,8 +1406,15 @@ describe("a tree a sweep is removing", () => {
 
 		expect(released, "what was released").toEqual([]);
 		expect(existsSync(tree.path), "its folder").toBe(true);
+		// The mark had made its remover the only holder, and it ended. Left
+		// naming nobody, the record could never read as spent, so the sweep
+		// would keep the tree for good; naming the remover, it reads as
+		// spent once the twin's session has ended too.
 		const { going: _, ...unmarked } = marked;
-		expect(byKey(memory.recall()), "its records").toEqual([unmarked, twin]);
+		expect(byKey(memory.recall()), "its records").toEqual([
+			{ ...unmarked, owners: [ENDED] },
+			twin,
+		]);
 		expect(
 			memory.askedAt(tree.path, marked.identity.key),
 			"when its record says it was last asked for",
