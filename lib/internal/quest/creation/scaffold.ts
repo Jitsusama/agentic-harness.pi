@@ -141,7 +141,28 @@ export function scaffoldQuestReadme(input: QuestScaffoldInput): string {
 	return parts.join("\n");
 }
 
-const DOCUMENT_KIND_HEADINGS: Record<DocumentKind, string[]> = {
+/**
+ * The section a research, brief or report opens with, for a reader who
+ * reads only it: Joel found one research document "barely readable"
+ * (30 Nov), its answer buried under its method. A plan is worked rather
+ * than read once, so it opens with its Spirit instead.
+ */
+const FOR_THE_READER: readonly string[] = [
+	"## For the Reader",
+	"",
+	"- **Asked:** _what was asked, in a line._",
+	"- **Answer:** _the short answer, in a few plain lines._",
+	"- **Why:**",
+	"  1. _each reason, as a plain claim._",
+	"- **Shown:** _what was checked, and how._",
+	"- **Not shown:** _what wasn't, and why._",
+	"- **Can't do:** _what this answer can't do._",
+	"- **Next:** _what happens next, and who does it._",
+	"- **Needed from you:** _what the person must do or decide, or nothing._",
+	"",
+];
+
+const DOCUMENT_KIND_HEADINGS: Record<DocumentKind, readonly string[]> = {
 	plan: [
 		"## Spirit",
 		"",
@@ -169,6 +190,7 @@ const DOCUMENT_KIND_HEADINGS: Record<DocumentKind, string[]> = {
 		"",
 	],
 	research: [
+		...FOR_THE_READER,
 		"## Question",
 		"",
 		"_The thing we're trying to answer._",
@@ -187,6 +209,7 @@ const DOCUMENT_KIND_HEADINGS: Record<DocumentKind, string[]> = {
 		"",
 	],
 	brief: [
+		...FOR_THE_READER,
 		"## Audience",
 		"",
 		"_Who this brief is for._",
@@ -205,6 +228,7 @@ const DOCUMENT_KIND_HEADINGS: Record<DocumentKind, string[]> = {
 		"",
 	],
 	report: [
+		...FOR_THE_READER,
 		"## What Happened",
 		"",
 		"_The narrative of the work._",

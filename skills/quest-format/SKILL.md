@@ -417,9 +417,41 @@ text immediately.
 - **plan**: Spirit, Context, Approach, Work, Open
   Questions, Discovery & Deviations. See the
   planning-guide skill for the full methodology.
-- **research**: Question, Method, Findings, Verdict.
-- **brief**: Audience, Ask, Background, Recommendation.
-- **report**: What Happened, Outcomes, Lessons.
+- **research**: For the Reader, Question, Method,
+  Findings, Verdict.
+- **brief**: For the Reader, Audience, Ask, Background,
+  Recommendation.
+- **report**: For the Reader, What Happened, Outcomes,
+  Lessons.
+
+### For the Reader
+
+A research, brief or report opens with a section for
+someone who reads only that section and stops. Joel found
+a research document "barely readable" on 30 November: its
+answer sat under pages of method. The section holds, in
+this order and in plain words:
+
+1. **Asked:** what was asked, in a line.
+2. **Answer:** the short answer, in a few plain lines.
+3. **Why:** the reasons, as numbered plain claims, each
+   one a sentence a reader can check.
+4. **Shown:** what was checked, and how.
+5. **Not shown:** what wasn't checked, and why.
+6. **Can't do:** what the answer can't do or doesn't
+   cover.
+7. **Next:** what happens next, and who does it.
+8. **Needed from you:** what the person must do or
+   decide, or "nothing".
+
+Keep it to a screen. Name no ids, paths or code a reader
+would have to look up, and define a term before using it.
+Every claim in it must be backed by the detail below,
+which keeps the method, the evidence and the numbers. When
+the findings change, rewrite this section to fit them,
+rather than adding to it. A plan doesn't have this
+section: it is worked from rather than read once, so it
+opens with its Spirit.
 
 Section names are guidance, not contract. Only the
 frontmatter (id, kind, quest, stage, updated) and the
