@@ -236,10 +236,11 @@ async function setUpstream(
 	remote: string,
 	branch: string,
 ): Promise<string | undefined> {
-	for (const [key, value] of [
+	const settings: readonly (readonly [string, string])[] = [
 		[`branch.${branch}.remote`, remote],
 		[`branch.${branch}.merge`, `refs/heads/${branch}`],
-	]) {
+	];
+	for (const [key, value] of settings) {
 		const set = await exec("git", ["-C", treePath, "config", key, value]);
 		if (set.code !== 0) {
 			return set.stderr.trim() || `git config ${key} exited ${set.code}`;
