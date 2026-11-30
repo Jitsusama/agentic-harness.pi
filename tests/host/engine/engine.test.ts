@@ -65,24 +65,32 @@ const HELD_BUILD_LIFE_MS = HOST_LIFE_MS + 60_000;
  */
 const HARNESS_STEP_LIFE_MS = HOST_LIFE_MS * 2;
 
-/** The steps that may run past a host's life, each with its own. */
-const LONGER_STEPS: Readonly<Record<string, number>> = {
-	tools: HARNESS_STEP_LIFE_MS,
-	"turn-children": HARNESS_STEP_LIFE_MS,
-	background: HARNESS_STEP_LIFE_MS,
-	"heavy-held": HARNESS_STEP_LIFE_MS,
-	"held-build-collected": HELD_BUILD_LIFE_MS,
-};
-
 /**
  * How long before its case's own timeout a step is given up as hung, so
  * it fails by its own name and what it said, not as a case timed out.
  */
 const HANG_SAID_MS = 10_000;
 
-/** How long a step may run before it is given up as hung. */
-function hangAfterMs(scenario: string): number {
-	return (LONGER_STEPS[scenario] ?? HOST_LIFE_MS) - HANG_SAID_MS;
+/** When the running case times out, set as each case starts. */
+let caseEndsAt = Number.POSITIVE_INFINITY;
+beforeEach(({ task }) => {
+	caseEndsAt = Date.now() + task.timeout;
+});
+
+/**
+ * How long a step may run before it is given up as hung: what its case
+ * has left, less {@link HANG_SAID_MS}, so a case of several steps shares
+ * its own limit among them as it always did.
+ */
+function hangAfterMs(): number {
+	return Math.max(1, caseEndsAt - HANG_SAID_MS - Date.now());
+}
+
+/** Whether a step's failure is its hang guard's kill, not output past its buffer. */
+function hung(error: { killed?: boolean; code?: unknown }): boolean {
+	return (
+		error.killed === true && error.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+	);
 }
 
 /**
@@ -346,13 +354,13 @@ async function step(
 	scenario: string,
 	extra: Readonly<Record<string, string>> = {},
 ): Promise<Seen> {
-	const hangMs = hangAfterMs(scenario);
+	const hangMs = hangAfterMs();
 	const { stdout } = await run(process.execPath, args(folder, scenario), {
 		env: sealedEnv(folder, extra),
 		timeout: hangMs,
 		killSignal: "SIGKILL",
-	}).catch((error: { killed?: boolean; stderr?: string }) => {
-		if (error.killed !== true) throw error;
+	}).catch((error: { killed?: boolean; code?: unknown; stderr?: string }) => {
+		if (!hung(error)) throw error;
 		const said = error.stderr?.trim() || "nothing";
 		throw new Error(
 			`the ${scenario} step hung, ending nothing in ${hangMs} ms; it said: ${said}`,
