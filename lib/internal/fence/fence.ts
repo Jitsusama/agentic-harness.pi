@@ -341,8 +341,8 @@ export interface FencePlace extends Worktrees {
 	readonly grants?: MachineGrants;
 	/**
 	 * The machine's grants whole, read only for the bare repositories they
-	 * name (`namedBare`), which the fence keeps at any depth below the
-	 * working folder, though `grants` binds only what its mounts hide.
+	 * name (`namedBare`), which the fence keeps wherever they lie, though
+	 * `grants` binds only what its mounts hide.
 	 */
 	readonly naming?: MachineGrants;
 }
@@ -726,7 +726,16 @@ const GIT_CODE = ["config", "config.worktree", "hooks", "info"] as const;
  * `commondir` that sends git to settings elsewhere, or a submodule's
  * git folder under `modules`.
  */
-const GIT_WRITTEN = ["objects", "refs", "logs", "lfs", "rr-cache"] as const;
+const GIT_WRITTEN = [
+	"objects",
+	"refs",
+	// Where a repository keeps its refs as tables, as World's does, a
+	// commit writes them here rather than in `refs`.
+	"reftable",
+	"logs",
+	"lfs",
+	"rr-cache",
+] as const;
 
 /**
  * What a command may write in the git folder `git`, which the fence
@@ -738,7 +747,11 @@ function gitWrites(git: string, place: FencePlace): string[] {
 	const own = writtenWorktrees(place)
 		.map(({ gitFolder }) => gitFolder)
 		.filter((folder) => folder.startsWith(`${git}/`));
-	return [...GIT_WRITTEN.map((name) => join(git, name)), ...own];
+	return [
+		...GIT_WRITTEN.map((name) => join(git, name)),
+		...grantedInside(git, place),
+		...own,
+	];
 }
 
 /**
@@ -836,25 +849,38 @@ export function guardsGitFolder(
 }
 
 /**
- * The bare repositories below the working folder the fence keeps as a
- * repository home's (`keptUnder`), but for those a repository home or
- * another quest's folder already keeps, so `gitArgs` and
+ * The bare repositories the fence keeps as a repository home's: those
+ * below the working folder (`keptUnder`), and every one the machine's
+ * grants name wherever it lies, since a lane working in its own tree
+ * sits beside `world.git`, not above it, and a hook it planted there
+ * would run at every other lane's next commit. Not those a repository
+ * home or another quest's folder already keeps, so `gitArgs` and
  * `fenceRefusesWrite` judge the same ones.
  */
 function keptBeneath(place: FencePlace, disk: Disk): string[] {
-	if (!place.cwd) return [];
 	const homes = keptHomes(place.home, disk);
 	const homeGits = gitFolders(place.home, disk);
 	const named = namedBare(place.naming ?? place.grants, disk);
-	return keptUnder(place.cwd, place.scratch?.own, named, disk).filter(
+	const own = place.scratch?.own;
+	const below = place.cwd ? keptUnder(place.cwd, own, named, disk) : [];
+	const elsewhere = named.filter(
 		(git) =>
 			!(
-				homeGits.includes(git) ||
-				homes.some((top) => git.startsWith(`${top}/`)) ||
-				inOthersFolder(place.scratch, git) ||
-				inOthersFolder(place.share, git)
+				below.includes(git) ||
+				(own !== undefined && (git === own || git.startsWith(`${own}/`)))
 			),
 	);
+	return [...below, ...elsewhere]
+		.sort()
+		.filter(
+			(git) =>
+				!(
+					homeGits.includes(git) ||
+					homes.some((top) => git.startsWith(`${top}/`)) ||
+					inOthersFolder(place.scratch, git) ||
+					inOthersFolder(place.share, git)
+				),
+		);
 }
 
 /**
@@ -882,8 +908,8 @@ function keptBeneath(place: FencePlace, disk: Disk): string[] {
  * writable as the folder they lie in, as before any was kept, so `git
  * push -u`, `git remote add` and `git worktree add` work in them. One
  * in another quest's scratch or shared folder is left read-only whole,
- * as `ownArgs` lays it. One the machine's grants name is kept at any
- * depth below the working folder (`keptUnder`).
+ * as `ownArgs` lays it. One the machine's grants name is kept wherever
+ * it lies (`keptBeneath`).
  */
 function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const there = (path: string) => {
@@ -905,6 +931,7 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 		trees.push(join(git, "worktrees"));
 		if (inKept(git) || beneath.includes(git)) {
 			for (const name of GIT_WRITTEN) written.push(join(git, name));
+			if (beneath.includes(git)) written.push(...grantedInside(git, place));
 		} else {
 			for (const name of GIT_CODE) kept.push(join(git, name));
 			kept.push(join(git, "worktrees"));
@@ -927,6 +954,22 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 		...bound("--bind", ownBack),
 		...bound("--ro-bind", ownKept),
 	];
+}
+
+/**
+ * What the machine grants a command write to inside `git`, a repository
+ * the fence keeps, but for what runs code (`GIT_CODE`): a World node
+ * grants its lanes `world.git`'s `worktrees`, which they cut trees in,
+ * and keeping the repository must not take back what the machine gave.
+ * A language server runs no one's ask, so takes none.
+ */
+function grantedInside(git: string, place: FencePlace): string[] {
+	if (place.served) return [];
+	return (place.naming?.write ?? []).filter((path) => {
+		if (!path.startsWith(`${git}/`)) return false;
+		const part = path.slice(git.length + 1).split("/")[0] ?? "";
+		return !(GIT_CODE as readonly string[]).includes(part);
+	});
 }
 
 /** landrun's arguments for the fence: every path, and only the listed sockets. */

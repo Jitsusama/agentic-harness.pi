@@ -5,13 +5,14 @@
  * fence guards.
  */
 
-import { join, resolve } from "node:path";
+import { lstatSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { guardsGitFolder } from "../fence/fence.ts";
 import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
 import type { HeldGit } from "../fence/offload-exemption.ts";
 import { cutTreeDir, treeRecordDir, treesHeldBy } from "../work-records.ts";
-import { namedGitFolder, real, treeGit } from "./tree-git.ts";
+import { ownWorktreeFolder, real, treeGit } from "./tree-git.ts";
 
 /**
  * The worktrees a fenced command of `session` in `cwd` writes, and the
@@ -23,12 +24,43 @@ export function sessionWorktrees(
 	treesRoot: string = cutTreeDir(),
 ): Worktrees & { readonly trees: BrokerTrees } {
 	const trees = brokerTrees(session, treesRoot);
+	const above = worktreeAbove(cwd);
 	return {
 		cwd,
 		ownGitFolder: worktreeFolder(cwd),
-		heldWorktrees: heldWorktrees(trees.held),
+		heldWorktrees: [...(above ? [above] : []), ...heldWorktrees(trees.held)],
 		trees,
 	};
+}
+
+/**
+ * The worktree a working folder lies inside, below its top, as a lane
+ * started in one of its tree's zones does: the nearest folder above
+ * holding a `.git`, when that is a file naming a worktree's own folder.
+ * Its `.git` is as writable as one in the working folder, so it is
+ * trusted no further than that one is.
+ */
+export function worktreeAbove(cwd: string): HeldWorktree | undefined {
+	for (let at = dirname(cwd); at !== dirname(at); at = dirname(at)) {
+		const kind = gitEntryKind(join(at, ".git"));
+		if (kind === "folder") return undefined;
+		if (kind === "file") {
+			const gitFolder = worktreeFolder(at);
+			return gitFolder ? { tree: at, gitFolder } : undefined;
+		}
+	}
+	return undefined;
+}
+
+function gitEntryKind(path: string): "file" | "folder" | undefined {
+	try {
+		const stat = lstatSync(path);
+		if (stat.isDirectory()) return "folder";
+		return stat.isFile() ? "file" : undefined;
+	} catch {
+		// Nothing there, or nothing this session may read: no tree here.
+		return undefined;
+	}
 }
 
 /** Each held tree that is a worktree, with the own git folder its `.git` file names. */
@@ -39,10 +71,14 @@ export function heldWorktrees(held: readonly string[]): HeldWorktree[] {
 	});
 }
 
-/** The folder a worktree's `.git` file names, or nothing when `cwd` has none. */
+/**
+ * The worktree's own folder the `.git` file in `cwd` names, when it
+ * points back at that `.git`; nothing when `cwd` has none, or names a
+ * folder that is another tree's, as a planted `.git` would.
+ */
 export function worktreeFolder(cwd: string): string | undefined {
 	try {
-		return namedGitFolder(cwd);
+		return ownWorktreeFolder(cwd);
 	} catch {
 		// No .git file here: a plain folder, or a clone's own git folder.
 		return undefined;

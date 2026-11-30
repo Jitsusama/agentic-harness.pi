@@ -223,14 +223,18 @@ describe("a fenced command's grants", () => {
 		);
 	});
 
-	it("are none for a served command, its reader never asked", () => {
+	// A served command's grants are read only for the repositories they
+	// name, which a language server, running a repository's code, is kept
+	// from too.
+	it("are none for a served command, which keeps what they name", () => {
 		const run = join(base, "run");
 		const token = join(run, "delta");
 		mkdirSync(token, { recursive: true });
-		const grants = reading(() => ({ read: [token], write: [] }));
+		const git = bareAt(join(work, "a/b/deep.git"));
+		const grants = reading(() => ({ read: [token, git], write: [] }));
 		const args = laid(fence(grants, true), run);
-		expect(grants.asked, "never asked").toEqual([]);
 		expect(args, "no grant bound").not.toContain(`--ro-bind ${token}`);
+		expect(args, "the named one kept").toContain(`--ro-bind ${git} ${git}`);
 	});
 });
 
@@ -300,7 +304,7 @@ describe("pi's file tools under the machine's grants", () => {
 		expect(fenced(join(work, "notes.md")), "the work").toBeUndefined();
 	});
 
-	it("ask nothing for a fenced read, nor for a served session's fenced write", () => {
+	it("ask nothing for a fenced read, and keep a served session's write out of a named repository", () => {
 		const git = bareAt(join(work, "a/b/deep.git"));
 		const grants = reading(() => ({ read: [git], write: [] }));
 		const fenced = (toolName: string, served: boolean) =>
@@ -315,8 +319,10 @@ describe("pi's file tools under the machine's grants", () => {
 				},
 			);
 		expect(fenced("read", false), "the read").toBeUndefined();
-		expect(fenced("write", true), "the served write").toBeUndefined();
-		expect(grants.asked, "never asked").toEqual([]);
+		expect(grants.asked, "a read never asks").toEqual([]);
+		// A language server's rename edit is written by pi's tools, so a
+		// hostile server could otherwise reach a repository's config.
+		expect(fenced("write", true), "the served write").toContain("keeps");
 	});
 
 	it("take none for a served session, its reader never asked", () => {
