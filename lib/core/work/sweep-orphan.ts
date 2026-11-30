@@ -64,7 +64,10 @@ export async function takeOrphan(
 	try {
 		forgotten = await deps.memory.whileUnheld(
 			tree.path,
-			async () => {
+			async (unheld) => {
+				// Nothing is awaited between the guard's last reading and here,
+				// but asking costs one listing and keeps the rule in one place.
+				if (!unheld()) return false;
 				try {
 					renameSync(tree.path, aside);
 					return true;

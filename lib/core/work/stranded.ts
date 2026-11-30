@@ -325,9 +325,9 @@ export interface StrandedRecords {
 	/** Every tree a record names. */
 	recall(): readonly { path: string }[];
 	/**
-	 * Run `take` on a recorded tree only while every session its record
-	 * names has ended, judged under the record's lock, and forget the
-	 * record once it is taken. Answers nothing when `take` didn't run.
+	 * Run `take` on a recorded tree only while every session each record at
+	 * its path names has ended, judged under all their locks, and forget
+	 * them once it is taken. Answers nothing when `take` didn't run.
 	 */
 	whileUnheld(path: string, take: () => Promise<boolean>): Promise<unknown>;
 }
