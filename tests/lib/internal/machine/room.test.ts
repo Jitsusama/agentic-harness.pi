@@ -3,8 +3,10 @@
  * under 5 and at least 16 GiB of `MemAvailable`, and CPU `some avg60`
  * under 20 on the agents' slice and under 2 on Joel's app and session
  * slices, or under 40 on the machine's figure where a slice can't be
- * read. Any reading the machine doesn't keep says nothing, and CPU
- * alone is the bar a round may pass in time.
+ * read. Memory `full avg60` is read from the same three slices, under
+ * 5 on each, or from the machine's figure where a slice can't be read.
+ * Any reading the machine doesn't keep says nothing, and CPU alone is
+ * the bar a round may pass in time.
  */
 
 import { describe, expect, it } from "vitest";
@@ -14,8 +16,10 @@ import {
 	machineQuiet,
 	machineShort,
 	readSliceCpuPressure,
+	readSliceMemoryPressure,
 	type Slice,
 	sliceCpuPressureFile,
+	sliceMemoryPressureFile,
 } from "../../../../lib/internal/machine/room.ts";
 
 const KIB_PER_GIB = 1024 * 1024;
@@ -73,7 +77,9 @@ describe("whether the machine has room for a round", () => {
 	it("is short at memory full avg60 5 and past it, whatever some reads", async () => {
 		expect(
 			await saidOf(reads({ memoryPressure: pressure("full", "5.00") })),
-		).toBe("memory full avg60 was 5, at or past 5");
+		).toBe(
+			"the machine's memory full avg60 was 5, at or past 5, since a slice can't be read",
+		);
 		expect(
 			await saidOf(reads({ memoryPressure: pressure("some", "90") })),
 		).toBeUndefined();
@@ -149,7 +155,7 @@ describe("whether the machine has room for a round", () => {
 		});
 
 		expect(short?.said).toBe(
-			"memory full avg60 was 12, at or past 5; MemAvailable was 8.0 GiB, under 16.0; the machine's CPU some avg60 was 54, at or past 40, since a slice can't be read",
+			"the machine's memory full avg60 was 12, at or past 5, since a slice can't be read; MemAvailable was 8.0 GiB, under 16.0; the machine's CPU some avg60 was 54, at or past 40, since a slice can't be read",
 		);
 		expect(short?.readings).toEqual([
 			"memory full avg60",
@@ -353,5 +359,94 @@ describe("the CPU bar where the user's slices can be read", () => {
 		expect(sliceCpuPressureFile(1000, "agents")).toBe(
 			"/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/agents.slice/cpu.pressure",
 		);
+	});
+});
+
+// 85PKB2, 30 November: the machine's memory figure was the jobs slice's
+// reclaim at its own memory.high, so the bar reads the same three slices.
+describe("the memory bar where the user's slices can be read", () => {
+	/** Each slice's pressure file, with `avg60` on its full line. */
+	const slices =
+		(over: Partial<Record<Slice, string>> = {}) =>
+		(slice: Slice): Promise<string> =>
+			pressure("full", over[slice] ?? "0.00")();
+	const stalledMachine = pressure("full", "5.5");
+
+	it("has room while the machine stalls on the jobs slice alone", async () => {
+		expect(
+			await machineShort(
+				reads({
+					memoryPressure: stalledMachine,
+					sliceMemoryPressure: slices({ agents: "4.99" }),
+				}),
+			),
+			"a machine stalled on the jobs slice alone should have room",
+		).toBeUndefined();
+	});
+
+	it.each(["agents", "app", "session"] as const)(
+		"is short at 5 on the %s slice, never passably",
+		async (slice) => {
+			const short = await machineShort(
+				reads({
+					memoryPressure: pressure("full", "0"),
+					sliceMemoryPressure: slices({ [slice]: "5.00" }),
+				}),
+			);
+
+			expect(short?.said).toBe(
+				`${slice}.slice memory full avg60 was 5, at or past 5`,
+			);
+			expect(short?.readings).toEqual(["memory full avg60"]);
+			expect(short?.passable, "memory is never passed").toBe(false);
+		},
+	);
+
+	it("reads the machine's figure, saying so, where a slice can't be read", async () => {
+		const oneGone = (slice: Slice) =>
+			slice === "app" ? missing() : slices()(slice);
+
+		expect(
+			await saidOf(
+				reads({ memoryPressure: stalledMachine, sliceMemoryPressure: oneGone }),
+			),
+		).toBe(
+			"the machine's memory full avg60 was 5.5, at or past 5, since a slice can't be read",
+		);
+	});
+
+	it("is quiet by the slices' memory, not the machine's", async () => {
+		const machine = pressure("full", "3");
+
+		expect(
+			await quiet({ memoryPressure: machine, sliceMemoryPressure: slices() }),
+			"quiet slices on a machine stalled by jobs",
+		).toBe(true);
+		expect(
+			await quiet({
+				memoryPressure: machine,
+				sliceMemoryPressure: slices({ session: "2" }),
+			}),
+			"the session slice at 2",
+		).toBe(false);
+	});
+
+	it("reads a slice's memory file for the user, and refuses with no user", async () => {
+		const asked: string[] = [];
+		const readText = async (path: string) => {
+			asked.push(path);
+			return "full avg10=0 avg60=3 avg300=0 total=1\n";
+		};
+
+		expect(await readSliceMemoryPressure("agents", 1000, readText)).toContain(
+			"avg60=3",
+		);
+		expect(asked).toEqual([
+			"/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/agents.slice/memory.pressure",
+		]);
+		expect(sliceMemoryPressureFile(1000, "agents")).toBe(asked[0]);
+		await expect(
+			readSliceMemoryPressure("agents", undefined, readText),
+		).rejects.toThrow("no user id here");
 	});
 });
