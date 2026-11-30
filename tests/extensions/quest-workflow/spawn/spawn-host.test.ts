@@ -273,6 +273,41 @@ describe("spawn into a host", () => {
 		).not.toHaveBeenCalled();
 	});
 
+	it("opens a max session's spawn at the default level in a host too old for max", async () => {
+		await serveHost("home", "background");
+		answer = async (request) => {
+			if (request.op === "open" && request.thinkingLevel === "max")
+				throw hostRefusal("invalid_request", "Invalid host control request");
+			return identityFor(request);
+		};
+		const { state, id } = await questNamed("Alpha");
+		const result = await handle(
+			state,
+			fakePi(),
+			fakeCtx("spawner", {
+				model: { provider: "anthropic", id: "claude-opus-5-5" },
+				thinkingLevel: "max",
+			}),
+			{ action: "spawn", id, host: "background" },
+		);
+		expect(result, said(result)).toMatchObject({ ok: true });
+		expect(received[0]).toMatchObject({ op: "open", thinkingLevel: "max" });
+		const again = received.at(1);
+		if (again?.op !== "open") throw new Error("expected a second open");
+		expect(again.thinkingLevel, "the second open still carried max").toBe(
+			undefined,
+		);
+		expect(again.model).toEqual({
+			provider: "anthropic",
+			id: "claude-opus-5-5",
+		});
+		expect(said(result)).toContain("runs at the host's default level");
+		expect(
+			recordUnlisted,
+			"a level read as a stage miss",
+		).not.toHaveBeenCalled();
+	});
+
 	it("opens it unstaged, saying so, in a host too old for the token", async () => {
 		joinSpawns("stage 1");
 		await serveHost("home", "background");

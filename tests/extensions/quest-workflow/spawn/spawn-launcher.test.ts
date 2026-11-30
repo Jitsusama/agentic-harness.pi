@@ -488,8 +488,33 @@ describe("spawn through the desktop's launcher", () => {
 			});
 			if (!result.ok) throw new Error(result.guidance);
 			expect(result.message).toContain(
-				"handed on to other unchecked, so a pi there without it exits at once",
+				"this machine's providers only, and would be handed on to other unchecked, so a pi there without it exits at once",
 			);
+		} finally {
+			await stop();
+		}
+	});
+
+	it("says nothing was checked for a spawn that names only its level", async () => {
+		const { state, id } = await quest();
+		const stop = await nodeAnswering(
+			[{ name: "other", declared: { agents: { personal: "pi" } } }],
+			"other",
+		);
+		try {
+			const result = await handle(
+				state,
+				fakePi(),
+				fakeCtx(tmpRoot, "spawner", {
+					provider: "anthropic",
+					id: "claude-opus-5-5",
+					thinkingLevel: "high",
+				}),
+				{ action: "spawn", id, thinking: "max", dryRun: true },
+			);
+			if (!result.ok) throw new Error(result.guidance);
+			expect(result.message).toContain("at max thinking");
+			expect(result.message).not.toContain("providers only");
 		} finally {
 			await stop();
 		}

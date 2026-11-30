@@ -365,10 +365,13 @@ async function spawnNaming(
 		fence: placementClaim,
 	});
 	const landsHere = machine === undefined || isThisMachine(machine);
-	// Its model was found among this machine's providers, not the one it
-	// lands on, so the answer says so rather than vouching for it there.
-	if (said.model !== undefined && !landsHere)
-		said.model = `${said.model} It was checked against this machine's providers and handed on to ${machine} unchecked, so a pi there without it exits at once.`;
+	// A named model was found among this machine's providers, not the
+	// one it lands on, so the answer says so rather than vouching for it
+	// there; a dry run hands nothing on.
+	if (said.model !== undefined && params.model?.trim() && !landsHere) {
+		const handed = params.dryRun ? "would be handed on" : "was handed on";
+		said.model = `${said.model} It was checked against this machine's providers only, and ${handed} to ${machine} unchecked, so a pi there without it exits at once.`;
+	}
 	const resume = reopen.reopens(landsHere);
 	const leftIdle = reopen.leaves(landsHere);
 	// A command of the caller's own reopens nothing, so it leaves nothing.
