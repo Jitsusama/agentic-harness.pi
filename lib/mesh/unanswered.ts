@@ -11,8 +11,10 @@
  * listed 21 questions, most settled by an answer to a follow-up. One
  * the asker withdrew (`supersedes`) or moved on from, by asking again in
  * answer to it, is closed. One that crossed from another realm waits on
- * nobody, since no answer reaches back there. An orchestrator sees only those of its own
- * orchestration ({@link withinOrchestration}), since the rest of the
+ * nobody, since no answer reaches back there. A reply that only
+ * proposes an answer (`proposes`) answers nothing, so an ask to the
+ * person stays open until the person's own answer comes. An
+ * orchestrator sees only those of its own orchestration ({@link withinOrchestration}), since the rest of the
  * mesh is not its to unstick.
  */
 
@@ -67,6 +69,8 @@ export function unanswered(
 	);
 	const answeredBy = new Map<string, Set<string>>();
 	for (const message of recent) {
+		// A suggested answer is never the answer, nor any above it.
+		if (message.proposes) continue;
 		let re = message.re;
 		for (
 			let depth = 0;

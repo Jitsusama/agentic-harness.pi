@@ -18,6 +18,7 @@ import {
 	notYours,
 	peer,
 	type Sent,
+	sentOut,
 	session,
 	startSession,
 	stopping,
@@ -490,6 +491,32 @@ describe("asking again", () => {
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(sent[0]?.options).toEqual({ triggerTurn: false });
 		expect(sent[0]?.message.content).toContain("has had no answer from WCJQSG");
+	});
+
+	it("still tells the asker of a question its peer only proposed an answer to", async () => {
+		const { sent, tools } = await start();
+		peer("session-w", ["WCJQSG"], []);
+		await tools.get("mesh_send")?.execute("call-1", {
+			to: "WCJQSG",
+			intent: "question",
+			text: "is equilibrius ready again?",
+		});
+		const asked = sentOut().at(-1);
+		fromElsewhere({
+			to: ["@7M6JKG"],
+			text: "it may be, once its tests pass",
+			re: asked?.id,
+			proposes: true,
+		});
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+
+		await vi.waitFor(() =>
+			expect(sent.map((one) => one.message.content).join("\n")).toContain(
+				"has had no answer from WCJQSG",
+			),
+		);
 	});
 
 	it("asks nothing again once its asker withdraws it", async () => {

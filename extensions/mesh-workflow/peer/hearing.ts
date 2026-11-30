@@ -696,9 +696,11 @@ export function createHearing(m: MeshState, f: Handing) {
 		const end = message ? m.leasing.ended(message) : undefined;
 		if (end) m.resumes?.add(end);
 		// Answers are counted wherever they went, so a question to a group
-		// one peer took up is known as answered by every other.
+		// one peer took up is known as answered by every other. One that
+		// only proposes an answer leaves the question open.
 		if (
 			message?.re !== undefined &&
+			!message.proposes &&
 			!sentBy(message, { addresses: m.peer.addresses, ...senderIdentity() })
 		) {
 			m.answered.add(message.re);
