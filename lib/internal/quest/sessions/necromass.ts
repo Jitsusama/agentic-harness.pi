@@ -205,11 +205,12 @@ function linesOf(path: string): Necromass[] {
 
 /**
  * A day file's text, or nothing for one that isn't a plain file of at
- * most {@link DAY_AT_MOST} bytes, however far it grows while it is read.
+ * most {@link DAY_AT_MOST} bytes: one past the cap when opened is refused
+ * unread, and one that grows past it while it is read is refused too.
  */
 function dayText(path: string): string | undefined {
 	try {
-		const bytes = plainBytes(path, 0, DAY_AT_MOST + 1);
+		const bytes = plainBytes(path, 0, DAY_AT_MOST + 1, "whole");
 		return bytes && bytes.length <= DAY_AT_MOST
 			? bytes.toString("utf8")
 			: undefined;
@@ -224,14 +225,16 @@ function dayText(path: string): string | undefined {
  * At most `atMost` bytes of a plain file from byte `from` on, or nothing
  * for one that isn't a plain file: a link is not followed, and a pipe,
  * which would hold the read, is opened without waiting and never read.
- * A file growing as it is read gives one byte past its size at open,
- * so a cap of size plus one still says it outgrew the cap. Throws as
- * `open` and `read` do.
+ * It reads at most one byte past the file's size when opened, so a
+ * caller can tell a file that grew while it was read. Asked for it
+ * `whole`, a file holding `atMost` bytes or more past `from` when opened
+ * is refused unread. Throws as `open` and `read` do.
  */
 function plainBytes(
 	path: string,
 	from: number,
 	atMost: number,
+	whole?: "whole",
 ): Buffer | undefined {
 	const fd = openSync(
 		path,
@@ -240,6 +243,7 @@ function plainBytes(
 	try {
 		const kind = fstatSync(fd);
 		if (!kind.isFile()) return undefined;
+		if (whole && kind.size - from >= atMost) return undefined;
 		const want = Math.max(0, Math.min(atMost, kind.size - from + 1));
 		const bytes = Buffer.alloc(want);
 		let read = 0;

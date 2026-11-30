@@ -202,6 +202,18 @@ describe("the humus", () => {
 			"plain",
 		]);
 	});
+
+	it("reads a day of 16 MB, and refuses one a byte longer", () => {
+		const cap = 16 * 1024 * 1024;
+		const atCap = `${line({ session: "at the cap" })}\n`;
+		day("optimus", "2026-11-29", [atCap + "\n".repeat(cap - atCap.length - 1)]);
+		const past = `${line({ session: "past it" })}\n`;
+		day("optimus", "2026-11-28", [past + "\n".repeat(cap - past.length)]);
+
+		expect(necromassOf(HYPHA, { humus }).map((one) => one.session)).toEqual([
+			"at the cap",
+		]);
+	});
 });
 
 describe("a session's own words", () => {
