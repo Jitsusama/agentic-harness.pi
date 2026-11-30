@@ -609,27 +609,53 @@ describe("a re-cut's cleanup", () => {
 	it.each([
 		["a fifo", "fifo"],
 		["a name of another ref", "ref: refs/worktree/b\n"],
+		["a link to a fifo", "link"],
 	])(
 		"finds the branch an entry's HEAD names as %s in the repository's refs",
 		(_, held) => {
 			// Git reads the branch, and follows one naming another ref, so the
-			// branch is what git writes, a commit, or the entry is refused.
+			// branch is what git writes, a commit, or the entry is refused. A
+			// fenced command can write the repository's refs, a link among them.
 			const { repo, own, tree } = layout("odd-branch");
 			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
 			writeFileSync(join(own, "commondir"), "../..\n");
 			writeFileSync(join(own, "HEAD"), ON_MAIN);
 			mkdirSync(join(repo, "refs", "heads"), { recursive: true });
 			const branch = join(repo, "refs", "heads", "main");
+			const fifo = join(root, "branch-fifo");
 			if (held === "fifo")
 				writers.push(lateWriter(branch, `${"0".repeat(40)}\n`));
-			else writeFileSync(branch, held);
+			else if (held === "link") {
+				writers.push(lateWriter(fifo, `${"0".repeat(40)}\n`));
+				symlinkSync(fifo, branch);
+			} else writeFileSync(branch, held);
 
 			expect(oddAt(repo)).toBe(own);
 			expect(wordsOf(repo)).toMatch(
-				/the branch git's entry at .* has its HEAD on.*move that branch's ref aside/,
+				/the branch git's entry at .* has its HEAD on.*put that entry's HEAD on another branch or a commit by hand/,
 			);
+			expect(wordsOf(repo), "no shared ref is moved").not.toMatch(/aside/);
 		},
 	);
+
+	it("finds a branch reached through a folder link among the repository's refs", () => {
+		// A look at refs/heads/joel/fix follows a joel the tree linked to a
+		// mount that may never answer.
+		const { repo, own, tree } = layout("linked-common-refs");
+		const outside = join(root, "outside-common");
+		mkdirSync(outside, { recursive: true });
+		writeFileSync(join(outside, "fix"), `${"c".repeat(40)}\n`);
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/joel/fix\n");
+		mkdirSync(join(repo, "refs", "heads"), { recursive: true });
+		symlinkSync(outside, join(repo, "refs", "heads", "joel"));
+
+		expect(oddAt(repo)).toBe(own);
+		expect(wordsOf(repo)).toMatch(
+			/the branch git's entry at .* has its HEAD on/,
+		);
+	});
 
 	it("finds a fifo at the repository's packed refs an entry's branch is read from", () => {
 		const { repo, own, tree } = layout("odd-common-packed");
@@ -639,6 +665,12 @@ describe("a re-cut's cleanup", () => {
 		writers.push(lateWriter(join(repo, "packed-refs"), "# pack-refs\n"));
 
 		expect(oddAt(repo)).toBe(own);
+		expect(wordsOf(repo), "its own words, naming packed-refs").toMatch(
+			/the packed refs git reads for its entry at .* move that packed-refs aside/,
+		);
+		expect(wordsOf(repo), "the branch, being sound, is left").not.toMatch(
+			/the branch git's entry/,
+		);
 	});
 
 	it("finds an entry whose commondir sends git's refs to a folder of its own", () => {

@@ -256,10 +256,16 @@ const HEAD_UNLIKE_GITS = "head unlike git's";
 
 /**
  * What {@link oddFileIn} answers for an entry whose HEAD's branch, where
- * git reads it, is no plain file, or names another ref as git's own
- * branches never do.
+ * git reads it, is no plain file, is reached through a linked folder, or
+ * names another ref, which git follows.
  */
 const BRANCH_UNLIKE_GITS = "branch unlike git's";
+
+/**
+ * What {@link oddFileIn} answers for an entry whose packed refs, where
+ * git reads them for its branch, are no plain file.
+ */
+const PACKED_UNLIKE_GITS = "packed refs unlike git's";
 
 /**
  * What {@link oddFileIn} answers for an entry holding a file git reads
@@ -407,20 +413,21 @@ function refFolderOf(entry: string): "common" | "own" | "elsewhere" | "unread" {
 
 /**
  * Whether the plain file at `path` is one git reads whole and stops at,
- * rather than a fifo, or one naming a further ref, as git's own branches
- * never do: what {@link oddFileIn} asks of a HEAD's branch, and its
- * packed refs, where git reads them. Not there, or unread as git's read
- * fails too, is sound: git then fails rather than waits. A link passes
- * unjudged where `linksAreTheirs`, in the repository's own folder, whose
- * refs a layout such as git-new-workdir's keeps as links to a store.
+ * rather than a fifo, or one naming a further ref, which git would follow:
+ * what {@link oddFileIn} asks of a HEAD's branch, and its packed refs,
+ * where git reads them. Not there, or unread as git's read fails too, is
+ * sound: git then fails rather than waits. A link passes unjudged where
+ * `linkIsTheirs`, as the repository's own packed refs, which a layout
+ * such as git-new-workdir's keeps as a link to a store, and which a
+ * fenced command can't write.
  */
 function branchFile(
 	path: string,
-	linksAreTheirs: boolean,
+	linkIsTheirs = false,
 ): "sound" | "odd" | "unread" {
 	try {
 		const stat = lstatSync(path);
-		if (linksAreTheirs && stat.isSymbolicLink()) return "sound";
+		if (linkIsTheirs && stat.isSymbolicLink()) return "sound";
 		if (!stat.isFile()) return "odd";
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code ?? "";
@@ -532,19 +539,21 @@ function oddFileIn(entry: string, withLock: boolean): string | undefined {
 	if (head.kind !== "branch") return undefined;
 	// Where git reads the branch: the repository's own folder, or the
 	// entry where it names none, its packed refs beside it.
-	// Only the entry is the tree's to write; links in the repository's own
-	// folder are the person's layout, and are left to git.
+	// A fenced command can write the repository's refs below its refs
+	// folder, so from there down each is judged as in an entry. The refs
+	// folder itself, and the packed refs, the fence leaves unwritable,
+	// so a link there is the person's layout, as git-new-workdir's is.
 	const own = folder === "own";
 	const refs = own ? entry : dirname(dirname(entry));
-	if (own && linkOnTheWay(refs, `refs/heads/${head.name}`) !== undefined) {
-		return BRANCH_UNLIKE_GITS;
-	}
-	const judged = [
-		branchFile(join(refs, "refs", "heads", head.name), !own),
-		branchFile(join(refs, "packed-refs"), !own),
-	];
-	if (judged.includes("odd")) return BRANCH_UNLIKE_GITS;
-	return judged.includes("unread") ? UNREAD_NOW : undefined;
+	const way = own
+		? linkOnTheWay(refs, `refs/heads/${head.name}`)
+		: linkOnTheWay(join(refs, "refs"), `heads/${head.name}`);
+	if (way !== undefined) return BRANCH_UNLIKE_GITS;
+	const branch = branchFile(join(refs, "refs", "heads", head.name));
+	if (branch === "odd") return BRANCH_UNLIKE_GITS;
+	const packed = branchFile(join(refs, "packed-refs"), !own);
+	if (packed === "odd") return PACKED_UNLIKE_GITS;
+	return [branch, packed].includes("unread") ? UNREAD_NOW : undefined;
 }
 
 /**
@@ -557,7 +566,10 @@ export function oddLockWords(odd: OddEntry): string {
 		return `git's entry at ${entry} holds its HEAD as git never writes it, neither a commit nor a branch named as git names one, which a sandboxed command may have written so git reads a file that waits, so git isn't asked; ${UNLESS_BEING_MADE} write the branch it should be on, or its commit, into that entry's HEAD by hand, and ask again`;
 	}
 	if (found === BRANCH_UNLIKE_GITS) {
-		return `the branch git's entry at ${entry} has its HEAD on, or the packed refs beside it, is something other than a plain file holding a commit, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; move that branch's ref aside by hand, without reading it, and ask again`;
+		return `the branch git's entry at ${entry} has its HEAD on is something other than a plain file holding a commit, reached through folders that are no links, which a sandboxed command may have made so git reads a file that waits, so git isn't asked; put that entry's HEAD on another branch or a commit by hand, or mend that branch's ref without reading it, and ask again`;
+	}
+	if (found === PACKED_UNLIKE_GITS) {
+		return `the packed refs git reads for its entry at ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;
 	}
 	if (found === COMMON_ELSEWHERE) {
 		return `git's entry at ${entry} says, in its commondir, something other than the ../.. git writes there, so names another folder, which a sandboxed command may have chosen, and git would read refs there that may wait, so git isn't asked; ${UNLESS_BEING_MADE} write ../.. into that entry's commondir by hand, as git does, and ask again`;
