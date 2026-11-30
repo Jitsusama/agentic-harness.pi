@@ -61,6 +61,7 @@ let root: string;
 function readFault(): Error {
 	return Object.assign(new Error("EIO: the records' folder couldn't be read"), {
 		code: "EIO",
+		errno: -5,
 	});
 }
 
@@ -1424,16 +1425,18 @@ describe("a tree a sweep is removing", () => {
 		const tree = ended("snapshot");
 		memory.remember(tree);
 		const recall = memory.recall.bind(memory);
+		// Node's own error for a bad call carries a code, but no errno.
+		const bug = Object.assign(new TypeError("a bug"), {
+			code: "ERR_INVALID_ARG_TYPE",
+		});
 		memory.recall = () => {
 			memory.recall = recall;
-			throw new TypeError("a bug");
+			throw bug;
 		};
 
 		const answer = memory.whileUnheld(tree.path, async () => true, sweeping());
 
-		await expect(answer, "what the take said").rejects.toThrow(
-			new TypeError("a bug"),
-		);
+		await expect(answer, "what the take said").rejects.toBe(bug);
 	});
 
 	it("isn't taken unheld while any record at its path names a running session", async () => {

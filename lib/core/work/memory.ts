@@ -169,8 +169,11 @@ export interface TreeMemory {
 	 * that names nobody is never taken, since nothing can say it is spent.
 	 * Answers the record it forgot, so a caller whose next step fails can
 	 * write it back, or nothing when `take` didn't run or didn't take it.
-	 * Throws {@link RecordsUnreadable} when any reading of the records
-	 * faults, `unheld`'s included, since none can then say who holds it.
+	 * Throws {@link RecordsUnreadable} when the system faults listing the
+	 * records, or reading one with a fault that passes, in any of its
+	 * readings, `unheld`'s included, since none can then say who holds it.
+	 * A record file that can't be read for good reads as no record, as
+	 * everywhere records are read.
 	 */
 	whileUnheld(
 		path: string,
@@ -390,12 +393,14 @@ export class RecordsUnreadable extends Error {
 
 /**
  * Whether `error` is one the system raised, as a failed read of a folder
- * or a file is, rather than a bug's: only those carry an errno code.
+ * or a file is, rather than a bug's: only those carry an errno number.
+ * Node's own errors for a bad call carry an ERR_ code but no errno.
  */
 function isSystemFault(error: unknown): boolean {
 	return (
 		error instanceof Error &&
-		typeof (error as NodeJS.ErrnoException).code === "string"
+		typeof (error as NodeJS.ErrnoException).code === "string" &&
+		typeof (error as NodeJS.ErrnoException).errno === "number"
 	);
 }
 

@@ -1224,7 +1224,7 @@ describe("trees another provider cut", () => {
 						memory.recall = recall;
 						throw Object.assign(
 							new Error("EIO: the records' folder couldn't be read"),
-							{ code: "EIO" },
+							{ code: "EIO", errno: -5 },
 						);
 					};
 					return await move(unheld);
