@@ -553,6 +553,41 @@ describe("walks of World's objects among themselves", () => {
 		expect(walkOf(escaped, atHome), escaped).toBeUndefined();
 	});
 
+	it("leaves a dry push with its hooks off out of the walks, and no other", () => {
+		// publish's check of whether a branch is already there, which sent
+		// nothing yet waited behind World's walks (#2567, round C).
+		for (const dry of [
+			"git -C /home/j/world/trees/w-main/src push --dry-run --porcelain --no-verify -- origin abc:refs/heads/x",
+			"git push -n --no-verify origin x 2>&1",
+			"git push --no-verify -o ci.skip --dry-run origin x > $L 2>&1",
+			"git push --force-with-lease=x:abc --dry-run --no-verify origin x",
+		]) {
+			expect(kindOf(dry, inWorld), dry).toBeUndefined();
+			expect(skipsWorldPushHooks(dry, inWorld), dry).toBe(false);
+		}
+		for (const sends of [
+			// Its hooks still run, the LFS scan among them.
+			"git push --dry-run origin x",
+			"git push --dry-run --no-verify --verify origin x",
+			// The last say on a dry run is git's.
+			"git push --dry-run --no-dry-run --no-verify origin x",
+			// A value-taking option takes the word after it.
+			"git push -o --dry-run --no-verify origin x",
+			"git push --repo --dry-run --no-verify x",
+			// git takes a prefix, `--rep` for `--repo`, which takes a value.
+			"git push --rep --dry-run --no-verify x",
+			// A quote or an expansion could hide one.
+			"git push -o 'a --dry-run ' --no-verify origin x",
+			"git push $FLAGS --dry-run --no-verify origin x",
+			// After `--`, every word is a remote or a refspec.
+			"git push --no-verify -- origin --dry-run",
+			// A bundle of short options isn't read apart.
+			"git push -nf --no-verify origin x",
+		]) {
+			expect(kindOf(sends, inWorld), sends).toBe("world-walk");
+		}
+	});
+
 	it("knows a push of World that skips its pre-push hooks", () => {
 		// Each as an agent ran it on 6 November.
 		for (const skipping of [
