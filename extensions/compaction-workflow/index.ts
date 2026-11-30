@@ -136,6 +136,7 @@ import {
 	droppableRent,
 	idleCompactionPays,
 } from "../../lib/compaction/trigger.ts";
+import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
 import { cachePrices } from "../../lib/internal/cache/cache-prices.ts";
 import {
 	isStaleContext,
@@ -569,6 +570,12 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		// the stale pi, and the throw, with nothing above it, took pi down.
 		// The runtime that replaced it resumes from the log instead (see
 		// session_start).
+		// pi's compact stops the run under way first; that stop is the
+		// harness's, not the person pressing Escape, so away mode stays on.
+		// On 30 November two compactions called the machine back while
+		// Joel slept. An idle session has no run to stop, and a mark left
+		// on it would be taken by the next run the person stops.
+		if (!ctx.isIdle()) stoppingFromOutside(ctx);
 		ctx.compact({
 			onComplete: whileCurrent(() => {
 				askOpen = false;
