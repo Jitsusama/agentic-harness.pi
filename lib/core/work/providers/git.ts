@@ -25,7 +25,8 @@ import { fullRefRefusal } from "../author.ts";
 import type { TreeProvider } from "../broker.ts";
 import { FETCHED_LATELY_MS, refreshStart } from "../fresh-start.ts";
 import { dropMergedBranch } from "../merged-branch.ts";
-import { oddCheckoutIn, oddLockIn, oddLockWords } from "../odd-entries.ts";
+import { oddCheckoutIn } from "../odd-checkout.ts";
+import { oddLockIn, oddLockWords } from "../odd-entries.ts";
 import { GUARD_WORDS, looksCut, plainWords, strandedWhy } from "../stranded.ts";
 import { type TreeRequest, treeIdentity, treeSource } from "../tree.ts";
 import {

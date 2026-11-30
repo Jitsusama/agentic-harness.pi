@@ -29,17 +29,20 @@ import {
 } from "vitest";
 
 type Entries = typeof import("../../../lib/core/work/odd-entries.ts");
+type Checkout = typeof import("../../../lib/core/work/odd-checkout.ts");
 
 /**
- * The module judged, loaded afresh once the mock stands: the setup files
+ * The modules judged, loaded afresh once the mock stands: the setup files
  * reach the library, so a static import would find the reader already
  * loaded against the real `openSync`.
  */
 let entries: Entries;
+let checkout: Checkout;
 
 beforeAll(async () => {
 	vi.resetModules();
 	entries = await import("../../../lib/core/work/odd-entries.ts");
+	checkout = await import("../../../lib/core/work/odd-checkout.ts");
 });
 
 /** The file whose opening, looking at or listing fails, and how. */
@@ -110,7 +113,7 @@ afterEach(() => {
 
 /** What is found in the checkout's entries, or else in the checkout. */
 function judged() {
-	return entries.oddLockIn(git) ?? entries.oddCheckoutIn(git);
+	return entries.oddLockIn(git) ?? checkout.oddCheckoutIn(git);
 }
 
 describe("a file git reads that can't be opened now", () => {

@@ -26,10 +26,8 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 import { createGitHistory } from "../../../lib/core/work/history.ts";
-import {
-	oddCheckoutIn,
-	oddLockWords,
-} from "../../../lib/core/work/odd-entries.ts";
+import { oddCheckoutIn } from "../../../lib/core/work/odd-checkout.ts";
+import { oddLockWords } from "../../../lib/core/work/odd-entries.ts";
 import {
 	LATE_MS,
 	type LateWriter,
