@@ -109,9 +109,6 @@ const COMMITS_ASKED = 500;
  */
 const BRANCHES_ASKED = 300;
 
-/** What the holder walk answers when its clone has more remote branches than it asks about. */
-const CROWDED = "crowded";
-
 /** How many of a branch's earlier heads, newest first, each reflog is asked for. */
 const EARLIER_HEADS = 30;
 
@@ -384,7 +381,8 @@ export async function councilFirst(
 	doing: string,
 ): Promise<string | undefined> {
 	const { witnessed, said } = ledgersNow();
-	const read = await commitsOf(exec, change);
+	const seen = sightOf(exec, change);
+	const read = await commitsOf(exec, change, seen);
 	const commits = new Set("commits" in read ? read.commits : []);
 	if (change.headCommit) commits.add(change.headCommit);
 	if (await witnessed(change.repo, commits)) return undefined;
@@ -392,7 +390,8 @@ export async function councilFirst(
 	if ("unread" in read) {
 		return `${range} isn't ${doing}: ${read.unread}, so whether our own council read it can't be told (Joel's rule: our own review before anyone else's). Push the branch, or pass repo naming a checkout that has it, then ask again.${await said()}`;
 	}
-	if (await rebasedReviewed(exec, change, read, witnessed)) return undefined;
+	if (await rebasedReviewed(exec, change, read, witnessed, seen))
+		return undefined;
 	if (
 		read.shared.length > 0 &&
 		(await witnessed(change.repo, new Set(read.shared)))
@@ -408,8 +407,44 @@ export async function councilFirst(
 	return `No council of ours has read ${range} yet, so it isn't ${doing} (Joel's rule: our own review before anyone else's). ${kept} Run review_ask council on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), check each finding against the source, fix and push what holds, then ask again. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
 }
 
+/**
+ * What every range of one change reads alike, whatever head it ends
+ * at: whether the clone is crowded, every remote branch's tip, and the
+ * branch's arrivals. Each is read once, when first asked, so judging
+ * thirty earlier heads costs no more listings than judging one.
+ */
+interface Sight {
+	readonly crowded: () => Promise<boolean | undefined>;
+	readonly tips: () => Promise<{ commit: string; name: string }[] | undefined>;
+	readonly arrivals: () => Promise<Arrival[] | undefined>;
+}
+
+/** A change's sight, reading each part once, when first asked. */
+function sightOf(exec: Exec, change: ChangeCommits): Sight {
+	const git = (...args: string[]) =>
+		exec("git", ["-C", change.checkout, ...args]);
+	return {
+		crowded: once(() => crowdedClone(git)),
+		tips: once(() => remoteTips(git, change.head)),
+		arrivals: once(() => arrivalsOf(git, change.head)),
+	};
+}
+
+/** `read`, called the first time it is asked for, its promise kept. */
+function once<T>(read: () => Promise<T>): () => Promise<T> {
+	let kept: Promise<T> | undefined;
+	return () => {
+		kept ??= read();
+		return kept;
+	};
+}
+
 /** The change's commits, newest first. */
-async function commitsOf(exec: Exec, change: ChangeCommits): Promise<Read> {
+async function commitsOf(
+	exec: Exec,
+	change: ChangeCommits,
+	seen: Sight,
+): Promise<Read> {
 	// A name is somebody's string, and git reads one opening with a dash
 	// as an option however it is placed.
 	for (const name of [change.base, change.head]) {
@@ -430,7 +465,7 @@ async function commitsOf(exec: Exec, change: ChangeCommits): Promise<Read> {
 	};
 	const base = await pushed(change.base);
 	const head = change.headCommit ?? (await pushed(change.head));
-	const range = await rangeOf(git, base, head, change.head);
+	const range = await rangeOf(git, base, head, change.head, seen);
 	return range
 		? { ...range, base, head }
 		: { unread: `${base}..${head} can't be read in ${change.checkout}` };
@@ -439,15 +474,19 @@ async function commitsOf(exec: Exec, change: ChangeCommits): Promise<Read> {
 /**
  * The commits from `base` to `head` that are `branch`'s own, and those
  * another pushed branch holds without `head`, with those branches'
- * names, and nothing when they can't be read. In a clone with more
- * remote branches than are asked about, it is `crowded`, and only the
- * branches pointing into the range count as holding it.
+ * names, and nothing when they can't be read. What the branch's reflog
+ * says it was cut from or brought to is another's too. In a clone with
+ * more remote branches than are asked about, it is `crowded`: only the
+ * branches pointing into the range count as holding it, and so what a
+ * merge brought in, off the range's first-parent line, counts as
+ * another's, as no walk tells whose it is.
  */
 async function rangeOf(
 	git: (...args: string[]) => ReturnType<Exec>,
 	base: string,
 	head: string,
 	branch: string,
+	seen: Sight,
 ): Promise<
 	| {
 			commits: string[];
@@ -469,15 +508,18 @@ async function rangeOf(
 	};
 	const all = await list();
 	if (all === undefined) return undefined;
-	const walked = await othersHolding(git, head, branch, all);
-	const crowded = walked === CROWDED;
-	const pointing = crowded
-		? await othersPointingInto(git, head, branch, all)
-		: walked;
-	if (pointing === undefined) return undefined;
-	const others = crowded
-		? withArrivals(pointing, await arrivalsOf(git, branch), all)
-		: pointing;
+	const crowded = await seen.crowded();
+	if (crowded === undefined) return undefined;
+	const holding = crowded
+		? await othersPointingInto(git, head, all, seen)
+		: await othersHolding(git, head, branch, all);
+	const merged = crowded ? await mergedIn(git, base, head, all) : [];
+	if (holding === undefined || merged === undefined) return undefined;
+	const others = withArrivals(
+		withMerged(holding, merged),
+		await seen.arrivals(),
+		all,
+	);
 	// A commit is the change's own when no other branch holds it.
 	const kept = others.commits.length > 0 ? await list(...others.commits) : all;
 	if (kept === undefined) return undefined;
@@ -502,6 +544,7 @@ async function rebasedReviewed(
 	change: ChangeCommits,
 	read: { base: string; head: string; commits: readonly string[] },
 	witnesses: Witnesses,
+	seen: Sight,
 ): Promise<boolean> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", change.checkout, ...args]);
@@ -540,7 +583,7 @@ async function rebasedReviewed(
 			if (await atOrBelowAny(git, commit, history.arrivals)) continue;
 			const tree = await replayed(git, scratch, read.base, commit, onto);
 			if (tree === undefined || !trees.has(tree)) continue;
-			if (await ownWherever(git, read.base, commit, earlier, change.head))
+			if (await ownWherever(git, read.base, commit, earlier, change.head, seen))
 				return true;
 		}
 		return false;
@@ -679,13 +722,17 @@ async function ownWherever(
 	commit: string,
 	heads: readonly string[],
 	branch: string,
+	seen: Sight,
 ): Promise<boolean> {
 	let held = false;
 	for (const head of heads) {
-		const range = await rangeOf(git, base, head, branch);
-		// Past the branches asked about, only those pointing into the range
-		// and the reflog's arrivals rule a commit another's, as for the
-		// change's own head.
+		// A head not holding it says nothing of whose it is.
+		const under = await git("merge-base", "--is-ancestor", commit, head);
+		if (under.code === 1) continue;
+		const range = await rangeOf(git, base, head, branch, seen);
+		// Past the branches asked about, those pointing into the range, what
+		// a merge brought in and the reflog's arrivals rule a commit
+		// another's, as for the change's own head.
 		if (range === undefined) return false;
 		if (range.shared.includes(commit)) return false;
 		if (range.commits.includes(commit)) held = true;
@@ -876,17 +923,16 @@ async function replayed(
  * itself on any remote. Only a branch holding one of the range's
  * roots, the commits whose parents are all outside it, can hold any of
  * it, so only those are asked about. Only a clone with at most
- * `BRANCHES_ASKED` remote branches is asked: past that it is crowded,
- * as whether they hold any can't be read without walking them all.
+ * `BRANCHES_ASKED` remote branches is asked ({@link crowdedClone}), as
+ * past that whether they hold any can't be read without walking them
+ * all.
  */
 async function othersHolding(
 	git: (...args: string[]) => ReturnType<Exec>,
 	head: string,
 	branch: string,
 	commits: readonly string[],
-): Promise<
-	{ commits: string[]; names: string[] } | typeof CROWDED | undefined
-> {
+): Promise<{ commits: string[]; names: string[] } | undefined> {
 	if (commits.length === 0) return { commits: [], names: [] };
 	const parents = await git(
 		"rev-list",
@@ -907,17 +953,8 @@ async function othersHolding(
 				!above.some((one) => inRange.has(one)),
 		)
 		.flatMap(([commit]) => (commit ? [commit] : []));
-	// Listing them, one past the bound, reads no history, however many
-	// there are.
-	const listed = await git(
-		"for-each-ref",
-		`--count=${BRANCHES_ASKED + 1}`,
-		"--format=%(refname)",
-		"refs/remotes",
-	);
-	if (listed.code !== 0) return undefined;
-	const remotes = listed.stdout.split("\n").filter((name) => name !== "");
-	if (remotes.length > BRANCHES_ASKED) return CROWDED;
+	const remotes = await remoteNames(git);
+	if (remotes === undefined) return undefined;
 	if (remotes.length === 0) return { commits: [], names: [] };
 	// Named in full, only these are walked, though more arrive meanwhile.
 	const refs = await git(
@@ -953,8 +990,8 @@ async function othersHolding(
 async function othersPointingInto(
 	git: (...args: string[]) => ReturnType<Exec>,
 	head: string,
-	branch: string,
 	commits: readonly string[],
+	seen: Sight,
 ): Promise<{ commits: string[]; names: string[] } | undefined> {
 	const tip = await git(
 		"rev-parse",
@@ -965,24 +1002,106 @@ async function othersPointingInto(
 	);
 	if (tip.code !== 0) return undefined;
 	const top = tip.stdout.trim();
+	const tips = await seen.tips();
+	if (tips === undefined) return undefined;
+	const inRange = new Set(commits);
+	const held = tips.filter(
+		({ commit }) => inRange.has(commit) && commit !== top,
+	);
+	return {
+		commits: [...new Set(held.map((one) => one.commit))],
+		names: [...new Set(held.map((one) => one.name))],
+	};
+}
+
+/**
+ * Whether the clone has more than `BRANCHES_ASKED` remote branches,
+ * or nothing when they can't be listed. Listing them, one past the
+ * bound, reads no history, however many there are.
+ */
+async function crowdedClone(
+	git: (...args: string[]) => ReturnType<Exec>,
+): Promise<boolean | undefined> {
+	const listed = await git(
+		"for-each-ref",
+		`--count=${BRANCHES_ASKED + 1}`,
+		"--format=%(refname)",
+		"refs/remotes",
+	);
+	if (listed.code !== 0) return undefined;
+	return listed.stdout.split("\n").filter(Boolean).length > BRANCHES_ASKED;
+}
+
+/** Every remote branch's full name, at most `BRANCHES_ASKED`. */
+async function remoteNames(
+	git: (...args: string[]) => ReturnType<Exec>,
+): Promise<string[] | undefined> {
+	const listed = await git(
+		"for-each-ref",
+		`--count=${BRANCHES_ASKED}`,
+		"--format=%(refname)",
+		"refs/remotes",
+	);
+	if (listed.code !== 0) return undefined;
+	return listed.stdout.split("\n").filter((name) => name !== "");
+}
+
+/**
+ * Every remote branch's tip and short name, `branch` on any remote
+ * aside, which reads no history, however many there are.
+ */
+async function remoteTips(
+	git: (...args: string[]) => ReturnType<Exec>,
+	branch: string,
+): Promise<{ commit: string; name: string }[] | undefined> {
 	const listed = await git(
 		"for-each-ref",
 		"--format=%(objectname) %(refname:lstrip=3)",
 		"refs/remotes",
 	);
 	if (listed.code !== 0) return undefined;
-	const inRange = new Set(commits);
-	const held = listed.stdout
+	return listed.stdout
 		.split("\n")
 		.map((line) => line.split(" "))
 		.flatMap(([commit, name]) =>
-			commit && name && inRange.has(commit) && commit !== top && name !== branch
+			commit && name && COMMIT_ID.test(commit) && name !== branch
 				? [{ commit, name }]
 				: [],
 		);
+}
+
+/**
+ * The commits of `all`, `base` to `head`, off its first-parent line:
+ * what a merge brought in, whosever branch it was. Nothing when they
+ * can't be read.
+ */
+async function mergedIn(
+	git: (...args: string[]) => ReturnType<Exec>,
+	base: string,
+	head: string,
+	all: readonly string[],
+): Promise<string[] | undefined> {
+	const listed = await git(
+		"rev-list",
+		"--first-parent",
+		`--max-count=${COMMITS_ASKED}`,
+		"--end-of-options",
+		`${base}..${head}`,
+	);
+	if (listed.code !== 0) return undefined;
+	const line = new Set(commitIds(listed.stdout));
+	return all.filter((commit) => !line.has(commit));
+}
+
+/** `others`, with what a merge brought in counted as another's. */
+function withMerged(
+	others: { commits: string[]; names: string[] },
+	merged: readonly string[],
+): { commits: string[]; names: string[] } {
+	if (merged.length === 0) return others;
 	return {
-		commits: [...new Set(held.map((one) => one.commit))],
-		names: [...new Set(held.map((one) => one.name))],
+		commits: [...new Set([...others.commits, ...merged])],
+		names: [...others.names, "the work a merge brought in"],
 	};
 }
 
