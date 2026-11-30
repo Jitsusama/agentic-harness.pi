@@ -552,6 +552,13 @@ describe("a re-cut's cleanup", () => {
 		["a trailing slash", "ref: refs/heads/joel/\n"],
 		["two dots within a part", "ref: refs/heads/a..b\n"],
 		["a part ending .lock", "ref: refs/heads/main.lock\n"],
+		["a part ending with a dot", "ref: refs/heads/main.\n"],
+		...["~", "^", ":", "?", "*", "[", "\\", "@{"].map(
+			(refused): [string, string] => [
+				`a ${refused} git refuses in a name`,
+				`ref: refs/heads/ma${refused}in\n`,
+			],
+		),
 	])(
 		"refuses an entry whose HEAD git never writes, as one with %s",
 		(_, head) => {
@@ -689,29 +696,28 @@ describe("a re-cut's cleanup", () => {
 	});
 
 	it.each([
-		[
-			"its lock says so",
-			"locked",
-			"initializing\n",
-			"ref: refs/heads/main\0\n",
-		],
-		["its HEAD is still empty", "HEAD", "", undefined],
-		["its commondir is still empty", "commondir", "", ON_MAIN],
+		["HEAD", ON_MAIN],
+		["commondir", "../..\n"],
 	])(
-		"asks again of an entry git is still making, as %s",
-		(_, file, held, head) => {
+		"says to ask again first, then to mend, of an entry whose %s is still empty",
+		(file, whole) => {
 			// A worktree add beside this one writes each file in turn, so for a
-			// moment its entry is unlike git's, and whole once asked again.
+			// moment one is empty, and whole once asked again; one left empty for
+			// good is mended by hand, so the words say both.
 			const { repo, own, tree } = layout("being-made");
 			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
 			writeFileSync(join(own, "commondir"), "../..\n");
-			if (head !== undefined) writeFileSync(join(own, "HEAD"), head);
-			writeFileSync(join(own, file), held);
+			writeFileSync(join(own, "HEAD"), ON_MAIN);
+			writeFileSync(join(own, file), "");
 
 			expect(oddAt(repo)).toBe(own);
 			expect(wordsOf(repo)).toMatch(
-				/is still being made.*ask again in a moment/,
+				/if a worktree is being cut beside it, ask again in a moment; otherwise write .* by hand/,
 			);
+
+			writeFileSync(join(own, file), whole);
+
+			expect(oddAt(repo), "whole, once written").toBeUndefined();
 		},
 	);
 
