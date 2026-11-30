@@ -61,9 +61,10 @@ export async function dropSettledBranches(
  * The main checkout a worktree was cut from, as its `.git` file and its
  * git folder's `commondir` say, or nothing where they can't be read.
  * Read from the files rather than asked of git, since every sweep asks
- * it of every held tree, hundreds on a busy machine.
+ * it of every held tree, hundreds on a busy machine, and read only as
+ * plain files, so a fifo or a device there can't stall the reader.
  */
-function checkoutNamedBy(tree: string): string | undefined {
+export function checkoutNamedBy(tree: string): string | undefined {
 	// No plain `.git` file or `commondir` leaves git to be asked instead.
 	const said = /^gitdir: (.+)$/m.exec(readPlain(join(tree, ".git")) ?? "")?.[1];
 	if (said === undefined) return undefined;

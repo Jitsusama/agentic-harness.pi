@@ -237,7 +237,9 @@ function adoptTreeAt(
 	// linked worktree that is the worktree dir rather than the main
 	// repo, unlike a scaffolded tree, but it is sufficient here: an
 	// adopted tree is never auto-pruned, and the provider resolves
-	// from the path either way, so the value is only a reference.
+	// from the path either way, so the value is only a reference. The
+	// sweep's claims read its repository from git's files instead, and
+	// let an older one in the broker's own folder go by the idle rules.
 	const tree = {
 		path: root,
 		repoRoot: root,

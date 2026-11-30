@@ -76,6 +76,9 @@ export interface QuestTree {
 	 * pre-existing tree the quest only references; it is
 	 * never auto-pruned. An absent marker (legacy or
 	 * hand-registered) is treated as keep, never auto-pruned.
+	 * Whatever its mark, an older tree in the working layer's own
+	 * folder goes by the sweep's idle rules while the quest lives,
+	 * since the broker cut it and a session working there adopted it.
 	 *
 	 * This is advisory ownership state, not a trust boundary: it
 	 * lives in the quest README, which the agent may write, so an

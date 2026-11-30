@@ -21,10 +21,9 @@ import {
 	existsSync,
 	lstatSync,
 	readdirSync,
-	readFileSync,
 	statSync,
 } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, join, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/host.ts";
 import {
@@ -33,6 +32,7 @@ import {
 	WORK_TREE_CLAIMS,
 	WORK_TREES_SWEPT,
 } from "../../lib/core/work/events.ts";
+import { checkoutNamedBy } from "../../lib/core/work/sweep-branches.ts";
 import { everyRealmsDir, whyRealmsUnlisted } from "../../lib/internal/paths.ts";
 import { isId, prefixOf } from "../../lib/internal/quest/creation/id.ts";
 import {
@@ -312,7 +312,7 @@ function whyLeftOut(dir: string, walk: DiscoveryResult): string {
  * hand-registered tree has, is kept, as the mark promises. A session
  * working in a tree the broker cut adopts it, so a tree in the broker's
  * folder goes by the idle rules, which keep whatever is found only
- * there, adopted or not. Says what each quest walked holds.
+ * there, whatever its mark. Says what each quest walked holds.
  */
 function claimFrom(
 	walks: readonly DiscoveryResult[],
@@ -332,11 +332,10 @@ function claimFrom(
 		// that may take; one that only asks what is held reads nothing.
 		const letGo =
 			mayTake === undefined ? new Set<string>() : olderInEachRepo(trees);
-		const cut = cutTreeDir() + sep;
 		for (const tree of trees) {
 			if (
 				letGo.has(tree.path) &&
-				(tree.origin === "scaffolded" || tree.path.startsWith(cut))
+				(tree.origin === "scaffolded" || inCutFolder(tree.path))
 			) {
 				older.push(tree.path);
 			} else kept.add(tree.path);
@@ -414,27 +413,23 @@ function olderInEachRepo(trees: readonly QuestTree[]): Set<string> {
  * repository of its own, and none would ever go.
  */
 function repositoryOf(tree: QuestTree): string {
-	const recorded = tree.repoRoot ?? "";
-	let common: string;
-	try {
-		const pointer = readFileSync(join(tree.path, ".git"), "utf8").trim();
-		if (!pointer.startsWith(GIT_POINTER)) return recorded;
-		const gitDir = resolve(tree.path, pointer.slice(GIT_POINTER.length));
-		common = resolve(
-			gitDir,
-			readFileSync(join(gitDir, "commondir"), "utf8").trim(),
-		);
-	} catch {
-		// No linked worktree's files to read, as for a main checkout, a
-		// folder that isn't a checkout or one git is still writing: the
-		// root the quest recorded is the best word on its repository.
-		return recorded;
-	}
-	return basename(common) === ".git" ? dirname(common) : common;
+	// Read as plain files only, never a fifo, a device or a link, since
+	// this runs in the listener every conversation on a host shares. No
+	// linked worktree's files to read, as for a main checkout, a folder
+	// that isn't a checkout or one git is still writing, leaves the root
+	// the quest recorded as the best word on its repository.
+	return checkoutNamedBy(tree.path) ?? tree.repoRoot ?? "";
 }
 
-/** How a linked worktree's `.git` file opens, naming its own git folder. */
-const GIT_POINTER = "gitdir: ";
+/**
+ * Whether a tree sits in the broker's own folder, both spelled as the
+ * disk resolves them: an adopted tree's path is git's, which resolves
+ * links, while the broker's folder is spelled as the environment names
+ * it, so a linked state folder would otherwise match nothing.
+ */
+function inCutFolder(path: string): boolean {
+	return canonicalPath(path).startsWith(canonicalPath(cutTreeDir()) + sep);
+}
 
 /**
  * Drop a tree a sweep took from every live quest that listed it, since
