@@ -17,7 +17,7 @@ import {
 	firstRead,
 	humusDir,
 	logEndsOnOwnWords,
-	logIsPlain,
+	logIsNotPlain,
 	logSaysOwnWords,
 	necromassOf,
 	ownWordsAsk,
@@ -383,9 +383,13 @@ describe("a session's own words", () => {
 				logSaysOwnWords(linked, 0),
 				"nor read for a line past an ask",
 			).toBe(false);
-			expect(logIsPlain(log), "the log itself is plain").toBe(true);
-			expect(logIsPlain(linked), "a link to it is not").toBe(false);
-			expect(logIsPlain(join(dir, "gone.jsonl")), "nor a log gone").toBe(false);
+			expect(logIsNotPlain(log), "the log itself is plain").toBe(false);
+			expect(logIsNotPlain(linked), "a link to it is not").toBe(true);
+			expect(logIsNotPlain(dir), "nor a folder").toBe(true);
+			expect(
+				logIsNotPlain(join(dir, "gone.jsonl")),
+				"a log gone is no kind at all",
+			).toBe(false);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

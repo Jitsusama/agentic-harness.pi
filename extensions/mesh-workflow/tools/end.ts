@@ -19,7 +19,7 @@ import {
 } from "../../../lib/internal/process-ticks.ts";
 import {
 	logEndsOnOwnWords,
-	logIsPlain,
+	logIsNotPlain,
 	logSaysOwnWords,
 	ownWordsAsk,
 	waitForOwnWords,
@@ -124,7 +124,7 @@ const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
 	unread:
 		" Its log isn't on this machine, so it wasn't asked for its necromass line.",
 	unplain:
-		" Its log isn't a plain file, so its line couldn't be read and it wasn't asked for one.",
+		" It was asked for its necromass line, but its log isn't a plain file, so whether it wrote one couldn't be read here.",
 	unsent: " Its necromass ask couldn't be sent, so it ended without one.",
 	unasked: "",
 };
@@ -146,9 +146,6 @@ async function ownWordsFirst(
 		((one: string) => indexSessionFiles(sessionsDir()).get(one));
 	const log = logOf(target.session);
 	if (!log) return "unread";
-	// A link is never followed, so a line written through one would
-	// never be read: asking would only wait out the whole wait.
-	if (!logIsPlain(log)) return "unplain";
 	if (logEndsOnOwnWords(log)) return "kept";
 	if ((await tickedStanding(target.owner)) !== "running") return "unasked";
 	let from = 0;
@@ -187,7 +184,10 @@ async function ownWordsFirst(
 			? {}
 			: { lookMs: at.ownWords.lookMs }),
 	});
-	return written ? "written" : "unwritten";
+	if (written) return "written";
+	// A line written through a link is never read here, though the sweep
+	// that keeps it may follow one, so the session is still asked.
+	return logIsNotPlain(log) ? "unplain" : "unwritten";
 }
 
 /** Tell a session asked for its line that it is not being ended after all. */

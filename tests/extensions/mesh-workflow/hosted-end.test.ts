@@ -173,27 +173,46 @@ it("asks a session for its necromass line before it ends it, waiting a bounded t
 	expect(ended, "the end goes ahead without it").toHaveLength(3);
 	quiet.self.dispose();
 
-	// A link is never read through, so its session isn't asked and waited out.
+	// A link is never read through, but the sweep may follow it, so its
+	// session is asked all the same and told truly why no line was seen.
 	const linked = join(hosted.root, "bravo-linked.jsonl");
 	symlinkSync(log, linked);
 	const asked = pivots.length;
 	const throughLink = orchestrator(a.ctx.cwd, presences, {
 		wakeParked: () => false,
 		sent: (message) => pivots.push(message.intent),
-		ownWords: { logOf: () => linked, waitMs: 60_000, lookMs: 5 },
+		ownWords: { logOf: () => linked, waitMs: 50, lookMs: 5 },
 		endProcess: async (_owner, by) => {
 			ended.push(by);
 			return "ended";
 		},
 	});
-	expect(await throughLink.end("BBBBBBBB")).toContain(
-		"Its log isn't a plain file",
+	const saidThroughLink = await throughLink.end("BBBBBBBB");
+	expect(saidThroughLink).toContain("its log isn't a plain file");
+	expect(saidThroughLink).not.toContain("wrote none in time");
+	expect(pivots, "a session whose log is a link is asked").toHaveLength(
+		asked + 1,
 	);
-	expect(pivots, "a session whose log is a link isn't asked").toHaveLength(
-		asked,
-	);
-	expect(ended, "and is ended at once").toHaveLength(4);
+	expect(ended, "and ended after the wait").toHaveLength(4);
 	throughLink.self.dispose();
+
+	// A log gone since it was found is asked as before, not called a kind.
+	const gone = join(hosted.root, "bravo-gone.jsonl");
+	const throughGone = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => pivots.push(message.intent),
+		ownWords: { logOf: () => gone, waitMs: 50, lookMs: 5 },
+		endProcess: async (_owner, by) => {
+			ended.push(by);
+			return "ended";
+		},
+	});
+	const saidGone = await throughGone.end("BBBBBBBB");
+	expect(saidGone).toContain("wrote none in time");
+	expect(pivots, "a session whose log is gone is asked").toHaveLength(
+		asked + 2,
+	);
+	throughGone.self.dispose();
 });
 
 it("ends nothing when its call is stopped, its right lapses or its address changes hands in the wait, waits however the ask's record went, and ends anyway when the ask can't be sent", async () => {

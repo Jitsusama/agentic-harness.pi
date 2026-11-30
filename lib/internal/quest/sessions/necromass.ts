@@ -478,14 +478,16 @@ function textFrom(path: string, from: number): string {
 }
 
 /**
- * Whether a session's log is a plain file, the only kind its lines are
- * read from: a link, a pipe, a device or a log gone is not.
+ * Whether what stands at a session's log is something other than a plain
+ * file (a link, a pipe, a device or a folder), whose lines are never read
+ * here. Nothing there, or nothing that can be looked at, is not.
  */
-export function logIsPlain(log: string): boolean {
+export function logIsNotPlain(log: string): boolean {
 	try {
-		return lstatSync(log).isFile();
+		return !lstatSync(log).isFile();
 	} catch {
-		// A log that can't be looked at is none to read.
+		// A log gone, or one that can't be looked at, is told apart by its
+		// readers, which find nothing in it, not by its kind.
 		return false;
 	}
 }
