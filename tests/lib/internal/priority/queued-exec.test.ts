@@ -20,6 +20,8 @@ import {
 } from "../../../../lib/core/exec/index.ts";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
+	QUEUED_LIMIT_MS,
+	queuedCheck,
 	queuedExec,
 	WORLD_PUSH_TURN,
 } from "../../../../lib/internal/priority/queued-exec.ts";
@@ -431,5 +433,47 @@ describe("World's push gate's turn", () => {
 			"back",
 		);
 		expect(result.code).toBe(EXIT_TIMED_OUT);
+	});
+});
+
+describe("a push check put through the machine's queue", () => {
+	/** An exec maker remembering each clock it was asked for and each call. */
+	function clocked() {
+		const clocks: number[] = [];
+		const asked: [string, string[]][] = [];
+		return {
+			clocks,
+			asked,
+			execFor: (timeoutMs: number): Exec => {
+				clocks.push(timeoutMs);
+				return async (command, args) => {
+					asked.push([command, args]);
+					return { code: 0, stdout: "", stderr: "" };
+				};
+			},
+		};
+	}
+
+	it("runs a check the queue leaves at once, on its own clock", async () => {
+		keepQueue();
+		const made = clocked();
+		await queuedCheck("echo checked", root, 90, made.execFor);
+		expect(made.clocks).toEqual([90_000]);
+		expect(made.asked).toEqual([["bash", ["-c", "echo checked"]]]);
+		expect(jobs()).toEqual([]);
+	});
+
+	it("runs a heavy check as the queue's shell, its own clock starting at its turn", async () => {
+		keepQueue();
+		const made = clocked();
+		await queuedCheck("cargo build", root, 90, made.execFor);
+		expect(made.clocks).toEqual([QUEUED_LIMIT_MS]);
+		const [command, args] = at(made.asked, 0);
+		expect(command).toBe("bash");
+		const shell = args[1] ?? "";
+		const [job] = jobs();
+		expect(job).toBeDefined();
+		expect(shell).toContain(`__job='${job.id}'`);
+		expect(shell).toContain("timeout 90 bash -c 'cargo build'");
 	});
 });

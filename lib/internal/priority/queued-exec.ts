@@ -15,7 +15,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import type { Exec, Turn } from "../../core/exec/index.ts";
+import type { Exec, ExecResult, Turn } from "../../core/exec/index.ts";
 import { behindThrough } from "../../core/work/fetch-rules.ts";
 import type { Held } from "../sandbox/tree-git.ts";
 import { queuedCommand } from "./turn.ts";
@@ -143,6 +143,34 @@ function behind(
 		? [command, [...args]]
 		: ["bash", behindThrough(through, command, args)];
 }
+
+/**
+ * A push check's shell text run in `cwd`, waiting first for its turn
+ * when the queue takes it, as the bash tool's would. The work tool ran
+ * a repository's checks before a push straight away, so a typecheck
+ * or test run started there skipped the queue every other one waits in.
+ *
+ * `execFor` makes the exec for a clock. One the queue doesn't take runs
+ * at once on the check's own `seconds`. One it takes runs as the queue's
+ * shell on {@link QUEUED_LIMIT_MS}, since its wait counts, while the
+ * check keeps its own `seconds` from when its turn comes, through
+ * `timeout`, so a hung check is still stopped on time.
+ */
+export function queuedCheck(
+	run: string,
+	cwd: string,
+	seconds: number,
+	execFor: (timeoutMs: number) => Exec,
+): Promise<ExecResult> {
+	const bounded = (turned: string) =>
+		`timeout ${seconds} bash -c ${shellWord(turned)}`;
+	const shell = queuedCommand(run, cwd, bounded);
+	return shell === bounded(run)
+		? execFor(seconds * MS_PER_SECOND)("bash", ["-c", run])
+		: execFor(QUEUED_LIMIT_MS)("bash", ["-c", shell]);
+}
+
+const MS_PER_SECOND = 1000;
 
 /** `command` and `args` as one shell line. */
 function shellLine(command: string, args: readonly string[]): string {
