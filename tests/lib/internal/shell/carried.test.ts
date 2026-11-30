@@ -242,9 +242,11 @@ describe("carried work", () => {
 });
 
 // A Mac has no /proc: its proof is what `ps` shows of the pid's command
-// line, since Apple's /bin/bash shows `-E` no environment, and a pid it
-// can't say of, gone or printed twice, is never the call, so a stop never
-// kills a pid taken again with its group (#2495 F23, F17).
+// line, since Apple's /bin/bash shows `-E` no environment. A pid it can't
+// say of, gone or printed twice, is never proved the call, so a stop never
+// kills a pid taken again with its group (#2495 F23, F17); but a look
+// leaves it running, as an unreadable /proc does, so a ps that fails is
+// never said to have ended a call that runs on (#2495 F83, F89).
 describe("whether a pid is still the call it was, on a Mac", () => {
 	const unreadable = () => {
 		throw new Error("no /proc");
@@ -263,7 +265,7 @@ describe("whether a pid is still the call it was, on a Mac", () => {
 	const another = showing(false);
 	const none = showing(undefined);
 
-	it("is only where ps proves the call's shell", () => {
+	it("is where ps proves the call's shell or can't say, never where it shows another's", () => {
 		const asked: string[] = [];
 		expect(
 			carriesMark(4242, "m1", unreadable, showing(4242, asked)()),
@@ -275,13 +277,14 @@ describe("whether a pid is still the call it was, on a Mac", () => {
 		);
 		expect(
 			carriesMark(4242, "m1", unreadable, none()),
-			"one ps can't say of is not the call",
-		).toBe(false);
+			"one ps can't say of is left to its pid",
+		).toBe(true);
 	});
 
-	it("is there only while ps shows its mark", () => {
+	it("is there while ps shows its mark or can't say, and not once it shows another's", () => {
 		expect(alive(process.pid, "m1", marked()), "shown marked").toBe(true);
-		expect(alive(process.pid, "m1", none()), "shown none").toBe(false);
+		expect(alive(process.pid, "m1", none()), "ps can't say").toBe(true);
+		expect(alive(process.pid, "m1", another()), "another's").toBe(false);
 	});
 
 	it("is proved only where ps shows the mark, never for pid 1 or below", () => {

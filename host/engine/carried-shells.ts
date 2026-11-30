@@ -301,13 +301,15 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 	const move =
 		options.move ??
 		((path: string, pid: number) => writeFile(path, `${pid}\n`));
-	// Where no process table can say a pid is still the call it was, as on
-	// a Mac whose `ps` can't be run, a reused pid could lead anyone's
-	// group, so none is judged running and none is ever killed: each
-	// record is let go unread. A Mac's table proves the call's mark.
+	// Where no process table can say a pid is still the call it was, a
+	// reused pid could lead anyone's group, so none is judged running and
+	// none is ever killed: each record is let go unread. A Mac's table
+	// proves the call by its line at each look, never by one read as the
+	// host starts, so a `ps` that failed then lets nothing go for good: a
+	// call it still can't say of is neither stopped nor let go.
 	const judge =
 		options.running ??
-		(!readsProcesses(table) ? () => false : onMac ? runningOn(table) : running);
+		(onMac ? runningOn(table) : readsProcesses(table) ? running : () => false);
 	// Whether a call runs, or nothing while that can't be read: such a
 	// call is neither stopped nor let go, and the next look asks again.
 	const runs = async (work: CarriedShell): Promise<boolean | undefined> => {

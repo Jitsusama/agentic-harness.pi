@@ -360,6 +360,11 @@ async function reapWhere(
 			else dying.push([pid, group]);
 		}
 		if (dying.length === 0) break;
+		// The host's own group unread, as when a Mac's `ps` failed for the
+		// moment, a marked process in it would take the host with its
+		// group, so this reap ends no more and the next tries.
+		if (own === undefined)
+			return { groups: [...groups], pids: [...pids], waited: true };
 		for (const [pid, group] of dying) {
 			if (group === own || holdingKept.has(group)) {
 				pids.add(pid);

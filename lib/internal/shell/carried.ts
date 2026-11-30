@@ -134,8 +134,10 @@ function psCarries(pid: number, mark: string, mac: MacReading): boolean {
  * environment carries the mark, false when it carries another, and true
  * when /proc can't be read (not ours to read), which leaves the pid to
  * say. A Mac reads it through `ps`, which shows every process of this
- * account's, so there one it can't read, gone or another's, is not the
- * call: a pid taken again is never judged the call on its word alone.
+ * account's: one whose line is another's is not the call, and one `ps`
+ * can't say of, as when it failed, is left to its pid too, so a look
+ * never says a call ended while it runs on. A kill leans on
+ * {@link provedCall} instead, which proves nothing of it.
  */
 export function carriesMark(
 	pid: number,
@@ -143,7 +145,8 @@ export function carriesMark(
 	read: (file: string) => string = (file) => readFileSync(file, "latin1"),
 	mac: MacReading = {},
 ): boolean {
-	if (onMac(mac)) return psCarries(pid, mark, mac);
+	if (onMac(mac))
+		return (mac.shell ?? callShellNow)(pid, mark, undefined) !== false;
 	let environ: string;
 	try {
 		environ = read(`/proc/${pid}/environ`);

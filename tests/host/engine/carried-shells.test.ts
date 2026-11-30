@@ -246,6 +246,35 @@ describe("carried shells", () => {
 			).toEqual(["j1"]);
 		});
 
+		it("judges a call by its line even where ps failed to read the host as it started", async () => {
+			now = STRAY_FOR_MS + 1;
+			writeFileSync(
+				join(stateDir, KEPT_FILE),
+				`${JSON.stringify([due("m1")])}\n`,
+			);
+			let reads = 0;
+			await make({
+				platform: "darwin",
+				running: undefined,
+				table: {
+					...table({
+						[process.pid]: {
+							cgroup: OWN,
+							environ: {},
+							command: lineOf("m1"),
+							started: CALL_STARTED_S,
+						},
+					}),
+					// The first read failed for the moment; every later one reads.
+					absent: () => {
+						reads += 1;
+						return reads === 1;
+					},
+				},
+			}).look(() => false);
+			expect(stopped, "its own line still proves it the call").toHaveLength(1);
+		});
+
 		it("keeps calls with neither a jobs cgroup nor scopes", () => {
 			expect(make({ jobs: "", scoped: false, platform: "darwin" }).keeps).toBe(
 				true,

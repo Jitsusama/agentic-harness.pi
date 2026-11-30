@@ -136,6 +136,20 @@ describe("reaping a conversation's tool children", () => {
 		).toEqual([1, 2]);
 	});
 
+	it("kills nothing while the host's own group can't be read, as a Mac's ps can fail", async () => {
+		const table = fakeTable({
+			2: { group: 1, env: {} },
+			5: { group: 1, env: conversationMarker("a", HOST) },
+			10: { group: 10, env: conversationMarker("a", HOST) },
+		});
+		expect(await reapToolChildren("a", table)).toEqual({
+			groups: [],
+			pids: [],
+			waited: true,
+		});
+		expect(table.killed, "nothing, least of all the host's group").toEqual([]);
+	});
+
 	it("spares a group handed on to another process, which says its end", async () => {
 		const table = fakeTable({
 			1: { group: 1, env: {} },
