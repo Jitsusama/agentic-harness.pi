@@ -967,6 +967,19 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away, "run again, it ends").toBeUndefined();
 	});
 
+	it("changes nothing when a bare /away in the void can't read the machine's word", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+		writeFileSync(machineAwayPath(), "not a word");
+
+		await pi.command("away");
+
+		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
+			"not a word",
+		);
+		expect(pi.notices.at(-1)).toContain(`word at ${machineAwayPath()}`);
+	});
+
 	it("says a new goal from the void rather than ending the absence", async () => {
 		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
 		await pi.fire("session_start");
@@ -1120,8 +1133,12 @@ describe("across the machine", () => {
 		rmSync(machineAwayPath(), { force: true });
 		mkdirSync(machineAwayPath(), { recursive: true });
 
+		const answer = await pi.sayBack();
 		await pi.command("away", "off");
 
+		expect(answer, "a folder can't be rewritten").toContain(
+			"what is at that path has to be removed",
+		);
 		expect(isAway()).toBe(false);
 		expect(pi.notices.at(-1)).toContain("couldn't be told");
 		rmSync(machineAwayPath(), { recursive: true, force: true });

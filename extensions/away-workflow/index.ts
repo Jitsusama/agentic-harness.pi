@@ -140,6 +140,7 @@ import {
 	returnMessage,
 	VOID_AWAY,
 	VOID_UNTOLD,
+	voidUnread,
 } from "./messages.ts";
 import {
 	EVERY_NOTICE,
@@ -699,6 +700,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		handler: async (args, ctx) => {
 			latest = ctx;
 			const off = args.trim() === "off";
+			// A bare /away in the void over a word it can't read would write
+			// a fresh absence over it, sending back every session that is back.
+			if (isTheVoid(ctx.cwd) && args.trim() === "" && machineWordUnreadable()) {
+				ctx.ui.notify(voidUnread(machineAwayPath()), "warning");
+				return;
+			}
 			// The void is never away itself, so there it is the machine's word
 			// that a bare /away ends; one with a goal says the goal afresh.
 			const on = isTheVoid(ctx.cwd)
