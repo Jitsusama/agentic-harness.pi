@@ -14,8 +14,8 @@
  * `background`; a codemode script's calls are never handed off, nor
  * are a print or JSON run's, which exits as its prompts end. A
  * session started with `PI_SANDBOX=strict` runs each command under
- * Landlock, with no credentials and no sockets but name lookups and
- * Nix's untrusted door (sandbox.ts); in the agent fence, a git command
+ * Landlock, with no credentials but what its machine grants and no
+ * sockets but name lookups and Nix's untrusted door (sandbox.ts); in the agent fence, a git command
  * the read-only shared git folder failed is told the route and counted
  * (fence/fence-git-route.ts). Each command keeps its output and
  * end on disk while it runs, so a session moving to a host can hand a
@@ -67,6 +67,10 @@ import {
 	askTheCloudAhead,
 	sandboxFor,
 } from "../../lib/internal/sandbox/sandbox.ts";
+import {
+	strictGrants,
+	strictSaid,
+} from "../../lib/internal/sandbox/strict-said.ts";
 import { sweepKeptNowAndThen } from "../../lib/internal/shell/kept.ts";
 import { watchSshGuard } from "../../lib/internal/shell/ssh-guard.ts";
 import {
@@ -280,9 +284,7 @@ export default function shellWorkflow(pi: ExtensionAPI) {
 				? [macFenceSaid(sandbox.asked), ...(sandbox.note ? [sandbox.note] : [])]
 				: []),
 			...(sandbox.kind === "strict"
-				? [
-						"Commands run in a strict sandbox, since this session reads what strangers wrote: no credentials, no SSH or signing agent, no session or system bus, writes only to the working folder and the sandbox's own TMPDIR and cache (not /tmp or ~/.cache), and Nix as an untrusted user. gcloud, where the machine gives a token, acts as the agents' own cloud account in its one project, never the person's login. A refusal there is the sandbox, not a fault: do the work another way, or say what needs the person.",
-					]
+				? [strictSaid(strictGrants(sandbox.grants))]
 				: []),
 			...(sandbox.kind === "fence"
 				? [

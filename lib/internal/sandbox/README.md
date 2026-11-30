@@ -24,6 +24,9 @@ sandbox its hour-long tokens.
   another account's, since its next command is granted write there;
   and empties a pid's temporary folder the first time, once checked.
 
+- **`strict-said.ts`**: what a strict session is told its sandbox
+  holds: no credentials, or, where its machine grants more, that the
+  grants can hold credentials, with the rules git uses them under.
 - **`machine-grants.ts`**: what a machine's owner adds to the strict
   profile, from `/etc/pi-sandbox/strict-grants.json`, honoured only
   where nothing but root could have written it: how a World cloud
