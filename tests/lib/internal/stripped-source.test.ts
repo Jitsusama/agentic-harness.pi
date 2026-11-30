@@ -5,6 +5,7 @@
  * stripped-source-node.test.ts.
  */
 
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import {
 	chmod,
 	mkdir,
@@ -298,6 +299,28 @@ describe("entryWriter", () => {
 		expect((await stat(folder)).mode & 0o777).toBe(0o700);
 		expect((await stat(join(folder, "e1"))).mode & 0o777).toBe(0o600);
 		expect(made).toHaveBeenCalled();
+	});
+
+	it("writes what it holds as the process exits, before its turn comes", () => {
+		const folder = join(root, "cache", "key");
+		let exit = () => {};
+		const keep = entryWriter({
+			folder,
+			held: root,
+			served: "/install/one",
+			version: "v22.23.5",
+			onExit: (finish) => {
+				exit = finish;
+			},
+		});
+		keep(join(folder, "e1"), "module\none");
+		keep(join(folder, "e2"), "module\ntwo");
+		// A process that exits in the loading that made them never reaches
+		// the write it queued, so the exit writes them, there and then.
+		exit();
+		expect(readdirSync(folder).sort()).toEqual(["e1", "e2", "root"]);
+		expect(readFileSync(join(folder, "e2"), "utf8")).toBe("module\ntwo");
+		expect(statSync(join(folder, "e1")).mode & 0o777).toBe(0o600);
 	});
 
 	it("says once where it can't write, and keeps nothing more", async () => {

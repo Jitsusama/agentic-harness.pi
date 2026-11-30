@@ -109,6 +109,12 @@ export interface WriterParts {
 	readonly report?: (said: string) => void;
 	/** Told once the folder is made and stands as a start would read from it. */
 	readonly made?: () => void;
+	/**
+	 * Given, at the first entry, what writes every entry still held there
+	 * and then: node's exit, by default, so a process that ends before the
+	 * write's turn still keeps what it stripped.
+	 */
+	readonly onExit?: (finish: () => void) => void;
 }
 
 /** A writer of an install's entries. */

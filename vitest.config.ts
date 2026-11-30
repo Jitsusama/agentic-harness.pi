@@ -124,6 +124,7 @@ const PROCESS_TESTS = [
 	"tests/host/engine/compacted-reads.test.ts",
 	"tests/host/engine/carried-runs.test.ts",
 	"tests/host/engine/engine.test.ts",
+	"tests/host/engine/stripped-start.test.ts",
 	"tests/host/parity/parity.test.ts",
 	"tests/host/soak/soak.test.ts",
 	"tests/host/soak/soak-parked.test.ts",

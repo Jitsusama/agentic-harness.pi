@@ -1,0 +1,72 @@
+/**
+ * A host started as its unit starts it, on the node the host's pi runs
+ * on, keeps what node stripped of its TypeScript, so its next start reads
+ * that back rather than loading node's stripper. The tests' own node is
+ * one the cache stands aside on, so only this lane sees it keep anything
+ * (scripts/pi-host.test.ts checks the order on any node).
+ */
+import { execFile } from "node:child_process";
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ROOT_FILE } from "../../../lib/internal/stripped-source-sweep.mjs";
+import { hostNodeFor } from "../end-to-end/support/host-pi.ts";
+
+const run = promisify(execFile);
+const SCRIPT = join(
+	import.meta.dirname,
+	"..",
+	"..",
+	"..",
+	"scripts",
+	"pi-host.mjs",
+);
+/** How long a host refused for want of its proof may take, under a busy machine. */
+const ONE_RUN_MS = 20_000;
+
+let node = "";
+let home = "";
+beforeEach(({ skip }) => {
+	node = hostNodeFor(skip);
+	home = realpathSync(mkdtempSync(join(tmpdir(), "h2-stripped-start-")));
+});
+afterEach(() => {
+	rmSync(home, { recursive: true, force: true });
+});
+
+/** The entries the cache kept under `home`, by name, its root files aside. */
+function keptUnder(state: string): string[] {
+	return readdirSync(
+		join(state, "pi", "agentic-harness.pi", "stripped-source"),
+		{
+			recursive: true,
+			withFileTypes: true,
+		},
+	)
+		.filter((entry) => entry.isFile() && entry.name !== ROOT_FILE)
+		.map((entry) => entry.name);
+}
+
+describe("a host's start on the host's node", { timeout: ONE_RUN_MS }, () => {
+	it("keeps what node stripped of the host's TypeScript", async () => {
+		const state = join(home, ".local", "state");
+		// With no realm named, host/service/address.ts refuses it, so its
+		// TypeScript has loaded by then.
+		const ran = await run(node, [SCRIPT, "attended"], {
+			env: {
+				PATH: process.env.PATH,
+				HOME: home,
+				TMPDIR: home,
+				XDG_STATE_HOME: state,
+			},
+			timeout: ONE_RUN_MS,
+		}).then(
+			() => "ran on, unrefused",
+			(failed: { stderr?: string }) => failed.stderr ?? "",
+		);
+		expect(ran).toMatch(/needs MYCELIUM_REALM/u);
+		expect(keptUnder(state), ran).not.toEqual([]);
+	});
+});
