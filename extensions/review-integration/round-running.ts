@@ -11,9 +11,11 @@
  * round at a time unless its config's `review.mac.roundsAtOnce` lets
  * it run more (1OGSE7), and even then a further round starts only on a
  * reading of at least {@link LEAST_FREE_FOR_ANOTHER_PERCENT}% free once
- * what each round under {@link SETTLED_AFTER_MS} in will take is kept
- * back for it ({@link roundTakesPercent}), since its reviewers may not
- * have loaded and the reading may leave them out.
+ * what each round not yet settled will take is kept back for it
+ * ({@link roundTakesPercent}), since its reviewers may not have loaded
+ * and the reading may leave them out. A round settles
+ * {@link SETTLED_AFTER_MS} in, or sooner once each running reviewer's
+ * own process has run {@link LOADED_AFTER_MS}, as its lease says.
  *
  * A round takes its start, then builds its tree again and writes its
  * ledger, which for a World change can take a minute or more, and its
@@ -65,6 +67,7 @@ import {
 import { isRecord } from "../../lib/internal/record.ts";
 import { ReviewerArtifactsStore } from "../../lib/subagent/artifacts.ts";
 import {
+	type LeaseRecord,
 	STARTING_FOR_MS,
 	supervisorStanding,
 } from "../../lib/subagent/lease.ts";
@@ -86,6 +89,14 @@ export const RUNNING_LOOK_BACK_MS = 2 * 60 * 60_000;
  * younger than this has its share kept back from the reading.
  */
 export const SETTLED_AFTER_MS = 3 * 60_000;
+
+/**
+ * How long a reviewer's own process runs before it has loaded: a pi
+ * reads its extensions and session in seconds, so a round each of
+ * whose running reviewers has run this long is settled before
+ * {@link SETTLED_AFTER_MS}, and the next start need not wait for it.
+ */
+export const LOADED_AFTER_MS = 60_000;
 
 /**
  * What a round's reviewers take of a Mac once they have loaded: 3 to
@@ -188,6 +199,25 @@ export interface RunningRound {
 	readonly reviewersRunning: number;
 	/** How long it has run, so a wait behind a wedged round shows as one. */
 	readonly runningMs?: number;
+	/**
+	 * How long the youngest of its running reviewers' processes has run,
+	 * when each lease names its process's start; absent while any is yet
+	 * to start or says nothing of it.
+	 */
+	readonly reviewersUpMs?: number;
+}
+
+/**
+ * Whether `round`'s reviewers have loaded, so the memory reading counts
+ * what they take: once it is {@link SETTLED_AFTER_MS} in, or once each
+ * running reviewer's process has run {@link LOADED_AFTER_MS}. A round
+ * whose age is unknown reads as young, to keep back rather than guess.
+ */
+function settled(round: RunningRound): boolean {
+	if ((round.runningMs ?? 0) >= SETTLED_AFTER_MS) return true;
+	return (
+		round.reviewersUpMs !== undefined && round.reviewersUpMs >= LOADED_AFTER_MS
+	);
 }
 
 /** Which condition holds a start beside the rounds already running. */
@@ -348,8 +378,8 @@ async function forget(file: string): Promise<void> {
  * `atOnce` roster rounds at a time, or nothing when it may start: the
  * count once it is reached; below it, a free reading under
  * {@link LEAST_FREE_FOR_ANOTHER_PERCENT}% once `takes`% is kept back
- * for each round not yet {@link SETTLED_AFTER_MS} in, whose reviewers
- * the reading may leave out; then the same bar on the reading alone,
+ * for each round not yet settled, whose reviewers the reading may
+ * leave out; then the same bar on the reading alone,
  * or none to be had. With no round running nothing here holds it, and
  * `freePercent` is asked only once the count lets a start through.
  */
@@ -364,10 +394,7 @@ export async function roundsHeld(
 		return { by: "count", said: countSaid(running, atOnce) };
 	}
 	const free = await freePercent();
-	// A round whose age is unknown reads as young, to keep back rather than guess.
-	const young = running.filter(
-		(round) => (round.runningMs ?? 0) < SETTLED_AFTER_MS,
-	);
+	const young = running.filter((round) => !settled(round));
 	if (free !== undefined && young.length > 0) {
 		const kept = young.length * takes;
 		if (free - kept < LEAST_FREE_FOR_ANOTHER_PERCENT) {
@@ -453,6 +480,7 @@ async function stillRunning(
 			: undefined;
 	}
 	let reviewersRunning = 0;
+	const upFor: (number | undefined)[] = [];
 	for (const reviewerId of reviewers) {
 		const standing = await supervisorStanding(
 			store,
@@ -463,11 +491,49 @@ async function stillRunning(
 		);
 		if (standing.kind === "running" || standing.kind === "starting") {
 			reviewersRunning += 1;
+			upFor.push(
+				standing.kind === "running"
+					? await processUpMs(store, run.name, reviewerId, now)
+					: undefined,
+			);
 		}
 	}
-	return reviewersRunning > 0
+	if (reviewersRunning === 0) return undefined;
+	// A council asks its lead alone, and those sharing its request once
+	// the lead first responds (council.ts), so one reviewer asked says
+	// nothing of when the round's load is over: its processes count once
+	// two are asked. That holds for a roster of one model, as rounds run;
+	// one of several asks the others beside the lead, and nothing here
+	// says how many it has, so it may read settled sooner.
+	const reviewersUpMs = reviewers.length >= 2 ? youngestUp(upFor) : undefined;
+	return reviewersUpMs === undefined
 		? { runId: run.name, reviewersRunning, runningMs }
-		: undefined;
+		: { runId: run.name, reviewersRunning, runningMs, reviewersUpMs };
+}
+
+/** How long a reviewer's own process has run, as its lease says, if it says. */
+async function processUpMs(
+	store: ReviewerArtifactsStore,
+	runId: string,
+	reviewerId: string,
+	now: number,
+): Promise<number | undefined> {
+	const { leasePath } = store.paths(runId, reviewerId);
+	const lease = await store.readJson<LeaseRecord>(leasePath).catch(() => null);
+	const started = lease?.childStartedAt;
+	return typeof started === "number" ? now - started : undefined;
+}
+
+/** The least of `upFor`, or nothing when any is unknown. */
+function youngestUp(
+	upFor: readonly (number | undefined)[],
+): number | undefined {
+	let least: number | undefined;
+	for (const up of upFor) {
+		if (up === undefined) return undefined;
+		least = least === undefined ? up : Math.min(least, up);
+	}
+	return least;
 }
 
 /** Whole minutes in `ms`, never under none, said as "1 minute" or "5 minutes". */
