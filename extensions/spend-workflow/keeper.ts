@@ -194,15 +194,23 @@ export function claimLease(
 			const fd = openSync(path, "wx");
 			let ino: number;
 			try {
-				writeSync(fd, mine);
-				ino = statSync(path).ino;
+				try {
+					writeSync(fd, mine);
+					ino = statSync(path).ino;
+				} finally {
+					closeSync(fd);
+				}
 			} catch (error) {
-				// A lease with no pid reads as one being made, which would hold
-				// every keeper off until it went stale: take back what we made.
-				rmSync(path, { force: true });
+				// A lease half written, its pid missing or its close failed,
+				// would hold every keeper off until it went stale: take back
+				// what we made, and say the first failure, not the cleanup's.
+				try {
+					rmSync(path, { force: true });
+				} catch {
+					// Left for staleness to free: the write's failure is the one
+					// worth saying.
+				}
 				throw error;
-			} finally {
-				closeSync(fd);
 			}
 			const claimed = Date.now();
 			const renewing = setInterval(() => {
@@ -375,9 +383,14 @@ function startKeeper(deps: KeeperDeps, every = LOOK_EVERY_MS): () => void {
 	const timer = setInterval(() => {
 		if (looking) return;
 		looking = true;
-		void keepOnce(deps).finally(() => {
-			looking = false;
-		});
+		void keepOnce(deps)
+			.catch(() => {
+				// Nothing a look does may end the session it runs in: the ledger
+				// is kept in the background, and the next look tries again.
+			})
+			.finally(() => {
+				looking = false;
+			});
 	}, every);
 	timer.unref();
 	return () => clearInterval(timer);
