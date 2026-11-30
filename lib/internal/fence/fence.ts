@@ -726,7 +726,16 @@ const GIT_CODE = ["config", "config.worktree", "hooks", "info"] as const;
  * `commondir` that sends git to settings elsewhere, or a submodule's
  * git folder under `modules`.
  */
-const GIT_WRITTEN = ["objects", "refs", "logs", "lfs", "rr-cache"] as const;
+const GIT_WRITTEN = [
+	"objects",
+	"refs",
+	// Where a repository keeps its refs as tables, as World's does, a
+	// commit writes them here rather than in `refs`.
+	"reftable",
+	"logs",
+	"lfs",
+	"rr-cache",
+] as const;
 
 /**
  * What a command may write in the git folder `git`, which the fence
@@ -738,7 +747,11 @@ function gitWrites(git: string, place: FencePlace): string[] {
 	const own = writtenWorktrees(place)
 		.map(({ gitFolder }) => gitFolder)
 		.filter((folder) => folder.startsWith(`${git}/`));
-	return [...GIT_WRITTEN.map((name) => join(git, name)), ...own];
+	return [
+		...GIT_WRITTEN.map((name) => join(git, name)),
+		...grantedInside(git, place),
+		...own,
+	];
 }
 
 /**
@@ -918,6 +931,7 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 		trees.push(join(git, "worktrees"));
 		if (inKept(git) || beneath.includes(git)) {
 			for (const name of GIT_WRITTEN) written.push(join(git, name));
+			if (beneath.includes(git)) written.push(...grantedInside(git, place));
 		} else {
 			for (const name of GIT_CODE) kept.push(join(git, name));
 			kept.push(join(git, "worktrees"));
@@ -940,6 +954,22 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 		...bound("--bind", ownBack),
 		...bound("--ro-bind", ownKept),
 	];
+}
+
+/**
+ * What the machine grants a command write to inside `git`, a repository
+ * the fence keeps, but for what runs code (`GIT_CODE`): a World node
+ * grants its lanes `world.git`'s `worktrees`, which they cut trees in,
+ * and keeping the repository must not take back what the machine gave.
+ * A language server runs no one's ask, so takes none.
+ */
+function grantedInside(git: string, place: FencePlace): string[] {
+	if (place.served) return [];
+	return (place.naming?.write ?? []).filter((path) => {
+		if (!path.startsWith(`${git}/`)) return false;
+		const part = path.slice(git.length + 1).split("/")[0] ?? "";
+		return !(GIT_CODE as readonly string[]).includes(part);
+	});
 }
 
 /** landrun's arguments for the fence: every path, and only the listed sockets. */

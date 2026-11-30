@@ -69,4 +69,22 @@ describe("a fenced command's worktrees", () => {
 		},
 		REAL_GIT_MS,
 	);
+
+	it(
+		"hold nothing for a .git planted to name another tree's own folder, above the zone or in it",
+		() => {
+			const others = join(repo, ".git/worktrees", tree.split("/").pop() ?? "");
+			const planted = join(tree, "areas/planted");
+			mkdirSync(join(planted, "in"), { recursive: true });
+			writeFileSync(join(planted, ".git"), `gitdir: ${others}\n`);
+			expect(worktreeAbove(join(planted, "in")), "above").toBeUndefined();
+			const worktrees = sessionWorktrees(
+				planted,
+				undefined,
+				join(repo, "none"),
+			);
+			expect(worktrees.ownGitFolder, "in the working folder").toBeUndefined();
+		},
+		REAL_GIT_MS,
+	);
 });

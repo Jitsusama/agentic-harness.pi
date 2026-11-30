@@ -105,6 +105,23 @@ export function namedGitFolder(tree: string): string | undefined {
 }
 
 /**
+ * The worktree's own folder in its repository's `worktrees` that the
+ * `.git` file in `tree` names, when that folder points back at this
+ * `.git`; nothing otherwise. A command writes the `.git` file, but not
+ * another tree's way back, so a `.git` planted to name another tree's
+ * folder names nothing.
+ */
+export function ownWorktreeFolder(tree: string): string | undefined {
+	const own = namedGitFolder(tree);
+	if (!own || basename(dirname(own)) !== "worktrees") return undefined;
+	const back = readPlain(join(own, "gitdir"))?.trim();
+	if (!back) return undefined;
+	return real(resolve(own, back)) === real(join(tree, ".git"))
+		? own
+		: undefined;
+}
+
+/**
  * The git folder of the repository `cwd` is a worktree of, or nothing
  * when it isn't one.
  *
@@ -119,12 +136,9 @@ export function worktreeRepository(
 	home: string,
 ): string | undefined {
 	try {
-		const own = namedGitFolder(cwd);
-		if (!own || basename(dirname(own)) !== "worktrees") return undefined;
+		const own = ownWorktreeFolder(cwd);
+		if (!own) return undefined;
 		const repository = dirname(dirname(own));
-		const back = readPlain(join(own, "gitdir"))?.trim();
-		if (!back) return undefined;
-		if (real(resolve(own, back)) !== real(join(cwd, ".git"))) return undefined;
 		if (!statSync(join(repository, "objects")).isDirectory()) return undefined;
 		return within(home, repository) ? undefined : repository;
 	} catch {

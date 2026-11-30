@@ -12,7 +12,7 @@ import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
 import type { HeldGit } from "../fence/offload-exemption.ts";
 import { cutTreeDir, treeRecordDir, treesHeldBy } from "../work-records.ts";
-import { namedGitFolder, real, treeGit } from "./tree-git.ts";
+import { ownWorktreeFolder, real, treeGit } from "./tree-git.ts";
 
 /**
  * The worktrees a fenced command of `session` in `cwd` writes, and the
@@ -71,10 +71,14 @@ export function heldWorktrees(held: readonly string[]): HeldWorktree[] {
 	});
 }
 
-/** The folder a worktree's `.git` file names, or nothing when `cwd` has none. */
+/**
+ * The worktree's own folder the `.git` file in `cwd` names, when it
+ * points back at that `.git`; nothing when `cwd` has none, or names a
+ * folder that is another tree's, as a planted `.git` would.
+ */
 export function worktreeFolder(cwd: string): string | undefined {
 	try {
-		return namedGitFolder(cwd);
+		return ownWorktreeFolder(cwd);
 	} catch {
 		// No .git file here: a plain folder, or a clone's own git folder.
 		return undefined;
