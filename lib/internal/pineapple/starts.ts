@@ -113,7 +113,11 @@ export function startIn(name: string, args: string[]): WriteCall | undefined {
 	const preloaded =
 		valued === undefined
 			? []
-			: loadedFirst(at === -1 ? args : args.slice(0, at));
+			: loadedFirst(
+					at === -1 || testsIn(name, args.slice(0, at))
+						? args
+						: args.slice(0, at),
+				);
 	if (preloaded.some((module) => PI_CLI.test(module))) {
 		return { action: "pi", kind: "start" };
 	}
@@ -156,6 +160,13 @@ const NODE_VALUED = [
 	"--test-reporter",
 	"--test-reporter-destination",
 	"--title",
+	"-C",
+	"--conditions",
+	"--redirect-warnings",
+	"--report-filename",
+	"--cpu-prof-name",
+	"--heap-prof-name",
+	"--localstorage-file",
 ];
 
 /**
@@ -166,10 +177,46 @@ const NODE_VALUED = [
  */
 const RUNNER_VALUED = new Map<string, Set<string>>([
 	["node", new Set(NODE_VALUED)],
-	["tsx", new Set([...NODE_VALUED, "--tsconfig"])],
+	[
+		"tsx",
+		new Set([
+			...NODE_VALUED,
+			"--tsconfig",
+			"--include",
+			"--exclude",
+			"--ignore",
+		]),
+	],
 	["bun", new Set(["--preload", "-r", "--require", "--env-file", "--cwd"])],
-	["deno", new Set(["--import-map", "--config", "-c", "--cert", "--location"])],
+	[
+		"deno",
+		new Set([
+			"--import-map",
+			"--config",
+			"-c",
+			"--cert",
+			"--location",
+			"--preload",
+		]),
+	],
 ]);
+
+/**
+ * Whether the runner `name`, given `before` ahead of its first script,
+ * runs tests: then it runs every file it is named, not only the first.
+ */
+function testsIn(name: string, before: string[]): boolean {
+	if (name === "deno" || name === "bun") return before[0] === "test";
+	return before.includes("--test");
+}
+
+/**
+ * Whether `word` is a long option no list knows, giving no value after
+ * `=`, so the next word may be its value rather than the script.
+ */
+function mayTakeNext(word: string, valued: Set<string>): boolean {
+	return word.startsWith("--") && !word.includes("=") && !valued.has(word);
+}
 
 /** A word naming a script a runner can run or load. */
 const SCRIPT = /\.[cm]?[jt]s$/;
@@ -177,24 +224,36 @@ const SCRIPT = /\.[cm]?[jt]s$/;
 /**
  * Where in `args` the script a runner runs is: its first word named as
  * a script but no valued option's value, so `--env-file x` and the
- * module `--import start.mjs` loads first aren't taken for it. -1 when
- * it runs none.
+ * module `--import start.mjs` loads first aren't taken for it. A script
+ * named just after a long option no list knows may be that option's
+ * value, so the next script is taken instead and the one before read as
+ * loaded first: a start is held rather than missed. -1 when it runs
+ * none.
  */
 function scriptAt(args: string[], valued: Set<string>): number {
-	return args.findIndex(
-		(word, at) =>
-			!word.startsWith("-") &&
-			!valued.has(args[at - 1] ?? "") &&
-			SCRIPT.test(word),
-	);
+	const isScript = (word: string, at: number): boolean =>
+		!word.startsWith("-") &&
+		!valued.has(args[at - 1] ?? "") &&
+		SCRIPT.test(word);
+	let found = args.findIndex(isScript);
+	while (found > 0 && mayTakeNext(args[found - 1] ?? "", valued)) {
+		const from = found + 1;
+		const next = args
+			.slice(from)
+			.findIndex((word, at) => isScript(word, at + from));
+		if (next === -1) break;
+		found = from + next;
+	}
+	return found;
 }
 
 /**
  * The scripts named before the one a runner runs, `before`, as a word
  * or after an option's `=`. Each is read as a start in its own right,
  * whatever option names it: a module loaded first runs in full, and an
- * option no list here knows is still read. Words after the script are
- * its own arguments, which the runner loads nothing from.
+ * option no list here knows, giving its value after `=`, is still read.
+ * Words after the script are its own arguments, which the runner loads
+ * nothing from, unless it runs tests, which it runs every one of.
  */
 function loadedFirst(before: string[]): string[] {
 	return before.flatMap((word) => {
