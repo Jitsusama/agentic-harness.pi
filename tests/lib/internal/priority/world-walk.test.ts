@@ -32,25 +32,6 @@ describe("a walk of World's objects", () => {
 	const inWorld = { cwd: tree, home };
 	const elsewhere = { cwd: `${home}/src/core.nix`, home };
 
-	it("leaves a push asked only what it would send, which packs nothing", () => {
-		for (const dry of [
-			"git push --dry-run origin x",
-			"git push -n origin x",
-			"git push -un origin x",
-			"git -C ~/world/trees/w-main/src push --dry-run --porcelain origin HEAD:x",
-		]) {
-			expect(kindOf(dry, inWorld), dry).toBeUndefined();
-		}
-		// A ref named -n after `--`, and a fetch's -n (no tags), still walk.
-		for (const walking of [
-			"git push origin -- -n",
-			"git fetch -n origin",
-			"git push -o n origin x",
-		]) {
-			expect(kindOf(walking, inWorld), walking).toBe("world-walk");
-		}
-	});
-
 	it("reads git's object walks run in a World checkout as a walk", () => {
 		// 11-04, 08:04 to 08:22: six OOM kills while 3 to 5 of these ran at
 		// once from different sessions' World trees, each mapping 3 to 6 GB

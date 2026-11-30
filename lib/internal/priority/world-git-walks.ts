@@ -43,24 +43,6 @@ export const WORLD_FOLDER = "world";
 export const GIT_WALK =
 	/(?<![\w.-])git((?:\s+(?:-C\s+\S+|-c\s+\S+|--(?:git-dir|work-tree|namespace)(?:=\S+|\s+\S+)|--(?!(?:git-dir|work-tree|namespace|help)(?![\w-]))\w[\w-]*(?:=\S+)?|-(?![cCh](?:\s|$))\w[\w-]*(?:=\S+)?))*)\s+(push|fetch|pull|clone|gc|repack|pack-objects|(?:rebase|cherry-pick|revert|merge)(?!\s+--(?:abort|quit|show-current-patch|edit-todo)(?![\w-]))|sparse-checkout(?!\s+(?:list|check-rules)(?![\w-])|\s*$))(?!\s+(?:--help|-h)(?![\w-]))(?![\w.=-])(.*)$/;
 
-/** A short option bundle of push's that holds `-n`, its dry run. */
-const DRY_BUNDLE = /^-[46dfqruv]*n[46dfqruv]*$/;
-
-/**
- * Whether a walk {@link GIT_WALK} read is a push asked only to say what
- * it would send, with `--dry-run` or `-n` before any `--`: it reads the
- * remote's refs and packs nothing, so it waits for no walk's turn, where
- * it waited as a walk of World before (#2567's round, C).
- */
-function dryPush(walk: RegExpExecArray): boolean {
-	if (walk[2] !== "push") return false;
-	const words = (walk[3] ?? "").trim().split(/\s+/);
-	const end = words.indexOf("--");
-	return (end === -1 ? words : words.slice(0, end)).some(
-		(word) => word === "--dry-run" || DRY_BUNDLE.test(word),
-	);
-}
-
 /** A variable set as a step's first word, as `T=~/world/trees/a/src`. */
 const SETS = /^(?:export\s+)?([A-Za-z_]\w*)=(\S*)(?:\s+|$)/;
 
@@ -170,7 +152,7 @@ export function worldWalkSteps(
 		}
 		const after = { folder: walking.folder, also: walking.also, variables };
 		const walk = GIT_WALK.exec(step);
-		if (walk === null || dryPush(walk)) return [undefined, after] as const;
+		if (walk === null) return [undefined, after] as const;
 		const options = (walk[1] ?? "").trim().split(/\s+/);
 		const walksFrom = (from: string | undefined) => {
 			let at = from;
