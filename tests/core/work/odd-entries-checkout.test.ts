@@ -10,6 +10,7 @@
  */
 
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
@@ -25,7 +26,6 @@ import type { Exec } from "../../../lib/core/exec/index.ts";
 import { createGitHistory } from "../../../lib/core/work/history.ts";
 import {
 	oddCheckoutIn,
-	oddLockIn,
 	oddLockWords,
 } from "../../../lib/core/work/odd-entries.ts";
 import {
@@ -117,17 +117,38 @@ describe("a main checkout's own git folder", () => {
 		}
 	});
 
-	it("passes links to files and folders, as a git-new-workdir checkout keeps its refs", () => {
+	it("passes the links git-new-workdir makes to another checkout's files and folders", () => {
 		const store = join(root, "store");
-		mkdirSync(join(store, "refs", "heads"), { recursive: true });
+		for (const folder of [
+			"refs/heads",
+			"logs/refs",
+			"objects/pack",
+			"info",
+			"hooks",
+			"rr-cache",
+		]) {
+			mkdirSync(join(store, folder), { recursive: true });
+		}
 		writeFileSync(join(store, "refs", "heads", "main"), COMMIT);
 		writeFileSync(join(store, "packed-refs"), "# pack-refs\n");
+		writeFileSync(join(store, "objects", "pack", "pack-1.idx"), "");
+		writeFileSync(join(store, "info", "exclude"), "");
 		rmSync(join(git, "refs"), { recursive: true });
-		symlinkSync(join(store, "refs"), join(git, "refs"));
-		symlinkSync(join(store, "packed-refs"), join(git, "packed-refs"));
-		mkdirSync(join(store, "logs", "refs"), { recursive: true });
+		rmSync(join(git, "config"));
+		writeFileSync(join(store, "config"), "[core]\n");
 		mkdirSync(join(git, "logs"));
-		symlinkSync(join(store, "logs", "refs"), join(git, "logs", "refs"));
+		for (const linked of [
+			"refs",
+			"logs/refs",
+			"objects",
+			"info",
+			"hooks",
+			"rr-cache",
+			"config",
+			"packed-refs",
+		]) {
+			symlinkSync(join(store, linked), join(git, linked));
+		}
 
 		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
@@ -172,12 +193,20 @@ describe("a main checkout's own git folder", () => {
 		expect(wordsOf()).toContain(`move that "${path}" aside by hand`);
 	});
 
-	it("refuses a link to a fifo where git reads, as reaching a fifo", () => {
+	it("refuses a link deep in a walk without following it, though it reaches a fifo", () => {
 		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
 		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
 		symlinkSync(join(root, "elsewhere"), join(git, "refs/remotes/origin/HEAD"));
 
-		expect(wordsOf()).toContain('holds "refs/remotes/origin/HEAD" as a fifo');
+		expect(wordsOf()).toContain('holds "refs/remotes/origin/HEAD" as a link,');
+	});
+
+	it("refuses a link to a fifo at the git folder's top, which git opens by name", () => {
+		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+		rmSync(join(git, "config"));
+		symlinkSync(join(root, "elsewhere"), join(git, "config"));
+
+		expect(wordsOf()).toContain('holds "config" as a fifo');
 	});
 
 	it("refuses a fifo in a refs folder linked elsewhere, which git follows", () => {
@@ -190,12 +219,44 @@ describe("a main checkout's own git folder", () => {
 		expect(wordsOf()).toContain('holds "refs/heads/main" as a fifo');
 	});
 
-	it("refuses a link to a folder deep in a walk, which git never makes there, naming it", () => {
-		mkdirSync(join(root, "elsewhere"));
-		symlinkSync(join(root, "elsewhere"), join(git, "refs", "heads", "away"));
+	it.each([
+		["a folder", "folder"],
+		["a file", "file"],
+	])(
+		"refuses a link to %s deep in a walk, which git never makes there, naming it",
+		(_, kind) => {
+			const elsewhere = join(root, "elsewhere");
+			if (kind === "folder") mkdirSync(elsewhere);
+			else writeFileSync(elsewhere, COMMIT);
+			symlinkSync(elsewhere, join(git, "refs", "heads", "away"));
 
-		expect(wordsOf()).toContain(
-			`the checkout whose git folder is ${git} holds "refs/heads/away" as a link to a folder`,
+			expect(wordsOf()).toContain(
+				`the checkout whose git folder is ${git} holds "refs/heads/away" as a link, which git never makes there`,
+			);
+		},
+	);
+
+	it.skipIf(process.getuid?.() === 0)(
+		"refuses a folder it may not list, in which git still opens a fifo by name",
+		() => {
+			fifoAt("refs/heads/fix/thing");
+			chmodSync(join(git, "refs", "heads", "fix"), 0o111);
+			try {
+				expect(wordsOf()).toContain(
+					'holds "refs/heads/fix" as a folder that can\'t be listed or looked in here',
+				);
+			} finally {
+				chmodSync(join(git, "refs", "heads", "fix"), 0o755);
+			}
+		},
+	);
+
+	it("leaves to git what lies past the most it looks at, refusing nothing for the size", () => {
+		fifoAt("refs/remotes/origin/main");
+
+		expect(oddCheckoutIn(git, 2), "past the bound").toBeUndefined();
+		expect(oddCheckoutIn(git, 100)?.at, "within it").toBe(
+			"refs/remotes/origin/main",
 		);
 	});
 
@@ -203,7 +264,7 @@ describe("a main checkout's own git folder", () => {
 		symlinkSync(".", join(git, "refs", "a"));
 		symlinkSync(join(git, "refs"), join(git, "refs", "b"));
 
-		expect(wordsOf()).toMatch(/holds "refs\/[ab]" as a link to a folder/);
+		expect(wordsOf()).toMatch(/holds "refs\/[ab]" as a link,/);
 	});
 
 	it("quotes a name a sandboxed command chose, writing its newline and escapes out", () => {
@@ -221,12 +282,6 @@ describe("a main checkout's own git folder", () => {
 		fifoAt("objects/ab/cdef");
 
 		expect(oddCheckoutIn(git)).toBeUndefined();
-	});
-
-	it("is found by a listing, after every entry", () => {
-		fifoAt("refs/remotes/origin/main");
-
-		expect(oddLockIn(git)?.entry).toBe(git);
 	});
 
 	it("lists no worktrees beside a checkout whose HEAD is a fifo, asking git nothing at all", async () => {

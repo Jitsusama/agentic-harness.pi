@@ -5,7 +5,8 @@
  * Too many open files says nothing of what stands there, so an entry or
  * a checkout whose file fails that way is neither passed, which would let
  * git wait on it, nor called unlike git's, which would send the person to
- * mend a sound file. Opening is made to fail for one file at a time.
+ * mend a sound file. Opening, looking at or listing is made to fail for
+ * one file at a time.
  */
 
 import {
@@ -41,22 +42,34 @@ beforeAll(async () => {
 	entries = await import("../../../lib/core/work/odd-entries.ts");
 });
 
-/** The file whose opening fails, and how. */
+/** The file whose opening, looking at or listing fails, and how. */
 const disk = vi.hoisted(() => ({
 	faulty: undefined as string | undefined,
+	call: "open" as "open" | "lstat" | "opendir",
 	code: "EMFILE",
 }));
 
 vi.mock("node:fs", async (importOriginal) => {
 	const real = await importOriginal<typeof import("node:fs")>();
-	const openSync = ((...args: Parameters<typeof real.openSync>) => {
-		if (String(args[0]) === disk.faulty)
+	const fails = (call: typeof disk.call, path: unknown) => {
+		if (disk.call === call && String(path) === disk.faulty)
 			throw Object.assign(new Error("too many open files"), {
 				code: disk.code,
 			});
+	};
+	const openSync = ((...args: Parameters<typeof real.openSync>) => {
+		fails("open", args[0]);
 		return real.openSync(...args);
 	}) as typeof real.openSync;
-	const mocked = { ...real, openSync };
+	const lstatSync = ((...args: Parameters<typeof real.lstatSync>) => {
+		fails("lstat", args[0]);
+		return real.lstatSync(...args);
+	}) as typeof real.lstatSync;
+	const opendirSync = ((...args: Parameters<typeof real.opendirSync>) => {
+		fails("opendir", args[0]);
+		return real.opendirSync(...args);
+	}) as typeof real.opendirSync;
+	const mocked = { ...real, openSync, lstatSync, opendirSync };
 	return { ...mocked, default: mocked };
 });
 
@@ -79,25 +92,34 @@ beforeEach(() => {
 
 afterEach(() => {
 	disk.faulty = undefined;
+	disk.call = "open";
 	disk.code = "EMFILE";
 	rmSync(join(git, "..", ".."), { recursive: true, force: true });
 });
 
+/** What is found in the checkout's entries, or else in the checkout. */
+function judged() {
+	return entries.oddLockIn(git) ?? entries.oddCheckoutIn(git);
+}
+
 describe("a file git reads that can't be opened now", () => {
 	it("passes the same layout when every file opens", () => {
-		expect(entries.oddLockIn(git)).toBeUndefined();
+		expect(judged()).toBeUndefined();
 	});
 
 	it.each([
-		["an entry's HEAD", "EMFILE", "worktrees/fix/HEAD"],
-		["an entry's commondir", "ENFILE", "worktrees/fix/commondir"],
-		["the branch an entry is on", "EMFILE", "refs/heads/fix"],
-		["the checkout's HEAD", "ENFILE", "HEAD"],
-	])("says to ask again of %s failing %s", (_, code, file) => {
+		["an entry's HEAD", "EMFILE", "worktrees/fix/HEAD", "open"],
+		["an entry's commondir", "ENFILE", "worktrees/fix/commondir", "open"],
+		["the branch an entry is on", "EMFILE", "refs/heads/fix", "open"],
+		["the checkout's HEAD", "ENFILE", "HEAD", "open"],
+		["the checkout's refs looked at", "EMFILE", "refs", "lstat"],
+		["the checkout's refs listed", "ENFILE", "refs/heads", "opendir"],
+	] as const)("says to ask again of %s failing %s", (_, code, file, call) => {
 		disk.faulty = join(git, file);
+		disk.call = call;
 		disk.code = code;
 
-		const odd = entries.oddLockIn(git);
+		const odd = judged();
 
 		expect(odd, "found").toBeDefined();
 		const words = odd === undefined ? "" : entries.oddLockWords(odd);
@@ -111,6 +133,6 @@ describe("a file git reads that can't be opened now", () => {
 		disk.faulty = join(git, "worktrees", "fix", "HEAD");
 		disk.code = "EIO";
 
-		expect(entries.oddLockIn(git)).toBeUndefined();
+		expect(judged()).toBeUndefined();
 	});
 });

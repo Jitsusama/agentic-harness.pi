@@ -443,7 +443,9 @@ export function createGitTreeProvider(deps: {
 			// lists an entry, so a fifo among them held the cut until its time
 			// ran out. Its git folder is found on disk, since asking git for it
 			// reads HEAD too. A tree already standing is handed over above
-			// without it, as its git reads the tree's own entry, not these.
+			// without it, as on main: its git reads only its own entry, its
+			// branch, the packed refs and settings, and a fifo among those last
+			// three still holds a handing over until its time runs out.
 			const checkoutGit = checkoutGitFolder(source.path);
 			const oddCheckout =
 				checkoutGit === undefined ? undefined : oddCheckoutIn(checkoutGit);

@@ -10,7 +10,13 @@
  * words saying how to mend it.
  */
 
-import { lstatSync, readdirSync, statSync } from "node:fs";
+import {
+	type Dir,
+	type Dirent,
+	lstatSync,
+	opendirSync,
+	statSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { readPlainSaying } from "./plain-file.ts";
 import { entriesNaming, everyEntry } from "./tree-entries.ts";
@@ -56,16 +62,23 @@ const CHECKOUT_NEITHER_FILE_NOR_FOLDER = "checkout's file unlike git's";
 
 /**
  * What {@link oddCheckoutIn} answers for a main checkout holding, deep in
- * a folder walked whole, a link to a folder, which git never makes there;
- * the entry's `at` says where.
+ * a folder walked whole, a link, which git never makes there; the
+ * entry's `at` says where.
  */
-const CHECKOUT_LINKED_FOLDER = "checkout's folder linked";
+const CHECKOUT_LINKED = "checkout's file linked";
 
 /**
- * What {@link oddCheckoutIn} answers for a main checkout holding more
- * files where git reads than are looked at before a cut.
+ * What {@link oddCheckoutIn} answers for a main checkout holding, where
+ * git reads, a folder that can't be listed or looked in here, though git
+ * may open a name in it; the entry's `at` says where.
  */
-const CHECKOUT_TOO_MANY = "checkout's files too many";
+const CHECKOUT_UNLISTED = "checkout's folder unlisted";
+
+/**
+ * The codes of a look that found nothing there, or a link leading nowhere
+ * or round a ring, which git's own open fails on at once.
+ */
+const NOTHING_THERE = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
 
 /**
  * The folders of a checkout's git folder whose every file a fenced
@@ -95,17 +108,19 @@ const LOOKED_IN = ["", "info"] as const;
 
 /**
  * The folders a walk follows where they are links, as git-new-workdir
- * links them to another checkout's. A link to a folder anywhere else in a
- * walk is one git never makes, and following it could lead back up or
- * across a whole disk, so it is refused rather than followed; a walk
- * then visits each folder once and ends.
+ * links them to another checkout's. A link anywhere else in a walk is
+ * one git never makes, and following it could wait on a mount that never
+ * answers, lead back up or cross a whole disk, so it is refused unread
+ * rather than followed; a walk then visits each folder once and ends.
  */
 const LINKS_FOLLOWED = new Set<string>([...WALKED_WHOLE, "logs/refs"]);
 
 /**
- * The most files and folders a walk looks at before it stops: a sixfold
- * margin over the 16,000 the largest checkout here holds, and a bound,
- * well under a second, on a walk a linked root sends across a disk.
+ * The most names a walk reads before it stops and leaves the rest to
+ * git: a sixfold margin over the 16,000 the largest checkout here holds,
+ * and a bound, about a third of a second, on a walk a linked root sends
+ * across a disk. Stopping refuses nothing, since a checkout holding more,
+ * as one logging tens of thousands of remote branches may, is sound.
  */
 const MOST_LOOKED_AT = 100_000;
 
@@ -348,7 +363,7 @@ export function oddLockIn(
 		const found = oddFileIn(entry, naming === undefined || naming.has(entry));
 		if (found !== undefined) return { entry, found };
 	}
-	return oddCheckoutIn(commonDir);
+	return undefined;
 }
 
 /**
@@ -360,51 +375,59 @@ export function oddLockIn(
  * every file where git may read is judged by its kind alone: never a
  * fifo or a device, which git would wait on opening. A socket passes, as
  * git's own fsmonitor daemon keeps one there, and opening one fails at
- * once. Nothing is opened but HEAD.
+ * once. Nothing is opened but HEAD. Past `mostLookedAt` names, a bound
+ * tests lower, the rest is left to git and the clock its run is given,
+ * as it was before any of it was looked at.
  */
-export function oddCheckoutIn(commonDir: string): OddEntry | undefined {
+export function oddCheckoutIn(
+	commonDir: string,
+	mostLookedAt = MOST_LOOKED_AT,
+): OddEntry | undefined {
 	const odd = (found: string, at?: string): OddEntry => ({
 		entry: commonDir,
 		found,
 		...(at === undefined ? {} : { at }),
 	});
-	const head = kindAt(join(commonDir, "HEAD"));
+	const head = kindAt(join(commonDir, "HEAD"), true);
 	if (head === "neither") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
 	if (head === "unread") return odd(UNREAD_NOW);
 	// A link, as `core.preferSymlinkRefs` leaves HEAD, reaches a plain file
-	// by now, so git's read of it ends; its name is git's to judge.
+	// by now, so git's read of it ends; its name is git's to judge. A HEAD
+	// that can't be looked at fails git's own read at once.
 	if (head === "file") {
 		const judged = headOf(commonDir);
 		if (judged.kind === "odd") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
 		if (judged.kind === "unread") return odd(UNREAD_NOW);
 	}
-	const found = neitherFileNorFolderIn(commonDir);
-	if (found === undefined) return undefined;
+	const found = strayIn(commonDir, mostLookedAt);
+	if (found === undefined || found === "too many") return undefined;
 	if (found === "unread") return odd(UNREAD_NOW);
-	if (found === "too many") return odd(CHECKOUT_TOO_MANY);
-	return found.linked
-		? odd(CHECKOUT_LINKED_FOLDER, found.at)
-		: odd(CHECKOUT_NEITHER_FILE_NOR_FOLDER, found.at);
+	return odd(STRAY_FOUND[found.found], found.at);
 }
 
 /**
- * What stands at `path`, by its kind alone, a link followed once: a
- * plain file, or a link reaching one; a folder, a link reaching one, a
- * socket or nothing, which git's open of fails or reads no further at
- * once; a fifo or a
- * device, which git would wait on opening; or, for want of a file to
- * look with, nothing that can be told now. A look that fails otherwise
- * fails git's as surely, at once.
+ * What stands at `path`, by its kind alone: a plain file, or a link
+ * reaching one where `follow`; a folder, or a link reaching one; a
+ * socket, or nothing at all, which git's open of fails at once; a fifo
+ * or a device, which git would wait on opening; a link not followed;
+ * one that couldn't be looked at, as a folder on its way without leave
+ * to search it or a name past the system's length leave it, though git,
+ * reaching it some other way, may; or, for want of a file to look with,
+ * nothing that can be told now.
  */
 function kindAt(
 	path: string,
+	follow: boolean,
 ):
 	| "file"
-	| "link"
+	| "linked file"
 	| "folder"
 	| "linked folder"
 	| "socket"
+	| "nothing"
 	| "neither"
+	| "link"
+	| "unlooked"
 	| "unread" {
 	try {
 		const stood = lstatSync(path);
@@ -412,69 +435,151 @@ function kindAt(
 		if (stood.isDirectory()) return "folder";
 		if (stood.isSocket()) return "socket";
 		if (!stood.isSymbolicLink()) return "neither";
+		// Following a link stats wherever it leads, which on a mount that
+		// never answers waits with the host, so only those git-new-workdir
+		// makes are followed.
+		if (!follow) return "link";
 		const reached = statSync(path);
-		if (reached.isFile()) return "link";
+		if (reached.isFile()) return "linked file";
 		if (reached.isSocket()) return "socket";
 		return reached.isDirectory() ? "linked folder" : "neither";
 	} catch (error) {
-		return OUT_OF_FILES.has(errorCode(error)) ? "unread" : "folder";
+		const code = errorCode(error);
+		if (OUT_OF_FILES.has(code)) return "unread";
+		// Nothing there, or a link leading nowhere or round in a ring, all
+		// of which git's own open fails on at once.
+		return NOTHING_THERE.has(code) ? "nothing" : "unlooked";
 	}
 }
 
 /**
- * The first path, within the checkout's git folder `git`, where git may
- * read a fifo or a device, or where a walk meets a link to a folder it
- * doesn't follow; `unread` when a folder couldn't be listed for want of
- * files; `too many` past {@link MOST_LOOKED_AT}; or nothing. Folders are
- * listed, never a file opened, so the walk itself waits on no fifo.
+ * The first stray, within the checkout's git folder `git`, where git may
+ * read: a fifo or a device; a link a walk doesn't follow; or a folder
+ * that couldn't be listed or looked in. Otherwise `unread` when a folder
+ * couldn't be listed for want of files, `too many` past `most` names, or
+ * nothing. Folders are listed, never a file opened, so the walk itself
+ * waits on no fifo, and each name is counted as it is read, so no folder
+ * however wide is read past the bound. A name's kind is read from its
+ * folder's listing, as the file system keeps it there, since looking at
+ * each file on its own read 16,000 of them from a busy disk for 17
+ * seconds; only a link followed, or a name whose kind isn't listed, is
+ * looked at.
  */
-function neitherFileNorFolderIn(
+function strayIn(
 	git: string,
-): { at: string; linked: boolean } | "unread" | "too many" | undefined {
+	most: number,
+): Stray | "unread" | "too many" | undefined {
+	let left = most;
+	const listed = (at: string) => {
+		const names = namesIn(join(git, at), left);
+		if (Array.isArray(names)) left -= names.length;
+		return names;
+	};
 	for (const folder of LOOKED_IN) {
-		const names = namesIn(join(git, folder));
-		if (names === "unread") return "unread";
+		const names = listed(folder);
+		if (names === "unread" || names === "too many") return names;
+		if (names === "unlisted") return { at: folder || ".", found: "unlisted" };
 		for (const name of names) {
-			const at = folder === "" ? name : `${folder}/${name}`;
+			const at = folder === "" ? name.name : `${folder}/${name.name}`;
 			// Entries are judged on their own, and objects as said above.
-			if (folder === "" && (name === "worktrees" || name === "objects")) {
+			if (folder === "" && ["worktrees", "objects"].includes(name.name)) {
 				continue;
 			}
-			const kind = kindAt(join(git, at));
-			if (kind === "neither") return { at, linked: false };
-			if (kind === "unread") return "unread";
+			// Links here are followed, as git-new-workdir links the settings
+			// and the hooks, and git opens them by name itself.
+			const kind = listedKind(name) ?? kindAt(join(git, at), true);
+			const reached = kind === "link" ? kindAt(join(git, at), true) : kind;
+			if (reached === "neither") return { at, found: "fifo" };
+			if (reached === "unread") return "unread";
 		}
 	}
-	const walk: string[] = [...WALKED_WHOLE];
-	let looked = 0;
-	for (let at = walk.pop(); at !== undefined; at = walk.pop()) {
-		looked += 1;
-		if (looked > MOST_LOOKED_AT) return "too many";
-		const kind = kindAt(join(git, at));
-		if (kind === "neither") return { at, linked: false };
+	const walk: string[] = [];
+	// The roots, any of which git-new-workdir may have made a link, are
+	// looked at themselves; below them, the listing says each name's kind.
+	const judged = (at: string, listedAs: Kind | undefined) => {
+		const follow = LINKS_FOLLOWED.has(at);
+		const seen = listedAs ?? kindAt(join(git, at), follow);
+		const kind = seen === "link" && follow ? kindAt(join(git, at), true) : seen;
+		if (kind === "neither") return { at, found: "fifo" } as const;
+		if (kind === "link") return { at, found: "link" } as const;
+		if (kind === "unlooked") return { at, found: "unlisted" } as const;
 		if (kind === "unread") return "unread";
-		if (kind === "linked folder" && !LINKS_FOLLOWED.has(at)) {
-			return { at, linked: true };
+		if (kind === "folder" || kind === "linked folder") walk.push(at);
+		return undefined;
+	};
+	for (const root of WALKED_WHOLE) {
+		const stray = judged(root, undefined);
+		if (stray !== undefined) return stray;
+	}
+	for (let at = walk.pop(); at !== undefined; at = walk.pop()) {
+		const names = listed(at);
+		if (names === "unread" || names === "too many") return names;
+		if (names === "unlisted") return { at, found: "unlisted" };
+		for (const name of names) {
+			const stray = judged(`${at}/${name.name}`, listedKind(name));
+			if (stray !== undefined) return stray;
 		}
-		if (kind !== "folder" && kind !== "linked folder") continue;
-		const names = namesIn(join(git, at));
-		if (names === "unread") return "unread";
-		for (const name of names) walk.push(`${at}/${name}`);
 	}
 	return undefined;
 }
 
+/** What {@link kindAt} says stands at a path. */
+type Kind = ReturnType<typeof kindAt>;
+
 /**
- * The names in the folder `path`, none where there is no folder to
- * list, or `unread` for want of a file to list it with.
+ * A name's kind as its folder's listing gives it, a link unfollowed, or
+ * nothing where the file system lists no kind and it must be looked at.
  */
-function namesIn(path: string): string[] | "unread" {
+function listedKind(name: Dirent): Kind | undefined {
+	if (name.isFile()) return "file";
+	if (name.isDirectory()) return "folder";
+	if (name.isSocket()) return "socket";
+	if (name.isSymbolicLink()) return "link";
+	if (name.isFIFO() || name.isBlockDevice() || name.isCharacterDevice()) {
+		return "neither";
+	}
+	return undefined;
+}
+
+/** A stray {@link strayIn} found, and where in the git folder. */
+type Stray = { at: string; found: "fifo" | "link" | "unlisted" };
+
+/** What {@link oddCheckoutIn} answers for each kind of stray. */
+const STRAY_FOUND = {
+	fifo: CHECKOUT_NEITHER_FILE_NOR_FOLDER,
+	link: CHECKOUT_LINKED,
+	unlisted: CHECKOUT_UNLISTED,
+} as const;
+
+/**
+ * The names in the folder `path`, read one at a time: none where there
+ * is no folder to list; `too many` past `most`; `unlisted` where it
+ * can't be listed, as one without leave to read it, which git may still
+ * open names in; or `unread` for want of a file to list it with.
+ */
+function namesIn(
+	path: string,
+	most: number,
+): Dirent[] | "too many" | "unlisted" | "unread" {
+	let folder: Dir | undefined;
 	try {
-		return readdirSync(path);
+		folder = opendirSync(path);
+		const names: Dirent[] = [];
+		for (
+			let next = folder.readSync();
+			next !== null;
+			next = folder.readSync()
+		) {
+			if (names.length >= most) return "too many";
+			names.push(next);
+		}
+		return names;
 	} catch (error) {
-		// No folder there, or one git can't list either, which it then skips
-		// or fails on at once.
-		return OUT_OF_FILES.has(errorCode(error)) ? "unread" : [];
+		const code = errorCode(error);
+		if (OUT_OF_FILES.has(code)) return "unread";
+		return NOTHING_THERE.has(code) ? [] : "unlisted";
+	} finally {
+		folder?.closeSync();
 	}
 }
 
@@ -574,11 +679,11 @@ export function oddLockWords(odd: OddEntry): string {
 	if (found === CHECKOUT_NEITHER_FILE_NOR_FOLDER) {
 		return `the checkout whose git folder is ${entry} holds ${at} as a fifo or a device, which git never makes and a sandboxed command may have, and git would wait on opening it, so git isn't asked; move that ${at} aside by hand, without reading it, and ask again`;
 	}
-	if (found === CHECKOUT_LINKED_FOLDER) {
-		return `the checkout whose git folder is ${entry} holds ${at} as a link to a folder, which git never makes there and a sandboxed command may have, and following it could walk without end, so git isn't asked; move that ${at} aside by hand and ask again`;
+	if (found === CHECKOUT_LINKED) {
+		return `the checkout whose git folder is ${entry} holds ${at} as a link, which git never makes there and a sandboxed command may have, and following it could wait on a mount that never answers or walk without end, so git isn't asked; move that ${at} aside by hand and ask again`;
 	}
-	if (found === CHECKOUT_TOO_MANY) {
-		return `the checkout whose git folder is ${entry} holds more than ${MOST_LOOKED_AT.toLocaleString("en-CA")} files under its refs, reflogs and packs, more than are looked at before git is asked, which a linked folder or a sandboxed command may have made, so git isn't asked; see what fills them by hand and ask again`;
+	if (found === CHECKOUT_UNLISTED) {
+		return `the checkout whose git folder is ${entry} holds ${at} as a folder that can't be listed or looked in here, as one without leave to read it leaves it, though git may still open what is in it by name and wait, so git isn't asked; give that ${at} back its leave to be read (chmod u+rwx), or move it aside, by hand, and ask again`;
 	}
 	if (found === PACKED_UNLIKE_GITS) {
 		return `the packed refs git reads for its entry at ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;
