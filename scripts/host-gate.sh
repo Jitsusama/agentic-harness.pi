@@ -15,8 +15,8 @@
 # since review_offer gives a gate five minutes and a run takes longer. Only
 # the keeper writes that record, so a fenced session can't forge one, and
 # only a kept run whose words are exactly the ones host-test-words.sh makes
-# here, from this machine's tools now or from a system generation it
-# switched to in the last EARLIER_HOURS, counts: the keeper keeps any
+# here, from this machine's tools now or from a system generation that
+# was current at some time in the last EARLIER_HOURS, counts: the keeper keeps any
 # program that passed, true included. A refusal says the command that
 # clears it.
 set -euo pipefail
@@ -40,8 +40,10 @@ NO_KEEPER=69
 # tools the machine had as it started, and a switch while it runs, or
 # before its merge, moves them on: at 11:26 on 15 November that voided four
 # hour-long runs of commits nothing had changed. A run on any generation
-# this machine switched to in these hours counts, since each was its real
-# set of tools; the runtime the hosts are proven on must still match.
+# current at some time in these hours counts, since each was its real set
+# of tools; the runtime the hosts are proven on must still match. The
+# generations are taken in number order, which a rollback breaks: after
+# one, the gate can take tools a rollback replaced, as main's rule did.
 EARLIER_HOURS=12
 # Where the machine's system generations are, each a system-N-link. Only
 # root can add one there, so a generation's tools are ones the machine
@@ -64,8 +66,10 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # tests/support/until.ts, and what the spawn decider imports from the
 # library every extension does, as lib/internal/paths.ts, are left to
 # pnpm check: counting one would ask an hour's run of a change most
-# tests answer.
-hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
+# tests answer. lib/internal/record.ts is counted, though: the host
+# suite's reporter reads the runtime's proof through host/service/proof.ts,
+# which imports it, so it shapes how test:host judges its own run.
+hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
 # The extensions whose tools and turns the host cases drive, and the
 # libraries under them: background jobs, tool_search's loadout, the mesh,
 # parking, quests, reloads, stored results, spend and subagents. A host
@@ -133,6 +137,23 @@ source "$(dirname "${BASH_SOURCE[0]}")/host-test-words.sh"
 host_test_words "$runtime"
 wanted=$(host_test_ran)
 
+# The generations this machine ran on at any time in the window, newest
+# first: each made in it, and the newest made before it, which was still
+# current as the window opened. A generation counts until it's replaced,
+# not from when it was made: at 01:49 on 30 November a switch replaced one
+# made 14 hours before, and a run that passed on it read as stale.
+current_in_window() {
+  [[ -n $generations ]] || return 0
+  local link
+  while read -r link; do
+    echo "$link"
+    if [[ -z $(find "$link" -maxdepth 0 -newermt "-$EARLIER_HOURS hours" 2> /dev/null) ]]; then
+      return 0
+    fi
+  done < <(find "$generations" -maxdepth 1 -name 'system-*-link' 2> /dev/null |
+    awk -F'system-' '{ n = $NF; sub(/-link$/, "", n); print n "\t" $0 }' | sort -nr | cut -f2-)
+}
+
 why=""
 clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
 set +e
@@ -162,8 +183,7 @@ else
       echo "host-gate: test:host passed at $sha on $runtime, on the tools of this machine's system generation ${number%-link}"
       exit 0
     fi
-  done < <([[ -n $generations ]] && find "$generations" -maxdepth 1 -name 'system-*-link' -newermt "-$EARLIER_HOURS hours" 2> /dev/null |
-    awk -F'system-' '{ n = $NF; sub(/-link$/, "", n); print n "\t" $0 }' | sort -nr | cut -f2-)
+  done < <(current_in_window)
   why="what passed at $sha isn't test:host on the proven $runtime with this machine's tools, now or in the last $EARLIER_HOURS hours"
 fi
 

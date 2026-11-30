@@ -45,6 +45,7 @@ import "../../scripts/host-test-there.sh";
 // outside tests/setup/, whose own changes rerun everything, so a change
 // to one, or to what one comes to import, runs the case below that
 // holds the gate's list to it.
+import "../../host/service/proof.ts";
 import "../../lib/core/internal/keyring/secrets.ts";
 import "../support/memory-secret-store.ts";
 
@@ -478,8 +479,8 @@ describe("host-gate.sh", () => {
 	// `--changed` runs this file only when a change reaches its imports, or
 	// is under tests/setup/, so the case above holds the gate's list to
 	// each module the setup loads only while this file imports it. A
-	// program or reporter it loads by path is counted itself, and today
-	// imports nothing of the package's.
+	// program or reporter it loads by path is counted itself; the reporters
+	// import host/service/proof.ts, which this file imports for that reason.
 	it("imports each module test:host's setup loads from outside tests/setup, so a change to one runs it", () => {
 		const own = new Set(
 			reached([relative(ROOT, import.meta.filename)], MODULE_IMPORT),
@@ -864,10 +865,35 @@ describe("host-gate.sh", () => {
 		});
 	});
 
+	it("takes a run on a generation made long ago that a recent switch replaced", async () => {
+		const on = await harness();
+		const sha = await change(on, "host/engine/engine.ts");
+		generation(on, 1196, { mycelium: "1111-mycelium" });
+		const replaced = generation(
+			on,
+			1195,
+			{ mycelium: "2222-mycelium" },
+			{ hoursAgo: 14 },
+		);
+		kept(on, sha, testHost({ ...on, tools: replaced }));
+
+		const answered = await gate(on, sha);
+
+		expect(answered).toMatchObject({
+			code: 0,
+			said: expect.stringContaining(
+				"on the tools of this machine's system generation 1195",
+			),
+		});
+	});
+
 	it("refuses a run on tools no recent generation of this machine had", async () => {
 		const on = await harness();
 		const sha = await change(on, "host/engine/engine.ts");
 		generation(on, 1196, { mycelium: "1111-mycelium" });
+		// 1150 was current as the window opened, so it counts and 1100,
+		// which it replaced over 12 hours ago, doesn't.
+		generation(on, 1150, { mycelium: "5555-mycelium" }, { hoursAgo: 12.5 });
 		const stale = generation(
 			on,
 			1100,
