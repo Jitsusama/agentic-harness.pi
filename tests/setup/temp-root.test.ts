@@ -38,6 +38,7 @@ import setup, {
 	STARTING_MS,
 	type Sweeper,
 	sweepShortFolders,
+	TRANSPILED_ROOT,
 } from "./temp-root.ts";
 
 // Named rather than made or removed, so the setup's own run is read
@@ -333,10 +334,31 @@ describe("a test run's temp root", () => {
 		},
 	);
 
+	// An outer run's folder is removed by its own teardown, under any nested
+	// run's seals still linked to it.
+	it("names its own private folder for what its seals transpile, giving back one it inherited", () => {
+		inSession(() => {
+			vi.stubEnv(TRANSPILED_ROOT, "/tmp/outer-run/sealed-jiti");
+			vi.mocked(mkdirSync).mockClear();
+			const teardown = setup();
+			const own = `${RUN_ROOT}/sealed-jiti`;
+			expect(process.env[TRANSPILED_ROOT], "the run's own").toBe(own);
+			expect(vi.mocked(mkdirSync)).toHaveBeenCalledWith(own, { mode: 0o700 });
+			teardown();
+			expect(process.env[TRANSPILED_ROOT], "given back").toBe(
+				"/tmp/outer-run/sealed-jiti",
+			);
+		});
+	});
+
 	it("fails the run on any other error making its short folder, leaving nothing it made", () => {
 		inSession(() => {
+			vi.stubEnv(TRANSPILED_ROOT, "/tmp/outer-run/sealed-jiti");
 			refuseShortFolder("ENOSPC");
 			expect(() => setup()).toThrow(/ENOSPC/);
+			expect(process.env[TRANSPILED_ROOT], "given back").toBe(
+				"/tmp/outer-run/sealed-jiti",
+			);
 			expect(vi.mocked(rmSync).mock.calls).toEqual([[RUN_ROOT, REMOVED]]);
 			expect(process.env.TMPDIR, "given back").toBe("/tmp/pi-quest-x");
 		});
