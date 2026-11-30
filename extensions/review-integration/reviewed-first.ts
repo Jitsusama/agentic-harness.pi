@@ -100,8 +100,12 @@ const COMMITS_ASKED = 500;
  * branches hold a commit walks each one's history, which over World's
  * tens of thousands of remote branches took minutes and loaded the
  * machine; past this many a range asks only which branches point into
- * it, which reads no history, and lends nothing across a rebase. It also
- * keeps every command naming them well short of what the kernel takes.
+ * it, which reads no history, and an earlier head's commits are judged
+ * the same way before one lends across a rebase: no weaker than the
+ * change's own are judged there, and without it every clean rebase in
+ * this harness's own clone, past 1,600 remote branches, cost a fresh
+ * round (1DZYLJ, a4c90a8e). It also keeps every command naming them
+ * well short of what the kernel takes.
  */
 const BRANCHES_ASKED = 300;
 
@@ -388,10 +392,7 @@ export async function councilFirst(
 	if ("unread" in read) {
 		return `${range} isn't ${doing}: ${read.unread}, so whether our own council read it can't be told (Joel's rule: our own review before anyone else's). Push the branch, or pass repo naming a checkout that has it, then ask again.${await said()}`;
 	}
-	// Crowded, every earlier head would be refused at the end of its
-	// replay, so none is replayed.
-	if (!read.crowded && (await rebasedReviewed(exec, change, read, witnessed)))
-		return undefined;
+	if (await rebasedReviewed(exec, change, read, witnessed)) return undefined;
 	if (
 		read.shared.length > 0 &&
 		(await witnessed(change.repo, new Set(read.shared)))
@@ -400,9 +401,10 @@ export async function councilFirst(
 		const more = read.holders.length > HOLDERS_NAMED ? " and others" : "";
 		return `${range} isn't ${doing} yet: the council of ours that read it read commits ${named}${more} also hold without its head, so they count as that work's, not this change's (Joel's rule: our own review before anyone else's). If those are this change before its last fix, as a branch above it in a stack or an old copy, restack them onto its head or delete them, push, and ask again. Otherwise run review_ask council on this change at its head.${await said()}`;
 	}
-	const kept = read.crowded
-		? `(This checkout has more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range, and what this branch's reflog here says it was cut from or brought to, were asked about, and a rebase keeps no council here.)`
-		: `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix.)`;
+	const crowded = read.crowded
+		? ` (This checkout has more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range, and what this branch's reflog here says it was cut from or brought to, were asked about, at this head and at each earlier one.)`
+		: "";
+	const kept = `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix.)${crowded}`;
 	return `No council of ours has read ${range} yet, so it isn't ${doing} (Joel's rule: our own review before anyone else's). ${kept} Run review_ask council on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), check each finding against the source, fix and push what holds, then ask again. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
 }
 
@@ -681,9 +683,10 @@ async function ownWherever(
 	let held = false;
 	for (const head of heads) {
 		const range = await rangeOf(git, base, head, branch);
-		// Past the branches asked about, a branch holding the commit below
-		// its tip can't be ruled out, so nothing is lent.
-		if (range === undefined || range.crowded) return false;
+		// Past the branches asked about, only those pointing into the range
+		// and the reflog's arrivals rule a commit another's, as for the
+		// change's own head.
+		if (range === undefined) return false;
 		if (range.shared.includes(commit)) return false;
 		if (range.commits.includes(commit)) held = true;
 	}

@@ -319,28 +319,34 @@ describe("holding a change until our own council has read it", () => {
 		expect(await councilFirst(exec, topic(), "proposed")).toBeUndefined();
 	});
 
-	it("lends nothing across a rebase beside more branches than it asks about", async () => {
+	it("keeps the council of a change a clean rebase moved, beside more branches than it asks about, walking no branch's history", async () => {
 		await councilRead(fix);
 		await rebasedOntoNewMain();
 		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
-
 		const asked: string[][] = [];
 		const watched: Exec = (command, args) => {
 			asked.push([...args]);
 			return exec(command, args);
 		};
 
-		const said = await councilFirst(watched, topic(), "proposed");
+		expect(await councilFirst(watched, topic(), "proposed")).toBeUndefined();
+		expect(
+			asked.filter(walksBranches),
+			"a crowded clone asked which branches hold",
+		).toEqual([]);
+	});
+
+	it("says how it judged a crowded clone, and when a rebase keeps a council, holding a rebase no council read", async () => {
+		await rebasedOntoNewMain();
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+
+		const said = await councilFirst(exec, topic(), "proposed");
 
 		expect(said).toContain("No council of ours");
+		expect(said).toContain("A rebase keeps a council when");
 		expect(said).toContain(
-			`more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range, and what this branch's reflog here says it was cut from or brought to, were asked about, and a rebase keeps no council here`,
+			`more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range, and what this branch's reflog here says it was cut from or brought to, were asked about, at this head and at each earlier one`,
 		);
-		expect(said).not.toContain("A rebase keeps a council when");
-		expect(
-			asked.filter((args) => args.includes("merge-tree")),
-			"a crowded clone replayed a rebase it would lend nothing of",
-		).toEqual([]);
 	});
 
 	it("counts nothing a branch at its head holds as another's, beside more branches than it asks about", async () => {
@@ -781,6 +787,36 @@ describe("holding a change until our own council has read it", () => {
 		await git(repo, "add", "three");
 		await git(repo, "commit", "-qm", "three");
 	}
+
+	it("lends nothing to a branch made at reviewed work and rebased at once, beside more branches than it asks about", async () => {
+		await git(repo, "update-ref", "refs/remotes/origin/topic", fix);
+		await councilRead(fix);
+		await git(repo, "switch", "-q", "main");
+		writeFileSync(join(repo, "later"), "later\n");
+		await git(repo, "add", "later");
+		await git(repo, "commit", "-qm", "later");
+		await git(repo, "switch", "-qc", "cut", "topic");
+		await git(repo, "rebase", "-q", "main");
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+
+		expect(
+			await councilFirst(exec, { ...topic(), head: "cut" }, "proposed"),
+		).toContain("No council of ours");
+	});
+
+	it("lends nothing to a branch reset onto reviewed work, then rebased, beside more branches than it asks about", async () => {
+		await broughtToReviewedWork(() =>
+			git(repo, "reset", "-q", "--hard", "topic"),
+		);
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+
+		expect(
+			await councilFirst(exec, { ...topic(), head: "cut" }, "proposed"),
+		).toContain("No council of ours");
+	});
 
 	it("lends nothing to a branch reset onto reviewed work, then rebased", async () => {
 		await broughtToReviewedWork(() =>
