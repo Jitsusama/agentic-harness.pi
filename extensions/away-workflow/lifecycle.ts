@@ -63,6 +63,9 @@ export function isAwaySnapshot(value: unknown): value is AwaySnapshot {
 	if ("hereFrom" in value && typeof value.hereFrom !== "string") {
 		return false;
 	}
+	if ("typedAt" in value && typeof value.typedAt !== "string") {
+		return false;
+	}
 	return value.held.every(isHeldCall) && value.decided.every(isDecision);
 }
 

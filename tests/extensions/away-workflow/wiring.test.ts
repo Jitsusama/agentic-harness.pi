@@ -7,7 +7,7 @@
  * that harness into each part.
  */
 
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -974,6 +974,21 @@ describe("across the machine", () => {
 
 		expect(answer).toContain("Away mode stays on");
 		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	// An unreadable word may hide an absence elsewhere, so it is no
+	// leave to say the person is back from a session they never typed in.
+	it("says nothing for the person when the machine's word can't be read and nothing was typed here", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		writeFileSync(machineAwayPath(), "not a word");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
+			"not a word",
+		);
 	});
 
 	it("says the others couldn't be told from a session with no window", async () => {

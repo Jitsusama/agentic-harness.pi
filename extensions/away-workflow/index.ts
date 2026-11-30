@@ -315,7 +315,8 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	const sayBack = (ctx: ExtensionContext): string => {
 		const absence =
 			readMachineWord()?.away?.since ?? snapshot().since ?? hereAloneFrom();
-		if (absence !== undefined && !typedSince(absence)) return BACK_UNTYPED;
+		// With no word of an absence, it still takes a line typed here.
+		if (!typedSince(absence)) return BACK_UNTYPED;
 		return backEverywhere(ctx, "said they are back")
 			? BACK_EVERYWHERE
 			: BACK_HERE_ONLY;
