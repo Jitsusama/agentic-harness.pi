@@ -479,7 +479,10 @@ extension started carries no call's mark and ends with the stop, but
 on a Mac, where Apple's programs show `ps` no environment, so no look
 can name all a call left: there a stop keeps the whole conversation,
 extensions' processes too, to its close or a day after its last stop.
-A stop whose note fails to write ends nothing, and its reap waits. A
+A stop whose note fails to write ends nothing: its reap, and each
+later one in that host, writes it again first and waits while it
+fails, though a host restart before it lands lets the next host end
+what the conversation left. A
 release to another holder, or pi replacing the conversation in its
 seat, hands it on and keeps the same way. A close for good, parked or
 running, drops the conversation's notes and ends what its parks kept,

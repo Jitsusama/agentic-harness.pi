@@ -104,8 +104,27 @@ export function stopKeeping(options: {
 	const left = leftRunning(options);
 	// Conversations the service is releasing to another holder, whose close keeps what parks kept.
 	const handedOn = new Set<string>();
+	// Conversations whose whole keep didn't land, which each reap tries
+	// again before it ends anything, waiting while it still fails. Only
+	// this host knows of them, so its restart lets the next host's start
+	// end what they left.
+	const keepOwed = new Set<string>();
+
+	/** Keep a stopping conversation whole, owing the note where it didn't land; true where it did. */
+	function keepWhole(sessionId: string): boolean {
+		if (left.keepWhole(sessionId)) {
+			keepOwed.delete(sessionId);
+			return true;
+		}
+		keepOwed.add(sessionId);
+		return false;
+	}
 
 	async function reap(sessionId: string): Promise<void> {
+		if (keepOwed.has(sessionId) && !keepWhole(sessionId)) {
+			report(`${REAP_WAITED} of ${sessionId}`);
+			return;
+		}
 		await reapAmong(sessionId, await startScanFor(sessionId));
 	}
 
@@ -153,14 +172,15 @@ export function stopKeeping(options: {
 		}
 	}
 
-	/** Spare no longer what a conversation closed for good kept, saying it in the journal; true when it kept any. */
+	/** Spare no longer what a conversation closed for good kept, saying it in the journal; true when it kept any, or owed a keep. */
 	function endKept(sessionId: string): boolean {
+		const owed = keepOwed.delete(sessionId);
 		const ended = left.closed(sessionId);
 		if (ended > 0)
 			report(
 				`Ending at ${sessionId}'s close what ${ended} ended command${ended === 1 ? "" : "s"} left`,
 			);
-		return ended > 0;
+		return ended > 0 || owed;
 	}
 
 	/** Note what a stopped conversation's ended calls left running, saying it in the journal. */
@@ -173,7 +193,7 @@ export function stopKeeping(options: {
 		// to its close or the day's end, rather than end what it couldn't see.
 		// A note that didn't land keeps nothing, so its reap waits.
 		if (table.marksHidden === true) {
-			if (!left.keepWhole(sessionId)) return "unread";
+			if (!keepWhole(sessionId)) return "unread";
 			report(
 				`Kept running through ${sessionId}'s ${stop} all it left, since this machine's process table can't name every process by its call`,
 			);
@@ -194,7 +214,7 @@ export function stopKeeping(options: {
 			// reap waits. Any other failure goes on, and its reap ends them as
 			// before.
 			if (error instanceof TableUnread) {
-				left.keepWhole(sessionId);
+				if (!keepWhole(sessionId)) return "unread";
 				report(
 					`Kept running through ${sessionId}'s ${stop} all it left, since the process table failed to read for the moment`,
 				);
