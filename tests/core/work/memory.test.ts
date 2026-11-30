@@ -622,6 +622,8 @@ describe("a tree remembers which session cut it", () => {
 			// World files one tree under two keys; the one held is looked up.
 			const memory = memoryAt();
 			filedLongAgo(memory, "twin", us);
+			// Asked later than its last use, so the two are told apart.
+			utimesSync(file("twin"), 2000, 2000);
 			const held = { ...tree("held", us), path: tree("twin").path };
 
 			await memory.rememberHeldByUs(held, facts, { asked: false });
@@ -633,7 +635,42 @@ describe("a tree remembers which session cut it", () => {
 					.sort(),
 				"the records",
 			).toEqual(["held", "twin"]);
-			expect(statSync(file("held")).mtimeMs, "its file's time").toBe(1_000_000);
+			const written = memory
+				.recall()
+				.find((one) => one.identity.key === "held");
+			expect(written?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("held")).mtimeMs, "its file's time").toBe(2_000_000);
+		});
+
+		it("writes back a record gone from the disk where no identity can be told", async () => {
+			// With no holder to stamp, the tree still reads as standing.
+			const memory = memoryAt();
+			const unknown = { alive: () => true, startedAt: async () => undefined };
+
+			await memory.rememberHeldByUs(
+				{ ...tree("unknown"), usedAt: 1_000_000 },
+				unknown,
+				{ asked: false },
+			);
+
+			expect(memory.recall()[0]?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("unknown")).mtimeMs, "its file's time").toBe(
+				1_000_000,
+			);
+		});
+
+		it("writes nothing to a standing record where no identity can be told", async () => {
+			const memory = memoryAt();
+			memory.remember({ ...tree("unknown"), usedAt: 1_000_000 });
+			utimesSync(file("unknown"), 1000, 1000);
+			const filed = statSync(file("unknown")).ino;
+			const unknown = { alive: () => true, startedAt: async () => undefined };
+
+			await memory.rememberHeldByUs(tree("unknown"), unknown, { asked: false });
+
+			expect(statSync(file("unknown")).ino, "the record was written").toBe(
+				filed,
+			);
 		});
 
 		it("adds a pi session the record lacks, keeping its dates", async () => {
