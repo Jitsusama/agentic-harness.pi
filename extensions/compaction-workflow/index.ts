@@ -136,7 +136,10 @@ import {
 	droppableRent,
 	idleCompactionPays,
 } from "../../lib/compaction/trigger.ts";
-import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
+import {
+	stoppingFromOutside,
+	takeStoppedFromOutside,
+} from "../../lib/internal/away/state.ts";
 import { cachePrices } from "../../lib/internal/cache/cache-prices.ts";
 import {
 	isStaleContext,
@@ -565,17 +568,35 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		// owed one too, whatever the turn that asked said.
 		const owed = () =>
 			ask.resume || cutSince(ctx.sessionManager.getBranch(), ask.at);
-		// pi calls these when the compaction ends, which can be after a
-		// reload replaced this runtime: on 22 October onError wrote through
-		// the stale pi, and the throw, with nothing above it, took pi down.
-		// The runtime that replaced it resumes from the log instead (see
-		// session_start).
 		// pi's compact stops the run under way first; that stop is the
 		// harness's, not the person pressing Escape, so away mode stays on.
 		// On 30 November two compactions called the machine back while
 		// Joel slept. An idle session has no run to stop, and a mark left
 		// on it would be taken by the next run the person stops.
-		if (!ctx.isIdle()) stoppingFromOutside(ctx);
+		const marked = !ctx.isIdle();
+		if (marked) stoppingFromOutside(ctx);
+		try {
+			handToPi(ctx, owed, tokens, ask);
+		} catch (error) {
+			// A compaction that never began stopped nothing, and a mark left
+			// would be taken for the person's next Escape.
+			if (marked) takeStoppedFromOutside(ctx);
+			throw error;
+		}
+	};
+
+	/** Hand the compaction to pi, with what follows it either way. */
+	const handToPi = (
+		ctx: ExtensionContext,
+		owed: () => boolean,
+		tokens: number,
+		ask: CompactionAsk,
+	) => {
+		// pi calls these when the compaction ends, which can be after a
+		// reload replaced this runtime: on 22 October onError wrote through
+		// the stale pi, and the throw, with nothing above it, took pi down.
+		// The runtime that replaced it resumes from the log instead (see
+		// session_start).
 		ctx.compact({
 			onComplete: whileCurrent(() => {
 				askOpen = false;
