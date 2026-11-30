@@ -582,6 +582,32 @@ describe("a main checkout's own git folder", () => {
 		expect(wordsOf()).toContain('holds "HEAD" as a link,');
 	});
 
+	it("never stats through a linked HEAD, which would resolve its branch's link from the wrong folder", () => {
+		// A stat through HEAD follows refs/heads/main's own link from
+		// refs/heads, reaching a fifo git never opens; the walk refuses it
+		// there, under its own name, rather than as HEAD.
+		fileAt("refs/heads/x", COMMIT);
+		rmSync(join(git, "refs", "heads", "main"));
+		symlinkSync("refs/heads/x", join(git, "refs", "heads", "main"));
+		fifoAt("refs/heads/refs/heads/x");
+		rmSync(join(git, "HEAD"));
+		symlinkSync("refs/heads/main", join(git, "HEAD"));
+
+		expect(oddCheckoutIn(git)?.at).toBe("refs/heads/refs/heads/x");
+	});
+
+	it("judges each ref a cut asks for by name, as git writes it", () => {
+		fileAt("refs/heads/fix", "ref: hooks/x\n");
+
+		expect(oddCheckoutIn(git, 0, ["refs/heads/fix"])?.at).toBe(
+			"refs/heads/fix",
+		);
+		expect(
+			oddCheckoutIn(git, 0, ["refs/heads/other"]),
+			"absent",
+		).toBeUndefined();
+	});
+
 	it("passes HEAD's branch as a symbolic ref to a sound one", () => {
 		fileAt("refs/heads/x", COMMIT);
 		rmSync(join(git, "refs", "heads", "main"));

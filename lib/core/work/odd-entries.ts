@@ -450,11 +450,13 @@ export function oddLockIn(
  * git's own fsmonitor daemon keeps one there, and opening one fails at
  * once. Nothing is opened but HEAD. Past `mostLookedAt` names, a bound
  * tests lower, the rest is left to git and the clock its run is given,
- * as it was before any of it was looked at.
+ * as it was before any of it was looked at. Each of `asked`, the refs a
+ * cut is about to ask git of, is looked at by name as HEAD's branch is.
  */
 export function oddCheckoutIn(
 	commonDir: string,
 	mostLookedAt = MOST_LOOKED_AT,
+	asked: readonly string[] = [],
 ): OddEntry | undefined {
 	const odd = (found: string, at?: string): OddEntry => ({
 		entry: commonDir,
@@ -491,6 +493,15 @@ export function oddCheckoutIn(
 			if (found === "unread") return odd(UNREAD_NOW);
 			if (found !== undefined) return odd(STRAY_FOUND[found.found], found.at);
 		}
+	}
+	// The refs a cut asks git of before it lists an entry are looked at by
+	// name too, so no flood hides them and no spelling git follows passes.
+	for (const name of asked) {
+		const bytewise = Buffer.from(name).toString(BYTEWISE);
+		if (!refNamedAsGitNames(bytewise)) continue;
+		const named = refJudgedByName(commonDir, bytewise);
+		if (named === "unread") return odd(UNREAD_NOW);
+		if (named !== undefined) return odd(STRAY_FOUND[named.found], named.at);
 	}
 	const found = strayIn(commonDir, mostLookedAt);
 	if (found === undefined || found === "too many") return undefined;
@@ -759,6 +770,9 @@ const GIT_NAMES_AT_TOP = /^[A-Z][A-Z_]*$/;
  * the roots walked whole, the objects and the folders looked in.
  */
 const TOP_JUDGED_APART = new Set<string>([
+	// HEAD is judged by name, never stat'd through, since a stat resolves a
+	// further link from the wrong folder.
+	"HEAD",
 	"worktrees",
 	"objects",
 	...WALKED_WHOLE,

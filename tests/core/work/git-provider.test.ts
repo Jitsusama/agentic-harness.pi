@@ -1151,6 +1151,37 @@ describe("a tree standing where git won't read it", () => {
 		).toEqual([]);
 	});
 
+	it.each([
+		["the branch asked for", ["refs", "heads", "fix", "thing"]],
+		["origin's default", ["refs", "remotes", "origin", "HEAD"]],
+	])(
+		"runs no git at all where %s names a ref outside refs, as git never writes one",
+		async (_, at) => {
+			// Git follows such a name wherever it leads, loose objects among
+			// them, which the walk leaves unjudged.
+			const checkout = join(stateDir, "checkout");
+			mkdirSync(join(checkout, ".git", ...at.slice(0, -1)), {
+				recursive: true,
+			});
+			writeFileSync(join(checkout, ".git", "HEAD"), "ref: refs/heads/main\n");
+			writeFileSync(join(checkout, ".git", ...at), "ref: objects/ab/cdef\n");
+			const { exec, calls } = fakeExec(ok);
+			const provider = createGitTreeProvider({ exec, stateDir });
+
+			const cut = provider.ensure(
+				worktree({ key: "github:o/r", localPath: checkout }),
+			);
+
+			await expect(cut).rejects.toThrow(
+				`holds ${JSON.stringify(at.join("/"))} as a ref git never writes`,
+			);
+			expect(
+				calls.filter((call) => call.args.includes(checkout)),
+				"no git in the checkout",
+			).toEqual([]);
+		},
+	);
+
 	it("hands over a tree already standing beside a fifo in the checkout's reflogs, which its git never reads", async () => {
 		const checkout = join(stateDir, "checkout");
 		const logs = join(checkout, ".git", "logs", "refs", "heads");

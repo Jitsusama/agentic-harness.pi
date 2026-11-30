@@ -177,6 +177,36 @@ function sameCommit(head: string, asked: string): boolean {
 }
 
 /**
+ * The refs {@link branchArgs} asks git of, by every name git may read a
+ * branch or a base by, so each is judged before git reads it: the branch
+ * here and on origin, origin's default, and the base, which git may take
+ * as a branch, a remote's branch, a tag or a full name.
+ */
+function refsTheCutAsks(
+	branch: string | undefined,
+	base: string | undefined,
+): string[] {
+	return [
+		...(branch === undefined
+			? []
+			: [
+					`refs/heads/${branch}`,
+					`refs/remotes/origin/${branch}`,
+					`refs/remotes/${branch}`,
+				]),
+		"refs/remotes/origin/HEAD",
+		...(base === undefined
+			? []
+			: [
+					`refs/${base}`,
+					`refs/tags/${base}`,
+					`refs/heads/${base}`,
+					`refs/remotes/${base}`,
+				]),
+	];
+}
+
+/**
  * How to check a worktree out on `branch`, whether or not it exists.
  *
  * A branch that is here is checked out as it is. One only origin has is
@@ -448,7 +478,15 @@ export function createGitTreeProvider(deps: {
 			// three still holds a handing over until its time runs out.
 			const checkoutGit = checkoutGitFolder(source.path);
 			const oddCheckout =
-				checkoutGit === undefined ? undefined : oddCheckoutIn(checkoutGit);
+				checkoutGit === undefined
+					? undefined
+					: oddCheckoutIn(
+							checkoutGit,
+							undefined,
+							request.intent === "worktree"
+								? refsTheCutAsks(request.branch, request.baseBranch)
+								: refsTheCutAsks(undefined, undefined),
+						);
 			if (oddCheckout !== undefined) {
 				throw new Error(
 					`${displayPath(path)} can't be cut: ${oddLockWords(oddCheckout)}.`,
