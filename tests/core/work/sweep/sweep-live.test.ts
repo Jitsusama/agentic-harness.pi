@@ -763,6 +763,35 @@ describe("trees whose repository is gone", () => {
 		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
 	});
 
+	it("keeps one whose clone went when its records can't be read, and goes on", async () => {
+		// The take's reading faults, so nothing can say no session filed a
+		// record for the tree; it waits for the next sweep, unmoved.
+		const { memory, sweep, lostClone } = await setUp();
+		const { tree, clone } = await lostClone("unread");
+		const take = memory.whileUnheld.bind(memory);
+		const recall = memory.recall.bind(memory);
+		memory.whileUnheld = async (path, move, ...rest) => {
+			memory.whileUnheld = take;
+			memory.recall = () => {
+				memory.recall = recall;
+				throw Object.assign(
+					new Error("EIO: the records' folder couldn't be read"),
+					{ code: "EIO", errno: -5 },
+				);
+			};
+			return await take(path, move, ...rest);
+		};
+
+		const outcome = await sweep([], (gitDir) => gitDir.startsWith(clone));
+
+		expect(outcome.taken, "what the sweep took").toEqual([]);
+		expect(outcome.kept, "what it kept, and why").toContainEqual({
+			path: tree,
+			why: "its records couldn't be read to say whether a session holds it: EIO: the records' folder couldn't be read",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
 	// Root removes what a folder's mode refuses, so the tree would go.
 	it.skipIf(process.getuid?.() === 0)(
 		"puts one whose files won't all go back, with its record",
