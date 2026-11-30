@@ -470,11 +470,16 @@ export function folderTransport(dir: string): Transport {
 			const id = stampId(draft);
 			// The time its id carries, to the millisecond, as a mycelium node
 			// holds a message sent through it to (mycelium#421).
+			// A proposal is only ever beside the ask it is for, as it is read.
+			const { proposes, ...rest } = draft;
 			const message: Message = {
 				v: ENVELOPE,
 				id,
 				at: new Date(stampedAt(id) ?? Date.now()).toISOString(),
-				...draft,
+				...rest,
+				...(proposes === true && rest.re !== undefined
+					? { proposes: true as const }
+					: {}),
 			};
 			writeAtomically(dir, `${message.id}.json`, JSON.stringify(message));
 			return message;

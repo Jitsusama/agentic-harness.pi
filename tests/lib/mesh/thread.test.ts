@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ALL } from "../../../lib/mesh/group.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
+	answeredBy,
 	answers,
 	answersQuestion,
 	depthOf,
@@ -51,6 +52,47 @@ describe("a reply's depth", () => {
 		const one = message("1-A-1-aaaaaaaa", { re: "2-B-1-bbbbbbbb" });
 		const other = message("2-B-1-bbbbbbbb", { re: one.id });
 		expect(depthOf(one, holding(one, other))).toBe(2);
+	});
+});
+
+describe("what a reply answers", () => {
+	it("is nothing for a proposal, and through each proposal above a plain reply", () => {
+		const asked = message("1-WCJQSG-7-aaaaaaaa");
+		const proposed = message("2-LUQ49E-8-bbbbbbbb", {
+			re: asked.id,
+			proposes: true,
+		});
+		const again = message("3-LUQ49E-8-cccccccc", {
+			re: proposed.id,
+			proposes: true,
+		});
+		const confirmed = message("4-P9R1KI-9-dddddddd", { re: again.id });
+		const plain = message("5-P9R1KI-9-eeeeeeee", { re: confirmed.id });
+		const read = holding(asked, proposed, again, confirmed, plain);
+
+		expect(answeredBy(asked, read)).toEqual([]);
+		expect(answeredBy(proposed, read)).toEqual([]);
+		expect(answeredBy(confirmed, read)).toEqual([
+			again.id,
+			proposed.id,
+			asked.id,
+		]);
+		expect(answeredBy(plain, read), "never past a plain answer").toEqual([
+			confirmed.id,
+		]);
+	});
+
+	it("ends a loop of proposals", () => {
+		const one = message("1-A-1-aaaaaaaa", {
+			re: "2-B-1-bbbbbbbb",
+			proposes: true,
+		});
+		const other = message("2-B-1-bbbbbbbb", { re: one.id, proposes: true });
+		const reply = message("3-C-1-cccccccc", { re: other.id });
+		expect(answeredBy(reply, holding(one, other, reply))).toEqual([
+			other.id,
+			one.id,
+		]);
 	});
 });
 

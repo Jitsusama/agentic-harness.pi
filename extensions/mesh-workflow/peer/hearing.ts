@@ -59,6 +59,7 @@ import {
 import type { Judge } from "../../../lib/mesh/routing.ts";
 import { isStopped } from "../../../lib/mesh/stop.ts";
 import {
+	answeredBy,
 	answers,
 	answersQuestion,
 	depthOf,
@@ -697,14 +698,16 @@ export function createHearing(m: MeshState, f: Handing) {
 		if (end) m.resumes?.add(end);
 		// Answers are counted wherever they went, so a question to a group
 		// one peer took up is known as answered by every other. One that
-		// only proposes an answer leaves the question open.
+		// only proposes an answer leaves the question open, and a reply to
+		// a proposal answers what it was proposed for.
 		if (
-			message?.re !== undefined &&
-			!message.proposes &&
+			message &&
 			!sentBy(message, { addresses: m.peer.addresses, ...senderIdentity() })
 		) {
-			m.answered.add(message.re);
-			m.awaiting.answered(message.re, () => addressesOf(message.from));
+			for (const re of answeredBy(message, (one) => m.transport.read(one))) {
+				m.answered.add(re);
+				m.awaiting.answered(re, () => addressesOf(message.from));
+			}
 		}
 		if (!written || !reaches(written, m.peer.listener, senderIdentity().pid)) {
 			return undefined;

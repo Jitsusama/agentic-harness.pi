@@ -10,6 +10,7 @@ import { isCurrent, ownerOf } from "../../../lib/mesh/lease.ts";
 import { needAt } from "../../../lib/mesh/need-route.ts";
 import { nodeSocket, servedAt, tiesAt } from "../../../lib/mesh/node.ts";
 import { wakeParked } from "../../../lib/mesh/parked.ts";
+import { answeredBy } from "../../../lib/mesh/thread.ts";
 import {
 	liveProbes,
 	PROBE_WITHIN_MS,
@@ -87,7 +88,12 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 					asWrittenOff: m.asWrittenOff,
 					sent: (message) => {
 						m.seen.add(message.id);
-						if (message.re !== undefined) m.owing.paid(message.re);
+						// A proposal pays nothing; a reply to one pays what it proposed for.
+						for (const re of answeredBy(message, (id) =>
+							m.transport.read(id),
+						)) {
+							m.owing.paid(re);
+						}
 						m.awaiting.asked(message, m.peer?.addresses ?? []);
 						m.leasing.sent(message);
 						f.watchWaits();

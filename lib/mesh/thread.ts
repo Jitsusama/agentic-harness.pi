@@ -47,6 +47,28 @@ export function depthOf(message: Message, read: Reader): number {
 	return depth;
 }
 
+/**
+ * The messages a reply answers: none for one that only proposes an
+ * answer, else the one it names and, since a proposal answers nothing,
+ * whatever each proposal above it in turn was proposed for. So a plain
+ * reply confirming a proposal answers the ask the proposal was put to.
+ */
+export function answeredBy(message: Message, read: Reader): string[] {
+	if (message.proposes || message.re === undefined) return [];
+	const answered = [message.re];
+	let above = read(message.re);
+	while (
+		above?.proposes &&
+		above.re !== undefined &&
+		!answered.includes(above.re) &&
+		answered.length < DEEPEST_COUNTED
+	) {
+		answered.push(above.re);
+		above = read(above.re);
+	}
+	return answered;
+}
+
 /** Whether this message answers one this peer sent. */
 export function answers(message: Message, read: Reader, self: Self): boolean {
 	if (message.re === undefined) return false;

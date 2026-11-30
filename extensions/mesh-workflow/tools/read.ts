@@ -19,7 +19,12 @@ import {
 	type Unvouched,
 	vouchedOnly,
 } from "../../../lib/mesh/receptor.ts";
-import { idNamed, mayReplace, sentBy } from "../../../lib/mesh/thread.ts";
+import {
+	answeredBy,
+	idNamed,
+	mayReplace,
+	sentBy,
+} from "../../../lib/mesh/thread.ts";
 import { readEachOff } from "../../../lib/mesh/transport.ts";
 import {
 	UNANSWERED_WITHIN_MS,
@@ -288,9 +293,16 @@ async function questionStates(
 		at.transport,
 		ids.filter((id) => id > first),
 	);
+	// A proposal answers nothing, and a reply to one answers what it was
+	// proposed for; every proposal that counts came after the question.
+	const byId = new Map(
+		later.flatMap((one) => (one ? [[one.id, one] as const] : [])),
+	);
 	for (const one of later) {
-		if (one?.re === undefined || sentBy(one, self)) continue;
-		answers.set(one.re, [...(answers.get(one.re) ?? []), one]);
+		if (one === undefined || sentBy(one, self)) continue;
+		for (const re of answeredBy(one, (id) => byId.get(id))) {
+			answers.set(re, [...(answers.get(re) ?? []), one]);
+		}
 	}
 	const now = Date.now();
 	const board = at.board.all();

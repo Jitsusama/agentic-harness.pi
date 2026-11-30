@@ -502,12 +502,20 @@ describe("asking again", () => {
 			text: "is equilibrius ready again?",
 		});
 		const asked = sentOut().at(-1);
-		fromElsewhere({
+		expect(asked?.intent).toBe("question");
+		const proposed = fromElsewhere({
 			to: ["@7M6JKG"],
 			text: "it may be, once its tests pass",
 			re: asked?.id,
 			proposes: true,
 		});
+		await vi.waitFor(() =>
+			expect(
+				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+					"7M6JKG",
+				]),
+			).toBe(proposed.id),
+		);
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
@@ -517,6 +525,81 @@ describe("asking again", () => {
 				"has had no answer from WCJQSG",
 			),
 		);
+	});
+
+	it("tells the asker nothing once its peer confirms what was proposed", async () => {
+		const { sent, tools } = await start();
+		peer("session-w", ["WCJQSG"], []);
+		await tools.get("mesh_send")?.execute("call-1", {
+			to: "WCJQSG",
+			intent: "question",
+			text: "is equilibrius ready again?",
+		});
+		const asked = sentOut().at(-1);
+		expect(asked?.intent).toBe("question");
+		const proposed = fromElsewhere({
+			from: "A2VLJN",
+			pid: process.pid + 2,
+			to: ["@7M6JKG"],
+			text: "it may be, once its tests pass",
+			re: asked?.id,
+			proposes: true,
+		});
+		const confirmed = fromElsewhere({
+			to: ["@7M6JKG"],
+			text: "yes, as proposed",
+			re: proposed.id,
+		});
+		await vi.waitFor(() =>
+			expect(
+				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+					"7M6JKG",
+				]),
+			).toBe(confirmed.id),
+		);
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		// Time for a stuck note it shouldn't send to arrive.
+		await new Promise((done) => setTimeout(done, 100));
+
+		expect(
+			sent.map((one) => String(one.message.content)).join("\n"),
+		).not.toContain("has had no answer");
+	});
+
+	it("asks nothing again once this peer confirms an answer proposed for it", async () => {
+		const { sent, tools } = await start();
+		peer("session-w", ["WCJQSG"], []);
+		const asked = fromElsewhere({
+			intent: "question",
+			to: ["@7M6JKG"],
+			text: "ready?",
+		});
+		const proposed = fromElsewhere({
+			from: "A2VLJN",
+			pid: process.pid + 2,
+			to: ["@WCJQSG"],
+			text: "it looks ready",
+			re: asked.id,
+			proposes: true,
+		});
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		await tools.get("mesh_send")?.execute("call-1", {
+			to: "WCJQSG",
+			intent: "fyi",
+			text: "yes, as proposed",
+			re: proposed.id.slice(-8),
+		});
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		// Time for an ask-again it shouldn't send to arrive.
+		await new Promise((done) => setTimeout(done, 100));
+
+		expect(
+			sent.map((one) => String(one.message.content)).join("\n"),
+		).not.toContain("Asked again");
 	});
 
 	it("asks nothing again once its asker withdraws it", async () => {
