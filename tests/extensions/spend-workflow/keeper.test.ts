@@ -193,6 +193,25 @@ describe("the keeper", () => {
 		release?.();
 	});
 
+	// A full disk once threw out of the keeper's timer and ended the
+	// session; a folder that can't take the lease fails the same way.
+	it("fails a look whose lease can't be written, rather than throwing", async () => {
+		const dir = join(folder(), "gone");
+		let ran = false;
+
+		const did = await keepOnce({
+			dir: () => dir,
+			still: () => true,
+			pass: async () => {
+				ran = true;
+				return OUTCOME;
+			},
+		});
+
+		expect(did).toBe("failed");
+		expect(ran, "no pass without the lease").toBe(false);
+	});
+
 	it("stamps a failed pass where readers look, and lets the lease go", async () => {
 		const dir = folder();
 

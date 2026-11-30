@@ -196,6 +196,11 @@ export function claimLease(
 			try {
 				writeSync(fd, mine);
 				ino = statSync(path).ino;
+			} catch (error) {
+				// A lease with no pid reads as one being made, which would hold
+				// every keeper off until it went stale: take back what we made.
+				rmSync(path, { force: true });
+				throw error;
 			} finally {
 				closeSync(fd);
 			}
@@ -293,14 +298,22 @@ export async function keepOnce(
 	const dir = deps.dir();
 	if (!passDue(readStamp(dir), now)) return "current";
 	const lost = new AbortController();
-	const release = claimLease(
-		dir,
-		now,
-		LEASE_STALE_MS,
-		LEASE_RENEW_MS,
-		LEASE_HOLD_MS,
-		() => lost.abort(),
-	);
+	let release: (() => void) | undefined;
+	try {
+		release = claimLease(
+			dir,
+			now,
+			LEASE_STALE_MS,
+			LEASE_RENEW_MS,
+			LEASE_HOLD_MS,
+			() => lost.abort(),
+		);
+	} catch {
+		// A lease that can't be written, on a full disk or a folder gone,
+		// is a pass that can't run now, not a reason to end the session
+		// the keeper runs in: the next look tries again.
+		return "failed";
+	}
 	if (!release) return "held";
 	try {
 		// Another keeper may have finished between the look and the lease.
