@@ -3,6 +3,10 @@
  * as node stripped it, with no call to node's own load, which is where
  * node loads its transpiler. In a node of its own:
  * stripped-source-node.test.ts.
+ *
+ * Long because its cases share one module's fixtures, its private root
+ * and its node facts, and stripped-source.mjs is one module: split by
+ * part, each file would set up the same root over again.
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
