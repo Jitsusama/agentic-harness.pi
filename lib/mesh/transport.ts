@@ -338,11 +338,22 @@ export function isUnread(read: Message | Unread | undefined): read is Unread {
 }
 
 /**
- * The codes that say no message lies at a path, rather than that it
- * couldn't be read now: the file is gone, or a part of its path is no
- * folder, so none can be there.
+ * The codes that say a file couldn't be read now but may be soon: the
+ * process or the system had no file left to open, or no memory, or the
+ * read was interrupted or busy. Any other, a file gone or one never to
+ * be read, as a refused permission, says no message lies there: held,
+ * one never read would keep every catching-up peer's marker behind it
+ * at each start until the folder's week let it go.
  */
-const NO_FILE = new Set(["ENOENT", "ENOTDIR"]);
+const PASSING = new Set([
+	"EMFILE",
+	"ENFILE",
+	"ENOMEM",
+	"EAGAIN",
+	"EINTR",
+	"EBUSY",
+	"ETIMEDOUT",
+]);
 
 /** The code a system error carries, or nothing for any other throw. */
 function codeOf(error: unknown): string | undefined {
@@ -354,14 +365,15 @@ function codeOf(error: unknown): string | undefined {
 }
 
 /**
- * Why a file couldn't be read now, or nothing where no message lies in
- * it: one gone, or torn or not a message, which throws with no code.
+ * Why a file couldn't be read now ({@link PASSING}), or nothing where
+ * no message lies in it: one gone or never to be read, or torn or not a
+ * message, which throws with no code.
  */
 function unreadOrNone(error: unknown): Unread | undefined {
 	const code = codeOf(error);
-	return code === undefined || NO_FILE.has(code)
-		? undefined
-		: { unreadFor: code };
+	return code !== undefined && PASSING.has(code)
+		? { unreadFor: code }
+		: undefined;
 }
 
 /**

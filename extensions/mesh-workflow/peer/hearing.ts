@@ -528,10 +528,24 @@ export function createHearing(m: MeshState, f: Handing) {
 	};
 
 	/** A message as it lands, read on the thread, as one alone is. */
-	const take = (id: string): Message | undefined =>
+	const take = (id: string): Message | undefined => {
+		if (!claim(id)) return undefined;
 		// As it lies, since route asks the node to vouch for one under a
 		// receptor's name; until then it ends no hold and answers nothing.
-		claim(id) ? taken(id, m.asWritten(id)) : undefined;
+		const read = m.asWritten(id);
+		const one = taken(id, read);
+		// Held on the front by the catch-up while its file couldn't be read:
+		// read at last and not this peer's, it is let go, or it would keep
+		// the marker behind it for the rest of the session.
+		if (read !== undefined && heldUnread.delete(id) && one === undefined) {
+			letGo([id]);
+		}
+		return one;
+	};
+
+	// What the catch-up holds on the front as couldn't be read now, until
+	// a look reads it.
+	let heldUnread = new Set<string>();
 
 	// A look asked for while the start caught up, owed once it is done.
 	let lookPassedOver = false;
@@ -563,6 +577,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		lookPassedOver = false;
 		withdrawnMeanwhile = new Set();
 		const withdrawn = withdrawnMeanwhile;
+		heldUnread = new Set();
 		// Held, before anything here waits, until what it lists is taken:
 		// a message the watcher handed over while it listed would else carry
 		// the marker past the backlog not yet claimed, which a restart then
@@ -594,6 +609,7 @@ export function createHearing(m: MeshState, f: Handing) {
 			// meanwhile, if it lies at the top.
 			if (isUnread(read)) {
 				m.seen.delete(id);
+				heldUnread.add(id);
 				continue;
 			}
 			// One whose taking throws is held alone, as one unread is, so the

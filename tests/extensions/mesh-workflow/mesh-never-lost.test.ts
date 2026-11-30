@@ -621,6 +621,36 @@ describe("a message never lost", () => {
 		await vi.waitFor(() => expect(marker()).toBe(lately.id));
 	});
 
+	it("lets go a message it couldn't read now once a look finds it another's", async () => {
+		// Held on the front while unread, one a look later read as another
+		// peer's was never let go, so the marker stayed behind it for the
+		// rest of the session.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const others = fromElsewhere({ to: ["@QQ1QQ1"], text: "not yours" });
+		const lately = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: lately?",
+		});
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		reading.failing = { name: `${others.id}.json`, code: "EMFILE" };
+		const { sent, fire } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["7M6JKG: lately?"]));
+		expect(marker(), "the marker, behind the message unread").toBe(floor);
+		reading.failing = undefined;
+		await fire("agent_end");
+
+		await vi.waitFor(() => expect(marker()).toBe(lately.id));
+		expect(handed(sent), "the other's, never handed over").toEqual([
+			"7M6JKG: lately?",
+		]);
+	});
+
 	it("hands over the rest of what it caught up on when taking one throws", async () => {
 		// A throw taking one message threw out the whole catch-up, so every
 		// message in it waited for the next start, said only on a screen.
