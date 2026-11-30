@@ -19,14 +19,14 @@ skills/github-sub-issue-guide/scripts/query-sub-issues.sh 1
 tests/core/web/telemetry/failure.test.ts 1
 tests/extensions/browser-integration/tools-take-turns.test.ts 1
 tests/extensions/render-padding.test.ts 1
-tests/extensions/shell-workflow/sandbox.test.ts 6
+tests/extensions/shell-workflow/sandbox.test.ts 4
 tests/extensions/work-integration/publish-objection.test.ts 7
 tests/host/end-to-end/keys.test.ts 1
 tests/host/end-to-end/screens.test.ts 1
 tests/lib/internal/fence/fence-args-file.test.ts 1
 tests/lib/internal/fence/fence-cloud.test.ts 4
 tests/lib/internal/fence/fence-text-arguments.test.ts 1
-tests/lib/internal/fence/fence.test.ts 5
+tests/lib/internal/fence/fence.test.ts 3
 tests/lib/internal/pineapple/writes.test.ts 1
 tests/lib/internal/priority/only-waits.test.ts 7
 tests/lib/internal/session/carried-model.test.ts 1
