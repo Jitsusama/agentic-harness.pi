@@ -6,6 +6,12 @@
  *
  *   node scripts/pi-fence.ts --kind fence|strict [--folder DIR] -- PROGRAM [ARGUMENT...]
  *   node scripts/pi-fence.ts census [--stage] [--proc DIR]
+ *   node scripts/pi-fence.ts nest -- PROGRAM [ARGUMENT...]
+ *
+ * `nest`, inside a strict fence that lays its nest, runs tec or a test
+ * partition's runner outside the fence's Landlock, as Nix built it
+ * (lib/internal/fence/fence-nest.ts); `nest-serve` is the runner the
+ * fence starts for it, never asked by hand.
  *
  * The folder is the working directory unless named. The command's own
  * output and input pass straight through, and pi-fence exits with its
@@ -33,6 +39,9 @@
 
 import { homedir } from "node:os";
 import { endAs, runForwarding } from "../lib/internal/fence/fence-child.ts";
+import { nestAsked } from "../lib/internal/fence/fence-nest.ts";
+import { askNest } from "../lib/internal/fence/fence-nest-ask.ts";
+import { serveNest } from "../lib/internal/fence/fence-nest-serve.ts";
 import {
 	FENCE_RUN_HELP,
 	fenceRunAsked,
@@ -45,6 +54,15 @@ const REFUSED = 126;
 /** The status a wrong asking exits with. */
 const ASKED_WRONGLY = 2;
 
+const nesting = nestAsked(process.argv.slice(2));
+if (nesting && "wrong" in nesting) {
+	process.stderr.write(`pi-fence: ${nesting.wrong}\n`);
+	process.exit(ASKED_WRONGLY);
+}
+if (nesting && "nest" in nesting) {
+	endAs(await askNest(nesting.nest, process.cwd(), process.env));
+}
+if (nesting && "serve" in nesting) await serveNest(nesting.serve);
 const asked = fenceRunAsked(process.argv.slice(2), process.cwd());
 if ("help" in asked) {
 	process.stdout.write(FENCE_RUN_HELP);

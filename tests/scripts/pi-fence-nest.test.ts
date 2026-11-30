@@ -1,0 +1,282 @@
+/**
+ * pi-fence's nest as it runs (lib/internal/fence/fence-nest.ts): node
+ * running the script as it stands, its runner serving a store of the
+ * test's own, and a command asking it with `pi-fence nest`. Then a
+ * strict fence laid for real, where this machine can lay one: a command
+ * under its Landlock makes no mount namespace, which a test partition's
+ * own bubblewrap needs, while a store program the nest runs for it does,
+ * and one outside the store is refused and stays under Landlock.
+ */
+
+import { execFile, spawn, spawnSync } from "node:child_process";
+import {
+	closeSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NEST_SOCKET_VARIABLE } from "../../lib/internal/fence/fence-nest.ts";
+import { fenceRunText } from "../../lib/internal/fence/fence-run.ts";
+import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
+import { quoted } from "../../lib/internal/sandbox/sandbox-shell.ts";
+
+const SCRIPT = join(import.meta.dirname, "..", "..", "scripts", "pi-fence.ts");
+
+/** A store path's hash, as Nix spells one. */
+const HASH = "0123456789abcdfghijklmnpqrsvwxyz";
+
+/** How a refused nested run exits. */
+const REFUSED = 126;
+
+/** What a run said, and how it ended. */
+interface Ran {
+	readonly status: number | null;
+	readonly stdout: string;
+	readonly stderr: string;
+}
+
+/** Writes a program at `path` that runs `body` with sh. */
+function program(path: string, body: string): void {
+	mkdirSync(join(path, ".."), { recursive: true });
+	writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+}
+
+describe("pi-fence's nest, served and asked", () => {
+	let base: string;
+	let store: string;
+	let journal: string;
+	let tec: string;
+
+	beforeAll(() => {
+		// Not resolved further: a Unix socket's path may be at most 107 bytes.
+		base = mkdtempSync(join(tmpdir(), "pn-"));
+		store = join(base, "store");
+		journal = join(base, "runs.jsonl");
+		tec = join(store, `${HASH}-tec-1.2/bin/tec`);
+		program(tec, 'cat; echo " args:$*"; echo said >&2; exit 3');
+		program(join(base, "tec"), "echo ran-outside");
+	});
+
+	afterAll(() => {
+		rmSync(base, { recursive: true, force: true });
+	});
+
+	/** Runs `inner` with bash as the runner's child, the runner journalling to `journal`. */
+	const served = (inner: string, env: NodeJS.ProcessEnv = {}): Promise<Ran> => {
+		const socket = join(base, "nest", "sock");
+		const fd = openSync(journal, "a");
+		const runner = spawn(
+			process.execPath,
+			[
+				SCRIPT,
+				"nest-serve",
+				"--socket",
+				socket,
+				"--journal-fd",
+				"4",
+				"--store",
+				store,
+				"--",
+				"bash",
+				"-c",
+				inner,
+			],
+			{
+				cwd: base,
+				env: {
+					...process.env,
+					[NEST_SOCKET_VARIABLE]: socket,
+					PI_SESSION_ID: "s-1",
+					PIFENCE: `${process.execPath} ${SCRIPT}`,
+					...env,
+				},
+				stdio: ["ignore", "pipe", "pipe", "ignore", fd],
+			},
+		);
+		closeSync(fd);
+		let stdout = "";
+		let stderr = "";
+		runner.stdout.on("data", (data: Buffer) => {
+			stdout += data.toString();
+		});
+		runner.stderr.on("data", (data: Buffer) => {
+			stderr += data.toString();
+		});
+		return new Promise((settle) => {
+			runner.on("close", (status) => settle({ status, stdout, stderr }));
+		});
+	};
+
+	it("runs a store program for a command asking, passing its input, output and status", async () => {
+		const ran = await served(
+			`printf hello | $PIFENCE nest -- ${quoted(tec)} a b; echo "rc=$?"; exit 5`,
+		);
+		expect(ran.stdout, ran.stderr).toBe("hello args:a b\nrc=3\n");
+		expect(ran.stderr).toContain("said");
+		expect(ran.status, "the runner ends as its command did").toBe(5);
+	});
+
+	it("journals each run it makes: the program, the folder and the session", async () => {
+		rmSync(journal, { force: true });
+		await served(`cd /; $PIFENCE nest -- ${quoted(tec)} </dev/null`);
+		const lines = readFileSync(journal, "utf8").trim().split("\n");
+		expect(lines).toHaveLength(1);
+		expect(JSON.parse(lines[0] ?? "")).toMatchObject({
+			program: tec,
+			folder: "/",
+			session: "s-1",
+		});
+	});
+
+	it("hands its command no descriptor of the journal's", async () => {
+		const ran = await served("ls -l /proc/self/fd");
+		expect(ran.stdout).not.toContain(journal);
+	});
+
+	it("refuses a program outside the store, running nothing", async () => {
+		const ran = await served(
+			`$PIFENCE nest -- ${quoted(join(base, "tec"))}; echo "rc=$?"`,
+		);
+		expect(ran.stdout).toBe(`rc=${REFUSED}\n`);
+		expect(ran.stderr).toContain("as Nix built them");
+	});
+
+	it("refuses where the fence lays no nest", async () => {
+		const ran = await served(
+			`unset ${NEST_SOCKET_VARIABLE}; $PIFENCE nest -- ${quoted(tec)}; echo "rc=$?"`,
+		);
+		expect(ran.stdout).toBe(`rc=${REFUSED}\n`);
+		expect(ran.stderr).toContain("lays no nest");
+	});
+});
+
+/** Whether this machine can lay the strict fence: Linux, with both programs. */
+function fenceLaid(): boolean {
+	const sandbox = sandboxFor({ PI_SANDBOX: "fence" });
+	if (sandbox.kind !== "fence") return false;
+	return spawnSync(sandbox.landrun, ["--rwx", "/", "--", "true"]).status === 0;
+}
+
+/**
+ * A client of the nest small enough to lie in the fenced folder, which
+ * strict reads where it can't read the harness: it asks for `argv` and
+ * writes what the runner says back, raw.
+ */
+const CLIENT = `
+const net = require("node:net");
+const socket = net.connect(process.env.${NEST_SOCKET_VARIABLE});
+socket.on("connect", () => {
+	socket.write(JSON.stringify({ t: "ask", argv: process.argv.slice(2), cwd: process.cwd(), env: process.env }) + "\\n");
+	socket.write(JSON.stringify({ t: "eof" }) + "\\n");
+});
+socket.on("data", (data) => process.stdout.write(data));
+socket.on("error", (error) => process.stdout.write("unreached " + error.message + "\\n"));
+`;
+
+describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
+	let base: string;
+	let folder: string;
+	let store: string;
+	let journal: string;
+	let runtimeDir: string;
+	let home: string;
+
+	beforeAll(() => {
+		base = mkdtempSync(join(tmpdir(), "pf-"));
+		home = join(base, "h");
+		folder = join(base, "w");
+		runtimeDir = join(base, "r");
+		journal = join(base, "runs.jsonl");
+		// In the folder, the one place strict reads that a test can write.
+		store = join(folder, "store");
+		for (const made of [home, runtimeDir]) {
+			mkdirSync(made, { recursive: true, mode: 0o700 });
+		}
+		program(
+			join(store, `${HASH}-world-testPartition1/bin/run`),
+			"unshare -Urm true && echo nested-mounts",
+		);
+		program(join(folder, "run"), "unshare -Urm true && echo outside-mounts");
+		writeFileSync(join(folder, "client.cjs"), CLIENT);
+	});
+
+	afterAll(() => {
+		rmSync(base, { recursive: true, force: true });
+	});
+
+	/** Runs `command` with bash through pi-fence's strict fence, its nest laid. */
+	const fenced = (command: string): Promise<Ran> => {
+		const env = { ...process.env, XDG_RUNTIME_DIR: runtimeDir };
+		const laid = sandboxFor({ ...env, PI_SANDBOX: "fence" });
+		if (laid.kind !== "fence") throw new Error("no fence here");
+		const made = fenceRunText(
+			{ kind: "strict", folder, words: ["bash", "-c", command] },
+			{
+				env,
+				home,
+				sandbox: {
+					...laid,
+					grants: () => ({ read: [], write: [], nest: true }),
+				},
+				nest: { journal, store },
+			},
+		);
+		if ("refused" in made) throw new Error(made.refused);
+		return new Promise((settle) => {
+			execFile(
+				"bash",
+				["-c", made.text],
+				{ cwd: made.folder, timeout: 30_000, encoding: "utf8" },
+				(error, stdout, stderr) => {
+					const status =
+						error && typeof error.code === "number"
+							? error.code
+							: error
+								? null
+								: 0;
+					settle({ status, stdout, stderr });
+				},
+			);
+		});
+	};
+
+	it("makes no mount namespace under Landlock, as a partition's bubblewrap needs", async () => {
+		const ran = await fenced("./run; echo rc=$?");
+		expect(ran.stdout, ran.stderr).not.toContain("outside-mounts");
+		expect(ran.stdout).toContain("rc=1");
+	});
+
+	it("makes one in a store partition the nest runs, journalling the run", async () => {
+		const partition = join(store, `${HASH}-world-testPartition1/bin/run`);
+		const ran = await fenced(
+			`${quoted(process.execPath)} client.cjs ${quoted(partition)}`,
+		);
+		const said = ran.stdout
+			.trim()
+			.split("\n")
+			.map(
+				(line) => JSON.parse(line) as { t: string; d?: string; code?: number },
+			);
+		const out = said
+			.filter((line) => line.t === "out")
+			.map((line) => Buffer.from(line.d ?? "", "base64").toString())
+			.join("");
+		expect(out, `${ran.stdout}\n${ran.stderr}`).toBe("nested-mounts\n");
+		expect(said.at(-1)).toEqual({ t: "exit", code: 0 });
+		expect(readFileSync(journal, "utf8")).toContain(partition);
+	});
+
+	it("leaves a runner outside the store under Landlock, refused by the nest", async () => {
+		const ran = await fenced(
+			`${quoted(process.execPath)} client.cjs ${quoted(join(folder, "run"))}`,
+		);
+		expect(ran.stdout, ran.stderr).toContain('"t":"refused"');
+		expect(ran.stdout).not.toContain('"t":"out"');
+	});
+});

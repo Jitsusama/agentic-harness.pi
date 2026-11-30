@@ -8,7 +8,8 @@
  * none of them and no lane can fetch, build, sign or push. Only the
  * machine knows those paths, so the machine says them, in a file only
  * root can write: `/etc/pi-sandbox/strict-grants.json`, as
- * `{"read": [...], "write": [...]}`.
+ * `{"read": [...], "write": [...]}`, and `"nest": true` where pi-fence
+ * may run a test partition outside its Landlock (`fence-nest.ts`).
  *
  * The file is honoured only where nothing but root could have put it
  * there: a plain file, not a link, owned by root and writable by root
@@ -80,6 +81,8 @@ export const MACHINE_GRANTS = "/etc/pi-sandbox/strict-grants.json";
 export interface MachineGrants {
 	readonly read: readonly string[];
 	readonly write: readonly string[];
+	/** Whether pi-fence lays its nest (`fence-nest.ts`); not unless the file says. */
+	readonly nest?: boolean;
 }
 
 /** What is known of a path on disk without following it, as the grant needs. */
@@ -285,7 +288,7 @@ export function machineGrants(
 	const unknown = Object.keys(given).filter((key) => !KEYS.includes(key));
 	if (unknown.length > 0) {
 		return refused(
-			`it names ${unknown.join(", ")}, which is neither read nor write`,
+			`it names ${unknown.join(", ")}, which is neither read, write nor nest`,
 		);
 	}
 	const read = Reflect.get(given, "read") ?? [];
@@ -293,6 +296,8 @@ export function machineGrants(
 	if (!isList(read) || !isList(write)) {
 		return refused("read and write must each be a list of paths");
 	}
+	const nest = Reflect.get(given, "nest") ?? false;
+	if (typeof nest !== "boolean") return refused("nest must be true or false");
 	const repositoryHomes =
 		place.repositoryHomes ?? namedRepositoryHomes(place.home);
 	for (const [use, listed] of [
@@ -306,11 +311,15 @@ export function machineGrants(
 	}
 	const within = withinWritten(read, write);
 	if (within) return refused(within);
-	return { read: read as string[], write: write as string[] };
+	return {
+		read: read as string[],
+		write: write as string[],
+		...(nest ? { nest } : {}),
+	};
 }
 
 /** The keys a grant may have. */
-const KEYS: readonly string[] = ["read", "write"];
+const KEYS: readonly string[] = ["read", "write", "nest"];
 
 /**
  * Folders a grant may neither name nor hold, by their parts, `*` standing

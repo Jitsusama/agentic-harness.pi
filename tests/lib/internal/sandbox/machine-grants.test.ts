@@ -410,7 +410,25 @@ describe("a machine's grants to the strict profile", () => {
 		const given = disk(JSON.stringify({ read: [], writes: ["/world"] }));
 		expect(machineGrants(MACHINE_GRANTS, given), "no grant").toEqual(NONE);
 		expect(given.said.join("\n"), "why it grants nothing").toContain(
-			"it names writes, which is neither read nor write",
+			"it names writes, which is neither read, write nor nest",
+		);
+	});
+
+	it("lay the nest only where the file says true", () => {
+		const laid = disk(JSON.stringify({ read: [], nest: true }));
+		expect(machineGrants(MACHINE_GRANTS, laid).nest, "laid").toBe(true);
+		const unsaid = disk(JSON.stringify({ read: [] }));
+		expect(
+			machineGrants(MACHINE_GRANTS, unsaid).nest,
+			"unsaid",
+		).toBeUndefined();
+	});
+
+	it("grant nothing from a file whose nest isn't true or false", () => {
+		const given = disk(JSON.stringify({ read: ["/etc/pi-x"], nest: "yes" }));
+		expect(machineGrants(MACHINE_GRANTS, given), "no grant").toEqual(NONE);
+		expect(given.said.join("\n"), "why").toContain(
+			"nest must be true or false",
 		);
 	});
 
