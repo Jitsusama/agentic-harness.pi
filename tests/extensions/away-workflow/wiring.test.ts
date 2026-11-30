@@ -882,7 +882,7 @@ describe("across the machine", () => {
 
 		const since = readMachineWord()?.away?.since ?? "";
 		expect(since > old, "the next leave is a new absence").toBe(true);
-		expect(isAway()).toBe(true);
+		expect(isAway(), "leaving again sets away").toBe(true);
 	});
 
 	it("stays back across a restart that hears the same absence", async () => {
@@ -1130,7 +1130,7 @@ describe("across the machine", () => {
 		const answer = await pi.sayBack();
 
 		expect(answer).toContain("couldn't be told");
-		expect(isAway()).toBe(false);
+		expect(isAway(), "coming back ends away here").toBe(false);
 	});
 
 	it("tells every window when the person runs /away off, even when no session has said anything yet", async () => {
@@ -1142,7 +1142,7 @@ describe("across the machine", () => {
 
 		await here.command("away", "off");
 
-		expect(isAway()).toBe(false);
+		expect(isAway(), "/away off ends away").toBe(false);
 		expect(readMachineWord()).toEqual({
 			at: expect.any(String),
 			by: expect.stringMatching(/^ran \/away off in session live at /),
@@ -1162,7 +1162,7 @@ describe("across the machine", () => {
 		expect(answer, "a folder can't be rewritten").toContain(
 			"what is at that path has to be removed",
 		);
-		expect(isAway()).toBe(false);
+		expect(isAway(), "/away off ends away here").toBe(false);
 		expect(pi.notices.at(-1)).toContain("couldn't be told");
 		rmSync(machineAwayPath(), { recursive: true, force: true });
 	});

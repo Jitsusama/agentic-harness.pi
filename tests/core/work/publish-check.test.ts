@@ -151,7 +151,7 @@ describe("a push with a push check", () => {
 
 		expect(asked).toEqual([GIT_DIR]);
 		expect(ran).toEqual([{ tree: TREE, check: CHECK }]);
-		expect(pushed(calls)).toBe(true);
+		expect(pushed(calls), "it pushed once the check passed").toBe(true);
 		expect(outcome).toMatchObject({
 			kind: "published",
 			checked: "bash tools/fast-rules.sh",
@@ -172,7 +172,7 @@ describe("a push with a push check", () => {
 			TREE,
 		);
 
-		expect(pushed(calls)).toBe(false);
+		expect(pushed(calls), "a failed check runs no push").toBe(false);
 		expect(outcome).toMatchObject({ kind: "refused", branch: "topic" });
 		if (outcome.kind !== "refused") return;
 		expect(outcome.reason).toContain("bash tools/fast-rules.sh");
@@ -195,7 +195,7 @@ describe("a push with a push check", () => {
 			TREE,
 		);
 
-		expect(pushed(calls)).toBe(false);
+		expect(pushed(calls), "a check past its time runs no push").toBe(false);
 		expect(outcome).toMatchObject({ kind: "refused" });
 		if (outcome.kind !== "refused") return;
 		expect(outcome.reason).toContain("ran past its 5 seconds");
@@ -354,6 +354,7 @@ describe("a push with a push check", () => {
 					.join(" ")
 					.endsWith("config --local --unset branch.topic.remote"),
 			),
+			"the remote setting it wrote is unset again",
 		).toBe(true);
 	});
 
@@ -394,6 +395,7 @@ describe("a push with a push check", () => {
 		// The merge git refused was never written, so nothing puts it back.
 		expect(
 			said.some((line) => line.includes("--local branch.topic.merge")),
+			"it puts back no merge setting it never wrote",
 		).toBe(false);
 	});
 
@@ -476,8 +478,12 @@ describe("a push with a push check", () => {
 		const said = calls.map((call) => call.args.join(" "));
 		expect(
 			said.some((line) => line.endsWith("config branch.topic.remote origin")),
+			"it writes no remote over one it could not read",
 		).toBe(false);
-		expect(said.some((line) => line.includes("--unset"))).toBe(false);
+		expect(
+			said.some((line) => line.includes("--unset")),
+			"it unsets nothing it could not read",
+		).toBe(false);
 	});
 
 	it("puts back an upstream setting that was empty as empty", async () => {
@@ -496,6 +502,7 @@ describe("a push with a push check", () => {
 			calls.some((call) =>
 				call.args.join(" ").endsWith("--unset branch.topic.remote"),
 			),
+			"an empty remote setting is not unset",
 		).toBe(false);
 	});
 
@@ -536,7 +543,10 @@ describe("a push with a push check", () => {
 			TREE,
 		);
 
-		expect(pushed(calls)).toBe(false);
+		expect(
+			pushed(calls),
+			"a branch that moved while its check ran is not pushed",
+		).toBe(false);
 		expect(outcome).toMatchObject({ kind: "refused", branch: "topic" });
 		if (outcome.kind !== "refused") return;
 		expect(outcome.reason).toContain("moved while its push check ran");
@@ -555,7 +565,7 @@ describe("a push with a push check", () => {
 		}).push(TREE);
 
 		expect(ran).toEqual([]);
-		expect(pushed(calls)).toBe(true);
+		expect(pushed(calls), "it pushed with no check to run").toBe(true);
 		expect(outcome).toMatchObject({
 			kind: "published",
 			unchecked: "this session is fenced",
@@ -612,7 +622,10 @@ describe("a push with a push check", () => {
 
 		expect(ran).toHaveLength(1);
 		expect(outcome).toMatchObject({ kind: "refused" });
-		expect(pushed(calls)).toBe(false);
+		expect(
+			pushed(calls),
+			"a failed check withholds the push, though the remote couldn't be read",
+		).toBe(false);
 	});
 
 	it("asks no remote where no check may run", async () => {
@@ -625,6 +638,9 @@ describe("a push with a push check", () => {
 			unrunnable: "this session is fenced",
 		}).push(TREE);
 
-		expect(calls.some((call) => call.args.includes("--dry-run"))).toBe(false);
+		expect(
+			calls.some((call) => call.args.includes("--dry-run")),
+			"no remote is asked where no check may run",
+		).toBe(false);
 	});
 });

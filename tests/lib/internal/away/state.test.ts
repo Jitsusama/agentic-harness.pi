@@ -136,15 +136,23 @@ describe("persistence", () => {
 	});
 
 	it("tells whether the person typed since a moment", () => {
-		expect(typedSince("2026-11-30T05:00:00.000Z")).toBe(false);
+		expect(typedSince("2026-11-30T05:00:00.000Z"), "nothing typed yet").toBe(
+			false,
+		);
 
 		sawTyping(new Date("2026-11-30T06:00:00Z"));
 
-		expect(typedSince("2026-11-30T05:00:00.000Z")).toBe(true);
+		expect(
+			typedSince("2026-11-30T05:00:00.000Z"),
+			"typed after the moment",
+		).toBe(true);
 		expect(typedSince("2026-11-30T06:00:00.000Z"), "the leaving line").toBe(
 			false,
 		);
-		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(false);
+		expect(
+			typedSince("2026-11-30T07:00:00.000Z"),
+			"typed before the moment",
+		).toBe(false);
 	});
 
 	// A restart must still know the person typed in the session they came
@@ -156,7 +164,10 @@ describe("persistence", () => {
 
 		restore(saved);
 
-		expect(typedSince("2026-11-30T05:00:00.000Z")).toBe(true);
+		expect(
+			typedSince("2026-11-30T05:00:00.000Z"),
+			"a restore keeps the typing",
+		).toBe(true);
 	});
 
 	it("keeps a line typed since the save through a reload's restore", () => {
@@ -166,7 +177,10 @@ describe("persistence", () => {
 
 		restore(saved);
 
-		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(true);
+		expect(
+			typedSince("2026-11-30T07:00:00.000Z"),
+			"a reload's restore keeps the line typed since the save",
+		).toBe(true);
 	});
 
 	it("takes a saved line later than the one in memory", () => {
@@ -176,7 +190,10 @@ describe("persistence", () => {
 
 		restore(saved);
 
-		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(true);
+		expect(
+			typedSince("2026-11-30T07:00:00.000Z"),
+			"the later saved line wins",
+		).toBe(true);
 	});
 
 	it("tells listeners about every change, and survives one that throws", () => {
