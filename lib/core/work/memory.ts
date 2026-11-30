@@ -158,7 +158,9 @@ export interface TreeMemory {
 	 * Judged again under the locks of every record at the path, the ones a
 	 * session taking the tree up writes its claim under, so a session that
 	 * took it up since the caller looked, under any key, is seen and the
-	 * tree is left alone. Those locks are
+	 * tree is left alone. A record filed under a key not locked here, while
+	 * the records were judged, is a session's whose write this can't hold
+	 * off, so the tree is left too. Those locks are
 	 * held for milliseconds by everyone else and taken over at thirty
 	 * seconds, so `take` must be quick: a move, never a removal. A record
 	 * that names nobody is never taken, since nothing can say it is spent.
@@ -1455,14 +1457,24 @@ export function createTreeMemory(
 			const found = this.recall().find((one) => one.path === path);
 			if (found === undefined) return undefined;
 			let taken: HeldTree | undefined;
+			const keys = keysAt(found);
+			const locked = new Set(keys);
+			const unlocked = (): boolean =>
+				this.recall().some(
+					(one) => one.path === path && !locked.has(one.identity.key),
+				);
 			// Every record at the path, under all their locks, as a write takes
 			// them: the take forgets them all, so a twin a running session
 			// filed would go with the one judged.
-			await underLocks(keysAt(found), async () => {
+			await underLocks(keys, async () => {
 				const trees = this.recall().filter((one) => one.path === path);
 				const [tree] = trees;
 				if (tree === undefined) return;
 				for (const one of trees) if (!(await spent(one, facts))) return;
+				// One under a key not locked here came while the records were
+				// judged, or since the read above, a session's, whose write this
+				// can't hold off: left for now, as a removal's hold leaves it.
+				if (unlocked()) return;
 				if (!(await take())) return;
 				this.forget(path);
 				taken = tree;

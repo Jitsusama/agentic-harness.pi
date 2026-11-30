@@ -1165,6 +1165,35 @@ describe("trees another provider cut", () => {
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 	});
 
+	it("keeps a tree its hold refused, and goes on, when its records then can't be read", async () => {
+		// The words come from a reading outside the locks, after the hold
+		// refused; a passing fault there costs only the words.
+		const { memory, elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot");
+		settleFolder(tree);
+		const hold = memory.holdWhileUnheld.bind(memory);
+		const recall = memory.recall.bind(memory);
+		// The fault passes: the first read after the refusal fails, and the
+		// rest of the run reads as ever.
+		memory.holdWhileUnheld = async () => {
+			memory.recall = () => {
+				memory.recall = recall;
+				throw new Error("EIO: the records' folder couldn't be read");
+			};
+			return undefined;
+		};
+
+		const outcome = await sweepWith(elsewhere(undefined));
+		memory.holdWhileUnheld = hold;
+
+		expect(outcome.taken, "what the sweep took").toEqual([]);
+		expect(outcome.kept, "what it kept, and why").toContainEqual({
+			path: tree,
+			why: "a session took it up again, or asked for it, and its records couldn't be read to say which",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
 	it("takes a shareable one filed under two keys once, and says only that it took it", async () => {
 		const { state, memory, elsewhereTree, sweepWith } = await setUp();
 		const tree = elsewhereTree("dev-snapshot", { shareable: true });

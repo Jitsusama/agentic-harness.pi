@@ -1054,14 +1054,31 @@ async function removeMarked(
  * words for an ask, apart from the listing's, so the log says which
  * check kept it. Read off the records as they stand now,
  * outside their locks, so it names what a reader of the log would find.
+ * Records that can't be read only cost the words: the tree is kept
+ * either way, and the run goes on.
  */
 function whyNotHeld(
 	memory: TreeMemory,
 	tree: HeldTree,
 	unaskedSince: number | undefined,
 ): string {
+	try {
+		return whyNotHeldBy(memory.recall(), memory, tree, unaskedSince);
+	} catch {
+		// A passing fault reading the records while wording a log line: the
+		// hold already refused, so the tree stays, said plainly.
+		return "a session took it up again, or asked for it, and its records couldn't be read to say which";
+	}
+}
+
+/** {@link whyNotHeld}, over `records` read once. */
+function whyNotHeldBy(
+	records: readonly HeldTree[],
+	memory: TreeMemory,
+	tree: HeldTree,
+	unaskedSince: number | undefined,
+): string {
 	const read = tree.going;
-	const records = memory.recall();
 	if (
 		read !== undefined &&
 		records.some((one) => one.path === tree.path && !carriesMark(one, read))

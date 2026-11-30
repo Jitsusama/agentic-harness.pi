@@ -1205,6 +1205,56 @@ describe("a tree a sweep is removing", () => {
 		expect(taken, "what an unheld take took").toEqual([]);
 	});
 
+	it("isn't taken unheld when a session files a twin while the take judges", async () => {
+		// A twin filed under a key the take never locked, after its reading
+		// under the locks, is a running session's, and the take forgets every
+		// record at the path.
+		const THEIRS: Owner = { pid: 4002, startedAt: 2000 };
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		let filed = false;
+		// The ended owner is judged by whether it is alive alone, so the
+		// twin comes in as that is asked.
+		const twinArrives: ProcessFacts = {
+			alive: (pid) => {
+				if (!filed) {
+					filed = true;
+					memory.remember({
+						...tree,
+						identity: { key: "snapshot-by-name", shareable: true },
+						owners: [THEIRS],
+					});
+				}
+				return pid === process.pid || pid === THEIRS.pid;
+			},
+			startedAt: async (pid) =>
+				pid === process.pid
+					? 5000
+					: pid === THEIRS.pid
+						? THEIRS.startedAt
+						: undefined,
+		};
+		const taken: string[] = [];
+
+		const answer = await memory.whileUnheld(
+			tree.path,
+			async () => {
+				taken.push(tree.path);
+				return true;
+			},
+			twinArrives,
+		);
+
+		expect(filed, "the twin was filed while the take judged").toBe(true);
+		expect(answer, "the take").toBeUndefined();
+		expect(taken, "what was taken").toEqual([]);
+		expect(
+			byKey(memory.recall()).map((one) => one.identity.key),
+			"the records kept",
+		).toEqual(["snapshot", "snapshot-by-name"]);
+	});
+
 	it("isn't taken unheld while any record at its path names a running session", async () => {
 		// World files one tree under two keys, and a take forgets every
 		// record at the path, so judging the first a listing hands back
