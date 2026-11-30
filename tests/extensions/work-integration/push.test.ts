@@ -226,9 +226,14 @@ describe("push, in a checkout with a push check", () => {
 		const pushed = await work({ action: "push" });
 
 		expect(pushed.text).not.toContain("exited 3");
+		expect(pushed.text).toContain("origin/topic already has this");
+		expect(pushed.text).not.toContain("not tracking it");
 		await expect(git(origin, "branch", "--list", "elsewhere")).resolves.toBe(
 			"",
 		);
+		await expect(
+			git(path, "rev-parse", "--abbrev-ref", "topic@{upstream}"),
+		).resolves.toBe("origin/topic");
 	});
 
 	it("refuses a replace when the remote moved while its check ran", async () => {
