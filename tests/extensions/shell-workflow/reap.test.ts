@@ -314,6 +314,22 @@ describe("reaping a call on a Mac", () => {
 		expect(killed).toEqual([201, 202, 203]);
 	});
 
+	it("reads the mark from the variable it is asked to, as /proc's reap does", () => {
+		const killed: number[] = [];
+		reap("one", {
+			platform: "darwin",
+			self: 1,
+			variable: "PI_NEST_RUN",
+			environments: () =>
+				new Map<number, Record<string, string>>([
+					[301, { PI_NEST_RUN: "one" }],
+					[302, { [CALL_VARIABLE]: "one" }],
+				]),
+			kill: (pid) => killed.push(pid),
+		});
+		expect(killed, "only what carries the asked variable").toEqual([301]);
+	});
+
 	it("kills nothing where ps can't be read", () => {
 		const killed: number[] = [];
 		reap("one", {

@@ -117,11 +117,17 @@ export function reap(mark: string, options: ReapOptions = {}): void {
 				// Gone already, or never ours to kill.
 			}
 		});
+	const variable = options.variable ?? CALL_VARIABLE;
 	if ((options.platform ?? process.platform) === "darwin") {
-		reapThroughPs(mark, self, kill, options.environments ?? environmentsNow);
+		reapThroughPs(
+			{ variable, mark },
+			self,
+			kill,
+			options.environments ?? environmentsNow,
+		);
 		return;
 	}
-	const marked = `${options.variable ?? CALL_VARIABLE}=${mark}`;
+	const marked = `${variable}=${mark}`;
 	const jobs = "jobs" in options ? options.jobs : process.env.JOBS_CGROUP;
 	const own = cgroupIn(procRoot, self);
 	const killed = new Set<number>();
@@ -155,7 +161,7 @@ export function reap(mark: string, options: ReapOptions = {}): void {
 
 /** Kill every process `ps` shows carrying `mark`, as {@link reap} does /proc's. */
 function reapThroughPs(
-	mark: string,
+	{ variable, mark }: { variable: string; mark: string },
 	self: number,
 	kill: (pid: number) => void,
 	environments: () =>
@@ -169,7 +175,7 @@ function reapThroughPs(
 		let found = 0;
 		for (const [pid, environment] of table) {
 			if (pid === self || killed.has(pid)) continue;
-			if (environment[CALL_VARIABLE] !== mark) continue;
+			if (environment[variable] !== mark) continue;
 			kill(pid);
 			killed.add(pid);
 			found++;
