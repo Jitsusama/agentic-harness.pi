@@ -324,8 +324,8 @@ export async function readEachOff<Read>(
 
 /**
  * What kept a message file from being read now, though a message may
- * lie in it: a read failing for another reason than the file's absence,
- * as a full table of open files or a failing disk fails one.
+ * lie in it: a read failing for a passing reason ({@link PASSING}), as a
+ * full table of open files fails one.
  */
 export interface Unread {
 	/** The error's code, as the system named it. */
@@ -412,7 +412,7 @@ function readMessage(path: string): Message | undefined {
  * A message read from a file off the thread, as {@link readMessage}
  * reads it: from the file opened, and only from a file alone, since a
  * pipe so named would hold a start's catch-up until written to. One
- * that couldn't be read now, for another reason than its absence, says
+ * that couldn't be read now, for a passing reason, says
  * why, so its reader can hold it rather than let it go.
  */
 async function readMessageOff(

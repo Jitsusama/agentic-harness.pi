@@ -621,6 +621,35 @@ describe("a message never lost", () => {
 		await vi.waitFor(() => expect(marker()).toBe(lately.id));
 	});
 
+	it("hands over a settled message it couldn't read now at the next look", async () => {
+		// Held from its day's folder, which no look lists, it was never read
+		// again, so the marker stayed behind it until the next start.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const yesterday = settled(now - day, "7M6JKG: yesterday?");
+		const lately = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: lately?",
+		});
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		reading.failing = { name: `${yesterday}.json`, code: "EMFILE" };
+		const { sent, fire } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["7M6JKG: lately?"]));
+		reading.failing = undefined;
+		await fire("agent_end");
+
+		await vi.waitFor(() => expect(marker()).toBe(lately.id));
+		expect(handed(sent), "each handed over once").toEqual([
+			"7M6JKG: lately?",
+			"7M6JKG: yesterday?",
+		]);
+	});
+
 	it("lets go a message it couldn't read now once a look finds it another's", async () => {
 		// Held on the front while unread, one a look later read as another
 		// peer's was never let go, so the marker stayed behind it for the

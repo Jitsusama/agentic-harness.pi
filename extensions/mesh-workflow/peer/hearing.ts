@@ -563,8 +563,9 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * taking them throws: held, they keep the marker where it was for the
 	 * rest of the session, so the next start catches up on them, rather
 	 * than passing them by unshown for good, already seen here. Nor is one
-	 * whose file couldn't be read now for another reason than its absence,
-	 * such as a full table of open files: one gone, torn or not a message
+	 * whose file couldn't be read now for a passing reason, such as a full
+	 * table of open files, which the minute's look reads again: one gone,
+	 * never to be read, torn or not a message
 	 * is no message, and let go.
 	 */
 	const catchUp = async (since: string): Promise<Message[]> => {
@@ -901,7 +902,12 @@ export function createHearing(m: MeshState, f: Handing) {
 		}
 		// Listed off the thread: the folder holds a week of messages, and
 		// listing it at once held the thread a key waits on.
-		const missed = (await m.transport.listIds())
+		// With those the catch-up held as couldn't be read now: one in its
+		// day's folder is never listed at the top, and unread again it would
+		// keep the marker behind it until the next start.
+		const listed = await m.transport.listIds();
+		const missed = [...new Set([...listed, ...heldUnread])]
+			.sort()
 			.filter((id) => !m.seen.has(id))
 			.map(take)
 			.filter((one): one is Message => one !== undefined);
