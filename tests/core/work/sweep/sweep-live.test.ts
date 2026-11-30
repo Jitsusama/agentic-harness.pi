@@ -1201,6 +1201,54 @@ describe("trees another provider cut", () => {
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 	});
 
+	it("keeps a tree whose records can't be read just before its move, and goes on", async () => {
+		// The fault comes in the take's last reading, whichever tree is taken
+		// first; the other is taken after it, whatever order they list in.
+		const { cut, memory, sweep } = await setUp();
+		const one = await landed(cut, "first");
+		const two = await landed(cut, "second");
+		const heads = new Map<string, number>();
+		for (const tree of [one, two]) {
+			heads.set((await git(tree, "rev-parse", "HEAD")).trim(), 9);
+		}
+		const take = memory.whileUnheld.bind(memory);
+		const recall = memory.recall.bind(memory);
+		let faulted: string | undefined;
+		memory.whileUnheld = async (path, move, ...rest) => {
+			if (faulted !== undefined) return await take(path, move, ...rest);
+			faulted = path;
+			return await take(
+				path,
+				async (unheld) => {
+					memory.recall = () => {
+						memory.recall = recall;
+						throw new Error("EIO: the records' folder couldn't be read");
+					};
+					return await move(unheld);
+				},
+				...rest,
+			);
+		};
+
+		const outcome = await sweep([], undefined, {
+			mergedHeads: async () => heads,
+		});
+		memory.whileUnheld = take;
+		const kept = faulted ?? one;
+		const taken = kept === one ? two : one;
+
+		expect(
+			outcome.taken.map((one) => one.path),
+			"what the sweep took",
+		).toEqual([taken]);
+		expect(outcome.kept, "what it kept, and why").toContainEqual({
+			path: kept,
+			why: "its records couldn't be read to say whether a session holds it: EIO: the records' folder couldn't be read",
+		});
+		expect(existsSync(kept), `${kept} is kept`).toBe(true);
+		expect(existsSync(taken), `${taken} is taken`).toBe(false);
+	});
+
 	it("keeps a tree its hold refused, and goes on, when its records then can't be read", async () => {
 		// The words come from a reading outside the locks, after the hold
 		// refused; a passing fault there costs only the words.

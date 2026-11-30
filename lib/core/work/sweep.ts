@@ -69,6 +69,7 @@ import {
 import {
 	carriesMark,
 	type GoingEnd,
+	RecordsUnreadable,
 	type Reopened,
 	type TreeMemory,
 } from "./memory.ts";
@@ -904,7 +905,7 @@ async function releaseThroughProvider(
 		try {
 			reopened = await deps.memory.reopenWorked(tree, facts);
 		} catch (error) {
-			if (!keptForItsLock(tree, error, outcome)) throw error;
+			if (!keptUnjudged(tree, error, outcome)) throw error;
 			return;
 		}
 		if (reopened === "in-use") {
@@ -993,7 +994,7 @@ async function removeMarked(
 			unaskedSince,
 		);
 	} catch (error) {
-		if (!keptForItsLock(tree, error, outcome)) throw error;
+		if (!keptUnjudged(tree, error, outcome)) throw error;
 		return;
 	}
 	if (before === undefined) {
@@ -1616,7 +1617,7 @@ async function takeBack(
 			return moved !== undefined;
 		});
 	} catch (error) {
-		if (!keptForItsLock(tree, error, outcome)) throw error;
+		if (!keptUnjudged(tree, error, outcome)) throw error;
 		return;
 	}
 	if (forgotten === undefined || moved === undefined) {
@@ -1677,17 +1678,18 @@ async function takeBack(
 
 /**
  * Keep `tree` when `error` is another process holding its record's lock
- * past the wait, saying whether it did. One record's lock held too long
- * keeps that tree alone: ending a run of hundreds there would cost the
- * outside stamp and send the hosts back to sweeping on their own threads,
- * as one did 40 minutes into a run on 22 November.
+ * past the wait, or its records unreadable just as they were to say who
+ * holds it, saying whether it did. Either keeps that tree alone: ending a
+ * run of hundreds there would cost the outside stamp and send the hosts
+ * back to sweeping on their own threads, as one did 40 minutes into a
+ * run on 22 November.
  */
-function keptForItsLock(
+function keptUnjudged(
 	tree: HeldTree,
 	error: unknown,
 	outcome: SweepOutcome,
 ): boolean {
-	if (!isLockHeld(error)) return false;
+	if (!isLockHeld(error) && !(error instanceof RecordsUnreadable)) return false;
 	outcome.kept.push({ path: tree.path, why: messageOf(error) });
 	return true;
 }

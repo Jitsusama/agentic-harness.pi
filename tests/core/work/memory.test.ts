@@ -17,7 +17,6 @@
  */
 
 import {
-	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -43,6 +42,7 @@ import {
 } from "../../../lib/core/work/broker.ts";
 import {
 	createTreeMemory,
+	RecordsUnreadable,
 	TreeGoing,
 	TreeHalfGone,
 	TreeStillGoing,
@@ -1323,30 +1323,35 @@ describe("a tree a sweep is removing", () => {
 		).toEqual(["snapshot", "snapshot-by-name"]);
 	});
 
-	it("tells a take its tree is held when the records can't be read to say", async () => {
+	it("says the records couldn't be read when a take's last reading faults", async () => {
 		// A fault reading the records just before a move can't show no twin
-		// came, so the take keeps the tree rather than ending the sweep.
+		// came, so the move doesn't run and the caller is told why.
 		const memory = memoryAt();
 		const tree = ended("snapshot");
 		memory.remember(tree);
-		const said: boolean[] = [];
+		const recall = memory.recall.bind(memory);
+		let moved = false;
 
-		const answer = await memory.whileUnheld(
+		const answer = memory.whileUnheld(
 			tree.path,
 			async (unheld) => {
-				chmodSync(join(root, "cut"), 0o000);
-				try {
-					said.push(unheld());
-				} finally {
-					chmodSync(join(root, "cut"), 0o755);
-				}
-				return false;
+				memory.recall = () => {
+					memory.recall = recall;
+					throw new Error("EIO: the records' folder couldn't be read");
+				};
+				if (!unheld()) return false;
+				moved = true;
+				return true;
 			},
 			sweeping(),
 		);
 
-		expect(said, "unheld, with the records unreadable").toEqual([false]);
-		expect(answer, "the take").toBeUndefined();
+		await expect(answer, "what the take said").rejects.toThrow(
+			new RecordsUnreadable(
+				new Error("EIO: the records' folder couldn't be read"),
+			),
+		);
+		expect(moved, "the tree was moved").toBe(false);
 		expect(
 			memory.recall().map((one) => one.identity.key),
 			"the records kept",

@@ -169,6 +169,8 @@ export interface TreeMemory {
 	 * that names nobody is never taken, since nothing can say it is spent.
 	 * Answers the record it forgot, so a caller whose next step fails can
 	 * write it back, or nothing when `take` didn't run or didn't take it.
+	 * Throws {@link RecordsUnreadable} when any reading of the records
+	 * faults, `unheld`'s included, since none can then say who holds it.
 	 */
 	whileUnheld(
 		path: string,
@@ -368,6 +370,21 @@ export class RecordWent extends Error {
 			"its record went while this waited for its lock, so another session gave it back first, and what stands there now may be a new cut's",
 		);
 		this.name = "RecordWent";
+	}
+}
+
+/**
+ * A take whose tree's records couldn't be read to say whether a session
+ * holds it, so it didn't run: a caller keeps the tree for a later sweep,
+ * in the fault's own words, as it keeps one whose lock is held.
+ */
+export class RecordsUnreadable extends Error {
+	constructor(cause: unknown) {
+		super(
+			`its records couldn't be read to say whether a session holds it: ${cause instanceof Error ? cause.message : String(cause)}`,
+			{ cause },
+		);
+		this.name = "RecordsUnreadable";
 	}
 }
 
@@ -1457,27 +1474,29 @@ export function createTreeMemory(
 		},
 
 		async whileUnheld(path, take, facts = systemFacts) {
-			const found = this.recall().find((one) => one.path === path);
+			// Every reading here says whether a session holds the tree, so a
+			// fault in any is told apart, for the caller to keep the tree.
+			const records = (): readonly HeldTree[] => {
+				try {
+					return this.recall();
+				} catch (error) {
+					throw new RecordsUnreadable(error);
+				}
+			};
+			const found = records().find((one) => one.path === path);
 			if (found === undefined) return undefined;
 			let taken: HeldTree | undefined;
 			const keys = keysAt(found);
 			const locked = new Set(keys);
-			const unlocked = (): boolean => {
-				try {
-					return this.recall().some(
-						(one) => one.path === path && !locked.has(one.identity.key),
-					);
-				} catch {
-					// Records that can't be read can't show no twin came, so the
-					// tree is kept for a later sweep rather than the run ending.
-					return true;
-				}
-			};
+			const unlocked = (): boolean =>
+				records().some(
+					(one) => one.path === path && !locked.has(one.identity.key),
+				);
 			// Every record at the path, under all their locks, as a write takes
 			// them: the take forgets them all, so a twin a running session
 			// filed would go with the one judged.
 			await underLocks(keys, async () => {
-				const trees = this.recall().filter((one) => one.path === path);
+				const trees = records().filter((one) => one.path === path);
 				const [tree] = trees;
 				if (tree === undefined) return;
 				for (const one of trees) if (!(await spent(one, facts))) return;

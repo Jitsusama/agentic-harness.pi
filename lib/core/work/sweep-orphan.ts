@@ -18,6 +18,7 @@ import { isLockHeld } from "../internal/file-lock.ts";
 import type { ProcessFacts } from "../process/index.ts";
 import type { HeldTree } from "./broker.ts";
 import { resolvedPath } from "./in-use.ts";
+import { RecordsUnreadable } from "./memory.ts";
 import { readPlain } from "./plain-file.ts";
 import type { SweepDeps, SweepOutcome } from "./sweep.ts";
 
@@ -79,9 +80,12 @@ export async function takeOrphan(
 			facts,
 		);
 	} catch (error) {
-		// Another process holding its record's lock past the wait keeps this
-		// tree alone, as it keeps any the sweep takes, rather than end the run.
-		if (!isLockHeld(error)) throw error;
+		// Another process holding its record's lock past the wait, or its
+		// records unreadable, keeps this tree alone, as it keeps any the
+		// sweep takes, rather than end the run.
+		if (!isLockHeld(error) && !(error instanceof RecordsUnreadable)) {
+			throw error;
+		}
 		outcome.kept.push({ path: tree.path, why: messageOf(error) });
 		return;
 	}
