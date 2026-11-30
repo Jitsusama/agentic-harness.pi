@@ -364,11 +364,46 @@ export function oddLockIn(
 const LISTED_AT_MOST = 1_000;
 
 /**
+ * Every name judged in an entry, and the folders on their way, as git
+ * spells them.
+ */
+const JUDGED_IN_AN_ENTRY = new Set<string>([
+	"locked",
+	"packed-refs",
+	"rebase-apply",
+	"rebase-merge",
+	"head-name",
+	"onto",
+	...EVERY_ENTRY_READS.filter((name) => !name.includes("/")),
+]);
+
+/** The judged names, each in small letters. */
+const JUDGED_FOLDED = new Set(
+	[...JUDGED_IN_AN_ENTRY].map((name) => name.toLowerCase()),
+);
+
+/**
+ * Whether a file system that folds names could open `name` where git
+ * asks for one judged here by another spelling: one differing from a
+ * judged name only in its letters' case, as macOS's and case-folding
+ * Linux file systems take it, or one that isn't ASCII, which Unicode's
+ * folding, such as the Kelvin sign's to `k`, or its normalizing may
+ * take for one. A listing holding such a name can't say what is missing.
+ */
+function foldsToAJudgedName(name: string): boolean {
+	if ([...name].some((character) => (character.codePointAt(0) ?? 0) > 0x7e)) {
+		return true;
+	}
+	return !JUDGED_IN_AN_ENTRY.has(name) && JUDGED_FOLDED.has(name.toLowerCase());
+}
+
+/**
  * The names in `folder`, each with the kind its listing gives it, or
- * nothing where it won't list, or lists past {@link LISTED_AT_MOST}. One
- * listing reads the folder alone, where a look at each name read each
- * file's own record too: on a cold disk, those looks took about 17 s over
- * a repository of 2,276 entries, on pi's own thread.
+ * nothing where it won't list, lists past {@link LISTED_AT_MOST}, or
+ * holds a name {@link foldsToAJudgedName}, so each name is looked at
+ * alone. One listing reads the folder alone, where a look at each name
+ * read each file's own record too: on a cold disk, those looks took
+ * about 17 s over a repository of 2,276 entries, on pi's own thread.
  */
 function listingOf(folder: string): Map<string, Dirent> | undefined {
 	let dir: Dir | undefined;
@@ -377,6 +412,7 @@ function listingOf(folder: string): Map<string, Dirent> | undefined {
 		const listed = new Map<string, Dirent>();
 		for (let name = dir.readSync(); name !== null; name = dir.readSync()) {
 			if (listed.size >= LISTED_AT_MOST) return undefined;
+			if (foldsToAJudgedName(name.name)) return undefined;
 			listed.set(name.name, name);
 		}
 		return listed;
