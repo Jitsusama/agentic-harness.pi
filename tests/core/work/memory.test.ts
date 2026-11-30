@@ -17,6 +17,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -667,6 +668,25 @@ describe("a tree remembers which session cut it", () => {
 			expect(statSync(file("unknown")).mtimeMs, "its file's time").toBe(
 				1_000_000,
 			);
+		});
+
+		it("writes the held key's record beside a twin where no identity can be told", async () => {
+			// Only the held key's own record stands for it: a twin at the path
+			// names another key, which a take forgets on its own.
+			const memory = memoryAt();
+			filedLongAgo(memory, "twin", us);
+			const held = { ...tree("held"), path: tree("twin").path };
+			const unknown = { alive: () => true, startedAt: async () => undefined };
+
+			await memory.rememberHeldByUs(held, unknown, { asked: false });
+
+			expect(
+				memory
+					.recall()
+					.map((one) => one.identity.key)
+					.sort(),
+				"the records",
+			).toEqual(["held", "twin"]);
 		});
 
 		it("writes nothing to a standing record where no identity can be told", async () => {
@@ -1590,6 +1610,85 @@ describe("a tree a sweep is removing", () => {
 				false,
 			);
 		}
+	});
+
+	it("says the records couldn't be read when a take's locks can't be taken", async () => {
+		// A lock that can't be made leaves who holds the tree as unknown as a
+		// failed reading does, so the sweep keeps it and goes on.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const dir = join(root, "cut");
+		let moved = false;
+
+		chmodSync(dir, 0o500);
+		try {
+			await expect(
+				memory.whileUnheld(
+					tree.path,
+					async () => {
+						moved = true;
+						return true;
+					},
+					sweeping(),
+				),
+				"what the take said",
+			).rejects.toBeInstanceOf(RecordsUnreadable);
+		} finally {
+			chmodSync(dir, 0o700);
+		}
+		expect(moved, "the tree was moved").toBe(false);
+	});
+
+	it("answers a take whose records can't be forgotten once the tree went", async () => {
+		// The tree is gone, so its records name a folder gone, which the next
+		// reading drops: ending the sweep's run there would keep every tree
+		// after it.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		memory.forget = () => {
+			throw readFault();
+		};
+
+		const taken = await memory.whileUnheld(
+			tree.path,
+			async () => {
+				rmSync(tree.path, { recursive: true, force: true });
+				return true;
+			},
+			sweeping(),
+		);
+
+		expect(taken?.identity.key, "what the take answered").toBe("snapshot");
+		expect(memory.recall(), "the records once the tree went").toEqual([]);
+	});
+
+	it("says the records couldn't be read when a removal's hold or reopening faults", async () => {
+		// The sweep keeps the tree on that, as it keeps one a take can't read
+		// for, rather than ending a run of hundreds there.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const recall = memory.recall.bind(memory);
+		const faulting = () => {
+			memory.recall = () => {
+				memory.recall = recall;
+				throw readFault();
+			};
+		};
+
+		faulting();
+		await expect(
+			memory.holdWhileUnheld(tree.path, running().lock, sweeping()),
+			"what the hold said",
+		).rejects.toBeInstanceOf(RecordsUnreadable);
+		faulting();
+		await expect(
+			memory.reopenWorked(tree, sweeping()),
+			"what the reopening said",
+		).rejects.toBeInstanceOf(RecordsUnreadable);
+		expect(memory.recall()[0]?.going, "its mark").toBeUndefined();
 	});
 
 	it("throws a bug's error in a take's reading as it came", async () => {
