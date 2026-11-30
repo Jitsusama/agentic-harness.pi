@@ -135,16 +135,25 @@ async function scopedOrDirect(
 		scoped = await run(start);
 	} catch (error) {
 		// systemd-run that won't start makes no scope; the sum runs directly.
-		fellBack(`systemd-run wouldn't start: ${messageOf(error)}`);
+		sayingSafely(fellBack, `systemd-run wouldn't start: ${messageOf(error)}`);
 		return run(direct);
 	}
 	const refusal =
 		scoped.code !== 0 && scoped.ended === undefined
-			? scopeRefusal(scoped.said)
+			? scopeRefusal(scoped.opened)
 			: undefined;
 	if (refusal === undefined) return scoped;
-	fellBack(refusal);
+	sayingSafely(fellBack, refusal);
 	return run(direct);
+}
+
+/** Tell `fellBack` why, never letting a journal that throws stop the sum (F9). */
+function sayingSafely(fellBack: (why: string) => void, why: string): void {
+	try {
+		fellBack(why);
+	} catch {
+		// A line the journal couldn't take is one fewer said, never a lost sum.
+	}
 }
 
 /** What `error` says, whatever was thrown. */
@@ -158,6 +167,11 @@ interface SumRunEnding {
 	readonly signal: string | null;
 	/** The end of what it said on stderr. */
 	readonly said: string;
+	/**
+	 * How what it said on stderr opened, which a refusal is read from,
+	 * however much it said after (F2 on #2533).
+	 */
+	readonly opened: string;
 	/** Why this ended it, when it did. */
 	readonly ended: string | undefined;
 }
@@ -181,9 +195,12 @@ function sumRun(
 			}),
 		);
 		let said = "";
+		let opened = "";
 		child.stderr.setEncoding("utf8");
 		child.stderr.on("data", (text: string) => {
 			said = `${said}${text}`.slice(-REASON_CHARS);
+			if (opened.length < REASON_CHARS)
+				opened = `${opened}${text}`.slice(0, REASON_CHARS);
 		});
 		// Why this ended it, once it has.
 		let ended: string | undefined;
@@ -217,7 +234,7 @@ function sumRun(
 				// Left for the next write there, which removes it first, so the
 				// sum still settles rather than throwing out of this event.
 			}
-			resolve({ code, signal, said, ended });
+			resolve({ code, signal, said, opened, ended });
 		});
 	});
 }

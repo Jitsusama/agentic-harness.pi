@@ -77,14 +77,15 @@ export interface SumStart {
 /**
  * How systemd-run says it couldn't make a scope, before running anything:
  * the manager's refusal, no bus to reach it by, or, from a systemd older
- * than 254, an option it doesn't know, such as --expand-environment.
+ * than 254, an option it doesn't know, such as --expand-environment,
+ * named by its path or its name alone, as getopt names argv[0].
  */
 const SCOPE_REFUSAL =
-	/^(?:Failed to (?:start transient scope unit|connect to |create bus connection)|systemd-run: (?:unrecognized|invalid) option)/u;
+	/^(?:Failed to (?:start transient scope unit|connect to |create bus connection)|(?:\S*\/)?systemd-run: (?:unrecognized|invalid) option)/u;
 
 /**
- * systemd-run's own refusal to make its scope in `said`, what a scoped
- * sum said on stderr, so the sum never ran; nothing when it ran. Only its
+ * systemd-run's own refusal to make its scope in `said`, how a scoped
+ * sum's stderr opened, so the sum never ran; nothing when it ran. Only its
  * first line is read: systemd-run says it before the sum starts, so a
  * line like it later is the sum's own (F9 on #2527).
  */

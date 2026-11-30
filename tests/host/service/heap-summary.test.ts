@@ -22,6 +22,7 @@ import {
 	OWNER_ENDED,
 	parseHeapSummary,
 	parseSumFailure,
+	REASON_CHARS,
 	SUM_LIMIT_MS,
 	summarizeSnapshot,
 	TOP_ROWS,
@@ -249,7 +250,11 @@ describe("a heap snapshot's summary", () => {
 				const said: string[] = [];
 				await sumApart(after, into, {
 					setting: setting(run),
-					say: (line) => said.push(line),
+					say: (line) => {
+						said.push(line);
+						// A journal that throws never stops the sum (F9 on #2533).
+						throw new Error("the journal is gone");
+					},
 				});
 				expect(
 					parseHeapSummary(JSON.parse(await readFile(into, "utf8"))),
@@ -270,11 +275,15 @@ describe("a heap snapshot's summary", () => {
 			const runtime = join(dir, "ran-runtime");
 			await mkdir(runtime, { recursive: true });
 			await writeFile(join(runtime, "bus"), "");
-			// A sum that ran, then said a line a refusal would open with.
+			// A sum that ran, then said a line a refusal would open with, and
+			// after it just enough that the end a reason keeps opens on that
+			// line (F2 on #2533).
+			const like = "Failed to connect to its heap\n";
+			const rest = "x".repeat(REASON_CHARS - like.length - 1);
 			const ranAndFailed = join(dir, "systemd-run-ran");
 			await writeFile(
 				ranAndFailed,
-				"#!/bin/sh\necho 'the sum began' >&2\necho 'Failed to connect to its heap' >&2\nexit 3\n",
+				`#!/bin/sh\necho 'the sum began' >&2\nprintf '${like}' >&2\necho '${rest}' >&2\nexit 3\n`,
 				{ mode: 0o700 },
 			);
 			const into = join(dir, "ran.summary.json");

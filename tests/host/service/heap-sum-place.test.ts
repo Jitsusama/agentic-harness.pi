@@ -64,6 +64,8 @@ describe("where a heap snapshot's sum runs", () => {
 			"Failed to create bus connection: Connection refused\n",
 			// systemd before 254 knows no --expand-environment (F2 on #2527).
 			"systemd-run: unrecognized option '--expand-environment=no'\n",
+			// Named by the path it was run by, as getopt may (F1 on #2533).
+			"/nix/store/x-systemd/bin/systemd-run: unrecognized option '--expand-environment=no'\n",
 		])
 			expect(scopeRefusal(said), said).toBe(said.trim());
 		for (const said of [
