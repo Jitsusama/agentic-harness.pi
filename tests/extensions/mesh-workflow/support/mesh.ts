@@ -379,3 +379,25 @@ export function pausedByItsPerson(): ReturnType<typeof createPresences> {
 	});
 	return presences;
 }
+
+/** A message carried in from another realm, written as the node writes one. */
+export function crossedIn(over: Record<string, unknown>): string {
+	const id = `${Date.now()}-2AF2DH-1-0000cafe`;
+	const dir = join(fixture.paths.mesh, "messages");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(
+		join(dir, `${id}.json`),
+		JSON.stringify({
+			v: 1,
+			id,
+			at: new Date().toISOString(),
+			from: "2AF2DH",
+			to: ["@7M6JKG"],
+			intent: "fyi",
+			text: "main is 4f1e2d3c",
+			pid: 1,
+			...over,
+		}),
+	);
+	return id;
+}
