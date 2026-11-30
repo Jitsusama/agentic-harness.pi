@@ -231,10 +231,15 @@ describe("the humus", () => {
 		day("optimus", "2026-11-29", [atCap + "\n".repeat(cap - atCap.length - 1)]);
 		const past = `${line({ session: "past it" })}\n`;
 		day("optimus", "2026-11-28", [past + "\n".repeat(cap - past.length)]);
+		reads.asked.length = 0;
 
 		expect(necromassOf(HYPHA, { humus }).map((one) => one.session)).toEqual([
 			"at the cap",
 		]);
+		const read = reads.asked.reduce((sum, bytes) => sum + bytes, 0);
+		expect(read, "the count sees the day read whole").toBeGreaterThanOrEqual(
+			cap,
+		);
 	});
 });
 
@@ -350,16 +355,21 @@ describe("a session's own words", () => {
 				logSaysOwnWords(log),
 				"a line further back than the tail isn't read",
 			).toBe(false);
+			appendFileSync(log, `${own}\n${padding}`);
+			expect(logSaysOwnWords(log), "a stale line inside the tail").toBe(true);
 			const asked = statSync(log).size;
 			expect(
 				logSaysOwnWords(log, asked),
-				"nothing yet past where the ask left it",
+				"nothing yet past where the ask left it, the stale line before it",
 			).toBe(false);
 			appendFileSync(log, `${own}\n`);
+			reads.asked.length = 0;
 			expect(
 				logSaysOwnWords(log, asked),
 				"the line written past where the ask left it",
 			).toBe(true);
+			const read = reads.asked.reduce((sum, bytes) => sum + bytes, 0);
+			expect(read, "only the bytes past the ask are read").toBe(own.length + 1);
 			expect(logEndsOnOwnWords(log), "the line at its end is").toBe(true);
 			const linked = join(dir, "linked.jsonl");
 			symlinkSync(log, linked);
