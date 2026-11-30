@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	agree,
+	isTheVoid,
 	publishMachineWord,
 	readMachineWord,
 	watchMachineWord,
@@ -134,5 +135,19 @@ describe("agreeing with the machine", () => {
 	it("leaves the session as it is when the machine says nothing", () => {
 		expect(agree(undefined, { since })).toEqual({ kind: "nothing" });
 		expect(agree(undefined, {})).toEqual({ kind: "nothing" });
+	});
+});
+
+describe("the void", () => {
+	it("is the void's folder under home, however it is written", () => {
+		expect(isTheVoid("/h/.local/state/void", "/h")).toBe(true);
+		expect(isTheVoid("/h/.local/state/void/", "/h")).toBe(true);
+		expect(isTheVoid("/h/.local/state/x/../void", "/h")).toBe(true);
+	});
+
+	it("is no folder beneath it or beside it", () => {
+		expect(isTheVoid("/h/.local/state/void/sub", "/h")).toBe(false);
+		expect(isTheVoid("/h/.local/state/voids", "/h")).toBe(false);
+		expect(isTheVoid("/other/.local/state/void", "/h")).toBe(false);
 	});
 });

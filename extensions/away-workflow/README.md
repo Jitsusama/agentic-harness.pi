@@ -159,13 +159,18 @@ stays stopped and the absence goes on.
 
 Typing or Escape brings back only the session you did it in, since
 a line typed from bed is not a return: every other one stays away
-until you say you are back. That same absence never sends it away
-again; a new one does. Lines typed in the void, the session you talk
-to from the launcher, end nothing.
+until you say you are back, and its agent is told so. That same
+absence never sends it away again, across a restart too; your next
+leave, from any window, does. The void, the session you talk to from
+the launcher, never goes away itself: leaving there sends every other
+session away, and lines typed there end nothing.
 
 You come back everywhere by running `/away off` (or `/away` while
 away), or by telling the agent you are back, which calls the `away`
-tool with `back`. A session you did not come back in is told you are
+tool with `back`. The agent may only pass that on in a session you
+typed in since you left, so text it reads elsewhere can't end your
+absence. A session with no window can't tell the others, and says
+so. A session you did not come back in is told you are
 back only when something waited there, and is not told to deal with
 what you said, since you said nothing to it.
 

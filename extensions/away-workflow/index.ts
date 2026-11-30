@@ -69,11 +69,14 @@ import {
 	comeBack,
 	goAway,
 	heldCalls,
+	hereAloneFrom,
 	isAway,
 	onAwayChange,
 	planProgress,
+	sawTyping,
 	snapshot,
 	takeStoppedFromOutside,
+	typedSince,
 } from "../../lib/internal/away/state.ts";
 import { blockedLine, endingOf } from "../../lib/internal/session/ending.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
@@ -120,9 +123,13 @@ import { machineVoice } from "./machine-word.ts";
 import {
 	awayNow,
 	BACK_EVERYWHERE,
+	BACK_HERE_ONLY,
+	BACK_UNTYPED,
 	DEPARTURE_HINT,
+	type ReturnHow,
 	readsLikeDeparture,
 	returnMessage,
+	VOID_AWAY,
 } from "./messages.ts";
 import {
 	EVERY_NOTICE,
@@ -279,22 +286,32 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		);
 	};
 
-	/**
-	 * The person is here: end the absence and say what waited.
-	 * `elsewhere` when they came back in another window.
-	 */
-	const endAway = (ctx: ExtensionContext, elsewhere = false) => {
+	/** The person is here: end the absence and say what waited, and how. */
+	const endAway = (ctx: ExtensionContext, how: ReturnHow = "everywhere") => {
 		// A nudge not yet said would tell the model they are still away.
 		pendingNudge?.withdraw();
 		pendingNudge = undefined;
 		const back = comeBack();
 		if (!back) return;
-		const text = returnMessage(back, elsewhere);
+		const text = returnMessage(back, how);
 		if (text) sayWithTurn(ctx, RETURN_MESSAGE, text);
 	};
 
-	const { publishAway, publishHere, backHere, backEverywhere, follow } =
+	const { publishAway, backHere, backEverywhere, follow } =
 		machineVoice(endAway);
+
+	/**
+	 * What the model hears for passing on that the person is back: only
+	 * a session they typed in since they left may say so for them.
+	 */
+	const sayBack = (ctx: ExtensionContext): string => {
+		const absence =
+			readMachineWord()?.away?.since ?? snapshot().since ?? hereAloneFrom();
+		if (absence !== undefined && !typedSince(absence)) return BACK_UNTYPED;
+		return backEverywhere(ctx, "said they are back")
+			? BACK_EVERYWHERE
+			: BACK_HERE_ONLY;
+	};
 
 	/** A run settled while away: send it back to work, or let it rest. */
 	const keepGoing = (finished: RunSummary) => {
@@ -613,6 +630,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// reads it, whatever they typed into it.
 		if (pendingJobWait?.withdraw()) Object.assign(jobWait, freshJobWait());
 		pendingJobWait = undefined;
+		sawTyping();
 		if (isAway() && !isTheVoid(ctx.cwd)) backHere(ctx, "typed here");
 		if (readsLikeDeparture(event.text)) {
 			sayWithTurn(ctx, HINT_MESSAGE, DEPARTURE_HINT);
@@ -670,19 +688,32 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done or Blocked. Run again, or /away off, to end it everywhere; typing ends it in that session alone.",
 		handler: async (args, ctx) => {
 			latest = ctx;
-			if (args.trim() === "off") {
-				backEverywhere(ctx, "ran /away off");
-				ctx.ui.notify("Away mode ended everywhere. Welcome back.", "info");
+			const off = args.trim() === "off";
+			if (off || isAway()) {
+				const reached = backEverywhere(
+					ctx,
+					off ? "ran /away off" : "ran /away",
+				);
+				ctx.ui.notify(
+					reached
+						? "Away mode ended everywhere. Welcome back."
+						: "Away mode ended here; this session can't tell the others.",
+					"info",
+				);
 				return;
 			}
-			if (isAway()) {
-				endAway(ctx);
-				publishHere(ctx, "ran /away");
-				ctx.ui.notify("Away mode ended. Welcome back.", "info");
+			const goal = args.trim() || undefined;
+			// The void stays at hand; the rest of the machine goes.
+			if (isTheVoid(ctx.cwd)) {
+				publishAway(ctx, goal);
+				ctx.ui.notify(
+					"Away mode on everywhere but here: this session stays at hand.",
+					"info",
+				);
 				return;
 			}
-			goAway(args.trim() || undefined);
-			publishAway(ctx);
+			goAway(goal);
+			publishAway(ctx, goal, snapshot().since);
 			ctx.ui.notify(
 				"Away mode on: approvals are held and the run keeps going.",
 				"info",
@@ -720,14 +751,22 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			latest = ctx;
 			if (params.back === true) {
-				backEverywhere(ctx, "said they are back");
 				return {
-					content: [{ type: "text", text: BACK_EVERYWHERE }],
+					content: [{ type: "text", text: sayBack(ctx) }],
+					details: { started: false },
+				};
+			}
+			if (isTheVoid(ctx.cwd)) {
+				publishAway(ctx, params.goal);
+				return {
+					content: [{ type: "text", text: VOID_AWAY }],
 					details: { started: false },
 				};
 			}
 			const started = goAway(params.goal);
-			publishAway(ctx);
+			// A fresh leave is one moment, here and in the word; one said
+			// again is a new absence to every session back alone.
+			publishAway(ctx, params.goal, started ? snapshot().since : undefined);
 			return {
 				content: [
 					{

@@ -220,6 +220,10 @@ describe("hosted away lifecycle", () => {
 		expect(withSession("a", snapshot).since).toBeUndefined();
 		expect(readMachineWord()?.away, "a typed line ends A alone").toBeDefined();
 		followMachine();
+		expect(
+			withSession("a", snapshot).since,
+			"A, back alone, stays back on hearing the same absence",
+		).toBeUndefined();
 		expect(withSession("b", snapshot).since).toBeDefined();
 		await a.away();
 		expect(readMachineWord()?.away).toBeUndefined();

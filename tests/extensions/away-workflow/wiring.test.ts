@@ -193,8 +193,15 @@ function activate({
 		await tool?.execute("t1", goal ? { goal } : {}, undefined, undefined, ctx);
 	};
 	/** The model passing on that the person says they are back. */
-	const sayBack = async () => {
-		await tool?.execute("t2", { back: true }, undefined, undefined, ctx);
+	const sayBack = async (): Promise<string> => {
+		const answer = await tool?.execute(
+			"t2",
+			{ back: true },
+			undefined,
+			undefined,
+			ctx,
+		);
+		return answer?.content[0]?.text ?? "";
 	};
 	/** The person running `/name args`. */
 	const command = async (name: string, args = "") => {
@@ -781,14 +788,81 @@ describe("across the machine", () => {
 		);
 	});
 
-	it("stays away when the person types in the void, which they talk to from bed", async () => {
-		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+	// A still-away window that said the old absence's start again left
+	// every window the person had come back to alone still back.
+	it("says a fresh absence when a session still away hears the person leave again", async () => {
+		const old = "2026-01-01T00:00:00.000Z";
+		publishMachineWord({ since: old });
+		const pi = activate();
+		await pi.fire("session_start");
+		expect(isAway(), "it follows the old absence").toBe(true);
+
+		await pi.goAway("second night");
+
+		expect(readMachineWord()?.away?.since).not.toBe(old);
+		expect(readMachineWord()?.away?.goal).toBe("second night");
+	});
+
+	it("stays back across a restart that hears the same absence", async () => {
+		const first = activate();
+		await first.fire("session_start");
+		await first.goAway();
+		await first.fire("input", { text: "morning", source: "interactive" });
+		const saved = [...first.entries];
+		resetAway();
+
+		const second = activate();
+		second.entries.push(...saved);
+		await second.fire("session_start");
+
+		expect(isAway(), "a restart remembers it came back alone").toBe(false);
+		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	it("tells the model the others stay away when the person is back here alone", async () => {
+		const pi = activate();
 		await pi.fire("session_start");
 		await pi.goAway();
 
-		await pi.fire("input", { text: "how goes it", source: "interactive" });
+		await pi.fire("input", { text: "morning", source: "interactive" });
 
-		expect(isAway(), "a line in the void ends nothing").toBe(true);
+		const back = pi.said.find((s) => s.customType === "away-return");
+		expect(back?.content).toContain("Every other session stays away");
+	});
+
+	it("stays at hand in the void, which they talk to from bed, and follows no absence", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+
+		await pi.goAway("overnight work");
+
+		expect(readMachineWord()?.away?.goal, "the void tells the others").toBe(
+			"overnight work",
+		);
+		expect(isAway(), "the void itself stays at hand").toBe(false);
+		publishMachineWord(
+			{ since: new Date(Date.now() + 1_000).toISOString() },
+			new Date(Date.now() + 1_000),
+		);
+		await pi.fire("session_start", { reason: "reload" });
+		expect(isAway(), "the void follows no machine word").toBe(false);
+
+		await pi.fire("input", { text: "how goes it", source: "interactive" });
+		expect(
+			readMachineWord()?.away,
+			"a line in the void ends nothing",
+		).toBeDefined();
+	});
+
+	it("stays away when the model says the person is back with no line typed here", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+		expect(isAway(), "text the model read is no one's word").toBe(true);
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 
