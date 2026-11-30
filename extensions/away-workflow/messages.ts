@@ -16,30 +16,66 @@ export function awayNow(goal: string | undefined, already: boolean): string {
 		goal ? `Goal: ${goal}` : "",
 		"Until the user is back, nothing waits on them: a blocking approval is held for their return instead of opening a panel (nothing is sent), and ask takes your recommendation.",
 		"Keep working towards the goal. End a run only with a last line starting `Done:` when it is met, or `Blocked:` naming what needs the user when nothing within your reach is left; any other ending is sent back to you.",
-		"Make reversible choices yourself and say what you chose. Do not look for a way round a held gate. The user ends away mode by typing.",
+		"Make reversible choices yourself and say what you chose. Do not look for a way round a held gate. A line the user types ends away mode in this session alone; when they say they are back, call away with back set.",
 	]
 		.filter(Boolean)
 		.join("\n");
 }
 
 /**
+ * How the person came back: in this session alone, by saying so to the
+ * whole machine, or in another window.
+ */
+export type ReturnHow = "alone" | "everywhere" | "elsewhere";
+
+const OPENINGS: Record<ReturnHow, (since: string) => string> = {
+	alone: (since) =>
+		`The user is back in this session; away mode has ended here (it began ${since}). Every other session stays away until they run /away off or say they are back, when you call away with back. Deal with what they said first.`,
+	everywhere: (since) =>
+		`The user is back; away mode has ended (it began ${since}). Deal with what they said first.`,
+	elsewhere: (since) =>
+		`The user is back at the machine (they said so in another window); away mode has ended here too (it began ${since}).`,
+};
+
+/** What the model is told when it passes on that the person is back. */
+export const BACK_EVERYWHERE =
+	"Away mode has ended on every session on this machine. Deal with what the user said first.";
+
+/** Said when this session's word reached no other: no window, or no write. */
+export const BACK_HERE_ONLY =
+	"Away mode has ended in this session, but the others on this machine couldn't be told. Deal with what the user said first.";
+
+/**
+ * Said when the model passes on a return the person never typed here:
+ * a line it read elsewhere is no one's word that they are back.
+ */
+export const BACK_UNTYPED =
+	"Away mode stays on: the user has typed nothing in this session since they left, so their return can't be taken from here. Only a line they type, or /away off, ends it.";
+
+/** Said in the void, which stays at hand while the rest of the machine is away. */
+export const VOID_AWAY =
+	"Every other session on this machine is now away. This one, the void, stays at hand to talk, and away mode never holds anything here.";
+
+/** Said in the void when its word reached no other session. */
+export const VOID_UNTOLD =
+	"Away mode is not on: the other sessions on this machine couldn't be told. This one, the void, stays at hand either way.";
+
+/**
  * What the model is told once the person is back: what was held and
  * what was decided for them. Undefined when nothing waited.
  *
  * `elsewhere` is for a session that learns of the return because the
- * person typed in another window: they said nothing here, so there is
- * nothing of theirs to deal with first.
+ * person said they are back in another window: they said nothing here,
+ * so there is nothing of theirs to deal with first.
  */
 export function returnMessage(
 	back: Return,
-	elsewhere = false,
+	how: ReturnHow = "everywhere",
 ): string | undefined {
-	if (back.held.length === 0 && back.decided.length === 0) return undefined;
-	const lines = [
-		elsewhere
-			? `The user is back at the machine (they typed in another window); away mode has ended here too (it began ${back.since}).`
-			: `The user is back; away mode has ended (it began ${back.since}). Deal with what they said first.`,
-	];
+	const nothingWaited = back.held.length === 0 && back.decided.length === 0;
+	// Here alone, the model must know the rest of the machine is still away.
+	if (nothingWaited && how !== "alone") return undefined;
+	const lines = [OPENINGS[how](back.since)];
 	if (back.held.length > 0) {
 		lines.push(
 			"",

@@ -53,6 +53,11 @@ export interface AwaySnapshot {
 	readonly goal?: string;
 	readonly held: readonly HeldCall[];
 	readonly decided: readonly Decision[];
+	/**
+	 * When the machine's absence began that this conversation alone came
+	 * back from, kept so a restart doesn't send it away again.
+	 */
+	readonly hereFrom?: string;
 }
 
 /** What waited, handed over when the person is back. */
@@ -84,6 +89,10 @@ interface AwayState {
 	progress?: () => PlanProgress | undefined;
 	/** The run under way was stopped from outside its window. */
 	stoppedFromOutside?: boolean;
+	/** When the absence began that this conversation alone came back from. */
+	hereFrom?: string;
+	/** ISO timestamp the person last typed a line here. */
+	typedAt?: string;
 }
 
 function freshState(): AwayState {
@@ -129,6 +138,37 @@ export function takeStoppedFromOutside(): boolean {
 	return was;
 }
 
+/**
+ * Say that the person came back to this conversation alone, by typing
+ * in it or stopping its run, so the machine's word of the same absence
+ * doesn't send it away again; every other conversation stays away until
+ * the person says they are back.
+ */
+export function backHereAlone(from?: string): void {
+	const current = state();
+	const absence = from ?? current.since;
+	if (absence !== undefined) current.hereFrom = absence;
+}
+
+/** Say that the person typed a line here. */
+export function sawTyping(now: Date = new Date()): void {
+	state().typedAt = now.toISOString();
+}
+
+/**
+ * Whether the person typed a line here after `since`, an ISO timestamp:
+ * the line that said they were leaving is no return.
+ */
+export function typedSince(since: string): boolean {
+	const typed = state().typedAt;
+	return typed !== undefined && typed > since;
+}
+
+/** When the absence began that this conversation alone came back from. */
+export function hereAloneFrom(): string | undefined {
+	return state().hereFrom;
+}
+
 /** Whether the person is away. */
 export function isAway(): boolean {
 	return state().since !== undefined;
@@ -150,6 +190,7 @@ export function goAway(goal?: string, now: Date = new Date()): boolean {
 	}
 	current.since = now.toISOString();
 	current.goal = goal;
+	current.hereFrom = undefined;
 	current.held = [];
 	current.decided = [];
 	changed();
@@ -261,6 +302,7 @@ export function snapshot(): AwaySnapshot {
 		...(current.goal !== undefined ? { goal: current.goal } : {}),
 		held: [...current.held],
 		decided: [...current.decided],
+		...(current.hereFrom !== undefined ? { hereFrom: current.hereFrom } : {}),
 	};
 }
 
@@ -269,6 +311,7 @@ export function restore(saved: AwaySnapshot): void {
 	const current = state();
 	current.since = saved.since;
 	current.goal = saved.goal;
+	current.hereFrom = saved.hereFrom;
 	current.held = [...saved.held];
 	current.decided = [...saved.decided];
 	changed();
@@ -290,4 +333,6 @@ export function resetAway(): void {
 	current.decided = [];
 	current.progress = undefined;
 	current.stoppedFromOutside = false;
+	current.hereFrom = undefined;
+	current.typedAt = undefined;
 }

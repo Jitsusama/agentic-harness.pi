@@ -7,7 +7,9 @@
  * that harness into each part.
  */
 
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import {
 	createEventBus,
 	type ExtensionAPI,
@@ -106,7 +108,15 @@ interface FakeJob {
 
 const disposers: (() => unknown)[] = [];
 
-function activate({ hasUI = true, sessionId = "live" } = {}) {
+function activate({
+	hasUI = true,
+	sessionId = "live",
+	cwd = "/work/live",
+} = {}) {
+	const commands = new Map<
+		string,
+		(args: string, ctx: unknown) => Promise<void>
+	>();
 	const handlers = new Map<string, Handler[]>();
 	const events = createEventBus();
 	const said: Said[] = [];
@@ -148,7 +158,10 @@ function activate({ hasUI = true, sessionId = "live" } = {}) {
 		on: (name: string, handler: Handler) => {
 			handlers.set(name, [...(handlers.get(name) ?? []), handler]);
 		},
-		registerCommand: () => {},
+		registerCommand: (
+			name: string,
+			definition: { handler: (args: string, ctx: unknown) => Promise<void> },
+		) => commands.set(name, definition.handler),
 		registerTool: (definition: Tool) => {
 			tool = definition;
 		},
@@ -161,6 +174,7 @@ function activate({ hasUI = true, sessionId = "live" } = {}) {
 	};
 	const ctx = {
 		hasUI,
+		cwd,
 		isIdle: () => !session.busy,
 		sessionManager: { getBranch: () => entries, getSessionId: () => sessionId },
 		ui: {
@@ -177,6 +191,21 @@ function activate({ hasUI = true, sessionId = "live" } = {}) {
 	disposers.push(() => fire("session_shutdown"));
 	const goAway = async (goal?: string) => {
 		await tool?.execute("t1", goal ? { goal } : {}, undefined, undefined, ctx);
+	};
+	/** The model passing on that the person says they are back. */
+	const sayBack = async (): Promise<string> => {
+		const answer = await tool?.execute(
+			"t2",
+			{ back: true },
+			undefined,
+			undefined,
+			ctx,
+		);
+		return answer?.content[0]?.text ?? "";
+	};
+	/** The person running `/name args`. */
+	const command = async (name: string, args = "") => {
+		await commands.get(name)?.(args, ctx);
 	};
 	/** A run that ends with this reply, with this many tool calls. */
 	const runEnds = async (text: string, toolCalls = 1, stopReason = "stop") => {
@@ -212,6 +241,8 @@ function activate({ hasUI = true, sessionId = "live" } = {}) {
 		notices,
 		session,
 		goAway,
+		sayBack,
+		command,
 		runEnds,
 		wants,
 	};
@@ -229,9 +260,17 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	for (const dispose of disposers.splice(0)) await dispose();
+	vi.useRealTimers();
 	resetAway();
 	rmSync(machineAwayPath(), { force: true });
 });
+
+/** Move the clock on a second, so what follows is plainly later. */
+function aSecondLater(): void {
+	const now = Date.now();
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(now + 1_000);
+}
 
 describe("a session this process rolled away from", () => {
 	// On 3 November a copy left running on a log that had rolled over
@@ -580,6 +619,10 @@ describe("coming back", () => {
 
 		expect(isAway(), "the person's Escape ends away mode").toBe(false);
 		expect(pi.jobs).toHaveLength(0);
+		expect(
+			readMachineWord()?.away,
+			"every other session stays away",
+		).toBeDefined();
 	});
 
 	it("stays away when a steer stopped the run, and lets it rest", async () => {
@@ -705,7 +748,7 @@ describe("across the machine", () => {
 		);
 	});
 
-	it("comes back when the person types in another window", async () => {
+	it("comes back when the person says so in another window", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
 		await pi.goAway();
@@ -714,38 +757,223 @@ describe("across the machine", () => {
 		publishMachineWord(undefined, new Date(Date.now() + 1_000));
 
 		await vi.waitFor(() =>
-			expect(isAway(), "typing in another window brings this one back").toBe(
-				false,
-			),
+			expect(
+				isAway(),
+				"their word in another window brings this one back",
+			).toBe(false),
 		);
 		const back = pi.said.find((s) => s.customType === "away-return");
-		expect(back?.content).toContain("typed in another window");
+		expect(back?.content).toContain("said so in another window");
 		expect(back?.content).toContain("#1 Send to #team");
 	});
 
-	it("tells every window when the person types here", async () => {
+	// On 29 November a compaction's stop, taken for Escape, ended every
+	// session's absence twice while the person slept; a line typed in one
+	// window may be answered from bed too.
+	it("comes back in this session alone when the person types here", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		const since = readMachineWord()?.away?.since ?? "";
+
+		await pi.fire("input", { text: "morning", source: "interactive" });
+
+		expect(isAway(), "this session is back").toBe(false);
+		expect(readMachineWord()?.away, "every other one stays away").toBeDefined();
+		expect(pi.notices.at(-1)).toContain("/away off");
+
+		publishMachineWord({ since }, new Date(Date.now() + 1_000));
+		// A reload follows the machine's word as it reads, at once.
+		await pi.fire("session_start", { reason: "reload" });
+		expect(isAway(), "the same absence's word leaves it back").toBe(false);
+
+		publishMachineWord(
+			{ since: new Date(Date.now() + 2_000).toISOString() },
+			new Date(Date.now() + 2_000),
+		);
+		await vi.waitFor(() =>
+			expect(isAway(), "a new absence takes it away again").toBe(true),
+		);
+	});
+
+	// A session still away hears no new leave: a line typed there would
+	// have brought it back first. A new start would send every session
+	// the person came back to away again with nobody behind it.
+	it("keeps the absence's start when a session still away is told to leave again", async () => {
+		const old = "2026-01-01T00:00:00.000Z";
+		publishMachineWord({ since: old });
+		const pi = activate();
+		await pi.fire("session_start");
+		expect(isAway(), "it follows the old absence").toBe(true);
+
+		await pi.goAway("second night");
+
+		expect(readMachineWord()?.away).toEqual({
+			since: old,
+			goal: "second night",
+		});
+	});
+
+	it("says a fresh absence when the person leaves again from a session they came back to", async () => {
+		const old = "2026-01-01T00:00:00.000Z";
+		publishMachineWord({ since: old });
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.fire("input", { text: "morning", source: "interactive" });
+
+		await pi.goAway("second night");
+
+		const since = readMachineWord()?.away?.since ?? "";
+		expect(since > old, "the next leave is a new absence").toBe(true);
+		expect(isAway()).toBe(true);
+	});
+
+	it("stays back across a restart that hears the same absence", async () => {
+		const first = activate();
+		await first.fire("session_start");
+		await first.goAway();
+		await first.fire("input", { text: "morning", source: "interactive" });
+		const saved = [...first.entries];
+		resetAway();
+
+		const second = activate();
+		second.entries.push(...saved);
+		await second.fire("session_start");
+
+		expect(isAway(), "a restart remembers it came back alone").toBe(false);
+		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	it("tells the model the others stay away when the person is back here alone", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
 		await pi.goAway();
 
 		await pi.fire("input", { text: "morning", source: "interactive" });
 
-		expect(readMachineWord()).toBeDefined();
-		expect(readMachineWord()?.away).toBeUndefined();
+		const back = pi.said.find((s) => s.customType === "away-return");
+		expect(back?.content).toContain("Every other session stays away");
 	});
 
-	it("tells every window, even when no session has said anything yet", async () => {
+	it("stays at hand in the void, which they talk to from bed, and follows no absence", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+
+		await pi.goAway("overnight work");
+
+		expect(readMachineWord()?.away?.goal, "the void tells the others").toBe(
+			"overnight work",
+		);
+		expect(isAway(), "the void itself stays at hand").toBe(false);
+		publishMachineWord(
+			{ since: new Date(Date.now() + 1_000).toISOString() },
+			new Date(Date.now() + 1_000),
+		);
+		await pi.fire("session_start", { reason: "reload" });
+		expect(isAway(), "the void follows no machine word").toBe(false);
+
+		await pi.fire("input", { text: "how goes it", source: "interactive" });
+		expect(
+			readMachineWord()?.away,
+			"a line in the void ends nothing",
+		).toBeDefined();
+	});
+
+	it("brings back a void restored as away from before it stopped following", async () => {
+		const first = activate();
+		await first.fire("session_start");
+		await first.goAway("overnight work");
+		const saved = [...first.entries];
+		resetAway();
+
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		theVoid.entries.push(...saved);
+		await theVoid.fire("session_start");
+
+		expect(isAway(), "the void is at hand").toBe(false);
+		expect(readMachineWord()?.away, "the others stay away").toBeDefined();
+	});
+
+	it("stays away when the model says the person is back with no line typed here", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+		expect(isAway(), "text the model read is no one's word").toBe(true);
+		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	it("stays away when the only line typed here came before the person left", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.fire("input", { text: "going to bed", source: "interactive" });
+		aSecondLater();
+		await pi.goAway();
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	it("says the others couldn't be told from a session with no window", async () => {
+		const pi = activate({ hasUI: false });
+		await pi.fire("session_start");
+		await pi.goAway();
+		aSecondLater();
+		await pi.fire("input", { text: "i'm back", source: "interactive" });
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("couldn't be told");
+		expect(isAway()).toBe(false);
+	});
+
+	it("tells every window when the person runs /away off, even when no session has said anything yet", async () => {
 		const pi = activate({ hasUI: false });
 		await pi.fire("session_start");
 		await pi.goAway();
 		const here = activate();
 		await here.fire("session_start");
 
-		await here.fire("input", { text: "morning", source: "interactive" });
+		await here.command("away", "off");
+
+		expect(isAway()).toBe(false);
+		expect(readMachineWord()).toEqual({
+			at: expect.any(String),
+			by: expect.stringMatching(/^ran \/away off in session live at /),
+		});
+	});
+
+	it("says the others weren't told when the machine's word can't be written", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		rmSync(machineAwayPath(), { force: true });
+		mkdirSync(machineAwayPath(), { recursive: true });
+
+		await pi.command("away", "off");
+
+		expect(isAway()).toBe(false);
+		expect(pi.notices.at(-1)).toContain("couldn't be told");
+		rmSync(machineAwayPath(), { recursive: true, force: true });
+	});
+
+	it("tells every window when the model passes on that the person is back", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		aSecondLater();
+		await pi.fire("input", { text: "i'm back", source: "interactive" });
+
+		await pi.sayBack();
 
 		expect(readMachineWord()).toEqual({
 			at: expect.any(String),
-			by: expect.stringMatching(/^typed in session live at /),
+			by: expect.stringMatching(/^said they are back in session live at /),
 		});
 	});
 

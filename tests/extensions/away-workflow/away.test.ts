@@ -51,6 +51,14 @@ describe("what the model is told on the person's return", () => {
 			returnMessage({ since: "x", held: [], decided: [] }),
 		).toBeUndefined();
 	});
+
+	it("says the others stay away when the person is back here alone, even with nothing waiting", () => {
+		const text =
+			returnMessage({ since: "x", held: [], decided: [] }, "alone") ?? "";
+
+		expect(text).toContain("Every other session stays away");
+		expect(text).toContain("/away off");
+	});
 });
 
 describe("reading a departure", () => {

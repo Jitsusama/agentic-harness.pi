@@ -1,18 +1,22 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	awayGoal,
+	backHereAlone,
 	comeBack,
 	decide,
 	fingerprintOf,
 	goAway,
+	hereAloneFrom,
 	hold,
 	isAway,
 	onAwayChange,
 	planProgress,
 	resetAway,
 	restore,
+	sawTyping,
 	setProgressSource,
 	snapshot,
+	typedSince,
 } from "../../../../lib/internal/away/state.ts";
 
 beforeEach(() => {
@@ -112,6 +116,35 @@ describe("persistence", () => {
 
 		expect(isAway(), "the restored snapshot is still away").toBe(true);
 		expect(snapshot()).toEqual(saved);
+	});
+
+	it("keeps the absence a session came back from alone", () => {
+		goAway("asleep", new Date("2026-11-30T05:00:00Z"));
+		backHereAlone("2026-11-30T04:00:00.000Z");
+		comeBack();
+		const saved = snapshot();
+		resetAway();
+
+		restore(saved);
+
+		expect(
+			hereAloneFrom(),
+			"the machine's absence, not this session's own",
+		).toBe("2026-11-30T04:00:00.000Z");
+		goAway("again");
+		expect(hereAloneFrom(), "a fresh leave forgets it").toBeUndefined();
+	});
+
+	it("tells whether the person typed since a moment", () => {
+		expect(typedSince("2026-11-30T05:00:00.000Z")).toBe(false);
+
+		sawTyping(new Date("2026-11-30T06:00:00Z"));
+
+		expect(typedSince("2026-11-30T05:00:00.000Z")).toBe(true);
+		expect(typedSince("2026-11-30T06:00:00.000Z"), "the leaving line").toBe(
+			false,
+		);
+		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(false);
 	});
 
 	it("tells listeners about every change, and survives one that throws", () => {
