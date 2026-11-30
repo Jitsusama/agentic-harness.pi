@@ -77,7 +77,7 @@ export async function end(
 	// asked for its line and never meant to be ended.
 	if (target.session !== asked.session)
 		return left(
-			`Nothing ended: ${address} names another session than the one asked for its necromass line, so neither was ended; call mesh_end again to end the one it names now.`,
+			`Nothing ended: ${address} now names another session than the one asked for its necromass line, so neither was ended. To end the one asked, call mesh_end on its own address, ${sessionAddress(asked.session)}, never on ${address}.`,
 		);
 	const ended = await (at.endProcess ?? endByOwner)(target.owner, by);
 	if (ended === "gone") {

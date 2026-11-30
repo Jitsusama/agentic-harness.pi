@@ -263,7 +263,7 @@ it("ends nothing when its call is stopped, its right lapses or its address chang
 		endProcess,
 	});
 	expect(await replaced.end("QUESTQ")).toContain(
-		"names another session than the one asked",
+		"now names another session than the one asked for its necromass line, so neither was ended. To end the one asked, call mesh_end on its own address, BBBBBBBB, never on QUESTQ.",
 	);
 	expect(ended, "neither session is ended").toEqual([]);
 	expect(
