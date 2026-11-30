@@ -23,6 +23,7 @@ import {
 	readdirSync,
 	renameSync,
 	rmSync,
+	statSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -562,6 +563,179 @@ describe("a tree remembers which session cut it", () => {
 			theirs,
 			{ pid: process.pid, startedAt: 5000 },
 		]);
+	});
+
+	// Naming a tree in a listing isn't asking for it: a session listing its
+	// trees every few hours otherwise keeps each from the idle sweep.
+	describe("held, not asked for, as a listing names it", () => {
+		const facts = { alive: () => true, startedAt: async () => 5000 };
+		const us = { pid: process.pid, startedAt: 5000 };
+		const file = (key: string) => join(root, "cut", `${key}.json`);
+
+		/** Files `key`'s record, used and written at second 1000. */
+		function filedLongAgo(
+			memory: ReturnType<typeof memoryAt>,
+			key: string,
+			owner: Owner,
+		) {
+			memory.remember({ ...tree(key, owner), usedAt: 1_000_000 });
+			utimesSync(file(key), 1000, 1000);
+		}
+
+		it("writes nothing to a record that names this session already", async () => {
+			const memory = memoryAt();
+			filedLongAgo(memory, "ours", us);
+			// A write renames a fresh file into place, whatever it keeps.
+			const filed = statSync(file("ours")).ino;
+
+			await memory.rememberHeldByUs(tree("ours", us), facts, { asked: false });
+
+			expect(statSync(file("ours")).ino, "the record was written").toBe(filed);
+			expect(memory.recall()[0]?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("ours")).mtimeMs, "its file's time").toBe(1_000_000);
+		});
+
+		it("writes nothing where the record names this process and its session", async () => {
+			const memory = createTreeMemory(join(root, "cut"), {
+				sessions: () => ["ours"],
+			});
+			memory.remember({
+				...tree("named", us),
+				sessions: ["ours"],
+				usedAt: 1_000_000,
+			});
+			utimesSync(file("named"), 1000, 1000);
+			const filed = statSync(file("named")).ino;
+
+			await memory.rememberHeldByUs(tree("named", us), facts, {
+				asked: false,
+			});
+
+			expect(statSync(file("named")).ino, "the record was written").toBe(filed);
+		});
+
+		it("writes back a record gone from the disk, keeping its use", async () => {
+			// A tree whose record went reads as fallen to whoever looks it up.
+			const memory = memoryAt();
+
+			await memory.rememberHeldByUs(
+				{ ...tree("gone", us), usedAt: 1_000_000 },
+				facts,
+				{ asked: false },
+			);
+
+			expect(memory.recall()[0]?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("gone")).mtimeMs, "its file's time").toBe(1_000_000);
+		});
+
+		it("writes the held key's record where only a twin's names this session", async () => {
+			// World files one tree under two keys; the one held is looked up.
+			const memory = memoryAt();
+			filedLongAgo(memory, "twin", us);
+			// Asked later than its last use, so the two are told apart.
+			utimesSync(file("twin"), 2000, 2000);
+			const held = { ...tree("held", us), path: tree("twin").path };
+
+			await memory.rememberHeldByUs(held, facts, { asked: false });
+
+			expect(
+				memory
+					.recall()
+					.map((one) => one.identity.key)
+					.sort(),
+				"the records",
+			).toEqual(["held", "twin"]);
+			const written = memory
+				.recall()
+				.find((one) => one.identity.key === "held");
+			expect(written?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("held")).mtimeMs, "its file's time").toBe(2_000_000);
+		});
+
+		it("writes back a record gone from the disk where no identity can be told", async () => {
+			// With no holder to stamp, the tree still reads as standing.
+			const memory = memoryAt();
+			const unknown = { alive: () => true, startedAt: async () => undefined };
+
+			await memory.rememberHeldByUs(
+				{ ...tree("unknown"), usedAt: 1_000_000 },
+				unknown,
+				{ asked: false },
+			);
+
+			expect(memory.recall()[0]?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("unknown")).mtimeMs, "its file's time").toBe(
+				1_000_000,
+			);
+		});
+
+		it("writes nothing to a standing record where no identity can be told", async () => {
+			const memory = memoryAt();
+			memory.remember({ ...tree("unknown"), usedAt: 1_000_000 });
+			utimesSync(file("unknown"), 1000, 1000);
+			const filed = statSync(file("unknown")).ino;
+			const unknown = { alive: () => true, startedAt: async () => undefined };
+
+			await memory.rememberHeldByUs(tree("unknown"), unknown, { asked: false });
+
+			expect(statSync(file("unknown")).ino, "the record was written").toBe(
+				filed,
+			);
+		});
+
+		it("adds a pi session the record lacks, keeping its dates", async () => {
+			// The fence and the carry read a tree's holders from its sessions.
+			const memory = createTreeMemory(join(root, "cut"), {
+				sessions: () => ["ours"],
+			});
+			filedLongAgo(memory, "shared", us);
+
+			await memory.rememberHeldByUs(tree("shared", us), facts, {
+				asked: false,
+			});
+
+			const [record] = memory.recall();
+			expect(record?.sessions, "its sessions").toEqual(["ours"]);
+			expect(record?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("shared")).mtimeMs, "its file's time").toBe(
+				1_000_000,
+			);
+		});
+
+		it("adds this session to a record that doesn't name it, keeping its dates", async () => {
+			// A session resumed after a restart runs in a new process, which
+			// its listing writes in as a holder, as before.
+			const memory = memoryAt();
+			const before = { pid: 4002, startedAt: 2000 };
+			filedLongAgo(memory, "resumed", before);
+
+			await memory.rememberHeldByUs(tree("resumed", before), facts, {
+				asked: false,
+			});
+
+			const [record] = memory.recall();
+			expect(record?.owners, "its holders").toEqual([before, us]);
+			expect(record?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("resumed")).mtimeMs, "its file's time").toBe(
+				1_000_000,
+			);
+		});
+
+		it("dates an ask as ever", async () => {
+			const memory = memoryAt();
+			filedLongAgo(memory, "asked", us);
+			const from = Date.now();
+
+			await memory.rememberHeldByUs(tree("asked", us), facts);
+
+			expect(memory.recall()[0]?.usedAt, "its use").toBeGreaterThanOrEqual(
+				from,
+			);
+			expect(
+				statSync(file("asked")).mtimeMs,
+				"its file's time",
+			).toBeGreaterThanOrEqual(from - 1000);
+		});
 	});
 
 	it("names this pi session on a tree it holds, and not once it lets go", async () => {

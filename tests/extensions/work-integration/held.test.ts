@@ -87,19 +87,18 @@ function recordAged(hours: number): () => number {
 	return () => statSync(file).mtimeMs;
 }
 
-// A reader sent to a tree by path leaves no sign a sweep can see, so
-// whatever hands a tree's path out dates its use, as an ask does.
+// A reader sent to a tree by path leaves no sign a sweep can see, so an
+// action naming a tree dates its use, as an ask does. A listing names
+// every one and uses none, so it dates none.
 describe("dating the trees it names", () => {
-	it("dates each tree it lists", async () => {
+	it("lists each tree without dating its use", async () => {
 		await cut();
 		const written = recordAged(5);
 		const before = written();
 
 		await work({ action: "trees" });
 
-		expect(written(), "listing a tree didn't date its use").toBeGreaterThan(
-			before,
-		);
+		expect(written(), "listing a tree dated its use").toBe(before);
 	});
 
 	it("dates the tree an action names", async () => {

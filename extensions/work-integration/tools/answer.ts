@@ -110,8 +110,9 @@ export async function answerWork(
 			return refuse(`${GLYPH.refused} ${chooseTree(inPlay.candidates)}`);
 		}
 		// Dated as an ask, since a tree named here is read by path after,
-		// as one listed is. Only this session's own: dating holds a tree,
-		// and another session's or a quest's is theirs to hold.
+		// where a listing names every one and uses none. Only this
+		// session's own: dating holds a tree, and another session's or a
+		// quest's is theirs to hold.
 		const named = heldByName(held, inPlay.key);
 		if (
 			named !== undefined &&

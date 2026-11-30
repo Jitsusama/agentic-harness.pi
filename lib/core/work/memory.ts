@@ -79,8 +79,17 @@ export interface TreeMemory {
 	 * Throws {@link TreeGoing}, writing nothing, while a running sweep is
 	 * removing the tree; a mark whose sweep has ended is dropped, since
 	 * that removal stopped and the tree may be taken up again.
+	 *
+	 * Dated as an ask unless `how.asked` is false, as for a listing that
+	 * only names the tree: then a record already naming this session is
+	 * left unwritten, and one that doesn't gains it with its use and its
+	 * file's time kept, so naming a tree never keeps it from an idle sweep.
 	 */
-	rememberHeldByUs(held: HeldTree, facts?: ProcessFacts): Promise<void>;
+	rememberHeldByUs(
+		held: HeldTree,
+		facts?: ProcessFacts,
+		how?: { asked?: boolean },
+	): Promise<void>;
 	/** Forget one, once it has genuinely gone. */
 	forget(path: string): void;
 	/**
@@ -1142,6 +1151,41 @@ export function createTreeMemory(
 	const fileFor = (key: string): string =>
 		join(dir, `${key.replaceAll("/", "-")}.json`);
 
+	/** A record file's times, to put back after a write that isn't an ask. */
+	const fileTimes = (
+		file: string,
+	): { atime: Date; mtime: Date } | undefined => {
+		try {
+			const { atime, mtime } = statSync(file);
+			return { atime, mtime };
+		} catch {
+			// No record under that key yet: a new one has no ask to keep.
+			return undefined;
+		}
+	};
+
+	/**
+	 * The times `held`'s record file keeps through a write that isn't an
+	 * ask: its own, or, a key with no file of its own, its twin `found`'s,
+	 * or its last use, so writing it anew dates no ask.
+	 */
+	const keptTimes = (
+		held: HeldTree,
+		found: HeldTree | undefined,
+		usedAt: number | undefined,
+	): { atime: Date; mtime: Date } | undefined =>
+		fileTimes(fileFor(held.identity.key)) ??
+		(found === undefined
+			? undefined
+			: fileTimes(fileFor(found.identity.key))) ??
+		(usedAt === undefined
+			? undefined
+			: { atime: new Date(usedAt), mtime: new Date(usedAt) });
+
+	/** Whether `tree` is `held`'s own record: its key's, at its path. */
+	const isRecordOf = (tree: HeldTree, held: HeldTree): boolean =>
+		tree.path === held.path && tree.identity.key === held.identity.key;
+
 	/**
 	 * The record filed under `key`, when it names the tree at `path` and
 	 * that tree stands, read from its one file. A rename over it is atomic,
@@ -1331,7 +1375,8 @@ export function createTreeMemory(
 			noteWrite(dir, held.path, held);
 		},
 
-		async rememberHeldByUs(held, facts = systemFacts) {
+		async rememberHeldByUs(held, facts = systemFacts, how = {}) {
+			const asked = how.asked ?? true;
 			// Stamped here rather than by the caller, so a tree cannot be
 			// written down without the identity that lets it be released
 			// later. The holder is the calling conversation in a host, or
@@ -1346,9 +1391,23 @@ export function createTreeMemory(
 				// Under the lock all the same, since a sweep judges a record's
 				// use under it.
 				await underLocks(keysAt(held), async () => {
-					await refuseWhileMarked(this.recall(), held.path, facts);
-					const { going: _, ...rest } = held;
-					this.remember({ ...rest, ...sessionsWith(held), usedAt: Date.now() });
+					const records = this.recall();
+					await refuseWhileMarked(records, held.path, facts);
+					// Naming it adds no holder that could be checked, so a listing
+					// writes only a key with no record of its own, which would
+					// otherwise read as fallen, and keeps its use.
+					if (!asked && records.some((tree) => isRecordOf(tree, held))) return;
+					const found = records.find((tree) => tree.path === held.path);
+					const { going: _, usedAt: __, ...rest } = held;
+					const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
+					const filed = asked ? undefined : keptTimes(held, found, usedAt);
+					this.remember({
+						...rest,
+						...sessionsWith(held),
+						...(usedAt === undefined ? {} : { usedAt }),
+					});
+					const file = fileFor(held.identity.key);
+					if (filed !== undefined) utimesSync(file, filed.atime, filed.mtime);
 				});
 				return;
 			}
@@ -1366,16 +1425,39 @@ export function createTreeMemory(
 				const records = this.recall();
 				await refuseWhileMarked(records, held.path, facts);
 				const found = records.find((tree) => tree.path === held.path);
-				const before = (found?.owners ?? held.owners ?? []).filter(
+				const owners = found?.owners ?? held.owners ?? [];
+				// A listing every few hours that dated each tree it named kept
+				// a session's every snapshot from the idle sweep: on 30 November
+				// one listing dated 265 records at once. Written still when it
+				// lacks a session this process carries, since the fence and the
+				// carry read who holds a tree from its sessions. Only the held
+				// key's own record counts: a twin's, or none, leaves that key's
+				// file to write, or the tree reads as fallen to whoever next
+				// looks it up.
+				const own = records.find((tree) => isRecordOf(tree, held));
+				const named = Array.isArray(own?.sessions) ? own.sessions : [];
+				const ours = known.sessions?.() ?? [];
+				if (
+					!asked &&
+					(own?.owners ?? []).some((one) => sameOwner(one, us)) &&
+					ours.every((one) => named.includes(one))
+				)
+					return;
+				const before = owners.filter(
 					(one) => isOwner(one) && !sameOwner(one, us),
 				);
-				const { sessions: _, going: __, ...rest } = held;
+				const { sessions: _, going: __, usedAt: ___, ...rest } = held;
+				const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
+				const file = fileFor(held.identity.key);
+				const filed = asked ? undefined : keptTimes(held, found, usedAt);
 				this.remember({
 					...rest,
 					owners: [...before, us],
 					...sessionsWith(found ?? held),
-					usedAt: Date.now(),
+					...(usedAt === undefined ? {} : { usedAt }),
 				});
+				// The file's time dates an ask too, so naming it keeps that.
+				if (filed !== undefined) utimesSync(file, filed.atime, filed.mtime);
 			});
 		},
 
