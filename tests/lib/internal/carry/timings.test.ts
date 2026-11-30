@@ -293,10 +293,9 @@ describe("timing an act of a carry", () => {
 		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
 
 		expect(wrote, "a linked day's log is said unwritten").toBe(false);
-		expect(
-			existsSync(elsewhere),
-			"nothing lands where the link points",
-		).toBe(false);
+		expect(existsSync(elsewhere), "nothing lands where the link points").toBe(
+			false,
+		);
 	});
 
 	it("never throws when its folder can't be made", () => {
