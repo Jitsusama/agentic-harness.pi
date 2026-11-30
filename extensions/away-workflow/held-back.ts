@@ -7,7 +7,7 @@
  * Sent at once, each send-back started the next run the moment the last
  * settled, and a move looks only between runs, so a session away mode
  * kept going was never free: on 15 November a release waited out its
- * whole deadline on one (E28, tests/host/end-to-end/release-queued).
+ * whole deadline on one (E28, tests/host/end-to-end/release-queued.test.ts).
  */
 
 import { join } from "node:path";

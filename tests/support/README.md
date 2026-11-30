@@ -5,7 +5,8 @@ reading past its end, waiting on a condition rather than sleeping, asking
 about real processes, a fake for running commands, a watch over the child
 processes this process starts and whether each held the loop, a stand-in
 pi-spawner that reads pi's requests and answers with
-frames, a fake pi for handing to an extension, a turn's end as pi says it
+frames, a stand-in landrun that keeps only the variables it is told
+to, a fake pi for handing to an extension, a turn's end as pi says it
 to an extension, a throwaway git repository per test, a stub
 review provider, a runtime of its own for job-workflow, a stand-in for a
 node's worker socket with a link opened to it, and a two-session host for

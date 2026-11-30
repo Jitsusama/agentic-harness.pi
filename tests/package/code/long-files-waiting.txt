@@ -38,7 +38,6 @@ tests/extensions/reload-workflow/wiring.test.ts
 tests/extensions/shell-workflow/sandbox.test.ts
 tests/lib/internal
 tests/lib/internal/fence
-tests/lib/internal/fence/fence-run.test.ts
 tests/lib/internal/logs/recall-on-disk.test.ts
 tests/lib/internal/session/rollover.test.ts
 tests/lib/mesh/looks/looks.test.ts

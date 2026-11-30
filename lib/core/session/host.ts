@@ -271,7 +271,7 @@ export function isParkRefused(value: unknown): value is ParkRefused {
 /**
  * The custom entry a host leaves in a conversation's log as it parks it
  * to roll onto new host code, which the next pi to start on that log
- * reads (lib/internal/reload/rolled.ts) to tell the session of its roll.
+ * reads (host/engine/rolled.ts) to tell the session of its roll.
  */
 export const HOST_ROLLED_ENTRY = "host:rolled";
 
