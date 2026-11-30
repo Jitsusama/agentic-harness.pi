@@ -15,7 +15,7 @@ import {
 import { type FakeProcess, fakePs } from "../../support/fake-ps.ts";
 
 /** A start to the second, as `lstart` reads it. */
-const STARTED = Math.floor(Date.parse("2026-11-02T06:55:00") / 1000);
+const STARTED = Math.floor(Date.parse("2026-11-02T06:55:00Z") / 1000);
 
 const self: FakeProcess = {
 	pid: process.pid,
@@ -28,7 +28,8 @@ const call: FakeProcess = {
 	pid: 4242,
 	group: 4242,
 	started: STARTED + 5,
-	command: "/bin/bash -c eval it",
+	// Not Apple's own bash, whose environment `-E` never shows.
+	command: "/opt/homebrew/bin/bash -c eval it",
 	environment: { PI_BASH_CALL: "m1", PI_HOST_KEY: "k" },
 };
 
@@ -62,6 +63,12 @@ describe("a Mac's process table", () => {
 		expect(table.started(4242), "a stale one doesn't").toBe(STARTED + 5);
 		expect(ps.runs()).toBe(looked + 1);
 		expect(table.cgroup(4242), "a Mac has no cgroups").toBeUndefined();
+	});
+
+	it("reads each one's command line, and none for one gone", () => {
+		const table = darwinProcessTable(fakePs(() => [self, call]));
+		expect(table.command?.(4242)).toBe(call.command);
+		expect(table.command?.(7), "one gone").toBeUndefined();
 	});
 
 	it("marks its owner by its start, a mark that runs while it does", () => {

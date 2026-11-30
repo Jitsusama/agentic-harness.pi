@@ -93,6 +93,7 @@ export function darwinProcessTable(
 		group: (pid) => row(pid)?.group,
 		cgroup: () => undefined,
 		started: (pid) => row(pid)?.started,
+		command: (pid) => row(pid)?.command,
 		kill: (target) => {
 			try {
 				process.kill("group" in target ? -target.group : target.pid, "SIGKILL");

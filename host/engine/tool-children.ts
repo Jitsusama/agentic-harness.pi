@@ -93,6 +93,12 @@ export interface ProcessTable {
 	cgroup(pid: number): string | undefined;
 	/** When a process started, in ticks since boot, or undefined once it is gone. */
 	started(pid: number): number | undefined;
+	/**
+	 * A process's command line, or undefined once it is gone or can't be
+	 * read: a Mac's table says it, since there a call's shell carries its
+	 * mark there rather than in an environment `ps` shows.
+	 */
+	command?(pid: number): string | undefined;
 	/** Kill a whole group, or one process when the group is this one's own. */
 	kill(target: { group: number } | { pid: number }): void;
 	/**

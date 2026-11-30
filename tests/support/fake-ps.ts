@@ -1,7 +1,10 @@
 /**
  * A Mac's `ps` stood in for on any machine, since Linux's takes no `-E`:
  * it prints what a Mac's prints of the processes it is given, for the
- * arguments lib/internal/shell/darwin-ps.ts runs it with.
+ * arguments lib/internal/shell/darwin-ps.ts runs it with. As a Mac's
+ * does, it shows `-E` no environment for Apple's own programs, under
+ * /bin and /usr/bin; prints `lstart` in the zone its `TZ` names, UTC0;
+ * and fails, printing nothing, for a `-p` pid it doesn't have.
  */
 
 import type { Ps } from "../../lib/internal/shell/darwin-ps.ts";
@@ -20,14 +23,23 @@ export interface FakeProcess {
 /** Milliseconds in a second. */
 const MS_PER_SECOND = 1000;
 
-/** `lstart` as a Mac prints it in the C locale: `Sun Nov  2 06:55:00 2026`. */
+/**
+ * `lstart` as a Mac prints it in the C locale and UTC:
+ * `Sun Nov  2 06:55:00 2026`.
+ */
 function lstart(seconds: number): string {
 	const at = new Date(seconds * MS_PER_SECOND);
-	const day = at.toLocaleString("en-US", { weekday: "short" });
-	const month = at.toLocaleString("en-US", { month: "short" });
+	const utc = { timeZone: "UTC" } as const;
+	const day = at.toLocaleString("en-US", { ...utc, weekday: "short" });
+	const month = at.toLocaleString("en-US", { ...utc, month: "short" });
 	const two = (value: number) => `${value}`.padStart(2, "0");
-	const time = `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
-	return `${day} ${month} ${`${at.getDate()}`.padStart(2, " ")} ${time} ${at.getFullYear()}`;
+	const time = `${two(at.getUTCHours())}:${two(at.getUTCMinutes())}:${two(at.getUTCSeconds())}`;
+	return `${day} ${month} ${`${at.getUTCDate()}`.padStart(2, " ")} ${time} ${at.getUTCFullYear()}`;
+}
+
+/** Whether `command` runs one of Apple's own programs, whose environment `-E` never shows. */
+function applesOwn(command: string): boolean {
+	return command.startsWith("/bin/") || command.startsWith("/usr/bin/");
 }
 
 /** What a Mac's `ps` prints of `processes` for `args`. */
@@ -47,7 +59,10 @@ export function printPs(
 		.map((each) => {
 			if (!withEnvironment)
 				return `${`${each.pid}`.padStart(5)} ${`${each.group}`.padStart(5)} ${lstart(each.started)} ${each.command}`;
-			const environment = Object.entries(each.environment ?? {})
+			const shownEnvironment = applesOwn(each.command)
+				? {}
+				: (each.environment ?? {});
+			const environment = Object.entries(shownEnvironment)
 				.map(([name, value]) => ` ${name}=${value}`)
 				.join("");
 			return `${`${each.pid}`.padStart(5)} ${each.command}${environment}`;
@@ -68,7 +83,9 @@ export function fakePs(
 	const answer = (args: readonly string[]): string | undefined => {
 		runs++;
 		if (fails()) return undefined;
-		return printPs(processes(), args);
+		const printed = printPs(processes(), args);
+		// A Mac's ps exits 1 for a -p pid it has none of, which reads as failing.
+		return printed === "" && args.includes("-p") ? undefined : printed;
 	};
 	return {
 		read: async (args) => answer(args),

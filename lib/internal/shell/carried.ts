@@ -12,12 +12,14 @@
  * A pid is only a number, and one taken up after a restart or a reboot
  * may name another process by then. So a shell counts as there only
  * while its environment, where it can be read, still carries the call's
- * mark; from the first look, as the call is taken up, on.
+ * mark; from the first look, as the call is taken up, on. A Mac's `ps`
+ * shows no environment for Apple's own /bin/bash, so there the shell's
+ * command line carries the mark instead (darwin-ps.ts).
  */
 
 import { readFileSync } from "node:fs";
 import type { CarriedWork } from "../../jobs/index.ts";
-import { environmentNow } from "./darwin-ps.ts";
+import { callShellNow } from "./darwin-ps.ts";
 import { endOf, outputOf, rollIfFull } from "./kept.ts";
 import { CALL_VARIABLE, reap } from "./reap.ts";
 
@@ -98,10 +100,16 @@ function there(pid: number): boolean {
 export interface MacReading {
 	/** The platform read as; this process's by default. */
 	readonly platform?: NodeJS.Platform;
-	/** One process's environment, or undefined when it can't be read. */
-	readonly environment?: (
+	/**
+	 * Whether `pid` is the shell of the call `mark` names, started no
+	 * earlier than `since`: its group, false for another's, undefined when
+	 * `ps` can't say; `callShellNow` by default.
+	 */
+	readonly shell?: (
 		pid: number,
-	) => Readonly<Record<string, string>> | undefined;
+		mark: string,
+		since: number | undefined,
+	) => number | false | undefined;
 	/** Every process's environment, or undefined when none can be read. */
 	readonly environments?: () =>
 		| ReadonlyMap<number, Readonly<Record<string, string>>>
@@ -113,9 +121,12 @@ function onMac(mac: MacReading): boolean {
 	return (mac.platform ?? process.platform) === "darwin";
 }
 
-/** Whether `ps` shows the process `pid` carrying the call's `mark`. */
+/**
+ * Whether `ps` proves the process `pid` the shell of the call `mark`
+ * names, by its command line; one it can't say of is not proved.
+ */
 function psCarries(pid: number, mark: string, mac: MacReading): boolean {
-	return (mac.environment ?? environmentNow)(pid)?.[CALL_VARIABLE] === mark;
+	return typeof (mac.shell ?? callShellNow)(pid, mark, undefined) === "number";
 }
 
 /**

@@ -31,6 +31,7 @@ import {
 	pidOf,
 	rollIfFull,
 	rollIfFullOff,
+	stubFor,
 	sweepKept,
 	sweepKeptNowAndThen,
 	teePersists,
@@ -121,6 +122,31 @@ describe("the stub a call is kept with", () => {
 
 	it("is none on a Mac with no tee that runs", async () => {
 		expect(await keepingStub(teeEnding(1), "darwin")).toBeUndefined();
+	});
+
+	// A Mac's `ps` shows Apple's /bin/bash no environment, so there the
+	// call's mark rides on its shell's command line.
+	it("ends a Mac's command line with the call's comment, and no other", () => {
+		expect(stubFor("exit $s", "m1", "darwin")).toBe("exit $s # pi-call-m1");
+		expect(stubFor(KEEPING_STUB, "m1", "linux"), "Linux's as it is").toBe(
+			KEEPING_STUB,
+		);
+		expect(stubFor("exit $s", undefined, "darwin"), "no mark").toBe("exit $s");
+		expect(
+			stubFor("exit $s", "m1; rm -rf ~", "darwin"),
+			"a mark no word holds",
+		).toBe("exit $s");
+	});
+
+	// Bash 3.2 runs a subshell's EXIT trap only once the redirection on a
+	// group around it is undone, so the trap's output missed the tee.
+	it("sends a Mac's output to its tee by exec, not around a group", async () => {
+		const stub = (await keepingStub(teeEnding(0), "darwin")) ?? "";
+		expect(stub).toContain("exec 3>&1 4>&2 > >(trap");
+		expect(stub, "put back once the call ends").toContain(
+			"exec 1>&3 2>&4 3>&- 4>&-",
+		);
+		expect(stub, "no group around the call").not.toContain("{ (");
 	});
 
 	// bash 3.2's `wait` says a process substitution "is not a child of this

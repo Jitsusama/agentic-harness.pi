@@ -64,32 +64,40 @@ async function carried(
 const QUICK = 1;
 
 // A pid reused by another process after a restart is not the call's shell.
+// Linux's reading of /proc, named so a Mac runs it too rather than its
+// own `ps` reading.
 describe("whether a pid is still the call it was", () => {
 	const environ = (entries: string[]) => () => `${entries.join("\0")}\0`;
+	const linux = { platform: "linux" } as const;
 
 	it("is when its environment carries the call's mark", () => {
 		expect(
-			carriesMark(4242, "m1", environ(["PATH=/bin", "PI_BASH_CALL=m1"])),
+			carriesMark(4242, "m1", environ(["PATH=/bin", "PI_BASH_CALL=m1"]), linux),
 			"a pid whose environment carries the mark is the call",
 		).toBe(true);
 	});
 
 	it("is not when it carries another mark or none", () => {
 		expect(
-			carriesMark(4242, "m1", environ(["PI_BASH_CALL=m2"])),
+			carriesMark(4242, "m1", environ(["PI_BASH_CALL=m2"]), linux),
 			"another call's mark is not this call",
 		).toBe(false);
 		expect(
-			carriesMark(4242, "m1", environ(["PATH=/bin"])),
+			carriesMark(4242, "m1", environ(["PATH=/bin"]), linux),
 			"a pid with no mark is not this call",
 		).toBe(false);
 	});
 
 	it("leaves the pid to say when its environment can't be read", () => {
 		expect(
-			carriesMark(4242, "m1", () => {
-				throw new Error("EACCES");
-			}),
+			carriesMark(
+				4242,
+				"m1",
+				() => {
+					throw new Error("EACCES");
+				},
+				linux,
+			),
 			"an unreadable environment leaves the pid to say",
 		).toBe(true);
 	});
@@ -98,19 +106,26 @@ describe("whether a pid is still the call it was", () => {
 	// lead anyone's group by then (#1981 F71).
 	it("is proved only by an environment read that carries the mark, and never for pid 1 or below", () => {
 		const marked = environ(["PI_BASH_CALL=m1"]);
-		expect(provedCall(4242, "m1", marked), "read, with the mark").toBe(true);
+		expect(provedCall(4242, "m1", marked, linux), "read, with the mark").toBe(
+			true,
+		);
 		expect(
-			provedCall(4242, "m1", environ(["PI_BASH_CALL=m2"])),
+			provedCall(4242, "m1", environ(["PI_BASH_CALL=m2"]), linux),
 			"another's mark",
 		).toBe(false);
 		expect(
-			provedCall(4242, "m1", () => {
-				throw new Error("EACCES");
-			}),
+			provedCall(
+				4242,
+				"m1",
+				() => {
+					throw new Error("EACCES");
+				},
+				linux,
+			),
 			"unreadable proves nothing",
 		).toBe(false);
 		for (const pid of [1, 0, -1, 1.5])
-			expect(provedCall(pid, "m1", marked), `pid ${pid}`).toBe(false);
+			expect(provedCall(pid, "m1", marked, linux), `pid ${pid}`).toBe(false);
 	});
 });
 
@@ -226,31 +241,41 @@ describe("carried work", () => {
 	});
 });
 
-// A Mac has no /proc: its proof is what `ps` shows of the pid, and a pid
-// it shows no mark for, gone or another account's, is never the call, so
-// a stop never kills a pid taken again with its group (#2495 F23, F17).
+// A Mac has no /proc: its proof is what `ps` shows of the pid's command
+// line, since Apple's /bin/bash shows `-E` no environment, and a pid it
+// can't say of, gone or printed twice, is never the call, so a stop never
+// kills a pid taken again with its group (#2495 F23, F17).
 describe("whether a pid is still the call it was, on a Mac", () => {
 	const unreadable = () => {
 		throw new Error("no /proc");
 	};
 	const showing =
-		(environment: Record<string, string> | undefined) => (): MacReading => ({
+		(shell: number | false | undefined, asked: string[] = []) =>
+		(): MacReading => ({
 			platform: "darwin",
-			environment: () => environment,
+			shell: (_pid, mark) => {
+				asked.push(mark);
+				return shell;
+			},
 			environments: () => new Map(),
 		});
-	const marked = showing({ PI_BASH_CALL: "m1" });
-	const another = showing({ PI_BASH_CALL: "m2" });
+	const marked = showing(4242);
+	const another = showing(false);
 	const none = showing(undefined);
 
-	it("is only where ps shows the call's mark", () => {
-		expect(carriesMark(4242, "m1", unreadable, marked()), "marked").toBe(true);
+	it("is only where ps proves the call's shell", () => {
+		const asked: string[] = [];
+		expect(
+			carriesMark(4242, "m1", unreadable, showing(4242, asked)()),
+			"proved",
+		).toBe(true);
+		expect(asked, "asked of the call's own mark").toEqual(["m1"]);
 		expect(carriesMark(4242, "m1", unreadable, another()), "another's").toBe(
 			false,
 		);
 		expect(
 			carriesMark(4242, "m1", unreadable, none()),
-			"one ps can't read is not the call",
+			"one ps can't say of is not the call",
 		).toBe(false);
 	});
 
@@ -279,7 +304,7 @@ describe("whether a pid is still the call it was, on a Mac", () => {
 		const work = await carried({ pid, mark: "m1" });
 		stopCarried(work, {
 			platform: "darwin",
-			environment: () => undefined,
+			shell: () => undefined,
 			environments: () => {
 				reapLooks++;
 				return new Map();
@@ -292,7 +317,7 @@ describe("whether a pid is still the call it was, on a Mac", () => {
 		expect(reapLooks, "its mark still reaped").toBeGreaterThan(0);
 		stopCarried(work, {
 			platform: "darwin",
-			environment: () => ({ PI_BASH_CALL: "m1" }),
+			shell: () => pid,
 			environments: () => new Map(),
 		});
 		expect(

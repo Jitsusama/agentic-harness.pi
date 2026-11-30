@@ -46,6 +46,8 @@ function procWith(
 /** A cgroup under the account's user manager. */
 const USER = "/user.slice/user-1000.slice/user@1000.service";
 
+// Linux's reap, which reads /proc, named so a Mac runs it too rather
+// than its own `ps` reading.
 describe("reaping a call", () => {
 	it("kills every process carrying the call's mark, and nothing else", () => {
 		const procRoot = procWith({
@@ -56,7 +58,12 @@ describe("reaping a call", () => {
 		});
 		const killed: number[] = [];
 
-		reap("one", { procRoot, self: 104, kill: (pid) => killed.push(pid) });
+		reap("one", {
+			procRoot,
+			self: 104,
+			kill: (pid) => killed.push(pid),
+			platform: "linux",
+		});
 
 		expect(killed).toEqual([101]);
 	});
@@ -86,6 +93,7 @@ describe("reaping a call", () => {
 			self: 100,
 			jobs: "jobs.slice/jobs.service",
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(
@@ -111,6 +119,7 @@ describe("reaping a call", () => {
 			self: 100,
 			jobs: undefined,
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(killed, "the one moved to a scope of its own lives").toEqual([101]);
@@ -133,6 +142,7 @@ describe("reaping a call", () => {
 			self: 100,
 			jobs: undefined,
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(killed, "the spawner's dies; the tunnel's scope lives").toEqual([
@@ -146,6 +156,7 @@ describe("reaping a call", () => {
 		reap("one", {
 			procRoot: join(tmpdir(), "no-such-proc-here"),
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(killed).toEqual([]);

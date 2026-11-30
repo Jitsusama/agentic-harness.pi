@@ -27,6 +27,7 @@ import {
 	markCarried,
 	pidOf,
 	rollIfFull,
+	stubFor,
 } from "../../lib/internal/shell/kept.ts";
 import {
 	disownKeptJob,
@@ -58,6 +59,8 @@ export interface KeepingOptions {
 	/** Where the calls' files go. */
 	readonly folder?: () => string;
 	readonly now?: () => number;
+	/** The platform whose command line a kept call gets; this process's by default. */
+	readonly platform?: NodeJS.Platform;
 }
 
 /** pi's operations with each call kept, and how a call is carried. */
@@ -150,7 +153,8 @@ export function keepsOnDisk(
 				else call.signal?.addEventListener("abort", stop, { once: true });
 				const { timeout: _held, ...rest } = call;
 				try {
-					const ended = await ops.exec(stub, cwd, {
+					const line = stubFor(stub, kept.mark, options.platform);
+					const ended = await ops.exec(line, cwd, {
 						...rest,
 						signal: stopping.signal,
 						onData,

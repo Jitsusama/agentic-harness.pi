@@ -68,6 +68,7 @@ import { basename, join } from "node:path";
 import { isPassingFault } from "../files/errno.ts";
 import { stateDir } from "../paths.ts";
 import { processGlobal } from "../process/process-global.ts";
+import { callComment } from "./darwin-ps.ts";
 
 /** The variable a bash call's command travels in (shell-workflow's command-line.ts). */
 export const COMMAND_VARIABLE = "PI_BASH_COMMAND";
@@ -534,18 +535,42 @@ const TEE_LOOKS = 50;
  * Linux's watchdog stops its wait. With no `sleep` on the PATH it waits
  * for nothing, as a shell that could not wait did before, rather than
  * saying "command not found" at each look.
+ *
+ * Its shell's output goes to the tee by `exec`, kept on fds 3 and 4 and
+ * put back once the call ends, rather than by a redirection on a group
+ * around the call: bash 3.2 runs a subshell's EXIT trap only after such
+ * a redirection is undone, so what the trap printed missed the tee and
+ * the kept output lost it.
  */
 function darwinKeepingStub(teeFlags: string): string {
 	return [
 		`printf '%s\\n' "$$" > "$${KEEP_VARIABLE}.pid"`,
-		`{ ( eval "unset ${COMMAND_VARIABLE} ${KEEP_VARIABLE}; $${COMMAND_VARIABLE}" ); } > >(trap '' PIPE; exec tee ${teeFlags} "$${KEEP_VARIABLE}.out") 2>&1`,
-		"s=$?",
+		`exec 3>&1 4>&2 > >(trap '' PIPE; exec tee ${teeFlags} "$${KEEP_VARIABLE}.out") 2>&1`,
 		"t=$!",
+		`( eval "unset ${COMMAND_VARIABLE} ${KEEP_VARIABLE}; $${COMMAND_VARIABLE}" )`,
+		"s=$?",
+		"exec 1>&3 2>&4 3>&- 4>&-",
 		"n=0",
 		`command -v sleep >/dev/null 2>&1 && while kill -0 $t 2>/dev/null && [ $n -lt ${TEE_LOOKS} ]; do sleep ${TEE_LOOK_SECONDS}; n=$((n+1)); done`,
 		`printf '%s\\n' "$s" > "$${KEEP_VARIABLE}.end"`,
 		"exit $s",
 	].join("; ");
+}
+
+/**
+ * The kept call's command line on `platform`: on a Mac, `stub` ended
+ * with the comment naming the call `mark` names (darwin-ps.ts), since
+ * there `ps` shows its shell's command line, never the environment
+ * Apple's /bin/bash keeps; elsewhere `stub` as it is.
+ */
+export function stubFor(
+	stub: string,
+	mark: string | undefined,
+	platform: NodeJS.Platform = process.platform,
+): string {
+	if (platform !== "darwin" || mark === undefined) return stub;
+	const comment = callComment(mark);
+	return comment === undefined ? stub : `${stub} ${comment}`;
 }
 
 /**

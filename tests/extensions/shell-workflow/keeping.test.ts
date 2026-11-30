@@ -35,6 +35,7 @@ import {
 } from "../../../extensions/shell-workflow/command-line.ts";
 import { keepsOnDisk } from "../../../extensions/shell-workflow/keeping.ts";
 import { isCarriedShell } from "../../../lib/internal/shell/carried.ts";
+import { namesCall } from "../../../lib/internal/shell/darwin-ps.ts";
 import {
 	endOf,
 	KEEPING_STUB,
@@ -149,6 +150,7 @@ function keeping(platform: NodeJS.Platform = process.platform) {
 		...keepsOnDisk(createLocalBashOperations(), {
 			stub: () => (platform === "darwin" ? macStub : machineStub),
 			folder: () => folder,
+			platform,
 		}),
 	};
 }
@@ -727,6 +729,59 @@ describe("a kept call, kept as on a Mac", { timeout: LOADED_CASE_MS }, () => {
 		expect(code).toBe(3);
 		expect(read.split("\n").sort()).toEqual(["", "err", "out"]);
 	});
+
+	// Bash 3.2 ran a subshell's EXIT trap only once a redirection on the
+	// group around it was undone, so what the trap said missed the tee.
+	// A later bash keeps it either way, so only a Mac's can show it red.
+	it.skipIf(!macKeeps)(
+		"keeps what its exit trap said, and its status",
+		async () => {
+			const kept = keeping("darwin");
+			const signal = new AbortController().signal;
+			const running = run(
+				kept.operations,
+				"trap 'echo bye' EXIT; echo started; exit 4",
+				signal,
+			);
+			const carry = kept.carryOf(signal);
+			await until(
+				"the call to have its pid on disk",
+				() => carry?.what() !== undefined,
+				LOADED_MS,
+			);
+			const work = carry?.what();
+			if (!isCarriedShell(work)) throw new Error(`carried as ${String(work)}`);
+			carry?.handed();
+			expect((await running).code).toBe(4);
+			expect(endOf(work.keep), "its status is on disk").toBe(4);
+			expect(outputOf(work.keep)).toBe("started\nbye\n");
+		},
+	);
+
+	// A Mac's `ps` shows Apple's /bin/bash no environment, so the shell's
+	// command line carries the call's mark, where `ps` reads it.
+	it.skipIf(!(macKeeps && existsSync("/proc/self/cmdline")))(
+		"ends its shell's command line with the call's comment",
+		async () => {
+			const kept = keeping("darwin");
+			const signal = new AbortController().signal;
+			const running = run(kept.operations, "sleep 0.5", signal);
+			const carry = kept.carryOf(signal);
+			await until(
+				"the call to have its pid on disk",
+				() => carry?.what() !== undefined,
+				LOADED_MS,
+			);
+			const work = carry?.what();
+			if (!isCarriedShell(work)) throw new Error(`carried as ${String(work)}`);
+			const line = readFileSync(`/proc/${work.pid}/cmdline`, "utf8")
+				.split("\0")
+				.join(" ")
+				.trim();
+			expect(namesCall(line, "mark-1"), line).toBe(true);
+			await running;
+		},
+	);
 
 	it.skipIf(!macKeeps)(
 		"ends only once its tee has written what it said",

@@ -60,6 +60,7 @@ import {
 	isCarriedShell,
 	stopCarried,
 } from "../../lib/internal/shell/carried.ts";
+import { namesCall } from "../../lib/internal/shell/darwin-ps.ts";
 import {
 	endRead,
 	processThere,
@@ -89,6 +90,9 @@ export const STRAY_FOR_MS = RECORD_SPARED_FOR_MS;
 export const STRAY_LOOK_MS = 10 * 60 * 1000;
 
 const MS_PER_MINUTE = 60_000;
+
+/** Milliseconds in a second, as a Mac's `ps` reads a start to the second. */
+const MS_PER_SECOND = 1000;
 
 /** The file, in the host engine's state, that names what a restart kept. */
 export const KEPT_FILE = "carried-shells.json";
@@ -208,22 +212,32 @@ export interface CarriedShellsOptions {
 async function running(work: CarriedShell): Promise<boolean> {
 	if ((await endRead(work.keep)) !== undefined) return false;
 	if (!processThere(work.pid)) return false;
-	return carriesMark(work.pid, work.mark);
+	// The /proc judge, whatever machine it runs on: a Mac's is runningOn.
+	return carriesMark(work.pid, work.mark, undefined, { platform: "linux" });
 }
 
 /**
  * Whether the shell of a carried call is still there, as itself, on a
- * Mac: its mark proved through `ps`'s table, since one that shows no
- * such mark, gone or another's, is not the call.
+ * Mac: its command line, as `ps` reads it, ends with the call's comment
+ * and it started no earlier than the call's second, since Apple's
+ * /bin/bash shows `ps` no environment to carry the mark in. One gone is
+ * not the call; one `ps` can't say of rejects, so it is neither stopped
+ * nor let go.
  */
 function runningOn(
 	table: ProcessTable,
 ): (work: CarriedShell) => Promise<boolean> {
 	return async (work) => {
 		if ((await endRead(work.keep)) !== undefined) return false;
-		const marked = `${CALL_VARIABLE}=${work.mark}`;
-		const environment = await table.environ(work.pid, marked);
-		return environment?.[CALL_VARIABLE] === work.mark;
+		if (!processThere(work.pid)) return false;
+		const command = table.command?.(work.pid);
+		const started = table.started(work.pid);
+		if (command === undefined || started === undefined)
+			throw new Error(`ps can't say what ${work.pid} is`);
+		return (
+			namesCall(command, work.mark) &&
+			started >= Math.floor(work.startedAt / MS_PER_SECOND)
+		);
 	};
 }
 

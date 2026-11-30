@@ -28,6 +28,7 @@ import {
 import type { ProcessTable } from "../../../host/engine/tool-children.ts";
 import { HOST_RESTARTING_EVENT } from "../../../lib/core/session/host.ts";
 import type { CarriedShell } from "../../../lib/internal/shell/carried.ts";
+import { callComment } from "../../../lib/internal/shell/darwin-ps.ts";
 import type { KeptJob } from "../../../lib/internal/shell/kept-jobs.ts";
 import { CALL_VARIABLE } from "../../../lib/internal/shell/reap.ts";
 import { JOBS_CARRIED, type JobsCarried } from "../../../lib/jobs/host.ts";
@@ -42,6 +43,10 @@ const SELF = 100;
 interface Process {
 	readonly cgroup: string;
 	readonly environ: Record<string, string>;
+	/** Its command line, as a Mac's table reads it. */
+	readonly command?: string;
+	/** When it started, in seconds since the epoch, as a Mac's table reads it. */
+	readonly started?: number;
 }
 
 function table(processes: Record<number, Process>): ProcessTable {
@@ -52,7 +57,8 @@ function table(processes: Record<number, Process>): ProcessTable {
 			pid === SELF ? {} : (processes[pid]?.environ ?? undefined),
 		group: () => undefined,
 		cgroup: (pid) => (pid === SELF ? OWN : processes[pid]?.cgroup),
-		started: () => undefined,
+		started: (pid) => processes[pid]?.started,
+		command: (pid) => processes[pid]?.command,
 		kill: () => {},
 	};
 }
@@ -177,43 +183,73 @@ describe("carried shells", () => {
 	});
 
 	// A Mac has no cgroup to move a call into, and launchd's stop of the
-	// host leaves the groups its calls lead; its `ps` proves each one's mark.
+	// host leaves the groups its calls lead; its `ps` proves each one by
+	// the comment its command line ends with, since Apple's /bin/bash
+	// shows `ps` no environment.
 	describe("on a Mac", () => {
-		const due = (mark: string): KeptCall => ({
+		/** A pid no process holds, so the call's shell has gone. */
+		const GONE = 99_999_999;
+		const CALL_STARTED_S = 5000;
+		const due = (mark: string, pid = process.pid): KeptCall => ({
 			session: "s1",
 			job: "j1",
 			label: "make test",
 			at: 0,
-			work: shell(mark, { pid: 200 }),
+			work: shell(mark, { pid, startedAt: CALL_STARTED_S * 1000 }),
+		});
+		const look = async (seen: Partial<Process>, pid = process.pid) => {
+			writeFileSync(
+				join(stateDir, KEPT_FILE),
+				`${JSON.stringify([due("m1", pid)])}\n`,
+			);
+			await make({
+				platform: "darwin",
+				running: undefined,
+				table: table({ [pid]: { cgroup: OWN, environ: {}, ...seen } }),
+			}).look(() => false);
+		};
+		const lineOf = (mark: string) =>
+			`/bin/bash -c exit $s ${callComment(mark)}`;
+
+		it("stops a due call only once its command line names it, started with the call", async () => {
+			now = STRAY_FOR_MS + 1;
+			await look({ command: lineOf("m1"), started: CALL_STARTED_S });
+			expect(stopped, "its own line proves it the call").toHaveLength(1);
+
+			stopped = [];
+			await look({ command: lineOf("m2"), started: CALL_STARTED_S });
+			expect(stopped, "another call's line").toEqual([]);
+			expect(kept(), "and its record is let go").toEqual([]);
+
+			await look({
+				command: `less ${callComment("m1")} notes.txt`,
+				started: CALL_STARTED_S,
+			});
+			expect(stopped, "the mark elsewhere on another's line").toEqual([]);
+
+			await look({ command: lineOf("m1"), started: CALL_STARTED_S - 1 });
+			expect(stopped, "one started before the call").toEqual([]);
+			expect(kept(), "its record let go too").toEqual([]);
+
+			await look({ command: lineOf("m1"), started: CALL_STARTED_S }, GONE);
+			expect(stopped, "a shell gone").toEqual([]);
+			expect(kept(), "its record let go").toEqual([]);
+		});
+
+		it("neither stops nor lets go a call ps can't say of", async () => {
+			now = STRAY_FOR_MS + 1;
+			await look({});
+			expect(stopped, "never stopped on its pid alone").toEqual([]);
+			expect(
+				kept().map((call) => call.job),
+				"kept for the next look",
+			).toEqual(["j1"]);
 		});
 
 		it("keeps calls with neither a jobs cgroup nor scopes", () => {
 			expect(make({ jobs: "", scoped: false, platform: "darwin" }).keeps).toBe(
 				true,
 			);
-		});
-
-		it("stops a due call only once its table shows the call's own mark", async () => {
-			now = STRAY_FOR_MS + 1;
-			const look = async (environ: Record<string, string>) => {
-				writeFileSync(
-					join(stateDir, KEPT_FILE),
-					`${JSON.stringify([due("m1")])}\n`,
-				);
-				await make({
-					platform: "darwin",
-					running: undefined,
-					table: table({ 200: { cgroup: OWN, environ } }),
-				}).look(() => false);
-			};
-
-			await look({ [CALL_VARIABLE]: "m1" });
-			expect(stopped, "its mark proves it the call").toHaveLength(1);
-
-			stopped = [];
-			await look({ [CALL_VARIABLE]: "m2" });
-			expect(stopped, "a pid taken again is never stopped").toEqual([]);
-			expect(kept(), "and its record is let go").toEqual([]);
 		});
 	});
 
