@@ -5,7 +5,13 @@
  * one after a failed reading, or any outside a start) reads it whole;
  * and the start's reap of the whole key spares what a child parked.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -54,6 +60,24 @@ function countingTable(
 			table.killed.push(pid);
 			live.delete(pid);
 		},
+	};
+	return table;
+}
+
+/** A counting table some of whose processes hide their marks, as a Mac's. */
+function hidingTable(envs: Record<number, Record<string, string>>) {
+	return Object.assign(countingTable(envs), { marksHidden: true as const });
+}
+
+/** A counting table whose first look fails for the moment, then answers. */
+function failingAtFirstLook(envs: Record<number, Record<string, string>>) {
+	const table = countingTable(envs);
+	const listed = table.pids;
+	let looks = 0;
+	table.pids = () => {
+		looks += 1;
+		if (looks === 1) throw new TableUnread("ps failed for the moment");
+		return listed();
 	};
 	return table;
 }
@@ -177,27 +201,35 @@ describe("a park where some processes hide their marks", () => {
 	});
 
 	// #2495's light round at af72de25, A: the keep is owed until it lands.
-	it("keeps what it left through the wake's reap, writing the note again, to its close", async () => {
-		const table = Object.assign(
-			countingTable({
+	// #2495's light round at d367fa67, A and B: the note written again is on
+	// disk, for the next host, whichever look owed it.
+	it.each([
+		["hides its marks", hidingTable],
+		["fails to read at the park", failingAtFirstLook],
+	])(
+		"keeps what it left, where the table %s, through the wake's reap, writing the note again, to its close",
+		async (_, made) => {
+			const table = made({
 				1: {},
 				10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
-			}),
-			{ marksHidden: true as const },
-		);
-		const reported: unknown[] = [];
-		const stopping = keeping(table, reported);
-		const blocked = join(dirs.at(-1) ?? "", LEFT_FILE);
-		mkdirSync(blocked);
-		await stopping.afterRelease("a", { parking: true });
-		await stopping.reap("a");
-		expect(table.killed, "while the note still fails").toEqual([]);
-		rmSync(blocked, { recursive: true });
-		await stopping.reap("a");
-		expect(table.killed, "once the note lands").toEqual([]);
-		await stopping.dropped("a");
-		expect(table.killed, "at its close").toEqual([10]);
-	});
+			});
+			const reported: unknown[] = [];
+			const stopping = keeping(table, reported);
+			const blocked = join(dirs.at(-1) ?? "", LEFT_FILE);
+			mkdirSync(blocked);
+			await stopping.afterRelease("a", { parking: true });
+			await stopping.reap("a");
+			expect(table.killed, "while the note still fails").toEqual([]);
+			rmSync(blocked, { recursive: true });
+			await stopping.reap("a");
+			expect(table.killed, "once the note lands").toEqual([]);
+			expect(JSON.parse(readFileSync(blocked, "utf8"))).toEqual([
+				expect.objectContaining({ session: "a", whole: true }),
+			]);
+			await stopping.dropped("a");
+			expect(table.killed, "at its close").toEqual([10]);
+		},
+	);
 
 	it("ends at its close what it left where the note never landed", async () => {
 		const table = Object.assign(
