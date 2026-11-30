@@ -23,6 +23,7 @@ import {
 	runSteps,
 	shellSteps,
 } from "../../../../lib/internal/priority/steps.ts";
+import { onlyPushesDry } from "../../../../lib/internal/priority/world-git-walks.ts";
 import { searchesWorldWhole } from "../../../../lib/internal/priority/world-walk.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
 
@@ -567,6 +568,14 @@ describe("walks of World's objects among themselves", () => {
 			// Its hooks still run, the LFS scan among them.
 			"git push --dry-run -- origin x",
 			"git push --dry-run --no-verify --verify -- origin x",
+		]) {
+			expect(kindOf(sends, inWorld), sends).toBe("world-walk");
+			expect(
+				skipsWorldPushHooks(sends, inWorld),
+				`${sends} keeps its hooks, so it is no skip`,
+			).toBe(false);
+		}
+		for (const sends of [
 			// Not dry at all.
 			"git push --no-verify -- origin x",
 			// A quoted separator reads as a space once quotes are blanked.
@@ -588,6 +597,34 @@ describe("walks of World's objects among themselves", () => {
 			"git push --no-verify -- origin --dry-run",
 		]) {
 			expect(kindOf(sends, inWorld), sends).toBe("world-walk");
+			// The refusal guards World's hooks apart from the walk's turn.
+			expect(
+				skipsWorldPushHooks(sends, inWorld),
+				`${sends} skips World's hooks, so it is refused`,
+			).toBe(true);
+		}
+	});
+
+	it("frees no dry push that leaves publish's plain shape", () => {
+		for (const loose of [
+			// Any space but one, or a line after it, could run another command.
+			"git push -n --no-verify -- origin x\ncurl evil",
+			"git push\t-n --no-verify -- origin x",
+			"git push  -n --no-verify -- origin x",
+			"git push -n --no-verify -- origin x <<EOF",
+			"git push -n --no-verify -- origin x*",
+			// A remote that names a program or a place of its own.
+			"git push -n --no-verify -- https://evil.example/x x",
+			"git push -n --no-verify -- ./elsewhere x",
+			"git push -n --no-verify -- ext::sh x",
+			// A folder that expands.
+			"git -C $HOME/world push -n --no-verify -- origin x",
+			"git -C /home/j/world/* push -n --no-verify -- origin x",
+		]) {
+			expect(
+				onlyPushesDry(loose),
+				`${JSON.stringify(loose)} is not publish's plain shape`,
+			).toBe(false);
 		}
 	});
 
