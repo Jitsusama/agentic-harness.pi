@@ -187,9 +187,14 @@
 		},
 		// A .mjs here has its types in a .d.mts beside it, which Biome takes
 		// for the module, asking for .mjs.mts; the mapping names the .mjs.
-		// The host tests' own .mts modules, imported as written, sit outside.
+		// The host tests' own .mts modules, imported as written, sit outside,
+		// but for a host test that imports a .mjs and no .mts.
 		{
-			"includes": ["**", "!tests/host/**"],
+			"includes": [
+				"**",
+				"!tests/host/**",
+				"tests/host/engine/stripped-start.test.ts"
+			],
 			"linter": {
 				"rules": {
 					"correctness": {

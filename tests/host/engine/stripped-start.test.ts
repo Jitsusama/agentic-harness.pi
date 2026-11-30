@@ -5,12 +5,13 @@
  * one the cache stands aside on, so only this lane sees it keep anything
  * (scripts/pi-host.test.ts checks the order on any node).
  */
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { whyNot } from "../../../lib/internal/stripped-source.mjs";
 import { ROOT_FILE } from "../../../lib/internal/stripped-source-sweep.mjs";
 import { hostNodeFor } from "../end-to-end/support/host-pi.ts";
 
@@ -30,13 +31,25 @@ let node = "";
 let home = "";
 beforeEach(({ skip }) => {
 	node = hostNodeFor(skip);
+	// A host's node the cache stands aside on keeps nothing to find.
+	const aside = whyNot({
+		env: {},
+		version: execFileSync(node, ["--version"], { encoding: "utf8" }).trim(),
+		typescript: "strip",
+		sourceMaps: false,
+		hooks: true,
+	});
+	if (aside !== undefined) skip(`the host's node: ${aside}`);
 	home = realpathSync(mkdtempSync(join(tmpdir(), "h2-stripped-start-")));
 });
 afterEach(() => {
 	rmSync(home, { recursive: true, force: true });
 });
 
-/** The entries the cache kept under `home`, by name, its root files aside. */
+/**
+ * The entries the cache kept under `home`, by name: whole ones, not its
+ * root files or a write's `.part` left torn.
+ */
 function keptUnder(state: string): string[] {
 	return readdirSync(
 		join(state, "pi", "agentic-harness.pi", "stripped-source"),
@@ -45,7 +58,12 @@ function keptUnder(state: string): string[] {
 			withFileTypes: true,
 		},
 	)
-		.filter((entry) => entry.isFile() && entry.name !== ROOT_FILE)
+		.filter(
+			(entry) =>
+				entry.isFile() &&
+				entry.name !== ROOT_FILE &&
+				!entry.name.endsWith(".part"),
+		)
 		.map((entry) => entry.name);
 }
 
