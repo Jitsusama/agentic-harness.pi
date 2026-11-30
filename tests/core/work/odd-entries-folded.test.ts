@@ -47,17 +47,18 @@ beforeAll(async () => {
 
 vi.mock("node:fs", async (importOriginal) => {
 	const real = await importOriginal<typeof import("node:fs")>();
+	// A name as Unicode's case folding leaves it, near enough: through
+	// capitals first, so a long s or a Kelvin sign folds to its letter.
+	const fold = (name: string) => name.toUpperCase().toLowerCase();
 	// The name in `path`'s folder that a folding file system would take
-	// for its last part, compared in small letters, or `path` itself.
+	// for its last part, compared folded, or `path` itself.
 	const folded = (path: PathLike): PathLike => {
 		if (typeof path !== "string") return path;
 		const name = basename(path);
 		try {
 			const names = real.readdirSync(dirname(path));
 			if (names.includes(name)) return path;
-			const match = names.find(
-				(listed) => listed.toLowerCase() === name.toLowerCase(),
-			);
+			const match = names.find((listed) => fold(listed) === fold(name));
 			return match === undefined ? path : join(dirname(path), match);
 		} catch {
 			// A folder that won't list folds nothing.
@@ -110,6 +111,9 @@ describe("an entry on a file system that folds names", () => {
 		["LOCKED", "locked"],
 		["bisect_start", "BISECT_START"],
 		["loc\u212Aed, with a Kelvin sign", "locked"],
+		// Only the rule on names that aren't ASCII catches this one, as a
+		// long s keeps its case in small letters.
+		["BI\u017FECT_START, with a long s", "BISECT_START"],
 	])("refuses a fifo spelled %s, which git opens as %s", (spelling, judged) => {
 		const name = spelling.split(",")[0] ?? spelling;
 		if (judged !== "HEAD") {
