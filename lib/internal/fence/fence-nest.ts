@@ -22,18 +22,24 @@
  * on a descriptor no fenced command holds (ISXEG8, a62de224, a2390632).
  * It runs only where the machine's owner asks for it, in the grants
  * file only root writes (`machine-grants.ts`), so a machine that doesn't
- * runs as before. The partition's own code is the tree's, which a lane
- * writes, so what it reaches is the fence kind's, whatever kind ran it:
- * R-strict-tec-escapes-landlock, MEDIUM, with ISXEG8.
+ * runs as before. A program the nest runs may be any a lane built, so
+ * what it reaches is the fence's bubblewrap alone, whatever kind ran it:
+ * R-strict-tec-escapes-landlock, MEDIUM, with ISXEG8. Where only
+ * Landlock kept a socket shut, the bubblewrap of a run laying the nest
+ * hides it too (`hidden`): each absolute `NEVER_THROUGH` socket and the
+ * Nix daemon's own, which on optimus show through the whole disk's bind
+ * (#2569's round, C). Abstract sockets and signals beyond the fence's
+ * pids are Landlock's alone, so a nested program reaches them.
  */
 
-import { mkdirSync, realpathSync } from "node:fs";
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stateDir } from "../paths.ts";
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
 import { quoted } from "../sandbox/sandbox-shell.ts";
 import type { Rule } from "../sandbox/strict-rules.ts";
+import { NEVER_THROUGH } from "./fence.ts";
 
 /**
  * The folder the socket lies in, in the fence's runtime folder: one of
@@ -51,6 +57,18 @@ export const NEST_JOURNAL_FD = 4;
 /** Where Nix keeps what it builds, which no fenced command writes. */
 export const NIX_STORE = "/nix/store";
 
+/** The folder the Nix daemon's own socket lies in, which trusts the person. */
+const NIX_DAEMON_FOLDER = "/nix/var/nix/daemon-socket";
+
+/**
+ * What only Landlock keeps shut inside the fence's bubblewrap, which a
+ * run laying the nest hides there too.
+ */
+const HIDDEN = [
+	...NEVER_THROUGH.filter((name) => name.startsWith("/")),
+	NIX_DAEMON_FOLDER,
+];
+
 /** The socket the nest listens on, in the fence's runtime folder. */
 export function nestSocket(runtimeDir: string): string {
 	return join(runtimeDir, NEST_FOLDER_NAME, "sock");
@@ -66,20 +84,26 @@ export interface Nest {
 	readonly journal: string;
 	/** The text that runs `inner`, Landlock and all, as the runner's child. */
 	served(inner: string): string;
+	/** Bubblewrap's words, after the root's, hiding what Landlock alone shut. */
+	readonly hidden: readonly string[];
 }
 
 /**
  * The nest a strict run lays, when the machine's grants ask for it and
  * the run has a runtime folder to lay its socket in; nothing otherwise,
  * or why it can't be laid. `journal` is where its runs are journalled,
- * and `store` where its programs must lie, in a test.
+ * `store` where its programs must lie and `hide` what it hides, in a test.
  */
 export function layNest(
 	grants: MachineGrants,
 	runtimeDir: string | undefined,
-	given: { readonly journal?: string; readonly store?: string } = {},
+	given: {
+		readonly journal?: string;
+		readonly store?: string;
+		readonly hide?: readonly string[];
+	} = {},
 ): Nest | { readonly refused: string } | undefined {
-	const { journal = nestJournal(), store } = given;
+	const { journal = nestJournal(), store, hide = HIDDEN } = given;
 	if (grants.nest !== true || runtimeDir === undefined) return undefined;
 	try {
 		mkdirSync(dirname(journal), { recursive: true, mode: 0o700 });
@@ -94,7 +118,24 @@ export function layNest(
 		journal,
 		served: (inner) =>
 			`exec ${nestServeWords(socket, ["bash", "-c", inner], store).map(quoted).join(" ")}`,
+		hidden: hide.flatMap(hiding),
 	};
+}
+
+/**
+ * Bubblewrap's words hiding `path`: an empty folder over a folder, the
+ * null device over anything else, and nothing where nothing lies, since
+ * bubblewrap can't make a mount point on the read-only disk.
+ */
+function hiding(path: string): string[] {
+	try {
+		return lstatSync(path).isDirectory()
+			? ["--tmpfs", path]
+			: ["--ro-bind", "/dev/null", path];
+	} catch {
+		// Nothing there to hide.
+		return [];
+	}
 }
 
 /** The file each nested run is journalled in, outside the fence. */

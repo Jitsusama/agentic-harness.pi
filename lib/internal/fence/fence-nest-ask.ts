@@ -59,9 +59,13 @@ export function askNest(
 			);
 			process.stdin.on("end", () => send({ t: "eof" }));
 		});
-		for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
-			process.on(signal, () => send({ t: "signal", name: signal }));
-		}
+		// Taken off once the run ends, so ending as its signal did ends
+		// this process rather than being passed on (#2569's round, J).
+		const passing = (["SIGTERM", "SIGINT", "SIGHUP"] as const).map((signal) => {
+			const pass = () => send({ t: "signal", name: signal });
+			process.on(signal, pass);
+			return () => process.off(signal, pass);
+		});
 		let held = "";
 		socket.setEncoding("utf8");
 		socket.on("data", (chunk: string) => {
@@ -84,6 +88,7 @@ export function askNest(
 			end ??= { code: REFUSED };
 		});
 		socket.on("close", () => {
+			for (const stop of passing) stop();
 			process.stdin.destroy();
 			if (end === undefined) {
 				process.stderr.write("pi-fence: the nest ended before its run did\n");

@@ -58,12 +58,11 @@ export function serveNest(serve: NestServe): Promise<never> {
 	const server = createServer((socket) =>
 		answer(socket, serve.store ?? NIX_STORE, journal, running),
 	);
-	// A socket left by an earlier runner in this folder would refuse the
-	// listen; nothing else writes here but the fence's own commands.
-	mkdirSync(dirname(serve.socket), { recursive: true, mode: 0o700 });
-	rmSync(serve.socket, { force: true });
 	return new Promise(() => {
-		server.listen(serve.socket, () => {
+		let began = false;
+		const begin = () => {
+			if (began) return;
+			began = true;
 			const [program, ...args] = serve.words;
 			const fenced = spawn(program ?? "false", args, { stdio: "inherit" });
 			for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
@@ -84,7 +83,24 @@ export function serveNest(serve: NestServe): Promise<never> {
 				}
 				process.exit(code ?? 128 + (signal ? constants.signals[signal] : 0));
 			});
+		};
+		// A nest that can't listen leaves the fence's command to run
+		// without it, which only a nested run notices (#2569's round, H).
+		server.on("error", (error) => {
+			process.stderr.write(
+				`pi-fence: the nest couldn't listen at ${serve.socket}, so nothing runs outside Landlock: ${error.message}\n`,
+			);
+			begin();
 		});
+		try {
+			// A socket left by an earlier runner in this folder would refuse
+			// the listen; nothing else writes here but the fence's commands.
+			mkdirSync(dirname(serve.socket), { recursive: true, mode: 0o700 });
+			rmSync(serve.socket, { force: true });
+			server.listen(serve.socket, begin);
+		} catch (error) {
+			server.emit("error", error);
+		}
 	});
 }
 
@@ -115,7 +131,15 @@ function journalOn(fd: number | undefined): (line: object) => void {
 	}
 	const kept = own;
 	return (line) => {
-		writeSync(kept, `${JSON.stringify(line)}\n`);
+		try {
+			writeSync(kept, `${JSON.stringify(line)}\n`);
+		} catch (error) {
+			// A full disk ends no run; the runner says the line is lost.
+			const why = error instanceof Error ? error.message : String(error);
+			process.stderr.write(
+				`pi-fence: a nested run went unjournalled: ${why}\n`,
+			);
+		}
 	};
 }
 
@@ -155,13 +179,13 @@ function answer(
 			else if (child && isSignal(asked.name)) stopGroup(child, asked.name);
 		}
 	});
-	// An asker gone, or stopped, takes its program with it.
+	// An asker gone, or stopped, takes its program with it, and whatever
+	// that left in its group though it ended (#2569's round, I).
 	socket.on("close", () => {
-		if (child && child.exitCode === null && child.signalCode === null) {
-			stopGroup(child, "SIGTERM");
-			const late = child;
-			setTimeout(() => stopGroup(late, "SIGKILL"), STOP_GRACE_MS).unref();
-		}
+		if (child === undefined) return;
+		const late = child;
+		stopGroup(late, "SIGTERM");
+		setTimeout(() => stopGroup(late, "SIGKILL"), STOP_GRACE_MS).unref();
 	});
 	socket.on("error", () => undefined);
 }
@@ -190,12 +214,29 @@ function started(
 		folder: asked.cwd,
 		session: process.env.PI_SESSION_ID ?? null,
 	});
-	const child = spawn(nested.program, args, {
-		cwd: asked.cwd,
-		env: asked.env,
-		stdio: ["pipe", "pipe", "pipe"],
-		detached: true,
-	});
+	let child: ChildProcess;
+	try {
+		child = spawn(nested.program, args, {
+			cwd: asked.cwd,
+			env: steeringLess(asked.env),
+			stdio: ["pipe", "pipe", "pipe"],
+			detached: true,
+		});
+	} catch (error) {
+		// One too long a word throws here; it ends this run, never the
+		// runner and the fence with it (#2569's round, H).
+		const why = error instanceof Error ? error.message : String(error);
+		say({ t: "refused", why: `${nested.program} didn't start: ${why}` });
+		done();
+		return undefined;
+	}
+	let ended = false;
+	const end = (line: object) => {
+		if (ended) return;
+		ended = true;
+		say(line);
+		done();
+	};
 	child.stdout?.on("data", (data: Buffer) =>
 		say({ t: "out", d: data.toString("base64") }),
 	);
@@ -203,20 +244,38 @@ function started(
 		say({ t: "err", d: data.toString("base64") }),
 	);
 	child.stdin?.on("error", () => undefined);
-	child.on("error", (error) => {
-		say({
+	// A program that never started is said once, as refused, never as
+	// an exit too (#2569's round, H).
+	child.on("error", (error) =>
+		end({
 			t: "refused",
 			why: `${nested.program} didn't start: ${error.message}`,
-		});
-		done();
-	});
+		}),
+	);
 	child.on("close", (code, signal) => {
-		say(
+		stopGroup(child, "SIGKILL");
+		end(
 			signal === null ? { t: "exit", code: code ?? 1 } : { t: "exit", signal },
 		);
-		done();
 	});
 	return child;
+}
+
+/**
+ * Variables that steer how a program loads or what a shell runs first,
+ * which would run the asker's own code outside Landlock in a program the
+ * nest trusts by where it lies, and make the journal's program line
+ * untrue (ISXEG8 58174b1c; #2569's round, B).
+ */
+const STEERING = /^(LD_|BASH_FUNC_|PYTHON)|^(BASH_ENV|ENV|NODE_OPTIONS)$/;
+
+/** `env` without the variables that steer a program's loading. */
+export function steeringLess(
+	env: Readonly<Record<string, string>>,
+): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(env).filter(([name]) => !STEERING.test(name)),
+	);
 }
 
 /** `child`'s whole group sent `signal`, when it is still there. */

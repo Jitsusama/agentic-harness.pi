@@ -298,10 +298,14 @@ export interface FenceRunPlace {
 	 */
 	readonly fleetRuns?: readonly string[];
 	/**
-	 * Where the nest journals its runs, and where its programs must lie,
-	 * its own and the store unless given (`fence-nest.ts`).
+	 * Where the nest journals its runs, where its programs must lie and
+	 * what it hides, its own unless given (`fence-nest.ts`).
 	 */
-	readonly nest?: { readonly journal?: string; readonly store?: string };
+	readonly nest?: {
+		readonly journal?: string;
+		readonly store?: string;
+		readonly hide?: readonly string[];
+	};
 }
 
 /** The Nix daemon's socket on a Mac, which a fenced command builds through. */
@@ -411,18 +415,21 @@ export function fenceRunText(
 	setAsidePlanted();
 	const planted = plantedCache();
 	if (planted) return { refused: planted };
-	const root = fenceArgs(
-		{
-			home,
-			runtimeDir,
-			...sessionWorktrees(folder, undefined, treesRoot),
-			npmrc: fenceNpmrc(home, runtimeDir),
-			docker: dockerHoldsCredentials(home),
-			grants,
-			...worker,
-		},
-		place.disk,
-	);
+	const root = [
+		...fenceArgs(
+			{
+				home,
+				runtimeDir,
+				...sessionWorktrees(folder, undefined, treesRoot),
+				npmrc: fenceNpmrc(home, runtimeDir),
+				docker: dockerHoldsCredentials(home),
+				grants,
+				...worker,
+			},
+			place.disk,
+		),
+		...(nest?.hidden ?? []),
+	];
 	return strictText(sandbox.bwrap, root, inner, command, {
 		home,
 		runtimeDir,

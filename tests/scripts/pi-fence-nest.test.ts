@@ -10,17 +10,20 @@
 
 import { execFile, spawn, spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	closeSync,
 	mkdirSync,
 	mkdtempSync,
 	openSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NEVER_THROUGH } from "../../lib/internal/fence/fence.ts";
 import { NEST_SOCKET_VARIABLE } from "../../lib/internal/fence/fence-nest.ts";
 import { fenceRunText } from "../../lib/internal/fence/fence-run.ts";
 import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
@@ -47,117 +50,182 @@ function program(path: string, body: string): void {
 	writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 }
 
-describe("pi-fence's nest, served and asked", () => {
-	let base: string;
-	let store: string;
-	let journal: string;
-	let tec: string;
+// The runner reopens its journal through /proc/self/fd, which a Mac
+// lacks, and the nest is laid only on Linux.
+describe.skipIf(process.platform !== "linux")(
+	"pi-fence's nest, served and asked",
+	() => {
+		let base: string;
+		let store: string;
+		let journal: string;
+		let tec: string;
+		let steered: string;
+		let unrunnable: string;
+		let leaving: string;
 
-	beforeAll(() => {
-		// Not resolved further: a Unix socket's path may be at most 107 bytes.
-		base = mkdtempSync(join(tmpdir(), "pn-"));
-		store = join(base, "store");
-		journal = join(base, "runs.jsonl");
-		tec = join(store, `${HASH}-tec-1.2/bin/tec`);
-		program(tec, 'cat; echo " args:$*"; echo said >&2; exit 3');
-		program(join(base, "tec"), "echo ran-outside");
-	});
+		beforeAll(() => {
+			// Not resolved further: a Unix socket's path may be at most 107 bytes.
+			base = mkdtempSync(join(tmpdir(), "pn-"));
+			store = join(base, "store");
+			journal = join(base, "runs.jsonl");
+			tec = join(store, `${HASH}-tec-1.2/bin/tec`);
+			program(tec, 'cat; echo " args:$*"; echo said >&2; exit 3');
+			program(join(base, "tec"), "echo ran-outside");
+			steered = join(store, `${HASH}-tec-2.0/bin/tec`);
+			program(
+				steered,
+				'for name in LD_LIBRARY_PATH BASH_ENV PYTHONSTARTUP KEPT; do printf "%s=%s " "$name" "$(printenv "$name" || echo unset)"; done; echo',
+			);
+			unrunnable = join(store, `${HASH}-tec-3.0/bin/tec`);
+			program(unrunnable, "echo ran");
+			chmodSync(unrunnable, 0o644);
+			leaving = join(store, `${HASH}-world-testPartition4/bin/run`);
+			program(leaving, 'sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "$1"');
+		});
 
-	afterAll(() => {
-		rmSync(base, { recursive: true, force: true });
-	});
+		afterAll(() => {
+			rmSync(base, { recursive: true, force: true });
+		});
 
-	/** Runs `inner` with bash as the runner's child, the runner journalling to `journal`. */
-	const served = (inner: string, env: NodeJS.ProcessEnv = {}): Promise<Ran> => {
-		const socket = join(base, "nest", "sock");
-		const fd = openSync(journal, "a");
-		const runner = spawn(
-			process.execPath,
-			[
-				SCRIPT,
-				"nest-serve",
-				"--socket",
-				socket,
-				"--journal-fd",
-				"4",
-				"--store",
-				store,
-				"--",
-				"bash",
-				"-c",
-				inner,
-			],
-			{
-				cwd: base,
-				env: {
-					...process.env,
-					[NEST_SOCKET_VARIABLE]: socket,
-					PI_SESSION_ID: "s-1",
-					PIFENCE: `${process.execPath} ${SCRIPT}`,
-					...env,
+		/** Runs `inner` with bash as the runner's child, the runner journalling to `journal`. */
+		const served = (
+			inner: string,
+			env: NodeJS.ProcessEnv = {},
+		): Promise<Ran> => {
+			const socket = join(base, "nest", "sock");
+			const fd = openSync(journal, "a");
+			const runner = spawn(
+				process.execPath,
+				[
+					SCRIPT,
+					"nest-serve",
+					"--socket",
+					socket,
+					"--journal-fd",
+					"4",
+					"--store",
+					store,
+					"--",
+					"bash",
+					"-c",
+					inner,
+				],
+				{
+					cwd: base,
+					env: {
+						...process.env,
+						[NEST_SOCKET_VARIABLE]: socket,
+						PI_SESSION_ID: "s-1",
+						PIFENCE: `${process.execPath} ${SCRIPT}`,
+						...env,
+					},
+					stdio: ["ignore", "pipe", "pipe", "ignore", fd],
 				},
-				stdio: ["ignore", "pipe", "pipe", "ignore", fd],
-			},
-		);
-		closeSync(fd);
-		let stdout = "";
-		let stderr = "";
-		runner.stdout?.on("data", (data: Buffer) => {
-			stdout += data.toString();
+			);
+			closeSync(fd);
+			let stdout = "";
+			let stderr = "";
+			runner.stdout?.on("data", (data: Buffer) => {
+				stdout += data.toString();
+			});
+			runner.stderr?.on("data", (data: Buffer) => {
+				stderr += data.toString();
+			});
+			return new Promise((settle) => {
+				runner.on("close", (status) => settle({ status, stdout, stderr }));
+			});
+		};
+
+		it("runs a store program for a command asking, passing its input, output and status", async () => {
+			const ran = await served(
+				`printf hello | $PIFENCE nest -- ${quoted(tec)} a b; echo "rc=$?"; exit 5`,
+			);
+			expect(ran.stdout, ran.stderr).toBe("hello args:a b\nrc=3\n");
+			expect(ran.stderr).toContain("said");
+			expect(ran.status, "the runner ends as its command did").toBe(5);
 		});
-		runner.stderr?.on("data", (data: Buffer) => {
-			stderr += data.toString();
+
+		it("journals each run it makes: the program, the folder and the session", async () => {
+			rmSync(journal, { force: true });
+			await served(`cd /; $PIFENCE nest -- ${quoted(tec)} </dev/null`);
+			const lines = readFileSync(journal, "utf8").trim().split("\n");
+			expect(lines).toHaveLength(1);
+			expect(JSON.parse(lines[0] ?? "")).toMatchObject({
+				program: tec,
+				folder: "/",
+				session: "s-1",
+			});
 		});
-		return new Promise((settle) => {
-			runner.on("close", (status) => settle({ status, stdout, stderr }));
+
+		it("hands its command no descriptor of the journal's", async () => {
+			const ran = await served("ls -l /proc/self/fd");
+			expect(ran.stdout).not.toContain(journal);
 		});
-	};
 
-	it("runs a store program for a command asking, passing its input, output and status", async () => {
-		const ran = await served(
-			`printf hello | $PIFENCE nest -- ${quoted(tec)} a b; echo "rc=$?"; exit 5`,
-		);
-		expect(ran.stdout, ran.stderr).toBe("hello args:a b\nrc=3\n");
-		expect(ran.stderr).toContain("said");
-		expect(ran.status, "the runner ends as its command did").toBe(5);
-	});
-
-	it("journals each run it makes: the program, the folder and the session", async () => {
-		rmSync(journal, { force: true });
-		await served(`cd /; $PIFENCE nest -- ${quoted(tec)} </dev/null`);
-		const lines = readFileSync(journal, "utf8").trim().split("\n");
-		expect(lines).toHaveLength(1);
-		expect(JSON.parse(lines[0] ?? "")).toMatchObject({
-			program: tec,
-			folder: "/",
-			session: "s-1",
+		it("refuses a program outside the store, running nothing", async () => {
+			const ran = await served(
+				`$PIFENCE nest -- ${quoted(join(base, "tec"))}; echo "rc=$?"`,
+			);
+			expect(ran.stdout).toBe(`rc=${REFUSED}\n`);
+			expect(ran.stderr).toContain("as Nix built them");
 		});
-	});
 
-	it("hands its command no descriptor of the journal's", async () => {
-		const ran = await served("ls -l /proc/self/fd");
-		expect(ran.stdout).not.toContain(journal);
-	});
+		it("hands a nested program none of the variables that steer how it loads", async () => {
+			const ran = await served(
+				`LD_LIBRARY_PATH=/nowhere BASH_ENV=/nowhere PYTHONSTARTUP=/nowhere KEPT=yes $PIFENCE nest -- ${quoted(steered)} </dev/null`,
+			);
+			expect(ran.stdout, ran.stderr).toBe(
+				"LD_LIBRARY_PATH=unset BASH_ENV=unset PYTHONSTARTUP=unset KEPT=yes \n",
+			);
+		});
 
-	it("refuses a program outside the store, running nothing", async () => {
-		const ran = await served(
-			`$PIFENCE nest -- ${quoted(join(base, "tec"))}; echo "rc=$?"`,
-		);
-		expect(ran.stdout).toBe(`rc=${REFUSED}\n`);
-		expect(ran.stderr).toContain("as Nix built them");
-	});
+		it("says a program that couldn't start as refused, once, and runs on", async () => {
+			const ran = await served(
+				`$PIFENCE nest -- ${quoted(unrunnable)} </dev/null; echo "rc=$?"; echo after`,
+			);
+			expect(ran.stdout, ran.stderr).toBe(`rc=${REFUSED}\nafter\n`);
+			expect(ran.stderr).toContain("didn't start");
+			expect(ran.status).toBe(0);
+		});
 
-	it("refuses where the fence lays no nest", async () => {
-		const ran = await served(
-			`unset ${NEST_SOCKET_VARIABLE}; $PIFENCE nest -- ${quoted(tec)}; echo "rc=$?"`,
-		);
-		expect(ran.stdout).toBe(`rc=${REFUSED}\n`);
-		expect(ran.stderr).toContain("lays no nest");
-	});
+		it("stops what a program left in its group once it ends", async () => {
+			const pidFile = join(base, "left.pid");
+			// Polled, since a stopped process is gone only once it is reaped.
+			const ran = await served(
+				`$PIFENCE nest -- ${quoted(leaving)} ${quoted(pidFile)} </dev/null; for i in $(seq 50); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || { echo gone; exit 0; }; sleep 0.1; done; echo left`,
+			);
+			expect(ran.stdout, ran.stderr).toBe("gone\n");
+		});
+
+		it("refuses where the fence lays no nest", async () => {
+			const ran = await served(
+				`unset ${NEST_SOCKET_VARIABLE}; $PIFENCE nest -- ${quoted(tec)}; echo "rc=$?"`,
+			);
+			expect(ran.stdout).toBe(`rc=${REFUSED}\n`);
+			expect(ran.stderr).toContain("lays no nest");
+		});
+	},
+);
+
+/**
+ * The sockets on this machine only Landlock kept shut inside the fence,
+ * which a nested program, outside it, must not see.
+ */
+const HIDDEN_HERE = [
+	"/nix/var/nix/daemon-socket/socket",
+	...NEVER_THROUGH.filter((name) => name.startsWith("/")),
+].filter((path) => {
+	try {
+		return statSync(path).isSocket();
+	} catch {
+		// Not on this machine, so nothing to hide.
+		return false;
+	}
 });
 
 /** Whether this machine can lay the strict fence: Linux, with both programs. */
 function fenceLaid(): boolean {
+	if (process.platform !== "linux") return false;
 	const sandbox = sandboxFor({ PI_SANDBOX: "fence" });
 	if (sandbox.kind !== "fence") return false;
 	return spawnSync(sandbox.landrun, ["--rwx", "/", "--", "true"]).status === 0;
@@ -203,6 +271,10 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 			"unshare -Urm true && echo nested-mounts",
 		);
 		program(join(folder, "run"), "unshare -Urm true && echo outside-mounts");
+		program(
+			join(store, `${HASH}-world-testPartition2/bin/run`),
+			`for door in ${HIDDEN_HERE.map(quoted).join(" ")}; do test -S "$door" && echo "seen $door"; done; echo looked`,
+		);
 		writeFileSync(join(folder, "client.cjs"), CLIENT);
 	});
 
@@ -249,8 +321,26 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 	it("makes no mount namespace under Landlock, as a partition's bubblewrap needs", async () => {
 		const ran = await fenced("./run; echo rc=$?");
 		expect(ran.stdout, ran.stderr).not.toContain("outside-mounts");
-		expect(ran.stdout).toContain("rc=1");
+		expect(ran.stdout).toMatch(/^rc=1$/m);
 	});
+
+	it.skipIf(HIDDEN_HERE.length === 0)(
+		"shows a nested program none of the sockets only Landlock kept shut",
+		async () => {
+			const partition = join(store, `${HASH}-world-testPartition2/bin/run`);
+			const ran = await fenced(
+				`${quoted(process.execPath)} client.cjs ${quoted(partition)}`,
+			);
+			const out = ran.stdout
+				.trim()
+				.split("\n")
+				.map((line) => JSON.parse(line) as { t: string; d?: string })
+				.filter((line) => line.t === "out")
+				.map((line) => Buffer.from(line.d ?? "", "base64").toString())
+				.join("");
+			expect(out, `${ran.stdout}\n${ran.stderr}`).toBe("looked\n");
+		},
+	);
 
 	it("makes one in a store partition the nest runs, journalling the run", async () => {
 		const partition = join(store, `${HASH}-world-testPartition1/bin/run`);

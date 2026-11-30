@@ -6,6 +6,7 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
@@ -16,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NEVER_THROUGH } from "../../../../lib/internal/fence/fence.ts";
 import {
 	layNest,
 	NEST_SOCKET_VARIABLE,
@@ -222,6 +224,38 @@ describe("a strict run laying the nest", () => {
 		const unquoted = made.text.replaceAll(/[\\']/g, "");
 		expect(unquoted).toContain(`--unix ${folder} `);
 		expect(made.text).toContain(NEST_SOCKET_VARIABLE);
+	});
+
+	it("hides in bubblewrap what only Landlock kept shut: a folder under an empty one, anything else under the null device", () => {
+		const socket = join(own, "a.sock");
+		writeFileSync(socket, "");
+		const folder = join(own, "daemon");
+		mkdirSync(folder);
+		const nest = layNest({ read: [], write: [], nest: true }, runtime, {
+			journal,
+			hide: [socket, folder, join(own, "not-there")],
+		});
+		if (nest === undefined || "refused" in nest) throw new Error("no nest");
+		expect(nest.hidden).toEqual([
+			"--ro-bind",
+			"/dev/null",
+			socket,
+			"--tmpfs",
+			folder,
+		]);
+	});
+
+	it("hides the Nix daemon's own socket and the absolute doors the fence keeps out, where they lie", () => {
+		const nest = layNest({ read: [], write: [], nest: true }, runtime, {
+			journal,
+		});
+		if (nest === undefined || "refused" in nest) throw new Error("no nest");
+		for (const path of [
+			"/nix/var/nix/daemon-socket",
+			...NEVER_THROUGH.filter((name) => name.startsWith("/")),
+		]) {
+			expect(nest.hidden.includes(path), path).toBe(existsSync(path));
+		}
 	});
 
 	it("lays none without a runtime folder to put its socket in", () => {
