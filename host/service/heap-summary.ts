@@ -45,6 +45,7 @@ import {
 } from "node:fs";
 import { z } from "zod";
 import { withPi } from "../../lib/internal/process/stays-with-pi.ts";
+import { type SumSetting, sumSettingHere, sumStart } from "./heap-sum-place.ts";
 
 /** How many rows of each table a summary keeps, largest first. */
 export const TOP_ROWS = 40;
@@ -658,6 +659,8 @@ export interface SumLimits {
 	readonly limitMs?: number;
 	/** What says the process that started it exits; the process unless given. */
 	readonly exits?: Exits;
+	/** Where it may run, as heap-sum-place.ts reads it; this process's unless given. */
+	readonly setting?: SumSetting;
 }
 
 /**
@@ -670,10 +673,10 @@ export interface SumLimits {
  * still writing. One still running as this process exits is ended with
  * it, and why is written where its summary would be, since nothing here
  * runs after; a kill this process can't hear, SIGKILL or the OOM killer,
- * leaves its unit to end the sum too, and its asker waits its wait out.
- * It stays in this process's own unit, where host work runs, rather than
- * going to jobs with the children the priority workflow places there,
- * whose idle CPU weight and oomd would starve or end it first.
+ * leaves the sum's scope to end it at its RuntimeMaxSec, and its asker
+ * waits its wait out. It runs where heap-sum-place.ts says: a scope of
+ * its own beside this process's unit, so its memory is never the
+ * conversation's.
  */
 export function sumApart(
 	raw: string,
@@ -681,25 +684,30 @@ export function sumApart(
 	limits: SumLimits = {},
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
+		const limitMs = limits.limitMs ?? SUM_LIMIT_MS;
+		const start = sumStart(
+			process.execPath,
+			[
+				`--max-old-space-size=${SUM_HEAP_MIB}`,
+				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+				import.meta.filename,
+				raw,
+				into,
+			],
+			{ heapMib: SUM_HEAP_MIB, limitMs },
+			limits.setting ?? sumSettingHere(),
+		);
 		const child = withPi(() =>
-			spawn(
-				process.execPath,
-				[
-					`--max-old-space-size=${SUM_HEAP_MIB}`,
-					"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-					import.meta.filename,
-					raw,
-					into,
-				],
-				{ env: {}, stdio: ["ignore", "ignore", "pipe"] },
-			),
+			spawn(start.command, start.args, {
+				env: start.env,
+				stdio: ["ignore", "ignore", "pipe"],
+			}),
 		);
 		let said = "";
 		child.stderr.setEncoding("utf8");
 		child.stderr.on("data", (text: string) => {
 			said = `${said}${text}`.slice(-REASON_CHARS);
 		});
-		const limitMs = limits.limitMs ?? SUM_LIMIT_MS;
 		// Why this ended it, once it has.
 		let ended: string | undefined;
 		const limit = setTimeout(() => {
