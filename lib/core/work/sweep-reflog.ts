@@ -24,11 +24,14 @@ const ALONE_MOST = 20;
  * How git merges an old copy onto its branch's tip, so the answer is the
  * same whatever the person's settings: no renames, so a file the branch
  * moved conflicts rather than taking the change somewhere else; no
- * renormalizing, so line endings count; and git's own text merge for
- * every file, whatever driver the configuration names by default.
- * Attributes come from the empty tree, so no `.gitattributes` in the
- * branch or the index names a driver; those git reads from elsewhere are
- * asked for apart, by {@link anyMergeAttribute}.
+ * renormalizing, so line endings count. Attributes come from the empty
+ * tree, so no `.gitattributes` in the branch or the index names a
+ * driver; those git reads from elsewhere are asked for apart, by
+ * {@link anyMergeAttribute}. A driver the configuration names can't be
+ * overridden here, since a name given on the command line resolves to
+ * one the configuration defines first, so any keeps the tree, by
+ * {@link anyMergeDriver}, and git's own text merge is left for every
+ * file.
  */
 const MERGING = [
 	"-c",
@@ -37,8 +40,6 @@ const MERGING = [
 	"merge.directoryRenames=false",
 	"-c",
 	"merge.renormalize=false",
-	"-c",
-	"merge.default=text",
 ];
 
 /**
@@ -99,6 +100,7 @@ export async function reflogHeldElsewhere(
 	if (tip.code !== 0 || tipTree.code !== 0 || empty.code !== 0) {
 		return undefined;
 	}
+	if (await anyMergeDriver(git)) return undefined;
 	for (const commit of commits) {
 		const held = await heldByTip(
 			git,
@@ -155,6 +157,23 @@ async function heldByTip(
 }
 
 /**
+ * Whether the configuration names a default merge driver or defines one
+ * of its own: either could merge a differing copy cleanly onto the tip,
+ * as `merge.text.driver=true` does every copy. One git can't read keeps
+ * the tree too; none found is git's exit 1.
+ */
+async function anyMergeDriver(
+	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
+): Promise<boolean> {
+	const said = await git(
+		"config",
+		"--get-regexp",
+		"^merge\\.(default$|.+\\.driver$)",
+	);
+	return said.code !== 1;
+}
+
+/**
  * Whether any of `paths` has a merge attribute from where git reads one
  * whatever the attribute source: the repository's `info/attributes`, the
  * person's attributes file, or the system's. One naming `union` could
@@ -171,8 +190,10 @@ async function anyMergeAttribute(
 		"check-attr",
 		"-z",
 		"merge",
+		// Paths as they are: check-attr reads no pathspec magic, so one
+		// written with it names another file.
 		"--",
-		...paths.map((path) => `:(literal)${path}`),
+		...paths,
 	);
 	if (said.code !== 0) return true;
 	const fields = said.stdout.split("\0");
