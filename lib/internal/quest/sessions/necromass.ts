@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { isRecord } from "../../record.ts";
 
 /** Where a cell's tip was when it ended. */
-export interface NecromassTip {
+interface NecromassTip {
 	readonly tree?: string | null;
 	readonly branch?: string | null;
 	readonly commit?: string | null;
@@ -48,18 +48,18 @@ export interface Necromass {
 export const DAYS_READ = 14;
 
 /** The sweep's own words, alone on a line of an assistant's text. */
-export const OWN_WORDS = /^necromass:\s*(\{.*\})\s*$/m;
+const OWN_WORDS = /^necromass:\s*(\{.*\})\s*$/m;
 
 /** How many learnt and undone lines a necromass keeps, and how long each. */
-export const LEARNT_AT_MOST = 5;
-export const UNDONE_AT_MOST = 3;
-export const LINE_AT_MOST = 300;
+const LEARNT_AT_MOST = 5;
+const UNDONE_AT_MOST = 3;
+const LINE_AT_MOST = 300;
 
 /** How long an end waits for a session's own line before going ahead. */
-export const OWN_WORDS_WAIT_MS = 120_000;
+const OWN_WORDS_WAIT_MS = 120_000;
 
 /** How often the wait looks for the line. */
-export const OWN_WORDS_LOOK_MS = 2_000;
+const OWN_WORDS_LOOK_MS = 2_000;
 
 /** The humus, where XDG_STATE_HOME or ~/.local/state keeps it. */
 export function humusDir(
@@ -87,7 +87,7 @@ function strings(value: unknown): value is readonly string[] {
 }
 
 /** Whether a parsed line is a necromass, as far as it is read here. */
-export function isNecromass(value: unknown): value is Necromass {
+function isNecromass(value: unknown): value is Necromass {
 	return (
 		isRecord(value) &&
 		typeof value.session === "string" &&
@@ -207,7 +207,7 @@ export function firstRead(
 }
 
 /** A session's own learnt and undone lines, as one text says them. */
-export interface OwnWords {
+interface OwnWords {
 	readonly learnt: readonly string[];
 	readonly undone: readonly string[];
 }
@@ -287,7 +287,7 @@ export function ownWordsAsk(endedBy: string): string {
 }
 
 /** What waiting for a session's own line needs. */
-export interface OwnWordsWait {
+interface OwnWordsWait {
 	/** Whether the line is written yet. */
 	readonly said: () => boolean;
 	readonly waitMs?: number;
