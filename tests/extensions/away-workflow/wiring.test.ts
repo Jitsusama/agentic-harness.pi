@@ -978,6 +978,23 @@ describe("across the machine", () => {
 			"not a word",
 		);
 		expect(pi.notices.at(-1)).toContain(`word at ${machineAwayPath()}`);
+		expect(pi.notices.at(-1), "and says to run it again").toContain(
+			"then /away off run again",
+		);
+	});
+
+	it("writes the machine's word afresh when /away off finds it unreadable, in the void or a window", async () => {
+		for (const cwd of [join(homedir(), ".local/state/void"), process.cwd()]) {
+			const pi = activate({ cwd });
+			await pi.fire("session_start");
+			writeFileSync(machineAwayPath(), "not a word");
+
+			await pi.command("away", "off");
+
+			const word = readMachineWord();
+			expect(word, `rewritten from ${cwd}`).toBeDefined();
+			expect(word?.away, "nobody away").toBeUndefined();
+		}
 	});
 
 	it("says a new goal from the void rather than ending the absence", async () => {
