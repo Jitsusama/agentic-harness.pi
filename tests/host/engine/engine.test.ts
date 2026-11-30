@@ -47,8 +47,16 @@ function piBin(root: string): string {
 	return manifest.bin?.pi ?? "";
 }
 
+/**
+ * How long before its case's own timeout a step is given up as hung, so
+ * it fails by its own name and what it said, not as a case timed out.
+ * Every case's limit carries it on top, so the guard falls where the
+ * case's own timeout fell before it, and passes every case that passed.
+ */
+const HANG_SAID_MS = 10_000;
+
 /** A few host starts in a row, each loading pi's whole package. */
-const HOST_LIFE_MS = 90_000;
+const HOST_LIFE_MS = 90_000 + HANG_SAID_MS;
 
 /**
  * A host's life plus the fixture's 60 s wait for a held build, so a build
@@ -65,12 +73,6 @@ const HELD_BUILD_LIFE_MS = HOST_LIFE_MS + 60_000;
  */
 const HARNESS_STEP_LIFE_MS = HOST_LIFE_MS * 2;
 
-/**
- * How long before its case's own timeout a step is given up as hung, so
- * it fails by its own name and what it said, not as a case timed out.
- */
-const HANG_SAID_MS = 10_000;
-
 /** When the running case times out, set as each case starts. */
 let caseEndsAt = Number.POSITIVE_INFINITY;
 beforeEach(({ task }) => {
@@ -80,10 +82,16 @@ beforeEach(({ task }) => {
 /**
  * How long a step may run before it is given up as hung: what its case
  * has left, less {@link HANG_SAID_MS}, so a case of several steps shares
- * its own limit among them as it always did.
+ * its own limit among them as it always did. A step that comes once its
+ * case's time is spent fails saying so, not naming itself as hung.
  */
-function hangAfterMs(): number {
-	return Math.max(1, caseEndsAt - HANG_SAID_MS - Date.now());
+function hangAfterMs(scenario: string): number {
+	const left = caseEndsAt - HANG_SAID_MS - Date.now();
+	if (left <= 0)
+		throw new Error(
+			`the case's time ran out before its ${scenario} step began; an earlier step took it`,
+		);
+	return left;
 }
 
 /** Whether a step's failure is its hang guard's kill, not output past its buffer. */
@@ -354,7 +362,7 @@ async function step(
 	scenario: string,
 	extra: Readonly<Record<string, string>> = {},
 ): Promise<Seen> {
-	const hangMs = hangAfterMs();
+	const hangMs = hangAfterMs(scenario);
 	const { stdout } = await run(process.execPath, args(folder, scenario), {
 		env: sealedEnv(folder, extra),
 		timeout: hangMs,
