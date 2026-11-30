@@ -1307,25 +1307,32 @@ export function createTreeMemory(
 	 * judgement that did nothing, leaves who holds the tree unknown, as a
 	 * reading's does, so it throws {@link RecordsUnreadable} for the caller
 	 * to keep the tree. Any fault the judgement itself raised before acting,
-	 * and any bug's, is thrown as it came.
+	 * and any bug's, is thrown as it came, even when giving the locks back
+	 * then faults too: the locks are given back in a `finally`, whose fault
+	 * would otherwise stand in for the judgement's own.
 	 */
 	async function judgedUnderLocks(
 		keys: readonly string[],
 		judge: () => Promise<void>,
 		acted: () => boolean,
 	): Promise<void> {
-		// Cast, so the phase the callback sets isn't read as the first.
-		let phase = "locking" as "locking" | "judging" | "releasing";
+		// Held apart from the fault the lock's `finally` may raise after it,
+		// so the judgement's own is the one thrown.
+		let judged: { readonly error: unknown } | undefined;
 		try {
 			await underLocks(keys, async () => {
-				phase = "judging";
-				await judge();
-				phase = "releasing";
+				try {
+					await judge();
+				} catch (error) {
+					judged = { error };
+					throw error;
+				}
 			});
 		} catch (error) {
+			const own = judged?.error;
+			if (judged !== undefined && !(isSystemFault(own) && acted())) throw own;
 			if (!isSystemFault(error)) throw error;
 			if (acted()) return;
-			if (phase === "judging") throw error;
 			throw new RecordsUnreadable(error);
 		}
 	}

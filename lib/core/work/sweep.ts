@@ -1617,6 +1617,13 @@ async function takeBack(
 			return moved !== undefined;
 		});
 	} catch (error) {
+		// A refused move may have left the tree aside, which its refusal
+		// says and a kept tree's line, for the locks' fault after it, would
+		// hide.
+		if (moveRefused !== undefined && unjudged(error)) {
+			outcome.refused.push({ path: tree.path, why: moveRefused });
+			return;
+		}
 		if (!keptUnjudged(tree, error, outcome)) throw error;
 		return;
 	}
@@ -1689,9 +1696,14 @@ function keptUnjudged(
 	error: unknown,
 	outcome: SweepOutcome,
 ): boolean {
-	if (!isLockHeld(error) && !(error instanceof RecordsUnreadable)) return false;
+	if (!unjudged(error)) return false;
 	outcome.kept.push({ path: tree.path, why: messageOf(error) });
 	return true;
+}
+
+/** Whether `error` left who holds a tree unknown, rather than a bug. */
+function unjudged(error: unknown): boolean {
+	return isLockHeld(error) || error instanceof RecordsUnreadable;
 }
 
 /** The branch trunk is, as the remote names it, else main. */

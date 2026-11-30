@@ -35,7 +35,10 @@ import type {
 	TreeProvider,
 } from "../../../../lib/core/work/broker.ts";
 import { DEV_SHELL_IDLE_MS } from "../../../../lib/core/work/dev-shell-roots.ts";
-import type { createTreeMemory } from "../../../../lib/core/work/memory.ts";
+import {
+	type createTreeMemory,
+	RecordsUnreadable,
+} from "../../../../lib/core/work/memory.ts";
 import {
 	PUSHED_SETTLE_MS,
 	sweepEndedTrees,
@@ -570,6 +573,36 @@ describe("sweeping the trees whose sessions have ended", () => {
 			true,
 		);
 		expect(memory.recall().map((one) => one.path)).toContain(locked);
+	});
+
+	it("says why git refused when the locks fault after the refusal", async () => {
+		// A refused move can leave the tree aside, which its refusal says: a
+		// fault giving the locks back after it would hide that as a kept tree.
+		const { main, memory, cut, sweep } = await setUp();
+		const locked = await cut("locked", ["-b", "locked", "@", "main"]);
+		await git(main, "worktree", "lock", "--reason", "kept for a test", locked);
+		const take = memory.whileUnheld.bind(memory);
+		memory.whileUnheld = async (path, move, ...rest) => {
+			const taken = await take(path, move, ...rest);
+			if (path !== locked) return taken;
+			throw new RecordsUnreadable(
+				Object.assign(new Error("EIO: the lock couldn't be given back"), {
+					code: "EIO",
+					errno: -5,
+				}),
+			);
+		};
+
+		const outcome = await sweep();
+		memory.whileUnheld = take;
+
+		expect(outcome.refused, "what git refused").toEqual([
+			{ path: locked, why: "git has it locked: kept for a test" },
+		]);
+		expect(
+			outcome.kept.map((one) => one.path),
+			"what was kept unjudged",
+		).not.toContain(locked);
 	});
 
 	it("does nothing while another sweep runs, and takes over one that ended", async () => {
