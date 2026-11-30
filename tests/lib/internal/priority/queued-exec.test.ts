@@ -502,9 +502,9 @@ describe("a push check put through the machine's queue", () => {
 		return { PATH: `${bin}:${process.env.PATH ?? ""}` };
 	}
 
-	/** A real exec in the queue's folder, run on `limit`, with `env`. */
 	/** Each limit a real exec was made for, so a test sees it was queued. */
 	let limits: number[] = [];
+	/** A real exec in the queue's folder, run on `limit`, with `env`. */
 	const real =
 		(env: Record<string, string>) =>
 		(limit: CheckLimit): Exec => {
@@ -530,6 +530,7 @@ describe("a push check put through the machine's queue", () => {
 		expectQueued();
 		expect(ran.code).toBe(EXIT_TIMED_OUT);
 		expect(ran.stdout).toContain("building");
+		expect(ran.stderr).toContain("its 1 s ran out after its turn began");
 		// The 30-second sleep was stopped with its shell, not waited out.
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
@@ -592,4 +593,23 @@ describe("a push check put through the machine's queue", () => {
 		expect(ran.code).toBe(EXIT_ABORTED);
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
+
+	it("answers a check its call stopped as stopped, though its clock ran out in the grace", async () => {
+		keepQueue();
+		const call = new AbortController();
+		setTimeout(() => call.abort(), 300); // any time: after its shell starts, well before the check's 1 s
+		// The stand-in shrugs off the stop, so its 1 s runs out inside the
+		// 2 s grace before it is killed outright.
+		const ran = await withCallSignal(call.signal, () =>
+			queuedCheck(
+				"cargo build",
+				root,
+				1,
+				real(standIn("trap '' TERM; sleep 30")),
+				50,
+			),
+		);
+		expectQueued();
+		expect(ran.code).toBe(EXIT_ABORTED);
+	}, 20_000);
 });

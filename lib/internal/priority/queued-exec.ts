@@ -17,6 +17,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+	callSignal,
 	EXIT_TIMED_OUT,
 	type Exec,
 	type ExecResult,
@@ -166,6 +167,8 @@ function behind(
  * here rather than by a `timeout` program, which a Mac lacks and which
  * leaves the group it is stopped through (the light round's A and B).
  * Unlike the bash tool's, it counts a stretch the shell spends frozen.
+ * A check its call stopped first answers as stopped, though its clock
+ * runs out while the stopped shell is still given its grace to exit.
  */
 export async function queuedCheck(
 	run: string,
@@ -188,8 +191,9 @@ export async function queuedCheck(
 		if (!existsSync(began)) return;
 		clearInterval(watch);
 		ends = setTimeout(() => {
+			if (callSignal()?.aborted) return;
 			timedOut = true;
-			stop.abort();
+			stop.abort(`its ${seconds} s ran out after its turn began`);
 		}, limitMs);
 	}, pollMs);
 	try {
