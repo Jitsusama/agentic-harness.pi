@@ -143,7 +143,10 @@ describe("a machine's grants inside the fence", () => {
 	});
 
 	it("binds the grants where there is no runtime folder to empty", () => {
-		const args = fenceArgs({ home: place.home, grants }, disk);
+		const args = fenceArgs(
+			{ home: place.home, runtimeDir: undefined, grants },
+			disk,
+		);
 		expect(
 			at(args, ["--dev-bind", "/dev/kvm", "/dev/kvm"]),
 			"kvm is bound",
