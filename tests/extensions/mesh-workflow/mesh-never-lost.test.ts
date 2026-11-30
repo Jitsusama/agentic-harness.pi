@@ -691,6 +691,39 @@ describe("a message never lost", () => {
 		]);
 	});
 
+	it("hands over a message held unread that another sender tried to withdraw meanwhile", async () => {
+		// Only the sender may withdraw a message, held unread or not; a
+		// stranger's withdrawal kept ahead must not drop it when read.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+		const asked = settled(now - day, "7M6JKG: still yours?");
+		fromElsewhere({
+			from: "QQ1QQ1",
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: not yours after all?",
+			pid: 99,
+			supersedes: asked,
+		});
+		reading.failing = { name: `${asked}.json`, code: "EMFILE", onThread: true };
+		const { sent, fire } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: not yours after all?"]),
+		);
+		reading.failing = undefined;
+		await fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(
+				handed(sent),
+				"the question, not the stranger's to withdraw",
+			).toEqual(["7M6JKG: not yours after all?", "7M6JKG: still yours?"]),
+		);
+	});
+
 	it("lets go a message it couldn't read now once a look finds it another's", async () => {
 		// Held on the front while unread, one a look later read as another
 		// peer's was never let go, so the marker stayed behind it for the
@@ -768,7 +801,7 @@ describe("a message never lost", () => {
 		);
 		// Caught up, so what follows is the look's alone.
 		await vi.waitFor(() => expect(handed(sent)).toEqual(["7M6JKG: ready?"]));
-		fromElsewhere({
+		const first = fromElsewhere({
 			to: ["@7M6JKG"],
 			intent: "question",
 			text: "7M6JKG: first?",
@@ -803,6 +836,11 @@ describe("a message never lost", () => {
 				data: { id: throwing.id, why: "no room to join" },
 			},
 		]);
+		const dir = join(fixture.paths.mesh, "messages");
+		expect(
+			folderTransport(dir).lastRead(["7M6JKG"]),
+			"the marker, behind the one held for the next start",
+		).toBe(first.id);
 	});
 
 	it("is caught up on at the next start when handing what it caught up on over throws", async () => {

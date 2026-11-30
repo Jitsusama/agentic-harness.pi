@@ -267,10 +267,12 @@ export function createHearing(m: MeshState, f: Handing) {
 	// message withdrawn over after what withdrew it.
 	let withdrawnMeanwhile = new Set<string>();
 
-	// Withdrawals taken while what they name, not yet seen here, couldn't
-	// be read, by the id they name: read at last, the message is withdrawn
-	// as it would have been, never handed over after what withdrew it.
-	const withdrawalsAhead = new Map<string, Message>();
+	// Withdrawals taken while what they name couldn't be read, by the id
+	// they name, each kept, since one from a sender who may not withdraw
+	// it must not hide one who may: read at last, even by a catch-up that
+	// claimed it before, the message is withdrawn as it would have been,
+	// never handed over after what withdrew it. Begun afresh at each start.
+	let withdrawalsAhead = new Map<string, Message[]>();
 
 	/**
 	 * The attention each message gets here, judged together. Starting,
@@ -582,6 +584,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		const standing = () => m.front === front && m.peer === startedFor;
 		lookPassedOver = false;
 		withdrawnMeanwhile = new Set();
+		withdrawalsAhead = new Map();
 		const withdrawn = withdrawnMeanwhile;
 		heldUnread = new Set();
 		// Held, before anything here waits, until what it lists is taken:
@@ -715,7 +718,8 @@ export function createHearing(m: MeshState, f: Handing) {
 		const ahead = withdrawalsAhead.get(id);
 		if (ahead !== undefined) {
 			withdrawalsAhead.delete(id);
-			if (mayReplace(ahead, message)) withdrawnMeanwhile.add(id);
+			if (ahead.some((one) => mayReplace(one, message)))
+				withdrawnMeanwhile.add(id);
 		}
 		// What it withdraws is withdrawn from now, while it is still to be
 		// judged, so the catch-up or a route still judging what it withdraws
@@ -724,13 +728,15 @@ export function createHearing(m: MeshState, f: Handing) {
 		if (replaced) withdrawnMeanwhile.add(replaced.id);
 		else if (
 			message.supersedes !== undefined &&
-			!m.seen.has(message.supersedes) &&
 			!(
 				m.caughtUpFrom !== undefined &&
 				dayBefore(message.supersedes, m.caughtUpFrom)
 			)
 		) {
-			withdrawalsAhead.set(message.supersedes, message);
+			withdrawalsAhead.set(message.supersedes, [
+				...(withdrawalsAhead.get(message.supersedes) ?? []),
+				message,
+			]);
 		}
 		// Brought into a group by another peer: it joins without being
 		// asked, as Joel wants agents to organise themselves, and the note
@@ -934,11 +940,14 @@ export function createHearing(m: MeshState, f: Handing) {
 		for (const id of [...new Set([...listed, ...heldUnread])].sort()) {
 			if (m.seen.has(id)) continue;
 			// One whose taking throws is held alone, as at the catch-up, so
-			// what the look took before it is still routed, not left seen.
+			// what the look took before it is still routed, not left seen. It
+			// is held on the front too, however far its taking got, so the
+			// marker stays behind it and the next start catches up on it.
 			try {
 				const one = take(id);
 				if (one !== undefined) missed.push(one);
 			} catch (error) {
+				m.front.taken(id);
 				untaken.push({ id, why: errorText(error) });
 			}
 		}
