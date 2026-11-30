@@ -237,6 +237,33 @@ describe("a main checkout's own git folder", () => {
 		expect(tookMs, "judged without waiting").toBeLessThan(LATE_MS / 2);
 	});
 
+	it("follows a link at config.worktree, which git reads once worktreeConfig is on", () => {
+		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+		symlinkSync(join(root, "elsewhere"), join(git, "config.worktree"));
+
+		expect(wordsOf()).toContain('holds "config.worktree" as a fifo');
+	});
+
+	it("refuses a link in a remote's folder unfollowed, as git makes none there", () => {
+		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+		mkdirSync(join(git, "remotes"));
+		symlinkSync(join(root, "elsewhere"), join(git, "remotes", "zzz"));
+
+		expect(wordsOf()).toContain('holds "remotes/zzz" as a link,');
+	});
+
+	it("passes a HEAD on a branch named in Latin-1, its bytes as git takes them", () => {
+		writeFileSync(
+			join(git, "HEAD"),
+			Buffer.concat([
+				Buffer.from("ref: refs/heads/caf"),
+				Buffer.from([0xe9, 0x0a]),
+			]),
+		);
+
+		expect(oddCheckoutIn(git)).toBeUndefined();
+	});
+
 	it("follows a link at the top of a name git opens, as FETCH_HEAD", () => {
 		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
 		symlinkSync(join(root, "elsewhere"), join(git, "FETCH_HEAD"));
@@ -409,6 +436,45 @@ describe("a main checkout's own git folder", () => {
 			expect(oddCheckoutIn(git, 15)?.at).toBe(fifo);
 		},
 	);
+
+	it("looks at the names git opens at the top by name, so a flood there hides no commondir", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(name);
+		}
+		fileAt("commondir", "../other\n");
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("commondir");
+	});
+
+	it("judges the branch HEAD is on by name, so a flood among the refs hides it not", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`refs/tags/${name}`);
+		}
+		fifoAt("refs/heads/main");
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/main");
+	});
+
+	it("moves on past a folder looked in that holds more than its bound", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`info/${name}`);
+		}
+		fifoAt("rebase-merge/head-name");
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("rebase-merge/head-name");
+	});
+
+	it("stops past twice the bound in all, leaving the rest to git", () => {
+		for (const folder of ["refs/x", "logs/x", "objects/pack"]) {
+			for (const name of Array.from({ length: 12 }, (_, at) => `r${at}`)) {
+				fileAt(`${folder}/${name}`);
+			}
+		}
+		fifoAt("info/exclude");
+
+		expect(oddCheckoutIn(git, 15), "past it").toBeUndefined();
+		expect(oddCheckoutIn(git, 100)?.at, "within it").toBe("info/exclude");
+	});
 
 	it("judges the alternates before reflogs spend the bound", () => {
 		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {

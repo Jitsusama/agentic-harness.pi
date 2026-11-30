@@ -154,13 +154,28 @@ const LINKS_FOLLOWED = new Set<string>([
 const BYTEWISE = "latin1";
 
 /**
- * The most names a walk reads before it stops and leaves the rest to
- * git: a sixfold margin over the 16,000 the largest checkout here holds,
- * and a bound, about a third of a second, on a walk a linked root sends
- * across a disk. Stopping refuses nothing, since a checkout holding more,
- * as one logging tens of thousands of remote branches may, is sound.
+ * The most names a walk reads in any one folder it walks before it
+ * leaves the rest of that folder to git: a sixfold margin over the
+ * 16,000 the largest checkout here holds. The walk as a whole reads at
+ * most twice that, about two thirds of a second warm, before it stops.
+ * Stopping refuses nothing, since a checkout holding more, as one
+ * logging tens of thousands of remote branches may, is sound.
  */
 const MOST_LOOKED_AT = 100_000;
+
+/**
+ * The names at a git folder's top that git opens on every run, looked at
+ * by name before any folder is listed, so no flood of names spends the
+ * bound before them.
+ */
+const OPENED_AT_TOP = [
+	"commondir",
+	"config",
+	"config.worktree",
+	"packed-refs",
+	"shallow",
+	"index",
+] as const;
 
 /**
  * What {@link oddFileIn} answers for an entry holding a file git reads
@@ -447,6 +462,15 @@ export function oddCheckoutIn(
 		const judged = headOf(commonDir);
 		if (judged.kind === "odd") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
 		if (judged.kind === "unread") return odd(UNREAD_NOW);
+		// The branch HEAD is on, which every run reads, is looked at by name,
+		// so no flood among the refs hides it past the bound.
+		if (judged.kind === "branch") {
+			const at = `refs/heads/${judged.name}`;
+			const branch = kindAt(join(commonDir, at), false);
+			if (branch === "neither") {
+				return odd(CHECKOUT_NEITHER_FILE_NOR_FOLDER, at);
+			}
+		}
 	}
 	const found = strayIn(commonDir, mostLookedAt);
 	if (found === undefined || found === "too many") return undefined;
@@ -519,6 +543,7 @@ function strayIn(
 	most: number,
 ): Stray | "unread" | "too many" | undefined {
 	let left = most;
+	let inAll = most * 2;
 	// Names are kept a character to a byte, as listed, and a path is built
 	// from them as bytes, so each names the file git would open.
 	const pathOf = (at: string) =>
@@ -527,10 +552,26 @@ function strayIn(
 			: Buffer.concat([Buffer.from(git), Buffer.from(`/${at}`, BYTEWISE)]);
 	const shown = (at: string) => Buffer.from(at, BYTEWISE).toString();
 	const listed = (at: string) => {
-		const names = namesIn(pathOf(at), left);
-		if (Array.isArray(names)) left -= names.length;
+		const allowed = Math.min(left, inAll);
+		const names = namesIn(pathOf(at), allowed);
+		// A listing past its bound read all it was allowed.
+		const read = Array.isArray(names) ? names.length : allowed;
+		if (names !== "unlisted" && names !== "unread") {
+			left -= read;
+			inAll -= read;
+		}
 		return names;
 	};
+	for (const name of OPENED_AT_TOP) {
+		const kind = kindAt(pathOf(name), true);
+		// Git takes the refs and settings of the folder a commondir names,
+		// none of which is judged here.
+		if (name === "commondir" && kind !== "nothing") {
+			return { at: name, found: "commondir" };
+		}
+		if (kind === "neither") return { at: name, found: "fifo" };
+		if (kind === "unread") return "unread";
+	}
 	const walk: string[] = [];
 	// The roots, any of which git-new-workdir may have made a link, are
 	// looked at themselves; below them, the listing says each name's kind.
@@ -567,12 +608,14 @@ function strayIn(
 	// flood in one spends nothing of another's; past it, the rest of that
 	// one is left to git and the next is judged.
 	for (const root of WALKED_WHOLE) {
+		if (inAll <= 0) return "too many";
 		left = most;
 		walk.length = 0;
 		const stray = judged(root, undefined) ?? walked();
 		if (stray !== undefined && stray !== "too many") return stray;
 	}
 	for (const folder of LOOKED_IN) {
+		if (inAll <= 0) return "too many";
 		left = most;
 		const names = listed(folder);
 		if (names === "unread") return names;
@@ -580,16 +623,21 @@ function strayIn(
 		if (names === "unlisted") return { at: folder || ".", found: "unlisted" };
 		for (const name of names) {
 			const at = folder === "" ? name.name : `${folder}/${name.name}`;
-			// Git takes the refs and settings of the folder a commondir names,
-			// none of which is judged here.
-			if (at === "commondir") return { at, found: "commondir" };
-			// Entries are judged on their own, the roots and objects above.
+			// Entries are judged on their own, the roots, objects and the names
+			// git opens on every run above.
 			if (folder === "" && TOP_JUDGED_APART.has(name.name)) continue;
 			// Following a link stats where it leads, which on a mount that
-			// never answers holds the host, so at the top only the names git
-			// opens itself are followed; in the folders below, git names all.
-			const follow = folder !== "" || GIT_NAMES_AT_TOP.test(name.name);
+			// never answers holds the host, so only the names git opens at the
+			// top are followed, and those in info, as git-new-workdir links it.
+			// A link of another name at the top passes, as git opens none by
+			// it; in a rebase's or a remote's folder git makes none.
+			const follow =
+				folder === "info" ||
+				(folder === "" && GIT_NAMES_AT_TOP.test(name.name));
 			const kind = listedKind(name) ?? kindAt(pathOf(at), follow);
+			if (kind === "link" && !follow && folder !== "") {
+				return { at: shown(at), found: "link" };
+			}
 			const reached =
 				kind === "link" && follow ? kindAt(pathOf(at), true) : kind;
 			if (reached === "neither") return { at: shown(at), found: "fifo" };
@@ -603,12 +651,12 @@ function strayIn(
 }
 
 /**
- * The names git opens at its folder's top, whose links are followed: its
- * pseudo-refs, as FETCH_HEAD and ORIG_HEAD, its settings, its packed
- * refs, its shallow commits and its index. A link of another name, as a
- * tool keeps there, passes unfollowed, since git opens none by it.
+ * The names git opens at its folder's top beside those it opens on every
+ * run, whose links are followed: its pseudo-refs, as FETCH_HEAD and
+ * ORIG_HEAD. A link of another name, as a tool keeps there, passes
+ * unfollowed, since git opens none by it.
  */
-const GIT_NAMES_AT_TOP = /^(?:[A-Z][A-Z_]*|config|packed-refs|shallow|index)$/;
+const GIT_NAMES_AT_TOP = /^[A-Z][A-Z_]*$/;
 
 /**
  * The names at the git folder's top judged apart from it: the entries,
@@ -619,6 +667,7 @@ const TOP_JUDGED_APART = new Set<string>([
 	"objects",
 	...WALKED_WHOLE,
 	...LOOKED_IN,
+	...OPENED_AT_TOP,
 ]);
 
 /**
