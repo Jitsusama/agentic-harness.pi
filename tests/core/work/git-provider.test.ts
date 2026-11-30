@@ -108,7 +108,9 @@ describe("createGitTreeProvider", () => {
 		const { exec } = fakeExec(ok);
 		const provider = createGitTreeProvider({ exec, stateDir: "/state" });
 
-		expect(provider.releaseNeedsFolder).toBe(true);
+		expect(provider.releaseNeedsFolder, "a release needs the folder").toBe(
+			true,
+		);
 	});
 
 	it("detaches a snapshot at its commit", async () => {
