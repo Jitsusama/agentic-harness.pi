@@ -252,8 +252,11 @@ function started(
 			why: `${nested.program} didn't start: ${error.message}`,
 		}),
 	);
+	// Stopped as the program exits, not once its output closes, since
+	// what it left in its group holding that output would keep the run
+	// open, and itself running outside Landlock (#2569's light round, F).
+	child.on("exit", () => stopGroup(child, "SIGKILL"));
 	child.on("close", (code, signal) => {
-		stopGroup(child, "SIGKILL");
 		end(
 			signal === null ? { t: "exit", code: code ?? 1 } : { t: "exit", signal },
 		);

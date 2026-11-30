@@ -42,6 +42,7 @@ import {
 	questScratch,
 } from "../sandbox/quest-folders.ts";
 import {
+	keptOnlyExec,
 	makeFoldersFirst,
 	SANDBOX_VARIABLE,
 	type Sandbox,
@@ -479,7 +480,7 @@ function strictText(
 			refused: `The strict fence would hand bubblewrap ${counted} arguments, past the ${BWRAP_MOST_ARGS} it takes; they grow with the repositories in ${homes}, each bound for what git writes there, and with the fence's hidden list.`,
 		};
 	}
-	const text = [
+	const words = [
 		quoted(bwrap),
 		...(listed
 			? [`--args ${ARGS_FD} ${ARGS_FD}<${quoted(listed.path)}`]
@@ -489,6 +490,10 @@ function strictText(
 		quoted(listed ? `exec ${ARGS_FD}<&-; ${inner}` : inner),
 		...(journal ? [`${NEST_JOURNAL_FD}>>${quoted(journal)}`] : []),
 	].join(" ");
+	// Where a nest is laid, a program runs outside Landlock and can read
+	// the environment of bubblewrap and the runner, so both start with
+	// only what the command itself may keep (ISXEG8 1051cb57).
+	const text = journal ? keptOnlyExec(words) : words;
 	const long = tooLong(text, command, listed ?? root);
 	return long === undefined ? { folder, text } : { refused: long };
 }

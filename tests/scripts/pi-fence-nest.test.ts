@@ -62,6 +62,7 @@ describe.skipIf(process.platform !== "linux")(
 		let steered: string;
 		let unrunnable: string;
 		let leaving: string;
+		let holding: string;
 
 		beforeAll(() => {
 			// Not resolved further: a Unix socket's path may be at most 107 bytes.
@@ -81,6 +82,9 @@ describe.skipIf(process.platform !== "linux")(
 			chmodSync(unrunnable, 0o644);
 			leaving = join(store, `${HASH}-world-testPartition4/bin/run`);
 			program(leaving, 'sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "$1"');
+			holding = join(store, `${HASH}-world-testPartition5/bin/run`);
+			// Its sleep keeps the program's output open after it exits.
+			program(holding, 'sleep 120 & echo $! > "$1"; echo ended');
 		});
 
 		afterAll(() => {
@@ -188,6 +192,16 @@ describe.skipIf(process.platform !== "linux")(
 			expect(ran.status).toBe(0);
 		});
 
+		it("ends a run once its program exits, though what it left holds its output", async () => {
+			const pidFile = join(base, "holding.pid");
+			const started = Date.now();
+			const ran = await served(
+				`$PIFENCE nest -- ${quoted(holding)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null && echo left`,
+			);
+			expect(ran.stdout, ran.stderr).toBe("ended\nrc=0\n");
+			expect(Date.now() - started).toBeLessThan(20_000);
+		});
+
 		it("stops what a program left in its group once it ends", async () => {
 			const pidFile = join(base, "left.pid");
 			// Polled, since a stopped process is gone only once it is reaped.
@@ -222,6 +236,9 @@ const HIDDEN_HERE = [
 		return false;
 	}
 });
+
+/** A variable named as a token, which `NEVER` keeps from a strict command. */
+const PROBE_TOKEN = "NEST_PROBE_TOKEN";
 
 /** Whether this machine can lay the strict fence: Linux, with both programs. */
 function fenceLaid(): boolean {
@@ -275,6 +292,10 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 			join(store, `${HASH}-world-testPartition2/bin/run`),
 			`for door in ${HIDDEN_HERE.map(quoted).join(" ")}; do test -S "$door" && echo "seen $door"; done; echo looked`,
 		);
+		program(
+			join(store, `${HASH}-world-testPartition6/bin/run`),
+			`for p in /proc/[0-9]*; do tr '\\0' '\\n' < "$p/environ" 2>/dev/null | grep -q '^${PROBE_TOKEN}=' && echo "held by $p"; done; echo looked`,
+		);
 		writeFileSync(join(folder, "client.cjs"), CLIENT);
 	});
 
@@ -304,7 +325,14 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 			execFile(
 				"bash",
 				["-c", made.text],
-				{ cwd: made.folder, timeout: 30_000, encoding: "utf8" },
+				{
+					cwd: made.folder,
+					timeout: 30_000,
+					encoding: "utf8",
+					// A token the strict command is kept from, which nothing a
+					// nested program can read may hold either.
+					env: { ...process.env, [PROBE_TOKEN]: "withheld" },
+				},
 				(error, stdout, stderr) => {
 					const status =
 						error && typeof error.code === "number"
@@ -324,23 +352,38 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 		expect(ran.stdout).toMatch(/^rc=1$/m);
 	});
 
-	it.skipIf(HIDDEN_HERE.length === 0)(
-		"shows a nested program none of the sockets only Landlock kept shut",
-		async () => {
-			const partition = join(store, `${HASH}-world-testPartition2/bin/run`);
-			const ran = await fenced(
-				`${quoted(process.execPath)} client.cjs ${quoted(partition)}`,
-			);
-			const out = ran.stdout
+	const nestedOut = async (partition: string): Promise<string> => {
+		const ran = await fenced(
+			`${quoted(process.execPath)} client.cjs ${quoted(join(store, partition))}`,
+		);
+		try {
+			return ran.stdout
 				.trim()
 				.split("\n")
 				.map((line) => JSON.parse(line) as { t: string; d?: string })
 				.filter((line) => line.t === "out")
 				.map((line) => Buffer.from(line.d ?? "", "base64").toString())
 				.join("");
-			expect(out, `${ran.stdout}\n${ran.stderr}`).toBe("looked\n");
+		} catch {
+			// Not the client's lines, so said whole for the failure.
+			return `${ran.stdout}\n${ran.stderr}`;
+		}
+	};
+
+	it.skipIf(HIDDEN_HERE.length === 0)(
+		"shows a nested program none of the sockets only Landlock kept shut",
+		async () => {
+			expect(await nestedOut(`${HASH}-world-testPartition2/bin/run`)).toBe(
+				"looked\n",
+			);
 		},
 	);
+
+	it("leaves no process a nested program can read holding a token the command was kept from", async () => {
+		expect(await nestedOut(`${HASH}-world-testPartition6/bin/run`)).toBe(
+			"looked\n",
+		);
+	});
 
 	it("makes one in a store partition the nest runs, journalling the run", async () => {
 		const partition = join(store, `${HASH}-world-testPartition1/bin/run`);

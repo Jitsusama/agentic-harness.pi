@@ -9,6 +9,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
@@ -26,6 +27,17 @@ import {
 	nestSocket,
 } from "../../../../lib/internal/fence/fence-nest.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
+
+/**
+ * Bubblewrap's words in a fence's text: from the file it reads them
+ * from, where it is handed one, else from the text.
+ */
+function argsOf(text: string): string[] {
+	const file = /--args \d+ \d+<'([^']+)'/.exec(text)?.[1];
+	return file === undefined
+		? text.split(" ").map((word) => word.replaceAll("'", ""))
+		: readFileSync(file, "utf8").split("\0");
+}
 
 /** A store path's hash, as Nix spells one. */
 const HASH = "0123456789abcdfghijklmnpqrsvwxyz";
@@ -212,7 +224,42 @@ describe("a strict run laying the nest", () => {
 		expect(made.text.indexOf("landrun"), "Landlock after it").toBeGreaterThan(
 			runner,
 		);
-		expect(made.text.endsWith(` 4>>'${journal}'`), made.text).toBe(true);
+		expect(made.text.endsWith(` 4>>'${journal}' )`), made.text).toBe(true);
+	});
+
+	it("starts bubblewrap, and so the runner, with only the variables the command may keep", () => {
+		const made = strict(true);
+		if (!("text" in made)) throw new Error(JSON.stringify(made));
+		const cleared = made.text.indexOf("exec /usr/bin/env -i");
+		expect(cleared, "the environment cleared").toBeGreaterThan(-1);
+		expect(made.text.indexOf("bwrap"), "before bubblewrap").toBeGreaterThan(
+			cleared,
+		);
+		expect(made.text).toContain("*TOKEN*");
+	});
+
+	it("lays the hidden list after the root's bind, so a hide is not bound back over", () => {
+		const socket = join(own, "after.sock");
+		writeFileSync(socket, "");
+		const made = fenceRunText(
+			{ kind: "strict", folder: work, words: ["true"] },
+			{
+				env: { XDG_RUNTIME_DIR: runtime },
+				home,
+				sandbox: laid(true),
+				nest: { journal, hide: [socket] },
+			},
+		);
+		if (!("text" in made)) throw new Error(JSON.stringify(made));
+		const args = argsOf(made.text);
+		const root = args.findIndex(
+			(word, at) =>
+				(word === "--bind" || word === "--ro-bind") &&
+				args[at + 1] === "/" &&
+				args[at + 2] === "/",
+		);
+		expect(root, "the root's bind").toBeGreaterThan(-1);
+		expect(args.lastIndexOf(socket), "the hide").toBeGreaterThan(root);
 	});
 
 	it("lets the command reach the socket's own folder, and names the socket to it", () => {
