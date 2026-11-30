@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
+import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
 import { cutTreeDir } from "../work-records.ts";
 import {
@@ -97,6 +98,13 @@ export interface Arriving extends Placing {
 	) => Promise<number>;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
+	/**
+	 * Stops the wait for the done file once it aborts, so an arrival
+	 * told to stop still ends, refused at the wait, and is timed. It is
+	 * read before each look, so a stop wins over a done file already
+	 * whole; once the wait has ended, only the steps' own git reads it.
+	 */
+	readonly signal?: AbortSignal;
 }
 
 /**
@@ -288,11 +296,18 @@ function liesWithin(path: string, folder: string): boolean {
 async function waitForHandover(
 	arriving: Arriving,
 ): Promise<Handover | undefined> {
-	const { from, session, clock, say } = arriving;
+	const { from, session, clock, say, signal } = arriving;
 	const file = doneFileOf(from, session);
 	const start = clock.now();
 	let saidAt: number | undefined;
 	for (;;) {
+		if (signal?.aborted) {
+			say({
+				kind: "failed",
+				why: `Stopped while waiting for ${file}: ${reasonWords(signal.reason)}.`,
+			});
+			return undefined;
+		}
 		const handover = readHandover(file);
 		const lacking =
 			handover === undefined

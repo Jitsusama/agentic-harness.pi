@@ -107,6 +107,61 @@ describe("timing an arrival", () => {
 		]);
 	});
 
+	it("names the wait when told to stop while waiting, and says why", async () => {
+		const from = join(folder(made, "scratch"), QUEST, "handover", "box");
+		const stop = new AbortController();
+		const clock = fakeClock((now) => {
+			if (now === 3_000) stop.abort(new Error("it was told to stop (SIGTERM)"));
+		});
+
+		const { whole, said, timings } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			clock,
+			[],
+			{ signal: stop.signal },
+		);
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(timings).toEqual<Timed[]>([
+			{
+				at: 3_000,
+				ms: 3_000,
+				failed: "wait",
+				steps: [{ step: "wait", ms: 3_000 }],
+			},
+		]);
+		expect(said.at(-1)).toEqual({
+			kind: "failed",
+			why: `Stopped while waiting for ${doneFileOf(from, SESSION)}: it was told to stop (SIGTERM).`,
+		});
+	});
+
+	it("names the wait when already stopped, though its done file is whole", async () => {
+		const { from } = await carried();
+		const stop = new AbortController();
+		stop.abort("a person stopped it");
+
+		const { whole, said, timings } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			fakeClock(),
+			[],
+			{ signal: stop.signal },
+		);
+
+		expect(whole, "a stop wins over a done file already whole").toBe(false);
+		expect(timings).toEqual<Timed[]>([
+			{ at: 0, ms: 0, failed: "wait", steps: [{ step: "wait", ms: 0 }] },
+		]);
+		expect(said).toEqual([
+			{
+				kind: "failed",
+				why: `Stopped while waiting for ${doneFileOf(from, SESSION)}: a person stopped it.`,
+			},
+		]);
+	});
+
 	it("names the place when its session file can't be read here", async () => {
 		const { from } = await carried();
 		const handover = readHandover(doneFileOf(from, SESSION));

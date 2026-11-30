@@ -635,6 +635,60 @@ describe("pi-carry", () => {
 		}
 	});
 
+	it("ends refused at the wait and times it, when stopped while waiting for its done file", {
+		timeout: 30_000,
+	}, async () => {
+		// Drop the signal pi-carry hands arrive, and the wait sleeps on until
+		// the wind-down kills the script by its own SIGTERM, with no line kept.
+		const to = machine("arriving", folder(made, "cache"));
+		const arriving = spawn(
+			"node",
+			[
+				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+				SCRIPT,
+				"arrive",
+				QUEST,
+				"--from",
+				"elsewhere-machine",
+				"--session",
+				SESSION,
+			],
+			{ env: to.env, stdio: ["ignore", "pipe", "pipe"] },
+		);
+		let said = "";
+		arriving.stdout.on("data", (chunk) => {
+			said += String(chunk);
+		});
+		const ended = new Promise<{ code: number | null; signal: string | null }>(
+			// close, not exit: its stdout may still be in flight when it exits.
+			(done) =>
+				arriving.once("close", (code, signal) => done({ code, signal })),
+		);
+
+		try {
+			await vi.waitFor(
+				() => expect(said, "it waits for the done file").toContain('"waiting"'),
+				{ timeout: 20_000, interval: 50 },
+			);
+			arriving.kill("SIGTERM");
+
+			expect(await ended).toEqual({ code: 1, signal: null });
+			const logs = join(to.home, ".local", "state", "mycelium", "timings");
+			const lines = readdirSync(logs).flatMap((name) =>
+				readFileSync(join(logs, name), "utf8")
+					.split("\n")
+					.filter((line) => line !== "")
+					.map((line) => JSON.parse(line)),
+			);
+			expect(lines).toMatchObject([
+				{ act: "arrive", subject: SESSION, failed: "wait" },
+			]);
+			expect(said).toContain("Stopped while waiting for");
+		} finally {
+			arriving.kill("SIGKILL");
+		}
+	});
+
 	it("exits 64, saying why, when it is asked wrongly", async () => {
 		const one = machine("asked", folder(made, "cache"));
 
