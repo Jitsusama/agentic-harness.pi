@@ -202,13 +202,25 @@ function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
 /**
  * The check to run before pushing `pushing` to `remote`'s `branch`, or
  * nothing: no check is asked for, the checkout names none, or the
- * remote's ref as this tree last saw it already holds what is pushed.
+ * remote already holds what is pushed.
+ *
+ * Where the check would run, the remote itself is asked, never the ref
+ * this tree keeps for it, which a command run in the tree can write: a
+ * tracking ref set to the head would otherwise skip the check and push
+ * what it never saw (#2557's follow-ups). A remote that can't be read
+ * runs the check. Where no check may run, the tree's own ref decides
+ * only whether the push says so, so no round trip is spent there.
  */
 async function checkDue(
 	exec: Exec,
 	checks: PublisherDeps["checks"],
 	treePath: string,
-	target: { remote: string; branch: string; pushing: string | undefined },
+	target: {
+		remote: string;
+		branch: string;
+		pushing: string | undefined;
+		runnable: boolean;
+	},
 ): Promise<PushCheck | undefined> {
 	if (checks === undefined) return undefined;
 	const gitDir = await ask(exec, treePath, [
@@ -219,12 +231,21 @@ async function checkDue(
 	if (gitDir === undefined) return undefined;
 	const check = await checks(gitDir);
 	if (check === undefined) return undefined;
-	const held = await ask(exec, treePath, [
-		"rev-parse",
-		"--verify",
-		"-q",
-		`refs/remotes/${target.remote}/${target.branch}`,
-	]);
+	const held = target.runnable
+		? (
+				await ask(exec, treePath, [
+					"ls-remote",
+					"--",
+					target.remote,
+					`refs/heads/${target.branch}`,
+				])
+			)?.split(/\s/)[0]
+		: await ask(exec, treePath, [
+				"rev-parse",
+				"--verify",
+				"-q",
+				`refs/remotes/${target.remote}/${target.branch}`,
+			]);
 	return target.pushing !== undefined && held === target.pushing
 		? undefined
 		: check;
@@ -516,6 +537,7 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				remote,
 				branch,
 				pushing,
+				runnable: unrunnable === undefined,
 			});
 			const running = unrunnable === undefined ? check : undefined;
 			if (running !== undefined) {

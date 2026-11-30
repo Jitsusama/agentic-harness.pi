@@ -31,11 +31,17 @@ const CHECK: PushCheck = { run: "bash tools/fast-rules.sh", seconds: 300 };
 
 /**
  * A tree on `topic`, tracking `origin/topic`, whose remote ref holds
- * `held`. The replies naming a ref come before `remote`, since the fake
- * matches fragments as substrings and `refs/remotes/` holds one.
+ * `held`, and whose remote holds `remoteHeld`, the same unless named.
+ * The replies naming a ref come before `remote`, since the fake
+ * matches fragments as substrings and `refs/remotes/` and `ls-remote`
+ * hold one.
  */
-function treeHolding(held: string): Reply[] {
+function treeHolding(held: string, remoteHeld: string = held): Reply[] {
 	return [
+		{
+			when: ["ls-remote", "-- origin refs/heads/topic"],
+			stdout: `${remoteHeld}\trefs/heads/topic\n`,
+		},
 		{ when: ["rev-parse", "--abbrev-ref", "HEAD"], stdout: "topic\n" },
 		{ when: ["--git-common-dir"], stdout: `${GIT_DIR}\n` },
 		{ when: ["rev-parse", "refs/heads/topic"], stdout: `${HEAD}\n` },
@@ -564,5 +570,52 @@ describe("a push with a push check", () => {
 
 		expect(ran).toEqual([]);
 		expect(outcome).toMatchObject({ kind: "already-there" });
+	});
+
+	it("checks what the remote lacks, though the tree's own ref says it holds it", async () => {
+		// A command in the tree can write its tracking ref, and one set to
+		// the head would otherwise push what no check saw.
+		const { exec } = fakeExec(
+			treeHolding(HEAD, "2222222222222222222222222222222222222222"),
+		);
+		const { checks } = checksOf(CHECK);
+		const { runCheck, ran } = runEnding({ code: 1 });
+
+		const outcome = await createGitPublisher({ exec, checks, runCheck }).push(
+			TREE,
+		);
+
+		expect(ran).toHaveLength(1);
+		expect(outcome).toMatchObject({ kind: "refused" });
+	});
+
+	it("checks when the remote can't be read", async () => {
+		const { exec, calls } = fakeExec([
+			{ when: ["ls-remote"], code: 128, stderr: "fatal: unreachable\n" },
+			...treeHolding(HEAD),
+		]);
+		const { checks } = checksOf(CHECK);
+		const { runCheck, ran } = runEnding({ code: 1 });
+
+		const outcome = await createGitPublisher({ exec, checks, runCheck }).push(
+			TREE,
+		);
+
+		expect(ran).toHaveLength(1);
+		expect(outcome).toMatchObject({ kind: "refused" });
+		expect(pushed(calls)).toBe(false);
+	});
+
+	it("asks no remote where no check may run", async () => {
+		const { exec, calls } = fakeExec(ahead);
+		const { checks } = checksOf(CHECK);
+
+		await createGitPublisher({
+			exec,
+			checks,
+			unrunnable: "this session is fenced",
+		}).push(TREE);
+
+		expect(calls.some((call) => call.args.includes("ls-remote"))).toBe(false);
 	});
 });

@@ -183,12 +183,10 @@ describe("push, in a checkout with a push check", () => {
 	});
 
 	it("says a checked push that changed nothing could not be tracked", async () => {
-		const path = await checkedTree("test -d .git");
-		await work({ action: "push" });
-		// Untracked, with no tracking ref, so the check is due though the
-		// remote already holds the commit.
-		await git(path, "branch", "--unset-upstream");
-		await git(path, "update-ref", "-d", "refs/remotes/origin/topic");
+		// The remote lacks the commit, so the check is due; the check puts
+		// it there, as another push meanwhile might, so the push that
+		// follows changes nothing.
+		const path = await checkedTree("git push -q origin HEAD:refs/heads/topic");
 		await lockConfig(path);
 
 		const pushed = await work({ action: "push" });
@@ -203,6 +201,17 @@ describe("push, in a checkout with a push check", () => {
 		const refused = await work({ action: "push" });
 		expect(refused.text).toContain("exited 3");
 		expect(refused.text).toContain("found a fault");
+		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
+	});
+
+	it("checks a commit the remote lacks though the tracking ref was set to it", async () => {
+		// A command run in the tree can write its tracking ref.
+		const path = await checkedTree("echo found a fault >&2; exit 3");
+		await git(path, "update-ref", "refs/remotes/origin/topic", "HEAD");
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("exited 3");
 		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
 	});
 
