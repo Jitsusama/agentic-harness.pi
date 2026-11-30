@@ -15,8 +15,8 @@
 # since review_offer gives a gate five minutes and a run takes longer. Only
 # the keeper writes that record, so a fenced session can't forge one, and
 # only a kept run whose words are exactly the ones host-test-words.sh makes
-# here, from this machine's tools now or from a system generation it
-# switched to in the last EARLIER_HOURS, counts: the keeper keeps any
+# here, from this machine's tools now or from a system generation that
+# was current at some time in the last EARLIER_HOURS, counts: the keeper keeps any
 # program that passed, true included. A refusal says the command that
 # clears it.
 set -euo pipefail
@@ -40,8 +40,10 @@ NO_KEEPER=69
 # tools the machine had as it started, and a switch while it runs, or
 # before its merge, moves them on: at 11:26 on 15 November that voided four
 # hour-long runs of commits nothing had changed. A run on any generation
-# this machine switched to in these hours counts, since each was its real
-# set of tools; the runtime the hosts are proven on must still match.
+# current at some time in these hours counts, since each was its real set
+# of tools; the runtime the hosts are proven on must still match. The
+# generations are taken in number order, which a rollback breaks: after
+# one, the gate can take tools a rollback replaced, as main's rule did.
 EARLIER_HOURS=12
 # Where the machine's system generations are, each a system-N-link. Only
 # root can add one there, so a generation's tools are ones the machine
