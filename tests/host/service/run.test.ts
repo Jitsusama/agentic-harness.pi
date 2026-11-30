@@ -761,6 +761,46 @@ describe("runHost's watchdog", () => {
 		expect(saidBeforeSweeping, "no start step before the sweep").toEqual([]);
 	});
 
+	// WCJQSG 148e6b4a: the void stayed down after a reboot until Joel started it.
+	it.each([
+		["attended", 1],
+		["background", 0],
+	] as const)(
+		"has a ready %s host keep the standing quests up %i time(s)",
+		async (kind, times) => {
+			const said: string[] = [];
+			let readyWhenKept: boolean | undefined;
+			let ready = false;
+			const signals = new EventEmitter();
+			const run = await runHost({
+				argv: [kind],
+				env: env(),
+				engine,
+				signals,
+				ready: async () => {
+					ready = true;
+				},
+				status: async () => {},
+				alive: async () => {},
+				sweeps: () => () => {},
+				keepsStanding: async (say) => {
+					readyWhenKept = ready;
+					say("keeps standing: the void");
+				},
+				say: (line) => said.push(line),
+				report: () => {},
+				places: places(),
+			});
+			signals.emit("SIGTERM");
+			await run.stopped;
+
+			expect(
+				said.filter((line) => line.startsWith("keeps standing")),
+			).toHaveLength(times);
+			if (times > 0) expect(readyWhenKept, "only once ready").toBe(true);
+		},
+	);
+
 	it("watches what holds its loop while systemd watches it, and stops with it", async () => {
 		const serve = async (extra: NodeJS.ProcessEnv) => {
 			const watches = { started: 0, stopped: 0 };

@@ -43,6 +43,14 @@ input pipeline or screen. No unit or running host is installed yet.
   held and listed parked for a person to close, apart from one whose
   session file is gone, which nothing could resume: it is dropped, and
   the journal's ready line names it.
+- keep-standing.ts: the quests that stand at the launcher's top, such
+  as the void, kept up across a reboot. An attended host, once ready
+  and its roster resumed, reads each open quest whose README names
+  `stands-at-top`. It leaves one alone while a session of it may run
+  (live, idle, conflicted or unknown), adopts its newest dead session,
+  or opens a fresh one in its newest session's folder when none is
+  attached. A window session a reboot ended would otherwise wait in
+  the launcher's restore list for a person to bring it back.
 - rollout.ts: what a second conversation passes, and the root a host
   runs. A host admits every conversation unless given a gate: a child
   refuses a second (child.ts), and tests give their own. The census

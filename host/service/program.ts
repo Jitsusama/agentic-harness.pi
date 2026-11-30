@@ -301,6 +301,11 @@ export async function startHostProgram(
 		// One conversation's throw ends only it, never the host's other conversations.
 		faults: process,
 		contain: (sessionId, error) => screens.faulted(sessionId, error),
+		// Loaded only as it runs, since it reads the quests the start never needs.
+		keepsStanding: async (say) => {
+			const { keepStandingHere } = await import("./keep-standing.ts");
+			await keepStandingHere({ env, say });
+		},
 	});
 	// A child is started fresh for each conversation, on whatever its
 	// supervisor runs then: it never restarts itself, but once its
