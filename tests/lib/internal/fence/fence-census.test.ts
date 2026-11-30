@@ -416,6 +416,32 @@ describe("the fence's census", () => {
 		]);
 	});
 
+	// A name may spell a code itself, and must not print as the control
+	// it spells, nor be escaped twice (#2558's follow-ups).
+	it("prints a backslash in a command's name doubled, once", () => {
+		idlePi(100, "fence");
+		keeper(102, 100, ONE);
+		lay({
+			pid: 103,
+			parent: 102,
+			name: "sl\\x0aeep",
+			mounts: MACHINE,
+			noNewPrivs: 0,
+			env: {},
+			root: "machine",
+		});
+		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
+		expect(
+			censusText(census)
+				.split("\n")
+				.filter((line) => line.includes("eep")),
+		).toEqual([
+			expect.stringMatching(
+				/: a command runs unfenced: sl\\\\x0aeep, pid 103$/u,
+			),
+		]);
+	});
+
 	// What a command sees in its own root it can name, so a path it
 	// shows is printed as its codes too (#2558's round, A).
 	it("prints a path a command sees as its codes", () => {

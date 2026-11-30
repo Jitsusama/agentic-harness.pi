@@ -28,8 +28,12 @@ const BREAK =
 	"[\\s\\p{Cc}\\p{Cf}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u17B4\\u17B5\\u115F\\u1160\\u3164\\uFFA0\\u2800]";
 const BREAKS = new RegExp(`${BREAK}+`, "gu");
 
-/** What can break, move or rearrange a printed line: controls, format characters and the line and paragraph separators. */
-const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+/**
+ * What can break, move or rearrange a printed line: controls, format
+ * characters and the line and paragraph separators; and the backslash
+ * every code opens with, so a name can't pass for a code.
+ */
+const UNPRINTABLE = /[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /** The widest code point written as `\xHH`; any above is `\u{HHHH}`. */
 const LAST_BYTE = 0xff;
@@ -40,9 +44,15 @@ const LAST_BYTE = 0xff;
  * or move the terminal, and a bidi control draws the rest of a line
  * reversed (#2558's round, C). A process or a file may be named any of
  * these, where `oneLine` would fold away what a reader needs to see.
+ *
+ * A backslash is written doubled, so `a\x0ab` read back is a newline
+ * and `a\\x0ab` the four characters a name held (#2558's follow-ups).
+ * That makes it safe once only: escape each text as it is printed,
+ * never what was already escaped.
  */
 export function codesShown(text: string): string {
 	return text.replace(UNPRINTABLE, (character) => {
+		if (character === "\\") return "\\\\";
 		const code = character.codePointAt(0) ?? 0;
 		return code <= LAST_BYTE
 			? `\\x${code.toString(16).padStart(2, "0")}`
