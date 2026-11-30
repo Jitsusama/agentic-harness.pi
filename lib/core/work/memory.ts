@@ -160,7 +160,10 @@ export interface TreeMemory {
 	 * took it up since the caller looked, under any key, is seen and the
 	 * tree is left alone. A record filed under a key not locked here, while
 	 * the records were judged, is a session's whose write this can't hold
-	 * off, so the tree is left too. Those locks are
+	 * off, so the tree is left too; `take` is handed `unheld`, which says
+	 * whether none has come, for a take that awaits anything to ask again
+	 * just before its move. Only that record's own lock could close the
+	 * last moments, and its key can't be known ahead. Those locks are
 	 * held for milliseconds by everyone else and taken over at thirty
 	 * seconds, so `take` must be quick: a move, never a removal. A record
 	 * that names nobody is never taken, since nothing can say it is spent.
@@ -169,7 +172,7 @@ export interface TreeMemory {
 	 */
 	whileUnheld(
 		path: string,
-		take: () => Promise<boolean>,
+		take: (unheld: () => boolean) => Promise<boolean>,
 		facts?: ProcessFacts,
 	): Promise<HeldTree | undefined>;
 	/**
@@ -1475,7 +1478,7 @@ export function createTreeMemory(
 				// judged, or since the read above, a session's, whose write this
 				// can't hold off: left for now, as a removal's hold leaves it.
 				if (unlocked()) return;
-				if (!(await take())) return;
+				if (!(await take(() => !unlocked()))) return;
 				this.forget(path);
 				taken = tree;
 			});
@@ -1574,6 +1577,16 @@ export function createTreeMemory(
 					if (
 						unaskedSince !== undefined &&
 						asks.some((asked) => asked !== undefined && asked > unaskedSince)
+					) {
+						return;
+					}
+					// Asked again after the awaited judgements, just before the
+					// marks: a twin filed while they ran is left as one filed
+					// before them is.
+					if (
+						this.recall().some(
+							(tree) => tree.path === path && !locked.has(tree.identity.key),
+						)
 					) {
 						return;
 					}

@@ -1154,6 +1154,42 @@ describe("a tree a sweep is removing", () => {
 		]);
 	});
 
+	it("marks none of a path's records when a twin comes while they're judged", async () => {
+		// The records are judged under their locks, with awaits between, so
+		// a twin filed then, under a key not locked, is asked after again
+		// just before the marks. The ended owner is judged by whether it's
+		// alive, so the twin comes in as that is asked.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		let filed = false;
+		const twinArrives: ProcessFacts = {
+			...sweeping(),
+			alive: (pid) => {
+				if (pid === ENDED.pid && !filed) {
+					filed = true;
+					memory.remember({
+						...tree,
+						identity: { key: "snapshot-by-name", shareable: true },
+					});
+				}
+				return sweeping().alive(pid);
+			},
+		};
+
+		expect(
+			await memory.holdWhileUnheld(tree.path, running().lock, twinArrives),
+			"the hold",
+		).toBeUndefined();
+		expect(filed, "the twin was filed while the records were judged").toBe(
+			true,
+		);
+		expect(
+			memory.recall().map((one) => one.going),
+			"the records' marks",
+		).toEqual([undefined, undefined]);
+	});
+
 	it("marks none of a path's records while a session holds any of them", async () => {
 		const memory = memoryAt();
 		const tree = ended("snapshot");
@@ -1220,13 +1256,14 @@ describe("a tree a sweep is removing", () => {
 			alive: (pid) => {
 				if (!filed) {
 					filed = true;
+					// Its owner has ended too, so only the key no lock covers
+					// keeps the tree.
 					memory.remember({
 						...tree,
 						identity: { key: "snapshot-by-name", shareable: true },
-						owners: [THEIRS],
 					});
 				}
-				return pid === process.pid || pid === THEIRS.pid;
+				return pid === process.pid;
 			},
 			startedAt: async (pid) =>
 				pid === process.pid
@@ -1249,6 +1286,36 @@ describe("a tree a sweep is removing", () => {
 		expect(filed, "the twin was filed while the take judged").toBe(true);
 		expect(answer, "the take").toBeUndefined();
 		expect(taken, "what was taken").toEqual([]);
+		expect(
+			byKey(memory.recall()).map((one) => one.identity.key),
+			"the records kept",
+		).toEqual(["snapshot", "snapshot-by-name"]);
+	});
+
+	it("tells a take whose own awaits let a twin in that it's no longer unheld", async () => {
+		// A sweep's take reads who works in a tree for seconds before its
+		// move, and asks just before the move whether a twin came meanwhile.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const said: boolean[] = [];
+
+		const answer = await memory.whileUnheld(
+			tree.path,
+			async (unheld) => {
+				said.push(unheld());
+				memory.remember({
+					...tree,
+					identity: { key: "snapshot-by-name", shareable: true },
+				});
+				said.push(unheld());
+				return false;
+			},
+			sweeping(),
+		);
+
+		expect(said, "unheld, before the twin and after").toEqual([true, false]);
+		expect(answer, "the take").toBeUndefined();
 		expect(
 			byKey(memory.recall()).map((one) => one.identity.key),
 			"the records kept",

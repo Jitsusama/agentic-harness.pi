@@ -1064,10 +1064,11 @@ function whyNotHeld(
 ): string {
 	try {
 		return whyNotHeldBy(memory.recall(), memory, tree, unaskedSince);
-	} catch {
-		// A passing fault reading the records while wording a log line: the
-		// hold already refused, so the tree stays, said plainly.
-		return "a session took it up again, or asked for it, and its records couldn't be read to say which";
+	} catch (error) {
+		// A fault reading the records while wording a log line: the hold
+		// already refused, so the tree stays. Its cause goes in the words, so
+		// a log that keeps saying it shows a reader failing, not sessions.
+		return `a session took it up again, asked for it, or finished a removal of it, and its records couldn't be read to say which: ${messageOf(error)}`;
 	}
 }
 
@@ -1315,14 +1316,14 @@ async function sweepRepository(
 			(take) =>
 				deps.memory.whileUnheld(
 					tree.path,
-					async () => {
+					async (unheld) => {
 						if (claimedPaths.has(path) || landed || offer.unpushed) {
 							const again = await takenUpAgain(deps, tree);
 							unread = again === "can't say";
 							if (again !== "left") return false;
 						}
 						left = !(await stillWhereRead());
-						return !left && take();
+						return !left && take(unheld);
 					},
 					facts,
 				),
@@ -1459,7 +1460,9 @@ async function takeIdle(
 						!busy.has(path) &&
 						lastUsed(tree, deps.memory.askedAt(tree.path, tree.identity.key)) <=
 							usedAt &&
-						take()
+						// Judged by its own record alone, as whileUnusedSince is: one
+						// filed beside it under another key isn't its to ask after.
+						take(() => true)
 					);
 				},
 				// Its own record only, read and removed by name, so a run of
@@ -1539,7 +1542,8 @@ async function takeIdleWorktree(
 								branch,
 								commit,
 							)) &&
-							take()
+							// Its own record alone, as above.
+							take(() => true)
 						);
 					},
 					tree.identity.key,
@@ -1585,9 +1589,10 @@ async function takeBack(
 	tree: HeldTree,
 	taken: SweptTree,
 	outcome: SweepOutcome,
-	guard: (take: () => Promise<boolean>) => Promise<HeldTree | undefined> = (
-		take,
-	) => deps.memory.whileUnheld(tree.path, take, facts),
+	guard: (
+		take: (unheld: () => boolean) => Promise<boolean>,
+	) => Promise<HeldTree | undefined> = (take) =>
+		deps.memory.whileUnheld(tree.path, take, facts),
 	how: {
 		keepBranch?: boolean;
 		unread?: () => boolean;
@@ -1601,7 +1606,10 @@ async function takeBack(
 	let moved: MovedAside | undefined;
 	let forgotten: HeldTree | undefined;
 	try {
-		forgotten = await guard(async () => {
+		forgotten = await guard(async (unheld) => {
+			// Asked again just before the move: the guard may have awaited
+			// seconds of readings, and a session may have filed a twin since.
+			if (!unheld()) return false;
 			const move = moveAside(tree.path, aside, main);
 			if (typeof move === "string") moveRefused = move;
 			else moved = move;
