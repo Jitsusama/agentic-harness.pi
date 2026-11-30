@@ -236,7 +236,25 @@ describe("a Mac's process table", () => {
 		);
 		expect(readsProcesses(table)).toBe(false);
 		await expect(table.pids()).rejects.toThrow(TableUnread);
-		expect(await table.environ(process.pid)).toBeUndefined();
+		await expect(table.environ(process.pid)).rejects.toThrow(TableUnread);
+	});
+
+	// #2495 round 5's A: a start's reap names its pids, so lists nothing.
+	it("says a start's reap of the pids it found waited where ps then fails, not that it ended all", async () => {
+		const failing = { now: false };
+		const ps = fakePs(
+			() => [
+				self,
+				{ ...child, environment: marked(`${process.pid}:${STARTED}`) },
+			],
+			() => failing.now,
+		);
+		const { table, killed } = unkilled(darwinProcessTable(ps));
+		failing.now = true;
+		expect(
+			await reapToolChildren("a", table, nothingCarried(), [child.pid]),
+		).toEqual({ groups: [], pids: [], waited: true });
+		expect(killed).toEqual([]);
 	});
 
 	// Only a machine with /proc tells the two apart by a cgroup.

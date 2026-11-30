@@ -11,6 +11,7 @@ import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { carriedCalls } from "../../lib/internal/shell/kept.ts";
 import { findJobHost } from "../../lib/jobs/host.ts";
 import type { CarriedShells } from "./carried-shells.ts";
+import { TableUnread } from "./darwin-process-table.ts";
 import { isHeavy } from "./heavy.ts";
 import { leftRunning, sparedUnder } from "./left-running.ts";
 import type { EventBus } from "./pi-session.ts";
@@ -166,17 +167,23 @@ export function stopKeeping(options: {
 	async function keepLeftRunning(
 		sessionId: string,
 		stop: "park" | "stop",
-	): Promise<void> {
+	): Promise<"kept" | "unread"> {
 		try {
-			const marks = await callsLeftRunning(sessionId);
-			if (marks.size === 0) return;
+			const marks = await callsLeftRunning(sessionId, table);
+			if (marks.size === 0) return "kept";
 			left.note(sessionId, marks);
 			report(
 				`Kept running through ${sessionId}'s ${stop} what ${marks.size} ended command${marks.size === 1 ? "" : "s"} left`,
 			);
+			return "kept";
 		} catch (error) {
-			// The stop goes on, and its reap ends them as before.
+			// Unread for the moment, what to keep isn't known, so the stop's
+			// reap waits rather than end what a park keeps; the conversation's
+			// next reap reads it again. Any other failure goes on, and its reap
+			// ends them as before.
+			if (error instanceof TableUnread) return "unread";
 			report(error);
+			return "kept";
 		}
 	}
 
@@ -210,7 +217,13 @@ export function stopKeeping(options: {
 			// plain pi does; a close for good ends what its parks kept too.
 			if (handedOn.delete(sessionId)) record.handsOn = true;
 			if (record.ending === "closed" && !record.handsOn) endKept(sessionId);
-			else await keepLeftRunning(sessionId, record.parking ? "park" : "stop");
+			else if (
+				(await keepLeftRunning(sessionId, record.parking ? "park" : "stop")) ===
+				"unread"
+			) {
+				report(`${REAP_WAITED} of ${sessionId}`);
+				return;
+			}
 			// The signal kills a tool's own group; a descendant that left it ends here.
 			await reap(sessionId);
 		},

@@ -86,6 +86,7 @@ export interface ProcessTable {
 	 * A process's environment, or undefined once it is gone or unreadable. A
 	 * table may answer undefined too for one whose environment never mentions
 	 * `mentioning`, sparing the parse; reaping checks what it answers exactly.
+	 * A Mac's throws `TableUnread` where `ps` failed to look for the moment.
 	 */
 	environ(
 		pid: number,

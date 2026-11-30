@@ -9,11 +9,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { TableUnread } from "../../../host/engine/darwin-process-table.ts";
 import { LEFT_FILE } from "../../../host/engine/left-running.ts";
 import { carryEnds, stopKeeping } from "../../../host/engine/stopping.ts";
 import {
 	conversationMarker,
 	type ProcessTable,
+	REAP_WAITED,
 } from "../../../host/engine/tool-children.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { CALL_VARIABLE } from "../../../lib/internal/shell/reap.ts";
@@ -56,30 +58,53 @@ function countingTable(
 	return table;
 }
 
-describe("a start's reaps", () => {
-	const dirs: string[] = [];
-	afterEach(() => {
-		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true });
-	});
-	function keeping(
-		table: ProcessTable,
-		reported: unknown[] = [],
-		kept: readonly { session: string; mark: string }[] = [],
-	) {
-		const stateDir = mkdtempSync(join(tmpdir(), "stopping-"));
-		dirs.push(stateDir);
-		if (kept.length > 0)
-			writeFileSync(
-				join(stateDir, LEFT_FILE),
-				JSON.stringify(kept.map((call) => ({ ...call, at: Date.now() }))),
-			);
-		return stopKeeping({
-			stateDir,
-			report: (error) => reported.push(error),
-			table,
-		});
-	}
+const dirs: string[] = [];
+afterEach(() => {
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true });
+});
 
+/** A stop's keeper over `table`, in a state folder of its own. */
+function keeping(
+	table: ProcessTable,
+	reported: unknown[] = [],
+	kept: readonly { session: string; mark: string }[] = [],
+) {
+	const stateDir = mkdtempSync(join(tmpdir(), "stopping-"));
+	dirs.push(stateDir);
+	if (kept.length > 0)
+		writeFileSync(
+			join(stateDir, LEFT_FILE),
+			JSON.stringify(kept.map((call) => ({ ...call, at: Date.now() }))),
+		);
+	return stopKeeping({
+		stateDir,
+		report: (error) => reported.push(error),
+		table,
+	});
+}
+
+// #2495 round 5's B: a Mac's ps failing for the moment, then answering.
+describe("a park whose look at the table fails", () => {
+	it("ends none of what its ended calls left, and says its reap waited", async () => {
+		const table = countingTable({
+			1: {},
+			10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks === 1) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const reported: unknown[] = [];
+		await keeping(table, reported).afterRelease("a", { parking: true });
+		expect(table.killed, "a dev server a park keeps").toEqual([]);
+		expect(reported).toEqual([`${REAP_WAITED} of a`]);
+	});
+});
+
+describe("a start's reaps", () => {
 	it("read the table once for every conversation's first reap", async () => {
 		const table = countingTable({
 			1: {},

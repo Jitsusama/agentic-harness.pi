@@ -97,9 +97,15 @@ export function darwinProcessTable(
 			return [...looked.rows.keys()];
 		},
 		environ: async (pid, mentioning) => {
+			// Unread is not gone: a reap given a start's pids asks no listing,
+			// and reading each as gone would answer it clean.
 			const looked = fresh() ?? (await lookAgain());
-			const printed = looked?.environments.get(pid);
-			const command = looked?.rows.get(pid)?.command;
+			if (looked === undefined)
+				throw new TableUnread(
+					"ps failed to read the environments for the moment",
+				);
+			const printed = looked.environments.get(pid);
+			const command = looked.rows.get(pid)?.command;
 			if (printed === undefined || command === undefined) return undefined;
 			if (mentioning !== undefined && !printed.includes(mentioning))
 				return undefined;
