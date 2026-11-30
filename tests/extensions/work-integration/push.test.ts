@@ -64,7 +64,7 @@ describe("push, in a checkout with a push check", () => {
 	});
 
 	/** A tree with an origin, whose checkout's push check runs `run`. */
-	async function checkedTree(run: string): Promise<string> {
+	async function checkedTree(run: string, seconds?: number): Promise<string> {
 		const path = await treeWithOrigin();
 		const gitDir = await git(
 			path,
@@ -78,7 +78,13 @@ describe("push, in a checkout with a push check", () => {
 			config,
 			JSON.stringify({
 				version: 1,
-				sections: { work: { pushChecks: { [gitDir]: { run } } } },
+				sections: {
+					work: {
+						pushChecks: {
+							[gitDir]: seconds === undefined ? { run } : { run, seconds },
+						},
+					},
+				},
 			}),
 		);
 		return path;
@@ -201,6 +207,20 @@ describe("push, in a checkout with a push check", () => {
 		const refused = await work({ action: "push" });
 		expect(refused.text).toContain("exited 3");
 		expect(refused.text).toContain("found a fault");
+		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
+	});
+
+	// Stopped as a group, so a child the check left behind can't hold its
+	// output open and keep the push waiting (#2557's follow-ups).
+	it("stops a check past its seconds, with what it started, and pushes nothing", async () => {
+		const path = await checkedTree("sleep 60 & sleep 60", 1);
+		const started = Date.now();
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("It ran past its 1 seconds");
+		// The check's second plus the grace a stopped group has to exit.
+		expect(Date.now() - started).toBeLessThan(30_000);
 		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
 	});
 
