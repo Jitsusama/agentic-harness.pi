@@ -99,6 +99,7 @@ const STARTED_MODULES: Record<string, () => Promise<unknown>> = {
 	"lib/subagent/runpi/supervisor.mjs": () =>
 		import("../../../lib/subagent/runpi/supervisor.mjs"),
 	"scripts/host-join.ts": () => import("../../../scripts/host-join.ts"),
+	"scripts/pi-fence.ts": () => import("../../../scripts/pi-fence.ts"),
 };
 
 /** Each import's specifier, and whether the whole statement is a type's. */
