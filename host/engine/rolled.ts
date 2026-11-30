@@ -1,7 +1,7 @@
 /**
  * Saying in a conversation's log that it parks to roll onto new host
  * code, so the next pi to start on that log can tell the session of its
- * roll (lib/internal/reload/rolled.ts reads it). One entry goes as the
+ * roll (rolledNotice, below, reads it). One entry goes as the
  * park begins; a second, saying the host wakes it, follows once the park
  * carries bash calls, since their end wakes it with nobody sending it
  * anything. A park that is refused leaves its entry, which the reader

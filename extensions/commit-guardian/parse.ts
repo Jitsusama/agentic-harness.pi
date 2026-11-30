@@ -1,7 +1,7 @@
 /**
  * Commit command parsing: re-exports shared utilities from
- * lib/guardian/shell and adds the commit-guardian-specific
- * detect function and where a commit lands.
+ * lib/core/internal/guardian/commit-shell.ts and adds the
+ * commit-guardian-specific detect function and where a commit lands.
  */
 
 import { resolve } from "node:path";

@@ -4,7 +4,7 @@
  * guardian.
  *
  * Editing a PR body for attribution is done by splicing in place
- * (lib/internal/github/attribution-edit), not by rebuilding the
+ * (lib/internal/github/attribution-edit.ts), not by rebuilding the
  * command, so there is no rebuild helper here.
  */
 
