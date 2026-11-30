@@ -161,6 +161,17 @@ describe("whether a roster round still runs here", () => {
 		expect(round?.reviewersUpMs).toBeUndefined();
 	});
 
+	it("says how long its reviewers' processes have run once two are asked", async () => {
+		const now = Date.now();
+		const run = runNamed("council", now - 90_000);
+		reviewer(run, "hawk", { ...held(now), childStartedAt: now - 80_000 });
+		reviewer(run, "owl", { ...held(now), childStartedAt: now - 75_000 });
+
+		const [round] = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
+
+		expect(round?.reviewersUpMs).toBe(75_000);
+	});
+
 	it("lists the machine's processes once a look, however many reviewers it reads", async () => {
 		const now = Date.now();
 		const run = runNamed("council", now - 5 * 60_000);

@@ -499,9 +499,12 @@ async function stillRunning(
 		}
 	}
 	if (reviewersRunning === 0) return undefined;
-	// A council asks its lead alone, and the rest once the lead has first
-	// answered (council.ts), so one reviewer asked says nothing of when
-	// the round's load is over: its processes count once two are asked.
+	// A council asks its lead alone, and those sharing its request once
+	// the lead first responds (council.ts), so one reviewer asked says
+	// nothing of when the round's load is over: its processes count once
+	// two are asked. That holds for a roster of one model, as rounds run;
+	// one of several asks the others beside the lead, and nothing here
+	// says how many it has, so it may read settled sooner.
 	const reviewersUpMs = reviewers.length >= 2 ? youngestUp(upFor) : undefined;
 	return reviewersUpMs === undefined
 		? { runId: run.name, reviewersRunning, runningMs }
