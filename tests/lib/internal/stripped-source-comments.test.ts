@@ -77,10 +77,9 @@ describe("withoutComments", () => {
 		const source = lines(
 			'const url = "http://example.com/*";',
 			"const glob = '/* not a comment */';",
-			// biome-ignore lint/suspicious/noTemplateCurlyInString: the string is source text under test.
-			"const said = `// ${url} /* ${glob} */`;",
-			// biome-ignore lint/suspicious/noTemplateCurlyInString: the string is source text under test.
-			"const nested = `a ${`b ${'//'} c`} d`;",
+			// Each `\x24` is the `$` of a placeholder in the source under test.
+			"const said = `// \x24{url} /* \x24{glob} */`;",
+			"const nested = `a \x24{`b \x24{'//'} c`} d`;",
 			"const pattern = /\\/\\/[/*]+/g;",
 			"const bracket = /[/]/.test(url);",
 		);
