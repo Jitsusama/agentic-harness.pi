@@ -62,7 +62,7 @@ export function backUnread(path: string): string {
 
 /** Said in the void when a bare /away can't tell whether the machine is away. */
 export function voidUnread(path: string): string {
-	return `The machine's away word at ${path} can't be read, so whether the others are away can't be told, and nothing was changed. /away off tries to rewrite it; if it can't, what is at that path has to be removed, then /away off run again, or the others stay away.`;
+	return `The machine's away word at ${path} can't be read, so whether the others are away can't be told, and nothing was changed. /away off rewrites it as nobody away when it can; if it can't, remove what is at that path first. Then /away sends the others away.`;
 }
 
 /** Said in the void, which stays at hand while the rest of the machine is away. */

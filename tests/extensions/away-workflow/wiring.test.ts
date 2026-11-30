@@ -978,8 +978,11 @@ describe("across the machine", () => {
 			"not a word",
 		);
 		expect(pi.notices.at(-1)).toContain(`word at ${machineAwayPath()}`);
-		expect(pi.notices.at(-1), "and says to run it again").toContain(
-			"then /away off run again",
+		expect(pi.notices.at(-1), "and how to end it").toContain(
+			"/away off rewrites it as nobody away",
+		);
+		expect(pi.notices.at(-1), "and how to leave after").toContain(
+			"Then /away sends the others away",
 		);
 	});
 
