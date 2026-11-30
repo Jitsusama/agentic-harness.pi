@@ -46,6 +46,8 @@ function procWith(
 /** A cgroup under the account's user manager. */
 const USER = "/user.slice/user-1000.slice/user@1000.service";
 
+// Linux's reap, which reads /proc, named so a Mac runs it too rather
+// than its own `ps` reading.
 describe("reaping a call", () => {
 	it("kills every process carrying the call's mark, and nothing else", () => {
 		const procRoot = procWith({
@@ -56,7 +58,12 @@ describe("reaping a call", () => {
 		});
 		const killed: number[] = [];
 
-		reap("one", { procRoot, self: 104, kill: (pid) => killed.push(pid) });
+		reap("one", {
+			procRoot,
+			self: 104,
+			kill: (pid) => killed.push(pid),
+			platform: "linux",
+		});
 
 		expect(killed).toEqual([101]);
 	});
@@ -86,6 +93,7 @@ describe("reaping a call", () => {
 			self: 100,
 			jobs: "jobs.slice/jobs.service",
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(
@@ -111,6 +119,7 @@ describe("reaping a call", () => {
 			self: 100,
 			jobs: undefined,
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(killed, "the one moved to a scope of its own lives").toEqual([101]);
@@ -133,6 +142,7 @@ describe("reaping a call", () => {
 			self: 100,
 			jobs: undefined,
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(killed, "the spawner's dies; the tunnel's scope lives").toEqual([
@@ -146,6 +156,7 @@ describe("reaping a call", () => {
 		reap("one", {
 			procRoot: join(tmpdir(), "no-such-proc-here"),
 			kill: (pid) => killed.push(pid),
+			platform: "linux",
 		});
 
 		expect(killed).toEqual([]);
@@ -256,3 +267,76 @@ describe.skipIf(!linux)(
 		});
 	},
 );
+
+// A Mac has no /proc, so its stop read none and leaked every straggler
+// (#2495 F18): it reads `ps` instead, where no cgroup moves one out.
+describe("reaping a call on a Mac", () => {
+	it("kills every process ps shows carrying the call's mark, and nothing else", () => {
+		const environments = new Map<number, Record<string, string>>([
+			[101, { HOME: "/h", [CALL_VARIABLE]: "one" }],
+			[102, { [CALL_VARIABLE]: "two" }],
+			[103, {}],
+			[104, { [CALL_VARIABLE]: "one" }],
+		]);
+		const killed: number[] = [];
+
+		reap("one", {
+			platform: "darwin",
+			self: 104,
+			environments: () => environments,
+			kill: (pid) => killed.push(pid),
+		});
+
+		expect(killed, "only the marked, never itself").toEqual([101]);
+	});
+
+	it("looks again for what the call started as it went, a few times at most", () => {
+		const looks: number[][] = [
+			[201],
+			[201, 202],
+			[201, 202, 203],
+			[204],
+			[205],
+		];
+		let look = 0;
+		const killed: number[] = [];
+
+		reap("one", {
+			platform: "darwin",
+			self: 1,
+			environments: () =>
+				new Map(
+					(looks[look++] ?? []).map((pid) => [pid, { [CALL_VARIABLE]: "one" }]),
+				),
+			kill: (pid) => killed.push(pid),
+		});
+
+		expect(killed).toEqual([201, 202, 203]);
+	});
+
+	it("reads the mark from the variable it is asked to, as /proc's reap does", () => {
+		const killed: number[] = [];
+		reap("one", {
+			platform: "darwin",
+			self: 1,
+			variable: "PI_NEST_RUN",
+			environments: () =>
+				new Map<number, Record<string, string>>([
+					[301, { PI_NEST_RUN: "one" }],
+					[302, { [CALL_VARIABLE]: "one" }],
+				]),
+			kill: (pid) => killed.push(pid),
+		});
+		expect(killed, "only what carries the asked variable").toEqual([301]);
+	});
+
+	it("kills nothing where ps can't be read", () => {
+		const killed: number[] = [];
+		reap("one", {
+			platform: "darwin",
+			environments: () => undefined,
+			kill: (pid) => killed.push(pid),
+		});
+		expect(killed).toEqual([]);
+	});
+});

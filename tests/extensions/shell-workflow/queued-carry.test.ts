@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	COMMAND_STUB,
 	KEEP_VARIABLE,
+	KEEPING_STUB,
 } from "../../../extensions/shell-workflow/command-line.ts";
 import { keepsOnDisk } from "../../../extensions/shell-workflow/keeping.ts";
 import { timedKeeping } from "../../../extensions/shell-workflow/timed-keeping.ts";
@@ -49,7 +50,7 @@ function operations(queued: boolean, pollMs = 10) {
 	made.push(dir);
 	const running = shell();
 	const keeping = keepsOnDisk(running, {
-		can: () => true,
+		stub: () => KEEPING_STUB,
 		folder: () => join(dir, "kept"),
 	});
 	const timed = timedKeeping(keeping, {

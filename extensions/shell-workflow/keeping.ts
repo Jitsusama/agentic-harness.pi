@@ -27,6 +27,7 @@ import {
 	markCarried,
 	pidOf,
 	rollIfFull,
+	stubFor,
 } from "../../lib/internal/shell/kept.ts";
 import {
 	disownKeptJob,
@@ -36,7 +37,7 @@ import { removeKept } from "../../lib/internal/shell/kept-removal.ts";
 import { CALL_VARIABLE } from "../../lib/internal/shell/reap.ts";
 import { MAX_TIMEOUT_MS } from "../../lib/internal/shell/spawner.ts";
 import type { JobCarry } from "../../lib/jobs/index.ts";
-import { COMMAND_STUB, KEEP_VARIABLE, KEEPING_STUB } from "./command-line.ts";
+import { COMMAND_STUB, KEEP_VARIABLE } from "./command-line.ts";
 
 /** How much output passes between looks at whether `.out` is full. */
 const LOOK_EVERY_BYTES = KEPT_BYTES / 16;
@@ -46,15 +47,20 @@ const MS_PER_SECOND = 1000;
 /** What the operations need, for tests to stand in for. */
 export interface KeepingOptions {
 	/**
-	 * Whether a call can be kept: GNU tee, bash, and no pi-spawner or one
-	 * that spares kept commands when pi goes; asked with
+	 * The stub that keeps a call (kept.ts' keepingStub), or nothing where
+	 * none can: bash, a tee that writes on once pi has gone, and no
+	 * pi-spawner or one that spares kept commands when pi goes. Asked with
 	 * the call's environment when it has one, since its PATH finds the tee
 	 * it runs, and waited on without holding pi's loop.
 	 */
-	readonly can: (env?: NodeJS.ProcessEnv) => boolean | Promise<boolean>;
+	readonly stub: (
+		env?: NodeJS.ProcessEnv,
+	) => string | undefined | Promise<string | undefined>;
 	/** Where the calls' files go. */
 	readonly folder?: () => string;
 	readonly now?: () => number;
+	/** The platform whose command line a kept call gets; this process's by default. */
+	readonly platform?: NodeJS.Platform;
 }
 
 /** pi's operations with each call kept, and how a call is carried. */
@@ -85,7 +91,7 @@ function heldLimit(timeout: number | undefined): number | undefined {
 	return limit <= MAX_TIMEOUT_MS ? limit : undefined;
 }
 
-/** `ops`, keeping each call it runs while `options.can` says it may. */
+/** `ops`, keeping each call it runs with the stub `options.stub` answers. */
 export function keepsOnDisk(
 	ops: BashOperations,
 	options: KeepingOptions,
@@ -98,7 +104,8 @@ export function keepsOnDisk(
 		operations: {
 			async exec(command, cwd, call) {
 				if (command !== COMMAND_STUB) return await ops.exec(command, cwd, call);
-				if (!(await options.can(call.env))) {
+				const stub = await options.stub(call.env);
+				if (stub === undefined) {
 					if (call.signal) unkept.add(call.signal);
 					return await ops.exec(command, cwd, call);
 				}
@@ -146,7 +153,8 @@ export function keepsOnDisk(
 				else call.signal?.addEventListener("abort", stop, { once: true });
 				const { timeout: _held, ...rest } = call;
 				try {
-					const ended = await ops.exec(KEEPING_STUB, cwd, {
+					const line = stubFor(stub, kept.mark, options.platform);
+					const ended = await ops.exec(line, cwd, {
 						...rest,
 						signal: stopping.signal,
 						onData,

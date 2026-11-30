@@ -4,23 +4,42 @@
  * with its output, and a stop or a time limit killing its work.
  */
 
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	alive,
 	CALLS_WATCHED_MS,
 	type CarriedShell,
 	carriesMark,
 	isCarriedShell,
+	type MacReading,
 	provedCall,
+	stopCarried,
 	watchCarried,
 	withinWatch,
 } from "../../../../lib/internal/shell/carried.ts";
 import { makeKept } from "../../../../lib/internal/shell/kept.ts";
 
+/** How long a killed process may take to go. */
+const GONE_WITHIN_MS = 5_000;
+
+/** How long a spared process is watched for an end that never comes. */
+const SPARED_FOR_MS = 300;
+
+// The processes a test started, killed after it whatever it asserted.
+const running: number[] = [];
 const made: string[] = [];
 afterEach(() => {
+	for (const pid of running.splice(0)) {
+		try {
+			process.kill(pid, "SIGKILL");
+		} catch {
+			// Gone already, as the test meant.
+		}
+	}
 	for (const dir of made.splice(0))
 		rmSync(dir, { recursive: true, force: true });
 });
@@ -45,32 +64,40 @@ async function carried(
 const QUICK = 1;
 
 // A pid reused by another process after a restart is not the call's shell.
+// Linux's reading of /proc, named so a Mac runs it too rather than its
+// own `ps` reading.
 describe("whether a pid is still the call it was", () => {
 	const environ = (entries: string[]) => () => `${entries.join("\0")}\0`;
+	const linux = { platform: "linux" } as const;
 
 	it("is when its environment carries the call's mark", () => {
 		expect(
-			carriesMark(4242, "m1", environ(["PATH=/bin", "PI_BASH_CALL=m1"])),
+			carriesMark(4242, "m1", environ(["PATH=/bin", "PI_BASH_CALL=m1"]), linux),
 			"a pid whose environment carries the mark is the call",
 		).toBe(true);
 	});
 
 	it("is not when it carries another mark or none", () => {
 		expect(
-			carriesMark(4242, "m1", environ(["PI_BASH_CALL=m2"])),
+			carriesMark(4242, "m1", environ(["PI_BASH_CALL=m2"]), linux),
 			"another call's mark is not this call",
 		).toBe(false);
 		expect(
-			carriesMark(4242, "m1", environ(["PATH=/bin"])),
+			carriesMark(4242, "m1", environ(["PATH=/bin"]), linux),
 			"a pid with no mark is not this call",
 		).toBe(false);
 	});
 
 	it("leaves the pid to say when its environment can't be read", () => {
 		expect(
-			carriesMark(4242, "m1", () => {
-				throw new Error("EACCES");
-			}),
+			carriesMark(
+				4242,
+				"m1",
+				() => {
+					throw new Error("EACCES");
+				},
+				linux,
+			),
 			"an unreadable environment leaves the pid to say",
 		).toBe(true);
 	});
@@ -79,19 +106,26 @@ describe("whether a pid is still the call it was", () => {
 	// lead anyone's group by then (#1981 F71).
 	it("is proved only by an environment read that carries the mark, and never for pid 1 or below", () => {
 		const marked = environ(["PI_BASH_CALL=m1"]);
-		expect(provedCall(4242, "m1", marked), "read, with the mark").toBe(true);
+		expect(provedCall(4242, "m1", marked, linux), "read, with the mark").toBe(
+			true,
+		);
 		expect(
-			provedCall(4242, "m1", environ(["PI_BASH_CALL=m2"])),
+			provedCall(4242, "m1", environ(["PI_BASH_CALL=m2"]), linux),
 			"another's mark",
 		).toBe(false);
 		expect(
-			provedCall(4242, "m1", () => {
-				throw new Error("EACCES");
-			}),
+			provedCall(
+				4242,
+				"m1",
+				() => {
+					throw new Error("EACCES");
+				},
+				linux,
+			),
 			"unreadable proves nothing",
 		).toBe(false);
 		for (const pid of [1, 0, -1, 1.5])
-			expect(provedCall(pid, "m1", marked), `pid ${pid}`).toBe(false);
+			expect(provedCall(pid, "m1", marked, linux), `pid ${pid}`).toBe(false);
 	});
 });
 
@@ -204,5 +238,94 @@ describe("carried work", () => {
 			isCarriedShell({ ...(await carried()), dumps: "yes" }),
 			"one that says it otherwise",
 		).toBe(false);
+	});
+});
+
+// A Mac has no /proc: its proof is what `ps` shows of the pid's command
+// line, since Apple's /bin/bash shows `-E` no environment. A pid it can't
+// say of, gone or printed twice, is never proved the call, so a stop never
+// kills a pid taken again with its group (#2495 F23, F17); but a look
+// leaves it running, as an unreadable /proc does, so a ps that fails is
+// never said to have ended a call that runs on (#2495 F83, F89).
+describe("whether a pid is still the call it was, on a Mac", () => {
+	const unreadable = () => {
+		throw new Error("no /proc");
+	};
+	const showing =
+		(shell: number | false | undefined, asked: string[] = []) =>
+		(): MacReading => ({
+			platform: "darwin",
+			shell: (_pid, mark) => {
+				asked.push(mark);
+				return shell;
+			},
+			environments: () => new Map(),
+		});
+	const marked = showing(4242);
+	const another = showing(false);
+	const none = showing(undefined);
+
+	it("is where ps proves the call's shell or can't say, never where it shows another's", () => {
+		const asked: string[] = [];
+		expect(
+			carriesMark(4242, "m1", unreadable, showing(4242, asked)()),
+			"proved",
+		).toBe(true);
+		expect(asked, "asked of the call's own mark").toEqual(["m1"]);
+		expect(carriesMark(4242, "m1", unreadable, another()), "another's").toBe(
+			false,
+		);
+		expect(
+			carriesMark(4242, "m1", unreadable, none()),
+			"one ps can't say of is left to its pid",
+		).toBe(true);
+	});
+
+	it("is there while ps shows its mark or can't say, and not once it shows another's", () => {
+		expect(alive(process.pid, "m1", marked()), "shown marked").toBe(true);
+		expect(alive(process.pid, "m1", none()), "ps can't say").toBe(true);
+		expect(alive(process.pid, "m1", another()), "another's").toBe(false);
+	});
+
+	it("is proved only where ps shows the mark, never for pid 1 or below", () => {
+		expect(provedCall(4242, "m1", unreadable, marked())).toBe(true);
+		expect(provedCall(4242, "m1", unreadable, another())).toBe(false);
+		expect(provedCall(4242, "m1", unreadable, none())).toBe(false);
+		expect(provedCall(1, "m1", unreadable, marked()), "pid 1").toBe(false);
+	});
+
+	it("is stopped with its group only once ps proves it, its stragglers reaped by mark", async () => {
+		const leader = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+		const pid = leader.pid ?? 0;
+		running.push(pid);
+		const exited = new Promise<"exited">((done) =>
+			leader.once("exit", () => done("exited")),
+		);
+		const runningAfter = (ms: number) =>
+			new Promise<"running">((done) => setTimeout(() => done("running"), ms));
+		let reapLooks = 0;
+		const work = await carried({ pid, mark: "m1" });
+		stopCarried(work, {
+			platform: "darwin",
+			shell: () => undefined,
+			environments: () => {
+				reapLooks++;
+				return new Map();
+			},
+		});
+		expect(
+			await Promise.race([exited, runningAfter(SPARED_FOR_MS)]),
+			"a pid ps can't prove is spared",
+		).toBe("running");
+		expect(reapLooks, "its mark still reaped").toBeGreaterThan(0);
+		stopCarried(work, {
+			platform: "darwin",
+			shell: () => pid,
+			environments: () => new Map(),
+		});
+		expect(
+			await Promise.race([exited, runningAfter(GONE_WITHIN_MS)]),
+			"one ps proves is killed",
+		).toBe("exited");
 	});
 });

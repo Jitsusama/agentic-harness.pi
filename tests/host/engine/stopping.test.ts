@@ -5,15 +5,23 @@
  * one after a failed reading, or any outside a start) reads it whole;
  * and the start's reap of the whole key spares what a child parked.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { TableUnread } from "../../../host/engine/darwin-process-table.ts";
 import { LEFT_FILE } from "../../../host/engine/left-running.ts";
 import { carryEnds, stopKeeping } from "../../../host/engine/stopping.ts";
 import {
 	conversationMarker,
 	type ProcessTable,
+	REAP_WAITED,
 } from "../../../host/engine/tool-children.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { CALL_VARIABLE } from "../../../lib/internal/shell/reap.ts";
@@ -56,30 +64,190 @@ function countingTable(
 	return table;
 }
 
-describe("a start's reaps", () => {
-	const dirs: string[] = [];
-	afterEach(() => {
-		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true });
-	});
-	function keeping(
-		table: ProcessTable,
-		reported: unknown[] = [],
-		kept: readonly { session: string; mark: string }[] = [],
-	) {
-		const stateDir = mkdtempSync(join(tmpdir(), "stopping-"));
-		dirs.push(stateDir);
-		if (kept.length > 0)
-			writeFileSync(
-				join(stateDir, LEFT_FILE),
-				JSON.stringify(kept.map((call) => ({ ...call, at: Date.now() }))),
-			);
-		return stopKeeping({
-			stateDir,
-			report: (error) => reported.push(error),
-			table,
-		});
-	}
+/** A counting table some of whose processes hide their marks, as a Mac's. */
+function hidingTable(envs: Record<number, Record<string, string>>) {
+	return Object.assign(countingTable(envs), { marksHidden: true as const });
+}
 
+/** A counting table whose first look fails for the moment, then answers. */
+function failingAtFirstLook(envs: Record<number, Record<string, string>>) {
+	const table = countingTable(envs);
+	const listed = table.pids;
+	let looks = 0;
+	table.pids = () => {
+		looks += 1;
+		if (looks === 1) throw new TableUnread("ps failed for the moment");
+		return listed();
+	};
+	return table;
+}
+
+const dirs: string[] = [];
+afterEach(() => {
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true });
+});
+
+/** A stop's keeper over `table`, in a state folder of its own. */
+function keeping(
+	table: ProcessTable,
+	reported: unknown[] = [],
+	kept: readonly { session: string; mark: string }[] = [],
+) {
+	const stateDir = mkdtempSync(join(tmpdir(), "stopping-"));
+	dirs.push(stateDir);
+	if (kept.length > 0)
+		writeFileSync(
+			join(stateDir, LEFT_FILE),
+			JSON.stringify(kept.map((call) => ({ ...call, at: Date.now() }))),
+		);
+	return stopKeeping({
+		stateDir,
+		report: (error) => reported.push(error),
+		table,
+	});
+}
+
+// #2495 round 5's B: a Mac's ps failing for the moment, then answering.
+describe("a park whose look at the table fails", () => {
+	it("ends none of what its ended calls left, and says its reap waited", async () => {
+		const table = countingTable({
+			1: {},
+			10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks === 1) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const reported: unknown[] = [];
+		await keeping(table, reported).afterRelease("a", { parking: true });
+		expect(table.killed, "a dev server a park keeps").toEqual([]);
+		expect(reported).toEqual([
+			"Kept running through a's park all it left, since the process table failed to read for the moment",
+			`${REAP_WAITED} of a`,
+		]);
+	});
+
+	// #2495's round after round 5, A: nothing later may end what it kept.
+	it("keeps all it left through the wake's reap and the next host's start", async () => {
+		const gone = { key: HOST.key, mark: "77:0" };
+		const table = countingTable({
+			1: {},
+			10: { ...conversationMarker("a", gone), [CALL_VARIABLE]: "call-1" },
+			20: conversationMarker("b", gone),
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks === 1) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const stopping = keeping(table);
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.reap("a");
+		await stopping.reapEarlier(HOST.key);
+		expect(table.killed, "only what another conversation left").toEqual([20]);
+	});
+});
+
+// #2495's light rounds at 85c3fc8c and a07c4c26: Apple's programs show ps
+// no environment, so a loop asleep in them carries no mark a look can see,
+// whether forked or exec'd.
+describe("a park where some processes hide their marks", () => {
+	it("keeps all it left, through the wake's reap and the next host's start, to its close", async () => {
+		const gone = { key: HOST.key, mark: "77:0" };
+		const table = Object.assign(
+			countingTable({
+				1: {},
+				10: { ...conversationMarker("a", gone), [CALL_VARIABLE]: "call-1" },
+				11: conversationMarker("a", gone),
+				20: conversationMarker("b", gone),
+			}),
+			{ marksHidden: true as const },
+		);
+		const reported: unknown[] = [];
+		const stopping = keeping(table, reported);
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.reap("a");
+		await stopping.reapEarlier(HOST.key);
+		expect(table.killed, "only what another conversation left").toEqual([20]);
+		expect(reported).toContain(
+			"Kept running through a's park all it left, since this machine's process table can't name every process by its call",
+		);
+		await stopping.dropped("a");
+		expect(table.killed.slice(1).sort(), "its own, at its close").toEqual([
+			10, 11,
+		]);
+	});
+
+	// #2495's light round at bc1aeeaa, A: a note that didn't land keeps nothing.
+	it("ends nothing where its note fails to land, and says its reap waited", async () => {
+		const table = Object.assign(
+			countingTable({
+				1: {},
+				10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+			}),
+			{ marksHidden: true as const },
+		);
+		const reported: unknown[] = [];
+		const stopping = keeping(table, reported);
+		mkdirSync(join(dirs.at(-1) ?? "", LEFT_FILE));
+		await stopping.afterRelease("a", { parking: true });
+		expect(table.killed, "a dev server a park keeps").toEqual([]);
+		expect(reported).toContain(`${REAP_WAITED} of a`);
+	});
+
+	// #2495's light round at af72de25, A: the keep is owed until it lands.
+	// #2495's light round at d367fa67, A and B: the note written again is on
+	// disk, for the next host, whichever look owed it.
+	it.each([
+		["hides its marks", hidingTable],
+		["fails to read at the park", failingAtFirstLook],
+	])(
+		"keeps what it left, where the table %s, through the wake's reap, writing the note again, to its close",
+		async (_, made) => {
+			const table = made({
+				1: {},
+				10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+			});
+			const reported: unknown[] = [];
+			const stopping = keeping(table, reported);
+			const blocked = join(dirs.at(-1) ?? "", LEFT_FILE);
+			mkdirSync(blocked);
+			await stopping.afterRelease("a", { parking: true });
+			await stopping.reap("a");
+			expect(table.killed, "while the note still fails").toEqual([]);
+			rmSync(blocked, { recursive: true });
+			await stopping.reap("a");
+			expect(table.killed, "once the note lands").toEqual([]);
+			expect(JSON.parse(readFileSync(blocked, "utf8"))).toEqual([
+				expect.objectContaining({ session: "a", whole: true }),
+			]);
+			await stopping.dropped("a");
+			expect(table.killed, "at its close").toEqual([10]);
+		},
+	);
+
+	it("ends at its close what it left where the note never landed", async () => {
+		const table = Object.assign(
+			countingTable({
+				1: {},
+				10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+			}),
+			{ marksHidden: true as const },
+		);
+		const stopping = keeping(table);
+		mkdirSync(join(dirs.at(-1) ?? "", LEFT_FILE));
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.dropped("a");
+		expect(table.killed).toEqual([10]);
+	});
+});
+
+describe("a start's reaps", () => {
 	it("read the table once for every conversation's first reap", async () => {
 		const table = countingTable({
 			1: {},

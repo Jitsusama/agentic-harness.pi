@@ -15,7 +15,7 @@ import type { SessionRef } from "../../lib/core/session/index.ts";
 import { commandWrapFor } from "../../lib/internal/fence/fence-mac-command.ts";
 import { placedCommand } from "../../lib/internal/priority/place.ts";
 import type { Sandbox } from "../../lib/internal/sandbox/sandbox.ts";
-import { isBash, teePersists } from "../../lib/internal/shell/kept.ts";
+import { isBash, keepingStub } from "../../lib/internal/shell/kept.ts";
 import { keptApart } from "../../lib/internal/shell/kept-apart.ts";
 import {
 	type SpawnerOptions,
@@ -99,13 +99,13 @@ export function agentBash(
 	// from before kept commands kills them all when this pi goes, so
 	// through it nothing is kept, and each call holds a move.
 	const kept = keepsOnDisk(spawning, {
-		can: async (env) => {
-			if (!isBash(settings.shellPath)) return false;
-			const [tee, spared] = await Promise.all([
-				teePersists(env?.PATH),
+		stub: async (env) => {
+			if (!isBash(settings.shellPath)) return undefined;
+			const [stub, spared] = await Promise.all([
+				keepingStub(env?.PATH),
 				spawning.spares(),
 			]);
-			return tee && spared;
+			return spared ? stub : undefined;
 		},
 	});
 	// A time limit on work the queue holds starts when its turn does.

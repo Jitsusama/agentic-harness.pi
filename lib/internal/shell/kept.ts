@@ -68,6 +68,7 @@ import { basename, join } from "node:path";
 import { isPassingFault } from "../files/errno.ts";
 import { stateDir } from "../paths.ts";
 import { processGlobal } from "../process/process-global.ts";
+import { callComment } from "./darwin-ps.ts";
 
 /** The variable a bash call's command travels in (shell-workflow's command-line.ts). */
 export const COMMAND_VARIABLE = "PI_BASH_COMMAND";
@@ -92,6 +93,7 @@ export const KEEP_VARIABLE = "PI_BASH_KEEP";
  * command left running with its output keeps the tee open, so the wait
  * stops after a second, as the watchdog's signal says, as pi stops
  * reading what such a child writes.
+ * A Mac's bash can't wait so, and runs its own (`keepingStub`).
  */
 export const KEEPING_STUB = [
 	`printf '%s\\n' "$$" > "$${KEEP_VARIABLE}.pid"`,
@@ -262,6 +264,12 @@ export interface CarriedCalls {
 	readonly marks: ReadonlySet<string>;
 	/** Their shells' process groups: each shell leads its own. */
 	readonly groups: ReadonlySet<number>;
+	/**
+	 * Conversations every process of which is spared: a park whose look at
+	 * the process table failed can't say which calls left what, so it keeps
+	 * the lot (host/engine/left-running.ts).
+	 */
+	readonly conversations?: ReadonlySet<string>;
 	/**
 	 * The folder or some call's file failed to read for the moment, such
 	 * as with too many open files, so whom to spare isn't known and a reap
@@ -492,15 +500,109 @@ export function teePersists(
 	const key = path ?? "";
 	const known = persistsOn.get(key);
 	if (known !== undefined) return known;
-	const asked = askTee(path);
+	const asked = askTee(path, ["-p"]);
 	persistsOn.set(key, asked);
 	return asked;
 }
 
-/** Run `tee -p` on empty input, under `path`, and hear whether it took it. */
-function askTee(path: string | undefined): Promise<boolean> {
+/** What {@link teeRuns} found, or is finding, by the PATH it was asked with. */
+const runsOn = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether the `tee` that `path` finds runs at all, flags aside: a Mac's
+ * own (BSD's) takes no `-p`, yet with SIGPIPE ignored it warns on a
+ * write that fails and writes on to its file, as GNU's `-p` does (tee.c
+ * in Apple's file_cmds and FreeBSD's usr.bin/tee). Each PATH is asked
+ * once, as {@link teePersists} asks.
+ */
+function teeRuns(path: string | undefined): Promise<boolean> {
+	const key = path ?? "";
+	const known = runsOn.get(key);
+	if (known !== undefined) return known;
+	const asked = askTee(path, []);
+	runsOn.set(key, asked);
+	return asked;
+}
+
+/** How long a Mac's stub waits between looks at whether its tee has ended. */
+const TEE_LOOK_SECONDS = 0.02;
+
+/** How many looks a Mac's stub takes, a second's worth, as Linux's waits. */
+const TEE_LOOKS = 50;
+
+/**
+ * The keeping stub a Mac runs, its tee started with `teeFlags`: Linux's,
+ * bar how it waits for its tee. A Mac's bash is 3.2, whose `wait` says a
+ * process substitution's pid "is not a child of this shell" and returns
+ * at once, so the shell exited before its tee had written and pi lost
+ * the call's last output; and the watchdog's `<>` open of a pipe, which
+ * XNU's /dev/fd refuses for a pipe's read end. So it looks whether the
+ * tee is there every {@link TEE_LOOK_SECONDS}, for at most a second, as
+ * Linux's watchdog stops its wait. With no `sleep` on the PATH it waits
+ * for nothing, as a shell that could not wait did before, rather than
+ * saying "command not found" at each look.
+ *
+ * Its shell's output goes to the tee by `exec`, kept on fds 3 and 4 and
+ * put back once the call ends, rather than by a redirection on a group
+ * around the call: bash 3.2 runs a subshell's EXIT trap only after such
+ * a redirection is undone, so what the trap printed missed the tee and
+ * the kept output lost it.
+ */
+function darwinKeepingStub(teeFlags: string): string {
+	return [
+		`printf '%s\\n' "$$" > "$${KEEP_VARIABLE}.pid"`,
+		`exec 3>&1 4>&2 > >(trap '' PIPE; exec tee ${teeFlags} "$${KEEP_VARIABLE}.out") 2>&1`,
+		"t=$!",
+		`( eval "unset ${COMMAND_VARIABLE} ${KEEP_VARIABLE}; $${COMMAND_VARIABLE}" )`,
+		"s=$?",
+		"exec 1>&3 2>&4 3>&- 4>&-",
+		"n=0",
+		`command -v sleep >/dev/null 2>&1 && while kill -0 $t 2>/dev/null && [ $n -lt ${TEE_LOOKS} ]; do sleep ${TEE_LOOK_SECONDS}; n=$((n+1)); done`,
+		`printf '%s\\n' "$s" > "$${KEEP_VARIABLE}.end"`,
+		"exit $s",
+	].join("; ");
+}
+
+/**
+ * The kept call's command line on `platform`: on a Mac, `stub` ended
+ * with the comment naming the call `mark` names (darwin-ps.ts), since
+ * there `ps` shows its shell's command line, never the environment
+ * Apple's /bin/bash keeps; elsewhere `stub` as it is.
+ */
+export function stubFor(
+	stub: string,
+	mark: string | undefined,
+	platform: NodeJS.Platform = process.platform,
+): string {
+	if (platform !== "darwin" || mark === undefined) return stub;
+	const comment = callComment(mark);
+	return comment === undefined ? stub : `${stub} ${comment}`;
+}
+
+/**
+ * The stub that keeps a call on this `platform` with the tee `path`
+ * finds, or nothing when none can: Linux's needs a tee that takes `-p`;
+ * a Mac's waits as its bash 3.2 can, and takes its own tee, which writes
+ * on without `-p`, or a GNU one, given `-p`, from a PATH that finds it.
+ * Anywhere else Linux's is kept to, as before.
+ */
+export async function keepingStub(
+	path: string | undefined = process.env.PATH,
+	platform: NodeJS.Platform = process.platform,
+): Promise<string | undefined> {
+	const persists = await teePersists(path);
+	if (platform !== "darwin") return persists ? KEEPING_STUB : undefined;
+	if (persists) return darwinKeepingStub("-p -a");
+	return (await teeRuns(path)) ? darwinKeepingStub("-a") : undefined;
+}
+
+/**
+ * Run `tee` with `flags` on empty input, under `path`, and hear whether
+ * it took them.
+ */
+function askTee(path: string | undefined, flags: string[]): Promise<boolean> {
 	return new Promise((resolve) => {
-		const tee = spawn("tee", ["-p", "/dev/null"], {
+		const tee = spawn("tee", [...flags, "/dev/null"], {
 			stdio: ["pipe", "ignore", "ignore"],
 			timeout: TEE_TIMEOUT_MS,
 			...(path === undefined ? {} : { env: { ...process.env, PATH: path } }),

@@ -5,6 +5,10 @@
  * in its pi takes its files with it, and one handed on leaves them, its
  * status written whatever the command did on its way out, and all it
  * says once whatever read it has gone.
+ *
+ * Long because every case drives the one keeping stub on a real bash,
+ * through the same fixtures for its tee, its folder and its platform, so
+ * splitting it would copy those fixtures into each part.
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -31,10 +35,12 @@ import {
 } from "../../../extensions/shell-workflow/command-line.ts";
 import { keepsOnDisk } from "../../../extensions/shell-workflow/keeping.ts";
 import { isCarriedShell } from "../../../lib/internal/shell/carried.ts";
+import { namesCall } from "../../../lib/internal/shell/darwin-ps.ts";
 import {
 	endOf,
+	KEEPING_STUB,
+	keepingStub,
 	outputOf,
-	teePersists,
 } from "../../../lib/internal/shell/kept.ts";
 import {
 	forgetKeptJob,
@@ -131,16 +137,20 @@ afterEach(() => {
 		rmSync(dir, { recursive: true, force: true });
 });
 
-/** Keeping operations over real bash, their files in a folder of their own. */
-function keeping() {
+/**
+ * Keeping operations over real bash, their files in a folder of their
+ * own, each call kept with the stub this machine's tee gives on `platform`.
+ */
+function keeping(platform: NodeJS.Platform = process.platform) {
 	const dir = mkdtempSync(join(tmpdir(), "keeping-"));
 	made.push(dir);
 	const folder = join(dir, "kept");
 	return {
 		folder,
 		...keepsOnDisk(createLocalBashOperations(), {
-			can: () => true,
+			stub: () => (platform === "darwin" ? macStub : machineStub),
 			folder: () => folder,
+			platform,
 		}),
 	};
 }
@@ -216,10 +226,17 @@ async function run(
 	return { code: result.exitCode, read };
 }
 
-// What the stub writes goes through `tee -p`, which a Mac's tee lacks, so
-// pi keeps no call there (agent-bash.ts). Linux carries coreutils' tee,
-// which has had -p since 8.24, so there a slow probe never skips these.
-const teeKeeps = process.platform === "linux" || (await teePersists());
+// What the stub writes goes through a tee that writes on once pi has
+// gone: GNU's `-p`, or a Mac's own (kept.ts), asked of this machine's tee
+// once rather than at each call. Linux carries coreutils' tee, which has
+// had -p since 8.24, so there a slow probe never skips these: Linux's own
+// stub is taken as it is.
+const machineStub =
+	(await keepingStub()) ??
+	(process.platform === "linux" ? KEEPING_STUB : undefined);
+const macStub = await keepingStub(undefined, "darwin");
+const teeKeeps = machineStub !== undefined;
+const macKeeps = macStub !== undefined;
 
 /**
  * How long a kept call's files may take to show or go on a loaded machine:
@@ -283,7 +300,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 		made.push(dir);
 		const folder = join(dir, "kept");
 		const off = keepsOnDisk(createLocalBashOperations(), {
-			can: () => false,
+			stub: () => undefined,
 			folder: () => folder,
 		});
 		const signal = new AbortController().signal;
@@ -385,7 +402,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 			const folder = join(dir, "kept");
 			const reader = readsUntilItLeaves();
 			const kept = keepsOnDisk(reader.operations, {
-				can: () => true,
+				stub: () => machineStub,
 				folder: () => folder,
 			});
 			const signal = new AbortController().signal;
@@ -458,7 +475,7 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 					return { exitCode: 0 };
 				},
 			},
-			{ can: () => true, folder: () => folder },
+			{ stub: () => KEEPING_STUB, folder: () => folder },
 		);
 		await run(kept.operations, "true", signal);
 		expect(
@@ -693,6 +710,119 @@ describe("a kept call", { timeout: LOADED_CASE_MS }, () => {
 	});
 });
 
+// A Mac's bash is 3.2, whose `wait` can't wait for the stub's tee, so its
+// stub looks for the tee instead (kept.ts); these drive that stub here,
+// with this machine's tee and bash.
+/** How many quick calls are timed together, against a second's looks each. */
+const QUICK_CALLS = 10;
+
+/** How long a Mac's stub looks for its tee at most: a second. */
+const LOOKS_MS = 1000;
+
+describe("a kept call, kept as on a Mac", { timeout: LOADED_CASE_MS }, () => {
+	it.skipIf(!macKeeps)("reads as it did and says its status", async () => {
+		const kept = keeping("darwin");
+		const { code, read } = await run(
+			kept.operations,
+			"echo out; echo err >&2; exit 3",
+		);
+		expect(code).toBe(3);
+		expect(read.split("\n").sort()).toEqual(["", "err", "out"]);
+	});
+
+	// Bash 3.2 ran a subshell's EXIT trap only once a redirection on the
+	// group around it was undone, so what the trap said missed the tee.
+	// A later bash keeps it either way, so only a Mac's can show it red.
+	it.skipIf(!macKeeps)(
+		"keeps what its exit trap said, and its status",
+		async () => {
+			const kept = keeping("darwin");
+			const signal = new AbortController().signal;
+			const running = run(
+				kept.operations,
+				"trap 'echo bye' EXIT; echo started; exit 4",
+				signal,
+			);
+			const carry = kept.carryOf(signal);
+			await until(
+				"the call to have its pid on disk",
+				() => carry?.what() !== undefined,
+				LOADED_MS,
+			);
+			const work = carry?.what();
+			if (!isCarriedShell(work)) throw new Error(`carried as ${String(work)}`);
+			carry?.handed();
+			expect((await running).code).toBe(4);
+			expect(endOf(work.keep), "its status is on disk").toBe(4);
+			expect(outputOf(work.keep)).toBe("started\nbye\n");
+		},
+	);
+
+	// A Mac's `ps` shows Apple's /bin/bash no environment, so the shell's
+	// command line carries the call's mark, where `ps` reads it.
+	it.skipIf(!(macKeeps && existsSync("/proc/self/cmdline")))(
+		"ends its shell's command line with the call's comment",
+		async () => {
+			const kept = keeping("darwin");
+			const signal = new AbortController().signal;
+			const running = run(kept.operations, "sleep 0.5", signal);
+			const carry = kept.carryOf(signal);
+			await until(
+				"the call to have its pid on disk",
+				() => carry?.what() !== undefined,
+				LOADED_MS,
+			);
+			const work = carry?.what();
+			if (!isCarriedShell(work)) throw new Error(`carried as ${String(work)}`);
+			const line = readFileSync(`/proc/${work.pid}/cmdline`, "utf8")
+				.split("\0")
+				.join(" ")
+				.trim();
+			expect(namesCall(line, "mark-1"), line).toBe(true);
+			await running;
+		},
+	);
+
+	it.skipIf(!macKeeps)(
+		"ends only once its tee has written what it said",
+		async () => {
+			const kept = keeping("darwin");
+			const { read } = await run(
+				kept.operations,
+				"echo out",
+				new AbortController().signal,
+				{ PATH: `${slowTee(0.3)}:${process.env.PATH ?? ""}` },
+			);
+			expect(read, "pi read it before the shell had gone").toBe("out\n");
+		},
+	);
+
+	it.skipIf(!macKeeps)(
+		"isn't held by what it left writing to its output",
+		async () => {
+			const kept = keeping("darwin");
+			const started = Date.now();
+			const { code, read } = await run(kept.operations, "sleep 20 & echo out");
+			expect(code).toBe(0);
+			expect(read).toBe("out\n");
+			expect(Date.now() - started, "before its child").toBeLessThan(10_000);
+		},
+	);
+
+	// Its looks end with its tee, so a call that says little ends at once,
+	// not a second's looks later: each such call alone would take a second.
+	it.skipIf(!macKeeps)("ends as soon as its tee has", async () => {
+		const kept = keeping("darwin");
+		const started = Date.now();
+		for (let call = 0; call < QUICK_CALLS; call++) {
+			expect((await run(kept.operations, "echo out")).read).toBe("out\n");
+		}
+		expect(Date.now() - started, "under a second a call").toBeLessThan(
+			QUICK_CALLS * LOOKS_MS,
+		);
+	});
+});
+
 /**
  * How long a call whose disk is held is given to settle: under the 5 s a
  * call waits for its record's removal, so one that waits on the disk at
@@ -778,7 +908,7 @@ function endsRecorded({
 				return { exitCode: 0 };
 			},
 		},
-		{ can: () => true, folder: () => folder },
+		{ stub: () => KEEPING_STUB, folder: () => folder },
 	);
 	return {
 		folder,

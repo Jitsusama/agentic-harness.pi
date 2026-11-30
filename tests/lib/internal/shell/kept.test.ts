@@ -4,6 +4,7 @@
  * once removed or swept.
  */
 
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
@@ -12,6 +13,7 @@ import {
 	readdirSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -21,12 +23,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	carriedCalls,
 	endOf,
+	KEEPING_STUB,
+	keepingStub,
 	makeKept,
 	markCarried,
 	outputOf,
 	pidOf,
 	rollIfFull,
 	rollIfFullOff,
+	stubFor,
 	sweepKept,
 	sweepKeptNowAndThen,
 	teePersists,
@@ -86,6 +91,101 @@ describe("whether tee persists", () => {
 		const answer = await teePersists(slow);
 		expect(turned, "the loop turned before tee answered").toBe(true);
 		expect(answer, "whether tee writes on").toBe(true);
+	});
+});
+
+describe("the stub a call is kept with", () => {
+	// A Mac's tee is BSD's, which takes no -p yet writes on as GNU's -p does.
+	const refusingP = 'for word; do [ "$word" = -p ] && exit 1; done';
+
+	it("is Linux's own on Linux, where tee takes -p", async () => {
+		expect(await keepingStub(teeEnding(0), "linux")).toBe(KEEPING_STUB);
+	});
+
+	it("is none on Linux when tee takes no -p", async () => {
+		expect(await keepingStub(teeEnding(0, refusingP), "linux")).toBeUndefined();
+	});
+
+	it("is a Mac's own tee's on a Mac, without -p", async () => {
+		const stub = await keepingStub(teeEnding(0, refusingP), "darwin");
+		expect(stub, "kept").toBeDefined();
+		expect(stub, "its tee asked for nothing it lacks").toContain(
+			'exec tee -a "$PI_BASH_KEEP.out"',
+		);
+	});
+
+	it("gives a GNU tee on a Mac its -p", async () => {
+		const stub = await keepingStub(teeEnding(0), "darwin");
+		expect(stub).toContain('exec tee -p -a "$PI_BASH_KEEP.out"');
+		expect(stub, "still a Mac's").not.toBe(KEEPING_STUB);
+	});
+
+	it("is none on a Mac with no tee that runs", async () => {
+		expect(await keepingStub(teeEnding(1), "darwin")).toBeUndefined();
+	});
+
+	// A Mac's `ps` shows Apple's /bin/bash no environment, so there the
+	// call's mark rides on its shell's command line.
+	it("ends a Mac's command line with the call's comment, and no other", () => {
+		expect(stubFor("exit $s", "m1", "darwin")).toBe("exit $s # pi-call-m1");
+		expect(stubFor(KEEPING_STUB, "m1", "linux"), "Linux's as it is").toBe(
+			KEEPING_STUB,
+		);
+		expect(stubFor("exit $s", undefined, "darwin"), "no mark").toBe("exit $s");
+		expect(
+			stubFor("exit $s", "m1; rm -rf ~", "darwin"),
+			"a mark no word holds",
+		).toBe("exit $s");
+	});
+
+	// Bash 3.2 runs a subshell's EXIT trap only once the redirection on a
+	// group around it is undone, so the trap's output missed the tee.
+	it("sends a Mac's output to its tee by exec, not around a group", async () => {
+		const stub = (await keepingStub(teeEnding(0), "darwin")) ?? "";
+		expect(stub).toContain("exec 3>&1 4>&2 > >(trap");
+		expect(stub, "put back once the call ends").toContain(
+			"exec 1>&3 2>&4 3>&- 4>&-",
+		);
+		expect(stub, "no group around the call").not.toContain("{ (");
+	});
+
+	// bash 3.2's `wait` says a process substitution "is not a child of this
+	// shell" and returns at once, and XNU's /dev/fd refuses `<>` on a pipe.
+	it("waits on a Mac without `wait` or a pipe opened both ways", async () => {
+		const stub = (await keepingStub(teeEnding(0), "darwin")) ?? "";
+		expect(stub).not.toMatch(/\bwait\b/);
+		expect(stub).not.toContain("<>");
+		expect(stub, "it looks for its tee").toContain("kill -0 $t");
+	});
+
+	// With no `sleep` on the PATH a look can't pause, and bash said
+	// "command not found" at each of its fifty.
+	it("says nothing of a `sleep` the PATH lacks", async () => {
+		const found = (name: string) =>
+			execFileSync("sh", ["-c", `command -v ${name}`], {
+				encoding: "utf8",
+			}).trim();
+		const onlyTee = mkdtempSync(join(tmpdir(), "tee-"));
+		made.push(onlyTee);
+		symlinkSync(found("tee"), join(onlyTee, "tee"));
+		const stub = await keepingStub(onlyTee, "darwin");
+		if (stub === undefined) throw new Error("this machine's tee can't keep");
+		const keep = await makeKept(folder());
+		// Its child holds the tee open, so the stub looks for it.
+		// Nothing on its stdin, or a bash built to read its bashrc when that
+		// is a socket, as from sshd, would find a PATH of its own there.
+		const said = spawnSync(found("bash"), ["-c", stub], {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+			env: {
+				PATH: onlyTee,
+				PI_BASH_KEEP: keep,
+				PI_BASH_COMMAND: `${found("sleep")} 0.3 & echo out`,
+			},
+		});
+		expect(said.stderr, "nothing said of sleep").toBe("");
+		expect(said.status).toBe(0);
+		expect(endOf(keep), "its status still written").toBe(0);
 	});
 });
 

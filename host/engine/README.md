@@ -453,8 +453,9 @@ markers naming the conversation, the host's key and the host process
 pi's bash tool runs each command as its own process group, and a host
 killed mid-tool leaves it running. Every command inherits the markers,
 so each start and end of a conversation ends every process carrying its
-marker, by group (tool-children.ts), wherever it went. Before the
-service resumes anything, creating the engine ends every process under
+marker, by group (tool-children.ts), wherever it went; a Mac, which
+has no /proc, reads them through `ps` (darwin-process-table.ts).
+Before the service resumes anything, creating the engine ends every process under
 its key whose owning host, a pid and the tick it started at, no longer
 runs: the conversations it will resume, and those it won't, such as one
 the dead host was closing. A host holds its key alone, so a live host's
@@ -474,7 +475,14 @@ the conversation's marker, but for the mark its whole environment
 carries. It writes them to `left-running.json` in its state folder, and
 says so in the journal. Every reap after spares them for a day: the
 stop's own, the wake's and the next host's at its start. What an
-extension started carries no call's mark and ends with the stop. A
+extension started carries no call's mark and ends with the stop, but
+on a Mac, where Apple's programs show `ps` no environment, so no look
+can name all a call left: there a stop keeps the whole conversation,
+extensions' processes too, to its close or a day after its last stop.
+A stop whose note fails to write ends nothing: its reap, and each
+later one in that host, writes it again first and waits while it
+fails, though a host restart before it lands lets the next host end
+what the conversation left. A
 release to another holder, or pi replacing the conversation in its
 seat, hands it on and keeps the same way. A close for good, parked or
 running, drops the conversation's notes and ends what its parks kept,
@@ -498,7 +506,10 @@ in the journal. On Linux with systemd-run and a user manager, a host's
 pi-spawners each run in a scope of their own
 (`lib/internal/shell/spawner-scope.ts`), so its calls already sit
 outside the unit: nothing is moved, and they are kept all the same.
-Without a jobs cgroup or such a scope nothing is kept, and a bash call
+A Mac's host has no cgroup: launchd's stop leaves the groups its
+calls lead, so they are kept with nothing moved, and the next host
+proves each one's mark through `ps` before it stops it. Without a jobs
+cgroup, such a scope or a Mac nothing is kept, and a bash call
 holds the restart as every other job does. A host killed before its
 stop finishes carries nothing this way; each conversation recorded its
 running bash calls beside their kept files as they started

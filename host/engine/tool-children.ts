@@ -13,8 +13,9 @@
  * whatever conversation it was for, held or not. A host holds its key alone,
  * so another live host's children are never touched. A reused pid carries no marker, so it is never mistaken for a
  * child, and an owner is its pid and the tick it started at, which no later
- * process with that pid shares. Linux's /proc is the process table. A Mac
- * has none, so there nothing is reaped, and its host says so as it starts.
+ * process with that pid shares. Linux's /proc is the process table, and
+ * on a Mac, which has none, `ps` is (darwin-process-table.ts). Where
+ * neither reads, nothing is reaped, and its host says so as it starts.
  *
  * A command a move or a release handed to another process runs on under
  * the marks of the conversation that started it, so it is spared until
@@ -48,6 +49,7 @@ import {
 	movedOut,
 	unifiedCgroup,
 } from "../../lib/internal/shell/reap.ts";
+import { darwinProcessTable, TableUnread } from "./darwin-process-table.ts";
 
 /** The variable naming the conversation a process was started for. */
 export const CONVERSATION_MARKER = "PI_HOST_CONVERSATION";
@@ -74,12 +76,17 @@ const START_FIELD = 19;
 export interface ProcessTable {
 	/** This process's own id, never reaped. */
 	readonly self: number;
-	/** Every process id the table holds. */
-	pids(): readonly number[];
+	/**
+	 * Every process id the table holds; a Mac's throws `TableUnread` where
+	 * `ps` failed for the moment, which a reap waits on rather than reading
+	 * as none.
+	 */
+	pids(): readonly number[] | Promise<readonly number[]>;
 	/**
 	 * A process's environment, or undefined once it is gone or unreadable. A
 	 * table may answer undefined too for one whose environment never mentions
 	 * `mentioning`, sparing the parse; reaping checks what it answers exactly.
+	 * A Mac's throws `TableUnread` where `ps` failed to look for the moment.
 	 */
 	environ(
 		pid: number,
@@ -91,6 +98,12 @@ export interface ProcessTable {
 	cgroup(pid: number): string | undefined;
 	/** When a process started, in ticks since boot, or undefined once it is gone. */
 	started(pid: number): number | undefined;
+	/**
+	 * A process's command line, or undefined once it is gone or can't be
+	 * read: a Mac's table says it, since there a call's shell carries its
+	 * mark there rather than in an environment `ps` shows.
+	 */
+	command?(pid: number): string | undefined;
 	/** Kill a whole group, or one process when the group is this one's own. */
 	kill(target: { group: number } | { pid: number }): void;
 	/**
@@ -98,19 +111,31 @@ export interface ProcessTable {
 	 * /proc; a table that says nothing keeps one.
 	 */
 	absent?(): boolean;
+	/**
+	 * Whether a read may fail for a moment where the next answers, as a
+	 * Mac's `ps` run may, so a start it can't say is no proof the table
+	 * can't say one.
+	 */
+	readonly readsMayFail?: true;
+	/**
+	 * Whether some processes show the table no environment, as Apple's
+	 * programs show a Mac's `ps` none, so no look can name every process a
+	 * call left by its mark.
+	 */
+	readonly marksHidden?: true;
 }
 
 /** What was killed: whole groups, and lone processes in the host's own group. */
 export interface Reaped {
 	readonly groups: number[];
 	readonly pids: number[];
-	/** It ended nothing, since a kept call's file failed to read for the moment. */
+	/** It ended nothing more, since the table or a kept call's file failed to read for the moment. */
 	readonly waited?: true;
 }
 
 /** What a caller says of a reap that waited, which the next reap retries. */
 export const REAP_WAITED =
-	"A kept call's file failed to read for the moment, so this reap ended nothing rather than guess whom to spare";
+	"The process table or a kept call's file failed to read for the moment, so this reap ended nothing more rather than guess whom to spare";
 
 /** The host a conversation runs under: its key, and its process's owner mark. */
 export interface HostMark {
@@ -131,34 +156,48 @@ export function conversationMarker(
 }
 
 /**
- * This process's mark as an owner: its pid and the tick it started at.
- * Where the machine keeps no table, as a Mac keeps no /proc, no reap
+ * This process's mark as an owner: its pid and the tick it started at
+ * (on a Mac, the second). Where the machine keeps no table, no reap
  * reads the mark back, so it takes the moment this process began, in
  * milliseconds. A table that is there but can't say, as an empty /proc
  * on Linux, refuses it.
+ *
+ * A table whose reads may fail for a moment, as a Mac's `ps` may, is
+ * asked again, and where it never says, the host takes the mark for no
+ * table rather than refusing to start: that mark always reads as its own
+ * (`runs`), so nothing of this host's is taken for a dead one's.
  */
-export function ownerMark(table: ProcessTable = linuxProcessTable()): string {
-	const started = table.started(table.self);
-	if (started !== undefined) return `${table.self}:${started}`;
-	if (!readsProcesses(table))
-		return `${table.self}:${Math.round(performance.timeOrigin)}`;
+export function ownerMark(table: ProcessTable = processTable()): string {
+	for (let tried = 0; tried < MARK_TRIES; tried += 1) {
+		const started = table.started(table.self);
+		if (started !== undefined) return `${table.self}:${started}`;
+	}
+	if (table.readsMayFail || !readsProcesses(table))
+		return unreadMark(table.self);
 	throw new Error("The host cannot read when its own process started");
+}
+
+/** How many times a host asks its own start before taking what the table says of it. */
+const MARK_TRIES = 3;
+
+/** The mark a process gives itself where the table can't say when it started. */
+function unreadMark(self: number): string {
+	return `${self}:${Math.round(performance.timeOrigin)}`;
 }
 
 /**
  * Whether the machine keeps a process table at all: Linux keeps /proc,
- * and a Mac none, so nothing is ever reaped there. An empty /proc still
+ * and a Mac one `ps` reads; a Mac whose `ps` can't say when this process
+ * started keeps none, so nothing is ever reaped there. An empty /proc still
  * counts as one, so its host refuses to start rather than reap nothing.
  */
-export function readsProcesses(
-	table: ProcessTable = linuxProcessTable(),
-): boolean {
+export function readsProcesses(table: ProcessTable = processTable()): boolean {
 	return !(table.absent?.() ?? false);
 }
 
 /** What a host says once as it starts where the machine keeps no process table. */
 export const NO_PROC_NOTICE =
-	"This machine has no /proc, so no conversation's tool processes are ever ended: what a stop, a close or a restart leaves running runs on until someone ends it";
+	"This machine has no /proc, and no ps that reads this process, so no conversation's tool processes are ever ended: what a stop, a close or a restart leaves running runs on until someone ends it";
 
 /**
  * This process's owner mark as its host starts, saying once, where the
@@ -167,7 +206,7 @@ export const NO_PROC_NOTICE =
  */
 export function markAsOwner(
 	report: (said: string) => void,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 ): string {
 	const mark = ownerMark(table);
 	if (!readsProcesses(table)) report(NO_PROC_NOTICE);
@@ -186,7 +225,7 @@ interface Sought {
  */
 export async function reapToolChildren(
 	sessionId: string,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 	spared?: CarriedCalls,
 	among?: readonly number[],
 ): Promise<Reaped> {
@@ -206,7 +245,7 @@ export async function reapToolChildren(
  * before pi builds it.
  */
 export async function markedByConversation(
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 ): Promise<Map<string, number[]>> {
 	const byConversation = new Map<string, number[]>();
 	const found = await markedWhere(
@@ -235,7 +274,7 @@ export async function markedByConversation(
  */
 export async function reapLeftBehind(
 	key: string,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 	sparedOr?: CarriedCalls,
 	held: (sessionId: string) => boolean = () => false,
 ): Promise<Reaped> {
@@ -271,7 +310,7 @@ export async function reapLeftBehind(
  */
 export async function callsLeftRunning(
 	sessionId: string,
-	table: ProcessTable = linuxProcessTable(),
+	table: ProcessTable = processTable(),
 	carriedOr?: CarriedCalls,
 ): Promise<Set<string>> {
 	const carried = carriedOr ?? (await carriedCalls());
@@ -308,12 +347,20 @@ function conversationSought(sessionId: string): Sought {
 	};
 }
 
-/** Whether the host an owner mark names still runs as the same process. */
+/**
+ * Whether the host an owner mark names still runs as the same process.
+ * The mark this process gave itself where the table couldn't say its
+ * start runs while it does, though a table answering later reads a start
+ * that differs from it: else a Mac host whose `ps` failed as it started
+ * would take its own conversations' processes for a dead host's.
+ */
 function runs(owner: string, table: ProcessTable): boolean {
 	const colon = owner.indexOf(":");
 	const pid = Number(owner.slice(0, colon));
 	const started = Number(owner.slice(colon + 1));
-	return colon > 0 && Number.isInteger(pid) && table.started(pid) === started;
+	if (!(colon > 0 && Number.isInteger(pid))) return false;
+	if (owner === unreadMark(table.self)) return true;
+	return table.started(pid) === started;
 }
 
 async function reapWhere(
@@ -325,7 +372,6 @@ async function reapWhere(
 	// Whom to spare isn't known: a running call's record may be the one
 	// that failed to read, so this reap ends nothing and the next tries.
 	if (spared.unread) return { groups: [], pids: [], waited: true };
-	const own = table.group(table.self);
 	const ownCgroup = table.cgroup(table.self);
 	const jobs = process.env.JOBS_CGROUP;
 	const groups = new Set<number>();
@@ -337,7 +383,14 @@ async function reapWhere(
 			sought,
 			table,
 			pass === 0 ? among : undefined,
-		);
+		).catch((error: unknown) => {
+			// A table unread for the moment, not empty: ending nothing more
+			// is said, where a clean answer would leave its processes unsaid.
+			if (error instanceof TableUnread) return undefined;
+			throw error;
+		});
+		if (found === undefined)
+			return { groups: [...groups], pids: [...pids], waited: true };
 		// Groups holding a process that must live, whose others die one by one.
 		const holdingKept = new Set<number>();
 		const dying: [number, number][] = [];
@@ -353,6 +406,14 @@ async function reapWhere(
 			else dying.push([pid, group]);
 		}
 		if (dying.length === 0) break;
+		// Read after the look that found them, which a Mac's table answers
+		// from rather than from a `ps` of its own that may fail.
+		const own = table.group(table.self);
+		// The host's own group unread, as when a Mac's `ps` failed for the
+		// moment, a marked process in it would take the host with its
+		// group, so this reap ends no more and the next tries.
+		if (own === undefined)
+			return { groups: [...groups], pids: [...pids], waited: true };
 		for (const [pid, group] of dying) {
 			if (group === own || holdingKept.has(group)) {
 				pids.add(pid);
@@ -366,13 +427,16 @@ async function reapWhere(
 	return { groups: [...groups], pids: [...pids] };
 }
 
-/** Whether a process belongs to a call handed on, by its call's mark or its shell's group. */
+/** Whether a process is spared: by its call's mark, its shell's group, or its whole conversation's keeping. */
 function handedOn(
 	environ: Readonly<Record<string, string>>,
 	group: number,
 	spared: CarriedCalls,
 ): boolean {
 	if (spared.groups.has(group)) return true;
+	const conversation = environ[CONVERSATION_MARKER];
+	if (conversation !== undefined && spared.conversations?.has(conversation))
+		return true;
 	const mark = environ[CALL_VARIABLE];
 	return mark !== undefined && spared.marks.has(mark);
 }
@@ -383,7 +447,9 @@ async function markedWhere(
 	table: ProcessTable,
 	among?: readonly number[],
 ): Promise<Map<number, Readonly<Record<string, string>>>> {
-	const others = (among ?? table.pids()).filter((pid) => pid !== table.self);
+	const others = (among ?? (await table.pids())).filter(
+		(pid) => pid !== table.self,
+	);
 	const found = new Map<number, Readonly<Record<string, string>>>();
 	for (let at = 0; at < others.length; at += READ_AT_ONCE) {
 		const some = others.slice(at, at + READ_AT_ONCE);
@@ -515,4 +581,14 @@ function statField(stat: string, field: number): number | undefined {
 		.split(/\s+/);
 	const value = Number(fields.at(field));
 	return Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * The process table `platform` keeps: `ps`'s on a Mac, which has no
+ * /proc, and /proc's anywhere else.
+ */
+export function processTable(
+	platform: NodeJS.Platform = process.platform,
+): ProcessTable {
+	return platform === "darwin" ? darwinProcessTable() : linuxProcessTable();
 }

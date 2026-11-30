@@ -11,14 +11,15 @@ import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { carriedCalls } from "../../lib/internal/shell/kept.ts";
 import { findJobHost } from "../../lib/jobs/host.ts";
 import type { CarriedShells } from "./carried-shells.ts";
+import { TableUnread } from "./darwin-process-table.ts";
 import { isHeavy } from "./heavy.ts";
 import { leftRunning, sparedUnder } from "./left-running.ts";
 import type { EventBus } from "./pi-session.ts";
 import {
 	callsLeftRunning,
-	linuxProcessTable,
 	markedByConversation,
 	type ProcessTable,
+	processTable,
 	REAP_WAITED,
 	reapLeftBehind,
 	reapToolChildren,
@@ -89,7 +90,7 @@ export function stopKeeping(options: {
 	readonly table?: ProcessTable;
 }): StopKeeping {
 	const { report } = options;
-	const table = options.table ?? linuxProcessTable();
+	const table = options.table ?? processTable();
 	// The start's one reading of the table, taken at the first reap of a
 	// conversation it holds, and the held ones whose first reap hasn't had it.
 	let start:
@@ -103,8 +104,27 @@ export function stopKeeping(options: {
 	const left = leftRunning(options);
 	// Conversations the service is releasing to another holder, whose close keeps what parks kept.
 	const handedOn = new Set<string>();
+	// Conversations whose whole keep didn't land, which each reap tries
+	// again before it ends anything, waiting while it still fails. Only
+	// this host knows of them, so its restart lets the next host's start
+	// end what they left.
+	const keepOwed = new Set<string>();
+
+	/** Keep a stopping conversation whole, owing the note where it didn't land; true where it did. */
+	function keepWhole(sessionId: string): boolean {
+		if (left.keepWhole(sessionId)) {
+			keepOwed.delete(sessionId);
+			return true;
+		}
+		keepOwed.add(sessionId);
+		return false;
+	}
 
 	async function reap(sessionId: string): Promise<void> {
+		if (keepOwed.has(sessionId) && !keepWhole(sessionId)) {
+			report(`${REAP_WAITED} of ${sessionId}`);
+			return;
+		}
 		await reapAmong(sessionId, await startScanFor(sessionId));
 	}
 
@@ -152,31 +172,56 @@ export function stopKeeping(options: {
 		}
 	}
 
-	/** Spare no longer what a conversation closed for good kept, saying it in the journal; true when it kept any. */
+	/** Spare no longer what a conversation closed for good kept, saying it in the journal; true when it kept any, or owed a keep. */
 	function endKept(sessionId: string): boolean {
+		const owed = keepOwed.delete(sessionId);
 		const ended = left.closed(sessionId);
 		if (ended > 0)
 			report(
 				`Ending at ${sessionId}'s close what ${ended} ended command${ended === 1 ? "" : "s"} left`,
 			);
-		return ended > 0;
+		return ended > 0 || owed;
 	}
 
 	/** Note what a stopped conversation's ended calls left running, saying it in the journal. */
 	async function keepLeftRunning(
 		sessionId: string,
 		stop: "park" | "stop",
-	): Promise<void> {
+	): Promise<"kept" | "unread"> {
+		// Where a look can't name by mark all a call left, as a loop asleep in
+		// Apple's programs on a Mac, the stop keeps the whole conversation,
+		// to its close or the day's end, rather than end what it couldn't see.
+		// A note that didn't land keeps nothing, so its reap waits.
+		if (table.marksHidden === true) {
+			if (!keepWhole(sessionId)) return "unread";
+			report(
+				`Kept running through ${sessionId}'s ${stop} all it left, since this machine's process table can't name every process by its call`,
+			);
+			return "kept";
+		}
 		try {
-			const marks = await callsLeftRunning(sessionId);
-			if (marks.size === 0) return;
+			const marks = await callsLeftRunning(sessionId, table);
+			if (marks.size === 0) return "kept";
 			left.note(sessionId, marks);
 			report(
 				`Kept running through ${sessionId}'s ${stop} what ${marks.size} ended command${marks.size === 1 ? "" : "s"} left`,
 			);
+			return "kept";
 		} catch (error) {
-			// The stop goes on, and its reap ends them as before.
+			// Unread for the moment, which calls left what isn't known, so the
+			// stop keeps the whole conversation, which every later reap spares
+			// to its close, the wake's and the next host's too, and its own
+			// reap waits. Any other failure goes on, and its reap ends them as
+			// before.
+			if (error instanceof TableUnread) {
+				if (!keepWhole(sessionId)) return "unread";
+				report(
+					`Kept running through ${sessionId}'s ${stop} all it left, since the process table failed to read for the moment`,
+				);
+				return "unread";
+			}
 			report(error);
+			return "kept";
 		}
 	}
 
@@ -210,7 +255,13 @@ export function stopKeeping(options: {
 			// plain pi does; a close for good ends what its parks kept too.
 			if (handedOn.delete(sessionId)) record.handsOn = true;
 			if (record.ending === "closed" && !record.handsOn) endKept(sessionId);
-			else await keepLeftRunning(sessionId, record.parking ? "park" : "stop");
+			else if (
+				(await keepLeftRunning(sessionId, record.parking ? "park" : "stop")) ===
+				"unread"
+			) {
+				report(`${REAP_WAITED} of ${sessionId}`);
+				return;
+			}
 			// The signal kills a tool's own group; a descendant that left it ends here.
 			await reap(sessionId);
 		},

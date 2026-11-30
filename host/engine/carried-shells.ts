@@ -21,8 +21,11 @@
  * (lib/internal/shell/spawner-scope.ts) has nothing to move: its calls
  * already sit outside its unit, so it keeps them too, and since 17
  * November any stop of such a host carries them, not only its own
- * restart (host/service/serve.ts). Where there is neither a jobs cgroup
- * nor such a scope, nothing can keep them, so `keeps` is false and a
+ * restart (host/service/serve.ts). A Mac's host has no cgroup at all:
+ * launchd ends what is left of a job's own process group as it exits,
+ * and each call leads a group of its own, so a Mac keeps them too, with
+ * nothing to move. Where there is neither a jobs cgroup, nor such a
+ * scope, nor a Mac, nothing can keep them, so `keeps` is false and a
  * restart waits on them as before.
  *
  * What it kept is written down, so the next host can stop what nobody
@@ -57,6 +60,7 @@ import {
 	isCarriedShell,
 	stopCarried,
 } from "../../lib/internal/shell/carried.ts";
+import { namesCall } from "../../lib/internal/shell/darwin-ps.ts";
 import {
 	endRead,
 	processThere,
@@ -71,8 +75,8 @@ import { spawnersScoped } from "../../lib/internal/shell/spawner-scope.ts";
 import { writeWholeOff } from "../../lib/internal/write-whole.ts";
 import { isJobsCarried, JOBS_CARRIED } from "../../lib/jobs/host.ts";
 import {
-	linuxProcessTable,
 	type ProcessTable,
+	processTable,
 	readsProcesses,
 } from "./tool-children.ts";
 
@@ -86,6 +90,9 @@ export const STRAY_FOR_MS = RECORD_SPARED_FOR_MS;
 export const STRAY_LOOK_MS = 10 * 60 * 1000;
 
 const MS_PER_MINUTE = 60_000;
+
+/** Milliseconds in a second, as a Mac's `ps` reads a start to the second. */
+const MS_PER_SECOND = 1000;
 
 /** The file, in the host engine's state, that names what a restart kept. */
 export const KEPT_FILE = "carried-shells.json";
@@ -177,6 +184,8 @@ export interface CarriedShellsOptions {
 	 * off the thread, by default.
 	 */
 	readonly recorded?: () => readonly KeptJob[] | Promise<readonly KeptJob[]>;
+	/** The platform the host runs on; this process's by default. */
+	readonly platform?: NodeJS.Platform;
 	readonly table?: ProcessTable;
 	/** Writes a pid into a cgroup.procs file. */
 	readonly move?: (procs: string, pid: number) => Promise<void>;
@@ -203,7 +212,33 @@ export interface CarriedShellsOptions {
 async function running(work: CarriedShell): Promise<boolean> {
 	if ((await endRead(work.keep)) !== undefined) return false;
 	if (!processThere(work.pid)) return false;
-	return carriesMark(work.pid, work.mark);
+	// The /proc judge, whatever machine it runs on: a Mac's is runningOn.
+	return carriesMark(work.pid, work.mark, undefined, { platform: "linux" });
+}
+
+/**
+ * Whether the shell of a carried call is still there, as itself, on a
+ * Mac: its command line, as `ps` reads it, ends with the call's comment
+ * and it started no earlier than the call's second, since Apple's
+ * /bin/bash shows `ps` no environment to carry the mark in. One gone is
+ * not the call; one `ps` can't say of rejects, so it is neither stopped
+ * nor let go.
+ */
+function runningOn(
+	table: ProcessTable,
+): (work: CarriedShell) => Promise<boolean> {
+	return async (work) => {
+		if ((await endRead(work.keep)) !== undefined) return false;
+		if (!processThere(work.pid)) return false;
+		const command = table.command?.(work.pid);
+		const started = table.started(work.pid);
+		if (command === undefined || started === undefined)
+			throw new Error(`ps can't say what ${work.pid} is`);
+		return (
+			namesCall(command, work.mark) &&
+			started >= Math.floor(work.startedAt / MS_PER_SECOND)
+		);
+	};
 }
 
 function isKeptCall(value: unknown): value is KeptCall {
@@ -249,7 +284,9 @@ function keptAs(call: KeptCall): string {
 /** Keep a host's carried calls through its restart, and watch an earlier one's. */
 export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 	const now = options.now ?? Date.now;
-	const table = options.table ?? linuxProcessTable();
+	const platform = options.platform ?? process.platform;
+	const onMac = platform === "darwin";
+	const table = options.table ?? processTable(platform);
 	const keptIn = options.keptIn ?? (() => options.stateDir);
 	const keptFile = () => join(keptIn(), KEPT_FILE);
 	const ownCgroup =
@@ -264,11 +301,15 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 	const move =
 		options.move ??
 		((path: string, pid: number) => writeFile(path, `${pid}\n`));
-	// Where no process table can say a pid is still the call it was, as on
-	// a Mac, a reused pid could lead anyone's group, so none is judged
-	// running and none is ever killed: each record is let go unread.
+	// Where no process table can say a pid is still the call it was, a
+	// reused pid could lead anyone's group, so none is judged running and
+	// none is ever killed: each record is let go unread. A Mac's table
+	// proves the call by its line at each look, never by one read as the
+	// host starts, so a `ps` that failed then lets nothing go for good: a
+	// call it still can't say of is neither stopped nor let go.
 	const judge =
-		options.running ?? (readsProcesses(table) ? running : () => false);
+		options.running ??
+		(onMac ? runningOn(table) : readsProcesses(table) ? running : () => false);
 	// Whether a call runs, or nothing while that can't be read: such a
 	// call is neither stopped nor let go, and the next look asks again.
 	const runs = async (work: CarriedShell): Promise<boolean | undefined> => {
@@ -292,7 +333,8 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 		});
 		return turn;
 	};
-	const stop = options.stop ?? stopCarried;
+	const stop =
+		options.stop ?? ((work: CarriedShell) => stopCarried(work, { platform }));
 	const recorded = options.recorded ?? (() => strayKeptJobs());
 	const carried: KeptCall[] = [];
 
@@ -317,7 +359,7 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 		const own = table.cgroup(table.self);
 		const marks = new Set(calls.map((call) => call.work.mark));
 		const moved: number[] = [];
-		for (const pid of table.pids()) {
+		for (const pid of await table.pids()) {
 			if (pid === table.self || table.cgroup(pid) !== own) continue;
 			const mark = (await table.environ(pid, `${CALL_VARIABLE}=`))?.[
 				CALL_VARIABLE
@@ -413,7 +455,7 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 	const scoped = () => options.scoped ?? spawnersScoped();
 	return {
 		get keeps() {
-			return procs !== undefined || scoped();
+			return procs !== undefined || scoped() || onMac;
 		},
 		keepsThroughPark(processEnds) {
 			return processEnds ? scoped() : procs !== undefined || scoped();

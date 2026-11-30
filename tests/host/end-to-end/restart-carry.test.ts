@@ -28,7 +28,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, expect } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { alive } from "../../support/processes.ts";
 import { saidAfter } from "./support/held-pi.ts";
@@ -48,7 +48,6 @@ import {
 	textOf,
 	untilAnswered,
 } from "./support/hosted-case.ts";
-import { itOnlyOn } from "./support/only-on.mts";
 import {
 	CARRIED_END,
 	CARRY,
@@ -346,13 +345,7 @@ async function carrying(
 	};
 }
 
-/** Cases a Mac can't yet run, as the carried command's shell never writes its pid there. */
-const onLinux = itOnlyOn(
-	"linux",
-	"on a Mac the carried command's shell never writes its pid (#2481)",
-);
-
-onLinux(
+it(
 	"E23: a host's own restart carries a running background command, and the next host says its end",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
@@ -393,7 +386,7 @@ onLinux(
 	ROUND_TRIP_MS * 6 + CARRIED_MS + HOSTS_MS + RESTART_MS,
 );
 
-onLinux(
+it(
 	"E32: a host killed outright leaves its running background command to the next host, which says its end",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
@@ -464,7 +457,7 @@ onLinux(
 	ROUND_TRIP_MS * 7 + CARRIED_MS + HOSTS_MS + HOST_WAIT_MS,
 );
 
-onLinux(
+it(
 	"E24: a carried command whose shell dies during the restart is said as lost",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
