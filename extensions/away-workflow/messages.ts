@@ -52,6 +52,19 @@ export const BACK_HERE_ONLY =
 export const BACK_UNTYPED =
 	"Away mode stays on: the user has typed nothing in this session since they left, so their return can't be taken from here. Only a line they type, or /away off, ends it.";
 
+/**
+ * Said when the machine's word can't be read: it may hold an absence
+ * begun after any line typed here, which saying they are back would end.
+ */
+export function backUnread(path: string): string {
+	return `The machine's away word at ${path} can't be read, so whether any session is still away can't be told, and none was told the user is back. A line the user types ends away mode in the session it is typed in. /away off tries to rewrite the word; if it can't, what is at that path has to be removed, then /away off run again, or the others stay away.`;
+}
+
+/** Said in the void when a bare /away can't tell whether the machine is away. */
+export function voidUnread(path: string): string {
+	return `The machine's away word at ${path} can't be read, so whether the others are away can't be told, and nothing was changed. To end the absence, run /away off; if it can't rewrite the word, remove what is at that path and run /away off again. To leave instead, do the same, then run /away.`;
+}
+
 /** Said in the void, which stays at hand while the rest of the machine is away. */
 export const VOID_AWAY =
 	"Every other session on this machine is now away. This one, the void, stays at hand to talk, and away mode never holds anything here.";

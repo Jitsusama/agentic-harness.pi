@@ -28,24 +28,49 @@
  */
 
 import {
+	existsSync,
 	type FSWatcher,
 	mkdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	unlinkSync,
 	watch,
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { stateDir } from "../paths.ts";
 
 /**
  * Whether `cwd` is the void's folder: the conversation the person talks
- * to from bed, whose lines never end an absence, not even its own.
+ * to from bed, whose lines never end an absence, not even its own. It
+ * is `void` in the state folder, which XDG_STATE_HOME moves as core.nix
+ * follows it, and a link to it is the void too.
  */
-export function isTheVoid(cwd: string, home: string = homedir()): boolean {
-	return resolve(cwd) === join(home, ".local/state/void");
+export function isTheVoid(
+	cwd: string,
+	home: string = homedir(),
+	state: string | undefined = process.env.XDG_STATE_HOME,
+): boolean {
+	const here = realOf(cwd);
+	// A relative XDG_STATE_HOME is ignored, as the XDG spec says.
+	const named = state?.trim();
+	const roots = [
+		join(home, ".local/state"),
+		...(named && isAbsolute(named) ? [named] : []),
+	];
+	return roots.some((root) => realOf(join(root, "void")) === here);
+}
+
+/** A path with its links followed, or as written when it isn't there. */
+function realOf(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		// A folder that isn't there has no links to follow.
+		return resolve(path);
+	}
 }
 
 /** What the machine says about the person. */
@@ -104,6 +129,16 @@ export function readMachineWord(
 	} catch {
 		return undefined;
 	}
+}
+
+/**
+ * Whether the machine's word is there but can't be read, so an absence
+ * it holds can't be told: a missing word says only that nobody left.
+ */
+export function machineWordUnreadable(
+	path: string = machineAwayPath(),
+): boolean {
+	return existsSync(path) && readMachineWord(path) === undefined;
 }
 
 /**

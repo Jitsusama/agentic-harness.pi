@@ -124,8 +124,8 @@ what does not need the answer. It keeps doing this for as long as you
 stay quiet, up to fifty times.
 
 It never carries on a reply that only talked (such as "holding" after
-you said wait), a run that ended `Done:` or `Blocked:`, or one you
-stopped with Escape; if you asked it to stop, it is told to rest.
+you said wait), a run that ended `Done:`, `Blocked:` or `Waiting:`, or
+one you stopped with Escape; if you asked it to stop, it is told to rest.
 Anything you type resets it. Saying
 you are away hands over to away mode. `PI_CARRY_ON=off` turns it off.
 
@@ -142,7 +142,7 @@ running, is sent back once. A reply that only uses a job's words, such
 as "the dev server is running", is not a wait, nor is a wait on you. The
 send-back names each running job and asks for where things stand,
 what each is doing, when it reports and what follows, keeping any
-`Done:` or `Blocked:` line. From 18 to 19 November one session's bare
+`Done:`, `Blocked:` or `Waiting:` line. From 18 to 19 November one session's bare
 endings ran 6 to 23 words, and the ones that said where things stood
 33 and more.
 
@@ -151,8 +151,8 @@ bare again rests. Away mode and carrying on then judge that answer,
 with the bare run's tool calls counted in it, as one run. A reply
 that asks you something, a run you stopped, a session nobody is at and
 one a move waits for are left alone, and so, while you are away, is a
-`Done:` or `Blocked:` ending, which keep-going already rests on the job
-that will wake it. Anything you type withdraws a send-back not yet
+`Done:`, `Blocked:` or `Waiting:` ending, which keep-going already
+rests on the job that will wake it. Anything you type withdraws a send-back not yet
 said and starts afresh; one already said is still answered by the run
 that reads it. `PI_JOB_WAIT=off` turns it off.
 

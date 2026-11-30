@@ -7,7 +7,7 @@
  * that harness into each part.
  */
 
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -901,6 +901,26 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 
+	it("lets the session the person came back to say so across a restart", async () => {
+		const first = activate();
+		await first.fire("session_start");
+		await first.goAway();
+		aSecondLater();
+		await first.fire("input", { text: "i'm back", source: "interactive" });
+		const saved = [...first.entries];
+		resetAway();
+
+		const second = activate();
+		second.entries.push(...saved);
+		await second.fire("session_start");
+		const answer = await second.sayBack();
+
+		expect(answer, "the typed line was saved with the return").not.toContain(
+			"Away mode stays on",
+		);
+		expect(readMachineWord()?.away, "ended everywhere").toBeUndefined();
+	});
+
 	it("tells the model the others stay away when the person is back here alone", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
@@ -934,6 +954,63 @@ describe("across the machine", () => {
 			readMachineWord()?.away,
 			"a line in the void ends nothing",
 		).toBeDefined();
+	});
+
+	it("ends the absence when /away is run again in the void", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+		await pi.command("away", "overnight work");
+		expect(readMachineWord()?.away, "the others go away").toBeDefined();
+
+		await pi.command("away");
+
+		expect(readMachineWord()?.away, "run again, it ends").toBeUndefined();
+	});
+
+	it("changes nothing when a bare /away in the void can't read the machine's word", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+		writeFileSync(machineAwayPath(), "not a word");
+
+		await pi.command("away");
+
+		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
+			"not a word",
+		);
+		expect(pi.notices.at(-1)).toContain(`word at ${machineAwayPath()}`);
+		expect(
+			pi.notices.at(-1),
+			"and how to end it, /away off again after a removal",
+		).toContain(
+			"To end the absence, run /away off; if it can't rewrite the word, remove what is at that path and run /away off again.",
+		);
+		expect(pi.notices.at(-1), "and how to leave after").toContain(
+			"To leave instead, do the same, then run /away.",
+		);
+	});
+
+	it("writes the machine's word afresh when /away off finds it unreadable, in the void or a window", async () => {
+		for (const cwd of [join(homedir(), ".local/state/void"), process.cwd()]) {
+			const pi = activate({ cwd });
+			await pi.fire("session_start");
+			writeFileSync(machineAwayPath(), "not a word");
+
+			await pi.command("away", "off");
+
+			const word = readMachineWord();
+			expect(word, `rewritten from ${cwd}`).toBeDefined();
+			expect(word?.away, "nobody away").toBeUndefined();
+		}
+	});
+
+	it("says a new goal from the void rather than ending the absence", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+		await pi.command("away", "overnight work");
+
+		await pi.command("away", "finish the docs");
+
+		expect(readMachineWord()?.away?.goal).toBe("finish the docs");
 	});
 
 	it("brings back a void restored as away from before it stopped following", async () => {
@@ -976,6 +1053,73 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 
+	// An unreadable word may hide an absence begun after any line typed
+	// here, the leaving one included, which saying so would write over.
+	it("says nothing for the person when the machine's word can't be read, whatever was typed here", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.fire("input", { text: "night", source: "interactive" });
+		writeFileSync(machineAwayPath(), "not a word");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain(`word at ${machineAwayPath()} can't be read`);
+		expect(answer, "nor said to stay on, away or not").not.toContain(
+			"stays on",
+		);
+		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
+			"not a word",
+		);
+	});
+
+	it("says nothing for the person from a return older than an unreadable word", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		aSecondLater();
+		await pi.fire("input", { text: "morning", source: "interactive" });
+		writeFileSync(machineAwayPath(), "not a word");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("none was told the user is back");
+		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
+			"not a word",
+		);
+	});
+
+	it("says the person is back when nobody is away, as it always has", async () => {
+		publishMachineWord(undefined);
+		const pi = activate();
+		await pi.fire("session_start");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode has ended on every session");
+	});
+
+	it("says the person is back when no word was ever written", async () => {
+		rmSync(machineAwayPath(), { force: true });
+		const pi = activate();
+		await pi.fire("session_start");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode has ended on every session");
+	});
+
+	it("finds the void under the state folder the session was started with", async () => {
+		const state = process.env.XDG_STATE_HOME;
+		if (!state) throw new Error("the test sandbox sets XDG_STATE_HOME");
+		const pi = activate({ cwd: join(state, "void") });
+		await pi.fire("session_start");
+
+		await pi.command("away", "overnight work");
+
+		expect(readMachineWord()?.away, "the machine goes").toBeDefined();
+		expect(isAway(), "the void stays at hand").toBe(false);
+	});
+
 	it("says the others couldn't be told from a session with no window", async () => {
 		const pi = activate({ hasUI: false });
 		await pi.fire("session_start");
@@ -1012,8 +1156,12 @@ describe("across the machine", () => {
 		rmSync(machineAwayPath(), { force: true });
 		mkdirSync(machineAwayPath(), { recursive: true });
 
+		const answer = await pi.sayBack();
 		await pi.command("away", "off");
 
+		expect(answer, "a folder can't be rewritten").toContain(
+			"what is at that path has to be removed",
+		);
 		expect(isAway()).toBe(false);
 		expect(pi.notices.at(-1)).toContain("couldn't be told");
 		rmSync(machineAwayPath(), { recursive: true, force: true });

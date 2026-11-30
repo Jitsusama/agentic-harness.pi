@@ -48,6 +48,11 @@
  * background job still running, such as "waiting on j27", is sent back
  * once to say where things stand (`job-wait.ts`). It speaks for that
  * run alone; keep-going and carrying on judge the run that answers.
+ *
+ * Long because its events, the `/away` command and the `away` tool are
+ * one closure sharing the session's context, its run so far and the
+ * nudge it holds back, so a split by reason would pass that state
+ * between files; the work each does lives in the modules beside it.
  */
 
 import { basename } from "node:path";
@@ -64,6 +69,8 @@ import {
 } from "../../lib/core/session/index.ts";
 import {
 	isTheVoid,
+	machineAwayPath,
+	machineWordUnreadable,
 	readMachineWord,
 	watchMachineWord,
 } from "../../lib/internal/away/machine.ts";
@@ -131,12 +138,14 @@ import {
 	BACK_EVERYWHERE,
 	BACK_HERE_ONLY,
 	BACK_UNTYPED,
+	backUnread,
 	DEPARTURE_HINT,
 	type ReturnHow,
 	readsLikeDeparture,
 	returnMessage,
 	VOID_AWAY,
 	VOID_UNTOLD,
+	voidUnread,
 } from "./messages.ts";
 import {
 	EVERY_NOTICE,
@@ -313,6 +322,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	 * a session they typed in since they left may say so for them.
 	 */
 	const sayBack = (ctx: ExtensionContext): string => {
+		// An unreadable word may hold an absence begun after any line typed
+		// here, and saying they are back would write over it.
+		if (machineWordUnreadable()) return backUnread(machineAwayPath());
 		const absence =
 			readMachineWord()?.away?.since ?? snapshot().since ?? hereAloneFrom();
 		if (absence !== undefined && !typedSince(absence)) return BACK_UNTYPED;
@@ -693,7 +705,18 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		handler: async (args, ctx) => {
 			latest = ctx;
 			const off = args.trim() === "off";
-			if (off || isAway()) {
+			// A bare /away in the void over a word it can't read would write
+			// a fresh absence over it, sending back every session that is back.
+			if (isTheVoid(ctx.cwd) && args.trim() === "" && machineWordUnreadable()) {
+				ctx.ui.notify(voidUnread(machineAwayPath()), "warning");
+				return;
+			}
+			// The void is never away itself, so there it is the machine's word
+			// that a bare /away ends; one with a goal says the goal afresh.
+			const on = isTheVoid(ctx.cwd)
+				? args.trim() === "" && readMachineWord()?.away !== undefined
+				: isAway();
+			if (off || on) {
 				const told = backEverywhere(ctx, off ? "ran /away off" : "ran /away");
 				ctx.ui.notify(
 					told

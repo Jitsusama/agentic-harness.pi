@@ -4,13 +4,20 @@
  * newer word.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	agree,
 	isTheVoid,
+	machineWordUnreadable,
 	publishMachineWord,
 	readMachineWord,
 	watchMachineWord,
@@ -64,6 +71,15 @@ describe("the machine's word", () => {
 		writeFileSync(path, "{ half a wo");
 
 		expect(readMachineWord(path)).toBeUndefined();
+	});
+
+	it("tells a word that can't be read from one never written", () => {
+		expect(machineWordUnreadable(path), "never written").toBe(false);
+		publishMachineWord(undefined, new Date(), path);
+		expect(machineWordUnreadable(path), "readable").toBe(false);
+		writeFileSync(path, "{ half a wo");
+
+		expect(machineWordUnreadable(path), "unreadable").toBe(true);
 	});
 
 	it("tells a watcher when another session writes it", async () => {
@@ -149,5 +165,33 @@ describe("the void", () => {
 		expect(isTheVoid("/h/.local/state/void/sub", "/h")).toBe(false);
 		expect(isTheVoid("/h/.local/state/voids", "/h")).toBe(false);
 		expect(isTheVoid("/other/.local/state/void", "/h")).toBe(false);
+	});
+
+	it("is under XDG_STATE_HOME too, where core.nix puts it", () => {
+		expect(isTheVoid("/s/void", "/h", "/s")).toBe(true);
+		expect(isTheVoid("/s/void", "/h", ""), "with no state set").toBe(false);
+		expect(
+			isTheVoid(resolve("void"), "/h", ""),
+			"nor the void beside where it runs",
+		).toBe(false);
+		expect(
+			isTheVoid(resolve("rel/void"), "/h", "rel"),
+			"a relative one is ignored",
+		).toBe(false);
+		expect(isTheVoid("/s/void", "/h", " /s "), "one written loosely").toBe(
+			true,
+		);
+	});
+
+	it("is the void through a link to it", () => {
+		const home = mkdtempSync(join(tmpdir(), "void-home-"));
+		try {
+			mkdirSync(join(home, ".local/state/void"), { recursive: true });
+			const link = join(home, "bed");
+			symlinkSync(join(home, ".local/state/void"), link);
+			expect(isTheVoid(link, home, "")).toBe(true);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 });

@@ -58,6 +58,12 @@ export interface AwaySnapshot {
 	 * back from, kept so a restart doesn't send it away again.
 	 */
 	readonly hereFrom?: string;
+	/**
+	 * When the person last typed here, as last saved: the line that came
+	 * back changes the state, so it is saved with it, and a restart still
+	 * knows who typed since the absence began.
+	 */
+	readonly typedAt?: string;
 }
 
 /** What waited, handed over when the person is back. */
@@ -303,6 +309,7 @@ export function snapshot(): AwaySnapshot {
 		held: [...current.held],
 		decided: [...current.decided],
 		...(current.hereFrom !== undefined ? { hereFrom: current.hereFrom } : {}),
+		...(current.typedAt !== undefined ? { typedAt: current.typedAt } : {}),
 	};
 }
 
@@ -312,9 +319,21 @@ export function restore(saved: AwaySnapshot): void {
 	current.since = saved.since;
 	current.goal = saved.goal;
 	current.hereFrom = saved.hereFrom;
+	// A line typed since the save outlives a reload's restore.
+	current.typedAt = laterOf(current.typedAt, saved.typedAt);
 	current.held = [...saved.held];
 	current.decided = [...saved.decided];
 	changed();
+}
+
+/** The later of two ISO timestamps, either of which may be missing. */
+function laterOf(
+	one: string | undefined,
+	other: string | undefined,
+): string | undefined {
+	if (one === undefined) return other;
+	if (other === undefined) return one;
+	return one > other ? one : other;
 }
 
 /** Be told whenever anything here changes. Returns a disposer. */

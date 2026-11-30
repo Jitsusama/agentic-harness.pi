@@ -147,6 +147,38 @@ describe("persistence", () => {
 		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(false);
 	});
 
+	// A restart must still know the person typed in the session they came
+	// back to, or saying they are back is refused there.
+	it("keeps when the person typed across a restore", () => {
+		sawTyping(new Date("2026-11-30T06:00:00Z"));
+		const saved = snapshot();
+		resetAway();
+
+		restore(saved);
+
+		expect(typedSince("2026-11-30T05:00:00.000Z")).toBe(true);
+	});
+
+	it("keeps a line typed since the save through a reload's restore", () => {
+		sawTyping(new Date("2026-11-30T06:00:00Z"));
+		const saved = snapshot();
+		sawTyping(new Date("2026-11-30T08:00:00Z"));
+
+		restore(saved);
+
+		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(true);
+	});
+
+	it("takes a saved line later than the one in memory", () => {
+		sawTyping(new Date("2026-11-30T08:00:00Z"));
+		const saved = snapshot();
+		sawTyping(new Date("2026-11-30T06:00:00Z"));
+
+		restore(saved);
+
+		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(true);
+	});
+
 	it("tells listeners about every change, and survives one that throws", () => {
 		const seen: boolean[] = [];
 		const disposeBroken = onAwayChange(() => {
