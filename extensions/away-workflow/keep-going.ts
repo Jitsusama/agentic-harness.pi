@@ -105,9 +105,19 @@ function heldLine(held: number): string {
 	return `${held} ${held === 1 ? "call is" : "calls are"} held for their return; carry on with work that does not need ${held === 1 ? "it" : "them"}.`;
 }
 
+/** What is out, nothing of which will wake the session. */
+const NOTHING_OUT =
+	"nothing is set to wake this session when what it waits on happens: no background job, watched check, question awaiting an answer, hold, held call or Needs You item of its own is out, and nothing else wakes it for a pull request merging, main going green or a time.";
+
+/** The ways to set a waker up that need nobody but a peer. */
+const SET_ONE_UP =
+	"a background poll of what you wait on (a loop checking a PR's state, main's head or the clock, run with background: true), so its end wakes you; a question to the peer whose work you wait on, so its answer does";
+
 /** Why a run that rests on something was sent back: nothing will wake it. */
 function nothingWakes(label: "Blocked:" | "Waiting:"): string {
-	return `You ended with ${label}, but nothing is set to wake this session when what it waits on happens: no background job, watched check, question awaiting an answer, hold, held call or Needs You item of its own is out, and nothing else wakes it for a pull request merging, main going green or a time. Before resting, set one up: a background poll of what you wait on (a loop checking a PR's state, main's head or the clock, run with background: true), so its end wakes you; a question to the peer whose work you wait on, so its answer does; or a Needs You item (mesh_wait) for what only the user can do. Or take the plan's next item. If none fits, end with the same ${label} line and the run rests.`;
+	if (label === "Waiting:")
+		return `You ended with Waiting:, but ${NOTHING_OUT} Before resting, set one up: ${SET_ONE_UP}. Or take the plan's next item. Until one is set, a Waiting: line does not end the run; if what is left needs the user after all, end with Blocked: naming it.`;
+	return `You ended with Blocked:, but ${NOTHING_OUT} Before resting, set one up: ${SET_ONE_UP}; or a Needs You item (mesh_wait) for what only the user can do. Or take the plan's next item. If none fits, end with the same Blocked: line and the run rests.`;
 }
 
 /** What a nudge opens with: why this ending did not end the run. */
@@ -145,11 +155,13 @@ export function afterRun(
 	const ending = endingOf(run.lastText);
 	if (ending === "blocked" || ending === "waiting") {
 		const line = lastLineOf(run.lastText);
-		if (
-			absence.wakers === undefined ||
-			absence.wakers.length > 0 ||
-			memory.blockedChallenged === line
-		)
+		// A Blocked: line said again rests, since it reaches the person. A
+		// Waiting: line reaches nobody, so it never rests without a waker,
+		// or it would rest unseen for good: the idle and nudge bounds end
+		// it instead, with the quiet note that it rests.
+		const challenged =
+			ending === "blocked" && memory.blockedChallenged === line;
+		if (absence.wakers === undefined || absence.wakers.length > 0 || challenged)
 			return { kind: "rest", why: ending };
 		memory.blockedChallenged = line;
 	}

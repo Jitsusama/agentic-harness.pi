@@ -344,6 +344,14 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			};
 			pi.appendEntry(UNWOKEN_ENTRY, unwoken);
 		}
+		// A Waiting: line says nothing left needs the person, so a Blocked:
+		// ask before it is taken back however the run goes on: sent back,
+		// resting or past the nudging. Its notice may then come again.
+		if (ending === "waiting") {
+			wanting.settle("blocked");
+			void withdrawNotices(["blocked"]);
+			reached.blockedSaid.clear();
+		}
 		if (verdict.kind === "rest" && verdict.why === "blocked") {
 			wanting.say(
 				"blocked",
@@ -355,11 +363,6 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				"blocked",
 				blockedNotice(where(), since, finished.lastText, reached),
 			);
-			return;
-		}
-		if (verdict.kind === "rest" && verdict.why === "waiting") {
-			wanting.settle("blocked");
-			void withdrawNotices(["blocked"]);
 			return;
 		}
 		if (verdict.kind === "stop") {
@@ -695,7 +698,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 
 	pi.registerCommand("away", {
 		description:
-			"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done or Blocked. Run again, or /away off, to end it everywhere; typing ends it in that session alone.",
+			"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done, Blocked or Waiting. Run again, or /away off, to end it everywhere; typing ends it in that session alone.",
 		handler: async (args, ctx) => {
 			latest = ctx;
 			const off = args.trim() === "off";

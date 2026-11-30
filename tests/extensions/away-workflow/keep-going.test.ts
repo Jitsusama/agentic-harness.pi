@@ -79,7 +79,9 @@ describe("after a run, while the person is away", () => {
 		).toEqual({ kind: "rest", why: "waiting" });
 	});
 
-	it("sends a waiting run with nothing to wake it back once, saying its own label", () => {
+	// Blocked: said again rests, since it reaches the person; Waiting:
+	// reaches nobody, so resting on it with no waker would be unseen.
+	it("sends a waiting run with nothing to wake it back each time, saying its own label", () => {
 		const memory = freshMemory();
 		const absence = { ...ABSENCE, wakers: [] };
 
@@ -88,8 +90,9 @@ describe("after a run, while the person is away", () => {
 
 		const text = first.kind === "nudge" ? first.text : "";
 		expect(text).toContain("You ended with Waiting:");
-		expect(text).toContain("end with the same Waiting: line");
-		expect(again).toEqual({ kind: "rest", why: "waiting" });
+		expect(text).toContain("a Waiting: line does not end the run");
+		expect(text, "nothing to ask the user").not.toContain("mesh_wait");
+		expect(again).toMatchObject({ kind: "nudge" });
 	});
 
 	it("lets a blocked run rest while something it started will wake it", () => {

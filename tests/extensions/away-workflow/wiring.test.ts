@@ -547,6 +547,25 @@ describe("saying what it wants of the person", () => {
 		expect(desktop, "only the Blocked notice was sent").toHaveLength(1);
 		expect(desktop.filter(Boolean), "and it was taken back").toEqual([]);
 		expect(pi.jobs, "it rests").toHaveLength(0);
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		expect(
+			desktop.filter(Boolean).map((n) => n.body),
+			"the same ask, made again, reaches them again",
+		).toEqual(["needs your npm one-time password."]);
+	});
+
+	it("takes back a Blocked ask when a Waiting run is sent back, not only when it rests", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Asked nobody.\n\nWaiting: #12 merging.");
+
+		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
+		expect(pi.jobs.length, "the Waiting run was sent back").toBe(2);
 	});
 
 	it("says the question a run ended on, with the person here, until they answer", async () => {

@@ -57,7 +57,10 @@ session can make them again.
   November 20 such runs sat half an hour or more, 124 hours in all.
   So it is sent back once for each `Blocked:` or `Waiting:` line,
   naming a background poll, a question to the peer or a Needs You
-  item, or the plan's next item. The same line again rests.
+  item, or the plan's next item. The same `Blocked:` line again
+  rests, since it reaches you. A `Waiting:` line reaches nobody, so
+  it rests only on a waker; the bounds below end it otherwise, with
+  the quiet note that it rests.
 
 Two bounds keep this from spending all night on nothing: three runs
 in a row with no tool calls stop the nudging, and so do fifty nudges

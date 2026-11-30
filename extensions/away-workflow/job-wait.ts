@@ -68,7 +68,7 @@ const STANDING =
 	/(?:^|[\s(~])\d+(?:[.,]\d+)?%?(?=$|[\s.,;:)])|\b(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/i;
 
 /** How a run says it ended, which is no part of what it says. */
-const ENDING_LEAD = /^(?:done|blocked):/i;
+const ENDING_LEAD = /^(?:done|blocked|waiting):/i;
 
 /** Markdown a model dresses a reply in. */
 const DRESSING = /[*_`#>]/g;
