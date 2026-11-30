@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type SumSetting,
-	scopeRefused,
+	scopeRefusal,
 	serviceOf,
 	sumStart,
 } from "../../../host/service/heap-sum-place.ts";
@@ -62,14 +62,20 @@ describe("where a heap snapshot's sum runs", () => {
 			"Failed to start transient scope unit: Unit pi-heap-sum-x.scope already exists.\n",
 			"Failed to connect to user scope bus via local transport: No such file or directory\n",
 			"Failed to create bus connection: Connection refused\n",
+			// systemd before 254 knows no --expand-environment (F2 on #2527).
+			"systemd-run: unrecognized option '--expand-environment=no'\n",
+			// Named by the path it was run by, as getopt may (F1 on #2533).
+			"/nix/store/x-systemd/bin/systemd-run: unrecognized option '--expand-environment=no'\n",
 		])
-			expect(scopeRefused(said), said).toBe(true);
+			expect(scopeRefusal(said), said).toBe(said.trim());
 		for (const said of [
 			"",
 			"the snapshot ended before its strings\n",
 			"Error: Failed to start transient scope unit, said the sum\n",
+			// A line like a refusal after the sum's own is the sum's (F9 on #2527).
+			"the sum began\nFailed to connect to the snapshot's host\n",
 		])
-			expect(scopeRefused(said), said).toBe(false);
+			expect(scopeRefusal(said), said).toBeUndefined();
 	});
 
 	it("is given only what reaches the user manager, nothing else", () => {

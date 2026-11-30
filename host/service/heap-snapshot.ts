@@ -117,9 +117,14 @@ export interface SnapshotPlaces {
 	readonly write?: (file: string) => void;
 	/**
 	 * Sums the raw snapshot into the summary file named, settling once it
-	 * has; heap-sum-apart.ts's sumApart, in a process of its own, unless given.
+	 * has, saying through `told` how it ran when not as asked;
+	 * heap-sum-apart.ts's sumApart, in a process of its own, unless given.
 	 */
-	readonly sum?: (raw: string, into: string) => Promise<void>;
+	readonly sum?: (
+		raw: string,
+		into: string,
+		told: { readonly say?: (line: string) => void },
+	) => Promise<void>;
 	readonly now?: () => Date;
 	readonly clock?: () => number;
 	readonly say?: (line: string) => void;
@@ -196,7 +201,7 @@ function sumInBackground(
 	// The answer goes first; a sum that throws as it starts fails as one
 	// that rejects does, never in the request's own call.
 	Promise.resolve()
-		.then(() => sum(file, summary))
+		.then(() => sum(file, summary, { say: places.say }))
 		.then(() => {
 			if (!existsSync(summary))
 				throw new Error("it ended without writing its summary");
