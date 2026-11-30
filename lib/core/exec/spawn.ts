@@ -246,7 +246,7 @@ export function abortedBy(command: string, reason: unknown): string {
  * `{"jobStop":"person"}`) reads apart from a call ending, whose default
  * reason says only that it was aborted.
  */
-function reasonWords(reason: unknown): string {
+export function reasonWords(reason: unknown): string {
 	if (reason instanceof Error) return reason.message;
 	if (typeof reason === "string") return reason;
 	try {

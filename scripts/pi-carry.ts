@@ -30,9 +30,10 @@
  * one the node of the machine it left chose (`node@<that machine>`), it
  * then tells the session, by a steer from this machine's pi-carry, who
  * carried it and why (lib/internal/carry/ordered.ts), so it never takes
- * the carry for its person's. It exits 1 when a tree was refused
- * or the done file never came, so `pi-carry arrive ... && exec pi
- * --session <id>` starts nothing half arrived.
+ * the carry for its person's. It exits 1 when a tree was refused,
+ * the done file never came or it was stopped while waiting for it, so
+ * `pi-carry arrive ... && exec pi --session <id>` starts nothing half
+ * arrived.
  *
  * The third, run once the second has gone through, prints the folder
  * the session arrived in and nothing else, for the shell to enter before

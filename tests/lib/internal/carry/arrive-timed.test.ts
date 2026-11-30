@@ -137,6 +137,31 @@ describe("timing an arrival", () => {
 		});
 	});
 
+	it("names the wait when already stopped, though its done file is whole", async () => {
+		const { from } = await carried();
+		const stop = new AbortController();
+		stop.abort("a person stopped it");
+
+		const { whole, said, timings } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			fakeClock(),
+			[],
+			{ signal: stop.signal },
+		);
+
+		expect(whole, "a stop wins over a done file already whole").toBe(false);
+		expect(timings).toEqual<Timed[]>([
+			{ at: 0, ms: 0, failed: "wait", steps: [{ step: "wait", ms: 0 }] },
+		]);
+		expect(said).toEqual([
+			{
+				kind: "failed",
+				why: `Stopped while waiting for ${doneFileOf(from, SESSION)}: a person stopped it.`,
+			},
+		]);
+	});
+
 	it("names the place when its session file can't be read here", async () => {
 		const { from } = await carried();
 		const handover = readHandover(doneFileOf(from, SESSION));
