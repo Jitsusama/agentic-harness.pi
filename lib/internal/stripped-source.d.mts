@@ -50,6 +50,22 @@ export function installKey(
 /** What an entry holding `stripped` reads on disk. */
 export function entryText(stripped: string): string;
 
+/**
+ * The name of the entry holding `url` as it reads `source`, stripped by
+ * the strip `strippedBy` names.
+ */
+export function entryName(
+	url: string,
+	source: string,
+	strippedBy: string,
+): string;
+
+/**
+ * The hash of the strip's own code, read beside `from`, the strip's own
+ * module unless named, which names every entry a start keeps.
+ */
+export function stripCodeHash(from?: string | URL): string;
+
 /** What the load hook reads, strips and keeps with. */
 export interface LoadParts {
 	/** The folder its entries lie in. */

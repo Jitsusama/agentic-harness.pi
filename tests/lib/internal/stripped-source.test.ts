@@ -21,10 +21,11 @@ import {
 import type { LoadFnOutput, LoadHookContext } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	cacheRoot,
+	entryName,
 	entryText,
 	entryWriter,
 	heldState,
@@ -32,6 +33,7 @@ import {
 	OFF_VARIABLE,
 	type ProcessFacts,
 	startStrippedSourceCache,
+	stripCodeHash,
 	strippedSourceLoad,
 	sweepGone,
 	whyNot,
@@ -777,6 +779,48 @@ describe("startStrippedSourceCache", () => {
 				installKey(install, "v22.23.5", "module"),
 			),
 		});
+	});
+
+	it("serves what it kept under the name its strip's code gives", async () => {
+		const install = join(root, "install");
+		await mkdir(install);
+		const source = "const a: number = 1;\n";
+		await writeFile(join(install, "a.ts"), source);
+		const folder = join(cacheRoot({}, root), installKey(install, "v22.23.5"));
+		await mkdir(folder, { recursive: true, mode: 0o700 });
+		const url = pathToFileURL(join(install, "a.ts")).href;
+		await writeFile(
+			join(folder, entryName(url, source, stripCodeHash())),
+			entryText("kept"),
+		);
+		const register = vi.fn();
+		const started = startStrippedSourceCache({
+			env: {},
+			home: root,
+			packageRoot: install,
+			facts: STRIPPING,
+			register,
+		});
+		expect(started).toEqual({ state: "on", folder });
+		const nextLoad = vi.fn();
+		const { load } = register.mock.calls[0]?.[0] ?? {};
+		expect(load(url, CONTEXT, nextLoad)).toMatchObject({ source: "kept" });
+		expect(nextLoad).not.toBeCalled();
+	});
+
+	it("names its entries anew when either file of the strip's code changes", async () => {
+		const copies = join(root, "strip");
+		await mkdir(copies);
+		const main = join(copies, "stripped-source.mjs");
+		const comments = join(copies, "stripped-source-comments.mjs");
+		await writeFile(main, "strip");
+		await writeFile(comments, "comments");
+		const from = pathToFileURL(main);
+		const before = stripCodeHash(from);
+		await writeFile(comments, "comments, mended");
+		const mendedComments = stripCodeHash(from);
+		await writeFile(main, "strip, mended");
+		expect(new Set([before, mendedComments, stripCodeHash(from)]).size).toBe(3);
 	});
 
 	it("answers why it failed rather than throwing, leaving node to strip", () => {
