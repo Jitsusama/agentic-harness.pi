@@ -88,6 +88,13 @@ const CHECKOUT_UNLISTED = "checkout's folder unlisted";
 const CHECKOUT_COMMONDIR = "checkout's commondir";
 
 /**
+ * What {@link oddCheckoutIn} answers for a main checkout holding a ref it
+ * reads by name, HEAD's branch or one it names, as git never writes one:
+ * neither a commit nor a ref named as git names one.
+ */
+const CHECKOUT_REF_UNLIKE_GITS = "checkout's ref unlike git's";
+
+/**
  * The codes of a look that found nothing there, or a link leading nowhere
  * or round a ring, which git's own open fails on at once.
  */
@@ -457,24 +464,20 @@ export function oddCheckoutIn(
 	// A HEAD linked as `core.preferSymlinkRefs` leaves it names its branch
 	// by the link's text, which git reads as a ref's name; its branch is
 	// judged by name, never through the link, whose stat would resolve a
-	// further link from the wrong folder.
+	// further link from the wrong folder. A link saying anything else git
+	// never makes, so it is refused unfollowed.
 	const headPath = Buffer.from(join(commonDir, "HEAD"));
-	const linkedTo =
-		kindAt(headPath, false) === "link" ? refNamedBy(headPath) : undefined;
-	if (linkedTo !== undefined) {
+	const head = kindAt(headPath, false);
+	if (head === "link") {
+		const linkedTo = refNamedBy(headPath);
+		if (linkedTo === undefined) return odd(CHECKOUT_LINKED, "HEAD");
 		const found = refJudgedByName(commonDir, linkedTo);
 		if (found === "unread") return odd(UNREAD_NOW);
 		if (found !== undefined) return odd(STRAY_FOUND[found.found], found.at);
 	}
-	const head =
-		linkedTo === undefined
-			? kindAt(join(commonDir, "HEAD"), true)
-			: "linked file";
 	if (head === "neither") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
 	if (head === "unread") return odd(UNREAD_NOW);
-	// A link, as `core.preferSymlinkRefs` leaves HEAD, reaches a plain file
-	// by now, so git's read of it ends; its name is git's to judge. A HEAD
-	// that can't be looked at fails git's own read at once.
+	// A HEAD that can't be looked at fails git's own read at once.
 	if (head === "file") {
 		// A branch whose name isn't UTF-8 passes, its file judged by the
 		// walk of refs below, which keeps names bytewise.
@@ -501,20 +504,26 @@ export function oddCheckoutIn(
  */
 const SYMBOLIC_REFS_FOLLOWED = 5;
 
-/**
- * A symbolic ref as git writes one in a plain file, its name kept a
- * character to a byte.
- */
-const SYMBOLIC_REF_TEXT = /^ref:[ \t]*(refs\/[^ \t\n\r]+)[ \t\r\n]*$/;
+/** A loose ref as git writes one: a commit, and a newline. */
+const LOOSE_REF_AS_GIT_WRITES = /^(?:[0-9a-f]{40}|[0-9a-f]{64})\n$/;
 
 /**
- * A stray at the ref `at`, named bytewise in the git folder `git`, or
- * where it points, looked at by name: a fifo or a device at it or on its
- * way; a link on its way but at git-new-workdir's roots, or at it but a
- * symbolic ref; or for want of files, `unread`. A symbolic ref, as a link
- * or as text, has the ref it names looked at in turn, as deep as git
- * follows one. No link is followed but those roots, since a stat where
- * one leads may wait on a mount that never answers.
+ * A symbolic ref as git writes one in a plain file, the ref it names kept
+ * a character to a byte, judged apart by {@link refNamedAsGitNames}.
+ */
+const SYMBOLIC_REF_AS_GIT_WRITES = /^ref: ([^\n]+)\n$/;
+
+/**
+ * A stray at the ref `at`, a name under refs as git names one, kept
+ * bytewise in the git folder `git`, or at a ref it names, looked at by
+ * name: a fifo or a device at it or on its way; a link on its way but at
+ * git-new-workdir's roots, or at it but one saying a ref's name; a plain
+ * file holding neither a commit nor a ref's name as git writes them,
+ * `odd`; or for want of files, `unread`. Only what git writes passes, so
+ * a spelling git would follow elsewhere is refused rather than followed.
+ * A symbolic ref, as a link or as text, has the ref it names looked at in
+ * turn, as deep as git follows one. No link is followed but those roots,
+ * since a stat where one leads may wait on a mount that never answers.
  */
 function refJudgedByName(
 	git: string,
@@ -548,13 +557,17 @@ function refJudgedByName(
 		if (names === undefined) return { at: shown, found: "link" };
 	} else if (kind === "file") {
 		// Only a plain file is opened, and never waited on, so no read here
-		// holds; git reads one saying `ref:` as the ref it names.
+		// holds; one past the read's bound matches nothing whole.
 		const reading = readPlainSaying(path, undefined, BYTEWISE);
 		if (reading.kind === "unread" && OUT_OF_FILES.has(reading.code)) {
 			return "unread";
 		}
 		if (reading.kind !== "plain") return undefined;
-		names = SYMBOLIC_REF_TEXT.exec(reading.text)?.[1];
+		if (LOOSE_REF_AS_GIT_WRITES.test(reading.text)) return undefined;
+		names = SYMBOLIC_REF_AS_GIT_WRITES.exec(reading.text)?.[1];
+		if (names === undefined || !refNamedAsGitNames(names)) {
+			return { at: shown, found: "odd" };
+		}
 	}
 	// Past its depth, git gives up rather than reads further.
 	if (names === undefined || depth === 0) return undefined;
@@ -770,10 +783,7 @@ function symbolicRefAt(path: Buffer, at: string): string | undefined {
 function refNamedBy(path: Buffer): string | undefined {
 	try {
 		const says = readlinkSync(path, { encoding: BYTEWISE });
-		return says.startsWith("refs/") &&
-			branchNamedAsGitNames(says.slice("refs/".length))
-			? says
-			: undefined;
+		return refNamedAsGitNames(says) ? says : undefined;
 	} catch {
 		// Gone, or not looked at: the link is said as it was listed.
 		return undefined;
@@ -798,10 +808,21 @@ function listedKind(name: Dirent): Kind | undefined {
 	return undefined;
 }
 
+/**
+ * Whether `name`, kept bytewise, names a ref under refs as git names one,
+ * so a path built from it stays among the refs.
+ */
+function refNamedAsGitNames(name: string): boolean {
+	return (
+		name.startsWith("refs/") &&
+		branchNamedAsGitNames(name.slice("refs/".length))
+	);
+}
+
 /** A stray {@link strayIn} found, and where in the git folder. */
 type Stray = {
 	at: string;
-	found: "fifo" | "link" | "unlisted" | "commondir";
+	found: "fifo" | "link" | "unlisted" | "commondir" | "odd";
 };
 
 /** What {@link oddCheckoutIn} answers for each kind of stray. */
@@ -810,6 +831,7 @@ const STRAY_FOUND = {
 	link: CHECKOUT_LINKED,
 	unlisted: CHECKOUT_UNLISTED,
 	commondir: CHECKOUT_COMMONDIR,
+	odd: CHECKOUT_REF_UNLIKE_GITS,
 } as const;
 
 /**
@@ -953,6 +975,9 @@ export function oddLockWords(odd: OddEntry): string {
 	}
 	if (found === CHECKOUT_LINKED) {
 		return `the checkout whose git folder is ${entry} holds ${at} as a link, which git never makes there and a sandboxed command may have, and following it could wait on a mount that never answers or walk without end, so git isn't asked; move that ${at} aside by hand and ask again`;
+	}
+	if (found === CHECKOUT_REF_UNLIKE_GITS) {
+		return `the checkout whose git folder is ${entry} holds ${at} as a ref git never writes, neither a commit nor a ref named as git names one, which a sandboxed command may have written so git reads a file that waits, so git isn't asked; write the commit it should hold into that ${at} by hand, or move it aside, and ask again`;
 	}
 	if (found === CHECKOUT_COMMONDIR) {
 		return `the checkout whose git folder is ${entry} holds a commondir, which git writes only in a worktree's entry and a sandboxed command may have, and git would read refs and settings in the folder it names, none of them judged, so git isn't asked; move that commondir aside by hand and ask again`;

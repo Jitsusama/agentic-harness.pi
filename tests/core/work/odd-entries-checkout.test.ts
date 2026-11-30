@@ -469,7 +469,7 @@ describe("a main checkout's own git folder", () => {
 		}
 		fifoAt("refs/heads/main");
 
-		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/main");
+		expect(oddCheckoutIn(git, 0)?.at).toBe("refs/heads/main");
 	});
 
 	it("refuses a link at HEAD's branch, unfollowed, though a flood hides it from the walk", () => {
@@ -480,7 +480,7 @@ describe("a main checkout's own git folder", () => {
 		rmSync(join(git, "refs", "heads", "main"));
 		symlinkSync(join(root, "elsewhere"), join(git, "refs", "heads", "main"));
 
-		const found = oddCheckoutIn(git, 15);
+		const found = oddCheckoutIn(git, 0);
 
 		expect(found?.at).toBe("refs/heads/main");
 		expect(oddLockWords(found ?? { entry: git, found: "" })).toContain(
@@ -496,7 +496,7 @@ describe("a main checkout's own git folder", () => {
 		rmSync(join(git, "refs", "heads", "main"));
 		symlinkSync("refs/heads/x", join(git, "refs", "heads", "main"));
 
-		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+		expect(oddCheckoutIn(git, 0)?.at).toBe("refs/heads/x");
 	});
 
 	it("follows HEAD's branch as a symbolic ref in text, to a fifo it names", () => {
@@ -506,7 +506,7 @@ describe("a main checkout's own git folder", () => {
 		fifoAt("refs/heads/x");
 		fileAt("refs/heads/main", "ref: refs/heads/x\n");
 
-		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+		expect(oddCheckoutIn(git, 0)?.at).toBe("refs/heads/x");
 	});
 
 	it("judges by name the branch a linked HEAD names, never through the link", () => {
@@ -519,7 +519,7 @@ describe("a main checkout's own git folder", () => {
 		rmSync(join(git, "HEAD"));
 		symlinkSync("refs/heads/main", join(git, "HEAD"));
 
-		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+		expect(oddCheckoutIn(git, 0)?.at).toBe("refs/heads/x");
 	});
 
 	it("judges by name a linked HEAD's branch that names another in text", () => {
@@ -531,7 +531,7 @@ describe("a main checkout's own git folder", () => {
 		rmSync(join(git, "HEAD"));
 		symlinkSync("refs/heads/main", join(git, "HEAD"));
 
-		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+		expect(oddCheckoutIn(git, 0)?.at).toBe("refs/heads/x");
 	});
 
 	it("refuses a linked folder on the way to HEAD's branch, unfollowed", () => {
@@ -542,7 +542,44 @@ describe("a main checkout's own git folder", () => {
 		symlinkSync(join(root, "elsewhere"), join(git, "refs", "heads", "sub"));
 		fileAt("HEAD", "ref: refs/heads/sub/main\n");
 
-		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/sub");
+		expect(oddCheckoutIn(git, 0)?.at).toBe("refs/heads/sub");
+	});
+
+	it.each([
+		["a ref outside refs", "ref: objects/ab/cdef\n"],
+		["a worktree's ref", "ref: worktrees/w/refs/bisect/x\n"],
+		["a name climbing out", "ref: refs/heads/../../x\n"],
+		["a form feed for its space", "ref:\frefs/heads/x\n"],
+		["no newline", "ref: refs/heads/x"],
+		["a commit cut short", "cccc\n"],
+		["a NUL in its name", "ref: refs/heads/x\u0000y\n"],
+	])(
+		"refuses HEAD's branch holding %s, as git never writes it, unfollowed",
+		(_, text) => {
+			fileAt("refs/heads/main", text);
+
+			const found = oddCheckoutIn(git, 0);
+
+			expect(found?.at).toBe("refs/heads/main");
+			expect(oddLockWords(found ?? { entry: git, found: "" })).toContain(
+				'holds "refs/heads/main" as a ref git never writes',
+			);
+		},
+	);
+
+	it("passes HEAD's branch naming a sound one in text, as git symbolic-ref writes it", () => {
+		fileAt("refs/heads/x", COMMIT);
+		fileAt("refs/heads/main", "ref: refs/heads/x\n");
+
+		expect(oddCheckoutIn(git, 0)).toBeUndefined();
+	});
+
+	it("refuses a HEAD linked anywhere but a branch's name, unfollowed", () => {
+		fileAt("HEAD.real", "ref: refs/heads/main\n");
+		rmSync(join(git, "HEAD"));
+		symlinkSync("./HEAD.real", join(git, "HEAD"));
+
+		expect(wordsOf()).toContain('holds "HEAD" as a link,');
 	});
 
 	it("passes HEAD's branch as a symbolic ref to a sound one", () => {
