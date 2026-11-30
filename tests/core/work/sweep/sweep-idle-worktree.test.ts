@@ -12,11 +12,14 @@
 import {
 	existsSync,
 	mkdirSync,
+	mkdtempSync,
 	readdirSync,
+	rmSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
@@ -39,6 +42,25 @@ import {
 	RUNNING,
 	setUp,
 } from "../support/sweep-live.ts";
+
+/**
+ * Whether this machine's filesystem takes a file name that isn't UTF-8:
+ * a Mac's APFS refuses one before git ever sees it.
+ */
+function takesNamesNotUtf8(): boolean {
+	const folder = mkdtempSync(join(tmpdir(), "latin-"));
+	try {
+		writeFileSync(
+			Buffer.concat([Buffer.from(`${folder}/`), Buffer.from("\xE9", "latin1")]),
+			"",
+		);
+		return true;
+	} catch {
+		return false;
+	} finally {
+		rmSync(folder, { recursive: true, force: true });
+	}
+}
 
 afterEach(disposeAll);
 afterEach(() => {
@@ -918,35 +940,38 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
-	it("keeps one whose old copy changed a file whose name isn't UTF-8", async () => {
-		const setup = await setUp();
-		const { tree } = await pushedAndLeft(setup, "latin", IDLE);
-		const name = Buffer.from("caf\xE9.txt", "latin1");
-		const common = resolve(
-			tree,
-			(await git(tree, "rev-parse", "--git-common-dir")).trim(),
-		);
-		mkdirSync(join(common, "info"), { recursive: true });
-		writeFileSync(
-			join(common, "info", "attributes"),
-			Buffer.concat([name, Buffer.from(" merge=union\n")]),
-		);
-		const file = Buffer.concat([Buffer.from(`${tree}/`), name]);
-		writeFileSync(file, "a\nb\nc\n");
-		await git(tree, "add", "-A");
-		await git(tree, "commit", "-q", "-m", "before");
-		writeFileSync(file, "a\nc\n");
-		await git(tree, "commit", "-q", "-am", "first");
-		writeFileSync(file, "a\nB\nc\n");
-		await git(tree, "commit", "-q", "--amend", "-am", "first");
-		await git(tree, "push", "-q", "origin", "latin");
-		await leaveAlone(setup, tree, IDLE);
+	it.runIf(takesNamesNotUtf8())(
+		"keeps one whose old copy changed a file whose name isn't UTF-8",
+		async () => {
+			const setup = await setUp();
+			const { tree } = await pushedAndLeft(setup, "latin", IDLE);
+			const name = Buffer.from("caf\xE9.txt", "latin1");
+			const common = resolve(
+				tree,
+				(await git(tree, "rev-parse", "--git-common-dir")).trim(),
+			);
+			mkdirSync(join(common, "info"), { recursive: true });
+			writeFileSync(
+				join(common, "info", "attributes"),
+				Buffer.concat([name, Buffer.from(" merge=union\n")]),
+			);
+			const file = Buffer.concat([Buffer.from(`${tree}/`), name]);
+			writeFileSync(file, "a\nb\nc\n");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "before");
+			writeFileSync(file, "a\nc\n");
+			await git(tree, "commit", "-q", "-am", "first");
+			writeFileSync(file, "a\nB\nc\n");
+			await git(tree, "commit", "-q", "--amend", "-am", "first");
+			await git(tree, "push", "-q", "origin", "latin");
+			await leaveAlone(setup, tree, IDLE);
 
-		const outcome = await sweepWhileOpen(setup);
+			const outcome = await sweepWhileOpen(setup);
 
-		expect(outcome.taken, "the line's removal exists only there").toEqual([]);
-		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
-	});
+			expect(outcome.taken, "the line's removal exists only there").toEqual([]);
+			expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+		},
+	);
 
 	it("keeps one whose branch moved its old copy's file, making the change there", async () => {
 		const setup = await setUp();
