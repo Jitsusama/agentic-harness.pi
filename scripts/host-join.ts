@@ -25,7 +25,8 @@
  * its words count. Under none, a view or a release runs it itself,
  * ending as it ends. Should the window's folder have been removed and
  * made again under it, what comes next starts in the folder at that
- * path, since pi exits at once in a folder that is gone.
+ * path, since pi exits at once in a folder that is gone, wherever the
+ * kernel confirms that path (on Linux, not on a Mac).
  *
  * The words a window keeps name this script through the install's
  * `current` link, so they still run once the version that wrote them is

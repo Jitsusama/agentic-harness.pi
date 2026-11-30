@@ -308,95 +308,102 @@ function runInRemade(folder: string, words: readonly string[]) {
 	);
 }
 
-describe("host-join in a folder made again under it", () => {
-	it("runs plain pi itself in the folder at that path, under no holder", async () => {
-		const at = home();
-		const folder = folderIn(at);
-		const joined = await hostJoin(
-			["--view", "--session", "01a1", "--", ...WHERE_PI],
-			at,
-			undefined,
-			{},
-			[JOIN_QUIET],
-			folder,
-		);
-		expect(joined.stdout).toBe(
-			`\r\nThis window's folder was made again, so it carries on in ${folder}.\r\n${folder}\ncarried on as plain pi\n`,
-		);
-		expect(joined.code, "plain pi ended well").toBe(0);
-	});
+// Only a kernel that names a process's folder, through /proc, confirms
+// PWD, so a Mac carries on in no folder made again, as before.
+const kernelNamesFolders = existsSync("/proc/self/cwd");
 
-	it("names words to its holder that enter the folder at that path, then become plain pi", async () => {
-		const at = home();
-		const folder = folderIn(at);
-		const files = holderIn(at);
-		const joined = await hostJoin(
-			["--view", "--session", "01a1", "--", ...WHERE_PI],
-			at,
-			{ files, recordsSelf: true },
-			{},
-			[JOIN_QUIET],
-			folder,
-		);
-		expect(joined.code, "it exited as a park does").toBe(PARKED_EXIT);
-		const next: unknown = JSON.parse(readFileSync(files.again, "utf8"));
-		expect(Array.isArray(next) ? next.slice(-WHERE_PI.length) : next).toEqual(
-			WHERE_PI,
-		);
-		const words = Array.isArray(next) ? next.map(String) : [];
-		const ran = await runInRemade(folder, words);
-		expect(
-			ran.stdout,
-			"the holder's next words start plain pi in the folder at that path",
-		).toBe(`${folder}\ncarried on as plain pi\n`);
-	});
+describe.runIf(kernelNamesFolders)(
+	"host-join in a folder made again under it",
+	() => {
+		it("runs plain pi itself in the folder at that path, under no holder", async () => {
+			const at = home();
+			const folder = folderIn(at);
+			const joined = await hostJoin(
+				["--view", "--session", "01a1", "--", ...WHERE_PI],
+				at,
+				undefined,
+				{},
+				[JOIN_QUIET],
+				folder,
+			);
+			expect(joined.stdout).toBe(
+				`\r\nThis window's folder was made again, so it carries on in ${folder}.\r\n${folder}\ncarried on as plain pi\n`,
+			);
+			expect(joined.code, "plain pi ended well").toBe(0);
+		});
 
-	it("carries on nowhere else when PWD names another standing folder", async () => {
-		// A stale or repointed PWD: the kernel names the removed folder,
-		// not PWD's, so nothing is taken from it.
-		const at = home();
-		const folder = folderIn(at);
-		const other = join(realpathSync(at), "other");
-		mkdirSync(other);
-		const joined = await hostJoin(
-			["--view", "--session", "01a1", "--", ...WHERE_PI],
-			at,
-			undefined,
-			{ PWD: other },
-			[JOIN_QUIET],
-			folder,
-		);
-		expect(joined.stdout).not.toContain("made again");
-		expect(joined.stdout).not.toContain(other);
-	});
+		it("names words to its holder that enter the folder at that path, then become plain pi", async () => {
+			const at = home();
+			const folder = folderIn(at);
+			const files = holderIn(at);
+			const joined = await hostJoin(
+				["--view", "--session", "01a1", "--", ...WHERE_PI],
+				at,
+				{ files, recordsSelf: true },
+				{},
+				[JOIN_QUIET],
+				folder,
+			);
+			expect(joined.code, "it exited as a park does").toBe(PARKED_EXIT);
+			const next: unknown = JSON.parse(readFileSync(files.again, "utf8"));
+			expect(Array.isArray(next) ? next.slice(-WHERE_PI.length) : next).toEqual(
+				WHERE_PI,
+			);
+			const words = Array.isArray(next) ? next.map(String) : [];
+			const ran = await runInRemade(folder, words);
+			expect(
+				ran.stdout,
+				"the holder's next words start plain pi in the folder at that path",
+			).toBe(`${folder}\ncarried on as plain pi\n`);
+		});
 
-	it("carries on in the folder at that path when PWD reaches it through a link", async () => {
-		const at = home();
-		const folder = folderIn(at);
-		const link = join(realpathSync(at), "link");
-		symlinkSync(folder, link);
-		const joined = await hostJoin(
-			["--view", "--session", "01a1", "--", ...WHERE_PI],
-			at,
-			undefined,
-			{ PWD: link },
-			[JOIN_QUIET],
-			folder,
-		);
-		expect(joined.stdout).toBe(
-			`\r\nThis window's folder was made again, so it carries on in ${link}.\r\n${folder}\ncarried on as plain pi\n`,
-		);
-	});
+		it("carries on nowhere else when PWD names another standing folder", async () => {
+			// A stale or repointed PWD: the kernel names the removed folder,
+			// not PWD's, so nothing is taken from it.
+			const at = home();
+			const folder = folderIn(at);
+			const other = join(realpathSync(at), "other");
+			mkdirSync(other);
+			const joined = await hostJoin(
+				["--view", "--session", "01a1", "--", ...WHERE_PI],
+				at,
+				undefined,
+				{ PWD: other },
+				[JOIN_QUIET],
+				folder,
+			);
+			expect(joined.stdout).not.toContain("made again");
+			expect(joined.stdout).not.toContain(other);
+		});
 
-	it("leaves its next words as they are while its folder stands", async () => {
-		const at = home();
-		const files = holderIn(at);
-		await hostJoin(
-			["--view", "--session", "01a1", "--", ...WHERE_PI],
-			at,
-			{ files, recordsSelf: true },
-			{ PWD: folderIn(at) },
-		);
-		expect(JSON.parse(readFileSync(files.again, "utf8"))).toEqual(WHERE_PI);
-	});
-});
+		it("carries on in the folder at that path when PWD reaches it through a link", async () => {
+			const at = home();
+			const folder = folderIn(at);
+			const link = join(realpathSync(at), "link");
+			symlinkSync(folder, link);
+			const joined = await hostJoin(
+				["--view", "--session", "01a1", "--", ...WHERE_PI],
+				at,
+				undefined,
+				{ PWD: link },
+				[JOIN_QUIET],
+				folder,
+			);
+			expect(joined.stdout).toBe(
+				`\r\nThis window's folder was made again, so it carries on in ${link}.\r\n${folder}\ncarried on as plain pi\n`,
+			);
+		});
+
+		it("leaves its next words as they are while its folder stands", async () => {
+			const at = home();
+			const files = holderIn(at);
+			await hostJoin(
+				["--view", "--session", "01a1", "--", ...WHERE_PI],
+				at,
+				{ files, recordsSelf: true },
+				{ PWD: folderIn(at) },
+			);
+			expect(JSON.parse(readFileSync(files.again, "utf8"))).toEqual(WHERE_PI);
+		});
+	},
+);

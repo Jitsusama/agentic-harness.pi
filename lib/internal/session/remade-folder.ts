@@ -9,6 +9,8 @@
  * window's plain pi died within its first second on 19 November, under
  * a holder six hours old, while a new window in the same path was
  * ready within 25 s. The join itself never asks, so it runs there fine.
+ * Only where the kernel names the folder removed, through /proc, is the
+ * folder at that path taken: on a Mac a window there closes, as before.
  */
 
 import { readlinkSync, realpathSync, statSync } from "node:fs";

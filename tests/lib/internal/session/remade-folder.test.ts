@@ -47,7 +47,10 @@ const unasked = () => undefined;
 
 describe("remadeFolder", () => {
 	it("names nothing while this process's folder stands", () => {
-		expect(remadeFolder({ PWD: folder() }, () => "/here")).toBeUndefined();
+		const at = folder();
+		expect(
+			remadeFolder({ PWD: at }, () => at, removedFrom(at)),
+		).toBeUndefined();
 	});
 
 	it("names PWD's folder once this process's folder is gone and one stands there again", () => {
