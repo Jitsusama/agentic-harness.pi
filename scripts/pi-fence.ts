@@ -5,7 +5,7 @@
  * of it):
  *
  *   node scripts/pi-fence.ts --kind fence|strict [--folder DIR] -- PROGRAM [ARGUMENT...]
- *   node scripts/pi-fence.ts census [--proc DIR]
+ *   node scripts/pi-fence.ts census [--stage] [--proc DIR]
  *
  * The folder is the working directory unless named. The command's own
  * output and input pass straight through, and pi-fence exits with its
@@ -19,6 +19,16 @@
  * unfenced, when a claimed one wasn't seen fenced in the last day, when
  * there is none, or when /proc can't be read. When it saw each session
  * fenced is kept in its state folder for the next census.
+ *
+ * With --stage it judges, and exits on, only the sessions the fence's
+ * first stage takes or whose environment asks a fence of its own, and
+ * counts the rest by why in one line, left unjudged: the stage by design
+ * takes no terminal's pi or the attended host's, where Joel sits, so
+ * the whole census can't judge it. One left out as neither is named,
+ * by pid and command, and exits 1, since the stage should have taken it.
+ * It exits 1 too when the stage takes no live session. It reads the
+ * stage as it stands now, so after a step is rolled back a pi started
+ * under it reads as that step's, though it keeps its first fence.
  */
 
 import { homedir } from "node:os";
@@ -56,7 +66,9 @@ if ("census" in asked) {
 		return process.exit(REFUSED);
 	});
 	process.exit(
-		loaded.censusHere(asked.census, (text) => process.stdout.write(text)),
+		loaded.censusHere({ proc: asked.census, stage: asked.stage }, (text) =>
+			process.stdout.write(text),
+		),
 	);
 }
 const made = fenceRunText(asked, { env: process.env, home: homedir() });

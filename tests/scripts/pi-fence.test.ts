@@ -22,6 +22,7 @@ import {
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,6 +76,8 @@ interface Laid {
 	readonly argv?: readonly string[];
 	readonly exe?: string;
 	readonly fenced?: boolean;
+	/** Its controlling terminal's device, none (0) unless given. */
+	readonly tty?: number;
 }
 
 /** Lay a process in the test's /proc, in the machine's mounts unless fenced. */
@@ -82,7 +85,13 @@ function lay(pid: number, parent: number, name: string, laid: Laid = {}): void {
 	const folder = join(root, "proc", String(pid));
 	mkdirSync(join(folder, "ns"), { recursive: true });
 	const rest = Array.from({ length: 20 }, (_, at) =>
-		at === 0 ? String(parent) : at === 18 ? "1000" : "0",
+		at === 0
+			? String(parent)
+			: at === 3
+				? String(laid.tty ?? 0)
+				: at === 18
+					? "1000"
+					: "0",
 	);
 	writeFileSync(join(folder, "stat"), `${pid} (${name}) S ${rest.join(" ")}\n`);
 	writeFileSync(
@@ -118,9 +127,10 @@ function fencedCall(): void {
 	lay(103, 102, "sleep", { fenced: true });
 }
 
-/** The census, run as pi-fence over the test's machine. */
+/** The census, run as pi-fence over the test's machine, asked `more`. */
 function census(
 	proc: string,
+	...more: readonly string[]
 ): Promise<{ readonly code: number; readonly out: string }> {
 	return new Promise((done) => {
 		execFile(
@@ -129,6 +139,7 @@ function census(
 				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
 				SCRIPT,
 				"census",
+				...more,
 				"--proc",
 				proc,
 			],
@@ -197,6 +208,130 @@ describe("pi-fence census", () => {
 		const ran = await census(join(root, "nowhere"));
 		expect(ran.out).toContain("can't read");
 		expect(ran.code).toBe(1);
+	});
+
+	// The everyone stage takes every background host's conversation and
+	// never the attended host's, where Joel sits (ISXEG8, 27 November).
+	describe("of the stage", () => {
+		const ATTENDED = "22222222-2222-4222-8222-222222222222";
+		const TERMINAL = "33333333-3333-4333-8333-333333333333";
+		const UNMARKED = "44444444-4444-4444-8444-444444444444";
+		/** pi's state folder in the test's home, once it is made. */
+		const pi = (): string => join(root, "state/pi/agentic-harness.pi");
+
+		/** A conversation hosted by pid 100, as its host's presence says it. */
+		function hosted(session: string, host: string, fence: string): void {
+			writeFileSync(
+				join(presences, `${session}.json`),
+				JSON.stringify({
+					session,
+					addresses: [session.slice(0, 6)],
+					groups: [],
+					worksOn: "",
+					owns: [],
+					busy: false,
+					at: "2026-11-16T09:00:00Z",
+					fence,
+					owner: {
+						pid: 100,
+						startedAt: 0,
+						bootId: BOOT,
+						startTicks: 1000,
+						session,
+						host,
+					},
+				}),
+			);
+		}
+
+		/** A pi of its own at `pid`, which no host holds, given `env`. */
+		function alone(session: string, pid: number, env: string, tty = 0): void {
+			writeFileSync(
+				join(presences, `${session}.json`),
+				JSON.stringify({
+					session,
+					addresses: [session.slice(0, 6)],
+					groups: [],
+					worksOn: "",
+					owns: [],
+					busy: false,
+					at: "2026-11-16T09:00:00Z",
+					fence: "none",
+					owner: { pid, startedAt: 0, bootId: BOOT, startTicks: 1000 },
+				}),
+			);
+			lay(pid, 1, "node", { env, tty });
+		}
+
+		/**
+		 * Two hosts' conversations and a terminal's pi, everyone joined, the
+		 * background one seen.
+		 */
+		function everyoneStage(): void {
+			hosted(SESSION, "work-background", "fence");
+			hosted(ATTENDED, "work-attended", "none");
+			// pts/0, as Linux numbers its device.
+			alone(TERMINAL, 300, "TERM=xterm-kitty\0", 34_816);
+			lay(100, 1, "node");
+			mkdirSync(join(pi(), "fence-stage"), { recursive: true });
+			const joins = join(pi(), "fence-stage/everyone-joins");
+			writeFileSync(joins, "{}\n");
+			// Everyone joined 600 s ago, before the host began 490 s ago, so its
+			// conversations read the stage as they started.
+			const joined = new Date(Date.now() - 600_000);
+			utimesSync(joins, joined, joined);
+			mkdirSync(join(pi(), "fence-census"), { recursive: true });
+			writeFileSync(
+				join(pi(), "fence-census/proven.json"),
+				JSON.stringify({ [SESSION]: Date.now() }),
+			);
+		}
+
+		it("exits 0 with the attended conversation and a terminal's pi unfenced, which the whole census fails", async () => {
+			everyoneStage();
+			const whole = await census(join(root, "proc"));
+			expect(whole.out).toContain("unfenced  222222");
+			expect(whole.code, "the whole census").toBe(1);
+			const staged = await census(join(root, "proc"), "--stage");
+			expect(staged.out).toBe(
+				"1 live session in the stage: 0 proven fenced, 1 claimed, 0 unfenced\n" +
+					"2 outside the stage, left unjudged: 1 a terminal's, 1 the attended host's\n" +
+					"claimed  111111: no command running; its host's environment asks fence; " +
+					"seen fenced within the hour\n",
+			);
+			expect(staged.code, "the stage").toBe(0);
+			// It runs the script twice, about 1.8 s each when idle, so the default
+			// 5 s ran out on a loaded machine (27 Nov, CPU some at 48).
+		}, 15_000);
+
+		it("exits 1, naming it by pid and command, for a background pi without its host's mark", async () => {
+			everyoneStage();
+			// TERM with no terminal, as optimus's user manager gives a service.
+			alone(UNMARKED, 400, "TERM=linux\0");
+			const ran = await census(join(root, "proc"), "--stage");
+			expect(ran.out).toBe(
+				"1 live session in the stage: 0 proven fenced, 1 claimed, 0 unfenced\n" +
+					"3 outside the stage, left unjudged: 1 a terminal's, 1 the attended host's, 1 neither\n" +
+					"neither  444444: outside the stage, though neither a terminal's nor the " +
+					"attended host's, so the stage should have taken it: node, pid 400\n" +
+					"claimed  111111: no command running; its host's environment asks fence; " +
+					"seen fenced within the hour\n",
+			);
+			expect(ran.code).toBe(1);
+		});
+
+		it("exits 1 when a session the stage takes runs a command unfenced", async () => {
+			everyoneStage();
+			lay(102, 100, "bash", {
+				env: `PI_BASH_KEEP=1\0PI_SESSION_ID=${SESSION}\0`,
+			});
+			lay(103, 102, "sleep");
+			const ran = await census(join(root, "proc"), "--stage");
+			expect(ran.out).toContain(
+				"unfenced  111111: a command runs unfenced: sleep, pid 103",
+			);
+			expect(ran.code).toBe(1);
+		});
 	});
 });
 
