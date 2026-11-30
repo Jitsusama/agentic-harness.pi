@@ -9,11 +9,23 @@ import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
 import { grantsTheFenceHides } from "../../../../lib/internal/fence/fence-grants.ts";
 
 /** The devices on this made-up disk; every other path is a folder. */
-const DEVICES = new Set(["/dev/kvm", "/dev/dri/card0", "/dev/pts/0"]);
+const DEVICES = new Set([
+	"/dev/kvm",
+	"/dev/dri/card0",
+	"/dev/dri/renderD128",
+	"/dev/dri2",
+	"/dev/pts/0",
+	"/dev/ptmx",
+	"/dev/shm/x",
+]);
+
+/** A link on this made-up disk, which leads anywhere. */
+const LINK = "/dev/disk-link";
 
 const disk: Disk = {
 	kind: (path) => {
 		if (path.split("/").includes(".git")) return undefined;
+		if (path === LINK) return "link";
 		return DEVICES.has(path) ? "file" : "folder";
 	},
 	entries: () => [],
@@ -114,31 +126,40 @@ describe("a machine's grants inside the fence", () => {
 		).toBeGreaterThan(-1);
 	});
 
-	it("binds back a device below /dev, never /dev itself nor what lies in the fence's own folders there", () => {
-		const kept = [
-			"/dev",
-			"/dev/dri",
-			"/dev/dri/card0",
-			"/dev/pts",
-			"/dev/pts/0",
-			"/dev/shm/x",
-		];
+	it("takes back what lies below /dev, never /dev itself", () => {
 		const hidden = grantsTheFenceHides(
-			{ read: kept, write: [...kept, "/dev/kvm"] },
+			{ read: ["/dev"], write: ["/dev", "/dev/kvm", "/devices"] },
 			place.runtimeDir,
 		);
-		expect(hidden, "kvm alone").toEqual({ read: [], write: ["/dev/kvm"] });
+		expect(hidden, "below /dev alone").toEqual({
+			read: [],
+			write: ["/dev/kvm"],
+		});
 	});
 
-	it("lays no granted folder under /dev, which would bring every device in it", () => {
+	it("lays a granted device, never a folder or link under /dev nor what the fence lays there of its own", () => {
+		const refused = [
+			"/dev/bus/usb",
+			"/dev/dri",
+			"/dev/dri/card0",
+			"/dev/dri/renderD128",
+			"/dev/pts",
+			"/dev/pts/0",
+			"/dev/ptmx",
+			"/dev/shm/x",
+			LINK,
+		];
 		const args = grantArgs(
-			{ read: ["/dev/bus/usb"], write: ["/dev/input", "/dev/kvm"] },
+			{ read: refused, write: [...refused, "/dev/kvm", "/dev/dri2"] },
 			disk,
 		);
-		expect(args, "the device alone").toEqual([
+		expect(args, "the two devices alone").toEqual([
 			"--dev-bind",
 			"/dev/kvm",
 			"/dev/kvm",
+			"--dev-bind",
+			"/dev/dri2",
+			"/dev/dri2",
 		]);
 	});
 
@@ -154,6 +175,10 @@ describe("a machine's grants inside the fence", () => {
 		expect(
 			at(args, ["--bind", "/world", "/world"]),
 			"the World disk is bound",
+		).toBeGreaterThan(-1);
+		expect(
+			at(args, ["--ro-bind", "/run/worker-signing", "/run/worker-signing"]),
+			"the signing folder is bound",
 		).toBeGreaterThan(-1);
 	});
 

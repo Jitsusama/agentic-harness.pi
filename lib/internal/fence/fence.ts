@@ -519,9 +519,8 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
  * `/dev` as one, as the render nodes are (`fence-gpu.ts`). After the
  * runtime folder is emptied, since a grant inside it would otherwise be
  * hidden. A path this machine lacks is left out, as the fence leaves out
- * every other: bubblewrap refuses to bind one. So is a folder under
- * `/dev`, which would bring every device in it, a card node or a security
- * key among them, where a grant names the one device it means.
+ * every other: bubblewrap refuses to bind one. Under `/dev` only a
+ * device itself is laid (`deviceGrantable`).
  */
 export function grantArgs(
 	grants: MachineGrants | undefined,
@@ -530,9 +529,10 @@ export function grantArgs(
 	if (grants === undefined) return [];
 	const device = (path: string) => path.startsWith("/dev/");
 	const bound = (option: string) => (path: string) => {
-		const kind = disk.kind(path);
-		if (kind === undefined || (device(path) && kind === "folder")) return [];
-		return [option, path, path];
+		const laid = device(path)
+			? deviceGrantable(path, disk)
+			: disk.kind(path) !== undefined;
+		return laid ? [option, path, path] : [];
 	};
 	return [
 		...grants.read.flatMap(bound("--ro-bind")),
@@ -540,6 +540,27 @@ export function grantArgs(
 			bound(device(path) ? "--dev-bind" : "--bind")(path),
 		),
 	];
+}
+
+/**
+ * What the fence lays in its own `/dev`, as paths from it: the render
+ * nodes in `dri`, never its card nodes (`fence-gpu.ts`), and its own
+ * terminals and shared memory, `ptmx` among them.
+ */
+const OWN_DEVICES: readonly string[] = ["dri", "pts", "ptmx", "shm"];
+
+/**
+ * Whether a granted `path` under `/dev` is laid: only a device itself,
+ * as the render nodes are, never a folder, which brings every device in
+ * it, nor a link, which binds wherever it leads, nor anything in what the
+ * fence lays there of its own.
+ */
+function deviceGrantable(path: string, disk: Disk): boolean {
+	const from = path.slice("/dev/".length);
+	const own = OWN_DEVICES.some(
+		(name) => from === name || from.startsWith(`${name}/`),
+	);
+	return !own && disk.kind(path) === "file";
 }
 
 /**

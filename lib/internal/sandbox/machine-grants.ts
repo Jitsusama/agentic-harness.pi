@@ -252,7 +252,7 @@ export function machineGrants(
 	const file = disk.lstat(path);
 	const refused = (why: string): MachineGrants => {
 		disk.say(
-			`pi's strict profile and agent fence take no grant from ${path}: ${why}`,
+			`the strict profile and agent fence take no grant from ${path}: ${why}`,
 		);
 		return NO_GRANTS;
 	};
