@@ -8,7 +8,10 @@
  * already dead (WCJQSG a63a6954: two of its starts were lost so).
  */
 
-import { THINKING_LEVELS } from "./spawn-host.ts";
+import {
+	isThinkingLevel,
+	THINKING_LEVELS,
+} from "../../../lib/thinking/index.ts";
 
 /** A model as a spawn carries it. */
 export interface NamedModel {
@@ -72,10 +75,10 @@ export function spawnModelOf(
 	}
 	const [name, suffix] = splitLevel(given);
 	const level = thinking ?? suffix;
-	if (level !== undefined && !THINKING_LEVELS.has(level)) {
+	if (level !== undefined && !isThinkingLevel(level)) {
 		return {
 			ok: false,
-			refusal: `thinking is one of ${[...THINKING_LEVELS].join(", ")}, not "${level}". Nothing was opened.`,
+			refusal: `thinking is one of ${THINKING_LEVELS.join(", ")}, not "${level}". Nothing was opened.`,
 		};
 	}
 	const model = name === undefined ? current.model : undefined;
@@ -123,7 +126,7 @@ function splitLevel(
 	const colon = given.lastIndexOf(":");
 	if (colon <= 0) return [given, undefined];
 	const level = given.slice(colon + 1);
-	return THINKING_LEVELS.has(level)
+	return isThinkingLevel(level)
 		? [given.slice(0, colon), level]
 		: [given, undefined];
 }

@@ -143,6 +143,22 @@ describe("a pi the launcher started for a spawn", () => {
 		});
 	});
 
+	it("carries max, pi's highest thinking level, from its model's ending", () => {
+		leaveFirstWords(sessionId, WORDS, dir);
+
+		expect(
+			launchedSpawn(
+				argvOf("--model", "fable/fable-5.2:max"),
+				envOf(),
+				root,
+				dir,
+			),
+		).toMatchObject({
+			model: { provider: "fable", id: "fable-5.2" },
+			thinkingLevel: "max",
+		});
+	});
+
 	it("is no other pi", () => {
 		leaveFirstWords(sessionId, WORDS, dir);
 

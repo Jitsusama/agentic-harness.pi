@@ -57,6 +57,10 @@ import {
 	HostClientUnloaded,
 	hostProtocol,
 } from "../../../lib/mesh/host-control.ts";
+import {
+	isThinkingLevel,
+	type ThinkingLevel,
+} from "../../../lib/thinking/index.ts";
 import { spawnHostSetting } from "../config.ts";
 import { readRecord } from "../sessions/records.ts";
 import {
@@ -80,21 +84,8 @@ export type ControlCall = typeof controlRequest;
  */
 export const OPEN_PATIENCE_MS = 120_000;
 
-type OpenRequest = Extract<ControlRequest, { op: "open" }>;
-type ThinkingLevel = NonNullable<OpenRequest["thinkingLevel"]>;
-
-/** The thinking levels a host's open, and pi's `--model id:level`, take. */
-export const THINKING_LEVELS: ReadonlySet<string> = new Set<ThinkingLevel>([
-	"off",
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-]);
-
-function isThinkingLevel(value: string | undefined): value is ThinkingLevel {
-	return value !== undefined && THINKING_LEVELS.has(value);
+function knownLevel(value: string | undefined): value is ThinkingLevel {
+	return value !== undefined && isThinkingLevel(value);
 }
 
 /** Errors a connection gives before any request is written. */
@@ -675,7 +666,7 @@ function requestFor(
 			...(spawn.model
 				? { model: { provider: spawn.model.provider, id: spawn.model.id } }
 				: {}),
-			...(isThinkingLevel(spawn.thinkingLevel)
+			...(knownLevel(spawn.thinkingLevel)
 				? { thinkingLevel: spawn.thinkingLevel }
 				: {}),
 		},
@@ -689,8 +680,14 @@ const INVALID_REQUEST = "invalid_request";
 function olderHostSaid(shed: Shed): string {
 	const lost = shed.token
 		? `the fence's first stage, so the session starts outside the stage${shed.mark ? ", and its pi lifts the fence it declared," : ""}`
-		: "declared fences reached hosts, so the session's pi lifts the fence it declared";
-	return `Its host runs code from before ${lost} until the host restarts onto the installed harness.`;
+		: shed.mark
+			? "declared fences reached hosts, so the session's pi lifts the fence it declared"
+			: `pi's ${NEWEST_LEVEL} thinking level, so the session runs at the host's default level`;
+	const level =
+		shed.level && (shed.mark || shed.token)
+			? ` It runs at the host's default thinking level too, since the host predates ${NEWEST_LEVEL}.`
+			: "";
+	return `Its host runs code from before ${lost} until the host restarts onto the installed harness.${level}`;
 }
 
 /** A request a host opens or adopts a session by. */
@@ -708,6 +705,24 @@ interface Shed {
 	readonly mark: boolean;
 	/** The first stage's token, so it starts outside the stage. */
 	readonly token: boolean;
+	/** The thinking level {@link NEWEST_LEVEL}, so it opens at the host's default. */
+	readonly level: boolean;
+}
+
+/**
+ * The thinking level hosts took last: one older than it refuses an open
+ * carrying it as invalid, where before the level was left out and the
+ * host opened at its default (F9 of council ...000053's round).
+ */
+const NEWEST_LEVEL: ThinkingLevel = "max";
+
+/** `request` again, without a thinking level its host may predate. */
+function withoutNewestLevel(request: SpawnRequest): SpawnRequest | undefined {
+	if (request.op !== "open" || request.thinkingLevel !== NEWEST_LEVEL) {
+		return undefined;
+	}
+	const { thinkingLevel: _shed, ...rest } = request;
+	return { ...rest, id: uuidv7() };
 }
 
 /**
@@ -715,6 +730,7 @@ interface Shed {
  * it as invalid for, one at a time, newest first: a host on main before
  * declared fences reached hosts knows the token but not the mark, and
  * one before the stage knows neither, so each loses only what it must.
+ * Newest of all is the `max` thinking level, shed first.
  * An adopt is sent again too, since its variables come from its
  * session's record, not the spawn; only its mark can be lost. A session started without either
  * beats none (fence-stage.ts); still invalid without both, it is
@@ -727,7 +743,13 @@ async function sendShedding(
 ): Promise<Shedding> {
 	let sent = request;
 	let reply = await call(socket, sent, OPEN_PATIENCE_MS);
-	let shed: Shed = { mark: false, token: false };
+	let shed: Shed = { mark: false, token: false, level: false };
+	const leveled = withoutNewestLevel(sent);
+	if (!reply.ok && reply.error.code === INVALID_REQUEST && leveled) {
+		sent = leveled;
+		shed = { ...shed, level: true };
+		reply = await call(socket, sent, OPEN_PATIENCE_MS);
+	}
 	for (const [name, part] of SHED_ORDER) {
 		if (reply.ok || reply.error.code !== INVALID_REQUEST) break;
 		const { [name]: dropped, ...rest } = sent.env ?? {};
@@ -759,7 +781,7 @@ const SHED_ORDER: readonly (readonly [string, keyof Shed])[] = [
  * the fence it claims says what that runs.
  */
 function shedSaid(result: QuestResult, shed: Shed, quest: string): QuestResult {
-	if (!result.ok || (!shed.mark && !shed.token)) return result;
+	if (!(result.ok && (shed.mark || shed.token || shed.level))) return result;
 	if (shed.token) {
 		void recordUnlisted({
 			kind: "host",

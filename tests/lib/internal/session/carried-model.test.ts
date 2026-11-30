@@ -99,6 +99,15 @@ describe("the model a log chose", () => {
 		});
 	});
 
+	it("keeps max, pi's highest thinking level", () => {
+		const branch = [
+			{ type: "model_change", provider: "fable", modelId: "fable-5.2" },
+			{ type: "thinking_level_change", thinkingLevel: "max" },
+		];
+
+		expect(modelOfBranch(branch)?.thinkingLevel).toBe("max");
+	});
+
 	it("passes over pi's placeholder, and is nothing when none was chosen", () => {
 		const chosen = {
 			type: "model_change",

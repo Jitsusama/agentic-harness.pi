@@ -12,12 +12,12 @@ import { QUEST_ACTIONS } from "../actions.ts";
 export const QUEST_PARAMETERS = Type.Object({
 	action: StringEnum([...QUEST_ACTIONS], {
 		description:
-			"The action. `status` is `show`, which given a document's id answers its outline: sections and sizes, open items, the next.",
+			"The action. `status` is `show`; a document's id answers its outline.",
 	}),
 	id: Type.Optional(
 		Type.String({
 			description:
-				"The quest or document, loaded or not (default: the focused document, else the README); comma-separated for reparent, conclude, retire and reopen-sessions. conclude/retire: the loaded quest's id seals it, trees pruned; another quest's id sweeps its status and removes its whole scratch folder (undo restores only status and priority); a document's id ends just that. locate: any id or alias. undo: reverses this session's newest change.",
+				"The quest or document, loaded or not (default: the focused document, else the README); comma-separated for reparent, conclude, retire and reopen-sessions. conclude/retire: the loaded quest's id seals it, trees pruned; another quest's id sweeps its status and removes its scratch folder (undo restores only status and priority); a document's id ends just that. locate: any id or alias. undo: reverses this session's newest change.",
 		}),
 	),
 	url: Type.Optional(
@@ -47,7 +47,7 @@ export const QUEST_PARAMETERS = Type.Object({
 	note: Type.Optional(
 		Type.String({
 			description:
-				"think: what the document is about, or what sent it back. create: Summary prose. journal: the Journey entry, dated for you. spawn: what the new session is for, told it first.",
+				"think: what the document is about, or what sent it back. create: Summary prose. journal: the Journey entry, dated. spawn: what the new session is for.",
 		}),
 	),
 	body: Type.Optional(
@@ -80,13 +80,13 @@ export const QUEST_PARAMETERS = Type.Object({
 	ref: Type.Optional(
 		Type.String({
 			description:
-				"alias-add/remove: comma-separated `type:value` (e.g. `github-pr:shop/world#47281`). need-add/remove: comma-separated, as spawn's needs. budget: a provider's name, `none` or `inherit`; left out, it says which. tree-expand: the zone (e.g. system/gitstream).",
+				"alias-add/remove: comma-separated `type:value` (`github-pr:o/r#1`). need-add/remove: comma-separated, as spawn's needs. budget: a provider, `none` or `inherit`; left out, it says which. tree-expand: the zone.",
 		}),
 	),
 	query: Type.Optional(
 		Type.String({
 			description:
-				"find: text matched in titles, ids, bodies and aliases. locate: what to resolve without `id`. tick/untick/show: an item by its number, text or start; show also takes words no item reads, listing the lines that hold them (`a|b` for either).",
+				"find: text in titles, ids, bodies, aliases. locate: what to resolve without `id`. tick/untick/show: an item by its number, text or start; show also takes words no item reads, listing the lines that hold them (`a|b` for either).",
 		}),
 	),
 	since: Type.Optional(
@@ -120,13 +120,13 @@ export const QUEST_PARAMETERS = Type.Object({
 	terminal: Type.Optional(
 		Type.String({
 			description:
-				"spawn, reopen-sessions: kitty, wezterm, tmux, zellij, foot, alacritty, ghostty or one configured.",
+				"spawn, reopen-sessions: the terminal, e.g. kitty or tmux, or one configured.",
 		}),
 	),
 	host: Type.Optional(
 		Type.String({
 			description:
-				"spawn: attended or background, in the shared pi host, not a terminal (default: spawnHost).",
+				"spawn: attended or background, in the shared pi host (default: spawnHost).",
 		}),
 	),
 	nesting: Type.Optional(
@@ -138,13 +138,13 @@ export const QUEST_PARAMETERS = Type.Object({
 	machine: Type.Optional(
 		Type.String({
 			description:
-				"spawn: the mycelium node to start on, by name; it starts held there and the window here joins it.",
+				"spawn: the machine to start on, by name; held there, its window joins here.",
 		}),
 	),
 	needs: Type.Optional(
 		Type.Array(Type.String(), {
 			description:
-				"spawn: what the machine must be, kind=value (e.g. reach=home, tool=gcloud), or cloud alone; the node picks one.",
+				"spawn: what the machine must be, kind=value (e.g. reach=home), or cloud alone; the node picks one.",
 		}),
 	),
 	fence: Type.Optional(
@@ -156,13 +156,12 @@ export const QUEST_PARAMETERS = Type.Object({
 	model: Type.Optional(
 		Type.String({
 			description:
-				"spawn: the model the new session runs on, as provider/id or an id one provider has (default: this session's). Refused, opening nothing, when unknown, shared or without credentials.",
+				"spawn: the new session's model, provider/id[:level] (default: this session's).",
 		}),
 	),
 	thinking: Type.Optional(
 		Type.String({
-			description:
-				"spawn: the new session's thinking level: off, minimal, low, medium, high or xhigh (default: this session's).",
+			description: "spawn: its thinking level, off to max.",
 		}),
 	),
 	command: Type.Optional(

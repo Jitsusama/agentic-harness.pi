@@ -151,6 +151,7 @@ const THINKING_LEVELS: readonly string[] = [
 	"medium",
 	"high",
 	"xhigh",
+	"max",
 ];
 
 function isThinkingLevel(value: unknown): value is ThinkingLevel {

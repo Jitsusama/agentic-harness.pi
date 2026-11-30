@@ -52,7 +52,7 @@ export interface QuestToolParams {
 	fence?: string;
 	/** spawn: the model the session runs on, as provider/id or an id alone. */
 	model?: string;
-	/** spawn: the session's thinking level, off to xhigh. */
+	/** spawn: the session's thinking level, off to max. */
 	thinking?: string;
 	command?: string;
 	cwd?: string;

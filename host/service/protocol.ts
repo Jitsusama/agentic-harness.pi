@@ -6,6 +6,7 @@ import {
 	type RosterEntry,
 } from "../../lib/core/session/roster.ts";
 import { asCarriedEnvironment } from "../../lib/internal/session/carried-environment.ts";
+import { THINKING_LEVELS } from "../../lib/thinking/index.ts";
 
 /**
  * The attach feature saying a client joins a child itself: attaching to a
@@ -54,9 +55,7 @@ const request = z.discriminatedUnion("op", [
 		attended: z.boolean(),
 		quest: text.optional(),
 		model: z.strictObject({ provider: text, id: text }).optional(),
-		thinkingLevel: z
-			.enum(["off", "minimal", "low", "medium", "high", "xhigh"])
-			.optional(),
+		thinkingLevel: z.enum(THINKING_LEVELS).optional(),
 		first: text.optional(),
 		// Whether it orchestrates its quest, as the launcher's Orchestrate asks.
 		orchestrate: z.boolean().optional(),

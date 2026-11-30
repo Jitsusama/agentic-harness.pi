@@ -430,13 +430,20 @@ export function swapsAgent(
 	return [...(agents?.values() ?? [])].some((agent) => agent !== "pi");
 }
 
-/** The agents a realm's machines start in pi's place, each once, as words. */
+/**
+ * The agents started in pi's place, each once, as words: on `machine`
+ * alone when a spawn names where it runs, else on any of the realm's,
+ * since it is not yet known where it lands. Empty when none is.
+ */
 export function swappedAgents(
 	agents: ReadonlyMap<string, string> | undefined,
+	machine?: string,
 ): string {
-	const swapped = new Set(
-		[...(agents?.values() ?? [])].filter((agent) => agent !== "pi"),
-	);
+	const starting =
+		machine === undefined
+			? [...(agents?.values() ?? [])]
+			: [agents?.get(machine) ?? "pi"];
+	const swapped = new Set(starting.filter((agent) => agent !== "pi"));
 	return [...swapped].join(" and ");
 }
 
