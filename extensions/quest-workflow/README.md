@@ -643,12 +643,16 @@ while it waits its turn leaves without running.
   nothing. Before it ends, the session is asked once to write its
   necromass line, `necromass: {"learnt": [...], "undone": [...]}`
   alone on a line of its reply, for the next cell on its quest,
-  unless its log holds one; the end waits about two minutes for
-  it at most, and a quest reopened meanwhile ends nothing.
+  unless its log already ends on one. The ask starts a turn, and
+  the session ends only at two quiet looks after it, line or none,
+  so words typed meanwhile still keep it; a quest reopened
+  meanwhile ends nothing, and its next end asks afresh.
 - A session starting on a quest with no turns yet reads, as one
-  message, the newest necromass core's sweep keeps for that quest
-  in this machine's humus (`sessions/first-read.ts`): how and when the
-  last cell ended, its tip, what it learnt and left undone.
+  message shown to the person, the newest necromass core's sweep
+  keeps for that quest in this machine's humus
+  (`sessions/first-read.ts`): how and when the last cell ended, its
+  tip, what it learnt and left undone, held to the sweep's limits
+  and framed as that cell's notes rather than instructions.
   `necromass` lists every one from the humus's newest 14 days,
   newest first (`limit`, default 5), as `omni necromass show`
   does.

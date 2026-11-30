@@ -494,7 +494,7 @@ function orchestrator(
 	more: Partial<Local> = {},
 ): {
 	self: ReturnType<typeof localPeer>;
-	end: (peer: string) => Promise<string | undefined>;
+	end: (peer: string, signal?: AbortSignal) => Promise<string | undefined>;
 	groups: () => Promise<string | undefined>;
 } {
 	const self = localPeer({
@@ -519,8 +519,9 @@ function orchestrator(
 			...more,
 		}),
 	);
-	const end = async (peer: string) =>
-		(await tools.get("mesh_end")?.execute("end", { peer }))?.content[0]?.text;
+	const end = async (peer: string, signal?: AbortSignal) =>
+		(await tools.get("mesh_end")?.execute("end", { peer }, signal))?.content[0]
+			?.text;
 	const groups = async () =>
 		(await tools.get("mesh_groups")?.execute("groups", {}))?.content[0]?.text;
 	return { self, end, groups };
@@ -555,10 +556,13 @@ it("ends only the addressed conversation and refuses a foreign host without sign
 it("asks a session for its necromass line before it ends it, waiting a bounded time", async () => {
 	const { host } = await inHost();
 	const a = await peer("alpha-AAAAAAAA");
-	await peer("bravo-BBBBBBBB");
+	const b = await peer("bravo-BBBBBBBB");
 	const presences = createPresences(join(paths.mesh, "presence"));
 	const bravo = presences.of("bravo-BBBBBBBB");
 	if (!bravo) throw new Error("bravo did not publish");
+	// Closed as a reload closes it, so its presence stays as published here
+	// rather than as its own peer would publish it on hearing the ask.
+	await b.close("reload");
 	presences.publish({ ...bravo, owner: host.owner, orchestratedBy: "ORCHST" });
 	const log = join(root, "bravo.jsonl");
 	writeFileSync(
@@ -628,6 +632,74 @@ it("asks a session for its necromass line before it ends it, waiting a bounded t
 	);
 	expect(ended, "the end goes ahead without it").toHaveLength(3);
 	quiet.self.dispose();
+});
+
+it("ends nothing when its call is stopped or its right to end lapses during the wait, and ends anyway when the ask can't be sent", async () => {
+	const { host } = await inHost();
+	const a = await peer("alpha-AAAAAAAA");
+	const b = await peer("bravo-BBBBBBBB");
+	const presences = createPresences(join(paths.mesh, "presence"));
+	const bravo = presences.of("bravo-BBBBBBBB");
+	if (!bravo) throw new Error("bravo did not publish");
+	// Closed as a reload closes it, so its presence stays as published here
+	// rather than as its own peer would publish it on hearing the ask.
+	await b.close("reload");
+	const orchestrated = () =>
+		presences.publish({
+			...bravo,
+			owner: host.owner,
+			orchestratedBy: "ORCHST",
+		});
+	orchestrated();
+	const log = join(root, "bravo-quiet.jsonl");
+	writeFileSync(log, "");
+	const ended: string[] = [];
+	const endProcess: Local["endProcess"] = async (_owner, by) => {
+		ended.push(by);
+		return "ended";
+	};
+	const ownWords = { logOf: () => log, waitMs: 60_000, lookMs: 5 };
+
+	const stop = new AbortController();
+	const stopped = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: () => setTimeout(() => stop.abort(), 10),
+		ownWords,
+		endProcess,
+	});
+	expect(await stopped.end("BBBBBBBB", stop.signal)).toContain(
+		"the call was stopped while it waited",
+	);
+	expect(ended, "a stopped call ends nothing").toEqual([]);
+	stopped.self.dispose();
+
+	const lapsing = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		// Taken out of the orchestration while it is asked.
+		sent: () => presences.publish({ ...bravo, owner: host.owner }),
+		ownWords: { ...ownWords, waitMs: 30 },
+		endProcess,
+	});
+	expect(await lapsing.end("BBBBBBBB")).toContain(
+		"as it stood once its necromass line was waited for",
+	);
+	expect(ended, "a right lapsed ends nothing").toEqual([]);
+	lapsing.self.dispose();
+
+	orchestrated();
+	const unsent = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: () => {
+			throw new Error("the mesh is full");
+		},
+		ownWords,
+		endProcess,
+	});
+	expect(await unsent.end("BBBBBBBB")).toContain(
+		"Its necromass ask couldn't be sent, so it ended without one.",
+	);
+	expect(ended, "the end goes ahead").toHaveLength(1);
+	unsent.self.dispose();
 });
 
 it("wakes a parked session it is asked to end, signalling nothing", async () => {

@@ -155,19 +155,23 @@ describe("a look at a session", () => {
 				);
 			setStatus("concluded");
 			const shutdown = vi.fn();
+			const now = { typed: "" };
 			const ctx = {
 				...context(),
-				hasUI: false,
+				ui: { getEditorText: () => now.typed },
 				shutdown,
 				sessionManager: {
 					getSessionId: () => "sess-1",
 					getEntries: () => entries,
 				},
 			} as unknown as Parameters<typeof watchForQuestEnd>[1];
-			return { state, ctx, shutdown, setStatus };
+			return { state, ctx, shutdown, setStatus, now };
 		}
 
-		it("asks once, and ends as soon as the line is written", async () => {
+		/** Long enough for many looks of a watch looking every 5 ms. */
+		const manyLooks = () => new Promise((resolve) => setTimeout(resolve, 80));
+
+		it("asks once, then ends at two quiet looks after, with its line", async () => {
 			const entries: unknown[] = [];
 			const { state, ctx, shutdown } = await concludedSession(entries);
 			const asks: string[] = [];
@@ -176,8 +180,6 @@ describe("a look at a session", () => {
 					asks.push(text);
 					entries.push(ownLine);
 				},
-				waitMs: 60_000,
-				lookMs: 5,
 			});
 			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
 			expect(asks).toHaveLength(1);
@@ -185,35 +187,67 @@ describe("a look at a session", () => {
 			expect(asks[0]).toContain(endedBy(state));
 		});
 
-		it("ends without the line once its wait passes", async () => {
+		it("ends without the line too, asking only once", async () => {
 			const { state, ctx, shutdown } = await concludedSession([]);
-			let asks = 0;
-			watchForQuestEnd(state, ctx, 5, {
-				ask: () => {
-					asks += 1;
-				},
-				waitMs: 40,
-				lookMs: 5,
-			});
+			const ask = vi.fn();
+			watchForQuestEnd(state, ctx, 5, { ask });
 			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
-			expect(asks).toBe(1);
+			expect(ask).toHaveBeenCalledTimes(1);
 		});
 
-		it("asks nothing of a session whose log holds its line", async () => {
+		it("keeps a session where words were typed after the ask, until they go", async () => {
+			const { state, ctx, shutdown, now } = await concludedSession([]);
+			const ask = vi.fn(() => {
+				now.typed = "wait, one more thing";
+			});
+			watchForQuestEnd(state, ctx, 5, { ask });
+			await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+			await manyLooks();
+			expect(shutdown, "words typed keep it").not.toHaveBeenCalled();
+			now.typed = "";
+			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+			expect(ask, "asked once in all").toHaveBeenCalledTimes(1);
+		});
+
+		it("asks nothing of a session whose log ends on its line", async () => {
 			const { state, ctx, shutdown } = await concludedSession([ownLine]);
 			const ask = vi.fn();
-			watchForQuestEnd(state, ctx, 5, { ask, waitMs: 60_000, lookMs: 5 });
+			watchForQuestEnd(state, ctx, 5, { ask });
 			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
 			expect(ask).not.toHaveBeenCalled();
 		});
 
-		it("ends nothing when its quest is reopened while it waits", async () => {
+		it("asks again when its line came before it was given more to do", async () => {
+			const given = {
+				type: "message",
+				message: { role: "user", content: [{ type: "text", text: "more" }] },
+			};
+			const { state, ctx, shutdown } = await concludedSession([ownLine, given]);
+			const ask = vi.fn();
+			watchForQuestEnd(state, ctx, 5, { ask });
+			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+			expect(ask).toHaveBeenCalledTimes(1);
+		});
+
+		it("ends nothing while its quest is reopened, and asks afresh at its next end", async () => {
 			const { state, ctx, shutdown, setStatus } = await concludedSession([]);
 			const ask = vi.fn(() => setStatus("active"));
-			watchForQuestEnd(state, ctx, 5, { ask, waitMs: 40, lookMs: 5 });
+			watchForQuestEnd(state, ctx, 5, { ask });
 			await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-			// Past the wait and several looks of the watch begun again.
-			await new Promise((resolve) => setTimeout(resolve, 150));
+			await manyLooks();
+			expect(shutdown, "a reopened quest ends nothing").not.toHaveBeenCalled();
+			ask.mockImplementation(() => undefined);
+			setStatus("concluded");
+			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+			expect(ask, "its next end asks again").toHaveBeenCalledTimes(2);
+		});
+
+		it("ends nothing once the watch is stopped, as a session shuts down", async () => {
+			const { state, ctx, shutdown } = await concludedSession([]);
+			const ask = vi.fn(() => stopWatchingForQuestEnd());
+			watchForQuestEnd(state, ctx, 5, { ask });
+			await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+			await manyLooks();
 			expect(shutdown).not.toHaveBeenCalled();
 		});
 	});

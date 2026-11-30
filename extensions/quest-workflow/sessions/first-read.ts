@@ -4,6 +4,8 @@
  *
  * Said once, as one message rather than standing context, so it costs a
  * few hundred tokens at the start and leaves the prompt's head as it was.
+ * It is another model's words, so it is shown to the person, held to the
+ * sweep's limits and framed as notes rather than instructions.
  * It goes to a session with no turns yet alone: one resumed or reloaded
  * has its own history, and the tool's `necromass` action reads the rest.
  */
@@ -40,6 +42,6 @@ export function sayFirstRead(
 	pi.sendMessage({
 		customType: FIRST_READ_MESSAGE,
 		content: said,
-		display: false,
+		display: true,
 	});
 }

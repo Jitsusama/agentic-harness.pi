@@ -72,13 +72,7 @@ async function answerTo(
 	messages: readonly object[],
 	faux: (own: Faux) => Faux = (own) => own,
 ): Promise<Answer> {
-	const core = scriptedCore(faux(await fauxOf(PACKAGE)));
-	// The faux core is pi's JavaScript, which carries no types here.
-	const stream = core.streamSimple(
-		{ ...SCRIPTED, api: core.api } as never,
-		{ messages } as never,
-	);
-	const message: unknown = await stream.result();
+	const message = await messageFor(messages, faux);
 	if (
 		!isRecord(message) ||
 		!Array.isArray(message.content) ||
@@ -93,6 +87,32 @@ async function answerTo(
 				: [],
 		);
 	return { stopReason: message.stopReason, calls };
+}
+
+/** The scripted model's whole answer to `messages`, as pi's stream ends it. */
+async function messageFor(
+	messages: readonly object[],
+	faux: (own: Faux) => Faux,
+): Promise<unknown> {
+	const core = scriptedCore(faux(await fauxOf(PACKAGE)));
+	// The faux core is pi's JavaScript, which carries no types here.
+	const stream = core.streamSimple(
+		{ ...SCRIPTED, api: core.api } as never,
+		{ messages } as never,
+	);
+	return stream.result();
+}
+
+/** The text the scripted model writes in answer to `messages`. */
+async function textOf(messages: readonly object[]): Promise<string> {
+	const message = await messageFor(messages, (own) => own);
+	if (!isRecord(message) || !Array.isArray(message.content)) return "";
+	return message.content
+		.filter(isRecord)
+		.flatMap((part) =>
+			part.type === "text" && typeof part.text === "string" ? [part.text] : [],
+		)
+		.join("\n");
 }
 
 /** The tool calls the scripted model answers `messages` with. */
@@ -232,6 +252,10 @@ describe("the scripted model", () => {
 			stopReason: "stop",
 			calls: [],
 		});
+		expect(
+			ownWordsIn(await textOf([{ role: "user", content: asked }])),
+			"its answer holds the line itself",
+		).toEqual({ learnt: ["scripted"], undone: [] });
 		expect(ownWordsIn(NECROMASS_LINE)).toEqual({
 			learnt: ["scripted"],
 			undone: [],

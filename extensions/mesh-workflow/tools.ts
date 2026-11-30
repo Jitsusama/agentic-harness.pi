@@ -94,12 +94,13 @@ export function registerTools(
 				at: Local,
 				params: P,
 				ctx?: ExtensionContext,
+				signal?: AbortSignal,
 			) => Answer | Promise<Answer>,
 		) =>
 		async (
 			_id: string,
 			params: P,
-			_signal?: AbortSignal,
+			signal?: AbortSignal,
 			_onUpdate?: unknown,
 			ctx?: ExtensionContext,
 		) => {
@@ -110,7 +111,7 @@ export function registerTools(
 				);
 			}
 			at.peer.refresh();
-			return act(at, params, ctx);
+			return act(at, params, ctx, signal);
 		};
 
 	pi.registerTool({
@@ -274,7 +275,9 @@ export function registerTools(
 				description: "The address of the session to end, such as 5GV2AH",
 			}),
 		}),
-		execute: using(end),
+		execute: using((at, params: { peer: string }, _ctx, signal) =>
+			end(at, params, signal),
+		),
 	});
 
 	pi.registerTool({

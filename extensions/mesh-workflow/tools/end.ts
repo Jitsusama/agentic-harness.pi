@@ -1,11 +1,13 @@
 /**
  * mesh_end: ending a session of this orchestration, and its process.
  *
- * Before it is ended, a session on this machine is asked once, as a
- * pivot, to write its necromass line for the next cell on its quest
- * (lib/internal/quest/sessions/necromass.ts), unless its log holds one.
- * The end waits for the line about two minutes at most, reading what
- * the log gains, then goes ahead with or without it.
+ * Before it is ended, a session on this machine whose process is known
+ * to run is asked once, as a pivot, to write its necromass line for the
+ * next cell on its quest (lib/internal/quest/sessions/necromass.ts),
+ * unless its log already ends on one. The end waits for the line about
+ * two minutes at most, reading only what the log gains, then goes ahead
+ * with or without it. The call stopped meanwhile ends nothing, and who
+ * may end the session is read again once the wait is over.
  */
 
 import { statSync } from "node:fs";
@@ -16,6 +18,7 @@ import {
 	tickedStanding,
 } from "../../../lib/internal/process-ticks.ts";
 import {
+	logEndsOnOwnWords,
 	logSaysOwnWords,
 	ownWordsAsk,
 	waitForOwnWords,
@@ -32,24 +35,37 @@ import { type Answer, answer, type EndProcess, type Local } from "./local.ts";
 export async function end(
 	at: Local,
 	params: { peer: string },
+	signal?: AbortSignal,
 ): Promise<Answer> {
 	const home = groupNamed(params.peer);
 	const address = home?.startsWith("@") ? home.slice(1) : params.peer.trim();
-	const target = endTarget(
-		at.peer.orchestrates,
-		at.peer.session,
-		address,
-		at.presences.all(),
-	);
-	if ("refused" in target) return answer(`Nothing ended: ${target.refused}.`);
+	const targetNow = () =>
+		endTarget(
+			at.peer.orchestrates,
+			at.peer.session,
+			address,
+			at.presences.all(),
+		);
+	const asked = targetNow();
+	if ("refused" in asked) return answer(`Nothing ended: ${asked.refused}.`);
 	// A parked session has no process to end, only a holder to wake it.
-	if (wokenToEnd(at, target.session)) {
+	if (wokenToEnd(at, asked.session)) {
 		return answer(
 			`${address} was parked, so nothing was signalled; it was woken instead. It ends itself within about two minutes if its quest has ended; otherwise it carries on, and nothing is kept to end it later, so call mesh_end again once it runs.`,
 		);
 	}
 	const by = `mesh_end from ${at.peer.signature}`;
-	const own = await ownWordsFirst(at, address, target, by);
+	const own = await ownWordsFirst(at, address, asked, by, signal);
+	if (signal?.aborted)
+		return answer(
+			`Nothing ended: the call was stopped while it waited for ${address}'s necromass line, so ${address} carries on.`,
+		);
+	// Who may end it is read again, as the wait gave it time to change.
+	const target = own === "written" || own === "unwritten" ? targetNow() : asked;
+	if ("refused" in target)
+		return answer(
+			`Nothing ended: ${target.refused}, as it stood once its necromass line was waited for.`,
+		);
 	const ended = await (at.endProcess ?? endByOwner)(target.owner, by);
 	if (ended === "gone") {
 		if (await resuming(at, target.owner))
@@ -77,7 +93,13 @@ export async function end(
 }
 
 /** What became of a session's necromass line before it was ended. */
-type OwnWordsFirst = "kept" | "written" | "unwritten" | "unread" | "gone";
+type OwnWordsFirst =
+	| "kept"
+	| "written"
+	| "unwritten"
+	| "unread"
+	| "unsent"
+	| "unasked";
 
 const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
 	kept: " Its log already held its necromass line.",
@@ -86,44 +108,53 @@ const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
 		" It was asked for its necromass line and wrote none in time, so it ended without one.",
 	unread:
 		" Its log isn't on this machine, so it wasn't asked for its necromass line.",
-	gone: "",
+	unsent: " Its necromass ask couldn't be sent, so it ended without one.",
+	unasked: "",
 };
 
 /**
  * Ask the session for its necromass line, unless its log holds one, and
  * wait for it, reading only what the log gains after the ask. A session
- * whose process is already gone is asked nothing, since nothing would
- * answer.
+ * whose process isn't known to run is asked nothing, since nothing
+ * would answer and it may well not be ended.
  */
 async function ownWordsFirst(
 	at: Local,
 	address: string,
 	target: { session: string; owner: TickedOwner },
 	by: string,
+	signal?: AbortSignal,
 ): Promise<OwnWordsFirst> {
 	const logOf =
 		at.ownWords?.logOf ??
 		((one: string) => indexSessionFiles(sessionsDir()).get(one));
 	const log = logOf(target.session);
 	if (!log) return "unread";
-	if (logSaysOwnWords(log)) return "kept";
-	if ((await tickedStanding(target.owner)) === "gone") return "gone";
+	if (logEndsOnOwnWords(log)) return "kept";
+	if ((await tickedStanding(target.owner)) !== "running") return "unasked";
 	let from = 0;
 	try {
 		from = statSync(log).size;
 	} catch {
 		// A log gone since it was found is read whole; it gains nothing.
 	}
-	const message = at.transport.send({
-		from: at.peer.signature,
-		to: [homeOf(address)],
-		intent: "pivot",
-		text: ownWordsAsk(by),
-		...senderIdentity(),
-	});
-	at.sent(message);
+	try {
+		at.sent(
+			at.transport.send({
+				from: at.peer.signature,
+				to: [homeOf(address)],
+				intent: "pivot",
+				text: ownWordsAsk(by),
+				...senderIdentity(),
+			}),
+		);
+	} catch {
+		// The ask is a courtesy: one that can't be sent never stops the end.
+		return "unsent";
+	}
 	const written = await waitForOwnWords({
 		said: () => logSaysOwnWords(log, from),
+		...(signal ? { signal } : {}),
 		...(at.ownWords?.waitMs === undefined
 			? {}
 			: { waitMs: at.ownWords.waitMs }),

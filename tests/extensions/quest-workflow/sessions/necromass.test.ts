@@ -86,7 +86,8 @@ describe("the necromass action", () => {
 	});
 
 	it("says so when no cell on the quest it names has ended", async () => {
-		const { state, pi } = await questLoaded();
+		const { state, pi, id } = await questLoaded();
+		humus(id, ["s0"]);
 		const none = succeeded(
 			await handle(state, pi, fakeCtx(root), {
 				action: "necromass",
@@ -94,14 +95,20 @@ describe("the necromass action", () => {
 			}),
 		);
 		expect(none.message).toContain("No cell on QEST-20200101-NOTHER");
+		expect(none.message, "the loaded quest's cell isn't said").not.toContain(
+			"CELL0",
+		);
 	});
 });
 
 describe("the first read", () => {
-	const sent: { customType: string; content: string }[] = [];
+	const sent: { customType: string; content: string; display: boolean }[] = [];
 	const pi = {
-		sendMessage: (message: { customType: string; content: string }) =>
-			sent.push(message),
+		sendMessage: (message: {
+			customType: string;
+			content: string;
+			display: boolean;
+		}) => sent.push(message),
 	} as unknown as ExtensionAPI;
 	const ctx = (entries: unknown[]) =>
 		({
@@ -120,6 +127,7 @@ describe("the first read", () => {
 		expect(sent[0]?.customType).toBe(FIRST_READ_MESSAGE);
 		expect(sent[0]?.content).toContain("Cell CELL1");
 		expect(sent[0]?.content).not.toContain("CELL0");
+		expect(sent[0]?.display, "the person sees what it was told").toBe(true);
 		sayFirstRead(
 			state,
 			pi,

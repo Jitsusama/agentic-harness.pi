@@ -30,20 +30,19 @@
  *
  * Before it ends, a session is asked once to write its necromass line,
  * what it learnt and left undone, for the next cell on its quest
- * (lib/internal/quest/sessions/necromass.ts), unless its log holds one
- * already. The end waits for the line about two minutes at most, then
- * goes ahead without it, so an end never hangs on a session that can't
- * answer. A quest reopened or another loaded meanwhile ends nothing, and
- * the watch starts again.
+ * (lib/internal/quest/sessions/necromass.ts), unless its log already
+ * ends on one. The ask starts a turn, and the count starts again, so
+ * the session ends only at two quiet looks after it, line or none: a
+ * word typed or a turn started meanwhile still keeps it, as before. A
+ * quest reopened meanwhile ends nothing, and a later end asks afresh.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { endConversation } from "../../lib/core/session/owner.ts";
 import { sessionSlot } from "../../lib/core/session/slot.ts";
 import {
-	entriesSayOwnWords,
+	entriesEndOnOwnWords,
 	ownWordsAsk,
-	waitForOwnWords,
 } from "../../lib/internal/quest/sessions/necromass.ts";
 import {
 	askWake,
@@ -108,8 +107,6 @@ const WATCH_SLOT = "agentic-harness.quest-workflow.ends-with-quest";
 
 interface WatchSlot {
 	timer?: ReturnType<typeof setInterval>;
-	/** The end that waits for the session's own line, while one does. */
-	ending?: symbol;
 }
 
 function watchSlot(): WatchSlot {
@@ -120,14 +117,17 @@ function watchSlot(): WatchSlot {
 export interface AskingOwnWords {
 	/** Send the session the ask, as a message that starts its turn. */
 	readonly ask: (text: string) => void;
-	readonly waitMs?: number;
-	readonly lookMs?: number;
 }
 
 /**
  * Watch the session `ctx` belongs to, ending it once its quest has
- * ended and nothing is left in it. Starting again replaces the watch;
- * the timer never holds pi open on its own.
+ * ended and nothing is left in it. Given `asking`, the first time the
+ * looks would end it and its log doesn't end on its own line, it is
+ * asked for one instead and the count starts again: the ask's turn
+ * keeps it busy, and it ends at two quiet looks after, line or none. A
+ * quest found open again clears the ask, so a later end asks afresh.
+ * Starting again replaces the watch; the timer never holds pi open on
+ * its own.
  */
 export function watchForQuestEnd(
 	state: QuestState,
@@ -136,66 +136,53 @@ export function watchForQuestEnd(
 	asking?: AskingOwnWords,
 ): void {
 	stopWatchingForQuestEnd();
-	const tick = endingCount(
-		() => {
-			try {
-				return lookAt(state, ctx);
-			} catch {
-				// A context gone stale can't be looked at, so it is left be.
-				return undefined;
-			}
-		},
-		() => {
-			stopWatchingForQuestEnd();
-			if (!asking) {
-				endConversation(ctx, endedBy(state));
-				return;
-			}
-			void endOnceSaid(state, ctx, everyMs, asking);
-		},
-	);
-	const timer = setInterval(tick, everyMs);
+	let asked = false;
+	const look = (): SessionLook | undefined => {
+		try {
+			const now = lookAt(state, ctx);
+			if (!now.questEnded) asked = false;
+			return now;
+		} catch {
+			// A context gone stale can't be looked at, so it is left be.
+			return undefined;
+		}
+	};
+	const end = (): void => {
+		if (asking && !asked && !ownWordsWritten(ctx)) {
+			asked = true;
+			askOwnWords(state, asking);
+			tick = endingCount(look, end);
+			return;
+		}
+		stopWatchingForQuestEnd();
+		try {
+			endConversation(ctx, endedBy(state));
+		} catch {
+			// A context gone stale can't be ended from here; its own end came.
+		}
+	};
+	let tick = endingCount(look, end);
+	const timer = setInterval(() => tick(), everyMs);
 	timer.unref?.();
 	watchSlot().timer = timer;
 }
 
-/**
- * Ask the session for its own line, unless its log holds one, wait for
- * it, and end the session; a watch stopped or started meanwhile, or a
- * quest no longer ended, ends nothing. Never rejects.
- */
-async function endOnceSaid(
-	state: QuestState,
-	ctx: ExtensionContext,
-	everyMs: number,
-	asking: AskingOwnWords,
-): Promise<void> {
-	const ending = Symbol("ending");
-	watchSlot().ending = ending;
-	const said = (): boolean =>
-		entriesSayOwnWords(ctx.sessionManager.getEntries());
+/** Whether the session's log ends on its own line; a stale context says no. */
+function ownWordsWritten(ctx: ExtensionContext): boolean {
 	try {
-		if (!said()) {
-			asking.ask(ownWordsAsk(endedBy(state)));
-			await waitForOwnWords({
-				said,
-				...(asking.waitMs === undefined ? {} : { waitMs: asking.waitMs }),
-				...(asking.lookMs === undefined ? {} : { lookMs: asking.lookMs }),
-			});
-		}
+		return entriesEndOnOwnWords(ctx.sessionManager.getEntries());
 	} catch {
-		// An ask that couldn't be sent or read leaves no line; the end goes on.
+		// A context gone stale reads as no line; the ask then goes nowhere.
+		return false;
 	}
-	if (watchSlot().ending !== ending) return;
-	delete watchSlot().ending;
+}
+
+/** Ask once for the session's line; an ask that can't be sent is let be. */
+function askOwnWords(state: QuestState, asking: AskingOwnWords): void {
 	try {
-		if (!questHasEnded(state)) {
-			watchForQuestEnd(state, ctx, everyMs, asking);
-			return;
-		}
-		endConversation(ctx, endedBy(state));
+		asking.ask(ownWordsAsk(endedBy(state)));
 	} catch {
-		// A context gone stale can't be ended from here; its own end came.
+		// An ask that couldn't be sent leaves no line; the end still comes.
 	}
 }
 
@@ -204,12 +191,11 @@ export function endedBy(state: QuestState): string {
 	return `quest-workflow, its quest ${state.questId ?? "unknown"} being ${state.questStatus ?? "ended"}`;
 }
 
-/** Stop the watch, and any end waiting on the session's line, as a session ends. */
+/** Stop the watch, as a session ends. */
 export function stopWatchingForQuestEnd(): void {
 	const slot = watchSlot();
 	if (slot.timer) clearInterval(slot.timer);
 	delete slot.timer;
-	delete slot.ending;
 }
 
 /** What a wake for a sealed quest says, as the holder records it. */
