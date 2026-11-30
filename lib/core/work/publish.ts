@@ -206,9 +206,10 @@ function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
 }
 
 /**
- * The check to run before pushing `pushing` to `remote`'s `branch`, or
- * nothing: no check is asked for, the checkout names none, or the
- * remote already holds what is pushed.
+ * The check to run before pushing `pushing` to `remote`'s `branch`;
+ * `held` when a check is asked for but the remote already holds what is
+ * pushed; or nothing, when no check is asked for or the checkout names
+ * none.
  *
  * Where the check would run, the remote itself is asked, never the ref
  * this tree keeps for it, which a command run in the tree can write: a
@@ -227,7 +228,7 @@ async function checkDue(
 		pushing: string | undefined;
 		runnable: boolean;
 	},
-): Promise<PushCheck | undefined> {
+): Promise<PushCheck | "held" | undefined> {
 	if (checks === undefined) return undefined;
 	const gitDir = await ask(exec, treePath, [
 		"rev-parse",
@@ -237,51 +238,55 @@ async function checkDue(
 	if (gitDir === undefined) return undefined;
 	const check = await checks(gitDir);
 	if (check === undefined) return undefined;
+	if (target.pushing === undefined) return check;
 	const held = target.runnable
-		? await pushedHead(exec, treePath, target.remote, target.branch)
-		: await ask(exec, treePath, [
+		? await pushHolds(
+				exec,
+				treePath,
+				target.remote,
+				target.branch,
+				target.pushing,
+			)
+		: (await ask(exec, treePath, [
 				"rev-parse",
 				"--verify",
 				"-q",
 				`refs/remotes/${target.remote}/${target.branch}`,
-			]);
-	return target.pushing !== undefined && held === target.pushing
-		? undefined
-		: check;
+			])) === target.pushing;
+	return held ? "held" : check;
 }
 
 /**
- * What `remote`'s `branch` holds where the push goes, or nothing when
- * that can't be read. The push URL is asked, as `push` itself reaches
- * it, since a tree-set `url` naming a decoy holding the head would
- * otherwise skip the check; and only the line naming exactly that
- * branch counts, since ls-remote is documented to match a ref's tail,
- * which a branch such as `a/refs/heads/topic` would pass (#2567's light
- * round, C). Git 2.56 matched no such tail when tried, over protocols
- * 0 and 2 alike, so no test reaches that line.
+ * Whether pushing `commit` to `remote`'s `branch` would change nothing
+ * anywhere it goes. The push itself is asked, dry, so every push URL,
+ * each rewrite of one and the refspec named are git's own, as at the
+ * real push: a first push URL naming a decoy holding the commit, or a
+ * fetch-side rewrite, would otherwise skip the check while the commit
+ * reached another remote unchecked (#2567's light round 2, A and B).
+ * Only a read naming at least one ref, each one up to date, holds; a
+ * remote that can't be read doesn't.
  */
-async function pushedHead(
+async function pushHolds(
 	exec: Exec,
 	treePath: string,
 	remote: string,
 	branch: string,
-): Promise<string | undefined> {
-	// A remote read as an option can't be named to get-url safely.
-	if (remote.startsWith("-")) return undefined;
-	const url = await ask(exec, treePath, [
-		"remote",
-		"get-url",
-		"--push",
+	commit: string,
+): Promise<boolean> {
+	const read = await exec("git", [
+		"-C",
+		treePath,
+		"push",
+		"--dry-run",
+		"--porcelain",
+		"--no-verify",
+		"--",
 		remote,
+		`${commit}:refs/heads/${branch}`,
 	]);
-	if (url === undefined) return undefined;
-	const ref = `refs/heads/${branch}`;
-	const listed = await ask(exec, treePath, ["ls-remote", "--", url, ref]);
-	for (const line of listed?.split("\n") ?? []) {
-		const [commit, name] = line.split("\t");
-		if (name === ref) return commit;
-	}
-	return undefined;
+	if (read.code !== 0) return false;
+	const refs = read.stdout.split("\n").filter((line) => line.includes("\t"));
+	return refs.length > 0 && refs.every((line) => line.startsWith("=\t"));
 }
 
 /** How many tracked files differ from the commit, or `unread`. */
@@ -617,12 +622,13 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 
 			// Before anything the push changes, so a refused push leaves the
 			// checkout's settings as they were.
-			const check = await checkDue(exec, checks, treePath, {
+			const due = await checkDue(exec, checks, treePath, {
 				remote,
 				branch,
 				pushing,
 				runnable: unrunnable === undefined,
 			});
+			const check = due === "held" ? undefined : due;
 			const running = unrunnable === undefined ? check : undefined;
 			// What the check reads is the working tree, so tracked files
 			// changed and not committed are said: it passed over them, not
@@ -676,9 +682,15 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			// into "overwrite it if it is still what I last saw".
 			// What a check passed is pushed by its commit, so a head moved
 			// since, while the push waits its turn, never goes up as checked
-			// (#2557's light round, A). Git sets no upstream from a commit, so
-			// it is set after.
-			const checked = running !== undefined ? pushing : undefined;
+			// (#2557's light round, A). What a check was skipped for, as
+			// already held, is pushed by its commit to the branch named too, so
+			// neither a moved head nor a push refspec in the config sends up what
+			// the remote was never asked about (#2567's light round 2, C). Git
+			// sets no upstream from a commit, so it is set after.
+			const checked =
+				running !== undefined || (due === "held" && unrunnable === undefined)
+					? pushing
+					: undefined;
 			if (options.replace) {
 				args.push(
 					checked === undefined

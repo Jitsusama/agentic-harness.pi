@@ -197,6 +197,40 @@ describe("push, in a checkout with a push check", () => {
 		await expect(git(origin, "branch", "--list", "topic")).resolves.toBe("");
 	});
 
+	it("checks a push whose first push URL names a decoy already holding its head", async () => {
+		const path = await checkedTree("echo found a fault >&2; exit 3");
+		const decoy = join(scratchDir(), "decoy.git");
+		await git(scratchDir(), "init", "-q", "--bare", decoy);
+		await git(path, "push", "-q", decoy, "HEAD:refs/heads/topic");
+		const origin = await git(path, "remote", "get-url", "origin");
+		await git(path, "config", "remote.origin.pushurl", decoy);
+		await git(path, "config", "--add", "remote.origin.pushurl", origin);
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("exited 3");
+		await expect(git(origin, "branch", "--list", "topic")).resolves.toBe("");
+	});
+
+	it("pushes a head its check was skipped for to the branch named, whatever push refspec the config holds", async () => {
+		const path = await checkedTree("exit 3");
+		const origin = await git(path, "remote", "get-url", "origin");
+		await git(path, "push", "-q", "origin", "HEAD:refs/heads/topic");
+		await git(
+			path,
+			"config",
+			"remote.origin.push",
+			"refs/heads/topic:refs/heads/elsewhere",
+		);
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).not.toContain("exited 3");
+		await expect(git(origin, "branch", "--list", "elsewhere")).resolves.toBe(
+			"",
+		);
+	});
+
 	it("refuses a replace when the remote moved while its check ran", async () => {
 		// The check fetches, as another session's sync might meanwhile.
 		const path = await checkedTree("git fetch -q origin");
