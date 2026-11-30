@@ -1361,8 +1361,17 @@ export function createTreeMemory(
 				const owners = found?.owners ?? held.owners ?? [];
 				// A listing every few hours that dated each tree it named kept
 				// a session's every snapshot from the idle sweep: on 30 November
-				// one listing dated 265 records at once.
-				if (!asked && owners.some((one) => sameOwner(one, us))) return;
+				// one listing dated 265 records at once. Written still when it
+				// lacks a session this process carries, since the fence and the
+				// carry read who holds a tree from its sessions.
+				const named = Array.isArray(found?.sessions) ? found.sessions : [];
+				const ours = known.sessions?.() ?? [];
+				if (
+					!asked &&
+					owners.some((one) => sameOwner(one, us)) &&
+					ours.every((one) => named.includes(one))
+				)
+					return;
 				const before = owners.filter(
 					(one) => isOwner(one) && !sameOwner(one, us),
 				);

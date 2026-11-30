@@ -575,11 +575,33 @@ describe("a tree remembers which session cut it", () => {
 		it("writes nothing to a record that names this session already", async () => {
 			const memory = memoryAt();
 			filedLongAgo(memory, "ours", us);
+			// A write renames a fresh file into place, whatever it keeps.
+			const filed = statSync(file("ours")).ino;
 
 			await memory.rememberHeldByUs(tree("ours", us), facts, { asked: false });
 
+			expect(statSync(file("ours")).ino, "the record was written").toBe(filed);
 			expect(memory.recall()[0]?.usedAt, "its use").toBe(1_000_000);
 			expect(statSync(file("ours")).mtimeMs, "its file's time").toBe(1_000_000);
+		});
+
+		it("adds a pi session the record lacks, keeping its dates", async () => {
+			// The fence and the carry read a tree's holders from its sessions.
+			const memory = createTreeMemory(join(root, "cut"), {
+				sessions: () => ["ours"],
+			});
+			filedLongAgo(memory, "shared", us);
+
+			await memory.rememberHeldByUs(tree("shared", us), facts, {
+				asked: false,
+			});
+
+			const [record] = memory.recall();
+			expect(record?.sessions, "its sessions").toEqual(["ours"]);
+			expect(record?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("shared")).mtimeMs, "its file's time").toBe(
+				1_000_000,
+			);
 		});
 
 		it("adds this session to a record that doesn't name it, keeping its dates", async () => {
@@ -611,6 +633,10 @@ describe("a tree remembers which session cut it", () => {
 			expect(memory.recall()[0]?.usedAt, "its use").toBeGreaterThanOrEqual(
 				from,
 			);
+			expect(
+				statSync(file("asked")).mtimeMs,
+				"its file's time",
+			).toBeGreaterThanOrEqual(from - 1000);
 		});
 	});
 
