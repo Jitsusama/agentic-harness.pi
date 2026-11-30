@@ -533,6 +533,83 @@ describe("a re-cut's cleanup", () => {
 		).not.toContain("refs/worktree/mine");
 	});
 
+	it("follows the entry's own refs as git does, finding a fifo a symbolic ref names", () => {
+		// Git resolves a symbolic ref within the entry up to five deep, so a
+		// plain first hop doesn't keep it from waiting on the second.
+		const { repo, own, tree } = layout("odd-chain");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/a\n");
+		mkdirSync(join(own, "refs", "worktree"), { recursive: true });
+		writeFileSync(join(own, "refs", "worktree", "a"), "ref: refs/worktree/b\n");
+		writers.push(
+			lateWriter(join(own, "refs", "worktree", "b"), `${"0".repeat(40)}\n`),
+		);
+
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+		expect(oddLockWords(own)).toMatch(/holds the ref its HEAD names as/);
+	});
+
+	it("finds a fifo at a root ref its HEAD names, which git keeps in the entry", () => {
+		const { repo, own, tree } = layout("odd-root-ref");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "HEAD"), "ref: ORIG_HEAD\n");
+		writers.push(lateWriter(join(own, "ORIG_HEAD"), `${"0".repeat(40)}\n`));
+
+		expect(oddLockIn(repo)).toBe(own);
+	});
+
+	it("finds an entry whose commondir sends git's refs to a folder of its own", () => {
+		// Git reads an entry's shared refs, and packed-refs, from the folder
+		// its commondir names, which whatever ran in the tree may choose.
+		const { repo, own, tree } = layout("odd-common");
+		const elsewhere = join(root, "elsewhere");
+		mkdirSync(join(elsewhere, "refs", "heads"), { recursive: true });
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), `${elsewhere}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/main\n");
+		writers.push(
+			lateWriter(
+				join(elsewhere, "refs", "heads", "main"),
+				`${"0".repeat(40)}\n`,
+			),
+		);
+
+		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
+		expect(oddLockWords(own)).toMatch(
+			/names, in its commondir, a folder other than its repository's.*write \.\.\/\.\. into/,
+		);
+		expect(
+			oddLockWords(own),
+			"the folder it chose isn't repeated",
+		).not.toContain(elsewhere);
+	});
+
+	it("reads every ref from an entry that names no common folder, as git does", () => {
+		const { repo, own, tree } = layout("odd-no-common");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/main\n");
+		mkdirSync(join(own, "refs", "heads"), { recursive: true });
+		writers.push(
+			lateWriter(join(own, "refs", "heads", "main"), `${"0".repeat(40)}\n`),
+		);
+
+		expect(oddLockIn(repo), "its branch, read from the entry").toBe(own);
+	});
+
+	it("finds a fifo packed-refs in an entry that names no common folder", () => {
+		const { repo, own, tree } = layout("odd-packed");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/main\n");
+		writers.push(lateWriter(join(own, "packed-refs"), "# pack-refs\n"));
+
+		expect(oddLockIn(repo)).toBe(own);
+		expect(oddLockWords(own)).toMatch(
+			/holds its packed-refs as something other/,
+		);
+	});
+
 	it("never climbs out of an entry for a ref its HEAD names", () => {
 		// Git refuses such a ref, and following it would look outside.
 		const { repo, own, tree } = layout("climbing-ref");
@@ -548,6 +625,10 @@ describe("a re-cut's cleanup", () => {
 		const { repo, own, tree } = layout("plain-lock");
 		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
 		writeFileSync(join(own, "locked"), "on a drive away\n");
+		// The common folder as git writes it, whose shared refs are the
+		// repository's own and so aren't looked at.
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/main\n");
 		mkdirSync(join(repo, "worktrees", "unlocked"));
 
 		expect(oddLockIn(repo)).toBeUndefined();
