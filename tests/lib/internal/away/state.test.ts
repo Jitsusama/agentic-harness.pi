@@ -147,14 +147,6 @@ describe("persistence", () => {
 		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(false);
 	});
 
-	it("with no absence known, needs a line typed here at all", () => {
-		expect(typedSince(undefined), "nothing typed").toBe(false);
-
-		sawTyping(new Date("2026-11-30T06:00:00Z"));
-
-		expect(typedSince(undefined), "a line typed").toBe(true);
-	});
-
 	// A restart must still know the person typed in the session they came
 	// back to, or saying they are back is refused there.
 	it("keeps when the person typed across a restore", () => {
@@ -171,6 +163,16 @@ describe("persistence", () => {
 		sawTyping(new Date("2026-11-30T06:00:00Z"));
 		const saved = snapshot();
 		sawTyping(new Date("2026-11-30T08:00:00Z"));
+
+		restore(saved);
+
+		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(true);
+	});
+
+	it("takes a saved line later than the one in memory", () => {
+		sawTyping(new Date("2026-11-30T08:00:00Z"));
+		const saved = snapshot();
+		sawTyping(new Date("2026-11-30T06:00:00Z"));
 
 		restore(saved);
 

@@ -901,6 +901,26 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 
+	it("lets the session the person came back to say so across a restart", async () => {
+		const first = activate();
+		await first.fire("session_start");
+		await first.goAway();
+		aSecondLater();
+		await first.fire("input", { text: "i'm back", source: "interactive" });
+		const saved = [...first.entries];
+		resetAway();
+
+		const second = activate();
+		second.entries.push(...saved);
+		await second.fire("session_start");
+		const answer = await second.sayBack();
+
+		expect(answer, "the typed line was saved with the return").not.toContain(
+			"Away mode stays on",
+		);
+		expect(readMachineWord()?.away, "ended everywhere").toBeUndefined();
+	});
+
 	it("tells the model the others stay away when the person is back here alone", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
@@ -947,6 +967,16 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away, "run again, it ends").toBeUndefined();
 	});
 
+	it("says a new goal from the void rather than ending the absence", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+		await pi.command("away", "overnight work");
+
+		await pi.command("away", "finish the docs");
+
+		expect(readMachineWord()?.away?.goal).toBe("finish the docs");
+	});
+
 	it("brings back a void restored as away from before it stopped following", async () => {
 		const first = activate();
 		await first.fire("session_start");
@@ -987,11 +1017,12 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 
-	// An unreadable word may hide an absence elsewhere, so it is no
-	// leave to say the person is back from a session they never typed in.
-	it("says nothing for the person when the machine's word can't be read and nothing was typed here", async () => {
+	// An unreadable word may hide an absence elsewhere, and with no
+	// absence known no typed line, the leaving one included, is a return.
+	it("says nothing for the person when the machine's word can't be read, whatever was typed here", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
+		await pi.fire("input", { text: "night", source: "interactive" });
 		writeFileSync(machineAwayPath(), "not a word");
 
 		const answer = await pi.sayBack();

@@ -315,8 +315,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	const sayBack = (ctx: ExtensionContext): string => {
 		const absence =
 			readMachineWord()?.away?.since ?? snapshot().since ?? hereAloneFrom();
-		// With no word of an absence, it still takes a line typed here.
-		if (!typedSince(absence)) return BACK_UNTYPED;
+		// With no word of an absence, as when the machine's word can't be
+		// read, no typed line is known to be a return: /away off still is.
+		if (absence === undefined || !typedSince(absence)) return BACK_UNTYPED;
 		return backEverywhere(ctx, "said they are back")
 			? BACK_EVERYWHERE
 			: BACK_HERE_ONLY;
@@ -695,9 +696,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			latest = ctx;
 			const off = args.trim() === "off";
 			// The void is never away itself, so there it is the machine's word
-			// that running it again ends.
+			// that a bare /away ends; one with a goal says the goal afresh.
 			const on = isTheVoid(ctx.cwd)
-				? readMachineWord()?.away !== undefined
+				? args.trim() === "" && readMachineWord()?.away !== undefined
 				: isAway();
 			if (off || on) {
 				const told = backEverywhere(ctx, off ? "ran /away off" : "ran /away");

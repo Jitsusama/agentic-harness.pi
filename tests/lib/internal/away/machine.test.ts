@@ -159,9 +159,7 @@ describe("the void", () => {
 
 	it("is under XDG_STATE_HOME too, where core.nix puts it", () => {
 		expect(isTheVoid("/s/void", "/h", "/s")).toBe(true);
-		expect(isTheVoid("/s/void", "/h", undefined), "with no state set").toBe(
-			false,
-		);
+		expect(isTheVoid("/s/void", "/h", ""), "with no state set").toBe(false);
 	});
 
 	it("is the void through a link to it", () => {
@@ -170,7 +168,7 @@ describe("the void", () => {
 			mkdirSync(join(home, ".local/state/void"), { recursive: true });
 			const link = join(home, "bed");
 			symlinkSync(join(home, ".local/state/void"), link);
-			expect(isTheVoid(link, home, undefined)).toBe(true);
+			expect(isTheVoid(link, home, "")).toBe(true);
 		} finally {
 			rmSync(home, { recursive: true, force: true });
 		}
