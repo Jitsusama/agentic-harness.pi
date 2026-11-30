@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -18,6 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FENCE } from "../../../../lib/internal/fence/fence.ts";
 import {
@@ -32,6 +34,13 @@ import {
 } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { fileToolRefusal } from "../../../../lib/internal/sandbox/sandbox-files.ts";
 import { quoted } from "../../../../lib/internal/sandbox/sandbox-shell.ts";
+// Imported only to be named, so `--changed` runs this file when it changes.
+import "../../../support/landrun-stand-in.sh";
+
+/** A stand-in for landrun, which keeps only the variables it is told to. */
+const LANDRUN_STAND_IN = fileURLToPath(
+	new URL("../../../support/landrun-stand-in.sh", import.meta.url),
+);
 
 const STORE_OFFLOAD = "/nix/store/0000-nix-offload/bin/nix-offload";
 const DRV = `/nix/store/${"a".repeat(32)}-check.drv`;
@@ -362,27 +371,8 @@ describe("a command in the fence, through stand-ins", () => {
 				'exec "$@"',
 			].join("\n"),
 		);
-		// Keeps only the variables named with --env, as landrun does, and
-		// runs what follows `--`.
 		const landrun = join(folder, "landrun");
-		writeFileSync(
-			landrun,
-			[
-				"#!/usr/bin/env bash",
-				"kept=()",
-				'while [ "$1" != -- ]; do',
-				"  case $1 in",
-				// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it, not JavaScript.
-				'    --env) case $2 in *=*) kept+=("$2");; *) [ -n "${!2+set}" ] && kept+=("$2=${!2}");; esac; shift 2;;',
-				"    --unrestricted-network|--ignore-missing) shift;;",
-				"    *) shift 2;;",
-				"  esac",
-				"done",
-				"shift",
-				// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it, not JavaScript.
-				'exec env -i "${kept[@]}" "$@"',
-			].join("\n"),
-		);
+		copyFileSync(LANDRUN_STAND_IN, landrun);
 		// Says the words and the environment it was started with, through
 		// bash's own builtins, since its PATH holds only the system's.
 		const bash = spawnSync("bash", ["-c", "command -v bash"], {

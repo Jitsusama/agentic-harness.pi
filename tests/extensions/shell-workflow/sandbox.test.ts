@@ -12,6 +12,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -25,6 +26,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEMP_LINK_PREFIX as QUESTS_LINK_PREFIX } from "../../../extensions/quest-workflow/scratch.ts";
 import { agentBash } from "../../../extensions/shell-workflow/agent-bash.ts";
@@ -51,6 +53,13 @@ import {
 } from "../../../lib/internal/sandbox/strict-rules.ts";
 import { systemProgram } from "../../../lib/internal/sandbox/system-program.ts";
 import { worktreeRepository } from "../../../lib/internal/sandbox/tree-git.ts";
+// Imported only to be named, so `--changed` runs this file when it changes.
+import "../../support/landrun-stand-in.sh";
+
+/** A stand-in for landrun, which keeps only the variables it is told to. */
+const LANDRUN_STAND_IN = fileURLToPath(
+	new URL("../../support/landrun-stand-in.sh", import.meta.url),
+);
 
 /**
  * Prints, on one line, the arguments the command's shell was started
@@ -720,27 +729,8 @@ describe("a command in the sandbox", () => {
 
 	beforeAll(() => {
 		folder = mkdtempSync(join(tmpdir(), "sandbox-"));
-		// Keeps only the variables named with --env, as landrun does, and
-		// runs what follows `--`.
 		const landrun = join(folder, "landrun");
-		writeFileSync(
-			landrun,
-			[
-				"#!/usr/bin/env bash",
-				"kept=()",
-				'while [ "$1" != -- ]; do',
-				"  case $1 in",
-				// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it, not JavaScript.
-				'    --env) case $2 in *=*) kept+=("$2");; *) [ -n "${!2+set}" ] && kept+=("$2=${!2}");; esac; shift 2;;',
-				"    --unrestricted-network|--ignore-missing) shift;;",
-				"    *) shift 2;;",
-				"  esac",
-				"done",
-				"shift",
-				// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it, not JavaScript.
-				'exec env -i "${kept[@]}" "$@"',
-			].join("\n"),
-		);
+		copyFileSync(LANDRUN_STAND_IN, landrun);
 		chmodSync(landrun, 0o755);
 		sandbox = { kind: "strict", landrun };
 	});

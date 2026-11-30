@@ -11,6 +11,9 @@
  * sockets served in a runtime folder of the test's own, a named and an
  * abstract one, are reached outside and refused inside, a home's secrets
  * can't be read, and only the folder can be written.
+ *
+ * Long because each part drives the one run through the same laid fence
+ * and the helpers below it, which split files would each carry again.
  */
 
 import { execFile, spawnSync } from "node:child_process";
