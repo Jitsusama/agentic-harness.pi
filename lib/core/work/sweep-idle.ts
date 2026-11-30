@@ -80,8 +80,8 @@ export interface IdleWorktree {
 	 */
 	remote?: string;
 	/**
-	 * The old copies its HEAD's reflog alone holds, each matched by its
-	 * change on its branch when it was judged.
+	 * The old copies its HEAD's reflog alone holds, each found held by
+	 * its branch's tip when it was judged.
 	 */
 	copies?: readonly string[];
 	/** When it was last used, in milliseconds since the epoch. */
@@ -376,7 +376,7 @@ export async function nothingOnlyHere(
  * of every remote branch that judged it, tens of megabytes on a big
  * checkout, would outlast the lock's 30 s under load, and a session
  * asking for its tree would take the lock over while the sweep went on
- * to move it. For the same reason it matches no old copy's change
+ * to move it. For the same reason it merges no old copy onto its branch
  * again: its reflog may hold no commit alone but those judged. The
  * reflog and status reads of {@link nothingButItsBranch} still run
  * under the lock, as they did before; the ended path reads them before
@@ -451,8 +451,9 @@ async function headBranch(
  * checkout, holds all it has: everything {@link nothingOnlyHere} asks
  * but a remote holding the head. A tree on a branch no remote holds may
  * go by this, as the branch keeps its commits. With them come the old
- * copies its reflog alone holds, each matched by its change on the
- * branch; given those `copies` as judged before, it matches none again.
+ * copies its reflog alone holds, each one whose change the branch's tip
+ * already has; given those `copies` as judged before, it merges none
+ * again.
  */
 export async function nothingButItsBranch(
 	exec: Exec,

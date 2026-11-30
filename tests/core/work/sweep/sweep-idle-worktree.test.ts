@@ -17,8 +17,8 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -41,9 +41,6 @@ import {
 } from "../support/sweep-live.ts";
 
 afterEach(disposeAll);
-afterEach(() => {
-	vi.unstubAllEnvs();
-});
 
 /**
  * A live session's tree on `branch`, pushed, whose one commit wrote
@@ -720,9 +717,9 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(underLock.length, "git calls under the lock").toBeGreaterThan(0);
 		expect(
 			underLock.filter(
-				(args) => args.includes("-p") || args.includes("cherry"),
+				(args) => args.includes("merge-tree") || args.includes("diff-tree"),
 			),
-			"changes read under the lock",
+			"merges under the lock",
 		).toEqual([]);
 	});
 
@@ -738,6 +735,11 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 			"past a NUL git still shows as text",
 			`${"x".repeat(9000)}\0one\n`,
 			`${"x".repeat(9000)}\0two\n`,
+		],
+		[
+			"past a NUL and a hash, as git log opens a commit with",
+			`${"x".repeat(9000)}\0${"a".repeat(40)}\none\n`,
+			`${"x".repeat(9000)}\0${"a".repeat(40)}\ntwo\n`,
 		],
 		["in a binary file", Buffer.from([0, 1, 2]), Buffer.from([0, 1, 3])],
 	])(
@@ -779,21 +781,84 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
-	it("keeps one it would take while GIT_DIFF_OPTS, which outranks its context, is set", async () => {
+	it("keeps one whose old copy made its edit at another place among lines alike", async () => {
 		const setup = await setUp();
-		const tree = await amendedTo(
-			setup,
-			"opted",
-			"the change\n",
-			"the change\n",
-		);
-		vi.stubEnv("GIT_DIFF_OPTS", "--unified=0");
+		const lines = Array.from({ length: 20 }, () => "a");
+		const at = (place: number) =>
+			`${[...lines.slice(0, place), "X", ...lines.slice(place)].join("\n")}\n`;
+		const { tree } = await pushedAndLeft(setup, "alike", IDLE);
+		const file = join(tree, "alike.txt");
+		writeFileSync(file, `${lines.join("\n")}\n`);
+		await git(tree, "add", "alike.txt");
+		await git(tree, "commit", "-q", "-m", "before");
+		writeFileSync(file, at(5));
+		await git(tree, "commit", "-q", "-am", "first");
+		writeFileSync(file, at(12));
+		await git(tree, "commit", "-q", "--amend", "-am", "first");
+		await git(tree, "push", "-q", "origin", "alike");
+		await leaveAlone(setup, tree, IDLE);
 
 		const outcome = await sweepWhileOpen(setup);
 
-		expect(outcome.taken, "its changes can't be read in place").toEqual([]);
+		expect(outcome.taken, "the first place exists only there").toEqual([]);
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
+
+	it("keeps one whose branch made its old copy's change again, then undid it", async () => {
+		const setup = await setUp();
+		const tree = await amendedTo(
+			setup,
+			"undone",
+			"the change\n",
+			"the change\n",
+		);
+		await git(tree, "revert", "--no-edit", "HEAD");
+		await git(tree, "push", "-q", "origin", "undone");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "the change is on no tip but the old copy").toEqual(
+			[],
+		);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it.each([
+		["the repository's info/attributes", "info"],
+		["a .gitattributes in its branch", "tree"],
+	])(
+		"keeps one whose old copy a union merge, named in %s, would fold into its tip",
+		async (_, where) => {
+			const setup = await setUp();
+			const { tree } = await pushedAndLeft(setup, `union-${where}`, IDLE);
+			const file = join(tree, "union.txt");
+			if (where === "tree") {
+				writeFileSync(join(tree, ".gitattributes"), "* merge=union\n");
+			} else {
+				const common = resolve(
+					tree,
+					(await git(tree, "rev-parse", "--git-common-dir")).trim(),
+				);
+				mkdirSync(join(common, "info"), { recursive: true });
+				writeFileSync(join(common, "info", "attributes"), "* merge=union\n");
+			}
+			writeFileSync(file, "a\nb\nc\n");
+			await git(tree, "add", "-A");
+			await git(tree, "commit", "-q", "-m", "before");
+			writeFileSync(file, "a\nc\n");
+			await git(tree, "commit", "-q", "-am", "first");
+			writeFileSync(file, "a\nB\nc\n");
+			await git(tree, "commit", "-q", "--amend", "-am", "first");
+			await git(tree, "push", "-q", "origin", `union-${where}`);
+			await leaveAlone(setup, tree, IDLE);
+
+			const outcome = await sweepWhileOpen(setup);
+
+			expect(outcome.taken, "the line's removal exists only there").toEqual([]);
+			expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+		},
+	);
 
 	it("takes one whose old copy its branch makes again on a base that moved, in other lines and blobs", async () => {
 		const setup = await setUp();
