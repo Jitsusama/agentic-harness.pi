@@ -42,7 +42,12 @@ import {
 import { type Route, routeOf } from "../../../lib/mesh/routing.ts";
 import { isAddress } from "../../../lib/mesh/steer-who.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
-import { idNamed, type Self, sentBy } from "../../../lib/mesh/thread.ts";
+import {
+	askedOf,
+	idNamed,
+	type Self,
+	sentBy,
+} from "../../../lib/mesh/thread.ts";
 import { doneAlreadyRefusal } from "../../../lib/orchestration/done-acts.ts";
 import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
 import { untestedCauseReason } from "../../../lib/prose/claims.ts";
@@ -601,6 +606,8 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// what it says, a live check's PONG went to #all on 2026-10-25 and
 	// never reached the peer waiting on it.
 	const asker = answersNamed ? at.transport.read(answersNamed) : undefined;
+	// Who asked what a proposal answered, when this reply goes to them too.
+	let proposalAsker: string | undefined;
 	if (
 		chosen.length === 0 &&
 		asker &&
@@ -608,6 +615,22 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		named.length === 0
 	) {
 		chosen.push(homeOf(asker.from));
+		// A reply under a proposal answers the question it was proposed for
+		// when this peer was asked it, so it goes to that asker too, who
+		// would otherwise never hear it; never across a realm, where an
+		// answer is refused.
+		const proposedFor =
+			asker.proposes && asker.re ? at.transport.read(asker.re) : undefined;
+		if (
+			proposedFor?.intent === "question" &&
+			proposedFor.fromRealm === undefined &&
+			!sentBy(proposedFor, self) &&
+			proposedFor.from !== asker.from &&
+			askedOf(proposedFor, () => at.peer.addresses)
+		) {
+			proposalAsker = homeOf(proposedFor.from);
+			chosen.push(proposalAsker);
+		}
 	}
 	const aimed =
 		meant.length > 0 && !sameGroups(chosen, meant) ? meant : undefined;
@@ -694,11 +717,10 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// in the work realm sat unread while it waited on them.
 	// Whoever wrote what this answers goes by its address here, presence
 	// or none, as the machine's crossing holds do.
-	const unheard = unheardOf(
-		unbarred,
-		standing,
-		asker ? [homeOf(asker.from)] : [],
-	);
+	const unheard = unheardOf(unbarred, standing, [
+		...(asker ? [homeOf(asker.from)] : []),
+		...(proposalAsker ? [proposalAsker] : []),
+	]);
 	// No peer can join a group longer than one may run, nor any part of
 	// it, so what is written there would be read by nobody, ever.
 	const tooLong = unbarred.filter(

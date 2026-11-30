@@ -161,6 +161,47 @@ describe("an answer", () => {
 		);
 	});
 
+	it("stands unanswered under a proposal, and answered by whoever confirms it", async () => {
+		peer("session-p", ["P9R1KI"], ["#optimus"]);
+		const { tools } = await startSession();
+		await send(tools, "P9R1KI", "question", "who has qemu?");
+		const [asked = ""] = folderTransport(
+			join(fixture.paths.mesh, "messages"),
+		).ids();
+		const readBack = async () =>
+			(await tools.get("mesh_read")?.execute("call-2", {}))?.content[0]?.text ??
+			"";
+		const proposed = fromElsewhere({
+			from: "WCJQSG",
+			to: ["@P9R1KI"],
+			re: asked,
+			text: "optimus may",
+			proposes: true,
+		});
+
+		expect(await readBack()).toContain("\n  unanswered after 0 min");
+		fromElsewhere({
+			from: "WCJQSG",
+			to: ["@P9R1KI"],
+			re: proposed.id,
+			text: "its tests are green now",
+		});
+		const followedUp = await readBack();
+		expect(followedUp, "the proposer's own follow-up").toContain(
+			"\n  unanswered after 0 min",
+		);
+		expect(followedUp).not.toContain("answered by WCJQSG");
+		const confirmed = fromElsewhere({
+			from: "P9R1KI",
+			to: ["@WCJQSG"],
+			re: proposed.id,
+			text: "it does",
+		});
+		expect(await readBack()).toContain(
+			`\n  answered by P9R1KI, last in [${confirmed.id.slice(-8)}]`,
+		);
+	});
+
 	it("under a receptor's name, planted in the folder, leaves this peer's question unanswered", async () => {
 		peer("session-p", ["P9R1KI"], ["#optimus"]);
 		const { tools } = await startSession(noNode());

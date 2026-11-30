@@ -217,6 +217,18 @@ export function crossedText(realm: string): string {
 	return `It crossed from the ${realm} realm, which nothing said here reaches, so it can't be answered on the mesh, whatever its intent asks. If it needs an answer or holds something for the person, tell them in your reply.`;
 }
 
+/**
+ * What a message answers, said so a proposal never reads as the answer
+ * itself: only the asked peer's own answer closes an ask.
+ */
+function answering(message: Message): string {
+	if (message.re === undefined) return "";
+	const asked = `[${shortId({ id: message.re })}]`;
+	return message.proposes
+		? `proposing an answer to ${asked}, which it leaves open: only its asked peer's own answer closes it`
+		: `answering ${asked}`;
+}
+
 /** Messages in full, with any glances waiting carried along. */
 export function noted(
 	messages: readonly Message[],
@@ -226,7 +238,7 @@ export function noted(
 ): string {
 	const each = messages.map((message) => {
 		const threads = [
-			message.re ? `answering [${shortId({ id: message.re })}]` : "",
+			answering(message),
 			message.supersedes
 				? `replacing [${shortId({ id: message.supersedes })}], which its sender withdraws: go by this one instead`
 				: "",

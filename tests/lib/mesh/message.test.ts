@@ -55,6 +55,15 @@ describe("an envelope", () => {
 		).toEqual({ ...message(), re: "0-X-1-bbbb" });
 	});
 
+	it("keeps a proposed answer only beside the ask it answers", () => {
+		const proposing = { ...message(), re: "0-X-1-bbbb", proposes: true };
+		expect(messageFrom(proposing)).toEqual(proposing);
+		expect(messageFrom({ ...message(), proposes: true })).toEqual(message());
+		expect(
+			messageFrom({ ...message(), re: "0-X-1-bbbb", proposes: "yes" }),
+		).toEqual({ ...message(), re: "0-X-1-bbbb" });
+	});
+
 	it("reads an intent it does not know as an fyi", () => {
 		expect(messageFrom({ ...message(), intent: "gossip" })?.intent).toBe("fyi");
 		const { intent: _, ...none } = message();

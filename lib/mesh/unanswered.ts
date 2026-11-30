@@ -11,18 +11,18 @@
  * listed 21 questions, most settled by an answer to a follow-up. One
  * the asker withdrew (`supersedes`) or moved on from, by asking again in
  * answer to it, is closed. One that crossed from another realm waits on
- * nobody, since no answer reaches back there. An orchestrator sees only those of its own
- * orchestration ({@link withinOrchestration}), since the rest of the
+ * nobody, since no answer reaches back there. A reply that only
+ * proposes an answer (`proposes`) answers nothing, so an ask to the
+ * person stays open until the person's own answer comes. An
+ * orchestrator sees only those of its own orchestration ({@link withinOrchestration}), since the rest of the
  * mesh is not its to unstick.
  */
 
 import type { Message } from "./message.ts";
+import { MOST_THREAD_DEPTH } from "./thread.ts";
 
 /** How far back a question is still listed as open. */
 export const UNANSWERED_WITHIN_MS = 2 * 60 * 60 * 1000;
-
-/** How far up a thread an answer is followed, a guard against loops. */
-const MOST_THREAD_DEPTH = 20;
 
 /** A question, and the addresses it went to that have not answered. */
 export interface Open {
@@ -67,6 +67,8 @@ export function unanswered(
 	);
 	const answeredBy = new Map<string, Set<string>>();
 	for (const message of recent) {
+		// A suggested answer is never the answer, nor any above it.
+		if (message.proposes) continue;
 		let re = message.re;
 		for (
 			let depth = 0;

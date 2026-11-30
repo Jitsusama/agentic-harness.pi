@@ -5,10 +5,12 @@ import { describe, expect, it } from "vitest";
 import { ALL } from "../../../lib/mesh/group.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
+	answeredBy,
 	answers,
 	answersQuestion,
 	depthOf,
 	idNamed,
+	MOST_THREAD_DEPTH,
 	mayReplace,
 } from "../../../lib/mesh/thread.ts";
 
@@ -51,6 +53,149 @@ describe("a reply's depth", () => {
 		const one = message("1-A-1-aaaaaaaa", { re: "2-B-1-bbbbbbbb" });
 		const other = message("2-B-1-bbbbbbbb", { re: one.id });
 		expect(depthOf(one, holding(one, other))).toBe(2);
+	});
+});
+
+describe("what a reply answers", () => {
+	it("is nothing for a proposal, and through each proposal above a plain reply", () => {
+		const asked = message("1-WCJQSG-7-aaaaaaaa");
+		const proposed = message("2-LUQ49E-8-bbbbbbbb", {
+			re: asked.id,
+			proposes: true,
+		});
+		const again = message("3-LUQ49E-8-cccccccc", {
+			re: proposed.id,
+			proposes: true,
+		});
+		const confirmed = message("4-P9R1KI-9-dddddddd", { re: again.id });
+		const plain = message("5-P9R1KI-9-eeeeeeee", { re: confirmed.id });
+		const read = holding(asked, proposed, again, confirmed, plain);
+
+		expect(answeredBy(asked, read)).toEqual([]);
+		expect(answeredBy(proposed, read)).toEqual([]);
+		expect(answeredBy(confirmed, read)).toEqual([
+			again.id,
+			proposed.id,
+			asked.id,
+		]);
+		expect(answeredBy(plain, read), "never past a plain answer").toEqual([
+			confirmed.id,
+		]);
+	});
+
+	it("reaches an ask above a proposal only for a replier it was asked of", () => {
+		const asked = message("1-WCJQSG-7-aaaaaaaa", { to: ["@P9R1KI"] });
+		const proposed = message("2-LUQ49E-8-bbbbbbbb", {
+			from: "LUQ49E",
+			re: asked.id,
+			proposes: true,
+		});
+		const followUp = message("3-LUQ49E-8-cccccccc", {
+			from: "LUQ49E",
+			re: proposed.id,
+		});
+		const confirmed = message("4-QX7AAA-9-dddddddd", {
+			from: "QX7AAA",
+			re: proposed.id,
+		});
+		const read = holding(asked, proposed, followUp, confirmed);
+
+		expect(answeredBy(followUp, read), "the proposer's own").toEqual([
+			proposed.id,
+		]);
+		expect(answeredBy(confirmed, read), "by one address").toEqual([
+			proposed.id,
+		]);
+		expect(
+			answeredBy(confirmed, read, () => ["QX7AAA", "P9R1KI"]),
+			"by another it goes by",
+		).toEqual([proposed.id, asked.id]);
+	});
+
+	// Looking a sender up reads every presence, so a reply that reaches
+	// no ask put to anyone by name never pays for it.
+	it("looks its replier up only once the walk reaches an ask named to someone", () => {
+		const told = message("1-WCJQSG-7-aaaaaaaa", { to: ["@P9R1KI"] });
+		const plain = message("2-P9R1KI-8-bbbbbbbb", {
+			from: "P9R1KI",
+			re: told.id,
+		});
+		const proposed = message("3-LUQ49E-8-cccccccc", {
+			from: "LUQ49E",
+			re: told.id,
+			proposes: true,
+		});
+		const confirmed = message("4-P9R1KI-9-dddddddd", {
+			from: "P9R1KI",
+			re: proposed.id,
+		});
+		const grouped = message("5-WCJQSG-7-eeeeeeee", { to: ["#all"] });
+		const proposedToAll = message("6-LUQ49E-8-ffffffff", {
+			from: "LUQ49E",
+			re: grouped.id,
+			proposes: true,
+		});
+		const confirmedToAll = message("7-P9R1KI-9-aaaaaaab", {
+			from: "P9R1KI",
+			re: proposedToAll.id,
+		});
+		const read = holding(
+			told,
+			plain,
+			proposed,
+			confirmed,
+			grouped,
+			proposedToAll,
+			confirmedToAll,
+		);
+		let lookups = 0;
+		const replier = () => {
+			lookups += 1;
+			return ["P9R1KI"];
+		};
+
+		expect(answeredBy(plain, read, replier)).toEqual([told.id]);
+		expect(lookups, "for a plain answer").toBe(0);
+		expect(answeredBy(confirmedToAll, read, replier)).toEqual([
+			proposedToAll.id,
+			grouped.id,
+		]);
+		expect(lookups, "for an ask put to a group").toBe(0);
+		expect(answeredBy(confirmed, read, replier)).toEqual([
+			proposed.id,
+			told.id,
+		]);
+		expect(lookups, "for an ask above a proposal").toBe(1);
+	});
+
+	it("follows proposals up a thread no deeper than an answer is followed", () => {
+		const chain = [message("0-A-1-00000000")];
+		for (let n = 1; n <= MOST_THREAD_DEPTH + 5; n++) {
+			chain.push(
+				message(`${n}-A-1-${String(n).padStart(8, "0")}`, {
+					re: chain[n - 1]?.id,
+					proposes: true,
+				}),
+			);
+		}
+		const reply = message("99-B-1-99999999", { re: chain.at(-1)?.id });
+
+		expect(answeredBy(reply, holding(...chain, reply))).toHaveLength(
+			MOST_THREAD_DEPTH,
+		);
+	});
+
+	it("ends a loop of proposals", () => {
+		const one = message("1-A-1-aaaaaaaa", {
+			re: "2-B-1-bbbbbbbb",
+			proposes: true,
+		});
+		const other = message("2-B-1-bbbbbbbb", { re: one.id, proposes: true });
+		const reply = message("3-C-1-cccccccc", { re: other.id });
+		expect(answeredBy(reply, holding(one, other, reply))).toEqual([
+			other.id,
+			one.id,
+		]);
 	});
 });
 

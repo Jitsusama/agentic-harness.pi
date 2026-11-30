@@ -69,6 +69,12 @@ export interface Message {
 	 */
 	readonly endsHold?: true;
 	/**
+	 * That it only suggests an answer to the ask it answers (`re`), as a
+	 * step anyone may send from a terminal; it never stands for the
+	 * answer, so the ask stays open (see unanswered.ts).
+	 */
+	readonly proposes?: true;
+	/**
 	 * The realm it crossed from, written by the node that carried it in
 	 * (see flow.ts). Nothing said here reaches back there, so nobody here
 	 * can answer it.
@@ -89,6 +95,7 @@ export type Draft = Pick<
 	| "re"
 	| "supersedes"
 	| "endsHold"
+	| "proposes"
 >;
 
 /** The process sending, with a stamp when it shares ownership with siblings. */
@@ -151,6 +158,9 @@ export function messageFrom(value: unknown): Message | undefined {
 			: {}),
 		...(one.endsHold === true && typeof one.re === "string"
 			? { endsHold: true as const }
+			: {}),
+		...(one.proposes === true && typeof one.re === "string"
+			? { proposes: true as const }
 			: {}),
 		...(typeof one.fromRealm === "string" && one.fromRealm !== ""
 			? { fromRealm: one.fromRealm }

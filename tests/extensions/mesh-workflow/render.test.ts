@@ -82,6 +82,16 @@ describe("the mesh on screen", () => {
 		}
 	});
 
+	it("says a proposal only proposes, leaving its ask open", () => {
+		const re = "1-WCJQSG-1-aaaaaaaa";
+		expect(noted([message({ re })])).toContain("answering [aaaaaaaa]");
+		const proposing = noted([message({ re, proposes: true })]);
+		expect(proposing).toContain(
+			"proposing an answer to [aaaaaaaa], which it leaves open: only its asked peer's own answer closes it",
+		);
+		expect(proposing).not.toContain("answering [aaaaaaaa]");
+	});
+
 	it("names the person's steward over the orchestrator, when a quest above is one", () => {
 		for (const above of [
 			{ address: "5GV2AH", by: "mark" } as const,

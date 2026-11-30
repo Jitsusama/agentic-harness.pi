@@ -51,6 +51,54 @@ describe("questions still unanswered", () => {
 		]);
 	});
 
+	it("stays open past an answer only proposed, until the answer itself comes", () => {
+		const ask = message({ from: "F0BKO3", to: ["@WCJQSG"] });
+		const proposed = message({
+			from: "WCJQSG",
+			to: ["@F0BKO3"],
+			intent: "fyi",
+			re: ask.id,
+			proposes: true,
+		});
+		const under = message({
+			from: "F0BKO3",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+			re: proposed.id,
+		});
+		const proposedBelow = message({
+			from: "WCJQSG",
+			to: ["@F0BKO3"],
+			intent: "fyi",
+			re: under.id,
+			proposes: true,
+		});
+
+		expect(
+			unanswered([ask, proposed, under, proposedBelow], aliases, now),
+			"nor does one further down its thread answer it",
+		).toEqual([{ message: ask, waitingOn: ["WCJQSG"] }]);
+
+		const answer = message({
+			from: "WCJQSG",
+			to: ["@F0BKO3"],
+			intent: "fyi",
+			re: ask.id,
+		});
+		expect(unanswered([ask, proposed, answer], aliases, now)).toEqual([]);
+
+		const confirmed = message({
+			from: "WCJQSG",
+			to: ["@F0BKO3"],
+			intent: "fyi",
+			re: proposed.id,
+		});
+		expect(
+			unanswered([ask, proposed, confirmed], aliases, now),
+			"a plain reply to the proposal answers, as mycelium's listing has it",
+		).toEqual([]);
+	});
+
 	it("waits on nobody for a question that crossed from another realm", () => {
 		// No answer reaches back there, so its receiver is never stuck on it.
 		const crossed = message({ fromRealm: "personal" });

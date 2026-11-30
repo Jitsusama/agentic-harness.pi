@@ -59,6 +59,7 @@ import {
 import type { Judge } from "../../../lib/mesh/routing.ts";
 import { isStopped } from "../../../lib/mesh/stop.ts";
 import {
+	answeredBy,
 	answers,
 	answersQuestion,
 	depthOf,
@@ -696,17 +697,35 @@ export function createHearing(m: MeshState, f: Handing) {
 		const end = message ? m.leasing.ended(message) : undefined;
 		if (end) m.resumes?.add(end);
 		// Answers are counted wherever they went, so a question to a group
-		// one peer took up is known as answered by every other.
+		// one peer took up is known as answered by every other. One that
+		// only proposes an answer leaves the question open, and a reply to
+		// a proposal answers what it was proposed for, when its sender was
+		// asked. That reply closes this peer's own ask only once it reaches
+		// this peer, so an asker is never left told nothing.
+		const reached =
+			written !== undefined &&
+			reaches(written, m.peer.listener, senderIdentity().pid);
 		if (
-			message?.re !== undefined &&
+			message &&
 			!sentBy(message, { addresses: m.peer.addresses, ...senderIdentity() })
 		) {
-			m.answered.add(message.re);
-			m.awaiting.answered(message.re, () => addressesOf(message.from));
+			// Looking a sender up reads every presence, so only once it counts.
+			let addresses: readonly string[] | undefined;
+			const replier = () => {
+				addresses ??= addressesOf(message.from);
+				return addresses;
+			};
+			const credited = answeredBy(
+				message,
+				(one) => m.transport.read(one),
+				replier,
+			);
+			for (const [n, re] of credited.entries()) {
+				m.answered.add(re);
+				if (n === 0 || reached) m.awaiting.answered(re, replier);
+			}
 		}
-		if (!written || !reaches(written, m.peer.listener, senderIdentity().pid)) {
-			return undefined;
-		}
+		if (!reached) return undefined;
 		// An old copy written back at the top, as a link to another machine
 		// does, is counted above but never handed over. On 14 November one
 		// wrote a week of expired messages back, and every session took

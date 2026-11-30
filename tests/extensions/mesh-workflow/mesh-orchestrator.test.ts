@@ -443,6 +443,37 @@ describe("an orchestrator", () => {
 		expect(read, "an ack is no refusal").not.toContain("can't take it up");
 	});
 
+	// A pivot is taken up, not answered, so a proposal re one reads as its
+	// sender's word, and a question under that proposal as no refusal.
+	it("reads a proposal re a pivot as its sender's word, and a question under it as no refusal", async () => {
+		leading();
+		const { tools } = await startSession();
+
+		await send(tools, "#orchestration/7m6jkg", "pivot", "Take up the cap.");
+		const [pivot] = sentOut();
+		const proposed = fromElsewhere({
+			from: "85PKB2",
+			to: ["@7M6JKG"],
+			re: pivot?.id,
+			intent: "fyi",
+			text: "Taken up, as proposed.",
+			proposes: true,
+		});
+		fromElsewhere({
+			from: "VM0001",
+			to: ["@85PKB2"],
+			re: proposed.id,
+			intent: "question",
+			text: "which cap?",
+		});
+		const read =
+			(await tools.get("mesh_read")?.execute("call-2", {}))?.content[0]?.text ??
+			"";
+
+		expect(read).toMatch(/\n {2}has it: 85PKB2$/m);
+		expect(read).not.toContain("can't take it up");
+	});
+
 	// Each sender's latest word re a pivot decides: one that asked and then
 	// took it up has it, and a hold puts it off as a question does
 	// (#2408's round, F1, F7, F12, F16 and F17).

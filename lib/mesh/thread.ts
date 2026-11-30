@@ -29,6 +29,9 @@ export interface Self {
  */
 const DEEPEST_COUNTED = 16;
 
+/** How far up a thread an answer is followed to what it answers. */
+export const MOST_THREAD_DEPTH = 20;
+
 /**
  * How many answers deep a message is: none for one that answers
  * nothing, one for an answer, two for an answer to that. An answer to
@@ -45,6 +48,53 @@ export function depthOf(message: Message, read: Reader): number {
 		next = read(next)?.re;
 	}
 	return depth;
+}
+
+/**
+ * The messages a reply answers: none for one that only proposes an
+ * answer, else the one it names and, since a proposal answers nothing,
+ * whatever each proposal above it in turn was proposed for, when the
+ * replier is among those it was asked of. So the asked peer confirming
+ * a proposal answers the ask, and nobody else's reply under it does,
+ * the proposer's own follow-up among them. `replier` says every address
+ * its sender goes by, asked only once the walk reaches an ask, since
+ * looking a sender up may read every presence.
+ */
+export function answeredBy(
+	message: Message,
+	read: Reader,
+	replier: () => readonly string[] = () => [message.from],
+): string[] {
+	if (message.proposes || message.re === undefined) return [];
+	const answered = [message.re];
+	const seen = new Set(answered);
+	let above = read(message.re);
+	while (
+		above?.proposes &&
+		above.re !== undefined &&
+		!seen.has(above.re) &&
+		seen.size < MOST_THREAD_DEPTH
+	) {
+		seen.add(above.re);
+		const ask = read(above.re);
+		if (ask && askedOf(ask, replier)) answered.push(above.re);
+		above = ask;
+	}
+	return answered;
+}
+
+/**
+ * Whether a message was asked of one of the addresses `replier` says, or
+ * of a group alone, which asks anyone in it.
+ */
+export function askedOf(
+	ask: Message,
+	replier: () => readonly string[],
+): boolean {
+	const named = ask.to.filter((group) => group.startsWith("@"));
+	if (named.length === 0) return true;
+	const addresses = replier();
+	return named.some((group) => addresses.includes(group.slice(1)));
 }
 
 /** Whether this message answers one this peer sent. */

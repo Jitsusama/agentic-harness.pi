@@ -9,6 +9,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -70,6 +71,23 @@ describe("the folder transport", () => {
 			readdirSync(join(dir, "messages")).filter((f) => f.startsWith(".")),
 		).toEqual([WRITING]);
 		expect(readdirSync(join(dir, "messages", WRITING))).toEqual([]);
+	});
+
+	it("writes a proposal only beside the ask it answers", () => {
+		const transport = folderTransport(dir);
+
+		const beside = transport.send(
+			draft({ intent: "fyi", re: "1-X-1-aaaaaaaa", proposes: true }),
+		);
+		const alone = transport.send(draft({ intent: "fyi", proposes: true }));
+
+		expect(beside.proposes).toBe(true);
+		expect(transport.read(beside.id)?.proposes).toBe(true);
+		expect(alone, "as sent").not.toHaveProperty("proposes");
+		expect(
+			JSON.parse(readFileSync(join(dir, `${alone.id}.json`), "utf8")),
+			"as written",
+		).not.toHaveProperty("proposes");
 	});
 
 	it("stamps each message at the time its id carries, within a millisecond too", () => {

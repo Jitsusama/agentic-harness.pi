@@ -4,7 +4,6 @@
  * again pace them, and what a peer woken from a park reads.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GLANCE, NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
@@ -12,6 +11,7 @@ import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import { SESSION_WOKEN } from "../../../lib/internal/session/park.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
+	crossedIn,
 	fixture,
 	fromElsewhere,
 	judging,
@@ -641,27 +641,6 @@ function endedSaying(last: string): unknown[] {
 
 const BLOCKED_ON_2AF2DH =
 	"Blocked: (b)'s rebase waits on 2AF2DH landing main in World's store.";
-
-/** A message carried in from another realm, written as the node writes one. */
-function crossedIn(over: Record<string, unknown>): void {
-	const id = `${Date.now()}-2AF2DH-1-0000cafe`;
-	const dir = join(fixture.paths.mesh, "messages");
-	mkdirSync(dir, { recursive: true });
-	writeFileSync(
-		join(dir, `${id}.json`),
-		JSON.stringify({
-			v: 1,
-			id,
-			at: new Date().toISOString(),
-			from: "2AF2DH",
-			to: ["@7M6JKG"],
-			intent: "fyi",
-			text: "main is 4f1e2d3c",
-			pid: 1,
-			...over,
-		}),
-	);
-}
 
 describe("a peer resting blocked on another", () => {
 	// J6OCG0 on 23 Nov: its run ended blocked on 2AF2DH's sha, which came
