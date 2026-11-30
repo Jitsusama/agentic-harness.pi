@@ -284,6 +284,14 @@ export function everyoneJoins(folder: string = stageFolder()): boolean {
 }
 
 /**
+ * Whether subagents have joined the first stage: by the spawns' own
+ * file, or with everyone.
+ */
+export function subagentsJoin(folder: string = stageFolder()): boolean {
+	return spawnsJoin(folder) || everyoneJoins(folder);
+}
+
+/**
  * When every agent's pi joined the stage, in ms, as its file was last
  * written; nothing while they haven't.
  */
@@ -394,7 +402,7 @@ export function inFirstStageUnder(
 	hostKey: string | undefined,
 ): boolean {
 	return (
-		(isSubagent(env) && (spawnsJoin(folder) || everyoneJoins(folder))) ||
+		(isSubagent(env) && subagentsJoin(folder)) ||
 		(isBackgroundKey(hostKey) && everyoneJoins(folder)) ||
 		listedForStage(startedSession(env, argv), folder) ||
 		listedForStage(env[STAGE_VARIABLE]?.trim(), folder)
@@ -413,7 +421,9 @@ const asStarted = processGlobal(
 /**
  * Whether the fence takes this pi by default, as its stage stood when
  * its session first asked: a session's bash takes its sandbox as it
- * starts, so what it asks later must agree with it.
+ * starts, so what it asks later must agree with it. Under no host the
+ * process runs one bash, which reads before any session is named, so
+ * the read is one for the process, whatever session asks.
  */
 export function inFirstStageAsStarted(
 	env: NodeJS.ProcessEnv,
@@ -423,7 +433,7 @@ export function inFirstStageAsStarted(
 ): boolean {
 	const key = [
 		folder,
-		startedSession(env, argv) ?? "",
+		hostKey === undefined ? "" : (startedSession(env, argv) ?? ""),
 		env[STAGE_VARIABLE]?.trim() ?? "",
 		hostKey ?? "",
 	].join("\0");

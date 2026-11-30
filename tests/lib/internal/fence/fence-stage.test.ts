@@ -234,6 +234,24 @@ describe("which pis are in the first stage", () => {
 		).toBe(true);
 	});
 
+	// The shell reads at load from the process's env, which names the
+	// parent's session or none; the file guard reads later naming the
+	// conversation's own. Under no host both must get the one read
+	// (#2428's round, H).
+	it("reads an unhosted pi's stage once, whichever session asks", () => {
+		const shell = { SUBAGENT_RUN_ID: "run", PI_SESSION_ID: OTHER };
+		const files = { SUBAGENT_RUN_ID: "run", PI_SESSION_ID: SESSION };
+		expect(
+			inFirstStageAsStarted(shell, [], folder, undefined),
+			"staged before subagents joined",
+		).toBe(false);
+		joinSpawns("spawns", folder);
+		expect(
+			inFirstStageAsStarted(files, [], folder, undefined),
+			"the file guard read the stage apart from the shell",
+		).toBe(false);
+	});
+
 	it("leaves the attended host's and a terminal's pis out at every stage", () => {
 		joinSpawns("spawns", folder);
 		joinEveryone("everyone", folder);

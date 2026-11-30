@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	joinEveryone,
 	joinSpawns,
 	listForStage,
 } from "../../../lib/internal/fence/fence-stage.ts";
@@ -281,6 +282,23 @@ describe("a fenced session's fleet", () => {
 		]);
 		expect(text).toContain("planted.ts lies outside pi's installed packages");
 		expect(started).toEqual([]);
+	});
+
+	// Everyone joining takes subagents too, so with no spawns file an
+	// unfenced parent's children are fenced and vetted all the same
+	// (#2428's round, G).
+	it("fences an unfenced session's children once everyone joins, with no spawns file", async () => {
+		joinEveryone("a test");
+		await fleet([job("a")]);
+		expect(given[0]).toMatchObject({ PI_SANDBOX: "fence" });
+		expect(started[0]).toContain("--no-extensions");
+		const text = await fleet([
+			job("b", {
+				isolated: false,
+				extraExtensions: [join(root, "planted.ts")],
+			}),
+		]);
+		expect(text).toContain("planted.ts lies outside pi's installed packages");
 	});
 
 	it("starts an unisolated child in its sandbox, which its own extensions fence", async () => {
