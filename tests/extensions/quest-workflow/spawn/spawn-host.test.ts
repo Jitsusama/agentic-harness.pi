@@ -291,6 +291,10 @@ describe("spawn into a host", () => {
 			{ action: "spawn", id, host: "background" },
 		);
 		expect(result, said(result)).toMatchObject({ ok: true });
+		expect(
+			received.map((r) => r.op),
+			"asked once more",
+		).toEqual(["open", "open"]);
 		expect(received[0]).toMatchObject({ op: "open", thinkingLevel: "max" });
 		const again = received.at(1);
 		if (again?.op !== "open") throw new Error("expected a second open");

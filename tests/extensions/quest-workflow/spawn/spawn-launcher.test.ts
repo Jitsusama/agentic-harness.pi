@@ -514,7 +514,9 @@ describe("spawn through the desktop's launcher", () => {
 			);
 			if (!result.ok) throw new Error(result.guidance);
 			expect(result.message).toContain("at max thinking");
-			expect(result.message).not.toContain("providers only");
+			// Nothing named a model, so nothing was checked or handed on.
+			expect(result.message).not.toContain("handed on");
+			expect(result.message).not.toContain("checked against");
 		} finally {
 			await stop();
 		}
