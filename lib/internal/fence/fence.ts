@@ -71,6 +71,7 @@
  */
 
 import { basename, dirname, join, relative, sep } from "node:path";
+import { gitFolderAt, keptUnder, namedBare } from "../sandbox/git-under.ts";
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
 import { loginCompileRoots } from "./compile-cache-place.ts";
 import {
@@ -106,7 +107,7 @@ import {
 } from "./fence-home.ts";
 import { COVERED_AFTER_GRANTS, LET_THROUGH } from "./fence-let-through.ts";
 import { NPMRC } from "./fence-npmrc.ts";
-import { type OwnFolders, ownArgs } from "./fence-own.ts";
+import { inOthersFolder, type OwnFolders, ownArgs } from "./fence-own.ts";
 import { pinnedAbove } from "./fence-pins.ts";
 import { questLockArgs } from "./fence-quest-locks.ts";
 import { pastQuestTempLink, questTempArgs } from "./fence-quest-temp.ts";
@@ -498,9 +499,11 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...homeArgs(place, disk),
 		...brokerTreeArgs(place.trees, place.cwd, disk),
 		...sshArgs(place.home, disk, place.gcloudSsh),
-		...gitArgs(place, disk),
 		...ownArgs(place.scratch, disk),
 		...ownArgs(place.share, disk),
+		// After the quests' folders, whose own is bound writable whole, so a
+		// clone in it keeps its git folder as any other repository does.
+		...gitArgs(place, disk),
 		...devArgs(place, disk),
 		...hiddenArgs(place.home, disk),
 		...npmrcArgs(place, disk),
@@ -693,6 +696,33 @@ const GIT_CODE = ["config", "config.worktree", "hooks", "info"] as const;
  */
 const GIT_WRITTEN = ["objects", "refs", "logs", "lfs", "rr-cache"] as const;
 
+/**
+ * What a command may write in the git folder `git`, which the fence
+ * keeps read-only around it: what a commit writes (`GIT_WRITTEN`), and
+ * the git folder of each worktree the session writes there, but for
+ * what points git elsewhere or holds settings.
+ */
+function gitWrites(git: string, place: FencePlace): string[] {
+	const own = writtenWorktrees(place)
+		.map(({ gitFolder }) => gitFolder)
+		.filter((folder) => folder.startsWith(`${git}/`));
+	return [...GIT_WRITTEN.map((name) => join(git, name)), ...own];
+}
+
+/**
+ * What the fence keeps read-only in each worktree the session writes:
+ * the tree's `.git` file, and what in its git folder sends git to
+ * another folder or holds its settings.
+ */
+function ownWorktreeKept(place: FencePlace): string[] {
+	return writtenWorktrees(place).flatMap(({ tree, gitFolder }) => [
+		join(tree, ".git"),
+		join(gitFolder, "commondir"),
+		join(gitFolder, "gitdir"),
+		join(gitFolder, "config.worktree"),
+	]);
+}
+
 /** The repository homes the fence keeps read-only, that are folders here. */
 function keptHomes(home: string, disk: Disk): string[] {
 	return repositoryHomes(home)
@@ -710,15 +740,6 @@ function namedHomesKept(home: string, disk: Disk): string[] {
 	return keptHomes(home, disk).filter((top) => !top.startsWith(`${home}/`));
 }
 
-/** A repository's git folder, working or bare, or nothing when `path` holds none. */
-function gitFolderOf(path: string, disk: Disk): string | undefined {
-	if (disk.kind(join(path, ".git")) === "folder") return join(path, ".git");
-	const bare =
-		disk.kind(join(path, "HEAD")) === "file" &&
-		disk.kind(join(path, "objects")) === "folder";
-	return bare ? path : undefined;
-}
-
 /**
  * The git folders in the home folder's repositories, working and bare,
  * and in each repository home the person's settings name outside it
@@ -730,7 +751,7 @@ export function gitFolders(home: string, disk: Disk = DISK): string[] {
 	const walk = (folder: string, depth: number) => {
 		for (const entry of disk.entries(folder)) {
 			const path = join(folder, entry);
-			const git = gitFolderOf(path, disk);
+			const git = gitFolderAt(path, disk);
 			if (git) found.add(git);
 			else if (
 				depth > 1 &&
@@ -759,7 +780,7 @@ export function guardsGitFolder(
 ): boolean {
 	const working = basename(git) === ".git" && disk.kind(git) === "folder";
 	const repository = working ? dirname(git) : git;
-	if (gitFolderOf(repository, disk) !== git) return false;
+	if (gitFolderAt(repository, disk) !== git) return false;
 	return repositoryHomes(home).some(({ top, depth, kept }) => {
 		if (!kept) return false;
 		// A named home trusted only while it is the folder pi first read: one
@@ -783,6 +804,28 @@ export function guardsGitFolder(
 }
 
 /**
+ * The bare repositories below the working folder the fence keeps as a
+ * repository home's (`keptUnder`), but for those a repository home or
+ * another quest's folder already keeps, so `gitArgs` and
+ * `fenceRefusesWrite` judge the same ones.
+ */
+function keptBeneath(place: FencePlace, disk: Disk): string[] {
+	if (!place.cwd) return [];
+	const homes = keptHomes(place.home, disk);
+	const homeGits = gitFolders(place.home, disk);
+	const named = namedBare(place.grants, disk);
+	return keptUnder(place.cwd, place.scratch?.own, named, disk).filter(
+		(git) =>
+			!(
+				homeGits.includes(git) ||
+				homes.some((top) => git.startsWith(`${top}/`)) ||
+				inOthersFolder(place.scratch, git) ||
+				inOthersFolder(place.share, git)
+			),
+	);
+}
+
+/**
  * bubblewrap's arguments for git, since git runs outside the fence in
  * each repository (the person, pi's work tool). `src`, `world` and each
  * repository home the person's settings name are read-only, so no
@@ -795,6 +838,20 @@ export function guardsGitFolder(
  * at. The session's own tree and its git folder are bound back
  * writable, with its settings and links still read-only, and so is its
  * tree's `.git` file; so is each other worktree it holds.
+ *
+ * A bare repository a level or two below the working folder is kept as
+ * a repository home's is, wherever it lies: a World node starts its lanes
+ * in `/world`, beside `world.git` (ISXEG8's
+ * R-strict-cwd-above-world-git), and a fence that writes everything
+ * would otherwise let a command write that repository's settings and
+ * hooks, which git runs at the next commit outside the fence. A working
+ * clone there, and a bare repository in the session's own quest
+ * scratch, which the session fetches into and collects, are left as
+ * writable as the folder they lie in, as before any was kept, so `git
+ * push -u`, `git remote add` and `git worktree add` work in them. One
+ * in another quest's scratch or shared folder is left read-only whole,
+ * as `ownArgs` lays it. One the machine's grants name is kept at any
+ * depth below the working folder (`keptUnder`).
  */
 function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const there = (path: string) => {
@@ -806,12 +863,15 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const homes = keptHomes(place.home, disk);
 	const inKept = (path: string) =>
 		homes.some((top) => path.startsWith(`${top}/`));
+	const homeGits = gitFolders(place.home, disk);
+	// Kept whole, as a repository home is, but for what a commit writes.
+	const beneath = keptBeneath(place, disk);
 	const kept: string[] = [];
 	const written: string[] = [];
 	const trees: string[] = [];
-	for (const git of gitFolders(place.home, disk)) {
+	for (const git of [...homeGits, ...beneath]) {
 		trees.push(join(git, "worktrees"));
-		if (inKept(git)) {
+		if (inKept(git) || beneath.includes(git)) {
 			for (const name of GIT_WRITTEN) written.push(join(git, name));
 		} else {
 			for (const name of GIT_CODE) kept.push(join(git, name));
@@ -823,16 +883,12 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 		.map(({ gitFolder }) => gitFolder)
 		.filter((own) => trees.some((path) => own.startsWith(`${path}/`)));
 	const treeBack = owned.map(({ tree }) => tree).filter(inKept);
-	const ownKept = owned.flatMap(({ tree, gitFolder }) => [
-		join(tree, ".git"),
-		join(gitFolder, "commondir"),
-		join(gitFolder, "gitdir"),
-		join(gitFolder, "config.worktree"),
-	]);
+	const ownKept = ownWorktreeKept(place);
 	// A named home is bound already, before the fence's own mounts.
 	const inHome = homes.filter((top) => top.startsWith(`${place.home}/`));
 	return [
 		...inHome.flatMap((top) => ["--ro-bind", top, top]),
+		...bound("--ro-bind", beneath),
 		...bound("--bind", written),
 		...bound("--ro-bind", kept),
 		...bound("--bind", treeBack),
@@ -1019,6 +1075,11 @@ export function fenceRefusesWrite(
 		return !writtenWorktrees(place).some(
 			({ tree }) => inside(tree) && path !== join(tree, ".git"),
 		);
+	}
+	const beneath = keptBeneath(place, disk).find(inside);
+	if (beneath) {
+		const own = ownWorktreeKept(place);
+		return !gitWrites(beneath, place).some(inside) || own.some(inside);
 	}
 	if (inTrees !== undefined) return inTrees;
 	if (path === place.home) return true;

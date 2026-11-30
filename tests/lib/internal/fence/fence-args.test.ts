@@ -996,6 +996,213 @@ function diskOf(paths: readonly string[]): Disk {
 	};
 }
 
+describe("a fence whose working folder holds a repository", () => {
+	// A World node starts its lanes in /world, beside world.git. git runs
+	// the settings and hooks there at the next commit, outside the fence.
+	const home = "/home/worker";
+	const git = "/world/world.git";
+	const own = `${git}/worktrees/zone`;
+	const disk = diskOf([
+		`${git}/HEAD`,
+		`${git}/config`,
+		`${git}/packed-refs`,
+		`${git}/hooks/`,
+		`${git}/objects/`,
+		`${git}/refs/`,
+		`${git}/logs/`,
+		`${own}/HEAD`,
+		`${own}/gitdir`,
+		"/world/trees/zone/.git",
+		"/world/notes.txt",
+	]);
+	const place = {
+		home,
+		runtimeDir: "/run/user/1001",
+		cwd: "/world",
+		ownGitFolder: own,
+	};
+	const args = fenceArgs(place, disk);
+	const at = (flag: string, path: string) =>
+		args.findIndex(
+			(given, index) =>
+				given === flag && args[index + 1] === path && args[index + 2] === path,
+		);
+
+	it("binds the git folder read-only, and what a commit writes in it back", () => {
+		const closed = at("--ro-bind", git);
+		expect(closed, "the git folder bound read-only").toBeGreaterThan(-1);
+		for (const written of ["objects", "refs", "logs"]) {
+			expect(
+				at("--bind", `${git}/${written}`),
+				`${written} bound back after it`,
+			).toBeGreaterThan(closed);
+		}
+		expect(at("--bind", own), "the session's own worktree").toBeGreaterThan(
+			closed,
+		);
+		expect(at("--ro-bind", `${own}/gitdir`), "its links").toBeGreaterThan(
+			at("--bind", own),
+		);
+	});
+
+	it("keeps pi's file tools from its settings, hooks and packed refs, but not from what a commit writes", () => {
+		for (const path of [
+			"config",
+			"hooks/pre-commit",
+			"packed-refs",
+			"worktrees/zone/config.worktree",
+			"worktrees/other/HEAD",
+		]) {
+			expect(
+				fenceRefusesWrite(`${git}/${path}`, place, disk),
+				`${path} refused`,
+			).toBe(true);
+		}
+		for (const path of [
+			"objects/ab/cd",
+			"refs/heads/main",
+			"worktrees/zone/HEAD",
+		]) {
+			expect(
+				fenceRefusesWrite(`${git}/${path}`, place, disk),
+				`${path} refused`,
+			).toBe(false);
+		}
+		expect(fenceRefusesWrite("/world/notes.txt", place, disk)).toBe(false);
+	});
+
+	// A fenced command writes /world, so it can plant a .git at its top;
+	// the machine's root-written grants still name world.git.
+	it("keeps a repository the machine's grants name below a planted .git", () => {
+		const planted = diskOf([
+			`${git}/HEAD`,
+			`${git}/config`,
+			`${git}/objects/`,
+			"/world/.git/HEAD",
+		]);
+		const granted = {
+			...place,
+			grants: { read: [git], write: [`${git}/objects`] },
+		};
+		const laid = fenceArgs(granted, planted);
+		const last = (flag: string, path: string) =>
+			laid.reduce(
+				(found, given, index) =>
+					given === flag && laid[index + 1] === path ? index : found,
+				-1,
+			);
+		expect(
+			last("--ro-bind", git),
+			"the named git folder bound read-only after the folder",
+		).toBeGreaterThan(last("--bind", "/world"));
+		expect(fenceRefusesWrite(`${git}/config`, granted, planted)).toBe(true);
+		expect(
+			fenceRefusesWrite(`${git}/config`, place, planted),
+			"unnamed, the planted .git still lifts it",
+		).toBe(false);
+	});
+
+	// A quest's scratch folder holds clones, and the fence binds the
+	// session's own writable whole, which would otherwise reopen them.
+	const scratch = {
+		root: `${home}/.cache/quests`,
+		own: `${home}/.cache/quests/QEST-1`,
+	};
+	const inScratch = (quest: string) => {
+		const clone = `${scratch.root}/${quest}/clone.git`;
+		const given = fenceArgs(
+			{
+				home,
+				runtimeDir: "/run/user/1001",
+				cwd: `${scratch.root}/${quest}`,
+				scratch,
+			},
+			diskOf([
+				`${clone}/HEAD`,
+				`${clone}/config`,
+				`${clone}/objects/`,
+				`${clone}/refs/`,
+				`${scratch.own}/`,
+			]),
+		);
+		const last = (flag: string, path: string): number => {
+			for (let index = given.length - 1; index >= 0; index -= 1) {
+				if (
+					given[index] === flag &&
+					given[index + 1] === path &&
+					given[index + 2] === path
+				) {
+					return index;
+				}
+			}
+			return -1;
+		};
+		return { clone, last };
+	};
+
+	// The session fetches into, configures and collects a bare repository
+	// of its own scratch, as it did before any was kept.
+	it("leaves a bare repository in the session's own scratch as writable as the scratch", () => {
+		const { clone, last } = inScratch("QEST-1");
+		expect(last("--bind", scratch.own), "the scratch bound").toBeGreaterThan(
+			-1,
+		);
+		expect(last("--ro-bind", `${clone}/config`), "its settings").toBe(-1);
+		expect(last("--ro-bind", `${clone}/worktrees`), "its trees").toBe(-1);
+		expect(last("--ro-bind", clone), "the whole of it kept").toBe(-1);
+	});
+
+	// git push -u, git remote add and git worktree add write a working
+	// clone's settings and trees, which main left open to a command.
+	it("leaves a working clone below the working folder as writable as the folder", () => {
+		const cwd = "/work";
+		const clone = `${cwd}/repo/.git`;
+		const cloneDisk = diskOf([
+			`${clone}/HEAD`,
+			`${clone}/index`,
+			`${clone}/config`,
+			`${clone}/hooks/`,
+			`${clone}/info/`,
+			`${clone}/objects/`,
+			`${clone}/refs/`,
+		]);
+		const clonePlace = { home, runtimeDir: "/run/user/1001", cwd };
+		const given = fenceArgs(clonePlace, cloneDisk);
+		const bound = (flag: string, path: string) =>
+			given.some(
+				(word, index) =>
+					word === flag &&
+					given[index + 1] === path &&
+					given[index + 2] === path,
+			);
+		expect(bound("--ro-bind", clone), "the git folder kept whole").toBe(false);
+		for (const code of ["config", "hooks", "info", "worktrees"]) {
+			expect(bound("--ro-bind", `${clone}/${code}`), `${code} kept`).toBe(
+				false,
+			);
+		}
+		for (const path of [
+			"config",
+			"worktrees/new/HEAD",
+			"index",
+			"HEAD",
+			"index.lock",
+			"refs/heads/main",
+		]) {
+			expect(
+				fenceRefusesWrite(`${clone}/${path}`, clonePlace, cloneDisk),
+				`${path} refused`,
+			).toBe(false);
+		}
+	});
+
+	it("binds nothing of a clone in another quest's scratch back writable", () => {
+		const { clone, last } = inScratch("QEST-2");
+		expect(last("--bind", `${clone}/objects`)).toBe(-1);
+		expect(last("--bind", `${clone}/refs`)).toBe(-1);
+	});
+});
+
 describe("the folders the person browses in the home folder", () => {
 	// A command could make ~/Downloads/x/.git with a clean filter in its
 	// settings, which git status runs when the person's prompt enters it.

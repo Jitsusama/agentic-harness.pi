@@ -67,6 +67,7 @@ import { repositoryHomes } from "./fence-home.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
 import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
 import {
+	mountsWithin,
 	SANDBOX_EXEC,
 	seatbeltProfile,
 	seatbeltText,
@@ -568,9 +569,20 @@ function macFenceText(
 	// next run reads, or put a link there for the next copy to follow.
 	const kept = copy ? ["--ro-bind", dirname(copy), dirname(copy)] : [];
 	// Writes only, last: a read-only mount of the home folder here would
-	// let back what the fence's mounts hid in it.
+	// let back what the fence's mounts hid in it. What the fence laid
+	// inside the folder goes again after it, so a git folder it keeps
+	// read-only there stays so.
 	const strict =
-		ask.kind === STRICT ? ["--remount-ro", home, "--bind", folder, folder] : [];
+		ask.kind === STRICT
+			? [
+					"--remount-ro",
+					home,
+					"--bind",
+					folder,
+					folder,
+					...mountsWithin(mounts, folder),
+				]
+			: [];
 	// And reads in the home what landrun lets it read there on Linux: its
 	// folder, git's and Nix's settings and the profiles, so no other
 	// session's scratch or cache reads (VRZKID, 21 November). Beyond

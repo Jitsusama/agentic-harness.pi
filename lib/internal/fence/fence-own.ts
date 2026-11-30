@@ -12,6 +12,19 @@ export interface OwnFolders {
 }
 
 /**
+ * Whether `path` lies in another quest's folder of this kind, which
+ * `ownArgs` leaves read-only.
+ */
+export function inOthersFolder(
+	folders: OwnFolders | undefined,
+	path: string,
+): boolean {
+	const inside = (top: string) => path === top || path.startsWith(`${top}/`);
+	if (!folders || !inside(folders.root)) return false;
+	return !(folders.own && inside(folders.own));
+}
+
+/**
  * bubblewrap's arguments for quests' scratch or shared folders: every
  * one read-only, this session's quest's own bound back writable. Other
  * quests keep clones there, whose settings pi's git, and their own
