@@ -69,6 +69,28 @@ function layout(name: string): { repo: string; own: string; tree: string } {
 	return { repo, own, tree };
 }
 
+/**
+ * A {@link layout} whose branch `joel/fix`, a commit, is reached in the
+ * repository's refs, or the entry's when `inEntry`, through `linked`, a
+ * folder on its way that is a link to one outside holding the rest.
+ */
+function linkedOnTheWay(
+	name: string,
+	linked: string,
+	inEntry = false,
+): { repo: string; own: string; tree: string } {
+	const made = layout(name);
+	const top = inEntry ? made.own : made.repo;
+	const outside = join(root, `outside-${name}-${linked.replaceAll("/", "-")}`);
+	const rest = "refs/heads/joel/fix".slice(linked.length + 1);
+	mkdirSync(dirname(join(outside, rest)), { recursive: true });
+	writeFileSync(join(outside, rest), `${"c".repeat(40)}\n`);
+	mkdirSync(dirname(join(top, linked)), { recursive: true });
+	rmSync(join(top, linked), { recursive: true, force: true });
+	symlinkSync(outside, join(top, linked));
+	return made;
+}
+
 /** The entry {@link oddLockIn} finds git would wait on, or nothing. */
 function oddAt(repo: string, path?: string): string | undefined {
 	return oddLockIn(repo, path)?.entry;
@@ -638,23 +660,46 @@ describe("a re-cut's cleanup", () => {
 		},
 	);
 
-	it("finds a branch reached through a folder link among the repository's refs", () => {
-		// A look at refs/heads/joel/fix follows a joel the tree linked to a
-		// mount that may never answer.
-		const { repo, own, tree } = layout("linked-common-refs");
-		const outside = join(root, "outside-common");
-		mkdirSync(outside, { recursive: true });
-		writeFileSync(join(outside, "fix"), `${"c".repeat(40)}\n`);
+	it.each(["refs/heads", "refs/heads/joel"])(
+		"finds a branch reached through %s linked among the repository's refs",
+		(linked) => {
+			// A look at refs/heads/joel/fix follows a folder the tree linked to
+			// a mount that may never answer.
+			const { repo, own, tree } = linkedOnTheWay("linked-common", linked);
+			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+			writeFileSync(join(own, "commondir"), "../..\n");
+			writeFileSync(join(own, "HEAD"), "ref: refs/heads/joel/fix\n");
+
+			expect(oddAt(repo)).toBe(own);
+			expect(wordsOf(repo)).toMatch(
+				/the branch git's entry at .* has its HEAD on/,
+			);
+		},
+	);
+
+	it("finds a link at the repository's packed refs leading to a fifo", () => {
+		const { repo, own, tree } = layout("linked-packed-fifo");
+		const fifo = join(root, "packed-fifo");
+		writers.push(lateWriter(fifo, "# pack-refs\n"));
+		symlinkSync(fifo, join(repo, "packed-refs"));
 		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
 		writeFileSync(join(own, "commondir"), "../..\n");
-		writeFileSync(join(own, "HEAD"), "ref: refs/heads/joel/fix\n");
-		mkdirSync(join(repo, "refs", "heads"), { recursive: true });
-		symlinkSync(outside, join(repo, "refs", "heads", "joel"));
+		writeFileSync(join(own, "HEAD"), ON_MAIN);
 
 		expect(oddAt(repo)).toBe(own);
-		expect(wordsOf(repo)).toMatch(
-			/the branch git's entry at .* has its HEAD on/,
-		);
+		expect(wordsOf(repo)).toMatch(/the packed refs git reads for its entry/);
+	});
+
+	it("leaves the repository's packed refs unread, whatever lines they hold", () => {
+		// A line git's packed refs can't read fails git rather than holding
+		// it, and moving them aside would hide every packed branch.
+		const { repo, own, tree } = layout("packed-ref-line");
+		writeFileSync(join(repo, "packed-refs"), "ref: refs/heads/other\n");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "HEAD"), ON_MAIN);
+
+		expect(oddAt(repo)).toBeUndefined();
 	});
 
 	it("finds a fifo at the repository's packed refs an entry's branch is read from", () => {
@@ -764,23 +809,21 @@ describe("a re-cut's cleanup", () => {
 		expect(oddAt(repo)).toBeUndefined();
 	});
 
-	it("refuses an entry whose branch is reached through a folder that is a link", () => {
-		// A look at the branch follows each folder on its way, and a link the
-		// tree made there may lead to a mount that never answers.
-		const { repo, own, tree } = layout("linked-refs");
-		const outside = join(root, "outside-refs");
-		mkdirSync(outside, { recursive: true });
-		writeFileSync(join(outside, "fix"), `${"c".repeat(40)}\n`);
-		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
-		writeFileSync(join(own, "HEAD"), "ref: refs/heads/joel/fix\n");
-		mkdirSync(join(own, "refs", "heads"), { recursive: true });
-		symlinkSync(outside, join(own, "refs", "heads", "joel"));
+	it.each(["refs", "refs/heads", "refs/heads/joel"])(
+		"refuses an entry whose branch is reached through %s linked in its own refs",
+		(linked) => {
+			// A look at the branch follows each folder on its way, and a link the
+			// tree made there may lead to a mount that never answers.
+			const { repo, own, tree } = linkedOnTheWay("linked-own", linked, true);
+			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+			writeFileSync(join(own, "HEAD"), "ref: refs/heads/joel/fix\n");
 
-		expect(oddAt(repo)).toBe(own);
-		expect(wordsOf(repo)).toMatch(
-			/the branch git's entry at .* has its HEAD on/,
-		);
-	});
+			expect(oddAt(repo)).toBe(own);
+			expect(wordsOf(repo)).toMatch(
+				/the branch git's entry at .* has its HEAD on/,
+			);
+		},
+	);
 
 	it("refuses an entry whose rebase folder is a link, naming the folder", () => {
 		const { repo, own, tree } = layout("linked-rebase");

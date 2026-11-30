@@ -414,25 +414,13 @@ function refFolderOf(entry: string): "common" | "own" | "elsewhere" | "unread" {
 /**
  * Whether the plain file at `path` is one git reads whole and stops at,
  * rather than a fifo, or one naming a further ref, which git would follow:
- * what {@link oddFileIn} asks of a HEAD's branch, and its packed refs,
- * where git reads them. Not there, or unread as git's read fails too, is
- * sound: git then fails rather than waits. A link passes unjudged where
- * `linkIsTheirs`, as the repository's own packed refs, which a layout
- * such as git-new-workdir's keeps as a link to a store, and which a
- * fenced command can't write.
+ * what {@link oddFileIn} asks of a HEAD's branch, where git reads it. Not
+ * there, or unread as git's read fails too, is sound: git then fails
+ * rather than waits.
  */
-function branchFile(
-	path: string,
-	linkIsTheirs = false,
-): "sound" | "odd" | "unread" {
-	try {
-		const stat = lstatSync(path);
-		if (linkIsTheirs && stat.isSymbolicLink()) return "sound";
-		if (!stat.isFile()) return "odd";
-	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code ?? "";
-		return OUT_OF_FILES.has(code) ? "unread" : "sound";
-	}
+function branchFile(path: string): "sound" | "odd" | "unread" {
+	const kind = packedFile(path, false);
+	if (kind !== "sound") return kind;
 	const reading = readPlainSaying(path);
 	if (reading.kind === "unread") {
 		return OUT_OF_FILES.has(reading.code) ? "unread" : "sound";
@@ -441,6 +429,31 @@ function branchFile(
 	return reading.kind === "plain" && /^ref:/.test(reading.text)
 		? "odd"
 		: "sound";
+}
+
+/**
+ * Whether `path` is a plain file, or none, judged by its kind alone, as
+ * the packed refs git reads for a branch are: a line in them git can't
+ * read fails git rather than holding it, so they are never read here.
+ * Where `followingALink`, as in the repository's own folder, whose
+ * packed refs a layout such as git-new-workdir's keeps as a link to a
+ * store, a link is followed once and must reach a plain file; that look
+ * waits only on a mount that never answers, already there.
+ */
+function packedFile(
+	path: string,
+	followingALink: boolean,
+): "sound" | "odd" | "unread" {
+	try {
+		const stat = lstatSync(path);
+		if (followingALink && stat.isSymbolicLink()) {
+			return statSync(path).isFile() ? "sound" : "odd";
+		}
+		return stat.isFile() ? "sound" : "odd";
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code ?? "";
+		return OUT_OF_FILES.has(code) ? "unread" : "sound";
+	}
 }
 
 /**
@@ -539,10 +552,10 @@ function oddFileIn(entry: string, withLock: boolean): string | undefined {
 	if (head.kind !== "branch") return undefined;
 	// Where git reads the branch: the repository's own folder, or the
 	// entry where it names none, its packed refs beside it.
-	// A fenced command can write the repository's refs below its refs
-	// folder, so from there down each is judged as in an entry. The refs
-	// folder itself, and the packed refs, the fence leaves unwritable,
-	// so a link there is the person's layout, as git-new-workdir's is.
+	// A fenced command can write the repository's refs, so from below its
+	// refs folder each folder and the branch are judged as in an entry. The
+	// refs folder itself may be a link, as git-new-workdir makes it: a
+	// link there to a fifo fails the walk below it rather than waiting.
 	const own = folder === "own";
 	const refs = own ? entry : dirname(dirname(entry));
 	const way = own
@@ -551,7 +564,7 @@ function oddFileIn(entry: string, withLock: boolean): string | undefined {
 	if (way !== undefined) return BRANCH_UNLIKE_GITS;
 	const branch = branchFile(join(refs, "refs", "heads", head.name));
 	if (branch === "odd") return BRANCH_UNLIKE_GITS;
-	const packed = branchFile(join(refs, "packed-refs"), !own);
+	const packed = packedFile(join(refs, "packed-refs"), !own);
 	if (packed === "odd") return PACKED_UNLIKE_GITS;
 	return [branch, packed].includes("unread") ? UNREAD_NOW : undefined;
 }
