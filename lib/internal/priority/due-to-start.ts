@@ -110,11 +110,11 @@ export function dueToStartOf(
 	const own =
 		at === undefined
 			? undefined
-			: valuesAtSteps(steps, DUE_TO_START_VARIABLE)[at];
+			: valuesAtSteps(steps, DUE_TO_START_VARIABLE, undefined, "harness")[at];
 	const shells =
 		at === undefined
 			? inherited
-			: valuesAtSteps(steps, DUE_TO_START_VARIABLE, inherited)[at];
+			: valuesAtSteps(steps, DUE_TO_START_VARIABLE, inherited, "harness")[at];
 	const due =
 		own !== undefined
 			? dueOf(own, now)

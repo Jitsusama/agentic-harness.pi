@@ -89,6 +89,11 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"export WORLD_PUSH_CLASS=0; sudo git push",
 			"WORLD_PUSH_CLASS=0 sudo git push",
 			"export WORLD_PUSH_CLASS=0; nice sudo git push",
+			// By its path, and doas and run0, which reset it the same way (F89,
+			// F94 on #2506).
+			"export WORLD_PUSH_CLASS=0; /usr/bin/sudo git push",
+			"export WORLD_PUSH_CLASS=0; doas git push",
+			"export WORLD_PUSH_CLASS=0; run0 git push",
 		]) {
 			expect(pushClassOf(command, inWorld), command).toBe(2);
 		}
@@ -115,6 +120,19 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 				inWorld,
 			),
 		).toBe(0);
+		// `declare -x` and `typeset -x` export too; without x they only set,
+		// and `+x` takes the export back (found while fixing #2506).
+		const declared: readonly (readonly [string, number])[] = [
+			["declare -x WORLD_PUSH_CLASS=0; git push", 0],
+			["typeset -x WORLD_PUSH_CLASS=0; git push", 0],
+			["declare -gx WORLD_PUSH_CLASS=0; git push", 0],
+			["declare WORLD_PUSH_CLASS=0; git push", 2],
+			["export WORLD_PUSH_CLASS=0; declare +x WORLD_PUSH_CLASS; git push", 2],
+			["export WORLD_PUSH_CLASS=1; declare WORLD_PUSH_CLASS=0; git push", 0],
+		];
+		for (const [command, expected] of declared) {
+			expect(pushClassOf(command, inWorld), command).toBe(expected);
+		}
 	});
 
 	it("reads an export in a branch only where the branch runs", () => {
@@ -147,6 +165,23 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 				"if test -f x; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 2,
 				"for b in a; do export WORLD_PUSH_CLASS=0; done; git push": 2,
 				"while read b; do export WORLD_PUSH_CLASS=0; done < f; git push": 2,
+				// A condition of more than one command is read as maybe, not as
+				// its first command alone (F75, F92, F85 on #2506; F50).
+				"if true && false; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"if true || false; then :; else export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"if false || true; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"if true; false; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"if true | false; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				"while true && false; do export WORLD_PUSH_CLASS=0; done; git push": 2,
+				"if false; then :; elif true && false; then export WORLD_PUSH_CLASS=0; fi; git push": 2,
+				// A case's arm may not run, on a line of its own or not (F81,
+				// F93 on #2506).
+				"case $x in\na)\nexport WORLD_PUSH_CLASS=0;;\nesac\ngit push": 2,
+				"case $x in a)\nexport WORLD_PUSH_CLASS=0\n;; esac; git push": 2,
+				"case $x in a) export WORLD_PUSH_CLASS=0;; esac; git push": 2,
+				"case $x in a) :;; b) export WORLD_PUSH_CLASS=0;; esac; git push": 2,
+				// Past its esac, an export is the shell's own again.
+				"case $x in a) :;; esac\nexport WORLD_PUSH_CLASS=0; git push": 0,
 				// Past its fi, an export is the shell's own again.
 				"if test -f x; then export WORLD_PUSH_CLASS=0; fi\nexport WORLD_PUSH_CLASS=0; git push": 0,
 			},
@@ -316,8 +351,16 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			["(kw=(\nif\nx\n); export WORLD_PUSH_CLASS=0); git push", 1],
 			["export WORLD_PUSH_CLASS=0 kw=(a); git push", 0],
 			["kw=(\nif\nthen\nelse\nfi\n)\nexport WORLD_PUSH_CLASS=0; git push", 0],
-			["if true; then kw=(\nfi\n); export WORLD_PUSH_CLASS=0; fi; git push", 0],
+			// Read as closing the branch, the array's `fi` would run the export
+			// (F78, F82, F88 on #2506).
+			[
+				"if false; then kw=(\nfi\n); export WORLD_PUSH_CLASS=0; fi; git push",
+				1,
+			],
 			["kw=(\nexport WORLD_PUSH_CLASS=0\n); git push", 1],
+			// An array's line is words, not a push, so its class gives none
+			// (F80, F90 on #2506).
+			["kw=(\nWORLD_PUSH_CLASS=0 git push\n)\ngit push", 1],
 		];
 		for (const [command, expected] of cases) {
 			expect(pushClassOf(command, inWorld, "1"), command).toBe(expected);

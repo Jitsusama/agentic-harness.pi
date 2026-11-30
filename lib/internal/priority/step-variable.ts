@@ -62,6 +62,15 @@ interface Shell {
  */
 const UNKNOWN = "?";
 
+/** A `case ... in` that opens a step, as its first arm may follow. */
+const CASE_OPENS = /^\s*case\s+\S+\s+in(\s+|$)/;
+
+/** A case pattern that opens an arm's step, up to its `)`. */
+const PATTERN = /^\s*\(?[^()]*\)\s*/;
+
+/** A `case`'s arm, which may run or not. */
+const ARM: Branch = { taken: "maybe", ran: "maybe" };
+
 /**
  * A command's steps, with each line its backslash continues joined on,
  * each marked whether a lone `&` sends it to the background.
@@ -85,11 +94,15 @@ export function markedStepsOf(command: string): RunStep[] {
  * set in a branch that never runs, as `if false; then` opens, changes
  * nothing; one set in a branch that may not run reads as unknown
  * ({@link UNKNOWN}), but where `true`, `:` or `false` decides it.
+ * `sudo` resets what its command is given, unless `readBy` is the
+ * harness, which reads the words, not the command's environment, as
+ * for a time a job asks to start by (F86 on #2506).
  */
 export function valuesAtSteps(
 	steps: readonly RunStep[],
 	name: string,
 	inherited?: string,
+	readBy: "command" | "harness" = "command",
 ): (string | undefined)[] {
 	const start: Shell = {
 		variable: { value: inherited, exported: inherited !== undefined },
@@ -100,9 +113,16 @@ export function valuesAtSteps(
 	return throughSubshells(
 		steps,
 		start,
-		({ step, closes, inArray }, shell) => {
+		({ step: whole, closes, inArray, inCase: within }, shell) => {
 			const { variable } = shell;
-			const own = ownAssignment(step, name);
+			const opens = CASE_OPENS.test(whole);
+			const inCase = within || opens;
+			// An arm's command follows its pattern, and the first arm's its
+			// `case ... in` too, on the same line.
+			const step = inCase
+				? whole.replace(CASE_OPENS, "").replace(PATTERN, "")
+				: whole;
+			const own = ownAssignment(step, name, readBy === "command");
 			const shells =
 				variable.exported && !own.cleared ? variable.value : undefined;
 			// An array's line holds words, not a command, so its `then` or
@@ -110,9 +130,12 @@ export function valuesAtSteps(
 			// (F1, F4, F8 of 8ba236c1's round).
 			const branched = inArray ? shell : branchesAfter(step, closes, shell);
 			const after = inArray ? variable : afterStep(step, name, variable);
+			// A case's arm may run or not, as a branch on a condition no
+			// word decides (F81, F93 on #2506).
+			const reach = inCase ? [...branched.branches, ARM] : branched.branches;
 			return [
 				own.given ?? shells,
-				{ ...branched, variable: setIn(branched.branches, variable, after) },
+				{ ...branched, variable: setIn(reach, variable, after) },
 			] as const;
 		},
 		// A subshell's end puts back the variable alone: the branches it
@@ -145,8 +168,10 @@ function setIn(
  * The branches the shell is in once a step's leading words are read:
  * `then` and `do` open one on the condition before them, `else`
  * turns it, `fi` and `done` close it, and `if`, `elif`, `while`,
- * `until`, `for` and `select` set the condition the rest reads as.
- * A `case` opens none: an export in its branches is not read at all.
+ * `until`, `for` and `select` set the condition the rest reads as,
+ * which any command after the condition's first makes maybe.
+ * A `case` opens none here: its arms are read as branches that may
+ * not run, from what steps.ts says of the step.
  * `closes` names the closing words that closed a compound command.
  */
 function branchesAfter(
@@ -202,6 +227,11 @@ function branchesAfter(
 			branches = inner;
 			continue;
 		}
+		// A command: one that follows a condition's first, as `&&`, `||`,
+		// `;` or a pipe joins it, decides it instead, so the condition is
+		// maybe (F75, F92, F85 on #2506; F50). Past a `then` or `do` it
+		// already is.
+		condition = "maybe";
 		break;
 	}
 	return { variable: shell.variable, branches, condition, elif };
@@ -292,6 +322,12 @@ interface Wrapper {
  * does), so reading it as unknown is a conservative choice, as is
  * reading `sudo -E` the same way.
  */
+/**
+ * `sudo` by any path, and `doas` and `run0`, which reset the
+ * environment the same way by default (F89, F94 on #2506).
+ */
+const SUDO = /^(?:\S*\/)?(?:sudo|doas|run0)$/u;
+
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
 	[
 		"timeout",
@@ -340,7 +376,7 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
  * empty one, clears what came before it and keeps the shell's own from
  * the command, as `sudo` does (see {@link WRAPPERS}).
  */
-function ownAssignment(step: string, name: string): Own {
+function ownAssignment(step: string, name: string, sudoResets: boolean): Own {
 	const words = step.trim().split(/\s+/).filter(Boolean);
 	let given: string | undefined;
 	let cleared = false;
@@ -361,7 +397,11 @@ function ownAssignment(step: string, name: string): Own {
 			at += 1;
 			continue;
 		}
-		if (word === "sudo") return { given: undefined, cleared: true };
+		if (SUDO.test(word)) {
+			return sudoResets
+				? { given: undefined, cleared: true }
+				: { given, cleared };
+		}
 		const wrapper = WRAPPERS.get(word);
 		if (wrapper === undefined) return { given, cleared };
 		if (word === "direnv" && words[at + 1] !== "exec") {
@@ -477,15 +517,24 @@ function afterStep(step: string, name: string, variable: Variable): Variable {
 			? { value: undefined, exported: false }
 			: variable;
 	}
-	const exporting = first === "export";
-	const unexporting = exporting && rest.includes("-n");
-	const words = exporting
-		? rest.filter((word) => !word.startsWith("-"))
-		: [first, ...rest];
+	// `declare -x` and `typeset -x` export as `export` does, and `+x`
+	// takes it back as `export -n` does; without either they only set.
+	const declaring = first === "declare" || first === "typeset";
+	const flags = rest.filter((word) => /^[-+]/.test(word));
+	const exporting =
+		first === "export" ||
+		(declaring && flags.some((flag) => /^[-+]\w*x/.test(flag)));
+	const unexporting = declaring
+		? flags.some((flag) => /^\+\w*x/.test(flag))
+		: exporting && rest.includes("-n");
+	const words =
+		exporting || declaring
+			? rest.filter((word) => !/^[-+]/.test(word))
+			: [first, ...rest];
 	const assignsOnly = words.every(
 		(word) => word !== undefined && ASSIGNED.test(word),
 	);
-	if (!exporting && !assignsOnly) return variable;
+	if (!(exporting || declaring || assignsOnly)) return variable;
 	let { value, exported } = variable;
 	for (const word of words) {
 		const set = ASSIGNED.exec(word ?? "");

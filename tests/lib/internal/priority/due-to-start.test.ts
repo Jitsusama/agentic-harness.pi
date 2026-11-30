@@ -74,6 +74,28 @@ describe("when a queued job is due to start", () => {
 		).toBe(NOW + PASS_AFTER_MS);
 	});
 
+	// F86 on #2506: the harness reads the time from the words, so sudo's
+	// reset of its command's environment takes nothing from it.
+	it("reads it past sudo, set before it or exported, or from the shell", () => {
+		expect(
+			dueToStartOf(
+				"PI_DUE_TO_START=+15 sudo nixos-rebuild switch",
+				asked,
+				where,
+			),
+		).toBe(NOW + 15 * 60_000);
+		expect(
+			dueToStartOf(
+				"export PI_DUE_TO_START=+30; sudo nixos-rebuild switch",
+				asked,
+				where,
+			),
+		).toBe(NOW + 30 * 60_000);
+		expect(dueToStartOf("sudo nixos-rebuild switch", asked, where, "+5")).toBe(
+			NOW + 5 * 60_000,
+		);
+	});
+
 	it("is its kind's bound past asking without one, or with one it can't read", () => {
 		expect(dueToStartOf("cargo build", asked, where)).toBe(NOW + PASS_AFTER_MS);
 		// A bare number is minutes forgotten their plus, or a stamp in

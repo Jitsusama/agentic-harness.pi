@@ -358,7 +358,8 @@ describe("walks of World's objects among themselves", () => {
 			"other",
 		);
 		expect(kindOf("git push & nix build .#tool", inWorld)).toBe("build");
-		// Read whole, the line opens with a look and builds nothing.
+		// Read whole, the line would open with a look and build nothing;
+		// read a step at a time, its build after the `&` is a build (F79).
 		expect(kindOf("echo hi & nix build .#tool", inWorld)).toBe("build");
 		expect(whatOf("git push & nix build .#tool")).toBe("nix build .#tool");
 		expect(stepsOf("curl 'https://x/?a=1&b=2' & nix build")).toEqual([
@@ -449,14 +450,54 @@ describe("walks of World's objects among themselves", () => {
 			"for x in a; do cd /tmp; done; git push",
 			"case a in b) cd /tmp;; esac; git push",
 			"kw=(\ncd /tmp\n); git push",
+			// Behind a test it may not run either (found while fixing #2506).
+			"[ -d x ] && cd /tmp; git push",
+			"test -d /tmp || cd /tmp; git push",
 		]) {
 			expect(pushesWorld(command, inWorld), command).toBe(true);
 		}
 		for (const command of [
 			"if [ -d x ]; then cd ~/world/trees/x/src; fi; git push",
 			"if false; then :; else cd ~/world/trees/x/src; fi; git push",
+			"[ -d x ] && cd ~/world/trees/x/src; git push",
+			// F2, F23 of 63969155's round: where it may have gone, a relative
+			// cd after it may reach World from there.
+			"test -d ~ && cd ~; cd world/trees/x/src && git push",
+			"[ -d x ] && cd ~; [ -d y ] && cd world; cd trees/x/src; git push",
 		]) {
 			expect(pushesWorld(command, atTmp), command).toBe(true);
+		}
+		// F28, F30 of c521532b's round: with only && after it to the end, a
+		// guarded cd is where every later step runs.
+		for (const command of [
+			"mkdir -p ~/src/x && cd ~/src/x && git push",
+			"[ -d ~/src/x ] && cd ~/src/x && echo hi && git push",
+			"[ -d ~/src/x ] && cd ~/src/x && make && git push",
+			"[ -d ~/src/x ] && cd ~/src/x && (make) && git push",
+			"[ -d a ] && cd ~/src && [ -d x ] && cd x && git push",
+		]) {
+			expect(pushesWorld(command, inWorld), command).toBe(false);
+		}
+		// F41-F51, F63, F64 of the rounds after: a cd after ||, a ; or || after
+		// it (behind a dropped step too), a subshell's cd, a negated cd, popd
+		// and cd - all leave it maybe.
+		for (const command of [
+			"[ -d x ] && cd ~/src/x || git push",
+			"[ -d x ] && cd ~/src/x; true && git push",
+			"false || cd ~/src/x && git push",
+			"[ -d x ] && cd ~/src/x; echo go && git push",
+			"[ -d x ] && cd ~/src/x; git status && git push",
+			"[ -d x ] && cd ~/src/x || echo skip && git push",
+			"[ -d x ] && cd ~/src/x; (true) && git push",
+			"[ -d x ] && ! cd ~/src/x && git push",
+			"! cd ~/src/x && git push",
+			"[ -d d ] && pushd ~/src/d && make && popd && git push",
+			"[ -d d ] && cd ~/src/d && make && cd - && git push",
+			"[ -d x ] && cd ~/src/x; ([ -d y ] && cd ~/src/y) && git push",
+			"[ -d x ] && cd ~/src/x; pnpm exec vitest run a.test.ts && git push",
+			"([ -d x ] && cd ~/src/x) && git push",
+		]) {
+			expect(pushesWorld(command, inWorld), command).toBe(true);
 		}
 		// A block always runs, so its cd moves the shell; an array's never does.
 		expect(pushesWorld("{ cd /tmp; }; git push", inWorld)).toBe(false);
@@ -480,9 +521,19 @@ describe("walks of World's objects among themselves", () => {
 		]) {
 			expect(walkOf(command, atHome), command).toBe("push");
 		}
-		// A substitution across steps keeps its cd to itself.
-		const inside = `X=$(${cd}; pwd); git push`;
-		expect(walkOf(inside, atHome), inside).toBeUndefined();
+		// A substitution across steps keeps its cd to itself; spelled with a
+		// step before the cd, so the walk reads it as one (F83, F84 on #2506).
+		for (const inside of [
+			`X=$( ${cd}; pwd); git push`,
+			`X=$(true; ${cd}; pwd); git push`,
+			`X=$(${cd}; pwd); git push`,
+		]) {
+			expect(walkOf(inside, atHome), inside).toBeUndefined();
+		}
+		// Within it, its cd moves what runs after it there, glued to the
+		// assignment's `$(` too; one closed in its step moves nothing.
+		expect(walkOf(`X=$(${cd} && git push)`, atHome)).toBe("push");
+		expect(walkOf(`${cd}; X=$(cd /tmp); git push`, atHome)).toBe("push");
 	});
 
 	// F49, F64, F69 on #2506: a subshell ends where the shell ends it.
