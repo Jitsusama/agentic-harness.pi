@@ -585,6 +585,57 @@ describe("a tree remembers which session cut it", () => {
 			expect(statSync(file("ours")).mtimeMs, "its file's time").toBe(1_000_000);
 		});
 
+		it("writes nothing where the record names this process and its session", async () => {
+			const memory = createTreeMemory(join(root, "cut"), {
+				sessions: () => ["ours"],
+			});
+			memory.remember({
+				...tree("named", us),
+				sessions: ["ours"],
+				usedAt: 1_000_000,
+			});
+			utimesSync(file("named"), 1000, 1000);
+			const filed = statSync(file("named")).ino;
+
+			await memory.rememberHeldByUs(tree("named", us), facts, {
+				asked: false,
+			});
+
+			expect(statSync(file("named")).ino, "the record was written").toBe(filed);
+		});
+
+		it("writes back a record gone from the disk, keeping its use", async () => {
+			// A tree whose record went reads as fallen to whoever looks it up.
+			const memory = memoryAt();
+
+			await memory.rememberHeldByUs(
+				{ ...tree("gone", us), usedAt: 1_000_000 },
+				facts,
+				{ asked: false },
+			);
+
+			expect(memory.recall()[0]?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("gone")).mtimeMs, "its file's time").toBe(1_000_000);
+		});
+
+		it("writes the held key's record where only a twin's names this session", async () => {
+			// World files one tree under two keys; the one held is looked up.
+			const memory = memoryAt();
+			filedLongAgo(memory, "twin", us);
+			const held = { ...tree("held", us), path: tree("twin").path };
+
+			await memory.rememberHeldByUs(held, facts, { asked: false });
+
+			expect(
+				memory
+					.recall()
+					.map((one) => one.identity.key)
+					.sort(),
+				"the records",
+			).toEqual(["held", "twin"]);
+			expect(statSync(file("held")).mtimeMs, "its file's time").toBe(1_000_000);
+		});
+
 		it("adds a pi session the record lacks, keeping its dates", async () => {
 			// The fence and the carry read a tree's holders from its sessions.
 			const memory = createTreeMemory(join(root, "cut"), {

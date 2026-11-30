@@ -1363,12 +1363,19 @@ export function createTreeMemory(
 				// a session's every snapshot from the idle sweep: on 30 November
 				// one listing dated 265 records at once. Written still when it
 				// lacks a session this process carries, since the fence and the
-				// carry read who holds a tree from its sessions.
-				const named = Array.isArray(found?.sessions) ? found.sessions : [];
+				// carry read who holds a tree from its sessions. Only the held
+				// key's own record counts: a twin's, or none, leaves that key's
+				// file to write, or the tree reads as fallen to whoever next
+				// looks it up.
+				const own = records.find(
+					(tree) =>
+						tree.path === held.path && tree.identity.key === held.identity.key,
+				);
+				const named = Array.isArray(own?.sessions) ? own.sessions : [];
 				const ours = known.sessions?.() ?? [];
 				if (
 					!asked &&
-					owners.some((one) => sameOwner(one, us)) &&
+					(own?.owners ?? []).some((one) => sameOwner(one, us)) &&
 					ours.every((one) => named.includes(one))
 				)
 					return;
@@ -1378,7 +1385,19 @@ export function createTreeMemory(
 				const { sessions: _, going: __, usedAt: ___, ...rest } = held;
 				const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
 				const file = fileFor(held.identity.key);
-				const filed = asked ? undefined : fileTimes(file);
+				// A key with no file of its own takes its twin's times, or its
+				// last use, so writing it anew dates no ask.
+				const lastUse =
+					usedAt === undefined
+						? undefined
+						: { atime: new Date(usedAt), mtime: new Date(usedAt) };
+				const filed = asked
+					? undefined
+					: (fileTimes(file) ??
+						(found === undefined
+							? undefined
+							: fileTimes(fileFor(found.identity.key))) ??
+						lastUse);
 				this.remember({
 					...rest,
 					owners: [...before, us],
