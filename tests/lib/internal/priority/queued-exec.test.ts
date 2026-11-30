@@ -489,9 +489,10 @@ describe("a push check put through the machine's queue", () => {
 		await withCallSignal(call.signal, () =>
 			queuedCheck("echo checked", root, 90, execFor),
 		);
-		expect(handed, "an unqueued check should stop with its call").toEqual([
+		expect(handed).toHaveLength(1);
+		expect(handed[0], "an unqueued check should stop with its call").toBe(
 			call.signal,
-		]);
+		);
 	});
 
 	it("runs a heavy check as the queue's shell, its own clock starting at its turn", async () => {
