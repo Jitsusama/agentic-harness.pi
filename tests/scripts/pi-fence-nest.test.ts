@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NEVER_THROUGH } from "../../lib/internal/fence/fence.ts";
 import { NEST_SOCKET_VARIABLE } from "../../lib/internal/fence/fence-nest.ts";
+import { steeringLess } from "../../lib/internal/fence/fence-nest-serve.ts";
 import { fenceRunText } from "../../lib/internal/fence/fence-run.ts";
 import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
 import { quoted } from "../../lib/internal/sandbox/sandbox-shell.ts";
@@ -85,6 +86,7 @@ describe.skipIf(process.platform !== "linux")(
 		let holding: string;
 		let escaping: string;
 		let unmarked: string;
+		let abandoned: string;
 		let traced: string;
 
 		beforeAll(() => {
@@ -114,6 +116,9 @@ describe.skipIf(process.platform !== "linux")(
 			unmarked = join(store, `${HASH}-world-testPartition8/bin/run`);
 			// Its sleep clears its environment too, so no mark finds it.
 			program(unmarked, escapingBody("env -i"));
+			abandoned = join(store, `${HASH}-world-testPartition10/bin/run`);
+			// It runs on after its sleep escapes, until its asker is gone.
+			program(abandoned, `${escapingBody("")}\nexec "$s" 120`);
 			traced = join(store, `${HASH}-world-testPartition9/bin/run`);
 			program(
 				traced,
@@ -127,7 +132,7 @@ describe.skipIf(process.platform !== "linux")(
 
 		afterAll(() => {
 			// Here rather than in the test, which a timeout leaves unfinished.
-			for (const name of ["escaping.pid", "unmarked.pid"]) {
+			for (const name of ["escaping.pid", "unmarked.pid", "abandoned.pid"]) {
 				const escaped = join(base, name);
 				if (!existsSync(escaped)) continue;
 				try {
@@ -270,9 +275,10 @@ describe.skipIf(process.platform !== "linux")(
 			"stops what left its program's group once the program ends, by its run's mark",
 			async () => {
 				const pidFile = join(base, "escaping.pid");
-				// Looked at once, as the run ends: the mark's reaping is done by then.
+				// Polled for longer than the drain, which ends the run however
+				// the sleep fares, since a killed process is gone once reaped.
 				const ran = await served(
-					`$PIFENCE nest -- ${quoted(escaping)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; for i in $(seq 20); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || { echo gone; exit 0; }; sleep 0.1; done; echo left`,
+					`$PIFENCE nest -- ${quoted(escaping)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; for i in $(seq 50); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || { echo gone; exit 0; }; sleep 0.1; done; echo left`,
 				);
 				expect(ran.stdout, ran.stderr).toBe("escaped\nended\nrc=0\ngone\n");
 			},
@@ -290,6 +296,24 @@ describe.skipIf(process.platform !== "linux")(
 				// It lives on, in the fence's bubblewrap, until the fence ends.
 				expect(ran.stdout, ran.stderr).toBe("escaped\nended\nrc=0\nlives\n");
 				expect(Date.now() - started).toBeLessThan(20_000);
+			},
+			WAITING_MS,
+		);
+
+		it(
+			"stops a program and what left its group once its asker is gone",
+			async () => {
+				const pidFile = join(base, "abandoned.pid");
+				const ran = await served(
+					[
+						`$PIFENCE nest -- ${quoted(abandoned)} ${quoted(pidFile)} </dev/null >/dev/null 2>&1 & asker=$!`,
+						`for i in $(seq 50); do [ -s ${quoted(pidFile)} ] && break; sleep 0.1; done`,
+						'kill -KILL "$asker"; wait "$asker"',
+						// Past the stop's grace, since a killed process is gone once reaped.
+						`for i in $(seq 80); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || { echo gone; exit 0; }; sleep 0.1; done; echo left`,
+					].join("\n"),
+				);
+				expect(ran.stdout, ran.stderr).toBe("gone\n");
 			},
 			WAITING_MS,
 		);
@@ -316,6 +340,40 @@ describe.skipIf(process.platform !== "linux")(
 		});
 	},
 );
+
+describe("what a nested program is handed of its asker's variables", () => {
+	const steering = [
+		"LD_PRELOAD",
+		"LD_LIBRARY_PATH",
+		"BASH_FUNC_ls%%",
+		"PYTHONPATH",
+		"PYTHONSTARTUP",
+		"PERL5OPT",
+		"PERL5LIB",
+		"GIT_CONFIG_COUNT",
+		"GIT_CONFIG_KEY_0",
+		"GIT_CONFIG_VALUE_0",
+		"GIT_CONFIG",
+		"BASH_ENV",
+		"ENV",
+		"NODE_OPTIONS",
+		"SHELLOPTS",
+		"BASHOPTS",
+		"PS4",
+		"RUBYOPT",
+		"RUBYLIB",
+		"GCONV_PATH",
+	];
+	const kept = ["PATH", "HOME", "TERM", "LANG", "ENVIRONMENT", "NODE_ENV"];
+
+	it.each(steering)("drops %s, which steers how a program loads", (name) => {
+		expect(steeringLess({ [name]: "x" })).toEqual({});
+	});
+
+	it.each(kept)("keeps %s, which steers no loading", (name) => {
+		expect(steeringLess({ [name]: "x" })).toEqual({ [name]: "x" });
+	});
+});
 
 /**
  * The sockets on this machine only Landlock kept shut inside the fence,
