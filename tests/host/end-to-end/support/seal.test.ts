@@ -1,4 +1,5 @@
 import { lstatSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_SOCKET_PATH_BYTES } from "../../../../host/service/address.ts";
@@ -93,6 +94,10 @@ describe("what a seal's hosts transpile", () => {
 
 	it("is the run's, shared by its seals", async () => {
 		expect(shared, "the run's setup names it").toBeTypeOf("string");
+		expect(
+			realpathSync(shared ?? "").startsWith(`${realpathSync(tmpdir())}/`),
+			"in the run's own TMPDIR",
+		).toBe(true);
 		const one = await seal();
 		made.push(one);
 		expect(lstatSync(cacheOf(one)).isSymbolicLink()).toBe(true);
