@@ -18,7 +18,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -41,6 +41,33 @@ import {
 } from "../support/sweep-live.ts";
 
 afterEach(disposeAll);
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
+
+/**
+ * A live session's tree on `branch`, pushed, whose one commit wrote
+ * `first` to a file and was amended to write `then`, with new words,
+ * so its HEAD reflog alone holds the first copy.
+ */
+async function amendedTo(
+	setup: Awaited<ReturnType<typeof setUp>>,
+	branch: string,
+	first: string | Buffer,
+	then: string | Buffer,
+): Promise<string> {
+	const { tree } = await pushedAndLeft(setup, branch, IDLE);
+	const file = join(tree, `${branch}.txt`);
+	writeFileSync(file, first);
+	await git(tree, "add", `${branch}.txt`);
+	await git(tree, "commit", "-q", "-m", "first");
+	writeFileSync(file, then);
+	await git(tree, "add", `${branch}.txt`);
+	await git(tree, "commit", "-q", "--amend", "-m", "first, amended");
+	await git(tree, "push", "-q", "origin", branch);
+	await leaveAlone(setup, tree, IDLE);
+	return tree;
+}
 
 /** One commit adding each of `names` in `tree`, oldest first. */
 async function commitsOfFiles(
@@ -697,6 +724,137 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 			),
 			"changes read under the lock",
 		).toEqual([]);
+	});
+
+	it.each([
+		["only in its last line's trailing space", "a\nb \n", "a\nb\n"],
+		["only in its last line's carriage return", "a\nb\r\n", "a\nb\n"],
+		[
+			"in a byte that isn't UTF-8",
+			Buffer.from("caf\xE9\n", "latin1"),
+			Buffer.from("caf\xE8\n", "latin1"),
+		],
+		[
+			"past a NUL git still shows as text",
+			`${"x".repeat(9000)}\0one\n`,
+			`${"x".repeat(9000)}\0two\n`,
+		],
+		["in a binary file", Buffer.from([0, 1, 2]), Buffer.from([0, 1, 3])],
+	])(
+		"keeps one whose HEAD reflog alone holds a commit amended %s",
+		async (_, first, then) => {
+			const setup = await setUp();
+			const tree = await amendedTo(setup, "nearly", first, then);
+
+			const outcome = await sweepWhileOpen(setup);
+
+			expect(outcome.taken, "the first copy's bytes exist only there").toEqual(
+				[],
+			);
+			expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+		},
+	);
+
+	it("keeps one whose old copy made its change elsewhere in the file, though diff.context is 0", async () => {
+		const setup = await setUp();
+		// Indented, so no line names its hunk's place as a heading.
+		const lines = " a\n b\n c\n d\n e\n f\n";
+		const { tree } = await pushedAndLeft(setup, "placed", IDLE);
+		await git(tree, "config", "diff.context", "0");
+		await git(tree, "config", "diff.interHunkContext", "9");
+		const file = join(tree, "placed.txt");
+		writeFileSync(file, lines);
+		await git(tree, "add", "placed.txt");
+		await git(tree, "commit", "-q", "-m", "before");
+		writeFileSync(file, " a\n b\n c\n X\n d\n e\n f\n");
+		await git(tree, "commit", "-q", "-am", "first");
+		writeFileSync(file, " a\n b\n c\n d\n e\n X\n f\n");
+		await git(tree, "commit", "-q", "--amend", "-am", "first");
+		await git(tree, "push", "-q", "origin", "placed");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "the first place exists only there").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps one it would take while GIT_DIFF_OPTS, which outranks its context, is set", async () => {
+		const setup = await setUp();
+		const tree = await amendedTo(
+			setup,
+			"opted",
+			"the change\n",
+			"the change\n",
+		);
+		vi.stubEnv("GIT_DIFF_OPTS", "--unified=0");
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "its changes can't be read in place").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("takes one whose old copy its branch makes again on a base that moved, in other lines and blobs", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "moved", IDLE);
+		const file = join(tree, "moved.txt");
+		const lines = Array.from({ length: 10 }, (_, at) => `line ${at}`);
+		writeFileSync(file, `${lines.join("\n")}\n`);
+		await git(tree, "add", "moved.txt");
+		await git(tree, "commit", "-q", "-m", "before");
+		const base = (await git(tree, "rev-parse", "HEAD")).trim();
+		lines[7] = "line 7, changed";
+		writeFileSync(file, `${lines.join("\n")}\n`);
+		await git(tree, "commit", "-q", "-am", "change");
+		const old = (await git(tree, "rev-parse", "HEAD")).trim();
+		await git(tree, "reset", "-q", "--hard", base);
+		writeFileSync(
+			file,
+			`a prelude\n${lines.map((line, at) => (at === 7 ? "line 7" : line)).join("\n")}\n`,
+		);
+		await git(tree, "commit", "-q", "-am", "a prelude");
+		await git(tree, "cherry-pick", "-x", old);
+		await git(tree, "push", "-q", "origin", "moved");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(
+			outcome.taken.map((one) => one.branch),
+			"its change, a line further down",
+		).toEqual(["moved"]);
+	});
+
+	it("keeps one whose reflog gained an old copy it hadn't matched before it held the tree's record", async () => {
+		const setup = await setUp();
+		const tree = await amendedTo(
+			setup,
+			"meanwhile",
+			"the change\n",
+			"the change\n",
+		);
+		const head = (await git(tree, "rev-parse", "HEAD")).trim();
+		let locked = false;
+		let moved = false;
+
+		const outcome = await sweepWhileOpen(setup, {
+			memory: lockedWith(setup, (held) => {
+				locked = held;
+			}),
+			exec: async (command: string, args: string[]) => {
+				if (locked && !moved) {
+					moved = true;
+					await git(tree, "commit", "-q", "--amend", "-m", "meanwhile");
+					await git(tree, "reset", "-q", "--hard", head);
+				}
+				return exec(command, args);
+			},
+		});
+
+		expect(moved, "the reflog moved under the lock").toBe(true);
+		expect(outcome.taken, "its newest old copy was never matched").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
 	it("keeps one its session switched branch in between the choosing and the take, leaving no note", async () => {

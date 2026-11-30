@@ -33,6 +33,7 @@ import {
 	resolvedPath as resolved,
 	type UseSigns,
 } from "./in-use.ts";
+import { reflogHeldElsewhere } from "./sweep-reflog.ts";
 import { pinnedCommit } from "./tree.ts";
 
 /**
@@ -585,129 +586,6 @@ function madeAgain(tree: string, line: string): boolean {
 		// Gone, or a name git quoted: kept, as nothing says it can be made.
 		return false;
 	}
-}
-
-/**
- * The most commits a worktree's HEAD reflog is judged by; one that has
- * been at more is kept rather than read further.
- */
-const REFLOG_MOST = 2000;
-
-/**
- * The most commits a worktree's HEAD reflog alone may hold for each to
- * be matched by its patch; a tree with more is kept rather than read
- * further, each costing a `git cherry`.
- */
-const ALONE_MOST = 20;
-
-/**
- * The most of a branch's newest commits, past those its old copies
- * reach, searched for their changes: a rebase or an amend puts the new
- * copies at its tip, so a match lies among the first few, and a branch
- * rebased onto a trunk that moved far need not be read whole.
- */
-const BRANCH_SIDE_MOST = 100;
-
-/**
- * What `git log -p` is asked for, so a change reads the same whatever
- * the person's settings: no colour, no outside diff or text
- * conversion, no renames, and a binary change written out whole rather
- * than as "Binary files differ". Each commit opens with a NUL and its
- * hash.
- */
-const CHANGES = [
-	"-p",
-	"--no-color",
-	"--no-ext-diff",
-	"--no-textconv",
-	"--no-renames",
-	"--binary",
-	"--format=%x00%H",
-];
-
-/**
- * The commits a worktree's HEAD has been at that no branch or
- * remote-tracking branch holds, each the old copy of a commit its own
- * branch holds, so nothing goes with its reflog; undefined when one
- * isn't, or can't be shown to be. A rebase or an amend leaves the commit
- * it replaced in the reflog alone: on 30 November, of 179 idle worktrees
- * kept only for that, 60 had each such commit's change on their branch.
- * A change counts as held only when a commit on the branch makes the
- * same one, byte for byte, but for where in its files it falls, so such
- * a copy loses only its message and parent; one that makes no change,
- * a merge among them, keeps the tree. Given `judged`, the copies matched
- * before its record's lock, it matches nothing again: under the lock,
- * whose 30 s a branch read whole could outlast, the tree must hold no
- * other, and its HEAD, so its branch, stands where it was judged.
- */
-async function reflogHeldElsewhere(
-	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
-	branch: string,
-	judged?: readonly string[],
-): Promise<string[] | undefined> {
-	const reflog = await git("reflog", "--format=%H", "HEAD");
-	if (reflog.code !== 0) return undefined;
-	const been = [
-		...new Set(reflog.stdout.split("\n").filter((line) => line !== "")),
-	];
-	if (been.length === 0) return [];
-	if (been.length > REFLOG_MOST) return undefined;
-	const alone = await git(
-		"rev-list",
-		`--max-count=${ALONE_MOST + 1}`,
-		...been,
-		"--not",
-		"--branches",
-		"--remotes",
-	);
-	if (alone.code !== 0) return undefined;
-	const commits = alone.stdout.split("\n").filter((line) => line !== "");
-	if (commits.length === 0) return [];
-	if (commits.length > ALONE_MOST) return undefined;
-	if (judged !== undefined) {
-		return commits.every((commit) => judged.includes(commit))
-			? commits
-			: undefined;
-	}
-	const own = await git("log", "--no-walk=unsorted", ...CHANGES, ...commits);
-	const side = await git(
-		"log",
-		"--no-merges",
-		`--max-count=${BRANCH_SIDE_MOST}`,
-		...CHANGES,
-		`refs/heads/${branch}`,
-		"--not",
-		...commits,
-	);
-	if (own.code !== 0 || side.code !== 0) return undefined;
-	const made = changesOf(own.stdout);
-	const held = new Set(changesOf(side.stdout).values());
-	return commits.every((commit) => {
-		const change = made.get(commit);
-		return change !== undefined && held.has(change);
-	})
-		? commits
-		: undefined;
-}
-
-/**
- * Each commit's change in a `git log` given {@link CHANGES}, by its
- * hash, with what a rebase alone moves taken out: the index lines'
- * blob names and the hunks' line numbers. A commit that changes
- * nothing, as an empty one or a merge, has none.
- */
-function changesOf(log: string): Map<string, string> {
-	const changes = new Map<string, string>();
-	for (const entry of log.split("\0").slice(1)) {
-		const [hash = "", ...lines] = entry.split("\n");
-		const change = lines
-			.filter((line) => !line.startsWith("index "))
-			.map((line) => line.replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/, "@@"))
-			.join("\n")
-			.trim();
-		if (change !== "") changes.set(hash.trim(), change);
-	}
-	return changes;
 }
 
 /**
