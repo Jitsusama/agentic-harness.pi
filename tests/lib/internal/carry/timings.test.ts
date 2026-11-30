@@ -5,6 +5,7 @@
  * never failing the carry.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -19,6 +20,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
 	type Act,
 	appendTiming,
+	keepTiming,
 	type Reading,
 	stopwatch,
 	timedAct,
@@ -270,6 +272,43 @@ describe("timing an act of a carry", () => {
 		expect(end).toBe("");
 	});
 
+	it("starts a line on a line of its own where the log's last line never ended", () => {
+		vi.mocked(writeSync).mockImplementationOnce(
+			(log: number, data: unknown) => {
+				const went = writeSync(log, String(data).slice(0, 10));
+				// Only once the short write lands, so the newline mending it fails.
+				vi.mocked(writeSync).mockImplementationOnce(() => 0);
+				return went;
+			},
+		);
+		const { env, logs } = stateEnv();
+		const timed = { at: START, ms: 1, steps: [] };
+
+		appendTiming({ ...ARRIVAL, subject: "short" }, timed, env);
+		const next = appendTiming({ ...ARRIVAL, subject: "next" }, timed, env);
+
+		expect(next, "the next line is said written").toBe(true);
+		const [cut, whole, end] = linesIn(logs);
+		expect(cut, "what went of the short line, alone").toHaveLength(10);
+		expect(JSON.parse(whole ?? "").subject).toBe("next");
+		expect(end).toBe("");
+	});
+
+	it("refuses a pipe where the day's log goes, never waiting on it", () => {
+		const { env, logs } = stateEnv();
+		mkdirSync(logs, { recursive: true });
+		execFileSync("mkfifo", [join(logs, "2026-11-27.jsonl")]);
+		vi.stubEnv("TZ", "UTC");
+
+		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+		expect(wrote, "a pipe for a day's log is said unwritten").toBe(false);
+		expect(
+			vi.mocked(writeSync).mock.calls,
+			"nothing is written into the pipe",
+		).toEqual([]);
+	});
+
 	it("refuses a link where its folder goes, writing nothing through it", () => {
 		const { env } = stateEnv();
 		const state = env.XDG_STATE_HOME ?? "";
@@ -296,6 +335,57 @@ describe("timing an act of a carry", () => {
 		expect(existsSync(elsewhere), "nothing lands where the link points").toBe(
 			false,
 		);
+	});
+
+	it("says on stderr, as who keeps it, where a line it keeps can't be written", () => {
+		const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		const { env } = stateEnv();
+		const state = env.XDG_STATE_HOME ?? "";
+		mkdirSync(state, { recursive: true });
+		writeFileSync(join(state, "mycelium"), "a file where a folder goes\n");
+
+		try {
+			keepTiming("carry", ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+			expect(said.mock.calls).toEqual([
+				[
+					"carry: couldn't write how long the arrive of 01a19111-timed took to the timings log.\n",
+				],
+			]);
+		} finally {
+			said.mockRestore();
+		}
+	});
+
+	it("never throws where saying a line was lost fails too", () => {
+		const said = vi.spyOn(process.stderr, "write").mockImplementation(() => {
+			throw new Error("EPIPE");
+		});
+		const { env } = stateEnv();
+		const state = env.XDG_STATE_HOME ?? "";
+		mkdirSync(state, { recursive: true });
+		writeFileSync(join(state, "mycelium"), "a file where a folder goes\n");
+
+		try {
+			expect(() =>
+				keepTiming("carry", ARRIVAL, { at: START, ms: 1, steps: [] }, env),
+			).not.toThrow();
+		} finally {
+			said.mockRestore();
+		}
+	});
+
+	it("says nothing on stderr where the line it keeps is written", () => {
+		const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		const { env } = stateEnv();
+
+		try {
+			keepTiming("carry", ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+			expect(said.mock.calls).toEqual([]);
+		} finally {
+			said.mockRestore();
+		}
 	});
 
 	it("never throws when its folder can't be made", () => {

@@ -178,6 +178,38 @@ describe("carrying a steered session's work", () => {
 		]);
 	});
 
+	it("times a carry that fails gathering its notes, saying it failed there", async () => {
+		const home = folder(made, "home");
+		loaded("s-gather", QUEST);
+		const file = join(folder(made, "sessions"), "2026-11-07_s-gather.jsonl");
+		writeFileSync(file, '{"type":"session","id":"s-gather"}\n');
+
+		const carried = carryThisSession(
+			session("s-gather", home, file),
+			"penelope",
+			{
+				home,
+				notes: async () => {
+					throw new Error("memory is locked");
+				},
+			},
+		);
+
+		await expect(carried).rejects.toThrow("memory is locked");
+		expect(
+			timingsOf("s-gather"),
+			"a failed gathering is timed as its own step",
+		).toMatchObject([
+			{
+				act: "handover",
+				subject: "s-gather",
+				to: "penelope",
+				failed: "gather",
+				steps: [{ step: "gather" }],
+			},
+		]);
+	});
+
 	// PV3TE0's round 7 (F6): a carry that carried let go before its
 	// session's close landed, so a second Carry wrote a second handover
 	// of work already gone.

@@ -4,7 +4,13 @@
  * one act a done file, under the session or quest it is named for.
  */
 
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
@@ -27,6 +33,9 @@ const made: string[] = [];
 afterEach(() => removeAll(made));
 
 const QUEST = "QEST-20261128-TIMED1";
+
+/** Whether this runs as root, whom a folder's mode doesn't stop. */
+const ROOT = process.getuid?.() === 0;
 
 /** How long, as the fake clock reads it, each git bundle takes. */
 const BUNDLING_MS = 3000;
@@ -311,6 +320,46 @@ describe("timing a handover", () => {
 			},
 		]);
 	});
+
+	// A folder's mode doesn't stop root, so the placing can't be made to fail.
+	it.skipIf(ROOT)(
+		"names the place step when taking out the quest's earlier carry of its own trees fails",
+		async () => {
+			const { home, app, into } = await homeWithApp();
+			await carryTimed(home, into, questHere({ trees: [app] }));
+			await git(app, "checkout", "-q", "--detach");
+			// Its earlier done file can't be moved aside from a handover shut.
+			chmodSync(into, 0o500);
+
+			try {
+				const { whole, timings } = await carryTimed(
+					home,
+					into,
+					questHere({ trees: [app] }),
+				);
+
+				expect(whole, "a carry that can't be placed is not whole").toBe(false);
+				expect(timings, "its placing is blamed, not its last tree").toEqual<
+					TimedUnder[]
+				>([
+					{
+						subject: QUEST,
+						timed: {
+							at: 0,
+							ms: 0,
+							failed: "place",
+							steps: [
+								{ step: "tree", ms: 0 },
+								{ step: "place", ms: 0 },
+							],
+						},
+					},
+				]);
+			} finally {
+				chmodSync(into, 0o755);
+			}
+		},
+	);
 
 	it("still times a session whose file can't go, naming the step that threw", async () => {
 		const { home, app, into } = await homeWithApp();

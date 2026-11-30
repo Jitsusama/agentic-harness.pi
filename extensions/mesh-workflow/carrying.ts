@@ -38,8 +38,10 @@ import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { type CarriedNote, notesOf } from "../../lib/internal/carry/notes.ts";
 import {
-	appendTiming,
+	type Act,
+	keepTiming,
 	type Stopwatch,
+	stopwatch,
 	timedAct,
 } from "../../lib/internal/carry/timings.ts";
 import {
@@ -142,23 +144,18 @@ async function carryOut(
 			"no quest is loaded, and a carry goes in its quest's handover.",
 		);
 	}
-	// Gathered before the act starts, so its time is only the carry's own.
-	const gathered: Gathered = {
-		id,
-		quest,
-		trees: await treesHeldByNow(id),
-		notes: await (places.notes ?? questNotes)(quest),
-	};
 	// Its handover is timed as pi-carry times a resting session's, so the
 	// line pairs with the arrival the other machine times.
+	const handover: Act = {
+		act: "handover",
+		subject: id,
+		from: thisMachine(),
+		to,
+	};
+	const gathered = await gatheredFor(id, quest, places, handover);
 	const carried = await timedAct(
 		Date,
-		(timed) => {
-			appendTiming(
-				{ act: "handover", subject: id, from: thisMachine(), to },
-				timed,
-			);
-		},
+		(timed) => keepTiming(WHO, handover, timed),
 		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
 	// Only skipped trees can stay now: on no branch, or gone from here.
@@ -180,6 +177,38 @@ async function carryOut(
 	}
 	return carried.file;
 }
+
+/**
+ * What `id`'s carry takes, gathered before its act's time starts, so that
+ * time is only the carry's own. Where gathering throws, the carry fails
+ * before its act, so a line of its own says it failed gathering.
+ */
+async function gatheredFor(
+	id: string,
+	quest: string,
+	places: CarryingPlaces,
+	handover: Act,
+): Promise<Gathered> {
+	const watch = stopwatch(Date);
+	try {
+		return await watch.step(GATHER, async () => ({
+			id,
+			quest,
+			trees: await treesHeldByNow(id),
+			notes: await (places.notes ?? questNotes)(quest),
+		}));
+	} catch (error) {
+		// It never throws, so the gathering's own error is the one that goes on.
+		keepTiming(WHO, handover, watch.stop());
+		throw error;
+	}
+}
+
+/** Who says, on stderr for the host's log, that a timings line was lost. */
+const WHO = "carry";
+
+/** The step a carry that failed gathering failed at. */
+const GATHER = "gather";
 
 /** What a session's carry takes, gathered before its time starts. */
 interface Gathered {

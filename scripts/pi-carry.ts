@@ -101,7 +101,7 @@ import {
 } from "../lib/internal/carry/settle.ts";
 import {
 	type Act,
-	appendTiming,
+	keepTiming,
 	type Timed,
 } from "../lib/internal/carry/timings.ts";
 import {
@@ -151,10 +151,7 @@ function refuse(why: string): never {
  * where it couldn't, since the carry goes on either way.
  */
 function logTiming(act: Act, timed: Timed): undefined {
-	if (appendTiming(act, timed)) return;
-	process.stderr.write(
-		`pi-carry: couldn't write how long the ${act.act} of ${act.subject} took to the timings log.\n`,
-	);
+	return keepTiming("pi-carry", act, timed);
 }
 
 if (asksForHelp(process.argv.slice(2))) {
