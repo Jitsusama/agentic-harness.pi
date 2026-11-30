@@ -258,3 +258,17 @@ export function combine(earlier: RunSummary, later: RunSummary): RunSummary {
 		aborted: later.aborted,
 	};
 }
+
+/**
+ * Whether pi says the run was aborted. Its settled event carries the
+ * flag from pi 1.1; older versions do not, which is why the run's own
+ * last message is read as well.
+ */
+export function settledAborted(event: unknown): boolean {
+	return (
+		typeof event === "object" &&
+		event !== null &&
+		"aborted" in event &&
+		event.aborted === true
+	);
+}

@@ -49,10 +49,9 @@
  * once to say where things stand (`job-wait.ts`). It speaks for that
  * run alone; keep-going and carrying on judge the run that answers.
  *
- * Long because its events, the `/away` command and the `away` tool are
- * one closure sharing the session's context, its run so far and the
- * nudge it holds back, so a split by reason would pass that state
- * between files; the work each does lives in the modules beside it.
+ * Its events, the `/away` command and the `away` tool are one closure
+ * sharing the session's context, its run so far and the nudge it holds
+ * back; the work each does lives in the modules beside it.
  */
 
 import { basename } from "node:path";
@@ -60,7 +59,6 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { Type } from "@sinclair/typebox";
 import {
 	hosted,
 	sessionEnv,
@@ -129,6 +127,7 @@ import {
 	combine,
 	freshMemory,
 	type RunSummary,
+	settledAborted,
 	summarize,
 } from "./keep-going.ts";
 import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
@@ -162,6 +161,7 @@ import {
 	heldWant,
 	stopNotice,
 } from "./reach.ts";
+import { AWAY_COMMAND_DESCRIPTION, AWAY_TOOL } from "./tool-words.ts";
 import { wakersOf } from "./wakers.ts";
 
 /**
@@ -182,20 +182,6 @@ const OPENINGS: ReadonlySet<string> = new Set(["startup", "resume"]);
 const SENT_ON_MESSAGE = "away-sent-on";
 
 const NOTHING_RUN: RunSummary = { lastText: "", toolCalls: 0, aborted: false };
-
-/**
- * Whether pi says the run was aborted. Its settled event carries the
- * flag from pi 1.1; older versions do not, which is why the run's own
- * last message is read as well.
- */
-function settledAborted(event: unknown): boolean {
-	return (
-		typeof event === "object" &&
-		event !== null &&
-		"aborted" in event &&
-		event.aborted === true
-	);
-}
 
 export default function awayWorkflow(pi: ExtensionAPI) {
 	let latest: ExtensionContext | undefined;
@@ -700,8 +686,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("away", {
-		description:
-			"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done, Blocked or Waiting. Run again, or /away off, to end it everywhere; typing ends it in that session alone.",
+		description: AWAY_COMMAND_DESCRIPTION,
 		handler: async (args, ctx) => {
 			latest = ctx;
 			const off = args.trim() === "off";
@@ -749,30 +734,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "away",
 		label: "Away",
-		description:
-			"Switch on away mode when the user says they are leaving or asks you to work unattended. Until they are back, blocking approvals are held instead of waiting on them (nothing is sent), ask takes your recommendation, and a run that does not end with a `Done:`, `Blocked:` or `Waiting:` line is sent back to work. It covers interactive pi sessions and hosted conversations on the machine, so call it once. A line the user types ends it in that session alone; when they say they are back, call it with back set to end it everywhere.",
-		promptSnippet:
-			"Switch on away mode when the user says they are leaving now or wants unattended work.",
-		promptGuidelines: [
-			"Call away when the user says, of themselves and now, that they are leaving, going to sleep or want you to work unattended; pass their goal in their words. Not when a pasted or quoted text mentions being away.",
-			"While away, a held call is not a blocker: carry on with other work, and do not look for another way round the gate.",
-			"While away, end a run only with a last line starting `Done:` (goal met), `Blocked:` (everything left needs the user) or `Waiting:` (everything left waits on a named peer, job or time, and nothing on the user).",
-			"Call away with back set only when the user says, of themselves and now, that they are back at the machine; a line they type ends away in its own session alone.",
-		],
-		parameters: Type.Object({
-			goal: Type.Optional(
-				Type.String({
-					description:
-						"What the user asked to have done while they are away, in their words, e.g. 'work through the remaining subquests'.",
-				}),
-			),
-			back: Type.Optional(
-				Type.Boolean({
-					description:
-						"true when the user says they are back: away mode ends on every session, and goal is left out.",
-				}),
-			),
-		}),
+		...AWAY_TOOL,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			latest = ctx;
 			if (params.back === true) {

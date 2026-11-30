@@ -49,6 +49,9 @@ describe("a skill names only tools that exist", () => {
 		expect(tools).toContain("review_see");
 		expect(tools).toContain("review_ask");
 		expect(tools).toContain("work");
+		// One whose words live in a module of their own (#2556): the gate reads
+		// a tool's name only where it is registered.
+		expect(tools).toContain("away");
 		expect(surface.get("review_see")).toContain("threads");
 	});
 

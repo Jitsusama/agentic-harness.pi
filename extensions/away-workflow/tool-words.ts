@@ -1,0 +1,44 @@
+/**
+ * What the `away` tool and the `/away` command say of themselves: the
+ * words the model reads to know when to call it, and its arguments.
+ * They change when the contract with the model does, which is never a
+ * reason for the events in `index.ts` to change.
+ */
+
+import { Type } from "@sinclair/typebox";
+
+/** What `/away` says it does, in the command list. */
+export const AWAY_COMMAND_DESCRIPTION =
+	"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done, Blocked or Waiting. Run again, or /away off, to end it everywhere; typing ends it in that session alone.";
+
+/**
+ * The `away` tool as the model sees it, but for its name, which stays
+ * where it is registered for the package's tool gates to read, and for
+ * what it does.
+ */
+export const AWAY_TOOL = {
+	description:
+		"Switch on away mode when the user says they are leaving or asks you to work unattended. Until they are back, blocking approvals are held instead of waiting on them (nothing is sent), ask takes your recommendation, and a run that does not end with a `Done:`, `Blocked:` or `Waiting:` line is sent back to work. It covers interactive pi sessions and hosted conversations on the machine, so call it once. A line the user types ends it in that session alone; when they say they are back, call it with back set to end it everywhere.",
+	promptSnippet:
+		"Switch on away mode when the user says they are leaving now or wants unattended work.",
+	promptGuidelines: [
+		"Call away when the user says, of themselves and now, that they are leaving, going to sleep or want you to work unattended; pass their goal in their words. Not when a pasted or quoted text mentions being away.",
+		"While away, a held call is not a blocker: carry on with other work, and do not look for another way round the gate.",
+		"While away, end a run only with a last line starting `Done:` (goal met), `Blocked:` (everything left needs the user) or `Waiting:` (everything left waits on a named peer, job or time, and nothing on the user).",
+		"Call away with back set only when the user says, of themselves and now, that they are back at the machine; a line they type ends away in its own session alone.",
+	],
+	parameters: Type.Object({
+		goal: Type.Optional(
+			Type.String({
+				description:
+					"What the user asked to have done while they are away, in their words, e.g. 'work through the remaining subquests'.",
+			}),
+		),
+		back: Type.Optional(
+			Type.Boolean({
+				description:
+					"true when the user says they are back: away mode ends on every session, and goal is left out.",
+			}),
+		),
+	}),
+};
