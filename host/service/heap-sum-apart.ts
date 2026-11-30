@@ -15,7 +15,7 @@ import { withPi } from "../../lib/internal/process/stays-with-pi.ts";
 import {
 	type SumSetting,
 	type SumStart,
-	scopeRefused,
+	scopeRefusal,
 	sumSettingHere,
 	sumStart,
 } from "./heap-sum-place.ts";
@@ -63,6 +63,8 @@ export interface SumLimits {
 	readonly exits?: Exits;
 	/** Where it may run, as heap-sum-place.ts reads it; this process's unless given. */
 	readonly setting?: SumSetting;
+	/** Where it says a sum ran directly, and why; nowhere unless given. */
+	readonly say?: (line: string) => void;
 }
 
 /**
@@ -100,8 +102,13 @@ export async function sumApart(
 		limits.setting ?? sumSettingHere(),
 	);
 	const exits = limits.exits ?? process;
-	const ending = await scopedOrDirect(start, (how) =>
-		sumRun(how, into, limitMs, exits),
+	const ending = await scopedOrDirect(
+		start,
+		(how) => sumRun(how, into, limitMs, exits),
+		(why) =>
+			limits.say?.(
+				`A heap sum of ${raw} runs directly, beside its conversation, since its scope couldn't be made: ${why}`,
+			),
 	);
 	if (ending.code === 0) return;
 	// One ended at its limit says so first, then how it ended and what it
@@ -112,26 +119,37 @@ export async function sumApart(
 
 /**
  * Run `start` with `run`, then, when it had a scope that systemd-run
- * couldn't make or that wouldn't start at all, its direct start.
+ * couldn't make or that wouldn't start at all, its direct start, telling
+ * `fellBack` why first (F13, F18 on #2527). A scoped sum that ran and
+ * failed is never run again.
  */
 async function scopedOrDirect(
 	start: SumStart,
 	run: (how: SumStart) => Promise<SumRunEnding>,
+	fellBack: (why: string) => void,
 ): Promise<SumRunEnding> {
 	const { direct } = start;
 	if (direct === undefined) return run(start);
 	let scoped: SumRunEnding;
 	try {
 		scoped = await run(start);
-	} catch {
+	} catch (error) {
 		// systemd-run that won't start makes no scope; the sum runs directly.
+		fellBack(`systemd-run wouldn't start: ${messageOf(error)}`);
 		return run(direct);
 	}
-	const refused =
-		scoped.code !== 0 &&
-		scoped.ended === undefined &&
-		scopeRefused(scoped.said);
-	return refused ? run(direct) : scoped;
+	const refusal =
+		scoped.code !== 0 && scoped.ended === undefined
+			? scopeRefusal(scoped.said)
+			: undefined;
+	if (refusal === undefined) return scoped;
+	fellBack(refusal);
+	return run(direct);
+}
+
+/** What `error` says, whatever was thrown. */
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** How one summing process ended. */

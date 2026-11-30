@@ -1,6 +1,7 @@
 /** A heap snapshot summed by type: its figures, what it never names, and the process it is summed in. */
 import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import {
 	mkdir,
 	mkdtemp,
@@ -230,19 +231,73 @@ describe("a heap snapshot's summary", () => {
 				name: "refused",
 			});
 
-			for (const [run, name, why] of [
-				[refusing, "scope", "it refuses the scope"],
-				[join(dir, "no-systemd-run"), "start", "it won't start"],
+			for (const [run, name, why, told] of [
+				[
+					refusing,
+					"scope",
+					"it refuses the scope",
+					"Failed to start transient scope unit: Access denied",
+				],
+				[
+					join(dir, "no-systemd-run"),
+					"start",
+					"it won't start",
+					"systemd-run wouldn't start: spawn",
+				],
 			] as const) {
 				const into = join(dir, `refused-${name}.summary.json`);
-				await sumApart(after, into, { setting: setting(run) });
+				const said: string[] = [];
+				await sumApart(after, into, {
+					setting: setting(run),
+					say: (line) => said.push(line),
+				});
 				expect(
 					parseHeapSummary(JSON.parse(await readFile(into, "utf8"))),
 					why,
 				).toEqual(summarizeSnapshot(after));
+				// Which says systemd-run was tried, and why it ran directly (F8, F13).
+				expect(said, why).toHaveLength(1);
+				expect(said[0], why).toContain("runs directly");
+				expect(said[0], why).toContain(told);
 			}
 		},
 		SUM_MS * 2,
+	);
+
+	it(
+		"never sums again directly once its scoped sum ran and failed (F7 on #2527)",
+		async () => {
+			const runtime = join(dir, "ran-runtime");
+			await mkdir(runtime, { recursive: true });
+			await writeFile(join(runtime, "bus"), "");
+			// A sum that ran, then said a line a refusal would open with.
+			const ranAndFailed = join(dir, "systemd-run-ran");
+			await writeFile(
+				ranAndFailed,
+				"#!/bin/sh\necho 'the sum began' >&2\necho 'Failed to connect to its heap' >&2\nexit 3\n",
+				{ mode: 0o700 },
+			);
+			const into = join(dir, "ran.summary.json");
+			const said: string[] = [];
+			await expect(
+				sumApart(after, into, {
+					setting: {
+						platform: "linux",
+						cgroup:
+							"0::/user.slice/user-1000.slice/user@1000.service/agents.slice/pi-conversation-k@s.service\n",
+						env: { XDG_RUNTIME_DIR: runtime },
+						exists: (path) => path === join(runtime, "bus"),
+						find: (program) =>
+							program === "systemd-run" ? ranAndFailed : undefined,
+						name: "ran",
+					},
+					say: (line) => said.push(line),
+				}),
+			).rejects.toThrow("with status 3");
+			expect(existsSync(into), "no direct sum wrote a summary").toBe(false);
+			expect(said, "no fallback said").toEqual([]);
+		},
+		SUM_MS,
 	);
 
 	it(
