@@ -136,8 +136,15 @@ function firstClaim(
 	return undefined;
 }
 
-/** The guidance a refusal carries. */
-function refusalMessage(absentMapped: string[]): string {
+/**
+ * The guidance a refusal carries, or the guard's reason where git was
+ * refused in the checkout, since a bare number needs the checkout and
+ * no mapping or pin mends the refusal.
+ */
+function refusalMessage(absentMapped: string[], refused?: string): string {
+	if (refused !== undefined) {
+		return `No review provider recognized that reference here, because git wouldn't run in the checkout: ${refused}`;
+	}
 	const parts = [
 		"No review provider recognized that reference.",
 		"Map its shape under review.references, or pin the repo",
@@ -207,6 +214,6 @@ export function resolveReference(
 		resolved: false,
 		reason: "unclaimed",
 		tried,
-		message: refusalMessage(absentMapped),
+		message: refusalMessage(absentMapped, probe?.refused),
 	};
 }

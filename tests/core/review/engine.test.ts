@@ -170,6 +170,19 @@ describe("resolving a reference", () => {
 			/review\.references/,
 		);
 	});
+
+	it("says the guard's reason for a bare number where git was refused in the checkout", async () => {
+		const { engine } = engineWith([
+			{
+				when: ["--show-toplevel"],
+				code: 126,
+				stderr: "/src/world is a repository the sandbox doesn't keep read-only",
+			},
+		]);
+		await expect(engine.resolve("123", "/src/world")).rejects.toThrow(
+			"because git wouldn't run in the checkout: /src/world is a repository the sandbox doesn't keep read-only",
+		);
+	});
 });
 
 describe("a bound hosted change", () => {
