@@ -709,6 +709,27 @@ describe("a running host's sweep", () => {
 		expect((await stat(folder)).mode & 0o777).toBe(0o700);
 	});
 
+	it("removes a summary's partial files left past their time, as a killed sum leaves them", async () => {
+		await mkdir(folder, { recursive: true });
+		const stale = ["summed", "failed"].map((whom) =>
+			join(folder, `old.summary.json.${whom}.partial`),
+		);
+		const young = join(folder, "new.summary.json.summed.partial");
+		for (const file of stale) {
+			await writeFile(file, "{");
+			await utimes(file, AT, AT);
+		}
+		await writeFile(young, "{");
+		const late = new Date(AT.getTime() + SNAPSHOT_KEPT_MS + MS_PER_MINUTE);
+		await utimes(young, late, late);
+
+		keepSwept({ folder, now: () => late })();
+
+		for (const file of stale)
+			await expect(stat(file)).rejects.toThrow("ENOENT");
+		await expect(stat(young), "one still in time stays").resolves.toBeDefined();
+	});
+
 	it("makes the raw folder again at each sweep, once removed while the host runs", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		const stop = keepSwept({ folder });

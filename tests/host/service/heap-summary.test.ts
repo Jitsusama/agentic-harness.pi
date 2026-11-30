@@ -212,8 +212,11 @@ describe("a heap snapshot's summary", () => {
 				const summing = sumApart(after, into);
 				vi.advanceTimersByTime(SUM_LIMIT_MS);
 
+				// And how it ended, as any failed sum says (F7 on #2515).
 				await expect(summing).rejects.toThrow(
-					`summing took longer than ${SUM_LIMIT_MS} ms, so it was ended`,
+					new RegExp(
+						`summing took longer than ${SUM_LIMIT_MS} ms, so it was ended; .*SIGKILL`,
+					),
 				);
 				await expect(stat(into)).rejects.toThrow("ENOENT");
 			} finally {
@@ -328,6 +331,18 @@ describe("why a sum failed", () => {
 		);
 	});
 
+	// F16/F22 on #2515: answering false there had the journal say a
+	// summary stays where only why it failed does.
+	it("keeps why a sum failed already there, saying a failure is there", async () => {
+		const into = join(dir, "failed-first.summary.json");
+		writeSumFailure("first", into);
+
+		expect(writeSumFailure("second", into)).toBe(true);
+		expect(JSON.parse(await readFile(into, "utf8"))).toEqual({
+			failed: "first",
+		});
+	});
+
 	it("is written owner-only, nothing left aside", async () => {
 		const into = join(dir, "aside.summary.json");
 
@@ -406,5 +421,29 @@ describe("a heap snapshot's names", () => {
 		const [row] = summarizeSnapshot(file).byTypeAndName;
 
 		expect(row?.name).toBe(`${[...long].slice(0, 100).join("")}...`);
+	});
+
+	// A failure is written where any fenced command can read it, and
+	// JSON's own words quote what they couldn't read (F10/F5/F28 on #2515).
+	it("quotes none of a name it can't read in why it failed", async () => {
+		const file = await snapshotOf([{ type: 1, size: 8 }], ["PLACE"]);
+		const made = await readFile(file, "utf8");
+		await writeFile(file, made.replace('"PLACE"', '"secret-name\\q"'));
+
+		expect(() => summarizeSnapshot(file)).toThrow(
+			/^Not a heap snapshot as V8 writes one: a name isn't a string as JSON writes one$/,
+		);
+	});
+
+	it("quotes none of a header it can't read in why it failed", async () => {
+		const file = join(dir, "bad-header.heapsnapshot");
+		await writeFile(
+			file,
+			'{"snapshot":{"meta":secret-header},"nodes":[],"strings":[]}',
+		);
+
+		expect(() => summarizeSnapshot(file)).toThrow(
+			/^Not a heap snapshot as V8 writes one: its header isn't JSON$/,
+		);
 	});
 });

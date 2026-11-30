@@ -238,7 +238,15 @@ function readHeader(reader: Reader): z.infer<typeof header> {
 		}
 	}
 	const text = `${Buffer.from(bytes).toString("utf8")}}`;
-	const parsed = header.safeParse(JSON.parse(text));
+	let read: unknown;
+	try {
+		read = JSON.parse(text);
+	} catch {
+		// JSON's own words quote what they couldn't read, and a failure is
+		// written where any fenced command can read it (F28 on #2515).
+		throw malformed("its header isn't JSON");
+	}
+	const parsed = header.safeParse(read);
 	if (!parsed.success) throw malformed("its header says no node fields");
 	return parsed.data;
 }
@@ -590,25 +598,25 @@ export function writeSummary(figures: HeapSummary, into: string): void {
 	}
 }
 
-/** Whether `file` holds a whole summary, or why a sum failed. */
-function holdsWhole(file: string): boolean {
+/** Whether `file` holds a whole summary, why a sum failed, or neither. */
+function holdsWhole(file: string): "summary" | "failure" | undefined {
 	try {
 		const value: unknown = JSON.parse(readFileSync(file, "utf8"));
-		return (
-			parseSumFailure(value) !== undefined || summary.safeParse(value).success
-		);
+		if (parseSumFailure(value) !== undefined) return "failure";
+		return summary.safeParse(value).success ? "summary" : undefined;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
 /**
  * Write why a sum failed, `reason`, to `into`, where its summary would
- * have been, owner-only as a summary is, answering whether it did. It is
- * written aside and moved into place whole, so a reader finds no file
- * or a whole one. A whole summary or failure already there is kept, so
- * a sum that wrote its summary as it was ended keeps it; anything else
- * there, half a summary an older sum left, is replaced.
+ * have been, owner-only as a summary is, answering whether a failure is
+ * said there. It is written aside and moved into place whole, so a
+ * reader finds no file or a whole one. A whole summary or failure
+ * already there is kept, so a sum that wrote its summary as it was
+ * ended keeps it, answering false; anything else there, half a summary
+ * an older sum left, is replaced.
  */
 export function writeSumFailure(reason: string, into: string): boolean {
 	const failed = reason.trim().slice(0, REASON_CHARS) || "it said nothing";
@@ -622,7 +630,8 @@ export function writeSumFailure(reason: string, into: string): boolean {
 			if (!(error instanceof Error && Reflect.get(error, "code") === "EEXIST"))
 				throw error;
 		}
-		if (holdsWhole(into)) return false;
+		const there = holdsWhole(into);
+		if (there !== undefined) return there === "failure";
 		renameSync(part, into);
 		return true;
 	} finally {
@@ -742,7 +751,12 @@ export function sumApart(
 				// sum still settles rather than throwing out of this event.
 			}
 			if (code === 0) resolve();
-			else reject(new Error(ended ?? sumEnding(code, signal, said)));
+			else {
+				// One ended at its limit says so first, then how it ended and
+				// what it said, as any failed sum does (F7 on #2515).
+				const how = sumEnding(code, signal, said);
+				reject(new Error(ended === undefined ? how : `${ended}; ${how}`));
+			}
 		});
 	});
 }

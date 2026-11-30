@@ -330,6 +330,13 @@ function sweep(
 		},
 		{ in: folder, suffix: SNAPSHOT_SUFFIX, what: "heap snapshot" },
 		{ in: folder, suffix: SUMMARY_SUFFIX, what: "heap snapshot summary" },
+		// What a sum killed as it wrote aside left, which nothing else
+		// removes once its process is gone (F4/F18 on #2515).
+		...["summed", "failed"].map((whom) => ({
+			in: folder,
+			suffix: `${SUMMARY_SUFFIX}.${whom}.partial`,
+			what: "heap snapshot summary's partial file",
+		})),
 	];
 	// Each folder is listed once, though two kinds are looked for in it.
 	const listings = new Map<string, readonly string[]>();

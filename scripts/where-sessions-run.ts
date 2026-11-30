@@ -96,20 +96,19 @@ export function whereSessionsRun(
 	}));
 }
 
-/** `text` with control characters shown as `?`, so none reaches the terminal. */
+/**
+ * What a terminal must never be given from a name: C0 and C1 controls
+ * and delete, the line and paragraph separators, and the marks that
+ * reorder text (the Arabic letter mark, the left and right marks, the
+ * embeddings, overrides and isolates), which could make a line read as
+ * other than it is (F8/F15 on #2515).
+ */
+const UNPRINTABLE =
+	/[\p{Cc}\p{Zl}\p{Zp}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+
+/** `text` with control and reordering characters shown as `?`, so none reaches the terminal. */
 export function printable(text: string): string {
-	return [...text]
-		.map((char) => (controlCharacter(char.charCodeAt(0)) ? "?" : char))
-		.join("");
-}
-
-const LAST_C0 = 0x1f;
-const DELETE = 0x7f;
-const LAST_C1 = 0x9f;
-
-/** Whether a character's code is a C0 or C1 control, or delete. */
-function controlCharacter(code: number): boolean {
-	return code <= LAST_C0 || (code >= DELETE && code <= LAST_C1);
+	return text.replace(UNPRINTABLE, "?");
 }
 
 const WHERE_WIDTH = "host's thread ".length;

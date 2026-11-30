@@ -113,6 +113,41 @@ describe("where sessions run", () => {
 		expect(line).toContain("/x?[2Jy");
 	});
 
+	// F8/F15 on #2515: these reorder or break a line though none is a control.
+	it("prints no mark that reorders text, nor a line or paragraph separator", () => {
+		const marks = [
+			"\u061C",
+			"\u200E",
+			"\u200F",
+			"\u202A",
+			"\u202E",
+			"\u2066",
+			"\u2069",
+			"\u2028",
+			"\u2029",
+			"\u0085",
+		];
+
+		const [, line] = describeWhere("attended", [
+			{
+				sessionId: ONE,
+				state: "idle",
+				cwd: `/a${marks.join("")}b`,
+				own: false,
+			},
+		]);
+
+		expect(line).toContain(`/a${"?".repeat(marks.length)}b`);
+	});
+
+	it("keeps letters of any script as they are", () => {
+		const [, line] = describeWhere("attended", [
+			{ sessionId: ONE, state: "idle", cwd: "/é/日本/שלום", own: false },
+		]);
+
+		expect(line).toContain("/é/日本/שלום");
+	});
+
 	it("says a host with nothing listed holds no conversation", () => {
 		expect(describeWhere("background", [])).toEqual([
 			"background: no conversations",
