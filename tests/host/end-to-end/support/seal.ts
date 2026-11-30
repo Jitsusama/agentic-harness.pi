@@ -24,14 +24,18 @@
  * with one pi named fails on every machine, not only on his (14 November:
  * three cases failed there and passed on the lenders).
  *
- * What jiti transpiled is shared by every seal of a run, as a live pi's
+ * What jiti transpiled is shared by the seals of a run, as a live pi's
  * temp folders share /tmp/jiti: jiti keeps it under TMPDIR, so each
  * seal's fresh one transpiled the whole harness again, and a harness
  * step took 32 s that way on optimus on 30 November against 7 s with
  * what an earlier step left. Cases timed out loading it on loaded
- * builders. The folder lies in the run's temp folder, which the run's
- * teardown removes; jiti takes a file there only when it ends with its
- * source's hash, written last, so one a killed host cut short is rebuilt.
+ * builders. The folder is the one the run's setup names
+ * (`TRANSPILED_ROOT`) in the run's temp folder, which its teardown
+ * removes; jiti takes a file there only when it ends with its source's
+ * hash, written last, so one a killed host cut short is rebuilt. A seal
+ * made outside a run, as the soak run by hand, keeps its own, never the
+ * person's, and so does one that asks for its own, to time or weigh a
+ * cold open.
  *
  * Each seal serves a realm of its own. A host's key is its realm and kind,
  * and a host starting reaps what a dead host under its key left running,
@@ -47,7 +51,7 @@ import {
 	MAX_SOCKET_PATH_BYTES,
 } from "../../../../host/service/address.ts";
 import { slotFolder } from "../../../../host/service/child-units.ts";
-import { SOCKET_ROOT } from "../../../setup/temp-root.ts";
+import { SOCKET_ROOT, TRANSPILED_ROOT } from "../../../setup/temp-root.ts";
 
 /** A conversation's id, the longest name a child's slot takes. */
 const LONGEST_SLOT = "00000000-0000-4000-8000-000000000000";
@@ -149,8 +153,13 @@ function fits(socket: string): boolean {
 	return Buffer.byteLength(socket) <= MAX_SOCKET_PATH_BYTES;
 }
 
+/** How a seal comes by what jiti transpiled: the run's, or its own from cold. */
+interface SealOptions {
+	readonly transpiled?: "shared" | "own";
+}
+
 /** Make a sealed home, refusing one whose children's sockets would be too long. */
-export async function seal(): Promise<Seal> {
+export async function seal(options: SealOptions = {}): Promise<Seal> {
 	const realm = `sealed-${randomBytes(REALM_BYTES).toString("hex")}`;
 	const parent = sealParent(realm, tmpdir(), process.env[SOCKET_ROOT]);
 	if (parent === undefined)
@@ -180,9 +189,9 @@ export async function seal(): Promise<Seal> {
 		await mkdir(path, { mode: 0o700 });
 		env[name] = path;
 	}
-	const transpiled = join(tmpdir(), TRANSPILED);
-	await mkdir(transpiled, { recursive: true, mode: 0o700 });
-	await symlink(transpiled, join(root, SEALED_FOLDERS.TMPDIR, TRANSPILED));
+	const shared = process.env[TRANSPILED_ROOT];
+	if (options.transpiled !== "own" && shared !== undefined)
+		await symlink(shared, join(root, SEALED_FOLDERS.TMPDIR, TRANSPILED));
 	return {
 		root,
 		// Resolved whole: TMPDIR may itself be a link, as a loaded quest's is.

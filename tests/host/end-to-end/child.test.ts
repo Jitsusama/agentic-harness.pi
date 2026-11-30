@@ -69,7 +69,9 @@ let sealed: Seal;
 /** Every child a case started, each with its exit, stopped before the seal goes. */
 const started: { process: ChildProcess; exited: Promise<unknown> }[] = [];
 beforeEach(async () => {
-	sealed = await seal();
+	// Its own transpile, as the bounds below were measured on: a warm open
+	// leaves less for its collection to free than PSS_FALL_MB.
+	sealed = await seal({ transpiled: "own" });
 });
 afterEach(async () => {
 	for (const child of started.splice(0)) {
