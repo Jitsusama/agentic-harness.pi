@@ -45,9 +45,10 @@ export type PushOutcome =
 			checked?: string;
 			/**
 			 * How many tracked files differed from the commit as the check
-			 * read them, so it may not hold for what was pushed.
+			 * read them, so it may not hold for what was pushed, or `unread`
+			 * when git couldn't say.
 			 */
-			checkedOverChanges?: number;
+			checkedOverChanges?: TrackedChanges;
 			/** Why the checkout's push check was due but not run. */
 			unchecked?: string;
 			/** Why the branch was pushed but could not be given its upstream. */
@@ -237,14 +238,7 @@ async function checkDue(
 	const check = await checks(gitDir);
 	if (check === undefined) return undefined;
 	const held = target.runnable
-		? (
-				await ask(exec, treePath, [
-					"ls-remote",
-					"--",
-					target.remote,
-					`refs/heads/${target.branch}`,
-				])
-			)?.split(/\s/)[0]
+		? await pushedHead(exec, treePath, target.remote, target.branch)
 		: await ask(exec, treePath, [
 				"rev-parse",
 				"--verify",
@@ -254,6 +248,89 @@ async function checkDue(
 	return target.pushing !== undefined && held === target.pushing
 		? undefined
 		: check;
+}
+
+/**
+ * What `remote`'s `branch` holds where the push goes, or nothing when
+ * that can't be read. The push URL is asked, as `push` itself reaches
+ * it, since a tree-set `url` naming a decoy holding the head would
+ * otherwise skip the check; and only the line naming exactly that
+ * branch counts, since ls-remote is documented to match a ref's tail,
+ * which a branch such as `a/refs/heads/topic` would pass (#2567's light
+ * round, C). Git 2.56 matched no such tail when tried, over protocols
+ * 0 and 2 alike, so no test reaches that line.
+ */
+async function pushedHead(
+	exec: Exec,
+	treePath: string,
+	remote: string,
+	branch: string,
+): Promise<string | undefined> {
+	// A remote read as an option can't be named to get-url safely.
+	if (remote.startsWith("-")) return undefined;
+	const url = await ask(exec, treePath, [
+		"remote",
+		"get-url",
+		"--push",
+		remote,
+	]);
+	if (url === undefined) return undefined;
+	const ref = `refs/heads/${branch}`;
+	const listed = await ask(exec, treePath, ["ls-remote", "--", url, ref]);
+	for (const line of listed?.split("\n") ?? []) {
+		const [commit, name] = line.split("\t");
+		if (name === ref) return commit;
+	}
+	return undefined;
+}
+
+/** How many tracked files differ from the commit, or `unread`. */
+export type TrackedChanges = number | "unread";
+
+/**
+ * The tracked files differing from the commit, by path, or `unread`
+ * when git couldn't say, which a clean tree must never stand in for
+ * (#2567's light round, A). It takes no optional lock, so a concurrent
+ * git isn't refused the index, and runs no fsmonitor a tree could name.
+ */
+async function trackedChanged(
+	exec: Exec,
+	treePath: string,
+): Promise<ReadonlySet<string> | "unread"> {
+	const read = await exec("git", [
+		"--no-optional-locks",
+		"-c",
+		"core.fsmonitor=false",
+		"-C",
+		treePath,
+		"status",
+		"--porcelain",
+		"--untracked-files=no",
+	]);
+	if (read.code !== 0) return "unread";
+	// Each line is two status letters, a space, then the path.
+	return new Set(
+		read.stdout
+			.split("\n")
+			.filter((line) => line !== "")
+			.map((line) => line.slice("XY ".length)),
+	);
+}
+
+/** How many files were changed before or after, or `unread`. */
+function changedEither(
+	before: ReadonlySet<string> | "unread",
+	after: ReadonlySet<string> | "unread",
+): TrackedChanges {
+	if (before === "unread" || after === "unread") return "unread";
+	return new Set([...before, ...after]).size;
+}
+
+/** What a check over changed or unreadable files is said to have read. */
+function overChangesSaid(over: TrackedChanges): string {
+	return over === "unread"
+		? "It ran over a working tree git status couldn't read, so what it read may not be the commit."
+		: `It read ${over} tracked ${over === 1 ? "file" : "files"} changed since the commit.`;
 }
 
 /**
@@ -374,6 +451,7 @@ function checkFailed(
 	branch: string,
 	check: PushCheck,
 	ran: ExecResult,
+	over: TrackedChanges,
 ): string {
 	const ended =
 		ran.code === EXIT_TIMED_OUT
@@ -396,6 +474,7 @@ function checkFailed(
 	return [
 		`${branch} was not pushed: its push check failed. ${ended}`,
 		`The check: ${check.run}`,
+		...(over === 0 ? [] : [overChangesSaid(over)]),
 		`Fix what it found, then push again. To run it again yourself: cd ${asShellWord(treePath)} && ${check.run}`,
 		said,
 	].join("\n\n");
@@ -549,25 +628,31 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			// changed and not committed are said: it passed over them, not
 			// over the commit pushed (#2557's follow-ups). Said, not refused,
 			// since a stray edit beside the work is common and harmless.
-			const changed =
-				running !== undefined
-					? await ask(exec, treePath, [
-							"status",
-							"--porcelain",
-							"--untracked-files=no",
-						])
-					: undefined;
-			const overChanges =
-				changed === undefined ? undefined : changed.split("\n").length;
+			// Read again after a passing check too, since one that fixes
+			// files in place judged what the commit lacks (#2567's light
+			// round, B).
+			let overChanges: TrackedChanges | undefined;
 			if (running !== undefined) {
+				const before = await trackedChanged(exec, treePath);
 				const ran = await runCheck(treePath, running);
 				if (ran.code !== 0) {
 					return {
 						kind: "refused",
 						branch,
-						reason: checkFailed(treePath, branch, running, ran),
+						reason: checkFailed(
+							treePath,
+							branch,
+							running,
+							ran,
+							changedEither(before, new Set()),
+						),
 					};
 				}
+				const over = changedEither(
+					before,
+					await trackedChanged(exec, treePath),
+				);
+				overChanges = over === 0 ? undefined : over;
 				// A check that commits, as a formatter can, leaves a head it
 				// never judged (#2557's round, C).
 				const after = await ask(exec, treePath, [

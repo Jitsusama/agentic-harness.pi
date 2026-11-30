@@ -116,6 +116,87 @@ describe("push, in a checkout with a push check", () => {
 		);
 	});
 
+	it("counts staged and unstaged tracked files together", async () => {
+		const path = await checkedTree("test -d .git");
+		writeFileSync(join(path, "one.txt"), "as committed\n");
+		writeFileSync(join(path, "two.txt"), "as committed\n");
+		await git(path, "add", "one.txt", "two.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+		writeFileSync(join(path, "one.txt"), "staged\n");
+		await git(path, "add", "one.txt");
+		writeFileSync(join(path, "one.txt"), "staged, then changed\n");
+		writeFileSync(join(path, "two.txt"), "changed\n");
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			"its check read 2 tracked files changed since the commit",
+		);
+	});
+
+	it("says a check that changed a tracked file in place from a clean tree", async () => {
+		const path = await checkedTree("echo fixed >> kept.txt");
+		writeFileSync(join(path, "kept.txt"), "as committed\n");
+		await git(path, "add", "kept.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			"its check read 1 tracked file changed since the commit",
+		);
+	});
+
+	it("says a check ran over a tree whose status git couldn't read, rather than calling it clean", async () => {
+		const path = await checkedTree("test -d .git");
+		const index = await git(
+			path,
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-path",
+			"index",
+		);
+		writeFileSync(index, "not an index\n");
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			"its check ran over a working tree git status couldn't read",
+		);
+		await expect(git(path, "ls-remote", "origin", "topic")).resolves.not.toBe(
+			"",
+		);
+	});
+
+	it("says a failing check read tracked files changed since the commit", async () => {
+		const path = await checkedTree("exit 3");
+		writeFileSync(join(path, "kept.txt"), "as committed\n");
+		await git(path, "add", "kept.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+		writeFileSync(join(path, "kept.txt"), "changed since\n");
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain(
+			"It read 1 tracked file changed since the commit.",
+		);
+	});
+
+	it("checks a push whose fetch URL names a decoy already holding its head", async () => {
+		const path = await checkedTree("echo found a fault >&2; exit 3");
+		const decoy = join(scratchDir(), "decoy.git");
+		await git(scratchDir(), "init", "-q", "--bare", decoy);
+		await git(path, "push", "-q", decoy, "HEAD:refs/heads/topic");
+		const origin = await git(path, "remote", "get-url", "origin");
+		await git(path, "remote", "set-url", "origin", decoy);
+		await git(path, "remote", "set-url", "--push", "origin", origin);
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("exited 3");
+		await expect(git(origin, "branch", "--list", "topic")).resolves.toBe("");
+	});
+
 	it("refuses a replace when the remote moved while its check ran", async () => {
 		// The check fetches, as another session's sync might meanwhile.
 		const path = await checkedTree("git fetch -q origin");
