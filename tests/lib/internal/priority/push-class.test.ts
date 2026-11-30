@@ -89,6 +89,11 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			"export WORLD_PUSH_CLASS=0; sudo git push",
 			"WORLD_PUSH_CLASS=0 sudo git push",
 			"export WORLD_PUSH_CLASS=0; nice sudo git push",
+			// By its path, and doas and run0, which reset it the same way (F89,
+			// F94 on #2506).
+			"export WORLD_PUSH_CLASS=0; /usr/bin/sudo git push",
+			"export WORLD_PUSH_CLASS=0; doas git push",
+			"export WORLD_PUSH_CLASS=0; run0 git push",
 		]) {
 			expect(pushClassOf(command, inWorld), command).toBe(2);
 		}

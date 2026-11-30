@@ -94,11 +94,15 @@ export function markedStepsOf(command: string): RunStep[] {
  * set in a branch that never runs, as `if false; then` opens, changes
  * nothing; one set in a branch that may not run reads as unknown
  * ({@link UNKNOWN}), but where `true`, `:` or `false` decides it.
+ * `sudo` resets what its command is given, unless `readBy` is the
+ * harness, which reads the words, not the command's environment, as
+ * for a time a job asks to start by (F86 on #2506).
  */
 export function valuesAtSteps(
 	steps: readonly RunStep[],
 	name: string,
 	inherited?: string,
+	readBy: "command" | "harness" = "command",
 ): (string | undefined)[] {
 	const start: Shell = {
 		variable: { value: inherited, exported: inherited !== undefined },
@@ -118,7 +122,7 @@ export function valuesAtSteps(
 			const step = inCase
 				? whole.replace(CASE_OPENS, "").replace(PATTERN, "")
 				: whole;
-			const own = ownAssignment(step, name);
+			const own = ownAssignment(step, name, readBy === "command");
 			const shells =
 				variable.exported && !own.cleared ? variable.value : undefined;
 			// An array's line holds words, not a command, so its `then` or
@@ -318,6 +322,12 @@ interface Wrapper {
  * does), so reading it as unknown is a conservative choice, as is
  * reading `sudo -E` the same way.
  */
+/**
+ * `sudo` by any path, and `doas` and `run0`, which reset the
+ * environment the same way by default (F89, F94 on #2506).
+ */
+const SUDO = /^(?:\S*\/)?(?:sudo|doas|run0)$/u;
+
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
 	[
 		"timeout",
@@ -366,7 +376,7 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
  * empty one, clears what came before it and keeps the shell's own from
  * the command, as `sudo` does (see {@link WRAPPERS}).
  */
-function ownAssignment(step: string, name: string): Own {
+function ownAssignment(step: string, name: string, sudoResets: boolean): Own {
 	const words = step.trim().split(/\s+/).filter(Boolean);
 	let given: string | undefined;
 	let cleared = false;
@@ -387,7 +397,11 @@ function ownAssignment(step: string, name: string): Own {
 			at += 1;
 			continue;
 		}
-		if (word === "sudo") return { given: undefined, cleared: true };
+		if (SUDO.test(word)) {
+			return sudoResets
+				? { given: undefined, cleared: true }
+				: { given, cleared };
+		}
 		const wrapper = WRAPPERS.get(word);
 		if (wrapper === undefined) return { given, cleared };
 		if (word === "direnv" && words[at + 1] !== "exec") {
