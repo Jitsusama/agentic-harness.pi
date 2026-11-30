@@ -23,6 +23,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installHost } from "../../../../lib/core/session/index.ts";
 import {
 	type CensusPlace,
 	censusHolds,
@@ -38,6 +39,7 @@ import { FENCE_HIDDEN } from "../../../../lib/internal/fence/fence-hidden.ts";
 import { joinEveryone } from "../../../../lib/internal/fence/fence-stage.ts";
 import { KEEPING_STUB } from "../../../../lib/internal/shell/kept.ts";
 import type { Presence } from "../../../../lib/mesh/presence.ts";
+import { sessionHost } from "../../../support/session-host.ts";
 
 /** The boot every live owner here was recorded in. */
 const BOOT = "b0075eed-0000-4000-8000-000000000000";
@@ -719,6 +721,23 @@ describe("the fence's census", () => {
 		expect(fenceCensus(place(sessions)).rows.map((row) => row.judged)).toEqual([
 			"unfenced",
 		]);
+
+		// A census run inside a background host judges each pi by its own
+		// host, never by the one it runs in (#2428's round, D).
+		const removeHost = installHost(
+			sessionHost(
+				{ pid: 1, startedAt: NOW, bootId: "boot", startTicks: 1 },
+				"work-background",
+			).host,
+		);
+		try {
+			expect(
+				fenceCensus(place(sessions)).rows.map((row) => row.judged),
+				"judged by the census's own host",
+			).toEqual(["unfenced"]);
+		} finally {
+			removeHost();
+		}
 	});
 
 	// A claim says what the next command would ask for, never that the

@@ -3,8 +3,8 @@
  * stages (ISXEG8's reshape [0ed98522]): the sessions named for it by
  * hand and, once a file says spawns join, a fleet's subagents and the
  * sessions `quest spawn` starts fresh. Once another file says everyone
- * joins, every agent's pi joins too: a conversation of a background
- * host, whoever started it, since it is an agent's: a window the
+ * joins, every agent's pi joins too: a fleet's subagents and a
+ * conversation of a background host, whoever started it, since it is an agent's: a window the
  * launcher opens on one attaches to that agent's session, and what Joel
  * types there runs in its fence like the rest of its work. A pi in a
  * terminal or in the attended host stays out at every stage, and a
@@ -12,11 +12,15 @@
  * attended session would fence Joel's own typing [1309c590]. Which
  * host a pi runs in is the host's own word (`hosted()`), never the
  * PI_HOST_KEY a conversation's commands inherit, which a terminal one
- * of them opens carries on to the pi Joel types into there.
+ * of them opens carries on to the pi Joel types into there. A fresh
+ * `quest spawn` is listed only by the spawns' own file, never by
+ * everyone's, since it may open in a terminal or the attended host.
  *
  * A pi reads its stage once, as its session starts: its bash takes its
  * sandbox then, so a file written or removed mid-run must not move its
- * file tools, `secret_run` or git rules away from it.
+ * file tools, `secret_run` or git rules away from it. The read is kept
+ * once for the whole process, since each extension loads its own copy
+ * of this module and a reload loads another.
  *
  * The default is worked out from how the pi was started and never
  * written into its environment, so a reload, a park file or a session's
@@ -45,6 +49,7 @@ import {
 import { basename, join } from "node:path";
 import { hosted } from "../../core/session/host.ts";
 import { stateDir } from "../paths.ts";
+import { processGlobal } from "../process/process-global.ts";
 import { uuidv7 } from "../session/uuidv7.ts";
 
 /** The variable naming a fresh spawn's listing, before its id is known. */
@@ -265,11 +270,12 @@ function present(folder: string, name: string): boolean {
 }
 
 /**
- * Whether subagents and fresh spawns have joined the first stage, as they
- * have once everyone joins.
+ * Whether subagents and fresh spawns have joined the first stage by
+ * their own file. Everyone joining takes subagents too, but never a
+ * fresh spawn, which may open where Joel types.
  */
 export function spawnsJoin(folder: string = stageFolder()): boolean {
-	return present(folder, SPAWNS_JOIN) || everyoneJoins(folder);
+	return present(folder, SPAWNS_JOIN);
 }
 
 /** Whether every agent's pi has joined the stage. */
@@ -325,6 +331,11 @@ export function leaveEveryone(folder: string = stageFolder()): boolean {
 export function isBackgroundConversation(
 	hostKey: string | undefined = hosted()?.key,
 ): boolean {
+	return isBackgroundKey(hostKey);
+}
+
+/** Whether `hostKey` names a background host, nothing naming none. */
+function isBackgroundKey(hostKey: string | undefined): boolean {
 	return /-background$/.test(hostKey?.trim() ?? "");
 }
 
@@ -367,16 +378,37 @@ export function inFirstStage(
 	folder: string = stageFolder(),
 	hostKey: string | undefined = hosted()?.key,
 ): boolean {
+	return inFirstStageUnder(env, argv, folder, hostKey);
+}
+
+/**
+ * Whether the fence takes a pi by default under the host keyed `hostKey`,
+ * nothing meaning no host at all: unlike `inFirstStage`, an unknown host
+ * never falls back to the one this process runs in, so a census reading
+ * other pis judges each by its own.
+ */
+export function inFirstStageUnder(
+	env: NodeJS.ProcessEnv,
+	argv: readonly string[],
+	folder: string,
+	hostKey: string | undefined,
+): boolean {
 	return (
-		(isSubagent(env) && spawnsJoin(folder)) ||
-		(isBackgroundConversation(hostKey) && everyoneJoins(folder)) ||
+		(isSubagent(env) && (spawnsJoin(folder) || everyoneJoins(folder))) ||
+		(isBackgroundKey(hostKey) && everyoneJoins(folder)) ||
 		listedForStage(startedSession(env, argv), folder) ||
 		listedForStage(env[STAGE_VARIABLE]?.trim(), folder)
 	);
 }
 
-/** The stage each session read as it started, by session and folder. */
-const asStarted = new Map<string, boolean>();
+/**
+ * The stage each session read as it started, by session and folder, one
+ * for the whole process, across extensions and reloads.
+ */
+const asStarted = processGlobal(
+	"agentic-harness.fence-stage.as-started.v1",
+	() => new Map<string, boolean>(),
+);
 
 /**
  * Whether the fence takes this pi by default, as its stage stood when
@@ -397,7 +429,7 @@ export function inFirstStageAsStarted(
 	].join("\0");
 	const read = asStarted.get(key);
 	if (read !== undefined) return read;
-	const now = inFirstStage(env, argv, folder, hostKey);
+	const now = inFirstStageUnder(env, argv, folder, hostKey);
 	asStarted.set(key, now);
 	return now;
 }

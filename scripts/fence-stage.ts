@@ -39,11 +39,20 @@ const USAGE =
 function leaving(): string {
 	const left = leaveSpawns();
 	if (everyoneJoins()) {
-		return `${left ? "spawns' own file removed" : "spawns had no file of their own"}; they stay in the stage while everyone is in (run alone to take everyone out)`;
+		return `${left ? "spawns' own file removed" : "spawns had no file of their own"}; fresh spawns leave the stage, but subagents stay in while everyone is (run alone to take everyone out)`;
 	}
 	return left
 		? "subagents and fresh spawns left the stage; listed sessions stay"
 		: "subagents and fresh spawns hadn't joined";
+}
+
+/** How subagents and fresh spawns stand in the stage, for `show`. */
+function spawnsLine(): string {
+	if (spawnsJoin()) return "subagents and fresh spawns: in the stage";
+	if (everyoneJoins()) {
+		return "subagents: in the stage, with everyone; fresh spawns: not yet in the stage";
+	}
+	return "subagents and fresh spawns: not yet in the stage";
 }
 
 function main(args: readonly string[]): number {
@@ -54,11 +63,7 @@ function main(args: readonly string[]): number {
 				? "every agent's pi: in the stage, from each one's next start"
 				: "every agent's pi: not yet in the stage",
 		);
-		console.log(
-			spawnsJoin()
-				? "subagents and fresh spawns: in the stage"
-				: "subagents and fresh spawns: not yet in the stage",
-		);
+		console.log(spawnsLine());
 		for (const one of stagedSessions()) console.log(one);
 		return 0;
 	}
@@ -81,7 +86,7 @@ function main(args: readonly string[]): number {
 	if (verb === "alone" && session === undefined) {
 		console.log(
 			leaveEveryone()
-				? "every agent's pi left the stage from its next start; spawns and listed sessions stay as they were"
+				? "every agent's pi left the stage from its next start; conversations already running keep their fence until their host restarts; spawns and listed sessions stay as they were"
 				: "everyone hadn't joined",
 		);
 		return 0;

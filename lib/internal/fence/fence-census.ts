@@ -45,7 +45,11 @@ import { KEEP_VARIABLE, KEEPING_STUB } from "../shell/kept.ts";
 import { GCLOUD_KEY, holdsStandIn } from "./fence-gcloud-ssh.ts";
 import { FENCE_HIDDEN } from "./fence-hidden.ts";
 import { liftFence } from "./fence-lifted.ts";
-import { askedSandbox, everyoneJoinedAt, inFirstStage } from "./fence-stage.ts";
+import {
+	askedSandbox,
+	everyoneJoinedAt,
+	inFirstStageUnder,
+} from "./fence-stage.ts";
 
 /** Where the census reads the machine from; tests give their own. */
 export interface CensusPlace {
@@ -275,7 +279,7 @@ function judged(
 	// the fence from itself (fence-lifted.ts), so the census lifts it too.
 	const lifted = liftFence(env);
 	const asked = askedSandbox(env, SANDBOX_NAMES, (each) =>
-		inFirstStage(each, owner.argv, place.stage, hostKey),
+		inFirstStageUnder(each, owner.argv, place.stage, hostKey),
 	).name;
 	const kind: FenceKind =
 		asked === STRICT ? "strict" : asked === undefined ? "none" : "fence";
