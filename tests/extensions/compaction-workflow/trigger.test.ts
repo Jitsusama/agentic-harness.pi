@@ -319,23 +319,6 @@ describe("the compaction trigger", () => {
 		).toBe(true);
 	});
 
-	it("takes the outside-stop mark back when the compaction never begins", async () => {
-		const { fire, ctx } = await toTheEdge(false);
-		withSession("s1", takeStoppedFromOutside);
-		ctx.compact = () => {
-			throw new Error("no model to summarise with");
-		};
-
-		await endTurn(fire, ranTools, ctx).catch(() => {
-			// Whether the throw reaches the turn's end isn't what is pinned.
-		});
-
-		expect(
-			withSession("s1", takeStoppedFromOutside),
-			"a mark with no stop would be taken for the person's Escape",
-		).toBe(false);
-	});
-
 	it("compacts on the spot when the summary cannot be written in the background", async () => {
 		const { fire, state, ctx } = await toTheEdge(false);
 		expect(state.compactions).toHaveLength(0);

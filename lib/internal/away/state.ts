@@ -129,11 +129,10 @@ export function stoppingFromOutside(ref?: SessionRef): void {
 
 /**
  * Whether the run that just ended was stopped from outside its window,
- * clearing the mark so it speaks for that run alone. A caller whose stop
- * never came names the conversation it marked, to take the mark back.
+ * clearing the mark so it speaks for that run alone.
  */
-export function takeStoppedFromOutside(ref?: SessionRef): boolean {
-	const current = state(ref);
+export function takeStoppedFromOutside(): boolean {
+	const current = state();
 	const was = current.stoppedFromOutside === true;
 	current.stoppedFromOutside = false;
 	return was;

@@ -165,8 +165,9 @@ back: the agent deals with what you said, then makes again any held
 call still wanted, and you are asked in its own panel. Stopping a run
 with Escape also ends away mode. A stop the harness makes itself does
 not, since it comes from outside the window: a stop or pause sent to
-the session's steer inbox, a compaction stopping the run under way, or
-a rollover stopping a turn on the log it left. The run stays stopped
+the session's steer inbox, a carry ordered over the mesh, a move's
+cut, a pineapple park, a compaction stopping the run under way, or a
+rollover stopping a turn on the log it left. The run stays stopped
 and the absence goes on.
 
 Typing or Escape brings back only the session you did it in, since
