@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	entriesEndOnOwnWords,
 	firstRead,
@@ -23,6 +23,18 @@ import {
 	ownWordsIn,
 	waitForOwnWords,
 } from "../../../../../lib/internal/quest/sessions/necromass.ts";
+
+/** Every read the module makes, as bytes asked for, while it is counted. */
+const reads = vi.hoisted(() => ({ asked: [] as number[] }));
+
+vi.mock("node:fs", async (importOriginal) => {
+	const real = await importOriginal<typeof import("node:fs")>();
+	const readSync = ((fd: number, buffer: Buffer, ...rest: unknown[]) => {
+		reads.asked.push(Number(rest[1] ?? buffer.length));
+		return Reflect.apply(real.readSync, real, [fd, buffer, ...rest]);
+	}) as typeof real.readSync;
+	return { ...real, readSync };
+});
 
 const HYPHA = "QEST-20261129-SJ9KW9";
 
@@ -203,16 +215,31 @@ describe("the humus", () => {
 		]);
 	});
 
+	it("refuses a day past 16 MB without reading it", () => {
+		const huge = join(humus, "optimus", "2026-11-29.jsonl");
+		day("optimus", "2026-11-29", [line({ session: "huge" })]);
+		truncateSync(huge, 16 * 1024 * 1024 + 1);
+		reads.asked.length = 0;
+
+		expect(necromassOf(HYPHA, { humus })).toEqual([]);
+		expect(reads.asked, "no byte of it was read").toEqual([]);
+	});
+
 	it("reads a day of 16 MB, and refuses one a byte longer", () => {
 		const cap = 16 * 1024 * 1024;
 		const atCap = `${line({ session: "at the cap" })}\n`;
 		day("optimus", "2026-11-29", [atCap + "\n".repeat(cap - atCap.length - 1)]);
 		const past = `${line({ session: "past it" })}\n`;
 		day("optimus", "2026-11-28", [past + "\n".repeat(cap - past.length)]);
+		reads.asked.length = 0;
 
 		expect(necromassOf(HYPHA, { humus }).map((one) => one.session)).toEqual([
 			"at the cap",
 		]);
+		const read = reads.asked.reduce((sum, bytes) => sum + bytes, 0);
+		expect(read, "the count sees the day read whole").toBeGreaterThanOrEqual(
+			cap,
+		);
 	});
 });
 
@@ -328,7 +355,21 @@ describe("a session's own words", () => {
 				logSaysOwnWords(log),
 				"a line further back than the tail isn't read",
 			).toBe(false);
+			appendFileSync(log, `${own}\n${padding}`);
+			expect(logSaysOwnWords(log), "a stale line inside the tail").toBe(true);
+			const asked = statSync(log).size;
+			expect(
+				logSaysOwnWords(log, asked),
+				"nothing yet past where the ask left it, the stale line before it",
+			).toBe(false);
 			appendFileSync(log, `${own}\n`);
+			reads.asked.length = 0;
+			expect(
+				logSaysOwnWords(log, asked),
+				"the line written past where the ask left it",
+			).toBe(true);
+			const read = reads.asked.reduce((sum, bytes) => sum + bytes, 0);
+			expect(read, "only the bytes past the ask are read").toBe(own.length + 1);
 			expect(logEndsOnOwnWords(log), "the line at its end is").toBe(true);
 			const linked = join(dir, "linked.jsonl");
 			symlinkSync(log, linked);
