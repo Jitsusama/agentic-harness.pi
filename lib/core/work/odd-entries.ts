@@ -15,6 +15,7 @@ import {
 	type Dirent,
 	lstatSync,
 	opendirSync,
+	readlinkSync,
 	statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -75,6 +76,12 @@ const CHECKOUT_LINKED = "checkout's file linked";
 const CHECKOUT_UNLISTED = "checkout's folder unlisted";
 
 /**
+ * What {@link oddCheckoutIn} answers for a main checkout holding, where
+ * git reads, a name that isn't UTF-8; the entry's `at` says where.
+ */
+const CHECKOUT_MISNAMED = "checkout's name not UTF-8";
+
+/**
  * The codes of a look that found nothing there, or a link leading nowhere
  * or round a ring, which git's own open fails on at once.
  */
@@ -111,9 +118,24 @@ const LOOKED_IN = ["", "info"] as const;
  * links them to another checkout's. A link anywhere else in a walk is
  * one git never makes, and following it could wait on a mount that never
  * answers, lead back up or cross a whole disk, so it is refused unread
- * rather than followed; a walk then visits each folder once and ends.
+ * rather than followed, unless it is a symbolic ref; a walk then visits
+ * each folder once and ends. The packs' folders aren't among them, since
+ * git-new-workdir links the whole objects folder.
  */
-const LINKS_FOLLOWED = new Set<string>([...WALKED_WHOLE, "logs/refs"]);
+const LINKS_FOLLOWED = new Set<string>([
+	"refs",
+	"reftable",
+	"logs",
+	"logs/refs",
+]);
+
+/**
+ * The names at the git folder's top whose links are followed, as
+ * git-new-workdir links them and every git run opens them; a link of any
+ * other name there passes unfollowed, as git opens none by a name it
+ * doesn't know, and a checkout here keeps one.
+ */
+const FOLLOWED_AT_TOP = new Set<string>(["config", "packed-refs"]);
 
 /**
  * The most names a walk reads before it stops and leaves the rest to
@@ -485,10 +507,13 @@ function strayIn(
 			if (folder === "" && ["worktrees", "objects"].includes(name.name)) {
 				continue;
 			}
-			// Links here are followed, as git-new-workdir links the settings
-			// and the hooks, and git opens them by name itself.
-			const kind = listedKind(name) ?? kindAt(join(git, at), true);
-			const reached = kind === "link" ? kindAt(join(git, at), true) : kind;
+			if (name.name.includes(NOT_UTF8)) return { at, found: "misnamed" };
+			// Links git opens by name here are followed, as git-new-workdir
+			// links the settings and info.
+			const follow = folder === "info" || FOLLOWED_AT_TOP.has(at);
+			const kind = listedKind(name) ?? kindAt(join(git, at), follow);
+			const reached =
+				kind === "link" && follow ? kindAt(join(git, at), true) : kind;
 			if (reached === "neither") return { at, found: "fifo" };
 			if (reached === "unread") return "unread";
 		}
@@ -497,17 +522,23 @@ function strayIn(
 	// The roots, any of which git-new-workdir may have made a link, are
 	// looked at themselves; below them, the listing says each name's kind.
 	const judged = (at: string, listedAs: Kind | undefined) => {
+		if (at.includes(NOT_UTF8)) return { at, found: "misnamed" } as const;
 		const follow = LINKS_FOLLOWED.has(at);
 		const seen = listedAs ?? kindAt(join(git, at), follow);
 		const kind = seen === "link" && follow ? kindAt(join(git, at), true) : seen;
 		if (kind === "neither") return { at, found: "fifo" } as const;
-		if (kind === "link") return { at, found: "link" } as const;
+		if (kind === "link" && !symbolicRefAt(git, at)) {
+			return { at, found: "link" } as const;
+		}
 		if (kind === "unlooked") return { at, found: "unlisted" } as const;
 		if (kind === "unread") return "unread";
 		if (kind === "folder" || kind === "linked folder") walk.push(at);
 		return undefined;
 	};
-	for (const root of WALKED_WHOLE) {
+	// Last judged is walked first, so refs and the reftable, where a cut
+	// reads most, are judged whole before any reflog or pack spends the
+	// bound.
+	for (const root of [...WALKED_WHOLE].reverse()) {
 		const stray = judged(root, undefined);
 		if (stray !== undefined) return stray;
 	}
@@ -521,6 +552,33 @@ function strayIn(
 		}
 	}
 	return undefined;
+}
+
+/**
+ * What a name read from a listing holds for a byte that isn't UTF-8.
+ * Such a name names one file to git and another to a path built from it
+ * here, so what is under it can't be told.
+ */
+const NOT_UTF8 = "\ufffd";
+
+/**
+ * Whether the link at `at`, in the git folder `git`, is a symbolic ref as
+ * `core.preferSymlinkRefs` leaves one, a remote's HEAD most often: under
+ * refs, saying a ref's name as git names one, which git reads from the
+ * link itself rather than following it.
+ */
+function symbolicRefAt(git: string, at: string): boolean {
+	if (!at.startsWith("refs/")) return false;
+	try {
+		const says = readlinkSync(join(git, at));
+		return (
+			says.startsWith("refs/") &&
+			branchNamedAsGitNames(says.slice("refs/".length))
+		);
+	} catch {
+		// Gone, or not looked at: the link is said as it was listed.
+		return false;
+	}
 }
 
 /** What {@link kindAt} says stands at a path. */
@@ -542,13 +600,17 @@ function listedKind(name: Dirent): Kind | undefined {
 }
 
 /** A stray {@link strayIn} found, and where in the git folder. */
-type Stray = { at: string; found: "fifo" | "link" | "unlisted" };
+type Stray = {
+	at: string;
+	found: "fifo" | "link" | "unlisted" | "misnamed";
+};
 
 /** What {@link oddCheckoutIn} answers for each kind of stray. */
 const STRAY_FOUND = {
 	fifo: CHECKOUT_NEITHER_FILE_NOR_FOLDER,
 	link: CHECKOUT_LINKED,
 	unlisted: CHECKOUT_UNLISTED,
+	misnamed: CHECKOUT_MISNAMED,
 } as const;
 
 /**
@@ -561,9 +623,18 @@ function namesIn(
 	path: string,
 	most: number,
 ): Dirent[] | "too many" | "unlisted" | "unread" {
-	let folder: Dir | undefined;
+	let folder: Dir;
 	try {
 		folder = opendirSync(path);
+	} catch (error) {
+		const code = errorCode(error);
+		if (OUT_OF_FILES.has(code)) return "unread";
+		return NOTHING_THERE.has(code) ? [] : "unlisted";
+	}
+	// A read failing partway, as a name gone between the listing and a
+	// look at its kind leaves it, says nothing of the names not yet read,
+	// so the folder is said unlisted rather than passed.
+	try {
 		const names: Dirent[] = [];
 		for (
 			let next = folder.readSync();
@@ -575,11 +646,9 @@ function namesIn(
 		}
 		return names;
 	} catch (error) {
-		const code = errorCode(error);
-		if (OUT_OF_FILES.has(code)) return "unread";
-		return NOTHING_THERE.has(code) ? [] : "unlisted";
+		return OUT_OF_FILES.has(errorCode(error)) ? "unread" : "unlisted";
 	} finally {
-		folder?.closeSync();
+		folder.closeSync();
 	}
 }
 
@@ -681,6 +750,9 @@ export function oddLockWords(odd: OddEntry): string {
 	}
 	if (found === CHECKOUT_LINKED) {
 		return `the checkout whose git folder is ${entry} holds ${at} as a link, which git never makes there and a sandboxed command may have, and following it could wait on a mount that never answers or walk without end, so git isn't asked; move that ${at} aside by hand and ask again`;
+	}
+	if (found === CHECKOUT_MISNAMED) {
+		return `the checkout whose git folder is ${entry} holds ${at} under a name that isn't UTF-8, which names another file here than it does to git, so what is under it can't be told and git isn't asked; rename it or move it aside by hand, and ask again`;
 	}
 	if (found === CHECKOUT_UNLISTED) {
 		return `the checkout whose git folder is ${entry} holds ${at} as a folder that can't be listed or looked in here, as one without leave to read it leaves it, though git may still open what is in it by name and wait, so git isn't asked; give that ${at} back its leave to be read (chmod u+rwx), or move it aside, by hand, and ask again`;
