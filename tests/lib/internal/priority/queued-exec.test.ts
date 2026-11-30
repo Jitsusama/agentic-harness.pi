@@ -14,12 +14,15 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	EXIT_ABORTED,
 	EXIT_TIMED_OUT,
 	type Exec,
 	spawnExec,
+	withCallSignal,
 } from "../../../../lib/core/exec/index.ts";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
+	type CheckLimit,
 	QUEUED_LIMIT_MS,
 	queuedCheck,
 	queuedExec,
@@ -444,7 +447,7 @@ describe("a push check put through the machine's queue", () => {
 		return {
 			clocks,
 			asked,
-			execFor: (timeoutMs: number): Exec => {
+			execFor: ({ timeoutMs }: CheckLimit): Exec => {
 				clocks.push(timeoutMs);
 				return async (command, args) => {
 					asked.push([command, args]);
@@ -474,6 +477,76 @@ describe("a push check put through the machine's queue", () => {
 		const [job] = jobs();
 		expect(job).toBeDefined();
 		expect(shell).toContain(`__job='${job.id}'`);
-		expect(shell).toContain("timeout 90 bash -c 'cargo build'");
+		expect(shell).not.toMatch(/\btimeout\b/u);
+	});
+
+	/**
+	 * A stand-in `cargo` doing `body`, first on the PATH, so the queue
+	 * takes `cargo build` as heavy work while only the stand-in runs.
+	 */
+	function standIn(body: string): Record<string, string> {
+		const bin = join(root, "bin");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(bin, "cargo"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+		return { PATH: `${bin}:${process.env.PATH ?? ""}` };
+	}
+
+	/** A real exec in the queue's folder, run on `limit`, with `env`. */
+	/** Each limit a real exec was made for, so a test sees it was queued. */
+	let limits: number[] = [];
+	const real =
+		(env: Record<string, string>) =>
+		(limit: CheckLimit): Exec => {
+			limits.push(limit.timeoutMs);
+			return spawnExec({ cwd: root, env, ...limit });
+		};
+	beforeEach(() => {
+		limits = [];
+	});
+	const expectQueued = () =>
+		expect(limits, "it ran as the queue's shell").toEqual([QUEUED_LIMIT_MS]);
+
+	it("stops a queued check at its own seconds from its turn, as timed out", async () => {
+		keepQueue();
+		const started = Date.now();
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			1,
+			real(standIn("echo building; sleep 30")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(EXIT_TIMED_OUT);
+		expect(ran.stdout).toContain("building");
+		// The 30-second sleep was stopped with its shell, not waited out.
+		expect(Date.now() - started).toBeLessThan(10_000);
+	});
+
+	it("answers a queued check's own exit", async () => {
+		keepQueue();
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			30,
+			real(standIn("echo nope >&2; exit 3")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(3);
+		expect(ran.stderr).toContain("nope");
+	});
+
+	it("stops a queued check when the call it runs for is stopped", async () => {
+		keepQueue();
+		const call = new AbortController();
+		setTimeout(() => call.abort(), 300); // any time: well inside the check's 30 s, after its shell starts
+		const started = Date.now();
+		const ran = await withCallSignal(call.signal, () =>
+			queuedCheck("cargo build", root, 30, real(standIn("sleep 30")), 50),
+		);
+		expectQueued();
+		expect(ran.code).toBe(EXIT_ABORTED);
+		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 });

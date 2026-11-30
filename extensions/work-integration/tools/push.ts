@@ -62,10 +62,11 @@ export async function publish(
 		exec,
 		checks: configuredPushCheck,
 		// The check waits its turn in the machine's queue, as the same
-		// command run through the bash tool would.
+		// command run through the bash tool would. spawnExec also stops it
+		// on the work call's own signal, which tree.ts runs it under.
 		runCheck: (tree, check) =>
-			queuedCheck(check.run, tree, check.seconds, (timeoutMs) =>
-				spawnExec({ cwd: tree, timeoutMs }),
+			queuedCheck(check.run, tree, check.seconds, (limit) =>
+				spawnExec({ cwd: tree, ...limit }),
 			),
 		...(gitRules().fenced ? { unrunnable: FENCED_NO_CHECK } : {}),
 	});

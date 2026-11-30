@@ -14,10 +14,17 @@
  * any other runs as it was.
  */
 
-import { readFileSync } from "node:fs";
-import type { Exec, ExecResult, Turn } from "../../core/exec/index.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+	EXIT_TIMED_OUT,
+	type Exec,
+	type ExecResult,
+	type Turn,
+} from "../../core/exec/index.ts";
 import { behindThrough } from "../../core/work/fetch-rules.ts";
 import type { Held } from "../sandbox/tree-git.ts";
+import { queuedJobOf } from "./clock.ts";
 import { queuedCommand } from "./turn.ts";
 
 /**
@@ -150,27 +157,64 @@ function behind(
  * a repository's checks before a push straight away, so a typecheck
  * or test run started there skipped the queue every other one waits in.
  *
- * `execFor` makes the exec for a clock. One the queue doesn't take runs
+ * `execFor` makes the exec for a limit. One the queue doesn't take runs
  * at once on the check's own `seconds`. One it takes runs as the queue's
- * shell on {@link QUEUED_LIMIT_MS}, since its wait counts, while the
- * check keeps its own `seconds` from when its turn comes, through
- * `timeout`, so a hung check is still stopped on time.
+ * shell on {@link QUEUED_LIMIT_MS}, since its wait counts, and its own
+ * `seconds` start when the shell marks its turn begun, as clock.ts does
+ * for the bash tool, stopping the shell's whole group through the
+ * exec's signal and answering {@link EXIT_TIMED_OUT}. The clock is kept
+ * here rather than by a `timeout` program, which a Mac lacks and which
+ * leaves the group it is stopped through (the light round's A and B).
+ * Unlike the bash tool's, it counts a stretch the shell spends frozen.
  */
-export function queuedCheck(
+export async function queuedCheck(
 	run: string,
 	cwd: string,
 	seconds: number,
-	execFor: (timeoutMs: number) => Exec,
+	execFor: (limit: CheckLimit) => Exec,
+	pollMs = TURN_POLL_MS,
 ): Promise<ExecResult> {
-	const bounded = (turned: string) =>
-		`timeout ${seconds} bash -c ${shellWord(turned)}`;
-	const shell = queuedCommand(run, cwd, bounded);
-	return shell === bounded(run)
-		? execFor(seconds * MS_PER_SECOND)("bash", ["-c", run])
-		: execFor(QUEUED_LIMIT_MS)("bash", ["-c", shell]);
+	const limitMs = seconds * MS_PER_SECOND;
+	const shell = queuedCommand(run, cwd);
+	const job = queuedJobOf(shell);
+	if (job === undefined) {
+		return await execFor({ timeoutMs: limitMs })("bash", ["-c", run]);
+	}
+	const stop = new AbortController();
+	const began = join(job.dir, `${job.id}.began`);
+	let timedOut = false;
+	let ends: NodeJS.Timeout | undefined;
+	const watch = setInterval(() => {
+		if (!existsSync(began)) return;
+		clearInterval(watch);
+		ends = setTimeout(() => {
+			timedOut = true;
+			stop.abort();
+		}, limitMs);
+	}, pollMs);
+	try {
+		const ran = await execFor({
+			timeoutMs: QUEUED_LIMIT_MS,
+			signal: stop.signal,
+		})("bash", ["-c", shell]);
+		return timedOut ? { ...ran, code: EXIT_TIMED_OUT } : ran;
+	} finally {
+		clearInterval(watch);
+		clearTimeout(ends);
+	}
+}
+
+/** The limit a push check's exec runs under. */
+export interface CheckLimit {
+	readonly timeoutMs: number;
+	/** Stops it, when its own clock runs out after its turn began. */
+	readonly signal?: AbortSignal;
 }
 
 const MS_PER_SECOND = 1000;
+
+/** How often a queued check looks for its turn's mark. */
+const TURN_POLL_MS = 1000;
 
 /** `command` and `args` as one shell line. */
 function shellLine(command: string, args: readonly string[]): string {
