@@ -42,6 +42,7 @@ import {
 	questScratch,
 } from "../sandbox/quest-folders.ts";
 import {
+	keptOnlyExec,
 	makeFoldersFirst,
 	SANDBOX_VARIABLE,
 	type Sandbox,
@@ -64,6 +65,7 @@ import { ARGS_FD } from "./fence-command.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { repositoryHomes } from "./fence-home.ts";
+import { layNest, NEST_JOURNAL_FD } from "./fence-nest.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
 import type { OwnFolders } from "./fence-own.ts";
 import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
@@ -117,6 +119,7 @@ Usage:
   pi-fence --kind KIND [--folder DIR] [--shared-tree]
            -- PROGRAM [ARG...]
   pi-fence census [--stage] [--proc DIR]
+  pi-fence nest -- PROGRAM [ARG...]
 
 Kinds:
   fence    the agent fence a pi session lays
@@ -142,6 +145,13 @@ Options:
 
 It exits with the command's status, 126 when it refuses
 to run, saying why, and 2 when asked wrongly.
+
+Inside a strict fence on a machine whose grants file
+says "nest": true, nest runs tec, or a test partition's
+bin/run, as Nix built them, outside the fence's
+Landlock, so it can lay a sandbox of its own. It
+refuses, with 126, any other program, and anywhere
+the fence lays no nest.
 
 The census judges every live session on this machine
 by what its commands' processes show: proven fenced,
@@ -289,6 +299,15 @@ export interface FenceRunPlace {
 	 * run by hand.
 	 */
 	readonly fleetRuns?: readonly string[];
+	/**
+	 * Where the nest journals its runs, where its programs must lie and
+	 * what it hides, its own unless given (`fence-nest.ts`).
+	 */
+	readonly nest?: {
+		readonly journal?: string;
+		readonly store?: string;
+		readonly hide?: readonly string[];
+	};
 }
 
 /** The Nix daemon's socket on a Mac, which a fenced command builds through. */
@@ -375,39 +394,49 @@ export function fenceRunText(
 	const grants = (sandbox.grants ?? machineGrants)(
 		grantPlace(home, runtimeDir),
 	);
-	const inner = sandboxedCommand(
+	const nest = layNest(grants, runtimeDir, place.nest);
+	if (nest && "refused" in nest) return nest;
+	const landlocked = sandboxedCommand(
 		command,
-		strictRules({
-			home,
-			env,
-			runtimeDir,
-			cwd: folder,
-			repository: worktreeRepository(folder, home),
-			grants,
-			...worker,
-		}),
+		[
+			...strictRules({
+				home,
+				env,
+				runtimeDir,
+				cwd: folder,
+				repository: worktreeRepository(folder, home),
+				grants,
+				...worker,
+			}),
+			...(nest ? [nest.rule] : []),
+		],
 		sandbox.landrun,
-		workerSocketPassed(workerSocket),
+		{ ...workerSocketPassed(workerSocket), ...nest?.passed },
 	);
+	const inner = nest ? nest.served(landlocked) : landlocked;
 	setAsidePlanted();
 	const planted = plantedCache();
 	if (planted) return { refused: planted };
-	const root = fenceArgs(
-		{
-			home,
-			runtimeDir,
-			...sessionWorktrees(folder, undefined, treesRoot),
-			npmrc: fenceNpmrc(home, runtimeDir),
-			docker: dockerHoldsCredentials(home),
-			grants,
-			...worker,
-		},
-		place.disk,
-	);
+	const root = [
+		...fenceArgs(
+			{
+				home,
+				runtimeDir,
+				...sessionWorktrees(folder, undefined, treesRoot),
+				npmrc: fenceNpmrc(home, runtimeDir),
+				docker: dockerHoldsCredentials(home),
+				grants,
+				...worker,
+			},
+			place.disk,
+		),
+		...(nest?.hidden ?? []),
+	];
 	return strictText(sandbox.bwrap, root, inner, command, {
 		home,
 		runtimeDir,
 		folder,
+		...(nest ? { journal: nest.journal } : {}),
 	});
 }
 
@@ -428,7 +457,14 @@ function strictText(
 		home,
 		runtimeDir,
 		folder,
-	}: { home: string; runtimeDir: string | undefined; folder: string },
+		journal,
+	}: {
+		home: string;
+		runtimeDir: string | undefined;
+		folder: string;
+		/** The nest's journal, opened for its runner alone (`fence-nest.ts`). */
+		journal?: string;
+	},
 ): FenceRunMade {
 	const listed = bwrapArgsFile(runtimeDir, root);
 	const homes = repositoryHomes(home)
@@ -445,7 +481,7 @@ function strictText(
 			refused: `The strict fence would hand bubblewrap ${counted} arguments, past the ${BWRAP_MOST_ARGS} it takes; they grow with the repositories in ${homes}, each bound for what git writes there, and with the fence's hidden list.`,
 		};
 	}
-	const text = [
+	const words = [
 		quoted(bwrap),
 		...(listed
 			? [`--args ${ARGS_FD} ${ARGS_FD}<${quoted(listed.path)}`]
@@ -453,7 +489,12 @@ function strictText(
 		"-- bash -c",
 		// Closed before landrun starts, so nothing inside holds the file.
 		quoted(listed ? `exec ${ARGS_FD}<&-; ${inner}` : inner),
+		...(journal ? [`${NEST_JOURNAL_FD}>>${quoted(journal)}`] : []),
 	].join(" ");
+	// Where a nest is laid, a program runs outside Landlock and can read
+	// the environment of bubblewrap and the runner, so both start with
+	// only what the command itself may keep (ISXEG8 1051cb57).
+	const text = journal ? keptOnlyExec(words) : words;
 	const long = tooLong(text, command, listed ?? root);
 	return long === undefined ? { folder, text } : { refused: long };
 }
