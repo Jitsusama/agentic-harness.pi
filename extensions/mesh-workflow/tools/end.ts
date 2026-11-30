@@ -25,6 +25,7 @@ import {
 } from "../../../lib/internal/quest/sessions/necromass.ts";
 import { indexSessionFiles } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import { askWake } from "../../../lib/internal/session/park.ts";
+import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { endTarget } from "../../../lib/mesh/end.ts";
 import { groupNamed, homeOf } from "../../../lib/mesh/group.ts";
 import { closeThroughHost, hostedHere } from "../../../lib/mesh/host-close.ts";
@@ -55,11 +56,11 @@ export async function end(
 		);
 	}
 	const by = `mesh_end from ${at.peer.signature}`;
-	const own = await ownWordsFirst(at, address, asked, by, signal);
+	const own = await ownWordsFirst(at, asked, by, signal);
 	const wasAsked = own === "written" || own === "unwritten";
 	// A session told it is being ended is told it isn't, once it won't be.
 	const left = (said: string) => {
-		if (wasAsked) carryOn(at, address, by);
+		if (wasAsked) carryOn(at, asked.session, by);
 		return answer(said);
 	};
 	if (signal?.aborted)
@@ -132,7 +133,6 @@ const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
  */
 async function ownWordsFirst(
 	at: Local,
-	address: string,
 	target: { session: string; owner: TickedOwner },
 	by: string,
 	signal?: AbortSignal,
@@ -154,7 +154,8 @@ async function ownWordsFirst(
 	try {
 		sent = at.transport.send({
 			from: at.peer.signature,
-			to: [homeOf(address)],
+			// Its own address, never one that may change hands while it is waited on.
+			to: [homeOf(sessionAddress(target.session))],
 			intent: "pivot",
 			text: ownWordsAsk(by),
 			...senderIdentity(),
@@ -183,12 +184,13 @@ async function ownWordsFirst(
 }
 
 /** Tell a session asked for its line that it is not being ended after all. */
-function carryOn(at: Local, address: string, by: string): void {
+function carryOn(at: Local, session: string, by: string): void {
 	try {
 		at.sent(
 			at.transport.send({
 				from: at.peer.signature,
-				to: [homeOf(address)],
+				// The session asked, by the address only it has.
+				to: [homeOf(sessionAddress(session))],
 				intent: "pivot",
 				text: `Disregard the ask to end: ${by} did not end this session, so carry on with your work.`,
 				...senderIdentity(),

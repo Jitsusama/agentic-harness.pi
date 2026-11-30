@@ -174,7 +174,7 @@ it("asks a session for its necromass line before it ends it, waiting a bounded t
 	quiet.self.dispose();
 });
 
-it("ends nothing when its call is stopped or its right to end lapses during the wait, and ends anyway when the ask can't be sent", async () => {
+it("ends nothing when its call is stopped, its right lapses or its address changes hands in the wait, waits however the ask's record went, and ends anyway when the ask can't be sent", async () => {
 	const { host } = await inHost();
 	const a = await peer("alpha-AAAAAAAA");
 	const b = await peer("bravo-BBBBBBBB");
@@ -237,17 +237,24 @@ it("ends nothing when its call is stopped or its right to end lapses during the 
 	expect(told[1], "and it is told to carry on").toMatch(/^Disregard/);
 	lapsing.self.dispose();
 
-	told.length = 0;
-	orchestrated();
+	// A quest's address passes to the session that takes the quest on.
+	const sentTo: string[] = [];
+	presences.publish({
+		...bravo,
+		addresses: ["QUESTQ", ...bravo.addresses],
+		owner: host.owner,
+		orchestratedBy: "ORCHST",
+	});
 	const replaced = orchestrator(a.ctx.cwd, presences, {
 		wakeParked: () => false,
 		// Another session takes the address while the one asked is waited on.
 		sent: (message) => {
-			told.push(message.text);
+			sentTo.push(`${message.to.join(",")}: ${message.text.slice(0, 10)}`);
 			presences.forget(bravo.session);
 			presences.publish({
 				...bravo,
-				session: "charlie-BBBBBBBB",
+				session: "charlie-CCCCCCCC",
+				addresses: ["QUESTQ", "CCCCCCCC"],
 				owner: host.owner,
 				orchestratedBy: "ORCHST",
 			});
@@ -255,12 +262,16 @@ it("ends nothing when its call is stopped or its right to end lapses during the 
 		ownWords: { ...ownWords, waitMs: 30 },
 		endProcess,
 	});
-	expect(await replaced.end("BBBBBBBB")).toContain(
+	expect(await replaced.end("QUESTQ")).toContain(
 		"names another session than the one asked",
 	);
 	expect(ended, "neither session is ended").toEqual([]);
+	expect(
+		sentTo,
+		"the session asked is asked and told, by its own address",
+	).toEqual(["@BBBBBBBB: This sessi", "@BBBBBBBB: Disregard "]);
 	replaced.self.dispose();
-	presences.forget("charlie-BBBBBBBB");
+	presences.forget("charlie-CCCCCCCC");
 
 	orchestrated();
 	const unrecorded = orchestrator(a.ctx.cwd, presences, {
