@@ -17,6 +17,7 @@ import {
 	firstRead,
 	humusDir,
 	logEndsOnOwnWords,
+	logIsPlain,
 	logSaysOwnWords,
 	necromassOf,
 	ownWordsAsk,
@@ -355,6 +356,10 @@ describe("a session's own words", () => {
 				logSaysOwnWords(log),
 				"a line further back than the tail isn't read",
 			).toBe(false);
+			expect(
+				logEndsOnOwnWords(log),
+				"nor is it, looking for the line the log ends on",
+			).toBe(false);
 			appendFileSync(log, `${own}\n${padding}`);
 			expect(logSaysOwnWords(log), "a stale line inside the tail").toBe(true);
 			const asked = statSync(log).size;
@@ -374,6 +379,13 @@ describe("a session's own words", () => {
 			const linked = join(dir, "linked.jsonl");
 			symlinkSync(log, linked);
 			expect(logEndsOnOwnWords(linked), "a link isn't followed").toBe(false);
+			expect(
+				logSaysOwnWords(linked, 0),
+				"nor read for a line past an ask",
+			).toBe(false);
+			expect(logIsPlain(log), "the log itself is plain").toBe(true);
+			expect(logIsPlain(linked), "a link to it is not").toBe(false);
+			expect(logIsPlain(join(dir, "gone.jsonl")), "nor a log gone").toBe(false);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

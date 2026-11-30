@@ -16,10 +16,10 @@ import {
 	closeSync,
 	constants,
 	fstatSync,
+	lstatSync,
 	openSync,
 	readdirSync,
 	readSync,
-	statSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -240,7 +240,10 @@ function plainBytes(
 ): Buffer | undefined {
 	const fd = openSync(
 		path,
-		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+		constants.O_RDONLY |
+			constants.O_NOFOLLOW |
+			constants.O_NONBLOCK |
+			constants.O_NOCTTY,
 	);
 	try {
 		const kind = fstatSync(fd);
@@ -465,10 +468,26 @@ function logEntries(log: string, from: number): unknown[] {
  * as one cut short. Nothing for a log that isn't a plain file.
  */
 function textFrom(path: string, from: number): string {
-	const size = statSync(path).size;
+	const kind = lstatSync(path);
+	// A link, a pipe or a device holds no session's lines.
+	if (!kind.isFile()) return "";
+	const size = kind.size;
 	const start = Math.max(from, 0, size - LOG_TAIL_AT_MOST);
 	if (size <= start) return "";
 	return plainBytes(path, start, size - start)?.toString("utf8") ?? "";
+}
+
+/**
+ * Whether a session's log is a plain file, the only kind its lines are
+ * read from: a link, a pipe, a device or a log gone is not.
+ */
+export function logIsPlain(log: string): boolean {
+	try {
+		return lstatSync(log).isFile();
+	} catch {
+		// A log that can't be looked at is none to read.
+		return false;
+	}
 }
 
 /**

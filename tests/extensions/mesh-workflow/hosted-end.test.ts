@@ -1,6 +1,6 @@
 /** An orchestrator in one host ends the conversations of its quest, and only those. */
 
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { expect, it, vi } from "vitest";
@@ -172,6 +172,28 @@ it("asks a session for its necromass line before it ends it, waiting a bounded t
 	);
 	expect(ended, "the end goes ahead without it").toHaveLength(3);
 	quiet.self.dispose();
+
+	// A link is never read through, so its session isn't asked and waited out.
+	const linked = join(hosted.root, "bravo-linked.jsonl");
+	symlinkSync(log, linked);
+	const asked = pivots.length;
+	const throughLink = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => pivots.push(message.intent),
+		ownWords: { logOf: () => linked, waitMs: 60_000, lookMs: 5 },
+		endProcess: async (_owner, by) => {
+			ended.push(by);
+			return "ended";
+		},
+	});
+	expect(await throughLink.end("BBBBBBBB")).toContain(
+		"Its log isn't a plain file",
+	);
+	expect(pivots, "a session whose log is a link isn't asked").toHaveLength(
+		asked,
+	);
+	expect(ended, "and is ended at once").toHaveLength(4);
+	throughLink.self.dispose();
 });
 
 it("ends nothing when its call is stopped, its right lapses or its address changes hands in the wait, waits however the ask's record went, and ends anyway when the ask can't be sent", async () => {
