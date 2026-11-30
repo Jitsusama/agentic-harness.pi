@@ -300,6 +300,25 @@ describe("pi's file tools under the machine's grants", () => {
 		expect(fenced(join(work, "notes.md")), "the work").toBeUndefined();
 	});
 
+	it("ask nothing for a fenced read, nor for a served session's fenced write", () => {
+		const git = bareAt(join(work, "a/b/deep.git"));
+		const grants = reading(() => ({ read: [git], write: [] }));
+		const fenced = (toolName: string, served: boolean) =>
+			fileToolRefusal(
+				{ toolName, input: { path: join(git, "config"), content: "x" } },
+				{
+					cwd: work,
+					env: { PI_SANDBOX: "fence" },
+					home,
+					grants,
+					...(served ? { served } : {}),
+				},
+			);
+		expect(fenced("read", false), "the read").toBeUndefined();
+		expect(fenced("write", true), "the served write").toBeUndefined();
+		expect(grants.asked, "never asked").toEqual([]);
+	});
+
 	it("take none for a served session, its reader never asked", () => {
 		const grants = reading(() => granted);
 		const read = join(granted.read[0] ?? "", "notes.md");

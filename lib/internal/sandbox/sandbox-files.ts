@@ -245,8 +245,9 @@ function fenceRefusal(
 		share: makeShares(scratch),
 		trees,
 		// The repositories the machine names stay kept, as its commands keep
-		// them (sandbox.ts); a served session's take no grant.
-		...(place.served
+		// them (sandbox.ts); a served session's take no grant, and only a
+		// write asks, since a read is judged by no repository.
+		...(place.served || use !== "write"
 			? {}
 			: {
 					naming: (place.grants ?? machineGrants)(
