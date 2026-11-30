@@ -291,6 +291,26 @@ describe("the directory is the truth, not the record", () => {
 
 		expect(memoryAt().recall()).toEqual([]);
 	});
+
+	it("ignores a record whose key or path no file can be named by", () => {
+		// Node refuses a name holding a NUL with a code and no errno, which
+		// reads as a bug, so a lock named by that key would end every sweep's
+		// run at its tree.
+		const dir = join(root, "cut");
+		mkdirSync(dir, { recursive: true });
+		for (const [name, key, path] of [
+			["key", "a\u0000b", root],
+			["path", "c", `${root}\u0000d`],
+		]) {
+			writeFileSync(
+				join(dir, `${name}.json`),
+				JSON.stringify({ path, providerId: "git", identity: { key } }),
+				"utf8",
+			);
+		}
+
+		expect(memoryAt().recall(), "the records read").toEqual([]);
+	});
 });
 
 describe("a release that cannot happen says so", () => {
@@ -1698,6 +1718,76 @@ describe("a tree a sweep is removing", () => {
 				"what the reopening said",
 			).rejects.toBeInstanceOf(RecordsUnreadable);
 		} finally {
+			chmodSync(dir, 0o700);
+		}
+		expect(memory.recall()[0]?.going, "its mark").toBeUndefined();
+	});
+
+	it("throws a take's own fault, not the locks' given back after it", async ({
+		skip,
+	}) => {
+		skip(asRoot, "root's account passes every folder's mode");
+		// The locks are given back in a finally, so a folder failing under
+		// both would otherwise put its own fault in the take's place.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const dir = join(root, "cut");
+		const own = Object.assign(new Error("the take's own"), {
+			code: "EIO",
+			errno: -5,
+		});
+
+		try {
+			await expect(
+				memory.whileUnheld(
+					tree.path,
+					async () => {
+						chmodSync(dir, 0o500);
+						throw own;
+					},
+					sweeping(),
+				),
+				"what the take said",
+			).rejects.toBe(own);
+		} finally {
+			chmodSync(dir, 0o700);
+		}
+		expect(memory.recall().length, "its records").toBe(1);
+	});
+
+	it("says the records couldn't be read when a hold's reading and its locks both fault", async ({
+		skip,
+	}) => {
+		skip(asRoot, "root's account passes every folder's mode");
+		// One failing folder holds both the records and their locks, so a
+		// reading that faults is often followed by a release that does too.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const dir = join(root, "cut");
+		const recall = memory.recall.bind(memory);
+		const faulting = () => {
+			let calls = 0;
+			memory.recall = () => {
+				calls += 1;
+				// The first reading finds the keys to lock; the one under them
+				// faults with the folder.
+				if (calls === 1) return recall();
+				memory.recall = recall;
+				chmodSync(dir, 0o500);
+				throw readFault();
+			};
+		};
+
+		try {
+			faulting();
+			await expect(
+				memory.holdWhileUnheld(tree.path, running().lock, sweeping()),
+				"what the hold said",
+			).rejects.toBeInstanceOf(RecordsUnreadable);
+		} finally {
+			memory.recall = recall;
 			chmodSync(dir, 0o700);
 		}
 		expect(memory.recall()[0]?.going, "its mark").toBeUndefined();
