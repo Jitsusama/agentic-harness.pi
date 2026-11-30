@@ -478,6 +478,23 @@ describe("a push check put through the machine's queue", () => {
 		expect(jobs()).toEqual([]);
 	});
 
+	it("hands a check the queue leaves at once the call it runs for", async () => {
+		keepQueue();
+		const call = new AbortController();
+		const handed: (AbortSignal | undefined)[] = [];
+		const execFor = ({ signal }: CheckLimit): Exec => {
+			handed.push(signal);
+			return async () => ({ code: 0, stdout: "", stderr: "" });
+		};
+		await withCallSignal(call.signal, () =>
+			queuedCheck("echo checked", root, 90, execFor),
+		);
+		expect(handed).toHaveLength(1);
+		expect(handed[0], "an unqueued check should stop with its call").toBe(
+			call.signal,
+		);
+	});
+
 	it("runs a heavy check as the queue's shell, its own clock starting at its turn", async () => {
 		keepQueue();
 		const made = clocked();
