@@ -82,7 +82,7 @@ export function worldWalkSteps(
 		variables: new Map([["HOME", where.home]]),
 	};
 	const walks = throughSubshells(steps, start, (run, walking) => {
-		const { step: whole, inArray, inBranch } = run;
+		const { step: whole, inArray, inBranch, guarded } = run;
 		// An array's line holds words, not a command (F77, F91 of ce03a6df's
 		// round on #2506).
 		if (inArray) return [undefined, walking] as const;
@@ -96,14 +96,22 @@ export function worldWalkSteps(
 			if (value === undefined) variables.delete(name);
 			else variables.set(name, value);
 			step = step.slice(matched.length);
+			// A substitution that runs on past this step starts a command of
+			// its own, which steps.ts keeps to its subshell, as `X=$(cd ~/w &&
+			// git push)` pushes from ~/w; one closed in the step moves nothing.
+			if (raw.startsWith("$(") && !`${raw}${step}`.includes(")")) {
+				step = `${raw.slice(2)} ${step}`.trim();
+				break;
+			}
 		}
 		const words = step.split(/\s+/);
 		if (words[0] === "cd" || words[0] === "pushd") {
 			const folder = words[1] ? pathOf(words[1], walking.folder) : where.home;
 			// A body that may never run, as `if false; then cd /tmp; fi` has,
 			// moves the walk only into World, so a push that may be World's
-			// is read as one (F76 of ce03a6df's round on #2506).
-			const moves = !inBranch || inWorld(folder);
+			// is read as one (F76 of ce03a6df's round on #2506), and so does
+			// one behind a test, as `[ -d x ] && cd /tmp` has.
+			const moves = !(inBranch || guarded) || inWorld(folder);
 			return [
 				undefined,
 				{ folder: moves ? folder : walking.folder, variables },

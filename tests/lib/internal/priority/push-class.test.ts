@@ -120,6 +120,19 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 				inWorld,
 			),
 		).toBe(0);
+		// `declare -x` and `typeset -x` export too; without x they only set,
+		// and `+x` takes the export back (found while fixing #2506).
+		const declared: readonly (readonly [string, number])[] = [
+			["declare -x WORLD_PUSH_CLASS=0; git push", 0],
+			["typeset -x WORLD_PUSH_CLASS=0; git push", 0],
+			["declare -gx WORLD_PUSH_CLASS=0; git push", 0],
+			["declare WORLD_PUSH_CLASS=0; git push", 2],
+			["export WORLD_PUSH_CLASS=0; declare +x WORLD_PUSH_CLASS; git push", 2],
+			["export WORLD_PUSH_CLASS=1; declare WORLD_PUSH_CLASS=0; git push", 0],
+		];
+		for (const [command, expected] of declared) {
+			expect(pushClassOf(command, inWorld), command).toBe(expected);
+		}
 	});
 
 	it("reads an export in a branch only where the branch runs", () => {
@@ -338,7 +351,12 @@ describe("the class a walk of World's objects gives World's push gate", () => {
 			["(kw=(\nif\nx\n); export WORLD_PUSH_CLASS=0); git push", 1],
 			["export WORLD_PUSH_CLASS=0 kw=(a); git push", 0],
 			["kw=(\nif\nthen\nelse\nfi\n)\nexport WORLD_PUSH_CLASS=0; git push", 0],
-			["if true; then kw=(\nfi\n); export WORLD_PUSH_CLASS=0; fi; git push", 0],
+			// Read as closing the branch, the array's `fi` would run the export
+			// (F78, F82, F88 on #2506).
+			[
+				"if false; then kw=(\nfi\n); export WORLD_PUSH_CLASS=0; fi; git push",
+				1,
+			],
 			["kw=(\nexport WORLD_PUSH_CLASS=0\n); git push", 1],
 			// An array's line is words, not a push, so its class gives none
 			// (F80, F90 on #2506).

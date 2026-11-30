@@ -517,15 +517,24 @@ function afterStep(step: string, name: string, variable: Variable): Variable {
 			? { value: undefined, exported: false }
 			: variable;
 	}
-	const exporting = first === "export";
-	const unexporting = exporting && rest.includes("-n");
-	const words = exporting
-		? rest.filter((word) => !word.startsWith("-"))
-		: [first, ...rest];
+	// `declare -x` and `typeset -x` export as `export` does, and `+x`
+	// takes it back as `export -n` does; without either they only set.
+	const declaring = first === "declare" || first === "typeset";
+	const flags = rest.filter((word) => /^[-+]/.test(word));
+	const exporting =
+		first === "export" ||
+		(declaring && flags.some((flag) => /^[-+]\w*x/.test(flag)));
+	const unexporting = declaring
+		? flags.some((flag) => /^\+\w*x/.test(flag))
+		: exporting && rest.includes("-n");
+	const words =
+		exporting || declaring
+			? rest.filter((word) => !/^[-+]/.test(word))
+			: [first, ...rest];
 	const assignsOnly = words.every(
 		(word) => word !== undefined && ASSIGNED.test(word),
 	);
-	if (!exporting && !assignsOnly) return variable;
+	if (!(exporting || declaring || assignsOnly)) return variable;
 	let { value, exported } = variable;
 	for (const word of words) {
 		const set = ASSIGNED.exec(word ?? "");

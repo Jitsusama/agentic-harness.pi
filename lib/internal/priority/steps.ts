@@ -75,6 +75,11 @@ export interface RunStep {
 	 * none, so what one sets may not reach past its `esac`.
 	 */
 	readonly inCase: boolean;
+	/**
+	 * Whether it runs only where the step before it lets it, after `&&`
+	 * or `||`, as `[ -d x ] && cd x` runs its cd.
+	 */
+	readonly guarded: boolean;
 }
 
 /**
@@ -127,6 +132,7 @@ export function markedShellSteps(
 		inArray: inArray[at] ?? false,
 		inBranch: inBranch[at] ?? false,
 		inCase: inCase[at] ?? false,
+		guarded: ends[at - 1] === "&&" || ends[at - 1] === "||",
 		piped: ends[at - 1] === "|",
 	}));
 }
