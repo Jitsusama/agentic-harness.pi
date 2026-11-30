@@ -11,6 +11,7 @@ import {
 	gitFolderAt,
 	gitFoldersUnder,
 	keptBare,
+	MOST_AROUND,
 	writableAround,
 } from "../../../../lib/internal/sandbox/git-under.ts";
 
@@ -78,6 +79,23 @@ describe("the git folders a working folder holds", () => {
 			"/work/clone/main.ts",
 		]);
 		expect(gitFoldersUnder("/work/clone", disk)).toEqual([]);
+	});
+
+	// A clone's tests may hold a bare repository, which is the clone's
+	// own work: keeping it would stop the clone's top taking new files.
+	it("finds nothing below a clone's own top, its fixtures' repositories included", () => {
+		const disk = diskOf([
+			"/work/clone/.git/HEAD",
+			"/work/clone/.git/objects/",
+			"/work/clone/fixtures/repo.git/HEAD",
+			"/work/clone/fixtures/repo.git/objects/",
+			"/work/clone/main.ts",
+		]);
+		expect(gitFoldersUnder("/work/clone", disk)).toEqual([]);
+		expect(aroundGits(["/work/clone"], undefined, disk)).toEqual({
+			runnable: [],
+			written: ["/work/clone"],
+		});
 	});
 
 	it("keeps whole each bare repository but those in the session's own scratch", () => {
@@ -155,6 +173,30 @@ describe("what a sandbox writes around them", () => {
 		expect(writableAround("/world", gits, disk)).not.toContain(
 			"/world/elsewhere",
 		);
+	});
+
+	// Each entry is a rule of its own, and thousands would make every
+	// strict command there fail for its arguments' length.
+	it("writes a folder whole past the most entries it is written around", () => {
+		const many = Array.from(
+			{ length: MOST_AROUND + 1 },
+			(_, index) => `/busy/file-${index}`,
+		);
+		const disk = diskOf([
+			"/busy/mirror.git/HEAD",
+			"/busy/mirror.git/objects/",
+			...many,
+		]);
+		expect(aroundGits(["/busy"], undefined, disk)).toEqual({
+			runnable: [],
+			written: ["/busy"],
+		});
+		const fewer = diskOf([
+			"/busy/mirror.git/HEAD",
+			"/busy/mirror.git/objects/",
+			...many.slice(1),
+		]);
+		expect(aroundGits(["/busy"], undefined, fewer).runnable).toEqual(["/busy"]);
 	});
 
 	it("splits only the folders holding a repository, and runs each of those", () => {

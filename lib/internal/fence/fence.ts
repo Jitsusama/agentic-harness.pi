@@ -74,7 +74,6 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import {
 	gitFolderAt,
 	gitFoldersUnder,
-	isBareGit,
 	keptBare,
 } from "../sandbox/git-under.ts";
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
@@ -823,11 +822,12 @@ export function guardsGitFolder(
  * R-strict-cwd-above-world-git), and a fence that writes everything
  * would otherwise let a command write that repository's settings and
  * hooks, which git runs at the next commit outside the fence. A working
- * clone there has only what runs code closed, as one elsewhere does,
- * since its commits write its index, `HEAD` and lock files beside them,
- * and so does a bare repository in the session's own quest scratch,
- * which the session fetches into and collects. One in another quest's scratch or shared folder is left read-only
- * whole, as `ownArgs` lays it.
+ * clone there, and a bare repository in the session's own quest
+ * scratch, which the session fetches into and collects, are left as
+ * writable as the folder they lie in, as before any was kept, so `git
+ * push -u`, `git remote add` and `git worktree add` work in them. One
+ * in another quest's scratch or shared folder is left read-only whole,
+ * as `ownArgs` lays it.
  */
 function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const there = (path: string) => {
@@ -841,7 +841,10 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 		homes.some((top) => path.startsWith(`${top}/`));
 	const homeGits = gitFolders(place.home, disk);
 	// Kept whole, as a repository home is, but for what a commit writes.
-	const under = (place.cwd ? gitFoldersUnder(place.cwd, disk) : []).filter(
+	const beneath = keptBare(
+		place.cwd ? gitFoldersUnder(place.cwd, disk) : [],
+		place.scratch?.own,
+	).filter(
 		(git) =>
 			!(
 				homeGits.includes(git) ||
@@ -850,11 +853,10 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 				inOthersFolder(place.share, git)
 			),
 	);
-	const beneath = keptBare(under, place.scratch?.own);
 	const kept: string[] = [];
 	const written: string[] = [];
 	const trees: string[] = [];
-	for (const git of [...homeGits, ...under]) {
+	for (const git of [...homeGits, ...beneath]) {
 		trees.push(join(git, "worktrees"));
 		if (inKept(git) || beneath.includes(git)) {
 			for (const name of GIT_WRITTEN) written.push(join(git, name));
@@ -1062,13 +1064,10 @@ export function fenceRefusesWrite(
 		);
 	}
 	const beneath = place.cwd
-		? gitFoldersUnder(place.cwd, disk).find(inside)
+		? keptBare(gitFoldersUnder(place.cwd, disk), place.scratch?.own).find(
+				inside,
+			)
 		: undefined;
-	if (beneath && !isBareGit(beneath)) {
-		return [...GIT_CODE, "worktrees"].some((name) =>
-			inside(join(beneath, name)),
-		);
-	}
 	if (beneath) {
 		const own = ownWorktreeKept(place);
 		return !gitWrites(beneath, place).some(inside) || own.some(inside);

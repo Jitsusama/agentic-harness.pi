@@ -1109,20 +1109,21 @@ describe("a fence whose working folder holds a repository", () => {
 		return { clone, last };
 	};
 
-	// The session fetches into and collects a bare repository of its own
-	// scratch, so only its settings are closed, not the whole of it.
-	it("keeps a bare repository's settings in the session's own scratch read-only over the scratch's writable bind, and the rest of it written", () => {
+	// The session fetches into, configures and collects a bare repository
+	// of its own scratch, as it did before any was kept.
+	it("leaves a bare repository in the session's own scratch as writable as the scratch", () => {
 		const { clone, last } = inScratch("QEST-1");
-		expect(
-			last("--ro-bind", `${clone}/config`),
-			"its settings bound read-only after the scratch",
-		).toBeGreaterThan(last("--bind", scratch.own));
+		expect(last("--bind", scratch.own), "the scratch bound").toBeGreaterThan(
+			-1,
+		);
+		expect(last("--ro-bind", `${clone}/config`), "its settings").toBe(-1);
+		expect(last("--ro-bind", `${clone}/worktrees`), "its trees").toBe(-1);
 		expect(last("--ro-bind", clone), "the whole of it kept").toBe(-1);
 	});
 
-	// A working clone's commits write its index, HEAD and lock files
-	// beside its settings, so only what runs code is closed there.
-	it("closes only what runs code in a working clone below the working folder", () => {
+	// git push -u, git remote add and git worktree add write a working
+	// clone's settings and trees, which main left open to a command.
+	it("leaves a working clone below the working folder as writable as the folder", () => {
 		const cwd = "/work";
 		const clone = `${cwd}/repo/.git`;
 		const cloneDisk = diskOf([
@@ -1144,16 +1145,19 @@ describe("a fence whose working folder holds a repository", () => {
 					given[index + 2] === path,
 			);
 		expect(bound("--ro-bind", clone), "the git folder kept whole").toBe(false);
-		for (const code of ["config", "hooks", "info"]) {
-			expect(bound("--ro-bind", `${clone}/${code}`), `${code} kept`).toBe(true);
+		for (const code of ["config", "hooks", "info", "worktrees"]) {
+			expect(bound("--ro-bind", `${clone}/${code}`), `${code} kept`).toBe(
+				false,
+			);
 		}
-		for (const path of ["config", "hooks/pre-commit", "info/attributes"]) {
-			expect(
-				fenceRefusesWrite(`${clone}/${path}`, clonePlace, cloneDisk),
-				`${path} refused`,
-			).toBe(true);
-		}
-		for (const path of ["index", "HEAD", "index.lock", "refs/heads/main"]) {
+		for (const path of [
+			"config",
+			"worktrees/new/HEAD",
+			"index",
+			"HEAD",
+			"index.lock",
+			"refs/heads/main",
+		]) {
 			expect(
 				fenceRefusesWrite(`${clone}/${path}`, clonePlace, cloneDisk),
 				`${path} refused`,

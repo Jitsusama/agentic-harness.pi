@@ -26,7 +26,13 @@
  * settings, which Landlock can't part, so closing it would stop a
  * command committing in a clone below its folder, as it does on a
  * quest's scratch folder. Such a clone stays as writable as the folder
- * it lies in under strict; the fence closes its settings and hooks.
+ * it lies in, under strict and the fence alike, and so does whatever a
+ * clone the command works in holds, such as a test's bare repository.
+ *
+ * A folder with more than {@link MOST_AROUND} entries around its git
+ * folders is written whole, as before any was kept: each entry is a
+ * rule of its own, and enough of them would make every strict command
+ * there fail for its arguments' length.
  *
  * Found one and two levels down, where a node's and a quest's folders
  * hold their repositories; one deeper is not, and stays as writable as
@@ -38,6 +44,13 @@ import { DISK, type Disk } from "../fence/fence-disk.ts";
 
 /** How far below a working folder a repository is looked for. */
 const DEPTH = 2;
+
+/**
+ * The most entries a folder is written around, beyond which it is
+ * written whole: far more than `/world` holds, and far fewer than the
+ * thousands of rules a command's arguments can carry.
+ */
+export const MOST_AROUND = 500;
 
 /** A repository's git folder at `path`, working or bare, or nothing when it holds none. */
 export function gitFolderAt(
@@ -72,12 +85,14 @@ export function keptBare(
 
 /**
  * The git folders of the repositories one and two levels below `cwd`,
- * its own excepted: its `.git` is never taken for a bare repository,
- * which it would look like, so a clone the command works in keeps its
- * settings as writable as before. A walk goes into a folder, never a
- * link, and stops at a repository.
+ * or none when `cwd` is a clone's own top: its `.git` is never taken
+ * for a bare repository, which it would look like, and what the clone
+ * holds is its own work, so a clone the command works in keeps its
+ * settings and folders as writable as before. A walk goes into a
+ * folder, never a link, and stops at a repository.
  */
 export function gitFoldersUnder(cwd: string, disk: Disk = DISK): string[] {
+	if (disk.kind(join(cwd, ".git")) !== undefined) return [];
 	const found: string[] = [];
 	const walk = (folder: string, depth: number) => {
 		for (const entry of disk.entries(folder)) {
@@ -149,8 +164,13 @@ export function aroundGits(
 	const written: string[] = [];
 	for (const folder of folders) {
 		const gits = keptBare(gitFoldersUnder(folder, disk), own);
-		if (gits.length > 0) runnable.push(folder);
-		written.push(...writableAround(folder, gits, disk));
+		const around = writableAround(folder, gits, disk);
+		if (gits.length === 0 || around.length > MOST_AROUND) {
+			written.push(folder);
+			continue;
+		}
+		runnable.push(folder);
+		written.push(...around);
 	}
 	return { runnable, written };
 }
