@@ -312,9 +312,11 @@ async function questionStates(
 		const credited =
 			one.re !== undefined && pivots.has(one.re)
 				? [one.re]
-				: answeredBy(one, (id) => byId.get(id), addressesOf(one.from)).filter(
-						(re) => !pivots.has(re),
-					);
+				: answeredBy(
+						one,
+						(id) => byId.get(id),
+						() => addressesOf(one.from),
+					).filter((re) => !pivots.has(re));
 		for (const re of credited) {
 			answers.set(re, [...(answers.get(re) ?? []), one]);
 		}

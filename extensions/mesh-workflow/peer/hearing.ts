@@ -709,11 +709,16 @@ export function createHearing(m: MeshState, f: Handing) {
 			message &&
 			!sentBy(message, { addresses: m.peer.addresses, ...senderIdentity() })
 		) {
-			const replier = () => addressesOf(message.from);
+			// Looking a sender up reads every presence, so only once it counts.
+			let addresses: readonly string[] | undefined;
+			const replier = () => {
+				addresses ??= addressesOf(message.from);
+				return addresses;
+			};
 			const credited = answeredBy(
 				message,
 				(one) => m.transport.read(one),
-				replier(),
+				replier,
 			);
 			for (const [n, re] of credited.entries()) {
 				m.answered.add(re);

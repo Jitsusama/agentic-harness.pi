@@ -107,9 +107,65 @@ describe("what a reply answers", () => {
 			proposed.id,
 		]);
 		expect(
-			answeredBy(confirmed, read, ["QX7AAA", "P9R1KI"]),
+			answeredBy(confirmed, read, () => ["QX7AAA", "P9R1KI"]),
 			"by another it goes by",
 		).toEqual([proposed.id, asked.id]);
+	});
+
+	// Looking a sender up reads every presence, so a reply that reaches
+	// no ask put to anyone by name never pays for it.
+	it("looks its replier up only once the walk reaches an ask named to someone", () => {
+		const told = message("1-WCJQSG-7-aaaaaaaa", { to: ["@P9R1KI"] });
+		const plain = message("2-P9R1KI-8-bbbbbbbb", {
+			from: "P9R1KI",
+			re: told.id,
+		});
+		const proposed = message("3-LUQ49E-8-cccccccc", {
+			from: "LUQ49E",
+			re: told.id,
+			proposes: true,
+		});
+		const confirmed = message("4-P9R1KI-9-dddddddd", {
+			from: "P9R1KI",
+			re: proposed.id,
+		});
+		const grouped = message("5-WCJQSG-7-eeeeeeee", { to: ["#all"] });
+		const proposedToAll = message("6-LUQ49E-8-ffffffff", {
+			from: "LUQ49E",
+			re: grouped.id,
+			proposes: true,
+		});
+		const confirmedToAll = message("7-P9R1KI-9-aaaaaaab", {
+			from: "P9R1KI",
+			re: proposedToAll.id,
+		});
+		const read = holding(
+			told,
+			plain,
+			proposed,
+			confirmed,
+			grouped,
+			proposedToAll,
+			confirmedToAll,
+		);
+		let lookups = 0;
+		const replier = () => {
+			lookups += 1;
+			return ["P9R1KI"];
+		};
+
+		expect(answeredBy(plain, read, replier)).toEqual([told.id]);
+		expect(lookups, "for a plain answer").toBe(0);
+		expect(answeredBy(confirmedToAll, read, replier)).toEqual([
+			proposedToAll.id,
+			grouped.id,
+		]);
+		expect(lookups, "for an ask put to a group").toBe(0);
+		expect(answeredBy(confirmed, read, replier)).toEqual([
+			proposed.id,
+			told.id,
+		]);
+		expect(lookups, "for an ask above a proposal").toBe(1);
 	});
 
 	it("follows proposals up a thread no deeper than an answer is followed", () => {

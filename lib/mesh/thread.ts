@@ -56,13 +56,14 @@ export function depthOf(message: Message, read: Reader): number {
  * whatever each proposal above it in turn was proposed for, when the
  * replier is among those it was asked of. So the asked peer confirming
  * a proposal answers the ask, and nobody else's reply under it does,
- * the proposer's own follow-up among them. `replier` is every address
- * its sender goes by.
+ * the proposer's own follow-up among them. `replier` says every address
+ * its sender goes by, asked only once the walk reaches an ask, since
+ * looking a sender up may read every presence.
  */
 export function answeredBy(
 	message: Message,
 	read: Reader,
-	replier: readonly string[] = [message.from],
+	replier: () => readonly string[] = () => [message.from],
 ): string[] {
 	if (message.proposes || message.re === undefined) return [];
 	const answered = [message.re];
@@ -82,13 +83,18 @@ export function answeredBy(
 	return answered;
 }
 
-/** Whether a message was asked of one of these addresses, or of a group. */
-function askedOf(ask: Message, replier: readonly string[]): boolean {
+/**
+ * Whether a message was asked of one of the addresses `replier` says, or
+ * of a group alone, which asks anyone in it.
+ */
+export function askedOf(
+	ask: Message,
+	replier: () => readonly string[],
+): boolean {
 	const named = ask.to.filter((group) => group.startsWith("@"));
-	return (
-		named.length === 0 ||
-		named.some((group) => replier.includes(group.slice(1)))
-	);
+	if (named.length === 0) return true;
+	const addresses = replier();
+	return named.some((group) => addresses.includes(group.slice(1)));
 }
 
 /** Whether this message answers one this peer sent. */

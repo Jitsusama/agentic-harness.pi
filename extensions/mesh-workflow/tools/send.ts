@@ -42,7 +42,12 @@ import {
 import { type Route, routeOf } from "../../../lib/mesh/routing.ts";
 import { isAddress } from "../../../lib/mesh/steer-who.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
-import { idNamed, type Self, sentBy } from "../../../lib/mesh/thread.ts";
+import {
+	askedOf,
+	idNamed,
+	type Self,
+	sentBy,
+} from "../../../lib/mesh/thread.ts";
 import { doneAlreadyRefusal } from "../../../lib/orchestration/done-acts.ts";
 import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
 import { untestedCauseReason } from "../../../lib/prose/claims.ts";
@@ -608,14 +613,18 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		named.length === 0
 	) {
 		chosen.push(homeOf(asker.from));
-		// A reply under a proposal answers the ask it was proposed for, so
-		// it goes to that asker too, who would otherwise never hear it.
+		// A reply under a proposal answers the question it was proposed for
+		// when this peer was asked it, so it goes to that asker too, who
+		// would otherwise never hear it; never across a realm, where an
+		// answer is refused.
 		const proposedFor =
 			asker.proposes && asker.re ? at.transport.read(asker.re) : undefined;
 		if (
-			proposedFor &&
+			proposedFor?.intent === "question" &&
+			proposedFor.fromRealm === undefined &&
 			!sentBy(proposedFor, self) &&
-			proposedFor.from !== asker.from
+			proposedFor.from !== asker.from &&
+			askedOf(proposedFor, () => at.peer.addresses)
 		) {
 			chosen.push(homeOf(proposedFor.from));
 		}

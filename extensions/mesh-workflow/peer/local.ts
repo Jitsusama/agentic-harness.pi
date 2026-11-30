@@ -92,7 +92,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						for (const re of answeredBy(
 							message,
 							(id) => m.transport.read(id),
-							m.peer?.addresses ?? [message.from],
+							() => m.peer?.addresses ?? [message.from],
 						)) {
 							m.owing.paid(re);
 						}
