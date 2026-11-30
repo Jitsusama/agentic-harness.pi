@@ -11,6 +11,7 @@ import {
 	askedSandbox,
 	everyoneJoins,
 	inFirstStage,
+	inFirstStageAsStarted,
 	isBackgroundConversation,
 	joinEveryone,
 	joinSpawns,
@@ -126,10 +127,9 @@ describe("which pis are in the first stage", () => {
 	});
 
 	it("takes no background conversation until everyone joins, and then every one", () => {
-		const background = { PI_HOST_KEY: "work-background" };
 		joinSpawns("spawns first", folder);
 		expect(
-			inFirstStage(background, [], folder),
+			inFirstStage({}, [], folder, "work-background"),
 			"a background conversation joined with the spawns",
 		).toBe(false);
 		joinEveryone("after a clean stage one", folder);
@@ -137,29 +137,72 @@ describe("which pis are in the first stage", () => {
 		expect(stagedSessions(folder), "the switch read as a listing").toEqual([]);
 		for (const realm of ["work-background", "home-background"]) {
 			expect(
-				inFirstStage({ PI_HOST_KEY: realm }, [], folder),
+				inFirstStage({}, [], folder, realm),
 				`${realm}'s conversation wasn't staged`,
 			).toBe(true);
 		}
 		expect(
-			inFirstStage(background, ["pi", "--session", SESSION], folder),
+			inFirstStage({}, ["pi", "--session", SESSION], folder, "work-background"),
 			"a reopened background conversation stayed out",
+		).toBe(true);
+	});
+
+	// A conversation's commands inherit its host's key, so a terminal one of
+	// them opens hands it on to the pi Joel types into there (#2428's
+	// round, F2, F5, F10 and F16).
+	it("leaves out a pi that only inherited a background host's key", () => {
+		joinEveryone("everyone", folder);
+		expect(
+			inFirstStage({ PI_HOST_KEY: "work-background" }, [], folder, undefined),
+			"a terminal's pi under no host was fenced",
+		).toBe(false);
+		expect(
+			inFirstStage(
+				{ PI_HOST_KEY: "work-background" },
+				[],
+				folder,
+				"work-attended",
+			),
+			"the attended host's conversation was fenced by an inherited key",
+		).toBe(false);
+	});
+
+	// Its bash takes its sandbox as the session starts, so a file written
+	// later must not move its other tools away from it (#2428's round, F14).
+	it("reads a session's stage once, as it starts", () => {
+		const env = { PI_SESSION_ID: SESSION };
+		expect(
+			inFirstStageAsStarted(env, [], folder, "work-background"),
+			"staged before everyone joined",
+		).toBe(false);
+		joinEveryone("everyone", folder);
+		expect(
+			inFirstStageAsStarted(env, [], folder, "work-background"),
+			"a running session moved when everyone joined",
+		).toBe(false);
+		expect(
+			inFirstStageAsStarted(
+				{ PI_SESSION_ID: OTHER },
+				[],
+				folder,
+				"work-background",
+			),
+			"a session started after everyone joined stayed out",
 		).toBe(true);
 	});
 
 	it("leaves the attended host's and a terminal's pis out at every stage", () => {
 		joinSpawns("spawns", folder);
 		joinEveryone("everyone", folder);
-		for (const env of [
-			{ PI_HOST_KEY: "work-attended" },
-			{ PI_HOST_KEY: "work-background-attended" },
-			{},
+		for (const key of [
+			"work-attended",
+			"work-background-attended",
+			undefined,
 		]) {
-			expect(
-				inFirstStage(env, ["pi", "--session", SESSION], folder),
-				`${JSON.stringify(env)} was fenced`,
-			).toBe(false);
-			expect(isBackgroundConversation(env), JSON.stringify(env)).toBe(false);
+			expect(inFirstStage({}, [], folder, key), `${key} was fenced`).toBe(
+				false,
+			);
+			expect(isBackgroundConversation(key), String(key)).toBe(false);
 		}
 	});
 
@@ -177,7 +220,7 @@ describe("which pis are in the first stage", () => {
 		expect(everyoneJoins(folder), "everyone stayed after leaving").toBe(false);
 		expect(spawnsJoin(folder), "spawns stayed after everyone left").toBe(false);
 		expect(
-			inFirstStage({ PI_HOST_KEY: "work-background" }, [], folder),
+			inFirstStage({}, [], folder, "work-background"),
 			"a background conversation stayed after everyone left",
 		).toBe(false);
 		expect(leaveEveryone(folder), "left twice").toBe(false);

@@ -4,10 +4,19 @@
  * hand and, once a file says spawns join, a fleet's subagents and the
  * sessions `quest spawn` starts fresh. Once another file says everyone
  * joins, every agent's pi joins too: a conversation of a background
- * host, whoever started it, since nobody types in one. A pi in a
+ * host, whoever started it, since it is an agent's: a window the
+ * launcher opens on one attaches to that agent's session, and what Joel
+ * types there runs in its fence like the rest of its work. A pi in a
  * terminal or in the attended host stays out at every stage, and a
  * reopen joins only as a background conversation, since a reopened
- * attended session would fence Joel's own typing [1309c590].
+ * attended session would fence Joel's own typing [1309c590]. Which
+ * host a pi runs in is the host's own word (`hosted()`), never the
+ * PI_HOST_KEY a conversation's commands inherit, which a terminal one
+ * of them opens carries on to the pi Joel types into there.
+ *
+ * A pi reads its stage once, as its session starts: its bash takes its
+ * sandbox then, so a file written or removed mid-run must not move its
+ * file tools, `secret_run` or git rules away from it.
  *
  * The default is worked out from how the pi was started and never
  * written into its environment, so a reload, a park file or a session's
@@ -34,6 +43,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
+import { hosted } from "../../core/session/host.ts";
 import { stateDir } from "../paths.ts";
 import { uuidv7 } from "../session/uuidv7.ts";
 
@@ -217,7 +227,7 @@ export function withoutOff(
 export function askedSandbox(
 	env: NodeJS.ProcessEnv,
 	names: { readonly fence: string; readonly known: readonly string[] },
-	staged: (env: NodeJS.ProcessEnv) => boolean = inFirstStage,
+	staged: (env: NodeJS.ProcessEnv) => boolean = inFirstStageAsStarted,
 ): { readonly name?: string; readonly note?: string } {
 	const given = env.PI_SANDBOX;
 	if (given === undefined) return staged(env) ? { name: names.fence } : {};
@@ -267,6 +277,19 @@ export function everyoneJoins(folder: string = stageFolder()): boolean {
 	return present(folder, EVERYONE_JOINS);
 }
 
+/**
+ * When every agent's pi joined the stage, in ms, as its file was last
+ * written; nothing while they haven't.
+ */
+export function everyoneJoinedAt(
+	folder: string = stageFolder(),
+): number | undefined {
+	const file = statSync(join(folder, EVERYONE_JOINS), {
+		throwIfNoEntry: false,
+	});
+	return file?.isFile() ? file.mtimeMs : undefined;
+}
+
 /** Let every agent's pi join the stage, saying why. */
 export function joinEveryone(
 	why: string,
@@ -294,12 +317,15 @@ export function leaveEveryone(folder: string = stageFolder()): boolean {
 }
 
 /**
- * Whether this pi is a conversation of a background host, as the host
- * names itself to its children (`work-background`): nobody types in one,
- * so it is an agent's, however it was started.
+ * Whether a pi running under the host keyed `hostKey` is a background
+ * host's conversation (`work-background`): nobody types in one, so it
+ * is an agent's, however it was started. The key is the running host's
+ * (`hosted()`), nothing for a pi of its own, a terminal's among them.
  */
-export function isBackgroundConversation(env: NodeJS.ProcessEnv): boolean {
-	return /-background$/.test(env.PI_HOST_KEY?.trim() ?? "");
+export function isBackgroundConversation(
+	hostKey: string | undefined = hosted()?.key,
+): boolean {
+	return /-background$/.test(hostKey?.trim() ?? "");
 }
 
 /** Let subagents and fresh spawns join the first stage, saying why. */
@@ -330,19 +356,48 @@ export function leaveSpawns(folder: string = stageFolder()): boolean {
 }
 
 /**
- * Whether the fence takes this pi by default: a session listed for the
- * first stage, by its id or its spawn's token, a subagent once spawns
- * join, or a background host's conversation once everyone joins.
+ * Whether the fence takes this pi by default, as its stage stands now: a
+ * session listed for the first stage, by its id or its spawn's token, a
+ * subagent once spawns join, or a conversation of the background host
+ * keyed `hostKey` once everyone joins.
  */
 export function inFirstStage(
 	env: NodeJS.ProcessEnv,
 	argv: readonly string[] = process.argv,
 	folder: string = stageFolder(),
+	hostKey: string | undefined = hosted()?.key,
 ): boolean {
 	return (
 		(isSubagent(env) && spawnsJoin(folder)) ||
-		(isBackgroundConversation(env) && everyoneJoins(folder)) ||
+		(isBackgroundConversation(hostKey) && everyoneJoins(folder)) ||
 		listedForStage(startedSession(env, argv), folder) ||
 		listedForStage(env[STAGE_VARIABLE]?.trim(), folder)
 	);
+}
+
+/** The stage each session read as it started, by session and folder. */
+const asStarted = new Map<string, boolean>();
+
+/**
+ * Whether the fence takes this pi by default, as its stage stood when
+ * its session first asked: a session's bash takes its sandbox as it
+ * starts, so what it asks later must agree with it.
+ */
+export function inFirstStageAsStarted(
+	env: NodeJS.ProcessEnv,
+	argv: readonly string[] = process.argv,
+	folder: string = stageFolder(),
+	hostKey: string | undefined = hosted()?.key,
+): boolean {
+	const key = [
+		folder,
+		startedSession(env, argv) ?? "",
+		env[STAGE_VARIABLE]?.trim() ?? "",
+		hostKey ?? "",
+	].join("\0");
+	const read = asStarted.get(key);
+	if (read !== undefined) return read;
+	const now = inFirstStage(env, argv, folder, hostKey);
+	asStarted.set(key, now);
+	return now;
 }
