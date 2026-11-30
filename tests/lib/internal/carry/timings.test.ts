@@ -245,9 +245,9 @@ describe("timing an act of a carry", () => {
 	it("answers whether it wrote the line", () => {
 		const { env } = stateEnv();
 
-		expect(appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env)).toBe(
-			true,
-		);
+		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+		expect(wrote, "a whole line is said written").toBe(true);
 	});
 
 	it("ends a line written short with a newline of its own, so the next starts clean", () => {
@@ -279,7 +279,7 @@ describe("timing an act of a carry", () => {
 
 		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
 
-		expect(wrote).toBe(false);
+		expect(wrote, "a linked timings folder is said unwritten").toBe(false);
 		expect(readdirSync(elsewhere)).toEqual([]);
 	});
 
@@ -292,8 +292,11 @@ describe("timing an act of a carry", () => {
 
 		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
 
-		expect(wrote).toBe(false);
-		expect(existsSync(elsewhere)).toBe(false);
+		expect(wrote, "a linked day's log is said unwritten").toBe(false);
+		expect(
+			existsSync(elsewhere),
+			"nothing lands where the link points",
+		).toBe(false);
 	});
 
 	it("never throws when its folder can't be made", () => {
