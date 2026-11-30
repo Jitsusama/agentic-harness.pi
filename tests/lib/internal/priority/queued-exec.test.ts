@@ -644,4 +644,31 @@ describe("a push check put through the machine's queue", () => {
 		expect(ran, "it ran on past its call").not.toBe("hung");
 		if (ran !== "hung") expect(ran.code).toBe(EXIT_ABORTED);
 	}, 20_000);
+
+	it("stops a queued check whose call had already stopped", async () => {
+		keepQueue();
+		const call = new AbortController();
+		call.abort();
+		// Stops only on the signal it is handed, fired before it was asked or after.
+		const ownSignalOnly =
+			({ signal }: CheckLimit): Exec =>
+			() =>
+				new Promise((resolve) => {
+					const stopped = () =>
+						resolve({ code: EXIT_ABORTED, stdout: "", stderr: "" });
+					if (signal?.aborted) stopped();
+					else signal?.addEventListener("abort", stopped);
+				});
+		const hung = new Promise<"hung">((resolve) => {
+			setTimeout(() => resolve("hung"), 5000); // any time: far past an at-once stop, short of the test's limit
+		});
+		const ran = await Promise.race([
+			withCallSignal(call.signal, () =>
+				queuedCheck("cargo build", root, 30, ownSignalOnly, 50),
+			),
+			hung,
+		]);
+		expect(ran, "it ran on under a call already stopped").not.toBe("hung");
+		if (ran !== "hung") expect(ran.code).toBe(EXIT_ABORTED);
+	}, 20_000);
 });
