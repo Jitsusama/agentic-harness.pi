@@ -48,23 +48,34 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-function keepQueue(): void {
+/** A kept queue, giving each turn as it is asked unless `holding`. */
+function keepQueue(holding = false): void {
 	undo = queueHeavyWork({
 		folder: queueFolder(dir, {
 			isRunning: () => true,
 			cgroupOf: () => undefined,
 		}),
 		session: "session-a",
-		room: () => ({
-			availableGib: 40,
-			memoryPressure: 0,
-			vms: 0,
-			cpuPressure: 0,
-			cores: 16,
-			pressure: { cpu: 0, memory: 0, io: 0 },
-		}),
+		room: () => (holding ? undefined : roomy),
 		cgroupFor: () => undefined,
 	});
+}
+
+const roomy = {
+	availableGib: 40,
+	memoryPressure: 0,
+	vms: 0,
+	cpuPressure: 0,
+	cores: 16,
+	pressure: { cpu: 0, memory: 0, io: 0 },
+};
+
+/** Gives the one job waiting its turn by hand, `afterMs` from now. */
+function giveTurnAfter(afterMs: number): void {
+	setTimeout(() => {
+		const [job] = jobs();
+		if (job) writeFileSync(join(dir, `${job.id}.turn`), "");
+	}, afterMs);
 }
 
 /** An exec that answers at once and remembers what it was asked. */
@@ -522,6 +533,38 @@ describe("a push check put through the machine's queue", () => {
 		// The 30-second sleep was stopped with its shell, not waited out.
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
+
+	it("leaves the time a check waits for its turn off its own seconds", async () => {
+		keepQueue(true);
+		giveTurnAfter(2000); // twice the check's own second: a clock from its start would stop it
+		const started = Date.now();
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			1,
+			real(standIn("echo built")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(0);
+		expect(ran.stdout).toContain("built");
+		expect(Date.now() - started).toBeGreaterThanOrEqual(2000);
+	}, 20_000);
+
+	it("stops a check its own seconds after a turn that came late", async () => {
+		keepQueue(true);
+		giveTurnAfter(2000);
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			1,
+			real(standIn("echo building; sleep 30")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(EXIT_TIMED_OUT);
+		expect(ran.stdout).toContain("building");
+	}, 20_000);
 
 	it("answers a queued check's own exit", async () => {
 		keepQueue();
