@@ -65,6 +65,7 @@ import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
+import type { OwnFolders } from "./fence-own.ts";
 import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
 import {
 	mountsWithin,
@@ -611,7 +612,25 @@ function macFenceText(
 	// strict's Landlock runs inside the fence's mounts, so it writes there
 	// no more than the fence lets it, and here a grant laid last would
 	// reopen what a mount above the folder closed (67FEB45D, 30 November).
-	const granted = !fenceRefusesWrite(folder, fencePlace, place.disk);
+	// Judged with the home and the quests' roots spelled as the volume
+	// spells the folder, since the judge compares names: a home given in
+	// other case would otherwise put no scratch inside its root, and the
+	// grant would come back (#2563's light round, A).
+	const asOnDisk = (folders: OwnFolders | undefined) =>
+		folders && {
+			root: onDisk(folders.root),
+			...(folders.own ? { own: onDisk(folders.own) } : {}),
+		};
+	const granted = !fenceRefusesWrite(
+		folder,
+		{
+			...fencePlace,
+			home: onDisk(real(home)),
+			scratch: asOnDisk(scratch),
+			share: asOnDisk(share),
+		},
+		place.disk,
+	);
 	const strict =
 		ask.kind === STRICT
 			? [

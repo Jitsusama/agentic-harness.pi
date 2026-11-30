@@ -425,7 +425,7 @@ describe("the fence on a Mac", () => {
 	// settings and hooks there would be written, and git
 	// runs those outside the fence (67FEB45D, 30 November). On Linux
 	// strict's Landlock runs inside the fence's mounts, which hold.
-	it("writes no folder the fence keeps read-only when strict, as on Linux", () => {
+	it("writes nothing in another quest's scratch when strict, as on Linux", () => {
 		vi.stubEnv("XDG_CACHE_HOME", join(home, ".cache"));
 		try {
 			const root = questWorkspacesRoot();
@@ -454,6 +454,37 @@ describe("the fence on a Mac", () => {
 						deciding(made.text, join(folder, refused), "file-write*"),
 						`${kind}: ${refused}`,
 					).toMatch(/^\(deny /);
+				}
+			}
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	// The other side of the gate above: what the fence lets the session
+	// write, strict still writes (#2563's light round, B).
+	it("writes its own quest's scratch when strict, as the fence does", () => {
+		vi.stubEnv("XDG_CACHE_HOME", join(home, ".cache"));
+		try {
+			const root = questWorkspacesRoot();
+			const folder = join(root, "QEST-1", "tmp", "probe");
+			mkdirSync(join(folder, "bare.git", "hooks"), { recursive: true });
+			for (const kind of ["fence", "strict"] as const) {
+				const made = fenceRunText(
+					{ kind, folder, words: ["true"] },
+					{
+						env: { TMPDIR: join(root, "QEST-1", "tmp") },
+						home,
+						platform: "darwin",
+						sandboxExec: "/usr/bin/sandbox-exec",
+					},
+				);
+				if (!("text" in made)) throw new Error(JSON.stringify(made));
+				for (const written of ["bare.git/config", "out"]) {
+					expect(
+						deciding(made.text, join(folder, written), "file-write*"),
+						`${kind}: ${written}`,
+					).toMatch(/^\(allow /);
 				}
 			}
 		} finally {
