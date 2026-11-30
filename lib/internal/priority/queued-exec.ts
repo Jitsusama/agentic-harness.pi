@@ -167,9 +167,10 @@ function behind(
  * here rather than by a `timeout` program, which a Mac lacks and which
  * leaves the group it is stopped through (the light round's A and B).
  * Unlike the bash tool's, it counts a stretch the shell spends frozen.
- * The call it runs for stops it too, whether or not the exec reads the
- * call, and a check its call stopped first answers as stopped, though
- * its clock runs out while the stopped shell has its grace to exit.
+ * The call it runs for stops it too, queued or not, whether or not the
+ * exec reads the call, and a check its call stopped first answers as
+ * stopped, though its clock runs out while the stopped shell has its
+ * grace to exit.
  */
 export async function queuedCheck(
 	run: string,
@@ -181,11 +182,14 @@ export async function queuedCheck(
 	const limitMs = seconds * MS_PER_SECOND;
 	const shell = queuedCommand(run, cwd);
 	const job = queuedJobOf(shell);
+	const call = callSignal();
 	if (job === undefined) {
-		return await execFor({ timeoutMs: limitMs })("bash", ["-c", run]);
+		return await execFor({
+			timeoutMs: limitMs,
+			...(call === undefined ? {} : { signal: call }),
+		})("bash", ["-c", run]);
 	}
 	const stop = new AbortController();
-	const call = callSignal();
 	const stopWithCall = () => stop.abort(call?.reason);
 	if (call?.aborted) stopWithCall();
 	else call?.addEventListener("abort", stopWithCall, { once: true });
