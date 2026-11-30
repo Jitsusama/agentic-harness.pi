@@ -1592,6 +1592,33 @@ describe("a tree a sweep is removing", () => {
 		}
 	});
 
+	it("says the records couldn't be read when a removal's hold or reopening faults", async () => {
+		// The sweep keeps the tree on that, as it keeps one a take can't read
+		// for, rather than ending a run of hundreds there.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const recall = memory.recall.bind(memory);
+		const faulting = () => {
+			memory.recall = () => {
+				memory.recall = recall;
+				throw readFault();
+			};
+		};
+
+		faulting();
+		await expect(
+			memory.holdWhileUnheld(tree.path, running().lock, sweeping()),
+			"what the hold said",
+		).rejects.toBeInstanceOf(RecordsUnreadable);
+		faulting();
+		await expect(
+			memory.reopenWorked(tree, sweeping()),
+			"what the reopening said",
+		).rejects.toBeInstanceOf(RecordsUnreadable);
+		expect(memory.recall()[0]?.going, "its mark").toBeUndefined();
+	});
+
 	it("throws a bug's error in a take's reading as it came", async () => {
 		// Only a fault the system raised keeps the tree; a bug ends the run,
 		// rather than hiding as a kept tree.

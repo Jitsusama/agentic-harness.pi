@@ -213,6 +213,9 @@ export interface TreeMemory {
 	 * filed a twin and ended since the caller last looked leaves only that
 	 * ask behind, which no other gate sees. A marked record's ask is the
 	 * one its mark kept, as for the marks written here.
+	 *
+	 * Throws {@link RecordsUnreadable}, marking nothing, when the system
+	 * faults reading the records, as {@link whileUnheld} does.
 	 */
 	holdWhileUnheld(
 		path: string,
@@ -282,7 +285,8 @@ export interface TreeMemory {
 	 * through every gate. Answers `reopened` when it cleared them, `in-use`,
 	 * clearing nothing, while such a session still runs, and `unworked` when
 	 * none stopped there, another removal of it runs, or nobody worked there
-	 * since.
+	 * since. Throws {@link RecordsUnreadable}, clearing nothing, when the
+	 * system faults reading the records, as {@link whileUnheld} does.
 	 */
 	reopenWorked(tree: HeldTree, facts?: ProcessFacts): Promise<Reopened>;
 	/**
@@ -411,6 +415,21 @@ function isSystemFault(error: unknown): boolean {
 		typeof (error as NodeJS.ErrnoException).code === "string" &&
 		typeof (error as NodeJS.ErrnoException).errno === "number"
 	);
+}
+
+/**
+ * What `read` answers, a reading of a tree's records that says whether a
+ * session holds it: a fault the system raised in it throws
+ * {@link RecordsUnreadable}, for the caller to keep the tree. Anything
+ * else, a bug's, is thrown as it came.
+ */
+function holdersRead<T>(read: () => T): T {
+	try {
+		return read();
+	} catch (error) {
+		if (isSystemFault(error)) throw new RecordsUnreadable(error);
+		throw error;
+	}
 }
 
 /**
@@ -1572,22 +1591,13 @@ export function createTreeMemory(
 		},
 
 		async whileUnheld(path, take, facts = systemFacts) {
-			// Every reading here says whether a session holds the tree, so a
-			// fault the system raised in any is told apart, for the caller to
-			// keep the tree. Anything else, a bug's, is thrown as it came.
-			const reading = <T>(read: () => T): T => {
-				try {
-					return read();
-				} catch (error) {
-					if (isSystemFault(error)) throw new RecordsUnreadable(error);
-					throw error;
-				}
-			};
-			const records = (): readonly HeldTree[] => reading(() => this.recall());
+			// Every reading here says whether a session holds the tree.
+			const records = (): readonly HeldTree[] =>
+				holdersRead(() => this.recall());
 			const found = records().find((one) => one.path === path);
 			if (found === undefined) return undefined;
 			let taken: HeldTree | undefined;
-			const keys = reading(() => keysAt(found));
+			const keys = holdersRead(() => keysAt(found));
 			const locked = new Set(keys);
 			const unlocked = (): boolean =>
 				records().some(
@@ -1663,7 +1673,10 @@ export function createTreeMemory(
 			stopped,
 			unaskedSince,
 		) {
-			const found = this.recall().filter((one) => one.path === path);
+			// Every reading here says whether a session holds the tree.
+			const records = (): readonly HeldTree[] =>
+				holdersRead(() => this.recall());
+			const found = records().filter((one) => one.path === path);
 			if (found.length === 0) return undefined;
 			const locked = new Set(found.map((one) => one.identity.key));
 			const us = await holderNow(facts);
@@ -1675,7 +1688,7 @@ export function createTreeMemory(
 			await underLocks(
 				found.map((one) => one.identity.key),
 				async () => {
-					const trees = this.recall().filter((one) => one.path === path);
+					const trees = records().filter((one) => one.path === path);
 					const first = trees[0];
 					if (first === undefined) return;
 					// One under a key not locked here came since the read above,
@@ -1711,7 +1724,7 @@ export function createTreeMemory(
 					// marks: a twin filed while they ran is left as one filed
 					// before them is.
 					if (
-						this.recall().some(
+						records().some(
 							(tree) => tree.path === path && !locked.has(tree.identity.key),
 						)
 					) {
@@ -1868,12 +1881,15 @@ export function createTreeMemory(
 		},
 
 		async reopenWorked(tree, facts = systemFacts) {
-			const keys = this.recall()
+			// Every reading here says whether a session works in the tree.
+			const records = (): readonly HeldTree[] =>
+				holdersRead(() => this.recall());
+			const keys = records()
 				.filter((one) => one.path === tree.path)
 				.map((one) => one.identity.key);
 			let reopened: Reopened = "unworked";
 			await underLocks([tree.identity.key, ...keys], async () => {
-				const trees = this.recall().filter((one) => one.path === tree.path);
+				const trees = records().filter((one) => one.path === tree.path);
 				const stopped = trees.filter((one) => one.going !== undefined);
 				if (stopped.length === 0 || !workedSinceMark(trees)) return;
 				for (const one of stopped) {
