@@ -283,6 +283,26 @@ describe("spawn through the desktop's launcher", () => {
 	it("opens nothing for a named model where the realm starts another agent", async () => {
 		// A realm starting pi-claude in pi's place would drop the model.
 		const { state, id } = await quest();
+		// A provider naming a budget for the folder, so a spawn placed before
+		// it is refused would name it on the quest.
+		const events = new EventEmitter();
+		const bus = {
+			on: (channel: string, handler: (data: unknown) => void) => {
+				events.on(channel, handler);
+				return () => events.off(channel, handler);
+			},
+			emit: (channel: string, data?: unknown) => events.emit(channel, data),
+		};
+		keepQuestBudget(fakePi({ events: bus }), state, {
+			journal: () => undefined,
+		});
+		registerBudgetProvider(bus, {
+			id: "places",
+			precedence: 0,
+			resolve: async () => ({ kind: "unknown" }),
+			budgetFor: async () => "delta",
+		});
+		const nodeAsked: unknown[] = [];
 		const nodeDir = join(tmpRoot, "run", "mycelium");
 		mkdirSync(nodeDir, { recursive: true });
 		const machines = [
@@ -295,6 +315,7 @@ describe("spawn through the desktop's launcher", () => {
 			client.setEncoding("utf8");
 			client.on("data", (line: string) => {
 				const asked = JSON.parse(line.trim()) as unknown;
+				nodeAsked.push(asked);
 				client.write(
 					asked === "Machines"
 						? `${JSON.stringify({ Ok: { Machines: machines } })}\n`
@@ -324,11 +345,17 @@ describe("spawn through the desktop's launcher", () => {
 			);
 			expect(handed()).toBeUndefined();
 			expect(opened).toBeUndefined();
-			// Refused before it is placed, so nothing names its budget or stages it.
-			const journey = join(state.questsRoot, id, "JOURNEY.md");
+			// Refused before it is placed, so nothing names its budget and the
+			// node is asked only what its machines start.
+			const readme = readFileSync(
+				join(state.questsRoot, id, "README.md"),
+				"utf8",
+			);
 			expect(
-				existsSync(journey) ? readFileSync(journey, "utf8") : "",
-			).not.toMatch(/budget/i);
+				parseQuestFrontMatter(readme)?.frontMatter._extra?.budget,
+			).toBeUndefined();
+			expect(nodeAsked.every((asked) => asked === "Machines")).toBe(true);
+			expect(nodeAsked.length).toBeGreaterThan(0);
 		} finally {
 			vi.unstubAllEnvs();
 			await new Promise((closed) => node.close(closed));
