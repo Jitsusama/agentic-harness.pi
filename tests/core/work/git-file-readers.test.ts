@@ -552,7 +552,7 @@ describe("a re-cut's cleanup", () => {
 		["a trailing slash", "ref: refs/heads/joel/\n"],
 		["two dots within a part", "ref: refs/heads/a..b\n"],
 		["a part ending .lock", "ref: refs/heads/main.lock\n"],
-		["a part ending with a dot", "ref: refs/heads/main.\n"],
+		["a name ending with a dot", "ref: refs/heads/main.\n"],
 		...["~", "^", ":", "?", "*", "[", "\\", "@{"].map(
 			(refused): [string, string] => [
 				`a ${refused} git refuses in a name`,
@@ -590,6 +590,8 @@ describe("a re-cut's cleanup", () => {
 		// Git takes a name in any script, as `worktree add -b café` writes.
 		["an accented branch", "ref: refs/heads/caf\u00e9\n"],
 		["a branch in another script", "ref: refs/heads/\u679d\n"],
+		// Git refuses a dot ending the whole name, never one ending a part.
+		["a folder ending with a dot", "ref: refs/heads/v1./fix\n"],
 		// What git writes in a reftable repository's entry, whose refs
 		// are in its tables.
 		["reftable's stub", "ref: refs/heads/.invalid\n"],
@@ -667,20 +669,68 @@ describe("a re-cut's cleanup", () => {
 	it.each([
 		["a leading space", " ../..\n"],
 		["a way round through a folder of its own", "x/../../..\n"],
-		["the repository's folder by its whole path", ""],
+		["a whole path that isn't the repository's", "/elsewhere\n"],
 	])(
 		"takes a commondir saying %s as naming another folder, as git may read it",
 		(_, said) => {
-			// Git reads the folder physically, past a link the tree chose, and
-			// only ever writes ../.., so any other text is judged, never followed.
+			// Git reads the folder physically, past a link the tree chose, so any
+			// text but the repository's own is judged, never followed.
 			const { repo, own, tree } = layout("odd-common-text");
 			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
-			writeFileSync(join(own, "commondir"), said === "" ? `${repo}\n` : said);
+			writeFileSync(join(own, "commondir"), said);
 			writeFileSync(join(own, "HEAD"), ON_MAIN);
 
 			expect(oddAt(repo)).toBe(own);
 		},
 	);
+
+	it.each([
+		["", "as git writes it"],
+		["/", "with a trailing slash, as libgit2 may write it"],
+	])(
+		"takes a commondir naming the repository's folder by its whole path%s, %s",
+		(slash) => {
+			const { repo, own, tree } = layout("whole-common");
+			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+			writeFileSync(join(own, "commondir"), `${repo}${slash}\n`);
+			writeFileSync(join(own, "HEAD"), ON_MAIN);
+
+			expect(oddAt(repo)).toBeUndefined();
+		},
+	);
+
+	it("refuses an entry whose branch is reached through a folder that is a link", () => {
+		// A look at the branch follows each folder on its way, and a link the
+		// tree made there may lead to a mount that never answers.
+		const { repo, own, tree } = layout("linked-refs");
+		const outside = join(root, "outside-refs");
+		mkdirSync(outside, { recursive: true });
+		writeFileSync(join(outside, "fix"), `${"c".repeat(40)}\n`);
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/joel/fix\n");
+		mkdirSync(join(own, "refs", "heads"), { recursive: true });
+		symlinkSync(outside, join(own, "refs", "heads", "joel"));
+
+		expect(oddAt(repo)).toBe(own);
+		expect(wordsOf(repo)).toMatch(
+			/the branch git's entry at .* has its HEAD on/,
+		);
+	});
+
+	it("refuses an entry whose rebase folder is a link, naming the folder", () => {
+		const { repo, own, tree } = layout("linked-rebase");
+		const outside = join(root, "outside-rebase");
+		mkdirSync(outside, { recursive: true });
+		writeFileSync(join(outside, "head-name"), "refs/heads/main\n");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "HEAD"), ON_MAIN);
+		symlinkSync(outside, join(own, "rebase-merge"));
+
+		expect(oddAt(repo)).toBe(own);
+		expect(wordsOf(repo)).toMatch(
+			/holds its rebase-merge as something other.*move that entry's rebase-merge aside/,
+		);
+	});
 
 	it("names a commondir that is a folder as its commondir, never as unread for now", () => {
 		// A read here that fails for good fails git too, so its words say the
