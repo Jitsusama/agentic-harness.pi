@@ -30,6 +30,7 @@ import { keptApart } from "../../../../lib/internal/shell/kept-apart.ts";
 // pi exports none of its tracking; the file its bash imports is read
 // here as it is, the one module pi's own spawn adds each shell to.
 import { killTrackedDetachedChildren } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/utils/shell.js";
+import { until } from "../../../support/until.ts";
 
 let dir: string;
 const running: number[] = [];
@@ -53,15 +54,6 @@ afterEach(() => {
 /** Whether a process is still there. */
 function alive(pid: number): boolean {
 	return existsSync(`/proc/${pid}`);
-}
-
-/** Wait, a tenth of a second at a time, for `done` to hold. */
-async function until(what: string, done: () => boolean): Promise<void> {
-	for (let look = 0; look < 50; look++) {
-		if (done()) return;
-		await new Promise((settle) => setTimeout(settle, 100));
-	}
-	throw new Error(`waited 5 s for ${what}`);
 }
 
 /**
