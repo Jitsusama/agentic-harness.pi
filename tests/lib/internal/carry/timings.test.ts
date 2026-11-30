@@ -15,7 +15,7 @@ import {
 	writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
 	type Act,
 	appendTiming,
@@ -327,12 +327,10 @@ describe("timing an act", () => {
 		expect(timings, "an act no one could judge goes untimed").toEqual([]);
 	});
 
-	it("refuses a hook that answers a promise, which no one would wait on", async () => {
-		await timedAct(
-			fakeReading(),
-			// @ts-expect-error: an async hook would be let go unwaited.
-			async () => {},
-			async () => "carried",
-		);
+	it("refuses a hook that answers a promise, which no one would wait on", () => {
+		type Hook = Parameters<typeof timedAct>[1];
+
+		expectTypeOf<ReturnType<Hook>>().toEqualTypeOf<undefined>();
+		expectTypeOf<() => Promise<void>>().not.toExtend<Hook>();
 	});
 });
