@@ -179,9 +179,12 @@ describe("resolving a reference", () => {
 				stderr: "/src/world is a repository the sandbox doesn't keep read-only",
 			},
 		]);
-		await expect(engine.resolve("123", "/src/world")).rejects.toThrow(
-			"because git wouldn't run in the checkout: /src/world is a repository the sandbox doesn't keep read-only",
+		const refused = engine.resolve("123", "/src/world");
+		await expect(refused).rejects.toThrow(
+			"because git wouldn't run there: /src/world is a repository the sandbox doesn't keep read-only",
 		);
+		// A shape of the person's own still needs its mapping, git or no git.
+		await expect(refused).rejects.toThrow(/review\.references/);
 	});
 });
 

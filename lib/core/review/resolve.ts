@@ -137,14 +137,12 @@ function firstClaim(
 }
 
 /**
- * The guidance a refusal carries, or the guard's reason where git was
- * refused in the checkout, since a bare number needs the checkout and
- * no mapping or pin mends the refusal.
+ * The guidance a refusal carries, and the guard's reason where git was
+ * refused in the checkout: a bare number needs the checkout, which no
+ * mapping or pin mends, while a shape of the person's own still needs
+ * its mapping.
  */
 function refusalMessage(absentMapped: string[], refused?: string): string {
-	if (refused !== undefined) {
-		return `No review provider recognized that reference here, because git wouldn't run in the checkout: ${refused}`;
-	}
 	const parts = [
 		"No review provider recognized that reference.",
 		"Map its shape under review.references, or pin the repo",
@@ -154,6 +152,11 @@ function refusalMessage(absentMapped: string[], refused?: string): string {
 		parts.push(
 			`Config names ${absentMapped.join(", ")} for this repo, but`,
 			"no provider registered under that id.",
+		);
+	}
+	if (refused !== undefined) {
+		parts.push(
+			`A number in this checkout can't be read either, because git wouldn't run there: ${refused}`,
 		);
 	}
 	return parts.join(" ");
