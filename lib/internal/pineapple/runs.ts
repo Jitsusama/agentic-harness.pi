@@ -16,6 +16,14 @@
  * another, and is no wall against a session set on getting past it.
  */
 
+import {
+	givenLine,
+	type LineOptions,
+	type Options,
+	optionsEnd,
+	takesNext,
+} from "./options.ts";
+
 /** What a command runs: its words, or a line a shell reads. */
 export type Runs =
 	| { readonly argv: string[]; readonly opaque?: string }
@@ -26,15 +34,6 @@ export const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 
 /** A shell's options word that holds `-c`, alone or among others. */
 const RUNS_LINE = /^-[A-Za-z]*c[A-Za-z]*$/;
-
-/**
- * A program's options: the single letters that take a value, and the
- * long options that do, written without their `=`.
- */
-interface Options {
-	readonly letters: string;
-	readonly long?: ReadonlySet<string>;
-}
 
 /** Words that run the command after them: their options, and how many words they take. */
 const WRAPPERS = new Map<string, Options & { readonly takes: number }>([
@@ -263,35 +262,6 @@ const SCREEN_REACHES = new Set([
 ]);
 
 /**
- * Where a program's own options end: the index of its first word that
- * isn't one, past a `--`. A short option whose last letter takes a value
- * takes the next word; one whose value follows its letter, or a long
- * option written with `=`, takes none.
- */
-function optionsEnd(args: string[], options: Options, from = 0): number {
-	let at = from;
-	while (at < args.length) {
-		const word = args[at] ?? "";
-		if (word === "--") return at + 1;
-		if (!word.startsWith("-") || word === "-") return at;
-		at += takesNext(word, options) ? 2 : 1;
-	}
-	return at;
-}
-
-/** Whether an option word takes the word after it as its value. */
-function takesNext(word: string, options: Options): boolean {
-	if (word.startsWith("--"))
-		return !word.includes("=") && (options.long?.has(word) ?? false);
-	const letters = word.slice(1);
-	for (let at = 0; at < letters.length; at += 1) {
-		if (options.letters.includes(letters[at] ?? ""))
-			return at === letters.length - 1;
-	}
-	return false;
-}
-
-/**
  * Privilege wrappers that open a shell of their own, reading stdin, when
  * left with no command: given one of these options, or, for `run0`, any.
  */
@@ -303,14 +273,6 @@ const OPENS_SHELL = new Map<string, RegExp>([
 
 /** The shell a wrapper with no command opens, standing for any. */
 const OPENED = ["sh"];
-
-/**
- * A program's options, as `Options` says, and the long ones that hand it
- * a line to run as its `-c` does.
- */
-interface LineOptions extends Options {
-	readonly lines: ReadonlySet<string>;
-}
 
 /** su's options: `-s /bin/zsh` takes a value, `--command` a line. */
 const SU: LineOptions = {
@@ -351,37 +313,6 @@ const SCRIPT_WORDS: Options = {
 /** The line su runs, as `givenLine` reads it. */
 function suLine(args: string[]): string | undefined {
 	return givenLine(args, SU);
-}
-
-/**
- * The line a program given `options` runs, read as getopt reads its
- * words wherever they sit: from `-c`, alone or in a cluster such as
- * `-lc`, its line the rest of the cluster or else the next word, or from
- * one of its long line options; none when it is given no line.
- */
-function givenLine(args: string[], options: LineOptions): string | undefined {
-	for (let at = 0; at < args.length; at += 1) {
-		const word = args[at] ?? "";
-		if (word === "--") return undefined;
-		if (word.startsWith("--")) {
-			const equals = word.indexOf("=");
-			const name = equals < 0 ? word : word.slice(0, equals);
-			const value = equals < 0 ? undefined : word.slice(equals + 1);
-			if (options.lines.has(name)) return value ?? args[at + 1];
-			if (options.long?.has(name) && value === undefined) at += 1;
-			continue;
-		}
-		if (!word.startsWith("-") || word === "-") continue;
-		for (let letter = 1; letter < word.length; letter += 1) {
-			const option = word[letter] ?? "";
-			if (option !== "c" && !options.letters.includes(option)) continue;
-			const joined = word.slice(letter + 1);
-			if (option === "c") return joined === "" ? args[at + 1] : joined;
-			if (joined === "") at += 1;
-			break;
-		}
-	}
-	return undefined;
 }
 
 /**
