@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import {
 	callComment,
 	callShellNow,
-	callShellsNow,
 	environmentsNow,
 	environOf,
 	namesCall,
@@ -141,7 +140,6 @@ describe("a Mac's ps", () => {
 		);
 		expect(environmentsNow(ps)).toBeUndefined();
 		expect(callShellNow(callShell.pid, MARK, undefined, ps)).toBeUndefined();
-		expect(callShellsNow(MARK, ps)).toBeUndefined();
 	});
 
 	it("runs its ps in UTC and the C locale", () => {
@@ -218,15 +216,5 @@ describe("a call's shell on a Mac", () => {
 		expect(asked).toEqual([
 			["-ww", "-o", "pid=,pgid=,lstart=,command=", "-p", `${callShell.pid}`],
 		]);
-	});
-
-	it("is found on the whole table, each proved alone", () => {
-		const twin: FakeProcess = { ...callShell, pid: 6262, group: 6262 };
-		const ps = fakePs(() => [shell, callShell, twin]);
-		expect(callShellsNow(MARK, ps)).toEqual([
-			{ pid: callShell.pid, group: callShell.group },
-			{ pid: twin.pid, group: twin.group },
-		]);
-		expect(callShellsNow("another", ps), "another call's").toEqual([]);
 	});
 });

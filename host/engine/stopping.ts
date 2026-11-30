@@ -171,8 +171,9 @@ export function stopKeeping(options: {
 		// Where a look can't name by mark all a call left, as a loop asleep in
 		// Apple's programs on a Mac, the stop keeps the whole conversation,
 		// to its close or the day's end, rather than end what it couldn't see.
+		// A note that didn't land keeps nothing, so its reap waits.
 		if (table.marksHidden === true) {
-			left.keepWhole(sessionId);
+			if (!left.keepWhole(sessionId)) return "unread";
 			report(
 				`Kept running through ${sessionId}'s ${stop} all it left, since this machine's process table can't name every process by its call`,
 			);

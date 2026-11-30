@@ -294,23 +294,3 @@ export function callShellNow(
 		return false;
 	return row.group;
 }
-
-/**
- * The shells `ps` shows of the call `mark` names, each with its group,
- * found on the whole table and proved alone (`callShellNow`), or
- * undefined when the table can't be read.
- */
-export function callShellsNow(
-	mark: string,
-	ps: Ps = machinePs,
-): { readonly pid: number; readonly group: number }[] | undefined {
-	const text = ps.readNow(ROWS_ARGS);
-	if (text === undefined) return undefined;
-	const shells: { pid: number; group: number }[] = [];
-	for (const row of parsePsRows(text).values()) {
-		if (!namesCall(row.command, mark)) continue;
-		const group = callShellNow(row.pid, mark, undefined, ps);
-		if (typeof group === "number") shells.push({ pid: row.pid, group });
-	}
-	return shells;
-}

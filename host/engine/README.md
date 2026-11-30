@@ -475,7 +475,11 @@ the conversation's marker, but for the mark its whole environment
 carries. It writes them to `left-running.json` in its state folder, and
 says so in the journal. Every reap after spares them for a day: the
 stop's own, the wake's and the next host's at its start. What an
-extension started carries no call's mark and ends with the stop. A
+extension started carries no call's mark and ends with the stop, but
+on a Mac, where Apple's programs show `ps` no environment, so no look
+can name all a call left: there a stop keeps the whole conversation,
+extensions' processes too, to its close or a day after its last stop.
+A stop whose note fails to write ends nothing, and its reap waits. A
 release to another holder, or pi replacing the conversation in its
 seat, hands it on and keeps the same way. A close for good, parked or
 running, drops the conversation's notes and ends what its parks kept,

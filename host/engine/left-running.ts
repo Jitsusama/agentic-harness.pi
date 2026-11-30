@@ -20,7 +20,8 @@
  * by its mark before the look, or it is carried to the next host and
  * left out, so what is still marked then is what ended calls left. What
  * an extension started carries no call's mark, and still ends with the
- * stop. A release or pi's replacement in the seat hands the conversation
+ * stop, but on a Mac, whose look can't name all a call left, where the
+ * stop keeps the whole conversation (`keepWhole`). A release or pi's replacement in the seat hands the conversation
  * on, and keeps the same way. A close for good notes nothing and drops
  * the conversation's notes, so what its earlier parks kept ends with it,
  * parked or running.
@@ -76,8 +77,11 @@ function unknownNotes(what: string): Error {
 export interface LeftRunning {
 	/** Note that a stopping conversation's ended calls, by these marks, left processes running. */
 	note(session: string, marks: Iterable<string>): void;
-	/** Note that a stopping conversation keeps every process, since which of its calls left what is unread. */
-	keepWhole(session: string): void;
+	/**
+	 * Note that a stopping conversation keeps every process, since which of
+	 * its calls left what can't be read, answering whether the note landed.
+	 */
+	keepWhole(session: string): boolean;
 	/**
 	 * What a reap spares: what is carried, and what parks noted within a
 	 * day, in the conversation `session`'s own folder too when one is named.
@@ -272,15 +276,18 @@ export function leftRunning(options: {
 		return notesIn(text, now() - STRAY_FOR_MS);
 	}
 
-	/** Add `added` to the notes, each in place of an older one of its own. */
-	function add(session: string, added: readonly LeftCall[]): void {
-		if (added.length === 0) return;
+	/**
+	 * Add `added` to the notes, each in place of an older one of its own,
+	 * answering whether they landed.
+	 */
+	function add(session: string, added: readonly LeftCall[]): boolean {
+		if (added.length === 0) return true;
 		const fresh = new Set(added.map(({ mark }) => mark));
 		const left = readOf(leftFile());
 		// Writing only these would lose the notes it couldn't read.
 		if (left === undefined) {
 			options.report(unknownNotes(`note ${session}'s calls`));
-			return;
+			return false;
 		}
 		const replaced = (call: LeftCall) =>
 			call.whole === true
@@ -289,8 +296,10 @@ export function leftRunning(options: {
 		const kept = left.filter((call) => !replaced(call));
 		try {
 			writeWhole(leftFile(), `${JSON.stringify([...kept, ...added])}\n`);
+			return true;
 		} catch (error) {
 			options.report(error);
+			return false;
 		}
 	}
 
@@ -303,7 +312,7 @@ export function leftRunning(options: {
 			);
 		},
 		keepWhole(session) {
-			add(session, [{ session, mark: "", at: now(), whole: true }]);
+			return add(session, [{ session, mark: "", at: now(), whole: true }]);
 		},
 		spared(carried, session) {
 			return sparedFrom(

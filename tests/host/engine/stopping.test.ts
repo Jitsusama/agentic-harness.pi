@@ -134,12 +134,13 @@ describe("a park whose look at the table fails", () => {
 // whether forked or exec'd.
 describe("a park where some processes hide their marks", () => {
 	it("keeps all it left, through the wake's reap and the next host's start, to its close", async () => {
+		const gone = { key: HOST.key, mark: "77:0" };
 		const table = Object.assign(
 			countingTable({
 				1: {},
-				10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
-				11: conversationMarker("a", HOST),
-				20: conversationMarker("b", { key: HOST.key, mark: "77:0" }),
+				10: { ...conversationMarker("a", gone), [CALL_VARIABLE]: "call-1" },
+				11: conversationMarker("a", gone),
+				20: conversationMarker("b", gone),
 			}),
 			{ marksHidden: true as const },
 		);
@@ -156,6 +157,23 @@ describe("a park where some processes hide their marks", () => {
 		expect(table.killed.slice(1).sort(), "its own, at its close").toEqual([
 			10, 11,
 		]);
+	});
+
+	// #2495's light round at bc1aeeaa, A: a note that didn't land keeps nothing.
+	it("ends nothing where its note fails to land, and says its reap waited", async () => {
+		const table = Object.assign(
+			countingTable({
+				1: {},
+				10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+			}),
+			{ marksHidden: true as const },
+		);
+		const reported: unknown[] = [];
+		const stopping = keeping(table, reported);
+		mkdirSync(join(dirs.at(-1) ?? "", LEFT_FILE));
+		await stopping.afterRelease("a", { parking: true });
+		expect(table.killed, "a dev server a park keeps").toEqual([]);
+		expect(reported).toContain(`${REAP_WAITED} of a`);
 	});
 });
 
