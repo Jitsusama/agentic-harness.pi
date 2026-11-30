@@ -7,7 +7,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { reclaimTrees } from "../../../lib/core/work/reclaim.ts";
@@ -107,6 +107,34 @@ describe("taking back a tree nothing owns", () => {
 			/untracked|modified/,
 		);
 	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps a tree whose entry git may not look in, every file of it",
+		async () => {
+			// An unreadable entry tells nothing of whether a cut still holds
+			// it, so taking the tree would be a guess at someone's work.
+			// No untracked file is left in it, which git would refuse to remove
+			// over anyway, so only the entry's keeping decides.
+			const { local, tree } = await repoWithTree("unread");
+			const entry = `${local}/.git/worktrees/unread`;
+			const files = readdirSync(tree, { recursive: true }).sort();
+			chmodSync(entry, 0o000);
+			try {
+				const outcome = await reclaimTrees({ exec, mainPath: local }, [
+					{ path: tree, branch: "unread" },
+				]);
+
+				expect(outcome.trees[0]?.kind).toBe("refused");
+				expect(
+					readdirSync(tree, { recursive: true }).sort(),
+					"every file of the tree is kept",
+				).toEqual(files);
+				expect(files, "the tree held files to keep").toContain(".git");
+			} finally {
+				chmodSync(entry, 0o700);
+			}
+		},
+	);
 
 	it("does nothing at all when nothing was offered", async () => {
 		const { local, tree } = await repoWithTree("kept");

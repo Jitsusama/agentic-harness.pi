@@ -25,6 +25,7 @@ import { fullRefRefusal } from "../author.ts";
 import type { TreeProvider } from "../broker.ts";
 import { FETCHED_LATELY_MS, refreshStart } from "../fresh-start.ts";
 import { dropMergedBranch } from "../merged-branch.ts";
+import { oddCheckoutIn, oddLockIn, oddLockWords } from "../odd-entries.ts";
 import { GUARD_WORDS, looksCut, plainWords, strandedWhy } from "../stranded.ts";
 import { type TreeRequest, treeIdentity, treeSource } from "../tree.ts";
 import {
@@ -36,8 +37,6 @@ import {
 	lockState,
 	namedIn,
 	namingCount,
-	oddLockIn,
-	oddLockWords,
 } from "../tree-entries.ts";
 
 /**
@@ -175,6 +174,36 @@ function holdsAnything(path: string): boolean {
 function sameCommit(head: string, asked: string): boolean {
 	if (head === asked) return true;
 	return /^[0-9a-f]{7,}$/i.test(asked) && head.startsWith(asked.toLowerCase());
+}
+
+/**
+ * The refs {@link branchArgs} asks git of, by every name git may read a
+ * branch or a base by, so each is judged before git reads it: the branch
+ * here and on origin, origin's default, and the base, which git may take
+ * as a branch, a remote's branch, a tag or a full name.
+ */
+function refsTheCutAsks(
+	branch: string | undefined,
+	base: string | undefined,
+): string[] {
+	return [
+		...(branch === undefined
+			? []
+			: [
+					`refs/heads/${branch}`,
+					`refs/remotes/origin/${branch}`,
+					`refs/remotes/${branch}`,
+				]),
+		"refs/remotes/origin/HEAD",
+		...(base === undefined
+			? []
+			: [
+					`refs/${base}`,
+					`refs/tags/${base}`,
+					`refs/heads/${base}`,
+					`refs/remotes/${base}`,
+				]),
+	];
 }
 
 /**
@@ -438,6 +467,32 @@ export function createGitTreeProvider(deps: {
 				}
 				return { path };
 			}
+
+			// Every git run in the checkout reads its HEAD, and the cut reads
+			// branches, a remote's refs, reflogs and alternates well before git
+			// lists an entry, so a fifo among them held the cut until its time
+			// ran out. Its git folder is found on disk, since asking git for it
+			// reads HEAD too. A tree already standing is handed over above
+			// without it, as on main: its git reads only its own entry, its
+			// branch, the packed refs and settings, and a fifo among those last
+			// three still holds a handing over until its time runs out.
+			const checkoutGit = checkoutGitFolder(source.path);
+			const oddCheckout =
+				checkoutGit === undefined
+					? undefined
+					: oddCheckoutIn(
+							checkoutGit,
+							undefined,
+							request.intent === "worktree"
+								? refsTheCutAsks(request.branch, request.baseBranch)
+								: refsTheCutAsks(undefined, undefined),
+						);
+			if (oddCheckout !== undefined) {
+				throw new Error(
+					`${displayPath(path)} can't be cut: ${oddLockWords(oddCheckout)}.`,
+				);
+			}
+
 			// Something stands there that git won't read, so cutting over it
 			// can only fail: on 20 November a snapshot cut from a clone the
 			// fence doesn't guard made every later one at its commit die on
