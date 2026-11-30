@@ -36,7 +36,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import {
 	askedSandbox,
-	spawnsJoin,
+	subagentsJoin,
 } from "../../lib/internal/fence/fence-stage.ts";
 import {
 	canChange,
@@ -84,7 +84,7 @@ export function sessionSandbox(
  */
 export function childSandbox(
 	env: NodeJS.ProcessEnv = process.env,
-	joined: () => boolean = spawnsJoin,
+	joined: () => boolean = subagentsJoin,
 ): string | undefined {
 	return sessionSandbox(env) ?? (joined() ? SANDBOX_NAMES.fence : undefined);
 }

@@ -109,7 +109,7 @@ import { fenceNpmrc } from "../fence/fence-npmrc.ts";
 import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import { seedOwnHomes } from "../fence/fence-seed.ts";
 import { fenceSshConfig } from "../fence/fence-ssh.ts";
-import { askedSandbox, inFirstStage } from "../fence/fence-stage.ts";
+import { askedSandbox, inFirstStageAsStarted } from "../fence/fence-stage.ts";
 import { plantedCache, setAsidePlanted } from "../fence/fence-temp-caches.ts";
 import {
 	fencedWorkerSocket,
@@ -679,11 +679,12 @@ function fenceFor(
 
 /**
  * The sandbox this pi's commands run in, by name, as `sandboxFor` reads
- * it, the stage included; none when they run as they are.
+ * it, the stage included as it stood when the session started; none
+ * when they run as they are.
  */
 export function sandboxName(
 	env: NodeJS.ProcessEnv = process.env,
-	staged: (env: NodeJS.ProcessEnv) => boolean = inFirstStage,
+	staged: (env: NodeJS.ProcessEnv) => boolean = inFirstStageAsStarted,
 ): string | undefined {
 	return askedSandbox(env, SANDBOX_NAMES, staged).name;
 }
@@ -696,7 +697,7 @@ export function sandboxFor(
 	find: (program: string) => string | undefined = systemProgram,
 	github: GitHubTokenSource = sessionTokens,
 	gcloud: CloudGrantSource = sessionGrants,
-	staged: (env: NodeJS.ProcessEnv) => boolean = inFirstStage,
+	staged: (env: NodeJS.ProcessEnv) => boolean = inFirstStageAsStarted,
 	inside: () => boolean = insideMacSandbox,
 	seatbelt: () => string | undefined = macSandboxExec,
 	delta: DeltaTokenSource = sessionDelta,

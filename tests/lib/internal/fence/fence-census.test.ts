@@ -17,11 +17,13 @@ import {
 	mkdtempSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installHost } from "../../../../lib/core/session/index.ts";
 import {
 	type CensusPlace,
 	censusHolds,
@@ -34,8 +36,10 @@ import {
 	KEY_STAND_IN,
 } from "../../../../lib/internal/fence/fence-gcloud-ssh.ts";
 import { FENCE_HIDDEN } from "../../../../lib/internal/fence/fence-hidden.ts";
+import { joinEveryone } from "../../../../lib/internal/fence/fence-stage.ts";
 import { KEEPING_STUB } from "../../../../lib/internal/shell/kept.ts";
 import type { Presence } from "../../../../lib/mesh/presence.ts";
+import { sessionHost } from "../../../support/session-host.ts";
 
 /** The boot every live owner here was recorded in. */
 const BOOT = "b0075eed-0000-4000-8000-000000000000";
@@ -128,6 +132,12 @@ function layRoot(folder: string, view: View): void {
 		put(under, `${HOME}/.ssh/id_ed25519`, "PRIVATE\n");
 		put(under, `${RUNTIME}/bus`, "");
 	}
+}
+
+/** Say every agent's pi joined the stage at `at`, in ms. */
+function joinedAt(at: number): void {
+	const when = new Date(at);
+	utimesSync(join(stage, "everyone-joins"), when, when);
 }
 
 /** Lay one process's folder out as Linux does. */
@@ -659,6 +669,75 @@ describe("the fence's census", () => {
 		writeFileSync(join(stage, `${ONE}.json`), "{}");
 		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
 		expect(census.rows.map((row) => row.judged)).toEqual(["claimed"]);
+	});
+
+	// A hosted conversation's PI_HOST_KEY is in its own environment, never
+	// in the host process's, which is all /proc shows. One /proc does show
+	// was inherited, and loses to the host its presence names.
+	it("reads an idle background conversation as fenced once everyone joins", () => {
+		lay({
+			pid: 500,
+			parent: 1,
+			name: "node",
+			mounts: MACHINE,
+			noNewPrivs: 0,
+			env: { PI_HOST_KEY: "work-background" },
+		});
+		const sessions = [
+			presence(ONE, 500, { host: "work-background", fence: "fence" }),
+			presence(TWO, 500, { host: "work-background-attended", fence: "none" }),
+		];
+		expect(
+			fenceCensus(place(sessions)).rows.map((row) => row.judged),
+			"before everyone joins",
+		).toEqual(["unfenced", "unfenced"]);
+
+		joinEveryone("test", stage);
+		// Its host started 490 s before NOW, at tick 1000 of 500 s up.
+		joinedAt(NOW - 600_000);
+		expect(fenceCensus(place(sessions)).rows.map((row) => row.judged)).toEqual([
+			"claimed",
+			"unfenced",
+		]);
+	});
+
+	// A host reads the stage as its conversations start, so one that began
+	// before everyone joined runs unfenced until it starts again (#2428's
+	// round, F11 and F13).
+	it("reads a background conversation as unfenced when its host began before everyone joined", () => {
+		lay({
+			pid: 500,
+			parent: 1,
+			name: "node",
+			mounts: MACHINE,
+			noNewPrivs: 0,
+			env: {},
+		});
+		joinEveryone("test", stage);
+		joinedAt(NOW - 100_000);
+		const sessions = [
+			presence(ONE, 500, { host: "work-background", fence: "fence" }),
+		];
+		expect(fenceCensus(place(sessions)).rows.map((row) => row.judged)).toEqual([
+			"unfenced",
+		]);
+
+		// A census run inside a background host judges each pi by its own
+		// host, never by the one it runs in (#2428's round, D).
+		const removeHost = installHost(
+			sessionHost(
+				{ pid: 1, startedAt: NOW, bootId: "boot", startTicks: 1 },
+				"work-background",
+			).host,
+		);
+		try {
+			expect(
+				fenceCensus(place(sessions)).rows.map((row) => row.judged),
+				"judged by the census's own host",
+			).toEqual(["unfenced"]);
+		} finally {
+			removeHost();
+		}
 	});
 
 	// A claim says what the next command would ask for, never that the

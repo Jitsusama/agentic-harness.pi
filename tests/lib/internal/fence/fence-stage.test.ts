@@ -6,11 +6,17 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installHost } from "../../../../lib/core/session/index.ts";
 import {
 	askedSandbox,
+	everyoneJoins,
 	inFirstStage,
+	inFirstStageAsStarted,
+	isBackgroundConversation,
+	joinEveryone,
 	joinSpawns,
+	leaveEveryone,
 	leaveSpawns,
 	listedForStage,
 	listForStage,
@@ -24,10 +30,12 @@ import {
 	withoutOff,
 } from "../../../../lib/internal/fence/fence-stage.ts";
 import { sandboxName } from "../../../../lib/internal/sandbox/sandbox.ts";
+import { sessionHost } from "../../../support/session-host.ts";
 
 const NAMES = { fence: "fence", known: ["fence", "strict"] };
 const SESSION = "01a1cbd0-f2c7-7eea-9706-777bda77c893";
 const OTHER = "01a1d852-4fbc-777f-9a68-3da5f304b0a2";
+const OWNER = { pid: 1, startedAt: 0, bootId: "boot", startTicks: 1 };
 const staged = () => true;
 const unstaged = () => false;
 
@@ -119,6 +127,170 @@ describe("which pis are in the first stage", () => {
 		expect(spawnsJoin(folder), "spawns stayed after leaving").toBe(false);
 		expect(listedForStage(SESSION, folder), "leaving unlisted one").toBe(true);
 		expect(leaveSpawns(folder), "left twice").toBe(false);
+	});
+
+	it("takes no background conversation until everyone joins, and then every one", () => {
+		joinSpawns("spawns first", folder);
+		expect(
+			inFirstStage({}, [], folder, "work-background"),
+			"a background conversation joined with the spawns",
+		).toBe(false);
+		joinEveryone("after a clean stage one", folder);
+		expect(everyoneJoins(folder), "everyone didn't join").toBe(true);
+		expect(stagedSessions(folder), "the switch read as a listing").toEqual([]);
+		for (const realm of ["work-background", "home-background"]) {
+			expect(
+				inFirstStage({}, [], folder, realm),
+				`${realm}'s conversation wasn't staged`,
+			).toBe(true);
+		}
+		expect(
+			inFirstStage({}, ["pi", "--session", SESSION], folder, "work-background"),
+			"a reopened background conversation stayed out",
+		).toBe(true);
+	});
+
+	// A conversation's commands inherit its host's key, so a terminal one of
+	// them opens hands it on to the pi Joel types into there (#2428's
+	// round, F2, F5, F10 and F16).
+	it("leaves out a pi that only inherited a background host's key", () => {
+		joinEveryone("everyone", folder);
+		expect(
+			inFirstStage({ PI_HOST_KEY: "work-background" }, [], folder, undefined),
+			"a terminal's pi under no host was fenced",
+		).toBe(false);
+		expect(
+			inFirstStage(
+				{ PI_HOST_KEY: "work-background" },
+				[],
+				folder,
+				"work-attended",
+			),
+			"the attended host's conversation was fenced by an inherited key",
+		).toBe(false);
+	});
+
+	// The default host is the one running this pi, never its env
+	// (#2428's round, D).
+	it("reads the running host by default, over an inherited key", () => {
+		joinEveryone("everyone", folder);
+		const inherited = { PI_HOST_KEY: "work-background" };
+		for (const [key, fenced] of [
+			["work-attended", false],
+			["work-background", true],
+		] as const) {
+			const removeHost = installHost(sessionHost(OWNER, key).host);
+			try {
+				expect(inFirstStage(inherited, [], folder), key).toBe(fenced);
+			} finally {
+				removeHost();
+			}
+		}
+	});
+
+	// Each extension loads its own copy of this module, and a reload
+	// another, so the read once must be one for the process (#2428's
+	// round, A).
+	it("reads a session's stage once for every copy of the module", async () => {
+		const env = { PI_SESSION_ID: SESSION };
+		expect(
+			inFirstStageAsStarted(env, [], folder, "work-background"),
+			"staged before everyone joined",
+		).toBe(false);
+		joinEveryone("everyone", folder);
+		vi.resetModules();
+		const copy = await import("../../../../lib/internal/fence/fence-stage.ts");
+		expect(
+			copy.inFirstStageAsStarted,
+			"the module wasn't loaded again",
+		).not.toBe(inFirstStageAsStarted);
+		expect(
+			copy.inFirstStageAsStarted(env, [], folder, "work-background"),
+			"another copy read the stage again",
+		).toBe(false);
+	});
+
+	// Its bash takes its sandbox as the session starts, so a file written
+	// later must not move its other tools away from it (#2428's round, F14).
+	it("reads a session's stage once, as it starts", () => {
+		const env = { PI_SESSION_ID: SESSION };
+		expect(
+			inFirstStageAsStarted(env, [], folder, "work-background"),
+			"staged before everyone joined",
+		).toBe(false);
+		joinEveryone("everyone", folder);
+		expect(
+			inFirstStageAsStarted(env, [], folder, "work-background"),
+			"a running session moved when everyone joined",
+		).toBe(false);
+		expect(
+			inFirstStageAsStarted(
+				{ PI_SESSION_ID: OTHER },
+				[],
+				folder,
+				"work-background",
+			),
+			"a session started after everyone joined stayed out",
+		).toBe(true);
+	});
+
+	// The shell reads at load from the process's env, which names the
+	// parent's session or none; the file guard reads later naming the
+	// conversation's own. Under no host both must get the one read
+	// (#2428's round, H).
+	it("reads an unhosted pi's stage once, whichever session asks", () => {
+		const shell = { SUBAGENT_RUN_ID: "run", PI_SESSION_ID: OTHER };
+		const files = { SUBAGENT_RUN_ID: "run", PI_SESSION_ID: SESSION };
+		expect(
+			inFirstStageAsStarted(shell, [], folder, undefined),
+			"staged before subagents joined",
+		).toBe(false);
+		joinSpawns("spawns", folder);
+		expect(
+			inFirstStageAsStarted(files, [], folder, undefined),
+			"the file guard read the stage apart from the shell",
+		).toBe(false);
+	});
+
+	it("leaves the attended host's and a terminal's pis out at every stage", () => {
+		joinSpawns("spawns", folder);
+		joinEveryone("everyone", folder);
+		for (const key of [
+			"work-attended",
+			"work-background-attended",
+			undefined,
+		]) {
+			expect(inFirstStage({}, [], folder, key), `${key} was fenced`).toBe(
+				false,
+			);
+			expect(isBackgroundConversation(key), String(key)).toBe(false);
+		}
+	});
+
+	// A fresh spawn may open in a terminal or the attended host, where
+	// Joel types, so everyone joining lists none (#2428's round, B).
+	it("lets subagents in with everyone, but no fresh spawn, and everyone leave by its own file", () => {
+		joinEveryone("everyone", folder);
+		expect(spawnsJoin(folder), "fresh spawns joined with everyone").toBe(false);
+		expect(
+			inFirstStage({ SUBAGENT_SUPERVISOR: "1" }, [], folder),
+			"a subagent stayed out with everyone in",
+		).toBe(true);
+		expect(leaveSpawns(folder), "spawns left a file they never had").toBe(
+			false,
+		);
+		expect(leaveEveryone(folder), "it said everyone hadn't joined").toBe(true);
+		expect(everyoneJoins(folder), "everyone stayed after leaving").toBe(false);
+		expect(spawnsJoin(folder), "spawns joined after everyone left").toBe(false);
+		expect(
+			inFirstStage({ SUBAGENT_SUPERVISOR: "1" }, [], folder),
+			"a subagent stayed after everyone left",
+		).toBe(false);
+		expect(
+			inFirstStage({}, [], folder, "work-background"),
+			"a background conversation stayed after everyone left",
+		).toBe(false);
+		expect(leaveEveryone(folder), "left twice").toBe(false);
 	});
 
 	it("takes a subagent, by either of its supervisor's marks, once spawns join", () => {

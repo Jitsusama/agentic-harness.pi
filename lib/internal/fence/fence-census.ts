@@ -45,7 +45,11 @@ import { KEEP_VARIABLE, KEEPING_STUB } from "../shell/kept.ts";
 import { GCLOUD_KEY, holdsStandIn } from "./fence-gcloud-ssh.ts";
 import { FENCE_HIDDEN } from "./fence-hidden.ts";
 import { liftFence } from "./fence-lifted.ts";
-import { askedSandbox, inFirstStage } from "./fence-stage.ts";
+import {
+	askedSandbox,
+	everyoneJoinedAt,
+	inFirstStageUnder,
+} from "./fence-stage.ts";
 
 /** Where the census reads the machine from; tests give their own. */
 export interface CensusPlace {
@@ -185,6 +189,13 @@ export function fenceCensus(place: CensusPlace): Census {
 			startingTicks: Number.isFinite(now)
 				? now - STARTING_SECONDS * place.ticksPerSecond
 				: undefined,
+			...(Number.isFinite(uptime) && running.startTicks !== undefined
+				? {
+						ownerStartedAt:
+							place.now -
+							(uptime - running.startTicks / place.ticksPerSecond) * 1000,
+					}
+				: {}),
 		});
 		if (row.judged === "proven") sightings[presence.session] = place.now;
 		rows.push(row);
@@ -211,13 +222,15 @@ interface Judging {
 	readonly place: CensusPlace;
 	/** A process begun after this many ticks since boot is still starting. */
 	readonly startingTicks?: number;
+	/** When the session's own process started, in ms, where it can be read. */
+	readonly ownerStartedAt?: number;
 }
 
 /** One session, judged by its commands, else by what it asks. */
 function judged(
 	presence: Presence,
 	owner: Process,
-	{ commands, children, place, startingTicks }: Judging,
+	{ commands, children, place, startingTicks, ownerStartedAt }: Judging,
 ): CensusRow {
 	const said = {
 		session: presence.session,
@@ -250,11 +263,23 @@ function judged(
 		...owner.env,
 		PI_SESSION_ID: presence.session,
 	};
+	// The host a conversation runs in is the one its presence names, never
+	// a PI_HOST_KEY its process inherited. A host reads the stage as its
+	// conversations start, so one started before everyone joined, or whose
+	// start can't be read, is counted outside the stage: a census that
+	// can't tell calls a session unfenced rather than fenced.
+	const joined = everyoneJoinedAt(place.stage);
+	const hostKey =
+		joined !== undefined &&
+		ownerStartedAt !== undefined &&
+		ownerStartedAt > joined
+			? presence.owner?.host
+			: undefined;
 	// /proc shows the environment the pi started with, before it lifted
 	// the fence from itself (fence-lifted.ts), so the census lifts it too.
 	const lifted = liftFence(env);
 	const asked = askedSandbox(env, SANDBOX_NAMES, (each) =>
-		inFirstStage(each, owner.argv, place.stage),
+		inFirstStageUnder(each, owner.argv, place.stage, hostKey),
 	).name;
 	const kind: FenceKind =
 		asked === STRICT ? "strict" : asked === undefined ? "none" : "fence";
