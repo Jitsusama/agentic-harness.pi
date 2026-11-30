@@ -56,6 +56,14 @@ const HOST_LIFE_MS = 90_000;
  */
 const HELD_BUILD_LIFE_MS = HOST_LIFE_MS + 60_000;
 
+/**
+ * A step that loads this whole harness into its conversation. On a lent
+ * builder under load one took 17 to 84 s by 30 November, up from about
+ * 20 s, and the background case timed out at a host's life 4 times in
+ * about 60 runs, each passing again.
+ */
+const HARNESS_STEP_LIFE_MS = HOST_LIFE_MS * 2;
+
 interface Seen {
 	readonly sessionId?: string;
 	readonly sameId?: boolean;
@@ -563,7 +571,7 @@ describe("the host's engine", () => {
 				unheld: 0,
 			});
 		},
-		HOST_LIFE_MS,
+		HARNESS_STEP_LIFE_MS,
 	);
 
 	it(
@@ -595,7 +603,7 @@ describe("the host's engine", () => {
 		},
 		// A hosted step and a plain pi, one after the other, each loading the
 		// whole harness.
-		HOST_LIFE_MS * 2,
+		HARNESS_STEP_LIFE_MS * 2,
 	);
 
 	// A host runs every conversation on one loop, so a child one of them
@@ -613,7 +621,7 @@ describe("the host's engine", () => {
 			expect(seen.started, "the watch saw the bash call start").not.toEqual([]);
 			expect(seen.blocking, "children that held the loop").toEqual([]);
 		},
-		HOST_LIFE_MS,
+		HARNESS_STEP_LIFE_MS,
 	);
 
 	it(
@@ -828,7 +836,7 @@ describe("the host's engine", () => {
 				);
 			}
 		},
-		HOST_LIFE_MS,
+		HARNESS_STEP_LIFE_MS,
 	);
 
 	it(
