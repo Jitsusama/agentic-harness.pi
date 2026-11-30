@@ -331,7 +331,7 @@ export function onSessionStart(
 		m.stopWatching = undefined;
 		try {
 			m.stopWatching = m.transport.watch((id) => {
-				const message = f.take(id);
+				const message = f.hear(id);
 				if (message) void f.route([message]);
 			});
 		} catch (error) {

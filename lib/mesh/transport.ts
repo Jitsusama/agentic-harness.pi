@@ -340,12 +340,16 @@ export function isUnread(read: Message | Unread | undefined): read is Unread {
 /**
  * The codes that say a file couldn't be read now but may be soon: the
  * process or the system had no file left to open, or no memory, or the
- * read was interrupted or busy. Any other, a file gone or one never to
- * be read, as a refused permission, says no message lies there: held,
- * one never read would keep every catching-up peer's marker behind it
- * at each start until the folder's week let it go.
+ * read was interrupted or busy, or the disk failed to give it back. A
+ * disk's fault is held too: the marker kept behind it a while costs
+ * less than a message lost for good to a read that failed once. Any
+ * other, a file gone or one never to be read, as a refused permission,
+ * says no message lies there: held, one never read would keep every
+ * catching-up peer's marker behind it at each start until the folder's
+ * week let it go.
  */
 const PASSING = new Set([
+	"EIO",
 	"EMFILE",
 	"ENFILE",
 	"ENOMEM",
