@@ -94,7 +94,9 @@ async function carryTimed(
 		here,
 		say: () => {},
 		clock: { now: () => now },
-		timed: (subject, timed) => timings.push({ subject, timed }),
+		timed: (subject, timed) => {
+			timings.push({ subject, timed });
+		},
 		...(largestFile === undefined ? {} : { largestFile }),
 	});
 	return { whole, timings };

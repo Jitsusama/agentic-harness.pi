@@ -193,7 +193,9 @@ export function arrivals(made: string[]) {
 			sessions: store,
 			clock,
 			say: (line) => said.push(line),
-			timed: (timed) => timings.push(timed),
+			timed: (timed) => {
+				timings.push(timed);
+			},
 			...limits,
 		});
 		return { whole, said, store, timings };

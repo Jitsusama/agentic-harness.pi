@@ -153,11 +153,12 @@ async function carryOut(
 	// line pairs with the arrival the other machine times.
 	const carried = await timedAct(
 		Date,
-		(timed) =>
+		(timed) => {
 			appendTiming(
 				{ act: "handover", subject: id, from: thisMachine(), to },
 				timed,
-			),
+			);
+		},
 		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
 	// Only skipped trees can stay now: on no branch, or gone from here.

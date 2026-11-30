@@ -99,7 +99,11 @@ import {
 	processCwds,
 	settle,
 } from "../lib/internal/carry/settle.ts";
-import { appendTiming } from "../lib/internal/carry/timings.ts";
+import {
+	type Act,
+	appendTiming,
+	type Timed,
+} from "../lib/internal/carry/timings.ts";
 import {
 	getSection,
 	loadPackageConfig,
@@ -140,6 +144,17 @@ function runsAgain(session: string): boolean {
 function refuse(why: string): never {
 	say({ kind: "failed", why });
 	process.exit(ASKED_WRONGLY);
+}
+
+/**
+ * Appends `act`'s line to the timings log, saying one line on stderr
+ * where it couldn't, since the carry goes on either way.
+ */
+function logTiming(act: Act, timed: Timed): undefined {
+	if (appendTiming(act, timed)) return;
+	process.stderr.write(
+		`pi-carry: couldn't write how long the ${act.act} of ${act.subject} took to the timings log.\n`,
+	);
 }
 
 if (asksForHelp(process.argv.slice(2))) {
@@ -286,7 +301,7 @@ if (arriving) {
 		},
 		say: sayKept,
 		timed: (timed) =>
-			appendTiming(
+			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },
 				timed,
 			),
@@ -355,6 +370,6 @@ const whole = await carryRest({
 	say,
 	clock: Date,
 	timed: (subject, timed) =>
-		appendTiming({ act: "handover", subject, from: thisMachine(), to }, timed),
+		logTiming({ act: "handover", subject, from: thisMachine(), to }, timed),
 });
 process.exit(whole ? 0 : 1);

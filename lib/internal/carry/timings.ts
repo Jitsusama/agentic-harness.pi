@@ -4,20 +4,41 @@
  * `$XDG_STATE_HOME/mycelium/timings/<local date>.jsonl` (mycelium's
  * PROTOCOL.md, 'How Long Each Act Took').
  *
- * A line goes in one append of under 4096 bytes, so lines other acts
- * append at the same moment never interleave with it; one too long is
- * cut, dropping steps from its end, rather than written whole. The
- * folder is made where it is missing but never listed or pruned, since
- * the node prunes it; and a line that can't be written never fails the
- * carry it times.
+ * A line goes in one write to the log opened with O_APPEND, which on a
+ * local file system lands whole after every line before it, so lines
+ * other acts append at the same moment never interleave with it. A line
+ * is kept under 4096 bytes, one too long cut by dropping steps from its
+ * end rather than written whole; and a write that lands short, as a full
+ * disk can make it, is ended with a newline of its own, so the next line
+ * starts clean. The folders are made where they are missing, refusing a
+ * link where one should be, but never listed or pruned, since the node
+ * prunes them; the log is opened refusing a link too. A line that can't
+ * be written never fails the carry it times.
  */
 
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
+import {
+	closeSync,
+	constants,
+	lstatSync,
+	mkdirSync,
+	openSync,
+	writeSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** A line's bytes, its newline among them, are fewer than this. */
 const LINE_BYTES_UNDER = 4096;
+
+/** How the log is opened: appending, made where missing, never through a link. */
+const APPENDING =
+	constants.O_WRONLY |
+	constants.O_APPEND |
+	constants.O_CREAT |
+	constants.O_NOFOLLOW;
+
+/** The folders under the state folder the logs go in, outermost first. */
+const LOG_FOLDERS = ["mycelium", "timings"];
 
 /** The step a cut line ends with, standing for the steps it dropped. */
 const CUT = "cut";
@@ -122,32 +143,37 @@ export function stopwatch(clock: Reading): Stopwatch {
  * Runs `act` on a stopwatch started now, reading `clock`, and hands
  * `timed` what it timed however it ends: thrown, failed, or answering
  * what `timesIt` takes, by default anything. A throw outside every step
- * fails the act as {@link Stopwatch.thrown} says. A `timed` that throws
- * is let go, so timing an act never changes how it ends.
+ * fails the act as {@link Stopwatch.thrown} says. A `timesIt` or a
+ * `timed` that throws is let go, so timing an act never changes how it
+ * ends; and `timed` answers nothing, since an async one would be let go
+ * unwaited, its failure unseen.
  */
 export async function timedAct<T>(
 	clock: Reading,
-	timed: (timed: Timed) => void,
+	timed: (timed: Timed) => undefined,
 	act: (watch: Stopwatch) => Promise<T>,
 	timesIt: (answer: T) => boolean = () => true,
 ): Promise<T> {
 	const watch = stopwatch(clock);
-	let times = true;
+	let answered: { readonly answer: T } | undefined;
 	try {
 		const answer = await act(watch);
-		times = timesIt(answer);
+		answered = { answer };
 		return answer;
 	} catch (error) {
 		watch.thrown();
 		throw error;
 	} finally {
 		const done = watch.stop();
-		if (times || done.failed !== undefined) {
-			try {
+		try {
+			if (
+				done.failed !== undefined ||
+				(answered !== undefined && timesIt(answered.answer))
+			) {
 				timed(done);
-			} catch {
-				// The act went as it went; only how long it took goes unsaid.
 			}
+		} catch {
+			// The act went as it went; only how long it took goes unsaid.
 		}
 	}
 }
@@ -155,33 +181,64 @@ export async function timedAct<T>(
 /**
  * Appends `act`'s line, as `timed` times it, to the timings log of the
  * local date it finished on, under `env`'s `XDG_STATE_HOME`, or `home`'s
- * `.local/state` where that is unset or empty. It says nothing where the
- * line can't be written, since timing a carry must never fail it.
+ * `.local/state` where that is unset or empty, answering whether it
+ * wrote it whole. It never throws where the line can't be written, since
+ * timing a carry must never fail it.
  */
 export function appendTiming(
 	act: Act,
 	timed: Timed,
 	env: NodeJS.ProcessEnv = process.env,
 	home: string = homedir(),
-): void {
+): boolean {
 	try {
 		const line = lineOf(act, timed);
-		if (line === undefined) return;
-		const logs = join(
+		if (line === undefined) return false;
+		const logs = foldersMade(
 			env.XDG_STATE_HOME || join(home, ".local", "state"),
-			"mycelium",
-			"timings",
 		);
-		mkdirSync(logs, { recursive: true });
-		const log = openSync(join(logs, `${localDate(timed.at)}.jsonl`), "a");
+		const log = openSync(
+			join(logs, `${localDate(timed.at)}.jsonl`),
+			APPENDING,
+			0o644,
+		);
 		try {
-			writeSync(log, line);
+			return wroteWhole(log, line);
 		} finally {
 			closeSync(log);
 		}
 	} catch {
 		// The carry went as it went; only how long it took goes unsaid.
+		return false;
 	}
+}
+
+/**
+ * The logs' folder under `state`, each of {@link LOG_FOLDERS} made where
+ * missing; throws where one is a link or no folder, since the line would
+ * go somewhere else.
+ */
+function foldersMade(state: string): string {
+	mkdirSync(state, { recursive: true });
+	return LOG_FOLDERS.reduce((within, name) => {
+		const folder = join(within, name);
+		mkdirSync(folder, { recursive: true });
+		if (!lstatSync(folder).isDirectory()) {
+			throw new Error(`${folder} is a link or no folder.`);
+		}
+		return folder;
+	}, state);
+}
+
+/**
+ * Writes `line` to `log` in one write, answering whether all of it went;
+ * where only part did, a newline of its own ends what did, so the next
+ * line starts clean.
+ */
+function wroteWhole(log: number, line: string): boolean {
+	if (writeSync(log, line) === Buffer.byteLength(line)) return true;
+	writeSync(log, "\n");
+	return false;
 }
 
 /**
