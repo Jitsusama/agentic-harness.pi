@@ -6,7 +6,13 @@
  * `/etc/pi-sandbox/strict-grants.json` or the person's settings.
  */
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -115,6 +121,92 @@ describe("a strict command's grants", () => {
 		expect(grants.asked, "never asked").toEqual([]);
 		expect(text, "no read granted").not.toContain(granted.read[0]);
 		expect(text, "no write granted").not.toContain(granted.write[0]);
+	});
+});
+
+describe("a fenced command's grants", () => {
+	/** The fence, its grants read by `grants`. */
+	const fence = (grants: GrantsReader, served = false): Sandbox => ({
+		kind: "fence",
+		bwrap: "/bin/bwrap",
+		landrun: "/bin/landrun",
+		grants,
+		...(served ? { served } : {}),
+	});
+
+	/** The arguments bubblewrap reads, from their file or the text. */
+	const laid = (sandbox: Sandbox, run: string): string => {
+		const text = wrapped(sandbox, { XDG_RUNTIME_DIR: run });
+		const file = /--args 3 3<'([^']+)'/.exec(text)?.[1];
+		return file
+			? readFileSync(file, "utf8").split("\0").join(" ")
+			: text.replaceAll("'", "");
+	};
+
+	it("bind back what lies in the runtime folder or /dev, which the fence hides, and nothing it shows already", () => {
+		const run = join(base, "run");
+		const token = join(run, "delta");
+		mkdirSync(token, { recursive: true });
+		const grants = reading(() => ({
+			read: [token, ...granted.read],
+			write: ["/dev/null", ...granted.write],
+		}));
+		const args = laid(fence(grants), run);
+		expect(grants.asked, "asked for the session's place").toEqual([
+			{ home, runtimeDir: run },
+		]);
+		expect(args, "the runtime folder's grant").toContain(
+			`--ro-bind ${token} ${token}`,
+		);
+		expect(args, "the device").toContain("--dev-bind /dev/null /dev/null");
+		expect(args, "a read shown already").not.toContain(
+			`--ro-bind ${granted.read[0]}`,
+		);
+		expect(args, "a write shown already").not.toContain(
+			`--bind ${granted.write[0]}`,
+		);
+	});
+
+	it("bind back neither the runtime folder nor what meets a door it keeps out", () => {
+		const run = join(base, "run");
+		const kept = [
+			run,
+			join(run, "pi-github"),
+			join(run, "pi-github/sessions/another"),
+			join(run, "wayland-1"),
+			join(run, "bus"),
+		];
+		for (const folder of kept) mkdirSync(folder, { recursive: true });
+		const args = laid(fence(reading(() => ({ read: kept, write: [] }))), run);
+		for (const folder of kept) {
+			expect(args, folder).not.toContain(`--ro-bind ${folder} `);
+		}
+	});
+
+	it("lay their grants before the doors the fence lays, so its doors win", () => {
+		const run = join(base, "run");
+		const token = join(run, "delta");
+		const door = join(run, "pi-agent");
+		for (const folder of [token, door]) mkdirSync(folder, { recursive: true });
+		const args = laid(
+			fence(reading(() => ({ read: [token], write: [] }))),
+			run,
+		);
+		const grant = args.indexOf(`--ro-bind ${token} ${token}`);
+		expect(grant, "the grant bound").toBeGreaterThan(-1);
+		expect(grant, "before the door").toBeLessThan(
+			args.indexOf(`--ro-bind ${door} ${door}`),
+		);
+	});
+
+	it("are none for a served command, its reader never asked", () => {
+		const run = join(base, "run");
+		const token = join(run, "delta");
+		mkdirSync(token, { recursive: true });
+		const grants = reading(() => ({ read: [token], write: [] }));
+		const args = laid(fence(grants, true), run);
+		expect(grants.asked, "never asked").toEqual([]);
+		expect(args, "no grant bound").not.toContain(`--ro-bind ${token}`);
 	});
 });
 

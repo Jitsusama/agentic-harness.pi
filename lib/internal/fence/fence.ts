@@ -457,8 +457,12 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...frozenRuntimeArgs(unfencedCompileRoots(place), disk),
 		...workerFolderArgs(place.workerSocket, exists),
 	];
+	const granted = grantArgs(place.grants, exists);
 	if (place.runtimeDir) {
 		args.push("--perms", "0700", "--tmpfs", place.runtimeDir);
+		// Straight after the emptying, so every door laid below goes over
+		// a grant that would reach it.
+		args.push(...granted);
 		// Read-only, which a connect doesn't need written: bound writable,
 		// the proxy's folder could be emptied and a command listen in the
 		// proxy's place for every other session's signing (JMJ7J4).
@@ -474,8 +478,9 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		if (place.direnv && exists(place.direnv)) {
 			args.push("--ro-bind", place.direnv, place.direnv);
 		}
+	} else {
+		args.push(...granted);
 	}
-	args.push(...grantArgs(place.grants, exists));
 	// The system bus and X's sockets live outside the runtime folder;
 	// covered after the grants, which a machine's grants never reach.
 	for (const folder of COVERED_AFTER_GRANTS) {

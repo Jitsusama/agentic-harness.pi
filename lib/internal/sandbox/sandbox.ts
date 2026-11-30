@@ -98,6 +98,7 @@ import {
 	withAfterCheckIn,
 } from "../fence/fence-git-root.ts";
 import { githubDoorFolder } from "../fence/fence-github.ts";
+import { grantsTheFenceHides } from "../fence/fence-grants.ts";
 import {
 	fenceFolders,
 	foldersMadeFirst,
@@ -935,6 +936,16 @@ export function wrapFor(
 				docker: dockerHoldsCredentials(home),
 				...(devCopies ? { devCopies } : {}),
 				...(gcloudSsh ? { gcloudSsh } : {}),
+				// Only what the fence's own mounts would hide, such as a node's
+				// Delta token; a language server runs no one's ask, so takes none.
+				...(served
+					? {}
+					: {
+							grants: grantsTheFenceHides(
+								(sandbox.grants ?? machineGrants)(grantPlace(home, runtimeDir)),
+								runtimeDir,
+							),
+						}),
 			};
 			makeFoldersFirst(home);
 			setAsidePlanted();
