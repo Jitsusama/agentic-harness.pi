@@ -7,7 +7,7 @@
  * that harness into each part.
  */
 
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -260,9 +260,17 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	for (const dispose of disposers.splice(0)) await dispose();
+	vi.useRealTimers();
 	resetAway();
 	rmSync(machineAwayPath(), { force: true });
 });
+
+/** Move the clock on a second, so what follows is plainly later. */
+function aSecondLater(): void {
+	const now = Date.now();
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(now + 1_000);
+}
 
 describe("a session this process rolled away from", () => {
 	// On 3 November a copy left running on a log that had rolled over
@@ -788,9 +796,10 @@ describe("across the machine", () => {
 		);
 	});
 
-	// A still-away window that said the old absence's start again left
-	// every window the person had come back to alone still back.
-	it("says a fresh absence when a session still away hears the person leave again", async () => {
+	// A session still away hears no new leave: a line typed there would
+	// have brought it back first. A new start would send every session
+	// the person came back to away again with nobody behind it.
+	it("keeps the absence's start when a session still away is told to leave again", async () => {
 		const old = "2026-01-01T00:00:00.000Z";
 		publishMachineWord({ since: old });
 		const pi = activate();
@@ -799,8 +808,24 @@ describe("across the machine", () => {
 
 		await pi.goAway("second night");
 
-		expect(readMachineWord()?.away?.since).not.toBe(old);
-		expect(readMachineWord()?.away?.goal).toBe("second night");
+		expect(readMachineWord()?.away).toEqual({
+			since: old,
+			goal: "second night",
+		});
+	});
+
+	it("says a fresh absence when the person leaves again from a session they came back to", async () => {
+		const old = "2026-01-01T00:00:00.000Z";
+		publishMachineWord({ since: old });
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.fire("input", { text: "morning", source: "interactive" });
+
+		await pi.goAway("second night");
+
+		const since = readMachineWord()?.away?.since ?? "";
+		expect(since > old, "the next leave is a new absence").toBe(true);
+		expect(isAway()).toBe(true);
 	});
 
 	it("stays back across a restart that hears the same absence", async () => {
@@ -854,6 +879,21 @@ describe("across the machine", () => {
 		).toBeDefined();
 	});
 
+	it("brings back a void restored as away from before it stopped following", async () => {
+		const first = activate();
+		await first.fire("session_start");
+		await first.goAway("overnight work");
+		const saved = [...first.entries];
+		resetAway();
+
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		theVoid.entries.push(...saved);
+		await theVoid.fire("session_start");
+
+		expect(isAway(), "the void is at hand").toBe(false);
+		expect(readMachineWord()?.away, "the others stay away").toBeDefined();
+	});
+
 	it("stays away when the model says the person is back with no line typed here", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
@@ -864,6 +904,32 @@ describe("across the machine", () => {
 		expect(answer).toContain("Away mode stays on");
 		expect(isAway(), "text the model read is no one's word").toBe(true);
 		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	it("stays away when the only line typed here came before the person left", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.fire("input", { text: "going to bed", source: "interactive" });
+		aSecondLater();
+		await pi.goAway();
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	it("says the others couldn't be told from a session with no window", async () => {
+		const pi = activate({ hasUI: false });
+		await pi.fire("session_start");
+		await pi.goAway();
+		aSecondLater();
+		await pi.fire("input", { text: "i'm back", source: "interactive" });
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("couldn't be told");
+		expect(isAway()).toBe(false);
 	});
 
 	it("tells every window when the person runs /away off, even when no session has said anything yet", async () => {
@@ -882,10 +948,25 @@ describe("across the machine", () => {
 		});
 	});
 
+	it("says the others weren't told when the machine's word can't be written", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		rmSync(machineAwayPath(), { force: true });
+		mkdirSync(machineAwayPath(), { recursive: true });
+
+		await pi.command("away", "off");
+
+		expect(isAway()).toBe(false);
+		expect(pi.notices.at(-1)).toContain("couldn't be told");
+		rmSync(machineAwayPath(), { recursive: true, force: true });
+	});
+
 	it("tells every window when the model passes on that the person is back", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
 		await pi.goAway();
+		aSecondLater();
 		await pi.fire("input", { text: "i'm back", source: "interactive" });
 
 		await pi.sayBack();

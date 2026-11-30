@@ -41,9 +41,9 @@ const OPENINGS: Record<ReturnHow, (since: string) => string> = {
 export const BACK_EVERYWHERE =
 	"Away mode has ended on every session on this machine. Deal with what the user said first.";
 
-/** Said when this session has no window, so its word reaches no other. */
+/** Said when this session's word reached no other: no window, or no write. */
 export const BACK_HERE_ONLY =
-	"Away mode has ended in this session; it has no window, so the others on this machine were not told. Deal with what the user said first.";
+	"Away mode has ended in this session, but the others on this machine couldn't be told. Deal with what the user said first.";
 
 /**
  * Said when the model passes on a return the person never typed here:
@@ -54,7 +54,11 @@ export const BACK_UNTYPED =
 
 /** Said in the void, which stays at hand while the rest of the machine is away. */
 export const VOID_AWAY =
-	"Every other session on this machine is now away with that goal. This one, the void, stays at hand to talk, and away mode never holds anything here.";
+	"Every other session on this machine is now away. This one, the void, stays at hand to talk, and away mode never holds anything here.";
+
+/** Said in the void when its word reached no other session. */
+export const VOID_UNTOLD =
+	"Away mode is not on: the other sessions on this machine couldn't be told. This one, the void, stays at hand either way.";
 
 /**
  * What the model is told once the person is back: what was held and

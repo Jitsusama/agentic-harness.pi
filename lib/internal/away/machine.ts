@@ -111,13 +111,14 @@ export function readMachineWord(
  * start and goal, or that they are here when `away` is undefined,
  * with `by` saying what brought them back and where. Best-effort: a session that cannot write still keeps its own
  * absence, which is how it behaved before the word was shared.
+ * Returns whether the word was written.
  */
 export function publishMachineWord(
 	away: { since: string; goal?: string } | undefined,
 	now: Date = new Date(),
 	path: string = machineAwayPath(),
 	by?: string,
-): void {
+): boolean {
 	const word = {
 		away: away ? { since: away.since, goal: away.goal } : null,
 		at: now.toISOString(),
@@ -131,12 +132,14 @@ export function publishMachineWord(
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(tmp, `${JSON.stringify(word)}\n`);
 		renameSync(tmp, path);
+		return true;
 	} catch {
 		try {
 			unlinkSync(tmp);
 		} catch {
 			// Nothing was written, or it is already gone.
 		}
+		return false;
 	}
 }
 

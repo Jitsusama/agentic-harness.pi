@@ -155,10 +155,13 @@ export function sawTyping(now: Date = new Date()): void {
 	state().typedAt = now.toISOString();
 }
 
-/** Whether the person typed a line here since `since`, an ISO timestamp. */
+/**
+ * Whether the person typed a line here after `since`, an ISO timestamp:
+ * the line that said they were leaving is no return.
+ */
 export function typedSince(since: string): boolean {
 	const typed = state().typedAt;
-	return typed !== undefined && typed >= since;
+	return typed !== undefined && typed > since;
 }
 
 /** When the absence began that this conversation alone came back from. */

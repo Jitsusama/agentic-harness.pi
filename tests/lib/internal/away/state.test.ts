@@ -141,6 +141,9 @@ describe("persistence", () => {
 		sawTyping(new Date("2026-11-30T06:00:00Z"));
 
 		expect(typedSince("2026-11-30T05:00:00.000Z")).toBe(true);
+		expect(typedSince("2026-11-30T06:00:00.000Z"), "the leaving line").toBe(
+			false,
+		);
 		expect(typedSince("2026-11-30T07:00:00.000Z")).toBe(false);
 	});
 

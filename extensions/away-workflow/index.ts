@@ -130,6 +130,7 @@ import {
 	readsLikeDeparture,
 	returnMessage,
 	VOID_AWAY,
+	VOID_UNTOLD,
 } from "./messages.ts";
 import {
 	EVERY_NOTICE,
@@ -631,7 +632,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (pendingJobWait?.withdraw()) Object.assign(jobWait, freshJobWait());
 		pendingJobWait = undefined;
 		sawTyping();
-		if (isAway() && !isTheVoid(ctx.cwd)) backHere(ctx, "typed here");
+		if (isAway()) backHere(ctx, "typed here");
 		if (readsLikeDeparture(event.text)) {
 			sayWithTurn(ctx, HINT_MESSAGE, DEPARTURE_HINT);
 		}
@@ -690,14 +691,11 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			latest = ctx;
 			const off = args.trim() === "off";
 			if (off || isAway()) {
-				const reached = backEverywhere(
-					ctx,
-					off ? "ran /away off" : "ran /away",
-				);
+				const told = backEverywhere(ctx, off ? "ran /away off" : "ran /away");
 				ctx.ui.notify(
-					reached
+					told
 						? "Away mode ended everywhere. Welcome back."
-						: "Away mode ended here; this session can't tell the others.",
+						: "Away mode ended here; the others couldn't be told.",
 					"info",
 				);
 				return;
@@ -705,15 +703,16 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			const goal = args.trim() || undefined;
 			// The void stays at hand; the rest of the machine goes.
 			if (isTheVoid(ctx.cwd)) {
-				publishAway(ctx, goal);
 				ctx.ui.notify(
-					"Away mode on everywhere but here: this session stays at hand.",
+					publishAway(ctx, goal)
+						? "Away mode on everywhere but here: this session stays at hand."
+						: "Away mode couldn't be told to the others.",
 					"info",
 				);
 				return;
 			}
 			goAway(goal);
-			publishAway(ctx, goal, snapshot().since);
+			publishAway(ctx, goal);
 			ctx.ui.notify(
 				"Away mode on: approvals are held and the run keeps going.",
 				"info",
@@ -757,16 +756,14 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				};
 			}
 			if (isTheVoid(ctx.cwd)) {
-				publishAway(ctx, params.goal);
+				const told = publishAway(ctx, params.goal);
 				return {
-					content: [{ type: "text", text: VOID_AWAY }],
+					content: [{ type: "text", text: told ? VOID_AWAY : VOID_UNTOLD }],
 					details: { started: false },
 				};
 			}
 			const started = goAway(params.goal);
-			// A fresh leave is one moment, here and in the word; one said
-			// again is a new absence to every session back alone.
-			publishAway(ctx, params.goal, started ? snapshot().since : undefined);
+			publishAway(ctx, params.goal);
 			return {
 				content: [
 					{
