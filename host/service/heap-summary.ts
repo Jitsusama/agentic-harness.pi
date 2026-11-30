@@ -726,8 +726,13 @@ export function sumApart(
 		});
 		child.on("close", (code, signal) => {
 			settle();
-			// What a sum killed as it wrote left aside.
-			rmSync(partOf(into, "summed"), { force: true });
+			try {
+				// What a sum killed as it wrote left aside.
+				rmSync(partOf(into, "summed"), { force: true });
+			} catch {
+				// Left for the next write there, which removes it first, so the
+				// sum still settles rather than throwing out of this event.
+			}
 			if (code === 0) resolve();
 			else reject(new Error(ended ?? sumEnding(code, signal, said)));
 		});

@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import {
+	mkdir,
 	mkdtemp,
 	readFile,
 	rm,
@@ -207,6 +208,19 @@ describe("a heap snapshot's summary", () => {
 
 			await expect(sumApart(after, into)).rejects.toThrow("EEXIST");
 			expect(await readFile(into, "utf8")).toBe("kept");
+		},
+		SUM_MS,
+	);
+
+	it(
+		"settles though what its process left aside can't be removed",
+		async () => {
+			const into = join(dir, "blocked.summary.json");
+			await mkdir(`${into}.summed.partial`);
+
+			await expect(sumApart(after, into)).rejects.toThrow(
+				"the summing process ended with status 1",
+			);
 		},
 		SUM_MS,
 	);
