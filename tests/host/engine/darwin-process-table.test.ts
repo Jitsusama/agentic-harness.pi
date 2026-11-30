@@ -8,10 +8,14 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { darwinProcessTable } from "../../../host/engine/darwin-process-table.ts";
 import {
+	conversationMarker,
 	ownerMark,
+	type ProcessTable,
 	processTable,
 	readsProcesses,
+	reapLeftBehind,
 } from "../../../host/engine/tool-children.ts";
+import type { Ps } from "../../../lib/internal/shell/darwin-ps.ts";
 import { type FakeProcess, fakePs } from "../../support/fake-ps.ts";
 
 /** A start to the second, as `lstart` reads it. */
@@ -32,6 +36,33 @@ const call: FakeProcess = {
 	command: "/opt/homebrew/bin/bash -c eval it",
 	environment: { PI_BASH_CALL: "m1", PI_HOST_KEY: "k" },
 };
+
+/** A process a conversation's tool started, under host key `k`. */
+const child: FakeProcess = {
+	pid: 600,
+	group: 600,
+	started: STARTED + 9,
+	command: "/opt/homebrew/bin/node server.js",
+};
+
+/** The environment of a process conversation `a` started under the host marked `mark`. */
+function marked(mark: string): Record<string, string> {
+	return conversationMarker("a", { key: "k", mark });
+}
+
+/** No call carried to another host, read whole. */
+function nothingCarried() {
+	return { marks: new Set<string>(), groups: new Set<number>() };
+}
+
+/** `table`, its kills kept rather than sent, since its pids are made up. */
+function unkilled(table: ProcessTable): {
+	table: ProcessTable;
+	killed: unknown[];
+} {
+	const killed: unknown[] = [];
+	return { table: { ...table, kill: (target) => killed.push(target) }, killed };
+}
 
 describe("a Mac's process table", () => {
 	it("lists every process and reads each one's environment", async () => {
@@ -75,6 +106,60 @@ describe("a Mac's process table", () => {
 		const table = darwinProcessTable(fakePs(() => [self, call]));
 		expect(readsProcesses(table)).toBe(true);
 		expect(ownerMark(table)).toBe(`${process.pid}:${STARTED}`);
+	});
+
+	it("asks its start again where one ps fails as it starts", () => {
+		let runs = 0;
+		const table = darwinProcessTable(
+			fakePs(
+				() => [self, call],
+				() => ++runs === 1,
+			),
+		);
+		expect(ownerMark(table)).toBe(`${process.pid}:${STARTED}`);
+	});
+
+	it("spares its own conversations where ps failed as it started and answers later", async () => {
+		const failing = { start: true };
+		// Read only once ps answers, by when the mark is made.
+		const ps = fakePs(
+			() => [self, { ...child, environment: marked(mark) }],
+			() => failing.start,
+		);
+		const { table, killed } = unkilled(darwinProcessTable(ps));
+		const mark = ownerMark(table);
+		expect(mark, "the mark for no table").not.toBe(`${process.pid}:${STARTED}`);
+		failing.start = false;
+		expect(await reapLeftBehind("k", table, nothingCarried())).toEqual({
+			groups: [],
+			pids: [],
+		});
+		expect(killed).toEqual([]);
+	});
+
+	it("judges an owner by the look that found what it left, not by a ps of its own", async () => {
+		const owner: FakeProcess = {
+			pid: 500,
+			group: 500,
+			started: STARTED,
+			command: "node host.js",
+		};
+		const ps = fakePs(() => [
+			self,
+			owner,
+			{ ...child, environment: marked(`500:${STARTED}`) },
+		]);
+		// Every read of one process fails; only the whole table's answer.
+		const looksOnly: Ps = {
+			read: ps.read,
+			readNow: (args) => (args.includes("-p") ? undefined : ps.readNow(args)),
+		};
+		const { table, killed } = unkilled(darwinProcessTable(looksOnly));
+		expect(await reapLeftBehind("k", table, nothingCarried())).toEqual({
+			groups: [],
+			pids: [],
+		});
+		expect(killed).toEqual([]);
 	});
 
 	it("keeps none where ps can't be run", async () => {

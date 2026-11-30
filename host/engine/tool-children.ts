@@ -144,13 +144,29 @@ export function conversationMarker(
  * reads the mark back, so it takes the moment this process began, in
  * milliseconds. A table that is there but can't say, as an empty /proc
  * on Linux, refuses it.
+ *
+ * A Mac's table is a `ps` run each read, and one may fail for a moment
+ * where the next answers, so the start is asked again before either
+ * answer is taken: a failed read must neither stop the host starting nor
+ * give it the mark for no table where the table answers.
  */
 export function ownerMark(table: ProcessTable = processTable()): string {
-	const started = table.started(table.self);
-	if (started !== undefined) return `${table.self}:${started}`;
-	if (!readsProcesses(table))
-		return `${table.self}:${Math.round(performance.timeOrigin)}`;
+	let readable = false;
+	for (let tried = 0; tried < MARK_TRIES; tried += 1) {
+		const started = table.started(table.self);
+		if (started !== undefined) return `${table.self}:${started}`;
+		readable ||= readsProcesses(table);
+	}
+	if (!readable) return unreadMark(table.self);
 	throw new Error("The host cannot read when its own process started");
+}
+
+/** How many times a host asks its own start before taking what the table says of it. */
+const MARK_TRIES = 3;
+
+/** The mark a process gives itself where the table can't say when it started. */
+function unreadMark(self: number): string {
+	return `${self}:${Math.round(performance.timeOrigin)}`;
 }
 
 /**
@@ -315,12 +331,20 @@ function conversationSought(sessionId: string): Sought {
 	};
 }
 
-/** Whether the host an owner mark names still runs as the same process. */
+/**
+ * Whether the host an owner mark names still runs as the same process.
+ * The mark this process gave itself where the table couldn't say its
+ * start runs while it does, though a table answering later reads a start
+ * that differs from it: else a Mac host whose `ps` failed as it started
+ * would take its own conversations' processes for a dead host's.
+ */
 function runs(owner: string, table: ProcessTable): boolean {
 	const colon = owner.indexOf(":");
 	const pid = Number(owner.slice(0, colon));
 	const started = Number(owner.slice(colon + 1));
-	return colon > 0 && Number.isInteger(pid) && table.started(pid) === started;
+	if (!(colon > 0 && Number.isInteger(pid))) return false;
+	if (owner === unreadMark(table.self)) return true;
+	return table.started(pid) === started;
 }
 
 async function reapWhere(
