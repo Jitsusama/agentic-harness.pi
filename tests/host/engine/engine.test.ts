@@ -73,10 +73,12 @@ const HELD_BUILD_LIFE_MS = HOST_LIFE_MS + 60_000;
  */
 const HARNESS_STEP_LIFE_MS = HOST_LIFE_MS * 2;
 
-/** When the running case times out, set as each case starts. */
+/** When the running case began and when it times out, set as each case starts. */
+let caseStartedAt = 0;
 let caseEndsAt = Number.POSITIVE_INFINITY;
 beforeEach(({ task }) => {
-	caseEndsAt = Date.now() + task.timeout;
+	caseStartedAt = Date.now();
+	caseEndsAt = caseStartedAt + task.timeout;
 });
 
 /**
@@ -362,6 +364,7 @@ async function step(
 	scenario: string,
 	extra: Readonly<Record<string, string>> = {},
 ): Promise<Seen> {
+	const spentMs = Date.now() - caseStartedAt;
 	const hangMs = hangAfterMs(scenario);
 	const { stdout } = await run(process.execPath, args(folder, scenario), {
 		env: sealedEnv(folder, extra),
@@ -371,7 +374,7 @@ async function step(
 		if (!hung(error)) throw error;
 		const said = error.stderr?.trim() || "nothing";
 		throw new Error(
-			`the ${scenario} step hung, ending nothing in ${hangMs} ms; it said: ${said}`,
+			`the ${scenario} step hung, ending nothing in ${hangMs} ms, after its case's earlier steps took ${spentMs} ms; it said: ${said}`,
 		);
 	});
 	return JSON.parse(stdout);
