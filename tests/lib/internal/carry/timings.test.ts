@@ -6,19 +6,22 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	symlinkSync,
 	writeFileSync,
 	writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
 	type Act,
 	appendTiming,
 	type Reading,
 	stopwatch,
+	timedAct,
 } from "../../../../lib/internal/carry/timings.ts";
 import { folder, removeAll } from "./support/machines.ts";
 
@@ -239,6 +242,62 @@ describe("timing an act of a carry", () => {
 		).not.toThrow();
 	});
 
+	it("answers whether it wrote the line", () => {
+		const { env } = stateEnv();
+
+		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+		expect(wrote, "a whole line is said written").toBe(true);
+	});
+
+	it("ends a line written short with a newline of its own, so the next starts clean", () => {
+		vi.mocked(writeSync).mockImplementationOnce((log: number, data: unknown) =>
+			writeSync(log, String(data).slice(0, 10)),
+		);
+		const { env, logs } = stateEnv();
+		const timed = { at: START, ms: 1, steps: [] };
+
+		const short = appendTiming({ ...ARRIVAL, subject: "short" }, timed, env);
+		const next = appendTiming({ ...ARRIVAL, subject: "next" }, timed, env);
+
+		expect([short, next], "only the short line is said unwritten").toEqual([
+			false,
+			true,
+		]);
+		const [cut, whole, end] = linesIn(logs);
+		expect(cut, "what went of the short line").toHaveLength(10);
+		expect(JSON.parse(whole ?? "").subject).toBe("next");
+		expect(end).toBe("");
+	});
+
+	it("refuses a link where its folder goes, writing nothing through it", () => {
+		const { env } = stateEnv();
+		const state = env.XDG_STATE_HOME ?? "";
+		const elsewhere = folder(made, "elsewhere");
+		mkdirSync(join(state, "mycelium"), { recursive: true });
+		symlinkSync(elsewhere, join(state, "mycelium", "timings"));
+
+		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+		expect(wrote, "a linked timings folder is said unwritten").toBe(false);
+		expect(readdirSync(elsewhere)).toEqual([]);
+	});
+
+	it("refuses a link where the day's log goes, writing nothing through it", () => {
+		const { env, logs } = stateEnv();
+		const elsewhere = join(folder(made, "elsewhere"), "log.jsonl");
+		mkdirSync(logs, { recursive: true });
+		symlinkSync(elsewhere, join(logs, "2026-11-27.jsonl"));
+		vi.stubEnv("TZ", "UTC");
+
+		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+		expect(wrote, "a linked day's log is said unwritten").toBe(false);
+		expect(existsSync(elsewhere), "nothing lands where the link points").toBe(
+			false,
+		);
+	});
+
 	it("never throws when its folder can't be made", () => {
 		const { env } = stateEnv();
 		const state = env.XDG_STATE_HOME ?? "";
@@ -248,5 +307,32 @@ describe("timing an act of a carry", () => {
 		expect(() =>
 			appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env),
 		).not.toThrow();
+	});
+});
+
+describe("timing an act", () => {
+	it("answers the act's answer when what says to time it throws", async () => {
+		const timings: unknown[] = [];
+
+		const answer = await timedAct(
+			fakeReading(),
+			(timed) => {
+				timings.push(timed);
+			},
+			async () => "carried",
+			() => {
+				throw new Error("can't tell");
+			},
+		);
+
+		expect(answer).toBe("carried");
+		expect(timings, "an act no one could judge goes untimed").toEqual([]);
+	});
+
+	it("refuses a hook that answers a promise, which no one would wait on", () => {
+		type Hook = Parameters<typeof timedAct>[1];
+
+		expectTypeOf<ReturnType<Hook>>().toEqualTypeOf<undefined>();
+		expectTypeOf<() => Promise<void>>().not.toExtend<Hook>();
 	});
 });

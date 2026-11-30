@@ -184,21 +184,6 @@ async function carryAll(
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
 	}
-	// An earlier done file of this session goes aside first, so the share
-	// never finds it naming a bundle this carry replaced, and with it
-	// what it names, so none this carry doesn't name again is left behind.
-	stage.place(filesOf(trees), earlierOf(into, home, session.id));
-	if (sessionFile !== undefined) {
-		// Each form drops the other an earlier carry left.
-		stage.place(
-			[sessionFile],
-			[
-				sessionFile.endsWith(ZIPPED)
-					? sessionFile.slice(0, -ZIPPED.length)
-					: `${sessionFile}${ZIPPED}`,
-			],
-		);
-	}
 	const handover: Handover = {
 		session: session.id,
 		quest: carrying.quest,
@@ -212,9 +197,26 @@ async function carryAll(
 			: { notes: carrying.notes }),
 	};
 	return {
-		file: await watch.step("done", () =>
-			stage.placeLast((folder) => writeHandover(folder, handover)),
-		),
+		// Placing is the done step's, so its time and any failure land there.
+		file: await watch.step("done", () => {
+			// An earlier done file of this session goes aside first, so the
+			// share never finds it naming a bundle this carry replaced, and
+			// with it what it names, so none this carry doesn't name again is
+			// left behind.
+			stage.place(filesOf(trees), earlierOf(into, home, session.id));
+			if (sessionFile !== undefined) {
+				// Each form drops the other an earlier carry left.
+				stage.place(
+					[sessionFile],
+					[
+						sessionFile.endsWith(ZIPPED)
+							? sessionFile.slice(0, -ZIPPED.length)
+							: `${sessionFile}${ZIPPED}`,
+					],
+				);
+			}
+			return stage.placeLast((folder) => writeHandover(folder, handover));
+		}),
 		handover,
 		trees,
 	};
@@ -340,18 +342,24 @@ export async function carryQuestTrees(
 		const handed = trees.flatMap((one) =>
 			one.kind === "carried" ? [one.tree] : [],
 		);
-		stage.place(filesOf(trees), earlierOf(into, home, quest));
-		if (handed.length === 0) return { trees };
-		const file = await watch.step("done", () =>
-			stage.placeLast((folder) =>
+		const earlier = earlierOf(into, home, quest);
+		if (handed.length === 0) {
+			// No done file is written, so no done step is timed.
+			stage.place(filesOf(trees), earlier);
+			return { trees };
+		}
+		// Placing is the done step's, so its time and any failure land there.
+		const file = await watch.step("done", () => {
+			stage.place(filesOf(trees), earlier);
+			return stage.placeLast((folder) =>
 				writeHandover(folder, {
 					session: quest,
 					quest,
 					cwd: "~",
 					trees: handed,
 				}),
-			),
-		);
+			);
+		});
 		return { trees, file };
 	});
 }

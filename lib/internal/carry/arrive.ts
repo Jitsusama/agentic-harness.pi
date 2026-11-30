@@ -89,7 +89,7 @@ export interface Arriving extends Placing {
 	 * Takes how long arriving took, step by step, once it ends, whole,
 	 * failed or thrown, for the timings log.
 	 */
-	readonly timed: (timed: Timed) => void;
+	readonly timed: (timed: Timed) => undefined;
 	/** Adds the quest's carried facts that this machine lacks, answering how many. */
 	readonly takeNotes: (
 		quest: string,

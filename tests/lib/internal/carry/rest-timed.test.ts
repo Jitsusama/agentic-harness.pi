@@ -5,9 +5,10 @@
  */
 
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
+import { nameFor } from "../../../../lib/internal/carry/carry-away.ts";
 import { doneFileOf } from "../../../../lib/internal/carry/handover.ts";
 import type { QuestHere } from "../../../../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../../../../lib/internal/carry/rest.ts";
@@ -93,7 +94,9 @@ async function carryTimed(
 		here,
 		say: () => {},
 		clock: { now: () => now },
-		timed: (subject, timed) => timings.push({ subject, timed }),
+		timed: (subject, timed) => {
+			timings.push({ subject, timed });
+		},
 		...(largestFile === undefined ? {} : { largestFile }),
 	});
 	return { whole, timings };
@@ -245,6 +248,65 @@ describe("timing a handover", () => {
 				timed: {
 					failed: "tree",
 					steps: [{ step: "session" }, { step: "tree" }, { step: "done" }],
+				},
+			},
+		]);
+	});
+
+	it("names the done step when a session's placing fails", async () => {
+		const { home, app, into } = await homeWithApp();
+		const file = sessionFile("s-placed");
+		mkdirSync(join(into, basename(file)), { recursive: true });
+
+		const { whole, timings } = await carryTimed(
+			home,
+			into,
+			questHere({
+				resting: [{ id: "s-placed", cwd: app, file }],
+				held: [{ path: app, sessions: ["s-placed"] }],
+			}),
+		);
+
+		expect(whole, "a carry that can't be placed is not whole").toBe(false);
+		expect(timings).toEqual<TimedUnder[]>([
+			{
+				subject: "s-placed",
+				timed: {
+					at: BUNDLING_MS,
+					ms: BUNDLING_MS,
+					failed: "done",
+					steps: [
+						{ step: "session", ms: 0 },
+						{ step: "tree", ms: BUNDLING_MS },
+						{ step: "done", ms: 0 },
+					],
+				},
+			},
+		]);
+	});
+
+	it("names the done step when placing the quest's own trees fails", async () => {
+		const { home, app, into } = await homeWithApp();
+		mkdirSync(join(into, `${nameFor(app, QUEST)}.bundle`), { recursive: true });
+
+		const { whole, timings } = await carryTimed(
+			home,
+			into,
+			questHere({ trees: [app] }),
+		);
+
+		expect(whole, "a carry that can't be placed is not whole").toBe(false);
+		expect(timings).toEqual<TimedUnder[]>([
+			{
+				subject: QUEST,
+				timed: {
+					at: BUNDLING_MS,
+					ms: BUNDLING_MS,
+					failed: "done",
+					steps: [
+						{ step: "tree", ms: BUNDLING_MS },
+						{ step: "done", ms: 0 },
+					],
 				},
 			},
 		]);

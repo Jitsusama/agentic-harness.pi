@@ -72,7 +72,7 @@ export interface CarryingRest {
 	 * ends, whole, refused or thrown, under the name of the done file: the
 	 * session's id, or the quest's for its own trees, as arriving names it.
 	 */
-	readonly timed: (subject: string, timed: Timed) => void;
+	readonly timed: (subject: string, timed: Timed) => undefined;
 	/**
 	 * The largest session file that goes as it is, and the largest bundle
 	 * or patch any tree may send; `SHARE_LARGEST_FILE` unless a test names

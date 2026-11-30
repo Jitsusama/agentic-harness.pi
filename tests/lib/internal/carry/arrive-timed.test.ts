@@ -137,7 +137,9 @@ describe("timing an arrival", () => {
 			clock: fakeClock(),
 			say: () => {},
 			takeNotes: () => Promise.reject(new Error("the store is locked")),
-			timed: (timed) => timings.push(timed),
+			timed: (timed) => {
+				timings.push(timed);
+			},
 		});
 
 		expect(whole, "notes not taken up aren't whole").toBe(false);
@@ -170,7 +172,9 @@ describe("timing an arrival", () => {
 				if (line.kind === "tree") throw new Error("its output is closed");
 			},
 			takeNotes: async (_quest, notes) => notes.length,
-			timed: (timed) => timings.push(timed),
+			timed: (timed) => {
+				timings.push(timed);
+			},
 		});
 
 		await expect(arriving).rejects.toThrow("its output is closed");
@@ -218,7 +222,9 @@ describe("timing an arrival", () => {
 			clock: fakeClock(),
 			say: () => {},
 			takeNotes: async (_quest, notes) => notes.length,
-			timed: (timed) => timings.push(timed),
+			timed: (timed) => {
+				timings.push(timed);
+			},
 		});
 
 		await expect(arriving).rejects.toThrow("the link went down");
