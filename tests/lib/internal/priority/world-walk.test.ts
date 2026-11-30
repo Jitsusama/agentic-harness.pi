@@ -467,8 +467,8 @@ describe("walks of World's objects among themselves", () => {
 		]) {
 			expect(pushesWorld(command, atTmp), command).toBe(true);
 		}
-		// F28, F30 of c521532b's round: what its own && runs, runs only where
-		// it went; what its || runs, only where it stayed.
+		// F28, F30 of c521532b's round: with only && after it to the end, a
+		// guarded cd is where every later step runs.
 		for (const command of [
 			"mkdir -p ~/src/x && cd ~/src/x && git push",
 			"[ -d ~/src/x ] && cd ~/src/x && echo hi && git push",
@@ -478,8 +478,9 @@ describe("walks of World's objects among themselves", () => {
 		]) {
 			expect(pushesWorld(command, inWorld), command).toBe(false);
 		}
-		// F41-F51 of c894782c's round: a cd after ||, a ; behind a dropped
-		// look, a subshell, a negated cd, popd and cd - all leave it maybe.
+		// F41-F51, F63, F64 of the rounds after: a cd after ||, a ; or || after
+		// it (behind a dropped step too), a subshell's cd, a negated cd, popd
+		// and cd - all leave it maybe.
 		for (const command of [
 			"[ -d x ] && cd ~/src/x || git push",
 			"[ -d x ] && cd ~/src/x; true && git push",
@@ -492,6 +493,9 @@ describe("walks of World's objects among themselves", () => {
 			"! cd ~/src/x && git push",
 			"[ -d d ] && pushd ~/src/d && make && popd && git push",
 			"[ -d d ] && cd ~/src/d && make && cd - && git push",
+			"[ -d x ] && cd ~/src/x; ([ -d y ] && cd ~/src/y) && git push",
+			"[ -d x ] && cd ~/src/x; pnpm exec vitest run a.test.ts && git push",
+			"([ -d x ] && cd ~/src/x) && git push",
 		]) {
 			expect(pushesWorld(command, inWorld), command).toBe(true);
 		}

@@ -82,125 +82,101 @@ export function worldWalkSteps(
 		also: [],
 		variables: new Map([["HOME", where.home]]),
 	};
-	const walks = throughSubshells(
-		steps,
-		start,
-		(run, walking) => {
-			const {
-				step: whole,
-				inArray,
-				inBranch,
-				guarded,
-				afterSuccess,
-				chained,
-			} = run;
-			// A step after a guarded cd's `&&` runs only where the cd ran, so it
-			// is read from the cd's folder alone (F28, F30 of c521532b's round),
-			// while every join back to the cd is `&&` (F42, F44 of c894782c's).
-			const ran = chained ? walking.ran : undefined;
-			const here = ran ?? walking;
-			// An array's line holds words, not a command (F77, F91 of ce03a6df's
-			// round on #2506).
-			if (inArray) return [undefined, walking] as const;
-			const variables = new Map(walking.variables);
-			const pathOf = (word: string, from: string | undefined) =>
-				pathIn(word, from, variables, where.home);
-			let step = whole.trim().replace(OPENING, "");
-			for (let set = SETS.exec(step); set !== null; set = SETS.exec(step)) {
-				const [matched, name = "", raw = ""] = set;
-				const value = raw.startsWith("$(") ? undefined : pathOf(raw, "/");
-				if (value === undefined) variables.delete(name);
-				else variables.set(name, value);
-				step = step.slice(matched.length);
-				// A substitution that runs on past this step starts a command of
-				// its own, which steps.ts keeps to its subshell, as `X=$(cd ~/w &&
-				// git push)` pushes from ~/w; one closed in the step moves nothing.
-				if (raw.startsWith("$(") && !`${raw}${step}`.includes(")")) {
-					step = `${raw.slice(2)} ${step}`.trim();
-					break;
-				}
-			}
-			const words = step.split(/\s+/);
-			// A negated cd's `&&` runs where it failed, and `cd -` and popd go
-			// back where no folder here says, so none of them is where the steps
-			// after it surely run (F50, F51 of c894782c's round).
-			const negated = /(?:^|\s)!\s/.test(OPENING.exec(whole.trim())?.[0] ?? "");
-			const back =
-				words[0] === "popd" || (words[0] === "cd" && words[1] === "-");
-			if (words[0] === "cd" || words[0] === "pushd") {
-				const to = (from: string | undefined) =>
-					words[1] ? pathOf(words[1], from) : where.home;
-				const folder = to(here.folder);
-				const others = here.also.map(to);
-				const went = { folder, also: maybeFolders(others, folder) };
-				if (!(inBranch || guarded || negated)) {
-					return [undefined, { ...went, variables }] as const;
-				}
-				// A body that may never run, as `if false; then cd /tmp; fi` has,
-				// moves the walk only into World, so a push that may be World's
-				// is read as one (F76 of ce03a6df's round on #2506), and so does
-				// one behind a test, as `[ -d x ] && cd /tmp` has. The folder it
-				// may have gone to is kept too, so a relative cd after it into
-				// World is read from both (F2, F23 of 63969155's round).
-				const stays = inWorld(folder) ? folder : walking.folder;
-				const also = [...walking.also, ...others, walking.folder, folder];
-				return [
-					undefined,
-					{
-						folder: stays,
-						also: maybeFolders(also, stays),
-						variables,
-						// Only after `&&`: what follows `x || cd y &&` runs from
-						// where x left it too (F41, F43 of c894782c's round).
-						...(afterSuccess && !negated && !back ? { ran: went } : {}),
-					},
-				] as const;
-			}
-			const after = {
-				folder: walking.folder,
-				also: walking.also,
-				variables,
-				...(ran && !back ? { ran } : {}),
-			};
-			const walk = GIT_WALK.exec(step);
-			if (walk === null) return [undefined, after] as const;
-			const options = (walk[1] ?? "").trim().split(/\s+/);
-			const walksFrom = (from: string | undefined) => {
-				let at = from;
-				const named: (string | undefined)[] = [];
-				options.forEach((option, index) => {
-					const next = options[index + 1] ?? "";
-					if (option === "-C") at = pathOf(next, at);
-					if (option === "--git-dir" || option === "--work-tree") {
-						named.push(pathOf(next, at));
-					}
-					const dir = /^--(?:git-dir|work-tree)=(.+)$/.exec(option)?.[1];
-					if (dir !== undefined) named.push(pathOf(dir, at));
-				});
-				for (const word of (walk[3] ?? "").trim().split(/\s+/)) {
-					if (/^(?:[/~.$]|file:\/\/)/.test(word)) named.push(pathOf(word, at));
-				}
-				return inWorld(at) || named.some(inWorld);
-			};
-			const walks = [here.folder, ...here.also].some(walksFrom);
-			return [walks ? walk : undefined, after] as const;
-		},
-		leaveSubshell,
+	// `cd -` and popd go back where no folder here says, so no cd in a
+	// command holding one is read as surely run (F51 of c894782c's round).
+	const goesBack = steps.some(({ step }) =>
+		/^(?:popd|cd\s+-)(?:\s|$)/.test(step.trim().replace(OPENING, "")),
 	);
+	const walks = throughSubshells(steps, start, (run, walking) => {
+		const {
+			step: whole,
+			inArray,
+			inBranch,
+			guarded,
+			afterSuccess,
+			andToEnd,
+		} = run;
+		// An array's line holds words, not a command (F77, F91 of ce03a6df's
+		// round on #2506).
+		if (inArray) return [undefined, walking] as const;
+		const variables = new Map(walking.variables);
+		const pathOf = (word: string, from: string | undefined) =>
+			pathIn(word, from, variables, where.home);
+		let step = whole.trim().replace(OPENING, "");
+		for (let set = SETS.exec(step); set !== null; set = SETS.exec(step)) {
+			const [matched, name = "", raw = ""] = set;
+			const value = raw.startsWith("$(") ? undefined : pathOf(raw, "/");
+			if (value === undefined) variables.delete(name);
+			else variables.set(name, value);
+			step = step.slice(matched.length);
+			// A substitution that runs on past this step starts a command of
+			// its own, which steps.ts keeps to its subshell, as `X=$(cd ~/w &&
+			// git push)` pushes from ~/w; one closed in the step moves nothing.
+			if (raw.startsWith("$(") && !`${raw}${step}`.includes(")")) {
+				step = `${raw.slice(2)} ${step}`.trim();
+				break;
+			}
+		}
+		const words = step.split(/\s+/);
+		// A negated cd's `&&` runs where it failed (F50 of c894782c's round).
+		const negated = /(?:^|\s)!\s/.test(OPENING.exec(whole.trim())?.[0] ?? "");
+		// A cd after `&&` with only `&&` after it, to the command's end, is
+		// where every step after it runs, if any does, as `mkdir -p x && cd
+		// x && git push` pushes from x alone (F28, F30 of c521532b's round).
+		// What its `||` or `;` runs may run where it stayed, as may what
+		// follows `y || cd x &&` (F41-F49, F63 of the rounds after). A
+		// subshell's end puts the walk back, and a branch's body ends at a
+		// `;` or line before its closing word, so neither needs a check.
+		const surely = afterSuccess && andToEnd && !negated && !goesBack;
+		if (words[0] === "cd" || words[0] === "pushd") {
+			const to = (from: string | undefined) =>
+				words[1] ? pathOf(words[1], from) : where.home;
+			const folder = to(walking.folder);
+			const others = walking.also.map(to);
+			const went = { folder, also: maybeFolders(others, folder) };
+			if (surely || !(inBranch || guarded || negated)) {
+				return [undefined, { ...went, variables }] as const;
+			}
+			// A body that may never run, as `if false; then cd /tmp; fi` has,
+			// moves the walk only into World, so a push that may be World's
+			// is read as one (F76 of ce03a6df's round on #2506), and so does
+			// one behind a test, as `[ -d x ] && cd /tmp` has. The folder it
+			// may have gone to is kept too, so a relative cd after it into
+			// World is read from both (F2, F23 of 63969155's round).
+			const stays = inWorld(folder) ? folder : walking.folder;
+			const also = [...walking.also, ...others, walking.folder, folder];
+			return [
+				undefined,
+				{ folder: stays, also: maybeFolders(also, stays), variables },
+			] as const;
+		}
+		const after = { folder: walking.folder, also: walking.also, variables };
+		const walk = GIT_WALK.exec(step);
+		if (walk === null) return [undefined, after] as const;
+		const options = (walk[1] ?? "").trim().split(/\s+/);
+		const walksFrom = (from: string | undefined) => {
+			let at = from;
+			const named: (string | undefined)[] = [];
+			options.forEach((option, index) => {
+				const next = options[index + 1] ?? "";
+				if (option === "-C") at = pathOf(next, at);
+				if (option === "--git-dir" || option === "--work-tree") {
+					named.push(pathOf(next, at));
+				}
+				const dir = /^--(?:git-dir|work-tree)=(.+)$/.exec(option)?.[1];
+				if (dir !== undefined) named.push(pathOf(dir, at));
+			});
+			for (const word of (walk[3] ?? "").trim().split(/\s+/)) {
+				if (/^(?:[/~.$]|file:\/\/)/.test(word)) named.push(pathOf(word, at));
+			}
+			return inWorld(at) || named.some(inWorld);
+		};
+		const walks = [walking.folder, ...walking.also].some(walksFrom);
+		return [walks ? walk : undefined, after] as const;
+	});
 	return walks.flatMap((walk, at) =>
 		walk === undefined ? [] : [{ at, walk }],
 	);
-}
-
-/**
- * Where the shell is once a subshell ends: where it was when it began,
- * and the cd its `&&` chain ran from only while the chain went on inside
- * it, as `[ -d x ] && cd x; (true) && git push` runs its push from
- * either (F49 of c894782c's round on #2526).
- */
-function leaveSubshell(within: Walking, began: Walking): Walking {
-	const { ran, ...rest } = began;
-	return within.ran && ran ? began : rest;
 }
 
 /**
@@ -212,14 +188,6 @@ interface Walking {
 	/** The other folders a cd that may not have run leaves it maybe in. */
 	readonly also: readonly string[];
 	readonly variables: ReadonlyMap<string, string>;
-	/**
-	 * Where the shell is if the last guarded cd ran, for the steps its
-	 * `&&` chain runs only then.
-	 */
-	readonly ran?: {
-		readonly folder: string | undefined;
-		readonly also: readonly string[];
-	};
 }
 
 /**
