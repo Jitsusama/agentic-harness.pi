@@ -102,10 +102,10 @@ describe("pi-fence's nest, served and asked", () => {
 		closeSync(fd);
 		let stdout = "";
 		let stderr = "";
-		runner.stdout.on("data", (data: Buffer) => {
+		runner.stdout?.on("data", (data: Buffer) => {
 			stdout += data.toString();
 		});
-		runner.stderr.on("data", (data: Buffer) => {
+		runner.stderr?.on("data", (data: Buffer) => {
 			stderr += data.toString();
 		});
 		return new Promise((settle) => {

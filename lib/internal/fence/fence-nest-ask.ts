@@ -69,12 +69,12 @@ export function askNest(
 			for (let at = held.indexOf("\n"); at !== -1; at = held.indexOf("\n")) {
 				const said = heard(held.slice(0, at));
 				held = held.slice(at + 1);
-				if (said.t === "out") process.stdout.write(said.data);
-				else if (said.t === "err") process.stderr.write(said.data);
+				if (said.t === "exit") end = said.end;
 				else if (said.t === "refused") {
 					process.stderr.write(`pi-fence: ${said.why}\n`);
 					end = { code: REFUSED };
-				} else end = said.end;
+				} else
+					(said.t === "out" ? process.stdout : process.stderr).write(said.data);
 			}
 		});
 		socket.on("error", (error) => {
