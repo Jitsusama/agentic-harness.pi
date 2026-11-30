@@ -50,6 +50,10 @@ export interface QuestToolParams {
 	 * strict; need-add and need-remove: the quest's own.
 	 */
 	fence?: string;
+	/** spawn: the model the session runs on, as provider/id or an id alone. */
+	model?: string;
+	/** spawn: the session's thinking level, off to xhigh. */
+	thinking?: string;
 	command?: string;
 	cwd?: string;
 	sessionId?: string;

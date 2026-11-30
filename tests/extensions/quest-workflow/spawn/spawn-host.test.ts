@@ -503,6 +503,60 @@ describe("spawn into a host", () => {
 		});
 	});
 
+	it("opens a host session on the model the spawn names", async () => {
+		await serveHost("home", "background");
+		const { state, id } = await questNamed("Alpha");
+		const fable = { provider: "fable", id: "fable-5.2" };
+		const asking = {
+			...(fakeCtx("spawner", {
+				model: { provider: "anthropic", id: "claude-opus-5-5" },
+				thinkingLevel: "high",
+			}) as object),
+			modelRegistry: { getAll: () => [fable], getAvailable: () => [fable] },
+		} as unknown as Parameters<typeof handle>[2];
+		const result = await handle(state, fakePi(), asking, {
+			action: "spawn",
+			id,
+			host: "background",
+			model: "fable/fable-5.2",
+		});
+		if (!result.ok) throw new Error(said(result));
+		expect(received[0]).toMatchObject({
+			op: "open",
+			model: fable,
+			thinkingLevel: "high",
+		});
+		expect(result.message).toContain(
+			"It runs on fable/fable-5.2 at high thinking, as the spawn named.",
+		);
+	});
+
+	it("opens a fresh session on a named model rather than adopting one on its own", async () => {
+		// An adopted session keeps the model its log names, so the answer
+		// would name a model it doesn't run.
+		await serveHost("home", "background");
+		const idle = randomUUID();
+		const { state, id } = await questWithSession(idle, 60 * 60 * 1000);
+		const fable = { provider: "fable", id: "fable-5.2" };
+		const asking = {
+			...(fakeCtx("spawner") as object),
+			modelRegistry: { getAll: () => [fable], getAvailable: () => [fable] },
+		} as unknown as Parameters<typeof handle>[2];
+		const result = await handle(state, fakePi(), asking, {
+			action: "spawn",
+			id,
+			host: "background",
+			model: "fable/fable-5.2",
+		});
+		if (!result.ok) throw new Error(said(result));
+		expect(received).toEqual([
+			expect.objectContaining({ op: "open", model: fable }),
+		]);
+		expect(result.message).toContain(
+			`It starts afresh rather than reopening ${idle}, which keeps the model it was started on.`,
+		);
+	});
+
 	it("reads the realm and socket from the asking conversation, not the host process", async () => {
 		await serveHost("alpha", "background");
 		process.env.MYCELIUM_REALM = "beta";

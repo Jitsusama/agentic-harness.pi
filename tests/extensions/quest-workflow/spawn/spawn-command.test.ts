@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	carryingModel,
-	modelOf,
 	resolveSpawnCommand,
 	resumeMessage,
 } from "../../../../extensions/quest-workflow/verbs/spawn-command.ts";
@@ -44,25 +43,6 @@ describe("resolveSpawnCommand", () => {
 		expect(resolveSpawnCommand("pi --model x", { id: "019abc" })).toEqual({
 			command: "pi --model x",
 		});
-	});
-});
-
-describe("modelOf", () => {
-	const opus = { provider: "anthropic", id: "claude-opus-5-5" };
-	type Asking = Parameters<typeof modelOf>[0];
-
-	it("names the provider, the model and the thinking level", () => {
-		const ctx = { model: opus, thinkingLevel: "high" } as unknown as Asking;
-		expect(modelOf(ctx)).toBe("anthropic/claude-opus-5-5:high");
-	});
-
-	it("leaves the thinking level off when the session says none", () => {
-		const ctx = { model: opus } as unknown as Asking;
-		expect(modelOf(ctx)).toBe("anthropic/claude-opus-5-5");
-	});
-
-	it("names nothing for a session with no model yet", () => {
-		expect(modelOf({ model: undefined })).toBeUndefined();
 	});
 });
 

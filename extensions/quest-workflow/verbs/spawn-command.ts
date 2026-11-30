@@ -1,10 +1,9 @@
 /**
  * What a spawned session runs and what the spawn says of it: the
- * command, resumed or fresh, the model it carries over from the
- * session asking, and the words on what was resumed.
+ * command, resumed or fresh, the model it carries (the spawn's own or
+ * the asking session's), and the words on what was resumed.
  */
 
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { pickResumeSession } from "../../../lib/internal/quest/reopening/reopen.ts";
 import {
 	formatRelativeAge,
@@ -29,20 +28,6 @@ export function resolveSpawnCommand(
 		};
 	}
 	return { command: "pi" };
-}
-
-/**
- * The model a session runs on, as `pi --model` takes it: provider, id
- * and thinking level, as `anthropic/claude-opus-5-5:high`. Undefined
- * when the session has no model yet.
- */
-export function modelOf(
-	ctx: Pick<ExtensionContext, "model" | "thinkingLevel">,
-): string | undefined {
-	const { model, thinkingLevel } = ctx;
-	if (!model) return undefined;
-	const named = `${model.provider}/${model.id}`;
-	return thinkingLevel ? `${named}:${thinkingLevel}` : named;
 }
 
 /**
