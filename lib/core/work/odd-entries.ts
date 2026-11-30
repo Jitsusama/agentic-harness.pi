@@ -55,28 +55,59 @@ const CHECKOUT_HEAD_UNLIKE_GITS = "checkout's head unlike git's";
 const CHECKOUT_NEITHER_FILE_NOR_FOLDER = "checkout's file unlike git's";
 
 /**
- * The folders of a checkout's git folder whose every file a fenced
- * command may write and git may read on any run, walked whole: a ref, a
- * remote's ref, a reflog or a reftable's table, each looked up by a
- * name git builds, which no list of paths here would keep up with.
+ * What {@link oddCheckoutIn} answers for a main checkout holding, deep in
+ * a folder walked whole, a link to a folder, which git never makes there;
+ * the entry's `at` says where.
  */
-const WALKED_WHOLE = ["refs", "reftable", "logs"] as const;
+const CHECKOUT_LINKED_FOLDER = "checkout's folder linked";
+
+/**
+ * What {@link oddCheckoutIn} answers for a main checkout holding more
+ * files where git reads than are looked at before a cut.
+ */
+const CHECKOUT_TOO_MANY = "checkout's files too many";
+
+/**
+ * The folders of a checkout's git folder whose every file a fenced
+ * command may write and git may read, walked whole: a ref, a remote's
+ * ref, a reflog or a reftable's table, each looked up by a name git
+ * builds, which no list of paths here would keep up with; and the files
+ * that say where objects are, a split commit graph's chain, the
+ * alternates and the packs' indexes among them. The loose objects beside
+ * them are left out: a repository holds hundreds of thousands, too many
+ * to look at on every cut, and a fifo among them is read only once its
+ * object is.
+ */
+const WALKED_WHOLE = [
+	"refs",
+	"reftable",
+	"logs",
+	"objects/info",
+	"objects/pack",
+] as const;
 
 /**
  * The folders of a checkout's git folder looked in one level deep: its
- * top, whose `config`, `packed-refs` and the like every git run reads;
- * `info`; and the files that say where objects are, `alternates` and
- * the packs' indexes among them. The loose objects beside them are left
- * out: a repository holds hundreds of thousands, too many to look at on
- * every cut, and a fifo among them is read only once its object is.
+ * top, whose `config`, `packed-refs` and the like every git run reads,
+ * and `info`.
  */
-const LOOKED_IN = ["", "info", "objects/info", "objects/pack"] as const;
+const LOOKED_IN = ["", "info"] as const;
 
 /**
- * How deep a walk follows folders, links to folders among them, so a
- * link back to a folder above ends rather than walking for ever.
+ * The folders a walk follows where they are links, as git-new-workdir
+ * links them to another checkout's. A link to a folder anywhere else in a
+ * walk is one git never makes, and following it could lead back up or
+ * across a whole disk, so it is refused rather than followed; a walk
+ * then visits each folder once and ends.
  */
-const DEEPEST_WALK = 64;
+const LINKS_FOLLOWED = new Set<string>([...WALKED_WHOLE, "logs/refs"]);
+
+/**
+ * The most files and folders a walk looks at before it stops: a sixfold
+ * margin over the 16,000 the largest checkout here holds, and a bound,
+ * well under a second, on a walk a linked root sends across a disk.
+ */
+const MOST_LOOKED_AT = 100_000;
 
 /**
  * What {@link oddFileIn} answers for an entry holding a file git reads
@@ -348,23 +379,33 @@ export function oddCheckoutIn(commonDir: string): OddEntry | undefined {
 		if (judged.kind === "unread") return odd(UNREAD_NOW);
 	}
 	const found = neitherFileNorFolderIn(commonDir);
+	if (found === undefined) return undefined;
 	if (found === "unread") return odd(UNREAD_NOW);
-	return found === undefined
-		? undefined
-		: odd(CHECKOUT_NEITHER_FILE_NOR_FOLDER, found);
+	if (found === "too many") return odd(CHECKOUT_TOO_MANY);
+	return found.linked
+		? odd(CHECKOUT_LINKED_FOLDER, found.at)
+		: odd(CHECKOUT_NEITHER_FILE_NOR_FOLDER, found.at);
 }
 
 /**
  * What stands at `path`, by its kind alone, a link followed once: a
- * plain file, or a link reaching one; a folder, a socket or nothing,
- * which git's open of fails or reads no further at once; a fifo or a
+ * plain file, or a link reaching one; a folder, a link reaching one, a
+ * socket or nothing, which git's open of fails or reads no further at
+ * once; a fifo or a
  * device, which git would wait on opening; or, for want of a file to
  * look with, nothing that can be told now. A look that fails otherwise
  * fails git's as surely, at once.
  */
 function kindAt(
 	path: string,
-): "file" | "link" | "folder" | "socket" | "neither" | "unread" {
+):
+	| "file"
+	| "link"
+	| "folder"
+	| "linked folder"
+	| "socket"
+	| "neither"
+	| "unread" {
 	try {
 		const stood = lstatSync(path);
 		if (stood.isFile()) return "file";
@@ -374,7 +415,7 @@ function kindAt(
 		const reached = statSync(path);
 		if (reached.isFile()) return "link";
 		if (reached.isSocket()) return "socket";
-		return reached.isDirectory() ? "folder" : "neither";
+		return reached.isDirectory() ? "linked folder" : "neither";
 	} catch (error) {
 		return OUT_OF_FILES.has(errorCode(error)) ? "unread" : "folder";
 	}
@@ -382,12 +423,14 @@ function kindAt(
 
 /**
  * The first path, within the checkout's git folder `git`, where git may
- * read a fifo or a device, or `unread` when a
- * folder couldn't be listed for want of files, or nothing. Folders are
+ * read a fifo or a device, or where a walk meets a link to a folder it
+ * doesn't follow; `unread` when a folder couldn't be listed for want of
+ * files; `too many` past {@link MOST_LOOKED_AT}; or nothing. Folders are
  * listed, never a file opened, so the walk itself waits on no fifo.
  */
-function neitherFileNorFolderIn(git: string): string | "unread" | undefined {
-	const walk: { at: string; depth: number }[] = [];
+function neitherFileNorFolderIn(
+	git: string,
+): { at: string; linked: boolean } | "unread" | "too many" | undefined {
 	for (const folder of LOOKED_IN) {
 		const names = namesIn(join(git, folder));
 		if (names === "unread") return "unread";
@@ -398,21 +441,25 @@ function neitherFileNorFolderIn(git: string): string | "unread" | undefined {
 				continue;
 			}
 			const kind = kindAt(join(git, at));
-			if (kind === "neither") return at;
+			if (kind === "neither") return { at, linked: false };
 			if (kind === "unread") return "unread";
 		}
 	}
-	for (const top of WALKED_WHOLE) walk.push({ at: top, depth: 0 });
-	for (let next = walk.pop(); next !== undefined; next = walk.pop()) {
-		const kind = kindAt(join(git, next.at));
-		if (kind === "neither") return next.at;
+	const walk: string[] = [...WALKED_WHOLE];
+	let looked = 0;
+	for (let at = walk.pop(); at !== undefined; at = walk.pop()) {
+		looked += 1;
+		if (looked > MOST_LOOKED_AT) return "too many";
+		const kind = kindAt(join(git, at));
+		if (kind === "neither") return { at, linked: false };
 		if (kind === "unread") return "unread";
-		if (kind !== "folder" || next.depth >= DEEPEST_WALK) continue;
-		const names = namesIn(join(git, next.at));
-		if (names === "unread") return "unread";
-		for (const name of names) {
-			walk.push({ at: `${next.at}/${name}`, depth: next.depth + 1 });
+		if (kind === "linked folder" && !LINKS_FOLLOWED.has(at)) {
+			return { at, linked: true };
 		}
+		if (kind !== "folder" && kind !== "linked folder") continue;
+		const names = namesIn(join(git, at));
+		if (names === "unread") return "unread";
+		for (const name of names) walk.push(`${at}/${name}`);
 	}
 	return undefined;
 }
@@ -521,8 +568,17 @@ export function oddLockWords(odd: OddEntry): string {
 	if (found === CHECKOUT_HEAD_UNLIKE_GITS) {
 		return `the checkout whose git folder is ${entry} holds its HEAD as git never writes it, or as something other than a plain file or a link reaching one, which a sandboxed command may have written so git reads a file that waits, so git isn't asked; write the branch it should be on, or its commit, into that folder's HEAD by hand, and ask again`;
 	}
+	// Where in the folder is a name a sandboxed command may have chosen, so
+	// it is quoted, its newlines and escapes written out rather than said.
+	const at = JSON.stringify(odd.at ?? "");
 	if (found === CHECKOUT_NEITHER_FILE_NOR_FOLDER) {
-		return `the checkout whose git folder is ${entry} holds ${odd.at ?? "a file"} as a fifo or a device, which git never makes and a sandboxed command may have, and git would wait on opening it, so git isn't asked; move that ${odd.at ?? "file"} aside by hand, without reading it, and ask again`;
+		return `the checkout whose git folder is ${entry} holds ${at} as a fifo or a device, which git never makes and a sandboxed command may have, and git would wait on opening it, so git isn't asked; move that ${at} aside by hand, without reading it, and ask again`;
+	}
+	if (found === CHECKOUT_LINKED_FOLDER) {
+		return `the checkout whose git folder is ${entry} holds ${at} as a link to a folder, which git never makes there and a sandboxed command may have, and following it could walk without end, so git isn't asked; move that ${at} aside by hand and ask again`;
+	}
+	if (found === CHECKOUT_TOO_MANY) {
+		return `the checkout whose git folder is ${entry} holds more than ${MOST_LOOKED_AT.toLocaleString("en-CA")} files under its refs, reflogs and packs, more than are looked at before git is asked, which a linked folder or a sandboxed command may have made, so git isn't asked; see what fills them by hand and ask again`;
 	}
 	if (found === PACKED_UNLIKE_GITS) {
 		return `the packed refs git reads for its entry at ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;

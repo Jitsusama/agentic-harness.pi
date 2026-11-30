@@ -385,20 +385,6 @@ export function createGitTreeProvider(deps: {
 
 			const path = join(deps.stateDir, treeIdentity(request).key);
 
-			// Every git run in the checkout reads its HEAD, and the cut reads
-			// branches, a remote's refs, reflogs and alternates well before git
-			// lists an entry, so a fifo among them held the cut until its time
-			// ran out. Its git folder is found on disk, since asking git for it
-			// reads HEAD too.
-			const checkoutGit = checkoutGitFolder(source.path);
-			const oddCheckout =
-				checkoutGit === undefined ? undefined : oddCheckoutIn(checkoutGit);
-			if (oddCheckout !== undefined) {
-				throw new Error(
-					`${displayPath(path)} can't be cut: ${oddLockWords(oddCheckout)}.`,
-				);
-			}
-
 			// Already there is the ordinary case, not a failure. `ensure` means
 			// make sure it exists, a snapshot is shareable between readers by
 			// design, and the broker holding one only remembers for as long as
@@ -451,6 +437,22 @@ export function createGitTreeProvider(deps: {
 				}
 				return { path };
 			}
+
+			// Every git run in the checkout reads its HEAD, and the cut reads
+			// branches, a remote's refs, reflogs and alternates well before git
+			// lists an entry, so a fifo among them held the cut until its time
+			// ran out. Its git folder is found on disk, since asking git for it
+			// reads HEAD too. A tree already standing is handed over above
+			// without it, as its git reads the tree's own entry, not these.
+			const checkoutGit = checkoutGitFolder(source.path);
+			const oddCheckout =
+				checkoutGit === undefined ? undefined : oddCheckoutIn(checkoutGit);
+			if (oddCheckout !== undefined) {
+				throw new Error(
+					`${displayPath(path)} can't be cut: ${oddLockWords(oddCheckout)}.`,
+				);
+			}
+
 			// Something stands there that git won't read, so cutting over it
 			// can only fail: on 20 November a snapshot cut from a clone the
 			// fence doesn't guard made every later one at its commit die on

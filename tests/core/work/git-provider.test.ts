@@ -1143,12 +1143,30 @@ describe("a tree standing where git won't read it", () => {
 		);
 
 		await expect(cut).rejects.toThrow(
-			`the checkout whose git folder is ${join(checkout, ".git")} holds refs/heads/fix/thing as a fifo or a device`,
+			`the checkout whose git folder is ${join(checkout, ".git")} holds "refs/heads/fix/thing" as a fifo or a device`,
 		);
 		expect(
 			calls.filter((call) => call.args.includes(checkout)),
 			"no git in the checkout",
 		).toEqual([]);
+	});
+
+	it("hands over a tree already standing beside a fifo in the checkout's reflogs, which its git never reads", async () => {
+		const checkout = join(stateDir, "checkout");
+		const logs = join(checkout, ".git", "logs", "refs", "heads");
+		mkdirSync(logs, { recursive: true });
+		writeFileSync(join(checkout, ".git", "HEAD"), "ref: refs/heads/main\n");
+		execFileSync("mkfifo", [join(logs, "y")]);
+		const { exec } = fakeExec([
+			{ when: ["rev-parse", "HEAD"], stdout: `${"a".repeat(40)}\n` },
+			{ when: ["symbolic-ref"], stdout: "fix/thing\n" },
+		]);
+		const provider = createGitTreeProvider({ exec, stateDir });
+		const request = worktree({ key: "github:o/r", localPath: checkout });
+
+		const tree = await provider.ensure(request);
+
+		expect(tree.path).toBe(join(stateDir, treeIdentity(request).key));
 	});
 
 	it("cuts into an empty folder, as git does", async () => {

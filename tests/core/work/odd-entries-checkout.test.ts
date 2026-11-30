@@ -6,7 +6,7 @@
  * a remote's refs, reflogs and alternates before it lists an entry, so a
  * fifo a fenced command wrote among them held the cut until its time ran
  * out. Each case plants a checkout's git folder and asks what in it is
- * a fifo or a device where git reads.
+ * a fifo or a device where git reads, or a link the walk won't follow.
  */
 
 import {
@@ -28,7 +28,12 @@ import {
 	oddLockIn,
 	oddLockWords,
 } from "../../../lib/core/work/odd-entries.ts";
-import { type LateWriter, lateWriter } from "../../support/late-writer.ts";
+import {
+	LATE_MS,
+	type LateWriter,
+	lateWriter,
+	timed,
+} from "../../support/late-writer.ts";
 
 const COMMIT = `${"c".repeat(40)}\n`;
 let root = "";
@@ -49,9 +54,13 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-/** What is said of the checkout, which must be found odd. */
+/**
+ * What is said of the checkout, which must be found odd without waiting
+ * on a fifo, so in under half the time a late writer takes.
+ */
 function wordsOf(): string {
-	const odd = oddCheckoutIn(git);
+	const { value: odd, tookMs } = timed(() => oddCheckoutIn(git));
+	expect(tookMs, "judged without waiting").toBeLessThan(LATE_MS / 2);
 	if (odd === undefined) throw new Error(`nothing odd in ${git}`);
 	expect(odd.entry).toBe(git);
 	return oddLockWords(odd);
@@ -116,6 +125,9 @@ describe("a main checkout's own git folder", () => {
 		rmSync(join(git, "refs"), { recursive: true });
 		symlinkSync(join(store, "refs"), join(git, "refs"));
 		symlinkSync(join(store, "packed-refs"), join(git, "packed-refs"));
+		mkdirSync(join(store, "logs", "refs"), { recursive: true });
+		mkdirSync(join(git, "logs"));
+		symlinkSync(join(store, "logs", "refs"), join(git, "logs", "refs"));
 
 		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
@@ -143,13 +155,21 @@ describe("a main checkout's own git folder", () => {
 		["a pack's index", "objects/pack/pack-1.idx"],
 		["the settings", "config"],
 		["the packed refs", "packed-refs"],
+		[
+			"a split commit graph's chain",
+			"objects/info/commit-graphs/commit-graph-chain",
+		],
+		[
+			"a multi-pack index's layer",
+			"objects/pack/multi-pack-index.d/midx-1.midx",
+		],
 	])("refuses a fifo at %s, naming it", (_, path) => {
 		fifoAt(path);
 
 		expect(wordsOf()).toContain(
-			`the checkout whose git folder is ${git} holds ${path} as a fifo or a device`,
+			`the checkout whose git folder is ${git} holds "${path}" as a fifo or a device`,
 		);
-		expect(wordsOf()).toContain(`move that ${path} aside by hand`);
+		expect(wordsOf()).toContain(`move that "${path}" aside by hand`);
 	});
 
 	it("refuses a link to a fifo where git reads, as reaching a fifo", () => {
@@ -157,7 +177,7 @@ describe("a main checkout's own git folder", () => {
 		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
 		symlinkSync(join(root, "elsewhere"), join(git, "refs/remotes/origin/HEAD"));
 
-		expect(wordsOf()).toContain("holds refs/remotes/origin/HEAD as a fifo");
+		expect(wordsOf()).toContain('holds "refs/remotes/origin/HEAD" as a fifo');
 	});
 
 	it("refuses a fifo in a refs folder linked elsewhere, which git follows", () => {
@@ -167,13 +187,34 @@ describe("a main checkout's own git folder", () => {
 		rmSync(join(git, "refs"), { recursive: true });
 		symlinkSync(store, join(git, "refs"));
 
-		expect(wordsOf()).toContain("holds refs/heads/main as a fifo");
+		expect(wordsOf()).toContain('holds "refs/heads/main" as a fifo');
 	});
 
-	it("ends a walk over folders linked in a ring", () => {
-		symlinkSync(join(git, "refs"), join(git, "refs", "heads", "ring"));
+	it("refuses a link to a folder deep in a walk, which git never makes there, naming it", () => {
+		mkdirSync(join(root, "elsewhere"));
+		symlinkSync(join(root, "elsewhere"), join(git, "refs", "heads", "away"));
 
-		expect(oddCheckoutIn(git)).toBeUndefined();
+		expect(wordsOf()).toContain(
+			`the checkout whose git folder is ${git} holds "refs/heads/away" as a link to a folder`,
+		);
+	});
+
+	it("ends at once over links back up, which a walk following them would double at each level", () => {
+		symlinkSync(".", join(git, "refs", "a"));
+		symlinkSync(join(git, "refs"), join(git, "refs", "b"));
+
+		expect(wordsOf()).toMatch(/holds "refs\/[ab]" as a link to a folder/);
+	});
+
+	it("quotes a name a sandboxed command chose, writing its newline and escapes out", () => {
+		const name = "refs/heads/a\nb\u001b[31m";
+		fifoAt(name);
+
+		const words = wordsOf();
+
+		expect(words).toContain(JSON.stringify(name));
+		expect(words.includes("\n"), "no newline said").toBe(false);
+		expect(words.includes("\u001b"), "no escape said").toBe(false);
 	});
 
 	it("leaves the loose objects, too many to look at on every cut", () => {

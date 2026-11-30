@@ -7,7 +7,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { reclaimTrees } from "../../../lib/core/work/reclaim.ts";
@@ -117,6 +117,7 @@ describe("taking back a tree nothing owns", () => {
 			// over anyway, so only the entry's keeping decides.
 			const { local, tree } = await repoWithTree("unread");
 			const entry = `${local}/.git/worktrees/unread`;
+			const files = readdirSync(tree, { recursive: true }).sort();
 			chmodSync(entry, 0o000);
 			try {
 				const outcome = await reclaimTrees({ exec, mainPath: local }, [
@@ -124,7 +125,11 @@ describe("taking back a tree nothing owns", () => {
 				]);
 
 				expect(outcome.trees[0]?.kind).toBe("refused");
-				expect(existsSync(`${tree}/.git`), "the tree is kept whole").toBe(true);
+				expect(
+					readdirSync(tree, { recursive: true }).sort(),
+					"every file of the tree is kept",
+				).toEqual(files);
+				expect(files, "the tree held files to keep").toContain(".git");
 			} finally {
 				chmodSync(entry, 0o700);
 			}
