@@ -225,7 +225,9 @@ interface CensusAsked {
 
 /**
  * The census `args` ask for, of /proc unless another is named, or what
- * is wrong with asking: each of its two options at most once.
+ * is wrong with asking: each of its two options at most once. A folder
+ * named like an option is taken as one left out, so `--proc --stage`
+ * never reads a /proc called --stage (#2554's round, F5).
  */
 function censusAsked(
 	args: readonly string[],
@@ -236,7 +238,12 @@ function censusAsked(
 		const [name, value] = [args[at], args[at + 1]];
 		if (name === "--stage" && !stage) {
 			stage = true;
-		} else if (name === "--proc" && proc === undefined && value) {
+		} else if (
+			name === "--proc" &&
+			proc === undefined &&
+			value &&
+			!value.startsWith("--")
+		) {
 			proc = value;
 			at += 1;
 		} else {

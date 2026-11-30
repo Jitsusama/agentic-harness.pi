@@ -1,10 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
+	codesShown,
 	cutMiddle,
 	isName,
 	oneLine,
 	plainQuotes,
 } from "../../../lib/mesh/one-line.ts";
+
+describe("codesShown", () => {
+	it.each([
+		["a newline", "a\nb", "a\\x0ab"],
+		["an escape sequence", "a\u001b[2Kb", "a\\x1b[2Kb"],
+		["a next-line, from C1", "a\u0085b", "a\\x85b"],
+		["a control sequence introducer, from C1", "a\u009bb", "a\\x9bb"],
+		["a soft hyphen, the last code as a byte", "a\u00adb", "a\\xadb"],
+		["a line separator", "a\u2028b", "a\\u{2028}b"],
+		["a paragraph separator", "a\u2029b", "a\\u{2029}b"],
+		["a right-to-left override", "a\u202eb", "a\\u{202e}b"],
+		["a tag character, past the basic plane", "a\u{E0001}b", "a\\u{e0001}b"],
+	])("writes %s as its code", (_, text, shown) => {
+		expect(codesShown(text)).toBe(shown);
+	});
+
+	it("leaves spaces, letters, emoji and what it wrote as they are", () => {
+		const text = "sleep 60 caf\u00e9 \u{1F525}";
+		expect(codesShown(text)).toBe(text);
+		expect(codesShown(codesShown("a\nb"))).toBe("a\\x0ab");
+	});
+});
 
 describe("oneLine", () => {
 	it.each([

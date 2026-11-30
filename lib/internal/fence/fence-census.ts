@@ -44,6 +44,7 @@
 
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { codesShown } from "../../mesh/one-line.ts";
 import type { FenceKind, Presence } from "../../mesh/presence.ts";
 import { count, verb } from "../../ui/count.ts";
 import { ticksOfStat } from "../process-ticks.ts";
@@ -492,7 +493,7 @@ function notProven(
 	owner: Process,
 	place: CensusPlace,
 ): string | undefined {
-	const named = `${end.name}, pid ${end.pid}`;
+	const named = `${codesShown(end.name)}, pid ${end.pid}`;
 	if (end.noNewPrivs === false) return `a command runs unfenced: ${named}`;
 	const unshown = (why: string) =>
 		`a command can't be shown fenced: ${named}, ${why}`;
@@ -713,7 +714,11 @@ export function censusText(census: Census): string {
 			`${count(n, "presence")} ${verb(n, "names", "name")} no owner, so ${verb(n, "it isn't", "they aren't")} counted`,
 		);
 	}
-	return `${lines.join("\n")}\n`;
+	// Each line as its codes where it could be forged: a process's name,
+	// a path a judged command names in its own root, a presence's
+	// session, all chosen by what is judged (#2554's round, F4 and F22;
+	// #2558's round, A to C).
+	return `${lines.map(codesShown).join("\n")}\n`;
 }
 
 /** How each reason the stage leaves a session out is said, in order. */

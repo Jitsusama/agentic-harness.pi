@@ -28,6 +28,28 @@ const BREAK =
 	"[\\s\\p{Cc}\\p{Cf}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u17B4\\u17B5\\u115F\\u1160\\u3164\\uFFA0\\u2800]";
 const BREAKS = new RegExp(`${BREAK}+`, "gu");
 
+/** What can break, move or rearrange a printed line: controls, format characters and the line and paragraph separators. */
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+/** The widest code point written as `\xHH`; any above is `\u{HHHH}`. */
+const LAST_BYTE = 0xff;
+
+/**
+ * Text printed as it is but for what could forge or rearrange a line,
+ * each written as its code: a control or separator can start a line
+ * or move the terminal, and a bidi control draws the rest of a line
+ * reversed (#2558's round, C). A process or a file may be named any of
+ * these, where `oneLine` would fold away what a reader needs to see.
+ */
+export function codesShown(text: string): string {
+	return text.replace(UNPRINTABLE, (character) => {
+		const code = character.codePointAt(0) ?? 0;
+		return code <= LAST_BYTE
+			? `\\x${code.toString(16).padStart(2, "0")}`
+			: `\\u{${code.toString(16)}}`;
+	});
+}
+
 /** Text said on one line, however many it came on. */
 export function oneLine(text: string): string {
 	return text.replace(BREAKS, " ").trim();

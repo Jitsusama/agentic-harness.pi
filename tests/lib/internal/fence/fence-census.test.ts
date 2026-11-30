@@ -391,6 +391,56 @@ describe("the fence's census", () => {
 		);
 	});
 
+	// A command names itself as it likes, so its name can't start a
+	// line, move the terminal or draw the rest of its line reversed
+	// (#2558's round, C and D).
+	it("prints a command's controls and format characters as their codes", () => {
+		idlePi(100, "fence");
+		keeper(102, 100, ONE);
+		lay({
+			pid: 103,
+			parent: 102,
+			name: "sl\neep\u001b[2J\u202Eab",
+			mounts: MACHINE,
+			noNewPrivs: 0,
+			env: {},
+			root: "machine",
+		});
+		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
+		const text = censusText(census);
+		expect(text.replace(/\n/gu, "")).not.toMatch(/[\p{Cc}\u202E]/u);
+		expect(text.split("\n").filter((line) => line.includes("eep"))).toEqual([
+			expect.stringMatching(
+				/^unfenced {2}.*: a command runs unfenced: sl\\x0aeep\\x1b\[2J\\u\{202e\}ab, pid 103$/u,
+			),
+		]);
+	});
+
+	// What a command sees in its own root it can name, so a path it
+	// shows is printed as its codes too (#2558's round, A).
+	it("prints a path a command sees as its codes", () => {
+		idlePi(100, "fence");
+		keeper(102, 100, ONE);
+		lay({
+			pid: 103,
+			parent: 102,
+			name: "sleep",
+			mounts: FENCED,
+			noNewPrivs: 1,
+			env: {},
+			argv: ["sleep", "60"],
+			root: "fenced",
+		});
+		put(join(proc, "103/root"), `${HOME}/.ssh/\u0001id\nforged`, "KEY\n");
+		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
+		const lines = censusText(census).split("\n");
+		expect(lines.filter((line) => line.includes("forged"))).toEqual([
+			expect.stringMatching(
+				/^unfenced {2}.*reads .*\/\.ssh\/\\x01id\\x0aforged$/u,
+			),
+		]);
+	});
+
 	it("judges neither the keeper's shell nor its tee, which run outside every fence", () => {
 		piWithCommand(100, ONE, "fenced");
 		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
@@ -955,6 +1005,49 @@ describe("the fence's census", () => {
 				"",
 			]);
 			expect(censusHolds(census), "a pi left out as neither fails").toBe(false);
+		});
+
+		// A process names itself, so its name may say ") " and look like
+		// stat's own fields, or hold a newline and look like a line of the
+		// census (#2554's round, F3, F4 and F22).
+		it("reads a terminal from stat's own fields and shows a name's control characters as codes", () => {
+			host(500);
+			// A name that, read from its first ")", gives pts/0's 34816.
+			lay({
+				pid: 700,
+				parent: 1,
+				name: "x) S 1 1 1 34816 ",
+				mounts: MACHINE,
+				noNewPrivs: 0,
+			});
+			joinEveryone("test", stage);
+			joinedAt(NOW - 600_000);
+			const census = stageCensus(
+				fenceCensus(
+					place(
+						[
+							presence(ONE, 500, { host: "work-background", fence: "fence" }),
+							presence(FOUR, 700),
+						],
+						{ [ONE]: NOW - 1000 },
+					),
+				),
+			);
+			expect(census.unstaged?.map((row) => row.outside)).toEqual(["neither"]);
+			const [row] = census.unstaged ?? [];
+			if (row === undefined) throw new Error("no pi left out of the stage");
+			const named = { ...row, command: "node\nclaimed  999999: forged" };
+			expect(
+				censusText({ ...census, unstaged: [named] })
+					.split("\n")
+					.filter(
+						(line) => line.startsWith("neither") || line.includes("forged"),
+					),
+			).toEqual([
+				"neither  444444: outside the stage, though neither a terminal's nor the " +
+					"attended host's, so the stage should have taken it: " +
+					"node\\x0aclaimed  999999: forged, pid 700",
+			]);
 		});
 
 		// A pi of its own keeps the stage its first session read, so a
