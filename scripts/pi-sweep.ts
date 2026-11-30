@@ -66,6 +66,7 @@
  *   PI_SWEEP_PROVIDERS=/path/to/providers.ts node scripts/pi-sweep.ts
  */
 
+import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -134,17 +135,20 @@ const OUTSIDE_IDLE_TAKES = 200;
  * don't count, and a host's 20 are taken whatever the time, so a run
  * lasts as long as those took, then the longer of the 20 and this and
  * one take more, then the other providers' trees and dev shells' roots;
- * the unit's two hours cut off whatever runs past them, mid-take if it
- * comes to that, though under such load a host's 20 alone outlast this.
- * It stops new judging only: a judgement or take begun runs to its end.
- * On 21 November, with a host's sessions all starting at once, the 05:00
- * run took 21 minutes for 20 takes, as Joel's windows stalled on the
- * same disk. Half an hour rather than ten minutes, since the run now
- * reads at a capped rate and the lowest I/O weight, and pauses between
- * takes: on 30 November, with about 1,500 trees against a goal of 800,
- * takes cost about 30 s each, so ten minutes held about 20, a host's
- * own share, and two-hourly runs could not bring the count down within
- * days.
+ * the run's 80 minutes end judging past them, and the unit's two hours
+ * whatever still runs. It stops new
+ * judging only: a judgement or take begun runs to its end. On 21
+ * November, with a host's sessions all starting at once, the 05:00 run
+ * took 21 minutes for 20 takes, as Joel's windows stalled on the same
+ * disk. Half an hour rather than ten minutes: on 30 November, with
+ * about 1,500 trees against a goal of 800, takes cost about 30 s each,
+ * so ten minutes held about 20, a host's own share, and runs two or
+ * three hours apart, each waiting for room, could not bring the count
+ * down within days. The unit's read cap limits reads alone, and its
+ * I/O weight can't be counted on for a removal's metadata writes,
+ * which btrfs commits partly on its own threads, so the pause between
+ * takes is what leaves the disk to Joel: it waits longer while tasks
+ * stall on the disk.
  */
 const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
 
@@ -155,6 +159,24 @@ const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
  * hold them with no gap for his.
  */
 const OUTSIDE_IDLE_PAUSE_MS = 2 * 1000;
+
+/**
+ * The share of the last ten seconds in which every task waiting on the
+ * disk stalled, as /proc/pressure/io's full line gives it, past which
+ * the pause between idle takes goes on. It is the bar the run's unit
+ * waits under before it starts, over five minutes there, so a run that
+ * met room stops taking while it has used that room up.
+ */
+const OUTSIDE_STALL_BAR = 1.4;
+
+/**
+ * How often a pause the disk's stall stretches looks again, and the
+ * most it adds to one pause. Bounded so a disk stalled by something
+ * else still sees a take a minute or so, at under half the time, rather
+ * than none, and the run's half hour of judging still ends.
+ */
+const OUTSIDE_STALL_STEP_MS = 5 * 1000;
+const OUTSIDE_STALL_WAIT_MS = 30 * 1000;
 
 /**
  * How long a run that finds a host's sweep running waits its turn for
@@ -195,6 +217,11 @@ export interface SweepOutsideOptions {
 	loadWithinMs?: number;
 	/** How long one provider may take to judge one tree. */
 	callWithinMs?: number;
+	/**
+	 * The disk's stall as /proc/pressure/io gives it, read between idle
+	 * takes; undefined when it can't be read.
+	 */
+	ioPressure?: () => string | undefined;
 }
 
 /** How one run outside every host ended, and what went wrong beside. */
@@ -215,6 +242,7 @@ export async function sweepOutside({
 	env = process.env,
 	loadWithinMs = LOAD_WITHIN_MS,
 	callWithinMs = CALL_WITHIN_MS,
+	ioPressure = ioPressureNow,
 }: SweepOutsideOptions = {}): Promise<SweptOutside> {
 	const calls: ProviderCalls = {
 		hung: new Set(),
@@ -262,8 +290,7 @@ export async function sweepOutside({
 		idleTakes: OUTSIDE_IDLE_TAKES,
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
 		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
-		betweenIdleTakes: () =>
-			new Promise((done) => setTimeout(done, OUTSIDE_IDLE_PAUSE_MS)),
+		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),
 		lockWaitMs: OUTSIDE_LOCK_WAIT_MS,
 		listsMerged: true,
 		told: (why) => tell(`sweep ${why}`),
@@ -303,6 +330,50 @@ export async function sweepOutside({
  * Whether provider `id`'s trees went unjudged this run: it hung, or a
  * kind of call it threw for never answered for any tree.
  */
+/**
+ * The pause before an idle take: its two seconds, then five more at a
+ * time while the disk's stall stays past the bar, up to half a minute.
+ */
+async function pauseBetweenIdleTakes(
+	ioPressure: () => string | undefined,
+): Promise<void> {
+	await waitFor(OUTSIDE_IDLE_PAUSE_MS);
+	for (
+		let waited = 0;
+		waited < OUTSIDE_STALL_WAIT_MS && stalledPast(ioPressure());
+		waited += OUTSIDE_STALL_STEP_MS
+	) {
+		await waitFor(OUTSIDE_STALL_STEP_MS);
+	}
+}
+
+/**
+ * Whether the full line's ten-second share passes the bar. A reading
+ * that can't be had or parsed waits no longer than the plain pause, as
+ * every run did before the stall was read.
+ */
+function stalledPast(pressure: string | undefined): boolean {
+	const share = /^full avg10=([0-9.]+)/m.exec(pressure ?? "")?.[1];
+	return share !== undefined && Number(share) > OUTSIDE_STALL_BAR;
+}
+
+/**
+ * /proc/pressure/io as it stands. A kernel without pressure stall
+ * information, or one that refuses the read, gives nothing to wait on,
+ * and the pause stays its two seconds.
+ */
+function ioPressureNow(): string | undefined {
+	try {
+		return readFileSync("/proc/pressure/io", "utf8");
+	} catch {
+		return undefined;
+	}
+}
+
+function waitFor(ms: number): Promise<void> {
+	return new Promise((done) => setTimeout(done, ms));
+}
+
 function unjudgedOf(calls: ProviderCalls, id: string): boolean {
 	return (
 		calls.hung.has(id) ||
