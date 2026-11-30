@@ -297,6 +297,7 @@ if (arriving) {
 			sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 		},
 		say: sayKept,
+		signal,
 		timed: (timed) =>
 			logTiming(
 				{ act: "arrive", subject: session, from: thisMachine(), to: from },

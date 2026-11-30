@@ -97,6 +97,11 @@ export interface Arriving extends Placing {
 	) => Promise<number>;
 	/** Where the work tool cuts trees; its own folder unless a test names one. */
 	readonly trees?: string;
+	/**
+	 * Stops the wait for the done file once it aborts, so an arrival
+	 * told to stop still ends, refused at the wait, and is timed.
+	 */
+	readonly signal?: AbortSignal;
 }
 
 /**
@@ -288,11 +293,18 @@ function liesWithin(path: string, folder: string): boolean {
 async function waitForHandover(
 	arriving: Arriving,
 ): Promise<Handover | undefined> {
-	const { from, session, clock, say } = arriving;
+	const { from, session, clock, say, signal } = arriving;
 	const file = doneFileOf(from, session);
 	const start = clock.now();
 	let saidAt: number | undefined;
 	for (;;) {
+		if (signal?.aborted) {
+			say({
+				kind: "failed",
+				why: `Stopped while waiting for ${file}: ${stoppedWhy(signal)}.`,
+			});
+			return undefined;
+		}
 		const handover = readHandover(file);
 		const lacking =
 			handover === undefined
@@ -318,6 +330,12 @@ async function waitForHandover(
 		}
 		await clock.sleep(LOOK_MS);
 	}
+}
+
+/** Why `signal` aborted, in words, or a plain word when it gave none. */
+function stoppedWhy(signal: AbortSignal): string {
+	const { reason } = signal;
+	return reason instanceof Error ? reason.message : "it was told to stop";
 }
 
 /** Every file beside the done file that it names. */
