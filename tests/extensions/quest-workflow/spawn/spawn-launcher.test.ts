@@ -320,9 +320,15 @@ describe("spawn through the desktop's launcher", () => {
 			expect(result.ok).toBe(false);
 			if (result.ok) return;
 			expect(result.guidance).toContain(
-				"This realm starts pi-claude for its sessions, not pi",
+				"This realm starts pi-claude for its sessions in pi's place",
 			);
 			expect(handed()).toBeUndefined();
+			expect(opened).toBeUndefined();
+			// Refused before it is placed, so nothing names its budget or stages it.
+			const journey = join(state.questsRoot, id, "JOURNEY.md");
+			expect(
+				existsSync(journey) ? readFileSync(journey, "utf8") : "",
+			).not.toMatch(/budget/i);
 		} finally {
 			vi.unstubAllEnvs();
 			await new Promise((closed) => node.close(closed));

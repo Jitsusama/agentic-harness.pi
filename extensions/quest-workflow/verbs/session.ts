@@ -87,6 +87,7 @@ import {
 	machineFor,
 	spawnHeld,
 	startsPi,
+	swappedAgents,
 	swapsAgent,
 	whatReopens,
 } from "./spawn-held.ts";
@@ -309,13 +310,27 @@ async function spawnNaming(
 	});
 	if (!declared.ok) return refuse(declared.refusal);
 	let fence = declared.declaration;
-	const resumable = pickResumeSession(
+	// A named model starts a fresh pi: a session reopened, adopted, woken or
+	// reached keeps the model it was started on, and the answer would name
+	// one it doesn't run.
+	const reopenable = pickResumeSession(
 		sessions.filter((s) => s.id !== currentId),
 	);
+	const resumable = said.model === undefined ? reopenable : undefined;
+	const passedOver = said.model === undefined ? undefined : reopenable;
+	if (passedOver && "id" in passedOver)
+		said.model = `${said.model} It starts afresh rather than reopening ${passedOver.id}, which keeps the model it was started on.`;
 	// The realm's agents, asked once before it is placed, since one that
 	// runs no pi may be where it lands: the claim told the node, and the
 	// command it starts, both follow the one answer.
 	const realmAgents = params.command?.trim() ? undefined : await askAgents();
+	// A model the spawn named is pi's to run; an agent the realm starts in
+	// pi's place would drop it. Refused before it is placed, so nothing is
+	// counted, staged or named for a spawn that never opens.
+	if (said.model !== undefined && swapsAgent(realmAgents))
+		return refuse(
+			`This realm starts ${swappedAgents(realmAgents)} for its sessions in pi's place, so it can't run the model named. Nothing was opened.`,
+		);
 	const agentsHere = async () => realmAgents;
 	const reopen = whatReopens(resumable, sessions, (resumes) =>
 		placementFence(fence, {
@@ -471,13 +486,6 @@ async function spawnNaming(
 	const agents = spawnsPi
 		? await agentCommand(spawned.command, here, agentsHere)
 		: spawned.command;
-	// A model the spawn named is pi's to run; an agent the realm starts in
-	// pi's place would drop it, and the answer would name a model unrun.
-	if (said.model !== undefined && spawnsPi && agents !== spawned.command) {
-		return refuse(
-			`This realm starts ${agents} for its sessions, not pi, so it can't run the model named. Nothing was opened.`,
-		);
-	}
 	fence = claimRunning(fence, spawned.command, agents);
 	said.fence = fence;
 	// The pi it starts runs on the model the spawn named, else the asking

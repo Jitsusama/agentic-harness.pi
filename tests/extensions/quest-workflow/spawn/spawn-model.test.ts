@@ -11,6 +11,7 @@ const fable = { provider: "fable", id: "fable-5.2" };
 const sharedOnRouter = { provider: "router", id: "claude-opus-5-5" };
 const unkeyed = { provider: "nowhere", id: "quiet-1" };
 const slashed = { provider: "router", id: "meta/llama-9" };
+const coloned = { provider: "ollama", id: "qwen3:8b" };
 
 /** A registry holding `all`, of which `available` have credentials. */
 function registry(
@@ -21,8 +22,8 @@ function registry(
 }
 
 const models = registry(
-	[opus, fable, sharedOnRouter, unkeyed, slashed],
-	[opus, fable, sharedOnRouter, slashed],
+	[opus, fable, sharedOnRouter, unkeyed, slashed, coloned],
+	[opus, fable, sharedOnRouter, slashed, coloned],
 );
 const current = { model: opus, thinkingLevel: "high" };
 
@@ -83,6 +84,30 @@ describe("spawnModelOf", () => {
 		expect(modelWords(chosen({ model: "router/meta/llama-9" }))).toBe(
 			"router/meta/llama-9:high",
 		);
+	});
+
+	it("reads an id holding a colon of its own whole, as pi does", () => {
+		// pi splits at the last colon only when what follows is a level.
+		expect(modelWords(chosen({ model: "ollama/qwen3:8b" }))).toBe(
+			"ollama/qwen3:8b:high",
+		);
+		expect(modelWords(chosen({ model: "ollama/qwen3:8b:low" }))).toBe(
+			"ollama/qwen3:8b:low",
+		);
+	});
+
+	it("names a model with no level as provider/id alone, with no colon", () => {
+		const spawned = spawnModelOf({ model: "fable/fable-5.2" }, models, {
+			model: opus,
+		});
+		if (!spawned.ok) throw new Error(spawned.refusal);
+		expect(modelWords(spawned)).toBe("fable/fable-5.2");
+	});
+
+	it("carries no model for a session that runs on none and names none", () => {
+		const spawned = spawnModelOf({}, models, {});
+		if (!spawned.ok) throw new Error(spawned.refusal);
+		expect(modelWords(spawned)).toBeUndefined();
 	});
 
 	it("refuses an id several providers have, naming each", () => {

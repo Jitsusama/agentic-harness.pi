@@ -430,6 +430,16 @@ export function swapsAgent(
 	return [...(agents?.values() ?? [])].some((agent) => agent !== "pi");
 }
 
+/** The agents a realm's machines start in pi's place, each once, as words. */
+export function swappedAgents(
+	agents: ReadonlyMap<string, string> | undefined,
+): string {
+	const swapped = new Set(
+		[...(agents?.values() ?? [])].filter((agent) => agent !== "pi"),
+	);
+	return [...swapped].join(" and ");
+}
+
 /**
  * `command` as `machine` starts an agent session in this session's realm:
  * spawn's own `pi`, fresh or resuming, becomes the command the machine's
