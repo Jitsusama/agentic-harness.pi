@@ -10,7 +10,8 @@
 
 import { displayPath } from "../../ui/path.ts";
 import { type Exec, run } from "../exec/index.ts";
-import { oddCheckoutIn, oddLockIn, oddLockWords } from "./odd-entries.ts";
+import { oddCheckoutIn } from "./odd-checkout.ts";
+import { oddLockIn, oddLockWords } from "./odd-entries.ts";
 import type { LocalBranch, WorktreeOnDisk } from "./tidy.ts";
 import { checkoutGitFolder } from "./tree-entries.ts";
 

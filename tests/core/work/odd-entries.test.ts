@@ -105,6 +105,61 @@ describe("judging an entry before git reads it", () => {
 		expect(wordsOf(repo)).toMatch(/holds its HEAD as something other/);
 	});
 
+	it("finds a fifo HEAD in an entry holding more names than it lists", () => {
+		// Past its bound, an entry's listing gives way to looking at each name
+		// alone, which still finds what git would wait on. With three times
+		// the bound in strays, a listing cut at the bound rather than given
+		// up would leave HEAD out of what it read in most orders it lists.
+		const { repo, own, tree } = layout("wide");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		for (const at of Array.from({ length: 3_000 }, (_, index) => index)) {
+			writeFileSync(join(own, `stray-${at}`), "");
+		}
+		writers.push(lateWriter(join(own, "HEAD"), ON_MAIN));
+
+		expect(oddAt(repo), "the wide entry's HEAD").toBe(own);
+	});
+
+	it("finds an entry on a fifo branch among entries on a sound one, in one call", () => {
+		// What a branch reads in the repository's refs is judged once a call
+		// for each branch, so a sound branch's answer is never another's.
+		// Five entries on the sound one make it likely one is judged first.
+		const { repo } = layout("sound-0");
+		const onBranch = (name: string, branch: string) => {
+			const own = join(repo, "worktrees", name);
+			mkdirSync(own, { recursive: true });
+			writeFileSync(join(own, "HEAD"), `ref: refs/heads/${branch}\n`);
+			writeFileSync(join(own, "commondir"), "../..\n");
+			writeFileSync(join(own, "gitdir"), `${join(root, name)}\n`);
+			return own;
+		};
+		for (const at of [0, 1, 2, 3, 4]) onBranch(`sound-${at}`, "main");
+		const onFifo = onBranch("on-fifo", "joel/fix");
+		mkdirSync(join(repo, "refs", "heads", "joel"), { recursive: true });
+		writeFileSync(join(repo, "refs", "heads", "main"), `${"c".repeat(40)}\n`);
+		writers.push(
+			lateWriter(join(repo, "refs", "heads", "joel", "fix"), ON_MAIN),
+		);
+
+		expect(oddAt(repo), "the entry on the fifo branch").toBe(onFifo);
+	});
+
+	it("refuses a branch made a fifo after a call that found it sound", () => {
+		// Nothing judged is kept from one call to the next.
+		const { repo, own } = layout("later");
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/main\n");
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "gitdir"), `${join(root, "later")}\n`);
+		mkdirSync(join(repo, "refs", "heads"), { recursive: true });
+		const branch = join(repo, "refs", "heads", "main");
+		writeFileSync(branch, `${"c".repeat(40)}\n`);
+
+		expect(oddAt(repo), "the sound branch").toBeUndefined();
+		rmSync(branch);
+		writers.push(lateWriter(branch, `${"c".repeat(40)}\n`));
+		expect(oddAt(repo), "the branch made a fifo").toBe(own);
+	});
+
 	it("finds a fifo where a rebase in any entry names its branch, which a cut reads", () => {
 		// A cut asks whether its branch is checked out in every entry, reading
 		// what a rebase running there names.

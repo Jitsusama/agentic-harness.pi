@@ -94,7 +94,10 @@ describe("rewritePlain", () => {
 		const file = join(root, "file");
 		writeFileSync(file, "a longer text than the next\n");
 
-		expect(rewritePlain(file, (text) => text.slice(0, 9))).toBe(true);
+		expect(
+			rewritePlain(file, (text) => text.slice(0, 9)),
+			"said it rewrote the file",
+		).toBe(true);
 		expect(readFileSync(file, "utf8")).toBe("a longer ");
 	});
 
@@ -102,7 +105,10 @@ describe("rewritePlain", () => {
 		const file = join(root, "file");
 		writeFileSync(file, KEPT);
 
-		expect(rewritePlain(file, () => undefined)).toBe(false);
+		expect(
+			rewritePlain(file, () => undefined),
+			"said it rewrote nothing",
+		).toBe(false);
 		expect(readFileSync(file, "utf8")).toBe(KEPT);
 	});
 
@@ -138,7 +144,10 @@ describe("rewritePlain", () => {
 		writeFileSync(file, "<<<<<<< ours\n");
 		truncateSync(file, WHOLE_LIMIT + 1);
 
-		expect(rewritePlain(file, () => "main\n")).toBe(false);
+		expect(
+			rewritePlain(file, () => "main\n"),
+			"said it rewrote nothing past its limit",
+		).toBe(false);
 	});
 });
 
