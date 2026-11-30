@@ -31,6 +31,8 @@ export interface ReapOptions {
 	/** Where pi puts its work, as `JOBS_CGROUP` names it; that setting by default. */
 	jobs?: string | undefined;
 	kill?: (pid: number) => void;
+	/** The variable the mark is read from; `CALL_VARIABLE` by default. */
+	variable?: string;
 }
 
 /** The cgroup a `/proc/<pid>/cgroup` text names on the unified hierarchy. */
@@ -104,7 +106,7 @@ export function reap(mark: string, options: ReapOptions = {}): void {
 				// Gone already, or never ours to kill.
 			}
 		});
-	const marked = `${CALL_VARIABLE}=${mark}`;
+	const marked = `${options.variable ?? CALL_VARIABLE}=${mark}`;
 	const jobs = "jobs" in options ? options.jobs : process.env.JOBS_CGROUP;
 	const own = cgroupIn(procRoot, self);
 	const killed = new Set<number>();

@@ -8,7 +8,7 @@
  * and one outside the store is refused and stays under Landlock.
  */
 
-import { execFile, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	closeSync,
@@ -45,10 +45,29 @@ interface Ran {
 	readonly stderr: string;
 }
 
-/** Writes a program at `path` that runs `body` with sh. */
-function program(path: string, body: string): void {
+/** Writes a program at `path` that runs `body` with sh, or `shell`. */
+function program(path: string, body: string, shell = "/bin/sh"): void {
 	mkdirSync(join(path, ".."), { recursive: true });
-	writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+	writeFileSync(path, `#!${shell}\n${body}\n`, { mode: 0o755 });
+}
+
+/** How long a test that waits on what a program left may take. */
+const WAITING_MS = 30_000;
+
+/**
+ * A program's body that starts a sleep in a session of its own, its pid
+ * in `$1`, `how` before it, and says "escaped" once the sleep leads that
+ * session, so a test knows it left the group before the program ended.
+ */
+function escapingBody(how: string): string {
+	return [
+		// Found first, since `env -i` leaves no PATH to find it by.
+		"s=$(command -v sleep)",
+		`setsid ${how} sh -c 'echo $$ > "$1"; exec "$2" 120' _ "$1" "$s" &`,
+		'for i in $(seq 50); do [ -s "$1" ] && break; sleep 0.1; done',
+		'p=$(cat "$1"); [ "$(cut -d" " -f6 /proc/$p/stat)" = "$p" ] && echo escaped',
+		"echo ended",
+	].join("\n");
 }
 
 // The runner reopens its journal through /proc/self/fd, which a Mac
@@ -65,6 +84,8 @@ describe.skipIf(process.platform !== "linux")(
 		let leaving: string;
 		let holding: string;
 		let escaping: string;
+		let unmarked: string;
+		let traced: string;
 
 		beforeAll(() => {
 			// Not resolved further: a Unix socket's path may be at most 107 bytes.
@@ -77,7 +98,7 @@ describe.skipIf(process.platform !== "linux")(
 			steered = join(store, `${HASH}-tec-2.0/bin/tec`);
 			program(
 				steered,
-				'for name in LD_LIBRARY_PATH BASH_ENV PYTHONSTARTUP KEPT; do printf "%s=%s " "$name" "$(printenv "$name" || echo unset)"; done; echo',
+				'for name in LD_LIBRARY_PATH BASH_ENV PYTHONSTARTUP SHELLOPTS PS4 PERL5OPT GIT_CONFIG_COUNT KEPT; do printf "%s=%s " "$name" "$(printenv "$name" || echo unset)"; done; echo',
 			);
 			unrunnable = join(store, `${HASH}-tec-3.0/bin/tec`);
 			program(unrunnable, "echo ran");
@@ -88,18 +109,27 @@ describe.skipIf(process.platform !== "linux")(
 			// Its sleep keeps the program's output open after it exits.
 			program(holding, 'sleep 120 & echo $! > "$1"; echo ended');
 			escaping = join(store, `${HASH}-world-testPartition7/bin/run`);
-			// Its sleep leaves the program's group, so stopping that misses it;
-			// the program waits for it to, else the stop comes first.
+			// Its sleep leaves the program's group, so stopping that misses it.
+			program(escaping, escapingBody(""));
+			unmarked = join(store, `${HASH}-world-testPartition8/bin/run`);
+			// Its sleep clears its environment too, so no mark finds it.
+			program(unmarked, escapingBody("env -i"));
+			traced = join(store, `${HASH}-world-testPartition9/bin/run`);
 			program(
-				escaping,
-				`setsid sh -c 'echo $$ > "$1"; exec sleep 120' _ "$1" & sleep 0.5; echo ended`,
+				traced,
+				"echo plain",
+				execFileSync("sh", ["-c", "command -v bash"], {
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "pipe"],
+				}).trim(),
 			);
 		});
 
 		afterAll(() => {
 			// Here rather than in the test, which a timeout leaves unfinished.
-			const escaped = join(base, "escaping.pid");
-			if (existsSync(escaped)) {
+			for (const name of ["escaping.pid", "unmarked.pid"]) {
+				const escaped = join(base, name);
+				if (!existsSync(escaped)) continue;
 				try {
 					process.kill(Number(readFileSync(escaped, "utf8")), "SIGKILL");
 				} catch {
@@ -194,11 +224,22 @@ describe.skipIf(process.platform !== "linux")(
 
 		it("hands a nested program none of the variables that steer how it loads", async () => {
 			const ran = await served(
-				`LD_LIBRARY_PATH=/nowhere BASH_ENV=/nowhere PYTHONSTARTUP=/nowhere KEPT=yes $PIFENCE nest -- ${quoted(steered)} </dev/null`,
+				// Through env, since bash holds its own SHELLOPTS read-only.
+				`env LD_LIBRARY_PATH=/nowhere BASH_ENV=/nowhere PYTHONSTARTUP=/nowhere SHELLOPTS=xtrace PS4=x PERL5OPT=-x GIT_CONFIG_COUNT=1 KEPT=yes $PIFENCE nest -- ${quoted(steered)} </dev/null`,
 			);
 			expect(ran.stdout, ran.stderr).toBe(
-				"LD_LIBRARY_PATH=unset BASH_ENV=unset PYTHONSTARTUP=unset KEPT=yes \n",
+				"LD_LIBRARY_PATH=unset BASH_ENV=unset PYTHONSTARTUP=unset SHELLOPTS=unset PS4=unset PERL5OPT=unset GIT_CONFIG_COUNT=unset KEPT=yes \n",
 			);
+		});
+
+		it("runs none of the asker's code in a bash program through its trace", async () => {
+			const ran = await served(
+				`env SHELLOPTS=xtrace PS4='$(echo hijacked >&2)' $PIFENCE nest -- ${quoted(traced)} </dev/null`,
+			);
+			expect(ran.stdout, ran.stderr).toBe("plain\n");
+			// Traced, the program says its own line first: the asker steered it.
+			expect(ran.stderr).not.toMatch(/echo plain/);
+			expect(ran.stderr).not.toContain("hijacked");
 		});
 
 		it("says a program that couldn't start as refused, once, and runs on", async () => {
@@ -210,35 +251,61 @@ describe.skipIf(process.platform !== "linux")(
 			expect(ran.status).toBe(0);
 		});
 
-		it("ends a run once its program exits, though what it left holds its output", async () => {
-			const pidFile = join(base, "holding.pid");
-			const started = Date.now();
-			// Polled, since a stopped process is gone only once it is reaped.
-			const ran = await served(
-				`$PIFENCE nest -- ${quoted(holding)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; for i in $(seq 50); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || exit 0; sleep 0.1; done; echo left`,
-			);
-			expect(ran.stdout, ran.stderr).toBe("ended\nrc=0\n");
-			expect(Date.now() - started).toBeLessThan(20_000);
-		});
+		it(
+			"ends a run once its program exits, though what it left holds its output",
+			async () => {
+				const pidFile = join(base, "holding.pid");
+				const started = Date.now();
+				// Polled, since a stopped process is gone only once it is reaped.
+				const ran = await served(
+					`$PIFENCE nest -- ${quoted(holding)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; for i in $(seq 50); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || exit 0; sleep 0.1; done; echo left`,
+				);
+				expect(ran.stdout, ran.stderr).toBe("ended\nrc=0\n");
+				expect(Date.now() - started).toBeLessThan(20_000);
+			},
+			WAITING_MS,
+		);
 
-		it("ends a run once its program exits, though what left its group holds its output", async () => {
-			const pidFile = join(base, "escaping.pid");
-			const started = Date.now();
-			const ran = await served(
-				`$PIFENCE nest -- ${quoted(escaping)} ${quoted(pidFile)} </dev/null; echo "rc=$?"`,
-			);
-			expect(ran.stdout, ran.stderr).toBe("ended\nrc=0\n");
-			expect(Date.now() - started).toBeLessThan(20_000);
-		});
+		it(
+			"stops what left its program's group once the program ends, by its run's mark",
+			async () => {
+				const pidFile = join(base, "escaping.pid");
+				// Looked at once, as the run ends: the mark's reaping is done by then.
+				const ran = await served(
+					`$PIFENCE nest -- ${quoted(escaping)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; for i in $(seq 20); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || { echo gone; exit 0; }; sleep 0.1; done; echo left`,
+				);
+				expect(ran.stdout, ran.stderr).toBe("escaped\nended\nrc=0\ngone\n");
+			},
+			WAITING_MS,
+		);
 
-		it("stops what a program left in its group once it ends", async () => {
-			const pidFile = join(base, "left.pid");
-			// Polled, since a stopped process is gone only once it is reaped.
-			const ran = await served(
-				`$PIFENCE nest -- ${quoted(leaving)} ${quoted(pidFile)} </dev/null; for i in $(seq 50); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || { echo gone; exit 0; }; sleep 0.1; done; echo left`,
-			);
-			expect(ran.stdout, ran.stderr).toBe("gone\n");
-		});
+		it(
+			"ends a run once its program exits, though what holds its output cleared its mark",
+			async () => {
+				const pidFile = join(base, "unmarked.pid");
+				const started = Date.now();
+				const ran = await served(
+					`$PIFENCE nest -- ${quoted(unmarked)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; kill -0 "$(cat ${quoted(pidFile)})" && echo lives`,
+				);
+				// It lives on, in the fence's bubblewrap, until the fence ends.
+				expect(ran.stdout, ran.stderr).toBe("escaped\nended\nrc=0\nlives\n");
+				expect(Date.now() - started).toBeLessThan(20_000);
+			},
+			WAITING_MS,
+		);
+
+		it(
+			"stops what a program left in its group once it ends",
+			async () => {
+				const pidFile = join(base, "left.pid");
+				// Polled, since a stopped process is gone only once it is reaped.
+				const ran = await served(
+					`$PIFENCE nest -- ${quoted(leaving)} ${quoted(pidFile)} </dev/null; for i in $(seq 50); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || { echo gone; exit 0; }; sleep 0.1; done; echo left`,
+				);
+				expect(ran.stdout, ran.stderr).toBe("gone\n");
+			},
+			WAITING_MS,
+		);
 
 		it("refuses where the fence lays no nest", async () => {
 			const ran = await served(

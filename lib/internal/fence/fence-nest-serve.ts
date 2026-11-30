@@ -10,20 +10,31 @@
  * `{"t":"signal","name":...}` to pass a signal on. The runner answers
  * `{"t":"out"|"err","d":base64}` as the program speaks, then one
  * `{"t":"exit","code":n}` or `{"t":"exit","signal":name}`, or one
- * `{"t":"refused","why":...}` when it won't run it. An asker gone stops
- * its program, and everything it started, as the fence's end stops all.
+ * `{"t":"refused","why":...}` when it won't run it. A program's end, or
+ * its asker's, stops all it started that still carries its run's mark;
+ * what clears its environment as well as leaving the group lives on until
+ * the fence's end stops all.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { constants } from "node:os";
 import { dirname } from "node:path";
+import { reap } from "../shell/reap.ts";
 import { NIX_STORE, nestedProgram } from "./fence-nest.ts";
 import { isSignal } from "./fence-nest-ask.ts";
 
 /** How long a stopped program has to end before it is killed outright. */
 const STOP_GRACE_MS = 2000;
+
+/**
+ * The variable each nested run's processes carry its mark in, so what
+ * left the program's group is still found when the run ends (#2569's
+ * light round, A).
+ */
+const RUN_VARIABLE = "PI_NEST_RUN";
 
 /** What the runner was asked to serve, as pi-fence's words give it. */
 export interface NestServe {
@@ -154,6 +165,7 @@ function answer(
 		if (!socket.destroyed) socket.write(`${JSON.stringify(line)}\n`);
 	};
 	let child: ChildProcess | undefined;
+	const mark = randomUUID();
 	let held = "";
 	socket.setEncoding("utf8");
 	socket.on("data", (chunk: string) => {
@@ -169,7 +181,7 @@ function answer(
 			}
 			if (asked.t === "ask") {
 				if (child !== undefined) continue;
-				child = started(asked, store, journal, say, () => socket.end());
+				child = started(asked, mark, store, journal, say, () => socket.end());
 				if (child) running.add(child);
 				const ran = child;
 				ran?.on("close", () => running.delete(ran));
@@ -185,7 +197,10 @@ function answer(
 		if (child === undefined) return;
 		const late = child;
 		stopGroup(late, "SIGTERM");
-		setTimeout(() => stopGroup(late, "SIGKILL"), STOP_GRACE_MS).unref();
+		setTimeout(() => {
+			stopGroup(late, "SIGKILL");
+			reapRun(mark);
+		}, STOP_GRACE_MS).unref();
 	});
 	socket.on("error", () => undefined);
 }
@@ -196,6 +211,7 @@ function answer(
  */
 function started(
 	asked: Extract<Asked, { t: "ask" }>,
+	mark: string,
 	store: string,
 	journal: (line: object) => void,
 	say: (line: object) => void,
@@ -218,7 +234,7 @@ function started(
 	try {
 		child = spawn(nested.program, args, {
 			cwd: asked.cwd,
-			env: steeringLess(asked.env),
+			env: { ...steeringLess(asked.env), [RUN_VARIABLE]: mark },
 			stdio: ["pipe", "pipe", "pipe"],
 			detached: true,
 		});
@@ -255,12 +271,14 @@ function started(
 	// Stopped as the program exits, not once its output closes, since
 	// what it left in its group holding that output would keep the run
 	// open, and itself running outside Landlock (#2569's light round, F).
-	// What left the group, by setsid or setpgid, isn't reached that way,
-	// so the output is read only a little longer, then let go, and the
-	// run ends as the program did (#2569's light round, B).
+	// What left the group, by setsid or setpgid, is found by its mark.
+	// What cleared that too isn't, so the output is read only a little
+	// longer, then let go, and the run ends as the program did (#2569's
+	// light round, B).
 	let drained: NodeJS.Timeout | undefined;
 	child.on("exit", (code, signal) => {
 		stopGroup(child, "SIGKILL");
+		reapRun(mark);
 		drained = setTimeout(() => {
 			child.stdout?.destroy();
 			child.stderr?.destroy();
@@ -280,7 +298,8 @@ function started(
  * nest trusts by where it lies, and make the journal's program line
  * untrue (ISXEG8 58174b1c; #2569's round, B).
  */
-const STEERING = /^(LD_|BASH_FUNC_|PYTHON)|^(BASH_ENV|ENV|NODE_OPTIONS)$/;
+const STEERING =
+	/^(LD_|BASH_FUNC_|PYTHON|PERL|GIT_CONFIG_)|^(BASH_ENV|ENV|NODE_OPTIONS|SHELLOPTS|BASHOPTS|PS4|RUBYOPT|RUBYLIB|GCONV_PATH|GIT_CONFIG)$/;
 
 /** `env` without the variables that steer a program's loading. */
 export function steeringLess(
@@ -305,6 +324,11 @@ function exitLine(
 	return signal === null
 		? { t: "exit", code: code ?? 1 }
 		: { t: "exit", signal };
+}
+
+/** Every process still carrying the run `mark`, killed. */
+function reapRun(mark: string): void {
+	reap(mark, { variable: RUN_VARIABLE });
 }
 
 /** `child`'s whole group sent `signal`, when it is still there. */
