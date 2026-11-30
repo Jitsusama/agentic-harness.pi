@@ -42,6 +42,17 @@
  * 40, is read only where any of the three can't be, as on another
  * layout.
  *
+ * The memory bar reads the same slices (85PKB2, 30 November): that
+ * day to 22:4xZ, 113 rounds were held on the machine's memory `full
+ * avg60` of 5 to 6.1, waiting a median of 12 minutes and at worst 86,
+ * none with `MemAvailable` under its floor. At 22:5xZ the machine read
+ * 2.59 while the agents', app and session slices read 0.00 and the jobs
+ * slice, at its own `memory.high`, 1.61: the jobs slice's designed
+ * reclaim held the line again. So memory is short when any of the
+ * three slices' `full avg60` is at or past 5; the machine's own figure
+ * is read only where any of them can't be. `MemAvailable` stays the
+ * machine's, since it is the memory every slice shares.
+ *
  * A roll reads the CPU alone (`cpuShort`): on 27 November an install
  * move at 02:53 rolled conversations together and optimus's CPU `some
  * avg60` went from 20.6 to 64.7 (A210E4CA), and a roll held on memory
@@ -112,11 +123,26 @@ export interface MachineReads {
 	 * read, the machine's own is read instead.
 	 */
 	readonly sliceCpuPressure?: (slice: Slice) => Promise<string>;
+	/**
+	 * One slice's memory pressure; where it is missing, or any slice can't
+	 * be read, the machine's own is read instead.
+	 */
+	readonly sliceMemoryPressure?: (slice: Slice) => Promise<string>;
 }
 
 /** Where this user's service manager keeps `slice`'s CPU pressure. */
 export function sliceCpuPressureFile(uid: number, slice: Slice): string {
-	return `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/${slice}.slice/cpu.pressure`;
+	return `${sliceFolder(uid, slice)}/cpu.pressure`;
+}
+
+/** Where this user's service manager keeps `slice`'s memory pressure. */
+export function sliceMemoryPressureFile(uid: number, slice: Slice): string {
+	return `${sliceFolder(uid, slice)}/memory.pressure`;
+}
+
+/** The cgroup folder of `slice` under the service manager of the user `uid` names. */
+function sliceFolder(uid: number, slice: Slice): string {
+	return `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/${slice}.slice`;
 }
 
 /**
@@ -134,12 +160,29 @@ export function readSliceCpuPressure(
 		: readText(sliceCpuPressureFile(uid, slice));
 }
 
+/**
+ * Reads `slice`'s memory pressure under the service manager of the user
+ * `uid` names, refusing where there is no user id, as off Unix.
+ */
+export function readSliceMemoryPressure(
+	slice: Slice,
+	uid: number | undefined,
+	readText: (path: string) => Promise<string> = (path) =>
+		readFile(path, "utf8"),
+): Promise<string> {
+	return uid === undefined
+		? Promise.reject(new Error("no user id here"))
+		: readText(sliceMemoryPressureFile(uid, slice));
+}
+
 /** Where Linux keeps each reading. */
 const LINUX_READS: MachineReads = {
 	memoryPressure: () => readFile(MEMORY_PRESSURE_FILE, "utf8"),
 	cpuPressure: () => readFile(CPU_PRESSURE_FILE, "utf8"),
 	meminfo: () => readFile(MEMINFO_FILE, "utf8"),
 	sliceCpuPressure: (slice) => readSliceCpuPressure(slice, process.getuid?.()),
+	sliceMemoryPressure: (slice) =>
+		readSliceMemoryPressure(slice, process.getuid?.()),
 };
 
 /**
@@ -154,18 +197,23 @@ export async function machineShort(
 	reads: MachineReads = LINUX_READS,
 ): Promise<RoomHeld | undefined> {
 	const { memory, cpu, available, total } = await readings(reads);
-	const slices = await sliceReadings(reads);
+	const slices = await sliceReadings(reads.sliceCpuPressure, "some");
+	const memorySlices = await sliceReadings(reads.sliceMemoryPressure, "full");
 	const floor = Math.min(
 		MEM_AVAILABLE_GIB_AT_LEAST,
 		(total ?? Number.POSITIVE_INFINITY) * SMALL_MACHINE_SHARE,
 	);
 	const short = [
-		memory !== undefined && memory >= MEMORY_FULL_AVG60_AT_MOST
-			? {
-					reading: MEMORY_READING,
-					said: `memory full avg60 was ${memory}, at or past ${MEMORY_FULL_AVG60_AT_MOST}`,
-				}
-			: undefined,
+		...(memorySlices === undefined
+			? [
+					memory !== undefined && memory >= MEMORY_FULL_AVG60_AT_MOST
+						? {
+								reading: MEMORY_READING,
+								said: `the machine's memory full avg60 was ${memory}, at or past ${MEMORY_FULL_AVG60_AT_MOST}, ${NO_SLICE_SAID}`,
+							}
+						: undefined,
+				]
+			: memorySlicesShort(memorySlices)),
 		available !== undefined && available < floor
 			? {
 					reading: AVAILABLE_READING,
@@ -202,7 +250,12 @@ export async function machineShort(
 export async function machineQuiet(
 	reads: MachineReads = LINUX_READS,
 ): Promise<boolean> {
-	const { memory, cpu, available } = await readings(reads);
+	const { cpu, available, ...machine } = await readings(reads);
+	const memorySlices = await sliceReadings(reads.sliceMemoryPressure, "full");
+	const memory =
+		memorySlices === undefined
+			? machine.memory
+			: Math.max(...Object.values(memorySlices));
 	return (
 		memory !== undefined &&
 		memory < QUIET_MEMORY_FULL_AVG60_UNDER &&
@@ -250,20 +303,35 @@ async function readings(reads: MachineReads): Promise<Readings> {
 	};
 }
 
-/** Each slice's CPU `some avg60`, or nothing where any can't be had. */
+/**
+ * Each slice's `avg60` on `line` of the pressure `read` gives, or
+ * nothing where any can't be had.
+ */
 async function sliceReadings(
-	reads: MachineReads,
+	read: ((slice: Slice) => Promise<string>) | undefined,
+	line: "some" | "full",
 ): Promise<Record<Slice, number> | undefined> {
-	const read = reads.sliceCpuPressure;
 	if (read === undefined) return undefined;
 	const [agents, app, session] = await Promise.all(
 		(["agents", "app", "session"] as const).map((slice) =>
-			pressureAvg60(() => read(slice), "some"),
+			pressureAvg60(() => read(slice), line),
 		),
 	);
 	return agents === undefined || app === undefined || session === undefined
 		? undefined
 		: { agents, app, session };
+}
+
+/** Each slice at or past the memory bar, said as the memory reading it holds a round on. */
+function memorySlicesShort(
+	slices: Record<Slice, number>,
+): { reading: string; said: string }[] {
+	return Object.entries(slices)
+		.filter(([, value]) => value >= MEMORY_FULL_AVG60_AT_MOST)
+		.map(([slice, value]) => ({
+			reading: MEMORY_READING,
+			said: `${slice}.slice memory full avg60 was ${value}, at or past ${MEMORY_FULL_AVG60_AT_MOST}`,
+		}));
 }
 
 /** Whether `name` is a slice the bar reads. */
