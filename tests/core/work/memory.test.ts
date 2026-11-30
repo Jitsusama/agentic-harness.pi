@@ -1612,7 +1612,14 @@ describe("a tree a sweep is removing", () => {
 		}
 	});
 
-	it("says the records couldn't be read when a take's locks can't be taken", async () => {
+	// A folder's mode holds off every account but root's, so as root these
+	// can't fault the locks, and are skipped rather than failing.
+	const asRoot = process.getuid?.() === 0;
+
+	it("says the records couldn't be read when a take's locks can't be taken", async ({
+		skip,
+	}) => {
+		skip(asRoot, "root's account passes every folder's mode");
 		// A lock that can't be made leaves who holds the tree as unknown as a
 		// failed reading does, so the sweep keeps it and goes on.
 		const memory = memoryAt();
@@ -1638,6 +1645,62 @@ describe("a tree a sweep is removing", () => {
 			chmodSync(dir, 0o700);
 		}
 		expect(moved, "the tree was moved").toBe(false);
+	});
+
+	it("keeps a tree whose take did nothing when its locks can't be given back", async ({
+		skip,
+	}) => {
+		skip(asRoot, "root's account passes every folder's mode");
+		// Most trees each sweep end so, held by a running session or refused
+		// by the take: a fault there leaves the tree as it stood, so the sweep
+		// keeps it and goes on rather than ending its run.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const dir = join(root, "cut");
+
+		try {
+			await expect(
+				memory.whileUnheld(
+					tree.path,
+					async () => {
+						chmodSync(dir, 0o500);
+						return false;
+					},
+					sweeping(),
+				),
+				"what the take said",
+			).rejects.toBeInstanceOf(RecordsUnreadable);
+		} finally {
+			chmodSync(dir, 0o700);
+		}
+		expect(existsSync(tree.path), "the tree stands").toBe(true);
+		expect(memory.recall().length, "its records").toBe(1);
+	});
+
+	it("says the records couldn't be read when a removal's hold or reopening can't lock", async ({
+		skip,
+	}) => {
+		skip(asRoot, "root's account passes every folder's mode");
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const dir = join(root, "cut");
+
+		chmodSync(dir, 0o500);
+		try {
+			await expect(
+				memory.holdWhileUnheld(tree.path, running().lock, sweeping()),
+				"what the hold said",
+			).rejects.toBeInstanceOf(RecordsUnreadable);
+			await expect(
+				memory.reopenWorked(tree, sweeping()),
+				"what the reopening said",
+			).rejects.toBeInstanceOf(RecordsUnreadable);
+		} finally {
+			chmodSync(dir, 0o700);
+		}
+		expect(memory.recall()[0]?.going, "its mark").toBeUndefined();
 	});
 
 	it("answers a take whose records can't be forgotten once the tree went", async () => {

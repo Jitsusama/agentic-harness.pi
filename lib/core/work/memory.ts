@@ -181,8 +181,9 @@ export interface TreeMemory {
 	 * Throws {@link RecordsUnreadable} when the system faults listing the
 	 * records, or reading one with a fault that passes, in any of its
 	 * readings, `unheld`'s included, since none can then say who holds it,
-	 * or taking the records' locks. Once `take` took it, a fault forgetting
-	 * its records or giving back their locks leaves the take standing.
+	 * or taking the records' locks, or giving them back when nothing was
+	 * taken. Once `take` took it, a fault forgetting its records or giving
+	 * back their locks leaves the take standing.
 	 * A record file that can't be read for good reads as no record, as
 	 * everywhere records are read.
 	 */
@@ -217,7 +218,8 @@ export interface TreeMemory {
 	 * one its mark kept, as for the marks written here.
 	 *
 	 * Throws {@link RecordsUnreadable}, marking nothing, when the system
-	 * faults reading the records, as {@link whileUnheld} does.
+	 * faults reading the records or their ask times, or taking or giving
+	 * back their locks, as {@link whileUnheld} does.
 	 */
 	holdWhileUnheld(
 		path: string,
@@ -288,7 +290,8 @@ export interface TreeMemory {
 	 * clearing nothing, while such a session still runs, and `unworked` when
 	 * none stopped there, another removal of it runs, or nobody worked there
 	 * since. Throws {@link RecordsUnreadable}, clearing nothing, when the
-	 * system faults reading the records, as {@link whileUnheld} does.
+	 * system faults reading the records, or taking or giving back their
+	 * locks, as {@link whileUnheld} does.
 	 */
 	reopenWorked(tree: HeldTree, facts?: ProcessFacts): Promise<Reopened>;
 	/**
@@ -1252,6 +1255,20 @@ export function createTreeMemory(
 	}
 
 	/**
+	 * When the record filed under `key` was last asked for, by its file's
+	 * time, or undefined once a take or a release forgot it. Any other
+	 * fault is thrown, as the time it would have said is unknown.
+	 */
+	function askedOrGone(key: string): number | undefined {
+		try {
+			return statSync(fileFor(key)).mtimeMs;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+			throw error;
+		}
+	}
+
+	/**
 	 * The key `held` is filed under and every other record's at its path,
 	 * the locks a write must hold to be judged beside a sweep's mark.
 	 */
@@ -1275,6 +1292,42 @@ export function createTreeMemory(
 		const [first, ...rest] = [...new Set(keys)].sort();
 		if (first === undefined) return await fn();
 		await underLock(first, () => underLocks(rest, fn));
+	}
+
+	/**
+	 * Run `judge` under the locks of `keys`, as {@link underLocks} does, for
+	 * a judgement of whether a session holds a tree, telling a fault the
+	 * system raised around the locks from one the judgement raised.
+	 *
+	 * Once `acted` says the judgement did what it was for, a system fault
+	 * forgetting or rewriting records, or giving back the locks, leaves it
+	 * standing: the next reading drops records naming a folder gone, and a
+	 * writer takes over a lock file once this process has gone or it is
+	 * stale. Before that, one taking the locks, or giving them back after a
+	 * judgement that did nothing, leaves who holds the tree unknown, as a
+	 * reading's does, so it throws {@link RecordsUnreadable} for the caller
+	 * to keep the tree. Any fault the judgement itself raised before acting,
+	 * and any bug's, is thrown as it came.
+	 */
+	async function judgedUnderLocks(
+		keys: readonly string[],
+		judge: () => Promise<void>,
+		acted: () => boolean,
+	): Promise<void> {
+		// Cast, so the phase the callback sets isn't read as the first.
+		let phase = "locking" as "locking" | "judging" | "releasing";
+		try {
+			await underLocks(keys, async () => {
+				phase = "judging";
+				await judge();
+				phase = "releasing";
+			});
+		} catch (error) {
+			if (!isSystemFault(error)) throw error;
+			if (acted()) return;
+			if (phase === "judging") throw error;
+			throw new RecordsUnreadable(error);
+		}
 	}
 
 	/**
@@ -1608,10 +1661,9 @@ export function createTreeMemory(
 			// Every record at the path, under all their locks, as a write takes
 			// them: the take forgets them all, so a twin a running session
 			// filed would go with the one judged.
-			let inside = false;
-			try {
-				await underLocks(keys, async () => {
-					inside = true;
+			await judgedUnderLocks(
+				keys,
+				async () => {
 					const trees = records().filter((one) => one.path === path);
 					const [tree] = trees;
 					if (tree === undefined) return;
@@ -1623,20 +1675,9 @@ export function createTreeMemory(
 					if (!(await take(() => !unlocked()))) return;
 					taken = tree;
 					this.forget(path);
-				});
-			} catch (error) {
-				// A fault the system raised taking the locks, before anything was
-				// judged, leaves who holds the tree unknown, as a reading's does,
-				// so the caller keeps it. Once the tree went, one forgetting its
-				// records leaves records naming a folder gone, which the next
-				// reading drops as it drops one removed by hand, and one giving
-				// back the locks leaves a lock file a writer takes over once this
-				// process has gone or it is stale, so the take stands. Any other
-				// is thrown as it came.
-				if (!isSystemFault(error)) throw error;
-				if (!inside) throw new RecordsUnreadable(error);
-				if (taken === undefined) throw error;
-			}
+				},
+				() => taken !== undefined,
+			);
 			return taken;
 		},
 
@@ -1703,7 +1744,7 @@ export function createTreeMemory(
 			const by = await ownerNow(facts);
 			if (us === undefined || by === undefined) return undefined;
 			let before: HeldTree | undefined;
-			await underLocks(
+			await judgedUnderLocks(
 				found.map((one) => one.identity.key),
 				async () => {
 					const trees = records().filter((one) => one.path === path);
@@ -1727,9 +1768,11 @@ export function createTreeMemory(
 					// A stopped mark's file was rewritten by the mark, which is no
 					// ask, so the time it kept stands; read off the file, each
 					// interrupted removal would date the tree's last ask later.
+					// Read strictly: a fault taken for a record gone would read as no
+					// ask, and let a tree a session asked for since the listing go.
 					const asks = trees.map((tree) =>
 						tree.going === undefined
-							? this.askedAt(path, tree.identity.key)
+							? holdersRead(() => askedOrGone(tree.identity.key))
 							: tree.going.asked,
 					);
 					if (
@@ -1754,6 +1797,7 @@ export function createTreeMemory(
 					const { going: _, ...unmarked } = first;
 					before = unmarked;
 				},
+				() => before !== undefined,
 			);
 			return before;
 		},
@@ -1906,23 +1950,27 @@ export function createTreeMemory(
 				.filter((one) => one.path === tree.path)
 				.map((one) => one.identity.key);
 			let reopened: Reopened = "unworked";
-			await underLocks([tree.identity.key, ...keys], async () => {
-				const trees = records().filter((one) => one.path === tree.path);
-				const stopped = trees.filter((one) => one.going !== undefined);
-				if (stopped.length === 0 || !workedSinceMark(trees)) return;
-				for (const one of stopped) {
-					if (await goingNow(one, facts)) return;
-				}
-				const once = askedOnceWithTicks(
-					facts === systemFacts ? tickFacts : facts,
-				);
-				if ((await workingSinceMark(trees, once)).length > 0) {
-					reopened = "in-use";
-					return;
-				}
-				unmark(stopped, (held) => this.remember(held));
-				reopened = "reopened";
-			});
+			await judgedUnderLocks(
+				[tree.identity.key, ...keys],
+				async () => {
+					const trees = records().filter((one) => one.path === tree.path);
+					const stopped = trees.filter((one) => one.going !== undefined);
+					if (stopped.length === 0 || !workedSinceMark(trees)) return;
+					for (const one of stopped) {
+						if (await goingNow(one, facts)) return;
+					}
+					const once = askedOnceWithTicks(
+						facts === systemFacts ? tickFacts : facts,
+					);
+					if ((await workingSinceMark(trees, once)).length > 0) {
+						reopened = "in-use";
+						return;
+					}
+					unmark(stopped, (held) => this.remember(held));
+					reopened = "reopened";
+				},
+				() => reopened === "reopened",
+			);
 			return reopened;
 		},
 
