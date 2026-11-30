@@ -13,7 +13,7 @@
  */
 
 /**
- * The log entry away mode leaves when a blocked run has nothing to wake
+ * The log entry away mode leaves when a resting run has nothing to wake
  * it, sent back or resting, for the learning sensor to count: its data
  * is an {@link Unwoken}.
  */
@@ -21,7 +21,7 @@ export const UNWOKEN_ENTRY = "away-blocked-unwoken";
 
 /** What {@link UNWOKEN_ENTRY} records. */
 export interface Unwoken {
-	/** The run's `Blocked:` line. */
+	/** The run's `Blocked:` or `Waiting:` line. */
 	readonly line: string;
 	/** Whether it was sent back, rather than left to rest. */
 	readonly sentBack: boolean;

@@ -529,6 +529,26 @@ describe("saying what it wants of the person", () => {
 		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
 	});
 
+	// On 30 November cells waiting only on a peer wrote "Blocked: nothing
+	// needs Joel", and showed as asks for him.
+	it("reaches nobody for a run that rests waiting, and takes back a Blocked before it", async () => {
+		const pi = activate();
+		pi.wakeable("a question awaiting an answer");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Asked 1OGSE7.\n\nWaiting: 1OGSE7's round on #12.");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", null],
+		]);
+		expect(desktop, "only the Blocked notice was sent").toHaveLength(1);
+		expect(desktop.filter(Boolean), "and it was taken back").toEqual([]);
+		expect(pi.jobs, "it rests").toHaveLength(0);
+	});
+
 	it("says the question a run ended on, with the person here, until they answer", async () => {
 		const pi = activate();
 		await pi.fire("session_start");

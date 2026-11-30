@@ -71,6 +71,27 @@ describe("after a run, while the person is away", () => {
 		});
 	});
 
+	it("lets a run waiting on a peer rest while something will wake it", () => {
+		const absence = { ...ABSENCE, wakers: ["a question awaiting an answer"] };
+
+		expect(
+			afterRun(ran("Waiting: 1OGSE7's round on #12"), absence, freshMemory()),
+		).toEqual({ kind: "rest", why: "waiting" });
+	});
+
+	it("sends a waiting run with nothing to wake it back once, saying its own label", () => {
+		const memory = freshMemory();
+		const absence = { ...ABSENCE, wakers: [] };
+
+		const first = afterRun(ran("Waiting: #12 merging"), absence, memory);
+		const again = afterRun(ran("Waiting: #12 merging"), absence, memory);
+
+		const text = first.kind === "nudge" ? first.text : "";
+		expect(text).toContain("You ended with Waiting:");
+		expect(text).toContain("end with the same Waiting: line");
+		expect(again).toEqual({ kind: "rest", why: "waiting" });
+	});
+
 	it("lets a blocked run rest while something it started will wake it", () => {
 		const absence = { ...ABSENCE, wakers: ["1 background job"] };
 

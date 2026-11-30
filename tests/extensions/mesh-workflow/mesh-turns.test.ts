@@ -730,12 +730,15 @@ describe("a peer resting blocked on another", () => {
 		]);
 	});
 
-	it("wakes for any of the peers its line names", async () => {
+	it.each([
+		"Blocked: waits on 2AF2DH landing main and ISXEG8's checks.",
+		"Asked.\n\nWaiting: 2AF2DH landing main and ISXEG8's checks.",
+	])("wakes for any of the peers its line names: %j", async (line) => {
 		peer("session-isx", ["ISXEG8"], []);
 		const { sent } = await startSession(
 			{},
 			{ isIdle: () => true },
-			endedSaying("Blocked: waits on 2AF2DH landing main and ISXEG8's checks."),
+			endedSaying(line),
 		);
 
 		fromElsewhere({ from: "ISXEG8", to: ["@7M6JKG"], text: "checks green" });

@@ -1,12 +1,15 @@
 /**
- * How a run said it ended: the `Done:` or `Blocked:` line a run closes
- * with, read from its last text, and the last text itself, read back from
- * a session's leaf.
+ * How a run said it ended: the `Done:`, `Blocked:` or `Waiting:` line a
+ * run closes with, read from its last text, and the last text itself,
+ * read back from a session's leaf.
  *
  * Away mode reads the line to decide whether a run rests or is sent back
- * (extensions/away-workflow), and the mesh reads a `Blocked:` line for the
- * peers it names, since a run resting blocked on a peer is waiting for that
- * peer's next word however it is sent (extensions/mesh-workflow).
+ * (extensions/away-workflow). `Blocked:` needs the person; `Waiting:`
+ * rests on a peer, a job or a time and asks nothing of them, since on 30
+ * November cells waiting on a peer wrote "Blocked: nothing needs Joel"
+ * and showed as asks for him. The mesh reads either line for the peers
+ * it names, since a run resting on a peer waits for that peer's next
+ * word however it is sent (extensions/mesh-workflow).
  */
 
 import { isRecord } from "../record.ts";
@@ -21,26 +24,48 @@ export function lastLineOf(text: string): string {
 	return lines.filter((line) => line.length > 0).at(-1) ?? "";
 }
 
+/** How a run can say it ended. */
+export type Ending = "done" | "blocked" | "waiting";
+
 /** How the run said it ended, read from its last non-empty line. */
-export function endingOf(text: string): "done" | "blocked" | undefined {
+export function endingOf(text: string): Ending | undefined {
 	const last = lastLineOf(text);
 	if (!last) return undefined;
 	const bare = last.replace(DRESSING, "");
 	if (/^done(?:\*\*|__)?:/i.test(bare)) return "done";
 	if (/^blocked(?:\*\*|__)?:/i.test(bare)) return "blocked";
+	if (/^waiting(?:\*\*|__)?:/i.test(bare)) return "waiting";
 	return undefined;
 }
 
-/** The `Blocked:` line a run ended with, without its label. */
-export function blockedLine(text: string): string | undefined {
-	if (endingOf(text) !== "blocked") return undefined;
+/** The last line of `text`, without its `label:` and its dressing. */
+function lineAfter(text: string, label: string): string {
 	return lastLineOf(text)
 		.replace(
-			/^(?:[-*>]\s+)*(?:\*\*|__)?blocked(?:\*\*|__)?:(?:\*\*|__)?\s*/i,
+			new RegExp(
+				`^(?:[-*>]\\s+)*(?:\\*\\*|__)?${label}(?:\\*\\*|__)?:(?:\\*\\*|__)?\\s*`,
+				"i",
+			),
 			"",
 		)
 		.replace(/(?:\*\*|__)$/, "")
 		.trim();
+}
+
+/** The `Blocked:` line a run ended with, without its label. */
+export function blockedLine(text: string): string | undefined {
+	return endingOf(text) === "blocked" ? lineAfter(text, "blocked") : undefined;
+}
+
+/**
+ * What a run that rests on something ended by naming, without its label:
+ * its `Blocked:` or `Waiting:` line.
+ */
+export function restingLine(text: string): string | undefined {
+	const ending = endingOf(text);
+	return ending === "blocked" || ending === "waiting"
+		? lineAfter(text, ending)
+		: undefined;
 }
 
 /**

@@ -2,10 +2,12 @@
  * Whether an unattended run has really finished, and what to tell it
  * when it has not.
  *
- * Once the person has said they are away, a run may end in two ways
- * only: its last line starts `Done:` (the goal is met) or `Blocked:`
- * (everything left needs the person). Any other ending (a summary, a
- * question, an error) is answered with the goal again.
+ * Once the person has said they are away, a run may end in three ways
+ * only: its last line starts `Done:` (the goal is met), `Blocked:`
+ * (everything left needs the person) or `Waiting:` (everything left
+ * waits on a peer, a job or a time, and nothing on the person). Any
+ * other ending (a summary, a question, an error) is answered with the
+ * goal again.
  *
  * The bounds are what stop this becoming a machine that spends all
  * night. A run that makes no tool calls at all is idle, and three idle
@@ -13,20 +15,24 @@
  * however busy the runs. A stop is said, not silent, so the person can
  * see in the morning why the work rested.
  *
- * A `Blocked:` run rests only once something will wake it when what it
- * waits on happens: a background job or watched check of its own, a
+ * A `Blocked:` or `Waiting:` run rests only once something will wake
+ * it when what it waits on happens: a background job or watched check of its own, a
  * question of its own awaiting an answer, a hold it waits on, a call
  * held for the person, or a Needs You item it filed. Nothing wakes a
  * session for a pull request merging, main going green or a time, and
  * from 8 to 10 November 20 runs that rested blocked with nothing of
  * their own out sat half an hour or more, 124 hours in all. So a
- * blocked run with nothing out is sent back once per `Blocked:` line,
- * naming the ways to be woken; said again unchanged, the line rests,
- * so a wait no waker fits is not sent back every run.
+ * resting run with nothing out is sent back once per line, naming the
+ * ways to be woken; said again unchanged, the line rests, so a wait no
+ * waker fits is not sent back every run.
  */
 
 import type { PlanProgress } from "../../lib/internal/away/state.ts";
-import { endingOf, lastLineOf } from "../../lib/internal/session/ending.ts";
+import {
+	type Ending,
+	endingOf,
+	lastLineOf,
+} from "../../lib/internal/session/ending.ts";
 
 /** Idle runs in a row before the nudging stops. */
 export const MAX_IDLE_RUNS = 3;
@@ -52,7 +58,7 @@ export interface Absence {
 	readonly progress?: PlanProgress;
 	/**
 	 * What will wake the session when what it waits on happens, each in a
-	 * phrase. Left out when nobody asked, and then a blocked run rests.
+	 * phrase. Left out when nobody asked, and then a resting run rests.
 	 */
 	readonly wakers?: readonly string[];
 }
@@ -64,7 +70,7 @@ export interface KeepGoingMemory {
 	nudges: number;
 	/** The plan a premature `Done:` was already sent back for. */
 	doneChallenged?: string;
-	/** The `Blocked:` line last sent back for having nothing to wake it. */
+	/** The resting line last sent back for having nothing to wake it. */
 	blockedChallenged?: string;
 	/** Set once the nudging has stopped for this absence. */
 	stopped: boolean;
@@ -73,7 +79,7 @@ export interface KeepGoingMemory {
 /** What to do at the end of a run. */
 export type Verdict =
 	| { readonly kind: "nudge"; readonly text: string }
-	| { readonly kind: "rest"; readonly why: "done" | "blocked" }
+	| { readonly kind: "rest"; readonly why: Ending }
 	| { readonly kind: "stop"; readonly note: string }
 	| { readonly kind: "quiet" };
 
@@ -99,24 +105,27 @@ function heldLine(held: number): string {
 	return `${held} ${held === 1 ? "call is" : "calls are"} held for their return; carry on with work that does not need ${held === 1 ? "it" : "them"}.`;
 }
 
-const NOTHING_WAKES =
-	"You ended with Blocked:, but nothing is set to wake this session when what it waits on happens: no background job, watched check, question awaiting an answer, hold, held call or Needs You item of its own is out, and nothing else wakes it for a pull request merging, main going green or a time. Before resting, set one up: a background poll of what you wait on (a loop checking a PR's state, main's head or the clock, run with background: true), so its end wakes you; a question to the peer whose work you wait on, so its answer does; or a Needs You item (mesh_wait) for what only the user can do. Or take the plan's next item. If none fits, end with the same Blocked: line and the run rests.";
+/** Why a run that rests on something was sent back: nothing will wake it. */
+function nothingWakes(label: "Blocked:" | "Waiting:"): string {
+	return `You ended with ${label}, but nothing is set to wake this session when what it waits on happens: no background job, watched check, question awaiting an answer, hold, held call or Needs You item of its own is out, and nothing else wakes it for a pull request merging, main going green or a time. Before resting, set one up: a background poll of what you wait on (a loop checking a PR's state, main's head or the clock, run with background: true), so its end wakes you; a question to the peer whose work you wait on, so its answer does; or a Needs You item (mesh_wait) for what only the user can do. Or take the plan's next item. If none fits, end with the same ${label} line and the run rests.`;
+}
 
 /** What a nudge opens with: why this ending did not end the run. */
 function openingFor(
-	ending: "done" | "blocked" | undefined,
+	ending: Ending | undefined,
 	progress: PlanProgress | undefined,
 	open: number,
 ): string {
-	if (ending === "blocked") return NOTHING_WAKES;
+	if (ending === "blocked") return nothingWakes("Blocked:");
+	if (ending === "waiting") return nothingWakes("Waiting:");
 	if (ending === "done" && progress) {
 		return `You ended with Done:, but ${progress.document} still has ${open} open ${open === 1 ? "item" : "items"}. Finish them, or say why they are out of scope, then end with Done: again.`;
 	}
-	return "Your last reply did not end with a `Done:` or `Blocked:` line, so the run is not over. Carry on.";
+	return "Your last reply did not end with a `Done:`, `Blocked:` or `Waiting:` line, so the run is not over. Carry on.";
 }
 
 const RULE =
-	"If a choice is reversible, make it and say what you chose. End a run only with a last line starting `Done:` when the goal is met, or `Blocked:` naming what needs the user when nothing within your reach is left.";
+	"If a choice is reversible, make it and say what you chose. End a run only with a last line starting `Done:` when the goal is met, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time everything left waits on when nothing needs the user, once nothing within your reach is left.";
 
 /**
  * Decide what follows a run that settled while the person is away.
@@ -134,14 +143,14 @@ export function afterRun(
 
 	memory.idleRuns = run.toolCalls === 0 ? memory.idleRuns + 1 : 0;
 	const ending = endingOf(run.lastText);
-	if (ending === "blocked") {
+	if (ending === "blocked" || ending === "waiting") {
 		const line = lastLineOf(run.lastText);
 		if (
 			absence.wakers === undefined ||
 			absence.wakers.length > 0 ||
 			memory.blockedChallenged === line
 		)
-			return { kind: "rest", why: "blocked" };
+			return { kind: "rest", why: ending };
 		memory.blockedChallenged = line;
 	}
 

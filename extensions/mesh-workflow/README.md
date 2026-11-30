@@ -547,8 +547,9 @@ and its groups.
   also covers a question answering one it sent, while idle, and
   fresh news sent to an idle peer, by its address
   or in answer to it, by a present peer of this realm its last
-  run's `Blocked:` line names: on 2026-11-23 a session blocked
-  on another's promised sha sat idle for hours, since the sha
+  run's `Blocked:` or `Waiting:` line names: on 2026-11-23 a
+  session blocked on another's promised sha sat idle for hours,
+  since the sha
   came as an fyi with no thread. Each run that ends blocked is
   woken so once, under the hourly cap on one sender's news, which
   slows two cells blocked on each other to ten wakes an hour each

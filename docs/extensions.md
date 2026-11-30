@@ -84,7 +84,8 @@ folder. All but `advisor`, `convention-context` and
   `away-workflow` makes the person being away a mode rather than a
   convention the model has to remember: blocking approvals hold
   their call, `ask` takes its recommendation, and a run that ends
-  without `Done:` or `Blocked:` is sent back through job-workflow.
+  without `Done:`, `Blocked:` or `Waiting:` is sent back through
+  job-workflow.
   Its state is `lib/internal/away/`, read by the gates without
   importing the extension. It errs towards stopping: nothing held
   is ever approved on the person's behalf, and the nudging has

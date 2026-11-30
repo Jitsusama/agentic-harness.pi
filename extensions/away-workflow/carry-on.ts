@@ -16,8 +16,8 @@
  * stopped short. A reply that only talked, such as "holding" after the
  * person said to wait, is never carried on, and the carry-on itself
  * tells the model to rest if the person asked it to stop. A run that
- * ended `Done:` or `Blocked:` rests. The bound is away mode's: fifty
- * carry-ons in one quiet stretch. Anything the person types starts the
+ * ended `Done:`, `Blocked:` or `Waiting:` rests. The bound is away
+ * mode's: fifty carry-ons in one quiet stretch. Anything the person types starts the
  * count again.
  */
 
@@ -89,7 +89,7 @@ export function carryOnText(
 		asked
 			? "Your question stands for the user, who has been reached at their desktop. Carry on with what does not need the answer, and make reversible choices yourself, saying what you chose."
 			: "Carry on with it. Make reversible choices yourself and say what you chose.",
-		"If the user asked you to stop or wait, do nothing and end with a last line starting `Blocked:` that says so. When nothing within your reach is left, end with `Done:` or `Blocked:`, naming what needs the user.",
+		"If the user asked you to stop or wait, do nothing and end with a last line starting `Blocked:` that says so. When nothing within your reach is left, end with `Done:`, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time it waits on.",
 	].join("\n");
 }
 

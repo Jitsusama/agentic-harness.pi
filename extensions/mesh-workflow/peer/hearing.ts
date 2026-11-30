@@ -9,7 +9,7 @@
  */
 
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
-import { blockedLine, lastRun } from "../../../lib/internal/session/ending.ts";
+import { lastRun, restingLine } from "../../../lib/internal/session/ending.ts";
 import { firstPromptPending } from "../../../lib/internal/session/first-prompt.ts";
 import { namesLanding } from "../../../lib/internal/session/landings.ts";
 import { askWake, isParked } from "../../../lib/internal/session/park.ts";
@@ -130,8 +130,8 @@ function errorText(error: unknown): string {
 /** How this peer hears and routes what reaches it. */
 export function createHearing(m: MeshState, f: Handing) {
 	/**
-	 * The run end whose `Blocked:` line last woke this peer: one wake a
-	 * blocked run, so news after it waits for a run to end blocked again.
+	 * The run end whose `Blocked:` or `Waiting:` line last woke this peer:
+	 * one wake a resting run, so news after it waits for a run to rest again.
 	 */
 	let wokeFor: string | undefined;
 
@@ -388,8 +388,9 @@ export function createHearing(m: MeshState, f: Handing) {
 		// Never while starting: the first prompt is about to run, and pi
 		// refuses a second turn asked for beside it.
 		const idle = !starting && (m.ctx.isIdle?.() ?? false);
-		// An idle peer whose run ended blocked on a peer waits on that peer's
-		// next word, sent to it however it is sent, once a run. Only a peer
+		// An idle peer whose run ended blocked on or waiting for a peer
+		// waits on that peer's next word, sent to it however it is sent,
+		// once a run. Only a peer
 		// present here counts, by the addresses its presence gives, so a stray
 		// word a line holds, such as "main", names nobody. That guards against
 		// a name, not a forger: a `from` is only what the sender wrote, as
@@ -397,7 +398,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		// (unanswered.ts), never the peer named here.
 		const ended = idle ? lastRun(m.ctx.sessionManager) : undefined;
 		const blocked =
-			ended && ended.id !== wokeFor ? blockedLine(ended.text) : undefined;
+			ended && ended.id !== wokeFor ? restingLine(ended.text) : undefined;
 		const awaiting = messages.map((message) => {
 			if (blocked === undefined || message.fromRealm !== undefined) {
 				return false;

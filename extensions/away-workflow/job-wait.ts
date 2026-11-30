@@ -19,8 +19,8 @@
  * count in its answer's, for away mode and carrying on to judge the two
  * as the one run they are. A run that asks the person something, or
  * that they stopped, is theirs, and is left alone. While they are away,
- * a `Done:` or `Blocked:` ending is away mode's to judge, since nobody
- * reads it until they are back and keep-going already rests it on the
+ * a `Done:`, `Blocked:` or `Waiting:` ending is away mode's to judge,
+ * since nobody reads it until they are back and keep-going already rests it on the
  * job that will wake it.
  */
 
@@ -91,8 +91,8 @@ function wordsOf(text: string): string[] {
 
 /**
  * Whether a run ended only saying it waits on work, while a job runs.
- * `away` when the person is away, which leaves a `Done:` or `Blocked:`
- * ending to away mode.
+ * `away` when the person is away, which leaves a `Done:`, `Blocked:` or
+ * `Waiting:` ending to away mode.
  */
 export function isBareWait(
 	run: RunSummary,
@@ -123,7 +123,7 @@ export function jobWaitText(running: readonly RunningJob[]): string {
 	return [
 		`Your last reply only said you are waiting on background work, which tells the person reading it little until it reports. Running now: ${named}.`,
 		"In a few lines, tell the person where things stand, what each is doing, when it reports, and what you will do once it has. Each reports on its own and starts a turn, so do not wait on it in this run.",
-		"If your last reply ended with a `Done:` or `Blocked:` line, end with it again.",
+		"If your last reply ended with a `Done:`, `Blocked:` or `Waiting:` line, end with it again.",
 	].join("\n");
 }
 

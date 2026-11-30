@@ -5,7 +5,8 @@
  * about. While it is on, nothing waits on them: an approval guard that
  * blocks holds its call instead of opening a panel (nothing is sent),
  * `ask` takes the asker's recommendation, and a run that ends without
- * saying `Done:` or `Blocked:` is sent back to work with the goal.
+ * saying `Done:`, `Blocked:` or `Waiting:` is sent back to work with
+ * the goal.
  *
  * The model switches it on with the `away` tool when the person says
  * they are leaving; a typed message that reads like a departure adds a
@@ -32,8 +33,10 @@
  *
  * What needs the absent person reaches them through a desktop
  * notification (`reach.ts`): the first call held in an absence, and a
- * run that rests `Blocked:`. The session carries on with the rest. A
- * notice is taken back once it no longer applies (`notices.ts`).
+ * run that rests `Blocked:`. A run that rests `Waiting:`, on a peer, a
+ * job or a time, reaches nobody and takes back a `Blocked:` before it,
+ * since it says nothing needs them. The session carries on with the
+ * rest. A notice is taken back once it no longer applies (`notices.ts`).
  *
  * A person who never said they were leaving is covered too
  * (`carry-on.ts`): when a run ends with a plan in build still open and
@@ -320,8 +323,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (since === undefined) return;
 		const progress = planProgress();
 		const held = heldCalls().length;
+		const ending = endingOf(finished.lastText);
 		const wakers =
-			endingOf(finished.lastText) === "blocked" ? wakersOf(held) : undefined;
+			ending === "blocked" || ending === "waiting" ? wakersOf(held) : undefined;
 		const verdict = afterRun(
 			finished,
 			{
@@ -351,6 +355,11 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				"blocked",
 				blockedNotice(where(), since, finished.lastText, reached),
 			);
+			return;
+		}
+		if (verdict.kind === "rest" && verdict.why === "waiting") {
+			wanting.settle("blocked");
+			void withdrawNotices(["blocked"]);
 			return;
 		}
 		if (verdict.kind === "stop") {
@@ -724,13 +733,13 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		name: "away",
 		label: "Away",
 		description:
-			"Switch on away mode when the user says they are leaving or asks you to work unattended. Until they are back, blocking approvals are held instead of waiting on them (nothing is sent), ask takes your recommendation, and a run that does not end with a `Done:` or `Blocked:` line is sent back to work. It covers interactive pi sessions and hosted conversations on the machine, so call it once. A line the user types ends it in that session alone; when they say they are back, call it with back set to end it everywhere.",
+			"Switch on away mode when the user says they are leaving or asks you to work unattended. Until they are back, blocking approvals are held instead of waiting on them (nothing is sent), ask takes your recommendation, and a run that does not end with a `Done:`, `Blocked:` or `Waiting:` line is sent back to work. It covers interactive pi sessions and hosted conversations on the machine, so call it once. A line the user types ends it in that session alone; when they say they are back, call it with back set to end it everywhere.",
 		promptSnippet:
 			"Switch on away mode when the user says they are leaving now or wants unattended work.",
 		promptGuidelines: [
 			"Call away when the user says, of themselves and now, that they are leaving, going to sleep or want you to work unattended; pass their goal in their words. Not when a pasted or quoted text mentions being away.",
 			"While away, a held call is not a blocker: carry on with other work, and do not look for another way round the gate.",
-			"While away, end a run only with a last line starting `Done:` (goal met) or `Blocked:` (everything left needs the user).",
+			"While away, end a run only with a last line starting `Done:` (goal met), `Blocked:` (everything left needs the user) or `Waiting:` (everything left waits on a named peer, job or time, and nothing on the user).",
 			"Call away with back set only when the user says, of themselves and now, that they are back at the machine; a line they type ends away in its own session alone.",
 		],
 		parameters: Type.Object({

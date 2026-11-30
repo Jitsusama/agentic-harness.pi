@@ -4,6 +4,7 @@ import {
 	blockedLine,
 	endingOf,
 	lastRun,
+	restingLine,
 	type SaidEntry,
 } from "../../../../lib/internal/session/ending.ts";
 
@@ -15,6 +16,8 @@ describe("how a run said it ended", () => {
 		["blocked: no access", "blocked"],
 		["Notes.\n\n**Blocked**: the OTP.", "blocked"],
 		["**Done**: shipped", "done"],
+		["Merged.\n\nWaiting: 1OGSE7's round on #12.", "waiting"],
+		["**Waiting**: host-12 to pass", "waiting"],
 	] as const)("reads %j as %s", (text, ending) => {
 		expect(endingOf(text)).toBe(ending);
 	});
@@ -47,6 +50,21 @@ describe("blockedLine", () => {
 
 	it("is nothing for a run that did not end blocked", () => {
 		expect(blockedLine("Blocked: early\nDone: all of it")).toBeUndefined();
+		expect(blockedLine("Waiting: 2AF2DH's sha"), "a wait").toBeUndefined();
+	});
+});
+
+describe("restingLine", () => {
+	it("reads what a blocked or waiting run rests on", () => {
+		expect(restingLine("Notes.\n\n**Waiting:** 2AF2DH's sha.")).toBe(
+			"2AF2DH's sha.",
+		);
+		expect(restingLine("Blocked: the OTP.")).toBe("the OTP.");
+	});
+
+	it("is nothing for a run that rests on nothing", () => {
+		expect(restingLine("Done: shipped")).toBeUndefined();
+		expect(restingLine("Waiting: early\nMore notes.")).toBeUndefined();
 	});
 });
 
