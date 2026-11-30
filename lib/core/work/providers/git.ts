@@ -385,22 +385,14 @@ export function createGitTreeProvider(deps: {
 
 			const path = join(deps.stateDir, treeIdentity(request).key);
 
-			// Every git run in the checkout reads its HEAD, and the cut reads the
-			// branches it names well before git lists an entry, so a fifo among
-			// them held the cut until its time ran out. Its git folder is found
-			// on disk, since asking git for it reads HEAD too.
+			// Every git run in the checkout reads its HEAD, and the cut reads
+			// branches, a remote's refs, reflogs and alternates well before git
+			// lists an entry, so a fifo among them held the cut until its time
+			// ran out. Its git folder is found on disk, since asking git for it
+			// reads HEAD too.
 			const checkoutGit = checkoutGitFolder(source.path);
-			const named =
-				request.intent === "worktree"
-					? [
-							request.branch,
-							...(request.baseBranch ? [request.baseBranch] : []),
-						]
-					: [];
 			const oddCheckout =
-				checkoutGit === undefined
-					? undefined
-					: oddCheckoutIn(checkoutGit, named);
+				checkoutGit === undefined ? undefined : oddCheckoutIn(checkoutGit);
 			if (oddCheckout !== undefined) {
 				throw new Error(
 					`${displayPath(path)} can't be cut: ${oddLockWords(oddCheckout)}.`,

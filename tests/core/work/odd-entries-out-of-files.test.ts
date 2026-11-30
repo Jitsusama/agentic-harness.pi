@@ -93,7 +93,6 @@ describe("a file git reads that can't be opened now", () => {
 		["an entry's commondir", "ENFILE", "worktrees/fix/commondir"],
 		["the branch an entry is on", "EMFILE", "refs/heads/fix"],
 		["the checkout's HEAD", "ENFILE", "HEAD"],
-		["the checkout's branch", "EMFILE", "refs/heads/main"],
 	])("says to ask again of %s failing %s", (_, code, file) => {
 		disk.faulty = join(git, file);
 		disk.code = code;

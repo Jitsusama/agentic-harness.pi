@@ -10,8 +10,9 @@
 
 import { displayPath } from "../../ui/path.ts";
 import { type Exec, run } from "../exec/index.ts";
-import { oddLockIn, oddLockWords } from "./odd-entries.ts";
+import { oddCheckoutIn, oddLockIn, oddLockWords } from "./odd-entries.ts";
 import type { LocalBranch, WorktreeOnDisk } from "./tidy.ts";
+import { checkoutGitFolder } from "./tree-entries.ts";
 
 /** One path git reports as changed, and how. */
 export interface ChangedPath {
@@ -354,7 +355,17 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 			// git reads every entry's lock, HEAD and gitdir waiting, so one
 			// that is a fifo would hold the listing, and every tidy, reclaim and sweep of
 			// this checkout, until its time ran out, saying only that.
-			// Where git can't say its folder, the listing says why itself.
+			// Where git can't say its folder, the listing says why itself. Asking
+			// git reads a checkout's HEAD, so a checkout's own git folder, found
+			// on disk, is judged before git is asked anything.
+			const checkoutGit = checkoutGitFolder(treePath);
+			const oddCheckout =
+				checkoutGit === undefined ? undefined : oddCheckoutIn(checkoutGit);
+			if (oddCheckout !== undefined) {
+				throw new Error(
+					`The worktrees beside ${displayPath(treePath)} weren't listed: ${oddLockWords(oddCheckout)}.`,
+				);
+			}
 			const common = await deps.exec("git", [
 				"-C",
 				treePath,

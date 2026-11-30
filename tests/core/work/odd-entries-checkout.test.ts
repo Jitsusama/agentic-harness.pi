@@ -1,11 +1,12 @@
 /**
- * A main checkout's own git files are judged before git is asked of it,
+ * A main checkout's own git folder is judged before git is asked of it,
  * as its worktree entries are.
  *
- * Every git run in a checkout reads its HEAD, and a cut reads the
- * branches it names before it lists an entry, so a fifo a fenced command
- * wrote among its refs held the cut until its time ran out. Each case
- * plants a checkout's git folder and asks what is unlike git's in it.
+ * Every git run in a checkout reads its HEAD, and a cut reads branches,
+ * a remote's refs, reflogs and alternates before it lists an entry, so a
+ * fifo a fenced command wrote among them held the cut until its time ran
+ * out. Each case plants a checkout's git folder and asks what in it is
+ * a fifo or a device where git reads.
  */
 
 import {
@@ -16,9 +17,12 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Exec } from "../../../lib/core/exec/index.ts";
+import { createGitHistory } from "../../../lib/core/work/history.ts";
 import {
 	oddCheckoutIn,
 	oddLockIn,
@@ -26,6 +30,7 @@ import {
 } from "../../../lib/core/work/odd-entries.ts";
 import { type LateWriter, lateWriter } from "../../support/late-writer.ts";
 
+const COMMIT = `${"c".repeat(40)}\n`;
 let root = "";
 let git = "";
 const writers: LateWriter[] = [];
@@ -35,7 +40,8 @@ beforeEach(() => {
 	git = join(root, "checkout", ".git");
 	mkdirSync(join(git, "refs", "heads"), { recursive: true });
 	writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
-	writeFileSync(join(git, "refs", "heads", "main"), `${"c".repeat(40)}\n`);
+	writeFileSync(join(git, "refs", "heads", "main"), COMMIT);
+	writeFileSync(join(git, "config"), "[core]\n");
 });
 
 afterEach(() => {
@@ -44,8 +50,8 @@ afterEach(() => {
 });
 
 /** What is said of the checkout, which must be found odd. */
-function wordsOf(branches: readonly string[] = []): string {
-	const odd = oddCheckoutIn(git, branches);
+function wordsOf(): string {
+	const odd = oddCheckoutIn(git);
 	if (odd === undefined) throw new Error(`nothing odd in ${git}`);
 	expect(odd.entry).toBe(git);
 	return oddLockWords(odd);
@@ -53,10 +59,18 @@ function wordsOf(branches: readonly string[] = []): string {
 
 /** A fifo at `path`, under `git`, that a late writer fills. */
 function fifoAt(path: string): void {
-	writers.push(lateWriter(join(git, path), `${"0".repeat(40)}\n`));
+	mkdirSync(dirname(join(git, path)), { recursive: true });
+	rmSync(join(git, path), { force: true });
+	writers.push(lateWriter(join(git, path), COMMIT));
 }
 
-describe("a main checkout's own git files", () => {
+/** A plain file at `path`, under `git`, holding `text`. */
+function fileAt(path: string, text = COMMIT): void {
+	mkdirSync(dirname(join(git, path)), { recursive: true });
+	writeFileSync(join(git, path), text);
+}
+
+describe("a main checkout's own git folder", () => {
 	it.each([
 		["a branch", "ref: refs/heads/main\n"],
 		["a commit", `${"a".repeat(40)}\n`],
@@ -67,9 +81,41 @@ describe("a main checkout's own git files", () => {
 		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
 
-	it("passes a checkout whose packed refs link to a plain file", () => {
-		writeFileSync(join(root, "packed"), "# pack-refs\n");
-		symlinkSync(join(root, "packed"), join(git, "packed-refs"));
+	it("passes a HEAD that is a link reaching a plain file, as core.preferSymlinkRefs leaves it", () => {
+		rmSync(join(git, "HEAD"));
+		symlinkSync("refs/heads/main", join(git, "HEAD"));
+
+		expect(oddCheckoutIn(git)).toBeUndefined();
+	});
+
+	it("passes branches kept in a folder named as another's start, as git keeps jg/a beside a base jg", () => {
+		fileAt("refs/heads/jg/a");
+		fileAt("refs/heads/jg/b");
+		fileAt("refs/tags/v2/rc");
+
+		expect(oddCheckoutIn(git)).toBeUndefined();
+	});
+
+	it("passes a socket, as git's own fsmonitor daemon keeps one, whose open fails at once", async () => {
+		const server = createServer();
+		await new Promise<void>((done) =>
+			server.listen(join(git, "fsmonitor--daemon.ipc"), done),
+		);
+		try {
+			expect(oddCheckoutIn(git)).toBeUndefined();
+		} finally {
+			await new Promise<void>((done) => server.close(() => done()));
+		}
+	});
+
+	it("passes links to files and folders, as a git-new-workdir checkout keeps its refs", () => {
+		const store = join(root, "store");
+		mkdirSync(join(store, "refs", "heads"), { recursive: true });
+		writeFileSync(join(store, "refs", "heads", "main"), COMMIT);
+		writeFileSync(join(store, "packed-refs"), "# pack-refs\n");
+		rmSync(join(git, "refs"), { recursive: true });
+		symlinkSync(join(store, "refs"), join(git, "refs"));
+		symlinkSync(join(store, "packed-refs"), join(git, "packed-refs"));
 
 		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
@@ -87,47 +133,75 @@ describe("a main checkout's own git files", () => {
 		);
 	});
 
-	it("refuses a checkout whose branch is a fifo", () => {
-		rmSync(join(git, "refs", "heads", "main"));
-		fifoAt("refs/heads/main");
+	it.each([
+		["the branch it is on", "refs/heads/main"],
+		["a remote's branch a base is read from", "refs/remotes/origin/main"],
+		["the remote's HEAD a cut reads with no base", "refs/remotes/origin/HEAD"],
+		["a branch's reflog", "logs/refs/heads/y"],
+		["a reftable's table", "reftable/0x000000000001-0x000000000002.ref"],
+		["the alternates", "objects/info/alternates"],
+		["a pack's index", "objects/pack/pack-1.idx"],
+		["the settings", "config"],
+		["the packed refs", "packed-refs"],
+	])("refuses a fifo at %s, naming it", (_, path) => {
+		fifoAt(path);
 
-		expect(wordsOf()).toMatch(
-			/a branch the checkout whose git folder is .* reads.*mend that branch's ref/,
+		expect(wordsOf()).toContain(
+			`the checkout whose git folder is ${git} holds ${path} as a fifo or a device`,
 		);
+		expect(wordsOf()).toContain(`move that ${path} aside by hand`);
 	});
 
-	it("judges a branch the cut names only when it names it", () => {
-		mkdirSync(join(git, "refs", "heads", "fix"));
-		fifoAt("refs/heads/fix/thing");
+	it("refuses a link to a fifo where git reads, as reaching a fifo", () => {
+		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
+		symlinkSync(join(root, "elsewhere"), join(git, "refs/remotes/origin/HEAD"));
 
-		expect(oddCheckoutIn(git), "not named").toBeUndefined();
-		expect(wordsOf(["fix/thing"])).toMatch(/one the cut names/);
+		expect(wordsOf()).toContain("holds refs/remotes/origin/HEAD as a fifo");
 	});
 
-	it("refuses a named branch reached through a folder that is a link", () => {
-		mkdirSync(join(root, "outside"));
-		writeFileSync(join(root, "outside", "thing"), `${"c".repeat(40)}\n`);
-		symlinkSync(join(root, "outside"), join(git, "refs", "heads", "fix"));
+	it("refuses a fifo in a refs folder linked elsewhere, which git follows", () => {
+		const store = join(root, "store");
+		mkdirSync(join(store, "heads"), { recursive: true });
+		writers.push(lateWriter(join(store, "heads", "main"), COMMIT));
+		rmSync(join(git, "refs"), { recursive: true });
+		symlinkSync(store, join(git, "refs"));
 
-		expect(wordsOf(["fix/thing"])).toMatch(/a branch the checkout/);
+		expect(wordsOf()).toContain("holds refs/heads/main as a fifo");
 	});
 
-	it("leaves a name git refuses to git, which refuses it unread", () => {
-		expect(oddCheckoutIn(git, ["a..b", "../../HEAD"])).toBeUndefined();
+	it("ends a walk over folders linked in a ring", () => {
+		symlinkSync(join(git, "refs"), join(git, "refs", "heads", "ring"));
+
+		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
 
-	it("refuses a checkout whose packed refs are a fifo", () => {
-		fifoAt("packed-refs");
+	it("leaves the loose objects, too many to look at on every cut", () => {
+		fifoAt("objects/ab/cdef");
 
-		expect(wordsOf()).toMatch(
-			/the packed refs of the checkout whose git folder is .* move that packed-refs aside/,
-		);
+		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
 
 	it("is found by a listing, after every entry", () => {
-		rmSync(join(git, "refs", "heads", "main"));
-		fifoAt("refs/heads/main");
+		fifoAt("refs/remotes/origin/main");
 
 		expect(oddLockIn(git)?.entry).toBe(git);
+	});
+
+	it("lists no worktrees beside a checkout whose HEAD is a fifo, asking git nothing at all", async () => {
+		// Asking git for the checkout's common folder reads its HEAD, so the
+		// checkout is found on disk and judged first.
+		rmSync(join(git, "HEAD"));
+		fifoAt("HEAD");
+		const asked: string[][] = [];
+		const exec: Exec = (command, args) => {
+			asked.push([command, ...args]);
+			return Promise.resolve({ code: 0, stdout: `${git}\n`, stderr: "" });
+		};
+
+		const listing = createGitHistory({ exec }).worktrees(dirname(git), "main");
+
+		await expect(listing).rejects.toThrow(/holds its HEAD as git never writes/);
+		expect(asked, "git was asked nothing").toEqual([]);
 	});
 });

@@ -10,7 +10,7 @@
  * words saying how to mend it.
  */
 
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readPlainSaying } from "./plain-file.ts";
 import { entriesNaming, everyEntry } from "./tree-entries.ts";
@@ -42,21 +42,41 @@ const PACKED_UNLIKE_GITS = "packed refs unlike git's";
 
 /**
  * What {@link oddCheckoutIn} answers for a main checkout whose HEAD is
- * no plain file, or holds what git never writes there.
+ * no plain file, nor a link reaching one, or holds what git never
+ * writes there.
  */
 const CHECKOUT_HEAD_UNLIKE_GITS = "checkout's head unlike git's";
 
 /**
- * What {@link oddCheckoutIn} answers for a main checkout whose branch,
- * or one a cut names, is unlike what git writes, as an entry's would be.
+ * What {@link oddCheckoutIn} answers for a main checkout holding, where
+ * git reads, a fifo or a device, which git never makes; the entry's `at`
+ * says where.
  */
-const CHECKOUT_BRANCH_UNLIKE_GITS = "checkout's branch unlike git's";
+const CHECKOUT_NEITHER_FILE_NOR_FOLDER = "checkout's file unlike git's";
 
 /**
- * What {@link oddCheckoutIn} answers for a main checkout whose packed
- * refs are no plain file, nor a link reaching one.
+ * The folders of a checkout's git folder whose every file a fenced
+ * command may write and git may read on any run, walked whole: a ref, a
+ * remote's ref, a reflog or a reftable's table, each looked up by a
+ * name git builds, which no list of paths here would keep up with.
  */
-const CHECKOUT_PACKED_UNLIKE_GITS = "checkout's packed refs unlike git's";
+const WALKED_WHOLE = ["refs", "reftable", "logs"] as const;
+
+/**
+ * The folders of a checkout's git folder looked in one level deep: its
+ * top, whose `config`, `packed-refs` and the like every git run reads;
+ * `info`; and the files that say where objects are, `alternates` and
+ * the packs' indexes among them. The loose objects beside them are left
+ * out: a repository holds hundreds of thousands, too many to look at on
+ * every cut, and a fifo among them is read only once its object is.
+ */
+const LOOKED_IN = ["", "info", "objects/info", "objects/pack"] as const;
+
+/**
+ * How deep a walk follows folders, links to folders among them, so a
+ * link back to a folder above ends rather than walking for ever.
+ */
+const DEEPEST_WALK = 64;
 
 /**
  * What {@link oddFileIn} answers for an entry holding a file git reads
@@ -302,50 +322,136 @@ export function oddLockIn(
 
 /**
  * What in the main checkout whose git folder is `commonDir` git would
- * wait on reading, or nothing: its HEAD, the branch it is on, `branches`
- * a cut names, or its packed refs, each judged as an entry's are. Every
- * git run there reads HEAD, and a cut reads the branches it names before
- * it lists a single entry, and a fenced command can write a repository's
- * refs, so a fifo among them held the cut until its time ran out.
+ * wait on reading, or nothing. Every git run there reads its HEAD, judged
+ * as an entry's is, and a fenced command can write its refs, reflogs and
+ * objects, which git reads by names it builds itself (a remote's branch,
+ * a base, a reflog, an alternate), so rather than follow those names,
+ * every file where git may read is judged by its kind alone: never a
+ * fifo or a device, which git would wait on opening. A socket passes, as
+ * git's own fsmonitor daemon keeps one there, and opening one fails at
+ * once. Nothing is opened but HEAD.
  */
-export function oddCheckoutIn(
-	commonDir: string,
-	branches: readonly string[] = [],
-): OddEntry | undefined {
-	const odd = (found: string): OddEntry => ({ entry: commonDir, found });
-	const head = join(commonDir, "HEAD");
+export function oddCheckoutIn(commonDir: string): OddEntry | undefined {
+	const odd = (found: string, at?: string): OddEntry => ({
+		entry: commonDir,
+		found,
+		...(at === undefined ? {} : { at }),
+	});
+	const head = kindAt(join(commonDir, "HEAD"));
+	if (head === "neither") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
+	if (head === "unread") return odd(UNREAD_NOW);
+	// A link, as `core.preferSymlinkRefs` leaves HEAD, reaches a plain file
+	// by now, so git's read of it ends; its name is git's to judge.
+	if (head === "file") {
+		const judged = headOf(commonDir);
+		if (judged.kind === "odd") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
+		if (judged.kind === "unread") return odd(UNREAD_NOW);
+	}
+	const found = neitherFileNorFolderIn(commonDir);
+	if (found === "unread") return odd(UNREAD_NOW);
+	return found === undefined
+		? undefined
+		: odd(CHECKOUT_NEITHER_FILE_NOR_FOLDER, found);
+}
+
+/**
+ * What stands at `path`, by its kind alone, a link followed once: a
+ * plain file, or a link reaching one; a folder, a socket or nothing,
+ * which git's open of fails or reads no further at once; a fifo or a
+ * device, which git would wait on opening; or, for want of a file to
+ * look with, nothing that can be told now. A look that fails otherwise
+ * fails git's as surely, at once.
+ */
+function kindAt(
+	path: string,
+): "file" | "link" | "folder" | "socket" | "neither" | "unread" {
 	try {
-		if (!lstatSync(head).isFile()) return odd(CHECKOUT_HEAD_UNLIKE_GITS);
-	} catch {
-		// No HEAD to read: git finds no repository here, and fails.
+		const stood = lstatSync(path);
+		if (stood.isFile()) return "file";
+		if (stood.isDirectory()) return "folder";
+		if (stood.isSocket()) return "socket";
+		if (!stood.isSymbolicLink()) return "neither";
+		const reached = statSync(path);
+		if (reached.isFile()) return "link";
+		if (reached.isSocket()) return "socket";
+		return reached.isDirectory() ? "folder" : "neither";
+	} catch (error) {
+		return OUT_OF_FILES.has(errorCode(error)) ? "unread" : "folder";
 	}
-	const judged = headOf(commonDir);
-	if (judged.kind === "odd") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
-	if (judged.kind === "unread") return odd(UNREAD_NOW);
-	const named = [
-		...(judged.kind === "branch" ? [judged.name] : []),
-		// A name git refuses is refused by git before it reads a file.
-		...branches.filter(branchNamedAsGitNames),
-	];
-	for (const name of named) {
-		if (linkOnTheWay(join(commonDir, "refs"), `heads/${name}`) !== undefined) {
-			return odd(CHECKOUT_BRANCH_UNLIKE_GITS);
+}
+
+/**
+ * The first path, within the checkout's git folder `git`, where git may
+ * read a fifo or a device, or `unread` when a
+ * folder couldn't be listed for want of files, or nothing. Folders are
+ * listed, never a file opened, so the walk itself waits on no fifo.
+ */
+function neitherFileNorFolderIn(git: string): string | "unread" | undefined {
+	const walk: { at: string; depth: number }[] = [];
+	for (const folder of LOOKED_IN) {
+		const names = namesIn(join(git, folder));
+		if (names === "unread") return "unread";
+		for (const name of names) {
+			const at = folder === "" ? name : `${folder}/${name}`;
+			// Entries are judged on their own, and objects as said above.
+			if (folder === "" && (name === "worktrees" || name === "objects")) {
+				continue;
+			}
+			const kind = kindAt(join(git, at));
+			if (kind === "neither") return at;
+			if (kind === "unread") return "unread";
 		}
-		const branch = branchFile(join(commonDir, "refs", "heads", name));
-		if (branch === "odd") return odd(CHECKOUT_BRANCH_UNLIKE_GITS);
-		if (branch === "unread") return odd(UNREAD_NOW);
 	}
-	const packed = packedFile(join(commonDir, "packed-refs"), true);
-	if (packed === "odd") return odd(CHECKOUT_PACKED_UNLIKE_GITS);
-	return packed === "unread" ? odd(UNREAD_NOW) : undefined;
+	for (const top of WALKED_WHOLE) walk.push({ at: top, depth: 0 });
+	for (let next = walk.pop(); next !== undefined; next = walk.pop()) {
+		const kind = kindAt(join(git, next.at));
+		if (kind === "neither") return next.at;
+		if (kind === "unread") return "unread";
+		if (kind !== "folder" || next.depth >= DEEPEST_WALK) continue;
+		const names = namesIn(join(git, next.at));
+		if (names === "unread") return "unread";
+		for (const name of names) {
+			walk.push({ at: `${next.at}/${name}`, depth: next.depth + 1 });
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The names in the folder `path`, none where there is no folder to
+ * list, or `unread` for want of a file to list it with.
+ */
+function namesIn(path: string): string[] | "unread" {
+	try {
+		return readdirSync(path);
+	} catch (error) {
+		// No folder there, or one git can't list either, which it then skips
+		// or fails on at once.
+		return OUT_OF_FILES.has(errorCode(error)) ? "unread" : [];
+	}
+}
+
+/** The code of a failed call to the file system, or nothing. */
+function errorCode(error: unknown): string {
+	return typeof error === "object" &&
+		error !== null &&
+		"code" in error &&
+		typeof error.code === "string"
+		? error.code
+		: "";
 }
 
 /**
  * One of git's entries that {@link oddLockIn} found git would wait on,
  * and what in it, as found that once, so the words for it read nothing
- * again that may answer otherwise.
+ * again that may answer otherwise; `at` is where in a checkout's git
+ * folder, for what is judged by its kind.
  */
-type OddEntry = { readonly entry: string; readonly found: string };
+type OddEntry = {
+	readonly entry: string;
+	readonly found: string;
+	readonly at?: string;
+};
 
 /**
  * What in `entry` git would wait on reading, its lock among the files
@@ -413,13 +519,10 @@ export function oddLockWords(odd: OddEntry): string {
 		return `the branch git's entry at ${entry} has its HEAD on is something other than a plain file holding a commit, reached through folders that are no links, which a sandboxed command may have made so git reads a file that waits, so git isn't asked; put that entry's HEAD on another branch or a commit by hand, or mend that branch's ref without reading it, and ask again`;
 	}
 	if (found === CHECKOUT_HEAD_UNLIKE_GITS) {
-		return `the checkout whose git folder is ${entry} holds its HEAD as git never writes it, or as something other than a plain file, which a sandboxed command may have written so git reads a file that waits, so git isn't asked; write the branch it should be on, or its commit, into that folder's HEAD by hand, and ask again`;
+		return `the checkout whose git folder is ${entry} holds its HEAD as git never writes it, or as something other than a plain file or a link reaching one, which a sandboxed command may have written so git reads a file that waits, so git isn't asked; write the branch it should be on, or its commit, into that folder's HEAD by hand, and ask again`;
 	}
-	if (found === CHECKOUT_BRANCH_UNLIKE_GITS) {
-		return `a branch the checkout whose git folder is ${entry} reads, the one it is on or one the cut names, is something other than a plain file holding a commit, reached through folders that are no links, which a sandboxed command may have made so git reads a file that waits, so git isn't asked; mend that branch's ref in that folder's refs/heads by hand, without reading it, and ask again`;
-	}
-	if (found === CHECKOUT_PACKED_UNLIKE_GITS) {
-		return `the packed refs of the checkout whose git folder is ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;
+	if (found === CHECKOUT_NEITHER_FILE_NOR_FOLDER) {
+		return `the checkout whose git folder is ${entry} holds ${odd.at ?? "a file"} as a fifo or a device, which git never makes and a sandboxed command may have, and git would wait on opening it, so git isn't asked; move that ${odd.at ?? "file"} aside by hand, without reading it, and ask again`;
 	}
 	if (found === PACKED_UNLIKE_GITS) {
 		return `the packed refs git reads for its entry at ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;

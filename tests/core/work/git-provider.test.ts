@@ -1143,7 +1143,7 @@ describe("a tree standing where git won't read it", () => {
 		);
 
 		await expect(cut).rejects.toThrow(
-			`a branch the checkout whose git folder is ${join(checkout, ".git")} reads`,
+			`the checkout whose git folder is ${join(checkout, ".git")} holds refs/heads/fix/thing as a fifo or a device`,
 		);
 		expect(
 			calls.filter((call) => call.args.includes(checkout)),
