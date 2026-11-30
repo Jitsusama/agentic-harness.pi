@@ -954,17 +954,23 @@ async function releaseThroughProvider(
 		return;
 	}
 	// The listing can't know a record a session filed since under a new key
-	// and left as it ended, which no hold refuses, so a shareable tree that
-	// would go is judged by every record read now: once a tree taken, not a
-	// tree judged.
-	if (keptAsAsked(() => deps.memory.recall())) return;
-	await removeMarked(deps, facts, lock, tree, provider, outcome);
+	// and left as it ended, which no spent check refuses, so the hold judges
+	// a shareable tree's every ask under the locks it takes.
+	await removeMarked(
+		deps,
+		facts,
+		lock,
+		tree,
+		provider,
+		outcome,
+		tree.identity.shareable ? since : undefined,
+	);
 }
 
 /**
  * Mark `tree` as going under this run's `lock` and remove it through its
- * provider, unless a session took it up again, ending the mark however
- * the removal went.
+ * provider, unless a session took it up again, or, given `unaskedSince`,
+ * asked for it after that, ending the mark however the removal went.
  */
 async function removeMarked(
 	deps: SweepDeps,
@@ -973,6 +979,7 @@ async function removeMarked(
 	tree: HeldTree,
 	provider: TreeProvider,
 	outcome: SweepOutcome,
+	unaskedSince?: number,
 ): Promise<void> {
 	let before: HeldTree | undefined;
 	try {
@@ -983,13 +990,17 @@ async function removeMarked(
 			lock,
 			facts,
 			tree.going,
+			unaskedSince,
 		);
 	} catch (error) {
 		if (!keptForItsLock(tree, error, outcome)) throw error;
 		return;
 	}
 	if (before === undefined) {
-		outcome.kept.push({ path: tree.path, why: whyNotHeld(deps.memory, tree) });
+		outcome.kept.push({
+			path: tree.path,
+			why: whyNotHeld(deps.memory, tree, unaskedSince),
+		});
 		return;
 	}
 	let failed: unknown;
@@ -1037,21 +1048,35 @@ async function removeMarked(
 
 /**
  * Why `tree` couldn't be held for its removal: a session took it up
- * again, or, for a stopped removal, a session finished that removal
- * since, and what stands there may be its fresh cut, which the next run
- * judges through every gate. Read off the records as they stand now,
+ * again, or asked for it after `unaskedSince`, or, for a stopped removal,
+ * a session finished that removal since, and what stands there may be
+ * its fresh cut, which the next run judges through every gate. Its own
+ * words for an ask, apart from the listing's, so the log says which
+ * check kept it. Read off the records as they stand now,
  * outside their locks, so it names what a reader of the log would find.
  */
-function whyNotHeld(memory: TreeMemory, tree: HeldTree): string {
+function whyNotHeld(
+	memory: TreeMemory,
+	tree: HeldTree,
+	unaskedSince: number | undefined,
+): string {
 	const read = tree.going;
-	const finished =
+	const records = memory.recall();
+	if (
 		read !== undefined &&
-		memory
-			.recall()
-			.some((one) => one.path === tree.path && !carriesMark(one, read));
-	return finished
-		? "a session finished its stopped removal since, so the next run judges what stands there through every gate"
-		: "a session took it up again";
+		records.some((one) => one.path === tree.path && !carriesMark(one, read))
+	) {
+		return "a session finished its stopped removal since, so the next run judges what stands there through every gate";
+	}
+	const asked = lastAsked(memory, records, tree.path);
+	if (
+		unaskedSince !== undefined &&
+		asked !== undefined &&
+		asked > unaskedSince
+	) {
+		return "a session asked for it since the run listed it, so it may join it again";
+	}
+	return "a session took it up again";
 }
 
 /**
