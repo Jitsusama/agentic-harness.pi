@@ -14,8 +14,8 @@
  * `background`; a codemode script's calls are never handed off, nor
  * are a print or JSON run's, which exits as its prompts end. A
  * session started with `PI_SANDBOX=strict` runs each command under
- * Landlock, with no credentials and no sockets but name lookups and
- * Nix's untrusted door (sandbox.ts); in the agent fence, a git command
+ * Landlock, with no credentials but what its machine grants and no
+ * sockets but name lookups and Nix's untrusted door (sandbox.ts); in the agent fence, a git command
  * the read-only shared git folder failed is told the route and counted
  * (fence/fence-git-route.ts). Each command keeps its output and
  * end on disk while it runs, so a session moving to a host can hand a
@@ -283,7 +283,9 @@ export default function shellWorkflow(pi: ExtensionAPI) {
 			...(sandbox.kind === "seatbelt"
 				? [macFenceSaid(sandbox.asked), ...(sandbox.note ? [sandbox.note] : [])]
 				: []),
-			...(sandbox.kind === "strict" ? [strictSaid(strictGrants())] : []),
+			...(sandbox.kind === "strict"
+				? [strictSaid(strictGrants(sandbox.grants))]
+				: []),
 			...(sandbox.kind === "fence"
 				? [
 						"Commands run in the agent fence: their own processes only, no display, compositor, session or system bus, sound, keyring, password, clipboard or SSH agent, settings and startup files (~/.config, shell rc files, ~/.ssh, ~/.pi/agent) read-only, and Nix as an untrusted user. The work, the network and the environment are as they were. A `nix-offload there ...` call on its own, with nothing chained on, runs outside the fence. A refusal there is the fence, not a fault: do the work another way (commit and push with the work tool), or say what needs the person.",
