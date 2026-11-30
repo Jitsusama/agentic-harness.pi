@@ -18,7 +18,7 @@
 import { lstatSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
-import { aroundGits } from "./git-under.ts";
+import { aroundGits, namedBare } from "./git-under.ts";
 import type { MachineGrants } from "./machine-grants.ts";
 import { questScratch } from "./quest-folders.ts";
 import { real, within } from "./tree-git.ts";
@@ -189,11 +189,13 @@ const isDevice = (path: string) => path.startsWith("/dev/");
 function strictPaths(place: SandboxPlace): StrictPaths {
 	const home = (path: string) => join(place.home, path);
 	const scratch = questScratch(place.env.TMPDIR).own;
-	const work = aroundGits([place.cwd], scratch);
+	const named = namedBare(place.grants);
+	const work = aroundGits([place.cwd], scratch, named);
 	const grantedWrite = place.grants?.write ?? [];
 	const grantedFolders = aroundGits(
 		grantedWrite.filter((at) => !isDevice(at)),
 		scratch,
+		named,
 	);
 	const runnable = [
 		"/nix/store",

@@ -1071,6 +1071,37 @@ describe("a fence whose working folder holds a repository", () => {
 		expect(fenceRefusesWrite("/world/notes.txt", place, disk)).toBe(false);
 	});
 
+	// A fenced command writes /world, so it can plant a .git at its top;
+	// the machine's root-written grants still name world.git.
+	it("keeps a repository the machine's grants name below a planted .git", () => {
+		const planted = diskOf([
+			`${git}/HEAD`,
+			`${git}/config`,
+			`${git}/objects/`,
+			"/world/.git/HEAD",
+		]);
+		const granted = {
+			...place,
+			grants: { read: [git], write: [`${git}/objects`] },
+		};
+		const laid = fenceArgs(granted, planted);
+		const last = (flag: string, path: string) =>
+			laid.reduce(
+				(found, given, index) =>
+					given === flag && laid[index + 1] === path ? index : found,
+				-1,
+			);
+		expect(
+			last("--ro-bind", git),
+			"the named git folder bound read-only after the folder",
+		).toBeGreaterThan(last("--bind", "/world"));
+		expect(fenceRefusesWrite(`${git}/config`, granted, planted)).toBe(true);
+		expect(
+			fenceRefusesWrite(`${git}/config`, place, planted),
+			"unnamed, the planted .git still lifts it",
+		).toBe(false);
+	});
+
 	// A quest's scratch folder holds clones, and the fence binds the
 	// session's own writable whole, which would otherwise reopen them.
 	const scratch = {

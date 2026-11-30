@@ -11,7 +11,9 @@ import {
 	gitFolderAt,
 	gitFoldersUnder,
 	keptBare,
+	keptUnder,
 	MOST_AROUND,
+	namedBare,
 	writableAround,
 } from "../../../../lib/internal/sandbox/git-under.ts";
 
@@ -92,10 +94,38 @@ describe("the git folders a working folder holds", () => {
 			"/work/clone/main.ts",
 		]);
 		expect(gitFoldersUnder("/work/clone", disk)).toEqual([]);
-		expect(aroundGits(["/work/clone"], undefined, disk)).toEqual({
+		expect(gitFoldersUnder("/work/clone/fixtures", disk)).toEqual([]);
+		expect(aroundGits(["/work/clone"], undefined, [], disk)).toEqual({
 			runnable: [],
 			written: ["/work/clone"],
 		});
+	});
+
+	// A command can plant a `.git` at /world's top; the machine's grants
+	// file, root's alone, still names world.git, so the keep holds.
+	it("keeps a repository the machine names below a planted .git, at any depth", () => {
+		const disk = diskOf([
+			...WORLD,
+			"/world/.git/HEAD",
+			"/world/deep/er/down.git/HEAD",
+			"/world/deep/er/down.git/objects/",
+		]);
+		const named = ["/world/world.git", "/world/deep/er/down.git"];
+		expect(gitFoldersUnder("/world", disk)).toEqual([]);
+		expect(keptUnder("/world", undefined, named, disk)).toEqual(named.sort());
+		expect(aroundGits(["/world"], undefined, named, disk).runnable).toEqual([
+			"/world",
+		]);
+	});
+
+	it("names the bare repositories the machine grants, or grants inside", () => {
+		const disk = diskOf([...WORLD, "/world/node-check/run.sh"]);
+		const grants = {
+			read: ["/world/world.git", "/world/node-check"],
+			write: ["/world/trees", "/world/world.git/objects"],
+		};
+		expect(namedBare(grants, disk)).toEqual(["/world/world.git"]);
+		expect(namedBare(undefined, disk)).toEqual([]);
 	});
 
 	it("keeps whole each bare repository but those in the session's own scratch", () => {
@@ -114,7 +144,7 @@ describe("the git folders a working folder holds", () => {
 	});
 
 	it("never walks into a link", () => {
-		const disk = diskOf(["/elsewhere/repo/.git/config"], ["/work/linked"]);
+		const disk = diskOf(["/work/linked/repo/.git/config"], ["/work/linked"]);
 		expect(gitFoldersUnder("/work", disk)).toEqual([]);
 	});
 });
@@ -161,7 +191,7 @@ describe("what a sandbox writes around them", () => {
 			"/scratch/QUEST/mirror.git/HEAD",
 			"/scratch/QUEST/mirror.git/objects/",
 		]);
-		expect(aroundGits(["/scratch/QUEST"], "/scratch/QUEST", disk)).toEqual({
+		expect(aroundGits(["/scratch/QUEST"], "/scratch/QUEST", [], disk)).toEqual({
 			runnable: [],
 			written: ["/scratch/QUEST"],
 		});
@@ -187,21 +217,27 @@ describe("what a sandbox writes around them", () => {
 			"/busy/mirror.git/objects/",
 			...many,
 		]);
-		expect(aroundGits(["/busy"], undefined, disk)).toEqual({
+		expect(aroundGits(["/busy"], undefined, [], disk)).toEqual({
 			runnable: [],
 			written: ["/busy"],
 		});
+		// One the machine names is never opened for a crowd a command made.
+		expect(
+			aroundGits(["/busy"], undefined, ["/busy/mirror.git"], disk).runnable,
+		).toEqual(["/busy"]);
 		const fewer = diskOf([
 			"/busy/mirror.git/HEAD",
 			"/busy/mirror.git/objects/",
 			...many.slice(1),
 		]);
-		expect(aroundGits(["/busy"], undefined, fewer).runnable).toEqual(["/busy"]);
+		expect(aroundGits(["/busy"], undefined, [], fewer).runnable).toEqual([
+			"/busy",
+		]);
 	});
 
 	it("splits only the folders holding a repository, and runs each of those", () => {
 		const disk = diskOf([...WORLD, "/scratch/build/out.o"]);
-		expect(aroundGits(["/world", "/scratch"], undefined, disk)).toEqual({
+		expect(aroundGits(["/world", "/scratch"], undefined, [], disk)).toEqual({
 			runnable: ["/world"],
 			written: ["/world/notes.txt", "/world/trees", "/scratch"],
 		});

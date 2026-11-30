@@ -71,11 +71,7 @@
  */
 
 import { basename, dirname, join, relative, sep } from "node:path";
-import {
-	gitFolderAt,
-	gitFoldersUnder,
-	keptBare,
-} from "../sandbox/git-under.ts";
+import { gitFolderAt, keptUnder, namedBare } from "../sandbox/git-under.ts";
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
 import { loginCompileRoots } from "./compile-cache-place.ts";
 import {
@@ -803,6 +799,28 @@ export function guardsGitFolder(
 }
 
 /**
+ * The bare repositories below the working folder the fence keeps as a
+ * repository home's (`keptUnder`), but for those a repository home or
+ * another quest's folder already keeps, so `gitArgs` and
+ * `fenceRefusesWrite` judge the same ones.
+ */
+function keptBeneath(place: FencePlace, disk: Disk): string[] {
+	if (!place.cwd) return [];
+	const homes = keptHomes(place.home, disk);
+	const homeGits = gitFolders(place.home, disk);
+	const named = namedBare(place.grants, disk);
+	return keptUnder(place.cwd, place.scratch?.own, named, disk).filter(
+		(git) =>
+			!(
+				homeGits.includes(git) ||
+				homes.some((top) => git.startsWith(`${top}/`)) ||
+				inOthersFolder(place.scratch, git) ||
+				inOthersFolder(place.share, git)
+			),
+	);
+}
+
+/**
  * bubblewrap's arguments for git, since git runs outside the fence in
  * each repository (the person, pi's work tool). `src`, `world` and each
  * repository home the person's settings name are read-only, so no
@@ -827,7 +845,8 @@ export function guardsGitFolder(
  * writable as the folder they lie in, as before any was kept, so `git
  * push -u`, `git remote add` and `git worktree add` work in them. One
  * in another quest's scratch or shared folder is left read-only whole,
- * as `ownArgs` lays it.
+ * as `ownArgs` lays it. One the machine's grants name is kept at any
+ * depth below the working folder (`keptUnder`).
  */
 function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const there = (path: string) => {
@@ -841,18 +860,7 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 		homes.some((top) => path.startsWith(`${top}/`));
 	const homeGits = gitFolders(place.home, disk);
 	// Kept whole, as a repository home is, but for what a commit writes.
-	const beneath = keptBare(
-		place.cwd ? gitFoldersUnder(place.cwd, disk) : [],
-		place.scratch?.own,
-	).filter(
-		(git) =>
-			!(
-				homeGits.includes(git) ||
-				inKept(git) ||
-				inOthersFolder(place.scratch, git) ||
-				inOthersFolder(place.share, git)
-			),
-	);
+	const beneath = keptBeneath(place, disk);
 	const kept: string[] = [];
 	const written: string[] = [];
 	const trees: string[] = [];
@@ -1063,11 +1071,7 @@ export function fenceRefusesWrite(
 			({ tree }) => inside(tree) && path !== join(tree, ".git"),
 		);
 	}
-	const beneath = place.cwd
-		? keptBare(gitFoldersUnder(place.cwd, disk), place.scratch?.own).find(
-				inside,
-			)
-		: undefined;
+	const beneath = keptBeneath(place, disk).find(inside);
 	if (beneath) {
 		const own = ownWorktreeKept(place);
 		return !gitWrites(beneath, place).some(inside) || own.some(inside);

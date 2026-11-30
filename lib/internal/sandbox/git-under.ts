@@ -34,13 +34,21 @@
  * rule of its own, and enough of them would make every strict command
  * there fail for its arguments' length.
  *
+ * Neither way out holds for a bare repository the machine's grants name
+ * (`namedBare`), as a World node's name `world.git`: a command can plant
+ * a `.git` or five hundred files in a folder it writes, and so lift the
+ * keep for every command after it, but not edit the root-written grants
+ * file. Such a repository is kept below any folder, however deep, even
+ * where that makes a strict command there fail for its length.
+ *
  * Found one and two levels down, where a node's and a quest's folders
  * hold their repositories; one deeper is not, and stays as writable as
  * the folder it lies in. A link is never followed nor granted, since
  * Landlock grants what a link leads to.
  */
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DISK, type Disk } from "../fence/fence-disk.ts";
+import type { MachineGrants } from "./machine-grants.ts";
 
 /** How far below a working folder a repository is looked for. */
 const DEPTH = 2;
@@ -84,15 +92,61 @@ export function keptBare(
 }
 
 /**
+ * The bare repositories the machine's grants name: each path granted, or
+ * the folder holding it, that is one, as a World node grants
+ * `/world/world.git` read and its `objects` write.
+ */
+export function namedBare(
+	grants: MachineGrants | undefined,
+	disk: Disk = DISK,
+): string[] {
+	if (grants === undefined) return [];
+	const named = new Set<string>();
+	for (const path of [...grants.read, ...grants.write]) {
+		for (const at of [path, dirname(path)]) {
+			if (gitFolderAt(at, disk) === at && isBareGit(at)) named.add(at);
+		}
+	}
+	return [...named].sort();
+}
+
+/**
+ * The bare repositories a sandbox keeps below `cwd`: those found a level
+ * or two down but for the session's own (`keptBare`), and every one the
+ * machine names (`namedBare`) at any depth.
+ */
+export function keptUnder(
+	cwd: string,
+	own: string | undefined,
+	named: readonly string[],
+	disk: Disk = DISK,
+): string[] {
+	const found = keptBare(gitFoldersUnder(cwd, disk), own);
+	const deeper = named.filter(
+		(git) => git.startsWith(`${cwd}/`) && !found.includes(git),
+	);
+	return [...found, ...deeper].sort();
+}
+
+/** Whether `cwd` or a folder above it holds a `.git`, so lies in a clone or a worktree. */
+function inClone(cwd: string, disk: Disk): boolean {
+	for (let at = cwd; ; at = dirname(at)) {
+		if (disk.kind(join(at, ".git")) !== undefined) return true;
+		if (dirname(at) === at) return false;
+	}
+}
+
+/**
  * The git folders of the repositories one and two levels below `cwd`,
- * or none when `cwd` is a clone's own top: its `.git` is never taken
- * for a bare repository, which it would look like, and what the clone
- * holds is its own work, so a clone the command works in keeps its
- * settings and folders as writable as before. A walk goes into a
- * folder, never a link, and stops at a repository.
+ * or none when `cwd` lies in a clone or a worktree: its `.git` is never
+ * taken for a bare repository, which it would look like, and what the
+ * clone holds is its own work, so a clone the command works in keeps
+ * its settings and folders, and its tests' repositories, as writable as
+ * before. A walk goes into a folder, never a link, and stops at a
+ * repository.
  */
 export function gitFoldersUnder(cwd: string, disk: Disk = DISK): string[] {
-	if (disk.kind(join(cwd, ".git")) !== undefined) return [];
+	if (inClone(cwd, disk)) return [];
 	const found: string[] = [];
 	const walk = (folder: string, depth: number) => {
 		for (const entry of disk.entries(folder)) {
@@ -153,19 +207,23 @@ export interface AroundGits {
  * repository a level or two down, and otherwise read and run, with
  * write to what lies around those git folders (`writableAround`). One
  * in `own`, the session's quest scratch, is left as its folder is
- * (`keptBare`).
+ * (`keptBare`). One the machine names is kept at any depth, and its
+ * folder is never written whole for its many entries (`keptUnder`).
  */
 export function aroundGits(
 	folders: readonly string[],
 	own?: string,
+	named: readonly string[] = [],
 	disk: Disk = DISK,
 ): AroundGits {
 	const runnable: string[] = [];
 	const written: string[] = [];
 	for (const folder of folders) {
-		const gits = keptBare(gitFoldersUnder(folder, disk), own);
+		const gits = keptUnder(folder, own, named, disk);
 		const around = writableAround(folder, gits, disk);
-		if (gits.length === 0 || around.length > MOST_AROUND) {
+		const busy =
+			around.length > MOST_AROUND && !gits.some((git) => named.includes(git));
+		if (gits.length === 0 || busy) {
 			written.push(folder);
 			continue;
 		}
