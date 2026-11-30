@@ -391,6 +391,56 @@ describe("the fence's census", () => {
 		);
 	});
 
+	// A command names itself as it likes, so its name can't start a
+	// line, move the terminal or draw the rest of its line reversed
+	// (#2558's round, C and D).
+	it("prints a command's controls and format characters as their codes", () => {
+		idlePi(100, "fence");
+		keeper(102, 100, ONE);
+		lay({
+			pid: 103,
+			parent: 102,
+			name: "sl\neep\u001b[2J\u202Eab",
+			mounts: MACHINE,
+			noNewPrivs: 0,
+			env: {},
+			root: "machine",
+		});
+		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
+		const text = censusText(census);
+		expect(text.replace(/\n/gu, "")).not.toMatch(/[\p{Cc}\u202E]/u);
+		expect(text.split("\n").filter((line) => line.includes("eep"))).toEqual([
+			expect.stringMatching(
+				/^unfenced {2}.*: a command runs unfenced: sl\\x0aeep\\x1b\[2J\\u\{202e\}ab, pid 103$/u,
+			),
+		]);
+	});
+
+	// What a command sees in its own root it can name, so a path it
+	// shows is printed as its codes too (#2558's round, A).
+	it("prints a path a command sees as its codes", () => {
+		idlePi(100, "fence");
+		keeper(102, 100, ONE);
+		lay({
+			pid: 103,
+			parent: 102,
+			name: "sleep",
+			mounts: FENCED,
+			noNewPrivs: 1,
+			env: {},
+			argv: ["sleep", "60"],
+			root: "fenced",
+		});
+		put(join(proc, "103/root"), `${HOME}/.ssh/\u0001id\nforged`, "KEY\n");
+		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
+		const lines = censusText(census).split("\n");
+		expect(lines.filter((line) => line.includes("forged"))).toEqual([
+			expect.stringMatching(
+				/^unfenced {2}.*reads .*\/\.ssh\/\\x01id\\x0aforged$/u,
+			),
+		]);
+	});
+
 	it("judges neither the keeper's shell nor its tee, which run outside every fence", () => {
 		piWithCommand(100, ONE, "fenced");
 		const census = fenceCensus(place([presence(ONE, 100, { fence: "fence" })]));
