@@ -409,20 +409,32 @@ export function heldBackCommand(command: string): string {
  * they could read bubblewrap's and the runner's environments, so neither
  * may hold a token the strict command was kept from (ISXEG8 1051cb57).
  * `WITHHELD`'s names hold no secret and are what landrun is told to
- * leave out, so they stay for the shell that tells it. `env` is named by
- * its path, as in {@link heldBackCommand}.
+ * leave out, so they stay for the shell that tells it. `MARKS`, though
+ * `NEVER` matches them, stay too: they hold no secret, and say whose a
+ * bubblewrap is to what ends a session's commands and to the nest's
+ * journal (#2569's light round, A). `env` is named by its path, as in
+ * {@link heldBackCommand}.
  */
 export function keptOnlyExec(words: string): string {
+	const marks = MARKS.join("|");
 	const never = NEVER.join("|");
 	const kept = [...KEPT, ...WITHHELD].join("|");
+	const keep = `__pi_kept+=("$__pi_name=\${!__pi_name}")`;
 	return [
 		"(",
 		"__pi_kept=();",
-		`for __pi_name in $(compgen -e); do case $__pi_name in ${never}) ;; ${kept}) __pi_kept+=("$__pi_name=\${!__pi_name}");; esac; done;`,
+		`for __pi_name in $(compgen -e); do case $__pi_name in ${marks}) ${keep};; ${never}) ;; ${kept}) ${keep};; esac; done;`,
 		`exec /usr/bin/env -i "\${__pi_kept[@]}" ${words}`,
 		")",
 	].join(" ");
 }
+
+/**
+ * The variables naming whose a process is, which {@link keptOnlyExec}
+ * keeps though `NEVER` matches them: the session's id, which ending a
+ * session's fenced commands reads from each bubblewrap's environment.
+ */
+const MARKS = ["PI_SESSION_ID"];
 
 /** The shell text that refuses to run a command, saying why. */
 export function refusedCommand(reason: string): string {

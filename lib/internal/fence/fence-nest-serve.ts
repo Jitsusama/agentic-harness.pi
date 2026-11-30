@@ -255,11 +255,21 @@ function started(
 	// Stopped as the program exits, not once its output closes, since
 	// what it left in its group holding that output would keep the run
 	// open, and itself running outside Landlock (#2569's light round, F).
-	child.on("exit", () => stopGroup(child, "SIGKILL"));
+	// What left the group, by setsid or setpgid, isn't reached that way,
+	// so the output is read only a little longer, then let go, and the
+	// run ends as the program did (#2569's light round, B).
+	let drained: NodeJS.Timeout | undefined;
+	child.on("exit", (code, signal) => {
+		stopGroup(child, "SIGKILL");
+		drained = setTimeout(() => {
+			child.stdout?.destroy();
+			child.stderr?.destroy();
+			end(exitLine(code, signal));
+		}, DRAIN_MS);
+	});
 	child.on("close", (code, signal) => {
-		end(
-			signal === null ? { t: "exit", code: code ?? 1 } : { t: "exit", signal },
-		);
+		clearTimeout(drained);
+		end(exitLine(code, signal));
 	});
 	return child;
 }
@@ -279,6 +289,22 @@ export function steeringLess(
 	return Object.fromEntries(
 		Object.entries(env).filter(([name]) => !STEERING.test(name)),
 	);
+}
+
+/**
+ * How long a program's output is read after it exits, for what it
+ * wrote last, before what still holds that output is let go.
+ */
+const DRAIN_MS = 2000;
+
+/** What the runner says of a program that ended with `code` or `signal`. */
+function exitLine(
+	code: number | null,
+	signal: NodeJS.Signals | null,
+): { t: "exit"; code: number } | { t: "exit"; signal: NodeJS.Signals } {
+	return signal === null
+		? { t: "exit", code: code ?? 1 }
+		: { t: "exit", signal };
 }
 
 /** `child`'s whole group sent `signal`, when it is still there. */

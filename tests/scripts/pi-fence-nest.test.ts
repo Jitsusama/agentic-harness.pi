@@ -12,6 +12,7 @@ import { execFile, spawn, spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	closeSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	openSync,
@@ -63,6 +64,7 @@ describe.skipIf(process.platform !== "linux")(
 		let unrunnable: string;
 		let leaving: string;
 		let holding: string;
+		let escaping: string;
 
 		beforeAll(() => {
 			// Not resolved further: a Unix socket's path may be at most 107 bytes.
@@ -85,9 +87,25 @@ describe.skipIf(process.platform !== "linux")(
 			holding = join(store, `${HASH}-world-testPartition5/bin/run`);
 			// Its sleep keeps the program's output open after it exits.
 			program(holding, 'sleep 120 & echo $! > "$1"; echo ended');
+			escaping = join(store, `${HASH}-world-testPartition7/bin/run`);
+			// Its sleep leaves the program's group, so stopping that misses it;
+			// the program waits for it to, else the stop comes first.
+			program(
+				escaping,
+				`setsid sh -c 'echo $$ > "$1"; exec sleep 120' _ "$1" & sleep 0.5; echo ended`,
+			);
 		});
 
 		afterAll(() => {
+			// Here rather than in the test, which a timeout leaves unfinished.
+			const escaped = join(base, "escaping.pid");
+			if (existsSync(escaped)) {
+				try {
+					process.kill(Number(readFileSync(escaped, "utf8")), "SIGKILL");
+				} catch {
+					// Already gone, so nothing is left running.
+				}
+			}
 			rmSync(base, { recursive: true, force: true });
 		});
 
@@ -195,8 +213,19 @@ describe.skipIf(process.platform !== "linux")(
 		it("ends a run once its program exits, though what it left holds its output", async () => {
 			const pidFile = join(base, "holding.pid");
 			const started = Date.now();
+			// Polled, since a stopped process is gone only once it is reaped.
 			const ran = await served(
-				`$PIFENCE nest -- ${quoted(holding)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null && echo left`,
+				`$PIFENCE nest -- ${quoted(holding)} ${quoted(pidFile)} </dev/null; echo "rc=$?"; for i in $(seq 50); do kill -0 "$(cat ${quoted(pidFile)})" 2>/dev/null || exit 0; sleep 0.1; done; echo left`,
+			);
+			expect(ran.stdout, ran.stderr).toBe("ended\nrc=0\n");
+			expect(Date.now() - started).toBeLessThan(20_000);
+		});
+
+		it("ends a run once its program exits, though what left its group holds its output", async () => {
+			const pidFile = join(base, "escaping.pid");
+			const started = Date.now();
+			const ran = await served(
+				`$PIFENCE nest -- ${quoted(escaping)} ${quoted(pidFile)} </dev/null; echo "rc=$?"`,
 			);
 			expect(ran.stdout, ran.stderr).toBe("ended\nrc=0\n");
 			expect(Date.now() - started).toBeLessThan(20_000);
@@ -239,6 +268,9 @@ const HIDDEN_HERE = [
 
 /** A variable named as a token, which `NEVER` keeps from a strict command. */
 const PROBE_TOKEN = "NEST_PROBE_TOKEN";
+
+/** The session a strict run here is said to be, which marks its bubblewrap. */
+const SESSION = "s-nest";
 
 /** Whether this machine can lay the strict fence: Linux, with both programs. */
 function fenceLaid(): boolean {
@@ -294,7 +326,7 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 		);
 		program(
 			join(store, `${HASH}-world-testPartition6/bin/run`),
-			`for p in /proc/[0-9]*; do tr '\\0' '\\n' < "$p/environ" 2>/dev/null | grep -q '^${PROBE_TOKEN}=' && echo "held by $p"; done; echo looked`,
+			`for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < "$p/environ" 2>/dev/null); printf '%s\\n' "$e" | grep -q '^${PROBE_TOKEN}=' && echo "held by $p"; [ "$p" = /proc/1 ] && printf '%s\\n' "$e" | grep -qx 'PI_SESSION_ID=${SESSION}' && echo "marked $p"; done; echo looked`,
 		);
 		writeFileSync(join(folder, "client.cjs"), CLIENT);
 	});
@@ -331,7 +363,11 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 					encoding: "utf8",
 					// A token the strict command is kept from, which nothing a
 					// nested program can read may hold either.
-					env: { ...process.env, [PROBE_TOKEN]: "withheld" },
+					env: {
+						...process.env,
+						[PROBE_TOKEN]: "withheld",
+						PI_SESSION_ID: SESSION,
+					},
 				},
 				(error, stdout, stderr) => {
 					const status =
@@ -380,8 +416,10 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 	);
 
 	it("leaves no process a nested program can read holding a token the command was kept from", async () => {
+		// Bubblewrap, as pid 1, is read with the rest, and says whose it is,
+		// which is how ending a session finds it.
 		expect(await nestedOut(`${HASH}-world-testPartition6/bin/run`)).toBe(
-			"looked\n",
+			"marked /proc/1\nlooked\n",
 		);
 	});
 
@@ -402,7 +440,13 @@ describe.skipIf(!fenceLaid())("pi-fence's nest in a strict fence", () => {
 			.join("");
 		expect(out, `${ran.stdout}\n${ran.stderr}`).toBe("nested-mounts\n");
 		expect(said.at(-1)).toEqual({ t: "exit", code: 0 });
-		expect(readFileSync(journal, "utf8")).toContain(partition);
+		const runs = readFileSync(journal, "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line) as { program: string });
+		expect(runs.filter((run) => run.program === partition)).toEqual([
+			expect.objectContaining({ program: partition, session: SESSION }),
+		]);
 	});
 
 	it("leaves a runner outside the store under Landlock, refused by the nest", async () => {
