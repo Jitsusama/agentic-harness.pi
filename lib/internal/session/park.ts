@@ -881,7 +881,8 @@ export function parkedWithQuest(
 /**
  * Clear every marker the machine's boot outlived, answering the
  * sessions whose markers went. Nothing goes where the machine won't
- * say when it booted.
+ * say when it booted. A marker a gone process left set aside is put
+ * back first (recoverSetAside), and judged with the rest.
  */
 export function clearOutlivedParks(
 	folder: string = parkFolder(),
@@ -893,6 +894,10 @@ export function clearOutlivedParks(
 	} catch {
 		// No folder of markers is nothing parked.
 		return [];
+	}
+	if (names.some((name) => name.endsWith(".clearing"))) {
+		recoverSetAside(join(folder, "parked"), names);
+		names = readdirSync(join(folder, "parked"));
 	}
 	const cleared: string[] = [];
 	for (const name of names.sort()) {
@@ -1071,7 +1076,10 @@ export function clearParked(
  * #2423); that one is put back unless a newer one stands there first,
  * as the newer holder's word. Where it can't be linked back for any
  * other reason, it is moved back, or else left aside, never removed,
- * since it is that holder's only marker (F21 on #2499).
+ * since it is that holder's only marker (F21 on #2499), and the link's
+ * error is thrown; the next start's sweep puts it back once this
+ * process is gone (recoverSetAside). Put back or not, it answers the
+ * marker standing at the end, not the one it set aside (F39, F48).
  */
 export function clearParkedNaming(
 	session: string,
@@ -1094,35 +1102,68 @@ export function clearParkedNaming(
 		rmSync(aside, { force: true });
 		return undefined;
 	}
-	try {
-		linkSync(aside, path);
-	} catch (error) {
-		if (!errorCoded(error, "EEXIST")) {
-			putBack(aside, path);
-			throw error;
-		}
+	if (!restoreAside(aside, path)) {
+		throw new Error(`${aside} couldn't be put back at ${path}; kept aside`);
 	}
-	rmSync(aside, { force: true });
-	return marker;
+	return markerAt(path, booted);
 }
 
 /**
- * Copy another holder's marker set `aside` back to `path`, where it
- * couldn't be linked back, as on a filesystem that refuses hard links.
- * The copy never replaces a marker standing there, a newer holder's
- * word (F40, F46 on #2499); then the aside goes, as after a link. Where
- * the copy fails otherwise, the marker stays aside, kept, rather than
- * lost.
+ * Put a marker set `aside` back at `path`, answering whether it is
+ * settled: linked back, or gone because a newer marker stands there,
+ * that holder's word. Where it can't be linked, as on a filesystem
+ * that refuses hard links, it is copied, never over a marker standing
+ * there (F40, F46 on #2499). Where the copy fails too, it stays aside,
+ * kept, rather than lost.
  */
-function putBack(aside: string, path: string): void {
+function restoreAside(aside: string, path: string): boolean {
 	try {
-		copyFileSync(aside, path, constants.COPYFILE_EXCL);
-	} catch (error) {
-		// Kept aside, whole, unless a newer marker stands; the caller
-		// throws the link's error either way.
-		if (!errorCoded(error, "EEXIST")) return;
+		linkSync(aside, path);
+	} catch (linkError) {
+		if (!errorCoded(linkError, "EEXIST")) {
+			try {
+				copyFileSync(aside, path, constants.COPYFILE_EXCL);
+			} catch (copyError) {
+				if (!errorCoded(copyError, "EEXIST")) return false;
+			}
+		}
 	}
 	rmSync(aside, { force: true });
+	return true;
+}
+
+/** A marker's set-aside name: its marker's name, a pid and a uuid. */
+const SET_ASIDE = /^(.+\.json)\.(\d+)\.[0-9a-f-]+\.clearing$/u;
+
+/**
+ * Put back every marker in `parked` that a clearing process set aside
+ * and left there when it couldn't put it back, once that process is
+ * gone: nothing else reads that name, so it would hide its session's
+ * marker for good (F37, F41, F44, F47 on #2499). A newer marker
+ * standing at the name is never replaced; the one set aside goes.
+ */
+function recoverSetAside(parked: string, names: readonly string[]): void {
+	for (const name of names) {
+		const match = SET_ASIDE.exec(name);
+		if (!(match?.[1] && match[2]) || processLives(Number(match[2]))) {
+			continue;
+		}
+		try {
+			restoreAside(join(parked, name), join(parked, match[1]));
+		} catch {
+			// Gone since the listing: another start's sweep put it back.
+		}
+	}
+}
+
+/** Whether a process with this pid is running on this machine. */
+function processLives(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return errorCoded(error, "EPERM");
+	}
 }
 
 /** The marker from this boot at `path`, or nothing where none reads. */
