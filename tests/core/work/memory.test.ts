@@ -670,6 +670,25 @@ describe("a tree remembers which session cut it", () => {
 			);
 		});
 
+		it("writes the held key's record beside a twin where no identity can be told", async () => {
+			// Only the held key's own record stands for it: a twin at the path
+			// names another key, which a take forgets on its own.
+			const memory = memoryAt();
+			filedLongAgo(memory, "twin", us);
+			const held = { ...tree("held"), path: tree("twin").path };
+			const unknown = { alive: () => true, startedAt: async () => undefined };
+
+			await memory.rememberHeldByUs(held, unknown, { asked: false });
+
+			expect(
+				memory
+					.recall()
+					.map((one) => one.identity.key)
+					.sort(),
+				"the records",
+			).toEqual(["held", "twin"]);
+		});
+
 		it("writes nothing to a standing record where no identity can be told", async () => {
 			const memory = memoryAt();
 			memory.remember({ ...tree("unknown"), usedAt: 1_000_000 });
