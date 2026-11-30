@@ -338,6 +338,10 @@ function branchNamedAsGitNames(name: string): boolean {
  * follows every folder on its way, and a link among them, which whatever
  * ran in a tree may have made, can lead to a mount that never answers.
  * A folder not there, or one that won't be looked at, fails git too.
+ * Each folder is looked at once, and the file then reached through them
+ * again, so a command swapping a folder for a link between the two looks
+ * could still lead there; that needs such a mount already there, and
+ * is accepted here.
  */
 function linkOnTheWay(top: string, file: string): string | undefined {
 	const names = file.split("/").slice(0, -1);
@@ -406,11 +410,18 @@ function refFolderOf(entry: string): "common" | "own" | "elsewhere" | "unread" {
  * rather than a fifo, or one naming a further ref, as git's own branches
  * never do: what {@link oddFileIn} asks of a HEAD's branch, and its
  * packed refs, where git reads them. Not there, or unread as git's read
- * fails too, is sound: git then fails rather than waits.
+ * fails too, is sound: git then fails rather than waits. A link passes
+ * unjudged where `linksAreTheirs`, in the repository's own folder, whose
+ * refs a layout such as git-new-workdir's keeps as links to a store.
  */
-function branchFile(path: string): "sound" | "odd" | "unread" {
+function branchFile(
+	path: string,
+	linksAreTheirs: boolean,
+): "sound" | "odd" | "unread" {
 	try {
-		if (!lstatSync(path).isFile()) return "odd";
+		const stat = lstatSync(path);
+		if (linksAreTheirs && stat.isSymbolicLink()) return "sound";
+		if (!stat.isFile()) return "odd";
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code ?? "";
 		return OUT_OF_FILES.has(code) ? "unread" : "sound";
@@ -521,13 +532,16 @@ function oddFileIn(entry: string, withLock: boolean): string | undefined {
 	if (head.kind !== "branch") return undefined;
 	// Where git reads the branch: the repository's own folder, or the
 	// entry where it names none, its packed refs beside it.
-	const refs = folder === "own" ? entry : dirname(dirname(entry));
-	if (linkOnTheWay(refs, `refs/heads/${head.name}`) !== undefined) {
+	// Only the entry is the tree's to write; links in the repository's own
+	// folder are the person's layout, and are left to git.
+	const own = folder === "own";
+	const refs = own ? entry : dirname(dirname(entry));
+	if (own && linkOnTheWay(refs, `refs/heads/${head.name}`) !== undefined) {
 		return BRANCH_UNLIKE_GITS;
 	}
 	const judged = [
-		branchFile(join(refs, "refs", "heads", head.name)),
-		branchFile(join(refs, "packed-refs")),
+		branchFile(join(refs, "refs", "heads", head.name), !own),
+		branchFile(join(refs, "packed-refs"), !own),
 	];
 	if (judged.includes("odd")) return BRANCH_UNLIKE_GITS;
 	return judged.includes("unread") ? UNREAD_NOW : undefined;

@@ -23,7 +23,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 import { markedMarkdown } from "../../../lib/core/work/appends.ts";
@@ -670,12 +670,18 @@ describe("a re-cut's cleanup", () => {
 		["a leading space", " ../..\n"],
 		["a way round through a folder of its own", "x/../../..\n"],
 		["a whole path that isn't the repository's", "/elsewhere\n"],
+		["the repository's path with more after it", "<repo>x\n"],
+		["the folder above the repository", "<above>\n"],
+		["the repository's path with two slashes after it", "<repo>//\n"],
 	])(
 		"takes a commondir saying %s as naming another folder, as git may read it",
-		(_, said) => {
+		(_, written) => {
 			// Git reads the folder physically, past a link the tree chose, so any
 			// text but the repository's own is judged, never followed.
 			const { repo, own, tree } = layout("odd-common-text");
+			const said = written
+				.replace("<repo>", repo)
+				.replace("<above>", dirname(repo));
 			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
 			writeFileSync(join(own, "commondir"), said);
 			writeFileSync(join(own, "HEAD"), ON_MAIN);
@@ -696,8 +702,35 @@ describe("a re-cut's cleanup", () => {
 			writeFileSync(join(own, "HEAD"), ON_MAIN);
 
 			expect(oddAt(repo)).toBeUndefined();
+
+			// Taken as the common folder, so the branch is judged there, not in
+			// the entry as one naming none would be.
+			mkdirSync(join(repo, "refs", "heads"), { recursive: true });
+			writers.push(
+				lateWriter(join(repo, "refs", "heads", "main"), `${"0".repeat(40)}\n`),
+			);
+
+			expect(oddAt(repo), "its branch, read from the repository").toBe(own);
 		},
 	);
+
+	it("leaves to git a repository whose refs and packed refs are links to a store", () => {
+		// A git-new-workdir checkout keeps its refs as links to the one it was
+		// made from: the person's layout, which no tree wrote.
+		const { repo, own, tree } = layout("new-workdir");
+		const store = join(root, "store");
+		mkdirSync(join(store, "refs", "heads"), { recursive: true });
+		writeFileSync(join(store, "refs", "heads", "main"), `${"c".repeat(40)}\n`);
+		writeFileSync(join(store, "packed-refs"), "# pack-refs\n");
+		rmSync(join(repo, "refs"), { recursive: true, force: true });
+		symlinkSync(join(store, "refs"), join(repo, "refs"));
+		symlinkSync(join(store, "packed-refs"), join(repo, "packed-refs"));
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "HEAD"), ON_MAIN);
+
+		expect(oddAt(repo)).toBeUndefined();
+	});
 
 	it("refuses an entry whose branch is reached through a folder that is a link", () => {
 		// A look at the branch follows each folder on its way, and a link the
