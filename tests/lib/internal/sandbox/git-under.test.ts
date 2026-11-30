@@ -10,6 +10,7 @@ import {
 	aroundGits,
 	gitFolderAt,
 	gitFoldersUnder,
+	keptBare,
 	writableAround,
 } from "../../../../lib/internal/sandbox/git-under.ts";
 
@@ -69,6 +70,31 @@ describe("the git folders a working folder holds", () => {
 		expect(gitFoldersUnder("/work", disk)).toEqual([]);
 	});
 
+	it("never takes the folder's own .git for a bare repository", () => {
+		const disk = diskOf([
+			"/work/clone/.git/HEAD",
+			"/work/clone/.git/config",
+			"/work/clone/.git/objects/",
+			"/work/clone/main.ts",
+		]);
+		expect(gitFoldersUnder("/work/clone", disk)).toEqual([]);
+	});
+
+	it("keeps whole each bare repository but those in the session's own scratch", () => {
+		const own = "/scratch/QUEST";
+		expect(
+			keptBare(
+				[
+					"/world/world.git",
+					"/world/src/thing/.git",
+					`${own}/mirror.git`,
+					`${own}-other/mirror.git`,
+				],
+				own,
+			),
+		).toEqual(["/world/world.git", `${own}-other/mirror.git`]);
+	});
+
 	it("never walks into a link", () => {
 		const disk = diskOf(["/elsewhere/repo/.git/config"], ["/work/linked"]);
 		expect(gitFoldersUnder("/work", disk)).toEqual([]);
@@ -103,6 +129,26 @@ describe("what a sandbox writes around them", () => {
 		]);
 	});
 
+	it("grants no entry whose name holds a comma, which landrun would split, so it refuses nothing", () => {
+		const disk = diskOf([...WORLD, "/world/a,b"]);
+		const gits = gitFoldersUnder("/world", disk);
+		expect(writableAround("/world", gits, disk)).toEqual([
+			"/world/notes.txt",
+			"/world/trees",
+		]);
+	});
+
+	it("writes a folder whole whose only bare repository is in the session's own scratch", () => {
+		const disk = diskOf([
+			"/scratch/QUEST/mirror.git/HEAD",
+			"/scratch/QUEST/mirror.git/objects/",
+		]);
+		expect(aroundGits(["/scratch/QUEST"], "/scratch/QUEST", disk)).toEqual({
+			runnable: [],
+			written: ["/scratch/QUEST"],
+		});
+	});
+
 	it("grants no link beside the way, since a grant follows it", () => {
 		const disk = diskOf(WORLD, ["/world/elsewhere"]);
 		const gits = gitFoldersUnder("/world", disk);
@@ -113,7 +159,7 @@ describe("what a sandbox writes around them", () => {
 
 	it("splits only the folders holding a repository, and runs each of those", () => {
 		const disk = diskOf([...WORLD, "/scratch/build/out.o"]);
-		expect(aroundGits(["/world", "/scratch"], disk)).toEqual({
+		expect(aroundGits(["/world", "/scratch"], undefined, disk)).toEqual({
 			runnable: ["/world"],
 			written: ["/world/notes.txt", "/world/trees", "/scratch"],
 		});

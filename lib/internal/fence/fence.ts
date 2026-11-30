@@ -75,6 +75,7 @@ import {
 	gitFolderAt,
 	gitFoldersUnder,
 	isBareGit,
+	keptBare,
 } from "../sandbox/git-under.ts";
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
 import { loginCompileRoots } from "./compile-cache-place.ts";
@@ -823,8 +824,9 @@ export function guardsGitFolder(
  * would otherwise let a command write that repository's settings and
  * hooks, which git runs at the next commit outside the fence. A working
  * clone there has only what runs code closed, as one elsewhere does,
- * since its commits write its index, `HEAD` and lock files beside them.
- * One in another quest's scratch or shared folder is left read-only
+ * since its commits write its index, `HEAD` and lock files beside them,
+ * and so does a bare repository in the session's own quest scratch,
+ * which the session fetches into and collects. One in another quest's scratch or shared folder is left read-only
  * whole, as `ownArgs` lays it.
  */
 function gitArgs(place: FencePlace, disk: Disk): string[] {
@@ -848,7 +850,7 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
 				inOthersFolder(place.share, git)
 			),
 	);
-	const beneath = under.filter(isBareGit);
+	const beneath = keptBare(under, place.scratch?.own);
 	const kept: string[] = [];
 	const written: string[] = [];
 	const trees: string[] = [];

@@ -57,17 +57,32 @@ export function isBareGit(git: string): boolean {
 }
 
 /**
+ * The bare repositories of `gits` a sandbox keeps whole: each but those
+ * in `own`, the session's own quest scratch, which the session fetches
+ * into and collects as it likes, as it did before any was kept.
+ */
+export function keptBare(
+	gits: readonly string[],
+	own: string | undefined,
+): string[] {
+	const owned = (git: string) =>
+		own !== undefined && (git === own || git.startsWith(`${own}/`));
+	return gits.filter((git) => isBareGit(git) && !owned(git));
+}
+
+/**
  * The git folders of the repositories one and two levels below `cwd`,
- * its own excepted: that one is refused as a working folder before any
- * rule is laid. A walk goes into a folder, never a link, and stops at a
- * repository.
+ * its own excepted: its `.git` is never taken for a bare repository,
+ * which it would look like, so a clone the command works in keeps its
+ * settings as writable as before. A walk goes into a folder, never a
+ * link, and stops at a repository.
  */
 export function gitFoldersUnder(cwd: string, disk: Disk = DISK): string[] {
 	const found: string[] = [];
 	const walk = (folder: string, depth: number) => {
 		for (const entry of disk.entries(folder)) {
 			const path = join(folder, entry);
-			if (disk.kind(path) !== "folder") continue;
+			if (entry === ".git" || disk.kind(path) !== "folder") continue;
 			const git = gitFolderAt(path, disk);
 			if (git) found.push(git);
 			else if (depth < DEPTH) walk(path, depth + 1);
@@ -82,7 +97,10 @@ export function gitFoldersUnder(cwd: string, disk: Disk = DISK): string[] {
  * `gits`: the folder itself where it holds none, and otherwise each
  * entry beside the way down to each, but for links. The folders on the
  * way are left out with the git folders, so a command writes in each
- * only what lies there already.
+ * only what lies there already. So is an entry whose name holds a
+ * comma, which landrun would read as two rules and so refuse the whole
+ * command: it stays read and run, rather than one planted name in
+ * `/world` stopping every strict command on the node.
  */
 export function writableAround(
 	cwd: string,
@@ -100,7 +118,10 @@ export function writableAround(
 	const folders = [cwd, ...[...way].filter((path) => !gits.includes(path))];
 	return folders
 		.flatMap((folder) => disk.entries(folder).map((at) => join(folder, at)))
-		.filter((path) => !way.has(path) && disk.kind(path) !== "link")
+		.filter(
+			(path) =>
+				!(way.has(path) || path.includes(",")) && disk.kind(path) !== "link",
+		)
 		.sort();
 }
 
@@ -115,16 +136,19 @@ export interface AroundGits {
 /**
  * `folders` to be written, each written whole where it holds no bare
  * repository a level or two down, and otherwise read and run, with
- * write to what lies around those git folders (`writableAround`).
+ * write to what lies around those git folders (`writableAround`). One
+ * in `own`, the session's quest scratch, is left as its folder is
+ * (`keptBare`).
  */
 export function aroundGits(
 	folders: readonly string[],
+	own?: string,
 	disk: Disk = DISK,
 ): AroundGits {
 	const runnable: string[] = [];
 	const written: string[] = [];
 	for (const folder of folders) {
-		const gits = gitFoldersUnder(folder, disk).filter(isBareGit);
+		const gits = keptBare(gitFoldersUnder(folder, disk), own);
 		if (gits.length > 0) runnable.push(folder);
 		written.push(...writableAround(folder, gits, disk));
 	}

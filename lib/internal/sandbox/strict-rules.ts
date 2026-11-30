@@ -20,6 +20,7 @@ import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
 import { aroundGits } from "./git-under.ts";
 import type { MachineGrants } from "./machine-grants.ts";
+import { questScratch } from "./quest-folders.ts";
 import { real, within } from "./tree-git.ts";
 
 /** The Nix daemon's door for sandboxes, in the account's runtime folder. */
@@ -187,9 +188,13 @@ const isDevice = (path: string) => path.startsWith("/dev/");
  */
 function strictPaths(place: SandboxPlace): StrictPaths {
 	const home = (path: string) => join(place.home, path);
-	const work = aroundGits([place.cwd]);
+	const scratch = questScratch(place.env.TMPDIR).own;
+	const work = aroundGits([place.cwd], scratch);
 	const grantedWrite = place.grants?.write ?? [];
-	const grantedFolders = aroundGits(grantedWrite.filter((at) => !isDevice(at)));
+	const grantedFolders = aroundGits(
+		grantedWrite.filter((at) => !isDevice(at)),
+		scratch,
+	);
 	const runnable = [
 		"/nix/store",
 		"/run/current-system",

@@ -1109,16 +1109,15 @@ describe("a fence whose working folder holds a repository", () => {
 		return { clone, last };
 	};
 
-	it("keeps a clone's git folder in the session's own scratch read-only over the scratch's writable bind", () => {
+	// The session fetches into and collects a bare repository of its own
+	// scratch, so only its settings are closed, not the whole of it.
+	it("keeps a bare repository's settings in the session's own scratch read-only over the scratch's writable bind, and the rest of it written", () => {
 		const { clone, last } = inScratch("QEST-1");
-		const closed = last("--ro-bind", clone);
-		expect(closed, "the clone's git folder bound read-only").toBeGreaterThan(
-			last("--bind", scratch.own),
-		);
 		expect(
-			last("--bind", `${clone}/objects`),
-			"what a commit writes bound back after it",
-		).toBeGreaterThan(closed);
+			last("--ro-bind", `${clone}/config`),
+			"its settings bound read-only after the scratch",
+		).toBeGreaterThan(last("--bind", scratch.own));
+		expect(last("--ro-bind", clone), "the whole of it kept").toBe(-1);
 	});
 
 	// A working clone's commits write its index, HEAD and lock files
