@@ -157,9 +157,17 @@ with Escape also ends away mode. A stop or pause sent to the session's
 steer inbox does not, since it comes from outside the window: the run
 stays stopped and the absence goes on.
 
-Coming back in any window brings every session back. One you did not
-type in is told you are back only when something waited there, and
-is not told to deal with what you said, since you said nothing to it.
+Typing or Escape brings back only the session you did it in, since
+a line typed from bed is not a return: every other one stays away
+until you say you are back. That same absence never sends it away
+again; a new one does. Lines typed in the void, the session you talk
+to from the launcher, end nothing.
+
+You come back everywhere by running `/away off` (or `/away` while
+away), or by telling the agent you are back, which calls the `away`
+tool with `back`. A session you did not come back in is told you are
+back only when something waited there, and is not told to deal with
+what you said, since you said nothing to it.
 
 A "keep going" message not yet sent when you come back is withdrawn,
 so the agent is never told you are away after you returned.

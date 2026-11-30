@@ -105,11 +105,12 @@ function activate(id: string) {
 		wants,
 		jobs,
 		fire,
-		async away(goal: string) {
+		async away(goal?: string) {
 			const tool = pi.recorded.tools.find((tool) => tool.name === "away");
 			if (!tool) throw new Error("away tool not registered");
+			const params = goal === undefined ? { back: true } : { goal };
 			await withSession(id, () =>
-				tool.execute("t1", { goal }, undefined, undefined, ctx as never),
+				tool.execute("t1", params, undefined, undefined, ctx as never),
 			);
 		},
 		async runEnds(text: string) {
@@ -203,7 +204,7 @@ describe("hosted away lifecycle", () => {
 		expect(b.jobs).toHaveLength(2);
 	});
 
-	it("publishes a hosted typed return to every watcher and accepts a plain pi return", async () => {
+	it("keeps a hosted typed return its own, publishes a hosted said return to every watcher, and accepts a plain pi return", async () => {
 		const a = activate("a");
 		const b = activate("b");
 		await a.fire("session_start");
@@ -216,6 +217,11 @@ describe("hosted away lifecycle", () => {
 		followMachine();
 		expect(withSession("a", snapshot).goal).toBeUndefined();
 		await a.fire("input", { source: "interactive", text: "back" });
+		expect(withSession("a", snapshot).since).toBeUndefined();
+		expect(readMachineWord()?.away, "a typed line ends A alone").toBeDefined();
+		followMachine();
+		expect(withSession("b", snapshot).since).toBeDefined();
+		await a.away();
 		expect(readMachineWord()?.away).toBeUndefined();
 		followMachine();
 		expect(withSession("b", snapshot).since).toBeUndefined();

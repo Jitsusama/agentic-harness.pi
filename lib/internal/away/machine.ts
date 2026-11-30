@@ -5,14 +5,18 @@
  * Being away is something true of a person, not of one terminal. When
  * the person leaves, every session they left running should stop
  * waiting on them, not only the one they happened to say it in; and
- * when they come back and type in any window, every session should
- * know, so none goes on holding approvals for someone who is sitting
- * right there. Before this file each session kept its own absence, and
- * the person had to say they were leaving once per window.
+ * when they say they are back, every session should know, so none goes
+ * on holding approvals for someone who is sitting right there. Before
+ * this file each session kept its own absence, and the person had to
+ * say they were leaving once per window.
  *
  * So one small file says whether the person is away and since when.
- * The session where they leave or come back writes it; every session
- * watches it and follows. Only the fact of the absence is shared: what
+ * The session where they leave or say they are back writes it; every
+ * session watches it and follows. A line typed in one window, or a run
+ * stopped there, brings back that conversation alone: the person may
+ * be answering it from bed, and something other than the person (a
+ * compaction's stop, taken for Escape) once ended the whole machine's
+ * absence that way twice in one night. Only the fact of the absence is shared: what
  * each session held and decided stays its own, since only that session
  * can make those calls again.
  *
@@ -32,8 +36,17 @@ import {
 	watch,
 	writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { stateDir } from "../paths.ts";
+
+/**
+ * Whether `cwd` is the void's folder: the conversation the person talks
+ * to from bed, whose lines never end an absence, not even its own.
+ */
+export function isTheVoid(cwd: string, home: string = homedir()): boolean {
+	return resolve(cwd) === join(home, ".local/state/void");
+}
 
 /** What the machine says about the person. */
 export interface MachineWord {
@@ -165,16 +178,21 @@ export type Agreement =
  * A word saying the person is here ends an absence only when it was
  * written after that absence began: a session that went away after
  * the person last typed must not be called back by the older word. No
- * word at all leaves the session as it is. Hosted conversations share
- * the absence only; plain pi keeps its existing machine-wide goal.
+ * word at all leaves the session as it is, and so does the word of an
+ * absence this session alone came back from (`hereFrom`). Hosted
+ * conversations share the absence only; plain pi keeps its existing
+ * machine-wide goal.
  */
 export function agree(
 	word: MachineWord | undefined,
-	local: { since?: string; goal?: string },
+	local: { since?: string; goal?: string; hereFrom?: string },
 	goalScope: "session" | "machine" = "machine",
 ): Agreement {
 	if (!word) return { kind: "nothing" };
 	if (word.away) {
+		if (local.since === undefined && word.away.since === local.hereFrom) {
+			return { kind: "nothing" };
+		}
 		const goal = goalScope === "machine" ? word.away.goal : undefined;
 		const sameGoal = goal === undefined || goal === local.goal;
 		if (local.since !== undefined && sameGoal) return { kind: "nothing" };

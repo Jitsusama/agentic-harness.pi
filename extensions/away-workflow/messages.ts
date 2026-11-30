@@ -16,19 +16,23 @@ export function awayNow(goal: string | undefined, already: boolean): string {
 		goal ? `Goal: ${goal}` : "",
 		"Until the user is back, nothing waits on them: a blocking approval is held for their return instead of opening a panel (nothing is sent), and ask takes your recommendation.",
 		"Keep working towards the goal. End a run only with a last line starting `Done:` when it is met, or `Blocked:` naming what needs the user when nothing within your reach is left; any other ending is sent back to you.",
-		"Make reversible choices yourself and say what you chose. Do not look for a way round a held gate. The user ends away mode by typing.",
+		"Make reversible choices yourself and say what you chose. Do not look for a way round a held gate. A line the user types ends away mode in this session alone; when they say they are back, call away with back set.",
 	]
 		.filter(Boolean)
 		.join("\n");
 }
+
+/** What the model is told when it passes on that the person is back. */
+export const BACK_EVERYWHERE =
+	"Away mode has ended on every session on this machine. Deal with what the user said first.";
 
 /**
  * What the model is told once the person is back: what was held and
  * what was decided for them. Undefined when nothing waited.
  *
  * `elsewhere` is for a session that learns of the return because the
- * person typed in another window: they said nothing here, so there is
- * nothing of theirs to deal with first.
+ * person said they are back in another window: they said nothing here,
+ * so there is nothing of theirs to deal with first.
  */
 export function returnMessage(
 	back: Return,
@@ -37,7 +41,7 @@ export function returnMessage(
 	if (back.held.length === 0 && back.decided.length === 0) return undefined;
 	const lines = [
 		elsewhere
-			? `The user is back at the machine (they typed in another window); away mode has ended here too (it began ${back.since}).`
+			? `The user is back at the machine (they said so in another window); away mode has ended here too (it began ${back.since}).`
 			: `The user is back; away mode has ended (it began ${back.since}). Deal with what they said first.`,
 	];
 	if (back.held.length > 0) {

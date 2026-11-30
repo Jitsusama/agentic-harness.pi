@@ -120,6 +120,17 @@ describe("agreeing with the machine", () => {
 		});
 	});
 
+	it("leaves a session back alone from an absence out of that absence, but not the next", () => {
+		const word = { away: { since }, at: since };
+		expect(agree(word, { hereFrom: since })).toEqual({ kind: "nothing" });
+		expect(
+			agree(
+				{ away: { since: "2026-10-23T00:00:00.000Z" }, at: since },
+				{ hereFrom: since },
+			),
+		).toMatchObject({ kind: "go-away" });
+	});
+
 	it("leaves the session as it is when the machine says nothing", () => {
 		expect(agree(undefined, { since })).toEqual({ kind: "nothing" });
 		expect(agree(undefined, {})).toEqual({ kind: "nothing" });

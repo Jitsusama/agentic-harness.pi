@@ -84,6 +84,8 @@ interface AwayState {
 	progress?: () => PlanProgress | undefined;
 	/** The run under way was stopped from outside its window. */
 	stoppedFromOutside?: boolean;
+	/** When the absence began that this conversation alone came back from. */
+	hereFrom?: string;
 }
 
 function freshState(): AwayState {
@@ -127,6 +129,22 @@ export function takeStoppedFromOutside(): boolean {
 	const was = current.stoppedFromOutside === true;
 	current.stoppedFromOutside = false;
 	return was;
+}
+
+/**
+ * Say that the person came back to this conversation alone, by typing
+ * in it or stopping its run, so the machine's word of the same absence
+ * doesn't send it away again; every other conversation stays away until
+ * the person says they are back.
+ */
+export function backHereAlone(): void {
+	const current = state();
+	if (current.since !== undefined) current.hereFrom = current.since;
+}
+
+/** When the absence began that this conversation alone came back from. */
+export function hereAloneFrom(): string | undefined {
+	return state().hereFrom;
 }
 
 /** Whether the person is away. */
