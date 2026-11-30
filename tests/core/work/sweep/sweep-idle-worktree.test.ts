@@ -552,6 +552,42 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
+	it("takes one whose HEAD reflog alone holds a commit its branch has again, amended to a new message", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "amended", IDLE);
+		writeFileSync(join(tree, "amended.txt"), "the change\n");
+		await git(tree, "add", "amended.txt");
+		await git(tree, "commit", "-q", "-m", "first words");
+		await git(tree, "commit", "-q", "--amend", "-m", "better words");
+		await git(tree, "push", "-q", "origin", "amended");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(
+			outcome.taken.map((one) => one.branch),
+			"the old copy's change is on its branch",
+		).toEqual(["amended"]);
+	});
+
+	it("keeps one whose HEAD reflog alone holds a commit amended to a different change", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "rewritten", IDLE);
+		writeFileSync(join(tree, "rewritten.txt"), "the first change\n");
+		await git(tree, "add", "rewritten.txt");
+		await git(tree, "commit", "-q", "-m", "first");
+		writeFileSync(join(tree, "rewritten.txt"), "another change\n");
+		await git(tree, "add", "rewritten.txt");
+		await git(tree, "commit", "-q", "--amend", "-m", "first");
+		await git(tree, "push", "-q", "origin", "rewritten");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "the first change exists only there").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
 	it("keeps one its session switched branch in between the choosing and the take, leaving no note", async () => {
 		const setup = await setUp();
 		const { tree } = await pushedAndLeft(setup, "came-back", IDLE);
