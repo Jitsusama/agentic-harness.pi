@@ -543,6 +543,14 @@ describe("a re-cut's cleanup", () => {
 		["a climb out", "ref: refs/heads/../../../outside\n"],
 		["no line's end", "ref: refs/heads/main"],
 		["a second line", "ref: refs/heads/main\nref: refs/worktree/b\n"],
+		["a NUL ending the name early", "ref: refs/heads/main\0junk\n"],
+		["a byte past ASCII", "ref: refs/heads/ma\u00efn\n"],
+		["a part of only a dot", "ref: refs/heads/./main\n"],
+		["a part led by a dot", "ref: refs/heads/.main\n"],
+		["an empty part", "ref: refs/heads/joel//main\n"],
+		["a trailing slash", "ref: refs/heads/joel/\n"],
+		["two dots within a part", "ref: refs/heads/a..b\n"],
+		["a part ending .lock", "ref: refs/heads/main.lock\n"],
 	])(
 		"refuses an entry whose HEAD git never writes, as one with %s",
 		(_, head) => {
@@ -571,6 +579,9 @@ describe("a re-cut's cleanup", () => {
 		["a longer hash", `${"b".repeat(64)}\n`],
 		["a branch", ON_MAIN],
 		["a branch in a folder", "ref: refs/heads/joel/work\n"],
+		// What git writes in a reftable repository's entry, whose refs
+		// are in its tables.
+		["reftable's stub", "ref: refs/heads/.invalid\n"],
 	])("passes an entry whose HEAD holds %s, as git writes it", (_, head) => {
 		const { repo, own, tree } = layout("as-git");
 		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);

@@ -285,6 +285,32 @@ const HEAD_AS_GIT_WRITES =
 	/^(?:[0-9a-f]{40}|[0-9a-f]{64}|ref: refs\/heads\/(\S+))\n$/;
 
 /**
+ * The branch a reftable repository's entry names in HEAD, a name git
+ * refuses as a branch, so that a git without reftable stops there. Its
+ * refs are in reftable's tables, which aren't judged here.
+ */
+const REFTABLE_STUB = ".invalid";
+
+/**
+ * One part of a branch's name between its slashes as git allows it: the
+ * printable ASCII git takes in a ref's name, never `.`-led nor ending
+ * `.lock`. A byte past ASCII, a NUL among them, would name one file to
+ * this check and another to git, so none is taken.
+ */
+const BRANCH_PART = /^(?!\.)(?!.*\.lock$)[!-~]+$/;
+
+/** Characters git refuses anywhere in a ref's name. */
+const REFUSED_IN_REFS = /[~^:?*[\\]|@\{|\.\./;
+
+/** Whether `name`, after `refs/heads/`, names a branch as git names one. */
+function branchNamedAsGitNames(name: string): boolean {
+	return (
+		!REFUSED_IN_REFS.test(name) &&
+		name.split("/").every((part) => BRANCH_PART.test(part))
+	);
+}
+
+/**
  * The files of each entry git reads whenever it lists its worktrees, in
  * `worktree list` and in the listing `worktree add` makes before it cuts:
  * its HEAD, its gitdir and its commondir as it opens the entry's refs,
@@ -339,7 +365,10 @@ function branchFile(path: string): "sound" | "odd" | "unread" {
 	try {
 		if (!lstatSync(path).isFile()) return "odd";
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code ?? "";
+		// A throw that isn't the file system's own says nothing of what git
+		// would read there, so is taken as odd rather than sound.
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code === undefined || code.startsWith("ERR_")) return "odd";
 		return OUT_OF_FILES.has(code) ? "unread" : "sound";
 	}
 	const reading = readPlainSaying(path);
@@ -373,8 +402,12 @@ function headOf(
 	if (found === null) return { kind: "odd" };
 	const name = found[1];
 	if (name === undefined) return { kind: "commit" };
-	// Git refuses a branch with a `..` in it, and one would climb out.
-	return name.includes("..") ? { kind: "odd" } : { kind: "branch", name };
+	if (name === REFTABLE_STUB) return { kind: "unjudged" };
+	// A name git refuses, a `..` that would climb out among them, or one
+	// the file system would read otherwise, as a NUL ends it.
+	return branchNamedAsGitNames(name)
+		? { kind: "branch", name }
+		: { kind: "odd" };
 }
 
 /**
