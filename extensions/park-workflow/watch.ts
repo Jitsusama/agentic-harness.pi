@@ -447,12 +447,14 @@ export function watch(
 			// that fails with its marker still saying it is parked.
 		}
 	}
+	// Markers a reboot outlived name sessions no holder will wake. Swept
+	// first, so a marker of its own the sweep puts back from aside is
+	// cleared with the rest (F21, F25, F30 of #2521's second round).
+	clearOutlivedParks(folder);
 	clearParked(session, folder);
 	// Woken, it was asked to park soon and did; the node asks again should
 	// its machine still read over.
 	if (woke) clearEase(session, folder);
-	// Markers a reboot outlived name sessions no holder will wake.
-	clearOutlivedParks(folder);
 	if (woke) bus.emit(SESSION_WOKEN, { session });
 	// Idle counts from its log, not from this start: every install that
 	// moves reloads every session, and on 6 November installs moved about
