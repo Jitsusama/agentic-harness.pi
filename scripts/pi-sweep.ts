@@ -139,9 +139,14 @@ const OUTSIDE_IDLE_TAKES = 200;
  * It stops new judging only: a judgement or take begun runs to its end.
  * On 21 November, with a host's sessions all starting at once, the 05:00
  * run took 21 minutes for 20 takes, as Joel's windows stalled on the
- * same disk.
+ * same disk. Half an hour rather than ten minutes, since the run now
+ * reads at a capped rate and the lowest I/O weight, and pauses between
+ * takes: on 30 November, with about 1,500 trees against a goal of 800,
+ * takes cost about 30 s each, so ten minutes held about 20, a host's
+ * own share, and two-hourly runs could not bring the count down within
+ * days.
  */
-const OUTSIDE_IDLE_WITHIN_MS = 10 * 60 * 1000;
+const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
 
 /**
  * The pause before each idle take but the first. A take removes a tree's

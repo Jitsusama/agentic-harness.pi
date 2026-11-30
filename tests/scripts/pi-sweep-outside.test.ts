@@ -308,7 +308,7 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 		"where it finishes removals stopped part way, as it paces them: the broker's own trees",
 	).toBe(cutTreeDir());
 	// A gap of a second or more between removals, yet short enough that a
-	// run's ten minutes still hold many takes.
+	// run's half hour still holds many takes.
 	vi.useFakeTimers();
 	try {
 		let paused = true;
