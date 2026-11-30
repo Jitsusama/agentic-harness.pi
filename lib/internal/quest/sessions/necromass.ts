@@ -206,7 +206,9 @@ function linesOf(path: string): Necromass[] {
 /**
  * A day file's text, or nothing for one that isn't a plain file of at
  * most {@link DAY_AT_MOST} bytes: one past the cap when opened is refused
- * unread, and one that grows past it while it is read is refused too.
+ * unread, and one at the cap that grows while it is read is refused too.
+ * A day under the cap is read as it stood when opened, a byte past that
+ * at most, and a last line the read cuts short is skipped.
  */
 function dayText(path: string): string | undefined {
 	try {
