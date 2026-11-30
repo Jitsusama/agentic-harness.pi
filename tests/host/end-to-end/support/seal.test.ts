@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { lstatSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { MAX_SOCKET_PATH_BYTES } from "../../../../host/service/address.ts";
-import { hostSocket, longestChildSocket, sealParent } from "./seal.ts";
+import { TRANSPILED_ROOT } from "../../../setup/temp-root.ts";
+import {
+	hostSocket,
+	longestChildSocket,
+	type Seal,
+	seal,
+	sealParent,
+} from "./seal.ts";
 
 const REALM = "sealed-abcdef";
 
@@ -63,5 +72,44 @@ describe("where a seal goes", () => {
 		expect(sealParent(REALM, near, near), "the short one too long").toBe(
 			undefined,
 		);
+	});
+});
+
+describe("what a seal's hosts transpile", () => {
+	const made: Seal[] = [];
+	const shared = process.env[TRANSPILED_ROOT];
+	afterEach(async () => {
+		if (shared === undefined) delete process.env[TRANSPILED_ROOT];
+		else process.env[TRANSPILED_ROOT] = shared;
+		for (const one of made.splice(0)) await one.dispose();
+	});
+
+	/** Where jiti keeps what a host in `sealed` transpiles. */
+	const cacheOf = (sealed: Seal) => join(sealed.env.TMPDIR ?? "", "jiti");
+
+	/** Whether anything, a link to a folder gone included, stands at `path`. */
+	const standsAt = (path: string) =>
+		lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+
+	it("is the run's, shared by its seals", async () => {
+		expect(shared, "the run's setup names it").toBeTypeOf("string");
+		const one = await seal();
+		made.push(one);
+		expect(lstatSync(cacheOf(one)).isSymbolicLink()).toBe(true);
+		expect(realpathSync(cacheOf(one))).toBe(realpathSync(shared ?? ""));
+	});
+
+	it("is a seal's own where it asks for its own", async () => {
+		const one = await seal({ transpiled: "own" });
+		made.push(one);
+		expect(standsAt(cacheOf(one)), "jiti makes it, cold").toBe(false);
+	});
+
+	// #2570's B: run by hand, tmpdir() is the person's, whose cache it'd reach.
+	it("is a seal's own outside a run, never the person's", async () => {
+		delete process.env[TRANSPILED_ROOT];
+		const one = await seal();
+		made.push(one);
+		expect(standsAt(cacheOf(one))).toBe(false);
 	});
 });

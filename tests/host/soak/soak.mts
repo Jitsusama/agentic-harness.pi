@@ -425,10 +425,11 @@ const install = values["reload-wave"] ? installOf() : undefined;
  * goes, a plain pi's sent at once and a viewer's typed key by key, so
  * each conversation's records would differ by where they land. The
  * soak weighs the host, not the classifier, so both sides switch the
- * judging off, which writes nothing.
+ * judging off, which writes nothing. Each transpiles for itself, since
+ * the soak times a cold open and warms a seal's cache on its own.
  */
 const unjudged = async (): Promise<Seal> => {
-	const sealed = await seal();
+	const sealed = await seal({ transpiled: "own" });
 	return { ...sealed, env: { ...sealed.env, [PROSE_CLASSIFIER_ENV]: "off" } };
 };
 

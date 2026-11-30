@@ -53,6 +53,17 @@ export function runRootBase(platform: NodeJS.Platform, base: string): string {
  */
 export const SOCKET_ROOT = "PI_TEST_SOCKET_ROOT";
 
+/**
+ * What names the run's folder of what jiti transpiled, which the sealed
+ * hosts of a run share (tests/host/end-to-end/support/seal.ts). Only this
+ * setup sets it, so a seal made outside a run, as the soak run by hand,
+ * keeps its own rather than reaching the person's.
+ */
+export const TRANSPILED_ROOT = "PI_TEST_TRANSPILED";
+
+/** The run's folder for what its sealed hosts transpile, under its root. */
+const TRANSPILED_FOLDER = "sealed-jiti";
+
 /** Where the short folders go, and how each is named there. */
 const SHORT_PARENT = "/tmp";
 const SHORT_PREFIX = "vs-";
@@ -123,6 +134,7 @@ const MISSING = new Set(["ENOENT", "ENOTDIR"]);
 export default function setup(): () => void {
 	const previous = process.env.TMPDIR;
 	const previousSockets = process.env[SOCKET_ROOT];
+	const previousTranspiled = process.env[TRANSPILED_ROOT];
 	sweepShortFolders(SHORT_PARENT);
 	// Resolved, since a Mac's /tmp is a link to /private/tmp and the host
 	// refuses state that lies past a link.
@@ -130,6 +142,9 @@ export default function setup(): () => void {
 		mkdtempSync(join(runRootBase(process.platform, tmpdir()), "vitest-run-")),
 	);
 	process.env.TMPDIR = root;
+	const transpiled = join(root, TRANSPILED_FOLDER);
+	mkdirSync(transpiled, { mode: 0o700 });
+	process.env[TRANSPILED_ROOT] = transpiled;
 	let sockets: string | undefined;
 	try {
 		sockets = socketRoot();
@@ -137,6 +152,7 @@ export default function setup(): () => void {
 		// No teardown comes back to remove the root or give TMPDIR back.
 		if (previous === undefined) delete process.env.TMPDIR;
 		else process.env.TMPDIR = previous;
+		restore(TRANSPILED_ROOT, previousTranspiled);
 		rmSync(root, { recursive: true, force: true });
 		throw error;
 	}
@@ -150,6 +166,7 @@ export default function setup(): () => void {
 		else process.env.TMPDIR = previous;
 		if (previousSockets === undefined) delete process.env[SOCKET_ROOT];
 		else process.env[SOCKET_ROOT] = previousSockets;
+		restore(TRANSPILED_ROOT, previousTranspiled);
 		// The short folder first and apart, since it sits in the shared
 		// /tmp: a root a test left unremovable mustn't keep it there.
 		try {
@@ -159,6 +176,12 @@ export default function setup(): () => void {
 			rmSync(root, { recursive: true, force: true });
 		}
 	};
+}
+
+/** Give `name` back the value it had before the run, or none. */
+function restore(name: string, value: string | undefined): void {
+	if (value === undefined) delete process.env[name];
+	else process.env[name] = value;
 }
 
 /**
