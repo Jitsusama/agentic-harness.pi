@@ -356,20 +356,6 @@ function isAttendedKey(hostKey: string | undefined): boolean {
 }
 
 /**
- * Whether a pi under the host keyed `hostKey` runs in a terminal: no
- * host holds it, and its environment names a terminal (`TERM`), as
- * every terminal sets it and no host's service does. A `dumb` one names
- * none, as a program given no screen is told.
- */
-function isTerminalPi(
-	env: NodeJS.ProcessEnv,
-	hostKey: string | undefined,
-): boolean {
-	const term = env.TERM?.trim() ?? "";
-	return hostKey === undefined && term !== "" && term !== "dumb";
-}
-
-/**
  * Why the stage leaves a pi out: it runs in a terminal, it is the
  * attended host's, it is a subagent or a background conversation whose
  * step the stage hasn't reached yet (`later`), or neither, which the
@@ -379,20 +365,25 @@ export type LeftOut = "terminal" | "attended" | "later" | "neither";
 
 /**
  * Why the fence's first stage leaves a pi under the host keyed `hostKey`
- * out, or nothing when it takes it (`inFirstStageUnder`).
+ * out, or nothing when it takes it (`inFirstStageUnder`). A pi no host
+ * holds is a terminal's only when `onTerminal` says it has a controlling
+ * terminal: `TERM` can't tell, since a user manager that imported a
+ * login's environment hands it to every host's service, as optimus's
+ * does (`TERM=linux` in each pi host, 30 November).
  */
 export function leftOutUnder(
 	env: NodeJS.ProcessEnv,
 	argv: readonly string[],
 	folder: string,
 	hostKey: string | undefined,
+	onTerminal: boolean,
 ): LeftOut | undefined {
 	if (inFirstStageUnder(env, argv, folder, hostKey)) return undefined;
 	if (isAttendedKey(hostKey)) return "attended";
 	// Out by the stage's own order until its step is taken, so a census of
 	// a lower stage doesn't fail on what that stage leaves out by design.
 	if (isSubagent(env) || isBackgroundKey(hostKey)) return "later";
-	return isTerminalPi(env, hostKey) ? "terminal" : "neither";
+	return hostKey === undefined && onTerminal ? "terminal" : "neither";
 }
 
 /** Let subagents and fresh spawns join the first stage, saying why. */

@@ -157,6 +157,10 @@ and counts the rest by why in one line, left unjudged:
 the stage takes no terminal's pi or the attended
 host's. It names one that is neither, by pid and
 command, and exits 1, as the stage should have taken it.
+It exits 1 too when the stage takes no live session.
+It reads the stage as it stands now, so after a step
+is rolled back a pi started under it reads as that
+step's, though it keeps the fence it started with.
 `;
 
 /**

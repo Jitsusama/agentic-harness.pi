@@ -26,6 +26,9 @@
  * takes no terminal's pi or the attended host's, where Joel sits, so
  * the whole census can't judge it. One left out as neither is named,
  * by pid and command, and exits 1, since the stage should have taken it.
+ * It exits 1 too when the stage takes no live session. It reads the
+ * stage as it stands now, so after a step is rolled back a pi started
+ * under it reads as that step's, though it keeps its first fence.
  */
 
 import { homedir } from "node:os";

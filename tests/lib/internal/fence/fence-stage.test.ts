@@ -279,35 +279,34 @@ describe("which pis are in the first stage", () => {
 	it("says why it leaves a pi out: a terminal's, the attended host's, or neither", () => {
 		joinEveryone("everyone", folder);
 		const reasons = [
-			[{ TERM: "xterm-kitty" }, undefined, "terminal"],
-			[{ TERM: "xterm-kitty" }, "work-attended", "attended"],
-			[{}, "work-attended", "attended"],
-			[{}, undefined, "neither"],
-			[{ TERM: "dumb" }, undefined, "neither"],
-			[{ TERM: "xterm-kitty" }, "work-elsewhere", "neither"],
-			[{}, "work-background", undefined],
+			[undefined, true, "terminal"],
+			[undefined, false, "neither"],
+			["work-attended", true, "attended"],
+			["work-attended", false, "attended"],
+			["work-elsewhere", true, "neither"],
+			["work-background", false, undefined],
 		] as const;
-		for (const [env, host, why] of reasons) {
-			const named = JSON.stringify({ env, host });
-			expect(leftOutUnder(env, [], folder, host), named).toBe(why);
-			expect(inFirstStageUnder(env, [], folder, host), named).toBe(
+		for (const [host, onTerminal, why] of reasons) {
+			const named = JSON.stringify({ host, onTerminal });
+			expect(leftOutUnder({}, [], folder, host, onTerminal), named).toBe(why);
+			expect(inFirstStageUnder({}, [], folder, host), named).toBe(
 				why === undefined,
 			);
 		}
 	});
 
-	// What the stage reads is the host, never an inherited key, so a
-	// terminal's pi that inherited a background host's key is a terminal's.
-	it("calls a terminal's pi a terminal's, whatever key it inherited", () => {
+	// A user manager that imported a login's environment hands TERM to
+	// every host's service, as optimus's does, so TERM says nothing of a
+	// terminal (#2554's round, A).
+	it("calls a pi a terminal's by its terminal, never by TERM or an inherited key", () => {
 		joinEveryone("everyone", folder);
-		expect(
-			leftOutUnder(
-				{ TERM: "foot", PI_HOST_KEY: "work-background" },
-				[],
-				folder,
-				undefined,
-			),
-		).toBe("terminal");
+		const unmarked = { TERM: "linux", PI_HOST_KEY: "work-background" };
+		expect(leftOutUnder(unmarked, [], folder, undefined, false)).toBe(
+			"neither",
+		);
+		expect(leftOutUnder(unmarked, [], folder, undefined, true)).toBe(
+			"terminal",
+		);
 	});
 
 	// A lower stage leaves these out by its own order, so a census of it
@@ -315,22 +314,19 @@ describe("which pis are in the first stage", () => {
 	it("says a background conversation or a subagent is a later step's until its step joins", () => {
 		const subagent = { SUBAGENT_RUN_ID: "run-1" };
 		const background = (): ReturnType<typeof leftOutUnder> =>
-			leftOutUnder({ TERM: "xterm" }, [], folder, "work-background");
+			leftOutUnder({}, [], folder, "work-background", false);
 		expect(background()).toBe("later");
-		expect(leftOutUnder(subagent, [], folder, undefined)).toBe("later");
+		expect(leftOutUnder(subagent, [], folder, undefined, false)).toBe("later");
 		joinSpawns("spawns", folder);
-		expect(leftOutUnder(subagent, [], folder, undefined)).toBeUndefined();
+		expect(
+			leftOutUnder(subagent, [], folder, undefined, false),
+		).toBeUndefined();
 		expect(background()).toBe("later");
 		joinEveryone("everyone", folder);
 		expect(background()).toBeUndefined();
 		listForStage(SESSION, "by hand", folder);
 		expect(
-			leftOutUnder(
-				{ TERM: "xterm" },
-				["pi", "--session", SESSION],
-				folder,
-				undefined,
-			),
+			leftOutUnder({}, ["pi", "--session", SESSION], folder, undefined, true),
 			"a listed terminal's pi was left out",
 		).toBeUndefined();
 	});

@@ -76,6 +76,8 @@ interface Laid {
 	readonly argv?: readonly string[];
 	readonly exe?: string;
 	readonly fenced?: boolean;
+	/** Its controlling terminal's device, none (0) unless given. */
+	readonly tty?: number;
 }
 
 /** Lay a process in the test's /proc, in the machine's mounts unless fenced. */
@@ -83,7 +85,13 @@ function lay(pid: number, parent: number, name: string, laid: Laid = {}): void {
 	const folder = join(root, "proc", String(pid));
 	mkdirSync(join(folder, "ns"), { recursive: true });
 	const rest = Array.from({ length: 20 }, (_, at) =>
-		at === 0 ? String(parent) : at === 18 ? "1000" : "0",
+		at === 0
+			? String(parent)
+			: at === 3
+				? String(laid.tty ?? 0)
+				: at === 18
+					? "1000"
+					: "0",
 	);
 	writeFileSync(join(folder, "stat"), `${pid} (${name}) S ${rest.join(" ")}\n`);
 	writeFileSync(
@@ -237,7 +245,7 @@ describe("pi-fence census", () => {
 		}
 
 		/** A pi of its own at `pid`, which no host holds, given `env`. */
-		function alone(session: string, pid: number, env: string): void {
+		function alone(session: string, pid: number, env: string, tty = 0): void {
 			writeFileSync(
 				join(presences, `${session}.json`),
 				JSON.stringify({
@@ -252,7 +260,7 @@ describe("pi-fence census", () => {
 					owner: { pid, startedAt: 0, bootId: BOOT, startTicks: 1000 },
 				}),
 			);
-			lay(pid, 1, "node", { env });
+			lay(pid, 1, "node", { env, tty });
 		}
 
 		/**
@@ -262,7 +270,8 @@ describe("pi-fence census", () => {
 		function everyoneStage(): void {
 			hosted(SESSION, "work-background", "fence");
 			hosted(ATTENDED, "work-attended", "none");
-			alone(TERMINAL, 300, "TERM=xterm-kitty\0");
+			// pts/0, as Linux numbers its device.
+			alone(TERMINAL, 300, "TERM=xterm-kitty\0", 34_816);
 			lay(100, 1, "node");
 			mkdirSync(join(pi(), "fence-stage"), { recursive: true });
 			const joins = join(pi(), "fence-stage/everyone-joins");
@@ -297,7 +306,8 @@ describe("pi-fence census", () => {
 
 		it("exits 1, naming it by pid and command, for a background pi without its host's mark", async () => {
 			everyoneStage();
-			alone(UNMARKED, 400, "");
+			// TERM with no terminal, as optimus's user manager gives a service.
+			alone(UNMARKED, 400, "TERM=linux\0");
 			const ran = await census(join(root, "proc"), "--stage");
 			expect(ran.out).toBe(
 				"1 live session in the stage: 0 proven fenced, 1 claimed, 0 unfenced\n" +

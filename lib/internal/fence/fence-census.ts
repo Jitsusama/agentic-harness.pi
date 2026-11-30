@@ -139,6 +139,8 @@ interface Process {
 	readonly parent: number;
 	readonly name: string;
 	readonly startTicks?: number;
+	/** Its controlling terminal's device, 0 where it has none. */
+	readonly tty?: number;
 	/** Its NoNewPrivs flag, or nothing where its status can't be read. */
 	readonly noNewPrivs?: boolean;
 	/** Its mount namespace, or nothing where the link can't be read. */
@@ -260,7 +262,10 @@ function judged(
 	const asks =
 		owner.env === undefined
 			? undefined
-			: askedOf(presence, owner.env, owner.argv, place, ownerStartedAt);
+			: askedOf(presence, owner.env, owner.argv, place, {
+					ownerStartedAt,
+					onTerminal: owner.tty !== undefined && owner.tty !== 0,
+				});
 	const said = {
 		session: presence.session,
 		...(presence.addresses[0] ? { address: presence.addresses[0] } : {}),
@@ -340,7 +345,10 @@ function askedOf(
 	started: NodeJS.ProcessEnv,
 	argv: readonly string[],
 	place: CensusPlace,
-	ownerStartedAt: number | undefined,
+	{
+		ownerStartedAt,
+		onTerminal,
+	}: { ownerStartedAt: number | undefined; onTerminal: boolean },
 ): Asks {
 	// A host's conversations share its environment, so each is named by
 	// its presence. A pi of its own read its stage under the session its
@@ -367,7 +375,7 @@ function askedOf(
 	// /proc shows the environment the pi started with, before it lifted
 	// the fence from itself (fence-lifted.ts), so the census lifts it too.
 	const lifted = liftFence(env);
-	const outside = leftOutUnder(env, argv, place.stage, host);
+	const outside = leftOutUnder(env, argv, place.stage, host, onTerminal);
 	const asked = askedSandbox(env, SANDBOX_NAMES, (each) =>
 		inFirstStageUnder(each, argv, place.stage, startedIn),
 	).name;
@@ -594,6 +602,8 @@ function processAt(folder: string, pid: number): Process | undefined {
 	if (stat === undefined) return undefined;
 	const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
 	const parent = Number(fields[1]);
+	// stat's seventh field, after the state, parent, group and session.
+	const tty = Number(fields[4]);
 	const flag = /^NoNewPrivs:\s*(\d)/m.exec(
 		readText(join(folder, "status")) ?? "",
 	)?.[1];
@@ -605,6 +615,7 @@ function processAt(folder: string, pid: number): Process | undefined {
 		parent,
 		name: stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")")),
 		...(startTicks === undefined ? {} : { startTicks }),
+		...(Number.isInteger(tty) ? { tty } : {}),
 		...(flag === undefined ? {} : { noNewPrivs: flag === "1" }),
 		...(mounts === undefined ? {} : { mounts }),
 		...(exe === undefined ? {} : { exe }),

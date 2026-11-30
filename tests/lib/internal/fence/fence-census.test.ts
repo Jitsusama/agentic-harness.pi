@@ -95,6 +95,8 @@ interface Laid {
 	readonly env?: Record<string, string>;
 	readonly argv?: readonly string[];
 	readonly startTicks?: number;
+	/** Its controlling terminal's device, none (0) unless given. */
+	readonly tty?: number;
 	readonly exe?: string;
 	readonly root?: View;
 }
@@ -148,9 +150,12 @@ function lay(process: Laid): void {
 	const folder = join(proc, String(process.pid));
 	mkdirSync(join(folder, "ns"), { recursive: true });
 	const ticks = process.startTicks ?? 1000;
-	const rest = Array.from({ length: 20 }, (_, at) =>
-		at === 0 ? String(process.parent) : at === 18 ? String(ticks) : "0",
-	);
+	const fields: Record<number, string> = {
+		0: String(process.parent),
+		3: String(process.tty ?? 0),
+		18: String(ticks),
+	};
+	const rest = Array.from({ length: 20 }, (_, at) => fields[at] ?? "0");
 	writeFileSync(
 		join(folder, "stat"),
 		`${process.pid} (${process.name}) S ${rest.join(" ")}\n`,
@@ -757,10 +762,16 @@ describe("the fence's census", () => {
 				mounts: MACHINE,
 				noNewPrivs: 0,
 				env: { TERM: "xterm-kitty" },
+				// pts/0, as Linux numbers its device.
+				tty: 34_816,
 			});
 		}
 
-		/** A host's pi at `pid`, running no command, with nothing asked. */
+		/**
+		 * A host's pi at `pid`, running no command, with nothing asked. It
+		 * carries TERM with no terminal, as optimus's user manager hands it
+		 * to every service (#2554's round, A).
+		 */
 		function host(pid: number): void {
 			lay({
 				pid,
@@ -768,7 +779,7 @@ describe("the fence's census", () => {
 				name: "node",
 				mounts: MACHINE,
 				noNewPrivs: 0,
-				env: {},
+				env: { TERM: "linux" },
 			});
 		}
 
