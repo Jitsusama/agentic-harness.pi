@@ -11,10 +11,12 @@ import { Type } from "@sinclair/typebox";
 export const AWAY_COMMAND_DESCRIPTION =
 	"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done, Blocked or Waiting. Run again, or /away off, to end it everywhere; typing ends it in that session alone.";
 
-/** The `away` tool as the model sees it, but for what it does. */
+/**
+ * The `away` tool as the model sees it, but for its name, which stays
+ * where it is registered for the package's tool gates to read, and for
+ * what it does.
+ */
 export const AWAY_TOOL = {
-	name: "away",
-	label: "Away",
 	description:
 		"Switch on away mode when the user says they are leaving or asks you to work unattended. Until they are back, blocking approvals are held instead of waiting on them (nothing is sent), ask takes your recommendation, and a run that does not end with a `Done:`, `Blocked:` or `Waiting:` line is sent back to work. It covers interactive pi sessions and hosted conversations on the machine, so call it once. A line the user types ends it in that session alone; when they say they are back, call it with back set to end it everywhere.",
 	promptSnippet:

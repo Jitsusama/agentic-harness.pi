@@ -732,6 +732,8 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
+		name: "away",
+		label: "Away",
 		...AWAY_TOOL,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			latest = ctx;
