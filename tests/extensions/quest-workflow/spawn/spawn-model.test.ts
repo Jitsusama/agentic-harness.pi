@@ -71,6 +71,15 @@ describe("spawnModelOf", () => {
 		);
 	});
 
+	it("takes max, pi's highest level, as thinking or as the model's ending", () => {
+		expect(modelWords(chosen({ model: "fable-5.2", thinking: "max" }))).toBe(
+			"fable/fable-5.2:max",
+		);
+		expect(modelWords(chosen({ model: "fable/fable-5.2:max" }))).toBe(
+			"fable/fable-5.2:max",
+		);
+	});
+
 	it("changes only the level when thinking alone is named", () => {
 		const result = chosen({ thinking: "minimal" });
 		expect(modelWords(result)).toBe("anthropic/claude-opus-5-5:minimal");

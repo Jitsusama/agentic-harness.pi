@@ -59,6 +59,7 @@ import {
 	takeFirstWords,
 } from "../../lib/internal/quest/sessions/first-words.ts";
 import { carriedEnvironment } from "../../lib/internal/session/carried-environment.ts";
+import { isThinkingLevel } from "../../lib/thinking/index.ts";
 import { spawnHostSetting, startHostSetting } from "./config.ts";
 import { agentCommand } from "./verbs/spawn-held.ts";
 import {
@@ -81,16 +82,6 @@ export const SPAWN_HOSTED = 0;
 
 /** The decider's exit status for a spawn that stays: open its window. */
 export const SPAWN_STAYS = 3;
-
-/** Thinking levels pi's `--model provider/id:level` may end with. */
-const THINKING_LEVELS = new Set([
-	"off",
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-]);
 
 /** A pi the launcher started for a plain spawn, as its start says. */
 export interface LaunchedSpawn {
@@ -139,7 +130,7 @@ function modelOf(
 	if (!named) return {};
 	const colon = named.lastIndexOf(":");
 	const level = colon < 0 ? undefined : named.slice(colon + 1);
-	const thinking = level !== undefined && THINKING_LEVELS.has(level);
+	const thinking = level !== undefined && isThinkingLevel(level);
 	const model = thinking ? named.slice(0, colon) : named;
 	const slash = model.indexOf("/");
 	if (slash <= 0 || slash === model.length - 1) {

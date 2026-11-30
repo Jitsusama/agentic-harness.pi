@@ -162,7 +162,7 @@ export const QUEST_PARAMETERS = Type.Object({
 	thinking: Type.Optional(
 		Type.String({
 			description:
-				"spawn: the new session's thinking level: off, minimal, low, medium, high or xhigh (default: this session's).",
+				"spawn: the new session's thinking level: off, minimal, low, medium, high, xhigh or max (default: this session's).",
 		}),
 	),
 	command: Type.Optional(

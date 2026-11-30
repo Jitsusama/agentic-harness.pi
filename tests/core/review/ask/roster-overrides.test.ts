@@ -45,7 +45,7 @@ describe("a thinking level pi would not accept", () => {
 		expect(parsed).toEqual({
 			refusal:
 				'review.ask.reviewers[0].thinkingLevel is "xhi", which pi does ' +
-				"not accept. Use one of off, minimal, low, medium, high, xhigh.",
+				"not accept. Use one of off, minimal, low, medium, high, xhigh, max.",
 		});
 	});
 

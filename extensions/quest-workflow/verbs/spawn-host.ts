@@ -57,6 +57,10 @@ import {
 	HostClientUnloaded,
 	hostProtocol,
 } from "../../../lib/mesh/host-control.ts";
+import {
+	isThinkingLevel,
+	type ThinkingLevel,
+} from "../../../lib/thinking/index.ts";
 import { spawnHostSetting } from "../config.ts";
 import { readRecord } from "../sessions/records.ts";
 import {
@@ -80,21 +84,8 @@ export type ControlCall = typeof controlRequest;
  */
 export const OPEN_PATIENCE_MS = 120_000;
 
-type OpenRequest = Extract<ControlRequest, { op: "open" }>;
-type ThinkingLevel = NonNullable<OpenRequest["thinkingLevel"]>;
-
-/** The thinking levels a host's open, and pi's `--model id:level`, take. */
-export const THINKING_LEVELS: ReadonlySet<string> = new Set<ThinkingLevel>([
-	"off",
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-]);
-
-function isThinkingLevel(value: string | undefined): value is ThinkingLevel {
-	return value !== undefined && THINKING_LEVELS.has(value);
+function knownLevel(value: string | undefined): value is ThinkingLevel {
+	return value !== undefined && isThinkingLevel(value);
 }
 
 /** Errors a connection gives before any request is written. */
@@ -675,7 +666,7 @@ function requestFor(
 			...(spawn.model
 				? { model: { provider: spawn.model.provider, id: spawn.model.id } }
 				: {}),
-			...(isThinkingLevel(spawn.thinkingLevel)
+			...(knownLevel(spawn.thinkingLevel)
 				? { thinkingLevel: spawn.thinkingLevel }
 				: {}),
 		},

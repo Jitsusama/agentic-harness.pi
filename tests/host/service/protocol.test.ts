@@ -204,6 +204,16 @@ describe("wire validation", () => {
 				quest: "QEST-20261112-ABCDEF",
 				orchestrate: true,
 			},
+			// pi's highest thinking level, which its --thinking takes too.
+			{
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: "/repo",
+				attended: true,
+				model: { provider: "fable", id: "fable-5.2" },
+				thinkingLevel: "max",
+			},
 			...["release", "close", "abort"].map((op) => ({ ...close, op })),
 			// A drain for a restart, and its lift, each naming who asked.
 			{ v: 1, id: "d", op: "drain", on: true, by: "integration" },

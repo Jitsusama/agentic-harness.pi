@@ -21,6 +21,7 @@ export const THINKING_LEVELS = [
 	"medium",
 	"high",
 	"xhigh",
+	"max",
 ] as const;
 
 /** One of the levels pi's `--thinking` flag accepts. */
