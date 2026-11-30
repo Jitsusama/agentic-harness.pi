@@ -237,13 +237,14 @@ function removedRaw(file: string): string {
 
 /**
  * Write why a sum failed where its summary would be, answering what the
- * journal adds when even that can't be written: then its asker waits out
- * its wait.
+ * journal adds: that a whole summary written as it ended stays, or that
+ * even that can't be written, when its asker waits out its wait.
  */
 function sayFailure(reason: string, summary: string): string {
 	try {
-		writeSumFailure(reason, summary);
-		return "";
+		return writeSumFailure(reason, summary)
+			? ""
+			: `; its summary was written whole all the same, so it stays at ${summary}`;
 	} catch (error) {
 		return `; nor could it say so at ${summary}: ${reasonOf(error)}`;
 	}

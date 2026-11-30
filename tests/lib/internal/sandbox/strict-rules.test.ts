@@ -258,7 +258,7 @@ describe("the strict profile", () => {
 				runtimeDir: undefined,
 				cwd: place.cwd,
 				repository,
-				...(place.write ? { grants: { write: place.write } } : {}),
+				...(place.write ? { grants: { read: [], write: place.write } } : {}),
 			});
 			return given.filter(([, path]) => path === hooks).map(([flag]) => flag);
 		};

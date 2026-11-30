@@ -158,6 +158,25 @@ describe("a heap snapshot", () => {
 		);
 	});
 
+	it("names its asker with no bidi override, isolate or line separator left to reorder the line", () => {
+		const said: string[] = [];
+		snapshotHeap(
+			ONE,
+			"idle",
+			{ by: "one\u202Eowt\u2066three\u2069\u2028four\u200F" },
+			{
+				...summed,
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+			},
+		);
+
+		expect(said[0]).toContain(
+			"asked by what named itself one owt three  four  over the control socket",
+		);
+	});
+
 	it("keeps the raw file in a hidden folder, it and both folders for the owner alone, folders already there too", async () => {
 		await mkdir(raws, { recursive: true, mode: 0o755 });
 		await mkdir(folder, { recursive: true, mode: 0o755 });
@@ -359,6 +378,57 @@ describe("a heap snapshot", () => {
 		expect(
 			parseSumFailure(JSON.parse(await readFile(summary, "utf8"))),
 		).toEqual({ failed: "the summing process ended by SIGKILL" });
+	});
+
+	it("keeps a whole summary its sum wrote as it failed, saying so", async () => {
+		const said: string[] = [];
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: async (raw, into) => {
+					await summed.sum(raw, into);
+					throw new Error("the summing process ended by SIGKILL");
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		expect(said[1]).toMatch(
+			/: the summing process ended by SIGKILL; its summary was written whole all the same, so it stays at /,
+		);
+		expect(
+			parseHeapSummary(JSON.parse(await readFile(summary, "utf8"))),
+		).toEqual(FIGURES);
+	});
+
+	it("says in the journal when it can't say why a sum failed where its summary would be", async () => {
+		const said: string[] = [];
+		const { summary } = snapshotHeap(
+			ONE,
+			"idle",
+			{},
+			{
+				folder,
+				say: (line) => said.push(line),
+				write: () => undefined,
+				sum: async (_raw, into) => {
+					// A folder where the failure is written aside, so it can't be.
+					await mkdir(`${into}.failed.partial`);
+					throw new Error("the summing process ended with status 1");
+				},
+			},
+		);
+
+		await vi.waitFor(() => expect(said).toHaveLength(2));
+		expect(said[1]).toContain(
+			`: the summing process ended with status 1; nor could it say so at ${summary}: `,
+		);
+		await expect(stat(summary)).rejects.toThrow("ENOENT");
 	});
 
 	it("keeps the raw file when its sum throws as it starts, still answering", async () => {

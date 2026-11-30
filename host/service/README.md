@@ -343,7 +343,15 @@ input pipeline or screen. No unit or running host is installed yet.
   says when it is summed and what became of the raw file, or why not,
   and the raw file stays when it isn't. A sum that fails, or ends
   without writing its summary, has why written where the summary would
-  be, so whoever waits for it stops waiting. It reads the file in
+  be, so whoever waits for it stops waiting: how its process ended
+  (a status, or a signal, as the OOM killer's SIGKILL) and the end of
+  what it said on stderr. That is written only once the process has
+  exited, aside and then moved into place, as the summary is, so a
+  reader finds a whole file or none, and a whole summary written as the
+  sum was ended stays. A sum runs at most 6 minutes, well inside the
+  asker's 10-minute wait, so one ended at its limit reads as failed
+  rather than as the wait running out; one still running as its
+  conversation's process exits is ended with it, saying so. It reads the file in
   chunks, so a 500 MB snapshot sums in about 5 s in about 100 MB.
   `node scripts/host-memory.ts --snapshot [--keep-raw] KIND:SESSION`
   asks for one, naming itself, and waits up to 10 minutes for it and
