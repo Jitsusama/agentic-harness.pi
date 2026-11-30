@@ -47,10 +47,12 @@ input pipeline or screen. No unit or running host is installed yet.
   as the void, kept up across a reboot. An attended host, once ready
   and its roster resumed, reads each open quest whose README names
   `stands-at-top`. It leaves one alone while a session of it may run
-  (live, idle, conflicted or unknown), adopts its newest dead session,
-  or opens a fresh one in its newest session's folder when none is
-  attached. A window session a reboot ended would otherwise wait in
-  the launcher's restore list for a person to bring it back.
+  (live, idle, conflicted or unknown). Otherwise it adopts the newest
+  session that ended, dead or detached, with a log here, unless another
+  quest holds it. Failing that, it opens a fresh one, told nothing, in
+  the newest session folder that exists here. A window session a
+  reboot ended would otherwise wait in the launcher's restore list for
+  a person to bring it back.
 - rollout.ts: what a second conversation passes, and the root a host
   runs. A host admits every conversation unless given a gate: a child
   refuses a second (child.ts), and tests give their own. The census
