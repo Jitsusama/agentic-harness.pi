@@ -11,6 +11,11 @@
  * reader here holds a write that waits on its open just as long.
  * The guard's own reads are held in tree-git.test.ts and reclaim's in
  * stranded.test.ts.
+ *
+ * Long because every case here plants the same entries, fifos and late
+ * writers beside a repository, and judging an entry before a cut asks
+ * git is one more reader of those files, so its many spellings share
+ * this file's layouts rather than copying them.
  */
 import {
 	existsSync,
