@@ -48,6 +48,11 @@
  * background job still running, such as "waiting on j27", is sent back
  * once to say where things stand (`job-wait.ts`). It speaks for that
  * run alone; keep-going and carrying on judge the run that answers.
+ *
+ * Long because its events, the `/away` command and the `away` tool are
+ * one closure sharing the session's context, its run so far and the
+ * nudge it holds back, so a split by reason would pass that state
+ * between files; the work each does lives in the modules beside it.
  */
 
 import { basename } from "node:path";
