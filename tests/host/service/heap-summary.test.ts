@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sumApart, sumEnding } from "../../../host/service/heap-sum-apart.ts";
 import {
 	type HeapSummary,
 	LARGE_STRING_BYTES,
@@ -21,8 +22,6 @@ import {
 	parseHeapSummary,
 	parseSumFailure,
 	SUM_LIMIT_MS,
-	sumApart,
-	sumEnding,
 	summarizeSnapshot,
 	TOP_ROWS,
 	writeSumFailure,
@@ -194,6 +193,10 @@ describe("a heap snapshot's summary", () => {
 			expect(said).toContain("--scope\n");
 			expect(said).toContain("--slice=agents.slice\n");
 			expect(said).toContain("--property=MemoryMax=3072M\n");
+			expect(said).toContain(
+				"--property=BindsTo=pi-conversation-k@s.service\n",
+			);
+			expect(said).toContain("--expand-environment=no\n");
 			expect(said).toMatch(/XDG_RUNTIME_DIR=\S*\/runtime\b/);
 			expect(said).not.toContain("SECRET");
 			expect(
@@ -201,6 +204,45 @@ describe("a heap snapshot's summary", () => {
 			).toEqual(summarizeSnapshot(after));
 		},
 		SUM_MS,
+	);
+
+	it(
+		"is summed directly when systemd-run can't make its scope (F1 on #2523)",
+		async () => {
+			const runtime = join(dir, "refused-runtime");
+			await mkdir(runtime, { recursive: true });
+			await writeFile(join(runtime, "bus"), "");
+			// A stand-in systemd-run refusing the scope, as the manager may.
+			const refusing = join(dir, "systemd-run-refusing");
+			await writeFile(
+				refusing,
+				"#!/bin/sh\necho 'Failed to start transient scope unit: Access denied' >&2\nexit 1\n",
+				{ mode: 0o700 },
+			);
+			const setting = (run: string) => ({
+				platform: "linux" as const,
+				cgroup:
+					"0::/user.slice/user-1000.slice/user@1000.service/agents.slice/pi-conversation-k@s.service\n",
+				env: { XDG_RUNTIME_DIR: runtime },
+				exists: (path: string) => path === join(runtime, "bus"),
+				find: (program: string) =>
+					program === "systemd-run" ? run : undefined,
+				name: "refused",
+			});
+
+			for (const [run, name, why] of [
+				[refusing, "scope", "it refuses the scope"],
+				[join(dir, "no-systemd-run"), "start", "it won't start"],
+			] as const) {
+				const into = join(dir, `refused-${name}.summary.json`);
+				await sumApart(after, into, { setting: setting(run) });
+				expect(
+					parseHeapSummary(JSON.parse(await readFile(into, "utf8"))),
+					why,
+				).toEqual(summarizeSnapshot(after));
+			}
+		},
+		SUM_MS * 2,
 	);
 
 	it(

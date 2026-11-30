@@ -66,7 +66,8 @@ import { join } from "node:path";
 import { writeHeapSnapshot } from "node:v8";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { askedBy, hostRefusal } from "./dispatch.ts";
-import { sumApart, writeSumFailure } from "./heap-summary.ts";
+import { sumApart } from "./heap-sum-apart.ts";
+import { writeSumFailure } from "./heap-summary.ts";
 
 /** Only the owner may enter the folders snapshots are written in. */
 const OWNER_ONLY_FOLDER = 0o700;
@@ -116,7 +117,7 @@ export interface SnapshotPlaces {
 	readonly write?: (file: string) => void;
 	/**
 	 * Sums the raw snapshot into the summary file named, settling once it
-	 * has; heap-summary.ts's sumApart, in a process of its own, unless given.
+	 * has; heap-sum-apart.ts's sumApart, in a process of its own, unless given.
 	 */
 	readonly sum?: (raw: string, into: string) => Promise<void>;
 	readonly now?: () => Date;

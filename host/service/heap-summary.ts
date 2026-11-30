@@ -27,12 +27,11 @@
  * file already there, and exits 1 saying why on stderr when it can't.
  * The summary is written aside and linked into place whole, so a reader
  * finds none or all of it, even of a sum killed as it writes.
- * heap-snapshot.ts runs it so, through sumApart, in a process of its own
+ * heap-snapshot.ts runs it so, through heap-sum-apart.ts, in a process of its own
  * with a bounded heap, so summing never stops the conversation's thread
  * and none of its memory lands in that conversation's process.
  */
 
-import { spawn } from "node:child_process";
 import {
 	closeSync,
 	linkSync,
@@ -44,8 +43,6 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { z } from "zod";
-import { withPi } from "../../lib/internal/process/stays-with-pi.ts";
-import { type SumSetting, sumSettingHere, sumStart } from "./heap-sum-place.ts";
 
 /** How many rows of each table a summary keeps, largest first. */
 export const TOP_ROWS = 40;
@@ -61,8 +58,6 @@ const HEADER_BYTES_MOST = 1024 * 1024;
 const CHUNK_BYTES = 1024 * 1024;
 /** Only the owner may read a summary, as only the owner may read its snapshot. */
 const OWNER_ONLY_FILE = 0o600;
-/** The heap a summing process may take, in MiB, whatever the snapshot's size. */
-const SUM_HEAP_MIB = 2048;
 /**
  * How long a summing process may run before it is ended: well inside
  * the 10 minutes scripts/host-memory.ts waits for a snapshot and its
@@ -73,7 +68,7 @@ const SUM_HEAP_MIB = 2048;
  */
 export const SUM_LIMIT_MS = 6 * 60 * 1000;
 /** How much of why a sum failed is kept, how it ended first, then its stderr's tail. */
-const REASON_CHARS = 2000;
+export const REASON_CHARS = 2000;
 /** Why a sum fails whose conversation's process exits before it ends. */
 export const OWNER_ENDED =
 	"the conversation's process ended before its sum did, so the sum was ended with it";
@@ -573,7 +568,7 @@ function summarize(reader: Reader): HeapSummary {
  * Where what goes to `into` is written first, by `whom`, so that only a
  * whole file is ever linked there.
  */
-function partOf(into: string, whom: "summed" | "failed"): string {
+export function partOf(into: string, whom: "summed" | "failed"): string {
 	return `${into}.${whom}.partial`;
 }
 
@@ -637,128 +632,6 @@ export function writeSumFailure(reason: string, into: string): boolean {
 	} finally {
 		rmSync(part, { force: true });
 	}
-}
-
-/**
- * Why a summing process that ended as `code` or `signal` says failed:
- * how it ended, then as much of what it said on stderr as is left of
- * REASON_CHARS, from its end. A SIGKILL is how the kernel's OOM killer
- * ends one, and how its limit or a stop does.
- */
-export function sumEnding(
-	code: number | null,
-	signal: string | null,
-	said: string,
-): string {
-	const how = code === null ? `by ${signal}` : `with status ${code}`;
-	const head = `the summing process ended ${how}: `;
-	const told = said.trim() || "it said nothing";
-	return `${head}${told.slice(-(REASON_CHARS - head.length))}`;
-}
-
-/** What says the process a sum runs from is exiting: the process itself, unless given. */
-export interface Exits {
-	once(event: "exit", listener: () => void): unknown;
-	off(event: "exit", listener: () => void): unknown;
-}
-
-/** How a summing process is run, unless as sumApart runs one. */
-export interface SumLimits {
-	/** How long it may run before it is ended; SUM_LIMIT_MS unless given. */
-	readonly limitMs?: number;
-	/** What says the process that started it exits; the process unless given. */
-	readonly exits?: Exits;
-	/** Where it may run, as heap-sum-place.ts reads it; this process's unless given. */
-	readonly setting?: SumSetting;
-}
-
-/**
- * Sum the snapshot at `raw` into `into` in a node process of its own,
- * started from this one's node with a heap of at most SUM_HEAP_MIB and
- * no environment, and settle once it has ended: rejected with how it
- * ended and what it said on stderr when it fails, or, once it runs past
- * its limit, when it is ended, saying so. It settles only once it has
- * exited, so a failure written then never races a summary it was
- * still writing. One still running as this process exits is ended with
- * it, and why is written where its summary would be, since nothing here
- * runs after; a kill this process can't hear, SIGKILL or the OOM killer,
- * leaves the sum's scope to end it at its RuntimeMaxSec, and its asker
- * waits its wait out. It runs where heap-sum-place.ts says: a scope of
- * its own beside this process's unit, so its memory is never the
- * conversation's.
- */
-export function sumApart(
-	raw: string,
-	into: string,
-	limits: SumLimits = {},
-): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const limitMs = limits.limitMs ?? SUM_LIMIT_MS;
-		const start = sumStart(
-			process.execPath,
-			[
-				`--max-old-space-size=${SUM_HEAP_MIB}`,
-				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-				import.meta.filename,
-				raw,
-				into,
-			],
-			{ heapMib: SUM_HEAP_MIB, limitMs },
-			limits.setting ?? sumSettingHere(),
-		);
-		const child = withPi(() =>
-			spawn(start.command, start.args, {
-				env: start.env,
-				stdio: ["ignore", "ignore", "pipe"],
-			}),
-		);
-		let said = "";
-		child.stderr.setEncoding("utf8");
-		child.stderr.on("data", (text: string) => {
-			said = `${said}${text}`.slice(-REASON_CHARS);
-		});
-		// Why this ended it, once it has.
-		let ended: string | undefined;
-		const limit = setTimeout(() => {
-			ended = `summing took longer than ${limitMs} ms, so it was ended`;
-			child.kill("SIGKILL");
-		}, limitMs);
-		const exits = limits.exits ?? process;
-		const exiting = () => {
-			child.kill("SIGKILL");
-			try {
-				writeSumFailure(OWNER_ENDED, into);
-			} catch {
-				// The process exits whatever this couldn't write.
-			}
-		};
-		exits.once("exit", exiting);
-		const settle = () => {
-			clearTimeout(limit);
-			exits.off("exit", exiting);
-		};
-		child.on("error", (error) => {
-			settle();
-			reject(error);
-		});
-		child.on("close", (code, signal) => {
-			settle();
-			try {
-				// What a sum killed as it wrote left aside.
-				rmSync(partOf(into, "summed"), { force: true });
-			} catch {
-				// Left for the next write there, which removes it first, so the
-				// sum still settles rather than throwing out of this event.
-			}
-			if (code === 0) resolve();
-			else {
-				// One ended at its limit says so first, then how it ended and
-				// what it said, as any failed sum does (F7 on #2515).
-				const how = sumEnding(code, signal, said);
-				reject(new Error(ended === undefined ? how : `${ended}; ${how}`));
-			}
-		});
-	});
 }
 
 if (import.meta.main) {

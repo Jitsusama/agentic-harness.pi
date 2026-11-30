@@ -326,6 +326,9 @@ input pipeline or screen. No unit or running host is installed yet.
   since a child may end first. One that can't read a folder or remove
   a file says why in the journal and stops no snapshot. A write that
   fails removes its partial file.
+- heap-sum-apart.ts: runs a snapshot's sum in a node process of its
+  own, where heap-sum-place.ts says, ended at its limit or with the
+  conversation's process, and settled with how it ended.
 - heap-sum-place.ts: where a snapshot's sum runs, a transient scope
   of its own in the conversation's slice when systemd can make one,
   bounded and given only `XDG_RUNTIME_DIR`, and else directly.
@@ -342,12 +345,14 @@ input pipeline or screen. No unit or running host is installed yet.
   conversation's process and may not go back to the system once it
   ends. That process runs in a scope of its own beside the
   conversation's unit, in its slice (heap-sum-place.ts), with a
-  MemoryMax of 3 GiB and a RuntimeMaxSec a minute past its limit, so
-  its memory never counts as the conversation's and an OOM kill of it
-  ends only the sum. It is never in jobs with the children the
+  MemoryMax of 3 GiB, no swap and a RuntimeMaxSec a minute past its
+  limit, bound to the conversation's service, so its memory never
+  counts as the conversation's, an OOM kill of it ends only the sum,
+  and a conversation stopped or killed ends its sum with it. It is never in jobs with the children the
   priority workflow places there, whose idle CPU weight and oomd would
   starve or end it first. Without a service or systemd to make the
-  scope, as on a Mac, it starts directly. The journal
+  scope, as on a Mac, or when systemd-run says it couldn't make it,
+  it starts directly. The journal
   says when it is summed and what became of the raw file, or why not,
   and the raw file stays when it isn't. A sum that fails, or ends
   without writing its summary, has why written where the summary would
