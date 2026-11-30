@@ -128,6 +128,67 @@ describe("the git folders a working folder holds", () => {
 		expect(namedBare(undefined, disk)).toEqual([]);
 	});
 
+	// A command writing a granted folder could plant a HEAD and an
+	// objects there, or above it, to have the grant kept from the next.
+	it("names no folder granted write, nor the one holding it, for a planted HEAD and objects", () => {
+		const disk = diskOf([
+			...WORLD,
+			"/world/trees/HEAD",
+			"/world/trees/objects/",
+			"/scratch/HEAD",
+			"/scratch/objects/",
+			"/scratch/cache/",
+		]);
+		const grants = {
+			read: [],
+			write: ["/world/trees", "/scratch/cache", "/world/world.git/objects"],
+		};
+		expect(namedBare(grants, disk)).toEqual(["/world/world.git"]);
+	});
+
+	// World's node build refuses a grant of /world itself, so a node
+	// names world.git only through what it grants inside: its write list
+	// (world-node-git-keeps-its-config-from-the-fence) is all this has.
+	it("keeps world.git under a node's own write grants, though /world is planted to lift it", () => {
+		const planted = Array.from(
+			{ length: MOST_AROUND + 1 },
+			(_, at) => `/world/planted-${at}`,
+		);
+		const disk = diskOf([...WORLD, "/world/.git/HEAD", ...planted]);
+		const grants = {
+			read: [],
+			write: [
+				"/world/trees",
+				"/world/world.git/objects",
+				"/world/world.git/refs",
+				"/world/world.git/logs",
+				"/world/world.git/worktrees",
+				"/dev/kvm",
+			],
+		};
+		const named = namedBare(grants, disk);
+		expect(named).toEqual(["/world/world.git"]);
+		const { runnable, written } = aroundGits(
+			["/world"],
+			undefined,
+			named,
+			disk,
+		);
+		expect(runnable).toEqual(["/world"]);
+		expect(written).not.toContain("/world");
+		expect(written).not.toContain("/world/world.git");
+	});
+
+	it("keeps no named repository in the session's own scratch, wherever the command works", () => {
+		const own = "/scratch/QUEST";
+		const named = [`${own}/deep/er/mirror.git`, "/scratch/other.git"];
+		const disk = diskOf([`${own}/deep/er/mirror.git/HEAD`]);
+		expect(keptUnder("/scratch", own, named, disk)).toEqual([
+			"/scratch/other.git",
+		]);
+		expect(keptUnder(own, own, named, disk)).toEqual([]);
+	});
+
 	it("keeps whole each bare repository but those in the session's own scratch", () => {
 		const own = "/scratch/QUEST";
 		expect(

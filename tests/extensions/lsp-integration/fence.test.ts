@@ -185,6 +185,26 @@ describe("the fence a session's language servers run in", () => {
 		expect(server).toContain("tsserver");
 	});
 
+	// A server runs a repository's own code, build scripts and plugins,
+	// so the repository the machine names beside its tree stays closed.
+	it("keeps a server from the bare repository the machine's grants name, though it is granted nothing", () => {
+		const git = join(root, "world.git");
+		mkdirSync(join(git, "objects"), { recursive: true });
+		writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
+		const cwd = join(root, "trees", "zone");
+		mkdirSync(cwd, { recursive: true });
+		const served = forServers({
+			kind: "fence",
+			bwrap: "/fenced/bwrap",
+			landrun: "/fenced/landrun",
+			grants: () => ({ read: [git], write: [join(git, "objects")] }),
+		});
+
+		const server = wrapFor(served, { cwd, env: {} }, home)?.("tsserver") ?? "";
+
+		expect(server).toContain(`'--ro-bind' '${git}' '${git}'`);
+	});
+
 	it("starts a server in the agent fence with none of the conversation's tokens, keys or sockets, keeping its session's id", async () => {
 		const env = {
 			PATH: "/usr/bin",

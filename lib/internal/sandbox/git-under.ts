@@ -86,34 +86,43 @@ export function keptBare(
 	gits: readonly string[],
 	own: string | undefined,
 ): string[] {
-	const owned = (git: string) =>
-		own !== undefined && (git === own || git.startsWith(`${own}/`));
-	return gits.filter((git) => isBareGit(git) && !owned(git));
+	return gits.filter((git) => isBareGit(git) && !ownedBy(git, own));
 }
 
+/** Whether `git` lies in `own`, the session's own quest scratch. */
+function ownedBy(git: string, own: string | undefined): boolean {
+	return own !== undefined && (git === own || git.startsWith(`${own}/`));
+}
+
+/** The folders of a bare repository a machine grants write to, as a World node does. */
+const GIT_PARTS = new Set(["objects", "refs", "reftable", "logs", "worktrees"]);
+
 /**
- * The bare repositories the machine's grants name: each path granted, or
- * the folder holding it, that is one, as a World node grants
- * `/world/world.git` read and its `objects` write.
+ * The bare repositories the machine's grants name: each path granted
+ * read that is one, and the folder holding a write grant to one of its
+ * own folders, as a World node grants `/world/world.git` read and its
+ * `objects` write. A folder granted write is never named itself, nor the
+ * folder holding it, since a command there could plant a `HEAD` and an
+ * `objects` and so have the grant kept from every command after it.
  */
 export function namedBare(
 	grants: MachineGrants | undefined,
 	disk: Disk = DISK,
 ): string[] {
 	if (grants === undefined) return [];
-	const named = new Set<string>();
-	for (const path of [...grants.read, ...grants.write]) {
-		for (const at of [path, dirname(path)]) {
-			if (gitFolderAt(at, disk) === at && isBareGit(at)) named.add(at);
-		}
+	const bare = (at: string) => gitFolderAt(at, disk) === at && isBareGit(at);
+	const named = new Set(grants.read.filter(bare));
+	for (const path of grants.write) {
+		const at = dirname(path);
+		if (GIT_PARTS.has(basename(path)) && bare(at)) named.add(at);
 	}
 	return [...named].sort();
 }
 
 /**
  * The bare repositories a sandbox keeps below `cwd`: those found a level
- * or two down but for the session's own (`keptBare`), and every one the
- * machine names (`namedBare`) at any depth.
+ * or two down, and every one the machine names (`namedBare`) at any
+ * depth, but for the session's own (`keptBare`), wherever `cwd` lies.
  */
 export function keptUnder(
 	cwd: string,
@@ -123,7 +132,8 @@ export function keptUnder(
 ): string[] {
 	const found = keptBare(gitFoldersUnder(cwd, disk), own);
 	const deeper = named.filter(
-		(git) => git.startsWith(`${cwd}/`) && !found.includes(git),
+		(git) =>
+			git.startsWith(`${cwd}/`) && !found.includes(git) && !ownedBy(git, own),
 	);
 	return [...found, ...deeper].sort();
 }
