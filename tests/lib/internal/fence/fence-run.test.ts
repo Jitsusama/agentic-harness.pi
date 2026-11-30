@@ -131,6 +131,11 @@ describe("reading how pi-fence was asked", () => {
 				stage: true,
 			});
 		}
+		// With no /proc named, of the machine's own (#2554's round, F10).
+		expect(fenceRunAsked(["census", "--stage"], "/w")).toEqual({
+			census: "/proc",
+			stage: true,
+		});
 		expect(FENCE_RUN_HELP).toContain("pi-fence census [--stage]");
 	});
 
