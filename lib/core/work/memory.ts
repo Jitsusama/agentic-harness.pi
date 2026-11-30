@@ -389,6 +389,17 @@ export class RecordsUnreadable extends Error {
 }
 
 /**
+ * Whether `error` is one the system raised, as a failed read of a folder
+ * or a file is, rather than a bug's: only those carry an errno code.
+ */
+function isSystemFault(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		typeof (error as NodeJS.ErrnoException).code === "string"
+	);
+}
+
+/**
  * A tree a running sweep is removing, which no session may take up: the
  * asker waits for its record to go and cuts it afresh.
  */
@@ -1475,18 +1486,21 @@ export function createTreeMemory(
 
 		async whileUnheld(path, take, facts = systemFacts) {
 			// Every reading here says whether a session holds the tree, so a
-			// fault in any is told apart, for the caller to keep the tree.
-			const records = (): readonly HeldTree[] => {
+			// fault the system raised in any is told apart, for the caller to
+			// keep the tree. Anything else, a bug's, is thrown as it came.
+			const reading = <T>(read: () => T): T => {
 				try {
-					return this.recall();
+					return read();
 				} catch (error) {
-					throw new RecordsUnreadable(error);
+					if (isSystemFault(error)) throw new RecordsUnreadable(error);
+					throw error;
 				}
 			};
+			const records = (): readonly HeldTree[] => reading(() => this.recall());
 			const found = records().find((one) => one.path === path);
 			if (found === undefined) return undefined;
 			let taken: HeldTree | undefined;
-			const keys = keysAt(found);
+			const keys = reading(() => keysAt(found));
 			const locked = new Set(keys);
 			const unlocked = (): boolean =>
 				records().some(

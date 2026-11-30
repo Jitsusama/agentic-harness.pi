@@ -21,6 +21,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	renameSync,
 	rmSync,
 	utimesSync,
 	writeFileSync,
@@ -55,6 +56,13 @@ import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
 import { at } from "../../support/at.ts";
 
 let root: string;
+
+/** A fault the system raised reading the records, as a failing disk does. */
+function readFault(): Error {
+	return Object.assign(new Error("EIO: the records' folder couldn't be read"), {
+		code: "EIO",
+	});
+}
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "work-memory-"));
@@ -1337,7 +1345,7 @@ describe("a tree a sweep is removing", () => {
 			async (unheld) => {
 				memory.recall = () => {
 					memory.recall = recall;
-					throw new Error("EIO: the records' folder couldn't be read");
+					throw readFault();
 				};
 				if (!unheld()) return false;
 				moved = true;
@@ -1347,15 +1355,85 @@ describe("a tree a sweep is removing", () => {
 		);
 
 		await expect(answer, "what the take said").rejects.toThrow(
-			new RecordsUnreadable(
-				new Error("EIO: the records' folder couldn't be read"),
-			),
+			new RecordsUnreadable(readFault()),
 		);
 		expect(moved, "the tree was moved").toBe(false);
 		expect(
 			memory.recall().map((one) => one.identity.key),
 			"the records kept",
 		).toEqual(["snapshot"]);
+	});
+
+	it("says the records couldn't be read when a take's first reading faults", async () => {
+		// Before any lock, the reading that finds the tree and the one that
+		// gathers its twins' keys say who holds it as much as the last does.
+		for (const faults of [1, 2]) {
+			const memory = memoryAt();
+			const tree = ended("snapshot");
+			memory.remember(tree);
+			const recall = memory.recall.bind(memory);
+			let read = 0;
+			// The records are read through recall first, then directly for the
+			// keys, so the second fault is a folder that can't be listed: a
+			// file stands where it was, which no permission lets a listing read.
+			const dir = join(root, "cut");
+			const away = join(root, "cut-away");
+			memory.recall = () => {
+				read += 1;
+				if (read === 1 && faults === 1) throw readFault();
+				const found = recall();
+				if (read === 1 && faults === 2) {
+					renameSync(dir, away);
+					writeFileSync(dir, "");
+				}
+				return found;
+			};
+			let moved = false;
+
+			const answer = memory.whileUnheld(
+				tree.path,
+				async () => {
+					moved = true;
+					return true;
+				},
+				sweeping(),
+			);
+
+			try {
+				await expect(
+					answer,
+					`what the take said, faulting at reading ${faults}`,
+				).rejects.toBeInstanceOf(RecordsUnreadable);
+			} finally {
+				if (existsSync(away)) {
+					rmSync(dir, { force: true });
+					renameSync(away, dir);
+				}
+			}
+			memory.recall = recall;
+			expect(moved, `the tree was moved, faulting at reading ${faults}`).toBe(
+				false,
+			);
+		}
+	});
+
+	it("throws a bug's error in a take's reading as it came", async () => {
+		// Only a fault the system raised keeps the tree; a bug ends the run,
+		// rather than hiding as a kept tree.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const recall = memory.recall.bind(memory);
+		memory.recall = () => {
+			memory.recall = recall;
+			throw new TypeError("a bug");
+		};
+
+		const answer = memory.whileUnheld(tree.path, async () => true, sweeping());
+
+		await expect(answer, "what the take said").rejects.toThrow(
+			new TypeError("a bug"),
+		);
 	});
 
 	it("isn't taken unheld while any record at its path names a running session", async () => {
