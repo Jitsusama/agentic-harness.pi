@@ -350,7 +350,16 @@ describe("a session's own words", () => {
 				logSaysOwnWords(log),
 				"a line further back than the tail isn't read",
 			).toBe(false);
+			const asked = statSync(log).size;
+			expect(
+				logSaysOwnWords(log, asked),
+				"nothing yet past where the ask left it",
+			).toBe(false);
 			appendFileSync(log, `${own}\n`);
+			expect(
+				logSaysOwnWords(log, asked),
+				"the line written past where the ask left it",
+			).toBe(true);
 			expect(logEndsOnOwnWords(log), "the line at its end is").toBe(true);
 			const linked = join(dir, "linked.jsonl");
 			symlinkSync(log, linked);
