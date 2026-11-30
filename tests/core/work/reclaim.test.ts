@@ -113,8 +113,9 @@ describe("taking back a tree nothing owns", () => {
 		async () => {
 			// An unreadable entry tells nothing of whether a cut still holds
 			// it, so taking the tree would be a guess at someone's work.
+			// No untracked file is left in it, which git would refuse to remove
+			// over anyway, so only the entry's keeping decides.
 			const { local, tree } = await repoWithTree("unread");
-			await writeFile(`${tree}/work.txt`, "wanted");
 			const entry = `${local}/.git/worktrees/unread`;
 			chmodSync(entry, 0o000);
 			try {
@@ -123,7 +124,7 @@ describe("taking back a tree nothing owns", () => {
 				]);
 
 				expect(outcome.trees[0]?.kind).toBe("refused");
-				expect(existsSync(`${tree}/work.txt`), "its work is kept").toBe(true);
+				expect(existsSync(`${tree}/.git`), "the tree is kept whole").toBe(true);
 			} finally {
 				chmodSync(entry, 0o700);
 			}
