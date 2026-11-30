@@ -194,10 +194,23 @@ export function claimLease(
 			const fd = openSync(path, "wx");
 			let ino: number;
 			try {
-				writeSync(fd, mine);
-				ino = statSync(path).ino;
-			} finally {
-				closeSync(fd);
+				try {
+					writeSync(fd, mine);
+					ino = statSync(path).ino;
+				} finally {
+					closeSync(fd);
+				}
+			} catch (error) {
+				// A lease half written, its pid missing or its close failed,
+				// would hold every keeper off until it went stale: take back
+				// what we made, and say the first failure, not the cleanup's.
+				try {
+					rmSync(path, { force: true });
+				} catch {
+					// Left for staleness to free: the write's failure is the one
+					// worth saying.
+				}
+				throw error;
 			}
 			const claimed = Date.now();
 			const renewing = setInterval(() => {
@@ -293,14 +306,22 @@ export async function keepOnce(
 	const dir = deps.dir();
 	if (!passDue(readStamp(dir), now)) return "current";
 	const lost = new AbortController();
-	const release = claimLease(
-		dir,
-		now,
-		LEASE_STALE_MS,
-		LEASE_RENEW_MS,
-		LEASE_HOLD_MS,
-		() => lost.abort(),
-	);
+	let release: (() => void) | undefined;
+	try {
+		release = claimLease(
+			dir,
+			now,
+			LEASE_STALE_MS,
+			LEASE_RENEW_MS,
+			LEASE_HOLD_MS,
+			() => lost.abort(),
+		);
+	} catch {
+		// A lease that can't be written, on a full disk or a folder gone,
+		// is a pass that can't run now, not a reason to end the session
+		// the keeper runs in: the next look tries again.
+		return "failed";
+	}
 	if (!release) return "held";
 	try {
 		// Another keeper may have finished between the look and the lease.
@@ -362,9 +383,14 @@ function startKeeper(deps: KeeperDeps, every = LOOK_EVERY_MS): () => void {
 	const timer = setInterval(() => {
 		if (looking) return;
 		looking = true;
-		void keepOnce(deps).finally(() => {
-			looking = false;
-		});
+		void keepOnce(deps)
+			.catch(() => {
+				// Nothing a look does may end the session it runs in: the ledger
+				// is kept in the background, and the next look tries again.
+			})
+			.finally(() => {
+				looking = false;
+			});
 	}, every);
 	timer.unref();
 	return () => clearInterval(timer);
