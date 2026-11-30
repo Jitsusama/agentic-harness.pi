@@ -4,7 +4,13 @@
  * newer word.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -149,5 +155,24 @@ describe("the void", () => {
 		expect(isTheVoid("/h/.local/state/void/sub", "/h")).toBe(false);
 		expect(isTheVoid("/h/.local/state/voids", "/h")).toBe(false);
 		expect(isTheVoid("/other/.local/state/void", "/h")).toBe(false);
+	});
+
+	it("is under XDG_STATE_HOME too, where core.nix puts it", () => {
+		expect(isTheVoid("/s/void", "/h", "/s")).toBe(true);
+		expect(isTheVoid("/s/void", "/h", undefined), "with no state set").toBe(
+			false,
+		);
+	});
+
+	it("is the void through a link to it", () => {
+		const home = mkdtempSync(join(tmpdir(), "void-home-"));
+		try {
+			mkdirSync(join(home, ".local/state/void"), { recursive: true });
+			const link = join(home, "bed");
+			symlinkSync(join(home, ".local/state/void"), link);
+			expect(isTheVoid(link, home, undefined)).toBe(true);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 });

@@ -31,6 +31,7 @@ import {
 	type FSWatcher,
 	mkdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	unlinkSync,
 	watch,
@@ -42,10 +43,28 @@ import { stateDir } from "../paths.ts";
 
 /**
  * Whether `cwd` is the void's folder: the conversation the person talks
- * to from bed, whose lines never end an absence, not even its own.
+ * to from bed, whose lines never end an absence, not even its own. It
+ * is `void` in the state folder, which XDG_STATE_HOME moves as core.nix
+ * follows it, and a link to it is the void too.
  */
-export function isTheVoid(cwd: string, home: string = homedir()): boolean {
-	return resolve(cwd) === join(home, ".local/state/void");
+export function isTheVoid(
+	cwd: string,
+	home: string = homedir(),
+	state: string | undefined = process.env.XDG_STATE_HOME,
+): boolean {
+	const here = realOf(cwd);
+	const roots = [join(home, ".local/state"), ...(state ? [state] : [])];
+	return roots.some((root) => realOf(join(root, "void")) === here);
+}
+
+/** A path with its links followed, or as written when it isn't there. */
+function realOf(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		// A folder that isn't there has no links to follow.
+		return resolve(path);
+	}
 }
 
 /** What the machine says about the person. */
