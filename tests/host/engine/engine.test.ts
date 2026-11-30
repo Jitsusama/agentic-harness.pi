@@ -18,12 +18,13 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Started } from "../../support/spawns.ts";
 import { hostPiFor } from "../end-to-end/support/host-pi.ts";
 import { itOnlyOn } from "../end-to-end/support/only-on.mts";
@@ -46,8 +47,16 @@ function piBin(root: string): string {
 	return manifest.bin?.pi ?? "";
 }
 
+/**
+ * How long before its case's own timeout a step is given up as hung, so
+ * it fails by its own name and what it said, not as a case timed out.
+ * Every case's limit carries it on top, so the guard falls where the
+ * case's own timeout fell before it, and passes every case that passed.
+ */
+const HANG_SAID_MS = 10_000;
+
 /** A few host starts in a row, each loading pi's whole package. */
-const HOST_LIFE_MS = 90_000;
+const HOST_LIFE_MS = 90_000 + HANG_SAID_MS;
 
 /**
  * A host's life plus the fixture's 60 s wait for a held build, so a build
@@ -57,12 +66,50 @@ const HOST_LIFE_MS = 90_000;
 const HELD_BUILD_LIFE_MS = HOST_LIFE_MS + 60_000;
 
 /**
- * A step that loads this whole harness into its conversation. On a lent
- * builder under load one took 17 to 84 s by 30 November, up from about
- * 20 s, and the background case timed out at a host's life 4 times in
- * about 60 runs, each passing again.
+ * A step that loads this whole harness into its conversation, the first
+ * of a run with nothing transpiled yet (`TRANSPILED`). On a lent builder
+ * under load one took 17 to 84 s by 30 November, and the background
+ * case timed out at a host's life 4 times in about 60 runs.
  */
 const HARNESS_STEP_LIFE_MS = HOST_LIFE_MS * 2;
+
+/** When the running case times out, set as each case starts. */
+let caseEndsAt = Number.POSITIVE_INFINITY;
+beforeEach(({ task }) => {
+	caseEndsAt = Date.now() + task.timeout;
+});
+
+/**
+ * How long a step may run before it is given up as hung: what its case
+ * has left, less {@link HANG_SAID_MS}, so a case of several steps shares
+ * its own limit among them as it always did. A step that comes once its
+ * case's time is spent fails saying so, not naming itself as hung.
+ */
+function hangAfterMs(scenario: string): number {
+	const left = caseEndsAt - HANG_SAID_MS - Date.now();
+	if (left <= 0)
+		throw new Error(
+			`the case's time ran out before its ${scenario} step began; an earlier step took it`,
+		);
+	return left;
+}
+
+/** Whether a step's failure is its hang guard's kill, not output past its buffer. */
+function hung(error: { killed?: boolean; code?: unknown }): boolean {
+	return (
+		error.killed === true && error.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+	);
+}
+
+/**
+ * Where every step's pi keeps what jiti transpiled, shared by the run as
+ * a live pi's temp folders share /tmp/jiti. jiti keeps it under
+ * tmpdir()/jiti, so a step's fresh temp folder of its own transpiled
+ * the whole harness again: 32 s a harness step on optimus on 30
+ * November, against 7 s with what an earlier step left.
+ */
+const TRANSPILED = mkdtempSync(join(tmpdir(), "hosted-engine-jiti-"));
+afterAll(() => rmSync(TRANSPILED, { recursive: true, force: true }));
 
 interface Seen {
 	readonly sessionId?: string;
@@ -273,6 +320,7 @@ function hostFolder(): string {
 	folders.push(folder);
 	for (const name of ["home", "run", "tmp"])
 		mkdirSync(join(folder, name), { recursive: true });
+	symlinkSync(TRANSPILED, join(folder, "tmp", "jiti"));
 	return folder;
 }
 
@@ -314,8 +362,17 @@ async function step(
 	scenario: string,
 	extra: Readonly<Record<string, string>> = {},
 ): Promise<Seen> {
+	const hangMs = hangAfterMs(scenario);
 	const { stdout } = await run(process.execPath, args(folder, scenario), {
 		env: sealedEnv(folder, extra),
+		timeout: hangMs,
+		killSignal: "SIGKILL",
+	}).catch((error: { killed?: boolean; code?: unknown; stderr?: string }) => {
+		if (!hung(error)) throw error;
+		const said = error.stderr?.trim() || "nothing";
+		throw new Error(
+			`the ${scenario} step hung, ending nothing in ${hangMs} ms; it said: ${said}`,
+		);
 	});
 	return JSON.parse(stdout);
 }
