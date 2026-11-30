@@ -192,6 +192,39 @@ describe("a push with a push check", () => {
 		expect(outcome.reason).toContain("(99600 more characters)");
 	});
 
+	it("cuts no character in half", async () => {
+		// A lone surrogate in a tool's answer can make a provider refuse
+		// every later request.
+		const { exec } = fakeExec(ahead);
+		const { checks } = checksOf(CHECK);
+		const { runCheck } = runEnding({
+			code: 1,
+			stdout: `${"x".repeat(399)}\u{1F525}${"y".repeat(10)}\n`,
+		});
+
+		const outcome = await createGitPublisher({ exec, checks, runCheck }).push(
+			TREE,
+		);
+
+		expect(outcome).toMatchObject({ kind: "refused" });
+		if (outcome.kind !== "refused") return;
+		expect(outcome.reason).not.toMatch(
+			/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+		);
+		expect(outcome.reason).toContain(`${"x".repeat(399)}... (12 more`);
+	});
+
+	it("pushes the commit its check passed, not whatever the branch then names", async () => {
+		const { exec, calls } = fakeExec(ahead);
+		const { checks } = checksOf(CHECK);
+		const { runCheck } = runEnding({ code: 0 });
+
+		await createGitPublisher({ exec, checks, runCheck }).push(TREE);
+
+		const push = calls.find((call) => call.args.includes("push"))?.args;
+		expect(push?.slice(-2)).toEqual(["origin", `${HEAD}:refs/heads/topic`]);
+	});
+
 	it("refuses when the branch moved while its check ran", async () => {
 		// A check that commits, as a formatter can, leaves a head nothing
 		// judged; pushing the branch then would publish it unchecked.

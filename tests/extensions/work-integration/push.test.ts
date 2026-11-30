@@ -85,12 +85,16 @@ describe("push, in a checkout with a push check", () => {
 	}
 
 	it("says the check passed before the push", async () => {
-		await checkedTree("test -d .git");
+		const path = await checkedTree("test -d .git");
 		const pushed = await work({ action: "push" });
 		expect(pushed.text).toBe(
 			`${GLYPH.tree} topic published to origin after its push check passed (test -d .git), tracking it from now on.`,
 		);
 		expect(pushed.details).toMatchObject({ checked: "test -d .git" });
+		// Pushed by its commit, which sets no upstream, so it is set after.
+		await expect(
+			git(path, "rev-parse", "--abbrev-ref", "topic@{upstream}"),
+		).resolves.toBe("origin/topic");
 	});
 
 	it("pushes nothing when the check fails", async () => {

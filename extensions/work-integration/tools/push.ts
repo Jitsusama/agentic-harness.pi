@@ -54,7 +54,9 @@ export async function publish(
 	// The checkout's push check, read from the config at each push, so
 	// an entry taken out stops it at once. A fenced session runs none: the
 	// check runs what the tree holds, which its commands can write, and
-	// this runs outside its fence, as the git guard judges it.
+	// this runs outside its fence. Read as the git guard reads this
+	// session's own fence; an unfenced session still checks a tree its
+	// fenced subagent wrote, as its own bash would run that tree's tests.
 	const publisher = createGitPublisher({
 		exec,
 		checks: configuredPushCheck,

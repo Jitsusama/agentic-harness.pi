@@ -179,6 +179,10 @@ const CHECK_LINE_CHARS = 400;
 /** The most of a failed check's tail a refusal shows, in characters. */
 const CHECK_TAIL_CHARS = 6000;
 
+/** The code units that open a surrogate pair, which no cut may end on. */
+const HIGH_SURROGATE_FIRST = 0xd800;
+const HIGH_SURROGATE_LAST = 0xdbff;
+
 /** A check's shell text, run by bash in the tree, stopped past its seconds. */
 function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
 	return spawnExec({ cwd: tree, timeoutMs: check.seconds * 1000 })("bash", [
@@ -237,16 +241,20 @@ function checkFailed(
 		ran.code === EXIT_TIMED_OUT
 			? `It ran past its ${check.seconds} seconds, so it was stopped.`
 			: `It exited ${ran.code}.`;
-	const output = [ran.stdout, ran.stderr]
-		.map((stream) => stream.trimEnd())
-		.filter((stream) => stream !== "")
-		.join("\n");
-	const lines = output === "" ? [] : output.split(/\r?\n|\r/);
+	// Read from each stream's end, never split whole, since a check may
+	// print far more than is shown (#2557's light round, D).
+	const err = lastLines(ran.stderr.trimEnd(), CHECK_TAIL_LINES);
+	const out = lastLines(
+		ran.stdout.trimEnd(),
+		CHECK_TAIL_LINES - err.lines.length,
+	);
+	const lines = [...out.lines, ...err.lines];
 	const tail = boundedTail(lines);
+	const cut = out.more || err.more || tail.length < lines.length;
 	const said =
 		tail.length === 0
 			? "It said nothing."
-			: `${tail.length < lines.length ? `Its last ${tail.length} lines` : "What it said"}, stdout then stderr:\n\n${tail.join("\n")}`;
+			: `${cut ? `Its last ${tail.length} lines` : "What it said"}, stdout then stderr:\n\n${tail.join("\n")}`;
 	return [
 		`${branch} was not pushed: its push check failed. ${ended}`,
 		`The check: ${check.run}`,
@@ -265,15 +273,47 @@ function boundedTail(lines: readonly string[]): string[] {
 	const tail: string[] = [];
 	let left = CHECK_TAIL_CHARS;
 	for (const line of lines.slice(-CHECK_TAIL_LINES).reverse()) {
+		const kept = wholeCharacters(line, CHECK_LINE_CHARS);
 		const shown =
-			line.length > CHECK_LINE_CHARS
-				? `${line.slice(0, CHECK_LINE_CHARS)}... (${line.length - CHECK_LINE_CHARS} more characters)`
+			kept.length < line.length
+				? `${kept}... (${line.length - kept.length} more characters)`
 				: line;
 		if (shown.length > left) break;
 		left -= shown.length;
 		tail.unshift(shown);
 	}
 	return tail;
+}
+
+/**
+ * The last `most` lines of `stream`, found from its end, and whether
+ * any came before them.
+ */
+function lastLines(
+	stream: string,
+	most: number,
+): { lines: string[]; more: boolean } {
+	const lines: string[] = [];
+	let end = stream.length;
+	while (lines.length < most && end > 0) {
+		const start = stream.lastIndexOf("\n", end - 1) + 1;
+		lines.unshift(stream.slice(start, end).replace(/\r$/, ""));
+		end = start - 1;
+	}
+	return { lines, more: end > 0 };
+}
+
+/**
+ * The first `most` code units of `line`, one fewer where the cut would
+ * split a surrogate pair: a lone half in a tool's answer can make a
+ * provider refuse every later request (#2557's light round, B).
+ */
+function wholeCharacters(line: string, most: number): string {
+	if (line.length <= most) return line;
+	const before = line.charCodeAt(most - 1);
+	const splits =
+		before >= HIGH_SURROGATE_FIRST && before <= HIGH_SURROGATE_LAST;
+	return line.slice(0, splits ? most - 1 : most);
 }
 
 /** Publish with plain git. */
@@ -384,8 +424,16 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			// Lease, never bare force. The lease is what turns "overwrite it"
 			// into "overwrite it if it is still what I last saw".
 			if (options.replace) args.push("--force-with-lease");
-			if (!tracked) args.push("--set-upstream");
-			args.push(remote, branch);
+			// What a check passed is pushed by its commit, so a head moved
+			// since, while the push waits its turn, never goes up as checked
+			// (#2557's light round, A). Git sets no upstream from a commit, so
+			// it is set after.
+			const checked = running !== undefined ? pushing : undefined;
+			if (!tracked && checked === undefined) args.push("--set-upstream");
+			args.push(
+				remote,
+				checked === undefined ? branch : `${checked}:refs/heads/${branch}`,
+			);
 
 			const result = await exec("git", args);
 			if (result.code !== 0) {
@@ -444,6 +492,15 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			// politely did nothing.
 			const said = `${result.stdout}\n${result.stderr}`;
 			await recordRemote(exec, treePath, remote, branch, pushing);
+			if (!tracked && checked !== undefined) {
+				await exec("git", [
+					"-C",
+					treePath,
+					"branch",
+					`--set-upstream-to=${remote}/${branch}`,
+					branch,
+				]);
+			}
 			if (said.includes("Everything up-to-date")) {
 				return { kind: "already-there", branch, remote };
 			}
