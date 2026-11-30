@@ -111,12 +111,23 @@ export function startIn(name: string, args: string[]): WriteCall | undefined {
 		if (program === "pi" && startsNoAgent(args)) return undefined;
 		return { action: program, kind: "start" };
 	}
+	const preloaded = RUNNERS.has(name) ? loadedFirst(args) : [];
+	if (preloaded.some((module) => PI_CLI.test(module))) {
+		return { action: "pi", kind: "start" };
+	}
+	const host = preloaded.find((module) => HOST_SCRIPT.test(module));
+	if (host !== undefined) return hostStart(host);
 	const script = RUNNERS.has(name) ? scriptRun(args) : name;
 	if (script !== undefined && PI_CLI.test(script)) {
 		const after = args.slice(args.indexOf(script) + 1);
 		return startsNoAgent(after) ? undefined : { action: "pi", kind: "start" };
 	}
 	if (script === undefined || !HOST_SCRIPT.test(script)) return undefined;
+	return hostStart(script);
+}
+
+/** The start of the host or move `script`, one of `HOST_SCRIPT`'s. */
+function hostStart(script: string): WriteCall {
 	const moves =
 		script
 			.split("/")
@@ -143,6 +154,21 @@ const RUNNER_VALUED = new Set([
 	"--env-file",
 	"--env-file-if-exists",
 ]);
+
+/**
+ * Every value a runner's valued option is given, as the next word or
+ * after `=`. Each is checked as a start in its own right: a module
+ * loaded first runs in full, and a runner reading such an option
+ * another way (deno's `-r` is `--reload`) has its script read here.
+ */
+function loadedFirst(args: string[]): string[] {
+	return args.flatMap((word, at) => {
+		const [option = "", value] = word.split(/[=](.*)/su);
+		if (value !== undefined && RUNNER_VALUED.has(option)) return [value];
+		const next = args[at + 1];
+		return RUNNER_VALUED.has(word) && next !== undefined ? [next] : [];
+	});
+}
 
 /**
  * The script a runner runs: its first word named as a script, so an

@@ -353,6 +353,12 @@ describe("writesInBash", () => {
 			"node -r ./preload.cjs --import x.mjs scripts/pi-host.mjs",
 			"pi pi-host",
 		);
+		// A module loaded first runs in full, so a host given as one starts.
+		held("node --import ./scripts/pi-host.ts x.mjs attended", "pi pi-host");
+		held("node --import=./scripts/pi-host.mjs x.mjs", "pi pi-host");
+		held("node -r ./scripts/pi-carry.ts x.mjs", "pi pi-carry");
+		// deno's -r is --reload, taking no value.
+		held("deno run -r scripts/pi-host.ts", "pi pi-host");
 		held("./scripts/host-take-up.ts", "pi host-take-up");
 		held("systemd-run --user --unit=x -p RuntimeMaxSec=60 -- pi", "pi");
 		held("systemd-run --user --unit x --slice app.slice pi", "pi");

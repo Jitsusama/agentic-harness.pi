@@ -517,6 +517,34 @@ describe("sweepGone", () => {
 		expect(await readdir(join(root, "nested", "inner"))).toEqual(["kept"]);
 	});
 
+	it.each([
+		["names no install", undefined],
+		["names a gone install", "no-such-install"],
+	])(
+		"follows no link standing as a folder in the cache that %s",
+		async (_, named) => {
+			// A link there leads anywhere, a person's own files among them.
+			const cache = join(root, "cache");
+			const outside = join(root, "outside");
+			await mkdir(cache);
+			await mkdir(outside);
+			await writeFile(join(outside, "kept"), "x");
+			if (named !== undefined)
+				await writeFile(
+					join(outside, "root"),
+					`${join(root, named)}\n${VERSION}`,
+				);
+			await utimes(outside, daysAgo(1), daysAgo(1));
+			await symlink(outside, join(cache, "linked"));
+
+			await sweep(undefined, cache);
+
+			expect((await readdir(outside)).sort()).toEqual(
+				named === undefined ? ["kept"] : ["kept", "root"],
+			);
+		},
+	);
+
 	it("leaves a folder whose install can't be looked at now for a later sweep", async () => {
 		const shut = join(root, "shut");
 		await mkdir(join(shut, "install"), { recursive: true });
