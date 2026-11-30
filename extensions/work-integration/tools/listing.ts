@@ -494,6 +494,8 @@ async function setUnreadAside(
 	let others = 0;
 	let locked = false;
 	let unseen: string | undefined;
+	let unseenWhich =
+		"git's entry for it, where its .git points, couldn't be looked at";
 	let working = false;
 	let tried = false;
 	// The parting keeps the `.git` as `.git-was` unless the tree holds one
@@ -507,6 +509,7 @@ async function setUnreadAside(
 			const lock = lockState(path);
 			if (lock?.kind === "unseen") {
 				unseen = lock.code;
+				if (lock.of === "git file") unseenWhich = "its .git couldn't be read";
 				throw new Error(unseen);
 			}
 			if (lock?.kind === "hand") {
@@ -525,7 +528,7 @@ async function setUnreadAside(
 	} catch (error) {
 		if (unseen !== undefined) {
 			return refuse(
-				`${GLYPH.refused} Git won't run in ${where}, and git's entry for it, where its .git points, couldn't be looked at (${unseen}), so whether it is locked can't be told. Nothing moved, and it is still held: release it again once that folder can be read.`,
+				`${GLYPH.refused} Git won't run in ${where}, and ${unseenWhich} (${unseen}), so whether it is locked can't be told. Nothing moved, and it is still held: release it again once that can be read.`,
 			);
 		}
 		if (locked) {

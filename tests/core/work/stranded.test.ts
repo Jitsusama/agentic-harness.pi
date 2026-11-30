@@ -51,6 +51,7 @@ import {
 	handLocked,
 	handLockedIn,
 	LOCK_STALE_MS,
+	lockState,
 	lockUnseen,
 } from "../../../lib/core/work/tree-entries.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
@@ -483,6 +484,38 @@ describe("splitStranded", () => {
 				expect(split.kept[0]?.why).not.toContain("git worktree unlock");
 			} finally {
 				chmodSync(gitDir, 0o700);
+			}
+		},
+	);
+
+	it.skipIf(process.getuid?.() === 0)(
+		"keeps a tree whose .git won't read, as one whose lock can't be looked at",
+		async () => {
+			// Read as naming no entry, a .git that fails to read, as one does
+			// with too many files open, would let a tree somebody locked be moved.
+			const gitDir = standingGitDir("snapshot-g");
+			const path = treeNaming("snapshot-g", gitDir);
+			writeFileSync(join(gitDir, "locked"), "on a drive\n");
+			const dotGit = join(path, ".git");
+			chmodSync(dotGit, 0o000);
+			try {
+				expect(handLocked(path), "kept, as a lock may stand").toBe(true);
+				expect(lockUnseen(path)).toBe("EACCES");
+				expect(lockState(path)).toEqual({
+					kind: "unseen",
+					code: "EACCES",
+					of: "git file",
+				});
+				const split = await splitStranded([{ path, why: REFUSED }], {
+					busyAmong: nobody,
+				});
+				// Its entry reads fine, so that isn't where it sends anyone.
+				expect(split.kept[0]?.why).toMatch(
+					/its \.git couldn't be read \(EACCES\)/,
+				);
+				expect(split.kept[0]?.why).not.toContain("git's entry");
+			} finally {
+				chmodSync(dotGit, 0o600);
 			}
 		},
 	);

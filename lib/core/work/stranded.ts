@@ -216,7 +216,11 @@ function makingWhy(path: string, now: number): string | undefined {
 	// Read once, so a second read failing can't say the hand lock's words.
 	const lock = lockState(path);
 	if (lock?.kind === "unseen") {
-		return `git won't read it, and git's entry for it, where its .git points, couldn't be looked at (${lock.code}), so whether it is locked can't be told and it stays; once that folder can be read, \`work tidy\` judges it again, or move it aside by hand`;
+		const which =
+			lock.of === "git file"
+				? "its .git couldn't be read"
+				: "git's entry for it, where its .git points, couldn't be looked at";
+		return `git won't read it, and ${which} (${lock.code}), so whether it is locked can't be told and it stays; once that can be read, \`work tidy\` judges it again, or move it aside by hand`;
 	}
 	if (lock?.kind === "hand") return HAND_LOCKED;
 	if (cutRunning(path, now)) {

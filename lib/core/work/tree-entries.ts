@@ -27,6 +27,7 @@ export const LOCK_STALE_MS = 60 * 60 * 1000;
  */
 export function cutRunning(path: string, now = Date.now()): boolean {
 	const gitDir = namedGitDir(path);
+	// A `.git` that won't read says no cut, and {@link lockState} keeps it.
 	return (
 		gitDir !== undefined && lockedSince(gitDir, now) && !lockedByHand(gitDir)
 	);
@@ -39,8 +40,9 @@ export function cutRunning(path: string, now = Date.now()): boolean {
  * here takes away, however old the lock.
  */
 export function handLocked(path: string): boolean {
-	const gitDir = namedGitDir(path);
-	return gitDir !== undefined && lockedByHand(gitDir);
+	const named = gitDirOf(path);
+	if (named.kind === "unread") return true;
+	return named.kind === "named" && lockedByHand(named.dir);
 }
 
 /**
@@ -53,31 +55,43 @@ export function handLocked(path: string): boolean {
  * be seen may not be there for `git worktree unlock` to take away.
  */
 export function lockUnseen(path: string): string | undefined {
-	const gitDir = namedGitDir(path);
-	return gitDir === undefined ? undefined : entryLockUnseen(gitDir);
+	const named = gitDirOf(path);
+	if (named.kind === "unread") return named.code;
+	return named.kind === "named" ? entryLockUnseen(named.dir) : undefined;
 }
 
 /**
  * What one look at a git entry's lock found: none standing, a cut's
  * English one, one locked for any other reason or standing as something
  * other than a plain file, which is read as a hand lock, or one that
- * couldn't be looked at or read, with the error that kept it.
+ * couldn't be looked at or read, with the error that kept it and whether
+ * it was the tree's own `.git` or the entry it names that wouldn't read.
  */
 type LockState =
 	| { readonly kind: "none" }
 	| { readonly kind: "cut" }
 	| { readonly kind: "hand" }
-	| { readonly kind: "unseen"; readonly code: string };
+	| {
+			readonly kind: "unseen";
+			readonly code: string;
+			readonly of: "git file" | "entry";
+	  };
 
 /**
  * What the lock in the git entry the worktree at `path` names says, read
  * once, so a caller telling an unseen lock from a hand lock asks a single
  * reading rather than two that may differ: nothing when `.git` names no
- * entry.
+ * entry. A `.git` that won't read, as too many open files leave it, says
+ * no more of a lock than one that won't read itself, so it answers as
+ * unseen rather than as no entry, which would let a tree somebody locked
+ * be moved.
  */
 export function lockState(path: string): LockState | undefined {
-	const gitDir = namedGitDir(path);
-	return gitDir === undefined ? undefined : entryLock(gitDir);
+	const named = gitDirOf(path);
+	if (named.kind === "unread") {
+		return { kind: "unseen", code: named.code, of: "git file" };
+	}
+	return named.kind === "named" ? entryLock(named.dir) : undefined;
 }
 
 /** What git's entry `entry`'s lock says, read once: {@link LockState}. */
@@ -88,12 +102,16 @@ function entryLock(entry: string): LockState {
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code;
 		if (code === "ENOENT" || code === "ENOTDIR") return { kind: "none" };
-		return { kind: "unseen", code: code ?? "an error with no code" };
+		return {
+			kind: "unseen",
+			code: code ?? "an error with no code",
+			of: "entry",
+		};
 	}
 	const reading = readPlainSaying(lock);
 	switch (reading.kind) {
 		case "unread":
-			return { kind: "unseen", code: reading.code };
+			return { kind: "unseen", code: reading.code, of: "entry" };
 		case "plain":
 			// An empty lock is `git worktree lock`'s with no reason given. A
 			// read between git's open of its own lock and its write of
@@ -225,6 +243,127 @@ export function namingCount(commonDir: string, path: string): number {
 }
 
 /**
+ * What {@link oddFileIn} answers for an entry whose `commondir` says
+ * anything but the `../..` git writes, so names some other folder.
+ */
+const COMMON_ELSEWHERE = "commondir elsewhere";
+
+/**
+ * What {@link oddFileIn} answers for an entry whose HEAD is neither of
+ * the two things git writes there, so may name any ref git then reads.
+ */
+const HEAD_UNLIKE_GITS = "head unlike git's";
+
+/**
+ * What {@link oddFileIn} answers for an entry whose HEAD's branch, where
+ * git reads it, is no plain file, is reached through a linked folder, or
+ * names another ref, which git follows.
+ */
+const BRANCH_UNLIKE_GITS = "branch unlike git's";
+
+/**
+ * What {@link oddFileIn} answers for an entry whose packed refs, where
+ * git reads them for its branch, are no plain file.
+ */
+const PACKED_UNLIKE_GITS = "packed refs unlike git's";
+
+/**
+ * What {@link oddFileIn} answers for an entry holding a file git reads
+ * that couldn't be read here for want of a file to open it with, which
+ * git, with files of its own, may not share.
+ */
+const UNREAD_NOW = "unread now";
+
+/**
+ * What the words for a HEAD or commondir unlike git's say first: a
+ * worktree add beside the entry writes each file in turn, so for a
+ * moment one may be empty, which asking again finds whole.
+ */
+const UNLESS_BEING_MADE =
+	"if a worktree is being cut beside it, ask again in a moment; otherwise";
+
+/**
+ * The errors of a process out of files to open: git, opening its own,
+ * may read what these stop here. Any other error stops git's read too,
+ * which then fails rather than waits.
+ */
+const OUT_OF_FILES = new Set(["EMFILE", "ENFILE"]);
+
+/**
+ * A HEAD as git writes one: a commit's hash, as a detached tree's is,
+ * or the branch it is on, one line each. A HEAD naming anything else
+ * would have git follow it to a file whatever ran in the tree chose, and
+ * git's ways of reading a name are too many to follow here, so none is.
+ */
+const HEAD_AS_GIT_WRITES =
+	/^(?:[0-9a-f]{40}|[0-9a-f]{64}|ref: refs\/heads\/([^\n]+))\n$/;
+
+/**
+ * The branch a reftable repository's entry names in HEAD, a name git
+ * refuses as a branch, so that a git without reftable stops there. Its
+ * refs are in reftable's tables, which aren't judged here.
+ */
+const REFTABLE_STUB = ".invalid";
+
+/** Characters git refuses anywhere in a ref's name. */
+const REFUSED_IN_REFS = /[~^:?*[\\]|@\{|\.\./;
+
+/**
+ * Whether `part`, between a branch name's slashes, is as git allows it:
+ * not empty, never `.`-led nor ending `.lock`, and with no control
+ * character, space or DEL. A name in any script passes, as git takes
+ * one; a byte that isn't UTF-8 reads here as U+FFFD, so would name one
+ * file to this check and another to git, and is refused with the NUL.
+ */
+function partAsGitAllows(part: string): boolean {
+	if (part === "" || part.startsWith(".") || part.endsWith(".lock")) {
+		return false;
+	}
+	return [...part].every((character) => {
+		const point = character.codePointAt(0) ?? 0;
+		return point > 0x20 && point !== 0x7f && point !== 0xfffd;
+	});
+}
+
+/**
+ * Whether `name`, after `refs/heads/`, names a branch as git names one:
+ * each part as {@link partAsGitAllows} takes it, and the whole ending in
+ * no dot, which git asks of the whole name alone, so `v1./fix` passes.
+ */
+function branchNamedAsGitNames(name: string): boolean {
+	return (
+		!REFUSED_IN_REFS.test(name) &&
+		!name.endsWith(".") &&
+		name.split("/").every(partAsGitAllows)
+	);
+}
+
+/**
+ * The first folder on the way from `top` to `file`, a path of `/`-joined
+ * names under it, that is a link, or nothing. A look at `file` itself
+ * follows every folder on its way, and a link among them, which whatever
+ * ran in a tree may have made, can lead to a mount that never answers.
+ * A folder not there, or one that won't be looked at, fails git too.
+ * Each folder is looked at once, and the file then reached through them
+ * again, so a command swapping a folder for a link between the two looks
+ * could still lead there; that needs such a mount already there, and
+ * is accepted here.
+ */
+function linkOnTheWay(top: string, file: string): string | undefined {
+	const names = file.split("/").slice(0, -1);
+	for (const at of names.keys()) {
+		const folder = names.slice(0, at + 1).join("/");
+		try {
+			if (lstatSync(join(top, folder)).isSymbolicLink()) return folder;
+		} catch {
+			// Not there, or not looked at: git's own read fails as well.
+			return undefined;
+		}
+	}
+	return undefined;
+}
+
+/**
  * The files of each entry git reads whenever it lists its worktrees, in
  * `worktree list` and in the listing `worktree add` makes before it cuts:
  * its HEAD, its gitdir and its commondir as it opens the entry's refs,
@@ -245,18 +384,106 @@ const EVERY_ENTRY_READS = [
 ];
 
 /**
- * The ref of the entry's own that its HEAD names, which git reads from
- * the entry as it resolves that HEAD, or nothing: git keeps only refs
- * under `refs/worktree/`, `refs/bisect/` and `refs/rewritten/` in the
- * entry, and a HEAD naming any other is read from the common folder.
+ * Where git reads the refs of `entry` that aren't its own: the common
+ * folder, where its `commondir` says `../..` as git writes it; `own`
+ * where it names none, as git then reads every ref from the entry;
+ * or the repository's own folder by its whole path, with or without one
+ * trailing slash, as libgit2 may write it; `elsewhere` for anything
+ * else, which whatever ran in the tree may have chosen so git reads a
+ * fifo it waits on; or `unread` where it couldn't be read for a reason
+ * git may not share. It is judged as text, never followed, so a path the
+ * tree chose, such as a mount that doesn't answer, is never looked up
+ * here.
  */
-function ownRefNamed(entry: string): string | undefined {
-	const head = readPlain(join(entry, "HEAD"));
-	const named = /^ref: (refs\/(?:worktree|bisect|rewritten)\/\S+)/.exec(
-		head ?? "",
-	)?.[1];
-	// Git refuses a ref with a `..` in it, and one would climb out.
-	return named === undefined || named.includes("..") ? undefined : named;
+function refFolderOf(entry: string): "common" | "own" | "elsewhere" | "unread" {
+	const reading = readPlainSaying(join(entry, "commondir"));
+	if (reading.kind === "none") return "own";
+	if (reading.kind === "unread") {
+		return OUT_OF_FILES.has(reading.code) ? "unread" : "common";
+	}
+	// One that isn't plain is found by its kind among the entry's files.
+	if (reading.kind !== "plain") return "common";
+	// Git strips only the line's ending before it reads the folder.
+	const said = reading.text.replace(/[\r\n]+$/, "");
+	const repository = dirname(dirname(entry));
+	return ["../..", repository, `${repository}/`].includes(said)
+		? "common"
+		: "elsewhere";
+}
+
+/**
+ * Whether the plain file at `path` is one git reads whole and stops at,
+ * rather than a fifo, or one naming a further ref, which git would follow:
+ * what {@link oddFileIn} asks of a HEAD's branch, where git reads it. Not
+ * there, or unread as git's read fails too, is sound: git then fails
+ * rather than waits.
+ */
+function branchFile(path: string): "sound" | "odd" | "unread" {
+	const kind = packedFile(path, false);
+	if (kind !== "sound") return kind;
+	const reading = readPlainSaying(path);
+	if (reading.kind === "unread") {
+		return OUT_OF_FILES.has(reading.code) ? "unread" : "sound";
+	}
+	if (reading.kind === "other") return "odd";
+	return reading.kind === "plain" && /^ref:/.test(reading.text)
+		? "odd"
+		: "sound";
+}
+
+/**
+ * Whether `path` is a plain file, or none, judged by its kind alone, as
+ * the packed refs git reads for a branch are: a line in them git can't
+ * read fails git rather than holding it, so they are never read here.
+ * Where `followingALink`, as in the repository's own folder, whose
+ * packed refs a layout such as git-new-workdir's keeps as a link to a
+ * store, a link is followed once and must reach a plain file; that look
+ * waits only on a mount that never answers, already there.
+ */
+function packedFile(
+	path: string,
+	followingALink: boolean,
+): "sound" | "odd" | "unread" {
+	try {
+		const stat = lstatSync(path);
+		if (followingALink && stat.isSymbolicLink()) {
+			return statSync(path).isFile() ? "sound" : "odd";
+		}
+		return stat.isFile() ? "sound" : "odd";
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code ?? "";
+		return OUT_OF_FILES.has(code) ? "unread" : "sound";
+	}
+}
+
+/**
+ * What `entry`'s HEAD holds, judged against what git writes there: the
+ * branch it names, a commit, a HEAD git never writes, one that won't read
+ * for want of files, or none to read, which fails git rather than holds
+ * it. A HEAD that is no plain file is found by the entry's files' check.
+ */
+function headOf(
+	entry: string,
+):
+	| { readonly kind: "branch"; readonly name: string }
+	| { readonly kind: "commit" | "odd" | "unread" | "unjudged" } {
+	const reading = readPlainSaying(join(entry, "HEAD"));
+	if (reading.kind === "unread") {
+		return { kind: OUT_OF_FILES.has(reading.code) ? "unread" : "unjudged" };
+	}
+	if (reading.kind !== "plain") return { kind: "unjudged" };
+	// A HEAD past the read's limit is cut short, so matches no whole line.
+	const found = HEAD_AS_GIT_WRITES.exec(reading.text);
+	if (found === null) return { kind: "odd" };
+	const name = found[1];
+	if (name === undefined) return { kind: "commit" };
+	if (name === REFTABLE_STUB) return { kind: "unjudged" };
+	// A name git refuses, a `..` that would climb out among them, or one
+	// the file system would read otherwise, as a NUL ends it, which also
+	// keeps every path built from it one node can open.
+	return branchNamedAsGitNames(name)
+		? { kind: "branch", name }
+		: { kind: "odd" };
 }
 
 /**
@@ -272,56 +499,102 @@ function ownRefNamed(entry: string): string | undefined {
 export function oddLockIn(
 	commonDir: string,
 	path?: string,
-): string | undefined {
+): OddEntry | undefined {
 	const naming =
 		path === undefined ? undefined : new Set(entriesNaming(commonDir, path));
-	return everyEntry(commonDir).find(
-		(entry) =>
-			oddFileIn(entry, naming === undefined || naming.has(entry)) !== undefined,
-	);
+	for (const entry of everyEntry(commonDir)) {
+		const found = oddFileIn(entry, naming === undefined || naming.has(entry));
+		if (found !== undefined) return { entry, found };
+	}
+	return undefined;
 }
 
 /**
- * The name of the first file git would read in `entry`, its lock among
- * them when `withLock`, that is there but isn't a plain file, or nothing.
+ * One of git's entries that {@link oddLockIn} found git would wait on,
+ * and what in it, as found that once, so the words for it read nothing
+ * again that may answer otherwise.
+ */
+type OddEntry = { readonly entry: string; readonly found: string };
+
+/**
+ * What in `entry` git would wait on reading, its lock among the files
+ * when `withLock`, or nothing: the first of its files that is there but
+ * isn't a plain file, or has a link among the folders on its way; a
+ * commondir naming another folder; a HEAD unlike
+ * git's; the branch it names, where git reads it, unlike git's; or a
+ * file that couldn't be read for want of files to open it with.
  */
 function oddFileIn(entry: string, withLock: boolean): string | undefined {
-	const own = ownRefNamed(entry);
+	const folder = refFolderOf(entry);
 	const names = [
 		...(withLock ? ["locked"] : []),
 		...EVERY_ENTRY_READS,
-		...(own === undefined ? [] : [own]),
+		...(folder === "own" ? ["packed-refs"] : []),
 	];
-	return names.find((name) => {
+	// Each file's kind first, since a file that is no plain file, or a
+	// folder on its way that is a link, is said by its name, whatever
+	// reading it would have answered.
+	for (const name of names) {
+		const link = linkOnTheWay(entry, name);
+		if (link !== undefined) return link;
 		try {
-			return !lstatSync(join(entry, name)).isFile();
+			if (!lstatSync(join(entry, name)).isFile()) return name;
 		} catch {
 			// Not there, or one git couldn't read either, which fails git
 			// rather than holding it.
-			return false;
 		}
-	});
+	}
+	if (folder === "elsewhere") return COMMON_ELSEWHERE;
+	if (folder === "unread") return UNREAD_NOW;
+	const head = headOf(entry);
+	if (head.kind === "odd") return HEAD_UNLIKE_GITS;
+	if (head.kind === "unread") return UNREAD_NOW;
+	if (head.kind !== "branch") return undefined;
+	// Where git reads the branch: the repository's own folder, or the
+	// entry where it names none, its packed refs beside it.
+	// A fenced command can write the repository's refs, so from below its
+	// refs folder each folder and the branch are judged as in an entry. The
+	// refs folder itself may be a link, as git-new-workdir makes it: a
+	// link there to a fifo fails the walk below it rather than waiting.
+	const own = folder === "own";
+	const refs = own ? entry : dirname(dirname(entry));
+	const way = own
+		? linkOnTheWay(refs, `refs/heads/${head.name}`)
+		: linkOnTheWay(join(refs, "refs"), `heads/${head.name}`);
+	if (way !== undefined) return BRANCH_UNLIKE_GITS;
+	const branch = branchFile(join(refs, "refs", "heads", head.name));
+	if (branch === "odd") return BRANCH_UNLIKE_GITS;
+	const packed = packedFile(join(refs, "packed-refs"), !own);
+	if (packed === "odd") return PACKED_UNLIKE_GITS;
+	return [branch, packed].includes("unread") ? UNREAD_NOW : undefined;
 }
 
 /**
- * What to say of git's entry `entry`, in which {@link oddLockIn} found a
- * file git reads that isn't a plain file, so that nothing runs git over it.
+ * What to say of git's entry `odd.entry`, in which {@link oddLockIn}
+ * found what git would wait on, so that nothing runs git over it.
  */
-export function oddLockWords(entry: string): string {
-	const found = oddFileIn(entry, true) ?? "locked";
-	// A ref's name is whatever ran in the tree wrote into HEAD, so it is
-	// said in words of ours rather than repeated.
-	const file = found.startsWith("refs/")
-		? "the ref its HEAD names"
-		: `its ${found}`;
+export function oddLockWords(odd: OddEntry): string {
+	const { entry, found } = odd;
+	if (found === HEAD_UNLIKE_GITS) {
+		return `git's entry at ${entry} holds its HEAD as git never writes it, neither a commit nor a branch named as git names one, which a sandboxed command may have written so git reads a file that waits, so git isn't asked; ${UNLESS_BEING_MADE} write the branch it should be on, or its commit, into that entry's HEAD by hand, and ask again`;
+	}
+	if (found === BRANCH_UNLIKE_GITS) {
+		return `the branch git's entry at ${entry} has its HEAD on is something other than a plain file holding a commit, reached through folders that are no links, which a sandboxed command may have made so git reads a file that waits, so git isn't asked; put that entry's HEAD on another branch or a commit by hand, or mend that branch's ref without reading it, and ask again`;
+	}
+	if (found === PACKED_UNLIKE_GITS) {
+		return `the packed refs git reads for its entry at ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;
+	}
+	if (found === COMMON_ELSEWHERE) {
+		return `git's entry at ${entry} says, in its commondir, something other than the ../.. git writes there, so names another folder, which a sandboxed command may have chosen, and git would read refs there that may wait, so git isn't asked; ${UNLESS_BEING_MADE} write ../.. into that entry's commondir by hand, as git does, and ask again`;
+	}
+	if (found === UNREAD_NOW) {
+		return `a file git reads for its entry at ${entry} couldn't be read just now, as too many open files leave it, so whether git would wait on it can't be told and git isn't asked; ask again in a moment`;
+	}
 	const held =
 		found === "locked"
 			? "is locked by something other than a plain file"
-			: `holds ${file} as something other than a plain file`;
-	const moved = found.startsWith("refs/")
-		? "that ref"
-		: `that entry's ${found}`;
-	return `git's entry at ${entry} ${held}, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; move ${moved} aside by hand, without reading it, and ask again`;
+			: `holds its ${found} as something other than a plain file`;
+	return `git's entry at ${entry} ${held}, which git never writes and a sandboxed command may have, and git would wait on reading it, so git isn't asked; move that entry's ${found} aside by hand, without reading it, and ask again`;
 }
 
 /** Every folder among git's entries in the repository at `commonDir`. */
@@ -448,8 +721,28 @@ export function awayFromRepository(path: string): boolean {
 	}
 }
 
+/**
+ * The git folder a worktree's `.git` file names, nothing named, or the
+ * error that kept it from being read, as too many open files leave it,
+ * which says nothing of what it names.
+ */
+function gitDirOf(
+	path: string,
+):
+	| { readonly kind: "named"; readonly dir: string }
+	| { readonly kind: "none" }
+	| { readonly kind: "unread"; readonly code: string } {
+	const reading = readPlainSaying(join(path, ".git"));
+	if (reading.kind === "unread") return reading;
+	const text = reading.kind === "plain" ? reading.text : "";
+	const said = /^gitdir: (.+)$/m.exec(text)?.[1];
+	return said === undefined
+		? { kind: "none" }
+		: { kind: "named", dir: resolve(path, said.trim()) };
+}
+
 /** The git folder a worktree's `.git` file names, or nothing. */
 function namedGitDir(path: string): string | undefined {
-	const said = /^gitdir: (.+)$/m.exec(readPlain(join(path, ".git")) ?? "")?.[1];
-	return said === undefined ? undefined : resolve(path, said.trim());
+	const named = gitDirOf(path);
+	return named.kind === "named" ? named.dir : undefined;
 }
