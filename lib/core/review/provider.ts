@@ -46,6 +46,12 @@ export interface RepoProbe {
 	remoteUrls?: string[];
 	/** The `origin` remote's URL among them, where changes go by convention. */
 	origin?: string;
+	/**
+	 * Why git wouldn't run in the folder at all, as the guard on git run
+	 * outside the fence said, when it refused: a checkout it won't read
+	 * is no checkout to claim, and no pin can change that.
+	 */
+	refused?: string;
 }
 
 /** Which changes to list. */

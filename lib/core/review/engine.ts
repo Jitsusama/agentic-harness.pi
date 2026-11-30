@@ -11,6 +11,7 @@
  */
 
 import { dirname } from "node:path";
+import { GIT_REFUSED } from "../../internal/sandbox/tree-git.ts";
 import type { Exec } from "../exec/index.ts";
 import { run } from "../exec/index.ts";
 import { resolveRepo, resolveTarget } from "./bind.ts";
@@ -165,6 +166,12 @@ export function createReviewEngine(deps: ReviewEngineDeps): ReviewEngine {
 			"rev-parse",
 			"--show-toplevel",
 		]);
+		// The guard on git outside the fence refuses a checkout a sandboxed
+		// command could have set up; read as no repository, a worker's lane
+		// heard only that nobody claimed it (IKQ63G [02d21fc0], 30 November).
+		if (top.code === GIT_REFUSED) {
+			return { refused: top.stderr.trim() || "git was refused there" };
+		}
 		// A bare repository has no work tree, so it answers no top level;
 		// its git dir stands in, where its remotes are kept. Without this a
 		// bare World clone probed as nothing, so nobody could claim it and
