@@ -402,6 +402,19 @@ describe("the memory bar where the user's slices can be read", () => {
 		},
 	);
 
+	it("is still short on the machine's MemAvailable while every slice reads 0", async () => {
+		const short = await machineShort(
+			reads({
+				meminfo: meminfo(15.5),
+				memoryPressure: pressure("full", "0"),
+				sliceMemoryPressure: slices(),
+			}),
+		);
+
+		expect(short?.said).toBe("MemAvailable was 15.5 GiB, under 16.0");
+		expect(short?.passable, "a real shortage is never passed").toBe(false);
+	});
+
 	it("reads the machine's figure, saying so, where a slice can't be read", async () => {
 		const oneGone = (slice: Slice) =>
 			slice === "app" ? missing() : slices()(slice);
