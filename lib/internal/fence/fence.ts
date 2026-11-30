@@ -339,6 +339,12 @@ export interface FencePlace extends Worktrees {
 	 * fence's own `/dev` and emptied runtime folder don't hide them.
 	 */
 	readonly grants?: MachineGrants;
+	/**
+	 * The machine's grants whole, read only for the bare repositories they
+	 * name (`namedBare`), which the fence keeps at any depth below the
+	 * working folder, though `grants` binds only what its mounts hide.
+	 */
+	readonly naming?: MachineGrants;
 }
 
 /**
@@ -813,7 +819,7 @@ function keptBeneath(place: FencePlace, disk: Disk): string[] {
 	if (!place.cwd) return [];
 	const homes = keptHomes(place.home, disk);
 	const homeGits = gitFolders(place.home, disk);
-	const named = namedBare(place.grants, disk);
+	const named = namedBare(place.naming ?? place.grants, disk);
 	return keptUnder(place.cwd, place.scratch?.own, named, disk).filter(
 		(git) =>
 			!(
