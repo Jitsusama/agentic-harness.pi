@@ -33,6 +33,7 @@ import {
 	resolvedPath as resolved,
 	type UseSigns,
 } from "./in-use.ts";
+import { reflogHeldElsewhere } from "./sweep-reflog.ts";
 import { pinnedCommit } from "./tree.ts";
 
 /**
@@ -78,6 +79,11 @@ export interface IdleWorktree {
 	 * nothing when only its branch in the checkout does.
 	 */
 	remote?: string;
+	/**
+	 * The old copies its HEAD's reflog alone holds, each found held by
+	 * its branch's tip when it was judged.
+	 */
+	copies?: readonly string[];
 	/** When it was last used, in milliseconds since the epoch. */
 	usedAt: number;
 }
@@ -345,7 +351,10 @@ export async function* eachIdleWorktree(
 export async function nothingOnlyHere(
 	exec: Exec,
 	path: string,
-): Promise<{ branch: string; commit: string; remote?: string } | undefined> {
+): Promise<
+	| { branch: string; commit: string; remote?: string; copies?: string[] }
+	| undefined
+> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
 	const head = await headBranch(git);
@@ -367,14 +376,21 @@ export async function nothingOnlyHere(
  * of every remote branch that judged it, tens of megabytes on a big
  * checkout, would outlast the lock's 30 s under load, and a session
  * asking for its tree would take the lock over while the sweep went on
- * to move it. The reflog and status reads of
- * {@link nothingButItsBranch} still run under the lock, as they did
- * before; the ended path reads them before it instead.
+ * to move it. For the same reason it merges no old copy onto its branch
+ * again: its reflog may hold no commit alone but those judged. The
+ * reflog and status reads of {@link nothingButItsBranch} still run
+ * under the lock, as they did before; the ended path reads them before
+ * it instead.
  */
 export async function stillNothingOnlyHere(
 	exec: Exec,
 	path: string,
-	judged: { branch: string; commit: string; remote?: string },
+	judged: {
+		branch: string;
+		commit: string;
+		remote?: string;
+		copies?: readonly string[];
+	},
 ): Promise<boolean> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
@@ -382,7 +398,7 @@ export async function stillNothingOnlyHere(
 	if (head?.branch !== judged.branch || head.commit !== judged.commit) {
 		return false;
 	}
-	const kept = await nothingButItsBranch(exec, path);
+	const kept = await nothingButItsBranch(exec, path, judged.copies ?? []);
 	if (kept?.branch !== judged.branch || kept.commit !== judged.commit) {
 		return false;
 	}
@@ -434,12 +450,16 @@ async function headBranch(
  * The branch and head of a worktree whose branch, which stays in the
  * checkout, holds all it has: everything {@link nothingOnlyHere} asks
  * but a remote holding the head. A tree on a branch no remote holds may
- * go by this, as the branch keeps its commits.
+ * go by this, as the branch keeps its commits. With them come the old
+ * copies its reflog alone holds, each one whose change the branch's tip
+ * already has; given those `copies` as judged before, it merges none
+ * again.
  */
 export async function nothingButItsBranch(
 	exec: Exec,
 	path: string,
-): Promise<{ branch: string; commit: string } | undefined> {
+	copies?: readonly string[],
+): Promise<{ branch: string; commit: string; copies?: string[] } | undefined> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
 	const head = await headBranch(git);
@@ -464,7 +484,8 @@ export async function nothingButItsBranch(
 	) {
 		return undefined;
 	}
-	if (!(await reflogHeldElsewhere(git))) return undefined;
+	const alone = await reflogHeldElsewhere(git, name, copies);
+	if (alone === undefined) return undefined;
 	// A file marked assume-unchanged or skip-worktree hides its edits from
 	// the status, so one marked keeps the tree.
 	const marked = await git("ls-files", "-v");
@@ -488,7 +509,9 @@ export async function nothingButItsBranch(
 	) {
 		return undefined;
 	}
-	return { branch: name, commit };
+	return alone.length > 0
+		? { branch: name, commit, copies: alone }
+		: { branch: name, commit };
 }
 
 /**
@@ -564,37 +587,6 @@ function madeAgain(tree: string, line: string): boolean {
 		// Gone, or a name git quoted: kept, as nothing says it can be made.
 		return false;
 	}
-}
-
-/**
- * The most commits a worktree's HEAD reflog is judged by; one that has
- * been at more is kept rather than read further.
- */
-const REFLOG_MOST = 2000;
-
-/**
- * Whether every commit a worktree's HEAD has been at is held by some
- * branch or remote-tracking branch, so nothing goes with its reflog.
- */
-async function reflogHeldElsewhere(
-	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
-): Promise<boolean> {
-	const reflog = await git("reflog", "--format=%H", "HEAD");
-	if (reflog.code !== 0) return false;
-	const been = [
-		...new Set(reflog.stdout.split("\n").filter((line) => line !== "")),
-	];
-	if (been.length === 0) return true;
-	if (been.length > REFLOG_MOST) return false;
-	const alone = await git(
-		"rev-list",
-		"--max-count=1",
-		...been,
-		"--not",
-		"--branches",
-		"--remotes",
-	);
-	return alone.code === 0 && alone.stdout.trim() === "";
 }
 
 /**

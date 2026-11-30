@@ -506,6 +506,25 @@ describe("sweeping the trees whose sessions have ended", () => {
 		expect(existsSync(tree), `${tree} is kept`).toBe(true);
 	});
 
+	it("takes a settled tree with a commit on no remote whose reflog alone holds an old copy its branch makes again", async () => {
+		// Its branch makes the same change, so the old copy loses only its
+		// message; nobody is left to add to the reflog once its session ended.
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-amended");
+		writeFileSync(join(tree, "amended.txt"), "the change\n");
+		await git(tree, "add", "amended.txt");
+		await git(tree, "commit", "-q", "-m", "first words");
+		await git(tree, "commit", "-q", "--amend", "-m", "better words");
+		await settle(tree);
+
+		const outcome = await sweep([], undefined, paced);
+
+		expect(outcome.taken, "the old copy's change is on its branch").toEqual([
+			{ path: tree, branch: "unpushed-amended", unpushed: true },
+		]);
+		expect(existsSync(tree), `${tree} is taken`).toBe(false);
+	});
+
 	it("takes no ended tree past the moment it stops judging, pausing between unpushed takes", async () => {
 		// The first run to take settled unpushed trees met 176 of them, and a
 		// run its unit stops logs nothing and stamps nothing.
