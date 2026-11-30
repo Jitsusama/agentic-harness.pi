@@ -1645,7 +1645,12 @@ export function childSupervisor(options: {
 									if (leftBy.get(keyed(gone)) === left)
 										leftBy.delete(keyed(gone));
 								});
-								if (why === "closed" || why === "released")
+								// A stale child's close lets go no hold of the conversation a
+								// newer child runs (F3, F10 on #2499).
+								if (
+									(why === "closed" || why === "released") &&
+									!routedElsewhere
+								)
 									keep(() => roster.drop(heldAs(gone) ?? gone));
 								options.say?.(
 									`${sessionAddress(current)} (${current}): its process ended, ${why}`,
@@ -2189,6 +2194,11 @@ export function childSupervisor(options: {
 				void units.stop(kept.slot.unit).catch(options.report);
 			}
 			stopping.abort(new StoppedWatching());
+			// Every ending still asked for is told now, not at its leave's next
+			// poll, so the hosting says why it rests before a stop that exits
+			// next can lose it (F1, F8 on #2499).
+			for (const tell of endingAsked.values()) tell("unwatched");
+			endingAsked.clear();
 			for (const watching of watches) watching.close();
 			watches.clear();
 			for (const child of asking) child.destroy();

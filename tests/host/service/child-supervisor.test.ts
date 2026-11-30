@@ -1543,10 +1543,15 @@ describe("what a child says", () => {
 	});
 
 	// F1, F12 on #2423: a host that stops watching before the unit has gone
-	// says so, rather than that systemd said nothing.
+	// says so, rather than that systemd said nothing. F1, F5, F8 on #2499:
+	// it says so as close() returns, before a stop that exits next could
+	// lose it, with the unit really still running rather than timed.
 	it("tells a busy child's ending unwatched once the host stops watching before its unit has gone", async () => {
 		units.unitEnding = { result: "signal", signal: "SIGSEGV" };
 		units.lingers = true;
+		const gone = units.gone.bind(units);
+		units.gone = async (named) =>
+			named !== slotOf(folder, key, a).unit && gone(named);
 		await supervisor.resume(entry(a));
 		childOf(a).say({
 			type: "state",
@@ -1559,8 +1564,12 @@ describe("what a child says", () => {
 		await vi.waitFor(() => expect(endedAs).toHaveLength(1));
 
 		supervisor.close();
+		const late = new Promise((resolve) => setImmediate(resolve, "late"));
 
-		expect(await endedAs[0]).toBe("unwatched");
+		expect(
+			await Promise.race([endedAs[0], late]),
+			"told before anything but a microtask runs",
+		).toBe("unwatched");
 		expect(units.endingsAsked, "systemd isn't asked").toEqual([]);
 	});
 
@@ -1613,6 +1622,26 @@ describe("what a child says", () => {
 			"the newer child's state kept",
 		).toBe("busy");
 		expect(atRest, "nor its turn taken as over").toEqual([]);
+	});
+
+	// F3, F10 on #2499: a stale child saying it closed lets go no hold of
+	// the conversation a newer child runs, which a later start resumes.
+	it("keeps the roster's hold as a stale slot's child says it closed", async () => {
+		roster.held = [entry(a), entry(b)];
+		await supervisor.resume(entry(a));
+		await supervisor.resume(entry(b));
+		const stale = childOf(a);
+		const newer = routes.routeOf(b);
+		if (!newer) throw new Error("b's child holds no route");
+		routes.hold({ ...conversation(a) }, newer);
+
+		await stale.end("closed");
+
+		await vi.waitFor(() => expect(ended).toEqual([[a, "closed"]]));
+		expect(
+			roster.held.map((held) => held.sessionId),
+			"the newer child's hold kept",
+		).toContain(a);
 	});
 
 	it("lets the roster's hold go only when the child says it closed", async () => {
