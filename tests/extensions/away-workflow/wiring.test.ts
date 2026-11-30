@@ -223,10 +223,16 @@ function activate({
 		});
 		await fire("agent_settled", {});
 	};
-	/** Have the bus say something will wake this session, as the mesh would. */
-	const wakeable = (waker = "a question [1] awaiting B") => {
+	/**
+	 * Have the bus say something will wake this session, as the mesh would,
+	 * for a resting line `named` takes.
+	 */
+	const wakeable = (
+		waker = "a question [1] awaiting B",
+		named: (line: string | undefined) => boolean = () => true,
+	) => {
 		events.on(WAKERS_ASK, (data: unknown) => {
-			if (isWakersAsk(data) && data.session === sessionId) {
+			if (isWakersAsk(data) && data.session === sessionId && named(data.line)) {
 				data.wakers.push(waker);
 			}
 		});
@@ -553,6 +559,18 @@ describe("saying what it wants of the person", () => {
 			desktop.filter(Boolean).map((n) => n.body),
 			"the same ask, made again, reaches them again",
 		).toEqual(["needs your npm one-time password."]);
+	});
+
+	it("lets a run rest waiting on a peer its line names, as the mesh says it wakes for", async () => {
+		const pi = activate();
+		pi.wakeable("a word from 1OGSE7, named in the line it rests on", (line) =>
+			(line ?? "").includes("1OGSE7"),
+		);
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Asked for round 2.\n\nWaiting: 1OGSE7's round on #12.");
+		expect(pi.jobs, "it rests").toHaveLength(0);
 	});
 
 	it("takes back a Blocked ask when a Waiting run is sent back, not only when it rests", async () => {

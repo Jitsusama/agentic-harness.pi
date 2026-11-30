@@ -585,6 +585,23 @@ describe("parking", () => {
 		expect(ask.wakers).toHaveLength(1);
 		expect(ask.wakers[0]).toMatch(/^a question \[.+\] awaiting 85PKB2$/);
 	});
+
+	// The next word from a peer the resting line names wakes it (hearing.ts).
+	it("names a peer here that its resting line names as what will wake it", async () => {
+		peer("session-w", ["WCJQSG"], ["#optimus"]);
+		const { emit } = await startSession();
+		const ask = (line: string) => {
+			const asked = { session, wakers: [] as string[], line };
+			emit(WAKERS_ASK, asked);
+			return asked.wakers;
+		};
+
+		expect(ask("WCJQSG's ruling on the merge.")).toEqual([
+			"a word from WCJQSG, named in the line it rests on",
+		]);
+		expect(ask("main going green."), "a line naming nobody here").toEqual([]);
+		expect(ask("ZZZZZZ's round."), "a peer not here").toEqual([]);
+	});
 });
 
 // 15 November: health counted 24 sessions put down on purpose as agents

@@ -81,7 +81,11 @@ import {
 	takeStoppedFromOutside,
 	typedSince,
 } from "../../lib/internal/away/state.ts";
-import { blockedLine, endingOf } from "../../lib/internal/session/ending.ts";
+import {
+	blockedLine,
+	endingOf,
+	restingLine,
+} from "../../lib/internal/session/ending.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import {
 	askWakers,
@@ -325,7 +329,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		const held = heldCalls().length;
 		const ending = endingOf(finished.lastText);
 		const wakers =
-			ending === "blocked" || ending === "waiting" ? wakersOf(held) : undefined;
+			ending === "blocked" || ending === "waiting"
+				? wakersOf(held, restingLine(finished.lastText))
+				: undefined;
 		const verdict = afterRun(
 			finished,
 			{
@@ -448,7 +454,10 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	 * happens: its own jobs and held calls, then what the mesh and the
 	 * rest say on the bus. Nothing, said as unknown, without a session.
 	 */
-	const wakersOf = (held: number): readonly string[] | undefined => {
+	const wakersOf = (
+		held: number,
+		line: string | undefined,
+	): readonly string[] | undefined => {
 		const session = latest?.sessionManager.getSessionId();
 		if (!session) return undefined;
 		const jobs = findJobHost(pi.events)?.pending?.() ?? 0;
@@ -460,7 +469,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				? [`${held} ${held === 1 ? "call" : "calls"} held for the user`]
 				: []),
 		];
-		return askWakers(pi.events, session, known);
+		return askWakers(pi.events, session, known, line);
 	};
 
 	/**

@@ -182,6 +182,34 @@ describe("after a run, while the person is away", () => {
 		expect(verdicts[MAX_IDLE_RUNS]?.kind).toBe("quiet");
 	});
 
+	it("still lets a Blocked ask rest once stopped, so it reaches the person", () => {
+		const memory = freshMemory();
+		const absence = { ...ABSENCE, wakers: [] };
+		const idle = (text: string) => ran(text, 0);
+		for (let i = 0; i < MAX_IDLE_RUNS; i++)
+			afterRun(idle("Waiting: #12 merging"), absence, memory);
+
+		expect(afterRun(idle("Waiting: #12 merging"), absence, memory)).toEqual({
+			kind: "quiet",
+		});
+		expect(afterRun(idle("Blocked: your OTP"), absence, memory)).toEqual({
+			kind: "rest",
+			why: "blocked",
+		});
+	});
+
+	it("lets a Blocked ask said again rest with a Waiting run between them", () => {
+		const memory = freshMemory();
+		const absence = { ...ABSENCE, wakers: [] };
+		afterRun(ran("Blocked: your OTP"), absence, memory);
+		afterRun(ran("Waiting: #12 merging"), absence, memory);
+
+		expect(afterRun(ran("Blocked: your OTP"), absence, memory)).toEqual({
+			kind: "rest",
+			why: "blocked",
+		});
+	});
+
 	it("does not count a run that used tools as idle", () => {
 		const memory = freshMemory();
 		for (let i = 0; i < MAX_IDLE_RUNS * 2; i++) {

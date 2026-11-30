@@ -51,8 +51,9 @@ session can make them again.
 - **A blocked or waiting run rests only with something set to wake
   it.** Its own background jobs and watched checks count, as do
   calls held for you and, from the mesh, a hold it waits on, a
-  question of its own still unanswered and a Needs You item it
-  filed. With none of these, nothing gives it a turn when a pull
+  question of its own still unanswered, a Needs You item it
+  filed and a peer here that its line names, whose next word wakes
+  it. With none of these, nothing gives it a turn when a pull
   request merges, main goes green or a time comes: from 8 to 10
   November 20 such runs sat half an hour or more, 124 hours in all.
   So it is sent back once for each `Blocked:` or `Waiting:` line,
@@ -64,7 +65,8 @@ session can make them again.
 
 Two bounds keep this from spending all night on nothing: three runs
 in a row with no tool calls stop the nudging, and so do fifty nudges
-in one absence. Either stop is said in the transcript.
+in one absence. Either stop is said in the transcript. A `Blocked:`
+run after a stop still rests as an ask, so it reaches you.
 
 A session that a host is releasing, or that is moving to a terminal,
 is not sent back while the move waits for it. A move takes a session

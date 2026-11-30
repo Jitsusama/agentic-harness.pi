@@ -149,10 +149,15 @@ export function afterRun(
 	if (memory.absence !== absence.since) {
 		Object.assign(memory, freshMemory(), { absence: absence.since });
 	}
-	if (memory.stopped) return { kind: "quiet" };
+	const ending = endingOf(run.lastText);
+	// Stopped sends nothing back, yet a Blocked: ask still rests as one,
+	// so it reaches the person however the absence went before it.
+	if (memory.stopped)
+		return ending === "blocked"
+			? { kind: "rest", why: "blocked" }
+			: { kind: "quiet" };
 
 	memory.idleRuns = run.toolCalls === 0 ? memory.idleRuns + 1 : 0;
-	const ending = endingOf(run.lastText);
 	if (ending === "blocked" || ending === "waiting") {
 		const line = lastLineOf(run.lastText);
 		// A Blocked: line said again rests, since it reaches the person. A
@@ -163,7 +168,9 @@ export function afterRun(
 			ending === "blocked" && memory.blockedChallenged === line;
 		if (absence.wakers === undefined || absence.wakers.length > 0 || challenged)
 			return { kind: "rest", why: ending };
-		memory.blockedChallenged = line;
+		// Only a Blocked: line is remembered, so a Waiting: between two of
+		// the same ask never costs the ask its rest.
+		if (ending === "blocked") memory.blockedChallenged = line;
 	}
 
 	const { progress } = absence;
