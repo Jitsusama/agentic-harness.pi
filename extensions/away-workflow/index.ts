@@ -88,7 +88,6 @@ import {
 } from "../../lib/internal/session/ending.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import {
-	askWakers,
 	UNWOKEN_ENTRY,
 	type Unwoken,
 } from "../../lib/internal/session/wakers.ts";
@@ -154,6 +153,7 @@ import {
 	heldWant,
 	stopNotice,
 } from "./reach.ts";
+import { wakersOf } from "./wakers.ts";
 
 /**
  * How long an ending session waits on the desktop to take its notices
@@ -330,7 +330,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		const ending = endingOf(finished.lastText);
 		const wakers =
 			ending === "blocked" || ending === "waiting"
-				? wakersOf(held, restingLine(finished.lastText))
+				? wakersOf(
+						pi.events,
+						latest?.sessionManager.getSessionId(),
+						held,
+						restingLine(finished.lastText),
+					)
 				: undefined;
 		const verdict = afterRun(
 			finished,
@@ -447,29 +452,6 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				sendBack(text);
 		}, HELD_LOOK_MS);
 		heldLook.unref?.();
-	};
-
-	/**
-	 * What will wake this session when what a blocked run waits on
-	 * happens: its own jobs and held calls, then what the mesh and the
-	 * rest say on the bus. Nothing, said as unknown, without a session.
-	 */
-	const wakersOf = (
-		held: number,
-		line: string | undefined,
-	): readonly string[] | undefined => {
-		const session = latest?.sessionManager.getSessionId();
-		if (!session) return undefined;
-		const jobs = findJobHost(pi.events)?.pending?.() ?? 0;
-		const known = [
-			...(jobs > 0
-				? [`${jobs} background ${jobs === 1 ? "job" : "jobs"}`]
-				: []),
-			...(held > 0
-				? [`${held} ${held === 1 ? "call" : "calls"} held for the user`]
-				: []),
-		];
-		return askWakers(pi.events, session, known, line);
 	};
 
 	/**
