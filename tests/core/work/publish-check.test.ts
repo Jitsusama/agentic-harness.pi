@@ -33,15 +33,12 @@ const CHECK: PushCheck = { run: "bash tools/fast-rules.sh", seconds: 300 };
  * A tree on `topic`, tracking `origin/topic`, whose remote ref holds
  * `held`, and whose remote holds `remoteHeld`, the same unless named.
  * The replies naming a ref come before `remote`, since the fake
- * matches fragments as substrings and `refs/remotes/` and `ls-remote`
- * hold one.
+ * matches fragments as substrings and `refs/remotes/` holds one; the
+ * dry run comes first, before `push` would answer it.
  */
 function treeHolding(held: string, remoteHeld: string = held): Reply[] {
 	return [
-		{
-			when: ["ls-remote", "-- origin refs/heads/topic"],
-			stdout: `${remoteHeld}\trefs/heads/topic\n`,
-		},
+		{ when: ["--dry-run"], stdout: dryRun(remoteHeld === HEAD) },
 		{ when: ["rev-parse", "--abbrev-ref", "HEAD"], stdout: "topic\n" },
 		{ when: ["--git-common-dir"], stdout: `${GIT_DIR}\n` },
 		{ when: ["rev-parse", "refs/heads/topic"], stdout: `${HEAD}\n` },
@@ -126,7 +123,20 @@ function checkedPush(
 
 /** Whether git was asked to push. */
 function pushed(calls: { args: string[] }[]): boolean {
-	return calls.some((call) => call.args.includes("push"));
+	return calls.some(isPush);
+}
+
+/** Whether `call` pushes, rather than asking the remote with a dry run. */
+function isPush(call: { args: string[] }): boolean {
+	return call.args.includes("push") && !call.args.includes("--dry-run");
+}
+
+/** A dry run's porcelain, saying the remote holds the head or lacks it. */
+function dryRun(holds: boolean): string {
+	const line = holds
+		? `=\t${HEAD}:refs/heads/topic\t[up to date]`
+		: `*\t${HEAD}:refs/heads/topic\t[new branch]`;
+	return `To github.com\n${line}\nDone\n`;
 }
 
 describe("a push with a push check", () => {
@@ -205,8 +215,7 @@ describe("a push with a push check", () => {
 		}).push(TREE);
 		await createGitPublisher({ exec: plain.exec }).push(TREE);
 
-		const push = (calls: { args: string[] }[]) =>
-			calls.find((call) => call.args.includes("push"))?.args;
+		const push = (calls: { args: string[] }[]) => calls.find(isPush)?.args;
 		expect(ran).toEqual([]);
 		expect(push(unchecked.calls)).toEqual(push(plain.calls));
 		expect(outcome).toMatchObject({ kind: "published" });
@@ -261,7 +270,7 @@ describe("a push with a push check", () => {
 
 		await createGitPublisher({ exec, checks, runCheck }).push(TREE);
 
-		const push = calls.find((call) => call.args.includes("push"))?.args;
+		const push = calls.find(isPush)?.args;
 		expect(push?.slice(-2)).toEqual(["origin", `${HEAD}:refs/heads/topic`]);
 	});
 
@@ -286,7 +295,7 @@ describe("a push with a push check", () => {
 			replace: true,
 		});
 
-		const push = calls.find((call) => call.args.includes("push"))?.args;
+		const push = calls.find(isPush)?.args;
 		expect(push).toContain(
 			"--force-with-lease=refs/heads/topic:2222222222222222222222222222222222222222",
 		);
@@ -309,7 +318,7 @@ describe("a push with a push check", () => {
 			replace: true,
 		});
 
-		const push = calls.find((call) => call.args.includes("push"))?.args;
+		const push = calls.find(isPush)?.args;
 		expect(push).toContain("--force-with-lease=refs/heads/topic:");
 	});
 
@@ -591,7 +600,7 @@ describe("a push with a push check", () => {
 
 	it("checks when the remote can't be read", async () => {
 		const { exec, calls } = fakeExec([
-			{ when: ["ls-remote"], code: 128, stderr: "fatal: unreachable\n" },
+			{ when: ["--dry-run"], code: 128, stderr: "fatal: unreachable\n" },
 			...treeHolding(HEAD),
 		]);
 		const { checks } = checksOf(CHECK);
@@ -616,6 +625,6 @@ describe("a push with a push check", () => {
 			unrunnable: "this session is fenced",
 		}).push(TREE);
 
-		expect(calls.some((call) => call.args.includes("ls-remote"))).toBe(false);
+		expect(calls.some((call) => call.args.includes("--dry-run"))).toBe(false);
 	});
 });
