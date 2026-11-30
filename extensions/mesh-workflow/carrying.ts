@@ -39,10 +39,9 @@ import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { type CarriedNote, notesOf } from "../../lib/internal/carry/notes.ts";
 import {
 	type Act,
-	appendTiming,
+	keepTiming,
 	type Stopwatch,
 	stopwatch,
-	type Timed,
 	timedAct,
 } from "../../lib/internal/carry/timings.ts";
 import {
@@ -156,7 +155,7 @@ async function carryOut(
 	const gathered = await gatheredFor(id, quest, places, handover);
 	const carried = await timedAct(
 		Date,
-		(timed) => logTiming(handover, timed),
+		(timed) => keepTiming(WHO, handover, timed),
 		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
 	// Only skipped trees can stay now: on no branch, or gone from here.
@@ -199,21 +198,14 @@ async function gatheredFor(
 			notes: await (places.notes ?? questNotes)(quest),
 		}));
 	} catch (error) {
-		logTiming(handover, watch.stop());
+		// It never throws, so the gathering's own error is the one that goes on.
+		keepTiming(WHO, handover, watch.stop());
 		throw error;
 	}
 }
 
-/**
- * Appends `act`'s line as `timed` times it, saying on stderr, for the
- * host's log, where it couldn't, as pi-carry does.
- */
-function logTiming(act: Act, timed: Timed): undefined {
-	if (appendTiming(act, timed)) return;
-	process.stderr.write(
-		`carry: couldn't write how long the ${act.act} of ${act.subject} took to the timings log.\n`,
-	);
-}
+/** Who says, on stderr for the host's log, that a timings line was lost. */
+const WHO = "carry";
 
 /** The step a carry that failed gathering failed at. */
 const GATHER = "gather";

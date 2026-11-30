@@ -227,6 +227,28 @@ export function appendTiming(
 }
 
 /**
+ * Appends `act`'s line as {@link appendTiming} does, saying on stderr,
+ * as `who`, where it couldn't, so a lost line shows in its log; it never
+ * throws, so a failure it follows is never replaced by its own.
+ */
+export function keepTiming(
+	who: string,
+	act: Act,
+	timed: Timed,
+	env: NodeJS.ProcessEnv = process.env,
+	home: string = homedir(),
+): undefined {
+	if (appendTiming(act, timed, env, home)) return;
+	try {
+		process.stderr.write(
+			`${who}: couldn't write how long the ${act.act} of ${act.subject} took to the timings log.\n`,
+		);
+	} catch {
+		// Nowhere is left to say it; only how long it took goes unsaid.
+	}
+}
+
+/**
  * The logs' folder under `state`, each of {@link LOG_FOLDERS} made where
  * missing; throws where one is a link or no folder, since the line would
  * go somewhere else.

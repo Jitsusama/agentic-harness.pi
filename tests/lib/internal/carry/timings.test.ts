@@ -20,6 +20,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
 	type Act,
 	appendTiming,
+	keepTiming,
 	type Reading,
 	stopwatch,
 	timedAct,
@@ -334,6 +335,57 @@ describe("timing an act of a carry", () => {
 		expect(existsSync(elsewhere), "nothing lands where the link points").toBe(
 			false,
 		);
+	});
+
+	it("says on stderr, as who keeps it, where a line it keeps can't be written", () => {
+		const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		const { env } = stateEnv();
+		const state = env.XDG_STATE_HOME ?? "";
+		mkdirSync(state, { recursive: true });
+		writeFileSync(join(state, "mycelium"), "a file where a folder goes\n");
+
+		try {
+			keepTiming("carry", ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+			expect(said.mock.calls).toEqual([
+				[
+					"carry: couldn't write how long the arrive of 01a19111-timed took to the timings log.\n",
+				],
+			]);
+		} finally {
+			said.mockRestore();
+		}
+	});
+
+	it("never throws where saying a line was lost fails too", () => {
+		const said = vi.spyOn(process.stderr, "write").mockImplementation(() => {
+			throw new Error("EPIPE");
+		});
+		const { env } = stateEnv();
+		const state = env.XDG_STATE_HOME ?? "";
+		mkdirSync(state, { recursive: true });
+		writeFileSync(join(state, "mycelium"), "a file where a folder goes\n");
+
+		try {
+			expect(() =>
+				keepTiming("carry", ARRIVAL, { at: START, ms: 1, steps: [] }, env),
+			).not.toThrow();
+		} finally {
+			said.mockRestore();
+		}
+	});
+
+	it("says nothing on stderr where the line it keeps is written", () => {
+		const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		const { env } = stateEnv();
+
+		try {
+			keepTiming("carry", ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+			expect(said.mock.calls).toEqual([]);
+		} finally {
+			said.mockRestore();
+		}
 	});
 
 	it("never throws when its folder can't be made", () => {
