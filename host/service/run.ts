@@ -206,6 +206,12 @@ export interface HostRunOptions {
 	 */
 	sweeps?: (say: (line: string) => void) => () => void;
 	/**
+	 * Brings up the quests that stand at the launcher's top with no live
+	 * session, once an attended host that is no child is ready, given where
+	 * to say what each came to (keep-standing.ts); none by default.
+	 */
+	keepsStanding?: (say: (line: string) => void) => Promise<void>;
+	/**
 	 * Says the start still moves and where it is, given the step in words;
 	 * systemd's notify by default, extending the start timeout.
 	 */
@@ -632,6 +638,10 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 	if (lastStop) unparked.clear();
 	const named = droppedNames(serving.dropped);
 	say(`${since()}: ${status()}${named}, listening on ${serving.path}`);
+	// Only now, so a standing quest's session the roster held is resumed
+	// first and reads live, rather than adopted beside itself.
+	if (!child && kind === "attended" && options.keepsStanding)
+		options.keepsStanding(say).catch(report);
 	return {
 		serving,
 		stopped,
