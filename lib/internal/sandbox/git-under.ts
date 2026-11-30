@@ -101,9 +101,11 @@ const GIT_PARTS = new Set(["objects", "refs", "reftable", "logs", "worktrees"]);
  * The bare repositories the machine's grants name: each path granted
  * read that is one, and the folder holding a write grant to one of its
  * own folders, as a World node grants `/world/world.git` read and its
- * `objects` write. A folder granted write is never named itself, nor the
- * folder holding it, since a command there could plant a `HEAD` and an
- * `objects` and so have the grant kept from every command after it.
+ * `objects` write, and a bare repository granted write whole whose name
+ * says it is one (`*.git`). Any other folder granted write is never named
+ * itself, nor the folder holding it, since a command there could plant a
+ * `HEAD` and an `objects` and so have the grant kept from every command
+ * after it.
  */
 export function namedBare(
 	grants: MachineGrants | undefined,
@@ -115,6 +117,7 @@ export function namedBare(
 	for (const path of grants.write) {
 		const at = dirname(path);
 		if (GIT_PARTS.has(basename(path)) && bare(at)) named.add(at);
+		if (path.endsWith(".git") && bare(path)) named.add(path);
 	}
 	return [...named].sort();
 }

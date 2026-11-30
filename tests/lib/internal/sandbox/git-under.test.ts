@@ -146,6 +146,19 @@ describe("the git folders a working folder holds", () => {
 		expect(namedBare(grants, disk)).toEqual(["/world/world.git"]);
 	});
 
+	// A machine may grant a bare repository write whole, as a node did
+	// before its parts were granted one by one; it is named by its name.
+	it("names a bare repository granted write whole, by its .git name alone", () => {
+		const disk = diskOf([
+			"/srv/mirror.git/HEAD",
+			"/srv/mirror.git/objects/",
+			"/srv/cache/HEAD",
+			"/srv/cache/objects/",
+		]);
+		const grants = { read: [], write: ["/srv/mirror.git", "/srv/cache"] };
+		expect(namedBare(grants, disk)).toEqual(["/srv/mirror.git"]);
+	});
+
 	// World's node build refuses a grant of /world itself, so a node
 	// names world.git only through what it grants inside: its write list
 	// (world-node-git-keeps-its-config-from-the-fence) is all this has.

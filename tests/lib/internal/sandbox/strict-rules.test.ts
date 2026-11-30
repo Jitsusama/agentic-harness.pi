@@ -496,11 +496,11 @@ describe("the strict profile above a repository", () => {
 		);
 	});
 
-	// Every session the machine starts takes the same grant, narrowed the
-	// same way, so none of them can plant a hook in world.git; withholding
-	// the hooks because the grant as written covers them would stop every
-	// lane's commit hooks on a World node.
-	it("runs the repository's hooks where the folder granted whole holds it", () => {
+	// Every session the machine starts takes the same grant, a World node's
+	// (World's build refuses /world itself), so none of them can plant a
+	// hook in world.git; withholding the hooks would stop every lane's
+	// commit hooks on a node.
+	it("runs the repository's hooks under a World node's grants", () => {
 		const repository = join(world, "world.git");
 		const rules = strictRules({
 			home,
@@ -508,7 +508,15 @@ describe("the strict profile above a repository", () => {
 			runtimeDir: undefined,
 			cwd: join(world, "trees/zone"),
 			repository,
-			grants: { read: [], write: [world] },
+			grants: {
+				read: [repository],
+				write: [
+					join(world, "trees"),
+					...["objects", "refs", "logs", "worktrees"].map((part) =>
+						join(repository, part),
+					),
+				],
+			},
 		});
 		expect(
 			flagsOf(rules, realpathSync(join(repository, "hooks"))),
