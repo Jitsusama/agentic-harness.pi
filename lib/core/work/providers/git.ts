@@ -25,7 +25,7 @@ import { fullRefRefusal } from "../author.ts";
 import type { TreeProvider } from "../broker.ts";
 import { FETCHED_LATELY_MS, refreshStart } from "../fresh-start.ts";
 import { dropMergedBranch } from "../merged-branch.ts";
-import { oddCheckoutIn } from "../odd-checkout.ts";
+import { oddCheckoutIn, pathsGitReadsFor } from "../odd-checkout.ts";
 import { oddLockIn, oddLockWords } from "../odd-entries.ts";
 import { GUARD_WORDS, looksCut, plainWords, strandedWhy } from "../stranded.ts";
 import { type TreeRequest, treeIdentity, treeSource } from "../tree.ts";
@@ -178,32 +178,24 @@ function sameCommit(head: string, asked: string): boolean {
 }
 
 /**
- * The refs {@link branchArgs} asks git of, by every name git may read a
- * branch or a base by, so each is judged before git reads it: the branch
- * here and on origin, origin's default, and the base, which git may take
- * as a branch, a remote's branch, a tag or a full name.
+ * Every name a cut hands git as it asks, fetches and cuts: for a
+ * worktree, the branch, as itself, in full and on origin, origin's
+ * default, the HEAD a branch starts from without one, and the base; for
+ * a snapshot, its commit. Git reads each by every rule it has for a
+ * name, so {@link pathsGitReadsFor} turns them into the paths to judge.
  */
-function refsTheCutAsks(
-	branch: string | undefined,
-	base: string | undefined,
-): string[] {
+function namesTheCutGives(request: TreeRequest): string[] {
+	if (request.intent !== "worktree") return [request.commit];
+	const { branch, baseBranch } = request;
 	return [
-		...(branch === undefined
-			? []
-			: [
-					`refs/heads/${branch}`,
-					`refs/remotes/origin/${branch}`,
-					`refs/remotes/${branch}`,
-				]),
+		branch,
+		`refs/heads/${branch}`,
+		`origin/${branch}`,
+		`refs/remotes/origin/${branch}`,
+		`refs/remotes/${branch}`,
 		"refs/remotes/origin/HEAD",
-		...(base === undefined
-			? []
-			: [
-					`refs/${base}`,
-					`refs/tags/${base}`,
-					`refs/heads/${base}`,
-					`refs/remotes/${base}`,
-				]),
+		"HEAD",
+		...(baseBranch === undefined ? [] : [baseBranch]),
 	];
 }
 
@@ -484,9 +476,7 @@ export function createGitTreeProvider(deps: {
 					: oddCheckoutIn(
 							checkoutGit,
 							undefined,
-							request.intent === "worktree"
-								? refsTheCutAsks(request.branch, request.baseBranch)
-								: refsTheCutAsks(undefined, undefined),
+							pathsGitReadsFor(namesTheCutGives(request)),
 						);
 			if (oddCheckout !== undefined) {
 				throw new Error(
