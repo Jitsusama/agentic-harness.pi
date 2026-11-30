@@ -46,6 +46,7 @@ import type {
 	SessionStartEvent,
 } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionEnv } from "../../lib/core/session/index.ts";
+import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { formatSize } from "../../lib/internal/quest/workspace/footprint.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
@@ -562,7 +563,10 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 	// saves nothing it says, and on 3 November one repeated the same turn
 	// for hours, a model call each time (lib/internal/session/left.ts).
 	pi.on("turn_start", async (_event, ctx) => {
-		if (sessionLeft(ctx.sessionManager.getSessionId())) ctx.abort();
+		if (!sessionLeft(ctx.sessionManager.getSessionId())) return;
+		// Stopped by the harness, not the person: away mode stays on.
+		stoppingFromOutside(ctx);
+		ctx.abort();
 	});
 
 	pi.on("session_compact", async (_event, ctx) => {

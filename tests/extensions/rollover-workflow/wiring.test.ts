@@ -39,6 +39,8 @@ import rolloverWorkflow, {
 import spendWorkflow, {
 	COST_READING,
 } from "../../../extensions/spend-workflow/index.ts";
+import { withSession } from "../../../lib/core/session/index.ts";
+import { takeStoppedFromOutside } from "../../../lib/internal/away/state.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import {
@@ -388,6 +390,18 @@ describe("the command", () => {
 		await turnOn(switched[0] as SessionManager, "fresh");
 
 		expect(stopped).toEqual(["left"]);
+		const left = manager.getSessionId();
+		expect(
+			withSession(left, takeStoppedFromOutside),
+			"the stop is the harness's, not the person's Escape",
+		).toBe(true);
+		expect(
+			withSession(
+				(switched[0] as SessionManager).getSessionId(),
+				takeStoppedFromOutside,
+			),
+			"the fresh log's run was never stopped",
+		).toBe(false);
 	});
 
 	it("leaves the switch to a new process when its holder will start the fresh log", async () => {

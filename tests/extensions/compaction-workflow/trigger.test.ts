@@ -7,6 +7,8 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withSession } from "../../../lib/core/session/index.ts";
+import { takeStoppedFromOutside } from "../../../lib/internal/away/state.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { contextUsageOf } from "../../../lib/internal/session/context-usage.ts";
 import { endTurn } from "../../support/turn-end.ts";
@@ -304,6 +306,17 @@ describe("the compaction trigger", () => {
 		expect(state.compactions).toHaveLength(1);
 		state.compactions[0]?.onComplete?.();
 		expect(resumed).toHaveLength(1);
+	});
+
+	it("says a compaction's stop of the run under way is not the person's, so away mode stays on", async () => {
+		const { fire, state, ctx } = await toTheEdge(false);
+		withSession("s1", takeStoppedFromOutside);
+		await endTurn(fire, ranTools, ctx);
+		expect(state.compactions).toHaveLength(1);
+		expect(
+			withSession("s1", takeStoppedFromOutside),
+			"pi's compact stops the run, which away mode would take for Escape",
+		).toBe(true);
 	});
 
 	it("compacts on the spot when the summary cannot be written in the background", async () => {
@@ -1150,6 +1163,17 @@ describe("compacting an idle session before its cache expires", () => {
 		expect(state.compactions).toHaveLength(0);
 		vi.advanceTimersByTime(ONE_MINUTE);
 		expect(state.compactions).toHaveLength(1);
+	});
+
+	it("leaves no outside-stop mark when no run is under way to stop", async () => {
+		const { state } = await idleAt(280_000);
+		withSession("s1", takeStoppedFromOutside);
+		vi.advanceTimersByTime(FIFTY_FOUR_MINUTES + ONE_MINUTE);
+		expect(state.compactions).toHaveLength(1);
+		expect(
+			withSession("s1", takeStoppedFromOutside),
+			"a mark with no run would be taken by the next run the person stops",
+		).toBe(false);
 	});
 
 	it("leaves a context barely past what a compaction keeps", async () => {
