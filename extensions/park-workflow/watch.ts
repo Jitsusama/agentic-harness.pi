@@ -423,6 +423,16 @@ export function watch(
 	const args = options.args ?? process.argv.slice(2);
 	const session = ctx.sessionManager.getSessionId();
 	const folder = options.folder;
+	// Markers a reboot outlived name sessions no holder will wake. Swept
+	// first, so a marker of its own the sweep puts back from aside is read
+	// as the wake it was and cleared with the rest (F21, F25, F30 of
+	// #2521's second round, F38 of its third). The sweep is of others'
+	// markers, so one that fails never keeps this one parked (F39).
+	try {
+		clearOutlivedParks(folder);
+	} catch {
+		// What it couldn't sweep stays for the next start's sweep.
+	}
 	// Started again, it is parked no more; its holder clears the wake.
 	const marker = readParked(session, folder);
 	const woke = marker !== undefined;
@@ -447,10 +457,6 @@ export function watch(
 			// that fails with its marker still saying it is parked.
 		}
 	}
-	// Markers a reboot outlived name sessions no holder will wake. Swept
-	// first, so a marker of its own the sweep puts back from aside is
-	// cleared with the rest (F21, F25, F30 of #2521's second round).
-	clearOutlivedParks(folder);
 	clearParked(session, folder);
 	// Woken, it was asked to park soon and did; the node asks again should
 	// its machine still read over.

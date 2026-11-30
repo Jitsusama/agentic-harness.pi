@@ -906,8 +906,14 @@ export function clearOutlivedParks(
 		const session = name.slice(0, -".json".length);
 		const path = parkedPath(session, folder);
 		if (writtenThisBoot(path, booted)) continue;
-		// It may have gone between the listing and now; gone is the aim.
-		rmSync(path, { force: true });
+		try {
+			// It may have gone between the listing and now; gone is the aim.
+			rmSync(path, { force: true });
+		} catch {
+			// One it can't remove, as a folder by a marker's name, is left
+			// for the next sweep, never a stop to the rest (F39 of #2521).
+			continue;
+		}
 		cleared.push(session);
 	}
 	return cleared;
@@ -1199,9 +1205,12 @@ function recoverSetAside(parked: string, names: readonly string[]): void {
 		const aside = join(parked, name);
 		try {
 			if (asideSpent(aside, match[3])) rmSync(aside, { force: true });
+			// One that can be neither linked nor copied back stays aside,
+			// kept for the next sweep rather than lost (F50 of #2521).
 			else restoreAside(aside, join(parked, match[1]));
 		} catch {
-			// Gone since the listing: another start's sweep put it back.
+			// Gone since the listing, as when another start's sweep put it
+			// back, or unremovable: either way it is left for the next sweep.
 		}
 	}
 }
