@@ -35,6 +35,8 @@
  * the session ends only at two quiet looks after it, line or none: a
  * word typed or a turn started meanwhile still keeps it, as before. A
  * quest reopened meanwhile ends nothing, and a later end asks afresh.
+ * So an end that asks takes about four minutes and the ask's turn. A
+ * close that fails starts the count again, so the session tries anew.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -154,11 +156,20 @@ export function watchForQuestEnd(
 			tick = endingCount(look, end);
 			return;
 		}
-		stopWatchingForQuestEnd();
+		// No look counts while the close is under way. The watch stops once
+		// it lands; one that fails, a shutdown that threw or a close its host
+		// refused, starts the count again, rather than leaving the session
+		// open for good with nothing left to end it.
+		tick = () => undefined;
+		const again = (): void => {
+			tick = endingCount(look, end);
+		};
 		try {
-			endConversation(ctx, endedBy(state));
+			endConversation(ctx, endedBy(state), again, stopWatchingForQuestEnd);
 		} catch {
-			// A context gone stale can't be ended from here; its own end came.
+			// A context gone stale can't be read for its session; looks at it
+			// count as busy, so the count that starts again ends nothing.
+			again();
 		}
 	};
 	let tick = endingCount(look, end);
@@ -267,7 +278,7 @@ export function wakeSealedQuestParks(
 	const said: string[] = [];
 	if (woken.length > 0) {
 		said.push(
-			`Woke ${woken.length === 1 ? "its one parked session" : `its ${woken.length} parked sessions`} (${woken.join(", ")}), so ${woken.length === 1 ? "it ends" : "each ends"} itself within about two minutes.`,
+			`Woke ${woken.length === 1 ? "its one parked session" : `its ${woken.length} parked sessions`} (${woken.join(", ")}), so ${woken.length === 1 ? "it ends" : "each ends"} itself within about four minutes and the turn its necromass line takes.`,
 		);
 	}
 	if (unwoken.length > 0) {

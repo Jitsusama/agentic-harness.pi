@@ -51,7 +51,7 @@ export async function end(
 	// A parked session has no process to end, only a holder to wake it.
 	if (wokenToEnd(at, asked.session)) {
 		return answer(
-			`${address} was parked, so nothing was signalled; it was woken instead. It ends itself within about two minutes if its quest has ended; otherwise it carries on, and nothing is kept to end it later, so call mesh_end again once it runs.`,
+			`${address} was parked, so nothing was signalled; it was woken instead. It ends itself within about four minutes and the turn its necromass line takes if its quest has ended; otherwise it carries on, and nothing is kept to end it later, so call mesh_end again once it runs.`,
 		);
 	}
 	const by = `mesh_end from ${at.peer.signature}`;
@@ -71,6 +71,12 @@ export async function end(
 	if ("refused" in target)
 		return left(
 			`Nothing ended: ${target.refused}, as it stood once its necromass line was waited for.`,
+		);
+	// The address read again may name another session by now, one never
+	// asked for its line and never meant to be ended.
+	if (target.session !== asked.session)
+		return left(
+			`Nothing ended: ${address} names another session than the one asked for its necromass line, so neither was ended; call mesh_end again to end the one it names now.`,
 		);
 	const ended = await (at.endProcess ?? endByOwner)(target.owner, by);
 	if (ended === "gone") {
@@ -144,19 +150,24 @@ async function ownWordsFirst(
 	} catch {
 		// A log gone since it was found is read whole; it gains nothing.
 	}
+	let sent: ReturnType<Local["transport"]["send"]>;
 	try {
-		at.sent(
-			at.transport.send({
-				from: at.peer.signature,
-				to: [homeOf(address)],
-				intent: "pivot",
-				text: ownWordsAsk(by),
-				...senderIdentity(),
-			}),
-		);
+		sent = at.transport.send({
+			from: at.peer.signature,
+			to: [homeOf(address)],
+			intent: "pivot",
+			text: ownWordsAsk(by),
+			...senderIdentity(),
+		});
 	} catch {
 		// The ask is a courtesy: one that can't be sent never stops the end.
 		return "unsent";
+	}
+	try {
+		at.sent(sent);
+	} catch {
+		// The ask went; only this peer's own record of it failed, which
+		// is no reason to end the session without waiting for its line.
 	}
 	const written = await waitForOwnWords({
 		said: () => logSaysOwnWords(log, from),

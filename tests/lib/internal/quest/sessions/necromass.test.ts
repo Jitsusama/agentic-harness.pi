@@ -1,9 +1,12 @@
+import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
 	statSync,
+	symlinkSync,
+	truncateSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -182,6 +185,23 @@ describe("the humus", () => {
 		]);
 		expect(firstRead(HYPHA, { humus })).toContain("session plain");
 	});
+
+	// A day is another process's file: a link, a pipe or a file grown huge
+	// must neither be followed, hang the read nor fill the memory.
+	it("reads a day only from a plain file of a sane size", () => {
+		day("optimus", "2026-11-29", [line({ session: "plain" })]);
+		const elsewhere = join(humus, "elsewhere.jsonl");
+		writeFileSync(elsewhere, `${line({ session: "linked" })}\n`);
+		symlinkSync(elsewhere, join(humus, "optimus", "2026-11-28.jsonl"));
+		execFileSync("mkfifo", [join(humus, "optimus", "2026-11-27.jsonl")]);
+		const huge = join(humus, "optimus", "2026-11-26.jsonl");
+		writeFileSync(huge, `${line({ session: "huge" })}\n`);
+		truncateSync(huge, 17 * 1024 * 1024);
+
+		expect(necromassOf(HYPHA, { humus }).map((one) => one.session)).toEqual([
+			"plain",
+		]);
+	});
 });
 
 describe("a session's own words", () => {
@@ -191,6 +211,10 @@ describe("a session's own words", () => {
 		).toEqual({ learnt: ["a"], undone: ["b"] });
 		expect(ownWordsIn('see necromass: {"learnt": []}')).toBeUndefined();
 		expect(ownWordsIn("necromass: {not json}")).toBeUndefined();
+		expect(
+			ownWordsIn('necromass:\n{"learnt": ["a"]}'),
+			"a line and the JSON on the next",
+		).toBeUndefined();
 	});
 
 	it("are the last line that parses, as the sweep takes it", () => {

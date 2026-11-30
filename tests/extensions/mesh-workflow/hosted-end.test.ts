@@ -237,11 +237,57 @@ it("ends nothing when its call is stopped or its right to end lapses during the 
 	expect(told[1], "and it is told to carry on").toMatch(/^Disregard/);
 	lapsing.self.dispose();
 
+	told.length = 0;
 	orchestrated();
+	const replaced = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		// Another session takes the address while the one asked is waited on.
+		sent: (message) => {
+			told.push(message.text);
+			presences.forget(bravo.session);
+			presences.publish({
+				...bravo,
+				session: "charlie-BBBBBBBB",
+				owner: host.owner,
+				orchestratedBy: "ORCHST",
+			});
+		},
+		ownWords: { ...ownWords, waitMs: 30 },
+		endProcess,
+	});
+	expect(await replaced.end("BBBBBBBB")).toContain(
+		"names another session than the one asked",
+	);
+	expect(ended, "neither session is ended").toEqual([]);
+	replaced.self.dispose();
+	presences.forget("charlie-BBBBBBBB");
+
+	orchestrated();
+	const unrecorded = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		// The ask went; only the record of it failed.
+		sent: () => {
+			throw new Error("the record is full");
+		},
+		ownWords: { ...ownWords, waitMs: 30 },
+		endProcess,
+	});
+	expect(
+		await unrecorded.end("BBBBBBBB"),
+		"a sent ask is waited on however its record went",
+	).toContain("wrote none in time, so it ended without one");
+	expect(ended).toHaveLength(1);
+	unrecorded.self.dispose();
+
+	orchestrated();
+	const transport = folderTransport(join(hosted.paths.mesh, "messages"));
 	const unsent = orchestrator(a.ctx.cwd, presences, {
 		wakeParked: () => false,
-		sent: () => {
-			throw new Error("the mesh is full");
+		transport: {
+			...transport,
+			send: () => {
+				throw new Error("the mesh is full");
+			},
 		},
 		ownWords,
 		endProcess,
@@ -249,7 +295,7 @@ it("ends nothing when its call is stopped or its right to end lapses during the 
 	expect(await unsent.end("BBBBBBBB")).toContain(
 		"Its necromass ask couldn't be sent, so it ended without one.",
 	);
-	expect(ended, "the end goes ahead").toHaveLength(1);
+	expect(ended, "the end goes ahead").toHaveLength(2);
 	unsent.self.dispose();
 });
 
