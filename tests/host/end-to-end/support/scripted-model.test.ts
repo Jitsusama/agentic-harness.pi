@@ -13,6 +13,10 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+	ownWordsAsk,
+	ownWordsIn,
+} from "../../../../lib/internal/quest/sessions/necromass.ts";
 import { isRecord } from "../../../../lib/internal/record.ts";
 import {
 	CARRIED_END,
@@ -27,6 +31,7 @@ import {
 	fauxOf,
 	LONG_NAP,
 	NAP,
+	NECROMASS_LINE,
 	SCRIPTED,
 	STORE,
 	scriptedCore,
@@ -67,13 +72,7 @@ async function answerTo(
 	messages: readonly object[],
 	faux: (own: Faux) => Faux = (own) => own,
 ): Promise<Answer> {
-	const core = scriptedCore(faux(await fauxOf(PACKAGE)));
-	// The faux core is pi's JavaScript, which carries no types here.
-	const stream = core.streamSimple(
-		{ ...SCRIPTED, api: core.api } as never,
-		{ messages } as never,
-	);
-	const message: unknown = await stream.result();
+	const message = await messageFor(messages, faux);
 	if (
 		!isRecord(message) ||
 		!Array.isArray(message.content) ||
@@ -88,6 +87,32 @@ async function answerTo(
 				: [],
 		);
 	return { stopReason: message.stopReason, calls };
+}
+
+/** The scripted model's whole answer to `messages`, as pi's stream ends it. */
+async function messageFor(
+	messages: readonly object[],
+	faux: (own: Faux) => Faux,
+): Promise<unknown> {
+	const core = scriptedCore(faux(await fauxOf(PACKAGE)));
+	// The faux core is pi's JavaScript, which carries no types here.
+	const stream = core.streamSimple(
+		{ ...SCRIPTED, api: core.api } as never,
+		{ messages } as never,
+	);
+	return stream.result();
+}
+
+/** The text the scripted model writes in answer to `messages`. */
+async function textOf(messages: readonly object[]): Promise<string> {
+	const message = await messageFor(messages, (own) => own);
+	if (!isRecord(message) || !Array.isArray(message.content)) return "";
+	return message.content
+		.filter(isRecord)
+		.flatMap((part) =>
+			part.type === "text" && typeof part.text === "string" ? [part.text] : [],
+		)
+		.join("\n");
 }
 
 /** The tool calls the scripted model answers `messages` with. */
@@ -217,6 +242,23 @@ describe("the scripted model", () => {
 		expect(await answerTo([told, started, handedOff])).toEqual({
 			stopReason: "stop",
 			calls: [],
+		});
+	});
+
+	// E6 reads mesh_end saying the child wrote it before it closed.
+	it("writes a necromass line, calling nothing, when asked for one", async () => {
+		const asked = `Mesh message [0a1b2c3d] (pivot) from @E6P000:\n\n${ownWordsAsk("mesh_end from E6P000")}`;
+		expect(await answerTo([{ role: "user", content: asked }])).toEqual({
+			stopReason: "stop",
+			calls: [],
+		});
+		expect(
+			ownWordsIn(await textOf([{ role: "user", content: asked }])),
+			"its answer holds the line itself",
+		).toEqual({ learnt: ["scripted"], undone: [] });
+		expect(ownWordsIn(NECROMASS_LINE)).toEqual({
+			learnt: ["scripted"],
+			undone: [],
 		});
 	});
 

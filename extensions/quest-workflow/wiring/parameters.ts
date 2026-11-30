@@ -206,7 +206,8 @@ export const QUEST_PARAMETERS = Type.Object({
 	),
 	limit: Type.Optional(
 		Type.Integer({
-			description: "list/find/who: most rows (default 25).",
+			description:
+				"list/find/who: most rows (default 25). necromass: most cells said (default 5).",
 			minimum: 1,
 		}),
 	),

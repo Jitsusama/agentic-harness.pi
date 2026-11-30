@@ -1,40 +1,78 @@
-/** mesh_end: ending a session of this orchestration, and its process. */
+/**
+ * mesh_end: ending a session of this orchestration, and its process.
+ *
+ * Before it is ended, a session on this machine whose process is known
+ * to run is asked once, as a pivot, to write its necromass line for the
+ * next cell on its quest (lib/internal/quest/sessions/necromass.ts),
+ * unless its log already ends on one. The end waits for the line about
+ * two minutes at most, reading only what the log gains, then goes ahead
+ * with or without it. The call stopped meanwhile ends nothing, and who
+ * may end the session is read again once the wait is over.
+ */
 
+import { statSync } from "node:fs";
 import { endSession } from "../../../lib/core/session/index.ts";
+import { sessionsDir } from "../../../lib/internal/paths.ts";
 import {
 	type TickedOwner,
 	tickedStanding,
 } from "../../../lib/internal/process-ticks.ts";
+import {
+	logEndsOnOwnWords,
+	logSaysOwnWords,
+	ownWordsAsk,
+	waitForOwnWords,
+} from "../../../lib/internal/quest/sessions/necromass.ts";
+import { indexSessionFiles } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import { askWake } from "../../../lib/internal/session/park.ts";
 import { endTarget } from "../../../lib/mesh/end.ts";
-import { groupNamed } from "../../../lib/mesh/group.ts";
+import { groupNamed, homeOf } from "../../../lib/mesh/group.ts";
 import { closeThroughHost, hostedHere } from "../../../lib/mesh/host-close.ts";
 import { heldOnce } from "../../../lib/mesh/liveness.ts";
+import { senderIdentity } from "../../../lib/mesh/message.ts";
 import { type Answer, answer, type EndProcess, type Local } from "./local.ts";
 
 export async function end(
 	at: Local,
 	params: { peer: string },
+	signal?: AbortSignal,
 ): Promise<Answer> {
 	const home = groupNamed(params.peer);
 	const address = home?.startsWith("@") ? home.slice(1) : params.peer.trim();
-	const target = endTarget(
-		at.peer.orchestrates,
-		at.peer.session,
-		address,
-		at.presences.all(),
-	);
-	if ("refused" in target) return answer(`Nothing ended: ${target.refused}.`);
+	const targetNow = () =>
+		endTarget(
+			at.peer.orchestrates,
+			at.peer.session,
+			address,
+			at.presences.all(),
+		);
+	const asked = targetNow();
+	if ("refused" in asked) return answer(`Nothing ended: ${asked.refused}.`);
 	// A parked session has no process to end, only a holder to wake it.
-	if (wokenToEnd(at, target.session)) {
+	if (wokenToEnd(at, asked.session)) {
 		return answer(
 			`${address} was parked, so nothing was signalled; it was woken instead. It ends itself within about two minutes if its quest has ended; otherwise it carries on, and nothing is kept to end it later, so call mesh_end again once it runs.`,
 		);
 	}
-	const ended = await (at.endProcess ?? endByOwner)(
-		target.owner,
-		`mesh_end from ${at.peer.signature}`,
-	);
+	const by = `mesh_end from ${at.peer.signature}`;
+	const own = await ownWordsFirst(at, address, asked, by, signal);
+	const wasAsked = own === "written" || own === "unwritten";
+	// A session told it is being ended is told it isn't, once it won't be.
+	const left = (said: string) => {
+		if (wasAsked) carryOn(at, address, by);
+		return answer(said);
+	};
+	if (signal?.aborted)
+		return left(
+			`Nothing ended: the call was stopped while it waited for ${address}'s necromass line, so ${address} carries on.`,
+		);
+	// Who may end it is read again, as the wait gave it time to change.
+	const target = wasAsked ? targetNow() : asked;
+	if ("refused" in target)
+		return left(
+			`Nothing ended: ${target.refused}, as it stood once its necromass line was waited for.`,
+		);
+	const ended = await (at.endProcess ?? endByOwner)(target.owner, by);
 	if (ended === "gone") {
 		if (await resuming(at, target.owner))
 			return answer(
@@ -44,18 +82,110 @@ export async function end(
 	}
 	if (ended === "unsure") {
 		if (target.owner.session)
-			return answer(
+			return left(
 				`Nothing ended: ${address}'s host did not confirm the close through its host control socket (unreachable, refused, or no longer the host its presence names), so it was left alone; a shared host is never signalled.`,
 			);
-		return answer(
+		return left(
 			`Nothing ended: this machine can't tell whether pid ${target.owner.pid} is still ${address}'s pi, so it was left alone.`,
 		);
 	}
 	if (target.owner.session)
-		return answer(`Asked ${address}'s host to close only that conversation.`);
+		return answer(
+			`Asked ${address}'s host to close only that conversation.${OWN_WORDS_SAID[own]}`,
+		);
 	return answer(
-		`Asked ${address}'s pi (pid ${target.owner.pid}) to quit; its window closes with it.`,
+		`Asked ${address}'s pi (pid ${target.owner.pid}) to quit; its window closes with it.${OWN_WORDS_SAID[own]}`,
 	);
+}
+
+/** What became of a session's necromass line before it was ended. */
+type OwnWordsFirst =
+	| "kept"
+	| "written"
+	| "unwritten"
+	| "unread"
+	| "unsent"
+	| "unasked";
+
+const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
+	kept: " Its log already held its necromass line.",
+	written: " It wrote its necromass line first.",
+	unwritten:
+		" It was asked for its necromass line and wrote none in time, so it ended without one.",
+	unread:
+		" Its log isn't on this machine, so it wasn't asked for its necromass line.",
+	unsent: " Its necromass ask couldn't be sent, so it ended without one.",
+	unasked: "",
+};
+
+/**
+ * Ask the session for its necromass line, unless its log holds one, and
+ * wait for it, reading only what the log gains after the ask. A session
+ * whose process isn't known to run is asked nothing, since nothing
+ * would answer and it may well not be ended.
+ */
+async function ownWordsFirst(
+	at: Local,
+	address: string,
+	target: { session: string; owner: TickedOwner },
+	by: string,
+	signal?: AbortSignal,
+): Promise<OwnWordsFirst> {
+	const logOf =
+		at.ownWords?.logOf ??
+		((one: string) => indexSessionFiles(sessionsDir()).get(one));
+	const log = logOf(target.session);
+	if (!log) return "unread";
+	if (logEndsOnOwnWords(log)) return "kept";
+	if ((await tickedStanding(target.owner)) !== "running") return "unasked";
+	let from = 0;
+	try {
+		from = statSync(log).size;
+	} catch {
+		// A log gone since it was found is read whole; it gains nothing.
+	}
+	try {
+		at.sent(
+			at.transport.send({
+				from: at.peer.signature,
+				to: [homeOf(address)],
+				intent: "pivot",
+				text: ownWordsAsk(by),
+				...senderIdentity(),
+			}),
+		);
+	} catch {
+		// The ask is a courtesy: one that can't be sent never stops the end.
+		return "unsent";
+	}
+	const written = await waitForOwnWords({
+		said: () => logSaysOwnWords(log, from),
+		...(signal ? { signal } : {}),
+		...(at.ownWords?.waitMs === undefined
+			? {}
+			: { waitMs: at.ownWords.waitMs }),
+		...(at.ownWords?.lookMs === undefined
+			? {}
+			: { lookMs: at.ownWords.lookMs }),
+	});
+	return written ? "written" : "unwritten";
+}
+
+/** Tell a session asked for its line that it is not being ended after all. */
+function carryOn(at: Local, address: string, by: string): void {
+	try {
+		at.sent(
+			at.transport.send({
+				from: at.peer.signature,
+				to: [homeOf(address)],
+				intent: "pivot",
+				text: `Disregard the ask to end: ${by} did not end this session, so carry on with your work.`,
+				...senderIdentity(),
+			}),
+		);
+	} catch {
+		// Unsent, the session ends its turn after its line and waits, as asked.
+	}
 }
 
 /**

@@ -233,6 +233,10 @@ it(
 			expect(lastSaid("mesh_end")).toContain(
 				"Asked E6C000's host to close only that conversation",
 			);
+			expect(
+				lastSaid("mesh_end"),
+				"the child was asked for its necromass and wrote it",
+			).toContain("It wrote its necromass line first.");
 
 			const asking = await host.open(stays, {
 				model: SCRIPTED,
