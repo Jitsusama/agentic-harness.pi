@@ -5,12 +5,13 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { Exec } from "../../../lib/core/exec/index.ts";
+import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import type { HeldTree } from "../../../lib/core/work/broker.ts";
 import type { WorkHistory } from "../../../lib/core/work/history.ts";
 import { cautionsFrom, refusalFrom } from "../../../lib/core/work/objection.ts";
 import { createGitPublisher } from "../../../lib/core/work/publish.ts";
 import { configuredPushCheck } from "../../../lib/core/work/push-checks.ts";
+import { queuedCheck } from "../../../lib/internal/priority/queued-exec.ts";
 import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { repositoryKey } from "../../../lib/mesh/scope.ts";
@@ -60,6 +61,13 @@ export async function publish(
 	const publisher = createGitPublisher({
 		exec,
 		checks: configuredPushCheck,
+		// The check waits its turn in the machine's queue, as the same
+		// command run through the bash tool would. spawnExec also stops it
+		// on the work call's own signal, which tree.ts runs it under.
+		runCheck: (tree, check) =>
+			queuedCheck(check.run, tree, check.seconds, (limit) =>
+				spawnExec({ cwd: tree, ...limit }),
+			),
 		...(gitRules().fenced ? { unrunnable: FENCED_NO_CHECK } : {}),
 	});
 	const outcome = await publisher.push(

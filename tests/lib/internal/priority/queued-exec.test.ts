@@ -14,12 +14,17 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	EXIT_ABORTED,
 	EXIT_TIMED_OUT,
 	type Exec,
 	spawnExec,
+	withCallSignal,
 } from "../../../../lib/core/exec/index.ts";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
+	type CheckLimit,
+	QUEUED_LIMIT_MS,
+	queuedCheck,
 	queuedExec,
 	WORLD_PUSH_TURN,
 } from "../../../../lib/internal/priority/queued-exec.ts";
@@ -43,23 +48,34 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-function keepQueue(): void {
+/** A kept queue, giving each turn as it is asked unless `holding`. */
+function keepQueue(holding = false): void {
 	undo = queueHeavyWork({
 		folder: queueFolder(dir, {
 			isRunning: () => true,
 			cgroupOf: () => undefined,
 		}),
 		session: "session-a",
-		room: () => ({
-			availableGib: 40,
-			memoryPressure: 0,
-			vms: 0,
-			cpuPressure: 0,
-			cores: 16,
-			pressure: { cpu: 0, memory: 0, io: 0 },
-		}),
+		room: () => (holding ? undefined : roomy),
 		cgroupFor: () => undefined,
 	});
+}
+
+const roomy = {
+	availableGib: 40,
+	memoryPressure: 0,
+	vms: 0,
+	cpuPressure: 0,
+	cores: 16,
+	pressure: { cpu: 0, memory: 0, io: 0 },
+};
+
+/** Gives the one job waiting its turn by hand, `afterMs` from now. */
+function giveTurnAfter(afterMs: number): void {
+	setTimeout(() => {
+		const [job] = jobs();
+		if (job) writeFileSync(join(dir, `${job.id}.turn`), "");
+	}, afterMs);
 }
 
 /** An exec that answers at once and remembers what it was asked. */
@@ -431,5 +447,149 @@ describe("World's push gate's turn", () => {
 			"back",
 		);
 		expect(result.code).toBe(EXIT_TIMED_OUT);
+	});
+});
+
+describe("a push check put through the machine's queue", () => {
+	/** An exec maker remembering each clock it was asked for and each call. */
+	function clocked() {
+		const clocks: number[] = [];
+		const asked: [string, string[]][] = [];
+		return {
+			clocks,
+			asked,
+			execFor: ({ timeoutMs }: CheckLimit): Exec => {
+				clocks.push(timeoutMs);
+				return async (command, args) => {
+					asked.push([command, args]);
+					return { code: 0, stdout: "", stderr: "" };
+				};
+			},
+		};
+	}
+
+	it("runs a check the queue leaves at once, on its own clock", async () => {
+		keepQueue();
+		const made = clocked();
+		await queuedCheck("echo checked", root, 90, made.execFor);
+		expect(made.clocks).toEqual([90_000]);
+		expect(made.asked).toEqual([["bash", ["-c", "echo checked"]]]);
+		expect(jobs()).toEqual([]);
+	});
+
+	it("runs a heavy check as the queue's shell, its own clock starting at its turn", async () => {
+		keepQueue();
+		const made = clocked();
+		await queuedCheck("cargo build", root, 90, made.execFor);
+		expect(made.clocks).toEqual([QUEUED_LIMIT_MS]);
+		const [command, args] = at(made.asked, 0);
+		expect(command).toBe("bash");
+		const shell = args[1] ?? "";
+		const [job] = jobs();
+		expect(job).toBeDefined();
+		expect(shell).toContain(`__job='${job.id}'`);
+		expect(shell).not.toMatch(/\btimeout\b/u);
+	});
+
+	/**
+	 * A stand-in `cargo` doing `body`, first on the PATH, so the queue
+	 * takes `cargo build` as heavy work while only the stand-in runs.
+	 */
+	function standIn(body: string): Record<string, string> {
+		const bin = join(root, "bin");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(bin, "cargo"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+		return { PATH: `${bin}:${process.env.PATH ?? ""}` };
+	}
+
+	/** A real exec in the queue's folder, run on `limit`, with `env`. */
+	/** Each limit a real exec was made for, so a test sees it was queued. */
+	let limits: number[] = [];
+	const real =
+		(env: Record<string, string>) =>
+		(limit: CheckLimit): Exec => {
+			limits.push(limit.timeoutMs);
+			return spawnExec({ cwd: root, env, ...limit });
+		};
+	beforeEach(() => {
+		limits = [];
+	});
+	const expectQueued = () =>
+		expect(limits, "it ran as the queue's shell").toEqual([QUEUED_LIMIT_MS]);
+
+	it("stops a queued check at its own seconds from its turn, as timed out", async () => {
+		keepQueue();
+		const started = Date.now();
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			1,
+			real(standIn("echo building; sleep 30")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(EXIT_TIMED_OUT);
+		expect(ran.stdout).toContain("building");
+		// The 30-second sleep was stopped with its shell, not waited out.
+		expect(Date.now() - started).toBeLessThan(10_000);
+	});
+
+	it("leaves the time a check waits for its turn off its own seconds", async () => {
+		keepQueue(true);
+		giveTurnAfter(2000); // twice the check's own second: a clock from its start would stop it
+		const started = Date.now();
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			1,
+			real(standIn("echo built")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(0);
+		expect(ran.stdout).toContain("built");
+		expect(Date.now() - started).toBeGreaterThanOrEqual(2000);
+	}, 20_000);
+
+	it("stops a check its own seconds after a turn that came late", async () => {
+		keepQueue(true);
+		giveTurnAfter(2000);
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			1,
+			real(standIn("echo building; sleep 30")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(EXIT_TIMED_OUT);
+		expect(ran.stdout).toContain("building");
+	}, 20_000);
+
+	it("answers a queued check's own exit", async () => {
+		keepQueue();
+		const ran = await queuedCheck(
+			"cargo build",
+			root,
+			30,
+			real(standIn("echo nope >&2; exit 3")),
+			50,
+		);
+		expectQueued();
+		expect(ran.code).toBe(3);
+		expect(ran.stderr).toContain("nope");
+	});
+
+	it("stops a queued check when the call it runs for is stopped", async () => {
+		keepQueue();
+		const call = new AbortController();
+		setTimeout(() => call.abort(), 300); // any time: well inside the check's 30 s, after its shell starts
+		const started = Date.now();
+		const ran = await withCallSignal(call.signal, () =>
+			queuedCheck("cargo build", root, 30, real(standIn("sleep 30")), 50),
+		);
+		expectQueued();
+		expect(ran.code).toBe(EXIT_ABORTED);
+		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 });
