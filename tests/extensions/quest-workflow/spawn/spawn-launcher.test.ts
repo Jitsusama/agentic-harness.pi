@@ -118,6 +118,55 @@ function handed(): unknown {
 	return JSON.parse(words[4] as string);
 }
 
+/** A session asking to spawn, whose providers here run fable-5.2. */
+function fableAsking(): Parameters<typeof handle>[2] {
+	const fable = { provider: "fable", id: "fable-5.2" };
+	return {
+		...(fakeCtx(tmpRoot, "spawner") as object),
+		modelRegistry: { getAll: () => [fable], getAvailable: () => [fable] },
+	} as unknown as Parameters<typeof handle>[2];
+}
+
+/**
+ * A node for the home realm declaring `machines`, which places every
+ * ask on `placed`, refuses every start, and keeps each request in
+ * `asked`; it answers until the returned stop is awaited.
+ */
+async function nodeAnswering(
+	machines: readonly unknown[],
+	placed: string,
+	asked: unknown[] = [],
+): Promise<() => Promise<void>> {
+	const nodeDir = join(tmpRoot, "run", "mycelium");
+	mkdirSync(nodeDir, { recursive: true });
+	const node = createServer((client) => {
+		client.setEncoding("utf8");
+		client.on("data", (line: string) => {
+			const request = JSON.parse(line.trim()) as unknown;
+			asked.push(request);
+			const places =
+				typeof request === "object" &&
+				request !== null &&
+				("Place" in request || "PlaceToStart" in request);
+			const answer =
+				request === "Machines"
+					? { Ok: { Machines: machines } }
+					: places
+						? { Ok: { Placement: { placed: { machine: placed } } } }
+						: { Err: "not started in this test" };
+			client.write(`${JSON.stringify(answer)}\n`);
+		});
+	});
+	await new Promise<void>((done) =>
+		node.listen(join(nodeDir, "home.sock"), done),
+	);
+	vi.stubEnv("MYCELIUM_REALM", "home");
+	return async () => {
+		vi.unstubAllEnvs();
+		await new Promise((closed) => node.close(closed));
+	};
+}
+
 async function quest() {
 	const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
 	const created = await handle(state, fakePi(), fakeCtx(tmpRoot, "spawner"), {
@@ -359,6 +408,90 @@ describe("spawn through the desktop's launcher", () => {
 		} finally {
 			vi.unstubAllEnvs();
 			await new Promise((closed) => node.close(closed));
+		}
+	});
+
+	it("runs a named model on a named machine that runs pi, though another starts pi-claude", async () => {
+		const { state, id } = await quest();
+		const here = hostname().split(".")[0] ?? "";
+		const asked: unknown[] = [];
+		const stop = await nodeAnswering(
+			[
+				{ name: here, declared: { agents: { personal: "pi" } } },
+				{ name: "other", declared: { agents: { personal: "pi-claude" } } },
+			],
+			here,
+			asked,
+		);
+		try {
+			const result = await handle(state, fakePi(), fableAsking(), {
+				action: "spawn",
+				id,
+				model: "fable-5.2",
+				machine: here,
+			});
+			// Past the agent check, the node is asked to start pi on the model;
+			// this node refuses every start, so nothing more is checked here.
+			if (result.ok) throw new Error("this node starts nothing");
+			expect(result.guidance).not.toContain("in pi's place");
+			const starts = asked.filter(
+				(request) =>
+					typeof request === "object" && request !== null && "Start" in request,
+			);
+			expect(JSON.stringify(starts)).toContain("--model");
+			expect(JSON.stringify(starts)).toContain("fable/fable-5.2");
+		} finally {
+			await stop();
+		}
+	});
+
+	it("opens nothing for a named model on a named machine that starts another agent", async () => {
+		const { state, id } = await quest();
+		const here = hostname().split(".")[0] ?? "";
+		const stop = await nodeAnswering(
+			[
+				{ name: here, declared: { agents: { personal: "pi" } } },
+				{ name: "other", declared: { agents: { personal: "pi-claude" } } },
+			],
+			"other",
+		);
+		try {
+			const result = await handle(state, fakePi(), fableAsking(), {
+				action: "spawn",
+				id,
+				model: "fable-5.2",
+				machine: "other",
+			});
+			expect(result.ok).toBe(false);
+			if (result.ok) return;
+			expect(result.guidance).toContain(
+				"other starts pi-claude for its sessions in pi's place",
+			);
+			expect(handed()).toBeUndefined();
+		} finally {
+			await stop();
+		}
+	});
+
+	it("says a named model placed on another machine was handed on unchecked there", async () => {
+		const { state, id } = await quest();
+		const stop = await nodeAnswering(
+			[{ name: "other", declared: { agents: { personal: "pi" } } }],
+			"other",
+		);
+		try {
+			const result = await handle(state, fakePi(), fableAsking(), {
+				action: "spawn",
+				id,
+				model: "fable-5.2",
+				dryRun: true,
+			});
+			if (!result.ok) throw new Error(result.guidance);
+			expect(result.message).toContain(
+				"handed on to other unchecked, so a pi there without it exits at once",
+			);
+		} finally {
+			await stop();
 		}
 	});
 
