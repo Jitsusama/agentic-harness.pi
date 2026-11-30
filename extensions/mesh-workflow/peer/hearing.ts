@@ -267,6 +267,13 @@ export function createHearing(m: MeshState, f: Handing) {
 	// message withdrawn over after what withdrew it.
 	let withdrawnMeanwhile = new Set<string>();
 
+	// Withdrawals taken while what they name couldn't be read, by the id
+	// they name, each kept, since one from a sender who may not withdraw
+	// it must not hide one who may: read at last, even by a catch-up that
+	// claimed it before, the message is withdrawn as it would have been,
+	// never handed over after what withdrew it. Begun afresh at each start.
+	let withdrawalsAhead = new Map<string, Message[]>();
+
 	/**
 	 * The attention each message gets here, judged together. Starting,
 	 * it is a catch-up: nothing takes a turn, and a long one is held to what
@@ -577,6 +584,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		const standing = () => m.front === front && m.peer === startedFor;
 		lookPassedOver = false;
 		withdrawnMeanwhile = new Set();
+		withdrawalsAhead = new Map();
 		const withdrawn = withdrawnMeanwhile;
 		heldUnread = new Set();
 		// Held, before anything here waits, until what it lists is taken:
@@ -631,16 +639,19 @@ export function createHearing(m: MeshState, f: Handing) {
 	};
 
 	/**
-	 * What the catch-up couldn't take, said by id in the session's log
-	 * whatever the screen, and on the screen where there is one: held, each
-	 * reaches this session only once it starts again.
+	 * What the catch-up or a look couldn't take, said by id in the
+	 * session's log whatever the screen, and on the screen where there is
+	 * one: held, each reaches this session only once it starts again.
 	 */
-	const sayUntaken = (untaken: readonly Untaken[]) => {
+	const sayUntaken = (
+		untaken: readonly Untaken[],
+		doing = "catching up at start",
+	) => {
 		for (const one of untaken) m.pi.appendEntry(CATCH_UP_FAILED, one);
 		if (!m.ctx?.hasUI) return;
 		const each = untaken.map(({ id, why }) => `${id} (${why})`).join(", ");
 		m.ctx.ui.notify(
-			`Mesh: catching up at start couldn't take ${each}, so ${untaken.length === 1 ? "it reaches" : "they reach"} this session only once it starts again.`,
+			`Mesh: ${doing} couldn't take ${each}, so ${untaken.length === 1 ? "it reaches" : "they reach"} this session only once it starts again.`,
 			"warning",
 		);
 	};
@@ -704,11 +715,29 @@ export function createHearing(m: MeshState, f: Handing) {
 		m.front.taken(id);
 		// One under a receptor's name brings nobody into a group either.
 		if (!message) return written;
+		const ahead = withdrawalsAhead.get(id);
+		if (ahead !== undefined) {
+			withdrawalsAhead.delete(id);
+			if (ahead.some((one) => mayReplace(one, message)))
+				withdrawnMeanwhile.add(id);
+		}
 		// What it withdraws is withdrawn from now, while it is still to be
 		// judged, so the catch-up or a route still judging what it withdraws
 		// never hands that over after it.
 		const replaced = replacedBy(message);
 		if (replaced) withdrawnMeanwhile.add(replaced.id);
+		else if (
+			message.supersedes !== undefined &&
+			!(
+				m.caughtUpFrom !== undefined &&
+				dayBefore(message.supersedes, m.caughtUpFrom)
+			)
+		) {
+			withdrawalsAhead.set(message.supersedes, [
+				...(withdrawalsAhead.get(message.supersedes) ?? []),
+				message,
+			]);
+		}
 		// Brought into a group by another peer: it joins without being
 		// asked, as Joel wants agents to organise themselves, and the note
 		// it gets says how to leave.
@@ -906,12 +935,24 @@ export function createHearing(m: MeshState, f: Handing) {
 		// day's folder is never listed at the top, and unread again it would
 		// keep the marker behind it until the next start.
 		const listed = await m.transport.listIds();
-		const missed = [...new Set([...listed, ...heldUnread])]
-			.sort()
-			.filter((id) => !m.seen.has(id))
-			.map(take)
-			.filter((one): one is Message => one !== undefined);
+		const missed: Message[] = [];
+		const untaken: Untaken[] = [];
+		for (const id of [...new Set([...listed, ...heldUnread])].sort()) {
+			if (m.seen.has(id)) continue;
+			// One whose taking throws is held alone, as at the catch-up, so
+			// what the look took before it is still routed, not left seen. It
+			// is held on the front too, however far its taking got, so the
+			// marker stays behind it and the next start catches up on it.
+			try {
+				const one = take(id);
+				if (one !== undefined) missed.push(one);
+			} catch (error) {
+				m.front.taken(id);
+				untaken.push({ id, why: errorText(error) });
+			}
+		}
 		if (missed.length > 0) void route(missed);
+		if (untaken.length > 0) sayUntaken(untaken, "looking for missed messages");
 	};
 
 	// A tick that comes while the last look still reads is passed over:

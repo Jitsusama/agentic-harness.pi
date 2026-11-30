@@ -61,8 +61,11 @@ const listing = vi.hoisted(() => ({
 const reading = vi.hoisted(() => ({
 	files: undefined as string[] | undefined,
 	off: undefined as string[] | undefined,
-	// A file whose open off the thread fails with this code while set.
-	failing: undefined as { name: string; code: string } | undefined,
+	// A file whose open off the thread fails with this code while set, and
+	// on the thread too when onThread says so.
+	failing: undefined as
+		| { name: string; code: string; onThread?: boolean }
+		| undefined,
 	// The files read off the thread that have been closed again.
 	closed: undefined as string[] | undefined,
 }));
@@ -107,7 +110,14 @@ vi.mock("node:fs", async (importOriginal) => {
 			return fs.readdirSync(...args);
 		}) as typeof fs.readdirSync,
 		openSync: ((...args: Parameters<typeof fs.openSync>) => {
-			reading.files?.push(String(args[0]));
+			const path = String(args[0]);
+			reading.files?.push(path);
+			const failing = reading.failing;
+			if (failing?.onThread && path.endsWith(failing.name)) {
+				throw Object.assign(new Error(`${failing.code}: ${path}`), {
+					code: failing.code,
+				});
+			}
 			return fs.openSync(...args);
 		}) as typeof fs.openSync,
 		watch: ((...args: Parameters<typeof fs.watch>) => {
@@ -650,6 +660,70 @@ describe("a message never lost", () => {
 		]);
 	});
 
+	it("hands over no message held unread whose withdrawal came while it couldn't be read", async () => {
+		// The withdrawal couldn't read what it named, so it withdrew nothing,
+		// and the look that read the message at last handed it over after it.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+		const asked = settled(now - day, "7M6JKG: still yours?");
+		const withdrawal = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: not yours after all?",
+			pid: 7,
+			supersedes: asked,
+		});
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		reading.failing = { name: `${asked}.json`, code: "EMFILE", onThread: true };
+		const { sent, fire } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: not yours after all?"]),
+		);
+		reading.failing = undefined;
+		await fire("agent_end");
+
+		await vi.waitFor(() => expect(marker()).toBe(withdrawal.id));
+		expect(handed(sent), "the question withdrawn").toEqual([
+			"7M6JKG: not yours after all?",
+		]);
+	});
+
+	it("hands over a message held unread that another sender tried to withdraw meanwhile", async () => {
+		// Only the sender may withdraw a message, held unread or not; a
+		// stranger's withdrawal kept ahead must not drop it when read.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+		const asked = settled(now - day, "7M6JKG: still yours?");
+		fromElsewhere({
+			from: "QQ1QQ1",
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: not yours after all?",
+			pid: 99,
+			supersedes: asked,
+		});
+		reading.failing = { name: `${asked}.json`, code: "EMFILE", onThread: true };
+		const { sent, fire } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: not yours after all?"]),
+		);
+		reading.failing = undefined;
+		await fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(
+				handed(sent),
+				"the question, not the stranger's to withdraw",
+			).toEqual(["7M6JKG: not yours after all?", "7M6JKG: still yours?"]),
+		);
+	});
+
 	it("lets go a message it couldn't read now once a look finds it another's", async () => {
 		// Held on the front while unread, one a look later read as another
 		// peer's was never let go, so the marker stayed behind it for the
@@ -710,6 +784,63 @@ describe("a message never lost", () => {
 			},
 		]);
 		expect(marker(), "the marker, behind the one held").toBe(first);
+	});
+
+	it("hands over the rest of what a look finds when taking one throws", async () => {
+		// A throw taking one message threw the whole look out: what it took
+		// before was marked seen but never routed, said nowhere.
+		deafen();
+		fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: ready?",
+		});
+		const { sent, fire, entries } = await startSession(
+			{},
+			{ isIdle: () => true },
+		);
+		// Caught up, so what follows is the look's alone.
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["7M6JKG: ready?"]));
+		const first = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: first?",
+		});
+		const throwing = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "fyi",
+			text: "7M6JKG: join us?",
+			invite: THROWS_JOINING,
+		});
+		fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: last?",
+		});
+
+		await fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual([
+				"7M6JKG: ready?",
+				"7M6JKG: first?",
+				"7M6JKG: last?",
+			]),
+		);
+		expect(
+			entries.filter(({ type }) => type === CATCH_UP_FAILED),
+			"what couldn't be taken, said in the session's log by id",
+		).toEqual([
+			{
+				type: CATCH_UP_FAILED,
+				data: { id: throwing.id, why: "no room to join" },
+			},
+		]);
+		const dir = join(fixture.paths.mesh, "messages");
+		expect(
+			folderTransport(dir).lastRead(["7M6JKG"]),
+			"the marker, behind the one held for the next start",
+		).toBe(first.id);
 	});
 
 	it("is caught up on at the next start when handing what it caught up on over throws", async () => {
