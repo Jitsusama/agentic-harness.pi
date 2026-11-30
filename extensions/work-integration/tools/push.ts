@@ -10,11 +10,17 @@ import type { HeldTree } from "../../../lib/core/work/broker.ts";
 import type { WorkHistory } from "../../../lib/core/work/history.ts";
 import { cautionsFrom, refusalFrom } from "../../../lib/core/work/objection.ts";
 import { createGitPublisher } from "../../../lib/core/work/publish.ts";
+import { configuredPushCheck } from "../../../lib/core/work/push-checks.ts";
+import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { repositoryKey } from "../../../lib/mesh/scope.ts";
 import { objectionsTo } from "../broker.ts";
 import { GLYPH } from "../render.ts";
 import { type Answer, refuse, say } from "./shared.ts";
+
+/** Why a fenced session's push runs no push check. */
+const FENCED_NO_CHECK =
+	"this session's commands are fenced, and a push check would run the tree's code outside that fence";
 
 /** Push a tree's branch, replacing what the remote has when asked. */
 export async function publish(
@@ -45,7 +51,17 @@ export async function publish(
 		// happened rather than becoming what happened.
 		cautions = cautionsFrom(objected);
 	}
-	const publisher = createGitPublisher({ exec });
+	// The checkout's push check, read from the config at each push, so
+	// an entry taken out stops it at once. A fenced session runs none: the
+	// check runs what the tree holds, which its commands can write, and
+	// this runs outside its fence. Read as the git guard reads this
+	// session's own fence; an unfenced session still checks a tree its
+	// fenced subagent wrote, as its own bash would run that tree's tests.
+	const publisher = createGitPublisher({
+		exec,
+		checks: configuredPushCheck,
+		...(gitRules().fenced ? { unrunnable: FENCED_NO_CHECK } : {}),
+	});
 	const outcome = await publisher.push(
 		found.path,
 		replace ? { replace: true } : undefined,
@@ -58,7 +74,7 @@ export async function publish(
 		// about a no-op is how somebody concludes their commit went
 		// up when it did not.
 		return say(
-			`${GLYPH.clean} ${outcome.remote}/${outcome.branch} already has this. Nothing to publish.`,
+			`${GLYPH.clean} ${outcome.remote}/${outcome.branch} already has this. Nothing to publish${outcome.untracked !== undefined ? `, and not tracking it: ${outcome.untracked}` : ""}.`,
 			{ ok: true, branch: outcome.branch, published: false },
 		);
 	}
@@ -69,17 +85,27 @@ export async function publish(
 	});
 	const notes = [
 		outcome.tracked ? "tracking it from now on" : undefined,
+		outcome.untracked !== undefined
+			? `but not tracking it: ${outcome.untracked}`
+			: undefined,
 		outcome.replaced ? "replacing what was there" : undefined,
+		outcome.unchecked !== undefined
+			? `its push check not run: ${outcome.unchecked}`
+			: undefined,
 	].filter((note) => note !== undefined);
 	return say(
 		[
-			`${GLYPH.tree} ${outcome.branch} published to ${outcome.remote}${notes.length > 0 ? `, ${notes.join(", ")}` : ""}.`,
+			`${GLYPH.tree} ${outcome.branch} published to ${outcome.remote}${outcome.checked !== undefined ? ` after its push check passed (${outcome.checked})` : ""}${notes.length > 0 ? `, ${notes.join(", ")}` : ""}.`,
 			...cautions.map((caution) => `   ${GLYPH.dirty} ${caution}`),
 		].join("\n"),
 		{
 			ok: true,
 			branch: outcome.branch,
 			published: true,
+			...(outcome.checked !== undefined ? { checked: outcome.checked } : {}),
+			...(outcome.unchecked !== undefined
+				? { unchecked: outcome.unchecked }
+				: {}),
 			...(cautions.length > 0 ? { cautions } : {}),
 		},
 	);

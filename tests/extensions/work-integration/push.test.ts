@@ -1,12 +1,20 @@
 /**
  * Publishing a branch through the work tool, against a bare origin:
- * what a first push says, and that a push with nothing new says so
- * rather than claiming it published.
+ * what a first push says, that a push with nothing new says so
+ * rather than claiming it published, and that a checkout's push check
+ * from the package config runs first.
  */
 
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GLYPH } from "../../../extensions/work-integration/render.ts";
+import { publish } from "../../../extensions/work-integration/tools/push.ts";
+import { spawnExec } from "../../../lib/core/exec/index.ts";
+import type { HeldTree } from "../../../lib/core/work/broker.ts";
+import { createGitHistory } from "../../../lib/core/work/history.ts";
+import { packageConfigPath } from "../../../lib/internal/paths.ts";
+import { fakePi } from "../../support/fake-pi.ts";
 import { git } from "../../support/git-fixture.ts";
 import { cut, scratchDir, work } from "./worked.ts";
 
@@ -39,5 +47,199 @@ describe("push", () => {
 			text: `${GLYPH.clean} origin/topic already has this. Nothing to publish.`,
 			details: { ok: true, branch: "topic", published: false },
 		});
+	});
+});
+
+describe("push, in a checkout with a push check", () => {
+	let savedConfig: string | undefined;
+
+	beforeEach(() => {
+		savedConfig = process.env.XDG_CONFIG_HOME;
+		process.env.XDG_CONFIG_HOME = join(scratchDir(), "config");
+	});
+
+	afterEach(() => {
+		if (savedConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+		else process.env.XDG_CONFIG_HOME = savedConfig;
+	});
+
+	/** A tree with an origin, whose checkout's push check runs `run`. */
+	async function checkedTree(run: string): Promise<string> {
+		const path = await treeWithOrigin();
+		const gitDir = await git(
+			path,
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-common-dir",
+		);
+		const config = packageConfigPath();
+		mkdirSync(dirname(config), { recursive: true });
+		writeFileSync(
+			config,
+			JSON.stringify({
+				version: 1,
+				sections: { work: { pushChecks: { [gitDir]: { run } } } },
+			}),
+		);
+		return path;
+	}
+
+	it("says the check passed before the push", async () => {
+		const path = await checkedTree("test -d .git");
+		const pushed = await work({ action: "push" });
+		expect(pushed.text).toBe(
+			`${GLYPH.tree} topic published to origin after its push check passed (test -d .git), tracking it from now on.`,
+		);
+		expect(pushed.details).toMatchObject({ checked: "test -d .git" });
+		// Pushed by its commit, which sets no upstream, so it is set after.
+		await expect(
+			git(path, "rev-parse", "--abbrev-ref", "topic@{upstream}"),
+		).resolves.toBe("origin/topic");
+	});
+
+	it("refuses a replace when the remote moved while its check ran", async () => {
+		// The check fetches, as another session's sync might meanwhile.
+		const path = await checkedTree("git fetch -q origin");
+		await work({ action: "push" });
+		const origin = await git(path, "remote", "get-url", "origin");
+		const other = join(scratchDir(), "other");
+		await git(scratchDir(), "clone", "-q", "-b", "topic", origin, other);
+		await git(
+			other,
+			"-c",
+			"user.name=Someone Else",
+			"-c",
+			"user.email=else@example.com",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"theirs",
+		);
+		await git(other, "push", "-q", "origin", "topic");
+		const theirs = await git(other, "rev-parse", "HEAD");
+		await git(path, "commit", "-q", "--allow-empty", "-m", "mine");
+
+		const refused = await work({ action: "push", replace: true });
+
+		expect(refused.text).toContain("lease was refused");
+		// The check ran and fetched, so a lease read now would name theirs.
+		await expect(git(path, "rev-parse", "origin/topic")).resolves.toBe(theirs);
+		await expect(
+			git(path, "ls-remote", "origin", "refs/heads/topic"),
+		).resolves.toContain(theirs);
+	});
+
+	it("refuses a replace over a branch another made before this tree saw it", async () => {
+		const path = await checkedTree("git fetch -q origin");
+		const origin = await git(path, "remote", "get-url", "origin");
+		const other = join(scratchDir(), "other");
+		await git(scratchDir(), "clone", "-q", origin, other);
+		await git(other, "checkout", "-q", "-b", "topic");
+		await git(
+			other,
+			"-c",
+			"user.name=Someone Else",
+			"-c",
+			"user.email=else@example.com",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"theirs",
+		);
+		await git(other, "push", "-q", "origin", "topic");
+		const theirs = await git(other, "rev-parse", "HEAD");
+
+		const refused = await work({ action: "push", replace: true });
+
+		expect(refused.text).toContain("lease was refused");
+		await expect(git(path, "rev-parse", "origin/topic")).resolves.toBe(theirs);
+		await expect(
+			git(path, "ls-remote", "origin", "refs/heads/topic"),
+		).resolves.toContain(theirs);
+	});
+
+	/** Holds the tree's config lock, as another git writing it would, so a config write fails. */
+	async function lockConfig(path: string): Promise<void> {
+		const common = await git(
+			path,
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-common-dir",
+		);
+		writeFileSync(join(common, "config.lock"), "");
+	}
+
+	it("says a checked first push it could not track", async () => {
+		const path = await checkedTree("test -d .git");
+		await lockConfig(path);
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			`${GLYPH.tree} topic published to origin after its push check passed (test -d .git), but not tracking it: error: could not lock config file`,
+		);
+	});
+
+	it("says a checked push that changed nothing could not be tracked", async () => {
+		const path = await checkedTree("test -d .git");
+		await work({ action: "push" });
+		// Untracked, with no tracking ref, so the check is due though the
+		// remote already holds the commit.
+		await git(path, "branch", "--unset-upstream");
+		await git(path, "update-ref", "-d", "refs/remotes/origin/topic");
+		await lockConfig(path);
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			`${GLYPH.clean} origin/topic already has this. Nothing to publish, and not tracking it: error: could not lock config file`,
+		);
+	});
+
+	it("pushes nothing when the check fails", async () => {
+		const path = await checkedTree("echo found a fault >&2; exit 3");
+		const refused = await work({ action: "push" });
+		expect(refused.text).toContain("exited 3");
+		expect(refused.text).toContain("found a fault");
+		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
+	});
+
+	it("runs no check in a fenced session, and says so", async () => {
+		// The check runs what the tree holds, which a fenced session's
+		// commands can write, and this push runs outside that fence. Its
+		// git is given plainly, since the fence's git guard refuses a
+		// tree copied into a scratch folder before any check is asked.
+		const path = await checkedTree("touch ran-unfenced");
+		const exec = spawnExec();
+		const found: HeldTree = {
+			identity: { key: "test:worked/repo@topic" } as HeldTree["identity"],
+			path,
+			providerId: "copying",
+		};
+		const savedSandbox = process.env.PI_SANDBOX;
+		process.env.PI_SANDBOX = "fence";
+		try {
+			const pushed = await publish(
+				fakePi(),
+				exec,
+				createGitHistory({ exec }),
+				found,
+				undefined,
+			);
+			const text = pushed.content
+				.map((part) => (part.type === "text" ? part.text : ""))
+				.join("");
+			expect(text).toContain("its push check not run");
+			expect(pushed.details).toMatchObject({ published: true });
+			expect(pushed.details).not.toHaveProperty("checked");
+			await expect(
+				git(path, "status", "--porcelain", "--untracked-files=all"),
+			).resolves.toBe("");
+		} finally {
+			if (savedSandbox === undefined) delete process.env.PI_SANDBOX;
+			else process.env.PI_SANDBOX = savedSandbox;
+		}
 	});
 });

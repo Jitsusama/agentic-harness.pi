@@ -14,9 +14,21 @@
  * rebasing, which on a shared branch is somebody else's work, and the honest
  * version of "I know what is there" is to say what you think is there and be
  * refused when you are wrong.
+ *
+ * A checkout whose owner names a push check (`push-checks.ts`) has it
+ * run in the tree before the push, and one that fails stops it, since a
+ * check found failing only at the gate costs a push and a gate's wait.
+ * A push the remote already holds runs none, so a no-op stays free.
  */
 
-import type { Exec } from "../exec/index.ts";
+import { quote } from "../../shell/parse.ts";
+import {
+	EXIT_TIMED_OUT,
+	type Exec,
+	type ExecResult,
+	spawnExec,
+} from "../exec/index.ts";
+import type { PushCheck } from "./push-checks.ts";
 import { ask } from "./tree-git.ts";
 
 /** Where a branch went, or why it did not. */
@@ -29,8 +41,20 @@ export type PushOutcome =
 			tracked: boolean;
 			/** True when the push replaced commits the remote already had. */
 			replaced: boolean;
+			/** The push check that passed before it, as its run text. */
+			checked?: string;
+			/** Why the checkout's push check was due but not run. */
+			unchecked?: string;
+			/** Why the branch was pushed but could not be given its upstream. */
+			untracked?: string;
 	  }
-	| { kind: "already-there"; branch: string; remote: string }
+	| {
+			kind: "already-there";
+			branch: string;
+			remote: string;
+			/** Why its upstream couldn't be set, when a checked push tried. */
+			untracked?: string;
+	  }
 	| {
 			kind: "refused";
 			branch?: string;
@@ -139,9 +163,274 @@ async function recordRemote(
 	await exec("git", ["-C", treePath, "update-ref", ref, pushed]);
 }
 
+/** What publishing runs: git, and a checkout's push check where it has one. */
+export interface PublisherDeps {
+	exec: Exec;
+	/** The push check of the checkout whose common git folder is given. */
+	checks?: (gitDir: string) => Promise<PushCheck | undefined>;
+	/** Runs a check in a tree; bash on the check's own clock by default. */
+	runCheck?: (tree: string, check: PushCheck) => Promise<ExecResult>;
+	/**
+	 * Why no check may run here, when one can't: a check runs what the
+	 * tree holds, which a fenced session's commands can write, so it
+	 * never runs outside that fence (#2557's round, A).
+	 */
+	unrunnable?: string;
+}
+
+/** How many of a failed check's last lines its refusal shows. */
+const CHECK_TAIL_LINES = 40;
+
+/** The most of one line a refusal shows, since one line can be a whole report. */
+const CHECK_LINE_CHARS = 400;
+
+/** The most of a failed check's tail a refusal shows, in characters. */
+const CHECK_TAIL_CHARS = 6000;
+
+/** The code units that open a surrogate pair, which no cut may end on. */
+const HIGH_SURROGATE_FIRST = 0xd800;
+const HIGH_SURROGATE_LAST = 0xdbff;
+
+/** A check's shell text, run by bash in the tree, stopped past its seconds. */
+function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
+	return spawnExec({ cwd: tree, timeoutMs: check.seconds * 1000 })("bash", [
+		"-c",
+		check.run,
+	]);
+}
+
+/**
+ * The check to run before pushing `pushing` to `remote`'s `branch`, or
+ * nothing: no check is asked for, the checkout names none, or the
+ * remote's ref as this tree last saw it already holds what is pushed.
+ */
+async function checkDue(
+	exec: Exec,
+	checks: PublisherDeps["checks"],
+	treePath: string,
+	target: { remote: string; branch: string; pushing: string | undefined },
+): Promise<PushCheck | undefined> {
+	if (checks === undefined) return undefined;
+	const gitDir = await ask(exec, treePath, [
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-common-dir",
+	]);
+	if (gitDir === undefined) return undefined;
+	const check = await checks(gitDir);
+	if (check === undefined) return undefined;
+	const held = await ask(exec, treePath, [
+		"rev-parse",
+		"--verify",
+		"-q",
+		`refs/remotes/${target.remote}/${target.branch}`,
+	]);
+	return target.pushing !== undefined && held === target.pushing
+		? undefined
+		: check;
+}
+
+/**
+ * Gives `branch` its upstream on `remote`, as `push --set-upstream`
+ * would, saying why when git refuses. Written as the two settings, not
+ * through a short name, which a local branch or tag named like the
+ * remote's can make ambiguous (#2557's light round 2, A). Git writes
+ * each under its own lock, so when one fails those written before it
+ * are put back as they were: a remote left rewritten would be where the
+ * next push went (#2557's light round 3, A). They are read from the
+ * tree's own config, since a value from the global one copied back
+ * would land in the tree's (#2557's light round 4).
+ */
+async function setUpstream(
+	exec: Exec,
+	treePath: string,
+	remote: string,
+	branch: string,
+): Promise<string | undefined> {
+	const settings: readonly (readonly [string, string])[] = [
+		[`branch.${branch}.remote`, remote],
+		[`branch.${branch}.merge`, `refs/heads/${branch}`],
+	];
+	const before: Setting[] = [];
+	for (const [key] of settings) {
+		const read = await localSetting(exec, treePath, key);
+		if (typeof read === "string") return read;
+		before.push(read);
+	}
+	for (const [index, [key, value]] of settings.entries()) {
+		const set = await exec("git", ["-C", treePath, "config", key, value]);
+		if (set.code === 0) continue;
+		const why = set.stderr.trim() || `git config ${key} exited ${set.code}`;
+		// A write git refused left its key as it was; only those before it changed.
+		const written = before.slice(0, index);
+		const stuck = await putBack(exec, treePath, written);
+		return stuck.length === 0
+			? why
+			: `${why}; its old upstream settings could not be put back: ${stuck.join(", ")}`;
+	}
+	return undefined;
+}
+
+/** A key in a tree's own config and the value it held, `undefined` when it held none. */
+interface Setting {
+	key: string;
+	value: string | undefined;
+}
+
+/** What `git config --get` exits with for a key that isn't set. */
+const GET_NOTHING = 1;
+
+/** What `git config --unset` exits with when there was nothing to unset, which is as it was. */
+const UNSET_NOTHING = 5;
+
+/**
+ * The key as the tree's own config holds it, an empty value kept as
+ * empty; or why it couldn't be read, which leaves the upstream unwritten.
+ */
+async function localSetting(
+	exec: Exec,
+	treePath: string,
+	key: string,
+): Promise<Setting | string> {
+	const read = await exec("git", [
+		"-C",
+		treePath,
+		"config",
+		"--local",
+		"--get",
+		key,
+	]);
+	if (read.code === 0) return { key, value: read.stdout.replace(/\n$/, "") };
+	if (read.code === GET_NOTHING) return { key, value: undefined };
+	return `could not read ${key}: ${read.stderr.trim() || `git config exited ${read.code}`}`;
+}
+
+/** Settings put back as they were, unset where they had none; those that couldn't be, as `key=value` or `key unset`, to restore by hand. */
+async function putBack(
+	exec: Exec,
+	treePath: string,
+	written: readonly Setting[],
+): Promise<string[]> {
+	const stuck: string[] = [];
+	for (const { key, value } of written) {
+		const back =
+			value === undefined
+				? await exec("git", [
+						"-C",
+						treePath,
+						"config",
+						"--local",
+						"--unset",
+						key,
+					])
+				: await exec("git", ["-C", treePath, "config", "--local", key, value]);
+		if (
+			back.code !== 0 &&
+			!(value === undefined && back.code === UNSET_NOTHING)
+		) {
+			stuck.push(value === undefined ? `${key} unset` : `${key}=${value}`);
+		}
+	}
+	return stuck;
+}
+
+/** Words the shell takes as one, quoted only when they need it. */
+function asShellWord(text: string): string {
+	return /^[\w@%+=:,./-]+$/.test(text) ? text : quote(text);
+}
+
+/**
+ * Why a push its check failed was refused: which check, how it ended,
+ * how to run it again, and the last of what it said.
+ */
+function checkFailed(
+	treePath: string,
+	branch: string,
+	check: PushCheck,
+	ran: ExecResult,
+): string {
+	const ended =
+		ran.code === EXIT_TIMED_OUT
+			? `It ran past its ${check.seconds} seconds, so it was stopped.`
+			: `It exited ${ran.code}.`;
+	// Read from each stream's end, never split whole, since a check may
+	// print far more than is shown (#2557's light round, D).
+	const err = lastLines(ran.stderr.trimEnd(), CHECK_TAIL_LINES);
+	const out = lastLines(
+		ran.stdout.trimEnd(),
+		CHECK_TAIL_LINES - err.lines.length,
+	);
+	const lines = [...out.lines, ...err.lines];
+	const tail = boundedTail(lines);
+	const cut = out.more || err.more || tail.length < lines.length;
+	const said =
+		tail.length === 0
+			? "It said nothing."
+			: `${cut ? `Its last ${tail.length} lines` : "What it said"}, stdout then stderr:\n\n${tail.join("\n")}`;
+	return [
+		`${branch} was not pushed: its push check failed. ${ended}`,
+		`The check: ${check.run}`,
+		`Fix what it found, then push again. To run it again yourself: cd ${asShellWord(treePath)} && ${check.run}`,
+		said,
+	].join("\n\n");
+}
+
+/**
+ * The last of `lines` a refusal shows: at most its last lines, each cut
+ * to a line's most, and no more than the tail's most in all, so a
+ * check printing a report on one line can't fill the answer (#2557's
+ * round, D).
+ */
+function boundedTail(lines: readonly string[]): string[] {
+	const tail: string[] = [];
+	let left = CHECK_TAIL_CHARS;
+	for (const line of lines.slice(-CHECK_TAIL_LINES).reverse()) {
+		const kept = wholeCharacters(line, CHECK_LINE_CHARS);
+		const shown =
+			kept.length < line.length
+				? `${kept}... (${line.length - kept.length} more characters)`
+				: line;
+		if (shown.length > left) break;
+		left -= shown.length;
+		tail.unshift(shown);
+	}
+	return tail;
+}
+
+/**
+ * The last `most` lines of `stream`, found from its end, and whether
+ * any came before them.
+ */
+function lastLines(
+	stream: string,
+	most: number,
+): { lines: string[]; more: boolean } {
+	const lines: string[] = [];
+	let end = stream.length;
+	while (lines.length < most && end > 0) {
+		const start = stream.lastIndexOf("\n", end - 1) + 1;
+		lines.unshift(stream.slice(start, end).replace(/\r$/, ""));
+		end = start - 1;
+	}
+	return { lines, more: end > 0 };
+}
+
+/**
+ * The first `most` code units of `line`, one fewer where the cut would
+ * split a surrogate pair: a lone half in a tool's answer can make a
+ * provider refuse every later request (#2557's light round, B).
+ */
+function wholeCharacters(line: string, most: number): string {
+	if (line.length <= most) return line;
+	const before = line.charCodeAt(most - 1);
+	const splits =
+		before >= HIGH_SURROGATE_FIRST && before <= HIGH_SURROGATE_LAST;
+	return line.slice(0, splits ? most - 1 : most);
+}
+
 /** Publish with plain git. */
-export function createGitPublisher(deps: { exec: Exec }): WorkPublisher {
-	const { exec } = deps;
+export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
+	const { exec, checks, runCheck = runInTree, unrunnable } = deps;
 
 	return {
 		async push(treePath, options = {}) {
@@ -200,8 +489,6 @@ export function createGitPublisher(deps: { exec: Exec }): WorkPublisher {
 				};
 			}
 
-			await fetchesBranch(exec, treePath, remote, branch);
-
 			// What is pushed, read now, so what the remote holds afterwards is
 			// known rather than asked for again.
 			const pushing = await ask(exec, treePath, [
@@ -210,12 +497,74 @@ export function createGitPublisher(deps: { exec: Exec }): WorkPublisher {
 				`refs/heads/${branch}`,
 			]);
 
+			// What a replace expects the remote to hold, read before a check
+			// that can take minutes, since a fetch meanwhile would move a lease
+			// read at the push onto someone else's work (#2557's light round
+			// 2, B).
+			const leased = options.replace
+				? await ask(exec, treePath, [
+						"rev-parse",
+						"--verify",
+						"-q",
+						`refs/remotes/${remote}/${branch}`,
+					])
+				: undefined;
+
+			// Before anything the push changes, so a refused push leaves the
+			// checkout's settings as they were.
+			const check = await checkDue(exec, checks, treePath, {
+				remote,
+				branch,
+				pushing,
+			});
+			const running = unrunnable === undefined ? check : undefined;
+			if (running !== undefined) {
+				const ran = await runCheck(treePath, running);
+				if (ran.code !== 0) {
+					return {
+						kind: "refused",
+						branch,
+						reason: checkFailed(treePath, branch, running, ran),
+					};
+				}
+				// A check that commits, as a formatter can, leaves a head it
+				// never judged (#2557's round, C).
+				const after = await ask(exec, treePath, [
+					"rev-parse",
+					"--verify",
+					`refs/heads/${branch}`,
+				]);
+				if (after !== pushing) {
+					return {
+						kind: "refused",
+						branch,
+						reason: `${branch} was not pushed: it moved while its push check ran, so its new head was never checked. Push again to check it.`,
+					};
+				}
+			}
+
+			await fetchesBranch(exec, treePath, remote, branch);
+
 			const args = ["-C", treePath, "push"];
 			// Lease, never bare force. The lease is what turns "overwrite it"
 			// into "overwrite it if it is still what I last saw".
-			if (options.replace) args.push("--force-with-lease");
-			if (!tracked) args.push("--set-upstream");
-			args.push(remote, branch);
+			// What a check passed is pushed by its commit, so a head moved
+			// since, while the push waits its turn, never goes up as checked
+			// (#2557's light round, A). Git sets no upstream from a commit, so
+			// it is set after.
+			const checked = running !== undefined ? pushing : undefined;
+			if (options.replace) {
+				args.push(
+					checked === undefined
+						? "--force-with-lease"
+						: `--force-with-lease=refs/heads/${branch}:${leased ?? ""}`,
+				);
+			}
+			if (!tracked && checked === undefined) args.push("--set-upstream");
+			args.push(
+				remote,
+				checked === undefined ? branch : `${checked}:refs/heads/${branch}`,
+			);
 
 			const result = await exec("git", args);
 			if (result.code !== 0) {
@@ -274,16 +623,32 @@ export function createGitPublisher(deps: { exec: Exec }): WorkPublisher {
 			// politely did nothing.
 			const said = `${result.stdout}\n${result.stderr}`;
 			await recordRemote(exec, treePath, remote, branch, pushing);
+			const untracked =
+				!tracked && checked !== undefined
+					? await setUpstream(exec, treePath, remote, branch)
+					: undefined;
 			if (said.includes("Everything up-to-date")) {
-				return { kind: "already-there", branch, remote };
+				// A checked push that changed nothing still wrote its upstream,
+				// so a failure there is said here too (#2557's light round 4, A).
+				return {
+					kind: "already-there",
+					branch,
+					remote,
+					...(untracked !== undefined ? { untracked } : {}),
+				};
 			}
 
 			return {
 				kind: "published",
 				branch,
 				remote,
-				tracked: !tracked,
+				tracked: !tracked && untracked === undefined,
+				...(untracked !== undefined ? { untracked } : {}),
 				replaced: options.replace === true,
+				...(running !== undefined ? { checked: running.run } : {}),
+				...(check !== undefined && unrunnable !== undefined
+					? { unchecked: unrunnable }
+					: {}),
 			};
 		},
 	};
