@@ -54,10 +54,10 @@ EARLIER_HOURS=12
 generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 
 # What a host runs, and what decides how test:host runs it: the host
-# program, the launcher's spawn decider, its screens and the session seam
-# its conversations go through, the host tests themselves, and the
-# lockfile, config and setup they run under: the process lane's setup
-# files and its global setup, with everything those import, the scripts'
+# program and the stripped-source cache it starts first, the launcher's
+# spawn decider, its screens and the session seam its conversations go
+# through, the host tests themselves, and the lockfile, config and setup
+# they run under: the process lane's setup files and its global setup, with everything those import, the scripts'
 # loader and the keyring's stand-in among it, never the unit lane's alone:
 # of the keyring, only its store and what picks one, not the tokens
 # Google's and Slack's sign-ins keep. host-gate.test.ts reads that setup
@@ -69,7 +69,7 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # tests answer. lib/internal/record.ts is counted, though: the host
 # suite's reporter reads the runtime's proof through host/service/proof.ts,
 # which imports it, so it shapes how test:host judges its own run.
-hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
+hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|lib/internal/stripped-source(-start|-sweep)?\.mjs$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
 # The extensions whose tools and turns the host cases drive, and the
 # libraries under them: background jobs, tool_search's loadout, the mesh,
 # parking, quests, reloads, stored results, spend and subagents. A host

@@ -342,7 +342,27 @@ describe("writesInBash", () => {
 		held("pi-host --attended", "pi-host");
 		held("pi-carry ab12", "pi-carry");
 		held("node scripts/pi-host.ts", "pi pi-host");
+		held("node scripts/pi-host.mjs attended", "pi pi-host");
+		held("./scripts/pi-host.mjs --child", "pi pi-host");
 		held("tsx --env-file x scripts/pi-carry.ts", "pi pi-carry");
+		held(
+			"node --import ./lib/internal/stripped-source-start.mjs scripts/pi-host.ts",
+			"pi pi-host",
+		);
+		held(
+			"node -r ./preload.cjs --import x.mjs scripts/pi-host.mjs",
+			"pi pi-host",
+		);
+		// A module loaded first runs in full, so a host given as one starts.
+		held("node --import ./scripts/pi-host.ts x.mjs attended", "pi pi-host");
+		held("node --import=./scripts/pi-host.mjs x.mjs", "pi pi-host");
+		held("node -r ./scripts/pi-carry.ts x.mjs", "pi pi-carry");
+		// deno's -r is --reload, taking no value.
+		held("deno run -r scripts/pi-host.ts", "pi pi-host");
+		// An option outside any list still names what it loads first.
+		held("bun --preload ./setup.ts scripts/pi-host.ts", "pi pi-host");
+		held("bun --preload=./scripts/pi-host.ts main.ts", "pi pi-host");
+		held("node --watch-path ./scripts/pi-host.ts x.mjs", "pi pi-host");
 		held("./scripts/host-take-up.ts", "pi host-take-up");
 		held("systemd-run --user --unit=x -p RuntimeMaxSec=60 -- pi", "pi");
 		held("systemd-run --user --unit x --slice app.slice pi", "pi");
@@ -373,6 +393,16 @@ describe("writesInBash", () => {
 		held("systemctl --user enable pi-conversation@x", "pi host enable");
 		expect(start("pi --version")).toEqual([]);
 		expect(start("pip install x")).toEqual([]);
+		// A harmless preload, and words after the script that the runner
+		// hands the script rather than loading.
+		for (const command of [
+			"node --import ./lib/internal/stripped-source-start.mjs ./lib/subagent/runpi/supervisor.mjs req.json",
+			"node scripts/x.mjs -r scripts/pi-host.ts",
+			"node tool.mjs --import=scripts/pi-carry.ts",
+			"node tool.mjs scripts/pi-host.ts",
+			"deno run -r other.ts scripts/pi-host.ts",
+		])
+			expect(start(command), command).toEqual([]);
 	});
 
 	it("reads pi started by a program that runs it its own way as a start", () => {
