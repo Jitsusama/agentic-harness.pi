@@ -690,6 +690,29 @@ describe("a re-cut's cleanup", () => {
 		expect(wordsOf(repo)).toMatch(/the packed refs git reads for its entry/);
 	});
 
+	it.each([
+		["a link to a link to a fifo", "chain"],
+		["a link to a folder", "folder"],
+	])(
+		"finds the repository's packed refs as %s, which is no plain file",
+		(_, reached) => {
+			// Only a plain file at the link's end passes, however it is reached.
+			const { repo, own, tree } = layout(`linked-packed-${reached}`);
+			const end = join(root, `packed-end-${reached}`);
+			if (reached === "chain") {
+				const fifo = join(root, "packed-chain-fifo");
+				writers.push(lateWriter(fifo, "# pack-refs\n"));
+				symlinkSync(fifo, end);
+			} else mkdirSync(end, { recursive: true });
+			symlinkSync(end, join(repo, "packed-refs"));
+			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+			writeFileSync(join(own, "commondir"), "../..\n");
+			writeFileSync(join(own, "HEAD"), ON_MAIN);
+
+			expect(oddAt(repo)).toBe(own);
+		},
+	);
+
 	it("leaves the repository's packed refs unread, whatever lines they hold", () => {
 		// A line git's packed refs can't read fails git rather than holding
 		// it, and moving them aside would hide every packed branch.
