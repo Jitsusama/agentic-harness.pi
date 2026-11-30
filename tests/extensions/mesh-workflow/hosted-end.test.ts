@@ -1,6 +1,6 @@
 /** An orchestrator in one host ends the conversations of its quest, and only those. */
 
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { expect, it, vi } from "vitest";
@@ -172,6 +172,47 @@ it("asks a session for its necromass line before it ends it, waiting a bounded t
 	);
 	expect(ended, "the end goes ahead without it").toHaveLength(3);
 	quiet.self.dispose();
+
+	// A link is never read through, but the sweep may follow it, so its
+	// session is asked all the same and told truly why no line was seen.
+	const linked = join(hosted.root, "bravo-linked.jsonl");
+	symlinkSync(log, linked);
+	const asked = pivots.length;
+	const throughLink = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => pivots.push(message.intent),
+		ownWords: { logOf: () => linked, waitMs: 50, lookMs: 5 },
+		endProcess: async (_owner, by) => {
+			ended.push(by);
+			return "ended";
+		},
+	});
+	const saidThroughLink = await throughLink.end("BBBBBBBB");
+	expect(saidThroughLink).toContain("its log isn't a plain file");
+	expect(saidThroughLink).not.toContain("wrote none in time");
+	expect(pivots, "a session whose log is a link is asked").toHaveLength(
+		asked + 1,
+	);
+	expect(ended, "and ended after the wait").toHaveLength(4);
+	throughLink.self.dispose();
+
+	// A log gone since it was found is asked as before, not called a kind.
+	const gone = join(hosted.root, "bravo-gone.jsonl");
+	const throughGone = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => pivots.push(message.intent),
+		ownWords: { logOf: () => gone, waitMs: 50, lookMs: 5 },
+		endProcess: async (_owner, by) => {
+			ended.push(by);
+			return "ended";
+		},
+	});
+	const saidGone = await throughGone.end("BBBBBBBB");
+	expect(saidGone).toContain("wrote none in time");
+	expect(pivots, "a session whose log is gone is asked").toHaveLength(
+		asked + 2,
+	);
+	throughGone.self.dispose();
 });
 
 it("ends nothing when its call is stopped, its right lapses or its address changes hands in the wait, waits however the ask's record went, and ends anyway when the ask can't be sent", async () => {
@@ -236,6 +277,27 @@ it("ends nothing when its call is stopped, its right lapses or its address chang
 	expect(ended, "a right lapsed ends nothing").toEqual([]);
 	expect(told[1], "and it is told to carry on").toMatch(/^Disregard/);
 	lapsing.self.dispose();
+
+	// A session whose log is a link is asked as well, so the same holds.
+	orchestrated();
+	const linked = join(hosted.root, "bravo-quiet-linked.jsonl");
+	symlinkSync(log, linked);
+	told.length = 0;
+	const lapsingLinked = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => {
+			told.push(message.text);
+			presences.publish({ ...bravo, owner: host.owner });
+		},
+		ownWords: { logOf: () => linked, waitMs: 30, lookMs: 5 },
+		endProcess,
+	});
+	expect(await lapsingLinked.end("BBBBBBBB")).toContain(
+		"as it stood once its necromass line was waited for",
+	);
+	expect(ended, "a right lapsed past a linked log ends nothing").toEqual([]);
+	expect(told[1], "and it is told to carry on").toMatch(/^Disregard/);
+	lapsingLinked.self.dispose();
 
 	// A quest's address passes to the session that takes the quest on.
 	const sentTo: string[] = [];

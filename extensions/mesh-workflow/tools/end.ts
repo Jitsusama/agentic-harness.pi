@@ -19,6 +19,7 @@ import {
 } from "../../../lib/internal/process-ticks.ts";
 import {
 	logEndsOnOwnWords,
+	logIsNotPlain,
 	logSaysOwnWords,
 	ownWordsAsk,
 	waitForOwnWords,
@@ -57,7 +58,7 @@ export async function end(
 	}
 	const by = `mesh_end from ${at.peer.signature}`;
 	const own = await ownWordsFirst(at, asked, by, signal);
-	const wasAsked = own === "written" || own === "unwritten";
+	const wasAsked = ASKED.has(own);
 	// A session told it is being ended is told it isn't, once it won't be.
 	const left = (said: string) => {
 		if (wasAsked) carryOn(at, asked.session, by);
@@ -111,8 +112,16 @@ type OwnWordsFirst =
 	| "written"
 	| "unwritten"
 	| "unread"
+	| "unplain"
 	| "unsent"
 	| "unasked";
+
+/** The outcomes of an ask that was sent and waited on. */
+const ASKED: ReadonlySet<OwnWordsFirst> = new Set<OwnWordsFirst>([
+	"written",
+	"unwritten",
+	"unplain",
+]);
 
 const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
 	kept: " Its log already held its necromass line.",
@@ -121,6 +130,8 @@ const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
 		" It was asked for its necromass line and wrote none in time, so it ended without one.",
 	unread:
 		" Its log isn't on this machine, so it wasn't asked for its necromass line.",
+	unplain:
+		" It was asked for its necromass line, but its log isn't a plain file, so whether it wrote one couldn't be read here.",
 	unsent: " Its necromass ask couldn't be sent, so it ended without one.",
 	unasked: "",
 };
@@ -180,7 +191,10 @@ async function ownWordsFirst(
 			? {}
 			: { lookMs: at.ownWords.lookMs }),
 	});
-	return written ? "written" : "unwritten";
+	if (written) return "written";
+	// A line written through a link is never read here, though the sweep
+	// that keeps it may follow one, so the session is still asked.
+	return logIsNotPlain(log) ? "unplain" : "unwritten";
 }
 
 /** Tell a session asked for its line that it is not being ended after all. */
