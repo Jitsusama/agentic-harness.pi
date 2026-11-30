@@ -250,6 +250,12 @@ function providerSource(
 	);
 }
 
+/** /proc/pressure/io on a disk with room, and on one stalled past the bar. */
+const CALM =
+	"some avg10=0.50 avg60=0.40 avg300=0.30 total=1\nfull avg10=0.20 avg60=0.10 avg300=0.10 total=1\n";
+const STALLED =
+	"some avg10=9.00 avg60=6.00 avg300=3.00 total=1\nfull avg10=7.93 avg60=5.46 avg300=2.00 total=1\n";
+
 /**
  * A module whose default export is `give`, at a path of its own, with
  * node:fs as `fs` loaded with it, so no call waits on an import inside
@@ -267,7 +273,7 @@ function module(name: string, give: string): string {
 it("claims the quests' trees on disk, never rests, takes more idle snapshots than a host for a bounded time, and drops what it took", async () => {
 	questListing(SPENT);
 
-	const ran = await sweepOutside({ env: {} });
+	const ran = await sweepOutside({ env: {}, ioPressure: () => CALM });
 
 	expect(ran, "how the run ended").toEqual({ end: "ran", troubles: [] });
 	expect(seen.claims, "the claims the sweep was given").toEqual([
@@ -308,7 +314,7 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 		"where it finishes removals stopped part way, as it paces them: the broker's own trees",
 	).toBe(cutTreeDir());
 	// A gap of a second or more between removals, yet short enough that a
-	// run's ten minutes still hold many takes.
+	// run's half hour still holds many takes.
 	vi.useFakeTimers();
 	try {
 		let paused = true;
@@ -328,6 +334,47 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 		"the trees its quest still lists",
 	).toEqual([]);
 	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
+});
+
+it("pauses longer between idle takes while the disk stalls, by half a minute at most", async () => {
+	questListing(SPENT);
+	let read: () => string | undefined = () => STALLED;
+	await sweepOutside({ env: {}, ioPressure: () => read() });
+
+	vi.useFakeTimers();
+	try {
+		const pausedFor = async (): Promise<number> => {
+			let ms = 0;
+			let paused = true;
+			const pausing = seen.betweenIdleTakes[0]?.().then(() => {
+				paused = false;
+			});
+			while (paused && ms < 120_000) {
+				await vi.advanceTimersByTimeAsync(1_000);
+				ms += 1_000;
+			}
+			await pausing;
+			return ms;
+		};
+		expect(await pausedFor(), "seconds paused while it stays stalled").toBe(
+			32_000,
+		);
+		read = () => undefined;
+		expect(await pausedFor(), "seconds paused when it can't be read").toBe(
+			2_000,
+		);
+		read = () => "some avg10=9.00\nfull avg10=x\n";
+		expect(await pausedFor(), "seconds paused when it can't be parsed").toBe(
+			2_000,
+		);
+		let reads = 0;
+		read = () => (reads++ < 2 ? STALLED : CALM);
+		expect(await pausedFor(), "seconds paused once the stall eases").toBe(
+			12_000,
+		);
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 it("claims the trees another realm's live quests list, and no sealed one's", async () => {
