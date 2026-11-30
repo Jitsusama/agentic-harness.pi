@@ -86,6 +86,17 @@ describe("questions still unanswered", () => {
 			re: ask.id,
 		});
 		expect(unanswered([ask, proposed, answer], aliases, now)).toEqual([]);
+
+		const confirmed = message({
+			from: "WCJQSG",
+			to: ["@F0BKO3"],
+			intent: "fyi",
+			re: proposed.id,
+		});
+		expect(
+			unanswered([ask, proposed, confirmed], aliases, now),
+			"a plain reply to the proposal answers, as mycelium's listing has it",
+		).toEqual([]);
 	});
 
 	it("waits on nobody for a question that crossed from another realm", () => {
