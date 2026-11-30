@@ -45,6 +45,9 @@ const PS_MAX_BYTES = 256 * 1024 * 1024;
 /** Milliseconds in a second, as `lstart` reads to the second. */
 const MS_PER_SECOND = 1000;
 
+/** The highest process group the system's own processes hold: the kernel's 0, launchd's 1. */
+const LAST_SYSTEM_GROUP = 1;
+
 /** How `ps` is run: its dates in the C locale's words, and in UTC. */
 const PS_ENV = { LC_ALL: "C", TZ: "UTC0" };
 
@@ -131,6 +134,9 @@ function parsePsRow(line: string): PsRow | undefined {
 		return undefined;
 	const at = Date.parse(`${month} ${day} ${year} ${time} UTC`);
 	if (Number.isNaN(at)) return undefined;
+	// Group 0 or 1 is the kernel's or launchd's, never a call's, and a
+	// kill of either's group would reach far past what a reap ends.
+	if (Number(group) <= LAST_SYSTEM_GROUP) return undefined;
 	return {
 		pid: Number(pid),
 		group: Number(group),

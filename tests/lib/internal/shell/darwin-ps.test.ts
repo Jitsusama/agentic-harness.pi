@@ -47,7 +47,7 @@ describe("a Mac's ps", () => {
 		const rows = parsePsRows(
 			[
 				"  4242  4242 Mon Nov  2 06:55:00 2026 /bin/bash -c eval it",
-				"    17    1 Thu Nov 12 23:01:09 2026 /sbin/launchd",
+				"    17   17 Thu Nov 12 23:01:09 2026 /usr/sbin/cfprefsd",
 				"not a row",
 			].join("\n"),
 		);
@@ -61,6 +61,18 @@ describe("a Mac's ps", () => {
 			Math.floor(Date.parse("2026-11-12T23:01:09Z") / 1000),
 		);
 		expect(rows.size).toBe(2);
+	});
+
+	// A kill of group 0 or 1 would reach the kernel's or launchd's, and so far past a call's.
+	it("reads a process in the system's own group 0 or 1 as unknown", () => {
+		const rows = parsePsRows(
+			[
+				"     1     1 Thu Nov 12 23:01:09 2026 /sbin/launchd",
+				"  4242     0 Mon Nov  2 06:55:00 2026 /bin/bash -c eval it",
+				"  4243     2 Mon Nov  2 06:55:00 2026 /bin/bash -c eval it",
+			].join("\n"),
+		);
+		expect([...rows.keys()]).toEqual([4243]);
 	});
 
 	// A value's newline may print what reads as another pid's line.

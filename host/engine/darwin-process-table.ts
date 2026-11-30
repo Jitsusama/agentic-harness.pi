@@ -27,6 +27,15 @@ import type { ProcessTable } from "./tool-children.ts";
  */
 const LOOK_LASTS_MS = 1000;
 
+/**
+ * What listing the table throws where `ps` failed for the moment, so a
+ * reap reads it as unread, waiting and saying so, not as a table with
+ * nothing in it, which would end a close's one reap clean.
+ */
+export class TableUnread extends Error {
+	override readonly name = "TableUnread";
+}
+
 /** One look at the whole table: each process, and what `-E` printed for it. */
 interface Look {
 	readonly at: number;
@@ -81,7 +90,12 @@ export function darwinProcessTable(
 		self: process.pid,
 		readsMayFail: true,
 		absent: () => row(process.pid) === undefined,
-		pids: async () => [...((await lookAgain())?.rows.keys() ?? [])],
+		pids: async () => {
+			const looked = await lookAgain();
+			if (looked === undefined)
+				throw new TableUnread("ps failed to list the processes for the moment");
+			return [...looked.rows.keys()];
+		},
 		environ: async (pid, mentioning) => {
 			const looked = fresh() ?? (await lookAgain());
 			const printed = looked?.environments.get(pid);

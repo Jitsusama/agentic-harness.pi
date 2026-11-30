@@ -49,7 +49,7 @@ import {
 	movedOut,
 	unifiedCgroup,
 } from "../../lib/internal/shell/reap.ts";
-import { darwinProcessTable } from "./darwin-process-table.ts";
+import { darwinProcessTable, TableUnread } from "./darwin-process-table.ts";
 
 /** The variable naming the conversation a process was started for. */
 export const CONVERSATION_MARKER = "PI_HOST_CONVERSATION";
@@ -76,7 +76,11 @@ const START_FIELD = 19;
 export interface ProcessTable {
 	/** This process's own id, never reaped. */
 	readonly self: number;
-	/** Every process id the table holds. */
+	/**
+	 * Every process id the table holds; a Mac's throws `TableUnread` where
+	 * `ps` failed for the moment, which a reap waits on rather than reading
+	 * as none.
+	 */
 	pids(): readonly number[] | Promise<readonly number[]>;
 	/**
 	 * A process's environment, or undefined once it is gone or unreadable. A
@@ -118,13 +122,13 @@ export interface ProcessTable {
 export interface Reaped {
 	readonly groups: number[];
 	readonly pids: number[];
-	/** It ended nothing, since a kept call's file failed to read for the moment. */
+	/** It ended nothing more, since the table or a kept call's file failed to read for the moment. */
 	readonly waited?: true;
 }
 
 /** What a caller says of a reap that waited, which the next reap retries. */
 export const REAP_WAITED =
-	"A kept call's file failed to read for the moment, so this reap ended nothing rather than guess whom to spare";
+	"The process table or a kept call's file failed to read for the moment, so this reap ended nothing more rather than guess whom to spare";
 
 /** The host a conversation runs under: its key, and its process's owner mark. */
 export interface HostMark {
@@ -372,7 +376,14 @@ async function reapWhere(
 			sought,
 			table,
 			pass === 0 ? among : undefined,
-		);
+		).catch((error: unknown) => {
+			// A table unread for the moment, not empty: ending nothing more
+			// is said, where a clean answer would leave its processes unsaid.
+			if (error instanceof TableUnread) return undefined;
+			throw error;
+		});
+		if (found === undefined)
+			return { groups: [...groups], pids: [...pids], waited: true };
 		// Groups holding a process that must live, whose others die one by one.
 		const holdingKept = new Set<number>();
 		const dying: [number, number][] = [];

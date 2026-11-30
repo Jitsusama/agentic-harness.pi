@@ -6,7 +6,10 @@
 
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { darwinProcessTable } from "../../../host/engine/darwin-process-table.ts";
+import {
+	darwinProcessTable,
+	TableUnread,
+} from "../../../host/engine/darwin-process-table.ts";
 import {
 	conversationMarker,
 	ownerMark,
@@ -125,10 +128,13 @@ describe("a Mac's process table", () => {
 		const table = darwinProcessTable(
 			fakePs(
 				() => [self, call],
-				() => ++runs <= 5,
+				// Its three asks of the start fail; the look at whether it has a table answers.
+				() => ++runs <= 3,
 			),
 		);
-		expect(ownerMark(table)).toMatch(new RegExp(`^${process.pid}:\\d+$`));
+		expect(ownerMark(table)).toBe(
+			`${process.pid}:${Math.round(performance.timeOrigin)}`,
+		);
 		expect(ownerMark(table), "ps answering now").toBe(
 			`${process.pid}:${STARTED}`,
 		);
@@ -157,6 +163,25 @@ describe("a Mac's process table", () => {
 			(await reapToolChildren("a", table, nothingCarried())).groups,
 		).toEqual([600]);
 		expect(killed).toEqual([{ group: 600 }]);
+	});
+
+	it("says a close's reap waited where ps fails to list the table, not that it ended all", async () => {
+		const failing = { now: false };
+		const ps = fakePs(
+			() => [
+				self,
+				{ ...child, environment: marked(`${process.pid}:${STARTED}`) },
+			],
+			() => failing.now,
+		);
+		const { table, killed } = unkilled(darwinProcessTable(ps));
+		failing.now = true;
+		expect(await reapToolChildren("a", table, nothingCarried())).toEqual({
+			groups: [],
+			pids: [],
+			waited: true,
+		});
+		expect(killed).toEqual([]);
 	});
 
 	it("spares its own conversations where ps failed as it started and answers later", async () => {
@@ -202,7 +227,7 @@ describe("a Mac's process table", () => {
 		expect(killed).toEqual([]);
 	});
 
-	it("keeps none where ps can't be run", async () => {
+	it("lists the table as unread, not empty, where ps can't be run", async () => {
 		const table = darwinProcessTable(
 			fakePs(
 				() => [self],
@@ -210,7 +235,7 @@ describe("a Mac's process table", () => {
 			),
 		);
 		expect(readsProcesses(table)).toBe(false);
-		expect(await table.pids()).toEqual([]);
+		await expect(table.pids()).rejects.toThrow(TableUnread);
 		expect(await table.environ(process.pid)).toBeUndefined();
 	});
 
