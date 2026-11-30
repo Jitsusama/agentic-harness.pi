@@ -601,6 +601,50 @@ describe("parking", () => {
 		]);
 		expect(ask("main going green."), "a line naming nobody here").toEqual([]);
 		expect(ask("ZZZZZZ's round."), "a peer not here").toEqual([]);
+		const own = createPresences(join(fixture.paths.mesh, "presence")).of(
+			session,
+		)?.addresses;
+		expect(own?.length, "it is here itself").toBeGreaterThan(0);
+		expect(ask(`${own?.join(" and ")}'s own word.`), "itself").toEqual([]);
+	});
+
+	// A parked, paused or ended peer says nothing until woken, if ever.
+	it("never names a peer that can't say a word as what will wake it", async () => {
+		const presences = createPresences(join(fixture.paths.mesh, "presence"));
+		for (const [one, state] of [
+			["PARKED", "parked"],
+			["PAUSED", "paused"],
+		] as const) {
+			presences.publish({
+				session: `session-${one}`,
+				addresses: [one],
+				groups: ["#optimus"],
+				worksOn: "",
+				owns: [],
+				busy: false,
+				state,
+				at: new Date().toISOString(),
+			});
+		}
+		peer("session-e", ["ENDEDX"], ["#optimus"], true);
+		peer("session-w", ["WCJQSG"], ["#optimus"]);
+		const { emit } = await startSession();
+		const ask = (line: string) => {
+			const asked = { session, wakers: [] as string[], line };
+			emit(WAKERS_ASK, asked);
+			return asked.wakers;
+		};
+
+		// The count of who is live lands once the session has listed them.
+		await until(
+			"an ended peer to stop counting",
+			() => ask("ENDEDX's word.").length === 0,
+		);
+		expect(ask("PARKED's word."), "a parked peer").toEqual([]);
+		expect(ask("PAUSED's word."), "a paused peer").toEqual([]);
+		expect(ask("WCJQSG's word."), "while one here still counts").toEqual([
+			"a word from WCJQSG, named in the line it rests on",
+		]);
 	});
 });
 
