@@ -442,6 +442,35 @@ describe("the fence's census", () => {
 		]);
 	});
 
+	// A presence is written by the session it names, so its address,
+	// quest and title are printed as their codes too (#2558's round, B).
+	it("prints a presence's controls and format characters as their codes", () => {
+		idlePi(100, "fence");
+		keeper(102, 100, ONE);
+		lay({
+			pid: 103,
+			parent: 102,
+			name: "sleep",
+			mounts: MACHINE,
+			noNewPrivs: 0,
+			env: {},
+			root: "machine",
+		});
+		const forged = presence(ONE, 100, {
+			fence: "fence",
+			addresses: ["A\nB"],
+			quest: "Q\u001b[2J",
+			title: "t\u202Eitle",
+		});
+		const text = censusText(fenceCensus(place([forged])));
+		expect(text.replace(/\n/gu, "")).not.toMatch(/[\p{Cc}\u202E]/u);
+		expect(text.split("\n").filter((line) => line.includes("itle"))).toEqual([
+			expect.stringMatching(
+				/^unfenced {2}A\\x0aB {2}Q\\x1b\[2J {2}t\\u\{202e\}itle: /u,
+			),
+		]);
+	});
+
 	// What a command sees in its own root it can name, so a path it
 	// shows is printed as its codes too (#2558's round, A).
 	it("prints a path a command sees as its codes", () => {
