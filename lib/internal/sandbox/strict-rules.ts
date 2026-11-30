@@ -181,7 +181,7 @@ const isDevice = (path: string) => path.startsWith("/dev/");
 
 /**
  * The strict profile's paths, for the place a command runs in. Where the
- * working folder, or a folder the machine grants write to, holds a
+ * working folder, or a folder the machine grants write to, holds a bare
  * repository a level or two down, it is read and run, and only what lies
  * beside the way to each git folder is written (git-under.ts).
  */

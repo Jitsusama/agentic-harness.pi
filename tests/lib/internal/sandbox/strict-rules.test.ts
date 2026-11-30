@@ -258,7 +258,7 @@ describe("the strict profile", () => {
 				runtimeDir: undefined,
 				cwd: place.cwd,
 				repository,
-				...(place.write ? { grants: { write: place.write } } : {}),
+				...(place.write ? { grants: { read: [], write: place.write } } : {}),
 			});
 			return given.filter(([, path]) => path === hooks).map(([flag]) => flag);
 		};
@@ -456,6 +456,21 @@ describe("the strict profile above a repository", () => {
 			written.filter((path) => path.startsWith(join(world, "world.git"))),
 			"the git folder written",
 		).toEqual([]);
+	});
+
+	// Landlock can't part a clone's index and HEAD from its settings, so
+	// closing one would stop a command committing in it.
+	it("writes a folder whole that holds only a working clone", () => {
+		const work = join(world, "trees");
+		mkdirSync(join(work, "repo/.git/objects"), { recursive: true });
+		writeFileSync(join(work, "repo/.git/HEAD"), "ref: refs/heads/main\n");
+		const rules = strictRules({
+			home,
+			env: SESSION,
+			runtimeDir: undefined,
+			cwd: work,
+		});
+		expect(flagsOf(rules, work), "the working folder").toEqual(["--rwx"]);
 	});
 
 	it("splits a folder the machine grants the same way, wherever the command starts", () => {

@@ -1094,13 +1094,18 @@ describe("a fence whose working folder holds a repository", () => {
 				`${scratch.own}/`,
 			]),
 		);
-		const last = (flag: string, path: string) =>
-			given.findLastIndex(
-				(word, index) =>
-					word === flag &&
+		const last = (flag: string, path: string): number => {
+			for (let index = given.length - 1; index >= 0; index -= 1) {
+				if (
+					given[index] === flag &&
 					given[index + 1] === path &&
-					given[index + 2] === path,
-			);
+					given[index + 2] === path
+				) {
+					return index;
+				}
+			}
+			return -1;
+		};
 		return { clone, last };
 	};
 
@@ -1114,6 +1119,47 @@ describe("a fence whose working folder holds a repository", () => {
 			last("--bind", `${clone}/objects`),
 			"what a commit writes bound back after it",
 		).toBeGreaterThan(closed);
+	});
+
+	// A working clone's commits write its index, HEAD and lock files
+	// beside its settings, so only what runs code is closed there.
+	it("closes only what runs code in a working clone below the working folder", () => {
+		const cwd = "/work";
+		const clone = `${cwd}/repo/.git`;
+		const cloneDisk = diskOf([
+			`${clone}/HEAD`,
+			`${clone}/index`,
+			`${clone}/config`,
+			`${clone}/hooks/`,
+			`${clone}/info/`,
+			`${clone}/objects/`,
+			`${clone}/refs/`,
+		]);
+		const clonePlace = { home, runtimeDir: "/run/user/1001", cwd };
+		const given = fenceArgs(clonePlace, cloneDisk);
+		const bound = (flag: string, path: string) =>
+			given.some(
+				(word, index) =>
+					word === flag &&
+					given[index + 1] === path &&
+					given[index + 2] === path,
+			);
+		expect(bound("--ro-bind", clone), "the git folder kept whole").toBe(false);
+		for (const code of ["config", "hooks", "info"]) {
+			expect(bound("--ro-bind", `${clone}/${code}`), `${code} kept`).toBe(true);
+		}
+		for (const path of ["config", "hooks/pre-commit", "info/attributes"]) {
+			expect(
+				fenceRefusesWrite(`${clone}/${path}`, clonePlace, cloneDisk),
+				`${path} refused`,
+			).toBe(true);
+		}
+		for (const path of ["index", "HEAD", "index.lock", "refs/heads/main"]) {
+			expect(
+				fenceRefusesWrite(`${clone}/${path}`, clonePlace, cloneDisk),
+				`${path} refused`,
+			).toBe(false);
+		}
 	});
 
 	it("binds nothing of a clone in another quest's scratch back writable", () => {

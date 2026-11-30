@@ -21,12 +21,19 @@
  * The same holds for a folder a machine grants write to, as a World
  * node grants `/world` whatever folder a lane starts in.
  *
+ * Strict keeps only a bare repository so, as `world.git` is: a working
+ * clone's commits write its index, `HEAD` and lock files beside its
+ * settings, which Landlock can't part, so closing it would stop a
+ * command committing in a clone below its folder, as it does on a
+ * quest's scratch folder. Such a clone stays as writable as the folder
+ * it lies in under strict; the fence closes its settings and hooks.
+ *
  * Found one and two levels down, where a node's and a quest's folders
  * hold their repositories; one deeper is not, and stays as writable as
  * the folder it lies in. A link is never followed nor granted, since
  * Landlock grants what a link leads to.
  */
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DISK, type Disk } from "../fence/fence-disk.ts";
 
 /** How far below a working folder a repository is looked for. */
@@ -42,6 +49,11 @@ export function gitFolderAt(
 		disk.kind(join(path, "HEAD")) === "file" &&
 		disk.kind(join(path, "objects")) === "folder";
 	return bare ? path : undefined;
+}
+
+/** Whether the git folder `git` is a bare repository's, not a working clone's `.git`. */
+export function isBareGit(git: string): boolean {
+	return basename(git) !== ".git";
 }
 
 /**
@@ -101,9 +113,9 @@ export interface AroundGits {
 }
 
 /**
- * `folders` to be written, each written whole where it holds no
+ * `folders` to be written, each written whole where it holds no bare
  * repository a level or two down, and otherwise read and run, with
- * write to what lies around its git folders (`writableAround`).
+ * write to what lies around those git folders (`writableAround`).
  */
 export function aroundGits(
 	folders: readonly string[],
@@ -112,7 +124,7 @@ export function aroundGits(
 	const runnable: string[] = [];
 	const written: string[] = [];
 	for (const folder of folders) {
-		const gits = gitFoldersUnder(folder, disk);
+		const gits = gitFoldersUnder(folder, disk).filter(isBareGit);
 		if (gits.length > 0) runnable.push(folder);
 		written.push(...writableAround(folder, gits, disk));
 	}
