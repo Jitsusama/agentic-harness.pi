@@ -85,6 +85,14 @@ export interface RunStep {
 	 * `&&`, as `cd x && git push` runs its push only from x.
 	 */
 	readonly afterSuccess: boolean;
+	/**
+	 * Whether every join back to the step before it here is `&&`, the
+	 * steps that only look and were dropped between them included, so it
+	 * runs only where that step succeeded: `cd x && echo hi && git push`
+	 * holds, `cd x; echo go && git push` doesn't (F42, F44 of c894782c's
+	 * round on #2526).
+	 */
+	readonly chained: boolean;
 }
 
 /**
@@ -95,7 +103,15 @@ export interface RunStep {
  * there (see {@link shellShape}).
  */
 export function markedRunSteps(command: string): RunStep[] {
-	return markedShellSteps(command).filter(({ step }) => !onlyLooks(step));
+	const kept: RunStep[] = [];
+	let joined = true;
+	for (const marked of markedShellSteps(command)) {
+		joined &&= marked.afterSuccess;
+		if (onlyLooks(marked.step)) continue;
+		kept.push({ ...marked, chained: joined });
+		joined = true;
+	}
+	return kept;
 }
 
 /**
@@ -139,6 +155,7 @@ export function markedShellSteps(
 		inCase: inCase[at] ?? false,
 		guarded: ends[at - 1] === "&&" || ends[at - 1] === "||",
 		afterSuccess: ends[at - 1] === "&&",
+		chained: ends[at - 1] === "&&",
 		piped: ends[at - 1] === "|",
 	}));
 }

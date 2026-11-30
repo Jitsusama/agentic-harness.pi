@@ -472,13 +472,26 @@ describe("walks of World's objects among themselves", () => {
 		for (const command of [
 			"mkdir -p ~/src/x && cd ~/src/x && git push",
 			"[ -d ~/src/x ] && cd ~/src/x && echo hi && git push",
+			"[ -d ~/src/x ] && cd ~/src/x && make && git push",
+			"[ -d ~/src/x ] && cd ~/src/x && (make) && git push",
 			"[ -d a ] && cd ~/src && [ -d x ] && cd x && git push",
 		]) {
 			expect(pushesWorld(command, inWorld), command).toBe(false);
 		}
+		// F41-F51 of c894782c's round: a cd after ||, a ; behind a dropped
+		// look, a subshell, a negated cd, popd and cd - all leave it maybe.
 		for (const command of [
 			"[ -d x ] && cd ~/src/x || git push",
 			"[ -d x ] && cd ~/src/x; true && git push",
+			"false || cd ~/src/x && git push",
+			"[ -d x ] && cd ~/src/x; echo go && git push",
+			"[ -d x ] && cd ~/src/x; git status && git push",
+			"[ -d x ] && cd ~/src/x || echo skip && git push",
+			"[ -d x ] && cd ~/src/x; (true) && git push",
+			"[ -d x ] && ! cd ~/src/x && git push",
+			"! cd ~/src/x && git push",
+			"[ -d d ] && pushd ~/src/d && make && popd && git push",
+			"[ -d d ] && cd ~/src/d && make && cd - && git push",
 		]) {
 			expect(pushesWorld(command, inWorld), command).toBe(true);
 		}
