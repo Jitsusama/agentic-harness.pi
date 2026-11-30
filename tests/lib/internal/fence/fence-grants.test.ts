@@ -6,9 +6,16 @@
 import { describe, expect, it } from "vitest";
 import { fenceArgs, grantArgs } from "../../../../lib/internal/fence/fence.ts";
 import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
+import { grantsTheFenceHides } from "../../../../lib/internal/fence/fence-grants.ts";
+
+/** The devices on this made-up disk; every other path is a folder. */
+const DEVICES = new Set(["/dev/kvm", "/dev/dri/card0", "/dev/pts/0"]);
 
 const disk: Disk = {
-	kind: (path) => (path.split("/").includes(".git") ? undefined : "folder"),
+	kind: (path) => {
+		if (path.split("/").includes(".git")) return undefined;
+		return DEVICES.has(path) ? "file" : "folder";
+	},
 	entries: () => [],
 };
 
@@ -83,10 +90,7 @@ describe("a machine's grants inside the fence", () => {
 	});
 
 	it("binds every read before every write, so no read hides a write within it", () => {
-		const args = grantArgs(
-			{ read: ["/srv/a"], write: ["/srv/a/b"] },
-			() => true,
-		);
+		const args = grantArgs({ read: ["/srv/a"], write: ["/srv/a/b"] }, disk);
 		expect(args, "the read, then the write within it").toEqual([
 			"--ro-bind",
 			"/srv/a",
@@ -107,6 +111,46 @@ describe("a machine's grants inside the fence", () => {
 		expect(
 			at(args, ["--bind", "/world", "/world"]),
 			"the rest still bound",
+		).toBeGreaterThan(-1);
+	});
+
+	it("binds back a device below /dev, never /dev itself nor what lies in the fence's own folders there", () => {
+		const kept = [
+			"/dev",
+			"/dev/dri",
+			"/dev/dri/card0",
+			"/dev/pts",
+			"/dev/pts/0",
+			"/dev/shm/x",
+		];
+		const hidden = grantsTheFenceHides(
+			{ read: kept, write: [...kept, "/dev/kvm"] },
+			place.runtimeDir,
+		);
+		expect(hidden, "kvm alone").toEqual({ read: [], write: ["/dev/kvm"] });
+	});
+
+	it("lays no granted folder under /dev, which would bring every device in it", () => {
+		const args = grantArgs(
+			{ read: ["/dev/bus/usb"], write: ["/dev/input", "/dev/kvm"] },
+			disk,
+		);
+		expect(args, "the device alone").toEqual([
+			"--dev-bind",
+			"/dev/kvm",
+			"/dev/kvm",
+		]);
+	});
+
+	it("binds the grants where there is no runtime folder to empty", () => {
+		const args = fenceArgs({ home: place.home, grants }, disk);
+		expect(
+			at(args, ["--dev-bind", "/dev/kvm", "/dev/kvm"]),
+			"kvm is bound",
+		).toBeGreaterThan(at(args, ["--dev", "/dev"]));
+		expect(
+			at(args, ["--bind", "/world", "/world"]),
+			"the World disk is bound",
 		).toBeGreaterThan(-1);
 	});
 

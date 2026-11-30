@@ -334,9 +334,9 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly gcloudSsh?: GcloudSsh;
 	/**
-	 * What the machine adds to the strict profile
-	 * (`../sandbox/machine-grants.ts`), bound in where they are, so the
-	 * fence's own `/dev` and emptied runtime folder don't hide them.
+	 * Of what the machine grants (`../sandbox/machine-grants.ts`), only
+	 * those the fence's own `/dev` and emptied runtime folder would hide
+	 * (`grantsTheFenceHides`), bound in where they are.
 	 */
 	readonly grants?: MachineGrants;
 }
@@ -458,7 +458,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...frozenRuntimeArgs(unfencedCompileRoots(place), disk),
 		...workerFolderArgs(place.workerSocket, exists),
 	];
-	const granted = grantArgs(place.grants, exists);
+	const granted = grantArgs(place.grants, disk);
 	if (place.runtimeDir) {
 		args.push("--perms", "0700", "--tmpfs", place.runtimeDir);
 		// Straight after the emptying, so every door laid below goes over
@@ -519,16 +519,21 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
  * `/dev` as one, as the render nodes are (`fence-gpu.ts`). After the
  * runtime folder is emptied, since a grant inside it would otherwise be
  * hidden. A path this machine lacks is left out, as the fence leaves out
- * every other: bubblewrap refuses to bind one.
+ * every other: bubblewrap refuses to bind one. So is a folder under
+ * `/dev`, which would bring every device in it, a card node or a security
+ * key among them, where a grant names the one device it means.
  */
 export function grantArgs(
 	grants: MachineGrants | undefined,
-	exists: (path: string) => boolean,
+	disk: Disk,
 ): string[] {
 	if (grants === undefined) return [];
 	const device = (path: string) => path.startsWith("/dev/");
-	const bound = (option: string) => (path: string) =>
-		exists(path) ? [option, path, path] : [];
+	const bound = (option: string) => (path: string) => {
+		const kind = disk.kind(path);
+		if (kind === undefined || (device(path) && kind === "folder")) return [];
+		return [option, path, path];
+	};
 	return [
 		...grants.read.flatMap(bound("--ro-bind")),
 		...grants.write.flatMap((path) =>
