@@ -460,6 +460,10 @@ describe("walks of World's objects among themselves", () => {
 			"if [ -d x ]; then cd ~/world/trees/x/src; fi; git push",
 			"if false; then :; else cd ~/world/trees/x/src; fi; git push",
 			"[ -d x ] && cd ~/world/trees/x/src; git push",
+			// F2, F23 of 63969155's round: where it may have gone, a relative
+			// cd after it may reach World from there.
+			"test -d ~ && cd ~; cd world/trees/x/src && git push",
+			"[ -d x ] && cd ~; [ -d y ] && cd world; cd trees/x/src; git push",
 		]) {
 			expect(pushesWorld(command, atTmp), command).toBe(true);
 		}

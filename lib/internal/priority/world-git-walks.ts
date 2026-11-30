@@ -79,6 +79,7 @@ export function worldWalkSteps(
 		path !== undefined && (path === world || path.startsWith(`${world}/`));
 	const start: Walking = {
 		folder: where.cwd,
+		also: [],
 		variables: new Map([["HOME", where.home]]),
 	};
 	const walks = throughSubshells(steps, start, (run, walking) => {
@@ -106,36 +107,51 @@ export function worldWalkSteps(
 		}
 		const words = step.split(/\s+/);
 		if (words[0] === "cd" || words[0] === "pushd") {
-			const folder = words[1] ? pathOf(words[1], walking.folder) : where.home;
+			const to = (from: string | undefined) =>
+				words[1] ? pathOf(words[1], from) : where.home;
+			const folder = to(walking.folder);
+			const others = walking.also.map(to);
+			if (!(inBranch || guarded)) {
+				return [
+					undefined,
+					{ folder, also: maybeFolders(others, folder), variables },
+				] as const;
+			}
 			// A body that may never run, as `if false; then cd /tmp; fi` has,
 			// moves the walk only into World, so a push that may be World's
 			// is read as one (F76 of ce03a6df's round on #2506), and so does
-			// one behind a test, as `[ -d x ] && cd /tmp` has.
-			const moves = !(inBranch || guarded) || inWorld(folder);
+			// one behind a test, as `[ -d x ] && cd /tmp` has. The folder it
+			// may have gone to is kept too, so a relative cd after it into
+			// World is read from both (F2, F23 of 63969155's round).
+			const stays = inWorld(folder) ? folder : walking.folder;
+			const also = [...walking.also, ...others, walking.folder, folder];
 			return [
 				undefined,
-				{ folder: moves ? folder : walking.folder, variables },
+				{ folder: stays, also: maybeFolders(also, stays), variables },
 			] as const;
 		}
-		const after = { folder: walking.folder, variables };
+		const after = { folder: walking.folder, also: walking.also, variables };
 		const walk = GIT_WALK.exec(step);
 		if (walk === null) return [undefined, after] as const;
 		const options = (walk[1] ?? "").trim().split(/\s+/);
-		let at = walking.folder;
-		const named: (string | undefined)[] = [];
-		options.forEach((option, index) => {
-			const next = options[index + 1] ?? "";
-			if (option === "-C") at = pathOf(next, at);
-			if (option === "--git-dir" || option === "--work-tree") {
-				named.push(pathOf(next, at));
+		const walksFrom = (from: string | undefined) => {
+			let at = from;
+			const named: (string | undefined)[] = [];
+			options.forEach((option, index) => {
+				const next = options[index + 1] ?? "";
+				if (option === "-C") at = pathOf(next, at);
+				if (option === "--git-dir" || option === "--work-tree") {
+					named.push(pathOf(next, at));
+				}
+				const dir = /^--(?:git-dir|work-tree)=(.+)$/.exec(option)?.[1];
+				if (dir !== undefined) named.push(pathOf(dir, at));
+			});
+			for (const word of (walk[3] ?? "").trim().split(/\s+/)) {
+				if (/^(?:[/~.$]|file:\/\/)/.test(word)) named.push(pathOf(word, at));
 			}
-			const dir = /^--(?:git-dir|work-tree)=(.+)$/.exec(option)?.[1];
-			if (dir !== undefined) named.push(pathOf(dir, at));
-		});
-		for (const word of (walk[3] ?? "").trim().split(/\s+/)) {
-			if (/^(?:[/~.$]|file:\/\/)/.test(word)) named.push(pathOf(word, at));
-		}
-		const walks = inWorld(at) || named.some(inWorld);
+			return inWorld(at) || named.some(inWorld);
+		};
+		const walks = [walking.folder, ...walking.also].some(walksFrom);
 		return [walks ? walk : undefined, after] as const;
 	});
 	return walks.flatMap((walk, at) =>
@@ -149,7 +165,26 @@ export function worldWalkSteps(
  */
 interface Walking {
 	readonly folder: string | undefined;
+	/** The other folders a cd that may not have run leaves it maybe in. */
+	readonly also: readonly string[];
 	readonly variables: ReadonlyMap<string, string>;
+}
+
+/**
+ * The most folders a walk keeps as maybe: each guarded cd adds one, so a
+ * long chain of them is held to its latest few rather than growing.
+ */
+const MAYBE_FOLDERS = 8;
+
+/** The known `folders` other than `folder`, once each, the latest kept. */
+function maybeFolders(
+	folders: readonly (string | undefined)[],
+	folder: string | undefined,
+): string[] {
+	const known = folders.filter(
+		(each): each is string => each !== undefined && each !== folder,
+	);
+	return [...new Set(known)].slice(-MAYBE_FOLDERS);
 }
 
 /**
