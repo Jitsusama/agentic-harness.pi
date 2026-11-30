@@ -536,15 +536,16 @@ describe("a re-cut's cleanup", () => {
 		["another worktree's name", "ref: worktrees/other/refs/heads/main\n"],
 		["its own worktrees/ name", "ref: worktrees/unlike/refs/heads/main\n"],
 		["a name in other letters' case", "ref: Refs/heads/main\n"],
-		[
-			"padding past the read's limit",
-			`ref:${" ".repeat(5000)}refs/heads/main\n`,
-		],
+		["padding after ref:", `ref:${" ".repeat(5000)}refs/heads/main\n`],
 		["a climb out", "ref: refs/heads/../../../outside\n"],
 		["no line's end", "ref: refs/heads/main"],
 		["a second line", "ref: refs/heads/main\nref: refs/worktree/b\n"],
 		["a NUL ending the name early", "ref: refs/heads/main\0junk\n"],
-		["a byte past ASCII", "ref: refs/heads/ma\u00efn\n"],
+		[
+			"a byte that isn't UTF-8",
+			Buffer.from("ref: refs/heads/ma\xffn\n", "latin1"),
+		],
+		["a control character", "ref: refs/heads/ma\tin\n"],
 		["a part of only a dot", "ref: refs/heads/./main\n"],
 		["a part led by a dot", "ref: refs/heads/.main\n"],
 		["an empty part", "ref: refs/heads/joel//main\n"],
@@ -579,6 +580,9 @@ describe("a re-cut's cleanup", () => {
 		["a longer hash", `${"b".repeat(64)}\n`],
 		["a branch", ON_MAIN],
 		["a branch in a folder", "ref: refs/heads/joel/work\n"],
+		// Git takes a name in any script, as `worktree add -b café` writes.
+		["an accented branch", "ref: refs/heads/caf\u00e9\n"],
+		["a branch in another script", "ref: refs/heads/\u679d\n"],
 		// What git writes in a reftable repository's entry, whose refs
 		// are in its tables.
 		["reftable's stub", "ref: refs/heads/.invalid\n"],
@@ -683,6 +687,33 @@ describe("a re-cut's cleanup", () => {
 		expect(wordsOf(repo)).toMatch(/holds its commondir as something other/);
 		expect(wordsOf(repo)).not.toMatch(/ask again in a moment/);
 	});
+
+	it.each([
+		[
+			"its lock says so",
+			"locked",
+			"initializing\n",
+			"ref: refs/heads/main\0\n",
+		],
+		["its HEAD is still empty", "HEAD", "", undefined],
+		["its commondir is still empty", "commondir", "", ON_MAIN],
+	])(
+		"asks again of an entry git is still making, as %s",
+		(_, file, held, head) => {
+			// A worktree add beside this one writes each file in turn, so for a
+			// moment its entry is unlike git's, and whole once asked again.
+			const { repo, own, tree } = layout("being-made");
+			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+			writeFileSync(join(own, "commondir"), "../..\n");
+			if (head !== undefined) writeFileSync(join(own, "HEAD"), head);
+			writeFileSync(join(own, file), held);
+
+			expect(oddAt(repo)).toBe(own);
+			expect(wordsOf(repo)).toMatch(
+				/is still being made.*ask again in a moment/,
+			);
+		},
+	);
 
 	it("takes a commondir of ../.. ending a Windows line as git's own", () => {
 		const { repo, own, tree } = layout("crlf-common");

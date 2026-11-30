@@ -269,6 +269,14 @@ const BRANCH_UNLIKE_GITS = "branch unlike git's";
 const UNREAD_NOW = "unread now";
 
 /**
+ * What {@link oddFileIn} answers for an entry whose HEAD or commondir is
+ * unlike git's while a `git worktree add` may still be writing it: its
+ * lock says so, or the file is there but empty, as each is for a moment
+ * between being made and written.
+ */
+const BEING_MADE = "being made";
+
+/**
  * The errors of a process out of files to open: git, opening its own,
  * may read what these stop here. Any other error stops git's read too,
  * which then fails rather than waits.
@@ -282,7 +290,7 @@ const OUT_OF_FILES = new Set(["EMFILE", "ENFILE"]);
  * git's ways of reading a name are too many to follow here, so none is.
  */
 const HEAD_AS_GIT_WRITES =
-	/^(?:[0-9a-f]{40}|[0-9a-f]{64}|ref: refs\/heads\/(\S+))\n$/;
+	/^(?:[0-9a-f]{40}|[0-9a-f]{64}|ref: refs\/heads\/([^\n]+))\n$/;
 
 /**
  * The branch a reftable repository's entry names in HEAD, a name git
@@ -291,23 +299,45 @@ const HEAD_AS_GIT_WRITES =
  */
 const REFTABLE_STUB = ".invalid";
 
-/**
- * One part of a branch's name between its slashes as git allows it: the
- * printable ASCII git takes in a ref's name, never `.`-led nor ending
- * `.lock`. A byte past ASCII, a NUL among them, would name one file to
- * this check and another to git, so none is taken.
- */
-const BRANCH_PART = /^(?!\.)(?!.*\.lock$)[!-~]+$/;
-
 /** Characters git refuses anywhere in a ref's name. */
 const REFUSED_IN_REFS = /[~^:?*[\\]|@\{|\.\./;
 
+/**
+ * Whether `part`, between a branch name's slashes, is as git allows it:
+ * not empty, never `.`-led nor ending `.lock`, and with no control
+ * character, space or DEL. A name in any script passes, as git takes
+ * one; a byte that isn't UTF-8 reads here as U+FFFD, so would name one
+ * file to this check and another to git, and is refused with the NUL.
+ */
+function partAsGitAllows(part: string): boolean {
+	if (part === "" || part.startsWith(".") || part.endsWith(".lock")) {
+		return false;
+	}
+	return [...part].every((character) => {
+		const point = character.codePointAt(0) ?? 0;
+		return point > 0x20 && point !== 0x7f && point !== 0xfffd;
+	});
+}
+
 /** Whether `name`, after `refs/heads/`, names a branch as git names one. */
 function branchNamedAsGitNames(name: string): boolean {
-	return (
-		!REFUSED_IN_REFS.test(name) &&
-		name.split("/").every((part) => BRANCH_PART.test(part))
-	);
+	return !REFUSED_IN_REFS.test(name) && name.split("/").every(partAsGitAllows);
+}
+
+/**
+ * Whether `entry` is one a `git worktree add` is still writing, which
+ * asking again finds whole: its lock says `initializing`, as git writes
+ * it first, or its HEAD or commondir is there and still empty.
+ */
+function beingMade(entry: string): boolean {
+	const lock = readPlainSaying(join(entry, "locked"));
+	if (lock.kind === "plain" && lock.text.startsWith("initializing")) {
+		return true;
+	}
+	return ["HEAD", "commondir"].some((name) => {
+		const reading = readPlainSaying(join(entry, name));
+		return reading.kind === "plain" && reading.text === "";
+	});
 }
 
 /**
@@ -365,10 +395,7 @@ function branchFile(path: string): "sound" | "odd" | "unread" {
 	try {
 		if (!lstatSync(path).isFile()) return "odd";
 	} catch (error) {
-		// A throw that isn't the file system's own says nothing of what git
-		// would read there, so is taken as odd rather than sound.
-		const code = (error as NodeJS.ErrnoException).code;
-		if (code === undefined || code.startsWith("ERR_")) return "odd";
+		const code = (error as NodeJS.ErrnoException).code ?? "";
 		return OUT_OF_FILES.has(code) ? "unread" : "sound";
 	}
 	const reading = readPlainSaying(path);
@@ -404,7 +431,8 @@ function headOf(
 	if (name === undefined) return { kind: "commit" };
 	if (name === REFTABLE_STUB) return { kind: "unjudged" };
 	// A name git refuses, a `..` that would climb out among them, or one
-	// the file system would read otherwise, as a NUL ends it.
+	// the file system would read otherwise, as a NUL ends it, which also
+	// keeps every path built from it one node can open.
 	return branchNamedAsGitNames(name)
 		? { kind: "branch", name }
 		: { kind: "odd" };
@@ -466,10 +494,17 @@ function oddFileIn(entry: string, withLock: boolean): string | undefined {
 		}
 	});
 	if (odd !== undefined) return odd;
-	if (folder === "elsewhere") return COMMON_ELSEWHERE;
+	// An entry still being made is refused as any other unlike git's, but
+	// said as one to ask again of rather than to mend, since a cut left
+	// running may keep its lock saying so for good.
+	if (folder === "elsewhere") {
+		return beingMade(entry) ? BEING_MADE : COMMON_ELSEWHERE;
+	}
 	if (folder === "unread") return UNREAD_NOW;
 	const head = headOf(entry);
-	if (head.kind === "odd") return HEAD_UNLIKE_GITS;
+	if (head.kind === "odd") {
+		return beingMade(entry) ? BEING_MADE : HEAD_UNLIKE_GITS;
+	}
 	if (head.kind === "unread") return UNREAD_NOW;
 	if (head.kind !== "branch") return undefined;
 	// Where git reads the branch: the repository's own folder, or the
@@ -497,6 +532,9 @@ export function oddLockWords(odd: OddEntry): string {
 	}
 	if (found === COMMON_ELSEWHERE) {
 		return `git's entry at ${entry} says, in its commondir, something other than the ../.. git writes there, so names another folder, which a sandboxed command may have chosen, and git would read refs there that may wait, so git isn't asked; write ../.. into that entry's commondir by hand, as git does, and ask again`;
+	}
+	if (found === BEING_MADE) {
+		return `git's entry at ${entry} is still being made, as a worktree is being cut beside it, so git isn't asked; ask again in a moment`;
 	}
 	if (found === UNREAD_NOW) {
 		return `a file git reads for its entry at ${entry} couldn't be read just now, as too many open files leave it, so whether git would wait on it can't be told and git isn't asked; ask again in a moment`;
