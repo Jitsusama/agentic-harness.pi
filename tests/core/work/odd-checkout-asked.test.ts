@@ -150,20 +150,48 @@ describe("what a cut has git read in a checkout's git folder", () => {
 
 	it.each([
 		["its remotes, on the way to a base", "remotes", "remotes/origin/main"],
-		["its settings, named as a branch", "config", "config"],
+		["its hooks, on the way to a branch", "hooks", "hooks/origin/main"],
 	])(
-		"passes a link git-new-workdir makes at the top, to %s",
+		"passes a link git-new-workdir makes at the top, to %s, unfollowed",
 		(_, link, name) => {
+			// Where it leads holds a fifo, so following it would refuse it:
+			// the shared checkout is judged as that checkout is.
 			const shared = join(root, "shared", link);
-			mkdirSync(dirname(shared), { recursive: true });
-			if (link === "config") writeFileSync(shared, "[core]\n");
-			else mkdirSync(join(shared, "origin"), { recursive: true });
+			const reached = join(shared, "origin", "main");
+			mkdirSync(dirname(reached), { recursive: true });
+			writers.push(lateWriter(reached, COMMIT));
 			rmSync(join(git, link), { force: true });
 			symlinkSync(shared, join(git, link));
 
 			expect(foundReading(name), "the shared checkout's link").toBeUndefined();
 		},
 	);
+
+	it("refuses a fifo at a path git reads the ref origin's default names by", () => {
+		// That ref reaches git in full, which git reads under each rule too.
+		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
+		writeFileSync(join(git, "refs", "remotes", "origin", "main"), COMMIT);
+		writeFileSync(
+			join(git, "refs", "remotes", "origin", "HEAD"),
+			"ref: refs/remotes/origin/main\n",
+		);
+		fifoAt("refs/heads/refs/remotes/origin/main");
+
+		expect(
+			foundReading("refs/remotes/origin/HEAD"),
+			"the default in full",
+		).toBe("refs/heads/refs/remotes/origin/main");
+	});
+
+	it("refuses a symbolic ref at the top under logs naming a fifo", () => {
+		// git reads a branch called logs/x at the top as a ref, and follows
+		// a symbolic one there as anywhere.
+		mkdirSync(join(git, "logs"), { recursive: true });
+		writeFileSync(join(git, "logs", "x"), "ref: refs/heads/held\n");
+		fifoAt("refs/heads/held");
+
+		expect(foundReading("logs/x"), "the ref it names").toBe("refs/heads/held");
+	});
 
 	it("refuses a fifo at the reflog of the ref origin's default names", () => {
 		// A cut hands git origin's default branch in full, read from that

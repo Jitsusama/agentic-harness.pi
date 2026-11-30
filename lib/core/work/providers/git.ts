@@ -195,7 +195,10 @@ function namesTheCutGives(request: TreeRequest): string[] {
 		`refs/remotes/${branch}`,
 		"refs/remotes/origin/HEAD",
 		"HEAD",
-		...(baseBranch === undefined ? [] : [baseBranch]),
+		// A remote base reaches git as its full tracking name too.
+		...(baseBranch === undefined
+			? []
+			: [baseBranch, `refs/remotes/${baseBranch}`]),
 	];
 }
 

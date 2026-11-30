@@ -174,19 +174,27 @@ export function oddCheckoutIn(
 	// What a cut has git read before it lists an entry is looked at by
 	// name too, so no flood hides it, no folder left unwalked holds it and
 	// no spelling git follows passes.
-	for (const name of asked) {
+	const queued = [...asked];
+	const seen = new Set(queued);
+	for (const name of queued) {
 		const bytewise = Buffer.from(name).toString(BYTEWISE);
 		let named: Stray | "unread" | undefined;
-		if (bytewise.startsWith("logs/")) {
-			named = logJudgedByName(commonDir, bytewise);
-		} else if (refNamedAsGitNames(bytewise)) {
-			named = refJudgedByName(commonDir, bytewise);
+		const ref = refNamedAsGitNames(bytewise);
+		if (bytewise.startsWith("logs/") || ref) {
+			named = ref
+				? refJudgedByName(commonDir, bytewise)
+				: logJudgedByName(commonDir, bytewise);
 			// A cut hands git the ref a symbolic one names in full, as
-			// origin's default, and reads when a fetch last moved it.
+			// origin's default, which git reads by each rule and its reflog,
+			// and git reads a name at the top under logs as a ref too.
 			const target =
 				named === undefined ? symbolicTargetOf(commonDir, bytewise) : undefined;
-			if (target !== undefined) {
-				named = logJudgedByName(commonDir, `logs/${target}`);
+			for (const path of target === undefined
+				? []
+				: pathsGitReadsFor([target])) {
+				if (seen.has(path)) continue;
+				seen.add(path);
+				queued.push(path);
 			}
 		} else if (bytewise !== "HEAD" && branchNamedAsGitNames(bytewise)) {
 			named = topJudgedByName(commonDir, bytewise);
