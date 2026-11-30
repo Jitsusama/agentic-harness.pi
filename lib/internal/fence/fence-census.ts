@@ -492,7 +492,7 @@ function notProven(
 	owner: Process,
 	place: CensusPlace,
 ): string | undefined {
-	const named = `${end.name}, pid ${end.pid}`;
+	const named = `${shownName(end.name)}, pid ${end.pid}`;
 	if (end.noNewPrivs === false) return `a command runs unfenced: ${named}`;
 	const unshown = (why: string) =>
 		`a command can't be shown fenced: ${named}, ${why}`;
@@ -596,6 +596,20 @@ function processesIn(proc: string): Map<number, Process> | undefined {
 	return processes;
 }
 
+/**
+ * A process's name as a census line shows it. Any process may name
+ * itself anything but a NUL, a newline among it, so each control
+ * character is written as its code: a name can't forge a line of its
+ * own or move the terminal (#2554's round, F4 and F22).
+ */
+function shownName(name: string): string {
+	return name.replace(
+		/\p{Cc}/gu,
+		(character) =>
+			`\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`,
+	);
+}
+
 /** One process's folder, read; nothing when it ended before it was read. */
 function processAt(folder: string, pid: number): Process | undefined {
 	const stat = readText(join(folder, "stat"));
@@ -695,7 +709,7 @@ export function censusText(census: Census): string {
 	for (const row of census.unstaged ?? []) {
 		if (row.outside !== "neither") continue;
 		lines.push(
-			`neither  ${rowName(row)}: outside the stage, though neither a terminal's nor the attended host's, so the stage should have taken it: ${row.command}, pid ${row.pid}`,
+			`neither  ${rowName(row)}: outside the stage, though neither a terminal's nor the attended host's, so the stage should have taken it: ${shownName(row.command)}, pid ${row.pid}`,
 		);
 	}
 	for (const row of census.rows.filter((each) => each.judged === "unfenced")) {

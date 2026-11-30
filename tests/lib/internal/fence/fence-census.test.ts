@@ -957,6 +957,49 @@ describe("the fence's census", () => {
 			expect(censusHolds(census), "a pi left out as neither fails").toBe(false);
 		});
 
+		// A process names itself, so its name may say ") " and look like
+		// stat's own fields, or hold a newline and look like a line of the
+		// census (#2554's round, F3, F4 and F22).
+		it("reads a terminal from stat's own fields and shows a name's control characters as codes", () => {
+			host(500);
+			// A name that, read from its first ")", gives pts/0's 34816.
+			lay({
+				pid: 700,
+				parent: 1,
+				name: "x) S 1 1 1 34816 ",
+				mounts: MACHINE,
+				noNewPrivs: 0,
+			});
+			joinEveryone("test", stage);
+			joinedAt(NOW - 600_000);
+			const census = stageCensus(
+				fenceCensus(
+					place(
+						[
+							presence(ONE, 500, { host: "work-background", fence: "fence" }),
+							presence(FOUR, 700),
+						],
+						{ [ONE]: NOW - 1000 },
+					),
+				),
+			);
+			expect(census.unstaged?.map((row) => row.outside)).toEqual(["neither"]);
+			const [row] = census.unstaged ?? [];
+			if (row === undefined) throw new Error("no pi left out of the stage");
+			const named = { ...row, command: "node\nclaimed  999999: forged" };
+			expect(
+				censusText({ ...census, unstaged: [named] })
+					.split("\n")
+					.filter(
+						(line) => line.startsWith("neither") || line.includes("forged"),
+					),
+			).toEqual([
+				"neither  444444: outside the stage, though neither a terminal's nor the " +
+					"attended host's, so the stage should have taken it: " +
+					"node\\x0aclaimed  999999: forged, pid 700",
+			]);
+		});
+
 		// A pi of its own keeps the stage its first session read, so a
 		// listed session it resumed later runs unfenced, and the census
 		// mustn't read it under the listed id (#2428's round 3, B).

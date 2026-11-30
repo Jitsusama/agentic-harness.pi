@@ -272,7 +272,9 @@ describe("pi-fence census", () => {
 			hosted(ATTENDED, "work-attended", "none");
 			// pts/0, as Linux numbers its device.
 			alone(TERMINAL, 300, "TERM=xterm-kitty\0", 34_816);
-			lay(100, 1, "node");
+			// The host carries TERM with no terminal, as optimus's user manager
+			// hands it every service, so TERM alone can't make it a terminal's.
+			lay(100, 1, "node", { env: "TERM=linux\0" });
 			mkdirSync(join(pi(), "fence-stage"), { recursive: true });
 			const joins = join(pi(), "fence-stage/everyone-joins");
 			writeFileSync(joins, "{}\n");
