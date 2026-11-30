@@ -17,6 +17,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -1590,6 +1591,58 @@ describe("a tree a sweep is removing", () => {
 				false,
 			);
 		}
+	});
+
+	it("says the records couldn't be read when a take's locks can't be taken", async () => {
+		// A lock that can't be made leaves who holds the tree as unknown as a
+		// failed reading does, so the sweep keeps it and goes on.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const dir = join(root, "cut");
+		let moved = false;
+
+		chmodSync(dir, 0o500);
+		try {
+			await expect(
+				memory.whileUnheld(
+					tree.path,
+					async () => {
+						moved = true;
+						return true;
+					},
+					sweeping(),
+				),
+				"what the take said",
+			).rejects.toBeInstanceOf(RecordsUnreadable);
+		} finally {
+			chmodSync(dir, 0o700);
+		}
+		expect(moved, "the tree was moved").toBe(false);
+	});
+
+	it("answers a take whose records can't be forgotten once the tree went", async () => {
+		// The tree is gone, so its records name a folder gone, which the next
+		// reading drops: ending the sweep's run there would keep every tree
+		// after it.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		memory.forget = () => {
+			throw readFault();
+		};
+
+		const taken = await memory.whileUnheld(
+			tree.path,
+			async () => {
+				rmSync(tree.path, { recursive: true, force: true });
+				return true;
+			},
+			sweeping(),
+		);
+
+		expect(taken?.identity.key, "what the take answered").toBe("snapshot");
+		expect(memory.recall(), "the records once the tree went").toEqual([]);
 	});
 
 	it("says the records couldn't be read when a removal's hold or reopening faults", async () => {

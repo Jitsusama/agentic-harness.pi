@@ -180,7 +180,9 @@ export interface TreeMemory {
 	 * write it back, or nothing when `take` didn't run or didn't take it.
 	 * Throws {@link RecordsUnreadable} when the system faults listing the
 	 * records, or reading one with a fault that passes, in any of its
-	 * readings, `unheld`'s included, since none can then say who holds it.
+	 * readings, `unheld`'s included, since none can then say who holds it,
+	 * or taking the records' locks. Once `take` took it, a fault forgetting
+	 * its records or giving back their locks leaves the take standing.
 	 * A record file that can't be read for good reads as no record, as
 	 * everywhere records are read.
 	 */
@@ -1606,19 +1608,35 @@ export function createTreeMemory(
 			// Every record at the path, under all their locks, as a write takes
 			// them: the take forgets them all, so a twin a running session
 			// filed would go with the one judged.
-			await underLocks(keys, async () => {
-				const trees = records().filter((one) => one.path === path);
-				const [tree] = trees;
-				if (tree === undefined) return;
-				for (const one of trees) if (!(await spent(one, facts))) return;
-				// One under a key not locked here came while the records were
-				// judged, or since the read above, a session's, whose write this
-				// can't hold off: left for now, as a removal's hold leaves it.
-				if (unlocked()) return;
-				if (!(await take(() => !unlocked()))) return;
-				this.forget(path);
-				taken = tree;
-			});
+			let inside = false;
+			try {
+				await underLocks(keys, async () => {
+					inside = true;
+					const trees = records().filter((one) => one.path === path);
+					const [tree] = trees;
+					if (tree === undefined) return;
+					for (const one of trees) if (!(await spent(one, facts))) return;
+					// One under a key not locked here came while the records were
+					// judged, or since the read above, a session's, whose write this
+					// can't hold off: left for now, as a removal's hold leaves it.
+					if (unlocked()) return;
+					if (!(await take(() => !unlocked()))) return;
+					taken = tree;
+					this.forget(path);
+				});
+			} catch (error) {
+				// A fault the system raised taking the locks, before anything was
+				// judged, leaves who holds the tree unknown, as a reading's does,
+				// so the caller keeps it. Once the tree went, one forgetting its
+				// records leaves records naming a folder gone, which the next
+				// reading drops as it drops one removed by hand, and one giving
+				// back the locks leaves a lock file a writer takes over once this
+				// process has gone or it is stale, so the take stands. Any other
+				// is thrown as it came.
+				if (!isSystemFault(error)) throw error;
+				if (!inside) throw new RecordsUnreadable(error);
+				if (taken === undefined) throw error;
+			}
 			return taken;
 		},
 
