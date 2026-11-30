@@ -492,7 +492,13 @@ describe("parking a session", () => {
 
 	// F21, F25, F30 of #2521's second round: the sweep in its own start
 	// puts back a marker a gone clearer set aside before its own clear.
-	it("reads as running, not parked, where a gone clearer set its marker aside", () => {
+	// Its name carries no wake's digest, as one from before #2521 did, and
+	// its log is missing, so nothing says it was spent and it is put back
+	// (F44 of #2521's third round). Read after the sweep, it is a wake
+	// (F38).
+	it("reads as woken, not parked, where a gone clearer set its marker aside", () => {
+		const woken: unknown[] = [];
+		events.on(SESSION_WOKEN, (data) => woken.push(data));
 		const parked = join(folder, "parked");
 		mkdirSync(parked, { recursive: true });
 		writeFileSync(
@@ -513,6 +519,31 @@ describe("parking a session", () => {
 		watching();
 		expect(readParked(SESSION, folder), "not parked").toBeUndefined();
 		expect(readdirSync(parked), "nothing left aside").toEqual([]);
+		expect(woken, "a wake").toEqual([{ session: SESSION }]);
+	});
+
+	// F39, F42, F45, F49 of #2521's third round: a sweep that fails on
+	// another session's marker never keeps this one parked.
+	it("clears its own marker, and starts, though the sweep of others fails", () => {
+		writeParked(
+			{
+				session: SESSION,
+				sessionFile: "/logs/session.jsonl",
+				cwd: "/src",
+				addresses: [],
+				parkedAt: "2026-11-06T16:00:00.000Z",
+				pid: 1,
+				wake: join(folder, "held.wake"),
+			},
+			folder,
+		);
+		// A folder by a marker's name, from a boot before this one, which
+		// the sweep can't remove as it removes a file.
+		const stuck = join(folder, "parked", "other.json");
+		mkdirSync(join(stuck, "in"), { recursive: true });
+		utimesSync(stuck, new Date(0), new Date(0));
+		expect(() => watching()).not.toThrow();
+		expect(readParked(SESSION, folder)).toBeUndefined();
 	});
 });
 

@@ -589,6 +589,17 @@ describe("a park the machine's boot outlived", () => {
 		);
 	});
 
+	// F39 of #2521's third round: one it can't remove never stops the rest.
+	it("sweeps past a name it can't remove", () => {
+		const stuck = parkedPath("s-a", folder);
+		mkdirSync(join(stuck, "in"), { recursive: true });
+		utimesSync(stuck, new Date(0), new Date(0));
+		parkBefore("s-old");
+
+		expect(clearOutlivedParks(folder, booted)).toEqual(["s-old"]);
+		expect(existsSync(parkedPath("s-old", folder))).toBe(false);
+	});
+
 	it("is judged by nothing where the machine won't say when it booted", () => {
 		parkBefore("s-old");
 
