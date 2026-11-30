@@ -362,7 +362,28 @@ describe("writesInBash", () => {
 		// An option outside any list still names what it loads first.
 		held("bun --preload ./setup.ts scripts/pi-host.ts", "pi pi-host");
 		held("bun --preload=./scripts/pi-host.ts main.ts", "pi pi-host");
-		held("node --watch-path ./scripts/pi-host.ts x.mjs", "pi pi-host");
+		held("deno run --preload ./setup.ts scripts/pi-host.ts", "pi pi-host");
+		// A long option no list knows may take the next word as its value,
+		// so the script after that one may be what runs.
+		held("node --made-up-flag foo.js ./scripts/pi-host.mjs", "pi pi-host");
+		held("bun --made-up value.ts scripts/pi-carry.ts", "pi pi-carry");
+		// node's valued options, whose value isn't the script.
+		for (const option of [
+			"-C",
+			"--conditions",
+			"--redirect-warnings",
+			"--report-filename",
+			"--cpu-prof-name",
+			"--heap-prof-name",
+			"--localstorage-file",
+		])
+			held(`node ${option} out.js scripts/pi-host.mjs`, "pi pi-host");
+		held("tsx watch --include src.ts scripts/pi-host.ts", "pi pi-host");
+		// A test runner runs every file it is named, not only the first.
+		held("node --test a.test.ts scripts/pi-host.ts", "pi pi-host");
+		held("node --test a.test.ts b.test.ts scripts/pi-host.ts", "pi pi-host");
+		held("deno test a.test.ts scripts/pi-host.ts", "pi pi-host");
+		held("bun test a.test.ts scripts/pi-host.ts", "pi pi-host");
 		held("./scripts/host-take-up.ts", "pi host-take-up");
 		held("systemd-run --user --unit=x -p RuntimeMaxSec=60 -- pi", "pi");
 		held("systemd-run --user --unit x --slice app.slice pi", "pi");
@@ -381,6 +402,14 @@ describe("writesInBash", () => {
 		held("env -u HOME -C /tmp pi", "pi");
 		held("systemd-run --user --on-active 30 pi", "pi");
 		held("stdbuf -o L pi -p go", "pi");
+		held("coproc node scripts/pi-host.mjs", "pi pi-host");
+		held("builtin command pi -p go", "pi");
+		held("! pi -p go", "pi");
+		held("taskset -c 1 pi -p go", "pi");
+		held("taskset 0x3 pi -p go", "pi");
+		held("chrt -f 10 pi -p go", "pi");
+		held("script -qc 'pi -p go' /dev/null", "pi");
+		held("script --command='pi -p go' /dev/null", "pi");
 		held("mycelium start --need machine=mac -- worker", "mycelium start");
 		held("mycelium carry QEST-X --to mac", "mycelium carry");
 		held("mycelium --realm personal sprout QEST-X", "mycelium sprout");
@@ -401,6 +430,11 @@ describe("writesInBash", () => {
 			"node tool.mjs --import=scripts/pi-carry.ts",
 			"node tool.mjs scripts/pi-host.ts",
 			"deno run -r other.ts scripts/pi-host.ts",
+			// An option's value given after `=` leaves the next word the script.
+			"node --made-up-flag=1 tool.mjs scripts/pi-host.ts",
+			"node -C dev tool.mjs scripts/pi-host.ts",
+			// A --test after the script is the script's own word.
+			"node tool.mjs --test scripts/pi-host.ts",
 		])
 			expect(start(command), command).toEqual([]);
 	});
@@ -441,12 +475,16 @@ describe("writesInBash", () => {
 			"jobs-broker run -- nix build .#thing",
 			"jobs-broker status pi-agent-proxy.socket",
 			"/run/wrappers/bin/sudo systemctl status pi-host-work-attended",
+			// Pinning a process already running starts nothing.
+			"taskset -p 0x3 4242",
+			"chrt -p 10 4242",
+			"taskset -c 1 cat scripts/pi-host.ts",
 		]) {
 			expect(start(command), command).toEqual([]);
 		}
 	});
 
-	it("finds a start by pattern in a line the command model can't read", () => {
+	it("finds a start inside a loop", () => {
 		const actions = (command: string) =>
 			writesInBash(command, HERE).map((write) => write.action);
 		expect(
