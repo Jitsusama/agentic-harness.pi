@@ -1,11 +1,18 @@
 /**
  * A window's folder made again: the folder at PWD's path is what comes
- * next starts in, only when the one this process runs in is gone and a
- * folder stands at that path again.
+ * next starts in, only when the one this process runs in is gone, the
+ * kernel names it removed from that path, and a folder stands there
+ * again.
  */
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,8 +27,9 @@ afterEach(() => {
 		rmSync(dir, { recursive: true, force: true });
 });
 
+/** A fresh folder, by its real path, as the kernel names folders. */
 function folder(): string {
-	const dir = mkdtempSync(join(tmpdir(), "remade-folder-"));
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "remade-folder-")));
 	made.push(dir);
 	return dir;
 }
@@ -34,7 +42,7 @@ function gone(): string {
 /** The kernel naming a process's folder removed from `path`. */
 const removedFrom = (path: string) => () => `${path} (deleted)`;
 
-/** No /proc to ask, as on a Mac. */
+/** The kernel unasked: no /proc, as on a Mac, or a link unread. */
 const unasked = () => undefined;
 
 describe("remadeFolder", () => {
@@ -57,9 +65,21 @@ describe("remadeFolder", () => {
 		expect(remadeFolder({ PWD: at }, gone, () => at)).toBeUndefined();
 	});
 
-	it("takes PWD as it is where there is no /proc to ask", () => {
+	it("names nothing where the kernel can't be asked, since nothing confirms PWD", () => {
 		const at = folder();
-		expect(remadeFolder({ PWD: at }, gone, unasked)).toBe(at);
+		expect(remadeFolder({ PWD: at }, gone, unasked)).toBeUndefined();
+	});
+
+	it("names PWD's folder reached through a link or a trailing slash", () => {
+		// The kernel names a folder by its real path, which a PWD through
+		// a link, or ending in a slash, never spells out.
+		const at = folder();
+		const link = join(folder(), "link");
+		symlinkSync(at, link);
+		expect(remadeFolder({ PWD: link }, gone, removedFrom(at))).toBe(link);
+		expect(remadeFolder({ PWD: `${at}/` }, gone, removedFrom(at))).toBe(
+			`${at}/`,
+		);
 	});
 
 	it("names nothing when nothing stands at PWD's path either", () => {
@@ -91,7 +111,7 @@ describe("remadeFolder", () => {
 
 describe("startingIn", () => {
 	it("runs the program as the process the holder started, in the folder", async () => {
-		const at = realpathSync(folder());
+		const at = folder();
 		const [program = "", ...words] = startingIn(at, [
 			"sh",
 			"-c",

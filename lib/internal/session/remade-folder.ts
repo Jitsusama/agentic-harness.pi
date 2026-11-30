@@ -11,7 +11,7 @@
  * ready within 25 s. The join itself never asks, so it runs there fine.
  */
 
-import { readlinkSync, statSync } from "node:fs";
+import { readlinkSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
 /** Whether an error is the one that says a path is gone. */
@@ -23,25 +23,27 @@ function isGone(error: unknown): boolean {
 const DELETED = " (deleted)";
 
 /**
- * What the kernel names this process's folder, a removed one ending in
- * " (deleted)"; nothing where there is no /proc to ask, as on a Mac.
+ * What the kernel names this process's folder, by its real path, a
+ * removed one ending in " (deleted)"; nothing where it can't be asked,
+ * as on a Mac, which has no /proc.
  */
 function kernelsFolder(): string | undefined {
 	try {
 		return readlinkSync("/proc/self/cwd");
 	} catch {
-		// No /proc here: PWD can't be checked, so it is taken as it is.
+		// Unasked, nothing confirms PWD, so nothing is taken from it.
 		return undefined;
 	}
 }
 
 /**
  * The folder a window's next program should start in afresh: the one
- * `env`'s PWD names, when the folder this process runs in is gone and a
- * folder stands at that path again. Where the kernel names the folder
- * removed, PWD must name that same path, so a stale or repointed PWD
- * never starts the window somewhere unrelated. Otherwise nothing, and
- * what comes next starts where this process runs, as it always did.
+ * `env`'s PWD names, when the folder this process runs in is gone, the
+ * kernel names it removed from PWD's real path, and a folder stands at
+ * that path again. Where the kernel can't be asked, or names another
+ * path, nothing is taken, so a stale or repointed PWD never starts the
+ * window somewhere unrelated. Otherwise nothing, and what comes next
+ * starts where this process runs, as it always did.
  */
 export function remadeFolder(
 	env: NodeJS.ProcessEnv = process.env,
@@ -57,9 +59,10 @@ export function remadeFolder(
 	const folder = env.PWD;
 	if (folder === undefined || !isAbsolute(folder)) return undefined;
 	const named = removed();
-	if (named !== undefined && named !== `${folder}${DELETED}`) return undefined;
+	if (named === undefined) return undefined;
 	try {
-		return statSync(folder).isDirectory() ? folder : undefined;
+		if (!statSync(folder).isDirectory()) return undefined;
+		return named === `${realpathSync(folder)}${DELETED}` ? folder : undefined;
 	} catch {
 		// Gone at that path too, or unreadable: nothing to start in, so
 		// what comes next starts where this process runs, as before.

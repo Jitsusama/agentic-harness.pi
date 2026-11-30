@@ -17,6 +17,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -105,10 +106,12 @@ async function hostJoin(
 	const names = holder?.recordsSelf
 		? `printf '{"id":"7df34a34","pid":%s}' "$$" > "$0"; `
 		: "";
+	// The shell's cd sets PWD itself, so a PWD of the test's own is set
+	// again once the folder is made again.
 	const remakes =
 		remade === undefined
 			? ""
-			: `cd '${remade}' && rmdir '${remade}' && mkdir '${remade}' && `;
+			: `cd '${remade}' && rmdir '${remade}' && mkdir '${remade}' && ${more.PWD === undefined ? "" : `export PWD='${more.PWD}' && `}`;
 	return run(
 		"sh",
 		[
@@ -346,6 +349,43 @@ describe("host-join in a folder made again under it", () => {
 			ran.stdout,
 			"the holder's next words start plain pi in the folder at that path",
 		).toBe(`${folder}\ncarried on as plain pi\n`);
+	});
+
+	it("carries on nowhere else when PWD names another standing folder", async () => {
+		// A stale or repointed PWD: the kernel names the removed folder,
+		// not PWD's, so nothing is taken from it.
+		const at = home();
+		const folder = folderIn(at);
+		const other = join(realpathSync(at), "other");
+		mkdirSync(other);
+		const joined = await hostJoin(
+			["--view", "--session", "01a1", "--", ...WHERE_PI],
+			at,
+			undefined,
+			{ PWD: other },
+			[JOIN_QUIET],
+			folder,
+		);
+		expect(joined.stdout).not.toContain("made again");
+		expect(joined.stdout).not.toContain(other);
+	});
+
+	it("carries on in the folder at that path when PWD reaches it through a link", async () => {
+		const at = home();
+		const folder = folderIn(at);
+		const link = join(realpathSync(at), "link");
+		symlinkSync(folder, link);
+		const joined = await hostJoin(
+			["--view", "--session", "01a1", "--", ...WHERE_PI],
+			at,
+			undefined,
+			{ PWD: link },
+			[JOIN_QUIET],
+			folder,
+		);
+		expect(joined.stdout).toBe(
+			`\r\nThis window's folder was made again, so it carries on in ${link}.\r\n${folder}\ncarried on as plain pi\n`,
+		);
 	});
 
 	it("leaves its next words as they are while its folder stands", async () => {
