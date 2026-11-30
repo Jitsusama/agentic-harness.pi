@@ -186,6 +186,15 @@ describe("resolving a reference", () => {
 		// A shape of the person's own still needs its mapping, git or no git.
 		await expect(refused).rejects.toThrow(/review\.references/);
 	});
+
+	it("blames no guard for a bare number outside any checkout", async () => {
+		const { engine } = engineWith([
+			{ when: ["--show-toplevel"], code: 128, stderr: "not a git repository" },
+		]);
+		const unclaimed = engine.resolve("123", "/src/elsewhere");
+		await expect(unclaimed).rejects.toThrow(/review\.references/);
+		await expect(unclaimed).rejects.not.toThrow(/wouldn't run there/);
+	});
 });
 
 describe("a bound hosted change", () => {
