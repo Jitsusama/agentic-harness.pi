@@ -660,7 +660,9 @@ describe("pi-carry", () => {
 			said += String(chunk);
 		});
 		const ended = new Promise<{ code: number | null; signal: string | null }>(
-			(done) => arriving.once("exit", (code, signal) => done({ code, signal })),
+			// close, not exit: its stdout may still be in flight when it exits.
+			(done) =>
+				arriving.once("close", (code, signal) => done({ code, signal })),
 		);
 
 		try {
