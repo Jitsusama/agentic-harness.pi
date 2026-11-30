@@ -160,6 +160,44 @@ describe("push, in a checkout with a push check", () => {
 		).resolves.toContain(theirs);
 	});
 
+	/** Holds the tree's config lock, as another git writing it would, so a config write fails. */
+	async function lockConfig(path: string): Promise<void> {
+		const common = await git(
+			path,
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-common-dir",
+		);
+		writeFileSync(join(common, "config.lock"), "");
+	}
+
+	it("says a checked first push it could not track", async () => {
+		const path = await checkedTree("test -d .git");
+		await lockConfig(path);
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			`${GLYPH.tree} topic published to origin after its push check passed (test -d .git), but not tracking it: error: could not lock config file`,
+		);
+	});
+
+	it("says a checked push that changed nothing could not be tracked", async () => {
+		const path = await checkedTree("test -d .git");
+		await work({ action: "push" });
+		// Untracked, with no tracking ref, so the check is due though the
+		// remote already holds the commit.
+		await git(path, "branch", "--unset-upstream");
+		await git(path, "update-ref", "-d", "refs/remotes/origin/topic");
+		await lockConfig(path);
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			`${GLYPH.clean} origin/topic already has this. Nothing to publish, and not tracking it: error: could not lock config file`,
+		);
+	});
+
 	it("pushes nothing when the check fails", async () => {
 		const path = await checkedTree("echo found a fault >&2; exit 3");
 		const refused = await work({ action: "push" });

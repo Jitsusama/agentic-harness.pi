@@ -398,11 +398,27 @@ describe("a push with a push check", () => {
 
 	it("names the old upstream when it could not be put back", async () => {
 		const { exec } = upstreamFailing([
-			{ when: ["--local branch.topic.remote origin"], code: 255 },
+			{ when: ["/trees/topic remote"], stdout: "origin\nfork\n" },
+			{ when: ["--local branch.topic.remote fork"], code: 255 },
 			{
 				when: ["config", "--get", "branch.topic.remote"],
-				stdout: "origin\n",
+				stdout: "fork\n",
 			},
+			{ when: ["config", "--get", "branch.topic.merge"], code: 1 },
+		]);
+
+		const outcome = await checkedPush(exec, { remote: "origin" });
+
+		expect(outcome).toMatchObject({
+			untracked:
+				"error: could not lock config file .git/config; its old upstream settings could not be put back: branch.topic.remote=fork",
+		});
+	});
+
+	it("names an upstream it could not unset again", async () => {
+		const { exec } = upstreamFailing([
+			{ when: ["--unset"], code: 255 },
+			{ when: ["config", "--get", "branch.topic.remote"], code: 1 },
 			{ when: ["config", "--get", "branch.topic.merge"], code: 1 },
 		]);
 
@@ -410,8 +426,62 @@ describe("a push with a push check", () => {
 
 		expect(outcome).toMatchObject({
 			untracked:
-				"error: could not lock config file .git/config; its old upstream settings could not be put back: branch.topic.remote=origin",
+				"error: could not lock config file .git/config; its old upstream settings could not be put back: branch.topic.remote unset",
 		});
+	});
+
+	it("writes no upstream over one it could not read", async () => {
+		// Taken as unset, a branch's real remote would be written over and
+		// then unset when the merge failed, with nothing saying what it was.
+		const { exec, calls } = upstreamFailing([
+			{ when: ["/trees/topic remote"], stdout: "origin\nfork\n" },
+			{
+				when: ["--local --get branch.topic.remote"],
+				code: 128,
+				stderr: "fatal: bad config line 3 in file .git/config\n",
+			},
+			{
+				when: ["config", "--get", "branch.topic.remote"],
+				stdout: "fork\n",
+			},
+			{
+				when: ["config", "--get", "branch.topic.merge"],
+				stdout: "refs/heads/main\n",
+			},
+		]);
+
+		const outcome = await checkedPush(exec, { remote: "origin" });
+
+		expect(outcome).toMatchObject({
+			kind: "published",
+			tracked: false,
+			untracked:
+				"could not read branch.topic.remote: fatal: bad config line 3 in file .git/config",
+		});
+		const said = calls.map((call) => call.args.join(" "));
+		expect(
+			said.some((line) => line.endsWith("config branch.topic.remote origin")),
+		).toBe(false);
+		expect(said.some((line) => line.includes("--unset"))).toBe(false);
+	});
+
+	it("puts back an upstream setting that was empty as empty", async () => {
+		const { exec, calls } = upstreamFailing([
+			{ when: ["config", "--get", "branch.topic.remote"], stdout: "\n" },
+			{ when: ["config", "--get", "branch.topic.merge"], code: 1 },
+		]);
+
+		await checkedPush(exec);
+
+		const restored = calls.find((call) =>
+			call.args.join(" ").includes("config --local branch.topic.remote"),
+		)?.args;
+		expect(restored?.slice(-2)).toEqual(["branch.topic.remote", ""]);
+		expect(
+			calls.some((call) =>
+				call.args.join(" ").endsWith("--unset branch.topic.remote"),
+			),
+		).toBe(false);
 	});
 
 	it("says a checked push that changed nothing could not be tracked", async () => {
