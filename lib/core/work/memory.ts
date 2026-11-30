@@ -169,6 +169,11 @@ export interface TreeMemory {
 	 * that names nobody is never taken, since nothing can say it is spent.
 	 * Answers the record it forgot, so a caller whose next step fails can
 	 * write it back, or nothing when `take` didn't run or didn't take it.
+	 * Throws {@link RecordsUnreadable} when the system faults listing the
+	 * records, or reading one with a fault that passes, in any of its
+	 * readings, `unheld`'s included, since none can then say who holds it.
+	 * A record file that can't be read for good reads as no record, as
+	 * everywhere records are read.
 	 */
 	whileUnheld(
 		path: string,
@@ -369,6 +374,34 @@ export class RecordWent extends Error {
 		);
 		this.name = "RecordWent";
 	}
+}
+
+/**
+ * A take whose tree's records couldn't be read to say whether a session
+ * holds it, so it didn't run: a caller keeps the tree for a later sweep,
+ * in the fault's own words, as it keeps one whose lock is held.
+ */
+export class RecordsUnreadable extends Error {
+	constructor(cause: unknown) {
+		super(
+			`its records couldn't be read to say whether a session holds it: ${cause instanceof Error ? cause.message : String(cause)}`,
+			{ cause },
+		);
+		this.name = "RecordsUnreadable";
+	}
+}
+
+/**
+ * Whether `error` is one the system raised, as a failed read of a folder
+ * or a file is, rather than a bug's: only those carry an errno number.
+ * Node's own errors for a bad call carry an ERR_ code but no errno.
+ */
+function isSystemFault(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		typeof (error as NodeJS.ErrnoException).code === "string" &&
+		typeof (error as NodeJS.ErrnoException).errno === "number"
+	);
 }
 
 /**
@@ -1457,20 +1490,32 @@ export function createTreeMemory(
 		},
 
 		async whileUnheld(path, take, facts = systemFacts) {
-			const found = this.recall().find((one) => one.path === path);
+			// Every reading here says whether a session holds the tree, so a
+			// fault the system raised in any is told apart, for the caller to
+			// keep the tree. Anything else, a bug's, is thrown as it came.
+			const reading = <T>(read: () => T): T => {
+				try {
+					return read();
+				} catch (error) {
+					if (isSystemFault(error)) throw new RecordsUnreadable(error);
+					throw error;
+				}
+			};
+			const records = (): readonly HeldTree[] => reading(() => this.recall());
+			const found = records().find((one) => one.path === path);
 			if (found === undefined) return undefined;
 			let taken: HeldTree | undefined;
-			const keys = keysAt(found);
+			const keys = reading(() => keysAt(found));
 			const locked = new Set(keys);
 			const unlocked = (): boolean =>
-				this.recall().some(
+				records().some(
 					(one) => one.path === path && !locked.has(one.identity.key),
 				);
 			// Every record at the path, under all their locks, as a write takes
 			// them: the take forgets them all, so a twin a running session
 			// filed would go with the one judged.
 			await underLocks(keys, async () => {
-				const trees = this.recall().filter((one) => one.path === path);
+				const trees = records().filter((one) => one.path === path);
 				const [tree] = trees;
 				if (tree === undefined) return;
 				for (const one of trees) if (!(await spent(one, facts))) return;
