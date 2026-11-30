@@ -936,6 +936,17 @@ describe("across the machine", () => {
 		).toBeDefined();
 	});
 
+	it("ends the absence when /away is run again in the void", async () => {
+		const pi = activate({ cwd: join(homedir(), ".local/state/void") });
+		await pi.fire("session_start");
+		await pi.command("away", "overnight work");
+		expect(readMachineWord()?.away, "the others go away").toBeDefined();
+
+		await pi.command("away");
+
+		expect(readMachineWord()?.away, "run again, it ends").toBeUndefined();
+	});
+
 	it("brings back a void restored as away from before it stopped following", async () => {
 		const first = activate();
 		await first.fire("session_start");

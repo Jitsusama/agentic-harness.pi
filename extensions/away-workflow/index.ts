@@ -694,7 +694,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		handler: async (args, ctx) => {
 			latest = ctx;
 			const off = args.trim() === "off";
-			if (off || isAway()) {
+			// The void is never away itself, so there it is the machine's word
+			// that running it again ends.
+			const on = isTheVoid(ctx.cwd)
+				? readMachineWord()?.away !== undefined
+				: isAway();
+			if (off || on) {
 				const told = backEverywhere(ctx, off ? "ran /away off" : "ran /away");
 				ctx.ui.notify(
 					told
