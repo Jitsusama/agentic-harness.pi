@@ -5,6 +5,7 @@
  * never failing the carry.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -268,6 +269,43 @@ describe("timing an act of a carry", () => {
 		expect(cut, "what went of the short line").toHaveLength(10);
 		expect(JSON.parse(whole ?? "").subject).toBe("next");
 		expect(end).toBe("");
+	});
+
+	it("starts a line on a line of its own where the log's last line never ended", () => {
+		vi.mocked(writeSync).mockImplementationOnce(
+			(log: number, data: unknown) => {
+				const went = writeSync(log, String(data).slice(0, 10));
+				// Only once the short write lands, so the newline mending it fails.
+				vi.mocked(writeSync).mockImplementationOnce(() => 0);
+				return went;
+			},
+		);
+		const { env, logs } = stateEnv();
+		const timed = { at: START, ms: 1, steps: [] };
+
+		appendTiming({ ...ARRIVAL, subject: "short" }, timed, env);
+		const next = appendTiming({ ...ARRIVAL, subject: "next" }, timed, env);
+
+		expect(next, "the next line is said written").toBe(true);
+		const [cut, whole, end] = linesIn(logs);
+		expect(cut, "what went of the short line, alone").toHaveLength(10);
+		expect(JSON.parse(whole ?? "").subject).toBe("next");
+		expect(end).toBe("");
+	});
+
+	it("refuses a pipe where the day's log goes, never waiting on it", () => {
+		const { env, logs } = stateEnv();
+		mkdirSync(logs, { recursive: true });
+		execFileSync("mkfifo", [join(logs, "2026-11-27.jsonl")]);
+		vi.stubEnv("TZ", "UTC");
+
+		const wrote = appendTiming(ARRIVAL, { at: START, ms: 1, steps: [] }, env);
+
+		expect(wrote, "a pipe for a day's log is said unwritten").toBe(false);
+		expect(
+			vi.mocked(writeSync).mock.calls,
+			"nothing is written into the pipe",
+		).toEqual([]);
 	});
 
 	it("refuses a link where its folder goes, writing nothing through it", () => {

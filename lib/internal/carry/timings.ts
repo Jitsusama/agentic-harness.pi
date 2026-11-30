@@ -9,19 +9,24 @@
  * other acts append at the same moment never interleave with it. A line
  * is kept under 4096 bytes, one too long cut by dropping steps from its
  * end rather than written whole; and a write that lands short, as a full
- * disk can make it, is ended with a newline of its own, so the next line
- * starts clean. The folders are made where they are missing, refusing a
- * link where one should be, but never listed or pruned, since the node
- * prunes them; the log is opened refusing a link too. A line that can't
- * be written never fails the carry it times.
+ * disk can make it, is ended with a newline of its own. Where that
+ * newline can't land either, the next line written starts with one, as a
+ * log not ending in a newline shows, so each line still stands alone.
+ * The folders are made where they are missing, refusing a link where one
+ * should be, but never listed or pruned, since the node prunes them; the
+ * log is opened refusing a link, never waiting on a pipe, and written
+ * only where it is a plain file. A line that can't be written never
+ * fails the carry it times.
  */
 
 import {
 	closeSync,
 	constants,
+	fstatSync,
 	lstatSync,
 	mkdirSync,
 	openSync,
+	readSync,
 	writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -30,12 +35,20 @@ import { join } from "node:path";
 /** A line's bytes, its newline among them, are fewer than this. */
 const LINE_BYTES_UNDER = 4096;
 
-/** How the log is opened: appending, made where missing, never through a link. */
+/**
+ * How the log is opened: appending, made where missing, never through a
+ * link, and never waiting, as opening a pipe with no reader would. It is
+ * read too, for whether its last line ended.
+ */
 const APPENDING =
-	constants.O_WRONLY |
+	constants.O_RDWR |
 	constants.O_APPEND |
 	constants.O_CREAT |
-	constants.O_NOFOLLOW;
+	constants.O_NOFOLLOW |
+	constants.O_NONBLOCK;
+
+/** A line's end, as the log's last byte reads where its last line ended. */
+const NEWLINE = 0x0a;
 
 /** The folders under the state folder the logs go in, outermost first. */
 const LOG_FOLDERS = ["mycelium", "timings"];
@@ -231,14 +244,26 @@ function foldersMade(state: string): string {
 }
 
 /**
- * Writes `line` to `log` in one write, answering whether all of it went;
- * where only part did, a newline of its own ends what did, so the next
- * line starts clean.
+ * Writes `line` to `log` in one write, answering whether all of it went,
+ * and refusing a log that is no plain file. Where the log's last line
+ * never ended, as a short write on a full disk leaves it, a newline goes
+ * first, so this line starts clean; where only part of it went, a
+ * newline of its own ends what did.
  */
 function wroteWhole(log: number, line: string): boolean {
-	if (writeSync(log, line) === Buffer.byteLength(line)) return true;
+	const stat = fstatSync(log);
+	if (!stat.isFile()) return false;
+	const whole = endsOpen(log, stat.size) ? `\n${line}` : line;
+	if (writeSync(log, whole) === Buffer.byteLength(whole)) return true;
 	writeSync(log, "\n");
 	return false;
+}
+
+/** Whether `log`, `size` bytes long, ends partway through a line. */
+function endsOpen(log: number, size: number): boolean {
+	if (size === 0) return false;
+	const last = Buffer.alloc(1);
+	return readSync(log, last, 0, 1, size - 1) === 1 && last[0] !== NEWLINE;
 }
 
 /**

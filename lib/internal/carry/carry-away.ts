@@ -312,7 +312,8 @@ export interface QuestTreesCarried {
  * with it, since its bundle goes with the staging. A bundle or patch
  * larger than `largest` refuses its tree, since the share would refuse
  * it. `watch` times each tree and the done file, as a session's carry
- * does.
+ * does; where no done file is written, it times taking the earlier one
+ * out as a place step of its own.
  */
 export async function carryQuestTrees(
 	exec: Exec,
@@ -344,8 +345,9 @@ export async function carryQuestTrees(
 		);
 		const earlier = earlierOf(into, home, quest);
 		if (handed.length === 0) {
-			// No done file is written, so no done step is timed.
-			stage.place(filesOf(trees), earlier);
+			// No done file is written, so placing is a step of its own, and a
+			// failure there is never blamed on the last tree.
+			await watch.step("place", () => stage.place(filesOf(trees), earlier));
 			return { trees };
 		}
 		// Placing is the done step's, so its time and any failure land there.

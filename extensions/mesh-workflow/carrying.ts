@@ -38,8 +38,11 @@ import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
 import { type CarriedNote, notesOf } from "../../lib/internal/carry/notes.ts";
 import {
+	type Act,
 	appendTiming,
 	type Stopwatch,
+	stopwatch,
+	type Timed,
 	timedAct,
 } from "../../lib/internal/carry/timings.ts";
 import {
@@ -142,23 +145,18 @@ async function carryOut(
 			"no quest is loaded, and a carry goes in its quest's handover.",
 		);
 	}
-	// Gathered before the act starts, so its time is only the carry's own.
-	const gathered: Gathered = {
-		id,
-		quest,
-		trees: await treesHeldByNow(id),
-		notes: await (places.notes ?? questNotes)(quest),
-	};
 	// Its handover is timed as pi-carry times a resting session's, so the
 	// line pairs with the arrival the other machine times.
+	const handover: Act = {
+		act: "handover",
+		subject: id,
+		from: thisMachine(),
+		to,
+	};
+	const gathered = await gatheredFor(id, quest, places, handover);
 	const carried = await timedAct(
 		Date,
-		(timed) => {
-			appendTiming(
-				{ act: "handover", subject: id, from: thisMachine(), to },
-				timed,
-			);
-		},
+		(timed) => logTiming(handover, timed),
 		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
 	// Only skipped trees can stay now: on no branch, or gone from here.
@@ -180,6 +178,45 @@ async function carryOut(
 	}
 	return carried.file;
 }
+
+/**
+ * What `id`'s carry takes, gathered before its act's time starts, so that
+ * time is only the carry's own. Where gathering throws, the carry fails
+ * before its act, so a line of its own says it failed gathering.
+ */
+async function gatheredFor(
+	id: string,
+	quest: string,
+	places: CarryingPlaces,
+	handover: Act,
+): Promise<Gathered> {
+	const watch = stopwatch(Date);
+	try {
+		return await watch.step(GATHER, async () => ({
+			id,
+			quest,
+			trees: await treesHeldByNow(id),
+			notes: await (places.notes ?? questNotes)(quest),
+		}));
+	} catch (error) {
+		logTiming(handover, watch.stop());
+		throw error;
+	}
+}
+
+/**
+ * Appends `act`'s line as `timed` times it, saying on stderr, for the
+ * host's log, where it couldn't, as pi-carry does.
+ */
+function logTiming(act: Act, timed: Timed): undefined {
+	if (appendTiming(act, timed)) return;
+	process.stderr.write(
+		`carry: couldn't write how long the ${act.act} of ${act.subject} took to the timings log.\n`,
+	);
+}
+
+/** The step a carry that failed gathering failed at. */
+const GATHER = "gather";
 
 /** What a session's carry takes, gathered before its time starts. */
 interface Gathered {

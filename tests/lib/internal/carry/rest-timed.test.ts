@@ -4,7 +4,13 @@
  * one act a done file, under the session or quest it is named for.
  */
 
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
@@ -310,6 +316,29 @@ describe("timing a handover", () => {
 				},
 			},
 		]);
+	});
+
+	it("names the place step when taking out the quest's earlier carry of its own trees fails", async () => {
+		const { home, app, into } = await homeWithApp();
+		await carryTimed(home, into, questHere({ trees: [app] }));
+		await git(app, "checkout", "-q", "--detach");
+		// Its earlier done file can't be moved aside from a handover shut.
+		chmodSync(into, 0o500);
+
+		try {
+			const { whole, timings } = await carryTimed(
+				home,
+				into,
+				questHere({ trees: [app] }),
+			);
+
+			expect(whole, "a carry that can't be placed is not whole").toBe(false);
+			const [timed] = timings.map((one) => one.timed);
+			expect(timed?.failed, "its placing, not its last tree").toBe("place");
+			expect(timed?.steps.at(-1)?.step).toBe("place");
+		} finally {
+			chmodSync(into, 0o755);
+		}
 	});
 
 	it("still times a session whose file can't go, naming the step that threw", async () => {
