@@ -68,6 +68,9 @@ describe("what the fence mounts read-only, it refuses to write", () => {
 	});
 
 	it.each(readOnly)("refuses a write in %s", (to) => {
-		expect(fenceRefusesWrite(join(to, "probe"), place, disk)).toBe(true);
+		expect(
+			fenceRefusesWrite(join(to, "probe"), place, disk),
+			"a read-only mount in the home is refused",
+		).toBe(true);
 	});
 });

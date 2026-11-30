@@ -151,7 +151,9 @@ describe("a temporary folder named for a process", () => {
 		makeSandboxFolders(home, {});
 		const written = left(join(every, processFolderName()), "ours");
 		makeSandboxFolders(home, {});
-		expect(existsSync(written)).toBe(true);
+		expect(existsSync(written), "what its own commands wrote is kept").toBe(
+			true,
+		);
 	});
 
 	it("empties it once a process, not once a copy of the module, as each extension and reload loads", async () => {
@@ -163,13 +165,16 @@ describe("a temporary folder named for a process", () => {
 		);
 		expect(copy.makeSandboxFolders).not.toBe(makeSandboxFolders);
 		expect(copy.makeSandboxFolders(home, {})).toBeUndefined();
-		expect(existsSync(written)).toBe(true);
+		expect(
+			existsSync(written),
+			"a second copy of the module empties nothing",
+		).toBe(true);
 	});
 
 	it("keeps a session's folder as it was, for a session resumed", () => {
 		const kept = left(join(every, "0a1b-session"), "resumed");
 		makeSandboxFolders(home, { PI_SESSION_ID: "0a1b-session" });
-		expect(existsSync(kept)).toBe(true);
+		expect(existsSync(kept), "a resumed session's folder is kept").toBe(true);
 	});
 
 	it("refuses a link in its place, emptying nothing where it leads", () => {
@@ -348,7 +353,10 @@ describe("a temporary folder named for a process", () => {
 		chmodSync(locked, 0o500);
 		try {
 			expect(makeSandboxFolders(home, {})).toBeUndefined();
-			expect(existsSync(locked)).toBe(false);
+			expect(
+				existsSync(locked),
+				"an earlier process's read-only folder is emptied",
+			).toBe(false);
 		} finally {
 			if (existsSync(locked)) chmodSync(locked, 0o700);
 		}

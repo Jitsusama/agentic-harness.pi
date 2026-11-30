@@ -55,10 +55,15 @@ describe.skipIf(process.platform === "win32")(
 
 		it("hands it no token and nothing unlisted", () => {
 			const kept = handed(given);
-			expect(kept.has("FOO_TOKEN")).toBe(false);
-			expect(kept.has("GH_AUTH")).toBe(false);
-			expect(kept.has("UNLISTED_ELSE")).toBe(false);
-			expect(kept.has("VAULT_TOKEN_HOME")).toBe(false);
+			expect(kept.has("FOO_TOKEN"), "a token is not kept").toBe(false);
+			expect(kept.has("GH_AUTH"), "an auth is not kept").toBe(false);
+			expect(kept.has("UNLISTED_ELSE"), "an unlisted name is not kept").toBe(
+				false,
+			);
+			expect(
+				kept.has("VAULT_TOKEN_HOME"),
+				"a token's longer name is not kept",
+			).toBe(false);
 		});
 	},
 );

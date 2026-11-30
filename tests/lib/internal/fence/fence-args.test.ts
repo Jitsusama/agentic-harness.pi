@@ -1068,7 +1068,10 @@ describe("a fence whose working folder holds a repository", () => {
 				`${path} refused`,
 			).toBe(false);
 		}
-		expect(fenceRefusesWrite("/world/notes.txt", place, disk)).toBe(false);
+		expect(
+			fenceRefusesWrite("/world/notes.txt", place, disk),
+			"what a commit writes is not refused",
+		).toBe(false);
 	});
 
 	// A fenced command writes /world, so it can plant a .git at its top;
@@ -1095,7 +1098,10 @@ describe("a fence whose working folder holds a repository", () => {
 			last("--ro-bind", git),
 			"the named git folder bound read-only after the folder",
 		).toBeGreaterThan(last("--bind", "/world"));
-		expect(fenceRefusesWrite(`${git}/config`, granted, planted)).toBe(true);
+		expect(
+			fenceRefusesWrite(`${git}/config`, granted, planted),
+			"a granted repository's config below a planted .git is refused",
+		).toBe(true);
 		expect(
 			fenceRefusesWrite(`${git}/config`, place, planted),
 			"unnamed, the planted .git still lifts it",
@@ -1136,7 +1142,10 @@ describe("a fence whose working folder holds a repository", () => {
 				`${path} refused`,
 			).toBe(true);
 		}
-		expect(fenceRefusesWrite(`${git}/objects/ab/cd`, beside, disk)).toBe(false);
+		expect(
+			fenceRefusesWrite(`${git}/objects/ab/cd`, beside, disk),
+			"a granted repository's objects beside the folder are writable",
+		).toBe(false);
 	});
 
 	// World keeps its refs as tables, and a node grants its lanes the
@@ -1177,15 +1186,18 @@ describe("a fence whose working folder holds a repository", () => {
 			).toBeGreaterThan(closed);
 		}
 		expect(bound("--bind", `${git}/hooks`), "hooks never").toBe(-1);
-		expect(fenceRefusesWrite(`${git}/reftable/tables.list`, lane, tables)).toBe(
-			false,
-		);
-		expect(fenceRefusesWrite(`${git}/worktrees/new/HEAD`, lane, tables)).toBe(
-			false,
-		);
-		expect(fenceRefusesWrite(`${git}/hooks/pre-commit`, lane, tables)).toBe(
-			true,
-		);
+		expect(
+			fenceRefusesWrite(`${git}/reftable/tables.list`, lane, tables),
+			"a kept repository's tables are writable",
+		).toBe(false);
+		expect(
+			fenceRefusesWrite(`${git}/worktrees/new/HEAD`, lane, tables),
+			"a kept repository's worktrees are writable",
+		).toBe(false);
+		expect(
+			fenceRefusesWrite(`${git}/hooks/pre-commit`, lane, tables),
+			"a kept repository's hooks are refused",
+		).toBe(true);
 		expect(
 			fenceRefusesWrite(`${own}/gitdir`, lane, tables),
 			"the lane's own links stay read-only",
