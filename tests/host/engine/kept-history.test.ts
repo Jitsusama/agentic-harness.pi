@@ -855,7 +855,7 @@ describe("a held conversation once its extensions say what stays behind", () => 
 		expect(report).toHaveBeenCalledWith(
 			expect.objectContaining({
 				message: expect.stringContaining(
-					`kept history couldn't leave out the ${type} records its extensions leave behind,`,
+					`kept history couldn't leave out the ${type} records its extensions leave behind, so it holds that until its next compaction or retake:`,
 				),
 			}),
 		);
@@ -865,6 +865,11 @@ describe("a held conversation once its extensions say what stays behind", () => 
 		).toEqual(before);
 		expect(customTypes(held)).toContain(type);
 		expect(Object.hasOwn(held, "getTree"), "the view is still held").toBe(true);
+		// As the report says, the next retake that works leaves them out.
+		retakeKeptHistory(held);
+		expect(customTypes(held), "the next retake left them out").not.toContain(
+			type,
+		);
 	});
 
 	it("leaves them out again when it compacts again, counted as one opened after they were said", () => {
