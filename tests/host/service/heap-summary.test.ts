@@ -162,6 +162,48 @@ describe("a heap snapshot's summary", () => {
 	);
 
 	it(
+		"is summed in a scope of its own beside the conversation's unit, bounded",
+		async () => {
+			const into = join(dir, "scoped.summary.json");
+			const asked = join(dir, "scoped.args");
+			const runtime = join(dir, "runtime");
+			await mkdir(runtime, { recursive: true });
+			await writeFile(join(runtime, "bus"), "");
+			// A stand-in systemd-run: it keeps what it was asked, then runs
+			// what follows `--`, as systemd-run --scope does once it has the scope.
+			const standIn = join(dir, "systemd-run");
+			await writeFile(
+				standIn,
+				`#!/bin/sh\nprintf '%s\\n' "$@" > '${asked}'\nexport -p >> '${asked}'\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n`,
+				{ mode: 0o700 },
+			);
+
+			await sumApart(after, into, {
+				setting: {
+					platform: "linux",
+					cgroup:
+						"0::/user.slice/user-1000.slice/user@1000.service/agents.slice/pi-conversation-k@s.service\n",
+					env: { XDG_RUNTIME_DIR: runtime, SECRET: "kept out" },
+					exists: (path) => path === join(runtime, "bus"),
+					find: (program) => (program === "systemd-run" ? standIn : undefined),
+					name: "test",
+				},
+			});
+
+			const said = await readFile(asked, "utf8");
+			expect(said).toContain("--scope\n");
+			expect(said).toContain("--slice=agents.slice\n");
+			expect(said).toContain("--property=MemoryMax=3072M\n");
+			expect(said).toMatch(/XDG_RUNTIME_DIR=\S*\/runtime\b/);
+			expect(said).not.toContain("SECRET");
+			expect(
+				parseHeapSummary(JSON.parse(await readFile(into, "utf8"))),
+			).toEqual(summarizeSnapshot(after));
+		},
+		SUM_MS,
+	);
+
+	it(
 		"ends a sum that runs past its limit, saying so, with no summary left",
 		async () => {
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -170,8 +212,11 @@ describe("a heap snapshot's summary", () => {
 				const summing = sumApart(after, into);
 				vi.advanceTimersByTime(SUM_LIMIT_MS);
 
+				// And how it ended, as any failed sum says (F7 on #2515).
 				await expect(summing).rejects.toThrow(
-					`summing took longer than ${SUM_LIMIT_MS} ms, so it was ended`,
+					new RegExp(
+						`summing took longer than ${SUM_LIMIT_MS} ms, so it was ended; .*SIGKILL`,
+					),
 				);
 				await expect(stat(into)).rejects.toThrow("ENOENT");
 			} finally {
@@ -286,6 +331,18 @@ describe("why a sum failed", () => {
 		);
 	});
 
+	// F16/F22 on #2515: answering false there had the journal say a
+	// summary stays where only why it failed does.
+	it("keeps why a sum failed already there, saying a failure is there", async () => {
+		const into = join(dir, "failed-first.summary.json");
+		writeSumFailure("first", into);
+
+		expect(writeSumFailure("second", into)).toBe(true);
+		expect(JSON.parse(await readFile(into, "utf8"))).toEqual({
+			failed: "first",
+		});
+	});
+
 	it("is written owner-only, nothing left aside", async () => {
 		const into = join(dir, "aside.summary.json");
 
@@ -364,5 +421,29 @@ describe("a heap snapshot's names", () => {
 		const [row] = summarizeSnapshot(file).byTypeAndName;
 
 		expect(row?.name).toBe(`${[...long].slice(0, 100).join("")}...`);
+	});
+
+	// A failure is written where any fenced command can read it, and
+	// JSON's own words quote what they couldn't read (F10/F5/F28 on #2515).
+	it("quotes none of a name it can't read in why it failed", async () => {
+		const file = await snapshotOf([{ type: 1, size: 8 }], ["PLACE"]);
+		const made = await readFile(file, "utf8");
+		await writeFile(file, made.replace('"PLACE"', '"secret-name\\q"'));
+
+		expect(() => summarizeSnapshot(file)).toThrow(
+			/^Not a heap snapshot as V8 writes one: a name isn't a string as JSON writes one$/,
+		);
+	});
+
+	it("quotes none of a header it can't read in why it failed", async () => {
+		const file = join(dir, "bad-header.heapsnapshot");
+		await writeFile(
+			file,
+			'{"snapshot":{"meta":secret-header},"nodes":[],"strings":[]}',
+		);
+
+		expect(() => summarizeSnapshot(file)).toThrow(
+			/^Not a heap snapshot as V8 writes one: its header isn't JSON$/,
+		);
 	});
 });

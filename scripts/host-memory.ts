@@ -362,10 +362,13 @@ function rawOnceSummed(
 			],
 			done: true,
 		};
+	// A host too old to read `keepRaw` is too old to answer `keepsRaw`,
+	// so it takes the first branch; only one that read the ask and kept
+	// nothing all the same comes here (F23 on #2504).
 	if (keepRaw)
 		return {
 			lines: [
-				`  the host removes the raw snapshot at ${raw} once summed, as its answer says, though --keep-raw asked to keep it: it refused the ask that said so unread, and was asked again without`,
+				`  the host removes the raw snapshot at ${raw} once summed, as its answer says, though --keep-raw asked to keep it`,
 			],
 			done: false,
 		};

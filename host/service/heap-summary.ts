@@ -45,6 +45,7 @@ import {
 } from "node:fs";
 import { z } from "zod";
 import { withPi } from "../../lib/internal/process/stays-with-pi.ts";
+import { type SumSetting, sumSettingHere, sumStart } from "./heap-sum-place.ts";
 
 /** How many rows of each table a summary keeps, largest first. */
 export const TOP_ROWS = 40;
@@ -237,7 +238,15 @@ function readHeader(reader: Reader): z.infer<typeof header> {
 		}
 	}
 	const text = `${Buffer.from(bytes).toString("utf8")}}`;
-	const parsed = header.safeParse(JSON.parse(text));
+	let read: unknown;
+	try {
+		read = JSON.parse(text);
+	} catch {
+		// JSON's own words quote what they couldn't read, and a failure is
+		// written where any fenced command can read it (F28 on #2515).
+		throw malformed("its header isn't JSON");
+	}
+	const parsed = header.safeParse(read);
 	if (!parsed.success) throw malformed("its header says no node fields");
 	return parsed.data;
 }
@@ -589,25 +598,25 @@ export function writeSummary(figures: HeapSummary, into: string): void {
 	}
 }
 
-/** Whether `file` holds a whole summary, or why a sum failed. */
-function holdsWhole(file: string): boolean {
+/** Whether `file` holds a whole summary, why a sum failed, or neither. */
+function holdsWhole(file: string): "summary" | "failure" | undefined {
 	try {
 		const value: unknown = JSON.parse(readFileSync(file, "utf8"));
-		return (
-			parseSumFailure(value) !== undefined || summary.safeParse(value).success
-		);
+		if (parseSumFailure(value) !== undefined) return "failure";
+		return summary.safeParse(value).success ? "summary" : undefined;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
 /**
  * Write why a sum failed, `reason`, to `into`, where its summary would
- * have been, owner-only as a summary is, answering whether it did. It is
- * written aside and moved into place whole, so a reader finds no file
- * or a whole one. A whole summary or failure already there is kept, so
- * a sum that wrote its summary as it was ended keeps it; anything else
- * there, half a summary an older sum left, is replaced.
+ * have been, owner-only as a summary is, answering whether a failure is
+ * said there. It is written aside and moved into place whole, so a
+ * reader finds no file or a whole one. A whole summary or failure
+ * already there is kept, so a sum that wrote its summary as it was
+ * ended keeps it, answering false; anything else there, half a summary
+ * an older sum left, is replaced.
  */
 export function writeSumFailure(reason: string, into: string): boolean {
 	const failed = reason.trim().slice(0, REASON_CHARS) || "it said nothing";
@@ -621,7 +630,8 @@ export function writeSumFailure(reason: string, into: string): boolean {
 			if (!(error instanceof Error && Reflect.get(error, "code") === "EEXIST"))
 				throw error;
 		}
-		if (holdsWhole(into)) return false;
+		const there = holdsWhole(into);
+		if (there !== undefined) return there === "failure";
 		renameSync(part, into);
 		return true;
 	} finally {
@@ -658,6 +668,8 @@ export interface SumLimits {
 	readonly limitMs?: number;
 	/** What says the process that started it exits; the process unless given. */
 	readonly exits?: Exits;
+	/** Where it may run, as heap-sum-place.ts reads it; this process's unless given. */
+	readonly setting?: SumSetting;
 }
 
 /**
@@ -670,10 +682,10 @@ export interface SumLimits {
  * still writing. One still running as this process exits is ended with
  * it, and why is written where its summary would be, since nothing here
  * runs after; a kill this process can't hear, SIGKILL or the OOM killer,
- * leaves its unit to end the sum too, and its asker waits its wait out.
- * It stays in this process's own unit, where host work runs, rather than
- * going to jobs with the children the priority workflow places there,
- * whose idle CPU weight and oomd would starve or end it first.
+ * leaves the sum's scope to end it at its RuntimeMaxSec, and its asker
+ * waits its wait out. It runs where heap-sum-place.ts says: a scope of
+ * its own beside this process's unit, so its memory is never the
+ * conversation's.
  */
 export function sumApart(
 	raw: string,
@@ -681,25 +693,30 @@ export function sumApart(
 	limits: SumLimits = {},
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
+		const limitMs = limits.limitMs ?? SUM_LIMIT_MS;
+		const start = sumStart(
+			process.execPath,
+			[
+				`--max-old-space-size=${SUM_HEAP_MIB}`,
+				"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+				import.meta.filename,
+				raw,
+				into,
+			],
+			{ heapMib: SUM_HEAP_MIB, limitMs },
+			limits.setting ?? sumSettingHere(),
+		);
 		const child = withPi(() =>
-			spawn(
-				process.execPath,
-				[
-					`--max-old-space-size=${SUM_HEAP_MIB}`,
-					"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-					import.meta.filename,
-					raw,
-					into,
-				],
-				{ env: {}, stdio: ["ignore", "ignore", "pipe"] },
-			),
+			spawn(start.command, start.args, {
+				env: start.env,
+				stdio: ["ignore", "ignore", "pipe"],
+			}),
 		);
 		let said = "";
 		child.stderr.setEncoding("utf8");
 		child.stderr.on("data", (text: string) => {
 			said = `${said}${text}`.slice(-REASON_CHARS);
 		});
-		const limitMs = limits.limitMs ?? SUM_LIMIT_MS;
 		// Why this ended it, once it has.
 		let ended: string | undefined;
 		const limit = setTimeout(() => {
@@ -734,7 +751,12 @@ export function sumApart(
 				// sum still settles rather than throwing out of this event.
 			}
 			if (code === 0) resolve();
-			else reject(new Error(ended ?? sumEnding(code, signal, said)));
+			else {
+				// One ended at its limit says so first, then how it ended and
+				// what it said, as any failed sum does (F7 on #2515).
+				const how = sumEnding(code, signal, said);
+				reject(new Error(ended === undefined ? how : `${ended}; ${how}`));
+			}
 		});
 	});
 }

@@ -373,11 +373,14 @@ describe("a heap snapshot, asked", () => {
 		]);
 	});
 
-	it("asks a host on code older than keeping once more, without, saying it isn't done", async () => {
+	// F23 on #2504: a host too old to read `keepRaw` is too old to answer
+	// `keepsRaw`, so its answer says nothing of keeping, and it keeps every
+	// raw file.
+	it("asks a host on code older than keeping once more, without, saying it keeps the raw file as such a host does", async () => {
 		const { raw, summary } = await rawAndSummary();
 		writeSummary(FIGURES, summary);
 		// Such a host, or its child, reads a request carrying `keepRaw` as none.
-		const answer = summing(raw, summary, asAsked);
+		const answer = summing(raw, summary);
 		const host = await hostAnswering((request) =>
 			"keepRaw" in request
 				? {
@@ -398,15 +401,31 @@ describe("a heap snapshot, asked", () => {
 		});
 
 		expect(said.lines.at(-1)).toBe(
-			`  the host removes the raw snapshot at ${raw} once summed, as its answer says, though --keep-raw asked to keep it: it refused the ask that said so unread, and was asked again without`,
+			`  the process that wrote it runs host code from before the host removed raw files itself, so the raw snapshot stays at ${raw}: the fence hides its folder, so only a reader outside the agent fence can open or remove it, or that host's next snapshot removes it once 2 hours old`,
 		);
-		expect(said.done).toBe(false);
+		expect(said.done).toBe(true);
 		expect(
 			host.asked.map((request) => ["by" in request, "keepRaw" in request]),
 		).toEqual([
 			[true, true],
 			[true, false],
 		]);
+	});
+
+	it("says a host that read --keep-raw and kept nothing all the same isn't done", async () => {
+		const { raw, summary } = await rawAndSummary();
+		writeSummary(FIGURES, summary);
+		const host = await hostAnswering(summing(raw, summary, () => false));
+
+		const said = await snapshotAt(host.socket, ONE, {
+			waitMs: WAIT_MS,
+			keepRaw: true,
+		});
+
+		expect(said.lines.at(-1)).toBe(
+			`  the host removes the raw snapshot at ${raw} once summed, as its answer says, though --keep-raw asked to keep it`,
+		);
+		expect(said.done).toBe(false);
 	});
 
 	it("asks a host older than who asks without keeping, then without who asks", async () => {
