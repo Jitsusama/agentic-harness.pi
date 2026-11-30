@@ -1490,7 +1490,7 @@ async function takeIdleWorktree(
 	outcome: SweepOutcome,
 	keptDir: string,
 ): Promise<void> {
-	const { tree, branch, commit, remote, usedAt } = idle;
+	const { tree, branch, commit, remote, copies, usedAt } = idle;
 	const main = await mainCheckoutOf(deps.exec, tree.path);
 	if (main === undefined) return;
 	const hours = Math.floor((now - usedAt) / 3_600_000);
@@ -1542,6 +1542,7 @@ async function takeIdleWorktree(
 								branch,
 								commit,
 								...(remote === undefined ? {} : { remote }),
+								...(copies === undefined ? {} : { copies }),
 							})) &&
 							// Its own record alone, as above.
 							take(() => true)

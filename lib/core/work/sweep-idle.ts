@@ -78,6 +78,11 @@ export interface IdleWorktree {
 	 * nothing when only its branch in the checkout does.
 	 */
 	remote?: string;
+	/**
+	 * The old copies its HEAD's reflog alone holds, each matched by its
+	 * change on its branch when it was judged.
+	 */
+	copies?: readonly string[];
 	/** When it was last used, in milliseconds since the epoch. */
 	usedAt: number;
 }
@@ -345,7 +350,10 @@ export async function* eachIdleWorktree(
 export async function nothingOnlyHere(
 	exec: Exec,
 	path: string,
-): Promise<{ branch: string; commit: string; remote?: string } | undefined> {
+): Promise<
+	| { branch: string; commit: string; remote?: string; copies?: string[] }
+	| undefined
+> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
 	const head = await headBranch(git);
@@ -367,14 +375,21 @@ export async function nothingOnlyHere(
  * of every remote branch that judged it, tens of megabytes on a big
  * checkout, would outlast the lock's 30 s under load, and a session
  * asking for its tree would take the lock over while the sweep went on
- * to move it. The reflog and status reads of
- * {@link nothingButItsBranch} still run under the lock, as they did
- * before; the ended path reads them before it instead.
+ * to move it. For the same reason it matches no old copy's change
+ * again: its reflog may hold no commit alone but those judged. The
+ * reflog and status reads of {@link nothingButItsBranch} still run
+ * under the lock, as they did before; the ended path reads them before
+ * it instead.
  */
 export async function stillNothingOnlyHere(
 	exec: Exec,
 	path: string,
-	judged: { branch: string; commit: string; remote?: string },
+	judged: {
+		branch: string;
+		commit: string;
+		remote?: string;
+		copies?: readonly string[];
+	},
 ): Promise<boolean> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
@@ -382,7 +397,7 @@ export async function stillNothingOnlyHere(
 	if (head?.branch !== judged.branch || head.commit !== judged.commit) {
 		return false;
 	}
-	const kept = await nothingButItsBranch(exec, path);
+	const kept = await nothingButItsBranch(exec, path, judged.copies ?? []);
 	if (kept?.branch !== judged.branch || kept.commit !== judged.commit) {
 		return false;
 	}
@@ -434,12 +449,15 @@ async function headBranch(
  * The branch and head of a worktree whose branch, which stays in the
  * checkout, holds all it has: everything {@link nothingOnlyHere} asks
  * but a remote holding the head. A tree on a branch no remote holds may
- * go by this, as the branch keeps its commits.
+ * go by this, as the branch keeps its commits. With them come the old
+ * copies its reflog alone holds, each matched by its change on the
+ * branch; given those `copies` as judged before, it matches none again.
  */
 export async function nothingButItsBranch(
 	exec: Exec,
 	path: string,
-): Promise<{ branch: string; commit: string } | undefined> {
+	copies?: readonly string[],
+): Promise<{ branch: string; commit: string; copies?: string[] } | undefined> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
 	const head = await headBranch(git);
@@ -464,7 +482,8 @@ export async function nothingButItsBranch(
 	) {
 		return undefined;
 	}
-	if (!(await reflogHeldElsewhere(git, name))) return undefined;
+	const alone = await reflogHeldElsewhere(git, name, copies);
+	if (alone === undefined) return undefined;
 	// A file marked assume-unchanged or skip-worktree hides its edits from
 	// the status, so one marked keeps the tree.
 	const marked = await git("ls-files", "-v");
@@ -488,7 +507,9 @@ export async function nothingButItsBranch(
 	) {
 		return undefined;
 	}
-	return { branch: name, commit };
+	return alone.length > 0
+		? { branch: name, commit, copies: alone }
+		: { branch: name, commit };
 }
 
 /**
@@ -580,27 +601,57 @@ const REFLOG_MOST = 2000;
 const ALONE_MOST = 20;
 
 /**
- * Whether every commit a worktree's HEAD has been at is held by some
- * branch or remote-tracking branch, or is the old copy of a commit its
- * own branch holds, so nothing goes with its reflog. A rebase or an
- * amend leaves the commit it replaced in the reflog alone: on 30
- * November, of 179 idle worktrees kept only for that, 65 had each such
- * commit's patch already held elsewhere. A commit whose change, by
- * `git patch-id`, its branch holds loses only its message and parent;
- * one with no change, a merge or a root commit has no patch to match,
- * so it keeps the tree.
+ * The most of a branch's newest commits, past those its old copies
+ * reach, searched for their changes: a rebase or an amend puts the new
+ * copies at its tip, so a match lies among the first few, and a branch
+ * rebased onto a trunk that moved far need not be read whole.
+ */
+const BRANCH_SIDE_MOST = 100;
+
+/**
+ * What `git log -p` is asked for, so a change reads the same whatever
+ * the person's settings: no colour, no outside diff or text
+ * conversion, no renames, and a binary change written out whole rather
+ * than as "Binary files differ". Each commit opens with a NUL and its
+ * hash.
+ */
+const CHANGES = [
+	"-p",
+	"--no-color",
+	"--no-ext-diff",
+	"--no-textconv",
+	"--no-renames",
+	"--binary",
+	"--format=%x00%H",
+];
+
+/**
+ * The commits a worktree's HEAD has been at that no branch or
+ * remote-tracking branch holds, each the old copy of a commit its own
+ * branch holds, so nothing goes with its reflog; undefined when one
+ * isn't, or can't be shown to be. A rebase or an amend leaves the commit
+ * it replaced in the reflog alone: on 30 November, of 179 idle worktrees
+ * kept only for that, 60 had each such commit's change on their branch.
+ * A change counts as held only when a commit on the branch makes the
+ * same one, byte for byte, but for where in its files it falls, so such
+ * a copy loses only its message and parent; one that makes no change,
+ * a merge among them, keeps the tree. Given `judged`, the copies matched
+ * before its record's lock, it matches nothing again: under the lock,
+ * whose 30 s a branch read whole could outlast, the tree must hold no
+ * other, and its HEAD, so its branch, stands where it was judged.
  */
 async function reflogHeldElsewhere(
 	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
 	branch: string,
-): Promise<boolean> {
+	judged?: readonly string[],
+): Promise<string[] | undefined> {
 	const reflog = await git("reflog", "--format=%H", "HEAD");
-	if (reflog.code !== 0) return false;
+	if (reflog.code !== 0) return undefined;
 	const been = [
 		...new Set(reflog.stdout.split("\n").filter((line) => line !== "")),
 	];
-	if (been.length === 0) return true;
-	if (been.length > REFLOG_MOST) return false;
+	if (been.length === 0) return [];
+	if (been.length > REFLOG_MOST) return undefined;
 	const alone = await git(
 		"rev-list",
 		`--max-count=${ALONE_MOST + 1}`,
@@ -609,29 +660,54 @@ async function reflogHeldElsewhere(
 		"--branches",
 		"--remotes",
 	);
-	if (alone.code !== 0) return false;
+	if (alone.code !== 0) return undefined;
 	const commits = alone.stdout.split("\n").filter((line) => line !== "");
-	if (commits.length > ALONE_MOST) return false;
-	for (const commit of commits) {
-		if (!(await patchHeldBy(git, `refs/heads/${branch}`, commit))) {
-			return false;
-		}
+	if (commits.length === 0) return [];
+	if (commits.length > ALONE_MOST) return undefined;
+	if (judged !== undefined) {
+		return commits.every((commit) => judged.includes(commit))
+			? commits
+			: undefined;
 	}
-	return true;
+	const own = await git("log", "--no-walk=unsorted", ...CHANGES, ...commits);
+	const side = await git(
+		"log",
+		"--no-merges",
+		`--max-count=${BRANCH_SIDE_MOST}`,
+		...CHANGES,
+		`refs/heads/${branch}`,
+		"--not",
+		...commits,
+	);
+	if (own.code !== 0 || side.code !== 0) return undefined;
+	const made = changesOf(own.stdout);
+	const held = new Set(changesOf(side.stdout).values());
+	return commits.every((commit) => {
+		const change = made.get(commit);
+		return change !== undefined && held.has(change);
+	})
+		? commits
+		: undefined;
 }
 
 /**
- * Whether `ref` holds a commit with `commit`'s change, as `git cherry`
- * judges it by patch id against what `ref` has since they parted: it
- * names `commit` alone, marked `-`, only then.
+ * Each commit's change in a `git log` given {@link CHANGES}, by its
+ * hash, with what a rebase alone moves taken out: the index lines'
+ * blob names and the hunks' line numbers. A commit that changes
+ * nothing, as an empty one or a merge, has none.
  */
-async function patchHeldBy(
-	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
-	ref: string,
-	commit: string,
-): Promise<boolean> {
-	const cherry = await git("cherry", ref, commit, `${commit}^`);
-	return cherry.code === 0 && cherry.stdout.trim() === `- ${commit}`;
+function changesOf(log: string): Map<string, string> {
+	const changes = new Map<string, string>();
+	for (const entry of log.split("\0").slice(1)) {
+		const [hash = "", ...lines] = entry.split("\n");
+		const change = lines
+			.filter((line) => !line.startsWith("index "))
+			.map((line) => line.replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/, "@@"))
+			.join("\n")
+			.trim();
+		if (change !== "") changes.set(hash.trim(), change);
+	}
+	return changes;
 }
 
 /**

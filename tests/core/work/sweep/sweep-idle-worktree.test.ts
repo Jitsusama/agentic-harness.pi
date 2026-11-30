@@ -42,6 +42,21 @@ import {
 
 afterEach(disposeAll);
 
+/** One commit adding each of `names` in `tree`, oldest first. */
+async function commitsOfFiles(
+	tree: string,
+	names: readonly string[],
+): Promise<string[]> {
+	const made: string[] = [];
+	for (const name of names) {
+		writeFileSync(join(tree, name), `${name}\n`);
+		await git(tree, "add", name);
+		await git(tree, "commit", "-q", "-m", `add ${name}`);
+		made.push((await git(tree, "rev-parse", "HEAD")).trim());
+	}
+	return made;
+}
+
 /**
  * The sweep's record memory, telling `holding` as a take's guard, run
  * while the record's lock is held, begins (true) and ends (false).
@@ -586,6 +601,102 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 
 		expect(outcome.taken, "the first change exists only there").toEqual([]);
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps one whose HEAD reflog alone holds a commit amended only in its whitespace", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "spaced", IDLE);
+		writeFileSync(join(tree, "spaced.txt"), "a\nb\n");
+		await git(tree, "add", "spaced.txt");
+		await git(tree, "commit", "-q", "-m", "first");
+		writeFileSync(join(tree, "spaced.txt"), "a\n  b\n");
+		await git(tree, "add", "spaced.txt");
+		await git(tree, "commit", "-q", "--amend", "-m", "first");
+		await git(tree, "push", "-q", "origin", "spaced");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "the first spacing exists only there").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps one whose HEAD reflog alone holds an empty commit, though its branch has another", async () => {
+		const setup = await setUp();
+		const { tree, commit } = await pushedAndLeft(setup, "emptied", IDLE);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "a note");
+		await git(tree, "reset", "-q", "--hard", commit);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "another");
+		await git(tree, "push", "-q", "origin", "emptied");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "its message exists only there").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps one whose HEAD reflog alone holds two old copies when its branch holds only one's change", async () => {
+		const setup = await setUp();
+		const { tree, commit } = await pushedAndLeft(setup, "halfway", IDLE);
+		const made = await commitsOfFiles(tree, ["kept.txt", "dropped.txt"]);
+		await git(tree, "reset", "-q", "--hard", commit);
+		await git(tree, "cherry-pick", "-x", made[0] ?? "");
+		await git(tree, "push", "-q", "origin", "halfway");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "one change exists only there").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps one whose HEAD reflog alone holds more old copies than it matches, though its branch holds each", async () => {
+		const setup = await setUp();
+		const { tree, commit } = await pushedAndLeft(setup, "many", IDLE);
+		const names = Array.from({ length: 21 }, (_, at) => `many-${at}.txt`);
+		const made = await commitsOfFiles(tree, names);
+		await git(tree, "reset", "-q", "--hard", commit);
+		await git(tree, "cherry-pick", "-x", ...made);
+		await git(tree, "push", "-q", "origin", "many");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "21 old copies are past its 20").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("matches no change while it holds the tree's record, taking an amended one all the same", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "matched", IDLE);
+		writeFileSync(join(tree, "matched.txt"), "the change\n");
+		await git(tree, "add", "matched.txt");
+		await git(tree, "commit", "-q", "-m", "first words");
+		await git(tree, "commit", "-q", "--amend", "-m", "better words");
+		await git(tree, "push", "-q", "origin", "matched");
+		await leaveAlone(setup, tree, IDLE);
+		let locked = false;
+		const underLock: string[][] = [];
+
+		const outcome = await sweepWhileOpen(setup, {
+			memory: lockedWith(setup, (held) => {
+				locked = held;
+			}),
+			exec: (command: string, args: string[]) => {
+				if (locked && command === "git") underLock.push(args);
+				return exec(command, args);
+			},
+		});
+
+		expect(outcome.taken.map((one) => one.branch)).toEqual(["matched"]);
+		expect(underLock.length, "git calls under the lock").toBeGreaterThan(0);
+		expect(
+			underLock.filter(
+				(args) => args.includes("-p") || args.includes("cherry"),
+			),
+			"changes read under the lock",
+		).toEqual([]);
 	});
 
 	it("keeps one its session switched branch in between the choosing and the take, leaving no note", async () => {
