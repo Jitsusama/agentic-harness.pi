@@ -97,6 +97,37 @@ describe("push, in a checkout with a push check", () => {
 		).resolves.toBe("origin/topic");
 	});
 
+	it("refuses a replace when the remote moved while its check ran", async () => {
+		// The check fetches, as another session's sync might meanwhile.
+		const path = await checkedTree("git fetch -q origin");
+		await work({ action: "push" });
+		const origin = await git(path, "remote", "get-url", "origin");
+		const other = join(scratchDir(), "other");
+		await git(scratchDir(), "clone", "-q", "-b", "topic", origin, other);
+		await git(
+			other,
+			"-c",
+			"user.name=Someone Else",
+			"-c",
+			"user.email=else@example.com",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"theirs",
+		);
+		await git(other, "push", "-q", "origin", "topic");
+		const theirs = await git(other, "rev-parse", "HEAD");
+		await git(path, "commit", "-q", "--allow-empty", "-m", "mine");
+
+		const refused = await work({ action: "push", replace: true });
+
+		expect(refused.text).toContain("lease was refused");
+		await expect(
+			git(path, "ls-remote", "origin", "refs/heads/topic"),
+		).resolves.toContain(theirs);
+	});
+
 	it("pushes nothing when the check fails", async () => {
 		const path = await checkedTree("echo found a fault >&2; exit 3");
 		const refused = await work({ action: "push" });

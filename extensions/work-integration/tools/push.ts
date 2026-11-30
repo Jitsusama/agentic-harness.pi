@@ -85,6 +85,9 @@ export async function publish(
 	});
 	const notes = [
 		outcome.tracked ? "tracking it from now on" : undefined,
+		outcome.untracked !== undefined
+			? `but not tracking it: ${outcome.untracked}`
+			: undefined,
 		outcome.replaced ? "replacing what was there" : undefined,
 		outcome.unchecked !== undefined
 			? `its push check not run: ${outcome.unchecked}`

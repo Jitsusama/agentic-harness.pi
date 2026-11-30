@@ -45,6 +45,8 @@ export type PushOutcome =
 			checked?: string;
 			/** Why the checkout's push check was due but not run. */
 			unchecked?: string;
+			/** Why the branch was pushed but could not be given its upstream. */
+			untracked?: string;
 	  }
 	| { kind: "already-there"; branch: string; remote: string }
 	| {
@@ -222,6 +224,30 @@ async function checkDue(
 		: check;
 }
 
+/**
+ * Gives `branch` its upstream on `remote`, as `push --set-upstream`
+ * would, saying why when git refuses. Written as the two settings, not
+ * through a short name, which a local branch or tag named like the
+ * remote's can make ambiguous (#2557's light round 2, A).
+ */
+async function setUpstream(
+	exec: Exec,
+	treePath: string,
+	remote: string,
+	branch: string,
+): Promise<string | undefined> {
+	for (const [key, value] of [
+		[`branch.${branch}.remote`, remote],
+		[`branch.${branch}.merge`, `refs/heads/${branch}`],
+	]) {
+		const set = await exec("git", ["-C", treePath, "config", key, value]);
+		if (set.code !== 0) {
+			return set.stderr.trim() || `git config ${key} exited ${set.code}`;
+		}
+	}
+	return undefined;
+}
+
 /** Words the shell takes as one, quoted only when they need it. */
 function asShellWord(text: string): string {
 	return /^[\w@%+=:,./-]+$/.test(text) ? text : quote(text);
@@ -385,6 +411,19 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				`refs/heads/${branch}`,
 			]);
 
+			// What a replace expects the remote to hold, read before a check
+			// that can take minutes, since a fetch meanwhile would move a lease
+			// read at the push onto someone else's work (#2557's light round
+			// 2, B).
+			const leased = options.replace
+				? await ask(exec, treePath, [
+						"rev-parse",
+						"--verify",
+						"-q",
+						`refs/remotes/${remote}/${branch}`,
+					])
+				: undefined;
+
 			// Before anything the push changes, so a refused push leaves the
 			// checkout's settings as they were.
 			const check = await checkDue(exec, checks, treePath, {
@@ -423,12 +462,18 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			const args = ["-C", treePath, "push"];
 			// Lease, never bare force. The lease is what turns "overwrite it"
 			// into "overwrite it if it is still what I last saw".
-			if (options.replace) args.push("--force-with-lease");
 			// What a check passed is pushed by its commit, so a head moved
 			// since, while the push waits its turn, never goes up as checked
 			// (#2557's light round, A). Git sets no upstream from a commit, so
 			// it is set after.
 			const checked = running !== undefined ? pushing : undefined;
+			if (options.replace) {
+				args.push(
+					checked === undefined
+						? "--force-with-lease"
+						: `--force-with-lease=refs/heads/${branch}:${leased ?? ""}`,
+				);
+			}
 			if (!tracked && checked === undefined) args.push("--set-upstream");
 			args.push(
 				remote,
@@ -492,15 +537,10 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			// politely did nothing.
 			const said = `${result.stdout}\n${result.stderr}`;
 			await recordRemote(exec, treePath, remote, branch, pushing);
-			if (!tracked && checked !== undefined) {
-				await exec("git", [
-					"-C",
-					treePath,
-					"branch",
-					`--set-upstream-to=${remote}/${branch}`,
-					branch,
-				]);
-			}
+			const untracked =
+				!tracked && checked !== undefined
+					? await setUpstream(exec, treePath, remote, branch)
+					: undefined;
 			if (said.includes("Everything up-to-date")) {
 				return { kind: "already-there", branch, remote };
 			}
@@ -509,7 +549,8 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				kind: "published",
 				branch,
 				remote,
-				tracked: !tracked,
+				tracked: !tracked && untracked === undefined,
+				...(untracked !== undefined ? { untracked } : {}),
 				replaced: options.replace === true,
 				...(running !== undefined ? { checked: running.run } : {}),
 				...(check !== undefined && unrunnable !== undefined

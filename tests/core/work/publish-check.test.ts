@@ -225,6 +225,48 @@ describe("a push with a push check", () => {
 		expect(push?.slice(-2)).toEqual(["origin", `${HEAD}:refs/heads/topic`]);
 	});
 
+	it("leases what the remote held before its check, not after", async () => {
+		// A fetch during a check of up to 900 seconds would move a lease
+		// read at the push onto someone else's new work.
+		const { exec, calls } = fakeExec(ahead);
+		const { checks } = checksOf(CHECK);
+		const { runCheck } = runEnding({ code: 0 });
+
+		await createGitPublisher({ exec, checks, runCheck }).push(TREE, {
+			replace: true,
+		});
+
+		const push = calls.find((call) => call.args.includes("push"))?.args;
+		expect(push).toContain(
+			"--force-with-lease=refs/heads/topic:2222222222222222222222222222222222222222",
+		);
+	});
+
+	it("says a checked first push could not be tracked when git refuses", async () => {
+		const { exec } = fakeExec([
+			{ when: ["branch.topic.remote origin"] },
+			{
+				when: ["branch.topic.merge refs/heads/topic"],
+				code: 255,
+				stderr: "error: could not lock config file .git/config\n",
+			},
+			{ when: ["config", "--get", "branch.topic.remote"], code: 1 },
+			...ahead.filter((reply) => !reply.when.includes("config")),
+		]);
+		const { checks } = checksOf(CHECK);
+		const { runCheck } = runEnding({ code: 0 });
+
+		const outcome = await createGitPublisher({ exec, checks, runCheck }).push(
+			TREE,
+		);
+
+		expect(outcome).toMatchObject({
+			kind: "published",
+			tracked: false,
+			untracked: "error: could not lock config file .git/config",
+		});
+	});
+
 	it("refuses when the branch moved while its check ran", async () => {
 		// A check that commits, as a formatter can, leaves a head nothing
 		// judged; pushing the branch then would publish it unchecked.
