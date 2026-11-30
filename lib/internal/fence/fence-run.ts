@@ -58,13 +58,14 @@ import { strictHomeReads, strictRules } from "../sandbox/strict-rules.ts";
 import { real, worktreeRepository } from "../sandbox/tree-git.ts";
 import { onDisk, unfencedFolder } from "../sandbox/unfenced-folder.ts";
 import { cutTreeDir, treeRecordDir } from "../work-records.ts";
-import { fenceArgs } from "./fence.ts";
+import { type FencePlace, fenceArgs, fenceRefusesWrite } from "./fence.ts";
 import { BWRAP_MOST_ARGS, bwrapArgsFile } from "./fence-args-file.ts";
 import { ARGS_FD } from "./fence-command.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
+import type { OwnFolders } from "./fence-own.ts";
 import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
 import {
 	mountsWithin,
@@ -588,19 +589,17 @@ function macFenceText(
 	const share = makeShares(scratch);
 	// A broker's tree is laid from its root, whichever folder in it the
 	// run starts in, so its .git stays read-only as the fence keeps it.
-	const mounts = fenceArgs(
-		{
-			home,
-			runtimeDir: undefined,
-			...sessionWorktrees(tree ?? folder, undefined, treesRoot),
-			scratch,
-			share,
-			...(npmrc ? { npmrc } : {}),
-			docker: dockerHoldsCredentials(home),
-			tempCaches: caches,
-		},
-		place.disk,
-	);
+	const fencePlace: FencePlace = {
+		home,
+		runtimeDir: undefined,
+		...sessionWorktrees(tree ?? folder, undefined, treesRoot),
+		scratch,
+		share,
+		...(npmrc ? { npmrc } : {}),
+		docker: dockerHoldsCredentials(home),
+		tempCaches: caches,
+	};
+	const mounts = fenceArgs(fencePlace, place.disk);
 	// The copy sits in the person's temporary folder, which commands
 	// write: its folder is kept from writes, so none can change what the
 	// next run reads, or put a link there for the next copy to follow.
@@ -608,16 +607,38 @@ function macFenceText(
 	// Writes only, last: a read-only mount of the home folder here would
 	// let back what the fence's mounts hid in it. What the fence laid
 	// inside the folder goes again after it, so a git folder it keeps
-	// read-only there stays so.
+	// read-only there stays so. A folder the fence keeps from writes, as
+	// another quest's scratch or share, gets no grant: on Linux
+	// strict's Landlock runs inside the fence's mounts, so it writes there
+	// no more than the fence lets it, and here a grant laid last would
+	// reopen what a mount above the folder closed (67FEB45D, 30 November).
+	// Judged with the home and the quests' roots spelled as the volume
+	// spells the folder, since the judge compares names: a home given in
+	// other case would otherwise put no scratch inside its root, and the
+	// grant would come back (#2563's light round, A).
+	const asOnDisk = (folders: OwnFolders | undefined) =>
+		folders && {
+			root: onDisk(folders.root),
+			...(folders.own ? { own: onDisk(folders.own) } : {}),
+		};
+	const granted = !fenceRefusesWrite(
+		folder,
+		{
+			...fencePlace,
+			home: onDisk(real(home)),
+			scratch: asOnDisk(scratch),
+			share: asOnDisk(share),
+		},
+		place.disk,
+	);
 	const strict =
 		ask.kind === STRICT
 			? [
 					"--remount-ro",
 					home,
-					"--bind",
-					folder,
-					folder,
-					...mountsWithin(mounts, folder),
+					...(granted
+						? ["--bind", folder, folder, ...mountsWithin(mounts, folder)]
+						: []),
 				]
 			: [];
 	// And reads in the home what landrun lets it read there on Linux: its

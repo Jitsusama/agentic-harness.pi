@@ -419,6 +419,79 @@ describe("the fence on a Mac", () => {
 		).toMatch(/^\(allow /);
 	});
 
+	// Strict's grant of its folder is laid after the fence's mounts, and the
+	// last rule wins, so a folder the fence keeps read-only from above, as
+	// another quest's scratch, must get no grant, or a bare repository's
+	// settings and hooks there would be written, and git
+	// runs those outside the fence (67FEB45D, 30 November). On Linux
+	// strict's Landlock runs inside the fence's mounts, which hold.
+	it("writes nothing in another quest's scratch when strict, as on Linux", () => {
+		vi.stubEnv("XDG_CACHE_HOME", join(home, ".cache"));
+		try {
+			const root = questWorkspacesRoot();
+			mkdirSync(join(root, "QEST-1", "tmp"), { recursive: true });
+			const folder = join(root, "OTHER", "tmp", "probe");
+			mkdirSync(join(folder, "bare.git", "hooks"), { recursive: true });
+			writeFileSync(join(folder, "bare.git", "HEAD"), "ref: refs/heads/main\n");
+			writeFileSync(join(folder, "bare.git", "config"), "[core]\n");
+			for (const kind of ["fence", "strict"] as const) {
+				const made = fenceRunText(
+					{ kind, folder, words: ["true"] },
+					{
+						env: { TMPDIR: join(root, "QEST-1", "tmp") },
+						home,
+						platform: "darwin",
+						sandboxExec: "/usr/bin/sandbox-exec",
+					},
+				);
+				if (!("text" in made)) throw new Error(JSON.stringify(made));
+				for (const refused of [
+					"bare.git/config",
+					"bare.git/hooks/pre-commit",
+					"out",
+				]) {
+					expect(
+						deciding(made.text, join(folder, refused), "file-write*"),
+						`${kind}: ${refused}`,
+					).toMatch(/^\(deny /);
+				}
+			}
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	// The other side of the gate above: what the fence lets the session
+	// write, strict still writes (#2563's light round, B).
+	it("writes its own quest's scratch when strict, as the fence does", () => {
+		vi.stubEnv("XDG_CACHE_HOME", join(home, ".cache"));
+		try {
+			const root = questWorkspacesRoot();
+			const folder = join(root, "QEST-1", "tmp", "probe");
+			mkdirSync(join(folder, "bare.git", "hooks"), { recursive: true });
+			for (const kind of ["fence", "strict"] as const) {
+				const made = fenceRunText(
+					{ kind, folder, words: ["true"] },
+					{
+						env: { TMPDIR: join(root, "QEST-1", "tmp") },
+						home,
+						platform: "darwin",
+						sandboxExec: "/usr/bin/sandbox-exec",
+					},
+				);
+				if (!("text" in made)) throw new Error(JSON.stringify(made));
+				for (const written of ["bare.git/config", "out"]) {
+					expect(
+						deciding(made.text, join(folder, written), "file-write*"),
+						`${kind}: ${written}`,
+					).toMatch(/^\(allow /);
+				}
+			}
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("writes nothing in the home but its folder when strict, so nothing it plants runs later", () => {
 		const text = onMac("strict");
 		for (const planted of [
