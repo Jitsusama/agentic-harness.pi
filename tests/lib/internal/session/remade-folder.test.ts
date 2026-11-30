@@ -4,7 +4,8 @@
  * folder stands at that path again.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,6 +31,12 @@ function gone(): string {
 	throw Object.assign(new Error("uv_cwd"), { code: "ENOENT" });
 }
 
+/** The kernel naming a process's folder removed from `path`. */
+const removedFrom = (path: string) => () => `${path} (deleted)`;
+
+/** No /proc to ask, as on a Mac. */
+const unasked = () => undefined;
+
 describe("remadeFolder", () => {
 	it("names nothing while this process's folder stands", () => {
 		expect(remadeFolder({ PWD: folder() }, () => "/here")).toBeUndefined();
@@ -37,35 +44,68 @@ describe("remadeFolder", () => {
 
 	it("names PWD's folder once this process's folder is gone and one stands there again", () => {
 		const at = folder();
-		expect(remadeFolder({ PWD: at }, gone)).toBe(at);
+		expect(remadeFolder({ PWD: at }, gone, removedFrom(at))).toBe(at);
+	});
+
+	it("names nothing when the kernel names another folder removed than PWD", () => {
+		// A stale or repointed PWD would start the window in an unrelated
+		// folder that happens to stand.
+		const at = folder();
+		expect(
+			remadeFolder({ PWD: at }, gone, removedFrom("/elsewhere")),
+		).toBeUndefined();
+		expect(remadeFolder({ PWD: at }, gone, () => at)).toBeUndefined();
+	});
+
+	it("takes PWD as it is where there is no /proc to ask", () => {
+		const at = folder();
+		expect(remadeFolder({ PWD: at }, gone, unasked)).toBe(at);
 	});
 
 	it("names nothing when nothing stands at PWD's path either", () => {
-		expect(
-			remadeFolder({ PWD: join(folder(), "removed") }, gone),
-		).toBeUndefined();
+		const at = join(folder(), "removed");
+		expect(remadeFolder({ PWD: at }, gone, removedFrom(at))).toBeUndefined();
 	});
 
 	it("names nothing when PWD's path is a file", () => {
 		const file = join(folder(), "file");
 		writeFileSync(file, "");
-		expect(remadeFolder({ PWD: file }, gone)).toBeUndefined();
+		expect(
+			remadeFolder({ PWD: file }, gone, removedFrom(file)),
+		).toBeUndefined();
 	});
 
 	it("names nothing without an absolute PWD", () => {
-		expect(remadeFolder({}, gone)).toBeUndefined();
-		expect(remadeFolder({ PWD: "tree" }, gone)).toBeUndefined();
+		expect(remadeFolder({}, gone, unasked)).toBeUndefined();
+		expect(remadeFolder({ PWD: "tree" }, gone, unasked)).toBeUndefined();
 	});
 
 	it("names nothing when the folder can't be read for another reason", () => {
 		const denied = () => {
 			throw Object.assign(new Error("uv_cwd"), { code: "EACCES" });
 		};
-		expect(remadeFolder({ PWD: folder() }, denied)).toBeUndefined();
+		const at = folder();
+		expect(remadeFolder({ PWD: at }, denied, removedFrom(at))).toBeUndefined();
 	});
 });
 
 describe("startingIn", () => {
+	it("runs the program as the process the holder started, in the folder", async () => {
+		const at = realpathSync(folder());
+		const [program = "", ...words] = startingIn(at, [
+			"sh",
+			"-c",
+			'echo "$$ $(pwd -P)"',
+		]);
+		const child = spawn(program, words);
+		let said = "";
+		child.stdout.on("data", (chunk: Buffer) => {
+			said += chunk.toString();
+		});
+		await new Promise((done) => child.on("close", done));
+		expect(said.trim()).toBe(`${child.pid} ${at}`);
+	});
+
 	it("enters the folder by its path and becomes the program", () => {
 		expect(startingIn("/tree", ["pi", "--session", "log"])).toEqual([
 			"sh",
