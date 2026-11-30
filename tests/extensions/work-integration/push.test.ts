@@ -103,6 +103,19 @@ describe("push, in a checkout with a push check", () => {
 		).resolves.toBe("origin/topic");
 	});
 
+	it("says a check that read tracked files changed since the commit", async () => {
+		const path = await checkedTree("test -d .git");
+		writeFileSync(join(path, "kept.txt"), "as committed\n");
+		await git(path, "add", "kept.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+		writeFileSync(join(path, "kept.txt"), "changed since\n");
+		writeFileSync(join(path, "untracked.txt"), "never added\n");
+		const pushed = await work({ action: "push" });
+		expect(pushed.text).toBe(
+			`${GLYPH.tree} topic published to origin after its push check passed (test -d .git), tracking it from now on, its check read 1 tracked file changed since the commit, so it may not hold for what was pushed.`,
+		);
+	});
+
 	it("refuses a replace when the remote moved while its check ran", async () => {
 		// The check fetches, as another session's sync might meanwhile.
 		const path = await checkedTree("git fetch -q origin");

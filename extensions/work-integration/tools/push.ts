@@ -89,6 +89,9 @@ export async function publish(
 			? `but not tracking it: ${outcome.untracked}`
 			: undefined,
 		outcome.replaced ? "replacing what was there" : undefined,
+		outcome.checkedOverChanges !== undefined
+			? `its check read ${outcome.checkedOverChanges} tracked ${outcome.checkedOverChanges === 1 ? "file" : "files"} changed since the commit, so it may not hold for what was pushed`
+			: undefined,
 		outcome.unchecked !== undefined
 			? `its push check not run: ${outcome.unchecked}`
 			: undefined,

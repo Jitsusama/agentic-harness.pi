@@ -43,6 +43,11 @@ export type PushOutcome =
 			replaced: boolean;
 			/** The push check that passed before it, as its run text. */
 			checked?: string;
+			/**
+			 * How many tracked files differed from the commit as the check
+			 * read them, so it may not hold for what was pushed.
+			 */
+			checkedOverChanges?: number;
 			/** Why the checkout's push check was due but not run. */
 			unchecked?: string;
 			/** Why the branch was pushed but could not be given its upstream. */
@@ -540,6 +545,20 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				runnable: unrunnable === undefined,
 			});
 			const running = unrunnable === undefined ? check : undefined;
+			// What the check reads is the working tree, so tracked files
+			// changed and not committed are said: it passed over them, not
+			// over the commit pushed (#2557's follow-ups). Said, not refused,
+			// since a stray edit beside the work is common and harmless.
+			const changed =
+				running !== undefined
+					? await ask(exec, treePath, [
+							"status",
+							"--porcelain",
+							"--untracked-files=no",
+						])
+					: undefined;
+			const overChanges =
+				changed === undefined ? undefined : changed.split("\n").length;
 			if (running !== undefined) {
 				const ran = await runCheck(treePath, running);
 				if (ran.code !== 0) {
@@ -668,6 +687,9 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				...(untracked !== undefined ? { untracked } : {}),
 				replaced: options.replace === true,
 				...(running !== undefined ? { checked: running.run } : {}),
+				...(overChanges !== undefined
+					? { checkedOverChanges: overChanges }
+					: {}),
 				...(check !== undefined && unrunnable !== undefined
 					? { unchecked: unrunnable }
 					: {}),
