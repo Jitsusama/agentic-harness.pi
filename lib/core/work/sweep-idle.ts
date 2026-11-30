@@ -362,11 +362,14 @@ export async function nothingOnlyHere(
 /**
  * Whether a worktree still holds nothing found only there, on the branch
  * and head it was judged at, read again under its record's lock just
- * before it goes. It reads only the remote branch it was judged to be
- * on, or that its checkout still has no origin: the walk of every remote
- * branch that judged it, tens of megabytes on a big checkout, would
- * outlast the lock's 30 s under load, and a session asking for its tree
- * would take the lock over while the sweep went on to move it.
+ * before it goes. For its head it reads only the remote branch it was
+ * judged to be on, or that its checkout still has no origin: the search
+ * of every remote branch that judged it, tens of megabytes on a big
+ * checkout, would outlast the lock's 30 s under load, and a session
+ * asking for its tree would take the lock over while the sweep went on
+ * to move it. The reflog and status reads of
+ * {@link nothingButItsBranch} still run under the lock, as they did
+ * before; the ended path reads them before it instead.
  */
 export async function stillNothingOnlyHere(
 	exec: Exec,
@@ -394,14 +397,19 @@ export async function stillNothingOnlyHere(
 }
 
 /**
- * Whether a worktree's checkout has no remote called origin, as git's
- * config says: exit 1 is the key unset, and any other failure reads as
- * one there, so a tree git can't answer for stays.
+ * Whether a worktree's checkout has no remote called origin, read as a
+ * list of its remotes that git gave whole and that names none: a spawn
+ * that fails settles as exit 1, as an unset config key does, so only a
+ * positive answer lets its tree go.
  */
 async function noOrigin(
 	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
 ): Promise<boolean> {
-	return (await git("config", "--get", "remote.origin.url")).code === 1;
+	const remotes = await git("remote");
+	return (
+		remotes.code === 0 &&
+		!remotes.stdout.split("\n").some((name) => name.trim() === "origin")
+	);
 }
 
 /** The branch a worktree's HEAD names, in full, and its commit. */

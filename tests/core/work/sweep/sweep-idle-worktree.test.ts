@@ -42,6 +42,37 @@ import {
 
 afterEach(disposeAll);
 
+/**
+ * The sweep's record memory, telling `holding` as a take's guard, run
+ * while the record's lock is held, begins (true) and ends (false).
+ */
+function lockedWith(
+	setup: Awaited<ReturnType<typeof setUp>>,
+	holding: (held: boolean) => void | Promise<void>,
+): Awaited<ReturnType<typeof setUp>>["memory"] {
+	return Object.assign(Object.create(setup.memory), {
+		whileUnusedSince: (
+			path: string,
+			since: number,
+			take: () => Promise<boolean>,
+			key?: string,
+		) =>
+			setup.memory.whileUnusedSince(
+				path,
+				since,
+				async () => {
+					await holding(true);
+					try {
+						return await take();
+					} finally {
+						await holding(false);
+					}
+				},
+				key,
+			),
+	});
+}
+
 describe("taking the worktrees a live session left clean and pushed", () => {
 	it("takes one an open session left unused a day, its branch on origin, saying whose and why", async () => {
 		const setup = await setUp();
@@ -482,7 +513,8 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(outcome.taken.map((one) => one.remote)).toEqual([
 			"origin/own-first",
 		]);
-		// Judged once when chosen and again under its record's lock.
+		// Judged when chosen; under its record's lock only the ref it was
+		// judged on is read again, by merge-base rather than for-each-ref.
 		expect(
 			new Set(
 				asked.filter((args) => args.includes(tree)).map((args) => args.at(-1)),
@@ -760,39 +792,19 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		).toBe(commit);
 	});
 
-	it("walks no remote branches while it holds the tree's record, whose lock a session takes over past 30 s", async () => {
+	it("searches no remote branch for its head while it holds the tree's record, whose lock a session takes over past 30 s", async () => {
 		const setup = await setUp();
 		const { tree } = await pushedAndLeft(setup, "walked", IDLE);
 		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
 		await git(setup.main, "remote", "rename", "origin", "elsewhere");
 		await leaveAlone(setup, tree, IDLE);
-		// The take's guard runs while the record's lock is held.
 		let locked = false;
 		const underLock: string[][] = [];
-		const memory = Object.assign(Object.create(setup.memory), {
-			whileUnusedSince: (
-				path: string,
-				since: number,
-				take: () => Promise<boolean>,
-				key?: string,
-			) =>
-				setup.memory.whileUnusedSince(
-					path,
-					since,
-					async () => {
-						locked = true;
-						try {
-							return await take();
-						} finally {
-							locked = false;
-						}
-					},
-					key,
-				),
-		}) as typeof setup.memory;
 
 		const outcome = await sweepWhileOpen(setup, {
-			memory,
+			memory: lockedWith(setup, (held) => {
+				locked = held;
+			}),
 			exec: (command: string, args: string[]) => {
 				if (locked) underLock.push([...args]);
 				return exec(command, args);
@@ -805,9 +817,70 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 			"git was asked nothing under the lock",
 		).toBeGreaterThan(0);
 		expect(
-			underLock.filter((args) => args.at(-1) === "refs/remotes"),
-			"git read every remote branch under the lock",
+			underLock.filter((args) => args.includes("for-each-ref")),
+			"git searched the remote branches for its head under the lock",
 		).toEqual([]);
+	});
+
+	it("keeps one whose judged remote branch is gone by the time it holds the record", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "pruned", IDLE);
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup, {
+			memory: lockedWith(setup, async (held) => {
+				if (held) {
+					await git(
+						setup.main,
+						"update-ref",
+						"-d",
+						"refs/remotes/origin/pruned",
+					);
+				}
+			}),
+		});
+
+		expect(outcome.taken, "no remote holds its head any more").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps an unpushed one whose checkout gained an origin by the time it holds the record", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "gained", IDLE);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		const url = (await git(setup.main, "remote", "get-url", "origin")).trim();
+		await git(setup.main, "remote", "rename", "origin", "elsewhere");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup, {
+			memory: lockedWith(setup, async (held) => {
+				if (held) await git(setup.main, "remote", "add", "origin", url);
+			}),
+		});
+
+		expect(outcome.taken, "a carry would now clone from it").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps an unpushed one when git can't list its checkout's remotes", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "unlisted", IDLE);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await git(setup.main, "remote", "rename", "origin", "elsewhere");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup, {
+			// A spawn that fails settles as exit 1, as an unset key does.
+			exec: (command: string, args: string[]) =>
+				args.at(-1) === "remote" || args.includes("remote.origin.url")
+					? Promise.resolve({ code: 1, stdout: "", stderr: "spawn EAGAIN" })
+					: exec(command, args),
+		});
+
+		expect(outcome.taken, "an unread list is no proof of no origin").toEqual(
+			[],
+		);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
 	it("keeps one a process works in, or one something claims", async () => {
