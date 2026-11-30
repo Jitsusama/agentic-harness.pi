@@ -167,6 +167,38 @@ describe("a fenced command's grants", () => {
 		);
 	});
 
+	it("bind back neither the runtime folder nor what meets a door it keeps out", () => {
+		const run = join(base, "run");
+		const kept = [
+			run,
+			join(run, "pi-github"),
+			join(run, "pi-github/sessions/another"),
+			join(run, "wayland-1"),
+			join(run, "bus"),
+		];
+		for (const folder of kept) mkdirSync(folder, { recursive: true });
+		const args = laid(fence(reading(() => ({ read: kept, write: [] }))), run);
+		for (const folder of kept) {
+			expect(args, folder).not.toContain(`--ro-bind ${folder} `);
+		}
+	});
+
+	it("lay their grants before the doors the fence lays, so its doors win", () => {
+		const run = join(base, "run");
+		const token = join(run, "delta");
+		const door = join(run, "pi-agent");
+		for (const folder of [token, door]) mkdirSync(folder, { recursive: true });
+		const args = laid(
+			fence(reading(() => ({ read: [token], write: [] }))),
+			run,
+		);
+		const grant = args.indexOf(`--ro-bind ${token} ${token}`);
+		expect(grant, "the grant bound").toBeGreaterThan(-1);
+		expect(grant, "before the door").toBeLessThan(
+			args.indexOf(`--ro-bind ${door} ${door}`),
+		);
+	});
+
 	it("are none for a served command, its reader never asked", () => {
 		const run = join(base, "run");
 		const token = join(run, "delta");

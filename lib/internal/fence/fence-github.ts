@@ -17,7 +17,7 @@ import { quoted } from "../sandbox/sandbox-shell.ts";
  * session's own folder goes in, never the control socket beside it, so
  * no command opens another session or lifts its own cap.
  */
-const GITHUB_SESSIONS = "pi-github/sessions";
+export const GITHUB_SESSIONS = "pi-github/sessions";
 
 /**
  * What gh holds as its token inside, which the door swaps for the

@@ -10,25 +10,57 @@
  * Everything else a grant names the fence already shows as it is, and
  * binding it again, read-only, would take from a fenced command what it
  * writes today, such as a repository's packed refs.
+ *
+ * Of the runtime folder, a grant is bound back only below it, never the
+ * folder itself, which would undo its emptying, and never one that is,
+ * holds or lies in a door the fence keeps out (`NEVER_THROUGH`) or the
+ * GitHub door's sessions, where every session's folder lies. The fence
+ * lays the grants before its own doors, so a door it lays wins.
  */
 
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
+import { NEVER_THROUGH } from "./fence.ts";
+import { GITHUB_SESSIONS } from "./fence-github.ts";
 
 /** The folder the fence lays its own devices in. */
 const DEVICES = "/dev";
 
+/** What the fence keeps out of the runtime folder, as paths from it. */
+const KEPT_OUT: readonly string[] = [
+	...NEVER_THROUGH.filter((name) => !name.startsWith("/")),
+	GITHUB_SESSIONS,
+];
+
 /**
- * The entries of `grants` that lie in `runtimeDir`, in its plainest form
- * as `fenceRuntimeDir` gives it, or in `/dev`, which the fence empties
- * and lays afresh, so they are bound back.
+ * Whether `path`, a path from the runtime folder, is, holds or lies in
+ * `name`, whose trailing `*` stands for any rest of its last part.
+ */
+function meets(path: string, name: string): boolean {
+	const starred = name.endsWith("*");
+	const stem = starred ? name.slice(0, -1) : name;
+	const within = starred
+		? path.startsWith(stem)
+		: path === stem || path.startsWith(`${stem}/`);
+	return within || stem.startsWith(`${path}/`);
+}
+
+/**
+ * The entries of `grants` that lie below `runtimeDir`, in its plainest
+ * form as `fenceRuntimeDir` gives it, and meet nothing the fence keeps
+ * out there, or in `/dev`, which the fence empties and lays afresh, so
+ * they are bound back.
  */
 export function grantsTheFenceHides(
 	grants: MachineGrants,
 	runtimeDir: string | undefined,
 ): MachineGrants {
-	const hidden = [DEVICES, ...(runtimeDir ? [runtimeDir] : [])];
+	const inRuntime = (path: string) => {
+		if (!(runtimeDir && path.startsWith(`${runtimeDir}/`))) return false;
+		const from = path.slice(runtimeDir.length + 1);
+		return !KEPT_OUT.some((name) => meets(from, name));
+	};
 	const hides = (path: string) =>
-		hidden.some((folder) => path === folder || path.startsWith(`${folder}/`));
+		path === DEVICES || path.startsWith(`${DEVICES}/`) || inRuntime(path);
 	return {
 		read: grants.read.filter(hides),
 		write: grants.write.filter(hides),
