@@ -1186,13 +1186,14 @@ describe("a tree standing where git won't read it", () => {
 
 	it.each([
 		["the branch asked for", "fix/thing", undefined],
-		["the base asked for", "v1", "v1"],
+		["the base asked for", "release/v1", "release/v1"],
 		["a snapshot's commit", "abc123", undefined],
 	])(
 		"runs no git at all where a fifo stands at the top of the git folder named for %s",
 		async (what, at, baseBranch) => {
 			// git reads a name at the git folder's top first of all, in a
-			// folder there no walk reaches.
+			// folder there no walk reaches. A snapshot's commit, having no
+			// folder, stands where the walk of the top finds it too.
 			const checkout = join(stateDir, "checkout");
 			mkdirSync(join(checkout, ".git", dirname(at)), { recursive: true });
 			writeFileSync(join(checkout, ".git", "HEAD"), "ref: refs/heads/main\n");

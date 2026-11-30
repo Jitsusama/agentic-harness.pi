@@ -138,6 +138,50 @@ describe("what a cut has git read in a checkout's git folder", () => {
 		expect(foundReading("main"), "the link").toBe("main");
 	});
 
+	it("refuses a link at the top reaching a plain file, never following it", () => {
+		// A stat where a link leads may wait on a mount that never answers,
+		// with the host, so one git never makes is refused unread.
+		const outside = join(root, "outside");
+		writeFileSync(outside, COMMIT);
+		symlinkSync(outside, join(git, "main"));
+
+		expect(foundReading("main"), "the link").toBe("main");
+	});
+
+	it.each([
+		["its remotes, on the way to a base", "remotes", "remotes/origin/main"],
+		["its settings, named as a branch", "config", "config"],
+	])(
+		"passes a link git-new-workdir makes at the top, to %s",
+		(_, link, name) => {
+			const shared = join(root, "shared", link);
+			mkdirSync(dirname(shared), { recursive: true });
+			if (link === "config") writeFileSync(shared, "[core]\n");
+			else mkdirSync(join(shared, "origin"), { recursive: true });
+			rmSync(join(git, link), { force: true });
+			symlinkSync(shared, join(git, link));
+
+			expect(foundReading(name), "the shared checkout's link").toBeUndefined();
+		},
+	);
+
+	it("refuses a fifo at the reflog of the ref origin's default names", () => {
+		// A cut hands git origin's default branch in full, read from that
+		// symbolic ref, and reads when a fetch last moved it.
+		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
+		writeFileSync(join(git, "refs", "remotes", "origin", "main"), COMMIT);
+		writeFileSync(
+			join(git, "refs", "remotes", "origin", "HEAD"),
+			"ref: refs/remotes/origin/main\n",
+		);
+		fifoAt("logs/refs/remotes/origin/main");
+
+		expect(
+			foundReading("refs/remotes/origin/HEAD"),
+			"the default's reflog",
+		).toBe("logs/refs/remotes/origin/main");
+	});
+
 	it("refuses a ref at the top naming a fifo among the refs, which git follows", () => {
 		writeFileSync(join(git, "main"), "ref: refs/heads/fifo\n");
 		fifoAt("refs/heads/fifo");

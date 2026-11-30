@@ -181,6 +181,13 @@ export function oddCheckoutIn(
 			named = logJudgedByName(commonDir, bytewise);
 		} else if (refNamedAsGitNames(bytewise)) {
 			named = refJudgedByName(commonDir, bytewise);
+			// A cut hands git the ref a symbolic one names in full, as
+			// origin's default, and reads when a fetch last moved it.
+			const target =
+				named === undefined ? symbolicTargetOf(commonDir, bytewise) : undefined;
+			if (target !== undefined) {
+				named = logJudgedByName(commonDir, `logs/${target}`);
+			}
 		} else if (bytewise !== "HEAD" && branchNamedAsGitNames(bytewise)) {
 			named = topJudgedByName(commonDir, bytewise);
 		}
@@ -313,29 +320,46 @@ function logJudgedByName(
 /**
  * A stray at `at`, a name kept bytewise at the top of the git folder
  * `git`, which git reads first of every name it is given, as a ref: a
- * fifo or a device at it or on its way, or a link but at
- * git-new-workdir's roots on its way; a symbolic ref there, as a link or
- * as text, has the ref it names judged as one; any other link is
- * followed, as one at the top git opens, such as FETCH_HEAD, is; a plain
- * file holding anything else, the settings or the index for a branch of
- * their name, fails git's read as a ref at once, so passes.
+ * fifo or a device at it or on its way; a symbolic ref there, as a link
+ * or as text, has the ref it names judged as one; a link git-new-workdir
+ * makes, on its way or at it, passes unfollowed, and any other link is
+ * refused unfollowed, since a stat where it leads may wait on a mount
+ * that never answers, with the host; a plain file holding anything
+ * else, the settings or the index for a branch of their name, fails
+ * git's read as a ref at once, so passes.
  */
 function topJudgedByName(
 	git: string,
 	at: string,
 ): Stray | "unread" | undefined {
-	const way = strayOnTheWay(git, at);
-	if (way !== undefined) return way === "none" ? undefined : way;
+	const parts = at.split("/");
+	for (const end of parts.keys()) {
+		if (end === 0) continue;
+		const folder = parts.slice(0, end).join("/");
+		const kind = kindAt(pathOf(git, folder), false);
+		// git-new-workdir's links lead to another checkout's folder, which is
+		// judged as that checkout is; any other link is git's never.
+		if (kind === "link") {
+			return LINKED_BY_NEW_WORKDIR.has(folder)
+				? undefined
+				: { at: shownOf(folder), found: "link" };
+		}
+		if (kind === "neither") return { at: shownOf(folder), found: "fifo" };
+		if (kind === "unread") return "unread";
+		if (kind === "nothing" || kind === "unlooked") return undefined;
+	}
 	const path = pathOf(git, at);
 	const kind = kindAt(path, false);
 	if (kind === "neither") return { at: shownOf(at), found: "fifo" };
 	if (kind === "unread") return "unread";
+	// A link is never followed, since a stat where one leads may wait on a
+	// mount that never answers, with the host.
 	if (kind === "link") {
 		const names = refNamedBy(path);
 		if (names !== undefined) return refJudgedByName(git, names);
-		const reached = kindAt(path, true);
-		if (reached === "neither") return { at: shownOf(at), found: "fifo" };
-		return reached === "unread" ? "unread" : undefined;
+		return LINKED_BY_NEW_WORKDIR.has(at)
+			? undefined
+			: { at: shownOf(at), found: "link" };
 	}
 	if (kind !== "file") return undefined;
 	const reading = readPlainSaying(path, undefined, BYTEWISE);
@@ -348,6 +372,39 @@ function topJudgedByName(
 	return refNamedAsGitNames(names)
 		? refJudgedByName(git, names)
 		: { at: shownOf(at), found: "odd" };
+}
+
+/**
+ * The names git-new-workdir links at a new checkout's git folder's top
+ * to the checkout it shares, its own list.
+ */
+const LINKED_BY_NEW_WORKDIR = new Set<string>([
+	"config",
+	"refs",
+	"logs/refs",
+	"objects",
+	"info",
+	"hooks",
+	"packed-refs",
+	"remotes",
+	"rr-cache",
+	"svn",
+	"reftable",
+]);
+
+/**
+ * The ref the symbolic ref `at`, kept bytewise in the git folder `git`,
+ * names, as a link or as text git writes, or nothing.
+ */
+function symbolicTargetOf(git: string, at: string): string | undefined {
+	const path = pathOf(git, at);
+	const kind = kindAt(path, false);
+	if (kind === "link") return refNamedBy(path);
+	if (kind !== "file") return undefined;
+	const reading = readPlainSaying(path, undefined, BYTEWISE);
+	if (reading.kind !== "plain") return undefined;
+	const names = SYMBOLIC_REF_AS_GIT_WRITES.exec(reading.text)?.[1];
+	return names !== undefined && refNamedAsGitNames(names) ? names : undefined;
 }
 
 /**
