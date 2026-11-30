@@ -397,8 +397,10 @@ with a round running, a further round starts only while
 `kern.memorystatus_level` reads at least 60% free once 4 GB's share
 of the Mac is kept back for each round under 3 minutes in, whose
 reviewers may not have loaded or show in the reading yet, unless
-each of its running reviewers' processes has run a minute, as its
-lease says, by when it has loaded; the wait
+two or more of its reviewers have been asked (a council asks its
+lead alone first, the rest once it answers) and each of its running
+reviewers' processes has run a minute, as its lease says, by when it
+has loaded; the wait
 says which of the count, a round too young or too little free held
 it. A start claims its round under the transcripts' `starting` as
 it takes it, and the claim counts as a young round until its own

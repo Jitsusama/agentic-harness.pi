@@ -499,7 +499,10 @@ async function stillRunning(
 		}
 	}
 	if (reviewersRunning === 0) return undefined;
-	const reviewersUpMs = youngestUp(upFor);
+	// A council asks its lead alone, and the rest once the lead has first
+	// answered (council.ts), so one reviewer asked says nothing of when
+	// the round's load is over: its processes count once two are asked.
+	const reviewersUpMs = reviewers.length >= 2 ? youngestUp(upFor) : undefined;
 	return reviewersUpMs === undefined
 		? { runId: run.name, reviewersRunning, runningMs }
 		: { runId: run.name, reviewersRunning, runningMs, reviewersUpMs };

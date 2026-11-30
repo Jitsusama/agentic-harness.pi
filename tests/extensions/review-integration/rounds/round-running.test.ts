@@ -122,8 +122,8 @@ describe("whether a roster round still runs here", () => {
 	it("says how long its youngest reviewer's process has run, once each running one's lease says", async () => {
 		const now = Date.now();
 		const run = runNamed("council", now - 90_000);
-		reviewer(run, "hawk", { ...held(now), childStartedAt: now - 80_000 });
-		reviewer(run, "owl", { ...held(now), childStartedAt: now - 70_000 });
+		reviewer(run, "hawk", { ...held(now), childStartedAt: now - 70_000 });
+		reviewer(run, "owl", { ...held(now), childStartedAt: now - 80_000 });
 		reviewer(run, "wren", done(now));
 
 		expect(await rosterRoundsRunning(root, SUPERVISOR_LIVES, now)).toEqual([
@@ -144,6 +144,20 @@ describe("whether a roster round still runs here", () => {
 
 		const [round] = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
 
+		expect(round, "the round still read as running").toBeDefined();
+		expect(round?.reviewersUpMs).toBeUndefined();
+	});
+
+	// A council asks its lead alone, the rest once it first answers, so a
+	// lead long up says nothing of the load the rest will bring.
+	it("says nothing of its reviewers' processes while only its lead is asked", async () => {
+		const now = Date.now();
+		const run = runNamed("council", now - 90_000);
+		reviewer(run, "hawk", { ...held(now), childStartedAt: now - 80_000 });
+
+		const [round] = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
+
+		expect(round, "the round still read as running").toBeDefined();
 		expect(round?.reviewersUpMs).toBeUndefined();
 	});
 
