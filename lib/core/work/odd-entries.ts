@@ -8,6 +8,11 @@
  * as a plain file in a form of its own, so only those forms pass, judged
  * without reading anything that may wait; anything else is refused with
  * words saying how to mend it.
+ *
+ * Long because the entries' judgement and the checkout's share their
+ * readers, their errors and one table of words for every refusal; the
+ * checkout's walk moves to a file of its own when the entries' judgement
+ * is next rewritten, to list each entry once.
  */
 
 import {
@@ -110,10 +115,18 @@ const WALKED_WHOLE = [
 /**
  * The folders of a checkout's git folder looked in one level deep, once
  * the roots are walked: its top, whose `config`, `packed-refs` and the
- * like every git run reads; `info`; and the folders a rebase keeps, whose
- * `head-name` and `onto` a cut reads.
+ * like every git run reads; `info`; the folders a rebase keeps, whose
+ * `head-name` and `onto` a cut reads; and those naming remotes the old
+ * way, which a fetch reads when the settings name none.
  */
-const LOOKED_IN = ["", "info", "rebase-merge", "rebase-apply"] as const;
+const LOOKED_IN = [
+	"",
+	"info",
+	"rebase-merge",
+	"rebase-apply",
+	"remotes",
+	"branches",
+] as const;
 
 /**
  * The folders a walk follows where they are links, as git-new-workdir
@@ -342,14 +355,18 @@ function packedFile(
  * What `entry`'s HEAD holds, judged against what git writes there: the
  * branch it names, a commit, a HEAD git never writes, one that won't read
  * for want of files, or none to read, which fails git rather than holds
- * it. A HEAD that is no plain file is found by the entry's files' check.
+ * it; or a branch git takes whose name isn't UTF-8, so no path here can
+ * name its file. A HEAD that is no plain file is found by the entry's
+ * files' check.
  */
-function headOf(
-	entry: string,
-):
+function headOf(entry: string):
 	| { readonly kind: "branch"; readonly name: string }
-	| { readonly kind: "commit" | "odd" | "unread" | "unjudged" } {
-	const reading = readPlainSaying(join(entry, "HEAD"));
+	| {
+			readonly kind: "commit" | "odd" | "unread" | "unjudged" | "not UTF-8";
+	  } {
+	// Read a character to a byte, as git takes any byte from 0x80 in a
+	// branch's name, so a sound Latin-1 name is judged as git judges it.
+	const reading = readPlainSaying(join(entry, "HEAD"), undefined, BYTEWISE);
 	if (reading.kind === "unread") {
 		return { kind: OUT_OF_FILES.has(reading.code) ? "unread" : "unjudged" };
 	}
@@ -363,9 +380,14 @@ function headOf(
 	// A name git refuses, a `..` that would climb out among them, or one
 	// the file system would read otherwise, as a NUL ends it, which also
 	// keeps every path built from it one node can open.
-	return branchNamedAsGitNames(name)
-		? { kind: "branch", name }
-		: { kind: "odd" };
+	if (!branchNamedAsGitNames(name)) return { kind: "odd" };
+	// A path is built from the name as text, so one that isn't UTF-8 would
+	// name another file than git's.
+	const bytes = Buffer.from(name, BYTEWISE);
+	const text = bytes.toString();
+	return Buffer.from(text).equals(bytes)
+		? { kind: "branch", name: text }
+		: { kind: "not UTF-8" };
 }
 
 /**
@@ -420,6 +442,8 @@ export function oddCheckoutIn(
 	// by now, so git's read of it ends; its name is git's to judge. A HEAD
 	// that can't be looked at fails git's own read at once.
 	if (head === "file") {
+		// A branch whose name isn't UTF-8 passes, its file judged by the
+		// walk of refs below, which keeps names bytewise.
 		const judged = headOf(commonDir);
 		if (judged.kind === "odd") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
 		if (judged.kind === "unread") return odd(UNREAD_NOW);
@@ -525,25 +549,34 @@ function strayIn(
 		if (kind === "folder" || kind === "linked folder") walk.push(at);
 		return undefined;
 	};
-	// Last judged is walked first, so refs and the reftable, where a cut
-	// reads most, are judged whole before the packs, then the reflogs, then
-	// the top spend the bound.
-	for (const root of [...WALKED_WHOLE].reverse()) {
-		const stray = judged(root, undefined);
-		if (stray !== undefined) return stray;
-	}
-	for (let at = walk.pop(); at !== undefined; at = walk.pop()) {
-		const names = listed(at);
-		if (names === "unread" || names === "too many") return names;
-		if (names === "unlisted") return { at: shown(at), found: "unlisted" };
-		for (const name of names) {
-			const stray = judged(`${at}/${name.name}`, listedKind(name));
-			if (stray !== undefined) return stray;
+	const walked = () => {
+		for (let at = walk.pop(); at !== undefined; at = walk.pop()) {
+			const names = listed(at);
+			if (names === "unread" || names === "too many") return names;
+			if (names === "unlisted") {
+				return { at: shown(at), found: "unlisted" } as const;
+			}
+			for (const name of names) {
+				const stray = judged(`${at}/${name.name}`, listedKind(name));
+				if (stray !== undefined) return stray;
+			}
 		}
+		return undefined;
+	};
+	// Each root, and each folder looked in, has a bound of its own, so a
+	// flood in one spends nothing of another's; past it, the rest of that
+	// one is left to git and the next is judged.
+	for (const root of WALKED_WHOLE) {
+		left = most;
+		walk.length = 0;
+		const stray = judged(root, undefined) ?? walked();
+		if (stray !== undefined && stray !== "too many") return stray;
 	}
 	for (const folder of LOOKED_IN) {
+		left = most;
 		const names = listed(folder);
-		if (names === "unread" || names === "too many") return names;
+		if (names === "unread") return names;
+		if (names === "too many") continue;
 		if (names === "unlisted") return { at: folder || ".", found: "unlisted" };
 		for (const name of names) {
 			const at = folder === "" ? name.name : `${folder}/${name.name}`;
@@ -552,8 +585,13 @@ function strayIn(
 			if (at === "commondir") return { at, found: "commondir" };
 			// Entries are judged on their own, the roots and objects above.
 			if (folder === "" && TOP_JUDGED_APART.has(name.name)) continue;
-			const kind = listedKind(name) ?? kindAt(pathOf(at), true);
-			const reached = kind === "link" ? kindAt(pathOf(at), true) : kind;
+			// Following a link stats where it leads, which on a mount that
+			// never answers holds the host, so at the top only the names git
+			// opens itself are followed; in the folders below, git names all.
+			const follow = folder !== "" || GIT_NAMES_AT_TOP.test(name.name);
+			const kind = listedKind(name) ?? kindAt(pathOf(at), follow);
+			const reached =
+				kind === "link" && follow ? kindAt(pathOf(at), true) : kind;
 			if (reached === "neither") return { at: shown(at), found: "fifo" };
 			if (reached === "unlooked") {
 				return { at: shown(at), found: "unlisted" };
@@ -563,6 +601,14 @@ function strayIn(
 	}
 	return undefined;
 }
+
+/**
+ * The names git opens at its folder's top, whose links are followed: its
+ * pseudo-refs, as FETCH_HEAD and ORIG_HEAD, its settings, its packed
+ * refs, its shallow commits and its index. A link of another name, as a
+ * tool keeps there, passes unfollowed, since git opens none by it.
+ */
+const GIT_NAMES_AT_TOP = /^(?:[A-Z][A-Z_]*|config|packed-refs|shallow|index)$/;
 
 /**
  * The names at the git folder's top judged apart from it: the entries,
@@ -719,7 +765,11 @@ function oddFileIn(entry: string, withLock: boolean): string | undefined {
 	if (folder === "elsewhere") return COMMON_ELSEWHERE;
 	if (folder === "unread") return UNREAD_NOW;
 	const head = headOf(entry);
-	if (head.kind === "odd") return HEAD_UNLIKE_GITS;
+	// The branch file such a name has git read can't be named here to be
+	// judged, and may be in the entry's own refs, which no walk reaches.
+	if (head.kind === "odd" || head.kind === "not UTF-8") {
+		return HEAD_UNLIKE_GITS;
+	}
 	if (head.kind === "unread") return UNREAD_NOW;
 	if (head.kind !== "branch") return undefined;
 	// Where git reads the branch: the repository's own folder, or the

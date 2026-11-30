@@ -43,11 +43,13 @@ export type PlainReading =
  * no more than it held when opened, so a large limit costs only what the
  * file holds, as {@link readPlain} does, saying why nothing plain was read: a lock that
  * can't be read now may still be a cut's, and is told apart from one
- * that is no plain file, which no cut writes.
+ * that is no plain file, which no cut writes. Its text is decoded as
+ * `encoding` says, `latin1` keeping a character for each byte.
  */
 export function readPlainSaying(
 	path: string,
 	limit = PLAIN_LIMIT,
+	encoding: BufferEncoding = "utf8",
 ): PlainReading {
 	let fd: number;
 	try {
@@ -68,7 +70,7 @@ export function readPlainSaying(
 		const most = Math.min(limit, opened.size);
 		const buffer = Buffer.alloc(most);
 		const read = readSync(fd, buffer, 0, most, 0);
-		return { kind: "plain", text: buffer.toString("utf8", 0, read) };
+		return { kind: "plain", text: buffer.toString(encoding, 0, read) };
 	} catch (error) {
 		return { kind: "unread", code: errorCode(error) };
 	} finally {

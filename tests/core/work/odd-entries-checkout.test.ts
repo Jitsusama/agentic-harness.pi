@@ -183,6 +183,8 @@ describe("a main checkout's own git folder", () => {
 		["the shallow commits", "shallow"],
 		["a rebase's branch", "rebase-merge/head-name"],
 		["a rebase's base", "rebase-apply/onto"],
+		["a remote named the old way", "remotes/origin"],
+		["a remote named the oldest way", "branches/origin"],
 		[
 			"a split commit graph's chain",
 			"objects/info/commit-graphs/commit-graph-chain",
@@ -225,7 +227,17 @@ describe("a main checkout's own git folder", () => {
 		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
 
-	it("follows a link at the top whatever its name, as git opens FETCH_HEAD by its own", () => {
+	it("passes a link at the top of a name git doesn't open, unfollowed though it reaches a fifo", () => {
+		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+		symlinkSync(join(root, "elsewhere"), join(git, "kept-by-a-tool"));
+
+		const { value, tookMs } = timed(() => oddCheckoutIn(git));
+
+		expect(value).toBeUndefined();
+		expect(tookMs, "judged without waiting").toBeLessThan(LATE_MS / 2);
+	});
+
+	it("follows a link at the top of a name git opens, as FETCH_HEAD", () => {
 		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
 		symlinkSync(join(root, "elsewhere"), join(git, "FETCH_HEAD"));
 
@@ -284,8 +296,15 @@ describe("a main checkout's own git folder", () => {
 					Buffer.from(name),
 				]);
 
-			it("passes a branch named in Latin-1, as sound as any", () => {
+			it("passes a branch named in Latin-1, as sound as any, HEAD on it", () => {
 				writeFileSync(headsNamed([0x63, 0x61, 0x66, 0xe9]), COMMIT);
+				writeFileSync(
+					join(git, "HEAD"),
+					Buffer.concat([
+						Buffer.from("ref: refs/heads/caf"),
+						Buffer.from([0xe9, 0x0a]),
+					]),
+				);
 
 				expect(oddCheckoutIn(git)).toBeUndefined();
 			});
@@ -357,12 +376,10 @@ describe("a main checkout's own git folder", () => {
 		for (const branch of ["a", "b", "c", "d", "e", "f"]) {
 			fileAt(`refs/heads/${branch}`);
 		}
-		fifoAt("objects/pack/pack-1.idx");
+		fifoAt("refs/heads/g");
 
 		expect(oddCheckoutIn(git, 8), "past the bound").toBeUndefined();
-		expect(oddCheckoutIn(git, 100)?.at, "within it").toBe(
-			"objects/pack/pack-1.idx",
-		);
+		expect(oddCheckoutIn(git, 100)?.at, "within it").toBe("refs/heads/g");
 	});
 
 	it.each([
@@ -376,6 +393,22 @@ describe("a main checkout's own git folder", () => {
 
 		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/remotes/origin/main");
 	});
+
+	it.each([
+		["the packs", "logs/refs/heads/main", "objects/pack/"],
+		["the reflogs", "packed-refs", "logs/x/"],
+		["the reflogs", "info/exclude", "logs/x/"],
+	])(
+		"gives each folder a bound of its own, so a flood in %s hides no fifo at %s",
+		(_, fifo, flooded) => {
+			for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+				fileAt(`${flooded}${name}`);
+			}
+			fifoAt(fifo);
+
+			expect(oddCheckoutIn(git, 15)?.at).toBe(fifo);
+		},
+	);
 
 	it("judges the alternates before reflogs spend the bound", () => {
 		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
