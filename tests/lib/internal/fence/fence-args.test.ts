@@ -1102,6 +1102,43 @@ describe("a fence whose working folder holds a repository", () => {
 		).toBe(false);
 	});
 
+	// A lane working in its own worktree sits beside world.git, not above
+	// it, yet a hook planted there runs at every other lane's next commit.
+	it("keeps a repository the machine's grants name beside the working folder", () => {
+		const beside = {
+			...place,
+			cwd: "/world/trees/zone",
+			// As a session passes them: none the fence hides, so none laid.
+			grants: { read: [], write: [] },
+			naming: { read: [git], write: [`${git}/objects`] },
+		};
+		const laid = fenceArgs(beside, disk);
+		const bound = (flag: string, path: string) =>
+			laid.findIndex(
+				(given, index) =>
+					given === flag &&
+					laid[index + 1] === path &&
+					laid[index + 2] === path,
+			);
+		const closed = bound("--ro-bind", git);
+		expect(closed, "the named git folder bound read-only").toBeGreaterThan(-1);
+		expect(
+			bound("--bind", `${git}/objects`),
+			"what a commit writes bound back",
+		).toBeGreaterThan(closed);
+		expect(
+			bound("--bind", own),
+			"the lane's own worktree bound back",
+		).toBeGreaterThan(closed);
+		for (const path of ["config", "hooks/pre-commit"]) {
+			expect(
+				fenceRefusesWrite(`${git}/${path}`, beside, disk),
+				`${path} refused`,
+			).toBe(true);
+		}
+		expect(fenceRefusesWrite(`${git}/objects/ab/cd`, beside, disk)).toBe(false);
+	});
+
 	// A quest's scratch folder holds clones, and the fence binds the
 	// session's own writable whole, which would otherwise reopen them.
 	const scratch = {

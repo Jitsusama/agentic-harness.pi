@@ -341,8 +341,8 @@ export interface FencePlace extends Worktrees {
 	readonly grants?: MachineGrants;
 	/**
 	 * The machine's grants whole, read only for the bare repositories they
-	 * name (`namedBare`), which the fence keeps at any depth below the
-	 * working folder, though `grants` binds only what its mounts hide.
+	 * name (`namedBare`), which the fence keeps wherever they lie, though
+	 * `grants` binds only what its mounts hide.
 	 */
 	readonly naming?: MachineGrants;
 }
@@ -836,25 +836,38 @@ export function guardsGitFolder(
 }
 
 /**
- * The bare repositories below the working folder the fence keeps as a
- * repository home's (`keptUnder`), but for those a repository home or
- * another quest's folder already keeps, so `gitArgs` and
+ * The bare repositories the fence keeps as a repository home's: those
+ * below the working folder (`keptUnder`), and every one the machine's
+ * grants name wherever it lies, since a lane working in its own tree
+ * sits beside `world.git`, not above it, and a hook it planted there
+ * would run at every other lane's next commit. Not those a repository
+ * home or another quest's folder already keeps, so `gitArgs` and
  * `fenceRefusesWrite` judge the same ones.
  */
 function keptBeneath(place: FencePlace, disk: Disk): string[] {
-	if (!place.cwd) return [];
 	const homes = keptHomes(place.home, disk);
 	const homeGits = gitFolders(place.home, disk);
 	const named = namedBare(place.naming ?? place.grants, disk);
-	return keptUnder(place.cwd, place.scratch?.own, named, disk).filter(
+	const own = place.scratch?.own;
+	const below = place.cwd ? keptUnder(place.cwd, own, named, disk) : [];
+	const elsewhere = named.filter(
 		(git) =>
 			!(
-				homeGits.includes(git) ||
-				homes.some((top) => git.startsWith(`${top}/`)) ||
-				inOthersFolder(place.scratch, git) ||
-				inOthersFolder(place.share, git)
+				below.includes(git) ||
+				(own !== undefined && (git === own || git.startsWith(`${own}/`)))
 			),
 	);
+	return [...below, ...elsewhere]
+		.sort()
+		.filter(
+			(git) =>
+				!(
+					homeGits.includes(git) ||
+					homes.some((top) => git.startsWith(`${top}/`)) ||
+					inOthersFolder(place.scratch, git) ||
+					inOthersFolder(place.share, git)
+				),
+		);
 }
 
 /**
@@ -882,8 +895,8 @@ function keptBeneath(place: FencePlace, disk: Disk): string[] {
  * writable as the folder they lie in, as before any was kept, so `git
  * push -u`, `git remote add` and `git worktree add` work in them. One
  * in another quest's scratch or shared folder is left read-only whole,
- * as `ownArgs` lays it. One the machine's grants name is kept at any
- * depth below the working folder (`keptUnder`).
+ * as `ownArgs` lays it. One the machine's grants name is kept wherever
+ * it lies (`keptBeneath`).
  */
 function gitArgs(place: FencePlace, disk: Disk): string[] {
 	const there = (path: string) => {
