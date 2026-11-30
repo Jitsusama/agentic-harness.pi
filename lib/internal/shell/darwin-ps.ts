@@ -259,19 +259,6 @@ export function namesCall(command: string, mark: string): boolean {
 }
 
 /**
- * The mark of the call whose shell a command line is, read from the
- * {@link callComment} it ends with, as a subshell it forked shows too;
- * none where it ends with no such comment.
- */
-export function callNamed(command: string): string | undefined {
-	const words = command.split(" ");
-	const last = words.at(-1) ?? "";
-	if (words.at(-2) !== "#" || !last.startsWith(callWord(""))) return;
-	const mark = last.slice(callWord("").length);
-	return MARK.test(mark) ? mark : undefined;
-}
-
-/**
  * The one line `ps` prints for `pid`, read at once: undefined when `ps`
  * failed, printed none, or printed it on more than one line.
  */

@@ -106,6 +106,12 @@ describe("a Mac's process table", () => {
 		expect(table.command?.(7), "one gone").toBeUndefined();
 	});
 
+	it("says some processes hide their marks, as Apple's programs show ps no environment", () => {
+		expect(darwinProcessTable(fakePs(() => [self, call])).marksHidden).toBe(
+			true,
+		);
+	});
+
 	it("marks its owner by its start, a mark that runs while it does", () => {
 		const table = darwinProcessTable(fakePs(() => [self, call]));
 		expect(readsProcesses(table)).toBe(true);

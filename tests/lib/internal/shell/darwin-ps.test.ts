@@ -8,7 +8,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	callComment,
-	callNamed,
 	callShellNow,
 	callShellsNow,
 	environmentsNow,
@@ -175,24 +174,6 @@ describe("a call's shell on a Mac", () => {
 			namesCall(`/bin/bash -c x ${comment}`, "another"),
 			"another call's",
 		).toBe(false);
-	});
-
-	it("names the call a line's last two words name, and none for any other line", () => {
-		const comment = callComment(MARK) ?? "";
-		expect(callNamed(`/bin/bash -c x ${comment}`)).toBe(MARK);
-		expect(
-			callNamed(`/bin/bash -c x ${comment} more`),
-			"the comment elsewhere in the line",
-		).toBeUndefined();
-		expect(
-			callNamed("/bin/bash -c x # pi-call-"),
-			"no mark after it",
-		).toBeUndefined();
-		expect(
-			callNamed("/bin/bash -c x # pi-call-a/b"),
-			"a word no mark is",
-		).toBeUndefined();
-		expect(callNamed("/bin/sleep 5"), "no comment").toBeUndefined();
 	});
 
 	it("is proved by its own line: its group, false for another's, unknown for none", () => {

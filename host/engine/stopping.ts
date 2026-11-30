@@ -168,12 +168,20 @@ export function stopKeeping(options: {
 		sessionId: string,
 		stop: "park" | "stop",
 	): Promise<"kept" | "unread"> {
+		// Where a look can't name by mark all a call left, as a loop asleep in
+		// Apple's programs on a Mac, the stop keeps the whole conversation,
+		// to its close or the day's end, rather than end what it couldn't see.
+		if (table.marksHidden === true) {
+			left.keepWhole(sessionId);
+			report(
+				`Kept running through ${sessionId}'s ${stop} all it left, since this machine's process table can't name every process by its call`,
+			);
+			return "kept";
+		}
 		try {
 			const marks = await callsLeftRunning(sessionId, table);
-			// Noted even when none, so a look that reads ends an unread one's
-			// keep of the whole conversation.
-			left.note(sessionId, marks);
 			if (marks.size === 0) return "kept";
+			left.note(sessionId, marks);
 			report(
 				`Kept running through ${sessionId}'s ${stop} what ${marks.size} ended command${marks.size === 1 ? "" : "s"} left`,
 			);

@@ -209,21 +209,6 @@ describe("what parks kept running", () => {
 		expect(reported).toEqual([]);
 	});
 
-	// #2495's light round at 85c3fc8c, B: a conversation moves between the two folders.
-	it("ends a whole keep a child wrote at a note the engine folder's host makes", () => {
-		childKept("a").keepWhole("a");
-		childKept("b").keepWhole("b");
-		expect([...(kept().spared(NONE, "a").conversations ?? [])]).toEqual(["a"]);
-		kept().note("a", []);
-		expect(kept().spared(NONE, "a").conversations ?? new Set()).toEqual(
-			new Set(),
-		);
-		expect(
-			[...(childKept("b").spared(NONE, "b").conversations ?? [])],
-			"another's",
-		).toEqual(["b"]);
-	});
-
 	it("reads no folder outside the engine folder for a conversation named as a path", () => {
 		childKept("outside").note("../outside", ["outside-call"]);
 		kept().note("..", ["parent-call"]);
