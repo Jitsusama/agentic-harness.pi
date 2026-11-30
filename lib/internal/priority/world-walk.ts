@@ -17,7 +17,12 @@ import {
 	UNDER as RUNS_UNDER,
 	throughSubshells,
 } from "./steps.ts";
-import { OPENING, WORLD_FOLDER, worldWalks } from "./world-git-walks.ts";
+import {
+	OPENING,
+	onlyPushesDry,
+	WORLD_FOLDER,
+	worldWalks,
+} from "./world-git-walks.ts";
 
 /** A World checkout's root: its folder, or a tree's `src`. */
 const WORLD_ROOT = /\/world(?:\/trees\/[^/]+\/src|\/src)?\/?$/;
@@ -592,12 +597,14 @@ export function pushesWorld(
  * a push holding no LFS file already leaves the scan out (pushes.ts),
  * so the flag gives those checks up for nothing. On 6 November 5
  * sessions had pushed 20 times with it. `-n` is a dry run for a push,
- * not this.
+ * not this, and a dry push that is nothing else sends nothing for the
+ * hooks to check (world-git-walks.ts's `onlyPushesDry`).
  */
 export function skipsWorldPushHooks(
 	command: string,
 	where: Where = { home: homedir() },
 ): boolean {
+	if (onlyPushesDry(command)) return false;
 	return worldWalks(markedRunSteps(command), where).some(
 		(walk) => walk[2] === "push" && lastSayOnHooks(walk[3] ?? "") === NO_VERIFY,
 	);

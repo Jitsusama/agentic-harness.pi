@@ -153,9 +153,6 @@ export function worldWalkSteps(
 		const after = { folder: walking.folder, also: walking.also, variables };
 		const walk = GIT_WALK.exec(step);
 		if (walk === null) return [undefined, after] as const;
-		if (walk[2] === "push" && pushesNothing(walk[3] ?? "")) {
-			return [undefined, after] as const;
-		}
 		const options = (walk[1] ?? "").trim().split(/\s+/);
 		const walksFrom = (from: string | undefined) => {
 			let at = from;
@@ -183,64 +180,32 @@ export function worldWalkSteps(
 }
 
 /**
- * Whether a push's words, after `push`, surely make it a dry run with
- * its hooks off, which sends nothing and runs no LFS scan, so walks no
- * objects: publish's dry run to see whether a branch is already there
- * is one. Its last say on each must be `-n` or `--dry-run`, and
- * `--no-verify`, and every word before a `--` must be one git reads
- * only as itself: an option it knows that takes no value, one of
- * {@link VALUED} with the word it takes, a plain name, or a redirection.
- * Anything else could hide a value the words misread, as `-o x
- * --dry-run` would were `-o` not known to take one, or an expansion that
- * becomes options, so it reads as a walk, as every push did before.
+ * Whether a command, as written, is a dry push with its hooks off and
+ * nothing else, which sends nothing and runs no LFS scan, so walks no
+ * objects: publish's check of whether a branch is already there, `git
+ * -C tree push --dry-run --porcelain --no-verify -- remote ref`.
+ *
+ * Only that shape goes free: `git`, a `-C` folder, `push`, then only
+ * `--dry-run` or `-n`, `--porcelain` and `--no-verify`, then `--`, a
+ * remote and its refspecs, each a plain word, single spaces between.
+ * Nothing in it can quote, escape, expand, substitute, redirect or join
+ * another command, set a variable or a git option, or name a program
+ * git runs, so no reading of it can hide a real push or another walk;
+ * every other command is read as it was (the light round on c2b81ec3).
  */
-function pushesNothing(rest: string): boolean {
-	const words = rest.trim().split(/\s+/);
-	let dry = false;
-	let hooks = true;
-	for (let at = 0; at < words.length; at += 1) {
-		const word = words[at] ?? "";
-		if (word === "--") break;
-		if (REDIRECTION.test(word)) {
-			if (/[>&]$/.test(word)) at += 1;
-			continue;
-		}
-		if (!PLAIN.test(word)) return false;
-		if (word === "-n" || word === "--dry-run") dry = true;
-		else if (word === "--no-dry-run") dry = false;
-		else if (word === "--no-verify") hooks = false;
-		else if (word === "--verify") hooks = true;
-		else if (VALUED.has(word)) {
-			if (!PLAIN.test(words[at + 1] ?? "")) return false;
-			at += 1;
-		} else if (word.startsWith("-") && !BARE.test(word)) return false;
-	}
-	return dry && !hooks;
+export function onlyPushesDry(command: string): boolean {
+	const push = DRY_PUSH.exec(command.trim());
+	if (push === null) return false;
+	const options = (push[1] ?? "").trim().split(" ");
+	return (
+		options.includes("--no-verify") &&
+		(options.includes("--dry-run") || options.includes("-n"))
+	);
 }
 
-/** A word the shell passes as it is, with no quote, expansion or glob. */
-const PLAIN = /^[\w./:@+=,^~-]+$/;
-
-/** A redirection, as `2>&1`, `>log` or `>` before its file. */
-const REDIRECTION = /^(?:\d|&)?>>?/;
-
-/** The push options that take the next word as their value. */
-const VALUED: ReadonlySet<string> = new Set([
-	"-o",
-	"--push-option",
-	"--repo",
-	"--receive-pack",
-	"--exec",
-	"--recurse-submodules",
-]);
-
-/**
- * The push options that take no next word: a value of their own comes
- * only after an `=`, and an option given in full, since git also takes a
- * prefix such as `--rep` for `--repo`, which then takes the next word.
- */
-const BARE =
-	/^(?:-[qvfud46]|--(?:no-)?(?:quiet|verbose|force|all|branches|mirror|tags|follow-tags|atomic|thin|progress|force-if-includes|ipv4|ipv6|porcelain|prune|delete|set-upstream|signed|force-with-lease)(?:=[\w./:@+,^~-]*)?|--(?:repo|receive-pack|exec|push-option|recurse-submodules)=[\w./:@+,^~-]+)$/;
+/** {@link onlyPushesDry}'s one shape, its options captured. */
+const DRY_PUSH =
+	/^git(?: -C [\w./@+,~-]+)? push((?: (?:--dry-run|-n|--porcelain|--no-verify))+) -- [\w][\w.@+-]*(?: \+?[\w][\w./:@^~-]*)+$/;
 
 /**
  * What {@link worldWalkSteps} carries from step to step: the folder the
