@@ -12,11 +12,12 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	agree,
 	isTheVoid,
+	machineWordUnreadable,
 	publishMachineWord,
 	readMachineWord,
 	watchMachineWord,
@@ -70,6 +71,15 @@ describe("the machine's word", () => {
 		writeFileSync(path, "{ half a wo");
 
 		expect(readMachineWord(path)).toBeUndefined();
+	});
+
+	it("tells a word that can't be read from one never written", () => {
+		expect(machineWordUnreadable(path), "never written").toBe(false);
+		publishMachineWord(undefined, new Date(), path);
+		expect(machineWordUnreadable(path), "readable").toBe(false);
+		writeFileSync(path, "{ half a wo");
+
+		expect(machineWordUnreadable(path), "unreadable").toBe(true);
 	});
 
 	it("tells a watcher when another session writes it", async () => {
@@ -160,6 +170,17 @@ describe("the void", () => {
 	it("is under XDG_STATE_HOME too, where core.nix puts it", () => {
 		expect(isTheVoid("/s/void", "/h", "/s")).toBe(true);
 		expect(isTheVoid("/s/void", "/h", ""), "with no state set").toBe(false);
+		expect(
+			isTheVoid(resolve("void"), "/h", ""),
+			"nor the void beside where it runs",
+		).toBe(false);
+		expect(
+			isTheVoid(resolve("rel/void"), "/h", "rel"),
+			"a relative one is ignored",
+		).toBe(false);
+		expect(isTheVoid("/s/void", "/h", " /s "), "one written loosely").toBe(
+			true,
+		);
 	});
 
 	it("is the void through a link to it", () => {

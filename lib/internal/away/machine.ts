@@ -28,6 +28,7 @@
  */
 
 import {
+	existsSync,
 	type FSWatcher,
 	mkdirSync,
 	readFileSync,
@@ -38,7 +39,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { stateDir } from "../paths.ts";
 
 /**
@@ -53,7 +54,12 @@ export function isTheVoid(
 	state: string | undefined = process.env.XDG_STATE_HOME,
 ): boolean {
 	const here = realOf(cwd);
-	const roots = [join(home, ".local/state"), ...(state ? [state] : [])];
+	// A relative XDG_STATE_HOME is ignored, as the XDG spec says.
+	const named = state?.trim();
+	const roots = [
+		join(home, ".local/state"),
+		...(named && isAbsolute(named) ? [named] : []),
+	];
 	return roots.some((root) => realOf(join(root, "void")) === here);
 }
 
@@ -123,6 +129,16 @@ export function readMachineWord(
 	} catch {
 		return undefined;
 	}
+}
+
+/**
+ * Whether the machine's word is there but can't be read, so an absence
+ * it holds can't be told: a missing word says only that nobody left.
+ */
+export function machineWordUnreadable(
+	path: string = machineAwayPath(),
+): boolean {
+	return existsSync(path) && readMachineWord(path) === undefined;
 }
 
 /**

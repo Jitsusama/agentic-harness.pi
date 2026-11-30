@@ -1017,8 +1017,8 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 
-	// An unreadable word may hide an absence elsewhere, and with no
-	// absence known no typed line, the leaving one included, is a return.
+	// An unreadable word may hide an absence begun after any line typed
+	// here, the leaving one included, which saying so would write over.
 	it("says nothing for the person when the machine's word can't be read, whatever was typed here", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
@@ -1027,10 +1027,37 @@ describe("across the machine", () => {
 
 		const answer = await pi.sayBack();
 
-		expect(answer).toContain("Away mode stays on");
+		expect(answer).toContain("word can't be read");
 		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
 			"not a word",
 		);
+	});
+
+	it("says nothing for the person from a return older than an unreadable word", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		aSecondLater();
+		await pi.fire("input", { text: "morning", source: "interactive" });
+		writeFileSync(machineAwayPath(), "not a word");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("word can't be read");
+		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
+			"not a word",
+		);
+	});
+
+	it("says the person is back when nobody is away, as it always has", async () => {
+		publishMachineWord(undefined);
+		const pi = activate();
+		await pi.fire("session_start");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).not.toContain("Away mode stays on");
+		expect(readMachineWord()?.away).toBeUndefined();
 	});
 
 	it("says the others couldn't be told from a session with no window", async () => {

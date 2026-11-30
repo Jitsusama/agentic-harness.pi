@@ -64,6 +64,7 @@ import {
 } from "../../lib/core/session/index.ts";
 import {
 	isTheVoid,
+	machineWordUnreadable,
 	readMachineWord,
 	watchMachineWord,
 } from "../../lib/internal/away/machine.ts";
@@ -130,6 +131,7 @@ import {
 	awayNow,
 	BACK_EVERYWHERE,
 	BACK_HERE_ONLY,
+	BACK_UNREAD,
 	BACK_UNTYPED,
 	DEPARTURE_HINT,
 	type ReturnHow,
@@ -313,11 +315,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	 * a session they typed in since they left may say so for them.
 	 */
 	const sayBack = (ctx: ExtensionContext): string => {
+		// An unreadable word may hold an absence begun after any line typed
+		// here, and saying they are back would write over it.
+		if (machineWordUnreadable()) return BACK_UNREAD;
 		const absence =
 			readMachineWord()?.away?.since ?? snapshot().since ?? hereAloneFrom();
-		// With no word of an absence, as when the machine's word can't be
-		// read, no typed line is known to be a return: /away off still is.
-		if (absence === undefined || !typedSince(absence)) return BACK_UNTYPED;
+		if (absence !== undefined && !typedSince(absence)) return BACK_UNTYPED;
 		return backEverywhere(ctx, "said they are back")
 			? BACK_EVERYWHERE
 			: BACK_HERE_ONLY;
