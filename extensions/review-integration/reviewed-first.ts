@@ -24,19 +24,19 @@
  * reviewed work's branch is pruned nothing tells its commits from the
  * change's. Past BRANCHES_ASKED remote branches, as in World's clone,
  * asking which hold a commit would walk every one, so only those whose
- * tips lie in the range count as holding it, with every commit the
- * branch's reflog here says work from elsewhere brought it to: where it
- * was made or copied, a reset, fast-forward, `branch -f` or
- * `checkout -B` to a commit it never held, and a rebase's onto, unless
- * the entry names its own branch on a remote. Any commit of the range
- * at or below one of those is another's, so a pull its reflog doesn't
- * name costs a council. Reviewed work the change was cut from, once its
- * branch moves on past it, then goes unseen only where this checkout's
- * reflog doesn't recall it: a branch made elsewhere, or a reflog that
- * has expired. Work merged into the branch by a merge commit goes
- * unseen the same way. One that can't be read is said as that, not as a
- * missing council, so nobody pays for a council that would be refused
- * the same way.
+ * tips lie in the range count as holding it. In every clone, what a
+ * merge brought in is another's, and so is every commit the branch's
+ * reflog here says work from elsewhere brought it to: where it was made
+ * or copied, a reset, fast-forward, `branch -f` or `checkout -B` to a
+ * commit it never held, and a rebase's onto, unless the entry names its
+ * own branch on a remote. Any commit of the range at or below one of
+ * those is another's, so a pull its reflog doesn't name costs a council.
+ * Where the clone is crowded and the reflog no longer reaches back to
+ * the branch's making, as for a branch fetched or carried here, or one
+ * whose reflog is gone, only the head counts as the change's own, so a
+ * council must read the head itself. One that can't be read is said as
+ * that, not as a missing council, so nobody pays for a council that
+ * would be refused the same way.
  *
  * A rebase gives every commit a new id, so a council read before it
  * would count for nothing, and a clean rebase would cost a round that
@@ -479,7 +479,9 @@ async function commitsOf(
  * merge brought in, off the range's first-parent line, as no walk tells
  * whose it was. In a clone with more remote branches than are asked
  * about, it is `crowded`: only the branches pointing into the range
- * count as holding it, so a branch with no reflog to read is not read.
+ * count as holding it, so where its reflog doesn't reach back to the
+ * branch's making, all but the head is another's, and the range is
+ * `partial`.
  */
 async function rangeOf(
 	git: (...args: string[]) => ReturnType<Exec>,
@@ -493,6 +495,7 @@ async function rangeOf(
 			shared: string[];
 			holders: string[];
 			crowded?: true;
+			partial?: true;
 	  }
 	| undefined
 > {
@@ -517,9 +520,21 @@ async function rangeOf(
 	if (holding === undefined || merged === undefined) return undefined;
 	const arrivals = await seen.arrivals();
 	// Only the reflog says what a crowded clone's branch was cut from, so
-	// one that doesn't reach back to its making isn't read (#2571's
-	// round, B).
-	if (crowded && arrivals?.whole !== true) return undefined;
+	// where it doesn't reach back to its making, only a council at the
+	// head itself counts (#2571's rounds, B and A).
+	if (crowded && arrivals?.whole !== true) {
+		const [tip, ...below] = all;
+		return {
+			commits: tip === undefined ? [] : [tip],
+			shared: below,
+			holders: [
+				...holding.names,
+				"the work this branch was cut from (its reflog here no longer says which)",
+			],
+			crowded,
+			partial: true,
+		};
+	}
 	const others = withArrivals(
 		withMerged(holding, merged),
 		arrivals?.found,
@@ -738,7 +753,7 @@ async function ownWherever(
 		// Past the branches asked about, those pointing into the range, what
 		// a merge brought in and the reflog's arrivals rule a commit
 		// another's, as for the change's own head.
-		if (range === undefined) return false;
+		if (range === undefined || range.partial) return false;
 		if (range.shared.includes(commit)) return false;
 		if (range.commits.includes(commit)) held = true;
 	}
@@ -1037,18 +1052,23 @@ async function crowdedClone(
 	return listed.stdout.split("\n").filter(Boolean).length > BRANCHES_ASKED;
 }
 
-/** Every remote branch's full name, at most `BRANCHES_ASKED`. */
+/**
+ * Every remote branch's full name, or nothing past `BRANCHES_ASKED`, as
+ * when a fetch since the clone was counted crowded brought more, so no
+ * branch past the bound goes unwalked (#2571's light round, C).
+ */
 async function remoteNames(
 	git: (...args: string[]) => ReturnType<Exec>,
 ): Promise<string[] | undefined> {
 	const listed = await git(
 		"for-each-ref",
-		`--count=${BRANCHES_ASKED}`,
+		`--count=${BRANCHES_ASKED + 1}`,
 		"--format=%(refname)",
 		"refs/remotes",
 	);
 	if (listed.code !== 0) return undefined;
-	return listed.stdout.split("\n").filter((name) => name !== "");
+	const names = listed.stdout.split("\n").filter((name) => name !== "");
+	return names.length > BRANCHES_ASKED ? undefined : names;
 }
 
 /**

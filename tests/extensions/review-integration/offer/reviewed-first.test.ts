@@ -1201,7 +1201,40 @@ describe("holding a change until our own council has read it", () => {
 
 		expect(
 			await councilFirst(exec, { ...topic(), head: "cut" }, "proposed"),
-		).not.toBeUndefined();
+		).toContain("its reflog here no longer says which");
+	});
+
+	it("lets a branch whose reflog can't say what it was cut from through once a council read its head, beside more branches than it asks about", async () => {
+		await git(repo, "switch", "-qc", "cut", first);
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+		rmSync(join(repo, ".git", "logs", "refs", "heads", "cut"));
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		await councilRead(await git(repo, "rev-parse", "cut"));
+
+		expect(
+			await councilFirst(exec, { ...topic(), head: "cut" }, "proposed"),
+		).toBeUndefined();
+	});
+
+	it("reads as unread a clone a fetch crowded after it was counted", async () => {
+		await councilRead(fix);
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+		let counted = false;
+		// The first listing, the count, sees the clone as it was before a fetch.
+		const fetchedBetween: Exec = async (command, args) => {
+			const ran = await exec(command, args);
+			if (counted || !args.includes(`--count=${BRANCHES_ASKED + 1}`))
+				return ran;
+			counted = true;
+			const lines = ran.stdout.split("\n").slice(0, BRANCHES_ASKED);
+			return { ...ran, stdout: `${lines.join("\n")}\n` };
+		};
+
+		expect(await councilFirst(fetchedBetween, topic(), "proposed")).toContain(
+			"can't be told",
+		);
 	});
 
 	it("counts what a merge brought in as another's, though no pushed branch holds it", async () => {
