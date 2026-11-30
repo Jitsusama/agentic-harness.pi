@@ -35,6 +35,7 @@ import {
 	noteNeverParks,
 	type Parkable,
 	UNWATCHED_MS,
+	type WatchOptions,
 	watch,
 } from "../../../extensions/park-workflow/watch.ts";
 import { RUN_UNDER_WAY } from "../../../lib/internal/session/free.ts";
@@ -160,8 +161,10 @@ const watching = (
 	// as CI does: a background host never parks on its own on macOS. Null
 	// names none, leaving watch to read the process's, as parking does.
 	platform: NodeJS.Platform | null = "linux",
+	more: Partial<WatchOptions> = {},
 ) =>
 	watch(ctx, events, {
+		...more,
 		env,
 		args,
 		...(platform === null ? {} : { platform }),
@@ -520,7 +523,52 @@ describe("parking a session", () => {
 		expect(readParked(SESSION, folder), "not parked").toBeUndefined();
 		expect(readdirSync(parked), "nothing left aside").toEqual([]);
 		expect(woken, "a wake").toEqual([{ session: SESSION }]);
+		// Counted as the wake it was, from when it parked (F9 on #2528).
+		expect(
+			readWakes(SESSION, folder).map(({ parkedAt }) => parkedAt),
+			"its wake kept",
+		).toEqual(["2026-11-06T16:00:00.000Z"]);
 	});
+
+	// F10 on #2528: one whose session's log was written after it was set
+	// aside is spent, since the session has run since; it goes, unwoken.
+	// One whose log is older is put back and read as the wake it was, so
+	// the comparison's direction is pinned too (F4 on #2535).
+	it.each([
+		{ ran: "after", at: Date.now() + 60_000, wakes: 0 },
+		{ ran: "before", at: 0, wakes: 1 },
+	])(
+		"reads a set-aside marker whose log was written $ran it was set aside as $wakes wakes",
+		({ at, wakes }) => {
+			const woken: unknown[] = [];
+			events.on(SESSION_WOKEN, (data) => woken.push(data));
+			const parked = join(folder, "parked");
+			mkdirSync(parked, { recursive: true });
+			const log = join(folder, "ran-since.jsonl");
+			writeFileSync(
+				join(
+					parked,
+					`${SESSION}.json.4194305.00000000-0000-4000-8000-000000000000.clearing`,
+				),
+				JSON.stringify({
+					session: SESSION,
+					sessionFile: log,
+					cwd: "/src",
+					addresses: [],
+					parkedAt: "2026-11-06T16:00:00.000Z",
+					pid: 1,
+					wake: join(folder, "theirs.wake"),
+				}),
+			);
+			writeFileSync(log, "{}\n");
+			utimesSync(log, new Date(at), new Date(at));
+			watching();
+			expect(readdirSync(parked), "nothing left aside").toEqual([]);
+			expect(readParked(SESSION, folder), "not parked").toBeUndefined();
+			expect(woken, "its wakes").toHaveLength(wakes);
+			expect(readWakes(SESSION, folder), "its wakes kept").toHaveLength(wakes);
+		},
+	);
 
 	// F39, F42, F45, F49 of #2521's third round: a sweep that fails on
 	// another session's marker never keeps this one parked.
@@ -543,6 +591,38 @@ describe("parking a session", () => {
 		mkdirSync(join(stuck, "in"), { recursive: true });
 		utimesSync(stuck, new Date(0), new Date(0));
 		expect(() => watching()).not.toThrow();
+		expect(readParked(SESSION, folder)).toBeUndefined();
+		// Left for the next sweep: a folder is no marker to remove (F5 on
+		// #2528). Where the boot can't be told, as on macOS, the sweep reads
+		// nothing, so this holds there too.
+		expect(existsSync(stuck)).toBe(true);
+	});
+
+	// F1, F13 on #2528: park.ts now skips a name it can't remove, so the
+	// case above no longer throws; a sweep that does pins watch's catch.
+	it("clears its own marker, and starts, though the sweep itself throws", () => {
+		writeParked(
+			{
+				session: SESSION,
+				sessionFile: "/logs/session.jsonl",
+				cwd: "/src",
+				addresses: [],
+				parkedAt: "2026-11-06T16:00:00.000Z",
+				pid: 1,
+				wake: join(folder, "held.wake"),
+			},
+			folder,
+		);
+		const swept: (string | undefined)[] = [];
+		const start = () =>
+			watching(session(), holder(), [], "linux", {
+				sweep: (from) => {
+					swept.push(from);
+					throw new Error("EACCES: the parked folder can't be read");
+				},
+			});
+		expect(start).not.toThrow();
+		expect(swept).toEqual([folder]);
 		expect(readParked(SESSION, folder)).toBeUndefined();
 	});
 });

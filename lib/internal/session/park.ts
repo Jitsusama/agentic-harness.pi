@@ -1204,10 +1204,14 @@ function recoverSetAside(parked: string, names: readonly string[]): void {
 		}
 		const aside = join(parked, name);
 		try {
-			if (asideSpent(aside, match[3])) rmSync(aside, { force: true });
-			// One that can be neither linked nor copied back stays aside,
-			// kept for the next sweep rather than lost (F50 of #2521).
-			else restoreAside(aside, join(parked, match[1]));
+			if (asideSpent(aside, match[3])) {
+				rmSync(aside, { force: true });
+			} else {
+				// One that can be neither linked nor copied back answers false
+				// and stays aside, kept for the next sweep rather than lost
+				// (F50 of #2521, F6 of #2528).
+				restoreAside(aside, join(parked, match[1]));
+			}
 		} catch {
 			// Gone since the listing, as when another start's sweep put it
 			// back, or unremovable: either way it is left for the next sweep.

@@ -365,6 +365,12 @@ export interface WatchOptions {
 	 * this machine's unless given.
 	 */
 	readonly desk?: Desk;
+	/**
+	 * Sweep the markers a reboot outlived from `folder`; park.ts's
+	 * `clearOutlivedParks` unless given, which tests replace to see a
+	 * failed sweep never stops a start.
+	 */
+	readonly sweep?: (folder: string | undefined) => void;
 }
 
 /**
@@ -426,10 +432,12 @@ export function watch(
 	// Markers a reboot outlived name sessions no holder will wake. Swept
 	// first, so a marker of its own the sweep puts back from aside is read
 	// as the wake it was and cleared with the rest (F21, F25, F30 of
-	// #2521's second round, F38 of its third). The sweep is of others'
-	// markers, so one that fails never keeps this one parked (F39).
+	// #2521's second round, F38 of its third). Whatever the sweep fails
+	// on, this session's own marker is still read and cleared below, so
+	// a failed sweep never keeps it parked (F39); a clear that fails on
+	// its own still fails the start, as it always has (F7 on #2535).
 	try {
-		clearOutlivedParks(folder);
+		(options.sweep ?? clearOutlivedParks)(folder);
 	} catch {
 		// What it couldn't sweep stays for the next start's sweep.
 	}
