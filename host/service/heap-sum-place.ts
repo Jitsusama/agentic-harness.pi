@@ -13,12 +13,19 @@
  * idle CPU weight and oomd would starve or end it first. Its scope also
  * has a RuntimeMaxSec past the sum's own limit, so a sum whose
  * conversation was SIGKILLed, which nothing here hears, is ended by
- * systemd rather than left running.
+ * systemd rather than left running. It is bound to the conversation's
+ * service too, so a conversation stopped or killed ends its sum at once
+ * rather than at that limit (F18 on #2523). Its MemorySwapMax is 0, so a
+ * sum that outgrows its MemoryMax is ended rather than swapped (F24).
  *
  * `systemd-run --scope` makes the scope, then runs the sum in its own
  * process, so its pid, pipes and kill are the same as a direct start's.
  * It reaches the user manager through XDG_RUNTIME_DIR alone, the one
- * variable the sum is given; nothing secret is in a scope's record.
+ * variable the sum is given; nothing secret is in a scope's record. It
+ * expands no `$` in the sum's command, which it would do to a path that
+ * held one (F21). When systemd-run can't make the scope, as when the
+ * manager refuses it, it says so before the sum runs, and the sum is
+ * started directly instead (F1, F9, F27), as a spawner is.
  * systemd-run is found only in the system's profile, as the spawner's
  * is (spawner-scope.ts). Outside a service, without systemd-run or a
  * user manager, as on a Mac or in a test's shell, the sum starts
@@ -63,6 +70,20 @@ export interface SumStart {
 	readonly env: NodeJS.ProcessEnv;
 	/** The scope it runs in, when it has one of its own. */
 	readonly scope?: string;
+	/** How to start it directly, when it has a scope systemd-run may not make. */
+	readonly direct?: SumStart;
+}
+
+/** How systemd-run says it couldn't make a scope, before running anything. */
+const SCOPE_REFUSAL =
+	/^Failed to (?:start transient scope unit|connect to |create bus connection)/mu;
+
+/**
+ * Whether `said`, what a scoped sum said on stderr, is systemd-run's own
+ * refusal to make its scope, so the sum never ran.
+ */
+export function scopeRefused(said: string): boolean {
+	return SCOPE_REFUSAL.test(said);
 }
 
 /** This process's setting: its platform, cgroup, environment and files. */
@@ -84,11 +105,17 @@ export function sumSettingHere(): SumSetting {
 	};
 }
 
+/** A service, and the slice it sits in. */
+export interface ServicePlace {
+	readonly slice: string;
+	readonly service: string;
+}
+
 /**
- * The slice the service this process runs in sits in, from its cgroup
- * text, or none when it runs in no service under a slice.
+ * The service this process runs in and the slice it sits in, from its
+ * cgroup text, or none when it runs in no service under a slice.
  */
-export function sliceOfService(cgroup: string): string | undefined {
+export function serviceOf(cgroup: string): ServicePlace | undefined {
 	const path = cgroup
 		.split("\n")
 		.find((line) => line.startsWith("0::"))
@@ -96,15 +123,16 @@ export function sliceOfService(cgroup: string): string | undefined {
 	const steps = path?.split("/").filter(Boolean) ?? [];
 	const [slice, service] = steps.slice(-2);
 	return service?.endsWith(".service") && slice?.endsWith(".slice")
-		? slice
+		? { slice, service }
 		: undefined;
 }
 
 /**
  * How to run `node` with `args` as a sum bounded by `bounds`: in a scope
  * of its own in the slice of the service this process runs in, when
- * there is one and systemd can make it, and otherwise directly, with no
- * environment.
+ * there is one and systemd can make it, bound to that service, and
+ * otherwise directly, with no environment. A scoped start carries the
+ * direct one, for when systemd-run can't make the scope after all.
  */
 export function sumStart(
 	node: string,
@@ -115,10 +143,10 @@ export function sumStart(
 	const direct = { command: node, args, env: {} };
 	if (setting.platform !== "linux" || setting.cgroup === undefined)
 		return direct;
-	const slice = sliceOfService(setting.cgroup);
+	const place = serviceOf(setting.cgroup);
 	const run = setting.find("systemd-run");
 	const runtime = setting.env.XDG_RUNTIME_DIR;
-	if (slice === undefined || run === undefined || !runtime) return direct;
+	if (place === undefined || run === undefined || !runtime) return direct;
 	const reachable =
 		setting.exists(join(runtime, "systemd", "private")) ||
 		setting.exists(join(runtime, "bus"));
@@ -132,9 +160,12 @@ export function sumStart(
 			"--scope",
 			"--quiet",
 			"--collect",
+			"--expand-environment=no",
 			`--unit=${scope}`,
-			`--slice=${slice}`,
+			`--slice=${place.slice}`,
+			`--property=BindsTo=${place.service}`,
 			`--property=MemoryMax=${bounds.heapMib + SCOPE_MEMORY_SPARE_MIB}M`,
+			"--property=MemorySwapMax=0",
 			`--property=RuntimeMaxSec=${seconds}`,
 			"--",
 			node,
@@ -142,5 +173,6 @@ export function sumStart(
 		],
 		env: { XDG_RUNTIME_DIR: runtime },
 		scope,
+		direct,
 	};
 }

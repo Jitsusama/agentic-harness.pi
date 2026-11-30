@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	type SumSetting,
-	sliceOfService,
+	scopeRefused,
+	serviceOf,
 	sumStart,
 } from "../../../host/service/heap-sum-place.ts";
 
@@ -35,14 +36,40 @@ describe("where a heap snapshot's sum runs", () => {
 			"--scope",
 			"--quiet",
 			"--collect",
+			"--expand-environment=no",
 			"--unit=pi-heap-sum-42-abcdef12.scope",
 			"--slice=agents.slice",
+			"--property=BindsTo=pi-conversation-work-attended@slot.service",
 			"--property=MemoryMax=3072M",
+			"--property=MemorySwapMax=0",
 			"--property=RuntimeMaxSec=420",
 			"--",
 			"/node",
 			...ARGS,
 		]);
+	});
+
+	it("keeps the direct start, for when systemd-run can't make the scope", () => {
+		expect(sumStart("/node", ARGS, BOUNDS, setting()).direct).toEqual({
+			command: "/node",
+			args: ARGS,
+			env: {},
+		});
+	});
+
+	it("reads systemd-run's own refusals as a scope it couldn't make", () => {
+		for (const said of [
+			"Failed to start transient scope unit: Unit pi-heap-sum-x.scope already exists.\n",
+			"Failed to connect to user scope bus via local transport: No such file or directory\n",
+			"Failed to create bus connection: Connection refused\n",
+		])
+			expect(scopeRefused(said), said).toBe(true);
+		for (const said of [
+			"",
+			"the snapshot ended before its strings\n",
+			"Error: Failed to start transient scope unit, said the sum\n",
+		])
+			expect(scopeRefused(said), said).toBe(false);
 	});
 
 	it("is given only what reaches the user manager, nothing else", () => {
@@ -65,12 +92,15 @@ describe("where a heap snapshot's sum runs", () => {
 			expect(sumStart("/node", ARGS, BOUNDS, where)).toEqual(direct);
 	});
 
-	it("reads the slice only of a service that sits in one", () => {
-		expect(sliceOfService(CONVERSATION)).toBe("agents.slice");
+	it("reads the service and its slice only of a service that sits in one", () => {
+		expect(serviceOf(CONVERSATION)).toEqual({
+			slice: "agents.slice",
+			service: "pi-conversation-work-attended@slot.service",
+		});
 		expect(
-			sliceOfService("0::/user.slice/user-1000.slice/session-2.scope\n"),
+			serviceOf("0::/user.slice/user-1000.slice/session-2.scope\n"),
 		).toBeUndefined();
-		expect(sliceOfService("0::/init.scope\n")).toBeUndefined();
-		expect(sliceOfService("1:name=systemd:/x.service\n")).toBeUndefined();
+		expect(serviceOf("0::/init.scope\n")).toBeUndefined();
+		expect(serviceOf("1:name=systemd:/x.service\n")).toBeUndefined();
 	});
 });
