@@ -18,14 +18,20 @@ describe("codesShown", () => {
 		["a paragraph separator", "a\u2029b", "a\\u{2029}b"],
 		["a right-to-left override", "a\u202eb", "a\\u{202e}b"],
 		["a tag character, past the basic plane", "a\u{E0001}b", "a\\u{e0001}b"],
+		["a backslash, doubled", "a\\b", "a\\\\b"],
 	])("writes %s as its code", (_, text, shown) => {
 		expect(codesShown(text)).toBe(shown);
 	});
 
-	it("leaves spaces, letters, emoji and what it wrote as they are", () => {
+	it("leaves spaces, letters and emoji as they are", () => {
 		const text = "sleep 60 caf\u00e9 \u{1F525}";
 		expect(codesShown(text)).toBe(text);
-		expect(codesShown(codesShown("a\nb"))).toBe("a\\x0ab");
+	});
+
+	it("never prints a name the same as a control it could pass for", () => {
+		const written = codesShown("a\\x0ab");
+		expect(written).toBe("a\\\\x0ab");
+		expect(written).not.toBe(codesShown("a\nb"));
 	});
 });
 

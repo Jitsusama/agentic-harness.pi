@@ -43,6 +43,12 @@ export type PushOutcome =
 			replaced: boolean;
 			/** The push check that passed before it, as its run text. */
 			checked?: string;
+			/**
+			 * How many tracked files differed from the commit as the check
+			 * read them, so it may not hold for what was pushed, or `unread`
+			 * when git couldn't say.
+			 */
+			checkedOverChanges?: TrackedChanges;
 			/** Why the checkout's push check was due but not run. */
 			unchecked?: string;
 			/** Why the branch was pushed but could not be given its upstream. */
@@ -200,16 +206,29 @@ function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
 }
 
 /**
- * The check to run before pushing `pushing` to `remote`'s `branch`, or
- * nothing: no check is asked for, the checkout names none, or the
- * remote's ref as this tree last saw it already holds what is pushed.
+ * The check to run before pushing `pushing` to `remote`'s `branch`;
+ * `held` when a check is asked for but the remote already holds what is
+ * pushed; or nothing, when no check is asked for or the checkout names
+ * none.
+ *
+ * Where the check would run, the remote itself is asked, never the ref
+ * this tree keeps for it, which a command run in the tree can write: a
+ * tracking ref set to the head would otherwise skip the check and push
+ * what it never saw (#2557's follow-ups). A remote that can't be read
+ * runs the check. Where no check may run, the tree's own ref decides
+ * only whether the push says so, so no round trip is spent there.
  */
 async function checkDue(
 	exec: Exec,
 	checks: PublisherDeps["checks"],
 	treePath: string,
-	target: { remote: string; branch: string; pushing: string | undefined },
-): Promise<PushCheck | undefined> {
+	target: {
+		remote: string;
+		branch: string;
+		pushing: string | undefined;
+		runnable: boolean;
+	},
+): Promise<PushCheck | "held" | undefined> {
 	if (checks === undefined) return undefined;
 	const gitDir = await ask(exec, treePath, [
 		"rev-parse",
@@ -219,15 +238,104 @@ async function checkDue(
 	if (gitDir === undefined) return undefined;
 	const check = await checks(gitDir);
 	if (check === undefined) return undefined;
-	const held = await ask(exec, treePath, [
-		"rev-parse",
-		"--verify",
-		"-q",
-		`refs/remotes/${target.remote}/${target.branch}`,
+	if (target.pushing === undefined) return check;
+	const held = target.runnable
+		? await pushHolds(
+				exec,
+				treePath,
+				target.remote,
+				target.branch,
+				target.pushing,
+			)
+		: (await ask(exec, treePath, [
+				"rev-parse",
+				"--verify",
+				"-q",
+				`refs/remotes/${target.remote}/${target.branch}`,
+			])) === target.pushing;
+	return held ? "held" : check;
+}
+
+/**
+ * Whether pushing `commit` to `remote`'s `branch` would change nothing
+ * anywhere it goes. The push itself is asked, dry, so every push URL,
+ * each rewrite of one and the refspec named are git's own, as at the
+ * real push: a first push URL naming a decoy holding the commit, or a
+ * fetch-side rewrite, would otherwise skip the check while the commit
+ * reached another remote unchecked (#2567's light round 2, A and B).
+ * Only a read naming at least one ref, each one up to date, holds; a
+ * remote that can't be read doesn't.
+ */
+async function pushHolds(
+	exec: Exec,
+	treePath: string,
+	remote: string,
+	branch: string,
+	commit: string,
+): Promise<boolean> {
+	const read = await exec("git", [
+		"-C",
+		treePath,
+		"push",
+		"--dry-run",
+		"--porcelain",
+		"--no-verify",
+		"--",
+		remote,
+		`${commit}:refs/heads/${branch}`,
 	]);
-	return target.pushing !== undefined && held === target.pushing
-		? undefined
-		: check;
+	if (read.code !== 0) return false;
+	const refs = read.stdout.split("\n").filter((line) => line.includes("\t"));
+	return refs.length > 0 && refs.every((line) => line.startsWith("=\t"));
+}
+
+/** How many tracked files differ from the commit, or `unread`. */
+export type TrackedChanges = number | "unread";
+
+/**
+ * The tracked files differing from the commit, by path, or `unread`
+ * when git couldn't say, which a clean tree must never stand in for
+ * (#2567's light round, A). It takes no optional lock, so a concurrent
+ * git isn't refused the index, and runs no fsmonitor a tree could name.
+ */
+async function trackedChanged(
+	exec: Exec,
+	treePath: string,
+): Promise<ReadonlySet<string> | "unread"> {
+	const read = await exec("git", [
+		"--no-optional-locks",
+		"-c",
+		"core.fsmonitor=false",
+		"-C",
+		treePath,
+		"status",
+		"--porcelain",
+		"--untracked-files=no",
+	]);
+	if (read.code !== 0) return "unread";
+	// Each line is two status letters, a space, then the path.
+	return new Set(
+		read.stdout
+			.split("\n")
+			.filter((line) => line !== "")
+			.map((line) => line.slice("XY ".length)),
+	);
+}
+
+/** How many files were changed before or after, or `unread`. */
+function changedEither(
+	before: ReadonlySet<string> | "unread",
+	after: ReadonlySet<string> | "unread",
+): TrackedChanges {
+	if (before === "unread" || after === "unread") return "unread";
+	return new Set([...before, ...after]).size;
+}
+
+/** What a check over changed or unreadable files is said to have read. */
+function overChangesSaid(over: TrackedChanges): string {
+	return over === "unread"
+		? "It ran over a working tree git status couldn't read, so what it read may not be the commit."
+		: `It read ${over} tracked ${over === 1 ? "file" : "files"} changed since the commit.`;
 }
 
 /**
@@ -348,6 +456,7 @@ function checkFailed(
 	branch: string,
 	check: PushCheck,
 	ran: ExecResult,
+	over: TrackedChanges,
 ): string {
 	const ended =
 		ran.code === EXIT_TIMED_OUT
@@ -370,6 +479,7 @@ function checkFailed(
 	return [
 		`${branch} was not pushed: its push check failed. ${ended}`,
 		`The check: ${check.run}`,
+		...(over === 0 ? [] : [overChangesSaid(over)]),
 		`Fix what it found, then push again. To run it again yourself: cd ${asShellWord(treePath)} && ${check.run}`,
 		said,
 	].join("\n\n");
@@ -512,21 +622,43 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 
 			// Before anything the push changes, so a refused push leaves the
 			// checkout's settings as they were.
-			const check = await checkDue(exec, checks, treePath, {
+			const due = await checkDue(exec, checks, treePath, {
 				remote,
 				branch,
 				pushing,
+				runnable: unrunnable === undefined,
 			});
+			const check = due === "held" ? undefined : due;
 			const running = unrunnable === undefined ? check : undefined;
+			// What the check reads is the working tree, so tracked files
+			// changed and not committed are said: it passed over them, not
+			// over the commit pushed (#2557's follow-ups). Said, not refused,
+			// since a stray edit beside the work is common and harmless.
+			// Read again after a passing check too, since one that fixes
+			// files in place judged what the commit lacks (#2567's light
+			// round, B).
+			let overChanges: TrackedChanges | undefined;
 			if (running !== undefined) {
+				const before = await trackedChanged(exec, treePath);
 				const ran = await runCheck(treePath, running);
 				if (ran.code !== 0) {
 					return {
 						kind: "refused",
 						branch,
-						reason: checkFailed(treePath, branch, running, ran),
+						reason: checkFailed(
+							treePath,
+							branch,
+							running,
+							ran,
+							changedEither(before, new Set()),
+						),
 					};
 				}
+				const over = changedEither(
+					before,
+					await trackedChanged(exec, treePath),
+				);
+				overChanges = over === 0 ? undefined : over;
 				// A check that commits, as a formatter can, leaves a head it
 				// never judged (#2557's round, C).
 				const after = await ask(exec, treePath, [
@@ -550,9 +682,15 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 			// into "overwrite it if it is still what I last saw".
 			// What a check passed is pushed by its commit, so a head moved
 			// since, while the push waits its turn, never goes up as checked
-			// (#2557's light round, A). Git sets no upstream from a commit, so
-			// it is set after.
-			const checked = running !== undefined ? pushing : undefined;
+			// (#2557's light round, A). What a check was skipped for, as
+			// already held, is pushed by its commit to the branch named too, so
+			// neither a moved head nor a push refspec in the config sends up what
+			// the remote was never asked about (#2567's light round 2, C). Git
+			// sets no upstream from a commit, so it is set after.
+			const checked =
+				running !== undefined || (due === "held" && unrunnable === undefined)
+					? pushing
+					: undefined;
 			if (options.replace) {
 				args.push(
 					checked === undefined
@@ -646,6 +784,9 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				...(untracked !== undefined ? { untracked } : {}),
 				replaced: options.replace === true,
 				...(running !== undefined ? { checked: running.run } : {}),
+				...(overChanges !== undefined
+					? { checkedOverChanges: overChanges }
+					: {}),
 				...(check !== undefined && unrunnable !== undefined
 					? { unchecked: unrunnable }
 					: {}),

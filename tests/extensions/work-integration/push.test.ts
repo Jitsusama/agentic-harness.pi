@@ -64,7 +64,7 @@ describe("push, in a checkout with a push check", () => {
 	});
 
 	/** A tree with an origin, whose checkout's push check runs `run`. */
-	async function checkedTree(run: string): Promise<string> {
+	async function checkedTree(run: string, seconds?: number): Promise<string> {
 		const path = await treeWithOrigin();
 		const gitDir = await git(
 			path,
@@ -78,7 +78,13 @@ describe("push, in a checkout with a push check", () => {
 			config,
 			JSON.stringify({
 				version: 1,
-				sections: { work: { pushChecks: { [gitDir]: { run } } } },
+				sections: {
+					work: {
+						pushChecks: {
+							[gitDir]: seconds === undefined ? { run } : { run, seconds },
+						},
+					},
+				},
 			}),
 		);
 		return path;
@@ -92,6 +98,139 @@ describe("push, in a checkout with a push check", () => {
 		);
 		expect(pushed.details).toMatchObject({ checked: "test -d .git" });
 		// Pushed by its commit, which sets no upstream, so it is set after.
+		await expect(
+			git(path, "rev-parse", "--abbrev-ref", "topic@{upstream}"),
+		).resolves.toBe("origin/topic");
+	});
+
+	it("says a check that read tracked files changed since the commit", async () => {
+		const path = await checkedTree("test -d .git");
+		writeFileSync(join(path, "kept.txt"), "as committed\n");
+		await git(path, "add", "kept.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+		writeFileSync(join(path, "kept.txt"), "changed since\n");
+		writeFileSync(join(path, "untracked.txt"), "never added\n");
+		const pushed = await work({ action: "push" });
+		expect(pushed.text).toBe(
+			`${GLYPH.tree} topic published to origin after its push check passed (test -d .git), tracking it from now on, its check read 1 tracked file changed since the commit, so it may not hold for what was pushed.`,
+		);
+	});
+
+	it("counts staged and unstaged tracked files together", async () => {
+		const path = await checkedTree("test -d .git");
+		writeFileSync(join(path, "one.txt"), "as committed\n");
+		writeFileSync(join(path, "two.txt"), "as committed\n");
+		await git(path, "add", "one.txt", "two.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+		writeFileSync(join(path, "one.txt"), "staged\n");
+		await git(path, "add", "one.txt");
+		writeFileSync(join(path, "one.txt"), "staged, then changed\n");
+		writeFileSync(join(path, "two.txt"), "changed\n");
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			"its check read 2 tracked files changed since the commit",
+		);
+	});
+
+	it("says a check that changed a tracked file in place from a clean tree", async () => {
+		const path = await checkedTree("echo fixed >> kept.txt");
+		writeFileSync(join(path, "kept.txt"), "as committed\n");
+		await git(path, "add", "kept.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			"its check read 1 tracked file changed since the commit",
+		);
+	});
+
+	it("says a check ran over a tree whose status git couldn't read, rather than calling it clean", async () => {
+		const path = await checkedTree("test -d .git");
+		const index = await git(
+			path,
+			"rev-parse",
+			"--path-format=absolute",
+			"--git-path",
+			"index",
+		);
+		writeFileSync(index, "not an index\n");
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).toContain(
+			"its check ran over a working tree git status couldn't read",
+		);
+		await expect(git(path, "ls-remote", "origin", "topic")).resolves.not.toBe(
+			"",
+		);
+	});
+
+	it("says a failing check read tracked files changed since the commit", async () => {
+		const path = await checkedTree("exit 3");
+		writeFileSync(join(path, "kept.txt"), "as committed\n");
+		await git(path, "add", "kept.txt");
+		await git(path, "commit", "-q", "-m", "keep");
+		writeFileSync(join(path, "kept.txt"), "changed since\n");
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain(
+			"It read 1 tracked file changed since the commit.",
+		);
+	});
+
+	it("checks a push whose fetch URL names a decoy already holding its head", async () => {
+		const path = await checkedTree("echo found a fault >&2; exit 3");
+		const decoy = join(scratchDir(), "decoy.git");
+		await git(scratchDir(), "init", "-q", "--bare", decoy);
+		await git(path, "push", "-q", decoy, "HEAD:refs/heads/topic");
+		const origin = await git(path, "remote", "get-url", "origin");
+		await git(path, "remote", "set-url", "origin", decoy);
+		await git(path, "remote", "set-url", "--push", "origin", origin);
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("exited 3");
+		await expect(git(origin, "branch", "--list", "topic")).resolves.toBe("");
+	});
+
+	it("checks a push whose first push URL names a decoy already holding its head", async () => {
+		const path = await checkedTree("echo found a fault >&2; exit 3");
+		const decoy = join(scratchDir(), "decoy.git");
+		await git(scratchDir(), "init", "-q", "--bare", decoy);
+		await git(path, "push", "-q", decoy, "HEAD:refs/heads/topic");
+		const origin = await git(path, "remote", "get-url", "origin");
+		await git(path, "config", "remote.origin.pushurl", decoy);
+		await git(path, "config", "--add", "remote.origin.pushurl", origin);
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("exited 3");
+		await expect(git(origin, "branch", "--list", "topic")).resolves.toBe("");
+	});
+
+	it("pushes a head its check was skipped for to the branch named, whatever push refspec the config holds", async () => {
+		const path = await checkedTree("exit 3");
+		const origin = await git(path, "remote", "get-url", "origin");
+		await git(path, "push", "-q", "origin", "HEAD:refs/heads/topic");
+		await git(
+			path,
+			"config",
+			"remote.origin.push",
+			"refs/heads/topic:refs/heads/elsewhere",
+		);
+
+		const pushed = await work({ action: "push" });
+
+		expect(pushed.text).not.toContain("exited 3");
+		expect(pushed.text).toContain("origin/topic already has this");
+		expect(pushed.text).not.toContain("not tracking it");
+		await expect(git(origin, "branch", "--list", "elsewhere")).resolves.toBe(
+			"",
+		);
 		await expect(
 			git(path, "rev-parse", "--abbrev-ref", "topic@{upstream}"),
 		).resolves.toBe("origin/topic");
@@ -183,12 +322,10 @@ describe("push, in a checkout with a push check", () => {
 	});
 
 	it("says a checked push that changed nothing could not be tracked", async () => {
-		const path = await checkedTree("test -d .git");
-		await work({ action: "push" });
-		// Untracked, with no tracking ref, so the check is due though the
-		// remote already holds the commit.
-		await git(path, "branch", "--unset-upstream");
-		await git(path, "update-ref", "-d", "refs/remotes/origin/topic");
+		// The remote lacks the commit, so the check is due; the check puts
+		// it there, as another push meanwhile might, so the push that
+		// follows changes nothing.
+		const path = await checkedTree("git push -q origin HEAD:refs/heads/topic");
 		await lockConfig(path);
 
 		const pushed = await work({ action: "push" });
@@ -203,6 +340,31 @@ describe("push, in a checkout with a push check", () => {
 		const refused = await work({ action: "push" });
 		expect(refused.text).toContain("exited 3");
 		expect(refused.text).toContain("found a fault");
+		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
+	});
+
+	// Stopped as a group, so a child the check left behind can't hold its
+	// output open and keep the push waiting (#2557's follow-ups).
+	it("stops a check past its seconds, with what it started, and pushes nothing", async () => {
+		const path = await checkedTree("sleep 60 & sleep 60", 1);
+		const started = Date.now();
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("It ran past its 1 seconds");
+		// The check's second plus the grace a stopped group has to exit.
+		expect(Date.now() - started).toBeLessThan(30_000);
+		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
+	});
+
+	it("checks a commit the remote lacks though the tracking ref was set to it", async () => {
+		// A command run in the tree can write its tracking ref.
+		const path = await checkedTree("echo found a fault >&2; exit 3");
+		await git(path, "update-ref", "refs/remotes/origin/topic", "HEAD");
+
+		const refused = await work({ action: "push" });
+
+		expect(refused.text).toContain("exited 3");
 		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
 	});
 

@@ -493,7 +493,9 @@ function notProven(
 	owner: Process,
 	place: CensusPlace,
 ): string | undefined {
-	const named = `${codesShown(end.name)}, pid ${end.pid}`;
+	// Raw here: censusText escapes each line once as it prints it, and
+	// escaping twice would double every backslash.
+	const named = `${end.name}, pid ${end.pid}`;
 	if (end.noNewPrivs === false) return `a command runs unfenced: ${named}`;
 	const unshown = (why: string) =>
 		`a command can't be shown fenced: ${named}, ${why}`;
