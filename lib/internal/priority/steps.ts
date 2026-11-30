@@ -70,6 +70,11 @@ export interface RunStep {
 	 * which may run once, many times or never.
 	 */
 	readonly inBranch: boolean;
+	/**
+	 * Whether it starts within a `case`'s arms, any of which may run or
+	 * none, so what one sets may not reach past its `esac`.
+	 */
+	readonly inCase: boolean;
 }
 
 /**
@@ -112,10 +117,8 @@ export function markedShellSteps(
 		shaped.push(shapes[at] ?? step);
 		ends.push(end);
 	}
-	const { background, subshells, closes, inArray, inBranch } = shellShape(
-		shaped,
-		ends,
-	);
+	const { background, subshells, closes, inArray, inBranch, inCase } =
+		shellShape(shaped, ends);
 	return steps.map((step, at) => ({
 		step,
 		background: background[at] ?? false,
@@ -123,6 +126,7 @@ export function markedShellSteps(
 		closes: closes[at] ?? [],
 		inArray: inArray[at] ?? false,
 		inBranch: inBranch[at] ?? false,
+		inCase: inCase[at] ?? false,
 		piped: ends[at - 1] === "|",
 	}));
 }
@@ -197,6 +201,7 @@ function depths(steps: readonly string[]): {
 	readonly closes: string[][];
 	readonly inArray: boolean[];
 	readonly inBranch: boolean[];
+	readonly inCase: boolean[];
 	readonly subshells: { readonly from: number; readonly to: number }[];
 } {
 	const open: Frame[] = [];
@@ -207,6 +212,7 @@ function depths(steps: readonly string[]): {
 	const closes: string[][] = [];
 	const inArray: boolean[] = [];
 	const inBranch: boolean[] = [];
+	const inCase: boolean[] = [];
 	const subshells: { from: number; to: number }[] = [];
 	const close = (closer: string, at: number): boolean => {
 		const frame = open.at(-1);
@@ -238,6 +244,7 @@ function depths(steps: readonly string[]): {
 		closes[at] = [];
 		inArray[at] = open.at(-1)?.array === true;
 		inBranch[at] = open.some(({ closer }) => BRANCHING.has(closer));
+		inCase[at] = open.some(({ closer }) => closer === "esac");
 		let command = true;
 		for (const whole of step.trim().split(/\s+/).filter(Boolean)) {
 			let word = whole;
@@ -308,7 +315,17 @@ function depths(steps: readonly string[]): {
 	}
 	const last = steps.length - 1;
 	while (open.length > 0) close(open.at(-1)?.closer ?? "", last);
-	return { before, after, low, opened, closes, inArray, inBranch, subshells };
+	return {
+		before,
+		after,
+		low,
+		opened,
+		closes,
+		inArray,
+		inBranch,
+		inCase,
+		subshells,
+	};
 }
 
 /**
@@ -327,6 +344,7 @@ function shellShape(
 	readonly closes: string[][];
 	readonly inArray: boolean[];
 	readonly inBranch: boolean[];
+	readonly inCase: boolean[];
 } {
 	const shape = depths(steps);
 	const { before, after, low, opened } = shape;
@@ -384,6 +402,7 @@ function shellShape(
 		closes: shape.closes,
 		inArray: shape.inArray,
 		inBranch: shape.inBranch,
+		inCase: shape.inCase,
 	};
 }
 
