@@ -640,7 +640,18 @@ while it waits its turn leaves without running.
   session parked with it loaded, which then ends itself the same way,
   and a session whose quest has ended may not park again first.
   `mesh_end` on a parked session wakes it rather than signalling
-  nothing.
+  nothing. Before it ends, the session is asked once to write its
+  necromass line, `necromass: {"learnt": [...], "undone": [...]}`
+  alone on a line of its reply, for the next cell on its quest,
+  unless its log holds one; the end waits about two minutes for
+  it at most, and a quest reopened meanwhile ends nothing.
+- A session starting on a quest with no turns yet reads, as one
+  message, the newest necromass core's sweep keeps for that quest
+  in this machine's humus (`sessions/first-read.ts`): how and when the
+  last cell ended, its tip, what it learnt and left undone.
+  `necromass` lists every one from the humus's newest 14 days,
+  newest first (`limit`, default 5), as `omni necromass show`
+  does.
 - Telling the model which quest and document it is on. The
   line is frozen into the system prompt the first time a
   session renders it, and a later load, focus or stage change

@@ -45,6 +45,8 @@
  * - told `go away`, it switches on away mode with a goal whose second
  *   line is `wait a while`, so each run away mode sends back runs a tool;
  * - told `reopen`, it asks quest which lost sessions it would reopen;
+ * - asked, as a session being ended, for its necromass, it writes the
+ *   line alone;
  * - after any other tool's result, it says `sent`.
  *
  * A host process and a plain pi import this by path, under node's own
@@ -326,6 +328,13 @@ const CARRIED = /^fleet-carry (\S+) (\S+)$/m;
 /** What `end <address>` says, naming the peer to end. */
 const ENDING = /^end ([0-9A-Z]+)$/m;
 
+/** What a session being ended is asked, by mesh_end or its quest's end. */
+const ASKED_FOR_NECROMASS = /leave your necromass for the next cell/;
+
+/** The necromass line the model writes when asked for it. */
+export const NECROMASS_LINE =
+	'necromass: {"learnt": ["scripted"], "undone": []}';
+
 /** Whether `words` hold `told` as a line of its own. */
 function toldTo(words: string, told: string): boolean {
 	return new RegExp(`^${told}$`, "m").test(words);
@@ -407,6 +416,7 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 			intent: "fyi",
 			text: "pong",
 		});
+	if (ASKED_FOR_NECROMASS.test(words)) return answerOf(faux, NECROMASS_LINE);
 	if (/Mesh message \[[0-9a-f]+\][^\n]*:\n\npong/.test(words))
 		return answerOf(faux, "pong heard");
 	const ping = /^ping (\S+)$/m.exec(words);

@@ -1,13 +1,15 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	ENDS_AFTER_LOOKS,
 	endedBy,
 	endingCount,
 	lookAt,
 	type SessionLook,
+	stopWatchingForQuestEnd,
+	watchForQuestEnd,
 } from "../../../../extensions/quest-workflow/ends-with-quest.ts";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
@@ -114,6 +116,106 @@ describe("a look at a session", () => {
 			busy: true,
 		});
 		expect(look({ idle: false })).toMatchObject({ busy: true });
+	});
+
+	describe("asked for its necromass before it ends", () => {
+		const ownLine = {
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [
+					{ type: "text", text: 'necromass: {"learnt": ["a"], "undone": []}' },
+				],
+			},
+		};
+
+		afterEach(() => stopWatchingForQuestEnd());
+
+		/** A session on a quest concluded elsewhere, watched every few ms. */
+		async function concludedSession(entries: unknown[]) {
+			const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+			const created = await handle(
+				state,
+				{ setSessionName: () => {} } as unknown as Parameters<typeof handle>[1],
+				{
+					cwd: tmpRoot,
+					sessionManager: { getSessionId: () => "sess-1" },
+				} as unknown as Parameters<typeof handle>[2],
+				{ action: "create", title: "Done Elsewhere" },
+			);
+			if (!created.ok) throw new Error(created.guidance);
+			const readme = join(state.questDir as string, "README.md");
+			const setStatus = (status: string) =>
+				writeFileSync(
+					readme,
+					readFileSync(readme, "utf8").replace(
+						/^status: \w+$/m,
+						`status: ${status}`,
+					),
+				);
+			setStatus("concluded");
+			const shutdown = vi.fn();
+			const ctx = {
+				...context(),
+				hasUI: false,
+				shutdown,
+				sessionManager: {
+					getSessionId: () => "sess-1",
+					getEntries: () => entries,
+				},
+			} as unknown as Parameters<typeof watchForQuestEnd>[1];
+			return { state, ctx, shutdown, setStatus };
+		}
+
+		it("asks once, and ends as soon as the line is written", async () => {
+			const entries: unknown[] = [];
+			const { state, ctx, shutdown } = await concludedSession(entries);
+			const asks: string[] = [];
+			watchForQuestEnd(state, ctx, 5, {
+				ask: (text) => {
+					asks.push(text);
+					entries.push(ownLine);
+				},
+				waitMs: 60_000,
+				lookMs: 5,
+			});
+			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+			expect(asks).toHaveLength(1);
+			expect(asks[0]).toContain("necromass: {");
+			expect(asks[0]).toContain(endedBy(state));
+		});
+
+		it("ends without the line once its wait passes", async () => {
+			const { state, ctx, shutdown } = await concludedSession([]);
+			let asks = 0;
+			watchForQuestEnd(state, ctx, 5, {
+				ask: () => {
+					asks += 1;
+				},
+				waitMs: 40,
+				lookMs: 5,
+			});
+			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+			expect(asks).toBe(1);
+		});
+
+		it("asks nothing of a session whose log holds its line", async () => {
+			const { state, ctx, shutdown } = await concludedSession([ownLine]);
+			const ask = vi.fn();
+			watchForQuestEnd(state, ctx, 5, { ask, waitMs: 60_000, lookMs: 5 });
+			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+			expect(ask).not.toHaveBeenCalled();
+		});
+
+		it("ends nothing when its quest is reopened while it waits", async () => {
+			const { state, ctx, shutdown, setStatus } = await concludedSession([]);
+			const ask = vi.fn(() => setStatus("active"));
+			watchForQuestEnd(state, ctx, 5, { ask, waitMs: 40, lookMs: 5 });
+			await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+			// Past the wait and several looks of the watch begun again.
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			expect(shutdown).not.toHaveBeenCalled();
+		});
 	});
 
 	it("never ends a session with no quest loaded", () => {

@@ -20,7 +20,8 @@ import {
  * say what a quest needs of a machine, in mycelium's words, which core
  * knows nothing of. `budget` names what a quest's model calls draw on,
  * which core knows nothing of either, and `budget-sweep` names one for
- * every live quest nothing ever named one for.
+ * every live quest nothing ever named one for. `necromass` reads what
+ * the cells on a quest left as they ended, which core's sweep writes.
  */
 const LOCAL_ACTIONS = [
 	"retitle",
@@ -32,6 +33,7 @@ const LOCAL_ACTIONS = [
 	"need-remove",
 	"budget",
 	"budget-sweep",
+	"necromass",
 ] as const;
 
 /** Every action the quest tool takes. */

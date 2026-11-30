@@ -94,6 +94,15 @@ export interface Local {
 	readonly endProcess?: EndProcess;
 	/** Ask a parked session's holder to wake it; whether it was parked. */
 	readonly wakeParked?: (session: string, why: string) => boolean;
+	/**
+	 * How mesh_end finds a session's log and how long it waits there for
+	 * its necromass line (see end.ts); this machine's pi store by default.
+	 */
+	readonly ownWords?: {
+		readonly logOf: (session: string) => string | undefined;
+		readonly waitMs?: number;
+		readonly lookMs?: number;
+	};
 	/** Whether a host is bringing a conversation back as it starts again; its roster by default. */
 	readonly heldAsk?: HeldAsk;
 	/**

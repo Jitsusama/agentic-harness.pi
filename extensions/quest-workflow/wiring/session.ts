@@ -37,6 +37,7 @@ import {
 import { count } from "../../../lib/ui/count.ts";
 import type { BudgetKeeper } from "../budget.ts";
 import {
+	LOOK_EVERY_MS,
 	questHasEnded,
 	refuseParkOnceEnded,
 	stopWatchingForQuestEnd,
@@ -71,6 +72,7 @@ import {
 	stopHeartbeat,
 	trackSession,
 } from "../session-registry.ts";
+import { sayFirstRead } from "../sessions/first-read.ts";
 import { hushReplayedSprout, startSprouted } from "../sessions/sprout-start.ts";
 import type { QuestState } from "../state.ts";
 import { currentSessionId, isPersistedSession } from "../verbs/shared.ts";
@@ -95,6 +97,7 @@ export function settleOnLoadedQuest(
 	prunePhantomSessionsOnLoaded(state);
 	// Before attaching, which writes this process over the record.
 	sayPeersOnStartup(state, pi, ctx);
+	sayFirstRead(state, pi, ctx);
 	const sid = currentSessionId(ctx, undefined);
 	attachCurrentSession(state, {
 		id: sid,
@@ -227,7 +230,15 @@ export function followSessionLife(
 			keepDoingSaid(state, currentSessionId(ctx, undefined), ctx.ui);
 			// A session on screen ends itself once its quest has ended and
 			// nothing is left in it, so its window closes with it.
-			if (ctx.hasUI || hosted()) watchForQuestEnd(state, ctx);
+			// It asks for the session's necromass line before it ends it.
+			if (ctx.hasUI || hosted())
+				watchForQuestEnd(state, ctx, LOOK_EVERY_MS, {
+					ask: (text) =>
+						pi.sendUserMessage(
+							text,
+							(ctx.isIdle?.() ?? true) ? undefined : { deliverAs: "followUp" },
+						),
+				});
 			// A passive pointer, nothing more: list the few most recently
 			// active sessions so a fresh shell can see where work was without
 			// probing history or loading anything. The authoritative, probed

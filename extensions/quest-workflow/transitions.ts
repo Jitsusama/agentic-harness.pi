@@ -58,6 +58,7 @@ import {
 	unfocus,
 	unload,
 } from "./verbs/lifecycle.ts";
+import { necromass } from "./verbs/necromass.ts";
 import { needAdd, needRemove } from "./verbs/needs.ts";
 import { orchestrate } from "./verbs/orchestrate.ts";
 import {
@@ -233,6 +234,7 @@ const WRITES_NOTHING: ReadonlySet<string> = new Set([
 	"ancestors",
 	"sessions",
 	"recent",
+	"necromass",
 ]);
 
 /**
@@ -284,6 +286,7 @@ const NAMED_ONLY: ReadonlySet<string> = new Set([
 	"ancestors",
 	"sessions",
 	"recent",
+	"necromass",
 ]);
 
 /** What a call acts on: the ids it names, else the focused document or quest. */
@@ -481,6 +484,8 @@ async function dispatch(
 			return locate(state, params);
 		case "ancestors":
 			return ancestors(state, params);
+		case "necromass":
+			return necromass(state, params);
 		case "sessions":
 			return sessions(state, params);
 		case "recent":

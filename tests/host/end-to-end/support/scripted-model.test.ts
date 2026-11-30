@@ -13,6 +13,10 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+	ownWordsAsk,
+	ownWordsIn,
+} from "../../../../lib/internal/quest/sessions/necromass.ts";
 import { isRecord } from "../../../../lib/internal/record.ts";
 import {
 	CARRIED_END,
@@ -27,6 +31,7 @@ import {
 	fauxOf,
 	LONG_NAP,
 	NAP,
+	NECROMASS_LINE,
 	SCRIPTED,
 	STORE,
 	scriptedCore,
@@ -217,6 +222,19 @@ describe("the scripted model", () => {
 		expect(await answerTo([told, started, handedOff])).toEqual({
 			stopReason: "stop",
 			calls: [],
+		});
+	});
+
+	// E6 reads mesh_end saying the child wrote it before it closed.
+	it("writes a necromass line, calling nothing, when asked for one", async () => {
+		const asked = `Mesh message [0a1b2c3d] (pivot) from @E6P000:\n\n${ownWordsAsk("mesh_end from E6P000")}`;
+		expect(await answerTo([{ role: "user", content: asked }])).toEqual({
+			stopReason: "stop",
+			calls: [],
+		});
+		expect(ownWordsIn(NECROMASS_LINE)).toEqual({
+			learnt: ["scripted"],
+			undone: [],
 		});
 	});
 

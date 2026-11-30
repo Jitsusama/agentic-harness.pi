@@ -27,11 +27,24 @@
  * its quest having ended, it may not park again first. A wake needs
  * nobody's word, as a message to a parked peer doesn't: a woken session
  * that finds its quest open just carries on as before.
+ *
+ * Before it ends, a session is asked once to write its necromass line,
+ * what it learnt and left undone, for the next cell on its quest
+ * (lib/internal/quest/sessions/necromass.ts), unless its log holds one
+ * already. The end waits for the line about two minutes at most, then
+ * goes ahead without it, so an end never hangs on a session that can't
+ * answer. A quest reopened or another loaded meanwhile ends nothing, and
+ * the watch starts again.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { endConversation } from "../../lib/core/session/owner.ts";
 import { sessionSlot } from "../../lib/core/session/slot.ts";
+import {
+	entriesSayOwnWords,
+	ownWordsAsk,
+	waitForOwnWords,
+} from "../../lib/internal/quest/sessions/necromass.ts";
 import {
 	askWake,
 	isParkAsk,
@@ -93,12 +106,22 @@ export function lookAt(
  */
 const WATCH_SLOT = "agentic-harness.quest-workflow.ends-with-quest";
 
-function watchSlot(): { timer?: ReturnType<typeof setInterval> } {
-	return sessionSlot<{ timer?: ReturnType<typeof setInterval> }>(
-		WATCH_SLOT,
-		undefined,
-		() => ({}),
-	);
+interface WatchSlot {
+	timer?: ReturnType<typeof setInterval>;
+	/** The end that waits for the session's own line, while one does. */
+	ending?: symbol;
+}
+
+function watchSlot(): WatchSlot {
+	return sessionSlot<WatchSlot>(WATCH_SLOT, undefined, () => ({}));
+}
+
+/** How a session is asked for its own line before it ends. */
+export interface AskingOwnWords {
+	/** Send the session the ask, as a message that starts its turn. */
+	readonly ask: (text: string) => void;
+	readonly waitMs?: number;
+	readonly lookMs?: number;
 }
 
 /**
@@ -110,6 +133,7 @@ export function watchForQuestEnd(
 	state: QuestState,
 	ctx: ExtensionContext,
 	everyMs: number = LOOK_EVERY_MS,
+	asking?: AskingOwnWords,
 ): void {
 	stopWatchingForQuestEnd();
 	const tick = endingCount(
@@ -123,7 +147,11 @@ export function watchForQuestEnd(
 		},
 		() => {
 			stopWatchingForQuestEnd();
-			endConversation(ctx, endedBy(state));
+			if (!asking) {
+				endConversation(ctx, endedBy(state));
+				return;
+			}
+			void endOnceSaid(state, ctx, everyMs, asking);
 		},
 	);
 	const timer = setInterval(tick, everyMs);
@@ -131,16 +159,57 @@ export function watchForQuestEnd(
 	watchSlot().timer = timer;
 }
 
+/**
+ * Ask the session for its own line, unless its log holds one, wait for
+ * it, and end the session; a watch stopped or started meanwhile, or a
+ * quest no longer ended, ends nothing. Never rejects.
+ */
+async function endOnceSaid(
+	state: QuestState,
+	ctx: ExtensionContext,
+	everyMs: number,
+	asking: AskingOwnWords,
+): Promise<void> {
+	const ending = Symbol("ending");
+	watchSlot().ending = ending;
+	const said = (): boolean =>
+		entriesSayOwnWords(ctx.sessionManager.getEntries());
+	try {
+		if (!said()) {
+			asking.ask(ownWordsAsk(endedBy(state)));
+			await waitForOwnWords({
+				said,
+				...(asking.waitMs === undefined ? {} : { waitMs: asking.waitMs }),
+				...(asking.lookMs === undefined ? {} : { lookMs: asking.lookMs }),
+			});
+		}
+	} catch {
+		// An ask that couldn't be sent or read leaves no line; the end goes on.
+	}
+	if (watchSlot().ending !== ending) return;
+	delete watchSlot().ending;
+	try {
+		if (!questHasEnded(state)) {
+			watchForQuestEnd(state, ctx, everyMs, asking);
+			return;
+		}
+		endConversation(ctx, endedBy(state));
+	} catch {
+		// A context gone stale can't be ended from here; its own end came.
+	}
+}
+
 /** Who ends the session, for a host's journal: its quest, as it ended. */
 export function endedBy(state: QuestState): string {
 	return `quest-workflow, its quest ${state.questId ?? "unknown"} being ${state.questStatus ?? "ended"}`;
 }
 
-/** Stop the watch, as a session ends. */
+/** Stop the watch, and any end waiting on the session's line, as a session ends. */
 export function stopWatchingForQuestEnd(): void {
 	const slot = watchSlot();
 	if (slot.timer) clearInterval(slot.timer);
 	delete slot.timer;
+	delete slot.ending;
 }
 
 /** What a wake for a sealed quest says, as the holder records it. */

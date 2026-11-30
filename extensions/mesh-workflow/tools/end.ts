@@ -1,15 +1,32 @@
-/** mesh_end: ending a session of this orchestration, and its process. */
+/**
+ * mesh_end: ending a session of this orchestration, and its process.
+ *
+ * Before it is ended, a session on this machine is asked once, as a
+ * pivot, to write its necromass line for the next cell on its quest
+ * (lib/internal/quest/sessions/necromass.ts), unless its log holds one.
+ * The end waits for the line about two minutes at most, reading what
+ * the log gains, then goes ahead with or without it.
+ */
 
+import { statSync } from "node:fs";
 import { endSession } from "../../../lib/core/session/index.ts";
+import { sessionsDir } from "../../../lib/internal/paths.ts";
 import {
 	type TickedOwner,
 	tickedStanding,
 } from "../../../lib/internal/process-ticks.ts";
+import {
+	logSaysOwnWords,
+	ownWordsAsk,
+	waitForOwnWords,
+} from "../../../lib/internal/quest/sessions/necromass.ts";
+import { indexSessionFiles } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import { askWake } from "../../../lib/internal/session/park.ts";
 import { endTarget } from "../../../lib/mesh/end.ts";
-import { groupNamed } from "../../../lib/mesh/group.ts";
+import { groupNamed, homeOf } from "../../../lib/mesh/group.ts";
 import { closeThroughHost, hostedHere } from "../../../lib/mesh/host-close.ts";
 import { heldOnce } from "../../../lib/mesh/liveness.ts";
+import { senderIdentity } from "../../../lib/mesh/message.ts";
 import { type Answer, answer, type EndProcess, type Local } from "./local.ts";
 
 export async function end(
@@ -31,10 +48,9 @@ export async function end(
 			`${address} was parked, so nothing was signalled; it was woken instead. It ends itself within about two minutes if its quest has ended; otherwise it carries on, and nothing is kept to end it later, so call mesh_end again once it runs.`,
 		);
 	}
-	const ended = await (at.endProcess ?? endByOwner)(
-		target.owner,
-		`mesh_end from ${at.peer.signature}`,
-	);
+	const by = `mesh_end from ${at.peer.signature}`;
+	const own = await ownWordsFirst(at, address, target, by);
+	const ended = await (at.endProcess ?? endByOwner)(target.owner, by);
 	if (ended === "gone") {
 		if (await resuming(at, target.owner))
 			return answer(
@@ -52,10 +68,70 @@ export async function end(
 		);
 	}
 	if (target.owner.session)
-		return answer(`Asked ${address}'s host to close only that conversation.`);
+		return answer(
+			`Asked ${address}'s host to close only that conversation.${OWN_WORDS_SAID[own]}`,
+		);
 	return answer(
-		`Asked ${address}'s pi (pid ${target.owner.pid}) to quit; its window closes with it.`,
+		`Asked ${address}'s pi (pid ${target.owner.pid}) to quit; its window closes with it.${OWN_WORDS_SAID[own]}`,
 	);
+}
+
+/** What became of a session's necromass line before it was ended. */
+type OwnWordsFirst = "kept" | "written" | "unwritten" | "unread" | "gone";
+
+const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
+	kept: " Its log already held its necromass line.",
+	written: " It wrote its necromass line first.",
+	unwritten:
+		" It was asked for its necromass line and wrote none in time, so it ended without one.",
+	unread:
+		" Its log isn't on this machine, so it wasn't asked for its necromass line.",
+	gone: "",
+};
+
+/**
+ * Ask the session for its necromass line, unless its log holds one, and
+ * wait for it, reading only what the log gains after the ask. A session
+ * whose process is already gone is asked nothing, since nothing would
+ * answer.
+ */
+async function ownWordsFirst(
+	at: Local,
+	address: string,
+	target: { session: string; owner: TickedOwner },
+	by: string,
+): Promise<OwnWordsFirst> {
+	const logOf =
+		at.ownWords?.logOf ??
+		((one: string) => indexSessionFiles(sessionsDir()).get(one));
+	const log = logOf(target.session);
+	if (!log) return "unread";
+	if (logSaysOwnWords(log)) return "kept";
+	if ((await tickedStanding(target.owner)) === "gone") return "gone";
+	let from = 0;
+	try {
+		from = statSync(log).size;
+	} catch {
+		// A log gone since it was found is read whole; it gains nothing.
+	}
+	const message = at.transport.send({
+		from: at.peer.signature,
+		to: [homeOf(address)],
+		intent: "pivot",
+		text: ownWordsAsk(by),
+		...senderIdentity(),
+	});
+	at.sent(message);
+	const written = await waitForOwnWords({
+		said: () => logSaysOwnWords(log, from),
+		...(at.ownWords?.waitMs === undefined
+			? {}
+			: { waitMs: at.ownWords.waitMs }),
+		...(at.ownWords?.lookMs === undefined
+			? {}
+			: { lookMs: at.ownWords.lookMs }),
+	});
+	return written ? "written" : "unwritten";
 }
 
 /**

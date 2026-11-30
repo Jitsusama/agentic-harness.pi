@@ -268,7 +268,7 @@ export function registerTools(
 		exposure: "deferred",
 		label: "Mesh",
 		description:
-			"End a session of this orchestration, by its address, once it is no longer needed: its pi is asked to quit, as a closed window would, and the window it is shown in closes with it. Only the session playing an orchestrator's role may, only for sessions whose quests it orchestrates on this machine, and a turn running there ends with it. A session whose quest is concluded or retired ends itself, so this is for the rest.",
+			"End a session of this orchestration, by its address, once it is no longer needed: its pi is asked to quit, as a closed window would, and the window it is shown in closes with it. Only the session playing an orchestrator's role may, only for sessions whose quests it orchestrates on this machine, and a turn running there ends with it. It first asks the session for its necromass line and waits about two minutes at most for it. A session whose quest is concluded or retired ends itself, so this is for the rest.",
 		parameters: Type.Object({
 			peer: Type.String({
 				description: "The address of the session to end, such as 5GV2AH",

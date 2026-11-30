@@ -1,6 +1,7 @@
 /** Two mesh runtimes in one host exchange messages and close independently. */
 
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -513,6 +514,8 @@ function orchestrator(
 			transport: folderTransport(join(paths.mesh, "messages")),
 			board: createBoard(join(paths.mesh, "leases")),
 			sent() {},
+			// No log here unless a test gives one, so no end waits on a line.
+			ownWords: { logOf: () => undefined },
 			...more,
 		}),
 	);
@@ -547,6 +550,84 @@ it("ends only the addressed conversation and refuses a foreign host without sign
 		"bravo-BBBBBBBB: closed, asked by mesh_end from AAAAAAAA",
 	]);
 	self.dispose();
+});
+
+it("asks a session for its necromass line before it ends it, waiting a bounded time", async () => {
+	const { host } = await inHost();
+	const a = await peer("alpha-AAAAAAAA");
+	await peer("bravo-BBBBBBBB");
+	const presences = createPresences(join(paths.mesh, "presence"));
+	const bravo = presences.of("bravo-BBBBBBBB");
+	if (!bravo) throw new Error("bravo did not publish");
+	presences.publish({ ...bravo, owner: host.owner, orchestratedBy: "ORCHST" });
+	const log = join(root, "bravo.jsonl");
+	writeFileSync(
+		log,
+		`${JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "text", text: "working" }] } })}\n`,
+	);
+	const ownLine = `${JSON.stringify({
+		type: "message",
+		message: {
+			role: "assistant",
+			content: [
+				{ type: "text", text: 'necromass: {"learnt": ["a"], "undone": []}' },
+			],
+		},
+	})}\n`;
+	const pivots: string[] = [];
+	const ended: string[] = [];
+	let answers = true;
+	const { self, end } = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => {
+			pivots.push(
+				`${message.intent} to ${message.to.join(",")}: ${message.text}`,
+			);
+			// It answers a moment later, as a session taking its turn does.
+			if (answers) setTimeout(() => appendFileSync(log, ownLine), 20);
+		},
+		ownWords: {
+			logOf: (session) => (session === "bravo-BBBBBBBB" ? log : undefined),
+			waitMs: 60_000,
+			lookMs: 5,
+		},
+		endProcess: async (_owner, by) => {
+			ended.push(by);
+			return "ended";
+		},
+	});
+	expect(await end("BBBBBBBB")).toContain("It wrote its necromass line first.");
+	expect(pivots).toHaveLength(1);
+	expect(pivots[0]).toMatch(/^pivot to .*BBBBBBBB.*necromass: \{/s);
+	expect(ended, "it is ended once the line is written").toEqual([
+		"mesh_end from AAAAAAAA",
+	]);
+
+	// Ending it took it out of the orchestration; it is back for the next.
+	presences.publish({ ...bravo, owner: host.owner, orchestratedBy: "ORCHST" });
+	expect(
+		await end("BBBBBBBB"),
+		"a log holding its line is asked nothing more",
+	).toContain("Its log already held its necromass line.");
+	expect(pivots).toHaveLength(1);
+	self.dispose();
+
+	writeFileSync(log, "");
+	answers = false;
+	const quiet = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => pivots.push(message.intent),
+		ownWords: { logOf: () => log, waitMs: 30, lookMs: 5 },
+		endProcess: async (_owner, by) => {
+			ended.push(by);
+			return "ended";
+		},
+	});
+	expect(await quiet.end("BBBBBBBB")).toContain(
+		"wrote none in time, so it ended without one",
+	);
+	expect(ended, "the end goes ahead without it").toHaveLength(3);
+	quiet.self.dispose();
 });
 
 it("wakes a parked session it is asked to end, signalling nothing", async () => {

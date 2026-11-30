@@ -1,0 +1,214 @@
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	entriesSayOwnWords,
+	firstRead,
+	humusDir,
+	logSaysOwnWords,
+	necromassOf,
+	ownWordsAsk,
+	ownWordsIn,
+	waitForOwnWords,
+} from "../../../../../lib/internal/quest/sessions/necromass.ts";
+
+const HYPHA = "QEST-20261129-SJ9KW9";
+
+/** A line as core's sweep writes it, with `over` in place. */
+function line(over: Record<string, unknown> = {}): string {
+	return JSON.stringify({
+		v: 1,
+		cell: "SJ9KW9",
+		session: "01a229ec-3991-7232-8001-69610712d2f9",
+		machine: "optimus",
+		hypha: HYPHA,
+		born: "2026-11-29T19:48:00-05:00",
+		ended: "2026-11-29T22:40:00-05:00",
+		how: "landed",
+		end_reason: "closed",
+		turns: 255,
+		eaten_usd: 24.61,
+		landings: ["core.nix#7622"],
+		ticked: [],
+		tip: {
+			tree: "necromass",
+			branch: "jitsusama/necromass",
+			commit: "a6ac7c08",
+		},
+		learnt: ["Ask for real samples first."],
+		undone: ["The dieback rule."],
+		title: "Necromass",
+		...over,
+	});
+}
+
+/** An assistant's message entry, as pi logs it, saying `text`. */
+function said(text: string): Record<string, unknown> {
+	return {
+		type: "message",
+		message: { role: "assistant", content: [{ type: "text", text }] },
+	};
+}
+
+describe("the humus", () => {
+	let humus: string;
+	beforeEach(() => {
+		humus = mkdtempSync(join(tmpdir(), "humus-"));
+	});
+	afterEach(() => rmSync(humus, { recursive: true, force: true }));
+
+	const day = (machine: string, name: string, lines: string[]): void => {
+		mkdirSync(join(humus, machine), { recursive: true });
+		writeFileSync(
+			join(humus, machine, `${name}.jsonl`),
+			`${lines.join("\n")}\n`,
+		);
+	};
+
+	it("is under XDG_STATE_HOME, else the home's state folder", () => {
+		expect(humusDir({ XDG_STATE_HOME: "/s" }, "/h")).toBe("/s/humus");
+		expect(humusDir({}, "/h")).toBe("/h/.local/state/humus");
+	});
+
+	it("answers one hypha's lines across machines, newest ended first", () => {
+		day("optimus", "2026-11-29", [
+			line(),
+			line({ session: "other", hypha: "QEST-ELSEWHERE" }),
+		]);
+		day("penelope", "2026-11-30", [
+			line({ session: "later", ended: "2026-11-30T01:00:00-05:00" }),
+		]);
+		const lines = necromassOf(HYPHA, { humus });
+		expect(lines.map((one) => one.session)).toEqual([
+			"later",
+			"01a229ec-3991-7232-8001-69610712d2f9",
+		]);
+	});
+
+	it("keeps a session's newest line alone, and skips a line cut short", () => {
+		day("optimus", "2026-11-29", [
+			line({ learnt: ["first read"] }),
+			'{"v":1,"session":',
+			line({ learnt: ["read again"], ended: "2026-11-29T22:41:00-05:00" }),
+		]);
+		const lines = necromassOf(HYPHA, { humus });
+		expect(lines).toHaveLength(1);
+		expect(lines[0]?.learnt).toEqual(["read again"]);
+	});
+
+	it("reads only the newest days it is given", () => {
+		day("optimus", "2026-11-01", [line({ session: "old" })]);
+		day("optimus", "2026-11-29", [line()]);
+		expect(
+			necromassOf(HYPHA, { humus, days: 1 }).map((one) => one.session),
+		).toEqual(["01a229ec-3991-7232-8001-69610712d2f9"]);
+	});
+
+	it("says the newest first, with how it ended, its tip and its own words", () => {
+		day("optimus", "2026-11-29", [line()]);
+		const read = firstRead(HYPHA, { humus }) ?? "";
+		expect(read).toContain("Cell SJ9KW9");
+		expect(read).toContain("landed, closed, after 255 turns and $24.61");
+		expect(read).toContain("branch jitsusama/necromass, commit a6ac7c08");
+		expect(read).toContain("- Ask for real samples first.");
+		expect(read).toContain("- The dieback rule.");
+		expect(firstRead("QEST-NONE", { humus })).toBeUndefined();
+		expect(firstRead(HYPHA, { humus: join(humus, "missing") })).toBeUndefined();
+	});
+});
+
+describe("a session's own words", () => {
+	it("are a necromass line alone on a line of an assistant's text, as JSON", () => {
+		expect(
+			ownWordsIn('Done.\nnecromass: {"learnt": ["a"], "undone": ["b"]}\n'),
+		).toEqual({ learnt: ["a"], undone: ["b"] });
+		expect(ownWordsIn('see necromass: {"learnt": []}')).toBeUndefined();
+		expect(ownWordsIn("necromass: {not json}")).toBeUndefined();
+	});
+
+	it("are never the ask's own example, so quoting the ask leaves no line", () => {
+		expect(ownWordsIn(ownWordsAsk("mesh_end from AAAAAAAA"))).toBeUndefined();
+	});
+
+	it("count only from the assistant", () => {
+		const line = 'necromass: {"learnt": ["a"]}';
+		expect(
+			entriesSayOwnWords([said(line)]),
+			"the assistant's line counts",
+		).toBe(true);
+		expect(
+			entriesSayOwnWords([
+				{
+					type: "message",
+					message: { role: "user", content: [{ type: "text", text: line }] },
+				},
+			]),
+			"the same line from the user doesn't",
+		).toBe(false);
+	});
+
+	it("are read from a log another process writes, from where an ask left it", () => {
+		const dir = mkdtempSync(join(tmpdir(), "own-words-"));
+		try {
+			const log = join(dir, "log.jsonl");
+			writeFileSync(log, `${JSON.stringify(said("working"))}\n`);
+			expect(logSaysOwnWords(log), "a log without the line").toBe(false);
+			const from = statSync(log).size;
+			appendFileSync(
+				log,
+				`${JSON.stringify(said('necromass: {"learnt": ["x"], "undone": []}'))}\n`,
+			);
+			expect(logSaysOwnWords(log, from), "the line written after the ask").toBe(
+				true,
+			);
+			expect(
+				logSaysOwnWords(log, statSync(log).size),
+				"nothing past the line",
+			).toBe(false);
+			expect(
+				logSaysOwnWords(join(dir, "gone.jsonl")),
+				"a log that isn't there",
+			).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("waiting for a session's own words", () => {
+	it("ends once they are written", async () => {
+		let looks = 0;
+		const written = await waitForOwnWords({
+			said: () => ++looks >= 3,
+			lookMs: 1,
+			waitMs: 5_000,
+		});
+		expect(written, "the wait answers that the line was written").toBe(true);
+		expect(looks).toBe(3);
+	});
+
+	it("gives up when its time passes, or a look throws throughout", async () => {
+		expect(
+			await waitForOwnWords({ said: () => false, lookMs: 1, waitMs: 20 }),
+			"a line never written",
+		).toBe(false);
+		expect(
+			await waitForOwnWords({
+				said: () => {
+					throw new Error("stale");
+				},
+				lookMs: 1,
+				waitMs: 20,
+			}),
+			"a look that always throws",
+		).toBe(false);
+	});
+});
