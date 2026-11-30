@@ -133,7 +133,7 @@ describe("a machine's grants to the strict profile", () => {
 		const given = { ...disk(undefined, "missing"), searchable: () => false };
 		expect(machineGrants(MACHINE_GRANTS, given), "no grant").toEqual(NONE);
 		expect(given.said.join("\n"), "why it grants nothing").toContain(
-			`the strict profile takes no grant from ${MACHINE_GRANTS}: its folder can't be searched, so whether it grants anything can't be told`,
+			`the strict profile and agent fence take no grant from ${MACHINE_GRANTS}: its folder can't be searched, so whether it grants anything can't be told`,
 		);
 	});
 

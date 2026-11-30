@@ -16,6 +16,10 @@
  * holds or lies in a door the fence keeps out (`NEVER_THROUGH`) or the
  * GitHub door's sessions, where every session's folder lies. The fence
  * lays the grants before its own doors, so a door it lays wins.
+ *
+ * Of `/dev`, a grant is bound back only below it, never `/dev` itself,
+ * which would lay the host's every device back; which devices below it
+ * are laid is `grantArgs`'s, which every caller's grants pass through.
  */
 
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
@@ -60,7 +64,7 @@ export function grantsTheFenceHides(
 		return !KEPT_OUT.some((name) => meets(from, name));
 	};
 	const hides = (path: string) =>
-		path === DEVICES || path.startsWith(`${DEVICES}/`) || inRuntime(path);
+		path.startsWith(`${DEVICES}/`) || inRuntime(path);
 	return {
 		read: grants.read.filter(hides),
 		write: grants.write.filter(hides),

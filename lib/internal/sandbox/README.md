@@ -32,7 +32,12 @@ sandbox its hour-long tokens.
   folder, in the plain form `fenceRuntimeDir` gives, so a slashed or
   relative `XDG_RUNTIME_DIR` can't slip a grant past the guard),
   through a reader a test may stand in for, and a served sandbox
-  takes no grant. One
+  takes no grant. The agent fence reads the same file and binds back
+  only what its own mounts hide (`../fence/fence-grants.ts`): an entry
+  below the runtime folder, and a device below `/dev`. Of `/dev`
+  only a single device file is laid (`grantArgs`), never a folder, a
+  link, `ptmx` or anything in `dri`, `pts` or `shm`, which the fence
+  lays itself; the rest are dropped without a word. One
   entry the fence can't honour refuses the whole file: a comma, a
   link, a folder any account may write along the way, a home, a
   folder the fence needs whole, `/proc`, `/sys`, `/tmp`, `/var/tmp`,

@@ -334,9 +334,9 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly gcloudSsh?: GcloudSsh;
 	/**
-	 * What the machine adds to the strict profile
-	 * (`../sandbox/machine-grants.ts`), bound in where they are, so the
-	 * fence's own `/dev` and emptied runtime folder don't hide them.
+	 * Of what the machine grants (`../sandbox/machine-grants.ts`), only
+	 * those the fence's own `/dev` and emptied runtime folder would hide
+	 * (`grantsTheFenceHides`), bound in where they are.
 	 */
 	readonly grants?: MachineGrants;
 	/**
@@ -464,7 +464,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...frozenRuntimeArgs(unfencedCompileRoots(place), disk),
 		...workerFolderArgs(place.workerSocket, exists),
 	];
-	const granted = grantArgs(place.grants, exists);
+	const granted = grantArgs(place.grants, disk);
 	if (place.runtimeDir) {
 		args.push("--perms", "0700", "--tmpfs", place.runtimeDir);
 		// Straight after the emptying, so every door laid below goes over
@@ -525,22 +525,48 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
  * `/dev` as one, as the render nodes are (`fence-gpu.ts`). After the
  * runtime folder is emptied, since a grant inside it would otherwise be
  * hidden. A path this machine lacks is left out, as the fence leaves out
- * every other: bubblewrap refuses to bind one.
+ * every other: bubblewrap refuses to bind one. Under `/dev` only a
+ * device itself is laid (`deviceGrantable`).
  */
 export function grantArgs(
 	grants: MachineGrants | undefined,
-	exists: (path: string) => boolean,
+	disk: Disk,
 ): string[] {
 	if (grants === undefined) return [];
 	const device = (path: string) => path.startsWith("/dev/");
-	const bound = (option: string) => (path: string) =>
-		exists(path) ? [option, path, path] : [];
+	const bound = (option: string) => (path: string) => {
+		const laid = device(path)
+			? deviceGrantable(path, disk)
+			: disk.kind(path) !== undefined;
+		return laid ? [option, path, path] : [];
+	};
 	return [
 		...grants.read.flatMap(bound("--ro-bind")),
 		...grants.write.flatMap((path) =>
 			bound(device(path) ? "--dev-bind" : "--bind")(path),
 		),
 	];
+}
+
+/**
+ * What the fence lays in its own `/dev`, as paths from it: the render
+ * nodes in `dri`, never its card nodes (`fence-gpu.ts`), and its own
+ * terminals and shared memory, `ptmx` among them.
+ */
+const OWN_DEVICES: readonly string[] = ["dri", "pts", "ptmx", "shm"];
+
+/**
+ * Whether a granted `path` under `/dev` is laid: only a device itself,
+ * as the render nodes are, never a folder, which brings every device in
+ * it, nor a link, which binds wherever it leads, nor anything in what the
+ * fence lays there of its own.
+ */
+function deviceGrantable(path: string, disk: Disk): boolean {
+	const from = path.slice("/dev/".length);
+	const own = OWN_DEVICES.some(
+		(name) => from === name || from.startsWith(`${name}/`),
+	);
+	return !own && disk.kind(path) === "file";
 }
 
 /**
