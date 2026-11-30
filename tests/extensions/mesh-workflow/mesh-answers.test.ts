@@ -180,6 +180,17 @@ describe("an answer", () => {
 		});
 
 		expect(await readBack()).toContain("\n  unanswered after 0 min");
+		fromElsewhere({
+			from: "WCJQSG",
+			to: ["@P9R1KI"],
+			re: proposed.id,
+			text: "its tests are green now",
+		});
+		const followedUp = await readBack();
+		expect(followedUp, "the proposer's own follow-up").toContain(
+			"\n  unanswered after 0 min",
+		);
+		expect(followedUp).not.toContain("answered by WCJQSG");
 		const confirmed = fromElsewhere({
 			from: "P9R1KI",
 			to: ["@WCJQSG"],

@@ -19,12 +19,10 @@
  */
 
 import type { Message } from "./message.ts";
+import { MOST_THREAD_DEPTH } from "./thread.ts";
 
 /** How far back a question is still listed as open. */
 export const UNANSWERED_WITHIN_MS = 2 * 60 * 60 * 1000;
-
-/** How far up a thread an answer is followed, a guard against loops. */
-const MOST_THREAD_DEPTH = 20;
 
 /** A question, and the addresses it went to that have not answered. */
 export interface Open {

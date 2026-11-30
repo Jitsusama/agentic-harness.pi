@@ -568,6 +568,54 @@ describe("asking again", () => {
 		).not.toContain("has had no answer");
 	});
 
+	it("still tells the asker when its peer's confirmation reaches only the proposer", async () => {
+		const { sent, tools } = await start();
+		peer("session-w", ["WCJQSG"], []);
+		await tools.get("mesh_send")?.execute("call-1", {
+			to: "WCJQSG",
+			intent: "question",
+			text: "is equilibrius ready again?",
+		});
+		const asked = sentOut().at(-1);
+		expect(asked?.intent).toBe("question");
+		const proposed = fromElsewhere({
+			from: "A2VLJN",
+			pid: process.pid + 2,
+			to: ["@7M6JKG"],
+			text: "it may be, once its tests pass",
+			re: asked?.id,
+			proposes: true,
+		});
+		fromElsewhere({
+			to: ["@A2VLJN"],
+			text: "yes, as proposed",
+			re: proposed.id,
+		});
+		// Read after the confirmation, so it has been taken by then.
+		const after = fromElsewhere({
+			from: "A2VLJN",
+			pid: process.pid + 2,
+			to: ["@7M6JKG"],
+			text: "noted",
+		});
+		await vi.waitFor(() =>
+			expect(
+				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+					"7M6JKG",
+				]),
+			).toBe(after.id),
+		);
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+
+		await vi.waitFor(() =>
+			expect(sent.map((one) => one.message.content).join("\n")).toContain(
+				"has had no answer from WCJQSG",
+			),
+		);
+	});
+
 	it("asks nothing again once this peer confirms an answer proposed for it", async () => {
 		const { sent, tools } = await start();
 		peer("session-w", ["WCJQSG"], []);
@@ -586,11 +634,14 @@ describe("asking again", () => {
 		});
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
 			intent: "fyi",
 			text: "yes, as proposed",
 			re: proposed.id.slice(-8),
 		});
+		expect(sentOut().at(-1)?.to, "the proposer and the asker").toEqual([
+			"@A2VLJN",
+			"@WCJQSG",
+		]);
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();

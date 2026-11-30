@@ -10,6 +10,7 @@ import {
 	answersQuestion,
 	depthOf,
 	idNamed,
+	MOST_THREAD_DEPTH,
 	mayReplace,
 } from "../../../lib/mesh/thread.ts";
 
@@ -80,6 +81,52 @@ describe("what a reply answers", () => {
 		expect(answeredBy(plain, read), "never past a plain answer").toEqual([
 			confirmed.id,
 		]);
+	});
+
+	it("reaches an ask above a proposal only for a replier it was asked of", () => {
+		const asked = message("1-WCJQSG-7-aaaaaaaa", { to: ["@P9R1KI"] });
+		const proposed = message("2-LUQ49E-8-bbbbbbbb", {
+			from: "LUQ49E",
+			re: asked.id,
+			proposes: true,
+		});
+		const followUp = message("3-LUQ49E-8-cccccccc", {
+			from: "LUQ49E",
+			re: proposed.id,
+		});
+		const confirmed = message("4-QX7AAA-9-dddddddd", {
+			from: "QX7AAA",
+			re: proposed.id,
+		});
+		const read = holding(asked, proposed, followUp, confirmed);
+
+		expect(answeredBy(followUp, read), "the proposer's own").toEqual([
+			proposed.id,
+		]);
+		expect(answeredBy(confirmed, read), "by one address").toEqual([
+			proposed.id,
+		]);
+		expect(
+			answeredBy(confirmed, read, ["QX7AAA", "P9R1KI"]),
+			"by another it goes by",
+		).toEqual([proposed.id, asked.id]);
+	});
+
+	it("follows proposals up a thread no deeper than an answer is followed", () => {
+		const chain = [message("0-A-1-00000000")];
+		for (let n = 1; n <= MOST_THREAD_DEPTH + 5; n++) {
+			chain.push(
+				message(`${n}-A-1-${String(n).padStart(8, "0")}`, {
+					re: chain[n - 1]?.id,
+					proposes: true,
+				}),
+			);
+		}
+		const reply = message("99-B-1-99999999", { re: chain.at(-1)?.id });
+
+		expect(answeredBy(reply, holding(...chain, reply))).toHaveLength(
+			MOST_THREAD_DEPTH,
+		);
 	});
 
 	it("ends a loop of proposals", () => {

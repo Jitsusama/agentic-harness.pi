@@ -608,6 +608,17 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		named.length === 0
 	) {
 		chosen.push(homeOf(asker.from));
+		// A reply under a proposal answers the ask it was proposed for, so
+		// it goes to that asker too, who would otherwise never hear it.
+		const proposedFor =
+			asker.proposes && asker.re ? at.transport.read(asker.re) : undefined;
+		if (
+			proposedFor &&
+			!sentBy(proposedFor, self) &&
+			proposedFor.from !== asker.from
+		) {
+			chosen.push(homeOf(proposedFor.from));
+		}
 	}
 	const aimed =
 		meant.length > 0 && !sameGroups(chosen, meant) ? meant : undefined;

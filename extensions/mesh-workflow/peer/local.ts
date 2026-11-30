@@ -89,8 +89,10 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 					sent: (message) => {
 						m.seen.add(message.id);
 						// A proposal pays nothing; a reply to one pays what it proposed for.
-						for (const re of answeredBy(message, (id) =>
-							m.transport.read(id),
+						for (const re of answeredBy(
+							message,
+							(id) => m.transport.read(id),
+							m.peer?.addresses ?? [message.from],
 						)) {
 							m.owing.paid(re);
 						}

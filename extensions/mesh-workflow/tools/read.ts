@@ -294,13 +294,28 @@ async function questionStates(
 		ids.filter((id) => id > first),
 	);
 	// A proposal answers nothing, and a reply to one answers what it was
-	// proposed for; every proposal that counts came after the question.
+	// proposed for when its sender was asked; every proposal that counts
+	// came after the question. A pivot is taken up, not answered, so what
+	// replies to one is read as it is, as its state below says.
 	const byId = new Map(
-		later.flatMap((one) => (one ? [[one.id, one] as const] : [])),
+		[...asked, ...later].flatMap((one) =>
+			one ? [[one.id, one] as const] : [],
+		),
 	);
+	const pivots = new Set(
+		asked.filter((one) => one.intent === "pivot").map((one) => one.id),
+	);
+	const addressesOf = (from: string): readonly string[] =>
+		present.find((one) => one.addresses.includes(from))?.addresses ?? [from];
 	for (const one of later) {
 		if (one === undefined || sentBy(one, self)) continue;
-		for (const re of answeredBy(one, (id) => byId.get(id))) {
+		const credited =
+			one.re !== undefined && pivots.has(one.re)
+				? [one.re]
+				: answeredBy(one, (id) => byId.get(id), addressesOf(one.from)).filter(
+						(re) => !pivots.has(re),
+					);
+		for (const re of credited) {
 			answers.set(re, [...(answers.get(re) ?? []), one]);
 		}
 	}

@@ -29,6 +29,9 @@ export interface Self {
  */
 const DEEPEST_COUNTED = 16;
 
+/** How far up a thread an answer is followed to what it answers. */
+export const MOST_THREAD_DEPTH = 20;
+
 /**
  * How many answers deep a message is: none for one that answers
  * nothing, one for an answer, two for an answer to that. An answer to
@@ -50,23 +53,42 @@ export function depthOf(message: Message, read: Reader): number {
 /**
  * The messages a reply answers: none for one that only proposes an
  * answer, else the one it names and, since a proposal answers nothing,
- * whatever each proposal above it in turn was proposed for. So a plain
- * reply confirming a proposal answers the ask the proposal was put to.
+ * whatever each proposal above it in turn was proposed for, when the
+ * replier is among those it was asked of. So the asked peer confirming
+ * a proposal answers the ask, and nobody else's reply under it does,
+ * the proposer's own follow-up among them. `replier` is every address
+ * its sender goes by.
  */
-export function answeredBy(message: Message, read: Reader): string[] {
+export function answeredBy(
+	message: Message,
+	read: Reader,
+	replier: readonly string[] = [message.from],
+): string[] {
 	if (message.proposes || message.re === undefined) return [];
 	const answered = [message.re];
+	const seen = new Set(answered);
 	let above = read(message.re);
 	while (
 		above?.proposes &&
 		above.re !== undefined &&
-		!answered.includes(above.re) &&
-		answered.length < DEEPEST_COUNTED
+		!seen.has(above.re) &&
+		seen.size < MOST_THREAD_DEPTH
 	) {
-		answered.push(above.re);
-		above = read(above.re);
+		seen.add(above.re);
+		const ask = read(above.re);
+		if (ask && askedOf(ask, replier)) answered.push(above.re);
+		above = ask;
 	}
 	return answered;
+}
+
+/** Whether a message was asked of one of these addresses, or of a group. */
+function askedOf(ask: Message, replier: readonly string[]): boolean {
+	const named = ask.to.filter((group) => group.startsWith("@"));
+	return (
+		named.length === 0 ||
+		named.some((group) => replier.includes(group.slice(1)))
+	);
 }
 
 /** Whether this message answers one this peer sent. */
