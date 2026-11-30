@@ -68,6 +68,7 @@ function hookOver(
 	files: Map<string, string>,
 	format = "module-typescript",
 	trusted = true,
+	strippedBy?: string,
 ) {
 	const kept: [string, string][] = [];
 	const touched: string[] = [];
@@ -88,6 +89,7 @@ function hookOver(
 		keep: (file, text) => kept.push([file, text]),
 		trusted: () => trusted,
 		touch: (file) => touched.push(file),
+		...(strippedBy === undefined ? {} : { strippedBy }),
 	});
 	return { load, read, strip, nextLoad, kept, touched };
 }
@@ -149,6 +151,18 @@ describe("strippedSourceLoad", () => {
 
 		const names = kept.map(([file]) => file);
 		expect(new Set(names).size, names.join(" ")).toBe(3);
+	});
+
+	it("keeps a module apart by the strip that made it, so a mended strip reads nothing an older one kept", () => {
+		const files = new Map([[fileURLToPath(URL_A), "one"]]);
+		const older = hookOver(files, "module-typescript", true, "strip one");
+		older.load(URL_A, CONTEXT, older.nextLoad);
+		const [file, text] = older.kept[0] ?? ["", ""];
+		files.set(file, text);
+		const mended = hookOver(files, "module-typescript", true, "strip two");
+		mended.load(URL_A, CONTEXT, mended.nextLoad);
+		expect(mended.strip, "the mended strip ran again").toHaveBeenCalledOnce();
+		expect(mended.kept.map(([name]) => name)).not.toContain(file);
 	});
 
 	it("leaves to node what it would strip as CommonJS, and keeps none of it", () => {

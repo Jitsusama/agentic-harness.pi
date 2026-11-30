@@ -66,6 +66,11 @@ export interface LoadParts {
 	readonly trusted?: () => boolean;
 	/** Told of each entry it reads back. */
 	readonly touch?: (file: string) => void;
+	/**
+	 * What names the strip itself, its code's hash, so an entry an older
+	 * strip kept is never read by a mended one; none by default.
+	 */
+	readonly strippedBy?: string;
 }
 
 /** A load hook keeping in `folder` what node strips. */
