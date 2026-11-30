@@ -123,6 +123,39 @@ describe("push, in a checkout with a push check", () => {
 		const refused = await work({ action: "push", replace: true });
 
 		expect(refused.text).toContain("lease was refused");
+		expect(refused.text).not.toContain("push check not run");
+		// The check ran and fetched, so a lease read now would name theirs.
+		await expect(git(path, "rev-parse", "origin/topic")).resolves.toBe(theirs);
+		await expect(
+			git(path, "ls-remote", "origin", "refs/heads/topic"),
+		).resolves.toContain(theirs);
+	});
+
+	it("refuses a replace over a branch another made before this tree saw it", async () => {
+		const path = await checkedTree("git fetch -q origin");
+		const origin = await git(path, "remote", "get-url", "origin");
+		const other = join(scratchDir(), "other");
+		await git(scratchDir(), "clone", "-q", origin, other);
+		await git(other, "checkout", "-q", "-b", "topic");
+		await git(
+			other,
+			"-c",
+			"user.name=Someone Else",
+			"-c",
+			"user.email=else@example.com",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"theirs",
+		);
+		await git(other, "push", "-q", "origin", "topic");
+		const theirs = await git(other, "rev-parse", "HEAD");
+
+		const refused = await work({ action: "push", replace: true });
+
+		expect(refused.text).toContain("lease was refused");
+		await expect(git(path, "rev-parse", "origin/topic")).resolves.toBe(theirs);
 		await expect(
 			git(path, "ls-remote", "origin", "refs/heads/topic"),
 		).resolves.toContain(theirs);

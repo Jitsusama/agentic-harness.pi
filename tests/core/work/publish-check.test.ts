@@ -228,9 +228,19 @@ describe("a push with a push check", () => {
 	it("leases what the remote held before its check, not after", async () => {
 		// A fetch during a check of up to 900 seconds would move a lease
 		// read at the push onto someone else's new work.
-		const { exec, calls } = fakeExec(ahead);
+		const replies = treeHolding("2222222222222222222222222222222222222222");
+		const { exec, calls } = fakeExec(replies);
 		const { checks } = checksOf(CHECK);
-		const { runCheck } = runEnding({ code: 0 });
+		// The check fetches, moving the tracking ref to another's commit.
+		const runCheck = async () => {
+			const held = replies.find((reply) =>
+				reply.when.includes("refs/remotes/origin/topic"),
+			);
+			if (held !== undefined) {
+				held.stdout = "3333333333333333333333333333333333333333\n";
+			}
+			return { code: 0, stdout: "", stderr: "" };
+		};
 
 		await createGitPublisher({ exec, checks, runCheck }).push(TREE, {
 			replace: true,
@@ -242,14 +252,36 @@ describe("a push with a push check", () => {
 		);
 	});
 
+	it("leases the branch as absent when this tree never saw it on the remote", async () => {
+		// Left bare, the lease would read the ref a fetching check made,
+		// naming another's commit, and push over it.
+		const { exec, calls } = fakeExec(
+			ahead.map((reply) =>
+				reply.when.includes("refs/remotes/origin/topic")
+					? { when: reply.when, code: 1 }
+					: reply,
+			),
+		);
+		const { checks } = checksOf(CHECK);
+		const { runCheck } = runEnding({ code: 0 });
+
+		await createGitPublisher({ exec, checks, runCheck }).push(TREE, {
+			replace: true,
+		});
+
+		const push = calls.find((call) => call.args.includes("push"))?.args;
+		expect(push).toContain("--force-with-lease=refs/heads/topic:");
+	});
+
 	it("says a checked first push could not be tracked when git refuses", async () => {
-		const { exec } = fakeExec([
+		const { exec, calls } = fakeExec([
 			{ when: ["branch.topic.remote origin"] },
 			{
 				when: ["branch.topic.merge refs/heads/topic"],
 				code: 255,
 				stderr: "error: could not lock config file .git/config\n",
 			},
+			{ when: ["--unset"] },
 			{ when: ["config", "--get", "branch.topic.remote"], code: 1 },
 			...ahead.filter((reply) => !reply.when.includes("config")),
 		]);
@@ -265,6 +297,12 @@ describe("a push with a push check", () => {
 			tracked: false,
 			untracked: "error: could not lock config file .git/config",
 		});
+		// The remote it wrote is put back, or the next push would go there.
+		expect(
+			calls.some((call) =>
+				call.args.join(" ").endsWith("config --unset branch.topic.remote"),
+			),
+		).toBe(true);
 	});
 
 	it("refuses when the branch moved while its check ran", async () => {

@@ -228,7 +228,10 @@ async function checkDue(
  * Gives `branch` its upstream on `remote`, as `push --set-upstream`
  * would, saying why when git refuses. Written as the two settings, not
  * through a short name, which a local branch or tag named like the
- * remote's can make ambiguous (#2557's light round 2, A).
+ * remote's can make ambiguous (#2557's light round 2, A). Git writes
+ * each under its own lock, so when one fails both are put back as they
+ * were: a remote left rewritten would be where the next push went
+ * (#2557's light round 3, A).
  */
 async function setUpstream(
 	exec: Exec,
@@ -240,13 +243,45 @@ async function setUpstream(
 		[`branch.${branch}.remote`, remote],
 		[`branch.${branch}.merge`, `refs/heads/${branch}`],
 	];
+	const before = await Promise.all(
+		settings.map(([key]) => ask(exec, treePath, ["config", "--get", key])),
+	);
 	for (const [key, value] of settings) {
 		const set = await exec("git", ["-C", treePath, "config", key, value]);
-		if (set.code !== 0) {
-			return set.stderr.trim() || `git config ${key} exited ${set.code}`;
-		}
+		if (set.code === 0) continue;
+		const why = set.stderr.trim() || `git config ${key} exited ${set.code}`;
+		return (await putBack(exec, treePath, settings, before))
+			? why
+			: `${why}; its old upstream settings could not be put back`;
 	}
 	return undefined;
+}
+
+/** What `git config --unset` exits with when there was nothing to unset, which is as it was. */
+const UNSET_NOTHING = 5;
+
+/** Settings put back to `before`, unset where they had none; whether all were. */
+async function putBack(
+	exec: Exec,
+	treePath: string,
+	settings: readonly (readonly [string, string])[],
+	before: readonly (string | undefined)[],
+): Promise<boolean> {
+	let all = true;
+	for (const [index, [key]] of settings.entries()) {
+		const old = before[index];
+		const back =
+			old === undefined
+				? await exec("git", ["-C", treePath, "config", "--unset", key])
+				: await exec("git", ["-C", treePath, "config", key, old]);
+		if (
+			back.code !== 0 &&
+			!(old === undefined && back.code === UNSET_NOTHING)
+		) {
+			all = false;
+		}
+	}
+	return all;
 }
 
 /** Words the shell takes as one, quoted only when they need it. */
