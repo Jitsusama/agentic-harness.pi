@@ -56,8 +56,9 @@ export const BACK_UNTYPED =
  * Said when the machine's word can't be read: it may hold an absence
  * begun after any line typed here, which saying they are back would end.
  */
-export const BACK_UNREAD =
-	"Away mode stays on: the machine's away word can't be read, so whether the user is back can't be told from here. Only /away off ends it.";
+export function backUnread(path: string): string {
+	return `The machine's away word at ${path} can't be read, so whether any session is still away can't be told, and none was told the user is back. A line the user types ends away mode in the session it is typed in; /away off rewrites the word.`;
+}
 
 /** Said in the void, which stays at hand while the rest of the machine is away. */
 export const VOID_AWAY =

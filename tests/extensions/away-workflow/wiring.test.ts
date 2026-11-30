@@ -1027,7 +1027,10 @@ describe("across the machine", () => {
 
 		const answer = await pi.sayBack();
 
-		expect(answer).toContain("word can't be read");
+		expect(answer).toContain(`word at ${machineAwayPath()} can't be read`);
+		expect(answer, "nor said to stay on, away or not").not.toContain(
+			"stays on",
+		);
 		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
 			"not a word",
 		);
@@ -1043,7 +1046,7 @@ describe("across the machine", () => {
 
 		const answer = await pi.sayBack();
 
-		expect(answer).toContain("word can't be read");
+		expect(answer).toContain("none was told the user is back");
 		expect(readFileSync(machineAwayPath(), "utf8"), "left as it was").toBe(
 			"not a word",
 		);
@@ -1056,8 +1059,29 @@ describe("across the machine", () => {
 
 		const answer = await pi.sayBack();
 
-		expect(answer).not.toContain("Away mode stays on");
-		expect(readMachineWord()?.away).toBeUndefined();
+		expect(answer).toContain("Away mode has ended on every session");
+	});
+
+	it("says the person is back when no word was ever written", async () => {
+		rmSync(machineAwayPath(), { force: true });
+		const pi = activate();
+		await pi.fire("session_start");
+
+		const answer = await pi.sayBack();
+
+		expect(answer).toContain("Away mode has ended on every session");
+	});
+
+	it("finds the void under the state folder the session was started with", async () => {
+		const state = process.env.XDG_STATE_HOME;
+		if (!state) throw new Error("the test sandbox sets XDG_STATE_HOME");
+		const pi = activate({ cwd: join(state, "void") });
+		await pi.fire("session_start");
+
+		await pi.command("away", "overnight work");
+
+		expect(readMachineWord()?.away, "the machine goes").toBeDefined();
+		expect(isAway(), "the void stays at hand").toBe(false);
 	});
 
 	it("says the others couldn't be told from a session with no window", async () => {
