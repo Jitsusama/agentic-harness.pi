@@ -606,6 +606,8 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// what it says, a live check's PONG went to #all on 2026-10-25 and
 	// never reached the peer waiting on it.
 	const asker = answersNamed ? at.transport.read(answersNamed) : undefined;
+	// Who asked what a proposal answered, when this reply goes to them too.
+	let proposalAsker: string | undefined;
 	if (
 		chosen.length === 0 &&
 		asker &&
@@ -626,7 +628,8 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 			proposedFor.from !== asker.from &&
 			askedOf(proposedFor, () => at.peer.addresses)
 		) {
-			chosen.push(homeOf(proposedFor.from));
+			proposalAsker = homeOf(proposedFor.from);
+			chosen.push(proposalAsker);
 		}
 	}
 	const aimed =
@@ -714,11 +717,10 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// in the work realm sat unread while it waited on them.
 	// Whoever wrote what this answers goes by its address here, presence
 	// or none, as the machine's crossing holds do.
-	const unheard = unheardOf(
-		unbarred,
-		standing,
-		asker ? [homeOf(asker.from)] : [],
-	);
+	const unheard = unheardOf(unbarred, standing, [
+		...(asker ? [homeOf(asker.from)] : []),
+		...(proposalAsker ? [proposalAsker] : []),
+	]);
 	// No peer can join a group longer than one may run, nor any part of
 	// it, so what is written there would be read by nobody, ever.
 	const tooLong = unbarred.filter(

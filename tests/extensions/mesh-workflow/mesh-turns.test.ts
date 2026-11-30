@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GLANCE, NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import { SESSION_WOKEN } from "../../../lib/internal/session/park.ts";
+import { ALL } from "../../../lib/mesh/group.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	fixture,
@@ -335,6 +336,46 @@ describe("an act", () => {
 			why: ["about this peer's work, answered already"],
 		});
 	});
+
+	// A confirmation under a proposal answers the question above it only
+	// when it comes from a peer the question was put to.
+	for (const [confirmer, answered] of [
+		["P9R1KI", true],
+		["QX7AAA", false],
+	] as const) {
+		it(`reads a question as answered already when ${confirmer} confirms what was proposed: ${answered}`, async () => {
+			const { sent } = await startSession({}, { isIdle: () => true });
+
+			const asked = fromElsewhere({
+				intent: "question",
+				to: [ALL, "@P9R1KI"],
+				text: "P9R1KI: can you look at 7M6JKG's tests?",
+			});
+			const proposed = fromElsewhere({
+				from: "A2VLJN",
+				pid: process.pid + 2,
+				to: ["@WCJQSG"],
+				re: asked.id,
+				proposes: true,
+				text: "P9R1KI could",
+			});
+			fromElsewhere({
+				from: confirmer,
+				pid: process.pid + 3,
+				to: ["@WCJQSG"],
+				re: proposed.id,
+				text: "yes, on it",
+			});
+
+			await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0));
+			const whys = sent.flatMap((one) =>
+				JSON.stringify(one.message.details ?? ""),
+			);
+			expect(whys.some((why) => why.includes("answered already"))).toBe(
+				answered,
+			);
+		});
+	}
 
 	it("asks no classifier about what names this peer", async () => {
 		const calls: unknown[] = [];
@@ -734,6 +775,39 @@ describe("asking again", () => {
 		expect(
 			sent.map((one) => String(one.message.content)).join("\n"),
 		).not.toContain("has had no answer");
+	});
+
+	// One asker has no presence (a terminal, the node, a lapsed entry), so
+	// the reply's route must hold it as known, as it does a direct asker.
+	it("writes a reply under a proposal to its asker though no presence names it", async () => {
+		const { tools } = await start();
+		const asked = fromElsewhere({
+			intent: "question",
+			to: ["@7M6JKG"],
+			text: "ready?",
+		});
+		const proposed = fromElsewhere({
+			from: "A2VLJN",
+			pid: process.pid + 2,
+			to: ["@7M6JKG"],
+			text: "it looks ready",
+			re: asked.id,
+			proposes: true,
+		});
+		await vi.waitFor(() =>
+			expect(
+				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+					"7M6JKG",
+				]),
+			).toBe(proposed.id),
+		);
+		const answer = await tools.get("mesh_send")?.execute("call-1", {
+			intent: "fyi",
+			text: "yes, as proposed",
+			re: proposed.id.slice(-8),
+		});
+		expect(sentOut().at(-1)?.to).toEqual(["@A2VLJN", "@WCJQSG"]);
+		expect(answer?.content[0]?.text).not.toContain("Not written to");
 	});
 
 	describe("a reply under a proposal goes to the proposer alone", () => {
