@@ -9,12 +9,29 @@
  * catch-up's cases need the live ones beside them to show both hold.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import {
+	closeSync,
+	constants,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { Delivered } from "../../../extensions/mesh-workflow/delivery.ts";
+import {
+	CATCH_UP_FAILED,
+	type Delivered,
+} from "../../../extensions/mesh-workflow/delivery.ts";
+import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
 import { SWEPT_STAMP } from "../../../lib/mesh/retention.ts";
-import { folderTransport } from "../../../lib/mesh/transport.ts";
+import {
+	dayOf,
+	folderTransport,
+	stampedAt,
+} from "../../../lib/mesh/transport.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -39,26 +56,48 @@ const listing = vi.hoisted(() => ({
 	dirs: undefined as string[] | undefined,
 	off: undefined as string[] | undefined,
 }));
-// The files read, on the thread and off it, while a test keeps a list
-// of them.
+// The files opened to be read, on the thread and off it, while a test
+// keeps a list of them.
 const reading = vi.hoisted(() => ({
 	files: undefined as string[] | undefined,
 	off: undefined as string[] | undefined,
+	// A file whose open off the thread fails with this code while set.
+	failing: undefined as { name: string; code: string } | undefined,
+	// The files read off the thread that have been closed again.
+	closed: undefined as string[] | undefined,
 }));
-// A read off the thread held until a test lets it on: the first of the
-// file named, which says so as it is held, and the first read of it that
-// comes back once let on.
+// A read off the thread held until a test lets it on: the first open of
+// the file at this path, which says so as it is held, and, let on, says
+// so again once that read has closed its file, whoever else reads it.
 const holding = vi.hoisted(() => ({
-	name: undefined as string | undefined,
+	path: undefined as string | undefined,
 	held: () => {},
-	readOf: undefined as string | undefined,
 	read: () => {},
 	open: Promise.resolve(),
 	dir: undefined as string | undefined,
 	listed: () => {},
 	listOpen: Promise.resolve(),
 	closed: () => {},
+	names: undefined as string | undefined,
+	named: () => {},
+	namesOpen: Promise.resolve(),
 }));
+// A group whose joining throws, as a presence that can't be written does:
+// an invite to it throws as it is taken.
+const { THROWS_JOINING } = vi.hoisted(() => ({
+	THROWS_JOINING: "#throws-joining",
+}));
+vi.mock("../../../lib/mesh/group.ts", async (importOriginal) => {
+	const group =
+		await importOriginal<typeof import("../../../lib/mesh/group.ts")>();
+	return {
+		...group,
+		isJoinable: (name: string) => {
+			if (name === THROWS_JOINING) throw new Error("no room to join");
+			return group.isJoinable(name);
+		},
+	};
+});
 vi.mock("node:fs", async (importOriginal) => {
 	const fs = await importOriginal<typeof import("node:fs")>();
 	return {
@@ -67,10 +106,10 @@ vi.mock("node:fs", async (importOriginal) => {
 			listing.dirs?.push(String(args[0]));
 			return fs.readdirSync(...args);
 		}) as typeof fs.readdirSync,
-		readFileSync: ((...args: Parameters<typeof fs.readFileSync>) => {
+		openSync: ((...args: Parameters<typeof fs.openSync>) => {
 			reading.files?.push(String(args[0]));
-			return fs.readFileSync(...args);
-		}) as typeof fs.readFileSync,
+			return fs.openSync(...args);
+		}) as typeof fs.openSync,
 		watch: ((...args: Parameters<typeof fs.watch>) => {
 			if (basename(String(args[0])) === "messages") watching.messages += 1;
 			watching.armed?.();
@@ -103,28 +142,61 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			}) as typeof folder.close;
 			return folder;
 		}) as typeof fs.opendir,
-		readFile: (async (...args: Parameters<typeof fs.readFile>) => {
-			reading.off?.push(String(args[0]));
-			if (holding.name && String(args[0]).endsWith(holding.name)) {
-				holding.name = undefined;
+		readdir: (async (...args: Parameters<typeof fs.readdir>) => {
+			if (holding.names && String(args[0]) === holding.names) {
+				holding.names = undefined;
+				holding.named();
+				await holding.namesOpen;
+			}
+			return fs.readdir(...args);
+		}) as typeof fs.readdir,
+		open: (async (...args: Parameters<typeof fs.open>) => {
+			const path = String(args[0]);
+			reading.off?.push(path);
+			if (reading.failing && path.endsWith(reading.failing.name)) {
+				throw Object.assign(new Error(`${reading.failing.code}: ${path}`), {
+					code: reading.failing.code,
+				});
+			}
+			const held = holding.path !== undefined && path === holding.path;
+			if (held) {
+				holding.path = undefined;
 				holding.held();
 				await holding.open;
 			}
-			// A settled message's read at the top fails, and its reader goes on
-			// to its day's folder, so only a read that comes back counts.
-			const read = await fs.readFile(...args);
-			if (holding.readOf && String(args[0]).endsWith(holding.readOf)) {
-				holding.readOf = undefined;
-				holding.read();
+			const opened = await fs.open(...args);
+			const closed = reading.closed;
+			if (closed) {
+				const close = opened.close.bind(opened);
+				opened.close = (async () => {
+					try {
+						await close();
+					} finally {
+						closed.push(path);
+					}
+				}) as typeof opened.close;
 			}
-			return read;
-		}) as typeof fs.readFile,
+			if (held) {
+				const read = holding.read;
+				const close = opened.close.bind(opened);
+				// Said once it has been read, as its file is closed.
+				opened.close = (async () => {
+					try {
+						await close();
+					} finally {
+						read();
+					}
+				}) as typeof opened.close;
+			}
+			return opened;
+		}) as typeof fs.open,
 	};
 });
 
 /**
- * Hold the first read off the thread of this message until `release`;
- * `read` settles once, let go, it has read.
+ * Hold the first read off the thread of this message's file, at the top
+ * or in its day's folder, until `release`; `read` settles once that read,
+ * let go, has read it.
  */
 function holdRead(id: string): {
 	held: Promise<void>;
@@ -133,10 +205,7 @@ function holdRead(id: string): {
 } {
 	let release = () => {};
 	holding.open = new Promise((resolve) => {
-		release = () => {
-			holding.readOf = `${id}.json`;
-			resolve();
-		};
+		release = resolve;
 	});
 	const held = new Promise<void>((resolve) => {
 		holding.held = resolve;
@@ -144,8 +213,41 @@ function holdRead(id: string): {
 	const read = new Promise<void>((resolve) => {
 		holding.read = resolve;
 	});
-	holding.name = `${id}.json`;
+	const messages = join(fixture.paths.mesh, "messages");
+	const top = join(messages, `${id}.json`);
+	holding.path = existsSync(top)
+		? top
+		: join(messages, dayOf(id) ?? "", `${id}.json`);
 	return { held, read, release };
+}
+
+/**
+ * Lets go a read a pipe holds in its open: opened to be written, without
+ * waiting, and closed, it reads as ended. A pipe no reader holds can't
+ * be opened so, and needs nothing.
+ */
+function unblock(pipe: string): void {
+	try {
+		closeSync(openSync(pipe, constants.O_WRONLY | constants.O_NONBLOCK));
+	} catch {
+		// No read waits on it.
+	}
+}
+
+/**
+ * Hold the first read of this folder's names off the thread until
+ * `release`, as a look lists who is present; `held` says it is held.
+ */
+function holdNames(dir: string): { held: Promise<void>; release: () => void } {
+	let release = () => {};
+	holding.namesOpen = new Promise((resolve) => {
+		release = resolve;
+	});
+	const held = new Promise<void>((resolve) => {
+		holding.named = resolve;
+	});
+	holding.names = dir;
+	return { held, release };
 }
 
 /**
@@ -180,8 +282,10 @@ beforeEach(() => {
 	listing.off = undefined;
 	reading.files = undefined;
 	reading.off = undefined;
-	holding.name = undefined;
-	holding.readOf = undefined;
+	reading.failing = undefined;
+	reading.closed = undefined;
+	holding.names = undefined;
+	holding.path = undefined;
 });
 
 // A deaf watcher the mesh never armed through this fake proves nothing:
@@ -265,7 +369,12 @@ describe("a message never lost", () => {
 		);
 
 	/** A question to this peer, or `to`, stamped at this time, kept in its day's folder. */
-	const settled = (at: number, text: string, to = ["@7M6JKG"]): string => {
+	const settled = (
+		at: number,
+		text: string,
+		to = ["@7M6JKG"],
+		over: Record<string, unknown> = {},
+	): string => {
 		const id = `${at}-WCJQSG-7-dddddddd`;
 		mkdirSync(dayFolder(at), { recursive: true });
 		writeFileSync(
@@ -279,6 +388,7 @@ describe("a message never lost", () => {
 				intent: "question",
 				text,
 				pid: 7,
+				...over,
 			}),
 		);
 		return id;
@@ -477,6 +587,131 @@ describe("a message never lost", () => {
 		await vi.waitFor(() => expect(marker()).toBe(lately.id));
 	});
 
+	it("holds the marker behind a message whose file couldn't be read now, for the next start", async () => {
+		// Read as no message, one whose file failed for want of a free file
+		// descriptor was let go, so the marker passed it and no start had it.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const yesterday = settled(now - day, "7M6JKG: yesterday?");
+		const lately = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: lately?",
+		});
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		reading.failing = { name: `${yesterday}.json`, code: "EMFILE" };
+		const first = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() =>
+			expect(handed(first.sent)).toEqual(["7M6JKG: lately?"]),
+		);
+		expect(marker(), "the marker, behind the message unread").toBe(floor);
+		reading.failing = undefined;
+		await first.fire("session_shutdown");
+
+		const again = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() =>
+			expect(handed(again.sent), "read by the next start").toContain(
+				"7M6JKG: yesterday?",
+			),
+		);
+		await vi.waitFor(() => expect(marker()).toBe(lately.id));
+	});
+
+	it("hands over a settled message it couldn't read now at the next look", async () => {
+		// Held from its day's folder, which no look lists, it was never read
+		// again, so the marker stayed behind it until the next start.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const yesterday = settled(now - day, "7M6JKG: yesterday?");
+		const lately = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: lately?",
+		});
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		reading.failing = { name: `${yesterday}.json`, code: "EMFILE" };
+		const { sent, fire } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["7M6JKG: lately?"]));
+		reading.failing = undefined;
+		await fire("agent_end");
+
+		await vi.waitFor(() => expect(marker()).toBe(lately.id));
+		expect(handed(sent), "each handed over once").toEqual([
+			"7M6JKG: lately?",
+			"7M6JKG: yesterday?",
+		]);
+	});
+
+	it("lets go a message it couldn't read now once a look finds it another's", async () => {
+		// Held on the front while unread, one a look later read as another
+		// peer's was never let go, so the marker stayed behind it for the
+		// rest of the session.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const others = fromElsewhere({ to: ["@QQ1QQ1"], text: "not yours" });
+		const lately = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: lately?",
+		});
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		reading.failing = { name: `${others.id}.json`, code: "EMFILE" };
+		const { sent, fire } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["7M6JKG: lately?"]));
+		expect(marker(), "the marker, behind the message unread").toBe(floor);
+		reading.failing = undefined;
+		await fire("agent_end");
+
+		await vi.waitFor(() => expect(marker()).toBe(lately.id));
+		expect(handed(sent), "the other's, never handed over").toEqual([
+			"7M6JKG: lately?",
+		]);
+	});
+
+	it("hands over the rest of what it caught up on when taking one throws", async () => {
+		// A throw taking one message threw out the whole catch-up, so every
+		// message in it waited for the next start, said only on a screen.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const first = settled(now - day, "7M6JKG: first?");
+		const throwing = settled(now - day + 1, "7M6JKG: join us?", ["@7M6JKG"], {
+			invite: THROWS_JOINING,
+		});
+		settled(now - day + 2, "7M6JKG: last?");
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+
+		const { sent, entries } = await startSession({}, { isIdle: () => true });
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: first?", "7M6JKG: last?"]),
+		);
+		expect(
+			entries.filter(({ type }) => type === CATCH_UP_FAILED),
+			"what couldn't be taken, said in the session's log by id",
+		).toEqual([
+			{
+				type: CATCH_UP_FAILED,
+				data: { id: throwing, why: "no room to join" },
+			},
+		]);
+		expect(marker(), "the marker, behind the one held").toBe(first);
+	});
+
 	it("is caught up on at the next start when handing what it caught up on over throws", async () => {
 		// Let go on a throw, what was caught up on, already seen here, was
 		// passed by the marker, so no later start had it either.
@@ -512,9 +747,13 @@ describe("a message never lost", () => {
 		await vi.waitFor(() =>
 			expect(handed(first.sent)).toContain("7M6JKG: lately?"),
 		);
-		expect(handed(first.sent), "handed over though it threw").not.toContain(
-			"7M6JKG: yesterday?",
-		);
+		expect(handed(first.sent), "handed over though it threw").toEqual([
+			"7M6JKG: lately?",
+		]);
+		expect(
+			first.entries.filter(({ type }) => type === CATCH_UP_FAILED),
+			"the throw, said in the session's log though it has no screen",
+		).toEqual([{ type: CATCH_UP_FAILED, data: { why: "no turn to tell" } }]);
 		expect(marker(), "the marker, past what the throw left unshown").toBe(
 			floor,
 		);
@@ -551,13 +790,153 @@ describe("a message never lost", () => {
 		);
 
 		read.release();
-		// A real pause: the test is that the catch-up, let on now, hands
-		// nothing over in it.
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		// Once its read is back and the thread has turned, the catch-up has
+		// handed over what it would, however slow the machine.
+		await read.read;
+		await new Promise((resolve) => setImmediate(resolve));
 		expect(handed(sent), "the question withdrawn").toEqual([
 			"7M6JKG: not yours after all?",
 		]);
 	});
+
+	/** A classifier's answer that a message is about this peer's own work. */
+	const yours = {
+		type: "choice",
+		choice: "receiver",
+		probabilities: { receiver: 0.93, other: 0.05, machine: 0.02 },
+	};
+
+	/** A classifier each of whose verdicts waits until the test gives it. */
+	const heldVerdicts = () => {
+		const asked: ((value: unknown) => void)[] = [];
+		return {
+			asked,
+			ctx: {
+				isIdle: () => true,
+				modelRegistry: {
+					getAvailableOfType: async () => [
+						{ provider: "typesafe", id: "jev-latest" },
+					],
+					classify: () =>
+						new Promise((resolve) => {
+							asked.push(resolve);
+						}),
+				},
+			},
+			/** Give the verdict asked for at this turn: not this peer's work, unless said. */
+			answer: (at: number, about: unknown = notYours) =>
+				asked[at]?.({ stopReason: "stop", answers: { about } }),
+		};
+	};
+
+	/** What this peer is asked again, as a while has passed unanswered. */
+	const askedAgain = async (fire: (event: string) => unknown, sent: Sent[]) => {
+		const later = Date.now() + ASK_AGAIN_MS + 1;
+		const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+		try {
+			const before = sent.length;
+			await fire("agent_end");
+			return handedIn(sent.slice(before));
+		} finally {
+			clock.mockRestore();
+		}
+	};
+
+	/** Every message text handed over again with a turn asking for it. */
+	const handedIn = (sent: Sent[]) =>
+		sent
+			.filter(({ message }) => String(message.content).includes("Asked again"))
+			.flatMap(
+				({ message }) =>
+					(message.details as Delivered | undefined)?.messages.map(
+						(one) => one.text,
+					) ?? [],
+			);
+
+	it("hands over no message whose withdrawal was still judged as the catch-up read it", async () => {
+		// Withdrawn only once its withdrawal was judged, a question the
+		// catch-up read meanwhile was handed over after it had been withdrawn.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+		const asked = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: still yours?",
+			pid: 7,
+		});
+		const read = holdRead(asked.id);
+		const verdicts = heldVerdicts();
+		const { sent, fire } = await startSession({}, verdicts.ctx);
+		await read.held;
+		fromElsewhere({
+			text: "never mind that question",
+			pid: 7,
+			supersedes: asked.id,
+		});
+		await vi.waitFor(() =>
+			expect(verdicts.asked, "the withdrawal judged").toHaveLength(1),
+		);
+
+		read.release();
+		// Once its read is back and the thread has turned, the catch-up has
+		// routed what it read, however slow the machine.
+		await read.read;
+		await new Promise((resolve) => setImmediate(resolve));
+		verdicts.answer(0);
+		await vi.waitFor(() =>
+			expect(handed(sent)).toContain("never mind that question"),
+		);
+
+		expect(handed(sent), "the question withdrawn").toEqual([
+			"never mind that question",
+		]);
+		expect(
+			await askedAgain(fire, sent),
+			"owed for the question withdrawn",
+		).toEqual([]);
+	});
+
+	it("hands over no message withdrawn while it was judged", async () => {
+		// Routed once judged, a message whose withdrawal was taken while it
+		// was judged was handed over as if it still stood.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+		const original = fromElsewhere({
+			text: "merging core.nix#330 now",
+			pid: 7,
+		});
+		const verdicts = heldVerdicts();
+		const { sent } = await startSession({}, verdicts.ctx);
+		await vi.waitFor(() =>
+			expect(verdicts.asked, "the catch-up judged").toHaveLength(1),
+		);
+		fromElsewhere({
+			text: "not merging core.nix#330 after all",
+			pid: 7,
+			supersedes: original.id,
+		});
+		await vi.waitFor(() =>
+			expect(verdicts.asked, "the withdrawal judged").toHaveLength(2),
+		);
+
+		// Its own work, so it would be handed over in full, not glanced at.
+		verdicts.answer(0, yours);
+		verdicts.answer(1);
+		await vi.waitFor(() =>
+			expect(handed(sent)).toContain("not merging core.nix#330 after all"),
+		);
+
+		expect(handed(sent), "the message withdrawn").toEqual([
+			"not merging core.nix#330 after all",
+		]);
+	});
+
+	// How many messages the catch-up reads at once (READING_AT_ONCE).
+	const FIRST_BATCH = 32;
 
 	it("reads no further once its session has ended", async () => {
 		// Only a start in the same runtime stopped it, so a session closed
@@ -572,43 +951,69 @@ describe("a message never lost", () => {
 		);
 		const read = holdRead(ids[0] ?? "");
 		reading.off = [];
+		reading.closed = [];
 		const { fire } = await startSession({}, { isIdle: () => true });
 		await read.held;
 		await fire("session_shutdown");
 
 		read.release();
-		// A real pause: the test is that no later batch is read in it.
-		await new Promise((resolve) => setTimeout(resolve, 200));
-		const last = ids.at(-1) ?? "";
+		// Once every read of the first batch has closed and the thread has
+		// turned, a catch-up reading on would have opened the next batch.
+		const batch = ids.slice(0, FIRST_BATCH);
+		await vi.waitFor(() =>
+			expect(
+				batch.filter((id) =>
+					reading.closed?.some((file) => file.endsWith(`${id}.json`)),
+				),
+			).toEqual(batch),
+		);
+		await new Promise((resolve) => setImmediate(resolve));
+		const next = ids[FIRST_BATCH] ?? "";
 		expect(
-			reading.off.some((file) => file.endsWith(`${last}.json`)),
-			"read the backlog's last batch after the session ended",
+			reading.off.some((file) => file.endsWith(`${next}.json`)),
+			"read the backlog's next batch after the session ended",
 		).toBe(false);
 	});
 
-	it("hands over no file whose message names another id", async () => {
+	/**
+	 * A file under this id whose message says its id is the empty one,
+	 * the catch-up's listing's, as anyone on the account can write one.
+	 */
+	const forged = (id: string, over: Record<string, unknown> = {}) => {
+		writeFileSync(
+			join(fixture.paths.mesh, "messages", `${id}.json`),
+			JSON.stringify({
+				v: 1,
+				id: "",
+				at: new Date(stampedAt(id) ?? Date.now()).toISOString(),
+				from: "QQQQQQ",
+				to: ["@7M6JKG"],
+				intent: "question",
+				text: "7M6JKG: forged?",
+				pid: 1,
+				...over,
+			}),
+		);
+	};
+
+	it("hands over no file whose message names another id, the marker kept behind the backlog", async () => {
 		// The front is held by file and handed by envelope, so an envelope
 		// naming another id let go a hold it never took, the catch-up's
 		// listing among them, whose id is the empty one.
 		const now = Date.now();
 		const dir = join(fixture.paths.mesh, "messages");
 		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		// Swept just now, so the listing held is the catch-up's, not a sweep's.
+		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+		settled(now - day, "7M6JKG: yesterday?");
+		const listed = holdListing(dir);
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		const { sent } = await startSession({}, { isIdle: () => true });
-		const file = `${now}-QQQQQQ-1-eeeeeeee`;
-		writeFileSync(
-			join(dir, `${file}.json`),
-			JSON.stringify({
-				v: 1,
-				id: "",
-				at: new Date(now).toISOString(),
-				from: "QQQQQQ",
-				to: ["@7M6JKG"],
-				intent: "question",
-				text: "7M6JKG: forged?",
-				pid: 1,
-			}),
-		);
-		fromElsewhere({
+		await listed.held;
+		forged(`${now}-QQQQQQ-1-eeeeeeee`);
+		const after = fromElsewhere({
 			to: ["@7M6JKG"],
 			intent: "question",
 			text: "7M6JKG: after?",
@@ -618,7 +1023,115 @@ describe("a message never lost", () => {
 		expect(handed(sent), "the file whose message names another id").toEqual([
 			"7M6JKG: after?",
 		]);
+		expect(marker(), "the marker, while the backlog is listed").toBe(floor);
+		listed.release();
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: after?", "7M6JKG: yesterday?"]),
+		);
+		await vi.waitFor(() => expect(marker()).toBe(after.id));
 	});
+
+	it("keeps the marker behind the backlog when what a withdrawal names says it is another message", async () => {
+		// Replaced as the message its file was named for, an original whose
+		// envelope said its id was the empty one was handed over under that
+		// id, which let go the catch-up's listing, so the marker passed the
+		// backlog not yet read.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		// Swept just now, so the listing held is the catch-up's, not a sweep's.
+		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+		settled(now - day, "7M6JKG: yesterday?");
+		const listed = holdListing(dir);
+		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
+		const { sent } = await startSession({}, { isIdle: () => true });
+		await listed.held;
+		const original = `${now}-WCJQSG-7-eeeeeeee`;
+		forged(original, { from: "WCJQSG", pid: 7 });
+		const withdrawal = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "7M6JKG: never mind?",
+			pid: 7,
+			supersedes: original,
+		});
+
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual(["7M6JKG: never mind?"]),
+		);
+		expect(marker(), "the marker, while the backlog is listed").toBe(floor);
+		listed.release();
+		await vi.waitFor(() =>
+			expect(handed(sent)).toEqual([
+				"7M6JKG: never mind?",
+				"7M6JKG: yesterday?",
+			]),
+		);
+		await vi.waitFor(() => expect(marker()).toBe(withdrawal.id));
+	});
+
+	// The catch-up's listing passed a pipe by, but its read opened the top
+	// first: one under a day's message's name held that read until written
+	// to, and every message behind it with it.
+	it.skipIf(process.platform === "win32")(
+		"is caught up on from its day's folder though a pipe at the top bears its name",
+		async () => {
+			const now = Date.now();
+			const dir = join(fixture.paths.mesh, "messages");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, ".read-7M6JKG"), `${now - 2 * day}-X-1-bbbbbbbb`);
+			// Swept just now, so the pipe is met by the catch-up, not a sweep.
+			writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+			const yesterday = settled(now - day, "7M6JKG: yesterday?");
+			const pipe = join(dir, `${yesterday}.json`);
+			execFileSync("mkfifo", [pipe]);
+			onTestFinished(() => unblock(pipe));
+
+			const { sent } = await startSession({}, { isIdle: () => true });
+
+			await vi.waitFor(() =>
+				expect(handed(sent)).toEqual(["7M6JKG: yesterday?"]),
+			);
+		},
+	);
+
+	// The watcher reads what lands on the thread, so a pipe landing under a
+	// message's name held it, and every conversation in a host, until
+	// something wrote to the pipe. How long a pipe holds it here, at most:
+	// past any wait for a message heard, short of the test's own timeout.
+	const HELD_MS = 3000;
+	it.skipIf(process.platform === "win32")(
+		"hears what lands after a pipe lands at the top under a message's name",
+		async () => {
+			const dir = join(fixture.paths.mesh, "messages");
+			mkdirSync(dir, { recursive: true });
+			const { sent } = await startSession({}, { isIdle: () => true });
+			const pipe = join(dir, `${Date.now()}-QQQQQQ-1-ffffffff.json`);
+			const from = Date.now();
+			execFileSync("mkfifo", [pipe]);
+			// A thread held by the pipe runs nothing here, so another process
+			// lets it go once HELD_MS have passed: opened both ways, a pipe never
+			// waits, and closed, it reads as ended. So a held thread fails the
+			// test rather than hanging it.
+			const letGo = spawn(
+				"sh",
+				["-c", `sleep ${HELD_MS / 1000}; exec 3<>"$0"`, pipe],
+				{ stdio: "ignore" },
+			);
+			onTestFinished(() => {
+				letGo.kill();
+			});
+			fromElsewhere({ to: ["@7M6JKG"], text: "after the pipe" });
+
+			await vi.waitFor(() => expect(handed(sent)).toEqual(["after the pipe"]));
+			expect(
+				Date.now() - from,
+				"heard only once another process let go the pipe holding the thread",
+			).toBeLessThan(HELD_MS);
+		},
+	);
 
 	it("counts the start caught up only once what it caught up on is routed", async () => {
 		// Routing went unawaited, so the start counted as caught up while
@@ -648,10 +1161,17 @@ describe("a message never lost", () => {
 		);
 		fromElsewhere({ text: "merging core.nix#331 now" });
 		// A look asked for as a run ends, while the catch-up is still judged.
+		// A look that reads lists the folder as it is asked for, before it
+		// waits on anything, so what it listed is known once the thread turns.
+		listing.off = [];
 		await fire("agent_end");
-		// A real pause: the test is that the look asked for judges nothing
-		// while the catch-up is still judged.
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		await new Promise((resolve) => setImmediate(resolve));
+		const listed = listing.off;
+		listing.off = undefined;
+		expect(
+			listed,
+			"the messages listed by a look while the catch-up was judged",
+		).not.toContain(join(fixture.paths.mesh, "messages"));
 		expect(asked, "judged by a look while the catch-up was").toHaveLength(1);
 
 		for (const answer of asked)
@@ -691,6 +1211,38 @@ describe("a message never lost", () => {
 		);
 	});
 
+	it("reads a message of its floor's day written back at the top, though it hands it over never", async () => {
+		// Only the top's ids are marked seen at start: marking every id listed
+		// would hold the floor's whole day in memory in each conversation, and
+		// one written back at the top would go unread, its answers and ends
+		// never counted.
+		const now = Date.now();
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floorAt = now - 2000;
+		writeFileSync(join(dir, ".read-7M6JKG"), `${floorAt}-X-1-bbbbbbbb`);
+		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
+		const read = settled(floorAt - 1000, "7M6JKG: read already?");
+		const { sent } = await startSession({}, { isIdle: () => true });
+		fromElsewhere({ to: ["@7M6JKG"], text: "news" });
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["news"]));
+		reading.files = [];
+
+		writeFileSync(
+			join(dir, `${read}.json`),
+			readFileSync(join(dayFolder(floorAt - 1000), `${read}.json`)),
+		);
+		fromElsewhere({ to: ["@7M6JKG"], text: "after" });
+		await vi.waitFor(() => expect(handed(sent)).toEqual(["news", "after"]));
+		const opened = reading.files;
+		reading.files = undefined;
+
+		expect(
+			opened.some((file) => file.endsWith(`${read}.json`)),
+			"the copy written back, read for what it answers and ends",
+		).toBe(true);
+	});
+
 	it("is caught up on once, by the start that overtook a catch-up still reading", async () => {
 		const now = Date.now();
 		const dir = join(fixture.paths.mesh, "messages");
@@ -717,6 +1269,11 @@ describe("a message never lost", () => {
 		await new Promise((resolve) => setImmediate(resolve));
 
 		expect(handed(sent), "handed over once, by the start that stands").toEqual([
+			"7M6JKG: yesterday?",
+		]);
+		// And on the turn after, should the first start's catch-up route late.
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(handed(sent), "handed over once, a turn later").toEqual([
 			"7M6JKG: yesterday?",
 		]);
 	});
@@ -757,9 +1314,7 @@ describe("a message never lost", () => {
 		// start's catch-up has ended, however slow the machine.
 		await first.closed;
 		await new Promise((resolve) => setImmediate(resolve));
-		expect(marker(), "the marker, before the backlog is handed over").toBe(
-			floor,
-		);
+		expect(handed(sent), "handed over by the catch-up overtaken").toEqual([]);
 
 		second.release();
 		await vi.waitFor(() =>
@@ -934,16 +1489,29 @@ describe("a message never lost", () => {
 		void look.held.then(() => {
 			looked = true;
 		});
+		// Who is present, as the look passed over lists it, held, so that look
+		// is still under way once the catch-up ends: the look owed must come
+		// after it, since one asked for while it runs only joins it.
+		const present = holdNames(join(fixture.paths.mesh, "presence"));
 		await fire("agent_end");
+		await present.held;
 		await new Promise((resolve) => setImmediate(resolve));
 		expect(looked, "a look listed the top while the catch-up read").toBe(false);
 		expect(handed(sent), "nothing, while the catch-up reads").toEqual([]);
 
 		read.release();
-		await look.held;
+		// Once its read is back and the thread has turned, the catch-up has
+		// ended, so the look owed is asked for, however slow the machine.
+		await read.read;
+		await new Promise((resolve) => setImmediate(resolve));
 		expect(handed(sent), "the catch-up, handed before the look owed").toEqual([
 			"7M6JKG: yesterday?",
 		]);
+		expect(looked, "the look owed, before the one passed over ended").toBe(
+			false,
+		);
+		present.release();
+		await look.held;
 		look.release();
 		await vi.waitFor(() =>
 			expect(handed(sent).sort()).toEqual([

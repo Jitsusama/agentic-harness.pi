@@ -66,11 +66,11 @@ import {
 	type Self,
 	sentBy,
 } from "../../../lib/mesh/thread.ts";
-import { dayOf, readEachOff } from "../../../lib/mesh/transport.ts";
+import { dayOf, isUnread, readEachOff } from "../../../lib/mesh/transport.ts";
 // How long a message heard may take to judge, as a send may: the same
 // classifier over the same network, so one bound serves both.
 import { JUDGE_MS } from "../../../lib/prose/claims.ts";
-import { NOTED, UNVOUCHED } from "../delivery.ts";
+import { CATCH_UP_FAILED, NOTED, UNVOUCHED } from "../delivery.ts";
 import { takenAtNextLook } from "../steer.ts";
 import type { Handing } from "./handing.ts";
 import {
@@ -114,6 +114,17 @@ function dayBefore(id: string, other: string): boolean {
 	const day = dayOf(id);
 	const otherDay = dayOf(other);
 	return day !== undefined && otherDay !== undefined && day < otherDay;
+}
+
+/** A message the catch-up couldn't take, and why. */
+interface Untaken {
+	readonly id: string;
+	readonly why: string;
+}
+
+/** What a throw says, whatever was thrown. */
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** How this peer hears and routes what reaches it. */
@@ -250,8 +261,9 @@ export function createHearing(m: MeshState, f: Handing) {
 		return result?.stopReason === "stop" ? result.answers.to : undefined;
 	};
 
-	// What a withdrawal heard while a start caught up handed over in its
-	// place: the catch-up, reading off the thread, would else hand the
+	// What the withdrawals taken since a start began withdraw, counted as
+	// each is taken rather than once it is judged: the catch-up, reading
+	// off the thread, and a message still judged would else hand the
 	// message withdrawn over after what withdrew it.
 	let withdrawnMeanwhile = new Set<string>();
 
@@ -354,6 +366,18 @@ export function createHearing(m: MeshState, f: Handing) {
 			),
 		);
 		if (m.peer !== routedFor) return;
+		// Withdrawn while it was judged, a message is never handed over after
+		// what withdrew it, nor owed: let go, as the withdrawal hands it over.
+		const routed = messages.flatMap((message, at) =>
+			withdrawnMeanwhile.has(message.id) ? [] : [{ message, at }],
+		);
+		if (routed.length < messages.length) {
+			letGo(
+				messages
+					.filter((message) => withdrawnMeanwhile.has(message.id))
+					.map((message) => message.id),
+			);
+		}
 		// Never while starting: the first prompt is about to run, and pi
 		// refuses a second turn asked for beside it.
 		const idle = !starting && (m.ctx.isIdle?.() ?? false);
@@ -379,7 +403,7 @@ export function createHearing(m: MeshState, f: Handing) {
 				mentions({ text: blocked }, { addresses: sender.addresses, owns: [] })
 			);
 		});
-		const raisedAll: Heed[] = messages.map((message, at) => {
+		const raisedAll: Heed[] = routed.map(({ message, at }) => {
 			const replaced = replacedBy(message);
 			if (replaced) {
 				// A question withdrawn is owed no answer, so it is never asked
@@ -391,7 +415,6 @@ export function createHearing(m: MeshState, f: Handing) {
 				m.glances.drop(replaced.id);
 				m.acts?.drop((one) => one.message.id === replaced.id);
 				f.handedOver([replaced]);
-				withdrawnMeanwhile.add(replaced.id);
 			}
 			// Stopped is absolute: a line, never more, whatever it is.
 			if (stopped[at]) return { attention: "glance", why: STOPPED };
@@ -431,11 +454,11 @@ export function createHearing(m: MeshState, f: Handing) {
 		});
 		const homes = m.peer.addresses.map(homeOf);
 		const raisedEach =
-			starting && messages.length > MOST_CAUGHT_UP
+			starting && routed.length > MOST_CAUGHT_UP
 				? caughtUp(
-						messages.map((message, at) => ({
+						routed.map(({ message, at }, raised) => ({
 							message,
-							heed: raisedAll[at] as Heed,
+							heed: raisedAll[raised] as Heed,
 							own:
 								message.intent === "hold" ||
 								answeringAt(answering, at) ||
@@ -446,7 +469,7 @@ export function createHearing(m: MeshState, f: Handing) {
 				: raisedAll;
 		const damped: string[] = [];
 		const inFull: Message[] = [];
-		const heeded: Heeded[] = messages.map((message, at) => {
+		const heeded: Heeded[] = routed.map(({ message }, at) => {
 			const raised = raisedEach[at] as Heed;
 			const heed = m.damper.damp(
 				message,
@@ -476,11 +499,18 @@ export function createHearing(m: MeshState, f: Handing) {
 		);
 	};
 
-	/** The earlier message this one validly replaces, if any. */
+	/**
+	 * The earlier message this one validly replaces, if any: only one whose
+	 * envelope names the id its file is read under, since what it replaces
+	 * is handed over by that id, and an envelope naming another, such as
+	 * the catch-up's listing's, would let go a hold it never took.
+	 */
 	const replacedBy = (message: Message): Message | undefined => {
 		if (message.supersedes === undefined) return undefined;
 		const original = m.transport.read(message.supersedes);
-		return original && mayReplace(message, original) ? original : undefined;
+		return original?.id === message.supersedes && mayReplace(message, original)
+			? original
+			: undefined;
 	};
 
 	/**
@@ -498,10 +528,24 @@ export function createHearing(m: MeshState, f: Handing) {
 	};
 
 	/** A message as it lands, read on the thread, as one alone is. */
-	const take = (id: string): Message | undefined =>
+	const take = (id: string): Message | undefined => {
+		if (!claim(id)) return undefined;
 		// As it lies, since route asks the node to vouch for one under a
 		// receptor's name; until then it ends no hold and answers nothing.
-		claim(id) ? taken(id, m.asWritten(id)) : undefined;
+		const read = m.asWritten(id);
+		const one = taken(id, read);
+		// Held on the front by the catch-up while its file couldn't be read:
+		// read at last and not this peer's, it is let go, or it would keep
+		// the marker behind it for the rest of the session.
+		if (read !== undefined && heldUnread.delete(id) && one === undefined) {
+			letGo([id]);
+		}
+		return one;
+	};
+
+	// What the catch-up holds on the front as couldn't be read now, until
+	// a look reads it.
+	let heldUnread = new Set<string>();
 
 	// A look asked for while the start caught up, owed once it is done.
 	let lookPassedOver = false;
@@ -518,7 +562,11 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * handed over are let go once read. None is let go when listing or
 	 * taking them throws: held, they keep the marker where it was for the
 	 * rest of the session, so the next start catches up on them, rather
-	 * than passing them by unshown for good, already seen here.
+	 * than passing them by unshown for good, already seen here. Nor is one
+	 * whose file couldn't be read now for a passing reason, such as a full
+	 * table of open files, which the minute's look reads again: one gone,
+	 * never to be read, torn or not a message
+	 * is no message, and let go.
 	 */
 	const catchUp = async (since: string): Promise<Message[]> => {
 		const front = m.front;
@@ -530,6 +578,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		lookPassedOver = false;
 		withdrawnMeanwhile = new Set();
 		const withdrawn = withdrawnMeanwhile;
+		heldUnread = new Set();
 		// Held, before anything here waits, until what it lists is taken:
 		// a message the watcher handed over while it listed would else carry
 		// the marker past the backlog not yet claimed, which a restart then
@@ -546,16 +595,54 @@ export function createHearing(m: MeshState, f: Handing) {
 		// Read no further once overtaken: a restart would else read the
 		// same backlog twice at once, the very load it spreads.
 		const written = await readEachOff(
-			{ readOff: m.asWrittenOff },
+			{ readOff: m.asWrittenOffNow },
 			claimed,
 			standing,
 		);
 		if (!standing()) return [];
-		const caught = claimed
-			.map((id, at) => taken(id, written[at]))
-			.map((one) => (one && withdrawn.has(one.id) ? undefined : one));
-		letGo(claimed.filter((_, at) => caught[at] === undefined));
-		return caught.filter((one): one is Message => one !== undefined);
+		const caught: Message[] = [];
+		const passed: string[] = [];
+		const untaken: Untaken[] = [];
+		for (const [at, id] of claimed.entries()) {
+			const read = written[at];
+			// Couldn't be read now: held, so the marker stays behind it and the
+			// next start reads it again; unseen, the minute's look may take it
+			// meanwhile, if it lies at the top.
+			if (isUnread(read)) {
+				m.seen.delete(id);
+				heldUnread.add(id);
+				continue;
+			}
+			// One whose taking throws is held alone, as one unread is, so the
+			// rest of the backlog is handed over as it would have been.
+			let one: Message | undefined;
+			try {
+				one = taken(id, read);
+			} catch (error) {
+				untaken.push({ id, why: errorText(error) });
+				continue;
+			}
+			if (one && !withdrawn.has(one.id)) caught.push(one);
+			else passed.push(id);
+		}
+		letGo(passed);
+		if (untaken.length > 0) sayUntaken(untaken);
+		return caught;
+	};
+
+	/**
+	 * What the catch-up couldn't take, said by id in the session's log
+	 * whatever the screen, and on the screen where there is one: held, each
+	 * reaches this session only once it starts again.
+	 */
+	const sayUntaken = (untaken: readonly Untaken[]) => {
+		for (const one of untaken) m.pi.appendEntry(CATCH_UP_FAILED, one);
+		if (!m.ctx?.hasUI) return;
+		const each = untaken.map(({ id, why }) => `${id} (${why})`).join(", ");
+		m.ctx.ui.notify(
+			`Mesh: catching up at start couldn't take ${each}, so ${untaken.length === 1 ? "it reaches" : "they reach"} this session only once it starts again.`,
+			"warning",
+		);
 	};
 
 	/**
@@ -617,6 +704,11 @@ export function createHearing(m: MeshState, f: Handing) {
 		m.front.taken(id);
 		// One under a receptor's name brings nobody into a group either.
 		if (!message) return written;
+		// What it withdraws is withdrawn from now, while it is still to be
+		// judged, so the catch-up or a route still judging what it withdraws
+		// never hands that over after it.
+		const replaced = replacedBy(message);
+		if (replaced) withdrawnMeanwhile.add(replaced.id);
 		// Brought into a group by another peer: it joins without being
 		// asked, as Joel wants agents to organise themselves, and the note
 		// it gets says how to leave.
@@ -810,7 +902,12 @@ export function createHearing(m: MeshState, f: Handing) {
 		}
 		// Listed off the thread: the folder holds a week of messages, and
 		// listing it at once held the thread a key waits on.
-		const missed = (await m.transport.listIds())
+		// With those the catch-up held as couldn't be read now: one in its
+		// day's folder is never listed at the top, and unread again it would
+		// keep the marker behind it until the next start.
+		const listed = await m.transport.listIds();
+		const missed = [...new Set([...listed, ...heldUnread])]
+			.sort()
 			.filter((id) => !m.seen.has(id))
 			.map(take)
 			.filter((one): one is Message => one !== undefined);

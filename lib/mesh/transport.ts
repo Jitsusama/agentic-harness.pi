@@ -22,9 +22,13 @@
 
 import { randomBytes } from "node:crypto";
 import {
+	closeSync,
+	constants,
 	type Dir,
 	existsSync,
+	fstatSync,
 	mkdirSync,
+	openSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
@@ -33,7 +37,7 @@ import {
 	statSync,
 	watch,
 } from "node:fs";
-import { opendir, readFile } from "node:fs/promises";
+import { type FileHandle, open, opendir } from "node:fs/promises";
 import { join } from "node:path";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
@@ -80,6 +84,12 @@ export interface Transport {
 	read(id: string): Message | undefined;
 	/** One message, as {@link read} answers, read off the thread. */
 	readOff(id: string): Promise<Message | undefined>;
+	/**
+	 * One message off the thread, as {@link readOff} answers, or what kept
+	 * its file from being read now, for a reader that holds its place
+	 * rather than pass by a message it couldn't read.
+	 */
+	readOffNow(id: string): Promise<Message | Unread | undefined>;
 	/** The last id handed to a peer under any of these addresses. */
 	lastRead(addresses: readonly string[]): string | undefined;
 	/** Note that a peer under this address has been handed this id. */
@@ -299,12 +309,12 @@ const READING_AT_ONCE = 32;
  * between batches once `going` answers false, answering only those read,
  * so a reader no longer wanted doesn't read on through a week.
  */
-export async function readEachOff(
-	transport: Pick<Transport, "readOff">,
+export async function readEachOff<Read>(
+	transport: { readOff(id: string): Promise<Read> },
 	ids: readonly string[],
 	going: () => boolean = () => true,
-): Promise<(Message | undefined)[]> {
-	const read: (Message | undefined)[] = [];
+): Promise<Read[]> {
+	const read: Read[] = [];
 	for (let from = 0; from < ids.length && going(); from += READING_AT_ONCE) {
 		const batch = ids.slice(from, from + READING_AT_ONCE);
 		read.push(...(await Promise.all(batch.map((id) => transport.readOff(id)))));
@@ -312,23 +322,138 @@ export async function readEachOff(
 	return read;
 }
 
-/** A message read from a file, or nothing when it will not read. */
+/**
+ * What kept a message file from being read now, though a message may
+ * lie in it: a read failing for a passing reason ({@link PASSING}), as a
+ * full table of open files fails one.
+ */
+export interface Unread {
+	/** The error's code, as the system named it. */
+	readonly unreadFor: string;
+}
+
+/** Whether a read off the thread found a file it couldn't read now. */
+export function isUnread(read: Message | Unread | undefined): read is Unread {
+	return read !== undefined && "unreadFor" in read;
+}
+
+/**
+ * The codes that say a file couldn't be read now but may be soon: the
+ * process or the system had no file left to open, or no memory, or the
+ * read was interrupted or busy. Any other, a file gone or one never to
+ * be read, as a refused permission, says no message lies there: held,
+ * one never read would keep every catching-up peer's marker behind it
+ * at each start until the folder's week let it go.
+ */
+const PASSING = new Set([
+	"EMFILE",
+	"ENFILE",
+	"ENOMEM",
+	"EAGAIN",
+	"EINTR",
+	"EBUSY",
+	"ETIMEDOUT",
+]);
+
+/** The code a system error carries, or nothing for any other throw. */
+function codeOf(error: unknown): string | undefined {
+	return error instanceof Error &&
+		"code" in error &&
+		typeof error.code === "string"
+		? error.code
+		: undefined;
+}
+
+/**
+ * Why a file couldn't be read now ({@link PASSING}), or nothing where
+ * no message lies in it: one gone or never to be read, or torn or not a
+ * message, which throws with no code.
+ */
+function unreadOrNone(error: unknown): Unread | undefined {
+	const code = codeOf(error);
+	return code !== undefined && PASSING.has(code)
+		? { unreadFor: code }
+		: undefined;
+}
+
+/**
+ * How a message file is opened: without waiting, so a pipe or a device
+ * under a message's name opens at once, to be refused, rather than
+ * holding its reader until something writes to it.
+ */
+const OPENED_AT_ONCE = constants.O_RDONLY | constants.O_NONBLOCK;
+
+/**
+ * A message read from a file, or nothing when it will not read. Read
+ * from the file opened, and only from a file alone: a pipe so named
+ * would hold the thread, and every conversation a host holds on it,
+ * until something wrote to it.
+ */
 function readMessage(path: string): Message | undefined {
+	let opened: number;
 	try {
-		return messageFrom(JSON.parse(readFileSync(path, "utf8")));
+		opened = openSync(path, OPENED_AT_ONCE);
 	} catch {
+		// Gone, or not to be opened: nothing to read.
 		return undefined;
+	}
+	try {
+		if (!fstatSync(opened).isFile()) return undefined;
+		return messageFrom(JSON.parse(readFileSync(opened, "utf8")));
+	} catch {
+		// Torn or not a message: nothing to read.
+		return undefined;
+	} finally {
+		closeSync(opened);
 	}
 }
 
-/** A message read from a file off the thread, as {@link readMessage}. */
-async function readMessageOff(path: string): Promise<Message | undefined> {
+/**
+ * A message read from a file off the thread, as {@link readMessage}
+ * reads it: from the file opened, and only from a file alone, since a
+ * pipe so named would hold a start's catch-up until written to. One
+ * that couldn't be read now, for a passing reason, says
+ * why, so its reader can hold it rather than let it go.
+ */
+async function readMessageOff(
+	path: string,
+): Promise<Message | Unread | undefined> {
+	let opened: FileHandle;
 	try {
-		return messageFrom(JSON.parse(await readFile(path, "utf8")));
-	} catch {
-		// Gone, torn or not a message: as readMessage, nothing to read.
-		return undefined;
+		opened = await open(path, OPENED_AT_ONCE);
+	} catch (error) {
+		return unreadOrNone(error);
 	}
+	try {
+		if (!(await opened.stat()).isFile()) return undefined;
+		return messageFrom(JSON.parse(await opened.readFile("utf8")));
+	} catch (error) {
+		return unreadOrNone(error);
+	} finally {
+		await opened.close().catch(() => {
+			// Closed already: nothing is left open either way.
+		});
+	}
+}
+
+/**
+ * The message an id names off the thread, at the top or in its day's
+ * folder, or why it couldn't be read now in either, or nothing.
+ */
+async function readOffEither(
+	dir: string,
+	id: string,
+): Promise<Message | Unread | undefined> {
+	const top = await readMessageOff(join(dir, `${id}.json`));
+	if (top !== undefined && !isUnread(top)) return top;
+	const day = dayOf(id);
+	const settled =
+		day === undefined
+			? undefined
+			: await readMessageOff(join(dir, day, `${id}.json`));
+	if (settled !== undefined && !isUnread(settled)) return settled;
+	// Unread in either place, a message may still lie there.
+	return isUnread(top) ? top : settled;
 }
 
 /** Messages as files in this folder, made on first send. */
@@ -373,14 +498,10 @@ export function folderTransport(dir: string): Transport {
 			);
 		},
 		async readOff(id) {
-			const day = dayOf(id);
-			return (
-				(await readMessageOff(join(dir, `${id}.json`))) ??
-				(day === undefined
-					? undefined
-					: await readMessageOff(join(dir, day, `${id}.json`)))
-			);
+			const read = await readOffEither(dir, id);
+			return isUnread(read) ? undefined : read;
 		},
+		readOffNow: (id) => readOffEither(dir, id),
 		lastRead,
 		markRead(address, id) {
 			// Only ever forward, so a late watcher event for an older message

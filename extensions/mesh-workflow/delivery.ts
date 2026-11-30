@@ -32,6 +32,14 @@ export const GLANCE = "mesh-glance";
 export const UNVOUCHED = "mesh-unvouched";
 
 /**
+ * The customType of the log entry for what a start's catch-up couldn't
+ * take or route, and why: held, the marker stays behind it, so the next
+ * start has it. Written whatever the screen, since a session with none
+ * would else show no sign of it.
+ */
+export const CATCH_UP_FAILED = "mesh-catch-up-failed";
+
+/**
  * The customType of the log entry saying the claim check judged a send
  * wholly or partly unjudged, and why: once a session for each kind of
  * reason, until a send is judged in full, so a check that stopped

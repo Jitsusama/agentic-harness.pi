@@ -4,6 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	Dir,
 	mkdirSync,
 	mkdtempSync,
@@ -126,6 +127,23 @@ describe("the folder transport", () => {
 		expect(transport.read("1-X-1")).toBeUndefined();
 		expect(transport.read("2-X-1")).toBeUndefined();
 	});
+
+	// Held as couldn't be read now, a file never to be read kept every
+	// catching-up peer's marker behind it at each start for a week.
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"reads a file never to be read, or holding no message, as no message",
+		async () => {
+			const transport = folderTransport(dir);
+			const sent = transport.send(draft());
+			chmodSync(join(dir, `${sent.id}.json`), 0);
+			writeFileSync(join(dir, "2-X-1.json"), "{torn", "utf8");
+
+			await expect(transport.readOffNow(sent.id)).resolves.toBeUndefined();
+			await expect(transport.readOff(sent.id)).resolves.toBeUndefined();
+			await expect(transport.readOffNow("2-X-1")).resolves.toBeUndefined();
+			await expect(transport.readOffNow("3-X-1")).resolves.toBeUndefined();
+		},
+	);
 
 	// A pipe so named held its read off the thread until something wrote
 	// to it, and with it a start's catch-up, for the session.
@@ -291,12 +309,13 @@ describe("the folder transport", () => {
 		// The top is listed whatever its age; where its stamp sorts depends
 		// on the process's clock, which earlier tests froze.
 		const top = transport.send(draft());
+		const topLater = transport.send(draft());
 
 		expect(transport.idsFromDayOf(at(1, "dddddddd"))).toEqual(
-			[top.id, earlierThatDay, later].sort(),
+			[top.id, topLater.id, earlierThatDay, later].sort(),
 		);
 		expect(transport.ids()).toEqual(
-			[top.id, before, earlierThatDay, later].sort(),
+			[top.id, topLater.id, before, earlierThatDay, later].sort(),
 		);
 		expect(transport.idsFromDayOf("no-time"), "no time, every day").toEqual(
 			transport.ids(),
@@ -305,9 +324,11 @@ describe("the folder transport", () => {
 		expect(listed.ids, "off the thread, as on it").toEqual(
 			transport.idsFromDayOf(at(1, "dddddddd")),
 		);
-		expect(listed.top, "the top's alone, from the same listing").toEqual(
-			await transport.listIds(),
-		);
+		// Oldest first, as one process stamps them.
+		expect(listed.top, "the top's alone, from the same listing").toEqual([
+			top.id,
+			topLater.id,
+		]);
 		expect(
 			(await transport.listFromDayOf("no-time")).ids,
 			"off the thread, no time, every day",

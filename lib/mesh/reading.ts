@@ -18,14 +18,15 @@
 
 /**
  * The ids a starting peer marks seen: those at the top of the folder at
- * or below the floor it catches up from, oldest first.
+ * or below the floor it catches up from, in the order given.
  *
  * Only the top is looked at again or watched, so an id moved to its
  * day's folder never comes back to be judged, and marking it would only
  * hold it in memory, in each conversation: the floor's whole day.
  * One written back at the top later is still never handed over, since
  * taking it finds it below the floor, though its answers and ends count.
- * Taken from the top's ids as the catch-up listed them, oldest first.
+ * Taken from the top's ids as the catch-up listed them, oldest first,
+ * and answered in that order: it sorts nothing itself.
  */
 export function seenAtStart(top: readonly string[], floor: string): string[] {
 	return top.filter((id) => id <= floor);

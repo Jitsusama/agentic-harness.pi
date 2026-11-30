@@ -112,9 +112,8 @@ export function createState(
 	const workerLink = workerLinkFor(pi, env, messages, local);
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
-	const { transport, asWritten, asWrittenOff } = heedingNoReceptor(
-		workerLink ? relayedTransport(local, workerLink) : local,
-	);
+	const { transport, asWritten, asWrittenOff, asWrittenOffNow } =
+		heedingNoReceptor(workerLink ? relayedTransport(local, workerLink) : local);
 	// A host writes presence and leases off its thread; one that can't
 	// land is said once in the session's log and the host's journal, and
 	// written again.
@@ -485,6 +484,7 @@ export function createState(
 		transport,
 		asWritten,
 		asWrittenOff,
+		asWrittenOffNow,
 		presences,
 		workerLink,
 		glances,
