@@ -416,7 +416,7 @@ export async function councilFirst(
 interface Sight {
 	readonly crowded: () => Promise<boolean | undefined>;
 	readonly tips: () => Promise<{ commit: string; name: string }[] | undefined>;
-	readonly arrivals: () => Promise<Arrival[] | undefined>;
+	readonly arrivals: () => Promise<Arrivals | undefined>;
 }
 
 /** A change's sight, reading each part once, when first asked. */
@@ -475,11 +475,11 @@ async function commitsOf(
  * The commits from `base` to `head` that are `branch`'s own, and those
  * another pushed branch holds without `head`, with those branches'
  * names, and nothing when they can't be read. What the branch's reflog
- * says it was cut from or brought to is another's too. In a clone with
- * more remote branches than are asked about, it is `crowded`: only the
- * branches pointing into the range count as holding it, and so what a
- * merge brought in, off the range's first-parent line, counts as
- * another's, as no walk tells whose it is.
+ * says it was cut from or brought to is another's too, and so is what a
+ * merge brought in, off the range's first-parent line, as no walk tells
+ * whose it was. In a clone with more remote branches than are asked
+ * about, it is `crowded`: only the branches pointing into the range
+ * count as holding it, so a branch with no reflog to read is not read.
  */
 async function rangeOf(
 	git: (...args: string[]) => ReturnType<Exec>,
@@ -513,11 +513,16 @@ async function rangeOf(
 	const holding = crowded
 		? await othersPointingInto(git, head, all, seen)
 		: await othersHolding(git, head, branch, all);
-	const merged = crowded ? await mergedIn(git, base, head, all) : [];
+	const merged = await mergedIn(git, base, head, all);
 	if (holding === undefined || merged === undefined) return undefined;
+	const arrivals = await seen.arrivals();
+	// Only the reflog says what a crowded clone's branch was cut from, so
+	// one that doesn't reach back to its making isn't read (#2571's
+	// round, B).
+	if (crowded && arrivals?.whole !== true) return undefined;
 	const others = withArrivals(
 		withMerged(holding, merged),
-		await seen.arrivals(),
+		arrivals?.found,
 		all,
 	);
 	// A commit is the change's own when no other branch holds it.
@@ -1111,6 +1116,12 @@ interface Arrival {
 	readonly said: string;
 }
 
+/** A branch's arrivals, and whether its reflog reached back to its making or copying. */
+interface Arrivals {
+	readonly found: readonly Arrival[];
+	readonly whole: boolean;
+}
+
 /**
  * Every commit `branch`'s local reflog says work from elsewhere brought
  * it to, back to its making or copying or as far as the reflog reaches:
@@ -1123,7 +1134,7 @@ interface Arrival {
 async function arrivalsOf(
 	git: (...args: string[]) => ReturnType<Exec>,
 	branch: string,
-): Promise<Arrival[] | undefined> {
+): Promise<Arrivals | undefined> {
 	const logged = await git(
 		"log",
 		"--walk-reflogs",
@@ -1134,13 +1145,17 @@ async function arrivalsOf(
 	);
 	if (logged.code !== 0) return undefined;
 	const entries: Arrival[] = [];
+	let whole = false;
 	for (const line of logged.stdout.split("\n")) {
 		const [commit = "", ...words] = line.split(" ");
 		if (!COMMIT_ID.test(commit)) continue;
 		const said = words.join(" ");
 		entries.push({ commit, said });
 		// A copy's older entries are its source's.
-		if (said.startsWith(MADE) || said.startsWith(COPIED)) break;
+		if (said.startsWith(MADE) || said.startsWith(COPIED)) {
+			whole = true;
+			break;
+		}
 	}
 	const held = new Set<string>();
 	const arrivals: Arrival[] = [];
@@ -1155,7 +1170,7 @@ async function arrivalsOf(
 			arrivals.push({ commit: landed, said });
 		held.add(commit);
 	}
-	return arrivals;
+	return { found: arrivals, whole };
 }
 
 /**

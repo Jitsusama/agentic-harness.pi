@@ -1158,17 +1158,26 @@ describe("holding a change until our own council has read it", () => {
 
 	/**
 	 * `first` went up as another branch, which moved on past it, and its
-	 * council read it; `cut`, made on the trunk with `three` of its own,
-	 * merges that branch, then is rebased once main moves on.
+	 * council read it, or was only ever a local branch's when `pushed` is
+	 * false; `cut`, made on the trunk, merges it, adds `three` of its own,
+	 * then is rebased once main moves on, which lays `first` out at the
+	 * bottom of a line, where its replay gives the tree the council read.
 	 */
-	async function mergedReviewedWork() {
+	async function mergedReviewedWork(pushed = true) {
 		await councilRead(first);
-		await git(repo, "update-ref", "refs/remotes/origin/reviewed", fix);
+		if (pushed)
+			await git(repo, "update-ref", "refs/remotes/origin/reviewed", fix);
 		await git(repo, "switch", "-qc", "cut", trunk);
+		await git(repo, "merge", "-q", "--no-ff", "--no-edit", first);
 		writeFileSync(join(repo, "three"), "three\n");
 		await git(repo, "add", "three");
 		await git(repo, "commit", "-qm", "three");
-		await git(repo, "merge", "-q", "--no-edit", first);
+		await git(repo, "switch", "-q", "main");
+		writeFileSync(join(repo, "later"), "later\n");
+		await git(repo, "add", "later");
+		await git(repo, "commit", "-qm", "later");
+		await git(repo, "switch", "-q", "cut");
+		await git(repo, "rebase", "-q", "main");
 	}
 
 	it("counts what a merge brought in as another's, beside more branches than it asks about", async () => {
@@ -1177,7 +1186,30 @@ describe("holding a change until our own council has read it", () => {
 
 		expect(
 			await councilFirst(exec, { ...topic(), head: "cut" }, "proposed"),
+		).toContain("No council of ours");
+	});
+
+	it("lends nothing to a branch whose reflog can't say what it was cut from, beside more branches than it asks about", async () => {
+		await councilRead(first);
+		await git(repo, "update-ref", "refs/remotes/origin/reviewed", fix);
+		await git(repo, "switch", "-qc", "cut", first);
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+		rmSync(join(repo, ".git", "logs", "refs", "heads", "cut"));
+		await branchesOn(repo, trunk, named("beside", BRANCHES_ASKED + 1));
+
+		expect(
+			await councilFirst(exec, { ...topic(), head: "cut" }, "proposed"),
 		).not.toBeUndefined();
+	});
+
+	it("counts what a merge brought in as another's, though no pushed branch holds it", async () => {
+		await mergedReviewedWork(false);
+
+		expect(
+			await councilFirst(exec, { ...topic(), head: "cut" }, "proposed"),
+		).toContain("No council of ours");
 	});
 
 	it("holds a rebase whose binary file's bytes differ from what was read", async () => {
