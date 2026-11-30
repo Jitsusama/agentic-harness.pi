@@ -86,7 +86,7 @@ import {
 	lastUsed,
 	mainCheckoutOf,
 	nothingButItsBranch,
-	nothingOnlyHere,
+	stillNothingOnlyHere,
 } from "./sweep-idle.ts";
 import {
 	branchesKeptFor,
@@ -1475,7 +1475,8 @@ async function takeIdle(
 }
 
 /**
- * Take a worktree a live session left clean, its branch on a remote, as
+ * Take a worktree a live session left clean, its branch holding all it
+ * has, on a remote or only in a checkout with no origin, as
  * {@link takeIdle} takes a snapshot, keeping its branch at its head for
  * as long as a session its record names lives, so asking for it again
  * checks out the same branch and head. Who works in it, its use and what
@@ -1494,7 +1495,7 @@ async function takeIdleWorktree(
 	if (main === undefined) return;
 	const hours = Math.floor((now - usedAt) / 3_600_000);
 	const sessions = [...(tree.sessions ?? [])];
-	const why = `unused for ${hours} h while its session stayed open, its branch on ${remote}`;
+	const why = `unused for ${hours} h while its session stayed open, its branch ${remote === undefined ? "kept in its checkout, which no remote holds" : `on ${remote}`}`;
 	const taken = outcome.taken.length;
 	let unread = false;
 	// The note goes in first, so a sweep cut off mid-take leaves the branch
@@ -1518,7 +1519,7 @@ async function takeIdleWorktree(
 				branch,
 				...(sessions.length > 0 ? { sessions } : {}),
 				commit,
-				remote,
+				...(remote === undefined ? { unpushed: true } : { remote }),
 				why,
 			},
 			outcome,
@@ -1537,12 +1538,11 @@ async function takeIdleWorktree(
 								tree,
 								deps.memory.askedAt(tree.path, tree.identity.key),
 							) <= usedAt &&
-							(await stillOnlyElsewhere(
-								deps.exec,
-								tree.path,
+							(await stillNothingOnlyHere(deps.exec, tree.path, {
 								branch,
 								commit,
-							)) &&
+								...(remote === undefined ? {} : { remote }),
+							})) &&
 							// Its own record alone, as above.
 							take(() => true)
 						);
@@ -1557,22 +1557,6 @@ async function takeIdleWorktree(
 		// and its session still needs its branch and the telling.
 		if (outcome.taken.length === taken && existsSync(tree.path)) unkeep();
 	}
-}
-
-/**
- * Whether a worktree still holds nothing found only there, on the same
- * branch at the same head, read again under its record's lock just
- * before it goes, since a session may have written, committed or
- * switched there while the sweep chose.
- */
-async function stillOnlyElsewhere(
-	exec: Exec,
-	path: string,
-	branch: string,
-	commit: string,
-): Promise<boolean> {
-	const now = await nothingOnlyHere(exec, path);
-	return now?.branch === branch && now.commit === commit;
 }
 
 /**
