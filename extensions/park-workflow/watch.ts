@@ -434,7 +434,8 @@ export function watch(
 	// as the wake it was and cleared with the rest (F21, F25, F30 of
 	// #2521's second round, F38 of its third). Whatever the sweep fails
 	// on, this session's own marker is still read and cleared below, so
-	// a failed sweep never keeps it parked (F39).
+	// a failed sweep never keeps it parked (F39); a clear that fails on
+	// its own still fails the start, as it always has (F7 on #2535).
 	try {
 		(options.sweep ?? clearOutlivedParks)(folder);
 	} catch {
