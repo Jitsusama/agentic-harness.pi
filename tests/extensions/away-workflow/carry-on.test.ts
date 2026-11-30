@@ -80,7 +80,9 @@ describe("what the session is told", () => {
 			"Nobody has answered for 10 minutes, and PLAN-9 has 3 open items. Next: Docs",
 		);
 		expect(text).toContain("If the user asked you to stop or wait");
-		expect(text).toContain("`Done:` or `Blocked:`");
+		expect(text).toContain(
+			"`Done:`, `Blocked:` naming what needs the user, or `Waiting:`",
+		);
 	});
 
 	it("keeps a question standing and carries on with the rest", () => {

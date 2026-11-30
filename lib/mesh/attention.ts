@@ -102,8 +102,8 @@ export interface Standing {
 	/** The message answers a question this peer asked (see thread.ts). */
 	readonly asked?: boolean;
 	/**
-	 * This peer is idle, its last run ended with a `Blocked:` line naming
-	 * the sender (see internal/session/ending.ts), and so it rests waiting
+	 * This peer is idle, its last run ended with a `Blocked:` or
+	 * `Waiting:` line naming the sender (see internal/session/ending.ts), and so it rests waiting
 	 * on that peer's next word, however that is sent.
 	 */
 	readonly awaits?: boolean;

@@ -71,6 +71,30 @@ describe("after a run, while the person is away", () => {
 		});
 	});
 
+	it("lets a run waiting on a peer rest while something will wake it", () => {
+		const absence = { ...ABSENCE, wakers: ["a question awaiting an answer"] };
+
+		expect(
+			afterRun(ran("Waiting: 1OGSE7's round on #12"), absence, freshMemory()),
+		).toEqual({ kind: "rest", why: "waiting" });
+	});
+
+	// Blocked: said again rests, since it reaches the person; Waiting:
+	// reaches nobody, so resting on it with no waker would be unseen.
+	it("sends a waiting run with nothing to wake it back each time, saying its own label", () => {
+		const memory = freshMemory();
+		const absence = { ...ABSENCE, wakers: [] };
+
+		const first = afterRun(ran("Waiting: #12 merging"), absence, memory);
+		const again = afterRun(ran("Waiting: #12 merging"), absence, memory);
+
+		const text = first.kind === "nudge" ? first.text : "";
+		expect(text).toContain("You ended with Waiting:");
+		expect(text).toContain("a Waiting: line does not end the run");
+		expect(text, "nothing to ask the user").not.toContain("mesh_wait");
+		expect(again).toMatchObject({ kind: "nudge" });
+	});
+
 	it("lets a blocked run rest while something it started will wake it", () => {
 		const absence = { ...ABSENCE, wakers: ["1 background job"] };
 
@@ -156,6 +180,34 @@ describe("after a run, while the person is away", () => {
 		expect(warned?.kind === "nudge" && warned.text).toContain("one more");
 		expect(verdicts[MAX_IDLE_RUNS - 1]?.kind).toBe("stop");
 		expect(verdicts[MAX_IDLE_RUNS]?.kind).toBe("quiet");
+	});
+
+	it("still lets a Blocked ask rest once stopped, so it reaches the person", () => {
+		const memory = freshMemory();
+		const absence = { ...ABSENCE, wakers: [] };
+		const idle = (text: string) => ran(text, 0);
+		for (let i = 0; i < MAX_IDLE_RUNS; i++)
+			afterRun(idle("Waiting: #12 merging"), absence, memory);
+
+		expect(afterRun(idle("Waiting: #12 merging"), absence, memory)).toEqual({
+			kind: "quiet",
+		});
+		expect(afterRun(idle("Blocked: your OTP"), absence, memory)).toEqual({
+			kind: "rest",
+			why: "blocked",
+		});
+	});
+
+	it("lets a Blocked ask said again rest with a Waiting run between them", () => {
+		const memory = freshMemory();
+		const absence = { ...ABSENCE, wakers: [] };
+		afterRun(ran("Blocked: your OTP"), absence, memory);
+		afterRun(ran("Waiting: #12 merging"), absence, memory);
+
+		expect(afterRun(ran("Blocked: your OTP"), absence, memory)).toEqual({
+			kind: "rest",
+			why: "blocked",
+		});
 	});
 
 	it("does not count a run that used tools as idle", () => {

@@ -41,25 +41,32 @@ session can make them again.
   without is handed back for the agent to decide from the evidence.
   Every answer is kept for you.
 - **The run keeps going until it is finished.** A run may end only
-  with a last line starting `Done:` (the goal is met) or `Blocked:`
-  (everything left needs you). Any other ending, whether a summary,
+  with a last line starting `Done:` (the goal is met), `Blocked:`
+  (everything left needs you) or `Waiting:` (everything left waits
+  on a named peer, job or time, and nothing on you). Any other
+  ending, whether a summary,
   a question or an error, is sent back with your goal, the focused
   plan's progress and what is held. A `Done:` with plan items still
   open is sent back once.
-- **A blocked run rests only with something set to wake it.** Its
-  own background jobs and watched checks count, as do calls held
-  for you and, from the mesh, a hold it waits on, a question of its
-  own still unanswered and a Needs You item it filed. With none of
-  these, nothing gives it a turn when a pull request merges, main
-  goes green or a time comes: from 8 to 10 November 20 such runs sat
-  half an hour or more, 124 hours in all. So it is sent back once
-  for each `Blocked:` line, naming a background poll, a question to
-  the peer or a Needs You item, or the plan's next item. The same
-  line again rests.
+- **A blocked or waiting run rests only with something set to wake
+  it.** Its own background jobs and watched checks count, as do
+  calls held for you and, from the mesh, a hold it waits on, a
+  question of its own still unanswered, a Needs You item it
+  filed and a peer here that its line names, whose next word wakes
+  it. With none of these, nothing gives it a turn when a pull
+  request merges, main goes green or a time comes: from 8 to 10
+  November 20 such runs sat half an hour or more, 124 hours in all.
+  So it is sent back once for each `Blocked:` or `Waiting:` line,
+  naming a background poll, a question to the peer or a Needs You
+  item, or the plan's next item. The same `Blocked:` line again
+  rests, since it reaches you. A `Waiting:` line reaches nobody, so
+  it rests only on a waker; the bounds below end it otherwise, with
+  the quiet note that it rests.
 
 Two bounds keep this from spending all night on nothing: three runs
 in a row with no tool calls stop the nudging, and so do fifty nudges
-in one absence. Either stop is said in the transcript.
+in one absence. Either stop is said in the transcript. A `Blocked:`
+run after a stop still rests as an ask, so it reaches you.
 
 A session that a host is releasing, or that is moving to a terminal,
 is not sent back while the move waits for it. A move takes a session
@@ -73,7 +80,10 @@ session sends it back itself within two seconds.
 What needs you reaches your desktop. The first call held in an
 absence puts a notification on your screen, naming the session's
 plan, and the rest are listed when you are back. A run that ends
-`Blocked:` shows what it is blocked on, once for each thing. A
+`Blocked:` shows what it is blocked on, once for each thing. A run
+that ends `Waiting:` reaches nobody, and takes back a `Blocked:`
+before it: on 30 November cells waiting only on a peer had written
+"Blocked: nothing needs Joel", and showed as asks for him. A
 session that stops being sent back says so quietly. Each session
 carries on with what does not need you. This uses `notify-send` on
 Linux and `osascript` on macOS, and does nothing where neither is

@@ -15,7 +15,7 @@ export function awayNow(goal: string | undefined, already: boolean): string {
 			: "Away mode is on, for every session on this machine.",
 		goal ? `Goal: ${goal}` : "",
 		"Until the user is back, nothing waits on them: a blocking approval is held for their return instead of opening a panel (nothing is sent), and ask takes your recommendation.",
-		"Keep working towards the goal. End a run only with a last line starting `Done:` when it is met, or `Blocked:` naming what needs the user when nothing within your reach is left; any other ending is sent back to you.",
+		"Keep working towards the goal. End a run only with a last line starting `Done:` when it is met, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time everything left waits on when nothing needs the user, once nothing within your reach is left; any other ending is sent back to you.",
 		"Make reversible choices yourself and say what you chose. Do not look for a way round a held gate. A line the user types ends away mode in this session alone; when they say they are back, call away with back set.",
 	]
 		.filter(Boolean)

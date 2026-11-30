@@ -31,6 +31,7 @@ import {
 	WAKERS_ASK,
 } from "../../../lib/internal/session/wakers.ts";
 import { onWants } from "../../../lib/internal/session/wants.ts";
+import { mentions } from "../../../lib/mesh/attention.ts";
 import { isCurrent } from "../../../lib/mesh/lease.ts";
 import {
 	carryProposed,
@@ -280,11 +281,38 @@ export function onBus(m: MeshState, f: Handing) {
 		if (!isWakersAsk(data) || !m.peer || data.session !== m.peer.session)
 			return;
 		const working = ledAtWork(m.peer);
+		const named = namedInLine(m.peer, data.line);
 		data.wakers.push(
 			...(working ? [working] : []),
+			...(named ? [named] : []),
 			...meshWakers(ownOnMesh(m.peer)),
 		);
 	});
+
+	/**
+	 * The peers a resting line names that are here to say a word, said as
+	 * a phrase, since the next word from one wakes it (hearing.ts); nothing
+	 * when it names none. A parked or paused peer says nothing until woken.
+	 */
+	const namedInLine = (
+		one: Peer,
+		line: string | undefined,
+	): string | undefined => {
+		if (line === undefined) return undefined;
+		const named = m.presences
+			.all()
+			.filter(
+				(other) =>
+					other.session !== one.session &&
+					(m.live?.has(other.session) ?? true) &&
+					other.state !== "parked" &&
+					other.state !== "paused" &&
+					mentions({ text: line }, { addresses: other.addresses, owns: [] }),
+			);
+		if (named.length === 0) return undefined;
+		const names = new Set(named.map((other) => other.addresses[0]));
+		return `a word from ${[...names].join(", ")}, named in the line it rests on`;
+	};
 
 	/**
 	 * The sessions an orchestrator leads that are at work, said as a

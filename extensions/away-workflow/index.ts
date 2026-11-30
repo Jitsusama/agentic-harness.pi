@@ -5,7 +5,8 @@
  * about. While it is on, nothing waits on them: an approval guard that
  * blocks holds its call instead of opening a panel (nothing is sent),
  * `ask` takes the asker's recommendation, and a run that ends without
- * saying `Done:` or `Blocked:` is sent back to work with the goal.
+ * saying `Done:`, `Blocked:` or `Waiting:` is sent back to work with
+ * the goal.
  *
  * The model switches it on with the `away` tool when the person says
  * they are leaving; a typed message that reads like a departure adds a
@@ -32,8 +33,10 @@
  *
  * What needs the absent person reaches them through a desktop
  * notification (`reach.ts`): the first call held in an absence, and a
- * run that rests `Blocked:`. The session carries on with the rest. A
- * notice is taken back once it no longer applies (`notices.ts`).
+ * run that rests `Blocked:`. A run that rests `Waiting:`, on a peer, a
+ * job or a time, reaches nobody and takes back a `Blocked:` before it,
+ * since it says nothing needs them. The session carries on with the
+ * rest. A notice is taken back once it no longer applies (`notices.ts`).
  *
  * A person who never said they were leaving is covered too
  * (`carry-on.ts`): when a run ends with a plan in build still open and
@@ -78,10 +81,13 @@ import {
 	takeStoppedFromOutside,
 	typedSince,
 } from "../../lib/internal/away/state.ts";
-import { blockedLine, endingOf } from "../../lib/internal/session/ending.ts";
+import {
+	blockedLine,
+	endingOf,
+	restingLine,
+} from "../../lib/internal/session/ending.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
 import {
-	askWakers,
 	UNWOKEN_ENTRY,
 	type Unwoken,
 } from "../../lib/internal/session/wakers.ts";
@@ -147,6 +153,7 @@ import {
 	heldWant,
 	stopNotice,
 } from "./reach.ts";
+import { wakersOf } from "./wakers.ts";
 
 /**
  * How long an ending session waits on the desktop to take its notices
@@ -320,8 +327,16 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (since === undefined) return;
 		const progress = planProgress();
 		const held = heldCalls().length;
+		const ending = endingOf(finished.lastText);
 		const wakers =
-			endingOf(finished.lastText) === "blocked" ? wakersOf(held) : undefined;
+			ending === "blocked" || ending === "waiting"
+				? wakersOf(
+						pi.events,
+						latest?.sessionManager.getSessionId(),
+						held,
+						restingLine(finished.lastText),
+					)
+				: undefined;
 		const verdict = afterRun(
 			finished,
 			{
@@ -339,6 +354,14 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				sentBack: verdict.kind === "nudge",
 			};
 			pi.appendEntry(UNWOKEN_ENTRY, unwoken);
+		}
+		// A Waiting: line says nothing left needs the person, so a Blocked:
+		// ask before it is taken back however the run goes on: sent back,
+		// resting or past the nudging. Its notice may then come again.
+		if (ending === "waiting") {
+			wanting.settle("blocked");
+			void withdrawNotices(["blocked"]);
+			reached.blockedSaid.clear();
 		}
 		if (verdict.kind === "rest" && verdict.why === "blocked") {
 			wanting.say(
@@ -429,26 +452,6 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				sendBack(text);
 		}, HELD_LOOK_MS);
 		heldLook.unref?.();
-	};
-
-	/**
-	 * What will wake this session when what a blocked run waits on
-	 * happens: its own jobs and held calls, then what the mesh and the
-	 * rest say on the bus. Nothing, said as unknown, without a session.
-	 */
-	const wakersOf = (held: number): readonly string[] | undefined => {
-		const session = latest?.sessionManager.getSessionId();
-		if (!session) return undefined;
-		const jobs = findJobHost(pi.events)?.pending?.() ?? 0;
-		const known = [
-			...(jobs > 0
-				? [`${jobs} background ${jobs === 1 ? "job" : "jobs"}`]
-				: []),
-			...(held > 0
-				? [`${held} ${held === 1 ? "call" : "calls"} held for the user`]
-				: []),
-		];
-		return askWakers(pi.events, session, known);
 	};
 
 	/**
@@ -686,7 +689,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 
 	pi.registerCommand("away", {
 		description:
-			"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done or Blocked. Run again, or /away off, to end it everywhere; typing ends it in that session alone.",
+			"Away mode: hold blocking approvals, take ask's recommendations and keep the run going until it says Done, Blocked or Waiting. Run again, or /away off, to end it everywhere; typing ends it in that session alone.",
 		handler: async (args, ctx) => {
 			latest = ctx;
 			const off = args.trim() === "off";
@@ -724,13 +727,13 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		name: "away",
 		label: "Away",
 		description:
-			"Switch on away mode when the user says they are leaving or asks you to work unattended. Until they are back, blocking approvals are held instead of waiting on them (nothing is sent), ask takes your recommendation, and a run that does not end with a `Done:` or `Blocked:` line is sent back to work. It covers interactive pi sessions and hosted conversations on the machine, so call it once. A line the user types ends it in that session alone; when they say they are back, call it with back set to end it everywhere.",
+			"Switch on away mode when the user says they are leaving or asks you to work unattended. Until they are back, blocking approvals are held instead of waiting on them (nothing is sent), ask takes your recommendation, and a run that does not end with a `Done:`, `Blocked:` or `Waiting:` line is sent back to work. It covers interactive pi sessions and hosted conversations on the machine, so call it once. A line the user types ends it in that session alone; when they say they are back, call it with back set to end it everywhere.",
 		promptSnippet:
 			"Switch on away mode when the user says they are leaving now or wants unattended work.",
 		promptGuidelines: [
 			"Call away when the user says, of themselves and now, that they are leaving, going to sleep or want you to work unattended; pass their goal in their words. Not when a pasted or quoted text mentions being away.",
 			"While away, a held call is not a blocker: carry on with other work, and do not look for another way round the gate.",
-			"While away, end a run only with a last line starting `Done:` (goal met) or `Blocked:` (everything left needs the user).",
+			"While away, end a run only with a last line starting `Done:` (goal met), `Blocked:` (everything left needs the user) or `Waiting:` (everything left waits on a named peer, job or time, and nothing on the user).",
 			"Call away with back set only when the user says, of themselves and now, that they are back at the machine; a line they type ends away in its own session alone.",
 		],
 		parameters: Type.Object({

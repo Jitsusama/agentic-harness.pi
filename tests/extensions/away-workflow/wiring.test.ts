@@ -223,10 +223,16 @@ function activate({
 		});
 		await fire("agent_settled", {});
 	};
-	/** Have the bus say something will wake this session, as the mesh would. */
-	const wakeable = (waker = "a question [1] awaiting B") => {
+	/**
+	 * Have the bus say something will wake this session, as the mesh would,
+	 * for a resting line `named` takes.
+	 */
+	const wakeable = (
+		waker = "a question [1] awaiting B",
+		named: (line: string | undefined) => boolean = () => true,
+	) => {
 		events.on(WAKERS_ASK, (data: unknown) => {
-			if (isWakersAsk(data) && data.session === sessionId) {
+			if (isWakersAsk(data) && data.session === sessionId && named(data.line)) {
 				data.wakers.push(waker);
 			}
 		});
@@ -527,6 +533,57 @@ describe("saying what it wants of the person", () => {
 
 		await pi.fire("input", { text: "123456", source: "interactive" });
 		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
+	});
+
+	// On 30 November cells waiting only on a peer wrote "Blocked: nothing
+	// needs Joel", and showed as asks for him.
+	it("reaches nobody for a run that rests waiting, and takes back a Blocked before it", async () => {
+		const pi = activate();
+		pi.wakeable("a question awaiting an answer");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Asked 1OGSE7.\n\nWaiting: 1OGSE7's round on #12.");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", null],
+		]);
+		expect(desktop, "only the Blocked notice was sent").toHaveLength(1);
+		expect(desktop.filter(Boolean), "and it was taken back").toEqual([]);
+		expect(pi.jobs, "it rests").toHaveLength(0);
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		expect(
+			desktop.filter(Boolean).map((n) => n.body),
+			"the same ask, made again, reaches them again",
+		).toEqual(["needs your npm one-time password."]);
+	});
+
+	it("lets a run rest waiting on a peer its line names, as the mesh says it wakes for", async () => {
+		const pi = activate();
+		pi.wakeable("a word from 1OGSE7, named in the line it rests on", (line) =>
+			(line ?? "").includes("1OGSE7"),
+		);
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Asked for round 2.\n\nWaiting: 1OGSE7's round on #12.");
+		expect(pi.jobs, "it rests").toHaveLength(0);
+	});
+
+	it("takes back a Blocked ask when a Waiting run is sent back, not only when it rests", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("Asked nobody.\n\nWaiting: #12 merging.");
+
+		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
+		expect(pi.jobs.length, "the Waiting run was sent back").toBe(2);
 	});
 
 	it("says the question a run ended on, with the person here, until they answer", async () => {

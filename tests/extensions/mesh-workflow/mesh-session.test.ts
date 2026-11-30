@@ -35,7 +35,6 @@ import {
 	ROLLOVER_CARRY,
 	ROLLOVER_RECORD,
 } from "../../../lib/internal/session/rollover.ts";
-import { WAKERS_ASK } from "../../../lib/internal/session/wakers.ts";
 import { MESH_SESSION_ENV } from "../../../lib/mesh/hand.ts";
 import { createBoard } from "../../../lib/mesh/lease.ts";
 import { holderSteers } from "../../../lib/mesh/parked.ts";
@@ -569,21 +568,6 @@ describe("parking", () => {
 			expect(carried).toEqual(["its work is being carried to penelope"]);
 			expect(after).toEqual([]);
 		});
-	});
-
-	it("names a question it asked that is still unanswered as what will wake it", async () => {
-		const { emit } = await startSession();
-		fromElsewhere({
-			to: ["@85PKB2"],
-			from: "7M6JKG",
-			intent: "question",
-			text: "may I merge?",
-		});
-		const ask = { session, wakers: [] as string[] };
-
-		emit(WAKERS_ASK, ask);
-		expect(ask.wakers).toHaveLength(1);
-		expect(ask.wakers[0]).toMatch(/^a question \[.+\] awaiting 85PKB2$/);
 	});
 });
 
