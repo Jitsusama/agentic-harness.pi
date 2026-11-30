@@ -333,7 +333,11 @@ export async function* eachIdleWorktree(
  * its branch, which stays in the checkout when the tree goes, as an
  * ended session's tree goes by {@link nothingButItsBranch}: on 30
  * November 205 of 486 trees unused a day were kept for that first,
- * and the owner of 178 of them, asked, let every one go. An ignored folder
+ * and the owner of 178 of them, asked, let every one go. Only from a
+ * checkout with no origin, though: a carry reads a session's trees and
+ * nothing the sweep kept of them, so one taken from a checkout it could
+ * clone would arrive without that head, while one with no origin it
+ * refuses to carry anyway, as 195 of the 205 had. An ignored folder
  * is build output made again, but an ignored file may be a `.env` or
  * notes nobody pushed. Not one git refuses to remove. The status, read
  * last as the dearest, takes no optional locks.
@@ -351,7 +355,53 @@ export async function nothingOnlyHere(
 		return undefined;
 	}
 	const remote = await remoteHolding(git, head.commit, head.branch);
-	return remote === undefined ? kept : { ...kept, remote };
+	if (remote !== undefined) return { ...kept, remote };
+	return (await noOrigin(git)) ? kept : undefined;
+}
+
+/**
+ * Whether a worktree still holds nothing found only there, on the branch
+ * and head it was judged at, read again under its record's lock just
+ * before it goes. It reads only the remote branch it was judged to be
+ * on, or that its checkout still has no origin: the walk of every remote
+ * branch that judged it, tens of megabytes on a big checkout, would
+ * outlast the lock's 30 s under load, and a session asking for its tree
+ * would take the lock over while the sweep went on to move it.
+ */
+export async function stillNothingOnlyHere(
+	exec: Exec,
+	path: string,
+	judged: { branch: string; commit: string; remote?: string },
+): Promise<boolean> {
+	const git = (...args: string[]) =>
+		exec("git", ["-C", path, "--no-optional-locks", ...args]);
+	const head = await headBranch(git);
+	if (head?.branch !== judged.branch || head.commit !== judged.commit) {
+		return false;
+	}
+	const kept = await nothingButItsBranch(exec, path);
+	if (kept?.branch !== judged.branch || kept.commit !== judged.commit) {
+		return false;
+	}
+	if (judged.remote === undefined) return noOrigin(git);
+	const held = await git(
+		"merge-base",
+		"--is-ancestor",
+		judged.commit,
+		`refs/remotes/${judged.remote}`,
+	);
+	return held.code === 0;
+}
+
+/**
+ * Whether a worktree's checkout has no remote called origin, as git's
+ * config says: exit 1 is the key unset, and any other failure reads as
+ * one there, so a tree git can't answer for stays.
+ */
+async function noOrigin(
+	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
+): Promise<boolean> {
+	return (await git("config", "--get", "remote.origin.url")).code === 1;
 }
 
 /** The branch a worktree's HEAD names, in full, and its commit. */

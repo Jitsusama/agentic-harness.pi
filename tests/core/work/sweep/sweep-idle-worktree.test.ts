@@ -4,7 +4,9 @@
  * repository, as the snapshot cases in `sweep-idle.test.ts` do. Nothing
  * exists only in such a tree, and its branch stays at its head while the
  * session lives, so asking for it again checks out the same branch and
- * head.
+ * head. Long because every case is one rule's, the take of a live
+ * session's worktree, read against the same real repository and remote,
+ * and a split by case would part what only together says when it goes.
  */
 
 import {
@@ -720,11 +722,29 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
-	it("takes one whose last commit is on no remote, its branch keeping that commit", async () => {
+	it("keeps one whose last commit is on no remote while its checkout has an origin a carry would clone from", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "ahead", IDLE);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(
+			outcome.taken,
+			"a carry reads only trees, so the commit made there would stay behind",
+		).toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("takes one whose last commit is on no remote from a checkout with no origin, its branch keeping that commit", async () => {
 		const setup = await setUp();
 		const { tree } = await pushedAndLeft(setup, "ahead", IDLE);
 		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
 		const commit = (await git(tree, "rev-parse", "HEAD")).trim();
+		// A remote by another name, as a checkout another machine of Joel's
+		// serves has: a carry refuses a tree with no origin to clone from.
+		await git(setup.main, "remote", "rename", "origin", "elsewhere");
 		await leaveAlone(setup, tree, IDLE);
 
 		const outcome = await sweepWhileOpen(setup);
@@ -738,6 +758,56 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 			(await git(setup.main, "rev-parse", "refs/heads/ahead")).trim(),
 			"its branch in the checkout still holds the commit made there",
 		).toBe(commit);
+	});
+
+	it("walks no remote branches while it holds the tree's record, whose lock a session takes over past 30 s", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "walked", IDLE);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await git(setup.main, "remote", "rename", "origin", "elsewhere");
+		await leaveAlone(setup, tree, IDLE);
+		// The take's guard runs while the record's lock is held.
+		let locked = false;
+		const underLock: string[][] = [];
+		const memory = Object.assign(Object.create(setup.memory), {
+			whileUnusedSince: (
+				path: string,
+				since: number,
+				take: () => Promise<boolean>,
+				key?: string,
+			) =>
+				setup.memory.whileUnusedSince(
+					path,
+					since,
+					async () => {
+						locked = true;
+						try {
+							return await take();
+						} finally {
+							locked = false;
+						}
+					},
+					key,
+				),
+		}) as typeof setup.memory;
+
+		const outcome = await sweepWhileOpen(setup, {
+			memory,
+			exec: (command: string, args: string[]) => {
+				if (locked) underLock.push([...args]);
+				return exec(command, args);
+			},
+		});
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([tree]);
+		expect(
+			underLock.length,
+			"git was asked nothing under the lock",
+		).toBeGreaterThan(0);
+		expect(
+			underLock.filter((args) => args.at(-1) === "refs/remotes"),
+			"git read every remote branch under the lock",
+		).toEqual([]);
 	});
 
 	it("keeps one a process works in, or one something claims", async () => {
