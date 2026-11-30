@@ -80,9 +80,6 @@ const PI_PACKAGE = /^pi-coding-agent(?:@.*)?$/;
 /** pi's command-line program, run as a script from its package. */
 const PI_CLI = /(?:^|\/)pi-coding-agent\/(?:.*\/)?[^/]+\.[cm]?js$/;
 
-/** Programs that run a script named after their options. */
-const RUNNERS = new Set(["node", "tsx", "bun", "deno"]);
-
 /**
  * mycelium's verbs that start a session: carrying a quest's sessions to
  * another machine, starting a program held there, or sprouting one.
@@ -111,13 +108,18 @@ export function startIn(name: string, args: string[]): WriteCall | undefined {
 		if (program === "pi" && startsNoAgent(args)) return undefined;
 		return { action: program, kind: "start" };
 	}
-	const preloaded = RUNNERS.has(name) ? loadedFirst(args) : [];
+	const valued = RUNNER_VALUED.get(name);
+	const at = valued === undefined ? -1 : scriptAt(args, valued);
+	const preloaded =
+		valued === undefined
+			? []
+			: loadedFirst(at === -1 ? args : args.slice(0, at));
 	if (preloaded.some((module) => PI_CLI.test(module))) {
 		return { action: "pi", kind: "start" };
 	}
 	const host = preloaded.find((module) => HOST_SCRIPT.test(module));
 	if (host !== undefined) return hostStart(host);
-	const script = RUNNERS.has(name) ? scriptRun(args) : name;
+	const script = valued === undefined ? name : args[at];
 	if (script !== undefined && PI_CLI.test(script)) {
 		const after = args.slice(args.indexOf(script) + 1);
 		return startsNoAgent(after) ? undefined : { action: "pi", kind: "start" };
@@ -141,11 +143,8 @@ function startsNoAgent(args: string[]): boolean {
 	return PI_TOOLS.has(args[0] ?? "") || args.some((word) => PI_MODES.has(word));
 }
 
-/**
- * A runner's options whose value is the next word, which may itself be
- * named as a script: `--import` loads a module before the one run.
- */
-const RUNNER_VALUED = new Set([
+/** node's options whose value is the next word, a path among them. */
+const NODE_VALUED = [
 	"--import",
 	"--require",
 	"-r",
@@ -153,35 +152,55 @@ const RUNNER_VALUED = new Set([
 	"--experimental-loader",
 	"--env-file",
 	"--env-file-if-exists",
-]);
+	"--watch-path",
+	"--test-reporter",
+	"--test-reporter-destination",
+	"--title",
+];
 
 /**
- * Every value a runner's valued option is given, as the next word or
- * after `=`. Each is checked as a start in its own right: a module
- * loaded first runs in full, and a runner reading such an option
- * another way (deno's `-r` is `--reload`) has its script read here.
+ * Each runner's options whose value is the next word, so that word
+ * isn't taken for the script it runs. Each runner has its own, since
+ * one option means two things: node's `-r` loads a module, deno's
+ * reloads and takes no value.
  */
-function loadedFirst(args: string[]): string[] {
-	return args.flatMap((word, at) => {
-		const [option = "", value] = word.split(/[=](.*)/su);
-		if (value !== undefined && RUNNER_VALUED.has(option)) return [value];
-		const next = args[at + 1];
-		return RUNNER_VALUED.has(word) && next !== undefined ? [next] : [];
-	});
+const RUNNER_VALUED = new Map<string, Set<string>>([
+	["node", new Set(NODE_VALUED)],
+	["tsx", new Set([...NODE_VALUED, "--tsconfig"])],
+	["bun", new Set(["--preload", "-r", "--require", "--env-file", "--cwd"])],
+	["deno", new Set(["--import-map", "--config", "-c", "--cert", "--location"])],
+]);
+
+/** A word naming a script a runner can run or load. */
+const SCRIPT = /\.[cm]?[jt]s$/;
+
+/**
+ * Where in `args` the script a runner runs is: its first word named as
+ * a script but no valued option's value, so `--env-file x` and the
+ * module `--import start.mjs` loads first aren't taken for it. -1 when
+ * it runs none.
+ */
+function scriptAt(args: string[], valued: Set<string>): number {
+	return args.findIndex(
+		(word, at) =>
+			!word.startsWith("-") &&
+			!valued.has(args[at - 1] ?? "") &&
+			SCRIPT.test(word),
+	);
 }
 
 /**
- * The script a runner runs: its first word named as a script, so an
- * option's value (`--env-file x`) isn't taken for it, nor a module an
- * option loads first (`--import start.mjs`).
+ * The scripts named before the one a runner runs, `before`, as a word
+ * or after an option's `=`. Each is read as a start in its own right,
+ * whatever option names it: a module loaded first runs in full, and an
+ * option no list here knows is still read. Words after the script are
+ * its own arguments, which the runner loads nothing from.
  */
-function scriptRun(args: string[]): string | undefined {
-	return args.find(
-		(word, at) =>
-			!word.startsWith("-") &&
-			!RUNNER_VALUED.has(args[at - 1] ?? "") &&
-			/\.[cm]?[jt]s$/.test(word),
-	);
+function loadedFirst(before: string[]): string[] {
+	return before.flatMap((word) => {
+		const named = word.startsWith("-") ? word.split(/[=](.*)/su)[1] : word;
+		return named !== undefined && SCRIPT.test(named) ? [named] : [];
+	});
 }
 
 /** `mycelium [--realm name] <verb>` starting a session somewhere. */
