@@ -56,14 +56,20 @@ export async function end(
 	}
 	const by = `mesh_end from ${at.peer.signature}`;
 	const own = await ownWordsFirst(at, address, asked, by, signal);
+	const wasAsked = own === "written" || own === "unwritten";
+	// A session told it is being ended is told it isn't, once it won't be.
+	const left = (said: string) => {
+		if (wasAsked) carryOn(at, address, by);
+		return answer(said);
+	};
 	if (signal?.aborted)
-		return answer(
+		return left(
 			`Nothing ended: the call was stopped while it waited for ${address}'s necromass line, so ${address} carries on.`,
 		);
 	// Who may end it is read again, as the wait gave it time to change.
-	const target = own === "written" || own === "unwritten" ? targetNow() : asked;
+	const target = wasAsked ? targetNow() : asked;
 	if ("refused" in target)
-		return answer(
+		return left(
 			`Nothing ended: ${target.refused}, as it stood once its necromass line was waited for.`,
 		);
 	const ended = await (at.endProcess ?? endByOwner)(target.owner, by);
@@ -76,10 +82,10 @@ export async function end(
 	}
 	if (ended === "unsure") {
 		if (target.owner.session)
-			return answer(
+			return left(
 				`Nothing ended: ${address}'s host did not confirm the close through its host control socket (unreachable, refused, or no longer the host its presence names), so it was left alone; a shared host is never signalled.`,
 			);
-		return answer(
+		return left(
 			`Nothing ended: this machine can't tell whether pid ${target.owner.pid} is still ${address}'s pi, so it was left alone.`,
 		);
 	}
@@ -163,6 +169,23 @@ async function ownWordsFirst(
 			: { lookMs: at.ownWords.lookMs }),
 	});
 	return written ? "written" : "unwritten";
+}
+
+/** Tell a session asked for its line that it is not being ended after all. */
+function carryOn(at: Local, address: string, by: string): void {
+	try {
+		at.sent(
+			at.transport.send({
+				from: at.peer.signature,
+				to: [homeOf(address)],
+				intent: "pivot",
+				text: `Disregard the ask to end: ${by} did not end this session, so carry on with your work.`,
+				...senderIdentity(),
+			}),
+		);
+	} catch {
+		// Unsent, the session ends its turn after its line and waits, as asked.
+	}
 }
 
 /**

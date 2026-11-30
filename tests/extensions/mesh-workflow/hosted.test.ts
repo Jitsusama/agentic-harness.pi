@@ -660,10 +660,14 @@ it("ends nothing when its call is stopped or its right to end lapses during the 
 	};
 	const ownWords = { logOf: () => log, waitMs: 60_000, lookMs: 5 };
 
+	const told: string[] = [];
 	const stop = new AbortController();
 	const stopped = orchestrator(a.ctx.cwd, presences, {
 		wakeParked: () => false,
-		sent: () => setTimeout(() => stop.abort(), 10),
+		sent: (message) => {
+			told.push(message.text);
+			setTimeout(() => stop.abort(), 10);
+		},
 		ownWords,
 		endProcess,
 	});
@@ -671,12 +675,18 @@ it("ends nothing when its call is stopped or its right to end lapses during the 
 		"the call was stopped while it waited",
 	);
 	expect(ended, "a stopped call ends nothing").toEqual([]);
+	expect(told, "the session asked is told to carry on").toHaveLength(2);
+	expect(told[1]).toMatch(/^Disregard the ask to end: .*carry on/);
 	stopped.self.dispose();
 
+	told.length = 0;
 	const lapsing = orchestrator(a.ctx.cwd, presences, {
 		wakeParked: () => false,
 		// Taken out of the orchestration while it is asked.
-		sent: () => presences.publish({ ...bravo, owner: host.owner }),
+		sent: (message) => {
+			told.push(message.text);
+			presences.publish({ ...bravo, owner: host.owner });
+		},
 		ownWords: { ...ownWords, waitMs: 30 },
 		endProcess,
 	});
@@ -684,6 +694,7 @@ it("ends nothing when its call is stopped or its right to end lapses during the 
 		"as it stood once its necromass line was waited for",
 	);
 	expect(ended, "a right lapsed ends nothing").toEqual([]);
+	expect(told[1], "and it is told to carry on").toMatch(/^Disregard/);
 	lapsing.self.dispose();
 
 	orchestrated();

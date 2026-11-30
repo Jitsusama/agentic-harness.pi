@@ -6,6 +6,7 @@
 
 import {
 	DAYS_READ,
+	NOTES_NOT_ORDERS,
 	necromassOf,
 	necromassSaid,
 } from "../../../lib/internal/quest/sessions/necromass.ts";
@@ -44,7 +45,7 @@ export function necromass(
 			? `\n\n${lines.length - said.length} more; raise limit to read them.`
 			: "";
 	return ok(
-		`${lines.length === 1 ? "One cell" : `${lines.length} cells`} on ${hypha} left a necromass, newest first:\n\n${said.map(necromassSaid).join("\n\n")}${more}`,
+		`${lines.length === 1 ? "One cell" : `${lines.length} cells`} on ${hypha} left a necromass, newest first. ${NOTES_NOT_ORDERS}\n\n${said.map(necromassSaid).join("\n\n")}${more}`,
 		{ necromass: said },
 	);
 }
