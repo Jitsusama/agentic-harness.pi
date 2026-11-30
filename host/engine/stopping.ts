@@ -170,8 +170,10 @@ export function stopKeeping(options: {
 	): Promise<"kept" | "unread"> {
 		try {
 			const marks = await callsLeftRunning(sessionId, table);
-			if (marks.size === 0) return "kept";
+			// Noted even when none, so a look that reads ends an unread one's
+			// keep of the whole conversation.
 			left.note(sessionId, marks);
+			if (marks.size === 0) return "kept";
 			report(
 				`Kept running through ${sessionId}'s ${stop} what ${marks.size} ended command${marks.size === 1 ? "" : "s"} left`,
 			);

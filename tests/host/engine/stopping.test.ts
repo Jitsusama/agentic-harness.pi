@@ -127,6 +127,68 @@ describe("a park whose look at the table fails", () => {
 		await stopping.reapEarlier(HOST.key);
 		expect(table.killed, "only what another conversation left").toEqual([20]);
 	});
+
+	// #2495's light round at d8ab2a9f, A: one ps failure spared for a day
+	// what each wake's extensions started.
+	it("keeps by mark again from the next park whose look reads", async () => {
+		const table = countingTable({
+			1: {},
+			10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+			11: conversationMarker("a", HOST),
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks <= 2) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const stopping = keeping(table);
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.afterRelease("a", { parking: true });
+		expect(table.killed, "two unread parks end nothing").toEqual([]);
+		await stopping.afterRelease("a", { parking: true });
+		expect(table.killed, "what its extension started").toEqual([11]);
+	});
+
+	it("keeps by mark again from a park whose look finds no call left", async () => {
+		const table = countingTable({
+			1: {},
+			10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+			11: conversationMarker("a", HOST),
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks === 1) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const stopping = keeping(table);
+		await stopping.afterRelease("a", { parking: true });
+		// Its dev server ended by hand before the next park.
+		table.live.delete(10);
+		await stopping.afterRelease("a", { parking: true });
+		expect(table.killed, "what its extension started").toEqual([11]);
+	});
+
+	it("keeps none of it past the conversation's close", async () => {
+		const table = countingTable({
+			1: {},
+			10: { ...conversationMarker("a", HOST), [CALL_VARIABLE]: "call-1" },
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks === 1) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const stopping = keeping(table);
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.dropped("a");
+		expect(table.killed, "its dev server ends with it").toEqual([10]);
+	});
 });
 
 describe("a start's reaps", () => {

@@ -74,7 +74,7 @@ function unknownNotes(what: string): Error {
 
 /** What the engine asks of what parks kept running. */
 export interface LeftRunning {
-	/** Note that a stopping conversation's ended calls, by these marks, left processes running. */
+	/** Note that a stopping conversation's ended calls, by these marks, left processes running, none dropping a whole keep it had. */
 	note(session: string, marks: Iterable<string>): void;
 	/** Note that a stopping conversation keeps every process, since which of its calls left what is unread. */
 	keepWhole(session: string): void;
@@ -272,21 +272,25 @@ export function leftRunning(options: {
 		return notesIn(text, now() - STRAY_FOR_MS);
 	}
 
-	/** Add `added` to the notes, each in place of an older one of its own. */
+	/**
+	 * Add `added` to the notes, each in place of an older one of its own,
+	 * and drop the session's whole keep: a look that read says by mark
+	 * what to keep, since what an unread one kept still carries its calls'
+	 * marks, and a later whole keep stands for the earlier.
+	 */
 	function add(session: string, added: readonly LeftCall[]): void {
-		if (added.length === 0) return;
 		const fresh = new Set(added.map(({ mark }) => mark));
 		const left = readOf(leftFile());
 		// Writing only these would lose the notes it couldn't read.
 		if (left === undefined) {
-			options.report(unknownNotes(`note ${session}'s calls`));
+			if (added.length > 0)
+				options.report(unknownNotes(`note ${session}'s calls`));
 			return;
 		}
 		const replaced = (call: LeftCall) =>
-			call.whole === true
-				? added.some(({ whole }) => whole === true) && call.session === session
-				: fresh.has(call.mark);
+			call.whole === true ? call.session === session : fresh.has(call.mark);
 		const kept = left.filter((call) => !replaced(call));
+		if (added.length === 0 && kept.length === left.length) return;
 		try {
 			writeWhole(leftFile(), `${JSON.stringify([...kept, ...added])}\n`);
 		} catch (error) {
