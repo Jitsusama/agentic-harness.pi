@@ -226,8 +226,10 @@ export interface TreeBroker {
 	 * for, and a reader sent to one by path leaves no other sign. Cheaper
 	 * than `ensure`, since it asks no provider and never cuts. Answers
 	 * whether it still stands: a sweep may have taken it meanwhile.
+	 * With `how.asked` false, as a listing names a tree, it holds the tree
+	 * without dating a use.
 	 */
-	used(held: HeldTree): Promise<boolean>;
+	used(held: HeldTree, how?: { asked?: boolean }): Promise<boolean>;
 }
 
 /** What a broker needs beyond its providers. */
@@ -680,10 +682,10 @@ export function createTreeBroker(
 			);
 		},
 
-		async used(held) {
+		async used(held, how) {
 			if (!trees.some((tree) => tree.path === held.path)) trees.push(held);
 			if (memory === undefined) return true;
-			await memory.rememberHeldByUs(held);
+			await memory.rememberHeldByUs(held, undefined, how);
 			// Written under the record's lock, as a sweep judges, so a tree
 			// taken before that write has no record the memory recalls, the
 			// same test `ensure` makes of a reused tree.

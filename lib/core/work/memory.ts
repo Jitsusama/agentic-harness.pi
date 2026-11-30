@@ -79,8 +79,17 @@ export interface TreeMemory {
 	 * Throws {@link TreeGoing}, writing nothing, while a running sweep is
 	 * removing the tree; a mark whose sweep has ended is dropped, since
 	 * that removal stopped and the tree may be taken up again.
+	 *
+	 * Dated as an ask unless `how.asked` is false, as for a listing that
+	 * only names the tree: then a record already naming this session is
+	 * left unwritten, and one that doesn't gains it with its use and its
+	 * file's time kept, so naming a tree never keeps it from an idle sweep.
 	 */
-	rememberHeldByUs(held: HeldTree, facts?: ProcessFacts): Promise<void>;
+	rememberHeldByUs(
+		held: HeldTree,
+		facts?: ProcessFacts,
+		how?: { asked?: boolean },
+	): Promise<void>;
 	/** Forget one, once it has genuinely gone. */
 	forget(path: string): void;
 	/**
@@ -1109,6 +1118,19 @@ export function createTreeMemory(
 	const fileFor = (key: string): string =>
 		join(dir, `${key.replaceAll("/", "-")}.json`);
 
+	/** A record file's times, to put back after a write that isn't an ask. */
+	const fileTimes = (
+		file: string,
+	): { atime: Date; mtime: Date } | undefined => {
+		try {
+			const { atime, mtime } = statSync(file);
+			return { atime, mtime };
+		} catch {
+			// No record under that key yet: a new one has no ask to keep.
+			return undefined;
+		}
+	};
+
 	/**
 	 * The record filed under `key`, when it names the tree at `path` and
 	 * that tree stands, read from its one file. A rename over it is atomic,
@@ -1298,13 +1320,16 @@ export function createTreeMemory(
 			noteWrite(dir, held.path, held);
 		},
 
-		async rememberHeldByUs(held, facts = systemFacts) {
+		async rememberHeldByUs(held, facts = systemFacts, how = {}) {
+			const asked = how.asked ?? true;
 			// Stamped here rather than by the caller, so a tree cannot be
 			// written down without the identity that lets it be released
 			// later. The holder is the calling conversation in a host, or
 			// the calling process on plain pi.
 			const us = await holderNow(facts);
 			if (us === undefined) {
+				// Naming it adds no holder that could be checked, so nothing.
+				if (!asked) return;
 				// The machine will not say when we started, so we cannot write
 				// an identity anybody could check later. Recording the tree
 				// without one is right: it reads as unattributable, which is
@@ -1333,16 +1358,26 @@ export function createTreeMemory(
 				const records = this.recall();
 				await refuseWhileMarked(records, held.path, facts);
 				const found = records.find((tree) => tree.path === held.path);
-				const before = (found?.owners ?? held.owners ?? []).filter(
+				const owners = found?.owners ?? held.owners ?? [];
+				// A listing every few hours that dated each tree it named kept
+				// a session's every snapshot from the idle sweep: on 30 November
+				// one listing dated 265 records at once.
+				if (!asked && owners.some((one) => sameOwner(one, us))) return;
+				const before = owners.filter(
 					(one) => isOwner(one) && !sameOwner(one, us),
 				);
-				const { sessions: _, going: __, ...rest } = held;
+				const { sessions: _, going: __, usedAt: ___, ...rest } = held;
+				const usedAt = asked ? Date.now() : (found?.usedAt ?? held.usedAt);
+				const file = fileFor(held.identity.key);
+				const filed = asked ? undefined : fileTimes(file);
 				this.remember({
 					...rest,
 					owners: [...before, us],
 					...sessionsWith(found ?? held),
-					usedAt: Date.now(),
+					...(usedAt === undefined ? {} : { usedAt }),
 				});
+				// The file's time dates an ask too, so naming it keeps that.
+				if (filed !== undefined) utimesSync(file, filed.atime, filed.mtime);
 			});
 		},
 

@@ -57,30 +57,33 @@ import { CLAIMED_PROVIDER } from "./held.ts";
 import { type Answer, refuse, say } from "./shared.ts";
 
 /**
- * The held trees that still stand, with the use of each this session
- * holds dated. A listing is how a reader finds a path to read by, and a
- * reader by path leaves no other sign, so a sweep would take a snapshot
- * read hours after it was cut. One a sweep took meanwhile is left out.
- * One whose dating is refused is still listed, since it is still held
- * and a listing never fails for its dating.
+ * The held trees that still stand, each this session holds held by it
+ * still, and its use dated when `asked`, as an action naming one is: a
+ * tree named there is read by path after. A listing names them all and
+ * uses none, so it passes false: a session that listed its trees every
+ * few hours kept every snapshot it ever cut from the idle sweep, 265 of
+ * them for one session on 30 November, where a snapshot the sweep took
+ * after four idle hours is cut again in seconds by asking for it. One a
+ * sweep took meanwhile is left out. One whose holding is refused is
+ * still listed, since it is still held and a listing never fails for it.
  *
- * Only this session's own are dated: those it cut, and those whose
+ * Only this session's own are held: those it cut, and those whose
  * records name it, as a session resumed after a restart holds its
- * own. The broker lists every tree recorded on the machine, and dating
- * one holds it, so dating them all made the lister an owner of every
- * tree, which no sweep could then take; and each dating reads the
- * whole record folder.
+ * own. The broker lists every tree recorded on the machine, and holding
+ * them all made the lister an owner of every tree, which no sweep could
+ * then take; and each reads the whole record folder.
  */
 export async function datedHeld(
 	broker: Pick<TreeBroker, "used" | "heldHere">,
 	held: readonly HeldTree[],
+	asked = true,
 ): Promise<HeldTree[]> {
 	const ours = await broker.heldHere(held).catch(() => new Set<string>());
 	const standing = await Promise.all(
 		held.map(async (tree) => {
 			if (!ours.has(tree.path)) return tree;
 			try {
-				return (await broker.used(tree)) ? tree : undefined;
+				return (await broker.used(tree, { asked })) ? tree : undefined;
 			} catch {
 				// Refused, as a held lock or a full disk does: still ours.
 				return tree;
@@ -103,12 +106,12 @@ export function takenWhileIdle(went: readonly KeptBranch[]): string {
 	return `${GLYPH.named} Taken while unused a day, nothing only there, each branch kept at its head: ${each}. Ask with action 'tree' and its branch to have one again as it was.`;
 }
 
-/** List the trees the broker holds, one line each, dating each use. */
+/** List the trees the broker holds, one line each, dating none. */
 export async function listHeld(
 	broker: TreeBroker,
 	ctx: ExtensionContext,
 ): Promise<Answer> {
-	const held = await datedHeld(broker, broker.held());
+	const held = await datedHeld(broker, broker.held(), false);
 	const session = ctx.sessionManager?.getSessionId?.();
 	const went =
 		session === undefined

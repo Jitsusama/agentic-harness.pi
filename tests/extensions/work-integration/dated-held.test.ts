@@ -1,7 +1,8 @@
 /**
- * Which trees the work tool dates as it names them: only this
- * session's own, since dating holds a tree and the broker lists every
- * tree recorded on the machine.
+ * Which trees the work tool holds as it names them: only this session's
+ * own, since holding one keeps it and the broker lists every tree
+ * recorded on the machine; and none of them dated, since naming a tree
+ * isn't asking for it.
  */
 
 import { describe, expect, it } from "vitest";
@@ -27,17 +28,20 @@ function brokerHolding(
 	refused = false,
 ) {
 	const dated: string[] = [];
+	const asked: (boolean | undefined)[] = [];
 	return {
 		dated,
+		asked,
 		heldHere: (trees: readonly HeldTree[]) =>
 			Promise.resolve(
 				new Set(
 					trees.map((one) => one.path).filter((path) => ours.includes(path)),
 				),
 			),
-		used: (held: HeldTree) => {
+		used: (held: HeldTree, how?: { asked?: boolean }) => {
 			if (refused) return Promise.reject(new Error("the lock is held"));
 			dated.push(held.path);
+			asked.push(how?.asked);
 			return Promise.resolve(!taken.includes(held.path));
 		},
 	};
@@ -55,10 +59,20 @@ describe("dating the trees it names", () => {
 		expect(broker.dated, "another session's tree was dated, so held").toEqual([
 			"/trees/ours",
 		]);
+		expect(broker.asked, "a named tree's use wasn't dated").toEqual([true]);
 		expect(
 			listed.map((one) => one.path),
 			"a tree that stands wasn't listed",
 		).toEqual(["/trees/ours", "/trees/theirs"]);
+	});
+
+	it("holds this session's own undated when only listing them", async () => {
+		const broker = brokerHolding(["/trees/ours"]);
+
+		await datedHeld(broker, [tree("/trees/ours")], false);
+
+		expect(broker.dated, "its own tree wasn't held").toEqual(["/trees/ours"]);
+		expect(broker.asked, "the listing dated a use").toEqual([false]);
 	});
 
 	it("leaves out one of ours a sweep took", async () => {

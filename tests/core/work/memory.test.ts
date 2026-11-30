@@ -22,6 +22,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	rmSync,
+	statSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -552,6 +553,65 @@ describe("a tree remembers which session cut it", () => {
 			theirs,
 			{ pid: process.pid, startedAt: 5000 },
 		]);
+	});
+
+	// Naming a tree in a listing isn't asking for it: a session listing its
+	// trees every few hours otherwise keeps each from the idle sweep.
+	describe("held, not asked for, as a listing names it", () => {
+		const facts = { alive: () => true, startedAt: async () => 5000 };
+		const us = { pid: process.pid, startedAt: 5000 };
+		const file = (key: string) => join(root, "cut", `${key}.json`);
+
+		/** Files `key`'s record, used and written at second 1000. */
+		function filedLongAgo(
+			memory: ReturnType<typeof memoryAt>,
+			key: string,
+			owner: Owner,
+		) {
+			memory.remember({ ...tree(key, owner), usedAt: 1_000_000 });
+			utimesSync(file(key), 1000, 1000);
+		}
+
+		it("writes nothing to a record that names this session already", async () => {
+			const memory = memoryAt();
+			filedLongAgo(memory, "ours", us);
+
+			await memory.rememberHeldByUs(tree("ours", us), facts, { asked: false });
+
+			expect(memory.recall()[0]?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("ours")).mtimeMs, "its file's time").toBe(1_000_000);
+		});
+
+		it("adds this session to a record that doesn't name it, keeping its dates", async () => {
+			// A session resumed after a restart runs in a new process, which
+			// its listing writes in as a holder, as before.
+			const memory = memoryAt();
+			const before = { pid: 4002, startedAt: 2000 };
+			filedLongAgo(memory, "resumed", before);
+
+			await memory.rememberHeldByUs(tree("resumed", before), facts, {
+				asked: false,
+			});
+
+			const [record] = memory.recall();
+			expect(record?.owners, "its holders").toEqual([before, us]);
+			expect(record?.usedAt, "its use").toBe(1_000_000);
+			expect(statSync(file("resumed")).mtimeMs, "its file's time").toBe(
+				1_000_000,
+			);
+		});
+
+		it("dates an ask as ever", async () => {
+			const memory = memoryAt();
+			filedLongAgo(memory, "asked", us);
+			const from = Date.now();
+
+			await memory.rememberHeldByUs(tree("asked", us), facts);
+
+			expect(memory.recall()[0]?.usedAt, "its use").toBeGreaterThanOrEqual(
+				from,
+			);
+		});
 	});
 
 	it("names this pi session on a tree it holds, and not once it lets go", async () => {
