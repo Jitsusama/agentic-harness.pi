@@ -167,8 +167,9 @@ function behind(
  * here rather than by a `timeout` program, which a Mac lacks and which
  * leaves the group it is stopped through (the light round's A and B).
  * Unlike the bash tool's, it counts a stretch the shell spends frozen.
- * A check its call stopped first answers as stopped, though its clock
- * runs out while the stopped shell is still given its grace to exit.
+ * The call it runs for stops it too, whether or not the exec reads the
+ * call, and a check its call stopped first answers as stopped, though
+ * its clock runs out while the stopped shell has its grace to exit.
  */
 export async function queuedCheck(
 	run: string,
@@ -184,6 +185,10 @@ export async function queuedCheck(
 		return await execFor({ timeoutMs: limitMs })("bash", ["-c", run]);
 	}
 	const stop = new AbortController();
+	const call = callSignal();
+	const stopWithCall = () => stop.abort(call?.reason);
+	if (call?.aborted) stopWithCall();
+	else call?.addEventListener("abort", stopWithCall, { once: true });
 	const began = join(job.dir, `${job.id}.began`);
 	let timedOut = false;
 	let ends: NodeJS.Timeout | undefined;
@@ -191,8 +196,7 @@ export async function queuedCheck(
 		if (!existsSync(began)) return;
 		clearInterval(watch);
 		ends = setTimeout(() => {
-			if (callSignal()?.aborted) return;
-			timedOut = true;
+			if (!stop.signal.aborted) timedOut = true;
 			stop.abort(`its ${seconds} s ran out after its turn began`);
 		}, limitMs);
 	}, pollMs);
@@ -205,6 +209,7 @@ export async function queuedCheck(
 	} finally {
 		clearInterval(watch);
 		clearTimeout(ends);
+		call?.removeEventListener("abort", stopWithCall);
 	}
 }
 

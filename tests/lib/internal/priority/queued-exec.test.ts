@@ -20,6 +20,7 @@ import {
 	spawnExec,
 	withCallSignal,
 } from "../../../../lib/core/exec/index.ts";
+import { KILL_GRACE_MS } from "../../../../lib/core/exec/spawn.ts";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
 	type CheckLimit,
@@ -600,6 +601,7 @@ describe("a push check put through the machine's queue", () => {
 		setTimeout(() => call.abort(), 300); // any time: after its shell starts, well before the check's 1 s
 		// The stand-in shrugs off the stop, so its 1 s runs out inside the
 		// 2 s grace before it is killed outright.
+		const started = Date.now();
 		const ran = await withCallSignal(call.signal, () =>
 			queuedCheck(
 				"cargo build",
@@ -610,6 +612,36 @@ describe("a push check put through the machine's queue", () => {
 			),
 		);
 		expectQueued();
+		expect(
+			Date.now() - started,
+			"it was killed before its clock ran out",
+		).toBeGreaterThanOrEqual(KILL_GRACE_MS);
 		expect(ran.code).toBe(EXIT_ABORTED);
+	}, 20_000);
+
+	it("stops a queued check on its call through an exec that never reads the call", async () => {
+		keepQueue();
+		const call = new AbortController();
+		setTimeout(() => call.abort(), 100); // any time: after the exec is asked, well inside the check's 30 s
+		// Stops only on the signal it is handed, as a wrapper or a double may.
+		const ownSignalOnly =
+			({ signal }: CheckLimit): Exec =>
+			() =>
+				new Promise((resolve) => {
+					signal?.addEventListener("abort", () =>
+						resolve({ code: EXIT_ABORTED, stdout: "", stderr: "" }),
+					);
+				});
+		const hung = new Promise<"hung">((resolve) => {
+			setTimeout(() => resolve("hung"), 5000); // any time: far past the 100 ms stop, short of the test's limit
+		});
+		const ran = await Promise.race([
+			withCallSignal(call.signal, () =>
+				queuedCheck("cargo build", root, 30, ownSignalOnly, 50),
+			),
+			hung,
+		]);
+		expect(ran, "it ran on past its call").not.toBe("hung");
+		if (ran !== "hung") expect(ran.code).toBe(EXIT_ABORTED);
 	}, 20_000);
 });
