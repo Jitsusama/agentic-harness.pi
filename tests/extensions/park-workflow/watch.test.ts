@@ -489,6 +489,31 @@ describe("parking a session", () => {
 		watching();
 		expect(readParked(SESSION, folder)).toBeUndefined();
 	});
+
+	// F21, F25, F30 of #2521's second round: the sweep in its own start
+	// puts back a marker a gone clearer set aside before its own clear.
+	it("reads as running, not parked, where a gone clearer set its marker aside", () => {
+		const parked = join(folder, "parked");
+		mkdirSync(parked, { recursive: true });
+		writeFileSync(
+			join(
+				parked,
+				`${SESSION}.json.4194305.00000000-0000-4000-8000-000000000000.clearing`,
+			),
+			JSON.stringify({
+				session: SESSION,
+				sessionFile: join(folder, "no-log.jsonl"),
+				cwd: "/src",
+				addresses: [],
+				parkedAt: "2026-11-06T16:00:00.000Z",
+				pid: 1,
+				wake: join(folder, "theirs.wake"),
+			}),
+		);
+		watching();
+		expect(readParked(SESSION, folder), "not parked").toBeUndefined();
+		expect(readdirSync(parked), "nothing left aside").toEqual([]);
+	});
 });
 
 describe("closing its window as it parks", () => {

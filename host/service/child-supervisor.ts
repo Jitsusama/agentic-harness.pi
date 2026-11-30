@@ -1617,11 +1617,19 @@ export function childSupervisor(options: {
 									current !== undefined &&
 									routes.routeOf(current)?.socket === slot.socket &&
 									routes.child(current)?.conversation.state === "busy";
-								const routed =
-									current !== undefined ? routes.routeOf(current) : undefined;
 								// Not elsewhere(), which this would shadow (F20 on #2423).
+								// A route in any spelling counts, as the drop it guards
+								// matches the roster in either case (F3 on #2521).
+								const running = current;
 								const routedElsewhere =
-									routed !== undefined && routed.socket !== slot.socket;
+									running !== undefined &&
+									routes
+										.held()
+										.some(
+											({ conversation, route }) =>
+												keyed(conversation.sessionId) === keyed(running) &&
+												route.socket !== slot.socket,
+										);
 								if (current) dropOwn(current);
 								// How its unit ended is read only for one that failed busy,
 								// the one ending whose cause decides what follows.
@@ -1645,7 +1653,12 @@ export function childSupervisor(options: {
 									if (leftBy.get(keyed(gone)) === left)
 										leftBy.delete(keyed(gone));
 								});
-								if (why === "closed" || why === "released")
+								// A stale child's close lets go no hold of the conversation a
+								// newer child runs (F3, F10 on #2499).
+								if (
+									(why === "closed" || why === "released") &&
+									!routedElsewhere
+								)
 									keep(() => roster.drop(heldAs(gone) ?? gone));
 								options.say?.(
 									`${sessionAddress(current)} (${current}): its process ended, ${why}`,
@@ -2189,6 +2202,11 @@ export function childSupervisor(options: {
 				void units.stop(kept.slot.unit).catch(options.report);
 			}
 			stopping.abort(new StoppedWatching());
+			// Every ending still asked for is told now, not at its leave's next
+			// poll, so the hosting says why it rests before a stop that exits
+			// next can lose it (F1, F8 on #2499).
+			for (const tell of endingAsked.values()) tell("unwatched");
+			endingAsked.clear();
 			for (const watching of watches) watching.close();
 			watches.clear();
 			for (const child of asking) child.destroy();

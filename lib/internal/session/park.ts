@@ -55,7 +55,7 @@
  * marker counts as no park, and the next session to start clears it.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	constants,
 	copyFileSync,
@@ -66,6 +66,7 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
@@ -881,7 +882,8 @@ export function parkedWithQuest(
 /**
  * Clear every marker the machine's boot outlived, answering the
  * sessions whose markers went. Nothing goes where the machine won't
- * say when it booted.
+ * say when it booted. A marker a gone process left set aside is put
+ * back first (recoverSetAside), and judged with the rest.
  */
 export function clearOutlivedParks(
 	folder: string = parkFolder(),
@@ -893,6 +895,10 @@ export function clearOutlivedParks(
 	} catch {
 		// No folder of markers is nothing parked.
 		return [];
+	}
+	if (names.some((name) => name.endsWith(".clearing"))) {
+		recoverSetAside(join(folder, "parked"), names);
+		names = readdirSync(join(folder, "parked"));
 	}
 	const cleared: string[] = [];
 	for (const name of names.sort()) {
@@ -1071,7 +1077,10 @@ export function clearParked(
  * #2423); that one is put back unless a newer one stands there first,
  * as the newer holder's word. Where it can't be linked back for any
  * other reason, it is moved back, or else left aside, never removed,
- * since it is that holder's only marker (F21 on #2499).
+ * since it is that holder's only marker (F21 on #2499), and the link's
+ * error is thrown; the next start's sweep puts it back once this
+ * process is gone (recoverSetAside). Put back or not, it answers the
+ * marker standing at the end, not the one it set aside (F39, F48).
  */
 export function clearParkedNaming(
 	session: string,
@@ -1082,7 +1091,10 @@ export function clearParkedNaming(
 	const path = parkedPath(session, folder);
 	const standing = markerAt(path, booted);
 	if (standing?.wake !== wake) return standing;
-	const aside = `${path}.${process.pid}.${randomUUID()}.clearing`;
+	// The name says which wake it was taken to clear, so a sweep after
+	// this process dies mid-clear finishes the clear rather than putting
+	// back the marker of a session started since (F2, F9, F14, F17).
+	const aside = `${path}.${process.pid}.${wakeDigest(wake)}.${randomUUID()}.clearing`;
 	try {
 		renameSync(path, aside);
 	} catch (error) {
@@ -1094,35 +1106,114 @@ export function clearParkedNaming(
 		rmSync(aside, { force: true });
 		return undefined;
 	}
-	try {
-		linkSync(aside, path);
-	} catch (error) {
-		if (!errorCoded(error, "EEXIST")) {
-			putBack(aside, path);
-			throw error;
-		}
+	if (!restoreAside(aside, path)) {
+		throw new Error(`${aside} couldn't be put back at ${path}; kept aside`);
 	}
-	rmSync(aside, { force: true });
-	return marker;
+	return markerAt(path, booted);
 }
 
 /**
- * Copy another holder's marker set `aside` back to `path`, where it
- * couldn't be linked back, as on a filesystem that refuses hard links.
- * The copy never replaces a marker standing there, a newer holder's
- * word (F40, F46 on #2499); then the aside goes, as after a link. Where
- * the copy fails otherwise, the marker stays aside, kept, rather than
- * lost.
+ * Put a marker set `aside` back at `path`, answering whether it is
+ * settled: linked back, or gone because a newer marker stands there,
+ * that holder's word. Where it can't be linked, as on a filesystem
+ * that refuses hard links, it is copied, never over a marker standing
+ * there (F40, F46 on #2499). Where the copy fails too, it stays aside,
+ * kept, rather than lost.
  */
-function putBack(aside: string, path: string): void {
+function restoreAside(aside: string, path: string): boolean {
 	try {
-		copyFileSync(aside, path, constants.COPYFILE_EXCL);
-	} catch (error) {
-		// Kept aside, whole, unless a newer marker stands; the caller
-		// throws the link's error either way.
-		if (!errorCoded(error, "EEXIST")) return;
+		linkSync(aside, path);
+	} catch (linkError) {
+		if (!errorCoded(linkError, "EEXIST")) {
+			try {
+				copyFileSync(aside, path, constants.COPYFILE_EXCL);
+				// A copy keeps its marker's times, as a link does, so a
+				// previous boot's reads as that boot's (F1, F13).
+				const { atime, mtime } = statSync(aside);
+				utimesSync(path, atime, mtime);
+			} catch (copyError) {
+				if (!errorCoded(copyError, "EEXIST")) return false;
+			}
+		}
 	}
 	rmSync(aside, { force: true });
+	return true;
+}
+
+/**
+ * A marker's set-aside name: its marker's name, a pid, the digest of
+ * the wake it was taken to clear (none from before it said one), and a
+ * uuid.
+ */
+const SET_ASIDE =
+	/^(.+\.json)\.(\d+)(?:\.([0-9a-f]{16}))?\.[0-9a-f-]{36}\.clearing$/u;
+
+/** Sixteen hex digits of a wake's SHA-256, as a set-aside name holds it. */
+function wakeDigest(wake: string): string {
+	return createHash("sha256").update(wake).digest("hex").slice(0, 16);
+}
+
+/** The marker a file holds, whenever written, or none. */
+function markerIn(path: string): Parked | undefined {
+	try {
+		const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+		return isParkedMarker(value) ? value : undefined;
+	} catch {
+		// None there, or one half written, is no marker.
+		return undefined;
+	}
+}
+
+/**
+ * Whether a marker set `aside` is spent: set aside to clear the wake it
+ * names, or one whose session's log was written after it was set aside,
+ * so the session has run since and parks afresh, if it parks (F2, F9,
+ * F14, F17 on #2521). A log that can't be read says nothing ran.
+ */
+function asideSpent(aside: string, digest: string | undefined): boolean {
+	const marker = markerIn(aside);
+	if (marker === undefined) return false;
+	if (digest !== undefined && wakeDigest(marker.wake) === digest) return true;
+	try {
+		return statSync(marker.sessionFile).mtimeMs > statSync(aside).ctimeMs;
+	} catch {
+		// No log to read, or no aside left, says nothing ran since.
+		return false;
+	}
+}
+
+/**
+ * Put back every marker in `parked` that a clearing process set aside
+ * and left there when it couldn't put it back, once that process is
+ * gone: nothing else reads that name, so it would hide its session's
+ * marker for good (F37, F41, F44, F47 on #2499). A newer marker
+ * standing at the name is never replaced; the one set aside goes. One
+ * spent (asideSpent) goes too, never put back over a running session.
+ */
+function recoverSetAside(parked: string, names: readonly string[]): void {
+	for (const name of names) {
+		const match = SET_ASIDE.exec(name);
+		if (!(match?.[1] && match[2]) || processLives(Number(match[2]))) {
+			continue;
+		}
+		const aside = join(parked, name);
+		try {
+			if (asideSpent(aside, match[3])) rmSync(aside, { force: true });
+			else restoreAside(aside, join(parked, match[1]));
+		} catch {
+			// Gone since the listing: another start's sweep put it back.
+		}
+	}
+}
+
+/** Whether a process with this pid is running on this machine. */
+function processLives(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return errorCoded(error, "EPERM");
+	}
 }
 
 /** The marker from this boot at `path`, or nothing where none reads. */

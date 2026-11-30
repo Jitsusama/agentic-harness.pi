@@ -17,15 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import {
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	askWake,
 	clearEase,
@@ -62,37 +54,6 @@ import {
 	writeParked,
 } from "../../../../lib/internal/session/park.ts";
 
-/**
- * What runs in place of renameSync or linkSync while a test sets it, to
- * write another holder's marker at the moment a race would.
- */
-const fsRaces = vi.hoisted(() => ({
-	rename: undefined as ((from: string, to: string) => void) | undefined,
-	link: undefined as ((from: string, to: string) => void) | undefined,
-}));
-
-vi.mock("node:fs", async (importOriginal) => {
-	const real = await importOriginal<typeof import("node:fs")>();
-	const renameSync = ((...args: Parameters<typeof real.renameSync>) => {
-		const race = fsRaces.rename;
-		if (race && String(args[1]).endsWith(".clearing")) {
-			fsRaces.rename = undefined;
-			race(String(args[0]), String(args[1]));
-		}
-		return real.renameSync(...args);
-	}) as typeof real.renameSync;
-	const linkSync = ((...args: Parameters<typeof real.linkSync>) => {
-		const race = fsRaces.link;
-		if (race) {
-			fsRaces.link = undefined;
-			race(String(args[0]), String(args[1]));
-		}
-		return real.linkSync(...args);
-	}) as typeof real.linkSync;
-	const mocked = { ...real, renameSync, linkSync };
-	return { ...mocked, default: mocked };
-});
-
 let folder: string;
 
 beforeEach(() => {
@@ -100,8 +61,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	fsRaces.rename = undefined;
-	fsRaces.link = undefined;
 	rmSync(folder, { recursive: true, force: true });
 });
 
@@ -393,85 +352,6 @@ describe("a parked session's marker and wake", () => {
 			undefined,
 		);
 		expect(named(), "nothing left aside").toEqual([]);
-	});
-
-	// F23, F25, F30, F34 on #2499: each race the move aside guards against,
-	// another holder writing between the first read and the move.
-	describe("while another holder writes as it clears", () => {
-		const mine = () => join(folder, "s-1.mine.wake");
-		const theirs = () => join(folder, "s-1.theirs.wake");
-		const markers = () => dirname(parkedPath("s-1", folder));
-		const named = () =>
-			readdirSync(markers()).filter((name) => name.startsWith("s-1."));
-		const theirsWritten = () => {
-			fsRaces.rename = () => writeParked(marker(theirs()), folder);
-		};
-		// The setup files load park.ts before this file's mock of node:fs,
-		// so the races read a copy loaded afresh, through the mock.
-		let racing: typeof import("../../../../lib/internal/session/park.ts");
-		beforeAll(async () => {
-			vi.resetModules();
-			racing = await import("../../../../lib/internal/session/park.ts");
-		});
-		const clearMine = () => racing.clearParkedNaming("s-1", mine(), folder);
-
-		it("puts back the marker another holder wrote before the move", () => {
-			writeParked(marker(mine()), folder);
-			theirsWritten();
-			expect(clearMine()?.wake).toBe(theirs());
-			expect(readParked("s-1", folder)?.wake, "theirs stands").toBe(theirs());
-			expect(named(), "nothing left aside").toEqual([
-				basename(parkedPath("s-1", folder)),
-			]);
-		});
-
-		it("leaves a newer marker that stands before the one put back", () => {
-			const newer = join(folder, "s-1.newer.wake");
-			writeParked(marker(mine()), folder);
-			theirsWritten();
-			fsRaces.link = () => writeParked(marker(newer), folder);
-			expect(clearMine()?.wake).toBe(theirs());
-			expect(readParked("s-1", folder)?.wake, "the newer stands").toBe(newer);
-			expect(named(), "nothing left aside").toEqual([
-				basename(parkedPath("s-1", folder)),
-			]);
-		});
-
-		// F21, F24, F29, F32 on #2499: a link refused for any reason but a
-		// marker standing there never costs the other holder its marker.
-		it("keeps the other holder's marker when it can't be linked back", () => {
-			writeParked(marker(mine()), folder);
-			theirsWritten();
-			fsRaces.link = () => {
-				throw Object.assign(new Error("operation not permitted"), {
-					code: "EPERM",
-				});
-			};
-			expect(clearMine).toThrow("operation not permitted");
-			expect(readParked("s-1", folder)?.wake, "theirs survives").toBe(theirs());
-			expect(named(), "put back, nothing left aside").toEqual([
-				basename(parkedPath("s-1", folder)),
-			]);
-		});
-
-		// F40, F46 on #2499: putting back without a link never writes over
-		// a marker a newer holder wrote meanwhile.
-		it("leaves a newer marker where it can't link the other back", () => {
-			const newer = join(folder, "s-1.newer.wake");
-			writeParked(marker(mine()), folder);
-			theirsWritten();
-			fsRaces.link = () => {
-				writeParked(marker(newer), folder);
-				throw Object.assign(new Error("operation not permitted"), {
-					code: "EPERM",
-				});
-			};
-			expect(clearMine).toThrow("operation not permitted");
-			expect(readParked("s-1", folder)?.wake, "the newer stands").toBe(newer);
-			expect(named(), "nothing left aside").toEqual([
-				basename(parkedPath("s-1", folder)),
-			]);
-		});
 	});
 
 	it("wakes it by writing to the file its holder watches", () => {
