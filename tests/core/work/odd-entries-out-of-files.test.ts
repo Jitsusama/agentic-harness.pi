@@ -27,7 +27,7 @@ import {
 	vi,
 } from "vitest";
 
-type Entries = typeof import("../../../lib/core/work/tree-entries.ts");
+type Entries = typeof import("../../../lib/core/work/odd-entries.ts");
 
 /**
  * The module judged, loaded afresh once the mock stands: the setup files
@@ -38,7 +38,7 @@ let entries: Entries;
 
 beforeAll(async () => {
 	vi.resetModules();
-	entries = await import("../../../lib/core/work/tree-entries.ts");
+	entries = await import("../../../lib/core/work/odd-entries.ts");
 });
 
 /** The file whose opening fails, and how. */

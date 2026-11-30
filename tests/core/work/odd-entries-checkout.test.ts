@@ -23,7 +23,7 @@ import {
 	oddCheckoutIn,
 	oddLockIn,
 	oddLockWords,
-} from "../../../lib/core/work/tree-entries.ts";
+} from "../../../lib/core/work/odd-entries.ts";
 import { type LateWriter, lateWriter } from "../../support/late-writer.ts";
 
 let root = "";
@@ -31,7 +31,7 @@ let git = "";
 const writers: LateWriter[] = [];
 
 beforeEach(() => {
-	root = realpathSync(mkdtempSync(join(tmpdir(), "tree-entries-")));
+	root = realpathSync(mkdtempSync(join(tmpdir(), "odd-entries-checkout-")));
 	git = join(root, "checkout", ".git");
 	mkdirSync(join(git, "refs", "heads"), { recursive: true });
 	writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
