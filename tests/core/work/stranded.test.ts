@@ -501,11 +501,19 @@ describe("splitStranded", () => {
 			try {
 				expect(handLocked(path), "kept, as a lock may stand").toBe(true);
 				expect(lockUnseen(path)).toBe("EACCES");
-				expect(lockState(path)).toEqual({ kind: "unseen", code: "EACCES" });
+				expect(lockState(path)).toEqual({
+					kind: "unseen",
+					code: "EACCES",
+					of: "git file",
+				});
 				const split = await splitStranded([{ path, why: REFUSED }], {
 					busyAmong: nobody,
 				});
-				expect(split.kept[0]?.why).toMatch(/couldn't be looked at \(EACCES\)/);
+				// Its entry reads fine, so that isn't where it sends anyone.
+				expect(split.kept[0]?.why).toMatch(
+					/its \.git couldn't be read \(EACCES\)/,
+				);
+				expect(split.kept[0]?.why).not.toContain("git's entry");
 			} finally {
 				chmodSync(dotGit, 0o600);
 			}

@@ -101,7 +101,11 @@ function unreadTree(
 	const lockedInClone = inClone?.kind === "hand";
 	const lock = lockedInClone ? undefined : lockState(path);
 	if (lock?.kind === "unseen") {
-		return `${where} Git's entry for it, where its \`.git\` points, couldn't be looked at or its lock read (${lock.code}), so whether a lock stands there, or whose, can't be told, and nothing here sets it aside. Once that folder can be read, ask again. Otherwise move it aside by hand once nothing in it is wanted, after which this ${intent} can be cut.`;
+		const which =
+			lock.of === "git file"
+				? "Its `.git` couldn't be read"
+				: "Git's entry for it, where its `.git` points, couldn't be looked at or its lock read";
+		return `${where} ${which} (${lock.code}), so whether a lock stands there, or whose, can't be told, and nothing here sets it aside. Once that can be read, ask again. Otherwise move it aside by hand once nothing in it is wanted, after which this ${intent} can be cut.`;
 	}
 	if (lockedInClone || lock?.kind === "hand") {
 		const entries = cloneGit === undefined ? 0 : namingCount(cloneGit, path);

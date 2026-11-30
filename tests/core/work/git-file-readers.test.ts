@@ -578,12 +578,126 @@ describe("a re-cut's cleanup", () => {
 
 		expect(oddLockIn(repo), "every entry, for a listing").toBe(own);
 		expect(oddLockWords(own)).toMatch(
-			/names, in its commondir, a folder other than its repository's.*write \.\.\/\.\. into/,
+			/says, in its commondir, something other than the \.\.\/\.\. git writes.*write \.\.\/\.\. into/,
 		);
 		expect(
 			oddLockWords(own),
 			"the folder it chose isn't repeated",
 		).not.toContain(elsewhere);
+	});
+
+	it.each([
+		["a leading space", " ../..\n"],
+		["a way round through a folder of its own", "x/../../..\n"],
+		["the repository's folder by its whole path", ""],
+	])(
+		"takes a commondir saying %s as naming another folder, as git may read it",
+		(_, said) => {
+			// Git reads the folder physically, past a link the tree chose, and
+			// only ever writes ../.., so any other text is judged, never followed.
+			const { repo, own, tree } = layout("odd-common-text");
+			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+			writeFileSync(join(own, "commondir"), said === "" ? `${repo}\n` : said);
+			writeFileSync(join(own, "HEAD"), "ref: refs/heads/main\n");
+
+			expect(oddLockIn(repo)).toBe(own);
+		},
+	);
+
+	it("takes a commondir of ../.. ending a Windows line as git's own", () => {
+		const { repo, own, tree } = layout("crlf-common");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\r\n");
+		writeFileSync(join(own, "HEAD"), "ref: refs/heads/main\n");
+
+		expect(oddLockIn(repo)).toBeUndefined();
+	});
+
+	it.each([
+		[
+			"no space after ref:",
+			"ref:refs/worktree/b\n",
+			join("refs", "worktree", "b"),
+		],
+		["a root ref with a dash", "ref: A-B\n", "A-B"],
+		[
+			"the entry's own worktrees/ name",
+			"ref: worktrees/spelt/refs/worktree/b\n",
+			join("refs", "worktree", "b"),
+		],
+	])(
+		"finds a fifo a HEAD spelt with %s names, as git reads it",
+		(_, head, at) => {
+			// Each spelling hung `git worktree list` on a fifo where it points.
+			const { repo, own, tree } = layout("spelt");
+			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+			writeFileSync(join(own, "commondir"), "../..\n");
+			writeFileSync(join(own, "HEAD"), head);
+			mkdirSync(join(own, "refs", "worktree"), { recursive: true });
+			writers.push(lateWriter(join(own, at), `${"0".repeat(40)}\n`));
+
+			expect(oddLockIn(repo)).toBe(own);
+		},
+	);
+
+	it("finds an entry whose HEAD names another worktree's ref, which git reads there", () => {
+		const { repo, own, tree } = layout("names-another");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		writeFileSync(join(own, "HEAD"), "ref: worktrees/other/refs/worktree/b\n");
+
+		expect(oddLockIn(repo)).toBe(own);
+		expect(oddLockWords(own)).toMatch(
+			/has its HEAD name a ref of another worktree.*into that entry's HEAD by hand/,
+		);
+		expect(
+			oddLockWords(own),
+			"the name the tree chose isn't repeated",
+		).not.toContain("worktrees/other");
+	});
+
+	it("follows a chain only as deep as git does, and ends one that loops", () => {
+		// Git reads HEAD and four refs past it; one deeper is never read,
+		// and a ref naming itself would otherwise be followed for good.
+		const { repo, own, tree } = layout("deep-chain");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		const refs = join(own, "refs", "worktree");
+		mkdirSync(refs, { recursive: true });
+		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/r1\n");
+		for (const hop of [1, 2, 3, 4, 5]) {
+			writeFileSync(join(refs, `r${hop}`), `ref: refs/worktree/r${hop + 1}\n`);
+		}
+		writers.push(lateWriter(join(refs, "r6"), `${"0".repeat(40)}\n`));
+
+		expect(oddLockIn(repo), "a fifo past git's depth").toBeUndefined();
+
+		rmSync(join(refs, "r4"));
+		writers.push(lateWriter(join(refs, "r4"), `${"0".repeat(40)}\n`));
+
+		expect(oddLockIn(repo), "a fifo at the fourth ref, which git reads").toBe(
+			own,
+		);
+
+		rmSync(join(refs, "r4"));
+		writeFileSync(join(refs, "r1"), "ref: refs/worktree/r1\n");
+
+		expect(oddLockIn(repo), "a ref naming itself").toBeUndefined();
+	});
+
+	it("never climbs out of an entry for a ref a ref names", () => {
+		const { repo, own, tree } = layout("climbing-hop");
+		writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
+		writeFileSync(join(own, "commondir"), "../..\n");
+		mkdirSync(join(own, "refs", "worktree"), { recursive: true });
+		writeFileSync(join(own, "HEAD"), "ref: refs/worktree/a\n");
+		writeFileSync(
+			join(own, "refs", "worktree", "a"),
+			"ref: refs/worktree/../../../outside\n",
+		);
+		writers.push(lateWriter(join(repo, "worktrees", "outside"), "anything\n"));
+
+		expect(oddLockIn(repo)).toBeUndefined();
 	});
 
 	it("reads every ref from an entry that names no common folder, as git does", () => {
