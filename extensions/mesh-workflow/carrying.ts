@@ -142,6 +142,13 @@ async function carryOut(
 			"no quest is loaded, and a carry goes in its quest's handover.",
 		);
 	}
+	// Gathered before the act starts, so its time is only the carry's own.
+	const gathered: Gathered = {
+		id,
+		quest,
+		trees: await treesHeldByNow(id),
+		notes: await (places.notes ?? questNotes)(quest),
+	};
 	// Its handover is timed as pi-carry times a resting session's, so the
 	// line pairs with the arrival the other machine times.
 	const carried = await timedAct(
@@ -151,7 +158,7 @@ async function carryOut(
 				{ act: "handover", subject: id, from: thisMachine(), to },
 				timed,
 			),
-		(watch) => carryWatched(ctx, id, quest, places, watch),
+		(watch) => carryWatched(ctx, gathered, places, watch),
 	);
 	// Only skipped trees can stay now: on no branch, or gone from here.
 	const stayed = carried.trees.flatMap((one) =>
@@ -173,11 +180,21 @@ async function carryOut(
 	return carried.file;
 }
 
-/** Carries the session `id` into `quest`'s handover, each step on `watch`. */
+/** What a session's carry takes, gathered before its time starts. */
+interface Gathered {
+	readonly id: string;
+	readonly quest: string;
+	readonly trees: readonly string[];
+	readonly notes: readonly CarriedNote[];
+}
+
+/**
+ * Carries the session `id` into `quest`'s handover with the trees and
+ * notes gathered for it, each step on `watch`.
+ */
 async function carryWatched(
 	ctx: CarriedContext,
-	id: string,
-	quest: string,
+	{ id, quest, trees, notes }: Gathered,
 	places: CarryingPlaces,
 	watch: Stopwatch,
 ) {
@@ -195,9 +212,9 @@ async function carryWatched(
 			...(title ? { title } : {}),
 			...(file !== undefined && existsSync(file) ? { file } : {}),
 		},
-		trees: await treesHeldByNow(id),
+		trees,
 		fence: fenceKindOf(places.env ?? process.env),
-		notes: await (places.notes ?? questNotes)(quest),
+		notes,
 		// The node closes this session once its done file is written, so a
 		// refused tree throws first and the carry is refused, saying why.
 		whole: true,
