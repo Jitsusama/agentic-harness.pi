@@ -9,11 +9,13 @@
  * a fifo or a device where git reads, or a link the walk won't follow.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -177,6 +179,10 @@ describe("a main checkout's own git folder", () => {
 		["the settings", "config"],
 		["the packed refs", "packed-refs"],
 		["what git leaves out", "info/exclude"],
+		["the last fetch's heads", "FETCH_HEAD"],
+		["the shallow commits", "shallow"],
+		["a rebase's branch", "rebase-merge/head-name"],
+		["a rebase's base", "rebase-apply/onto"],
 		[
 			"a split commit graph's chain",
 			"objects/info/commit-graphs/commit-graph-chain",
@@ -212,14 +218,44 @@ describe("a main checkout's own git folder", () => {
 		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
 
-	it("passes a link of a name git doesn't open at the top, unfollowed though it reaches a fifo", () => {
-		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+	it("passes a link at the top reaching a folder, as a tool keeps one there", () => {
+		mkdirSync(join(root, "elsewhere"));
 		symlinkSync(join(root, "elsewhere"), join(git, "kept-by-a-tool"));
 
-		const { value, tookMs } = timed(() => oddCheckoutIn(git));
+		expect(oddCheckoutIn(git)).toBeUndefined();
+	});
 
-		expect(value).toBeUndefined();
-		expect(tookMs, "judged without waiting").toBeLessThan(LATE_MS / 2);
+	it("follows a link at the top whatever its name, as git opens FETCH_HEAD by its own", () => {
+		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+		symlinkSync(join(root, "elsewhere"), join(git, "FETCH_HEAD"));
+
+		expect(wordsOf()).toContain('holds "FETCH_HEAD" as a fifo');
+	});
+
+	it.each([
+		["naming another repository", "file"],
+		["as a link", "link"],
+	])(
+		"refuses a commondir %s, which sends git to refs and settings unjudged",
+		(_, kind) => {
+			const other = join(root, "other.git");
+			mkdirSync(other);
+			if (kind === "file") writeFileSync(join(git, "commondir"), `${other}\n`);
+			else symlinkSync(other, join(git, "commondir"));
+
+			expect(wordsOf()).toContain(
+				`the checkout whose git folder is ${git} holds a commondir, which git writes only in a worktree's entry`,
+			);
+		},
+	);
+
+	it("refuses a fifo in a rebase's folder linked elsewhere, which git follows", () => {
+		const store = join(root, "store");
+		mkdirSync(store);
+		writers.push(lateWriter(join(store, "head-name"), COMMIT));
+		symlinkSync(store, join(git, "rebase-merge"));
+
+		expect(wordsOf()).toContain('holds "rebase-merge/head-name" as a fifo');
 	});
 
 	it("refuses a link to a fifo in info, which git opens by name", () => {
@@ -238,17 +274,31 @@ describe("a main checkout's own git folder", () => {
 		expect(wordsOf()).toContain('holds "objects/pack" as a link,');
 	});
 
-	it.skipIf(process.platform !== "linux")(
-		"refuses a name that isn't UTF-8, which names another file here than to git",
+	describe.skipIf(process.platform !== "linux")(
+		"a name that isn't UTF-8, which git takes in a ref",
 		() => {
-			const heads = Buffer.from(join(git, "refs", "heads"));
-			const odd = Buffer.concat([heads, Buffer.from([0x2f, 0x66, 0xff])]);
-			mkdirSync(odd);
-			writeFileSync(Buffer.concat([odd, Buffer.from("/x")]), COMMIT);
+			/** `refs/heads/` and the bytes `name` holds, as a whole path. */
+			const headsNamed = (name: number[]) =>
+				Buffer.concat([
+					Buffer.from(join(git, "refs", "heads", "/")),
+					Buffer.from(name),
+				]);
 
-			expect(wordsOf()).toContain(
-				'holds "refs/heads/f\ufffd" under a name that isn\'t UTF-8',
-			);
+			it("passes a branch named in Latin-1, as sound as any", () => {
+				writeFileSync(headsNamed([0x63, 0x61, 0x66, 0xe9]), COMMIT);
+
+				expect(oddCheckoutIn(git)).toBeUndefined();
+			});
+
+			it("refuses a fifo under one, judged by the name git opens", () => {
+				const folder = headsNamed([0x66, 0xff]);
+				mkdirSync(folder);
+				const made = join(root, "fifo");
+				execFileSync("mkfifo", [made]);
+				renameSync(made, Buffer.concat([folder, Buffer.from("/x")]));
+
+				expect(wordsOf()).toContain('holds "refs/heads/f\ufffd/x" as a fifo');
+			});
 		},
 	);
 
@@ -315,13 +365,25 @@ describe("a main checkout's own git folder", () => {
 		);
 	});
 
-	it("judges refs whole before reflogs spend the bound", () => {
+	it.each([
+		["the top", ""],
+		["the reflogs", "logs/x/"],
+	])("judges refs whole before %s spend the bound", (_, flooded) => {
 		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
-			fileAt(`logs/x/${name}`);
+			fileAt(`${flooded}${name}`);
 		}
 		fifoAt("refs/remotes/origin/main");
 
 		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/remotes/origin/main");
+	});
+
+	it("judges the alternates before reflogs spend the bound", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`logs/x/${name}`);
+		}
+		fifoAt("objects/info/alternates");
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("objects/info/alternates");
 	});
 
 	it("ends at once over links back up, which a walk following them would double at each level", () => {
