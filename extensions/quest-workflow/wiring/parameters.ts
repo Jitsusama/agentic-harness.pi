@@ -23,7 +23,7 @@ export const QUEST_PARAMETERS = Type.Object({
 	url: Type.Optional(
 		Type.String({
 			description:
-				"create: seed the quest from a Slack thread, GitHub PR or issue URL.",
+				"create: seed the quest from a Slack thread, GitHub PR or issue.",
 		}),
 	),
 	title: Type.Optional(
@@ -126,7 +126,7 @@ export const QUEST_PARAMETERS = Type.Object({
 	host: Type.Optional(
 		Type.String({
 			description:
-				"spawn: attended or background, to open it in the shared pi host, not a terminal (default: the spawnHost setting).",
+				"spawn: attended or background, in the shared pi host, not a terminal (default: spawnHost).",
 		}),
 	),
 	nesting: Type.Optional(
@@ -195,7 +195,7 @@ export const QUEST_PARAMETERS = Type.Object({
 	force: Type.Optional(
 		Type.Boolean({
 			description:
-				"tree-release: override its refusals, losing uncommitted work: confirm with the person first. section: let a body drop most of a large section. reopen-sessions: reopen lost sessions, not list them; confirm first too.",
+				"tree-release: override its refusals, losing uncommitted work: confirm with the person first. section: let a body drop most of a large section. reopen-sessions: reopen, not list; confirm first too.",
 		}),
 	),
 	dryRun: Type.Optional(

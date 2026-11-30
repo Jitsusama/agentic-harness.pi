@@ -202,6 +202,18 @@ describe("the humus", () => {
 			"plain",
 		]);
 	});
+
+	it("reads a day of 16 MB, and refuses one a byte longer", () => {
+		const cap = 16 * 1024 * 1024;
+		const atCap = `${line({ session: "at the cap" })}\n`;
+		day("optimus", "2026-11-29", [atCap + "\n".repeat(cap - atCap.length - 1)]);
+		const past = `${line({ session: "past it" })}\n`;
+		day("optimus", "2026-11-28", [past + "\n".repeat(cap - past.length)]);
+
+		expect(necromassOf(HYPHA, { humus }).map((one) => one.session)).toEqual([
+			"at the cap",
+		]);
+	});
 });
 
 describe("a session's own words", () => {
@@ -298,6 +310,29 @@ describe("a session's own words", () => {
 				logSaysOwnWords(join(dir, "gone.jsonl")),
 				"a log that isn't there",
 			).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	// A session's log runs past a hundred megabytes; the line that counts
+	// is after the last message sent it, so only the tail is read.
+	it("are read from a log's tail alone, and never through a link", () => {
+		const dir = mkdtempSync(join(tmpdir(), "own-words-"));
+		try {
+			const log = join(dir, "log.jsonl");
+			const own = JSON.stringify(said('necromass: {"learnt": ["x"]}'));
+			const padding = `${JSON.stringify(said("x".repeat(1024 * 1024)))}\n`;
+			writeFileSync(log, `${own}\n${padding.repeat(9)}`);
+			expect(
+				logSaysOwnWords(log),
+				"a line further back than the tail isn't read",
+			).toBe(false);
+			appendFileSync(log, `${own}\n`);
+			expect(logEndsOnOwnWords(log), "the line at its end is").toBe(true);
+			const linked = join(dir, "linked.jsonl");
+			symlinkSync(log, linked);
+			expect(logEndsOnOwnWords(linked), "a link isn't followed").toBe(false);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

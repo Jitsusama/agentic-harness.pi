@@ -18,8 +18,8 @@ import {
 	fstatSync,
 	openSync,
 	readdirSync,
-	readFileSync,
 	readSync,
+	statSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -60,6 +60,13 @@ export const DAYS_READ = 14;
  * optimus on 30 November was 86 KB.
  */
 const DAY_AT_MOST = 16 * 1024 * 1024;
+
+/**
+ * The most of a session's log read for its own line: its tail, since the
+ * line that counts comes after the last message sent to it, and a log
+ * runs past a hundred megabytes.
+ */
+const LOG_TAIL_AT_MOST = 8 * 1024 * 1024;
 
 /** The sweep's own words, alone on a line of an assistant's text. */
 const OWN_WORDS = /^necromass:[ \t]*(\{.*\})[ \t]*$/gm;
@@ -198,28 +205,54 @@ function linesOf(path: string): Necromass[] {
 
 /**
  * A day file's text, or nothing for one that isn't a plain file of at
- * most {@link DAY_AT_MOST} bytes: a link is not followed, and a pipe,
- * which would hold a session's start, is opened without waiting and
- * never read.
+ * most {@link DAY_AT_MOST} bytes: one past the cap when opened is refused
+ * unread, and one that grows past it while it is read is refused too.
  */
 function dayText(path: string): string | undefined {
-	let fd: number;
 	try {
-		fd = openSync(
-			path,
-			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-		);
+		const bytes = plainBytes(path, 0, DAY_AT_MOST + 1, "whole");
+		return bytes && bytes.length <= DAY_AT_MOST
+			? bytes.toString("utf8")
+			: undefined;
 	} catch {
-		// A day removed while it was listed, or a link, holds nothing here.
+		// A day removed while it was listed, a link, or one that can't be
+		// read now holds nothing for this read.
 		return undefined;
 	}
+}
+
+/**
+ * At most `atMost` bytes of a plain file from byte `from` on, or nothing
+ * for one that isn't a plain file: a link is not followed, and a pipe,
+ * which would hold the read, is opened without waiting and never read.
+ * It reads at most one byte past the file's size when opened, so a
+ * caller can tell a file that grew while it was read. Asked for it
+ * `whole`, a file holding `atMost` bytes or more past `from` when opened
+ * is refused unread. Throws as `open` and `read` do.
+ */
+function plainBytes(
+	path: string,
+	from: number,
+	atMost: number,
+	whole?: "whole",
+): Buffer | undefined {
+	const fd = openSync(
+		path,
+		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+	);
 	try {
 		const kind = fstatSync(fd);
-		if (!kind.isFile() || kind.size > DAY_AT_MOST) return undefined;
-		return readFileSync(fd, "utf8");
-	} catch {
-		// A day that can't be read now holds nothing for this read.
-		return undefined;
+		if (!kind.isFile()) return undefined;
+		if (whole && kind.size - from >= atMost) return undefined;
+		const want = Math.max(0, Math.min(atMost, kind.size - from + 1));
+		const bytes = Buffer.alloc(want);
+		let read = 0;
+		while (read < want) {
+			const got = readSync(fd, bytes, read, want - read, from + read);
+			if (got === 0) break;
+			read += got;
+		}
+		return bytes.subarray(0, read);
 	} finally {
 		closeSync(fd);
 	}
@@ -424,19 +457,16 @@ function logEntries(log: string, from: number): unknown[] {
 	return entries;
 }
 
-/** The text a file holds from byte `from` on, reading only those bytes. */
+/**
+ * The text a log holds from byte `from` on, at most its last
+ * {@link LOG_TAIL_AT_MOST} bytes; a line the tail cuts into is skipped
+ * as one cut short. Nothing for a log that isn't a plain file.
+ */
 function textFrom(path: string, from: number): string {
-	if (from <= 0) return readFileSync(path, "utf8");
-	const fd = openSync(path, "r");
-	try {
-		const size = fstatSync(fd).size;
-		if (size <= from) return "";
-		const bytes = Buffer.alloc(size - from);
-		const read = readSync(fd, bytes, 0, bytes.length, from);
-		return bytes.subarray(0, read).toString("utf8");
-	} finally {
-		closeSync(fd);
-	}
+	const size = statSync(path).size;
+	const start = Math.max(from, 0, size - LOG_TAIL_AT_MOST);
+	if (size <= start) return "";
+	return plainBytes(path, start, size - start)?.toString("utf8") ?? "";
 }
 
 /**
