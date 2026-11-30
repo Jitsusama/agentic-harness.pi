@@ -272,8 +272,10 @@ export function createHearing(m: MeshState, f: Handing) {
 	// they name, each kept, since one from a sender who may not withdraw
 	// it must not hide one who may: read at last, even by a catch-up that
 	// claimed it before, the message is withdrawn as it would have been,
-	// never handed over after what withdrew it. Begun afresh at each start.
-	let withdrawalsAhead = new Map<string, Message[]>();
+	// never handed over after what withdrew it. Kept across a start in this
+	// runtime: one handed over before it is seen at the next start and not
+	// read again, so begun afresh, the original would be handed after it.
+	const withdrawalsAhead = new Map<string, Message[]>();
 
 	/**
 	 * The attention each message gets here, judged together. Starting,
@@ -552,6 +554,22 @@ export function createHearing(m: MeshState, f: Handing) {
 		return one;
 	};
 
+	/**
+	 * A message taken as {@link take} does, or, when its taking throws,
+	 * held on the front, however far its taking got, so the marker stays
+	 * behind it and the next start catches up on it, and named in
+	 * `untaken` with why.
+	 */
+	const takeHolding = (id: string, untaken: Untaken[]): Message | undefined => {
+		try {
+			return take(id);
+		} catch (error) {
+			m.front.taken(id);
+			untaken.push({ id, why: errorText(error) });
+			return undefined;
+		}
+	};
+
 	// What the catch-up holds on the front as couldn't be read now, until
 	// a look reads it.
 	let heldUnread = new Set<string>();
@@ -586,7 +604,6 @@ export function createHearing(m: MeshState, f: Handing) {
 		const standing = () => m.front === front && m.peer === startedFor;
 		lookPassedOver = false;
 		withdrawnMeanwhile = new Set();
-		withdrawalsAhead = new Map();
 		const withdrawn = withdrawnMeanwhile;
 		heldUnread = new Set();
 		// Held, before anything here waits, until what it lists is taken:
@@ -959,20 +976,23 @@ export function createHearing(m: MeshState, f: Handing) {
 		const untaken: Untaken[] = [];
 		for (const id of [...new Set([...listed, ...heldUnread])].sort()) {
 			if (m.seen.has(id)) continue;
-			// One whose taking throws is held alone, as at the catch-up, so
-			// what the look took before it is still routed, not left seen. It
-			// is held on the front too, however far its taking got, so the
-			// marker stays behind it and the next start catches up on it.
-			try {
-				const one = take(id);
-				if (one !== undefined) missed.push(one);
-			} catch (error) {
-				m.front.taken(id);
-				untaken.push({ id, why: errorText(error) });
-			}
+			const one = takeHolding(id, untaken);
+			if (one !== undefined) missed.push(one);
 		}
 		if (missed.length > 0) void route(missed);
 		if (untaken.length > 0) sayUntaken(untaken, "looking for missed messages");
+	};
+
+	/**
+	 * A message as it lands, taken as {@link take} does, with one whose
+	 * taking throws held alone, as a look holds it, rather than thrown into
+	 * the watcher, which would strand it seen but never handed over.
+	 */
+	const hear = (id: string): Message | undefined => {
+		const untaken: Untaken[] = [];
+		const one = takeHolding(id, untaken);
+		if (untaken.length > 0) sayUntaken(untaken, "hearing a message land");
+		return one;
 	};
 
 	// A tick that comes while the last look still reads is passed over:
@@ -1004,7 +1024,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		routing,
 		route,
 		replacedBy,
-		take,
+		hear,
 		catchUp,
 		letGo,
 		lookIfPassedOver,
