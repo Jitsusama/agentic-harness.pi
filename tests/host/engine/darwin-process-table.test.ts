@@ -227,6 +227,30 @@ describe("a Mac's process table", () => {
 		expect(killed).toEqual([]);
 	});
 
+	// #2495's round after round 5, C: a live owner read as dead has its tools killed.
+	it("reads a start the last look held as it was where ps of one process then fails", async () => {
+		const owner: FakeProcess = {
+			pid: 500,
+			group: 500,
+			started: STARTED,
+			command: "node host.js",
+		};
+		const ps = fakePs(() => [self, owner]);
+		const looksOnly: Ps = {
+			read: ps.read,
+			readNow: (args) => (args.includes("-p") ? undefined : ps.readNow(args)),
+		};
+		const clock = { now: 0 };
+		const table = darwinProcessTable(looksOnly, () => clock.now);
+		await table.pids();
+		// Past the second a look answers for.
+		clock.now = 60_000;
+		expect(table.started(owner.pid), "alive as the look found it").toBe(
+			STARTED,
+		);
+		expect(table.started(777), "ended before the look").toBeUndefined();
+	});
+
 	it("lists the table as unread, not empty, where ps can't be run", async () => {
 		const table = darwinProcessTable(
 			fakePs(

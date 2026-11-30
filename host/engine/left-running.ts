@@ -28,6 +28,10 @@
  * A note goes a day after its stop, the same day a carried call nobody
  * took up runs (carried-shells.ts). While the notes fail to read for the
  * moment, a reap waits, and a note or a close is said and left undone.
+ * Where the process table fails to read at the stop, as a Mac's ps can
+ * for a moment, which calls left what isn't known, so the stop notes the
+ * whole conversation instead and every reap spares all of it, to its
+ * close or its note's day's end.
  *
  * A child host notes in its conversation's own folder under the key's
  * engine folder, where a host running conversations in its own process
@@ -57,6 +61,8 @@ interface LeftCall {
 	readonly mark: string;
 	/** When the park noted it, in milliseconds since the epoch. */
 	readonly at: number;
+	/** Every process of the conversation is kept, its calls' marks unread. */
+	readonly whole?: true;
 }
 
 /** What is said when the notes failed to read for the moment, so `what` was left undone. */
@@ -70,6 +76,8 @@ function unknownNotes(what: string): Error {
 export interface LeftRunning {
 	/** Note that a stopping conversation's ended calls, by these marks, left processes running. */
 	note(session: string, marks: Iterable<string>): void;
+	/** Note that a stopping conversation keeps every process, since which of its calls left what is unread. */
+	keepWhole(session: string): void;
 	/**
 	 * What a reap spares: what is carried, and what parks noted within a
 	 * day, in the conversation `session`'s own folder too when one is named.
@@ -81,11 +89,12 @@ export interface LeftRunning {
 
 function isLeftCall(value: unknown): value is LeftCall {
 	if (typeof value !== "object" || value === null) return false;
-	const { session, mark, at } = value as Record<string, unknown>;
+	const { session, mark, at, whole } = value as Record<string, unknown>;
 	return (
 		typeof session === "string" &&
 		typeof mark === "string" &&
-		typeof at === "number"
+		typeof at === "number" &&
+		(whole === undefined || whole === true)
 	);
 }
 
@@ -124,9 +133,19 @@ function readNow(file: string): NoteText {
 /** `carried`, sparing also what `left` names. */
 function spare(carried: CarriedCalls, left: readonly LeftCall[]): CarriedCalls {
 	if (left.length === 0) return carried;
+	const wholes = left.filter(({ whole }) => whole === true);
 	return {
 		...carried,
-		marks: new Set([...carried.marks, ...left.map(({ mark }) => mark)]),
+		marks: new Set([
+			...carried.marks,
+			...left.filter(({ whole }) => whole !== true).map(({ mark }) => mark),
+		]),
+		...(wholes.length > 0 && {
+			conversations: new Set([
+				...(carried.conversations ?? []),
+				...wholes.map(({ session }) => session),
+			]),
+		}),
 	};
 }
 
@@ -253,24 +272,38 @@ export function leftRunning(options: {
 		return notesIn(text, now() - STRAY_FOR_MS);
 	}
 
+	/** Add `added` to the notes, each in place of an older one of its own. */
+	function add(session: string, added: readonly LeftCall[]): void {
+		if (added.length === 0) return;
+		const fresh = new Set(added.map(({ mark }) => mark));
+		const left = readOf(leftFile());
+		// Writing only these would lose the notes it couldn't read.
+		if (left === undefined) {
+			options.report(unknownNotes(`note ${session}'s calls`));
+			return;
+		}
+		const replaced = (call: LeftCall) =>
+			call.whole === true
+				? added.some(({ whole }) => whole === true) && call.session === session
+				: fresh.has(call.mark);
+		const kept = left.filter((call) => !replaced(call));
+		try {
+			writeWhole(leftFile(), `${JSON.stringify([...kept, ...added])}\n`);
+		} catch (error) {
+			options.report(error);
+		}
+	}
+
 	return {
 		note(session, marks) {
 			const at = now();
-			const added = [...marks].map((mark) => ({ session, mark, at }));
-			if (added.length === 0) return;
-			const fresh = new Set(added.map(({ mark }) => mark));
-			const left = readOf(leftFile());
-			// Writing only these would lose the notes it couldn't read.
-			if (left === undefined) {
-				options.report(unknownNotes(`note ${session}'s calls`));
-				return;
-			}
-			const kept = left.filter(({ mark }) => !fresh.has(mark));
-			try {
-				writeWhole(leftFile(), `${JSON.stringify([...kept, ...added])}\n`);
-			} catch (error) {
-				options.report(error);
-			}
+			add(
+				session,
+				[...marks].map((mark) => ({ session, mark, at })),
+			);
+		},
+		keepWhole(session) {
+			add(session, [{ session, mark: "", at: now(), whole: true }]);
 		},
 		spared(carried, session) {
 			return sparedFrom(

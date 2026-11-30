@@ -421,13 +421,16 @@ async function reapWhere(
 	return { groups: [...groups], pids: [...pids] };
 }
 
-/** Whether a process belongs to a call handed on, by its call's mark or its shell's group. */
+/** Whether a process is spared: by its call's mark, its shell's group, or its whole conversation's keeping. */
 function handedOn(
 	environ: Readonly<Record<string, string>>,
 	group: number,
 	spared: CarriedCalls,
 ): boolean {
 	if (spared.groups.has(group)) return true;
+	const conversation = environ[CONVERSATION_MARKER];
+	if (conversation !== undefined && spared.conversations?.has(conversation))
+		return true;
 	const mark = environ[CALL_VARIABLE];
 	return mark !== undefined && spared.marks.has(mark);
 }

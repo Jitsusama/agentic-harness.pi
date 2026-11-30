@@ -100,7 +100,32 @@ describe("a park whose look at the table fails", () => {
 		const reported: unknown[] = [];
 		await keeping(table, reported).afterRelease("a", { parking: true });
 		expect(table.killed, "a dev server a park keeps").toEqual([]);
-		expect(reported).toEqual([`${REAP_WAITED} of a`]);
+		expect(reported).toEqual([
+			"Kept running through a's park all it left, since the process table failed to read for the moment",
+			`${REAP_WAITED} of a`,
+		]);
+	});
+
+	// #2495's round after round 5, A: nothing later may end what it kept.
+	it("keeps all it left through the wake's reap and the next host's start", async () => {
+		const gone = { key: HOST.key, mark: "77:0" };
+		const table = countingTable({
+			1: {},
+			10: { ...conversationMarker("a", gone), [CALL_VARIABLE]: "call-1" },
+			20: conversationMarker("b", gone),
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks === 1) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const stopping = keeping(table);
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.reap("a");
+		await stopping.reapEarlier(HOST.key);
+		expect(table.killed, "only what another conversation left").toEqual([20]);
 	});
 });
 

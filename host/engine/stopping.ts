@@ -177,11 +177,18 @@ export function stopKeeping(options: {
 			);
 			return "kept";
 		} catch (error) {
-			// Unread for the moment, what to keep isn't known, so the stop's
-			// reap waits rather than end what a park keeps; the conversation's
-			// next reap reads it again. Any other failure goes on, and its reap
-			// ends them as before.
-			if (error instanceof TableUnread) return "unread";
+			// Unread for the moment, which calls left what isn't known, so the
+			// stop keeps the whole conversation, which every later reap spares
+			// to its close, the wake's and the next host's too, and its own
+			// reap waits. Any other failure goes on, and its reap ends them as
+			// before.
+			if (error instanceof TableUnread) {
+				left.keepWhole(sessionId);
+				report(
+					`Kept running through ${sessionId}'s ${stop} all it left, since the process table failed to read for the moment`,
+				);
+				return "unread";
+			}
 			report(error);
 			return "kept";
 		}

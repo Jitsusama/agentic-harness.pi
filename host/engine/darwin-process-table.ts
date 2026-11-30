@@ -113,7 +113,15 @@ export function darwinProcessTable(
 		},
 		group: (pid) => row(pid)?.group,
 		cgroup: () => undefined,
-		started: (pid) => row(pid)?.started,
+		// A lone ps -p answers nothing both for a process gone and for a ps
+		// that failed, so one the last look held reads as it was then: an
+		// owner judged alive is spared, where judged dead its tools die. One
+		// the look didn't hold had ended before the processes it found.
+		started: (pid) => {
+			const read = row(pid);
+			if (read !== undefined) return read.started;
+			return fresh() === undefined ? last?.rows.get(pid)?.started : undefined;
+		},
 		command: (pid) => row(pid)?.command,
 		kill: (target) => {
 			try {

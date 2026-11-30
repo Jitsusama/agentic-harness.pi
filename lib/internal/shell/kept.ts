@@ -265,6 +265,12 @@ export interface CarriedCalls {
 	/** Their shells' process groups: each shell leads its own. */
 	readonly groups: ReadonlySet<number>;
 	/**
+	 * Conversations every process of which is spared: a park whose look at
+	 * the process table failed can't say which calls left what, so it keeps
+	 * the lot (host/engine/left-running.ts).
+	 */
+	readonly conversations?: ReadonlySet<string>;
+	/**
 	 * The folder or some call's file failed to read for the moment, such
 	 * as with too many open files, so whom to spare isn't known and a reap
 	 * ends nothing until a reading is whole. A file that fails for good,
