@@ -106,6 +106,12 @@ export interface ProcessTable {
 	 * /proc; a table that says nothing keeps one.
 	 */
 	absent?(): boolean;
+	/**
+	 * Whether a read may fail for a moment where the next answers, as a
+	 * Mac's `ps` run may, so a start it can't say is no proof the table
+	 * can't say one.
+	 */
+	readonly readsMayFail?: true;
 }
 
 /** What was killed: whole groups, and lone processes in the host's own group. */
@@ -145,19 +151,18 @@ export function conversationMarker(
  * milliseconds. A table that is there but can't say, as an empty /proc
  * on Linux, refuses it.
  *
- * A Mac's table is a `ps` run each read, and one may fail for a moment
- * where the next answers, so the start is asked again before either
- * answer is taken: a failed read must neither stop the host starting nor
- * give it the mark for no table where the table answers.
+ * A table whose reads may fail for a moment, as a Mac's `ps` may, is
+ * asked again, and where it never says, the host takes the mark for no
+ * table rather than refusing to start: that mark always reads as its own
+ * (`runs`), so nothing of this host's is taken for a dead one's.
  */
 export function ownerMark(table: ProcessTable = processTable()): string {
-	let readable = false;
 	for (let tried = 0; tried < MARK_TRIES; tried += 1) {
 		const started = table.started(table.self);
 		if (started !== undefined) return `${table.self}:${started}`;
-		readable ||= readsProcesses(table);
 	}
-	if (!readable) return unreadMark(table.self);
+	if (table.readsMayFail || !readsProcesses(table))
+		return unreadMark(table.self);
 	throw new Error("The host cannot read when its own process started");
 }
 
@@ -356,7 +361,6 @@ async function reapWhere(
 	// Whom to spare isn't known: a running call's record may be the one
 	// that failed to read, so this reap ends nothing and the next tries.
 	if (spared.unread) return { groups: [], pids: [], waited: true };
-	const own = table.group(table.self);
 	const ownCgroup = table.cgroup(table.self);
 	const jobs = process.env.JOBS_CGROUP;
 	const groups = new Set<number>();
@@ -384,6 +388,9 @@ async function reapWhere(
 			else dying.push([pid, group]);
 		}
 		if (dying.length === 0) break;
+		// Read after the look that found them, which a Mac's table answers
+		// from rather than from a `ps` of its own that may fail.
+		const own = table.group(table.self);
 		// The host's own group unread, as when a Mac's `ps` failed for the
 		// moment, a marked process in it would take the host with its
 		// group, so this reap ends no more and the next tries.

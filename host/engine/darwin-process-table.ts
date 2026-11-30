@@ -79,6 +79,7 @@ export function darwinProcessTable(
 	};
 	return {
 		self: process.pid,
+		readsMayFail: true,
 		absent: () => row(process.pid) === undefined,
 		pids: async () => [...((await lookAgain())?.rows.keys() ?? [])],
 		environ: async (pid, mentioning) => {

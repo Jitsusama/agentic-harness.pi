@@ -14,6 +14,7 @@ import {
 	processTable,
 	readsProcesses,
 	reapLeftBehind,
+	reapToolChildren,
 } from "../../../host/engine/tool-children.ts";
 import type { Ps } from "../../../lib/internal/shell/darwin-ps.ts";
 import { type FakeProcess, fakePs } from "../../support/fake-ps.ts";
@@ -117,6 +118,45 @@ describe("a Mac's process table", () => {
 			),
 		);
 		expect(ownerMark(table)).toBe(`${process.pid}:${STARTED}`);
+	});
+
+	it("starts, with the mark for no table, where ps answers only between its reads of the start", () => {
+		let runs = 0;
+		const table = darwinProcessTable(
+			fakePs(
+				() => [self, call],
+				() => ++runs <= 5,
+			),
+		);
+		expect(ownerMark(table)).toMatch(new RegExp(`^${process.pid}:\\d+$`));
+		expect(ownerMark(table), "ps answering now").toBe(
+			`${process.pid}:${STARTED}`,
+		);
+	});
+
+	it("asks a ps that never answers its start only three times", () => {
+		const ps = fakePs(
+			() => [self],
+			() => true,
+		);
+		ownerMark(darwinProcessTable(ps));
+		expect(ps.runs()).toBe(3);
+	});
+
+	it("reaps a conversation's tools by the look that found them where ps of the host alone fails", async () => {
+		const ps = fakePs(() => [
+			self,
+			{ ...child, environment: marked(`${process.pid}:${STARTED}`) },
+		]);
+		const looksOnly: Ps = {
+			read: ps.read,
+			readNow: (args) => (args.includes("-p") ? undefined : ps.readNow(args)),
+		};
+		const { table, killed } = unkilled(darwinProcessTable(looksOnly));
+		expect(
+			(await reapToolChildren("a", table, nothingCarried())).groups,
+		).toEqual([600]);
+		expect(killed).toEqual([{ group: 600 }]);
 	});
 
 	it("spares its own conversations where ps failed as it started and answers later", async () => {
