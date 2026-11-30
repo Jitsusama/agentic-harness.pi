@@ -363,6 +363,9 @@ describe("writesInBash", () => {
 		held("bun --preload ./setup.ts scripts/pi-host.ts", "pi pi-host");
 		held("bun --preload=./scripts/pi-host.ts main.ts", "pi pi-host");
 		held("deno run --preload ./setup.ts scripts/pi-host.ts", "pi pi-host");
+		// A short valued option's value is no script, so the next one runs.
+		held("bun -r setup.ts scripts/pi-host.ts", "pi pi-host");
+		held("deno run -c cfg.ts scripts/pi-host.ts", "pi pi-host");
 		// A long option no list knows may take the next word as its value,
 		// so the script after that one may be what runs.
 		held("node --made-up-flag foo.js ./scripts/pi-host.mjs", "pi pi-host");
@@ -408,7 +411,18 @@ describe("writesInBash", () => {
 		held("taskset -c 1 pi -p go", "pi");
 		held("taskset 0x3 pi -p go", "pi");
 		held("chrt -f 10 pi -p go", "pi");
+		held("chrt -d -T 1000 -P 2000 -D 2000 0 pi -p go", "pi");
+		held(
+			"chrt --deadline --sched-runtime 1000 --sched-period 2000 --sched-deadline 2000 0 pi -p go",
+			"pi",
+		);
 		held("script -qc 'pi -p go' /dev/null", "pi");
+		held("script -qc'pi -p go' /dev/null", "pi");
+		held("script -cpi /dev/null", "pi");
+		held("script -O log.txt -qc 'pi -p go'", "pi");
+		// BSD's and macOS's script runs the words after its file.
+		held("script -q /dev/null pi -p go", "pi");
+		held("script -t 0 -q out.log pi -p go", "pi");
 		held("script --command='pi -p go' /dev/null", "pi");
 		held("mycelium start --need machine=mac -- worker", "mycelium start");
 		held("mycelium carry QEST-X --to mac", "mycelium carry");
@@ -435,6 +449,13 @@ describe("writesInBash", () => {
 			"node -C dev tool.mjs scripts/pi-host.ts",
 			// A --test after the script is the script's own word.
 			"node tool.mjs --test scripts/pi-host.ts",
+			// A runner's flags take no value, so the script after one runs.
+			"node --no-warnings tool.mjs scripts/pi-host.ts",
+			"node --experimental-strip-types tool.ts scripts/pi-host.ts",
+			"node --watch tool.mjs scripts/pi-host.ts",
+			"tsx --no-cache tool.ts scripts/pi-host.ts",
+			"bun --hot tool.ts scripts/pi-host.ts",
+			"deno run --allow-all tool.ts scripts/pi-host.ts",
 		])
 			expect(start(command), command).toEqual([]);
 	});
@@ -479,6 +500,10 @@ describe("writesInBash", () => {
 			"taskset -p 0x3 4242",
 			"chrt -p 10 4242",
 			"taskset -c 1 cat scripts/pi-host.ts",
+			// script given only its file records a shell, no command.
+			"script -q out.log",
+			"script -O pi.log -q /dev/null",
+			"script -q /dev/null htop",
 		]) {
 			expect(start(command), command).toEqual([]);
 		}
