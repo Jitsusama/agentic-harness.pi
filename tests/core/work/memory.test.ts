@@ -17,6 +17,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -1320,6 +1321,36 @@ describe("a tree a sweep is removing", () => {
 			byKey(memory.recall()).map((one) => one.identity.key),
 			"the records kept",
 		).toEqual(["snapshot", "snapshot-by-name"]);
+	});
+
+	it("tells a take its tree is held when the records can't be read to say", async () => {
+		// A fault reading the records just before a move can't show no twin
+		// came, so the take keeps the tree rather than ending the sweep.
+		const memory = memoryAt();
+		const tree = ended("snapshot");
+		memory.remember(tree);
+		const said: boolean[] = [];
+
+		const answer = await memory.whileUnheld(
+			tree.path,
+			async (unheld) => {
+				chmodSync(join(root, "cut"), 0o000);
+				try {
+					said.push(unheld());
+				} finally {
+					chmodSync(join(root, "cut"), 0o755);
+				}
+				return false;
+			},
+			sweeping(),
+		);
+
+		expect(said, "unheld, with the records unreadable").toEqual([false]);
+		expect(answer, "the take").toBeUndefined();
+		expect(
+			memory.recall().map((one) => one.identity.key),
+			"the records kept",
+		).toEqual(["snapshot"]);
 	});
 
 	it("isn't taken unheld while any record at its path names a running session", async () => {

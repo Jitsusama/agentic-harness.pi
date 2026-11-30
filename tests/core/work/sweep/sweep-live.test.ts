@@ -1213,8 +1213,12 @@ describe("trees another provider cut", () => {
 		const recall = memory.recall.bind(memory);
 		// The fault passes: the first read after the refusal fails, and the
 		// rest of the run reads as ever, so the other tree is held and taken.
+		// The hold refused is whichever it is asked for first, so the other
+		// comes after the fault, whatever order the records list in.
+		let refused: string | undefined;
 		memory.holdWhileUnheld = async (path, ...rest) => {
-			if (path !== tree) return await hold(path, ...rest);
+			if (refused !== undefined) return await hold(path, ...rest);
+			refused = path;
 			memory.recall = () => {
 				memory.recall = recall;
 				throw new Error("EIO: the records' folder couldn't be read");
@@ -1224,14 +1228,16 @@ describe("trees another provider cut", () => {
 
 		const outcome = await sweepWith(elsewhere(undefined));
 		memory.holdWhileUnheld = hold;
+		const kept = refused ?? tree;
+		const taken = kept === tree ? next : tree;
 
-		expect(outcome.taken, "what the sweep took").toEqual([{ path: next }]);
+		expect(outcome.taken, "what the sweep took").toEqual([{ path: taken }]);
 		expect(outcome.kept, "what it kept, and why").toContainEqual({
-			path: tree,
+			path: kept,
 			why: "a session took it up again, asked for it, or finished a removal of it, and its records couldn't be read to say which: EIO: the records' folder couldn't be read",
 		});
-		expect(existsSync(tree), `${tree} is kept`).toBe(true);
-		expect(existsSync(next), `${next} is taken`).toBe(false);
+		expect(existsSync(kept), `${kept} is kept`).toBe(true);
+		expect(existsSync(taken), `${taken} is taken`).toBe(false);
 	});
 
 	it("takes a shareable one filed under two keys once, and says only that it took it", async () => {

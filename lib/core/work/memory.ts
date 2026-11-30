@@ -1462,10 +1462,17 @@ export function createTreeMemory(
 			let taken: HeldTree | undefined;
 			const keys = keysAt(found);
 			const locked = new Set(keys);
-			const unlocked = (): boolean =>
-				this.recall().some(
-					(one) => one.path === path && !locked.has(one.identity.key),
-				);
+			const unlocked = (): boolean => {
+				try {
+					return this.recall().some(
+						(one) => one.path === path && !locked.has(one.identity.key),
+					);
+				} catch {
+					// Records that can't be read can't show no twin came, so the
+					// tree is kept for a later sweep rather than the run ending.
+					return true;
+				}
+			};
 			// Every record at the path, under all their locks, as a write takes
 			// them: the take forgets them all, so a twin a running session
 			// filed would go with the one judged.
