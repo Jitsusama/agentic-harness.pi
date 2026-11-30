@@ -83,7 +83,8 @@ export const OPEN_PATIENCE_MS = 120_000;
 type OpenRequest = Extract<ControlRequest, { op: "open" }>;
 type ThinkingLevel = NonNullable<OpenRequest["thinkingLevel"]>;
 
-const THINKING_LEVELS: ReadonlySet<string> = new Set<ThinkingLevel>([
+/** The thinking levels a host's open, and pi's `--model id:level`, take. */
+export const THINKING_LEVELS: ReadonlySet<string> = new Set<ThinkingLevel>([
 	"off",
 	"minimal",
 	"low",

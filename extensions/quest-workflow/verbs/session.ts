@@ -75,7 +75,6 @@ import {
 } from "./shared.ts";
 import {
 	carryingModel,
-	modelOf,
 	resolveSpawnCommand,
 	resumeMessage,
 } from "./spawn-command.ts";
@@ -98,6 +97,7 @@ import {
 	resumedBy,
 	spawnedByLauncher,
 } from "./spawn-launcher.ts";
+import { modelWords, spawnModelOf } from "./spawn-model.ts";
 import {
 	claimRunning,
 	placementFence,
@@ -117,6 +117,8 @@ interface SpawnSaid {
 	leftIdle?: LeftIdle;
 	/** Whether it only planned, so what it left is said as what it would. */
 	planned?: boolean;
+	/** The model the spawn named, as its answer says it. */
+	model?: string;
 }
 
 /**
@@ -130,14 +132,17 @@ export async function spawn(
 	params: QuestToolParams,
 ): Promise<QuestResult> {
 	const said: SpawnSaid = {};
-	const result = withLeftIdle(
-		withFence(
-			await spawnNaming(state, ctx, params, said),
-			said.fence,
-			said.handed,
+	const result = withModel(
+		withLeftIdle(
+			withFence(
+				await spawnNaming(state, ctx, params, said),
+				said.fence,
+				said.handed,
+			),
+			said.leftIdle,
+			said.planned === true,
 		),
-		said.leftIdle,
-		said.planned === true,
+		said.model,
 	);
 	if (!said.budget) return result;
 	// Refused once it was named, the quest keeps it, and is told so.
@@ -185,6 +190,15 @@ function withFence(
 	};
 }
 
+/** A spawn's answer saying the model it named, when it named one. */
+function withModel(
+	result: QuestResult,
+	model: string | undefined,
+): QuestResult {
+	if (!result.ok || model === undefined) return result;
+	return { ...result, message: `${result.message} ${model}` };
+}
+
 /**
  * A spawn's answer saying the idle session it left as it was, so the
  * history it holds is not lost from sight when the start went fresh.
@@ -227,6 +241,16 @@ async function spawnNaming(
 	// before anything else is read.
 	const target = hostTargetOf(params);
 	if (!target.ok) return refuse(target.refusal);
+	// A model the new pi can't start on is refused now, since one started
+	// on it exits at once and the spawn would answer for a dead session.
+	const runsOn = spawnModelOf(params, ctx.modelRegistry, {
+		...(ctx.model
+			? { model: { provider: ctx.model.provider, id: ctx.model.id } }
+			: {}),
+		...(ctx.thinkingLevel ? { thinkingLevel: ctx.thinkingLevel } : {}),
+	});
+	if (!runsOn.ok) return refuse(runsOn.refusal);
+	if (runsOn.said) said.model = runsOn.said;
 	// A note is the spawner's order to the new session, so it says whose
 	// limit it puts on a verdict, as a pivot does (unasked-limits.ts).
 	const unasked = params.note ? limitsRefusal(params.note) : undefined;
@@ -411,10 +435,8 @@ async function spawnNaming(
 			chosenBy,
 			...(params.note !== undefined ? { note: params.note } : {}),
 			...(picked ? { resume: picked } : {}),
-			...(ctx.model
-				? { model: { provider: ctx.model.provider, id: ctx.model.id } }
-				: {}),
-			...(ctx.thinkingLevel ? { thinkingLevel: ctx.thinkingLevel } : {}),
+			...(runsOn.model ? { model: runsOn.model } : {}),
+			...(runsOn.thinkingLevel ? { thinkingLevel: runsOn.thinkingLevel } : {}),
 			env: sessionEnv(ctx).snapshot(),
 			...(Object.keys(carried).length > 0 ? { carried } : {}),
 			...(params.dryRun ? { dryRun: true } : {}),
@@ -449,13 +471,21 @@ async function spawnNaming(
 	const agents = spawnsPi
 		? await agentCommand(spawned.command, here, agentsHere)
 		: spawned.command;
+	// A model the spawn named is pi's to run; an agent the realm starts in
+	// pi's place would drop it, and the answer would name a model unrun.
+	if (said.model !== undefined && spawnsPi && agents !== spawned.command) {
+		return refuse(
+			`This realm starts ${agents} for its sessions, not pi, so it can't run the model named. Nothing was opened.`,
+		);
+	}
 	fence = claimRunning(fence, spawned.command, agents);
 	said.fence = fence;
-	// The pi it starts runs on the asking session's model. Another agent a
-	// realm declares keeps its own, since its models aren't this one's.
+	// The pi it starts runs on the model the spawn named, else the asking
+	// session's. Another agent a realm declares keeps its own, since its
+	// models aren't this one's.
 	const command =
 		spawnsPi && agents === spawned.command
-			? carryingModel(agents, modelOf(ctx))
+			? carryingModel(agents, modelWords(runsOn))
 			: agents;
 	// A pi that will stop at the folder-trust prompt is said so at once;
 	// one held on another machine is that machine's to judge.

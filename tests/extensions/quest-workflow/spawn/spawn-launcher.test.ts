@@ -19,9 +19,10 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { createServer } from "node:net";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepQuestBudget } from "../../../../extensions/quest-workflow/budget.ts";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
@@ -229,6 +230,103 @@ describe("spawn through the desktop's launcher", () => {
 			model: "anthropic/claude-opus-5-5:high",
 		});
 		expect(opened).toBeUndefined();
+	});
+
+	it("hands a new session the model the spawn names, and says so", async () => {
+		const { state, id } = await quest();
+		const fable = { provider: "fable", id: "fable-5.2" };
+		const asking = {
+			...(fakeCtx(tmpRoot, "spawner", {
+				provider: "anthropic",
+				id: "claude-opus-5-5",
+				thinkingLevel: "high",
+			}) as object),
+			modelRegistry: { getAll: () => [fable], getAvailable: () => [fable] },
+		} as unknown as Parameters<typeof handle>[2];
+		const result = await handle(state, fakePi(), asking, {
+			action: "spawn",
+			id,
+			model: "fable-5.2",
+			thinking: "xhigh",
+		});
+		if (!result.ok) throw new Error(result.guidance);
+		const given = handed() as { sessions: Record<string, unknown>[] };
+		expect(given.sessions[0]).toMatchObject({
+			fresh: true,
+			model: "fable/fable-5.2:xhigh",
+		});
+		expect(result.message).toContain(
+			"It runs on fable/fable-5.2 at xhigh thinking, as the spawn named.",
+		);
+	});
+
+	it("opens nothing for a model no provider here can run", async () => {
+		const { state, id } = await quest();
+		const asking = {
+			...(fakeCtx(tmpRoot, "spawner") as object),
+			modelRegistry: { getAll: () => [], getAvailable: () => [] },
+		} as unknown as Parameters<typeof handle>[2];
+		const result = await handle(state, fakePi(), asking, {
+			action: "spawn",
+			id,
+			model: "fable/fable-5.2",
+		});
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.guidance).toContain(
+			'No model "fable/fable-5.2" is known here',
+		);
+		expect(handed()).toBeUndefined();
+		expect(opened).toBeUndefined();
+	});
+
+	it("opens nothing for a named model where the realm starts another agent", async () => {
+		// A realm starting pi-claude in pi's place would drop the model.
+		const { state, id } = await quest();
+		const nodeDir = join(tmpRoot, "run", "mycelium");
+		mkdirSync(nodeDir, { recursive: true });
+		const machines = [
+			{
+				name: hostname().split(".")[0],
+				declared: { agents: { personal: "pi-claude" } },
+			},
+		];
+		const node = createServer((client) => {
+			client.setEncoding("utf8");
+			client.on("data", (line: string) => {
+				const asked = JSON.parse(line.trim()) as unknown;
+				client.write(
+					asked === "Machines"
+						? `${JSON.stringify({ Ok: { Machines: machines } })}\n`
+						: `${JSON.stringify({ Err: "not here" })}\n`,
+				);
+			});
+		});
+		await new Promise<void>((done) =>
+			node.listen(join(nodeDir, "home.sock"), done),
+		);
+		vi.stubEnv("MYCELIUM_REALM", "home");
+		try {
+			const fable = { provider: "fable", id: "fable-5.2" };
+			const asking = {
+				...(fakeCtx(tmpRoot, "spawner") as object),
+				modelRegistry: { getAll: () => [fable], getAvailable: () => [fable] },
+			} as unknown as Parameters<typeof handle>[2];
+			const result = await handle(state, fakePi(), asking, {
+				action: "spawn",
+				id,
+				model: "fable-5.2",
+			});
+			expect(result.ok).toBe(false);
+			if (result.ok) return;
+			expect(result.guidance).toContain(
+				"This realm starts pi-claude for its sessions, not pi",
+			);
+			expect(handed()).toBeUndefined();
+		} finally {
+			vi.unstubAllEnvs();
+			await new Promise((closed) => node.close(closed));
+		}
 	});
 
 	it("leaves a command the caller gives on the model it names, or pi's default", async () => {

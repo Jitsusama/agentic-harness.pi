@@ -153,6 +153,18 @@ export const QUEST_PARAMETERS = Type.Object({
 				"spawn, need-add/remove: fence or strict. Fence only for work needing no optimus credentials, reading no stranger's text.",
 		}),
 	),
+	model: Type.Optional(
+		Type.String({
+			description:
+				"spawn: the model the new session runs on, as provider/id or an id one provider has (default: this session's). Refused, opening nothing, when unknown, shared or without credentials.",
+		}),
+	),
+	thinking: Type.Optional(
+		Type.String({
+			description:
+				"spawn: the new session's thinking level: off, minimal, low, medium, high or xhigh (default: this session's).",
+		}),
+	),
 	command: Type.Optional(
 		Type.String({
 			description:
