@@ -724,7 +724,7 @@ function guard(
 			const why = error instanceof Error ? error.message : String(error);
 			report(
 				new Error(
-					`Conversation ${manager.sessionId}'s kept history couldn't leave out ${what}, so it holds that until it next opens: ${why}`,
+					`Conversation ${manager.sessionId}'s kept history couldn't leave out ${what}, so it holds that until its next compaction or retake: ${why}`,
 					{ cause: error },
 				),
 			);

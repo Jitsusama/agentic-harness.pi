@@ -50,6 +50,22 @@ export function installKey(
 /** What an entry holding `stripped` reads on disk. */
 export function entryText(stripped: string): string;
 
+/**
+ * The name of the entry holding `url` as it reads `source`, stripped by
+ * the strip `strippedBy` names.
+ */
+export function entryName(
+	url: string,
+	source: string,
+	strippedBy: string,
+): string;
+
+/**
+ * The hash of the strip's own code, read beside `from`, the strip's own
+ * module unless named, which names every entry a start keeps.
+ */
+export function stripCodeHash(from?: string | URL): string;
+
 /** What the load hook reads, strips and keeps with. */
 export interface LoadParts {
 	/** The folder its entries lie in. */
@@ -93,6 +109,12 @@ export interface WriterParts {
 	readonly report?: (said: string) => void;
 	/** Told once the folder is made and stands as a start would read from it. */
 	readonly made?: () => void;
+	/**
+	 * Given, at the first entry, what writes every entry still held there
+	 * and then: node's exit, by default, so a process that ends before the
+	 * write's turn still keeps what it stripped.
+	 */
+	readonly onExit?: (finish: () => void) => void;
 }
 
 /** A writer of an install's entries. */

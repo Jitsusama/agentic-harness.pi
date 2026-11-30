@@ -12,7 +12,7 @@
  * these. An ordinary run skips each check, saying how to run it.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -59,6 +59,28 @@ export function hostPackageDir(
 ): string | undefined {
 	const found = env[HOST_PI_VARIABLE] || monorepoIn(hostRuntimeLink(env));
 	return existsSync(found) ? found : undefined;
+}
+
+/** The node a piHostRuntime build's `bin/pi` runs its pi with. */
+const RUNS_WITH = /^exec "([^"]+\/bin\/node)"/mu;
+
+/**
+ * The node the host's pi runs on, read from the runtime's `bin/pi`, for
+ * a check of what only that node does: found, or the check skipped or
+ * failed as {@link hostPiFor} would.
+ */
+export function hostNodeFor(
+	skip: (note: string) => never,
+	env: NodeJS.ProcessEnv = process.env,
+): string {
+	const wrapper = join(hostRuntimeLink(env), "bin", "pi");
+	const node = existsSync(wrapper)
+		? RUNS_WITH.exec(readFileSync(wrapper, "utf8"))?.[1]
+		: undefined;
+	if (node && existsSync(node)) return node;
+	const missing = `No node found in ${wrapper}. ${hostPiMissing(env)}`;
+	if (env[HOST_PI_REQUIRED]) throw new Error(missing);
+	return skip(missing);
 }
 
 /**

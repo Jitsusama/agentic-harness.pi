@@ -39,6 +39,11 @@ interface Options {
 /** Words that run the command after them: their options, and how many words they take. */
 const WRAPPERS = new Map<string, Options & { readonly takes: number }>([
 	["command", { letters: "", takes: 0 }],
+	// A simple command after `coproc` runs as one; a named coproc is a
+	// compound command, which the command model reads as such.
+	["coproc", { letters: "", takes: 0 }],
+	["builtin", { letters: "", takes: 0 }],
+	["!", { letters: "", takes: 0 }],
 	["exec", { letters: "a", takes: 0 }],
 	["nohup", { letters: "", takes: 0 }],
 	[
@@ -144,6 +149,17 @@ const LAUNCHERS = new Map<string, Options>([
 	["setsid", { letters: "" }],
 	["nice", { letters: "n", long: new Set(["--adjustment"]) }],
 	["stdbuf", { letters: "ioe" }],
+]);
+
+/**
+ * Programs that run a command after their options and one word of
+ * their own, the cpus `taskset` pins it to or the priority `chrt` gives
+ * it. Given `-p`, the word left is a running process's id, which
+ * starts nothing.
+ */
+const PINNERS = new Map<string, Options>([
+	["taskset", { letters: "" }],
+	["chrt", { letters: "T", long: new Set(["--sched-runtime"]) }],
 ]);
 
 /** ssh's options. */
@@ -529,6 +545,10 @@ export function runs(name: string, args: string[]): Runs | undefined {
 		const ran = opaque(args);
 		return ran === undefined ? undefined : { ...ran, opaque: name };
 	}
+	const pinner = PINNERS.get(name);
+	if (pinner !== undefined) {
+		return argvFrom(args.slice(optionsEnd(args, pinner) + 1));
+	}
 	const launcher = LAUNCHERS.get(name);
 	return launcher === undefined
 		? undefined
@@ -563,8 +583,12 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 	[
 		"script",
 		(args) => {
+			// `-c` may end a cluster, as in `-qc`, or `--command` carry `=`.
+			const joined = args.find((word) => word.startsWith("--command="));
+			if (joined !== undefined)
+				return { line: joined.slice("--command=".length) };
 			const flag = args.findIndex(
-				(word) => word === "-c" || word === "--command",
+				(word) => word === "--command" || /^-[A-Za-z]*c$/.test(word),
 			);
 			const line = flag < 0 ? undefined : args[flag + 1];
 			return line === undefined ? undefined : { line };
