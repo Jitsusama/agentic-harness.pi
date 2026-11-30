@@ -24,6 +24,15 @@
  * with one pi named fails on every machine, not only on his (14 November:
  * three cases failed there and passed on the lenders).
  *
+ * What jiti transpiled is shared by every seal of a run, as a live pi's
+ * temp folders share /tmp/jiti: jiti keeps it under TMPDIR, so each
+ * seal's fresh one transpiled the whole harness again, and a harness
+ * step took 32 s that way on optimus on 30 November against 7 s with
+ * what an earlier step left. Cases timed out loading it on loaded
+ * builders. The folder lies in the run's temp folder, which the run's
+ * teardown removes; jiti takes a file there only when it ends with its
+ * source's hash, written last, so one a killed host cut short is rebuilt.
+ *
  * Each seal serves a realm of its own. A host's key is its realm and kind,
  * and a host starting reaps what a dead host under its key left running,
  * so seals sharing a realm could end each other's tool children.
@@ -58,6 +67,9 @@ const REALM_BYTES = 3;
  */
 const REMOVE_RETRIES = 10;
 const REMOVE_RETRY_MS = 200;
+
+/** The folder under a TMPDIR where jiti keeps what it transpiled. */
+const TRANSPILED = "jiti";
 
 /** What a seal's link adds to the name of the folder it reaches, kept to one byte for the socket's sake. */
 const LINK_SUFFIX = "l";
@@ -168,6 +180,9 @@ export async function seal(): Promise<Seal> {
 		await mkdir(path, { mode: 0o700 });
 		env[name] = path;
 	}
+	const transpiled = join(tmpdir(), TRANSPILED);
+	await mkdir(transpiled, { recursive: true, mode: 0o700 });
+	await symlink(transpiled, join(root, SEALED_FOLDERS.TMPDIR, TRANSPILED));
 	return {
 		root,
 		// Resolved whole: TMPDIR may itself be a link, as a loaded quest's is.
