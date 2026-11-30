@@ -14,6 +14,7 @@
 
 import {
 	closeSync,
+	constants,
 	fstatSync,
 	openSync,
 	readdirSync,
@@ -54,8 +55,14 @@ export interface Necromass {
 /** The newest days of the humus read, so a search never walks a year of it. */
 export const DAYS_READ = 14;
 
+/**
+ * The most of one day file read, far past any real day: the largest on
+ * optimus on 30 November was 86 KB.
+ */
+const DAY_AT_MOST = 16 * 1024 * 1024;
+
 /** The sweep's own words, alone on a line of an assistant's text. */
-const OWN_WORDS = /^necromass:\s*(\{.*\})\s*$/gm;
+const OWN_WORDS = /^necromass:[ \t]*(\{.*\})[ \t]*$/gm;
 
 /** How many learnt and undone lines a necromass keeps, and how long each. */
 const LEARNT_AT_MOST = 5;
@@ -174,13 +181,8 @@ export function necromassOf(
 }
 
 function linesOf(path: string): Necromass[] {
-	let text: string;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch {
-		// A day removed while it was listed holds nothing now.
-		return [];
-	}
+	const text = dayText(path);
+	if (text === undefined) return [];
 	const lines: Necromass[] = [];
 	for (const raw of text.split("\n")) {
 		if (!raw.trim()) continue;
@@ -192,6 +194,35 @@ function linesOf(path: string): Necromass[] {
 		}
 	}
 	return lines;
+}
+
+/**
+ * A day file's text, or nothing for one that isn't a plain file of at
+ * most {@link DAY_AT_MOST} bytes: a link is not followed, and a pipe,
+ * which would hold a session's start, is opened without waiting and
+ * never read.
+ */
+function dayText(path: string): string | undefined {
+	let fd: number;
+	try {
+		fd = openSync(
+			path,
+			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+		);
+	} catch {
+		// A day removed while it was listed, or a link, holds nothing here.
+		return undefined;
+	}
+	try {
+		const kind = fstatSync(fd);
+		if (!kind.isFile() || kind.size > DAY_AT_MOST) return undefined;
+		return readFileSync(fd, "utf8");
+	} catch {
+		// A day that can't be read now holds nothing for this read.
+		return undefined;
+	} finally {
+		closeSync(fd);
+	}
 }
 
 /** A line's time as the person reads it, to the minute. */

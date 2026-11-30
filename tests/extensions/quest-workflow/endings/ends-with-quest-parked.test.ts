@@ -98,7 +98,7 @@ describe("waking a sealed quest's parked sessions", () => {
 		park("s-2", "0RF7H9", OPEN);
 		const said = wakeSealedQuestParks(SEALED, { folder });
 		expect(said).toBe(
-			"Woke its one parked session (KFYFR8), so it ends itself within about two minutes.",
+			"Woke its one parked session (KFYFR8), so it ends itself within about four minutes and the turn its necromass line takes.",
 		);
 		expect(JSON.parse(readFileSync(sealed, "utf8"))).toMatchObject({
 			session: "s-1",
@@ -121,7 +121,7 @@ describe("waking a sealed quest's parked sessions", () => {
 			},
 		});
 		expect(said).toBe(
-			"Woke its one parked session (KFYFR8), so it ends itself within about two minutes. Could not wake 765QSB, parked with it, so it stays parked; close it from the launcher.",
+			"Woke its one parked session (KFYFR8), so it ends itself within about four minutes and the turn its necromass line takes. Could not wake 765QSB, parked with it, so it stays parked; close it from the launcher.",
 		);
 	});
 
@@ -129,7 +129,7 @@ describe("waking a sealed quest's parked sessions", () => {
 		park("s-1", "KFYFR8", SEALED);
 		park("s-4", "765QSB", SEALED);
 		expect(wakeSealedQuestParks(SEALED, { folder })).toBe(
-			"Woke its 2 parked sessions (KFYFR8, 765QSB), so each ends itself within about two minutes.",
+			"Woke its 2 parked sessions (KFYFR8, 765QSB), so each ends itself within about four minutes and the turn its necromass line takes.",
 		);
 	});
 

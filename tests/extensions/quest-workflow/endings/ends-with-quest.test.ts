@@ -242,6 +242,19 @@ describe("a look at a session", () => {
 			expect(ask, "its next end asks again").toHaveBeenCalledTimes(2);
 		});
 
+		it("tries again at two more quiet looks when its shutdown fails, asking no more", async () => {
+			const { state, ctx, shutdown } = await concludedSession([]);
+			shutdown.mockImplementationOnce(() => {
+				throw new Error("busy closing");
+			});
+			const ask = vi.fn();
+			watchForQuestEnd(state, ctx, 5, { ask });
+			await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(2));
+			await manyLooks();
+			expect(shutdown, "and stops once it lands").toHaveBeenCalledTimes(2);
+			expect(ask).toHaveBeenCalledTimes(1);
+		});
+
 		it("ends nothing once the watch is stopped, as a session shuts down", async () => {
 			const { state, ctx, shutdown } = await concludedSession([]);
 			const ask = vi.fn(() => stopWatchingForQuestEnd());
