@@ -40,6 +40,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { callNamed } from "../../lib/internal/shell/darwin-ps.ts";
 import {
 	type CarriedCalls,
 	carriedCalls,
@@ -301,6 +302,12 @@ export async function reapLeftBehind(
  * conversation's own, read through process.env inside its scope), as a
  * host started inside a bash call hands its own on: every child carries
  * that mark, whichever call started it.
+ *
+ * On a Mac, Apple's programs show `ps` no environment, so a call whose
+ * tree is only those for the moment (a loop in its sleep) is read from
+ * the comment its shell's command line ends with, which a subshell shows
+ * too. That names no conversation, so a mark a visible process ties to
+ * another is left out; one none ties is kept, sparing more, never less.
  */
 export async function callsLeftRunning(
 	sessionId: string,
@@ -309,21 +316,45 @@ export async function callsLeftRunning(
 ): Promise<Set<string>> {
 	const carried = carriedOr ?? (await carriedCalls());
 	const inherited = process.env[CALL_VARIABLE];
+	const leftBy = (mark: string | undefined): mark is string =>
+		mark !== undefined &&
+		mark !== "" &&
+		mark !== inherited &&
+		!carried.marks.has(mark);
 	const marks = new Set<string>();
+	const command = table.command?.bind(table);
+	if (command === undefined) {
+		for (const environ of (
+			await markedWhere(conversationSought(sessionId), table)
+		).values()) {
+			const mark = environ[CALL_VARIABLE];
+			if (leftBy(mark)) marks.add(mark);
+		}
+		return marks;
+	}
+	const pids = await table.pids();
+	const others = new Set<string>();
 	for (const environ of (
-		await markedWhere(conversationSought(sessionId), table)
+		await markedWhere(CALL_SOUGHT, table, pids)
 	).values()) {
 		const mark = environ[CALL_VARIABLE];
-		if (
-			mark !== undefined &&
-			mark !== "" &&
-			mark !== inherited &&
-			!carried.marks.has(mark)
-		)
-			marks.add(mark);
+		if (!leftBy(mark)) continue;
+		if (environ[CONVERSATION_MARKER] === sessionId) marks.add(mark);
+		else others.add(mark);
+	}
+	for (const pid of pids) {
+		if (pid === table.self) continue;
+		const named = callNamed(command(pid) ?? "");
+		if (leftBy(named) && !others.has(named)) marks.add(named);
 	}
 	return marks;
 }
+
+/** The processes carrying any bash call's mark. */
+const CALL_SOUGHT: Sought = {
+	mentioning: `${CALL_VARIABLE}=`,
+	chosen: (environ) => environ[CALL_VARIABLE] !== undefined,
+};
 
 /** Every process other than this one carrying the conversation's marker. */
 export async function marked(

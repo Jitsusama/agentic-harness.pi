@@ -172,6 +172,26 @@ describe("a park whose look at the table fails", () => {
 		expect(table.killed, "what its extension started").toEqual([11]);
 	});
 
+	// #2495's light round at 85c3fc8c, C.
+	it("ends only its own conversation's keep at a park whose look reads", async () => {
+		const table = countingTable({
+			1: {},
+			20: { ...conversationMarker("b", HOST), [CALL_VARIABLE]: "call-2" },
+		});
+		const listed = table.pids;
+		let looks = 0;
+		table.pids = () => {
+			looks += 1;
+			if (looks === 1) throw new TableUnread("ps failed for the moment");
+			return listed();
+		};
+		const stopping = keeping(table);
+		await stopping.afterRelease("b", { parking: true });
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.reap("b");
+		expect(table.killed, "b's dev server").toEqual([]);
+	});
+
 	it("keeps none of it past the conversation's close", async () => {
 		const table = countingTable({
 			1: {},
@@ -188,6 +208,46 @@ describe("a park whose look at the table fails", () => {
 		await stopping.afterRelease("a", { parking: true });
 		await stopping.dropped("a");
 		expect(table.killed, "its dev server ends with it").toEqual([10]);
+	});
+});
+
+// #2495's light round at 85c3fc8c, A: Apple's programs show ps no
+// environment, so a loop in its sleep carries no mark a look can see.
+describe("a Mac park", () => {
+	const LOOP =
+		"/bin/bash -c while true; do node poll.js; sleep 5; done # pi-call-call-9";
+
+	it("keeps a call whose tree is only Apple's programs, by its shell's comment", async () => {
+		const table = countingTable({
+			1: {},
+			11: conversationMarker("a", HOST),
+			30: {},
+		});
+		table.command = (pid) => (pid === 30 ? LOOP : "node");
+		const stopping = keeping(table);
+		await stopping.afterRelease("a", { parking: true });
+		expect(table.killed, "what its extension started").toEqual([11]);
+		// The loop's node, out of its sleep.
+		table.live.set(31, {
+			...conversationMarker("a", HOST),
+			[CALL_VARIABLE]: "call-9",
+		});
+		await stopping.reap("a");
+		expect(table.killed, "nothing of the loop's").toEqual([11]);
+	});
+
+	it("keeps no call by its comment that a process ties to another conversation", async () => {
+		const table = countingTable({
+			1: {},
+			40: {},
+			41: { ...conversationMarker("b", HOST), [CALL_VARIABLE]: "call-8" },
+		});
+		table.command = (pid) =>
+			pid === 40 ? "/bin/bash -c make watch # pi-call-call-8" : "node";
+		const stopping = keeping(table);
+		await stopping.afterRelease("a", { parking: true });
+		await stopping.reap("b");
+		expect(table.killed, "b's, at its reap").toEqual([41]);
 	});
 });
 

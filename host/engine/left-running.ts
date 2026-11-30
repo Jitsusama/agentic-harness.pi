@@ -279,6 +279,7 @@ export function leftRunning(options: {
 	 * marks, and a later whole keep stands for the earlier.
 	 */
 	function add(session: string, added: readonly LeftCall[]): void {
+		dropWholeElsewhere(session);
 		const fresh = new Set(added.map(({ mark }) => mark));
 		const left = readOf(leftFile());
 		// Writing only these would lose the notes it couldn't read.
@@ -295,6 +296,27 @@ export function leftRunning(options: {
 			writeWhole(leftFile(), `${JSON.stringify([...kept, ...added])}\n`);
 		} catch (error) {
 			options.report(error);
+		}
+	}
+
+	// One written under another folder ends too, as a conversation moves
+	// between a child host's folder and the engine's. One unread there
+	// stays to its day's end, sparing more, never less.
+	function dropWholeElsewhere(session: string): void {
+		const own = leftFile();
+		for (const file of files(session)) {
+			if (file === own) continue;
+			const left = readOf(file);
+			if (left === undefined) continue;
+			const kept = left.filter(
+				(call) => !(call.whole === true && call.session === session),
+			);
+			if (kept.length === left.length) continue;
+			try {
+				writeWhole(file, `${JSON.stringify(kept)}\n`);
+			} catch (error) {
+				options.report(error);
+			}
 		}
 	}
 
