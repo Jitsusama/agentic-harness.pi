@@ -371,14 +371,18 @@ function packedFile(
  * branch it names, a commit, a HEAD git never writes, one that won't read
  * for want of files, or none to read, which fails git rather than holds
  * it; or a branch git takes whose name isn't UTF-8, so no path here can
- * name its file. A HEAD that is no plain file is found by the entry's
- * files' check.
+ * name its file as text. Each branch keeps its name `bytewise` too, a
+ * character to a byte. A HEAD that is no plain file is found by the
+ * entry's files' check.
  */
 function headOf(entry: string):
-	| { readonly kind: "branch"; readonly name: string }
 	| {
-			readonly kind: "commit" | "odd" | "unread" | "unjudged" | "not UTF-8";
-	  } {
+			readonly kind: "branch";
+			readonly name: string;
+			readonly bytewise: string;
+	  }
+	| { readonly kind: "not UTF-8"; readonly bytewise: string }
+	| { readonly kind: "commit" | "odd" | "unread" | "unjudged" } {
 	// Read a character to a byte, as git takes any byte from 0x80 in a
 	// branch's name, so a sound Latin-1 name is judged as git judges it.
 	const reading = readPlainSaying(join(entry, "HEAD"), undefined, BYTEWISE);
@@ -401,8 +405,8 @@ function headOf(entry: string):
 	const bytes = Buffer.from(name, BYTEWISE);
 	const text = bytes.toString();
 	return Buffer.from(text).equals(bytes)
-		? { kind: "branch", name: text }
-		: { kind: "not UTF-8" };
+		? { kind: "branch", name: text, bytewise: name }
+		: { kind: "not UTF-8", bytewise: name };
 }
 
 /**
@@ -464,18 +468,48 @@ export function oddCheckoutIn(
 		if (judged.kind === "unread") return odd(UNREAD_NOW);
 		// The branch HEAD is on, which every run reads, is looked at by name,
 		// so no flood among the refs hides it past the bound.
-		if (judged.kind === "branch") {
-			const at = `refs/heads/${judged.name}`;
-			const branch = kindAt(join(commonDir, at), false);
-			if (branch === "neither") {
-				return odd(CHECKOUT_NEITHER_FILE_NOR_FOLDER, at);
-			}
+		if (judged.kind === "branch" || judged.kind === "not UTF-8") {
+			const found = refJudgedByName(commonDir, `refs/heads/${judged.bytewise}`);
+			if (found === "unread") return odd(UNREAD_NOW);
+			if (found !== undefined) return odd(STRAY_FOUND[found.found], found.at);
 		}
 	}
 	const found = strayIn(commonDir, mostLookedAt);
 	if (found === undefined || found === "too many") return undefined;
 	if (found === "unread") return odd(UNREAD_NOW);
 	return odd(STRAY_FOUND[found.found], found.at);
+}
+
+/**
+ * How deep git follows one symbolic ref to the next before it gives up,
+ * its own `SYMREF_MAXDEPTH`.
+ */
+const SYMBOLIC_REFS_FOLLOWED = 5;
+
+/**
+ * A stray at the ref `at`, named bytewise in the git folder `git`, or
+ * where it points, looked at by name: a fifo or a device; a link but a
+ * symbolic ref, whose own name is then looked at, as deep as git follows
+ * one; or for want of files, `unread`. A link is never followed, since a
+ * stat where it leads may wait on a mount that never answers.
+ */
+function refJudgedByName(
+	git: string,
+	at: string,
+	depth = SYMBOLIC_REFS_FOLLOWED,
+): Stray | "unread" | undefined {
+	const path = Buffer.concat([
+		Buffer.from(git),
+		Buffer.from(`/${at}`, BYTEWISE),
+	]);
+	const shown = Buffer.from(at, BYTEWISE).toString();
+	const kind = kindAt(path, false);
+	if (kind === "neither") return { at: shown, found: "fifo" };
+	if (kind === "unread") return "unread";
+	if (kind !== "link") return undefined;
+	const names = symbolicRefAt(path, at);
+	if (names === undefined || depth === 0) return { at: shown, found: "link" };
+	return refJudgedByName(git, names, depth - 1);
 }
 
 /**
@@ -580,7 +614,7 @@ function strayIn(
 		const seen = listedAs ?? kindAt(pathOf(at), follow);
 		const kind = seen === "link" && follow ? kindAt(pathOf(at), true) : seen;
 		if (kind === "neither") return { at: shown(at), found: "fifo" } as const;
-		if (kind === "link" && !symbolicRefAt(pathOf(at), at)) {
+		if (kind === "link" && symbolicRefAt(pathOf(at), at) === undefined) {
 			return { at: shown(at), found: "link" } as const;
 		}
 		if (kind === "unlooked") {
@@ -671,22 +705,22 @@ const TOP_JUDGED_APART = new Set<string>([
 ]);
 
 /**
- * Whether the link at `path`, a git folder's `at`, is a symbolic ref as
- * `core.preferSymlinkRefs` leaves one, a remote's HEAD most often: under
- * refs, saying a ref's name as git names one, which git reads from the
- * link itself rather than following it.
+ * The ref the link at `path`, a git folder's `at`, names, bytewise, when
+ * it is a symbolic ref as `core.preferSymlinkRefs` leaves one, a remote's
+ * HEAD most often: under refs, saying a ref's name as git names one,
+ * which git reads from the link itself rather than following it.
  */
-function symbolicRefAt(path: Buffer, at: string): boolean {
-	if (!at.startsWith("refs/")) return false;
+function symbolicRefAt(path: Buffer, at: string): string | undefined {
+	if (!at.startsWith("refs/")) return undefined;
 	try {
 		const says = readlinkSync(path, { encoding: BYTEWISE });
-		return (
-			says.startsWith("refs/") &&
+		return says.startsWith("refs/") &&
 			branchNamedAsGitNames(says.slice("refs/".length))
-		);
+			? says
+			: undefined;
 	} catch {
 		// Gone, or not looked at: the link is said as it was listed.
-		return false;
+		return undefined;
 	}
 }
 

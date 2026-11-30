@@ -336,6 +336,23 @@ describe("a main checkout's own git folder", () => {
 				expect(oddCheckoutIn(git)).toBeUndefined();
 			});
 
+			it("refuses a link at HEAD's branch named in Latin-1, judged by its bytes", () => {
+				writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+				symlinkSync(
+					join(root, "elsewhere"),
+					headsNamed([0x63, 0x61, 0x66, 0xe9]),
+				);
+				writeFileSync(
+					join(git, "HEAD"),
+					Buffer.concat([
+						Buffer.from("ref: refs/heads/caf"),
+						Buffer.from([0xe9, 0x0a]),
+					]),
+				);
+
+				expect(oddCheckoutIn(git, 1)?.at).toBe("refs/heads/caf\ufffd");
+			});
+
 			it("refuses a fifo under one, judged by the name git opens", () => {
 				const folder = headsNamed([0x66, 0xff]);
 				mkdirSync(folder);
@@ -453,6 +470,41 @@ describe("a main checkout's own git folder", () => {
 		fifoAt("refs/heads/main");
 
 		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/main");
+	});
+
+	it("refuses a link at HEAD's branch, unfollowed, though a flood hides it from the walk", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`refs/tags/${name}`);
+		}
+		writers.push(lateWriter(join(root, "elsewhere"), COMMIT));
+		rmSync(join(git, "refs", "heads", "main"));
+		symlinkSync(join(root, "elsewhere"), join(git, "refs", "heads", "main"));
+
+		const found = oddCheckoutIn(git, 15);
+
+		expect(found?.at).toBe("refs/heads/main");
+		expect(oddLockWords(found ?? { entry: git, found: "" })).toContain(
+			'holds "refs/heads/main" as a link,',
+		);
+	});
+
+	it("follows HEAD's branch as a symbolic ref by name, to a fifo where it points", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`refs/tags/${name}`);
+		}
+		fifoAt("refs/heads/x");
+		rmSync(join(git, "refs", "heads", "main"));
+		symlinkSync("refs/heads/x", join(git, "refs", "heads", "main"));
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+	});
+
+	it("passes HEAD's branch as a symbolic ref to a sound one", () => {
+		fileAt("refs/heads/x", COMMIT);
+		rmSync(join(git, "refs", "heads", "main"));
+		symlinkSync("refs/heads/x", join(git, "refs", "heads", "main"));
+
+		expect(oddCheckoutIn(git)).toBeUndefined();
 	});
 
 	it("moves on past a folder looked in that holds more than its bound", () => {
