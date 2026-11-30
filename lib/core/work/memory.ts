@@ -918,11 +918,7 @@ function usable(written: Written): written is Required<Written> {
 	return (
 		typeof written.path === "string" &&
 		typeof written.providerId === "string" &&
-		typeof written.identity?.key === "string" &&
-		// A file named by either can't be: Node refuses a NUL with a code and
-		// no errno, which reads as a bug and would end every sweep's run there.
-		!written.path.includes("\u0000") &&
-		!written.identity.key.includes("\u0000")
+		typeof written.identity?.key === "string"
 	);
 }
 

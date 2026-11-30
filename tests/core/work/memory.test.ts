@@ -291,26 +291,6 @@ describe("the directory is the truth, not the record", () => {
 
 		expect(memoryAt().recall()).toEqual([]);
 	});
-
-	it("ignores a record whose key or path no file can be named by", () => {
-		// Node refuses a name holding a NUL with a code and no errno, which
-		// reads as a bug, so a lock named by that key would end every sweep's
-		// run at its tree.
-		const dir = join(root, "cut");
-		mkdirSync(dir, { recursive: true });
-		for (const [name, key, path] of [
-			["key", "a\u0000b", root],
-			["path", "c", `${root}\u0000d`],
-		]) {
-			writeFileSync(
-				join(dir, `${name}.json`),
-				JSON.stringify({ path, providerId: "git", identity: { key } }),
-				"utf8",
-			);
-		}
-
-		expect(memoryAt().recall(), "the records read").toEqual([]);
-	});
 });
 
 describe("a release that cannot happen says so", () => {
