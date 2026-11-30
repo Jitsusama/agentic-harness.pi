@@ -83,7 +83,11 @@ export function worldWalkSteps(
 		variables: new Map([["HOME", where.home]]),
 	};
 	const walks = throughSubshells(steps, start, (run, walking) => {
-		const { step: whole, inArray, inBranch, guarded } = run;
+		const { step: whole, inArray, inBranch, guarded, afterSuccess } = run;
+		// A step after a guarded cd's `&&` runs only where the cd ran, so it
+		// is read from the cd's folder alone (F28, F30 of c521532b's round).
+		const ran = afterSuccess ? walking.ran : undefined;
+		const here = ran ?? walking;
 		// An array's line holds words, not a command (F77, F91 of ce03a6df's
 		// round on #2506).
 		if (inArray) return [undefined, walking] as const;
@@ -109,13 +113,11 @@ export function worldWalkSteps(
 		if (words[0] === "cd" || words[0] === "pushd") {
 			const to = (from: string | undefined) =>
 				words[1] ? pathOf(words[1], from) : where.home;
-			const folder = to(walking.folder);
-			const others = walking.also.map(to);
+			const folder = to(here.folder);
+			const others = here.also.map(to);
+			const went = { folder, also: maybeFolders(others, folder) };
 			if (!(inBranch || guarded)) {
-				return [
-					undefined,
-					{ folder, also: maybeFolders(others, folder), variables },
-				] as const;
+				return [undefined, { ...went, variables }] as const;
 			}
 			// A body that may never run, as `if false; then cd /tmp; fi` has,
 			// moves the walk only into World, so a push that may be World's
@@ -127,10 +129,20 @@ export function worldWalkSteps(
 			const also = [...walking.also, ...others, walking.folder, folder];
 			return [
 				undefined,
-				{ folder: stays, also: maybeFolders(also, stays), variables },
+				{
+					folder: stays,
+					also: maybeFolders(also, stays),
+					variables,
+					...(guarded ? { ran: went } : {}),
+				},
 			] as const;
 		}
-		const after = { folder: walking.folder, also: walking.also, variables };
+		const after = {
+			folder: walking.folder,
+			also: walking.also,
+			variables,
+			...(ran ? { ran } : {}),
+		};
 		const walk = GIT_WALK.exec(step);
 		if (walk === null) return [undefined, after] as const;
 		const options = (walk[1] ?? "").trim().split(/\s+/);
@@ -151,7 +163,7 @@ export function worldWalkSteps(
 			}
 			return inWorld(at) || named.some(inWorld);
 		};
-		const walks = [walking.folder, ...walking.also].some(walksFrom);
+		const walks = [here.folder, ...here.also].some(walksFrom);
 		return [walks ? walk : undefined, after] as const;
 	});
 	return walks.flatMap((walk, at) =>
@@ -168,6 +180,14 @@ interface Walking {
 	/** The other folders a cd that may not have run leaves it maybe in. */
 	readonly also: readonly string[];
 	readonly variables: ReadonlyMap<string, string>;
+	/**
+	 * Where the shell is if the last guarded cd ran, for the steps its
+	 * `&&` chain runs only then.
+	 */
+	readonly ran?: {
+		readonly folder: string | undefined;
+		readonly also: readonly string[];
+	};
 }
 
 /**

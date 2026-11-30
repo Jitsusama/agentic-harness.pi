@@ -467,6 +467,21 @@ describe("walks of World's objects among themselves", () => {
 		]) {
 			expect(pushesWorld(command, atTmp), command).toBe(true);
 		}
+		// F28, F30 of c521532b's round: what its own && runs, runs only where
+		// it went; what its || runs, only where it stayed.
+		for (const command of [
+			"mkdir -p ~/src/x && cd ~/src/x && git push",
+			"[ -d ~/src/x ] && cd ~/src/x && echo hi && git push",
+			"[ -d a ] && cd ~/src && [ -d x ] && cd x && git push",
+		]) {
+			expect(pushesWorld(command, inWorld), command).toBe(false);
+		}
+		for (const command of [
+			"[ -d x ] && cd ~/src/x || git push",
+			"[ -d x ] && cd ~/src/x; true && git push",
+		]) {
+			expect(pushesWorld(command, inWorld), command).toBe(true);
+		}
 		// A block always runs, so its cd moves the shell; an array's never does.
 		expect(pushesWorld("{ cd /tmp; }; git push", inWorld)).toBe(false);
 		expect(

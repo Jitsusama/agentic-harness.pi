@@ -80,6 +80,11 @@ export interface RunStep {
 	 * or `||`, as `[ -d x ] && cd x` runs its cd.
 	 */
 	readonly guarded: boolean;
+	/**
+	 * Whether it runs only where the step before it succeeded, after
+	 * `&&`, as `cd x && git push` runs its push only from x.
+	 */
+	readonly afterSuccess: boolean;
 }
 
 /**
@@ -133,6 +138,7 @@ export function markedShellSteps(
 		inBranch: inBranch[at] ?? false,
 		inCase: inCase[at] ?? false,
 		guarded: ends[at - 1] === "&&" || ends[at - 1] === "||",
+		afterSuccess: ends[at - 1] === "&&",
 		piped: ends[at - 1] === "|",
 	}));
 }
