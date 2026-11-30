@@ -159,7 +159,13 @@ const LAUNCHERS = new Map<string, Options>([
  */
 const PINNERS = new Map<string, Options>([
 	["taskset", { letters: "" }],
-	["chrt", { letters: "T", long: new Set(["--sched-runtime"]) }],
+	[
+		"chrt",
+		{
+			letters: "TPD",
+			long: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]),
+		},
+	],
 ]);
 
 /** ssh's options. */
@@ -298,27 +304,62 @@ const OPENS_SHELL = new Map<string, RegExp>([
 /** The shell a wrapper with no command opens, standing for any. */
 const OPENED = ["sh"];
 
-/** su's long options that hand it a line to run. */
-const SU_LINES = new Set(["--command", "--session-command"]);
+/**
+ * A program's options, as `Options` says, and the long ones that hand it
+ * a line to run as its `-c` does.
+ */
+interface LineOptions extends Options {
+	readonly lines: ReadonlySet<string>;
+}
 
-/** su's long options that take the next word as their value. */
-const SU_LONG_VALUED = new Set([
-	"--shell",
-	"--group",
-	"--supp-group",
-	"--whitelist-environment",
-]);
+/** su's options: `-s /bin/zsh` takes a value, `--command` a line. */
+const SU: LineOptions = {
+	letters: "sgGw",
+	long: new Set([
+		"--shell",
+		"--group",
+		"--supp-group",
+		"--whitelist-environment",
+	]),
+	lines: new Set(["--command", "--session-command"]),
+};
 
-/** su's short options that take a value, as `-s /bin/zsh` does. */
-const SU_VALUED = "sgGw";
+/** util-linux script's options: `-O log` takes a value, `--command` a line. */
+const SCRIPT: LineOptions = {
+	letters: "BIOTmEo",
+	long: new Set([
+		"--log-in",
+		"--log-out",
+		"--log-io",
+		"--log-timing",
+		"--logging-format",
+		"--echo",
+		"--output-limit",
+	]),
+	lines: new Set(["--command"]),
+};
 
 /**
- * The line su runs, read as getopt reads its words wherever they sit:
- * from `-c`, alone or in a cluster such as `-lc`, its line the rest of
- * the cluster or else the next word, or from `--command` or
- * `--session-command`; none when it is given no line and opens a shell.
+ * BSD's and macOS's script's options, `-t 0` taking a value, read with
+ * util-linux's: past them, its file and the words it runs.
  */
+const SCRIPT_WORDS: Options = {
+	letters: `${SCRIPT.letters}t`,
+	long: SCRIPT.long,
+};
+
+/** The line su runs, as `givenLine` reads it. */
 function suLine(args: string[]): string | undefined {
+	return givenLine(args, SU);
+}
+
+/**
+ * The line a program given `options` runs, read as getopt reads its
+ * words wherever they sit: from `-c`, alone or in a cluster such as
+ * `-lc`, its line the rest of the cluster or else the next word, or from
+ * one of its long line options; none when it is given no line.
+ */
+function givenLine(args: string[], options: LineOptions): string | undefined {
 	for (let at = 0; at < args.length; at += 1) {
 		const word = args[at] ?? "";
 		if (word === "--") return undefined;
@@ -326,14 +367,14 @@ function suLine(args: string[]): string | undefined {
 			const equals = word.indexOf("=");
 			const name = equals < 0 ? word : word.slice(0, equals);
 			const value = equals < 0 ? undefined : word.slice(equals + 1);
-			if (SU_LINES.has(name)) return value ?? args[at + 1];
-			if (SU_LONG_VALUED.has(name) && value === undefined) at += 1;
+			if (options.lines.has(name)) return value ?? args[at + 1];
+			if (options.long?.has(name) && value === undefined) at += 1;
 			continue;
 		}
 		if (!word.startsWith("-") || word === "-") continue;
 		for (let letter = 1; letter < word.length; letter += 1) {
 			const option = word[letter] ?? "";
-			if (option !== "c" && !SU_VALUED.includes(option)) continue;
+			if (option !== "c" && !options.letters.includes(option)) continue;
 			const joined = word.slice(letter + 1);
 			if (option === "c") return joined === "" ? args[at + 1] : joined;
 			if (joined === "") at += 1;
@@ -583,15 +624,11 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 	[
 		"script",
 		(args) => {
-			// `-c` may end a cluster, as in `-qc`, or `--command` carry `=`.
-			const joined = args.find((word) => word.startsWith("--command="));
-			if (joined !== undefined)
-				return { line: joined.slice("--command=".length) };
-			const flag = args.findIndex(
-				(word) => word === "--command" || /^-[A-Za-z]*c$/.test(word),
-			);
-			const line = flag < 0 ? undefined : args[flag + 1];
-			return line === undefined ? undefined : { line };
+			const line = givenLine(args, SCRIPT);
+			if (line !== undefined) return { line };
+			// Given no line, BSD's runs the words after its file; util-linux's
+			// refuses them, so reading them holds nothing it would run.
+			return argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1));
 		},
 	],
 ]);
