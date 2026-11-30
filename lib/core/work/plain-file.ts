@@ -47,7 +47,7 @@ export type PlainReading =
  * `encoding` says, `latin1` keeping a character for each byte.
  */
 export function readPlainSaying(
-	path: string,
+	path: string | Buffer,
 	limit = PLAIN_LIMIT,
 	encoding: BufferEncoding = "utf8",
 ): PlainReading {

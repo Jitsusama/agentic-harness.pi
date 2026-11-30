@@ -499,6 +499,52 @@ describe("a main checkout's own git folder", () => {
 		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
 	});
 
+	it("follows HEAD's branch as a symbolic ref in text, to a fifo it names", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`refs/tags/${name}`);
+		}
+		fifoAt("refs/heads/x");
+		fileAt("refs/heads/main", "ref: refs/heads/x\n");
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+	});
+
+	it("judges by name the branch a linked HEAD names, never through the link", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`refs/tags/${name}`);
+		}
+		fifoAt("refs/heads/x");
+		rmSync(join(git, "refs", "heads", "main"));
+		symlinkSync("refs/heads/x", join(git, "refs", "heads", "main"));
+		rmSync(join(git, "HEAD"));
+		symlinkSync("refs/heads/main", join(git, "HEAD"));
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+	});
+
+	it("judges by name a linked HEAD's branch that names another in text", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`refs/tags/${name}`);
+		}
+		fifoAt("refs/heads/x");
+		fileAt("refs/heads/main", "ref: refs/heads/x\n");
+		rmSync(join(git, "HEAD"));
+		symlinkSync("refs/heads/main", join(git, "HEAD"));
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/x");
+	});
+
+	it("refuses a linked folder on the way to HEAD's branch, unfollowed", () => {
+		for (const name of Array.from({ length: 20 }, (_, at) => `r${at}`)) {
+			fileAt(`refs/tags/${name}`);
+		}
+		mkdirSync(join(root, "elsewhere"));
+		symlinkSync(join(root, "elsewhere"), join(git, "refs", "heads", "sub"));
+		fileAt("HEAD", "ref: refs/heads/sub/main\n");
+
+		expect(oddCheckoutIn(git, 15)?.at).toBe("refs/heads/sub");
+	});
+
 	it("passes HEAD's branch as a symbolic ref to a sound one", () => {
 		fileAt("refs/heads/x", COMMIT);
 		rmSync(join(git, "refs", "heads", "main"));
