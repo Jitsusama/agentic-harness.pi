@@ -70,7 +70,12 @@ import {
 	THERE_HERE,
 } from "./needs.ts";
 import { markedRunSteps, type RunStep, runSteps, stepsOf } from "./steps.ts";
-import { GIT_WALK, worldWalkSteps, worldWalks } from "./world-git-walks.ts";
+import {
+	GIT_WALK,
+	onlyPushesDry,
+	worldWalkSteps,
+	worldWalks,
+} from "./world-git-walks.ts";
 import {
 	searchesHomeWhole,
 	searchesWorldWhole,
@@ -303,6 +308,8 @@ export function kindOf(
 	if (EVALUATES.test(runs) && SYSTEM_EVALUATION.test(command)) return "build";
 	const kind = KINDS.find(([pattern]) => pattern.test(runs))?.[1];
 	if (kind !== undefined) return kind;
+	// A dry push with its hooks off walks nothing, so it waits behind none.
+	if (onlyPushesDry(command)) return undefined;
 	return worldWalks(marked, where).length > 0 ? "world-walk" : undefined;
 }
 

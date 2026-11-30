@@ -180,6 +180,34 @@ export function worldWalkSteps(
 }
 
 /**
+ * Whether a command, as written, is a dry push with its hooks off and
+ * nothing else, which sends nothing and runs no LFS scan, so walks no
+ * objects: publish's check of whether a branch is already there, `git
+ * -C tree push --dry-run --porcelain --no-verify -- remote ref`.
+ *
+ * Only that shape goes free: `git`, a `-C` folder, `push`, then only
+ * `--dry-run` or `-n`, `--porcelain` and `--no-verify`, then `--`, a
+ * remote and its refspecs, each a plain word, single spaces between.
+ * Nothing in it can quote, escape, expand, substitute, redirect or join
+ * another command, set a variable or a git option, or name a program
+ * git runs, so no reading of it can hide a real push or another walk;
+ * every other command is read as it was (the light round on c2b81ec3).
+ */
+export function onlyPushesDry(command: string): boolean {
+	const push = DRY_PUSH.exec(command.trim());
+	if (push === null) return false;
+	const options = (push[1] ?? "").trim().split(" ");
+	return (
+		options.includes("--no-verify") &&
+		(options.includes("--dry-run") || options.includes("-n"))
+	);
+}
+
+/** {@link onlyPushesDry}'s one shape, its options captured. */
+const DRY_PUSH =
+	/^git(?: -C [\w./@+,~-]+)? push((?: (?:--dry-run|-n|--porcelain|--no-verify))+) -- [\w][\w.@+-]*(?: \+?[\w][\w./:@^~-]*)+$/;
+
+/**
  * What {@link worldWalkSteps} carries from step to step: the folder the
  * shell is in, when known, and the variables set on the way.
  */
