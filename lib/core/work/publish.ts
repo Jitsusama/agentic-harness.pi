@@ -43,6 +43,8 @@ export type PushOutcome =
 			replaced: boolean;
 			/** The push check that passed before it, as its run text. */
 			checked?: string;
+			/** Why the checkout's push check was due but not run. */
+			unchecked?: string;
 	  }
 	| { kind: "already-there"; branch: string; remote: string }
 	| {
@@ -160,10 +162,22 @@ export interface PublisherDeps {
 	checks?: (gitDir: string) => Promise<PushCheck | undefined>;
 	/** Runs a check in a tree; bash on the check's own clock by default. */
 	runCheck?: (tree: string, check: PushCheck) => Promise<ExecResult>;
+	/**
+	 * Why no check may run here, when one can't: a check runs what the
+	 * tree holds, which a fenced session's commands can write, so it
+	 * never runs outside that fence (#2557's round, A).
+	 */
+	unrunnable?: string;
 }
 
 /** How many of a failed check's last lines its refusal shows. */
 const CHECK_TAIL_LINES = 40;
+
+/** The most of one line a refusal shows, since one line can be a whole report. */
+const CHECK_LINE_CHARS = 400;
+
+/** The most of a failed check's tail a refusal shows, in characters. */
+const CHECK_TAIL_CHARS = 6000;
 
 /** A check's shell text, run by bash in the tree, stopped past its seconds. */
 function runInTree(tree: string, check: PushCheck): Promise<ExecResult> {
@@ -227,12 +241,12 @@ function checkFailed(
 		.map((stream) => stream.trimEnd())
 		.filter((stream) => stream !== "")
 		.join("\n");
-	const lines = output === "" ? [] : output.split("\n");
-	const tail = lines.slice(-CHECK_TAIL_LINES);
+	const lines = output === "" ? [] : output.split(/\r?\n|\r/);
+	const tail = boundedTail(lines);
 	const said =
 		tail.length === 0
 			? "It said nothing."
-			: `${lines.length > CHECK_TAIL_LINES ? `Its last ${CHECK_TAIL_LINES} lines` : "What it said"}, stdout then stderr:\n\n${tail.join("\n")}`;
+			: `${tail.length < lines.length ? `Its last ${tail.length} lines` : "What it said"}, stdout then stderr:\n\n${tail.join("\n")}`;
 	return [
 		`${branch} was not pushed: its push check failed. ${ended}`,
 		`The check: ${check.run}`,
@@ -241,9 +255,30 @@ function checkFailed(
 	].join("\n\n");
 }
 
+/**
+ * The last of `lines` a refusal shows: at most its last lines, each cut
+ * to a line's most, and no more than the tail's most in all, so a
+ * check printing a report on one line can't fill the answer (#2557's
+ * round, D).
+ */
+function boundedTail(lines: readonly string[]): string[] {
+	const tail: string[] = [];
+	let left = CHECK_TAIL_CHARS;
+	for (const line of lines.slice(-CHECK_TAIL_LINES).reverse()) {
+		const shown =
+			line.length > CHECK_LINE_CHARS
+				? `${line.slice(0, CHECK_LINE_CHARS)}... (${line.length - CHECK_LINE_CHARS} more characters)`
+				: line;
+		if (shown.length > left) break;
+		left -= shown.length;
+		tail.unshift(shown);
+	}
+	return tail;
+}
+
 /** Publish with plain git. */
 export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
-	const { exec, checks, runCheck = runInTree } = deps;
+	const { exec, checks, runCheck = runInTree, unrunnable } = deps;
 
 	return {
 		async push(treePath, options = {}) {
@@ -317,13 +352,28 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				branch,
 				pushing,
 			});
-			if (check !== undefined) {
-				const ran = await runCheck(treePath, check);
+			const running = unrunnable === undefined ? check : undefined;
+			if (running !== undefined) {
+				const ran = await runCheck(treePath, running);
 				if (ran.code !== 0) {
 					return {
 						kind: "refused",
 						branch,
-						reason: checkFailed(treePath, branch, check, ran),
+						reason: checkFailed(treePath, branch, running, ran),
+					};
+				}
+				// A check that commits, as a formatter can, leaves a head it
+				// never judged (#2557's round, C).
+				const after = await ask(exec, treePath, [
+					"rev-parse",
+					"--verify",
+					`refs/heads/${branch}`,
+				]);
+				if (after !== pushing) {
+					return {
+						kind: "refused",
+						branch,
+						reason: `${branch} was not pushed: it moved while its push check ran, so its new head was never checked. Push again to check it.`,
 					};
 				}
 			}
@@ -404,7 +454,10 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 				remote,
 				tracked: !tracked,
 				replaced: options.replace === true,
-				...(check !== undefined ? { checked: check.run } : {}),
+				...(running !== undefined ? { checked: running.run } : {}),
+				...(check !== undefined && unrunnable !== undefined
+					? { unchecked: unrunnable }
+					: {}),
 			};
 		},
 	};

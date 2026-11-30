@@ -9,7 +9,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GLYPH } from "../../../extensions/work-integration/render.ts";
+import { publish } from "../../../extensions/work-integration/tools/push.ts";
+import { spawnExec } from "../../../lib/core/exec/index.ts";
+import type { HeldTree } from "../../../lib/core/work/broker.ts";
+import { createGitHistory } from "../../../lib/core/work/history.ts";
 import { packageConfigPath } from "../../../lib/internal/paths.ts";
+import { fakePi } from "../../support/fake-pi.ts";
 import { git } from "../../support/git-fixture.ts";
 import { cut, scratchDir, work } from "./worked.ts";
 
@@ -94,5 +99,42 @@ describe("push, in a checkout with a push check", () => {
 		expect(refused.text).toContain("exited 3");
 		expect(refused.text).toContain("found a fault");
 		await expect(git(path, "ls-remote", "origin", "topic")).resolves.toBe("");
+	});
+
+	it("runs no check in a fenced session, and says so", async () => {
+		// The check runs what the tree holds, which a fenced session's
+		// commands can write, and this push runs outside that fence. Its
+		// git is given plainly, since the fence's git guard refuses a
+		// tree copied into a scratch folder before any check is asked.
+		const path = await checkedTree("touch ran-unfenced");
+		const exec = spawnExec();
+		const found: HeldTree = {
+			identity: { key: "test:worked/repo@topic" } as HeldTree["identity"],
+			path,
+			providerId: "copying",
+		};
+		const savedSandbox = process.env.PI_SANDBOX;
+		process.env.PI_SANDBOX = "fence";
+		try {
+			const pushed = await publish(
+				fakePi(),
+				exec,
+				createGitHistory({ exec }),
+				found,
+				undefined,
+			);
+			const text = pushed.content
+				.map((part) => (part.type === "text" ? part.text : ""))
+				.join("");
+			expect(text).toContain("its push check not run");
+			expect(pushed.details).toMatchObject({ published: true });
+			expect(pushed.details).not.toHaveProperty("checked");
+			await expect(
+				git(path, "status", "--porcelain", "--untracked-files=all"),
+			).resolves.toBe("");
+		} finally {
+			if (savedSandbox === undefined) delete process.env.PI_SANDBOX;
+			else process.env.PI_SANDBOX = savedSandbox;
+		}
 	});
 });

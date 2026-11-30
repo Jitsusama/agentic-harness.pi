@@ -11,11 +11,16 @@ import type { WorkHistory } from "../../../lib/core/work/history.ts";
 import { cautionsFrom, refusalFrom } from "../../../lib/core/work/objection.ts";
 import { createGitPublisher } from "../../../lib/core/work/publish.ts";
 import { configuredPushCheck } from "../../../lib/core/work/push-checks.ts";
+import { gitRules } from "../../../lib/internal/sandbox/sandbox.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { repositoryKey } from "../../../lib/mesh/scope.ts";
 import { objectionsTo } from "../broker.ts";
 import { GLYPH } from "../render.ts";
 import { type Answer, refuse, say } from "./shared.ts";
+
+/** Why a fenced session's push runs no push check. */
+const FENCED_NO_CHECK =
+	"this session's commands are fenced, and a push check would run the tree's code outside that fence";
 
 /** Push a tree's branch, replacing what the remote has when asked. */
 export async function publish(
@@ -47,8 +52,14 @@ export async function publish(
 		cautions = cautionsFrom(objected);
 	}
 	// The checkout's push check, read from the config at each push, so
-	// an entry taken out stops it at once.
-	const publisher = createGitPublisher({ exec, checks: configuredPushCheck });
+	// an entry taken out stops it at once. A fenced session runs none: the
+	// check runs what the tree holds, which its commands can write, and
+	// this runs outside its fence, as the git guard judges it.
+	const publisher = createGitPublisher({
+		exec,
+		checks: configuredPushCheck,
+		...(gitRules().fenced ? { unrunnable: FENCED_NO_CHECK } : {}),
+	});
 	const outcome = await publisher.push(
 		found.path,
 		replace ? { replace: true } : undefined,
@@ -73,6 +84,9 @@ export async function publish(
 	const notes = [
 		outcome.tracked ? "tracking it from now on" : undefined,
 		outcome.replaced ? "replacing what was there" : undefined,
+		outcome.unchecked !== undefined
+			? `its push check not run: ${outcome.unchecked}`
+			: undefined,
 	].filter((note) => note !== undefined);
 	return say(
 		[
@@ -84,6 +98,9 @@ export async function publish(
 			branch: outcome.branch,
 			published: true,
 			...(outcome.checked !== undefined ? { checked: outcome.checked } : {}),
+			...(outcome.unchecked !== undefined
+				? { unchecked: outcome.unchecked }
+				: {}),
 			...(cautions.length > 0 ? { cautions } : {}),
 		},
 	);

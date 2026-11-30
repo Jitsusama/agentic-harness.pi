@@ -2,7 +2,7 @@
  * A push runs its checkout's push check first.
  *
  * A check found failing only at the gate costs a push and a gate's
- * wait, and it did on 10 changes in the week to 27 November. So a
+ * wait. So a
  * checkout whose owner names a check has it run before the push, and a
  * check that fails stops the push saying what to do. These are about
  * what runs and what is said, with the check faked, as `publish.test.ts`
@@ -170,6 +170,70 @@ describe("a push with a push check", () => {
 		expect(ran).toEqual([]);
 		expect(push(unchecked.calls)).toEqual(push(plain.calls));
 		expect(outcome).toMatchObject({ kind: "published" });
+		expect(outcome).not.toHaveProperty("checked");
+	});
+
+	it("cuts a failed check's tail to its most, however long its lines", async () => {
+		// One line can be a whole report, as a minified bundle's error is.
+		const { exec } = fakeExec(ahead);
+		const { checks } = checksOf(CHECK);
+		const { runCheck } = runEnding({
+			code: 1,
+			stdout: `${"x".repeat(100_000)}\n`.repeat(40),
+		});
+
+		const outcome = await createGitPublisher({ exec, checks, runCheck }).push(
+			TREE,
+		);
+
+		expect(outcome).toMatchObject({ kind: "refused" });
+		if (outcome.kind !== "refused") return;
+		expect(outcome.reason.length).toBeLessThan(10_000);
+		expect(outcome.reason).toContain("(99600 more characters)");
+	});
+
+	it("refuses when the branch moved while its check ran", async () => {
+		// A check that commits, as a formatter can, leaves a head nothing
+		// judged; pushing the branch then would publish it unchecked.
+		const replies = ahead.map((reply) => ({ ...reply }));
+		const { exec, calls } = fakeExec(replies);
+		const { checks } = checksOf(CHECK);
+		const runCheck = async () => {
+			const head = replies.find((reply) =>
+				reply.when.includes("refs/heads/topic"),
+			);
+			if (head) head.stdout = "3333333333333333333333333333333333333333\n";
+			return { code: 0, stdout: "", stderr: "" };
+		};
+
+		const outcome = await createGitPublisher({ exec, checks, runCheck }).push(
+			TREE,
+		);
+
+		expect(pushed(calls)).toBe(false);
+		expect(outcome).toMatchObject({ kind: "refused", branch: "topic" });
+		if (outcome.kind !== "refused") return;
+		expect(outcome.reason).toContain("moved while its push check ran");
+	});
+
+	it("runs no check where none may run, pushes, and says why", async () => {
+		const { exec, calls } = fakeExec(ahead);
+		const { checks } = checksOf(CHECK);
+		const { runCheck, ran } = runEnding({ code: 0 });
+
+		const outcome = await createGitPublisher({
+			exec,
+			checks,
+			runCheck,
+			unrunnable: "this session is fenced",
+		}).push(TREE);
+
+		expect(ran).toEqual([]);
+		expect(pushed(calls)).toBe(true);
+		expect(outcome).toMatchObject({
+			kind: "published",
+			unchecked: "this session is fenced",
+		});
 		expect(outcome).not.toHaveProperty("checked");
 	});
 
