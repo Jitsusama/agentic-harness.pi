@@ -278,6 +278,27 @@ it("ends nothing when its call is stopped, its right lapses or its address chang
 	expect(told[1], "and it is told to carry on").toMatch(/^Disregard/);
 	lapsing.self.dispose();
 
+	// A session whose log is a link is asked as well, so the same holds.
+	orchestrated();
+	const linked = join(hosted.root, "bravo-quiet-linked.jsonl");
+	symlinkSync(log, linked);
+	told.length = 0;
+	const lapsingLinked = orchestrator(a.ctx.cwd, presences, {
+		wakeParked: () => false,
+		sent: (message) => {
+			told.push(message.text);
+			presences.publish({ ...bravo, owner: host.owner });
+		},
+		ownWords: { logOf: () => linked, waitMs: 30, lookMs: 5 },
+		endProcess,
+	});
+	expect(await lapsingLinked.end("BBBBBBBB")).toContain(
+		"as it stood once its necromass line was waited for",
+	);
+	expect(ended, "a right lapsed past a linked log ends nothing").toEqual([]);
+	expect(told[1], "and it is told to carry on").toMatch(/^Disregard/);
+	lapsingLinked.self.dispose();
+
 	// A quest's address passes to the session that takes the quest on.
 	const sentTo: string[] = [];
 	presences.publish({

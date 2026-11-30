@@ -58,7 +58,7 @@ export async function end(
 	}
 	const by = `mesh_end from ${at.peer.signature}`;
 	const own = await ownWordsFirst(at, asked, by, signal);
-	const wasAsked = own === "written" || own === "unwritten";
+	const wasAsked = ASKED.has(own);
 	// A session told it is being ended is told it isn't, once it won't be.
 	const left = (said: string) => {
 		if (wasAsked) carryOn(at, asked.session, by);
@@ -115,6 +115,13 @@ type OwnWordsFirst =
 	| "unplain"
 	| "unsent"
 	| "unasked";
+
+/** The outcomes of an ask that was sent and waited on. */
+const ASKED: ReadonlySet<OwnWordsFirst> = new Set<OwnWordsFirst>([
+	"written",
+	"unwritten",
+	"unplain",
+]);
 
 const OWN_WORDS_SAID: Record<OwnWordsFirst, string> = {
 	kept: " Its log already held its necromass line.",
