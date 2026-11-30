@@ -1475,7 +1475,8 @@ async function takeIdle(
 }
 
 /**
- * Take a worktree a live session left clean, its branch on a remote, as
+ * Take a worktree a live session left clean, its branch holding all it
+ * has, on a remote or only in the checkout, as
  * {@link takeIdle} takes a snapshot, keeping its branch at its head for
  * as long as a session its record names lives, so asking for it again
  * checks out the same branch and head. Who works in it, its use and what
@@ -1494,7 +1495,7 @@ async function takeIdleWorktree(
 	if (main === undefined) return;
 	const hours = Math.floor((now - usedAt) / 3_600_000);
 	const sessions = [...(tree.sessions ?? [])];
-	const why = `unused for ${hours} h while its session stayed open, its branch on ${remote}`;
+	const why = `unused for ${hours} h while its session stayed open, its branch ${remote === undefined ? "kept in its checkout, which no remote holds" : `on ${remote}`}`;
 	const taken = outcome.taken.length;
 	let unread = false;
 	// The note goes in first, so a sweep cut off mid-take leaves the branch
@@ -1518,7 +1519,7 @@ async function takeIdleWorktree(
 				branch,
 				...(sessions.length > 0 ? { sessions } : {}),
 				commit,
-				remote,
+				...(remote === undefined ? { unpushed: true } : { remote }),
 				why,
 			},
 			outcome,

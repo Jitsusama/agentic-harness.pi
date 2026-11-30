@@ -1,9 +1,10 @@
 /**
- * Taking back the worktrees a live session left clean, its branch on a
- * remote, out of a real repository, as the snapshot cases in
- * `sweep-idle.test.ts` do. Nothing exists only in such a tree, and its
- * branch stays at its head while the session lives, so asking for it
- * again checks out the same branch and head.
+ * Taking back the worktrees a live session left clean, its branch
+ * holding all it has, on a remote or only in the checkout, out of a real
+ * repository, as the snapshot cases in `sweep-idle.test.ts` do. Nothing
+ * exists only in such a tree, and its branch stays at its head while the
+ * session lives, so asking for it again checks out the same branch and
+ * head.
  */
 
 import {
@@ -719,16 +720,24 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
-	it("keeps one whose last commit is on no remote", async () => {
+	it("takes one whose last commit is on no remote, its branch keeping that commit", async () => {
 		const setup = await setUp();
 		const { tree } = await pushedAndLeft(setup, "ahead", IDLE);
 		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		const commit = (await git(tree, "rev-parse", "HEAD")).trim();
 		await leaveAlone(setup, tree, IDLE);
 
 		const outcome = await sweepWhileOpen(setup);
 
-		expect(outcome.taken).toEqual([]);
-		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+		expect(
+			outcome.taken.map((one) => [one.branch, one.unpushed, one.remote]),
+			"taken as unpushed, no remote named",
+		).toEqual([["ahead", true, undefined]]);
+		expect(existsSync(tree), `the tree is gone: ${tree}`).toBe(false);
+		expect(
+			(await git(setup.main, "rev-parse", "refs/heads/ahead")).trim(),
+			"its branch in the checkout still holds the commit made there",
+		).toBe(commit);
 	});
 
 	it("keeps one a process works in, or one something claims", async () => {

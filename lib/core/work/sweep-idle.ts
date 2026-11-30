@@ -67,14 +67,17 @@ export interface IdleSnapshot {
 
 /**
  * A worktree to take, with the branch it is on, its head and the remote
- * branch holding that head.
+ * branch holding that head, when one does.
  */
 export interface IdleWorktree {
 	tree: HeldTree;
 	branch: string;
 	commit: string;
-	/** The remote-tracking branch holding its head, as `origin/main`. */
-	remote: string;
+	/**
+	 * The remote-tracking branch holding its head, as `origin/main`, or
+	 * nothing when only its branch in the checkout does.
+	 */
+	remote?: string;
 	/** When it was last used, in milliseconds since the epoch. */
 	usedAt: number;
 }
@@ -322,30 +325,33 @@ export async function* eachIdleWorktree(
 }
 
 /**
- * The branch, head and remote branch of a worktree that holds nothing
- * found only there: on a branch, its head on some remote-tracking
- * branch, with no change, staged or not, no untracked or ignored file,
- * no stash made on that branch, and no commit its own HEAD's reflog
- * alone holds, as one made there and reset away. An ignored folder is
- * build output made again, but an ignored file may be a `.env` or notes
- * nobody pushed. Not one git refuses to remove. The status, read last as
- * the dearest, takes no optional locks.
+ * The branch, head and remote branch, when one holds the head, of a
+ * worktree that holds nothing found only there: on a branch, with no
+ * change, staged or not, no untracked or ignored file, no stash made on
+ * that branch, and no commit its own HEAD's reflog alone holds, as one
+ * made there and reset away. A head no remote holds is still held by
+ * its branch, which stays in the checkout when the tree goes, as an
+ * ended session's tree goes by {@link nothingButItsBranch}: on 30
+ * November 205 of 486 trees unused a day were kept for that first,
+ * and the owner of 178 of them, asked, let every one go. An ignored folder
+ * is build output made again, but an ignored file may be a `.env` or
+ * notes nobody pushed. Not one git refuses to remove. The status, read
+ * last as the dearest, takes no optional locks.
  */
 export async function nothingOnlyHere(
 	exec: Exec,
 	path: string,
-): Promise<{ branch: string; commit: string; remote: string } | undefined> {
+): Promise<{ branch: string; commit: string; remote?: string } | undefined> {
 	const git = (...args: string[]) =>
 		exec("git", ["-C", path, "--no-optional-locks", ...args]);
 	const head = await headBranch(git);
 	if (head === undefined) return undefined;
-	const remote = await remoteHolding(git, head.commit, head.branch);
-	if (remote === undefined) return undefined;
 	const kept = await nothingButItsBranch(exec, path);
 	if (kept?.branch !== head.branch || kept.commit !== head.commit) {
 		return undefined;
 	}
-	return { ...kept, remote };
+	const remote = await remoteHolding(git, head.commit, head.branch);
+	return remote === undefined ? kept : { ...kept, remote };
 }
 
 /** The branch a worktree's HEAD names, in full, and its commit. */
