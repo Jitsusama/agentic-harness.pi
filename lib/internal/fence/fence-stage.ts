@@ -20,7 +20,10 @@
  * sandbox then, so a file written or removed mid-run must not move its
  * file tools, `secret_run` or git rules away from it. The read is kept
  * once for the whole process, since each extension loads its own copy
- * of this module and a reload loads another.
+ * of this module and a reload loads another. Under a host it is kept
+ * for each conversation; under none, one bash serves the process and
+ * reads before any session is named, so the process keeps one read, and
+ * a session it resumes later keeps the stage the process started with.
  *
  * The default is worked out from how the pi was started and never
  * written into its environment, so a reload, a park file or a session's
@@ -35,7 +38,7 @@
  * host's conversation) is listed by a token in its environment instead
  * (`PI_FENCE_STAGE`), which names a listing only pi wrote, so a token
  * alone fences nothing; as it starts, its session is listed by id too,
- * so reopening it by id keeps it fenced as it first ran.
+ * so a pi opening it by id keeps it fenced as it first ran.
  */
 
 import {
@@ -345,6 +348,51 @@ export function isBackgroundConversation(
 /** Whether `hostKey` names a background host, nothing naming none. */
 function isBackgroundKey(hostKey: string | undefined): boolean {
 	return /-background$/.test(hostKey?.trim() ?? "");
+}
+
+/** Whether `hostKey` names the attended host, which Joel types in. */
+function isAttendedKey(hostKey: string | undefined): boolean {
+	return /-attended$/.test(hostKey?.trim() ?? "");
+}
+
+/**
+ * Whether a pi under the host keyed `hostKey` runs in a terminal: no
+ * host holds it, and its environment names a terminal (`TERM`), as
+ * every terminal sets it and no host's service does. A `dumb` one names
+ * none, as a program given no screen is told.
+ */
+function isTerminalPi(
+	env: NodeJS.ProcessEnv,
+	hostKey: string | undefined,
+): boolean {
+	const term = env.TERM?.trim() ?? "";
+	return hostKey === undefined && term !== "" && term !== "dumb";
+}
+
+/**
+ * Why the stage leaves a pi out: it runs in a terminal, it is the
+ * attended host's, it is a subagent or a background conversation whose
+ * step the stage hasn't reached yet (`later`), or neither, which the
+ * stage leaves out by no design, so it should have taken it.
+ */
+export type LeftOut = "terminal" | "attended" | "later" | "neither";
+
+/**
+ * Why the fence's first stage leaves a pi under the host keyed `hostKey`
+ * out, or nothing when it takes it (`inFirstStageUnder`).
+ */
+export function leftOutUnder(
+	env: NodeJS.ProcessEnv,
+	argv: readonly string[],
+	folder: string,
+	hostKey: string | undefined,
+): LeftOut | undefined {
+	if (inFirstStageUnder(env, argv, folder, hostKey)) return undefined;
+	if (isAttendedKey(hostKey)) return "attended";
+	// Out by the stage's own order until its step is taken, so a census of
+	// a lower stage doesn't fail on what that stage leaves out by design.
+	if (isSubagent(env) || isBackgroundKey(hostKey)) return "later";
+	return isTerminalPi(env, hostKey) ? "terminal" : "neither";
 }
 
 /** Let subagents and fresh spawns join the first stage, saying why. */

@@ -33,6 +33,13 @@
  * that was within the last day. A process that leaves its command's
  * tree (a `setsid` reparented to the person's service manager) isn't
  * seen; that rule is what bounds it.
+ *
+ * Each session also says whether the fence's first stage takes it, and
+ * why not where it doesn't, so a census narrowed to the stage
+ * (`pi-fence census --stage`) can judge a stage that by design leaves
+ * out the pis Joel sits at: a terminal's and the attended host's. One
+ * left out as neither is a pi the stage should have taken, so it fails
+ * that census rather than hide in its count (ISXEG8, 27 November).
  */
 
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
@@ -49,6 +56,8 @@ import {
 	askedSandbox,
 	everyoneJoinedAt,
 	inFirstStageUnder,
+	type LeftOut,
+	leftOutUnder,
 } from "./fence-stage.ts";
 
 /** Where the census reads the machine from; tests give their own. */
@@ -87,6 +96,17 @@ export interface CensusRow {
 	readonly why: string;
 	/** Its presence's claim, where the claim and its environment differ. */
 	readonly differs?: string;
+	/**
+	 * Why the fence's first stage leaves it out (`leftOutUnder`), or
+	 * nothing where the stage takes it or its environment asks a fence of
+	 * its own; nothing too where its environment can't be read, so a
+	 * census of the stage judges one too many rather than one too few.
+	 */
+	readonly outside?: LeftOut;
+	/** The pid of the process holding it: its pi, or its host's. */
+	readonly pid: number;
+	/** What that process runs, by the name /proc gives it. */
+	readonly command: string;
 }
 
 /** Every live session on the machine, and what was left out. */
@@ -106,6 +126,11 @@ export interface Census {
 	readonly sightings: Readonly<Record<string, number>>;
 	/** When it ran, in ms. */
 	readonly now: number;
+	/**
+	 * Once narrowed to the stage (`stageCensus`), the live sessions it
+	 * leaves out, unjudged, each saying why.
+	 */
+	readonly unstaged?: readonly CensusRow[];
 }
 
 /** One process, as the census reads it from its folder under /proc. */
@@ -232,11 +257,18 @@ function judged(
 	owner: Process,
 	{ commands, children, place, startingTicks, ownerStartedAt }: Judging,
 ): CensusRow {
+	const asks =
+		owner.env === undefined
+			? undefined
+			: askedOf(presence, owner.env, owner.argv, place, ownerStartedAt);
 	const said = {
 		session: presence.session,
 		...(presence.addresses[0] ? { address: presence.addresses[0] } : {}),
 		...(presence.quest ? { quest: presence.quest } : {}),
 		...(presence.title ? { title: presence.title } : {}),
+		...(asks?.outside === undefined ? {} : { outside: asks.outside }),
+		pid: owner.pid,
+		command: owner.name,
 	};
 	const ends = commands
 		.flatMap((command) => endsOf(command, children, place))
@@ -251,38 +283,15 @@ function judged(
 		return { ...said, judged: "proven", why: "its commands run fenced" };
 	}
 	const claim = presence.fence ?? "none";
-	if (owner.env === undefined) {
+	if (asks === undefined) {
 		return {
 			...said,
 			judged: "unfenced",
 			why: `no command running and no environment to read; its presence says ${claim}`,
 		};
 	}
+	const { env, kind, lifted } = asks;
 	const hosted = presence.owner?.host !== undefined;
-	const env: NodeJS.ProcessEnv = {
-		...owner.env,
-		PI_SESSION_ID: presence.session,
-	};
-	// The host a conversation runs in is the one its presence names, never
-	// a PI_HOST_KEY its process inherited. A host reads the stage as its
-	// conversations start, so one started before everyone joined, or whose
-	// start can't be read, is counted outside the stage: a census that
-	// can't tell calls a session unfenced rather than fenced.
-	const joined = everyoneJoinedAt(place.stage);
-	const hostKey =
-		joined !== undefined &&
-		ownerStartedAt !== undefined &&
-		ownerStartedAt > joined
-			? presence.owner?.host
-			: undefined;
-	// /proc shows the environment the pi started with, before it lifted
-	// the fence from itself (fence-lifted.ts), so the census lifts it too.
-	const lifted = liftFence(env);
-	const asked = askedSandbox(env, SANDBOX_NAMES, (each) =>
-		inFirstStageUnder(each, owner.argv, place.stage, hostKey),
-	).name;
-	const kind: FenceKind =
-		asked === STRICT ? "strict" : asked === undefined ? "none" : "fence";
 	const differs =
 		claim === kind
 			? {}
@@ -308,6 +317,69 @@ function judged(
 		...differs,
 		judged: "claimed",
 		why: `no command running; ${where} asks ${kind}`,
+	};
+}
+
+/** What a session's environment asks, read as its pi reads it. */
+interface Asks {
+	/** Its environment, as its pi sees it once it lifted the fence. */
+	readonly env: NodeJS.ProcessEnv;
+	readonly kind: FenceKind;
+	/** Whether its pi lifted `PI_SANDBOX=fence` from itself. */
+	readonly lifted: boolean;
+	/**
+	 * Why the stage leaves it out, or nothing where it takes it or it
+	 * asks a fence of its own.
+	 */
+	readonly outside?: LeftOut;
+}
+
+/** What `presence`'s environment `started`, as its pi started, asks. */
+function askedOf(
+	presence: Presence,
+	started: NodeJS.ProcessEnv,
+	argv: readonly string[],
+	place: CensusPlace,
+	ownerStartedAt: number | undefined,
+): Asks {
+	// A host's conversations share its environment, so each is named by
+	// its presence. A pi of its own read its stage under the session its
+	// own environment and arguments name, never one it resumed later
+	// (fence-stage.ts), so its environment is read as it stands.
+	const host = presence.owner?.host;
+	const env: NodeJS.ProcessEnv =
+		host === undefined
+			? { ...started }
+			: { ...started, PI_SESSION_ID: presence.session };
+	// The host a conversation runs in is the one its presence names, never
+	// a PI_HOST_KEY its process inherited. A host reads the stage as its
+	// conversations start, so one started before everyone joined, or whose
+	// start can't be read, is counted outside the fence: a census that
+	// can't tell calls a session unfenced rather than fenced. The stage
+	// still takes it, so it is judged, not left out.
+	const joined = everyoneJoinedAt(place.stage);
+	const startedIn =
+		joined !== undefined &&
+		ownerStartedAt !== undefined &&
+		ownerStartedAt > joined
+			? host
+			: undefined;
+	// /proc shows the environment the pi started with, before it lifted
+	// the fence from itself (fence-lifted.ts), so the census lifts it too.
+	const lifted = liftFence(env);
+	const outside = leftOutUnder(env, argv, place.stage, host);
+	const asked = askedSandbox(env, SANDBOX_NAMES, (each) =>
+		inFirstStageUnder(each, argv, place.stage, startedIn),
+	).name;
+	const kind: FenceKind =
+		asked === STRICT ? "strict" : asked === undefined ? "none" : "fence";
+	// A session the stage takes is staged even set off, so its way back
+	// shows as unfenced; one outside asking a fence is held to it.
+	return {
+		env,
+		kind,
+		lifted,
+		...(outside === undefined || kind !== "none" ? {} : { outside }),
 	};
 }
 
@@ -590,10 +662,11 @@ function readLink(path: string): string | undefined {
 }
 
 /**
- * The census as a person reads it: the three counts, then a line for
- * each session not proven fenced, a claimed one saying when it was last
- * seen fenced, and each whose claim differs from what its environment
- * asks.
+ * The census as a person reads it: the three counts, narrowed to the
+ * stage the count it left out by why, then a line for each session left
+ * out as neither a terminal's nor the attended host's, each not proven
+ * fenced, a claimed one saying when it was last seen fenced, and each
+ * whose claim differs from what its environment asks.
  */
 export function censusText(census: Census): string {
 	if (!census.read) {
@@ -601,9 +674,19 @@ export function censusText(census: Census): string {
 	}
 	const judgedAs = (judged: Judged) =>
 		census.rows.filter((row) => row.judged === judged).length;
+	const where = census.unstaged === undefined ? "" : " in the stage";
 	const lines = [
-		`${count(census.rows.length, "live session")}: ${judgedAs("proven")} proven fenced, ${judgedAs("claimed")} claimed, ${judgedAs("unfenced")} unfenced`,
+		`${count(census.rows.length, "live session")}${where}: ${judgedAs("proven")} proven fenced, ${judgedAs("claimed")} claimed, ${judgedAs("unfenced")} unfenced`,
 	];
+	if (census.unstaged !== undefined) {
+		lines.push(unstagedLine(census.unstaged));
+	}
+	for (const row of census.unstaged ?? []) {
+		if (row.outside !== "neither") continue;
+		lines.push(
+			`neither  ${rowName(row)}: outside the stage, though neither a terminal's nor the attended host's, so the stage should have taken it: ${row.command}, pid ${row.pid}`,
+		);
+	}
 	for (const row of census.rows.filter((each) => each.judged === "unfenced")) {
 		lines.push(`unfenced  ${rowName(row)}: ${row.why}`);
 	}
@@ -620,6 +703,24 @@ export function censusText(census: Census): string {
 		);
 	}
 	return `${lines.join("\n")}\n`;
+}
+
+/** How each reason the stage leaves a session out is said, in order. */
+const LEFT_OUT_SAID: readonly (readonly [LeftOut, string])[] = [
+	["terminal", "a terminal's"],
+	["attended", "the attended host's"],
+	["later", "a later step's"],
+	["neither", "neither"],
+];
+
+/** The count of the sessions the stage leaves out, split by why. */
+function unstagedLine(unstaged: readonly CensusRow[]): string {
+	const said = `${unstaged.length} outside the stage, left unjudged`;
+	const split = LEFT_OUT_SAID.flatMap(([why, words]) => {
+		const n = unstaged.filter((row) => row.outside === why).length;
+		return n === 0 ? [] : [`${n} ${words}`];
+	});
+	return split.length === 0 ? said : `${said}: ${split.join(", ")}`;
 }
 
 /** When a census last saw a claimed session's commands fenced. */
@@ -640,14 +741,29 @@ function rowName(row: CensusRow): string {
 }
 
 /**
+ * The census narrowed to the sessions the fence's first stage takes,
+ * or whose environment asks a fence of its own, keeping those it leaves
+ * out apart, each saying why: the stage takes no terminal's pi or the
+ * attended host's, by design, so a census of every session can't judge
+ * it.
+ */
+export function stageCensus(census: Census): Census {
+	const rows = census.rows.filter((row) => row.outside === undefined);
+	const unstaged = census.rows.filter((row) => row.outside !== undefined);
+	return { ...census, rows, unstaged };
+}
+
+/**
  * Whether the census shows the fence on every live session: at least one
- * was found, none runs unfenced, and each claimed one was seen fenced in
- * the last day.
+ * was found, none runs unfenced, each claimed one was seen fenced in the
+ * last day, and, narrowed to the stage, it left none out as neither a
+ * terminal's nor the attended host's.
  */
 export function censusHolds(census: Census): boolean {
 	return (
 		census.read &&
 		census.rows.length > 0 &&
+		(census.unstaged ?? []).every((row) => row.outside !== "neither") &&
 		census.rows.every(
 			(row) =>
 				row.judged === "proven" ||
