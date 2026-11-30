@@ -1644,6 +1644,25 @@ describe("what a child says", () => {
 		).toContain(a);
 	});
 
+	// F3 on #2521: a newer child's route in another spelling is its route.
+	it("keeps the roster's hold where a newer child runs it in another case", async () => {
+		roster.held = [entry(a), entry(b)];
+		await supervisor.resume(entry(a));
+		await supervisor.resume(entry(b));
+		const stale = childOf(a);
+		const newer = routes.routeOf(b);
+		if (!newer) throw new Error("b's child holds no route");
+		routes.hold({ ...conversation(a.toUpperCase()) }, newer);
+
+		await stale.end("closed");
+
+		await vi.waitFor(() => expect(ended).toEqual([[a, "closed"]]));
+		expect(
+			roster.held.map((held) => held.sessionId),
+			"the newer child's hold kept",
+		).toContain(a);
+	});
+
 	it("lets the roster's hold go only when the child says it closed", async () => {
 		await supervisor.resume(entry(a));
 

@@ -4,13 +4,17 @@
  * last resort a marker kept aside takes.
  */
 
+import { createHash, randomUUID } from "node:crypto";
 import {
 	existsSync,
 	linkSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -192,7 +196,9 @@ describe("a parked session's marker", () => {
 				expect(clearMine).toThrow("kept aside");
 				const [aside, ...more] = named();
 				expect(more, "one name, set aside").toEqual([]);
-				expect(aside).toMatch(/^s-1\.json\.\d+\.[0-9a-f-]+\.clearing$/u);
+				expect(aside).toMatch(
+					/^s-1\.json\.\d+\.[0-9a-f]{16}\.[0-9a-f-]{36}\.clearing$/u,
+				);
 				return join(markers(), aside ?? "");
 			};
 			// A pid past any machine's highest, so no process has it.
@@ -224,6 +230,60 @@ describe("a parked session's marker", () => {
 				expect(readParked("s-1", folder), "nothing put back yet").toBe(
 					undefined,
 				);
+			});
+
+			// F1, F13, F10 on #2521: put back, it is judged by its own boot.
+			it("is cleared by the sweep that puts it back where an earlier boot wrote it", () => {
+				const aside = ofGoneProcess(keptAside());
+				// Written an hour before a boot a minute ago.
+				const hourAgo = (Date.now() - 3_600_000) / 1000;
+				utimesSync(aside, hourAgo, hourAgo);
+				const boot = Date.now() - 60_000;
+				// Copied back, as where links are refused, it keeps its time.
+				fsRaces.link = refused("link");
+				const cleared = racing.clearOutlivedParks(folder, () => boot);
+				expect(cleared, "cleared as the earlier boot's").toEqual(["s-1"]);
+				expect(named(), "nothing left").toEqual([]);
+			});
+
+			// F2, F9, F14, F17 on #2521: a session that ran since its marker
+			// was set aside is never read as parked again.
+			it("goes, not put back, where its session's log was written since", () => {
+				const log = join(folder, "s-1.jsonl");
+				writeParked({ ...marker(mine()), sessionFile: log }, folder);
+				fsRaces.rename = () =>
+					writeParked({ ...marker(theirs()), sessionFile: log }, folder);
+				fsRaces.link = refused("link");
+				fsRaces.copy = refused("copy");
+				expect(clearMine).toThrow("kept aside");
+				const [aside] = named();
+				ofGoneProcess(join(markers(), aside ?? ""));
+				// A moment past the aside's change, which may share its tick.
+				writeFileSync(log, "{}\n");
+				const after = (Date.now() + 1000) / 1000;
+				utimesSync(log, after, after);
+				racing.clearOutlivedParks(folder, () => undefined);
+				expect(readParked("s-1", folder), "not parked again").toBe(undefined);
+				expect(named(), "nothing left aside").toEqual([]);
+			});
+
+			// A clearer that died between its move aside and its removal.
+			it("goes, not put back, where its clearer died clearing that wake", () => {
+				mkdirSync(markers(), { recursive: true });
+				const digest = createHash("sha256")
+					.update(mine())
+					.digest("hex")
+					.slice(0, 16);
+				writeFileSync(
+					join(
+						markers(),
+						`s-1.json.4194305.${digest}.${randomUUID()}.clearing`,
+					),
+					JSON.stringify(marker(mine())),
+				);
+				racing.clearOutlivedParks(folder, () => undefined);
+				expect(readParked("s-1", folder), "not parked again").toBe(undefined);
+				expect(named(), "nothing left aside").toEqual([]);
 			});
 
 			it("gives way to a newer marker the sweep finds standing", () => {

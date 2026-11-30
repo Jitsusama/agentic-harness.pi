@@ -55,7 +55,7 @@
  * marker counts as no park, and the next session to start clears it.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	constants,
 	copyFileSync,
@@ -66,6 +66,7 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
@@ -1090,7 +1091,10 @@ export function clearParkedNaming(
 	const path = parkedPath(session, folder);
 	const standing = markerAt(path, booted);
 	if (standing?.wake !== wake) return standing;
-	const aside = `${path}.${process.pid}.${randomUUID()}.clearing`;
+	// The name says which wake it was taken to clear, so a sweep after
+	// this process dies mid-clear finishes the clear rather than putting
+	// back the marker of a session started since (F2, F9, F14, F17).
+	const aside = `${path}.${process.pid}.${wakeDigest(wake)}.${randomUUID()}.clearing`;
 	try {
 		renameSync(path, aside);
 	} catch (error) {
@@ -1123,6 +1127,10 @@ function restoreAside(aside: string, path: string): boolean {
 		if (!errorCoded(linkError, "EEXIST")) {
 			try {
 				copyFileSync(aside, path, constants.COPYFILE_EXCL);
+				// A copy keeps its marker's times, as a link does, so a
+				// previous boot's reads as that boot's (F1, F13).
+				const { atime, mtime } = statSync(aside);
+				utimesSync(path, atime, mtime);
 			} catch (copyError) {
 				if (!errorCoded(copyError, "EEXIST")) return false;
 			}
@@ -1132,15 +1140,55 @@ function restoreAside(aside: string, path: string): boolean {
 	return true;
 }
 
-/** A marker's set-aside name: its marker's name, a pid and a uuid. */
-const SET_ASIDE = /^(.+\.json)\.(\d+)\.[0-9a-f-]+\.clearing$/u;
+/**
+ * A marker's set-aside name: its marker's name, a pid, the digest of
+ * the wake it was taken to clear (none from before it said one), and a
+ * uuid.
+ */
+const SET_ASIDE =
+	/^(.+\.json)\.(\d+)(?:\.([0-9a-f]{16}))?\.[0-9a-f-]{36}\.clearing$/u;
+
+/** Sixteen hex digits of a wake's SHA-256, as a set-aside name holds it. */
+function wakeDigest(wake: string): string {
+	return createHash("sha256").update(wake).digest("hex").slice(0, 16);
+}
+
+/** The marker a file holds, whenever written, or none. */
+function markerIn(path: string): Parked | undefined {
+	try {
+		const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+		return isParkedMarker(value) ? value : undefined;
+	} catch {
+		// None there, or one half written, is no marker.
+		return undefined;
+	}
+}
+
+/**
+ * Whether a marker set `aside` is spent: set aside to clear the wake it
+ * names, or one whose session's log was written after it was set aside,
+ * so the session has run since and parks afresh, if it parks (F2, F9,
+ * F14, F17 on #2521). A log that can't be read says nothing ran.
+ */
+function asideSpent(aside: string, digest: string | undefined): boolean {
+	const marker = markerIn(aside);
+	if (marker === undefined) return false;
+	if (digest !== undefined && wakeDigest(marker.wake) === digest) return true;
+	try {
+		return statSync(marker.sessionFile).mtimeMs > statSync(aside).ctimeMs;
+	} catch {
+		// No log to read, or no aside left, says nothing ran since.
+		return false;
+	}
+}
 
 /**
  * Put back every marker in `parked` that a clearing process set aside
  * and left there when it couldn't put it back, once that process is
  * gone: nothing else reads that name, so it would hide its session's
  * marker for good (F37, F41, F44, F47 on #2499). A newer marker
- * standing at the name is never replaced; the one set aside goes.
+ * standing at the name is never replaced; the one set aside goes. One
+ * spent (asideSpent) goes too, never put back over a running session.
  */
 function recoverSetAside(parked: string, names: readonly string[]): void {
 	for (const name of names) {
@@ -1148,8 +1196,10 @@ function recoverSetAside(parked: string, names: readonly string[]): void {
 		if (!(match?.[1] && match[2]) || processLives(Number(match[2]))) {
 			continue;
 		}
+		const aside = join(parked, name);
 		try {
-			restoreAside(join(parked, name), join(parked, match[1]));
+			if (asideSpent(aside, match[3])) rmSync(aside, { force: true });
+			else restoreAside(aside, join(parked, match[1]));
 		} catch {
 			// Gone since the listing: another start's sweep put it back.
 		}

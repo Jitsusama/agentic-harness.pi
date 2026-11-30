@@ -1617,11 +1617,19 @@ export function childSupervisor(options: {
 									current !== undefined &&
 									routes.routeOf(current)?.socket === slot.socket &&
 									routes.child(current)?.conversation.state === "busy";
-								const routed =
-									current !== undefined ? routes.routeOf(current) : undefined;
 								// Not elsewhere(), which this would shadow (F20 on #2423).
+								// A route in any spelling counts, as the drop it guards
+								// matches the roster in either case (F3 on #2521).
+								const running = current;
 								const routedElsewhere =
-									routed !== undefined && routed.socket !== slot.socket;
+									running !== undefined &&
+									routes
+										.held()
+										.some(
+											({ conversation, route }) =>
+												keyed(conversation.sessionId) === keyed(running) &&
+												route.socket !== slot.socket,
+										);
 								if (current) dropOwn(current);
 								// How its unit ended is read only for one that failed busy,
 								// the one ending whose cause decides what follows.
