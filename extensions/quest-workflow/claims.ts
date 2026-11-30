@@ -32,6 +32,7 @@ import {
 	WORK_TREE_CLAIMS,
 	WORK_TREES_SWEPT,
 } from "../../lib/core/work/events.ts";
+import { checkoutNamedBy } from "../../lib/core/work/sweep-branches.ts";
 import { everyRealmsDir, whyRealmsUnlisted } from "../../lib/internal/paths.ts";
 import { isId, prefixOf } from "../../lib/internal/quest/creation/id.ts";
 import {
@@ -53,6 +54,7 @@ import {
 	removeTreeFromQuest,
 	setPendingPrune,
 } from "../../lib/internal/quest/workspace/trees.ts";
+import { cutTreeDir } from "../../lib/internal/work-records.ts";
 import type { QuestTree } from "../../lib/quest/types.ts";
 
 /**
@@ -305,9 +307,12 @@ function whyLeftOut(dir: string, walk: DiscoveryResult): string {
  * too, newest or not and whichever quest that session is on, since
  * reopening it finds its log only there; the two folders are compared
  * as the disk resolves them, each resolved once, so a linked spelling
- * still matches. Only a tree the quest's tool cut may go: one it adopted,
- * or one with no mark, as a hand-registered tree has, is kept, as the
- * mark promises. Says what each quest walked holds.
+ * still matches. Only a tree the quest's tool or the working layer cut
+ * may go: one it adopted from elsewhere, or one with no mark, as a
+ * hand-registered tree has, is kept, as the mark promises. A session
+ * working in a tree the broker cut adopts it, so a tree in the broker's
+ * folder goes by the idle rules, which keep whatever is found only
+ * there, whatever its mark. Says what each quest walked holds.
  */
 function claimFrom(
 	walks: readonly DiscoveryResult[],
@@ -328,7 +333,10 @@ function claimFrom(
 		const letGo =
 			mayTake === undefined ? new Set<string>() : olderInEachRepo(trees);
 		for (const tree of trees) {
-			if (letGo.has(tree.path) && tree.origin === "scaffolded") {
+			if (
+				letGo.has(tree.path) &&
+				(tree.origin === "scaffolded" || inCutFolder(tree.path))
+			) {
 				older.push(tree.path);
 			} else kept.add(tree.path);
 		}
@@ -385,16 +393,42 @@ interface QuestHold {
  * take.
  */
 function olderInEachRepo(trees: readonly QuestTree[]): Set<string> {
-	const here = treesHere(trees).filter(
-		(tree) => tree.repoRoot !== undefined && existsSync(tree.path),
-	);
+	const here = treesHere(trees)
+		.filter((tree) => tree.repoRoot !== undefined && existsSync(tree.path))
+		.map((tree) => ({ path: tree.path, repo: repositoryOf(tree) }));
 	const newest = new Map<string, string>();
-	for (const tree of here) newest.set(tree.repoRoot ?? "", tree.path);
+	for (const tree of here) newest.set(tree.repo, tree.path);
 	return new Set(
 		here
-			.filter((tree) => newest.get(tree.repoRoot ?? "") !== tree.path)
+			.filter((tree) => newest.get(tree.repo) !== tree.path)
 			.map((tree) => tree.path),
 	);
+}
+
+/**
+ * The repository a listed tree checks out: the main checkout git's own
+ * files name for a linked worktree, or the root its quest recorded. An
+ * adopted tree records its own folder as its root, so without asking
+ * git each of a repository's worktrees would read as the newest of a
+ * repository of its own, and none would ever go.
+ */
+function repositoryOf(tree: QuestTree): string {
+	// Read as plain files only, never a fifo, a device or a link, since
+	// this runs in the listener every conversation on a host shares. No
+	// linked worktree's files to read, as for a main checkout, a folder
+	// that isn't a checkout or one git is still writing, leaves the root
+	// the quest recorded as the best word on its repository.
+	return checkoutNamedBy(tree.path) ?? tree.repoRoot ?? "";
+}
+
+/**
+ * Whether a tree sits in the broker's own folder, both spelled as the
+ * disk resolves them: an adopted tree's path is git's, which resolves
+ * links, while the broker's folder is spelled as the environment names
+ * it, so a linked state folder would otherwise match nothing.
+ */
+function inCutFolder(path: string): boolean {
+	return canonicalPath(path).startsWith(canonicalPath(cutTreeDir()) + sep);
 }
 
 /**

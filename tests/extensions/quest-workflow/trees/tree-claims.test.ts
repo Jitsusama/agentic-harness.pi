@@ -18,6 +18,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	symlinkSync,
@@ -42,7 +43,9 @@ import {
 	clearDiscoveryCache,
 	discoverQuests,
 } from "../../../../lib/internal/quest/discovery/discovery.ts";
+import { cutTreeDir } from "../../../../lib/internal/work-records.ts";
 import { settle } from "../../../lib/internal/quest/support/discovery-tree.ts";
+import { freshRepo, git, REAL_GIT_MS } from "../../../support/git-fixture.ts";
 import { installTestHost } from "../../../support/session-host.ts";
 
 /** Just enough of pi's bus for a listener to be reached over it. */
@@ -421,6 +424,96 @@ describe("answering who holds a tree", () => {
 
 		expect(letGo(root), "an adopted tree").toEqual([]);
 	});
+
+	it(
+		"lets idle rules take an older tree the working layer cut that the quest adopted, its repository read from git",
+		async () => {
+			// A session working in a tree the broker cut adopts it onto its
+			// quest, which records the tree's own folder as its repository:
+			// on 30 November, 761 such trees stood kept for good this way.
+			vi.stubEnv(
+				"XDG_STATE_HOME",
+				mkdtempSync(join(tmpdir(), "claims-state-")),
+			);
+			try {
+				const repo = await freshRepo("claims-repo");
+				const first = join(cutTreeDir(), "worktree-first");
+				const last = join(cutTreeDir(), "worktree-last");
+				await git(repo, "worktree", "add", "-q", "-b", "first", first);
+				await git(repo, "worktree", "add", "-q", "-b", "last", last);
+				const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
+				const readme = questPlacing(
+					root,
+					"QEST-20260731-AAAAAA",
+					{ path: first, repo: first },
+					{ path: last, repo: last },
+				);
+				writeFileSync(
+					readme,
+					readFileSync(readme, "utf8").replaceAll(
+						"origin: scaffolded",
+						"origin: adopted",
+					),
+				);
+
+				expect(
+					letGo(root),
+					"the older of one repository's two cut trees",
+				).toEqual([first]);
+			} finally {
+				vi.unstubAllEnvs();
+			}
+		},
+		REAL_GIT_MS,
+	);
+
+	it(
+		"lets an older unmarked tree go from a broker folder reached through a link, spelled as git resolves it",
+		async () => {
+			// An adopted tree's path is git's top level, which resolves links,
+			// while the broker's folder is spelled as the environment names it.
+			const real = mkdtempSync(join(tmpdir(), "claims-real-state-"));
+			const linked = join(mkdtempSync(join(tmpdir(), "claims-")), "state");
+			symlinkSync(real, linked);
+			vi.stubEnv("XDG_STATE_HOME", linked);
+			try {
+				const repo = await freshRepo("claims-repo");
+				const [first, last] = ["worktree-first", "worktree-last"];
+				for (const name of [first, last]) {
+					const at = join(cutTreeDir(), name);
+					await git(repo, "worktree", "add", "-q", "-b", name, at);
+				}
+				const resolved = (name: string) =>
+					realpathSync(join(cutTreeDir(), name));
+				const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
+				const readme = questPlacing(
+					root,
+					"QEST-20260731-AAAAAA",
+					{ path: resolved(first), repo: resolved(first) },
+					{ path: resolved(last), repo: resolved(last) },
+				);
+				writeFileSync(
+					readme,
+					readFileSync(readme, "utf8").replaceAll(
+						"    origin: scaffolded\n",
+						"",
+					),
+				);
+
+				expect(
+					resolved(first).startsWith(linked),
+					"the trees are recorded in the link's resolved spelling",
+				).toBe(false);
+				expect(
+					letGo(root),
+					"the older of two unmarked cut trees, spelled through no link",
+				).toEqual([resolved(first)]);
+			} finally {
+				vi.unstubAllEnvs();
+			}
+		},
+		REAL_GIT_MS,
+	);
 
 	it("keeps an older tree with no mark of how it came, as a hand-registered tree has", () => {
 		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
