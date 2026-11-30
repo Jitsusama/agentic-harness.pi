@@ -1127,6 +1127,30 @@ describe("a tree standing where git won't read it", () => {
 		expect(addition(calls), "no worktree add").toBeUndefined();
 	});
 
+	it("runs no git at all where the branch a worktree is asked for is a fifo", async () => {
+		// The cut asks git of that branch long before it lists an entry, and
+		// a fenced command can write a repository's refs.
+		const checkout = join(stateDir, "checkout");
+		const heads = join(checkout, ".git", "refs", "heads", "fix");
+		mkdirSync(heads, { recursive: true });
+		writeFileSync(join(checkout, ".git", "HEAD"), "ref: refs/heads/main\n");
+		execFileSync("mkfifo", [join(heads, "thing")]);
+		const { exec, calls } = fakeExec(ok);
+		const provider = createGitTreeProvider({ exec, stateDir });
+
+		const cut = provider.ensure(
+			worktree({ key: "github:o/r", localPath: checkout }),
+		);
+
+		await expect(cut).rejects.toThrow(
+			`a branch the checkout whose git folder is ${join(checkout, ".git")} reads`,
+		);
+		expect(
+			calls.filter((call) => call.args.includes(checkout)),
+			"no git in the checkout",
+		).toEqual([]);
+	});
+
 	it("cuts into an empty folder, as git does", async () => {
 		const { exec, calls } = fakeExec(ok);
 		const provider = createGitTreeProvider({ exec, stateDir });

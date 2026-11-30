@@ -268,6 +268,24 @@ const BRANCH_UNLIKE_GITS = "branch unlike git's";
 const PACKED_UNLIKE_GITS = "packed refs unlike git's";
 
 /**
+ * What {@link oddCheckoutIn} answers for a main checkout whose HEAD is
+ * no plain file, or holds what git never writes there.
+ */
+const CHECKOUT_HEAD_UNLIKE_GITS = "checkout's head unlike git's";
+
+/**
+ * What {@link oddCheckoutIn} answers for a main checkout whose branch,
+ * or one a cut names, is unlike what git writes, as an entry's would be.
+ */
+const CHECKOUT_BRANCH_UNLIKE_GITS = "checkout's branch unlike git's";
+
+/**
+ * What {@link oddCheckoutIn} answers for a main checkout whose packed
+ * refs are no plain file, nor a link reaching one.
+ */
+const CHECKOUT_PACKED_UNLIKE_GITS = "checkout's packed refs unlike git's";
+
+/**
  * What {@link oddFileIn} answers for an entry holding a file git reads
  * that couldn't be read here for want of a file to open it with, which
  * git, with files of its own, may not share.
@@ -506,7 +524,47 @@ export function oddLockIn(
 		const found = oddFileIn(entry, naming === undefined || naming.has(entry));
 		if (found !== undefined) return { entry, found };
 	}
-	return undefined;
+	return oddCheckoutIn(commonDir);
+}
+
+/**
+ * What in the main checkout whose git folder is `commonDir` git would
+ * wait on reading, or nothing: its HEAD, the branch it is on, `branches`
+ * a cut names, or its packed refs, each judged as an entry's are. Every
+ * git run there reads HEAD, and a cut reads the branches it names before
+ * it lists a single entry, and a fenced command can write a repository's
+ * refs, so a fifo among them held the cut until its time ran out.
+ */
+export function oddCheckoutIn(
+	commonDir: string,
+	branches: readonly string[] = [],
+): OddEntry | undefined {
+	const odd = (found: string): OddEntry => ({ entry: commonDir, found });
+	const head = join(commonDir, "HEAD");
+	try {
+		if (!lstatSync(head).isFile()) return odd(CHECKOUT_HEAD_UNLIKE_GITS);
+	} catch {
+		// No HEAD to read: git finds no repository here, and fails.
+	}
+	const judged = headOf(commonDir);
+	if (judged.kind === "odd") return odd(CHECKOUT_HEAD_UNLIKE_GITS);
+	if (judged.kind === "unread") return odd(UNREAD_NOW);
+	const named = [
+		...(judged.kind === "branch" ? [judged.name] : []),
+		// A name git refuses is refused by git before it reads a file.
+		...branches.filter(branchNamedAsGitNames),
+	];
+	for (const name of named) {
+		if (linkOnTheWay(join(commonDir, "refs"), `heads/${name}`) !== undefined) {
+			return odd(CHECKOUT_BRANCH_UNLIKE_GITS);
+		}
+		const branch = branchFile(join(commonDir, "refs", "heads", name));
+		if (branch === "odd") return odd(CHECKOUT_BRANCH_UNLIKE_GITS);
+		if (branch === "unread") return odd(UNREAD_NOW);
+	}
+	const packed = packedFile(join(commonDir, "packed-refs"), true);
+	if (packed === "odd") return odd(CHECKOUT_PACKED_UNLIKE_GITS);
+	return packed === "unread" ? odd(UNREAD_NOW) : undefined;
 }
 
 /**
@@ -580,6 +638,15 @@ export function oddLockWords(odd: OddEntry): string {
 	}
 	if (found === BRANCH_UNLIKE_GITS) {
 		return `the branch git's entry at ${entry} has its HEAD on is something other than a plain file holding a commit, reached through folders that are no links, which a sandboxed command may have made so git reads a file that waits, so git isn't asked; put that entry's HEAD on another branch or a commit by hand, or mend that branch's ref without reading it, and ask again`;
+	}
+	if (found === CHECKOUT_HEAD_UNLIKE_GITS) {
+		return `the checkout whose git folder is ${entry} holds its HEAD as git never writes it, or as something other than a plain file, which a sandboxed command may have written so git reads a file that waits, so git isn't asked; write the branch it should be on, or its commit, into that folder's HEAD by hand, and ask again`;
+	}
+	if (found === CHECKOUT_BRANCH_UNLIKE_GITS) {
+		return `a branch the checkout whose git folder is ${entry} reads, the one it is on or one the cut names, is something other than a plain file holding a commit, reached through folders that are no links, which a sandboxed command may have made so git reads a file that waits, so git isn't asked; mend that branch's ref in that folder's refs/heads by hand, without reading it, and ask again`;
+	}
+	if (found === CHECKOUT_PACKED_UNLIKE_GITS) {
+		return `the packed refs of the checkout whose git folder is ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;
 	}
 	if (found === PACKED_UNLIKE_GITS) {
 		return `the packed refs git reads for its entry at ${entry} are something other than a plain file, which git never writes and a sandboxed command may have, and git would wait on reading them, so git isn't asked; move that packed-refs aside by hand, without reading it, and ask again`;
