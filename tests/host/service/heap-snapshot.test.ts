@@ -1,5 +1,5 @@
 /** A heap snapshot of a conversation's process: where, how private, its summary, its sweep and when refused. */
-import { chmodSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import {
 	mkdir,
 	mkdtemp,
@@ -12,13 +12,14 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	keepSwept,
 	RAW_FOLDER,
 	SNAPSHOT_KEPT_MS,
 	SWEEP_EVERY_MS,
+	snapshotFolder,
 	snapshotHeap,
 } from "../../../host/service/heap-snapshot.ts";
 import {
@@ -27,6 +28,7 @@ import {
 	parseSumFailure,
 	writeSummary,
 } from "../../../host/service/heap-summary.ts";
+import { FENCE_HIDDEN } from "../../../lib/internal/fence/fence-hidden.ts";
 
 const ONE = "01a1cf4a-a681-7237-bce7-2ce6dbc70547";
 const AT = new Date("2026-11-27T08:00:00.000Z");
@@ -279,31 +281,40 @@ describe("a heap snapshot", () => {
 		await expect(stat(answer.summary)).resolves.toBeDefined();
 	});
 
-	it("says a summed raw file that can't be removed stays for the sweep, and why", async () => {
-		const said: string[] = [];
-		const { file } = snapshotHeap(
-			ONE,
-			"idle",
-			{},
-			{
-				folder,
-				say: (line) => said.push(line),
-				write: (into) => writeFileSync(into, "raw"),
-				sum: (raw, into) => {
-					// A folder whose files can't be unlinked.
-					chmodSync(raws, 0o500);
-					return summed.sum(raw, into);
-				},
-			},
-		);
+	// Root unlinks from a folder whatever its mode, so the refusal this
+	// leans on never comes there (F28/F35/F41/F47 on #2504).
+	it.skipIf(process.getuid?.() === 0)(
+		"says a summed raw file that can't be removed stays for the sweep, and why",
+		async () => {
+			const said: string[] = [];
+			// Given back whatever the test does, so afterEach can remove it.
+			try {
+				const { file } = snapshotHeap(
+					ONE,
+					"idle",
+					{},
+					{
+						folder,
+						say: (line) => said.push(line),
+						write: (into) => writeFileSync(into, "raw"),
+						sum: (raw, into) => {
+							// A folder whose files can't be unlinked.
+							chmodSync(raws, 0o500);
+							return summed.sum(raw, into);
+						},
+					},
+				);
 
-		await vi.waitFor(() => expect(said).toHaveLength(2));
-		chmodSync(raws, OWNER_ONLY_FOLDER);
-		expect(said[1]).toMatch(
-			/, but the raw file could not be removed, so it stays until the sweep, once 120 minutes old: EACCES/,
-		);
-		expect(await readFile(file, "utf8")).toBe("raw");
-	});
+				await vi.waitFor(() => expect(said).toHaveLength(2));
+				expect(said[1]).toMatch(
+					/, but the raw file could not be removed, so it stays until the sweep, once 120 minutes old: EACCES/,
+				);
+				expect(await readFile(file, "utf8")).toBe("raw");
+			} finally {
+				chmodSync(raws, OWNER_ONLY_FOLDER);
+			}
+		},
+	);
 
 	it("keeps the raw file when its sum fails, the journal and the summary's place saying why", async () => {
 		const said: string[] = [];
@@ -528,7 +539,9 @@ describe("a heap snapshot", () => {
 			},
 		);
 
-		expect((await readdir(raws)).sort()).toEqual(
+		// Read at once, before the sum settles and its raw file is removed,
+		// which an await here could let happen first on a busy machine.
+		expect(readdirSync(raws).sort()).toEqual(
 			["notes.txt", "young.heapsnapshot", file.slice(raws.length + 1)].sort(),
 		);
 		await vi.waitFor(() => expect(said).toHaveLength(5));
@@ -694,6 +707,32 @@ describe("a running host's sweep", () => {
 		expect(said).toEqual([]);
 		expect((await stat(raws)).mode & 0o777).toBe(0o700);
 		expect((await stat(folder)).mode & 0o777).toBe(0o700);
+	});
+
+	it("makes the raw folder again at each sweep, once removed while the host runs", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const stop = keepSwept({ folder });
+		try {
+			await rm(folder, { recursive: true });
+
+			vi.advanceTimersByTime(SWEEP_EVERY_MS);
+
+			expect((await stat(raws)).mode & 0o777).toBe(0o700);
+		} finally {
+			stop();
+		}
+	});
+
+	it("makes the raw folder where the fence's hidden list says it is", () => {
+		vi.stubEnv("HOME", dir);
+		vi.stubEnv("XDG_STATE_HOME", "");
+		try {
+			const hidden = `${relative(dir, join(snapshotFolder(), RAW_FOLDER))}/`;
+
+			expect(FENCE_HIDDEN.home).toContain(hidden);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("says why it can't look in a folder, and never throws", async () => {

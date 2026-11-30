@@ -80,7 +80,9 @@ describe("what the host tells a caller of a child's answer", () => {
 		});
 	});
 
-	it("says a child that refused another request unread didn't answer", () => {
+	// F48/F50 on #2504: each of these is a case the caller's opt-in must
+	// not take as its own refusal, so each runs with it on.
+	it("says a child that refused another request unread didn't answer, though the caller asks to be told", () => {
 		const told = fromChild(
 			line({
 				v: 1,
@@ -89,9 +91,29 @@ describe("what the host tells a caller of a child's answer", () => {
 				error: { code: "invalid_request", message: "Invalid" },
 			}),
 			"snap",
+			{ unreadRefusalAnswers: true },
 		);
 
 		expect(told).toMatchObject({
+			ok: false,
+			error: { code: "child_unreachable" },
+		});
+	});
+
+	it("says a child's unread failure of another kind didn't answer, though the caller asks to be told", () => {
+		const told = fromChild(
+			line({
+				v: 1,
+				id: null,
+				ok: false,
+				error: { code: "internal", message: "Broke" },
+			}),
+			"snap",
+			{ unreadRefusalAnswers: true },
+		);
+
+		expect(told).toMatchObject({
+			id: "snap",
 			ok: false,
 			error: { code: "child_unreachable" },
 		});

@@ -273,16 +273,22 @@ export interface SweepPlaces {
 export function keepSwept(places: SweepPlaces = {}): () => void {
 	const folder = places.folder ?? snapshotFolder();
 	// The fence hides RAW_FOLDER only if it is there when a command
-	// starts, so it is made before any session runs one.
-	try {
-		makeOwnerOnly(folder);
-	} catch (error) {
-		places.say?.(
-			`Could not make ${join(folder, RAW_FOLDER)} owner-only, so the agent fence may not hide it from a command started before it is made: ${reasonOf(error)}`,
-		);
-	}
-	const sweepNow = () =>
+	// starts, so it is made before any session runs one, and made again
+	// at each sweep, so one removed while the host runs is back within
+	// SWEEP_EVERY_MS rather than at the next snapshot (F56 on #2504).
+	const keepHidden = () => {
+		try {
+			makeOwnerOnly(folder);
+		} catch (error) {
+			places.say?.(
+				`Could not make ${join(folder, RAW_FOLDER)} owner-only, so the agent fence may not hide it from a command started before it is made: ${reasonOf(error)}`,
+			);
+		}
+	};
+	const sweepNow = () => {
+		keepHidden();
 		sweep(folder, places.now?.() ?? new Date(), places.say);
+	};
 	sweepNow();
 	const timer = setInterval(sweepNow, places.everyMs ?? SWEEP_EVERY_MS);
 	timer.unref();

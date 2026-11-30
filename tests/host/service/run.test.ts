@@ -704,6 +704,36 @@ describe("runHost's watchdog", () => {
 		expect(said, "what it removes, in the host's journal").toContain("swept");
 	});
 
+	// F30 on #2504: a start that fails leaves no sweep running behind it.
+	it("stops sweeping when its start fails", async () => {
+		const sweeps = { started: 0, stopped: 0 };
+		// A file where the socket's folder goes, so the host can't listen.
+		await mkdir(join(dir, "run"), { recursive: true });
+		await writeFile(join(dir, "run", "pi-host"), "not a folder");
+
+		await expect(
+			runHost({
+				argv: ["background"],
+				env: env(),
+				engine,
+				signals: new EventEmitter(),
+				ready: async () => {},
+				status: async () => {},
+				alive: async () => {},
+				sweeps: () => {
+					sweeps.started += 1;
+					return () => {
+						sweeps.stopped += 1;
+					};
+				},
+				say: () => {},
+				report: () => {},
+				places: places(),
+			}),
+		).rejects.toThrow();
+		expect(sweeps).toEqual({ started: 1, stopped: 1 });
+	});
+
 	it("makes the snapshot folder before it starts serving, so the fence hides it from every resumed conversation", async () => {
 		const said: string[] = [];
 		let saidBeforeSweeping: string[] | undefined;
