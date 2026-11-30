@@ -232,9 +232,10 @@ function fenceRefusal(
 	const trees = brokerTrees(place.env.PI_SESSION_ID);
 	makeScratches();
 	const scratch = questScratch(place.env.TMPDIR);
+	const runtimeDir = fenceRuntimeDir(place.env);
 	const fence = {
 		home: place.home,
-		runtimeDir: fenceRuntimeDir(place.env),
+		runtimeDir,
 		cwd: place.cwd,
 		ownGitFolder: treeGit(place.cwd, place.home)?.gitDir,
 		heldWorktrees: heldWorktrees(trees.held),
@@ -243,6 +244,15 @@ function fenceRefusal(
 		// command finds the session's own share its own.
 		share: makeShares(scratch),
 		trees,
+		// The repositories the machine names stay kept, as its commands keep
+		// them (sandbox.ts); a served session's take no grant.
+		...(place.served
+			? {}
+			: {
+					naming: (place.grants ?? machineGrants)(
+						grantPlace(place.home, runtimeDir),
+					),
+				}),
 	};
 	// A linked home is judged as it's named and as it leads, since the
 	// lists are built from the home as named and a path from where it leads.

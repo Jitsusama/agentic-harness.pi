@@ -12,6 +12,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +57,15 @@ function reading(grants: () => MachineGrants): GrantsReader & {
 		},
 		{ asked },
 	);
+}
+
+/** A bare repository made at `git`, as git's own look knows one. */
+function bareAt(git: string): string {
+	mkdirSync(join(git, "objects"), { recursive: true });
+	mkdirSync(join(git, "refs"), { recursive: true });
+	writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
+	writeFileSync(join(git, "config"), "[core]\n\tbare = true\n");
+	return git;
 }
 
 /** The strict sandbox, its grants read by `grants`. */
@@ -199,6 +209,20 @@ describe("a fenced command's grants", () => {
 		);
 	});
 
+	// A grant the fence shows already binds nothing, yet the repository
+	// it names is still kept, deeper than the fence's own look reaches.
+	it("keep the bare repository they name read-only, at any depth below the work", () => {
+		const git = bareAt(join(work, "a/b/deep.git"));
+		const args = laid(
+			fence(reading(() => ({ read: [git], write: [join(git, "objects")] }))),
+			join(base, "run"),
+		);
+		expect(args, "kept read-only").toContain(`--ro-bind ${git} ${git}`);
+		expect(args, "its objects bound back").toContain(
+			`--bind ${join(git, "objects")} ${join(git, "objects")}`,
+		);
+	});
+
 	it("are none for a served command, its reader never asked", () => {
 		const run = join(base, "run");
 		const token = join(run, "delta");
@@ -262,6 +286,18 @@ describe("pi's file tools under the machine's grants", () => {
 			),
 			"refused",
 		).toContain("didn't run");
+	});
+
+	it("never write a bare repository a fenced session's grants name, at any depth", () => {
+		const git = bareAt(join(work, "a/b/deep.git"));
+		const grants = () => ({ read: [git], write: [join(git, "objects")] });
+		const fenced = (path: string) =>
+			fileToolRefusal(
+				{ toolName: "write", input: { path, content: "x" } },
+				{ cwd: work, env: { PI_SANDBOX: "fence" }, home, grants },
+			);
+		expect(fenced(join(git, "config")), "its config").toContain("didn't run");
+		expect(fenced(join(work, "notes.md")), "the work").toBeUndefined();
 	});
 
 	it("take none for a served session, its reader never asked", () => {

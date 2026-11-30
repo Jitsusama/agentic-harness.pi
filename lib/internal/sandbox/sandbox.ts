@@ -921,6 +921,9 @@ export function wrapFor(
 			const workerSocket = served
 				? undefined
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
+			const granted = served
+				? undefined
+				: (sandbox.grants ?? machineGrants)(grantPlace(home, runtimeDir));
 			const fence = {
 				home,
 				runtimeDir,
@@ -938,14 +941,13 @@ export function wrapFor(
 				...(gcloudSsh ? { gcloudSsh } : {}),
 				// Only what the fence's own mounts would hide, such as a node's
 				// Delta token; a language server runs no one's ask, so takes none.
-				...(served
-					? {}
-					: {
-							grants: grantsTheFenceHides(
-								(sandbox.grants ?? machineGrants)(grantPlace(home, runtimeDir)),
-								runtimeDir,
-							),
-						}),
+				// The repositories the grants name it keeps whole, at any depth.
+				...(granted
+					? {
+							grants: grantsTheFenceHides(granted, runtimeDir),
+							naming: granted,
+						}
+					: {}),
 			};
 			makeFoldersFirst(home);
 			setAsidePlanted();
