@@ -622,9 +622,10 @@ describe("a push with a push check", () => {
 
 		expect(ran).toHaveLength(1);
 		expect(outcome).toMatchObject({ kind: "refused" });
-		expect(pushed(calls), "an unread remote runs the check, not the push").toBe(
-			false,
-		);
+		expect(
+			pushed(calls),
+			"a failed check withholds the push, though the remote couldn't be read",
+		).toBe(false);
 	});
 
 	it("asks no remote where no check may run", async () => {

@@ -1070,7 +1070,7 @@ describe("a fence whose working folder holds a repository", () => {
 		}
 		expect(
 			fenceRefusesWrite("/world/notes.txt", place, disk),
-			"what a commit writes is not refused",
+			"a file in the working folder is not refused",
 		).toBe(false);
 	});
 
