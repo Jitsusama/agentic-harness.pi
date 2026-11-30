@@ -48,7 +48,13 @@ export type PushOutcome =
 			/** Why the branch was pushed but could not be given its upstream. */
 			untracked?: string;
 	  }
-	| { kind: "already-there"; branch: string; remote: string }
+	| {
+			kind: "already-there";
+			branch: string;
+			remote: string;
+			/** Why its upstream couldn't be set, when a checked push tried. */
+			untracked?: string;
+	  }
 	| {
 			kind: "refused";
 			branch?: string;
@@ -229,9 +235,11 @@ async function checkDue(
  * would, saying why when git refuses. Written as the two settings, not
  * through a short name, which a local branch or tag named like the
  * remote's can make ambiguous (#2557's light round 2, A). Git writes
- * each under its own lock, so when one fails both are put back as they
- * were: a remote left rewritten would be where the next push went
- * (#2557's light round 3, A).
+ * each under its own lock, so when one fails those written before it
+ * are put back as they were: a remote left rewritten would be where the
+ * next push went (#2557's light round 3, A). They are read from the
+ * tree's own config, since a value from the global one copied back
+ * would land in the tree's (#2557's light round 4).
  */
 async function setUpstream(
 	exec: Exec,
@@ -243,45 +251,87 @@ async function setUpstream(
 		[`branch.${branch}.remote`, remote],
 		[`branch.${branch}.merge`, `refs/heads/${branch}`],
 	];
-	const before = await Promise.all(
-		settings.map(([key]) => ask(exec, treePath, ["config", "--get", key])),
-	);
-	for (const [key, value] of settings) {
+	const before: Setting[] = [];
+	for (const [key] of settings) {
+		const read = await localSetting(exec, treePath, key);
+		if (typeof read === "string") return read;
+		before.push(read);
+	}
+	for (const [index, [key, value]] of settings.entries()) {
 		const set = await exec("git", ["-C", treePath, "config", key, value]);
 		if (set.code === 0) continue;
 		const why = set.stderr.trim() || `git config ${key} exited ${set.code}`;
-		return (await putBack(exec, treePath, settings, before))
+		// A write git refused left its key as it was; only those before it changed.
+		const written = before.slice(0, index);
+		const stuck = await putBack(exec, treePath, written);
+		return stuck.length === 0
 			? why
-			: `${why}; its old upstream settings could not be put back`;
+			: `${why}; its old upstream settings could not be put back: ${stuck.join(", ")}`;
 	}
 	return undefined;
 }
 
+/** A key in a tree's own config and the value it held, `undefined` when it held none. */
+interface Setting {
+	key: string;
+	value: string | undefined;
+}
+
+/** What `git config --get` exits with for a key that isn't set. */
+const GET_NOTHING = 1;
+
 /** What `git config --unset` exits with when there was nothing to unset, which is as it was. */
 const UNSET_NOTHING = 5;
 
-/** Settings put back to `before`, unset where they had none; whether all were. */
+/**
+ * The key as the tree's own config holds it, an empty value kept as
+ * empty; or why it couldn't be read, which leaves the upstream unwritten.
+ */
+async function localSetting(
+	exec: Exec,
+	treePath: string,
+	key: string,
+): Promise<Setting | string> {
+	const read = await exec("git", [
+		"-C",
+		treePath,
+		"config",
+		"--local",
+		"--get",
+		key,
+	]);
+	if (read.code === 0) return { key, value: read.stdout.replace(/\n$/, "") };
+	if (read.code === GET_NOTHING) return { key, value: undefined };
+	return `could not read ${key}: ${read.stderr.trim() || `git config exited ${read.code}`}`;
+}
+
+/** Settings put back as they were, unset where they had none; those that couldn't be, as `key=value` or `key unset`, to restore by hand. */
 async function putBack(
 	exec: Exec,
 	treePath: string,
-	settings: readonly (readonly [string, string])[],
-	before: readonly (string | undefined)[],
-): Promise<boolean> {
-	let all = true;
-	for (const [index, [key]] of settings.entries()) {
-		const old = before[index];
+	written: readonly Setting[],
+): Promise<string[]> {
+	const stuck: string[] = [];
+	for (const { key, value } of written) {
 		const back =
-			old === undefined
-				? await exec("git", ["-C", treePath, "config", "--unset", key])
-				: await exec("git", ["-C", treePath, "config", key, old]);
+			value === undefined
+				? await exec("git", [
+						"-C",
+						treePath,
+						"config",
+						"--local",
+						"--unset",
+						key,
+					])
+				: await exec("git", ["-C", treePath, "config", "--local", key, value]);
 		if (
 			back.code !== 0 &&
-			!(old === undefined && back.code === UNSET_NOTHING)
+			!(value === undefined && back.code === UNSET_NOTHING)
 		) {
-			all = false;
+			stuck.push(value === undefined ? `${key} unset` : `${key}=${value}`);
 		}
 	}
-	return all;
+	return stuck;
 }
 
 /** Words the shell takes as one, quoted only when they need it. */
@@ -578,7 +628,14 @@ export function createGitPublisher(deps: PublisherDeps): WorkPublisher {
 					? await setUpstream(exec, treePath, remote, branch)
 					: undefined;
 			if (said.includes("Everything up-to-date")) {
-				return { kind: "already-there", branch, remote };
+				// A checked push that changed nothing still wrote its upstream,
+				// so a failure there is said here too (#2557's light round 4, A).
+				return {
+					kind: "already-there",
+					branch,
+					remote,
+					...(untracked !== undefined ? { untracked } : {}),
+				};
 			}
 
 			return {

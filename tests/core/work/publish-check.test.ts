@@ -14,7 +14,10 @@ import {
 	EXIT_TIMED_OUT,
 	type ExecResult,
 } from "../../../lib/core/exec/index.ts";
-import { createGitPublisher } from "../../../lib/core/work/publish.ts";
+import {
+	createGitPublisher,
+	type PushOptions,
+} from "../../../lib/core/work/publish.ts";
 import type { PushCheck } from "../../../lib/core/work/push-checks.ts";
 import { fakeExec, type Reply } from "../../support/fake-exec.ts";
 
@@ -82,6 +85,37 @@ function runEnding(result: Partial<ExecResult>) {
 			return { code: 0, stdout: "", stderr: "", ...result };
 		},
 	};
+}
+
+/**
+ * An ahead tree whose upstream's remote writes and merge git refuses,
+ * its own `config` replies first, then an unset that works.
+ */
+function upstreamFailing(config: Reply[], push?: Reply) {
+	return fakeExec([
+		...config,
+		{ when: ["branch.topic.remote origin"] },
+		{
+			when: ["branch.topic.merge refs/heads/topic"],
+			code: 255,
+			stderr: "error: could not lock config file .git/config\n",
+		},
+		{ when: ["--unset"] },
+		...(push !== undefined ? [push] : []),
+		...ahead.filter((reply) => !reply.when.includes("config")),
+	]);
+}
+
+/** A push whose check passes. */
+function checkedPush(
+	exec: ReturnType<typeof fakeExec>["exec"],
+	options?: PushOptions,
+) {
+	return createGitPublisher({
+		exec,
+		checks: checksOf(CHECK).checks,
+		runCheck: runEnding({ code: 0 }).runCheck,
+	}).push(TREE, options);
 }
 
 /** Whether git was asked to push. */
@@ -283,6 +317,7 @@ describe("a push with a push check", () => {
 			},
 			{ when: ["--unset"] },
 			{ when: ["config", "--get", "branch.topic.remote"], code: 1 },
+			{ when: ["config", "--get", "branch.topic.merge"], code: 1 },
 			...ahead.filter((reply) => !reply.when.includes("config")),
 		]);
 		const { checks } = checksOf(CHECK);
@@ -300,9 +335,102 @@ describe("a push with a push check", () => {
 		// The remote it wrote is put back, or the next push would go there.
 		expect(
 			calls.some((call) =>
-				call.args.join(" ").endsWith("config --unset branch.topic.remote"),
+				call.args
+					.join(" ")
+					.endsWith("config --local --unset branch.topic.remote"),
 			),
 		).toBe(true);
+	});
+
+	it("puts back the upstream a branch had, read before writing, only where it wrote", async () => {
+		// A branch cut from a fork's main tracks main: not its own, so the
+		// checked push to origin writes its upstream.
+		const { exec, calls } = upstreamFailing([
+			{ when: ["/trees/topic remote"], stdout: "origin\nfork\n" },
+			{
+				when: ["config", "--get", "branch.topic.remote"],
+				stdout: "fork\n",
+			},
+			{
+				when: ["config", "--get", "branch.topic.merge"],
+				stdout: "refs/heads/main\n",
+			},
+		]);
+
+		const outcome = await checkedPush(exec, { remote: "origin" });
+
+		expect(outcome).toMatchObject({
+			kind: "published",
+			untracked: "error: could not lock config file .git/config",
+		});
+		const said = calls.map((call) => call.args.join(" "));
+		const restored = said.findIndex((line) =>
+			line.endsWith("config --local branch.topic.remote fork"),
+		);
+		const read = said.findIndex((line) =>
+			line.endsWith("config --local --get branch.topic.merge"),
+		);
+		const wrote = said.findIndex((line) =>
+			line.endsWith("config branch.topic.remote origin"),
+		);
+		expect(restored).toBeGreaterThan(wrote);
+		expect(read).toBeGreaterThanOrEqual(0);
+		expect(read).toBeLessThan(wrote);
+		// The merge git refused was never written, so nothing puts it back.
+		expect(
+			said.some((line) => line.includes("--local branch.topic.merge")),
+		).toBe(false);
+	});
+
+	it("counts an unset that found nothing as put back", async () => {
+		const { exec } = upstreamFailing([
+			{ when: ["--unset"], code: 5 },
+			{ when: ["config", "--get", "branch.topic.remote"], code: 1 },
+			{ when: ["config", "--get", "branch.topic.merge"], code: 1 },
+		]);
+
+		const outcome = await checkedPush(exec);
+
+		expect(outcome).toMatchObject({
+			untracked: "error: could not lock config file .git/config",
+		});
+	});
+
+	it("names the old upstream when it could not be put back", async () => {
+		const { exec } = upstreamFailing([
+			{ when: ["--local branch.topic.remote origin"], code: 255 },
+			{
+				when: ["config", "--get", "branch.topic.remote"],
+				stdout: "origin\n",
+			},
+			{ when: ["config", "--get", "branch.topic.merge"], code: 1 },
+		]);
+
+		const outcome = await checkedPush(exec);
+
+		expect(outcome).toMatchObject({
+			untracked:
+				"error: could not lock config file .git/config; its old upstream settings could not be put back: branch.topic.remote=origin",
+		});
+	});
+
+	it("says a checked push that changed nothing could not be tracked", async () => {
+		const { exec } = upstreamFailing(
+			[
+				{ when: ["config", "--get", "branch.topic.remote"], code: 1 },
+				{ when: ["config", "--get", "branch.topic.merge"], code: 1 },
+			],
+			{ when: ["push"], stderr: "Everything up-to-date\n" },
+		);
+
+		const outcome = await checkedPush(exec);
+
+		expect(outcome).toEqual({
+			kind: "already-there",
+			branch: "topic",
+			remote: "origin",
+			untracked: "error: could not lock config file .git/config",
+		});
 	});
 
 	it("refuses when the branch moved while its check ran", async () => {

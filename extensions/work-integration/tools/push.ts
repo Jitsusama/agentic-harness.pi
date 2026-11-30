@@ -74,7 +74,7 @@ export async function publish(
 		// about a no-op is how somebody concludes their commit went
 		// up when it did not.
 		return say(
-			`${GLYPH.clean} ${outcome.remote}/${outcome.branch} already has this. Nothing to publish.`,
+			`${GLYPH.clean} ${outcome.remote}/${outcome.branch} already has this. Nothing to publish${outcome.untracked !== undefined ? `, and not tracking it: ${outcome.untracked}` : ""}.`,
 			{ ok: true, branch: outcome.branch, published: false },
 		);
 	}
