@@ -574,7 +574,9 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		// harness's, not the person pressing Escape, so away mode stays on.
 		// On 30 November two compactions called the machine back while
 		// Joel slept. An idle session has no run to stop, and a mark left
-		// on it would be taken by the next run the person stops.
+		// on it would be taken by the next run the person stops. pi 1.6.1's
+		// compact throws only on a stale context, which isIdle throws on
+		// first; every other failure reaches onError after the stop.
 		if (!ctx.isIdle()) stoppingFromOutside(ctx);
 		ctx.compact({
 			onComplete: whileCurrent(() => {

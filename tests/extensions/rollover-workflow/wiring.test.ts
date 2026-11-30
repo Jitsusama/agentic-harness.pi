@@ -55,6 +55,7 @@ import {
 	rolloverSwitch,
 } from "../../../lib/internal/session/rollover.ts";
 import { announceJobHost } from "../../../lib/jobs/index.ts";
+import { installTestHost } from "../../support/session-host.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
@@ -386,22 +387,28 @@ describe("the command", () => {
 				{ ...contextOf(on), abort: () => stopped.push(name) },
 			);
 
-		await turnOn(SessionManager.open(manager.getSessionFile() ?? ""), "left");
-		await turnOn(switched[0] as SessionManager, "fresh");
+		// Hosted, so each log's mark is its own: unhosted, both takes would
+		// read one mark for the process.
+		const host = installTestHost();
+		try {
+			await turnOn(SessionManager.open(manager.getSessionFile() ?? ""), "left");
+			await turnOn(switched[0] as SessionManager, "fresh");
 
-		expect(stopped).toEqual(["left"]);
-		const left = manager.getSessionId();
-		expect(
-			withSession(left, takeStoppedFromOutside),
-			"the stop is the harness's, not the person's Escape",
-		).toBe(true);
-		expect(
-			withSession(
-				(switched[0] as SessionManager).getSessionId(),
-				takeStoppedFromOutside,
-			),
-			"the fresh log's run was never stopped",
-		).toBe(false);
+			expect(stopped).toEqual(["left"]);
+			expect(
+				withSession(
+					(switched[0] as SessionManager).getSessionId(),
+					takeStoppedFromOutside,
+				),
+				"the fresh log's run was never stopped",
+			).toBe(false);
+			expect(
+				withSession(manager.getSessionId(), takeStoppedFromOutside),
+				"the stop is the harness's, not the person's Escape",
+			).toBe(true);
+		} finally {
+			host.dispose();
+		}
 	});
 
 	it("leaves the switch to a new process when its holder will start the fresh log", async () => {
