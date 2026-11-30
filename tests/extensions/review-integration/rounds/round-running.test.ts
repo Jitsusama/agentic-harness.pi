@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	claimRosterStart,
 	LEAST_FREE_FOR_ANOTHER_PERCENT,
+	LOADED_AFTER_MS,
 	ROUND_TAKES_BYTES,
 	RUNNING_LOOK_BACK_MS,
 	type RunningRound,
@@ -116,6 +117,34 @@ describe("whether a roster round still runs here", () => {
 				runningMs: 5 * 60_000,
 			},
 		]);
+	});
+
+	it("says how long its youngest reviewer's process has run, once each running one's lease says", async () => {
+		const now = Date.now();
+		const run = runNamed("council", now - 90_000);
+		reviewer(run, "hawk", { ...held(now), childStartedAt: now - 80_000 });
+		reviewer(run, "owl", { ...held(now), childStartedAt: now - 70_000 });
+		reviewer(run, "wren", done(now));
+
+		expect(await rosterRoundsRunning(root, SUPERVISOR_LIVES, now)).toEqual([
+			{
+				runId: run,
+				reviewersRunning: 2,
+				runningMs: 90_000,
+				reviewersUpMs: 70_000,
+			},
+		]);
+	});
+
+	it("says nothing of its reviewers' processes while one running is yet to name its start", async () => {
+		const now = Date.now();
+		const run = runNamed("council", now - 90_000);
+		reviewer(run, "hawk", { ...held(now), childStartedAt: now - 80_000 });
+		reviewer(run, "owl", held(now));
+
+		const [round] = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
+
+		expect(round?.reviewersUpMs).toBeUndefined();
 	});
 
 	it("lists the machine's processes once a look, however many reviewers it reads", async () => {
@@ -561,6 +590,18 @@ describe("whether a Mac starts a round beside those running", () => {
 
 		expect(await roundsHeld([settled], 2, reads(65).free, 9)).toBeUndefined();
 		expect((await roundsHeld([short], 2, reads(65).free, 9))?.by).toBe("young");
+	});
+
+	it("keeps back no share once each reviewer's process has run a minute, and does a millisecond short", async () => {
+		const loaded = {
+			...runningFor(1),
+			reviewersUpMs: LOADED_AFTER_MS,
+		};
+		const short = { ...loaded, reviewersUpMs: LOADED_AFTER_MS - 1 };
+
+		expect(await roundsHeld([loaded], 2, reads(65).free, 9)).toBeUndefined();
+		expect((await roundsHeld([short], 2, reads(65).free, 9))?.by).toBe("young");
+		expect(LOADED_AFTER_MS).toBe(60_000);
 	});
 
 	it("keeps back a share for a round whose age is unknown, as young", async () => {
