@@ -113,6 +113,8 @@ describe("reading how pi-fence was asked", () => {
 			["census", "--kind", "fence"],
 			["census", "--stage", "--stage"],
 			["census", "--proc", "/p", "--proc", "/q"],
+			// A folder left out, never a /proc called --stage (#2554's round, F5).
+			["census", "--proc", "--stage"],
 		]) {
 			expect(fenceRunAsked(args, "/w"), args.join(" ")).toHaveProperty("wrong");
 		}
