@@ -18,7 +18,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -41,6 +41,9 @@ import {
 } from "../support/sweep-live.ts";
 
 afterEach(disposeAll);
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
 /**
  * A live session's tree on `branch`, pushed, whose one commit wrote
@@ -675,6 +678,23 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
+	it("takes one whose HEAD reflog alone holds two old copies, both remade on its branch", async () => {
+		const setup = await setUp();
+		const { tree, commit } = await pushedAndLeft(setup, "both", IDLE);
+		const made = await commitsOfFiles(tree, ["one.txt", "two.txt"]);
+		await git(tree, "reset", "-q", "--hard", commit);
+		await git(tree, "cherry-pick", "-x", ...made);
+		await git(tree, "push", "-q", "origin", "both");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(
+			outcome.taken.map((taken) => taken.path),
+			"the trees taken",
+		).toEqual([tree]);
+	});
+
 	it("keeps one whose HEAD reflog alone holds more old copies than it matches, though its branch holds each", async () => {
 		const setup = await setUp();
 		const { tree, commit } = await pushedAndLeft(setup, "many", IDLE);
@@ -875,6 +895,58 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 			expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 		},
 	);
+
+	it("keeps one whose old copy a merge driver would fold in while GIT_CONFIG hides the configuration", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "hidden", IDLE);
+		await git(tree, "config", "merge.default", "union");
+		const file = join(tree, "hidden.txt");
+		writeFileSync(file, "a\nb\nc\n");
+		await git(tree, "add", "hidden.txt");
+		await git(tree, "commit", "-q", "-m", "before");
+		writeFileSync(file, "a\nc\n");
+		await git(tree, "commit", "-q", "-am", "first");
+		writeFileSync(file, "a\nB\nc\n");
+		await git(tree, "commit", "-q", "--amend", "-am", "first");
+		await git(tree, "push", "-q", "origin", "hidden");
+		await leaveAlone(setup, tree, IDLE);
+		vi.stubEnv("GIT_CONFIG", "/dev/null");
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "the line's removal exists only there").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
+
+	it("keeps one whose old copy changed a file whose name isn't UTF-8", async () => {
+		const setup = await setUp();
+		const { tree } = await pushedAndLeft(setup, "latin", IDLE);
+		const name = Buffer.from("caf\xE9.txt", "latin1");
+		const common = resolve(
+			tree,
+			(await git(tree, "rev-parse", "--git-common-dir")).trim(),
+		);
+		mkdirSync(join(common, "info"), { recursive: true });
+		writeFileSync(
+			join(common, "info", "attributes"),
+			Buffer.concat([name, Buffer.from(" merge=union\n")]),
+		);
+		const file = Buffer.concat([Buffer.from(`${tree}/`), name]);
+		writeFileSync(file, "a\nb\nc\n");
+		await git(tree, "add", "-A");
+		await git(tree, "commit", "-q", "-m", "before");
+		writeFileSync(file, "a\nc\n");
+		await git(tree, "commit", "-q", "-am", "first");
+		writeFileSync(file, "a\nB\nc\n");
+		await git(tree, "commit", "-q", "--amend", "-am", "first");
+		await git(tree, "push", "-q", "origin", "latin");
+		await leaveAlone(setup, tree, IDLE);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken, "the line's removal exists only there").toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+	});
 
 	it("keeps one whose branch moved its old copy's file, making the change there", async () => {
 		const setup = await setUp();

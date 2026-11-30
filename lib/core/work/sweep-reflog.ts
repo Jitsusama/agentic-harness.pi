@@ -142,6 +142,9 @@ async function heldByTip(
 	if (changed.code !== 0) return false;
 	const paths = changed.stdout.split("\0").filter((path) => path !== "");
 	if (paths.length === 0) return false;
+	// A path that isn't UTF-8 reaches us altered, so its attributes can't
+	// be asked for as git would find them.
+	if (paths.some((path) => path.includes("\uFFFD"))) return false;
 	if (await anyMergeAttribute(git, paths, empty)) return false;
 	const merged = await git(
 		...MERGING,
@@ -156,21 +159,27 @@ async function heldByTip(
 	return merged.code === 0 && merged.stdout.trim() === tipTree;
 }
 
+/** A configuration key naming a default merge driver or defining one. */
+const MERGE_DRIVER = /^merge\.(default|.+\.driver)$/i;
+
 /**
  * Whether the configuration names a default merge driver or defines one
  * of its own: either could merge a differing copy cleanly onto the tip,
- * as `merge.text.driver=true` does every copy. One git can't read keeps
- * the tree too; none found is git's exit 1.
+ * as `merge.text.driver=true` does every copy. The whole configuration is
+ * listed and must be read, since a spawn that failed exits 1 just as a
+ * search that found nothing does; one that can't be read keeps the tree.
+ * So does a GIT_CONFIG beside it, which only `git config` reads, so the
+ * listing would miss the drivers the merge itself applies.
  */
 async function anyMergeDriver(
 	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
 ): Promise<boolean> {
-	const said = await git(
-		"config",
-		"--get-regexp",
-		"^merge\\.(default$|.+\\.driver$)",
-	);
-	return said.code !== 1;
+	if (process.env.GIT_CONFIG !== undefined) return true;
+	const listed = await git("config", "--list", "-z");
+	if (listed.code !== 0) return true;
+	return listed.stdout
+		.split("\0")
+		.some((entry) => MERGE_DRIVER.test(entry.split("\n")[0] ?? ""));
 }
 
 /**
