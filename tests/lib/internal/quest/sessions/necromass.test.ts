@@ -302,6 +302,29 @@ describe("a session's own words", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
+
+	// A session's log runs past a hundred megabytes; the line that counts
+	// is after the last message sent it, so only the tail is read.
+	it("are read from a log's tail alone, and never through a link", () => {
+		const dir = mkdtempSync(join(tmpdir(), "own-words-"));
+		try {
+			const log = join(dir, "log.jsonl");
+			const own = JSON.stringify(said('necromass: {"learnt": ["x"]}'));
+			const padding = `${JSON.stringify(said("x".repeat(1024 * 1024)))}\n`;
+			writeFileSync(log, `${own}\n${padding.repeat(9)}`);
+			expect(
+				logSaysOwnWords(log),
+				"a line further back than the tail isn't read",
+			).toBe(false);
+			appendFileSync(log, `${own}\n`);
+			expect(logEndsOnOwnWords(log), "the line at its end is").toBe(true);
+			const linked = join(dir, "linked.jsonl");
+			symlinkSync(log, linked);
+			expect(logEndsOnOwnWords(linked), "a link isn't followed").toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 });
 
 describe("waiting for a session's own words", () => {
