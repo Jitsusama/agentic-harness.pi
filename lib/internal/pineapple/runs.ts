@@ -17,8 +17,19 @@
  */
 
 import {
+	ENV,
+	FLOCK,
+	LAUNCHERS,
+	PINNERS,
+	SPLIT,
+	WATCH,
+	WRAPPERS,
+	XARGS,
+} from "./launchers.ts";
+import {
 	givenLine,
 	type LineOptions,
+	named,
 	type Options,
 	optionsEnd,
 	takesNext,
@@ -40,173 +51,15 @@ export const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 /** A shell's options word that holds `-c`, alone or among others. */
 const RUNS_LINE = /^-[A-Za-z]*c[A-Za-z]*$/;
 
-/** Words that run the command after them: their options, and how many words they take. */
-const WRAPPERS = new Map<string, Options & { readonly takes: number }>([
-	["command", { letters: "", takes: 0 }],
-	// A simple command after `coproc` runs as one; a named coproc is a
-	// compound command, which the command model reads as such.
-	["coproc", { letters: "", takes: 0 }],
-	["builtin", { letters: "", takes: 0 }],
-	["!", { letters: "", takes: 0 }],
-	["exec", { letters: "a", takes: 0 }],
-	["nohup", { letters: "", takes: 0 }],
-	[
-		"time",
-		{ letters: "fo", long: new Set(["--format", "--output"]), takes: 0 },
-	],
-	[
-		"sudo",
-		{
-			letters: "CDghprtTuU",
-			long: new Set([
-				"--user",
-				"--group",
-				"--prompt",
-				"--chdir",
-				"--host",
-				"--role",
-				"--type",
-				"--other-user",
-				"--close-from",
-				"--command-timeout",
-			]),
-			takes: 0,
-		},
-	],
-	[
-		"run0",
-		{
-			letters: "uDg",
-			long: new Set([
-				"--user",
-				"--group",
-				"--nice",
-				"--chdir",
-				"--setenv",
-				"--unit",
-				"--property",
-				"--description",
-				"--slice",
-				"--machine",
-				"--background",
-			]),
-			takes: 0,
-		},
-	],
-	[
-		"timeout",
-		{ letters: "ks", long: new Set(["--kill-after", "--signal"]), takes: 1 },
-	],
-	["doas", { letters: "uC", takes: 0 }],
-	[
-		"ionice",
-		{
-			letters: "cnp",
-			long: new Set(["--class", "--classdata", "--pid", "--pgid", "--uid"]),
-			takes: 0,
-		},
-	],
-	["caffeinate", { letters: "wt", takes: 0 }],
-]);
-
 /** `command`'s options that look a name up rather than run it. */
 const LOOKS_UP = /^-[A-Za-z]*[vV]/;
-
-/** env's options. */
-const ENV: Options = {
-	letters: "uCS",
-	long: new Set(["--unset", "--chdir", "--split-string"]),
-};
-
-/**
- * Programs that run another command after their own options, those of
- * their options that take a value, so the command they run is found.
- */
-const LAUNCHERS = new Map<string, Options>([
-	[
-		"systemd-run",
-		{
-			letters: "upEMH",
-			long: new Set([
-				"--unit",
-				"--property",
-				"--slice",
-				"--setenv",
-				"--description",
-				"--working-directory",
-				"--machine",
-				"--host",
-				"--uid",
-				"--gid",
-				"--nice",
-				"--on-active",
-				"--on-boot",
-				"--on-startup",
-				"--on-unit-active",
-				"--on-unit-inactive",
-				"--on-calendar",
-				"--timer-property",
-				"--service-type",
-			]),
-		},
-	],
-	["setsid", { letters: "" }],
-	["nice", { letters: "n", long: new Set(["--adjustment"]) }],
-	["stdbuf", { letters: "ioe" }],
-]);
-
-/**
- * Programs that run a command after their options and one word of
- * their own, the cpus `taskset` pins it to or the priority `chrt` gives
- * it. Given `-p`, the word left is a running process's id, which
- * starts nothing. One whose word `mayLack` may be left out, as chrt's
- * priority is for a policy that takes none, is read both with it and
- * without.
- */
-const PINNERS = new Map<string, Options & { readonly mayLack?: boolean }>([
-	["taskset", { letters: "" }],
-	[
-		"chrt",
-		{
-			letters: "TPD",
-			long: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]),
-			abbreviates: true,
-			mayLack: true,
-		},
-	],
-]);
 
 /** ssh's options. */
 export const SSH: Options = { letters: "BbcDEeFIiJLlmOoPpQRSWw" };
 
-/** flock's options, before the file it locks. */
-const FLOCK: Options = {
-	letters: "wE",
-	long: new Set(["--timeout", "--wait", "--conflict-exit-code"]),
-};
-
-/** watch's options, before the command it runs again and again. */
-const WATCH: Options = {
-	letters: "nq",
-	long: new Set(["--interval", "--equexit"]),
-};
-
 /** Programs that run a script, and the harness's own that runs a program after its `--`. */
 const SCRIPT_RUNNERS = new Set(["node", "tsx", "bun", "deno"]);
 const FENCE = /(?:^|\/)pi-fence\.[cm]?[jt]s$/;
-
-/** xargs's options. */
-const XARGS: Options = {
-	letters: "adEILnPs",
-	long: new Set([
-		"--arg-file",
-		"--delimiter",
-		"--max-args",
-		"--max-procs",
-		"--max-chars",
-		"--process-slot-var",
-	]),
-};
 
 /** npx's options. */
 const NPX: Options = {
@@ -275,7 +128,8 @@ const SCREEN_REACHES = new Set([
  * left with no command: given one of these options, or, for `run0`, any.
  */
 const OPENS_SHELL = new Map<string, RegExp>([
-	["sudo", /^(-[A-Za-z]*[is][A-Za-z]*|--login|--shell)$/],
+	// Of its long options, `--lo` starts only --login and `--sh` only --shell.
+	["sudo", /^(-[A-Za-z]*[is][A-Za-z]*|--lo(g(in?)?)?|--sh(e(ll?)?)?)$/],
 	["doas", /^-[A-Za-z]*s[A-Za-z]*$/],
 	["run0", /^/],
 ]);
@@ -322,9 +176,28 @@ const SCRIPT_WORDS: Options = {
 	abbreviates: true,
 };
 
-/** The line su runs, as `givenLine` reads it. */
+/**
+ * The line su runs: its own `-c`, as `givenLine` reads it, or else the
+ * one its shell is given. getopt moves su's options before its other
+ * words, and every word past `--` is one of those: a leading `-`, the
+ * user, then the shell's own words.
+ */
 function suLine(args: string[]): string | undefined {
-	return givenLine(args, SU);
+	const given = givenLine(args, SU);
+	if (given !== undefined) return given;
+	const positional: string[] = [];
+	for (let at = 0; at < args.length; at += 1) {
+		const word = args[at] ?? "";
+		if (word === "--") {
+			positional.push(...args.slice(at + 1));
+			break;
+		}
+		if (!word.startsWith("-") || word === "-") positional.push(word);
+		else if (takesNext(word, SU)) at += 1;
+	}
+	const shell = positional.slice(positional[0] === "-" ? 2 : 1);
+	const { end, line } = shellOptions(shell);
+	return line ? shell[end] : undefined;
 }
 
 /**
@@ -347,8 +220,11 @@ export function unwrapped(argv: string[]): string[] {
 				const next = words[at] ?? "";
 				const split = splitString(next, words[at + 1]);
 				if (split !== undefined) {
-					const after = next === "-S" || next === "--split-string" ? 2 : 1;
-					words = [...words.slice(0, at), ...split, ...words.slice(at + after)];
+					words = [
+						...words.slice(0, at),
+						...split.words,
+						...words.slice(at + split.takes),
+					];
 					break;
 				}
 				if (next.startsWith("-")) at += takesNext(next, ENV) ? 2 : 1;
@@ -381,20 +257,32 @@ export function unwrapped(argv: string[]): string[] {
 	return words.slice(at);
 }
 
-/** The words `env -S` splits its string into, when this is that option. */
+/**
+ * The words `env -S` splits its string into, when this is that option,
+ * as getopt_long reads it: `-S` ending a cluster or holding the rest of
+ * it, or `--split-string` or a start of it, and how many words it takes.
+ */
 function splitString(
 	word: string,
 	next: string | undefined,
-): string[] | undefined {
-	const value =
-		word === "-S" || word === "--split-string"
-			? next
-			: word.startsWith("--split-string=")
-				? word.slice("--split-string=".length)
-				: word.startsWith("-S")
-					? word.slice(2)
-					: undefined;
-	return value?.split(/\s+/).filter(Boolean);
+): { words: string[]; takes: number } | undefined {
+	const valued = (value: string | undefined, takes: number) =>
+		value === undefined
+			? undefined
+			: { words: value.split(/\s+/).filter(Boolean), takes };
+	if (word.startsWith("--")) {
+		const equals = word.indexOf("=");
+		if (!named(equals < 0 ? word : word.slice(0, equals), SPLIT, ENV))
+			return undefined;
+		return equals < 0 ? valued(next, 2) : valued(word.slice(equals + 1), 1);
+	}
+	if (!word.startsWith("-")) return undefined;
+	const at = [...word.slice(1)].findIndex((letter) =>
+		ENV.letters.includes(letter),
+	);
+	if (at < 0 || word[at + 1] !== "S") return undefined;
+	const rest = word.slice(at + 2);
+	return rest === "" ? valued(next, 2) : valued(rest, 1);
 }
 
 /** A shell's long options that take the next word as their value. */
@@ -511,15 +399,15 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 			// util-linux's runs the line a -c gives it, wherever the -c sits;
 			// BSD's has no -c and runs the words after its file, a -c among
 			// them that command's own. Which script this is isn't known from
-			// its words, so both readings are judged. Given neither, each opens
-			// a shell, which reads what is piped in.
+			// its words, so both readings are judged. A reading given no command
+			// opens a shell, which reads what is piped in.
 			const line = givenLine(args, SCRIPT);
-			return (
-				eitherOf([
-					line === undefined ? undefined : { line },
-					argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1)),
-				]) ?? { argv: OPENED }
-			);
+			const words = argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1));
+			if (line === undefined && words === undefined) return { argv: OPENED };
+			return eitherOf([
+				line === undefined ? { argv: OPENED } : { line },
+				words ?? { argv: OPENED },
+			]);
 		},
 	],
 ]);

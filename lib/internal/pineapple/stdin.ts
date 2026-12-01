@@ -7,6 +7,8 @@
  * runs.ts reads them.
  */
 
+import { tokenize } from "../../command/index.ts";
+import { unquote } from "../../shell/index.ts";
 import { optionsEnd } from "./options.ts";
 import {
 	type Runs,
@@ -49,9 +51,11 @@ const LAUNCHED_DEPTH = 8;
 /**
  * The words of the program a command runs at last, past every wrapper
  * and every launcher that hands its words on, such as `nice`, `setsid`
- * or `flock`; an opaque runner, or one handing on a line, is where it
- * stops. A launcher whose words read more than one way gives each
- * reading's program, as any of them may be the one that runs.
+ * or `flock`; an opaque runner is where it stops. A line handed on, as
+ * `su -c` or `script -c` hands one, gives each of its commands, as any
+ * of them may read the stdin the line was given. A launcher whose words
+ * read more than one way gives each reading's program, as any of them
+ * may be the one that runs.
  */
 export function ranAtLast(argv: string[]): string[][] {
 	return ranAtLastFrom(unwrapped(argv), 0);
@@ -67,9 +71,19 @@ function ranAtLastFrom(words: string[], depth: number): string[][] {
 
 /** What each reading of `ran`, launched by `words`, runs at last. */
 function handedOn(ran: Runs, words: string[], depth: number): string[][] {
-	if (ran.opaque !== undefined || "line" in ran) return [words];
+	if (ran.opaque !== undefined) return [words];
 	if ("either" in ran)
 		return ran.either.flatMap((one) => handedOn(one, words, depth));
+	if ("line" in ran) {
+		const { commands } = tokenize(ran.line);
+		if (commands.length === 0) return [words];
+		return commands.flatMap((simple) =>
+			ranAtLastFrom(
+				unwrapped(simple.argv.map((word) => unquote(word.text))),
+				depth + 1,
+			),
+		);
+	}
 	return ranAtLastFrom(unwrapped(ran.argv), depth + 1);
 }
 

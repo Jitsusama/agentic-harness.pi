@@ -100,7 +100,7 @@ export function givenLine(
  * one is a mistake the program refuses, so whichever is read runs
  * nothing.
  */
-function named(
+export function named(
 	name: string,
 	names: ReadonlySet<string> | undefined,
 	options: Options,

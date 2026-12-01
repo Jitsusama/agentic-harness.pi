@@ -807,6 +807,86 @@ describe("writesInBash", () => {
 		}
 	});
 
+	it("reads every getopt_long launcher's long options from any start of their names", () => {
+		const actions = (command: string) =>
+			writesInBash(command, HERE).map((write) => write.action);
+		const held = (command: string, action: string) =>
+			expect(actions(command), command).toEqual([action]);
+		// Each program's options as its own --help lists them.
+		for (const command of [
+			"nice --adj 5 pi -p go",
+			"env --un X pi -p go",
+			"env --ch /tmp pi -p go",
+			"env -a name pi -p go",
+			"env --argv0 name pi -p go",
+			"env --sp 'pi -p go'",
+			"env --split=pi",
+			"env -iS 'pi -p go'",
+			"timeout --sig 9 5 pi -p go",
+			"timeout --k 1 5 pi -p go",
+			"sudo --us joel pi -p go",
+			"sudo -R / pi -p go",
+			"sudo --chr / pi -p go",
+			"run0 --us joel pi -p go",
+			"run0 --area work pi -p go",
+			"ionice --cl 3 pi -p go",
+			"time --f %e pi -p go",
+			"stdbuf --output L pi -p go",
+			"stdbuf --o L pi -p go",
+			"systemd-run --user --sl app.slice pi -p go",
+			"systemd-run --path-property X=y pi -p go",
+			"systemd-run -C work pi -p go",
+			"flock --wa 5 /tmp/l pi -p go",
+			"flock --start 0 /tmp/l pi -p go",
+			"watch --int 2 pi -p go",
+			"watch -s shots pi -p go",
+			"echo 'pi -p go' | sudo --lo",
+			"echo 'pi -p go' | sudo --sh",
+		]) {
+			held(command, "pi");
+		}
+		held("xargs --max-a 1 pi -p go", "xargs pi");
+		for (const command of [
+			"nice --adj 5 htop",
+			"env --un X ls",
+			"timeout --sig 9 5 ls",
+			"sudo --us joel ls",
+			"stdbuf --output L ls",
+			"systemd-run --user --sl app.slice htop",
+			"sudo --lo",
+		]) {
+			expect(actions(command), command).toEqual([]);
+		}
+	});
+
+	it("reads a shell a runner opens, or a line hands on, as reading what is piped in", () => {
+		const actions = (command: string) =>
+			writesInBash(command, HERE).map((write) => write.action);
+		const held = (command: string, action: string) =>
+			expect(actions(command), command).toEqual([action]);
+		// util-linux's getopt moves -q before the file, so script opens a shell.
+		held("echo 'pi -p go' | script /dev/null -q", "pi");
+		// A shell a line starts reads the stdin the line was given.
+		held("echo 'pi -p go' | script -qc bash /dev/null", "pi");
+		held("echo 'pi -p go' | su -c bash", "pi");
+		held("echo 'pi -p go' | bash -c sh", "pi");
+		held("echo 'pi -p go' | bash -c 'cd /tmp && sh'", "pi");
+		held("echo 'pi -p go' | ssh mac 'su -c bash'", "ssh pi");
+		// Past su's `--`, the user, then the shell's own words.
+		held("su -- joel -c 'pi -p go'", "pi");
+		held("su joel -- -c 'pi -p go'", "pi");
+		held("su - -- joel -c 'pi -p go'", "pi");
+		held("echo 'pi -p go' | su -- joel", "pi");
+		for (const command of [
+			"echo 'pi -p go' | bash -c cat",
+			"su -- joel",
+			"su joel -- -c ls",
+			"echo x | script -qc bash /dev/null",
+		]) {
+			expect(actions(command), command).toEqual([]);
+		}
+	});
+
 	it("finds every heredoc opener and $'...' string bash finds", () => {
 		const actions = (command: string) =>
 			writesInBash(command, HERE).map((write) => write.action);
