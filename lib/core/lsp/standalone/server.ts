@@ -169,18 +169,23 @@ export class StandaloneServer {
 		// A fenced server's systemd-run starts with the fence's environment,
 		// so it is that which must say where the user manager is, and with
 		// which the first scope is tried.
-		const placed = serverStart(
-			launched,
-			await scopes(fenced ? fenced.env : process.env),
-		);
-		return await StandaloneServer.spawned(
-			config,
-			root,
-			fence,
-			fenced,
-			placed,
-			graceMs,
-		);
+		const here = await scopes(fenced ? fenced.env : process.env);
+		const placed = serverStart(launched, here);
+		try {
+			return await StandaloneServer.spawned(
+				config,
+				root,
+				fence,
+				fenced,
+				placed,
+				graceMs,
+			);
+		} catch (error) {
+			// This start runs once, but systemd may have refused its scope
+			// after the first one tried started, so the next tries again.
+			if (placed.scope) here.forget?.();
+			throw error;
+		}
 	}
 
 	/**

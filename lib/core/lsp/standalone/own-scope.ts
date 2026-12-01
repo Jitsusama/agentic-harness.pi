@@ -30,6 +30,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { withPi } from "../../../internal/process/stays-with-pi.ts";
 import { systemProgram } from "../../../internal/sandbox/system-program.ts";
 
 /** What every language server's scope name starts with. */
@@ -55,6 +56,12 @@ export interface ScopeSetting {
 	readonly unmade?: string;
 	/** Names the scope apart from every other server's. */
 	readonly name: string;
+	/**
+	 * Forget the first scope tried for this setting's way to the user
+	 * manager, so the next start tries one again: said when a start in a
+	 * scope failed, since systemd may refuse what it took a moment ago.
+	 */
+	readonly forget?: () => void;
 }
 
 /** How to start a server: the program and its arguments. */
@@ -78,7 +85,11 @@ const tried = new Map<string, Promise<string | undefined>>();
  * This process's setting, with `env` as the environment systemd-run
  * will start with: its platform, cgroup and files, and, where a scope
  * could be made, whether the first one tried with that environment's
- * way to the user manager started. That is tried once a process.
+ * way to the user manager started. That is tried once a process, until
+ * a start in a scope fails and forgets it. It runs the system's own
+ * systemd-run, asking its version, never a program the environment's
+ * PATH finds, since it runs outside any fence; and under
+ * {@link withPi}, as the servers' starts are.
  */
 export async function scopeSettingHere(
 	env: NodeJS.ProcessEnv = process.env,
@@ -98,7 +109,9 @@ export async function scopeSettingHere(
 		find: (program) => systemProgram(program),
 		name: `${process.pid}-${randomUUID().slice(0, 8)}`,
 	};
-	const trying = serverStart(["true"], {
+	// Where the system has no systemd-run, serverStart makes no scope.
+	const run = setting.find("systemd-run") ?? "systemd-run";
+	const trying = serverStart([run, "--version"], {
 		...setting,
 		name: `tried-${setting.name}`,
 	});
@@ -109,8 +122,12 @@ export async function scopeSettingHere(
 		first = startsIn(trying, env);
 		tried.set(way, first);
 	}
+	const kept = first;
+	const forget = () => {
+		if (tried.get(way) === kept) tried.delete(way);
+	};
 	const unmade = await first;
-	return unmade === undefined ? setting : { ...setting, unmade };
+	return unmade === undefined ? { ...setting, forget } : { ...setting, unmade };
 }
 
 /** Why `start` failed to run in its scope, or nothing when it ran. */
@@ -119,12 +136,14 @@ function startsIn(
 	env: NodeJS.ProcessEnv,
 ): Promise<string | undefined> {
 	return new Promise((done) =>
-		execFile(
-			start.command,
-			[...start.args],
-			{ env, timeout: TRIED_MS },
-			(error, _stdout, stderr) =>
-				done(error ? stderr.trim() || error.message : undefined),
+		withPi(() =>
+			execFile(
+				start.command,
+				[...start.args],
+				{ env, timeout: TRIED_MS },
+				(error, _stdout, stderr) =>
+					done(error ? stderr.trim() || error.message : undefined),
+			),
 		),
 	);
 }

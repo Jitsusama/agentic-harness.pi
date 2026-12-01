@@ -4,12 +4,15 @@
  * directly, as before.
  */
 
-import { spawnSync } from "node:child_process";
+import { ChildProcess, spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +26,7 @@ import {
 	describe,
 	expect,
 	it,
+	vi,
 } from "vitest";
 import type { ServerConfig } from "../../../../lib/core/lsp/config.ts";
 import {
@@ -33,6 +37,7 @@ import {
 	sliceOf,
 } from "../../../../lib/core/lsp/standalone/own-scope.ts";
 import { StandaloneServer } from "../../../../lib/core/lsp/standalone/server.ts";
+import { stayingWithPi } from "../../../../lib/internal/process/stays-with-pi.ts";
 import { systemProgram } from "../../../../lib/internal/sandbox/system-program.ts";
 import { until } from "../../../support/until.ts";
 
@@ -149,8 +154,48 @@ const scoped =
 	process.platform === "linux" &&
 	runtime !== undefined &&
 	existsSync(join(runtime, "bus")) &&
-	systemProgram("systemd-run") !== undefined &&
+	systemdRunKnowsExpansion() &&
 	sliceOf(readFileSync("/proc/self/cgroup", "utf8")) !== undefined;
+
+/**
+ * Whether the system's systemd-run takes --expand-environment, which
+ * systemd 254 brought; an older one refuses every scope, so these
+ * cases have nothing to run on.
+ */
+function systemdRunKnowsExpansion(): boolean {
+	const run = systemProgram("systemd-run");
+	if (run === undefined) return false;
+	const version = spawnSync(run, ["--version"], { encoding: "utf8" });
+	const release = Number(/^systemd (\d+)/u.exec(version.stdout ?? "")?.[1]);
+	return release >= 254;
+}
+
+/**
+ * A runtime folder of its own whose bus and manager's socket are the
+ * user's, so a scope tried
+ * there is tried afresh, and how to break that bus, as a user manager
+ * that stops answering does.
+ */
+function ownWayToTheManager() {
+	const folder = mkdtempSync(join(tmpdir(), "lsp-own-way-"));
+	const bus = join(folder, "bus");
+	const manager = join(folder, "systemd");
+	symlinkSync(join(runtime ?? "", "bus"), bus);
+	symlinkSync(join(runtime ?? "", "systemd"), manager);
+	return {
+		folder,
+		env: {
+			...process.env,
+			XDG_RUNTIME_DIR: folder,
+			DBUS_SESSION_BUS_ADDRESS: `unix:path=${bus}`,
+		},
+		break: () => {
+			rmSync(manager);
+			rmSync(bus);
+			writeFileSync(bus, "");
+		},
+	};
+}
 
 describe.skipIf(!scoped)("the first scope tried", () => {
 	it("says why it failed where a bus seems to be but no user manager answers", async () => {
@@ -176,6 +221,46 @@ describe.skipIf(!scoped)("the first scope tried", () => {
 	it("started where the user manager answers", () => {
 		expect(here.unmade).toBeUndefined();
 		expect(serverStart(["true"], here).scope).toBeDefined();
+	});
+
+	it("is tried again once forgotten, as after a start in a scope failed", async () => {
+		const way = ownWayToTheManager();
+		try {
+			const first = await scopeSettingHere(way.env);
+			expect(first.unmade, "the first, on the user's bus").toBeUndefined();
+			way.break();
+			first.forget?.();
+
+			const again = await scopeSettingHere(way.env);
+
+			expect(again.unmade, "tried again on a bus now broken").toBeTruthy();
+		} finally {
+			rmSync(way.folder, { recursive: true, force: true });
+		}
+	});
+
+	// It runs outside any fence, so a program the fence's PATH finds
+	// first would run there unfenced.
+	it("runs the system's own program, never one its environment's PATH finds", async () => {
+		const way = ownWayToTheManager();
+		const planted = join(way.folder, "planted");
+		mkdirSync(planted);
+		const ran = join(way.folder, "ran");
+		for (const name of ["true", "systemd-run"]) {
+			writeFileSync(join(planted, name), `#!/bin/sh\ntouch '${ran}'\n`);
+			chmodSync(join(planted, name), 0o755);
+		}
+		try {
+			const tried = await scopeSettingHere({
+				...way.env,
+				PATH: `${planted}:${process.env.PATH ?? ""}`,
+			});
+
+			expect(tried.unmade).toBeUndefined();
+			expect(existsSync(ran), "the planted true ran").toBe(false);
+		} finally {
+			rmSync(way.folder, { recursive: true, force: true });
+		}
 	});
 });
 
@@ -294,6 +379,28 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 		}
 	}, 15_000);
 
+	// Placed in jobs before systemd-run moves it, it would leave its
+	// scope empty, so systemd would refuse it.
+	it("is spawned where pi is, out of pi's placement", async () => {
+		const spawned: { file: string; staying: boolean }[] = [];
+		const spawn = ChildProcess.prototype.spawn;
+		const spy = vi
+			.spyOn(ChildProcess.prototype, "spawn")
+			.mockImplementation(function (this: ChildProcess, options) {
+				spawned.push({ file: options.file, staying: stayingWithPi() });
+				return spawn.call(this, options);
+			});
+		try {
+			server = await StandaloneServer.start(config, dir, process.execPath);
+		} finally {
+			spy.mockRestore();
+		}
+
+		expect(spawned.filter(({ file }) => file.endsWith("/systemd-run"))).toEqual(
+			[expect.objectContaining({ staying: true })],
+		);
+	}, 15_000);
+
 	it("describes its scope as a language server, never by the fence's text", async () => {
 		server = await StandaloneServer.start(config, dir, process.execPath);
 		const scope = serverCgroup().split("/").at(-1) ?? "";
@@ -308,13 +415,30 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 
 	it("starts a server that fails in its scope once, never again directly", async () => {
 		process.env.FAKE_INIT_EXIT = "1";
+		const forget = vi.fn();
+		const scopes = async (env: NodeJS.ProcessEnv) => ({
+			...(await scopeSettingHere(env)),
+			forget,
+		});
 
 		await expect(
-			StandaloneServer.start(config, dir, process.execPath),
+			StandaloneServer.start(
+				config,
+				dir,
+				process.execPath,
+				undefined,
+				undefined,
+				undefined,
+				scopes,
+			),
 		).rejects.toThrow();
 
 		const starts = readFileSync(join(dir, "starts.log"), "utf8");
 		expect(starts.split("\n").filter(Boolean)).toEqual(["start"]);
+		expect(serverCgroup().split("/").at(-1), "started in its scope").toMatch(
+			/^pi-lsp-/u,
+		);
+		expect(forget, "the next start tries a scope again").toHaveBeenCalledOnce();
 	}, 15_000);
 
 	it("ends what it left running in its scope once it has gone", async () => {
