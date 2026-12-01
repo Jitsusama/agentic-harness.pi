@@ -30,6 +30,7 @@ import { callSignal } from "./call-signal.ts";
 import { callTold, type Told } from "./call-told.ts";
 import { startClock, type Turn } from "./clock.ts";
 import type { Exec, ExecResult } from "./exec.ts";
+import { groupIo } from "./group-io.ts";
 
 /** The exit code of a command its clock stopped, as `timeout(1)` reports. */
 export const EXIT_TIMED_OUT = 124;
@@ -79,6 +80,13 @@ export interface SpawnExecOptions {
 	 * listener when absent (`call-told.ts`).
 	 */
 	told?: Told;
+	/**
+	 * End the command only once a whole `timeoutMs` passes in which its
+	 * processes read and write nothing (`group-io.ts`), so the clock
+	 * bounds a stall rather than the run. Where that can't be read, as
+	 * off Linux, the clock ends it as it would without.
+	 */
+	whileWorking?: boolean;
 	/** How long a stopped command may take to exit before it is killed. */
 	killGraceMs?: number;
 	/** How much of each stream may be held before the command is stopped. */
@@ -190,6 +198,7 @@ function runUnattended(
 						(why) => stop(EXIT_TIMED_OUT, why),
 						command,
 						options.told,
+						options.whileWorking ? stillWorking(child.pid) : undefined,
 					);
 
 		let settled = false;
@@ -229,6 +238,24 @@ function runUnattended(
 			settle({ code: code ?? 1, stdout, stderr });
 		});
 	});
+}
+
+/**
+ * Whether the group `pid` leads read or wrote anything since it was last
+ * asked, or since it started. Undefined `pid`, a child that never
+ * started, or a group that can't be read, reads as not working. Nothing
+ * is read until first asked, since a scan of `/proc` at every start
+ * would slow every call to learn what is near nothing.
+ */
+function stillWorking(pid: number | undefined): () => boolean {
+	if (pid === undefined) return () => false;
+	let last: number | undefined = 0;
+	return () => {
+		const now = groupIo(pid);
+		const moved = now !== undefined && now !== last;
+		last = now;
+		return moved;
+	};
 }
 
 /** A signal's exit code as a shell reports it: 128 and its number. */

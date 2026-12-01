@@ -60,6 +60,12 @@ export interface QueueRecord {
 	/** How many more VMs and builds would get their turns now. */
 	readonly room: RoomLeft;
 	/**
+	 * World's push gate's turns held by a walk no running job started, as
+	 * a terminal's own git, each counted among the walks running; left out
+	 * while there is none, or the gate keeps no line here.
+	 */
+	readonly walksOutside?: number;
+	/**
 	 * What the queue keeps quiet for: `call` while the person is on a call
 	 * here, when only light work starts; null otherwise.
 	 */
@@ -84,6 +90,11 @@ export interface QueueRecord {
 		readonly place?: number;
 		/** The cgroup it runs in, while it runs. */
 		readonly slice?: string;
+		/**
+		 * Running, its walk waiting for World's push gate's own turn, so it
+		 * holds no walk's place here (gate-line.ts).
+		 */
+		readonly inGateLine?: true;
 		/** Started beside a VM check, with its Nix builds capped. */
 		readonly capped?: true;
 		/** A build that takes seconds, with a turn of its own. */
@@ -181,6 +192,9 @@ export function queueRecord(
 		},
 		room: roomLeft(jobs, reading, now, rules),
 		quiet: reading.onCall === true ? { call: true } : null,
+		...(reading.walksOutside !== undefined && reading.walksOutside > 0
+			? { walksOutside: reading.walksOutside }
+			: {}),
 		jobs: [
 			...jobs.filter((job) => job.started !== undefined),
 			...waiting,
@@ -217,6 +231,7 @@ export function queueRecord(
 					? { awaited: true as const }
 					: {}),
 				...(slice !== undefined ? { slice } : {}),
+				...(job.inGateLine ? { inGateLine: true as const } : {}),
 				...(job.capped ? { capped: true as const } : {}),
 				...(job.quick ? { quick: true as const } : {}),
 				...(job.quest !== undefined ? { quest: job.quest } : {}),

@@ -11,7 +11,13 @@ import {
 	resumeDraft,
 } from "../../../../lib/core/review/index.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
-import { anchor, capabilities, question, target, thread } from "./fixtures.ts";
+import {
+	anchor,
+	capabilities,
+	question,
+	target,
+	thread,
+} from "./support/fixtures.ts";
 
 /** A provider that succeeds, or fails the named methods. */
 function forge(

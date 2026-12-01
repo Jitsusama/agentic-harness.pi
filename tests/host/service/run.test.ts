@@ -1086,7 +1086,7 @@ describe("runHost", () => {
 	// host serves, so a slow start leaves the stop that much less.
 	it("counts a stop's bounds from a signal that came while it started", async () => {
 		const signals = new EventEmitter();
-		const armed: number[] = [];
+		const armed: BackstopOptions[] = [];
 		const run = await runHost({
 			argv: ["background"],
 			// A unit stopping within 160 s, of which the backstop takes 7/8.
@@ -1100,8 +1100,8 @@ describe("runHost", () => {
 			signals,
 			ready: async () => {},
 			status: async () => {},
-			backstop: ({ within }) => {
-				armed.push(within);
+			backstop: (options) => {
+				armed.push(options);
 				return { held() {}, done() {} };
 			},
 			say: () => {},
@@ -1110,14 +1110,20 @@ describe("runHost", () => {
 		});
 		await run.stopped;
 		expect(armed, "armed once, as the stop began").toHaveLength(1);
+		const [{ within = 0, allows, before = 0 } = { within: 0 }] = armed;
 		expect(
-			armed[0],
+			within,
 			"the backstop's 140 s counts from the signal, 300 ms before the stop",
 		).toBeLessThanOrEqual(140_000 - 300);
 		expect(
-			armed[0],
+			within,
 			"nor does it count from much before the signal",
 		).toBeGreaterThan(140_000 - 10_000);
+		expect(
+			{ allows, said: before + within },
+			"its line says the whole bound, and the time before it was armed",
+		).toEqual({ allows: 140_000, said: 140_000 });
+		expect(before).toBeGreaterThanOrEqual(300);
 	});
 
 	it("parks on a stop it asks of itself as on a stop signal, as a Mac's restart does", async () => {
@@ -1231,6 +1237,7 @@ describe("runHost", () => {
 		const signals = new EventEmitter();
 		const said: string[] = [];
 		let parks = () => {};
+		let signalledWhileStarting = false;
 		const run = await runHost({
 			argv: ["background"],
 			env: { ...env(), PI_HOST_STOP_USEC: "400000" },
@@ -1248,7 +1255,8 @@ describe("runHost", () => {
 			signals,
 			// Heard as the start's first step, which then runs on a while.
 			progress: async () => {
-				if (signals.listenerCount("SIGTERM") === 0 || said.length > 1) return;
+				if (signalledWhileStarting) return;
+				signalledWhileStarting = true;
 				signals.emit("SIGTERM");
 				const heldUntil = performance.now() + SPENT_BEFORE_STOP_MS;
 				while (performance.now() < heldUntil) {
@@ -1262,6 +1270,10 @@ describe("runHost", () => {
 			places: places(),
 		});
 		try {
+			expect(signalledWhileStarting, "the signal came as it started").toBe(
+				true,
+			);
+			expect(run.signalled(), "and the host heard it").toBe(true);
 			await run.stopped;
 			const late = said.filter((line) => line.includes("not parked"));
 			expect(late, "the whole bound, not what the start left of it").toEqual([
@@ -1278,6 +1290,46 @@ describe("runHost", () => {
 			).toBeGreaterThanOrEqual(299);
 		} finally {
 			parks();
+			await run.serving.stop();
+		}
+	});
+
+	// A stop asked with no signal, as a supervisor's or a test's, has spent
+	// none of its bound before it began.
+	it("arms a stop asked with no signal with its whole bound, none of it spent", async () => {
+		const armed: BackstopOptions[] = [];
+		const held = parkingHeld();
+		const run = await runHost({
+			argv: ["background"],
+			// A unit stopping within 160 s, of which the backstop takes 7/8.
+			env: { ...env(), PI_HOST_STOP_USEC: "160000000" },
+			engine: held.engine,
+			signals: new EventEmitter(),
+			ready: async () => {},
+			status: async () => {},
+			stopWithin: 300,
+			backstop: (options) => {
+				armed.push(options);
+				return { held() {}, done() {} };
+			},
+			say: () => {},
+			report: () => {},
+			places: places(),
+		});
+		try {
+			await openedOn(run.serving.path);
+
+			await run.stop();
+			expect(run.signalled(), "no signal came").toBe(false);
+			expect(armed, "its whole bound, as before a signal counted").toEqual([
+				expect.objectContaining({
+					within: 140_000,
+					allows: 140_000,
+					before: 0,
+				}),
+			]);
+		} finally {
+			held.parks();
 			await run.serving.stop();
 		}
 	});
@@ -1321,7 +1373,9 @@ describe("runHost", () => {
 		await run.stopped;
 		expect(armed, "armed once, as the stop began").toEqual([
 			{
-				within: 140_000,
+				within: expect.any(Number),
+				allows: 140_000,
+				before: expect.any(Number),
 				file: expect.stringMatching(/\/not-parked\.json$/),
 				ids: [sessionId],
 			},

@@ -89,10 +89,15 @@ export function registerBuiltinTreeProviders(_pi: ExtensionAPI): void {
  * heavy (`treeExecOver`). One the queue doesn't take runs on the
  * unattended clock, which stands still while World's push gate holds a
  * push of a World tree behind another; only a line that starts with the
- * gate's name and says the push waits its turn holds it.
+ * gate's name and says the push waits its turn holds it. It ends git only once a whole clock passes in which git
+ * read and wrote nothing: on 1 December two pushes of four commits,
+ * starved of disk, read the repository for over ten minutes and were
+ * ended as hung, where the same push by hand took 81 seconds.
  */
 export function treeExec(signal?: AbortSignal): Exec {
-	return fetchExec(signal, UNATTENDED_LIMIT_MS);
+	return fetchExec(signal, UNATTENDED_LIMIT_MS, QUEUED_LIMIT_MS, {
+		whileWorking: true,
+	});
 }
 
 /**
@@ -109,14 +114,16 @@ export function fetchExec(
 	signal: AbortSignal | undefined,
 	timeoutMs: number,
 	queuedMs = QUEUED_LIMIT_MS,
+	{ whileWorking = false }: { whileWorking?: boolean } = {},
 ): Exec {
 	const stoppedBy = signal ? { signal } : {};
 	const inWorld = gitInEnglish({
 		...stoppedBy,
 		timeoutMs,
 		turn: WORLD_PUSH_TURN,
+		whileWorking,
 	});
-	const elsewhere = gitInEnglish({ ...stoppedBy, timeoutMs });
+	const elsewhere = gitInEnglish({ ...stoppedBy, timeoutMs, whileWorking });
 	return treeExecOver(
 		(command, args) =>
 			(command === "git" && inWorldTree(args) ? inWorld : elsewhere)(

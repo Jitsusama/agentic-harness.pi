@@ -10,7 +10,7 @@ import {
 	type ReviewTarget,
 	setVerdict,
 } from "../../../../lib/core/review/index.ts";
-import { anchor } from "./fixtures.ts";
+import { anchor } from "./support/fixtures.ts";
 
 const hosted: ReviewTarget = {
 	kind: "change",

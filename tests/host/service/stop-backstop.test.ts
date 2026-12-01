@@ -27,6 +27,10 @@ const BACKSTOP = resolve(
 /** How long the backstop waits in these cases, in ms. */
 const WITHIN_MS = 300;
 
+/** The whole bound a late-armed backstop names, and what came before it. */
+const LATE_ALLOWS_MS = 5300;
+const LATE_BEFORE_MS = 5000;
+
 /** How long a case's child may take before it counts as never ended. */
 const CHILD_MS = 10_000;
 
@@ -46,7 +50,9 @@ const ids = mode === "parked" ? [] : ["a", "b"];
 const wallClock = Date.now;
 if (mode === "stepped") Date.now = () => wallClock() + 600_000;
 if (mode === "forward") Date.now = () => wallClock() - 600_000;
-const backstop = backstopStop({ within: ${WITHIN_MS}, file, ids });
+// Armed late in its stop, as one is when the start runs on past the signal.
+const late = mode === "late" ? { allows: ${LATE_ALLOWS_MS}, before: ${LATE_BEFORE_MS} } : {};
+const backstop = backstopStop({ within: ${WITHIN_MS}, file, ids, ...late });
 Date.now = wallClock;
 if (mode === "moved") backstop.held(["b"]);
 if (mode === "done") {
@@ -142,6 +148,23 @@ describe("backstopStop", () => {
 			waitedOf(ended),
 			"counted from when it was armed, its whole bound",
 		).toBeGreaterThanOrEqual(WITHIN_MS);
+	});
+
+	it("says its wait from the signal against the whole bound when armed late", {
+		timeout: 2 * CHILD_MS,
+	}, async () => {
+		const ended = await run("late", join(dir, "not-parked.json"));
+		expect(ended.signal, `ended by its thread: ${ended.said}`).toBe("SIGKILL");
+		expect(ended.took, "after what was left, not the whole").toBeLessThan(
+			CHILD_MS / 2,
+		);
+		expect(ended.said).toMatch(
+			/its loop held past the 5300 ms its thread allows, 2 not parked/,
+		);
+		expect(
+			waitedOf(ended),
+			"the time before it was armed too",
+		).toBeGreaterThanOrEqual(LATE_BEFORE_MS + WITHIN_MS);
 	});
 
 	// F49: what is owed never passes what it was armed with.

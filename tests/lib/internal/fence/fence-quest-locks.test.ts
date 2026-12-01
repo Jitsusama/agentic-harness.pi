@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fenceArgs } from "../../../../lib/internal/fence/fence.ts";
-import { workingBwrap } from "./working-bwrap.ts";
+import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
 

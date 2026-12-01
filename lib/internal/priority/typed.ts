@@ -42,7 +42,9 @@ export function typedDir(
  * arrives while a turn runs is read into that run, since pi's loop
  * drains what was queued before its end, so it keeps the file for the
  * next turn only where it was still waiting as the run ended, which pi
- * then gives a run of its own. Errors writing are dropped: the shaper
+ * then gives a run of its own. A prompt typed while idle that an input
+ * handler takes starts no run, so the next run marks nothing for it.
+ * Errors writing are dropped: the shaper
  * then treats the turn as bulk, which is how it was before.
  */
 export function typedTurns(dir: string | undefined, pid = process.pid) {
@@ -52,6 +54,9 @@ export function typedTurns(dir: string | undefined, pid = process.pid) {
 	let running = false;
 	let typedInRun = false;
 	let held = false;
+	// A prompt the person typed while idle that has marked this pi and not
+	// yet started its run: an input handler may take it, and then none does.
+	let armed = false;
 	const mark = () => {
 		held = true;
 		file?.hold(true);
@@ -60,11 +65,38 @@ export function typedTurns(dir: string | undefined, pid = process.pid) {
 		held = false;
 		file?.hold(false);
 	};
+	const typed = () => {
+		armed = false;
+		if (running) typedInRun = true;
+		mark();
+	};
 	return {
-		/** A person's input arrived. */
-		typed() {
-			if (running) typedInRun = true;
-			mark();
+		/** A person's input arrived, or a run started for them. */
+		typed,
+		/**
+		 * A prompt the person typed arrived, `idle` when no run was under
+		 * way to read it in. It marks at once, but an idle one is held to
+		 * the run it starts, which pi starts only once every input handler
+		 * has passed it; one an extension handled starts none.
+		 */
+		promptTyped(idle: boolean) {
+			typed();
+			armed = idle;
+		},
+		/** A prompt nobody typed arrived, `idle` as for `promptTyped`. */
+		promptUntyped(idle: boolean) {
+			if (!(idle && armed)) return;
+			armed = false;
+			unmark();
+		},
+		/**
+		 * A run is starting, `byPrompt` when a prompt starts it rather than
+		 * an extension's message. A prompt the person typed that started no
+		 * run of its own marks no other.
+		 */
+		starting(byPrompt: boolean) {
+			if (armed && !byPrompt) unmark();
+			armed = false;
 		},
 		/**
 		 * The person's words were read into the run under way, which pi
@@ -93,6 +125,7 @@ export function typedTurns(dir: string | undefined, pid = process.pid) {
 		/** The session ends. */
 		stop() {
 			held = false;
+			armed = false;
 			file?.leave();
 		},
 	};

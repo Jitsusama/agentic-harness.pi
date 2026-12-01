@@ -32,6 +32,7 @@ import { promisify } from "node:util";
 import { gunzip, gunzipSync, gzip, gzipSync } from "node:zlib";
 import { isGone } from "../files/errno.ts";
 import { stateDir } from "../paths.ts";
+import { sayAttended } from "../priority/attended.ts";
 import { isRecord } from "../record.ts";
 import { writeWhole, writeWholeOff } from "../write-whole.ts";
 
@@ -159,10 +160,20 @@ export async function readWarmingCarryOff(
 	}
 }
 
-/** The carry an unpacked file holds for `sessionId`, or nothing; throws on one that won't parse. */
+/**
+ * The carry an unpacked file holds for `sessionId`, or nothing; throws on
+ * one that won't parse. Its headers come back with the person's attended
+ * mark taken off (`attended.ts`), whatever the file says: every warm sent
+ * from a carry goes out while nobody waits on it, whether the session's
+ * next start or a host warming it parked sends it, and a carry written
+ * before the mark was taken off at capture still holds it.
+ */
 function carryFrom(unpacked: Buffer, sessionId: string): WarmingCarry | null {
 	const carry: unknown = JSON.parse(unpacked.toString("utf8"));
-	return isCarry(carry) && carry.sessionId === sessionId ? carry : null;
+	if (!isCarry(carry) || carry.sessionId !== sessionId) return null;
+	const headers = { ...carry.headers };
+	sayAttended(headers, false);
+	return { ...carry, headers };
 }
 
 /** A session's carry taken back, its file removed, or nothing. */

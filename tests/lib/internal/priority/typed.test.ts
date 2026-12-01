@@ -84,6 +84,42 @@ describe("a turn a person typed", () => {
 		).toBe(false);
 	});
 
+	it("goes, for an idle prompt that started no run, once another starts or arrives", () => {
+		const turns = typedTurns(dir, 4242);
+		turns.promptTyped(true);
+		expect(turns.held(), "at the prompt").toBe(true);
+		turns.starting(false);
+		expect(turns.held(), "a run an extension's message starts").toBe(false);
+		expect(existsSync(file()), `${file()} goes with it`).toBe(false);
+
+		turns.promptTyped(true);
+		turns.promptUntyped(true);
+		expect(turns.held(), "a prompt nobody typed").toBe(false);
+	});
+
+	it("stays with the run an idle prompt started, and with a mark said since", () => {
+		const turns = typedTurns(dir, 4242);
+		turns.promptTyped(true);
+		turns.starting(true);
+		turns.began();
+		turns.starting(false);
+		expect(turns.held(), "its own run, whatever starts after").toBe(true);
+		turns.ended();
+
+		turns.promptTyped(true);
+		turns.typed();
+		turns.starting(false);
+		expect(turns.held(), "a job's result the person waits on").toBe(true);
+		turns.ended();
+
+		turns.began();
+		turns.promptTyped(false);
+		turns.promptUntyped(false);
+		turns.starting(false);
+		expect(turns.held(), "words typed into a run under way").toBe(true);
+		turns.stop();
+	});
+
 	it("goes with the run when the person's words were read into it", () => {
 		const turns = typedTurns(dir, 4242);
 		turns.began();

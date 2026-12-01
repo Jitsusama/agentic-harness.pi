@@ -5,12 +5,12 @@
  */
 
 import { readFileSync } from "node:fs";
-import { FENCE } from "../../../../lib/internal/fence/fence.ts";
+import { FENCE } from "../../../../../lib/internal/fence/fence.ts";
 import {
 	type Sandbox,
 	sandboxFor,
-} from "../../../../lib/internal/sandbox/sandbox.ts";
-import { quoted } from "../../../../lib/internal/sandbox/sandbox-shell.ts";
+} from "../../../../../lib/internal/sandbox/sandbox.ts";
+import { quoted } from "../../../../../lib/internal/sandbox/sandbox-shell.ts";
 
 /**
  * `text` with the arguments bubblewrap reads from a file written into

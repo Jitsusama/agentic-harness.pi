@@ -47,10 +47,45 @@ const carry = (sessionId = "s1"): WarmingCarry => ({
 	warms: 1,
 });
 
+/**
+ * A carry as read back: as written, with the attended mark said off, as
+ * null, which pi's header merging reads as removed.
+ */
+const asRead = (kept: WarmingCarry): WarmingCarry => ({
+	...kept,
+	headers: { ...kept.headers, "x-pi-attended": null },
+});
+
+describe("a warming carry's attended mark", () => {
+	it("is taken off as it is read, by either reader, however its name is cased", async () => {
+		// As a carry written before the mark was taken off at capture.
+		const marked = {
+			...carry(),
+			headers: {
+				"anthropic-beta": "context-1m",
+				"X-Pi-Attended": "1",
+				"x-pi-attended": "1",
+			},
+		};
+		writeWarmingCarry(dir, marked);
+		const unmarked = (read: WarmingCarry | null) =>
+			Object.entries(read?.headers ?? {}).filter(
+				([name, value]) =>
+					name.toLowerCase() === "x-pi-attended" && value !== null,
+			);
+		const here = readWarmingCarry(dir, "s1");
+		const off = await readWarmingCarryOff(dir, "s1");
+		expect(unmarked(here), "as a session's next start reads it").toEqual([]);
+		expect(unmarked(off), "as a host warming it parked reads it").toEqual([]);
+		expect(here?.headers["anthropic-beta"]).toBe("context-1m");
+		expect(off?.headers["x-pi-attended"]).toBeNull();
+	});
+});
+
 describe("a warming carry written off the thread", () => {
 	it("reads back as it was written", async () => {
 		await writeWarmingCarryOff(dir, carry());
-		expect(readWarmingCarry(dir, "s1")).toEqual(carry());
+		expect(readWarmingCarry(dir, "s1")).toEqual(asRead(carry()));
 	});
 
 	it("is readable by its owner alone, in a folder only its owner can open", async () => {
@@ -97,7 +132,7 @@ describe("a warming carry written off the thread", () => {
 describe("a warming carry read off the thread", () => {
 	it("reads back as it was written", async () => {
 		writeWarmingCarry(dir, carry());
-		expect(await readWarmingCarryOff(dir, "s1")).toEqual(carry());
+		expect(await readWarmingCarryOff(dir, "s1")).toEqual(asRead(carry()));
 	});
 
 	it("is nothing when none was kept", async () => {

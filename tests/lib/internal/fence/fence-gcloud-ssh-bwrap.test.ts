@@ -26,7 +26,7 @@ import {
 	type GcloudSsh,
 	KEY_STAND_IN,
 } from "../../../../lib/internal/fence/fence-gcloud-ssh.ts";
-import { workingBwrap } from "./working-bwrap.ts";
+import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
 

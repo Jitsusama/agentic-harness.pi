@@ -12,7 +12,7 @@ import type {
 	Message,
 	ReviewTarget,
 	Thread,
-} from "../../../../lib/core/review/index.ts";
+} from "../../../../../lib/core/review/index.ts";
 
 /** The change under review: o/r#7 on the forge. */
 export const target: ReviewTarget = {

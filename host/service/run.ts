@@ -558,6 +558,8 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 				? UNARMED
 				: (options.backstop ?? backstopStop)({
 						within,
+						allows: wholeWithin,
+						before: spent,
 						file: unparked.file,
 						ids: unparkedIds(),
 					});

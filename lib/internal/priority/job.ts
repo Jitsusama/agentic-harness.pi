@@ -194,6 +194,13 @@ export interface Room {
 	 * (gate-line.ts). Left out where the gate keeps no line here.
 	 */
 	readonly walksOutside?: number;
+	/**
+	 * When World's push gate last gave its turn, in epoch milliseconds:
+	 * the newest live held ticket's rename (gate-line.ts). Its walk maps
+	 * its packs from then, whenever the job behind it started. Left out
+	 * where the gate keeps no line here or no turn is held.
+	 */
+	readonly gateTurnSince?: number;
 	/** VMs running on the machine, queued or not. */
 	readonly vms: number;
 	/**

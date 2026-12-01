@@ -19,7 +19,7 @@ import {
 	type FenceRunAsk,
 	fenceRunText,
 } from "../../../../lib/internal/fence/fence-run.ts";
-import { deciding } from "./mac-profile.ts";
+import { deciding } from "./support/mac-profile.ts";
 
 describe("a strict session's fleets on a Mac", () => {
 	let home: string;

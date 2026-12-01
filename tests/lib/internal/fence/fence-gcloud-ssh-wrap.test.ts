@@ -22,7 +22,7 @@ import {
 	type Sandbox,
 	wrapFor,
 } from "../../../../lib/internal/sandbox/sandbox.ts";
-import { argsReadIn, linuxFence } from "./fence-stand-ins.ts";
+import { argsReadIn, linuxFence } from "./support/fence-stand-ins.ts";
 
 /** The programs the fence needs, as PATH would find them. */
 const programs: Record<string, string> = {

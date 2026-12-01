@@ -35,7 +35,7 @@ import {
 import { routedPackedRefs } from "../../../../lib/internal/fence/fence-git-route.ts";
 import { gitRun } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
-import { workingBwrap } from "./working-bwrap.ts";
+import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
 
