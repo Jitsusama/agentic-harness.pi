@@ -60,6 +60,7 @@ import {
 	questsFirstIn,
 	queueFolder,
 } from "../../lib/internal/priority/folder.ts";
+import { gateLineIn } from "../../lib/internal/priority/gate-line.ts";
 import { jobsProcs, placeChildren } from "../../lib/internal/priority/place.ts";
 import { skippedHooksRefusal } from "../../lib/internal/priority/pushes.ts";
 import {
@@ -80,6 +81,7 @@ import {
 	ownedMemoryPeakOf,
 	type Reading,
 	readRoom,
+	startedBy,
 } from "../../lib/internal/priority/room.ts";
 import {
 	darwinFactsNow,
@@ -356,6 +358,10 @@ function linuxMachine(
 			cgroupOf,
 			ownedPeakOf: (cgroup, shell) => ownedMemoryPeakOf(cgroup, shell),
 			commandsIn: (cgroup) => commandsIn(cgroup),
+			// Where World's push gate keeps its line: its own runtime folder,
+			// as an unfenced shell's gate reads it.
+			gateLine: () => gateLineIn(process.env.XDG_RUNTIME_DIR),
+			startedBy: (pid, shell) => startedBy(pid, shell),
 		},
 		room: async () => {
 			const now = Date.now();

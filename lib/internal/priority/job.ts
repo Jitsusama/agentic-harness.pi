@@ -110,6 +110,12 @@ export interface Job {
 	 */
 	readonly quick?: true;
 	/**
+	 * Set on a running walk of World's objects, as the queue last read,
+	 * while its walk waits for World's push gate's own turn, mapping no
+	 * packs, so it holds no walk's place (gate-line.ts).
+	 */
+	readonly inGateLine?: true;
+	/**
 	 * The quest its session had loaded as it asked, from the `PI_QUEST`
 	 * its commands carry, so a quest marked `queue: first` goes ahead.
 	 */
@@ -182,6 +188,12 @@ export interface Room {
 	 * records older than it and Rooms built by hand.
 	 */
 	readonly memoryFullMinute?: number;
+	/**
+	 * World's push gate's turns held by a walk no running job started, as
+	 * a terminal's own git, each counted among the walks running
+	 * (gate-line.ts). Left out where the gate keeps no line here.
+	 */
+	readonly walksOutside?: number;
 	/** VMs running on the machine, queued or not. */
 	readonly vms: number;
 	/**

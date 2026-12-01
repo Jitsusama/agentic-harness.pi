@@ -1,0 +1,284 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
+import {
+	GATE_QUEUE,
+	type GateLine,
+	gateLineIn,
+	gateLineOf,
+	placedInGateLine,
+} from "../../../../lib/internal/priority/gate-line.ts";
+import {
+	type Job,
+	nextTurn,
+	RAMP_MS,
+} from "../../../../lib/internal/priority/queue.ts";
+import {
+	job as asked,
+	dir,
+	freshFolderEachTest,
+	NOW as KEPT_AT,
+	processes,
+	ROOMY as ROOMY_HERE,
+	shellSays,
+} from "./queue-folder.ts";
+import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
+
+/** A walk of World's objects, fetching a branch, with `over` laid over it. */
+const walk = (id: string, over: Partial<Job> = {}): Job =>
+	job(id, {
+		kind: "world-walk",
+		what: "git fetch origin refs/heads/x",
+		walk: "other",
+		...over,
+	});
+
+/** A walk long past its ramp and its minute to settle. */
+const long = startedAgo(RAMP_MS + 60_000);
+
+/** A machine calm enough for two walks at once. */
+const calm = { ...ROOMY, availableGib: 100, memoryFullMinute: 0 };
+
+describe("World's push gate's line of walks", () => {
+	it("reads who waits and who holds the turn from the tickets' names", () => {
+		// As queue.rs names them: `class.placed.pid`, and `held.` before it
+		// once it holds the turn, written under a leading dot first.
+		expect(
+			gateLineOf([
+				"held.2.01796126885293940467.2433160",
+				"1.01796126885293940999.2433170",
+				"0.01796126885293941000.2433180",
+				".1.01796126885293941001.2433190",
+				"notes",
+				"1.x.y.0",
+				"3.01796126885293941002.2433200",
+				"1.01796126885293941003.0x1f4",
+				"1.01796126885293941004.1",
+			]),
+		).toEqual({ waiting: [2433170, 2433180], holding: [2433160] });
+	});
+
+	it("reads the line from the runtime folder, and none where it keeps none", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const startOf = (pid: number) => (pid === 500 ? 7 : undefined);
+		try {
+			expect(gateLineIn(runtime, startOf)).toBeUndefined();
+			mkdirSync(join(runtime, GATE_QUEUE));
+			writeFileSync(join(runtime, GATE_QUEUE, "held.2.1.500"), "500 7 git\n");
+			expect(gateLineIn(runtime, startOf)).toEqual({
+				waiting: [],
+				holding: [500],
+			});
+			expect(gateLineIn(undefined, startOf)).toBeUndefined();
+			expect(
+				gateLineIn(relative(process.cwd(), runtime), startOf),
+				"the same folder, named from wherever pi runs",
+			).toBeUndefined();
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("counts no ticket whose waiter has gone, or whose pid another took", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		// 500 runs from tick 7; 600 has gone; 700 is a later process than
+		// the one that placed its ticket at tick 3; 800 and 900 run, though
+		// their tickets don't say so; this process reads its own start.
+		const starts: Record<number, number> = {
+			500: 7,
+			700: 9,
+			800: 7,
+			900: 5,
+			[process.pid]: 1,
+		};
+		const startOf = (pid: number) => starts[pid];
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(queue, "1.1.500"), "500 7 a\n");
+			writeFileSync(join(queue, "held.2.2.600"), "600 5 b\n");
+			writeFileSync(join(queue, "held.2.3.700"), "700 3 c\n");
+			writeFileSync(join(queue, "1.4.800"), "801 7 d\n");
+			writeFileSync(join(queue, "1.5.900"), "");
+			expect(gateLineIn(runtime, startOf)).toEqual({
+				waiting: [500],
+				holding: [],
+			});
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps a held ticket it can't show dead, and reads no file that isn't one", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		const reads = (pid: number) => (pid === process.pid ? 1 : undefined);
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(queue, "held.2.1.1000"), "1000 soon\n");
+			// A pipe under a ticket's name would hold a plain read for good.
+			execFileSync("mkfifo", [join(queue, "1.2.1100")]);
+			execFileSync("mkfifo", [join(queue, "held.2.3.1200")]);
+			expect(gateLineIn(runtime, reads)).toEqual({
+				waiting: [],
+				holding: [1000, 1200],
+			});
+			writeFileSync(join(queue, "held.2.4.1300"), "1300 4 e\n");
+			expect(
+				gateLineIn(runtime, () => undefined)?.holding,
+				"where no process's start reads, every held ticket stays",
+			).toEqual([1000, 1200, 1300]);
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("counts no walk as waiting while no live ticket holds the turn", () => {
+		const placed = placedInGateLine(
+			[walk("waits", { started: long })],
+			{ waiting: [100], holding: [] },
+			{ shellOf: () => 10, startedBy: (pid, shell) => pid === shell * 10 },
+		);
+		expect(placed.jobs[0]?.inGateLine, "one waiting takes the turn next").toBe(
+			undefined,
+		);
+	});
+
+	it("marks a running walk whose shell's git waits there, and only that one", () => {
+		const shells = new Map([
+			["waits", 10],
+			["holds", 20],
+			["both", 30],
+		]);
+		// Each shell started the gate's process with its own pid and a zero.
+		const startedBy = (pid: number, shell: number) =>
+			pid === shell * 10 || pid === shell * 10 + 1;
+		const line: GateLine = { waiting: [100, 300, 999], holding: [200, 301] };
+		const placed = placedInGateLine(
+			[
+				walk("waits", { started: long }),
+				walk("holds", { started: long }),
+				walk("both", { started: long }),
+				walk("asked"),
+			],
+			line,
+			{ shellOf: (id) => shells.get(id), startedBy },
+		);
+		expect(placed.jobs.map((one) => [one.id, one.inGateLine ?? false])).toEqual(
+			[
+				["waits", true],
+				["holds", false],
+				// A shell whose git holds the turn walks, whatever else waits.
+				["both", false],
+				// A job not yet running waits in nobody's line.
+				["asked", false],
+			],
+		);
+		expect(placed.heldOutside, "every turn held is a running walk's").toBe(0);
+		const outside = placedInGateLine(
+			[walk("waits", { started: long })],
+			{ waiting: [100], holding: [700] },
+			{ shellOf: (id) => shells.get(id), startedBy },
+		);
+		expect(outside.heldOutside, "a turn no running walk holds").toBe(1);
+	});
+
+	it("gives a walk the place one waiting in the gate's line holds", () => {
+		const jobs = [
+			walk("one", { started: long }),
+			walk("two", { started: long }),
+			walk("three"),
+		];
+		expect(nextTurn(jobs, calm, NOW), "two walks run").toBeUndefined();
+		const waiting = jobs.map((one) =>
+			one.id === "two" ? { ...one, inGateLine: true as const } : one,
+		);
+		expect(nextTurn(waiting, calm, NOW)?.id).toBe("three");
+		// The turn the gate gives another, outside the queue, walks too.
+		expect(
+			nextTurn(waiting, { ...calm, walksOutside: 1 }, NOW),
+		).toBeUndefined();
+	});
+
+	it("starts a walk beside one just started that waits in the gate's line, not one mapping packs", () => {
+		const jobs = [
+			walk("one", { started: long }),
+			walk("two", { started: startedAgo(10_000), inGateLine: true }),
+			walk("three"),
+		];
+		expect(nextTurn(jobs, calm, NOW)?.id).toBe("three");
+		const settling = jobs.map((one) =>
+			one.id === "one" ? { ...one, started: startedAgo(10_000) } : one,
+		);
+		expect(
+			nextTurn(settling, calm, NOW),
+			"a walk that maps packs still settles",
+		).toBeUndefined();
+	});
+});
+
+describe("the queue keeping World's push gate's line", () => {
+	freshFolderEachTest();
+
+	/** Two walks running, their shells 201 and 202, and a third asking. */
+	const walks = (queue: ReturnType<typeof queueFolder>) => {
+		const ran = new Date(KEPT_AT - RAMP_MS - 60_000).toISOString();
+		for (const id of ["one", "two"]) {
+			queue.ask(
+				asked(id, {
+					kind: "world-walk",
+					what: "git fetch origin refs/heads/x",
+					walk: "other",
+					started: ran,
+				}),
+			);
+		}
+		queue.ask(
+			asked("three", {
+				kind: "world-walk",
+				what: "git rebase origin/main",
+				walk: "branch",
+			}),
+		);
+		shellSays("one", 201);
+		shellSays("two", 202);
+	};
+
+	/** The gate's process 301 waits, started by shell 201; 302 holds, by 202. */
+	const startedBy = (pid: number, shell: number) =>
+		pid === shell ||
+		(pid === 301 && shell === 201) ||
+		(pid === 302 && shell === 202);
+
+	it("gives a walk its turn while a running one's git waits for the gate's", () => {
+		const line: GateLine = { waiting: [301], holding: [302] };
+		const queue = queueFolder(dir, {
+			...processes,
+			gateLine: () => line,
+			startedBy,
+		});
+		walks(queue);
+		queue.keep(ROOMY_HERE, KEPT_AT, () => undefined);
+		expect(queue.hasTurn("three")).toBe(true);
+	});
+
+	it("holds it where the gate keeps no line, or its turn is held outside", () => {
+		const plain = queueFolder(dir, processes);
+		walks(plain);
+		plain.keep(ROOMY_HERE, KEPT_AT, () => undefined);
+		expect(plain.hasTurn("three"), "with no line, both walk").toBe(false);
+		const outside = queueFolder(dir, {
+			...processes,
+			gateLine: () => ({ waiting: [301], holding: [900] }),
+			startedBy,
+		});
+		outside.keep(ROOMY_HERE, KEPT_AT, () => undefined);
+		expect(
+			outside.hasTurn("three"),
+			"one walk here and the gate's own turn make two",
+		).toBe(false);
+	});
+});

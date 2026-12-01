@@ -53,6 +53,7 @@ import {
 	placeFetchedGit,
 	worldGit,
 } from "./fetched.ts";
+import { type GateLine, linedUp } from "./gate-line.ts";
 import type { Late } from "./job.ts";
 import { mayKeep } from "./keeper.ts";
 import { keptOutcomes } from "./kept-outcomes.ts";
@@ -242,6 +243,14 @@ export interface Processes {
 	 * from what the job was asked with.
 	 */
 	commandsIn?(cgroup: string): readonly string[];
+	/**
+	 * World's push gate's line of walks (gate-line.ts), or nothing where
+	 * it keeps none here. A reader that never can leaves it out, with
+	 * `startedBy`, and every walk then holds its place.
+	 */
+	gateLine?(): GateLine | undefined;
+	/** Whether `pid` is `shell` or a process `shell` started. */
+	startedBy?(pid: number, shell: number): boolean;
 }
 
 /** The machine's queue folder. */
@@ -650,7 +659,7 @@ export function queueFolder(
 			locked(now, () => {
 				// A session on older rules leaves turns to a newer one.
 				if (!mayKeep(dir, version, now)) return;
-				const reading = typeof read === "function" ? read() : read;
+				const seen = typeof read === "function" ? read() : read;
 				const standing = noteBeside(
 					jobs()
 						.filter((job) => {
@@ -661,7 +670,7 @@ export function queueFolder(
 							return false;
 						})
 						.map((job) => planned(job, now)),
-					reading,
+					seen,
 					now,
 				);
 				sweep(now);
@@ -674,7 +683,11 @@ export function queueFolder(
 					mostVms: given.mostVms ?? vmsFor(recorded(), now),
 				};
 				const first = questsFirstIn(dir);
-				const answered = answer(standing, now);
+				const { jobs: answered, room: reading } = linedUp(
+					answer(standing, now),
+					seen,
+					{ ...processes, shellOf },
+				);
 				const next = nextTurn(answered, reading, now, ruled, awaited, first);
 				const turned = next
 					? answered.map((job) =>

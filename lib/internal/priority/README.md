@@ -8,8 +8,10 @@ Many entries because each part of the queue changes for its own
 reason: the readings of the machine (`room.ts`, `room-darwin.ts`,
 `uplink.ts`, `call.ts`), the turn rules (`next-turn.ts`, `bounds.ts`),
 the order walks of World's objects wait in, by the class World's push
-gate ranks them (`walk-order.ts`, `push-class.ts`), what a command
-tells the queue through a variable its step sees (`step-variable.ts`),
+gate ranks them (`walk-order.ts`, `push-class.ts`), which walks wait
+in that gate's own line and so hold no place (`gate-line.ts`), what
+a command tells the queue through a variable its step sees
+(`step-variable.ts`),
 which steps walk World's objects, by the folder each runs in
 (`world-git-walks.ts`),
 when a job is due to start (`due-to-start.ts`), what its waiter is
