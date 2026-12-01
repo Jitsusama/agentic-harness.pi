@@ -1086,7 +1086,7 @@ describe("runHost", () => {
 	// host serves, so a slow start leaves the stop that much less.
 	it("counts a stop's bounds from a signal that came while it started", async () => {
 		const signals = new EventEmitter();
-		const armed: number[] = [];
+		const armed: BackstopOptions[] = [];
 		const run = await runHost({
 			argv: ["background"],
 			// A unit stopping within 160 s, of which the backstop takes 7/8.
@@ -1100,8 +1100,8 @@ describe("runHost", () => {
 			signals,
 			ready: async () => {},
 			status: async () => {},
-			backstop: ({ within }) => {
-				armed.push(within);
+			backstop: (options) => {
+				armed.push(options);
 				return { held() {}, done() {} };
 			},
 			say: () => {},
@@ -1110,14 +1110,20 @@ describe("runHost", () => {
 		});
 		await run.stopped;
 		expect(armed, "armed once, as the stop began").toHaveLength(1);
+		const [{ within = 0, allows, before = 0 } = { within: 0 }] = armed;
 		expect(
-			armed[0],
+			within,
 			"the backstop's 140 s counts from the signal, 300 ms before the stop",
 		).toBeLessThanOrEqual(140_000 - 300);
 		expect(
-			armed[0],
+			within,
 			"nor does it count from much before the signal",
 		).toBeGreaterThan(140_000 - 10_000);
+		expect(
+			{ allows, said: before + within },
+			"its line says the whole bound, and the time before it was armed",
+		).toEqual({ allows: 140_000, said: 140_000 });
+		expect(before).toBeGreaterThanOrEqual(300);
 	});
 
 	it("parks on a stop it asks of itself as on a stop signal, as a Mac's restart does", async () => {
@@ -1321,7 +1327,9 @@ describe("runHost", () => {
 		await run.stopped;
 		expect(armed, "armed once, as the stop began").toEqual([
 			{
-				within: 140_000,
+				within: expect.any(Number),
+				allows: 140_000,
+				before: expect.any(Number),
 				file: expect.stringMatching(/\/not-parked\.json$/),
 				ids: [sessionId],
 			},

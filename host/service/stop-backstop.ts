@@ -15,6 +15,13 @@ const STDERR = 2;
 export interface BackstopOptions {
 	/** How long from now it waits before ending the host, in ms. */
 	readonly within: number;
+	/**
+	 * What its line says the stop's thread allows, in ms from the signal,
+	 * as systemd counts; `within` by default.
+	 */
+	readonly allows?: number;
+	/** How long the stop had run before it was armed, in ms; 0 by default. */
+	readonly before?: number;
 	/** Where it marks what was unparked, for the next start to read. */
 	readonly file: string;
 	/** The conversations unparked as the stop begins. */
@@ -34,6 +41,8 @@ export interface Backstop {
 /** What the thread is handed. */
 interface Armed {
 	readonly within: number;
+	readonly allows: number;
+	readonly before: number;
 	readonly file: string;
 	readonly ids: readonly string[];
 	readonly fd: number;
@@ -57,7 +66,7 @@ const PROGRAM = `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
 const { mkdirSync, writeFileSync, writeSync } = process.getBuiltinModule("node:fs");
 const { dirname } = process.getBuiltinModule("node:path");
-const { within, file, fd, pid, began } = workerData;
+const { within, allows, before, file, fd, pid, began } = workerData;
 let ids = workerData.ids;
 parentPort.on("message", (told) => {
 	if (told === "done") process.exit(0);
@@ -77,7 +86,8 @@ function fire() {
 		setTimeout(fire, Number(short / 1000000n) + 1);
 		return;
 	}
-	const waited = Number(sinceArmed() / 1000000n);
+	// Said from the signal, as the loop's own line is, against the whole bound.
+	const waited = before + Number(sinceArmed() / 1000000n);
 	const left = ids.length > 0 ? ": " + ids.join(", ") : "";
 	// The mark first, as a write to a journal that has stopped reading can block.
 	if (ids.length > 0)
@@ -88,7 +98,7 @@ function fire() {
 			// The line names them; only the next start's note is lost.
 		}
 	try {
-		writeSync(fd, "pi-host: stopping after " + waited + " ms, its loop held past the " + within + " ms its thread allows, " + ids.length + " not parked" + left + "; ending the host from that thread\\n");
+		writeSync(fd, "pi-host: stopping after " + waited + " ms, its loop held past the " + allows + " ms its thread allows, " + ids.length + " not parked" + left + "; ending the host from that thread\\n");
 	} catch {
 		// With no journal to write to, the end still matters.
 	}
@@ -110,6 +120,8 @@ const UNARMED: Backstop = { held() {}, done() {} };
 export function backstopStop(options: BackstopOptions): Backstop {
 	const armed: Armed = {
 		within: options.within,
+		allows: options.allows ?? options.within,
+		before: options.before ?? 0,
 		file: options.file,
 		ids: [...options.ids],
 		fd: options.fd ?? STDERR,
