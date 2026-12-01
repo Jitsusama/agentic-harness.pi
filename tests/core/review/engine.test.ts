@@ -84,6 +84,27 @@ describe("probing a checkout", () => {
 		expect(probe.repoRoot).toBeUndefined();
 	});
 
+	it("says why when the guard on git refused the folder", async () => {
+		// 126, as the guard answers; git's own failures are 128.
+		const { engine, calls } = engineWith([
+			{
+				when: ["--show-toplevel"],
+				code: 126,
+				stderr:
+					"/world/trees/a/src is a repository the sandbox doesn't keep read-only\n",
+			},
+		]);
+		const probe = await engine.probe("/world/trees/a/src");
+		expect(probe, "the probe should carry the guard's reason").toEqual({
+			refused:
+				"/world/trees/a/src is a repository the sandbox doesn't keep read-only",
+		});
+		expect(
+			calls,
+			"no further git should be asked of a refused folder",
+		).toHaveLength(1);
+	});
+
 	it("reports nothing for a git dir that is not bare", async () => {
 		// Inside a work tree's .git there is no top level either, and that
 		// is no repository to claim by its git dir.
@@ -148,6 +169,31 @@ describe("resolving a reference", () => {
 		await expect(engine.resolve("what is this")).rejects.toThrow(
 			/review\.references/,
 		);
+	});
+
+	it("says the guard's reason for a bare number where git was refused in the checkout", async () => {
+		const { engine } = engineWith([
+			{
+				when: ["--show-toplevel"],
+				code: 126,
+				stderr: "/src/world is a repository the sandbox doesn't keep read-only",
+			},
+		]);
+		const refused = engine.resolve("123", "/src/world");
+		await expect(refused).rejects.toThrow(
+			"because git wouldn't run there: /src/world is a repository the sandbox doesn't keep read-only",
+		);
+		// A shape of the person's own still needs its mapping, git or no git.
+		await expect(refused).rejects.toThrow(/review\.references/);
+	});
+
+	it("blames no guard for a bare number outside any checkout", async () => {
+		const { engine } = engineWith([
+			{ when: ["--show-toplevel"], code: 128, stderr: "not a git repository" },
+		]);
+		const unclaimed = engine.resolve("123", "/src/elsewhere");
+		await expect(unclaimed).rejects.toThrow(/review\.references/);
+		await expect(unclaimed).rejects.not.toThrow(/wouldn't run there/);
 	});
 });
 
@@ -322,6 +368,21 @@ describe("a target with no host", () => {
 			upstream: { ref: "origin/main", commit: "new", behind: 3 },
 		});
 		expect(await bound.diff()).toContain("diff --git a/y");
+	});
+
+	it("says the guard's reason when git was refused in the checkout", async () => {
+		const { engine } = engineWith([
+			{
+				when: ["--show-toplevel"],
+				code: 126,
+				stderr: "/src/app is a repository the sandbox doesn't keep read-only",
+			},
+		]);
+		await expect(
+			engine.fromLocal("/src/app", { base: "main", head: "topic" }),
+		).rejects.toThrow(
+			"because git wouldn't run there: /src/app is a repository the sandbox doesn't keep read-only",
+		);
 	});
 
 	it("has no conversation to offer", async () => {

@@ -243,7 +243,7 @@ function resolveIn(
 	return {
 		resolved: false,
 		tried,
-		message: unclaimed(ids),
+		message: unclaimed(ids, probe.refused),
 	};
 }
 
@@ -274,8 +274,14 @@ function originsOwn(
 	return claimRepo(others, { ...probe, remoteUrls: [origin] }, tried);
 }
 
-/** Why nobody claimed a repo, naming a pin that names nobody. */
-function unclaimed(ids: string[]): string {
+/**
+ * Why nobody claimed a repo, naming a pin that names nobody, or the
+ * guard's reason where git was refused there, which no pin mends.
+ */
+function unclaimed(ids: string[], refused?: string): string {
+	if (refused !== undefined) {
+		return `No review provider could claim this repo, because git wouldn't run there: ${refused}`;
+	}
 	const absent = ids.filter((id) => !getReviewProvider(id));
 	const missing =
 		absent.length > 0
