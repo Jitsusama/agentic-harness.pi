@@ -411,7 +411,10 @@ describe("walks of World's objects among themselves", () => {
 		const atHome = { cwd: home, home };
 		// A cd sent to the background moves its own subshell, not the shell.
 		expect(walkOf("cd /tmp & git push", inWorld)).toBe("push");
-		expect(pushesWorld("cd /tmp & git push", inWorld)).toBe(true);
+		expect(
+			pushesWorld("cd /tmp & git push", inWorld),
+			"a backgrounded cd leaves the push in World",
+		).toBe(true);
 		for (const command of [
 			"cd ~/world/trees/x/src & git push",
 			"pushd ~/world/trees/x/src & git push",
@@ -433,11 +436,18 @@ describe("walks of World's objects among themselves", () => {
 		}
 		// A search reads from where the shell is, not where the cd went.
 		const rootSearch = "cd ~/world/trees/x/src & rg x";
-		expect(searchesWorldWhole("cd ~/world/trees/x/src && rg x", atHome)).toBe(
-			true,
-		);
-		expect(searchesWorldWhole(rootSearch, atHome)).toBe(false);
-		expect(searchesWorldWhole("cd ~/src & rg x", inWorld)).toBe(true);
+		expect(
+			searchesWorldWhole("cd ~/world/trees/x/src && rg x", atHome),
+			"a cd the shell runs moves the search into World",
+		).toBe(true);
+		expect(
+			searchesWorldWhole(rootSearch, atHome),
+			"a backgrounded cd leaves the search at home",
+		).toBe(false);
+		expect(
+			searchesWorldWhole("cd ~/src & rg x", inWorld),
+			"a backgrounded cd leaves the search in World",
+		).toBe(true);
 	});
 
 	// F76, F77, F91 of ce03a6df's round on #2506: a body that may never run
@@ -500,9 +510,13 @@ describe("walks of World's objects among themselves", () => {
 			expect(pushesWorld(command, inWorld), command).toBe(true);
 		}
 		// A block always runs, so its cd moves the shell; an array's never does.
-		expect(pushesWorld("{ cd /tmp; }; git push", inWorld)).toBe(false);
+		expect(
+			pushesWorld("{ cd /tmp; }; git push", inWorld),
+			"a block's cd moves the push out of World",
+		).toBe(false);
 		expect(
 			pushesWorld("kw=(\ncd ~/world/trees/x/src\n); git push", atTmp),
+			"an array's cd moves nothing",
 		).toBe(false);
 	});
 

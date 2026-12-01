@@ -320,7 +320,7 @@ describe("spawn through the desktop's launcher", () => {
 			id,
 			model: "fable/fable-5.2",
 		});
-		expect(result.ok).toBe(false);
+		expect(result.ok, "a model nobody here runs opens nothing").toBe(false);
 		if (result.ok) return;
 		expect(result.guidance).toContain(
 			'No model "fable/fable-5.2" is known here',
@@ -387,7 +387,10 @@ describe("spawn through the desktop's launcher", () => {
 				id,
 				model: "fable-5.2",
 			});
-			expect(result.ok).toBe(false);
+			expect(
+				result.ok,
+				"a realm starting another agent refuses a named model",
+			).toBe(false);
 			if (result.ok) return;
 			expect(result.guidance).toContain(
 				"This realm starts pi-claude for its sessions in pi's place",
@@ -403,7 +406,10 @@ describe("spawn through the desktop's launcher", () => {
 			expect(
 				parseQuestFrontMatter(readme)?.frontMatter._extra?.budget,
 			).toBeUndefined();
-			expect(nodeAsked.every((asked) => asked === "Machines")).toBe(true);
+			expect(
+				nodeAsked.every((asked) => asked === "Machines"),
+				`the node was asked only for its machines, not ${nodeAsked.join(", ")}`,
+			).toBe(true);
 			expect(nodeAsked.length).toBeGreaterThan(0);
 		} finally {
 			vi.unstubAllEnvs();
@@ -462,7 +468,10 @@ describe("spawn through the desktop's launcher", () => {
 				model: "fable-5.2",
 				machine: "other",
 			});
-			expect(result.ok).toBe(false);
+			expect(
+				result.ok,
+				"a machine starting another agent refuses a named model",
+			).toBe(false);
 			if (result.ok) return;
 			expect(result.guidance).toContain(
 				"other starts pi-claude for its sessions in pi's place",
