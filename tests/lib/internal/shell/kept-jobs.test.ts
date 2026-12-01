@@ -329,6 +329,24 @@ function stderrSaid(): { naming(text: string): string[] } {
 }
 
 /**
+ * Let the held disk go and wait on `going`, quieting what is said past
+ * the case's end, with `refused` refused meanwhile where one is named.
+ */
+async function landsQuietly(going: Promise<unknown>, refused?: Ask) {
+	if (refused !== undefined) disk.refused = refused;
+	const quiet = vi
+		.spyOn(process.stderr, "write")
+		.mockImplementation(() => true);
+	try {
+		disk.go();
+		await going;
+	} finally {
+		quiet.mockRestore();
+		if (refused !== undefined) disk.refused = undefined;
+	}
+}
+
+/**
  * What the process would say as it exits now, with the files it would
  * take back taken: nothing, once no removal runs.
  */
@@ -1095,15 +1113,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		expect(said, "a record stands, so nothing said").toEqual([]);
 		// The process would be gone here; its pool's put-back, let go only so
 		// the case ends, finds nothing left to link back and says so.
-		const late = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			late.mockRestore();
-		}
+		await landsQuietly(going);
 		expect(labelsIn(where), "its record, still").toEqual(["run j1"]);
 	});
 
@@ -1206,17 +1216,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		const going = forgetOwnKeptJob(keep);
 		await parkedByTheClock();
 		disownKeptJob(keep);
-		disk.refused = "rename";
-		const stays = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			stays.mockRestore();
-			disk.refused = undefined;
-		}
+		await landsQuietly(going, "rename");
 		forgetKeptJob(keep);
 		expect(labelsIn(where), "its record, the taker's").toEqual(["run j1"]);
 	});
@@ -1229,17 +1229,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		const going = forgetOwnKeptJob(keep);
 		await parkedByTheClock();
 		await removeKept(keep, { neverHanded: true });
-		disk.refused = "rename";
-		const stays = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			stays.mockRestore();
-			disk.refused = undefined;
-		}
+		await landsQuietly(going, "rename");
 		disk.forget();
 		forgetKeptJob(keep);
 		expect(disk.of(keep).asked, "nothing asked on the thread").toEqual([]);
@@ -1285,15 +1275,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		expect(listed(where), "nothing left set aside").not.toContainEqual(
 			expect.stringMatching(/\.gone$/),
 		);
-		const late = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			late.mockRestore();
-		}
+		await landsQuietly(going);
 		expect(labelsIn(where), "the taker's record, still").toEqual(["taken up"]);
 	});
 
