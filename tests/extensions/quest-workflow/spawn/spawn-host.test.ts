@@ -175,6 +175,18 @@ afterEach(async () => {
 	envGuard.leave();
 });
 
+/** A background spawn into this test's folder, asked of the host directly. */
+function backgroundSpawn() {
+	return {
+		kind: "background" as const,
+		questId: "QEST-1",
+		cwd: tmpRoot,
+		chosenBy: "the folder the call named",
+		env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
+		pending: join(tmpRoot, "pending"),
+	};
+}
+
 describe("spawn into a host", () => {
 	it("opens each quest's fresh session with its own quest and first words", async () => {
 		await serveHost("home", "background");
@@ -942,14 +954,7 @@ describe("spawn into a host", () => {
 	// IKQ63G, 20 November: a spawn asked again after its open timed out
 	// opened a second conversation beside the first.
 	it("sends a spawn asked again after a lost answer under the first's id, then a new one once answered", async () => {
-		const spawn = {
-			kind: "background" as const,
-			questId: "QEST-1",
-			cwd: tmpRoot,
-			chosenBy: "the folder the call named",
-			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
-			pending: join(tmpRoot, "pending"),
-		};
+		const spawn = backgroundSpawn();
 		const sent: ControlRequest[] = [];
 		let lost = true;
 		const call: ControlCall = async (_socket, request) => {
@@ -973,14 +978,7 @@ describe("spawn into a host", () => {
 	// Each spawn lists the fence's first stage under a token of its own,
 	// so a retry carries a new one and must still repeat the first's id.
 	it("repeats the lost one's id for a staged spawn asked again with a fresh token", async () => {
-		const spawn = {
-			kind: "background" as const,
-			questId: "QEST-1",
-			cwd: tmpRoot,
-			chosenBy: "the folder the call named",
-			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
-			pending: join(tmpRoot, "pending"),
-		};
+		const spawn = backgroundSpawn();
 		const sent: ControlRequest[] = [];
 		const call: ControlCall = async (_socket, request) => {
 			sent.push(request);
@@ -993,14 +991,7 @@ describe("spawn into a host", () => {
 	});
 
 	it("sends a new id when the spawn asked again asks for something else", async () => {
-		const spawn = {
-			kind: "background" as const,
-			questId: "QEST-1",
-			cwd: tmpRoot,
-			chosenBy: "the folder the call named",
-			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
-			pending: join(tmpRoot, "pending"),
-		};
+		const spawn = backgroundSpawn();
 		const sent: ControlRequest[] = [];
 		const call: ControlCall = async (_socket, request) => {
 			sent.push(request);
@@ -1013,14 +1004,7 @@ describe("spawn into a host", () => {
 	});
 
 	it("sends a new id after a refusal, which a repeat would only get again", async () => {
-		const spawn = {
-			kind: "background" as const,
-			questId: "QEST-1",
-			cwd: tmpRoot,
-			chosenBy: "the folder the call named",
-			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
-			pending: join(tmpRoot, "pending"),
-		};
+		const spawn = backgroundSpawn();
 		const sent: ControlRequest[] = [];
 		const replies: Awaited<ReturnType<ControlCall>>[] = [];
 		const call: ControlCall = async (_socket, request) => {
@@ -1079,14 +1063,7 @@ describe("spawn into a host", () => {
 	});
 
 	it("keeps the id of a yes it couldn't read, and says to check the list first", async () => {
-		const spawn = {
-			kind: "background" as const,
-			questId: "QEST-1",
-			cwd: tmpRoot,
-			chosenBy: "the folder the call named",
-			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
-			pending: join(tmpRoot, "pending"),
-		};
+		const spawn = backgroundSpawn();
 		const sent: ControlRequest[] = [];
 		const call: ControlCall = async (_socket, request) => {
 			sent.push(request);
@@ -1109,14 +1086,7 @@ describe("spawn into a host", () => {
 	// A host gone since restarts holding what the lost ask opened, but not
 	// the ask, so the spawn names it rather than only the missing host.
 	it("names an earlier unanswered spawn when it finds no host listening", async () => {
-		const spawn = {
-			kind: "background" as const,
-			questId: "QEST-1",
-			cwd: tmpRoot,
-			chosenBy: "the folder the call named",
-			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
-			pending: join(tmpRoot, "pending"),
-		};
+		const spawn = backgroundSpawn();
 		const sent: ControlRequest[] = [];
 		const call: ControlCall = async (_socket, request) => {
 			sent.push(request);
@@ -1134,14 +1104,7 @@ describe("spawn into a host", () => {
 
 	// What this send opened is nothing, but the ask it repeats may have.
 	it("names an earlier unanswered spawn when the host's client didn't load to repeat it", async () => {
-		const spawn = {
-			kind: "background" as const,
-			questId: "QEST-1",
-			cwd: tmpRoot,
-			chosenBy: "the folder the call named",
-			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
-			pending: join(tmpRoot, "pending"),
-		};
+		const spawn = backgroundSpawn();
 		const sent: ControlRequest[] = [];
 		const call: ControlCall = async (_socket, request) => {
 			sent.push(request);
