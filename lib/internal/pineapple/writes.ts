@@ -32,6 +32,7 @@ import {
 	flatten,
 	heredocRuns,
 	inlined,
+	lookaheadSpent,
 	OPENER_LINES,
 	type OpenerLines,
 	uncommented,
@@ -479,12 +480,24 @@ function readAs(command: string, lines: OpenerLines): Reading {
 	const substituted = flattened.supported
 		? [...flatten(plain, lines).substituted, ...heredocRuns(plain, lines)]
 		: [];
-	const writes = (cwd: string | undefined) => {
+	// A lookahead past its bounds guessed where comments are, so the line
+	// as given is searched by pattern too, a guess hiding nothing it holds.
+	const guessed = lookaheadSpent(command, lines);
+	const read = (cwd: string | undefined): WriteCall[] => {
 		if (line.supported) return writesOf(line, cwd);
 		if (!flattened.supported) return patternWrites(source);
 		// Its structure moves offsets and may move directories, so no
 		// command in it is said to run anywhere known.
 		return writesOf(flattened, undefined);
+	};
+	const writes = (cwd: string | undefined): WriteCall[] => {
+		const found = read(cwd);
+		if (!guessed) return found;
+		const seen = new Set(found.map((write) => write.action));
+		return [
+			...found,
+			...patternWrites(command).filter((write) => !seen.has(write.action)),
+		];
 	};
 	return { plain, source, substituted, writes };
 }

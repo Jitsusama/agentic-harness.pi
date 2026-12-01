@@ -1091,6 +1091,12 @@ describe("writesInBash", () => {
 			"((true) #')\n)\npi -p go",
 			// The shell's PID inside double quotes opens nothing.
 			`echo "$$(" #'\npi -p go`,
+			// An escaped backslash leaves its newline standing, so a `#` past it
+			// is a comment, whose `)` closes nothing.
+			"(( $( : \\\\\n# ) )\n) #$(pi -p go) ))",
+			// A lookahead that runs out of steps inside another guesses, and
+			// the line it guessed in is searched by pattern too.
+			`(( $( : ${"x".repeat(4085)} ; ((: #)\n) ) ) #$(pi -p go) ))`,
 			// An assignment's subscript is arithmetic, blanks and all.
 			"a[ 0 #$(pi -p go) ]=1",
 			"x=1 a[ 0 #$(pi -p go) ]=1",
@@ -1297,6 +1303,9 @@ describe("writesInBash", () => {
 			// Past a blank and a continued line a `#` is a comment, and a `(((`
 			// that closes is arithmetic.
 			"(( $( echo x \\\n#) #$(pi -p go) ))",
+			// Past an escaped backslash and a continued line, the `#` goes on its
+			// word.
+			"(( $( : \\\\\\\n# ) )\n) #$(pi -p go) ))",
 			"(( $( (((1)) ) #$(pi -p go) ) ))",
 			// Every lookahead nested in one shares its bounds, so a chain of them
 			// is read in one pass rather than one each.

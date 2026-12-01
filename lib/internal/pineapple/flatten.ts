@@ -167,6 +167,8 @@ interface Scanned {
 	readonly heredocs: Heredoc[];
 	readonly comments: Span[];
 	readonly ansi: Span[];
+	/** Whether a lookahead ran past its bounds, its answer a guess. */
+	readonly spent: boolean;
 }
 
 /**
@@ -181,7 +183,7 @@ interface Scanned {
 function scan(source: string, lines: OpenerLines): Scanned {
 	const spans = lines === "past-substitutions";
 	// What each `((` looked ahead from turned out to be, read once a scan.
-	const lookedAhead = new Map<number, boolean>();
+	const lookedAhead: LookedAhead = { read: new Map(), spent: false };
 	const heredocs: Heredoc[] = [];
 	const comments: Span[] = [];
 	const ansi: Span[] = [];
@@ -458,7 +460,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 	};
 
 	commands(0, false);
-	return { heredocs, comments, ansi };
+	return { heredocs, comments, ansi, spent: lookedAhead.spent };
 }
 
 /**
@@ -489,11 +491,21 @@ const ARITHMETIC_LOOKAHEAD = 4096;
 const ARITHMETIC_DEPTH = 64;
 
 /**
- * One lookahead's bounds, shared by every lookahead nested in it: the
- * answers read so far, the steps left and how deep the nesting stands.
+ * What one scan's lookaheads have read: each answer, and whether one ran
+ * past its bounds.
+ */
+interface LookedAhead {
+	readonly read: Map<number, boolean>;
+	spent: boolean;
+}
+
+/**
+ * One lookahead's bounds, shared by every lookahead nested in it: what
+ * the scan's lookaheads read, the steps left and how deep the nesting
+ * stands.
  */
 interface Lookahead {
-	readonly read: Map<number, boolean>;
+	readonly looked: LookedAhead;
 	left: number;
 	nested: number;
 }
@@ -515,22 +527,26 @@ const ARITHMETIC: ReadonlySet<Open> = new Set([
  * one closing the second, and reads arithmetic only when another `)`
  * follows it.
  *
- * Where this reading can't follow bash, a heredoc inside a substitution
- * and a lookahead past {@link ARITHMETIC_LOOKAHEAD} or
- * {@link ARITHMETIC_DEPTH}, it answers
- * arithmetic, as `scan` read every `((` before it looked ahead: there a
- * `#` and a `<<` are text, so a misreading shows the guard more of the
- * line, never less, and the bound keeps nested ones from making the walk
- * quadratic. `read` keeps each answer, so a `((` one lookahead already
- * read, nested in it, is never walked again.
+ * Where this reading can't follow bash, a heredoc inside a substitution,
+ * it answers arithmetic, where a `#` and a `<<` are text. `looked` keeps
+ * each answer, so a `((` one lookahead already read, nested in it, is
+ * never walked again.
+ *
+ * A lookahead past {@link ARITHMETIC_LOOKAHEAD} or {@link ARITHMETIC_DEPTH}
+ * answers arithmetic as a guess, and marks the scan spent, past which
+ * every lookahead in it answers the same at once. A guess may misread a
+ * comment, and its answer, kept, another lookahead from the same place,
+ * so a spent scan's line is also searched by pattern (see
+ * {@link lookaheadSpent}); the bound keeps nested ones from making the
+ * walk quadratic.
  */
 function arithmeticCloses(
 	source: string,
 	from: number,
-	read: Map<number, boolean>,
+	looked: LookedAhead,
 ): boolean {
 	return closesWithin(source, from, {
-		read,
+		looked,
 		left: ARITHMETIC_LOOKAHEAD,
 		nested: 0,
 	});
@@ -538,11 +554,20 @@ function arithmeticCloses(
 
 /** {@link arithmeticCloses} within the bounds `walk` shares. */
 function closesWithin(source: string, from: number, walk: Lookahead): boolean {
-	const known = walk.read.get(from);
+	if (walk.looked.spent) return true;
+	const known = walk.looked.read.get(from);
 	if (known !== undefined) return known;
 	const closes = closingWalk(source, from, walk);
-	walk.read.set(from, closes);
+	walk.looked.read.set(from, closes);
 	return closes;
+}
+
+/**
+ * Whether reading `source` ran a lookahead past its bounds, so where a
+ * `#` comments in it is a guess and the line is searched by pattern too.
+ */
+export function lookaheadSpent(source: string, lines: OpenerLines): boolean {
+	return scan(source, lines).spent;
 }
 
 /** {@link arithmeticCloses}'s walk, within the bounds `walk` shares. */
@@ -555,7 +580,9 @@ function closingWalk(source: string, from: number, walk: Lookahead): boolean {
 	let at = from;
 	while (at < source.length) {
 		walk.left -= 1;
-		if (walk.left < 0 || open.length > ARITHMETIC_DEPTH) return true;
+		if (walk.left < 0 || open.length > ARITHMETIC_DEPTH)
+			walk.looked.spent = true;
+		if (walk.looked.spent) return true;
 		const char = source[at];
 		const top = open.at(-1);
 		const commands = top === "$(" || top === "sub(" || top === "a(";
@@ -593,8 +620,8 @@ function closingWalk(source: string, from: number, walk: Lookahead): boolean {
 			// Among commands a `((` is arithmetic only when it closes on `))`,
 			// and else a subshell in a subshell, where a `#` comments.
 			walk.nested += 1;
-			const closes =
-				walk.nested > ARITHMETIC_DEPTH || closesWithin(source, at + 2, walk);
+			if (walk.nested > ARITHMETIC_DEPTH) walk.looked.spent = true;
+			const closes = closesWithin(source, at + 2, walk);
 			walk.nested -= 1;
 			const opened = closes ? "(" : "sub(";
 			open.push(opened, opened);
@@ -630,9 +657,25 @@ function commentAfter(
 	at: number,
 	substituted: number,
 ): boolean {
-	let back = at - 1;
-	while (source.startsWith(CONTINUED, back - 1)) back -= CONTINUED.length;
+	const back = pastContinued(source, at - 1);
 	return substituted !== back && /[ \t\n;&|()]/.test(source[back] ?? "");
+}
+
+/**
+ * Where the character at `at` stands, read back past the continued lines
+ * ending there as bash deletes them: a newline continues a line only past
+ * a backslash no backslash before it escapes, so `\\` and a newline
+ * leave the newline standing.
+ */
+function pastContinued(source: string, at: number): number {
+	let back = at;
+	while (source.startsWith(CONTINUED, back - 1)) {
+		let slashes = 1;
+		while (source[back - 1 - slashes] === "\\") slashes += 1;
+		if (slashes % 2 === 0) break;
+		back -= CONTINUED.length;
+	}
+	return back;
 }
 
 /**
@@ -734,8 +777,7 @@ function placeIn(
 		// which an escaped one never is.
 		const { step, stepBefore } = place;
 		const after = (first: RegExp): boolean => {
-			let back = step - 1;
-			while (source.startsWith(CONTINUED, back - 1)) back -= CONTINUED.length;
+			const back = pastContinued(source, step - 1);
 			return stepBefore === back && first.test(source[back] ?? "");
 		};
 		// A redirection's `>&`, `<&` and `>|` are one operator.
