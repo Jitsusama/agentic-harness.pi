@@ -2,6 +2,8 @@
 	"version": 1,
 	"home": [
 		".local/state/nix-offload/store_ed25519",
+		".local/state/nix-offload/nearby-granted",
+		".local/state/nix-offload/granted/",
 		".config/agentic-harness/google/credentials.json",
 		".config/agentic-harness/slack/credentials.json",
 		".pi/agent/vault.json",

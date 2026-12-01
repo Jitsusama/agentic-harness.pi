@@ -37,6 +37,12 @@ describe("the fence's hidden list", () => {
 		expect(HIDDEN, "the builders' key is hidden").toContain(
 			".local/state/nix-offload/store_ed25519",
 		);
+		expect(HIDDEN, "a Mac run's grant is hidden").toContain(
+			".local/state/nix-offload/nearby-granted",
+		);
+		expect(HIDDEN, "the grants' own folder is hidden whole").toContain(
+			".local/state/nix-offload/granted/",
+		);
 		expect(HIDDEN, "the host's raw heap snapshots are hidden whole").toContain(
 			".local/state/pi/agentic-harness.pi/host-service/heap-snapshots/.raw/",
 		);
