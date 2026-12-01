@@ -53,6 +53,7 @@ import {
 	placeFetchedGit,
 	worldGit,
 } from "./fetched.ts";
+import { type GateLine, placedInGateLine } from "./gate-line.ts";
 import type { Late } from "./job.ts";
 import { mayKeep } from "./keeper.ts";
 import { keptOutcomes } from "./kept-outcomes.ts";
@@ -242,6 +243,14 @@ export interface Processes {
 	 * from what the job was asked with.
 	 */
 	commandsIn?(cgroup: string): readonly string[];
+	/**
+	 * World's push gate's line of walks (gate-line.ts), or nothing where
+	 * it keeps none here. A reader that never can leaves it out, with
+	 * `startedBy`, and every walk then holds its place.
+	 */
+	gateLine?(): GateLine | undefined;
+	/** Whether `pid` is `shell` or a process `shell` started. */
+	startedBy?(pid: number, shell: number): boolean;
 }
 
 /** The machine's queue folder. */
@@ -346,6 +355,27 @@ export function queueFolder(
 	const shellOf = (id: string): number | undefined => {
 		const pid = Number(text(path(id, "pid")).trim());
 		return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+	};
+
+	/**
+	 * The jobs, each running walk waiting in World's push gate's line
+	 * marked so, and the room with the gate's turns held outside the queue
+	 * (gate-line.ts); as they were where the gate keeps no line here.
+	 */
+	const lined = (
+		given: readonly Job[],
+		reading: Reading,
+	): { readonly jobs: readonly Job[]; readonly room: Reading } => {
+		const line = processes.gateLine?.();
+		const startedBy = processes.startedBy;
+		if (line === undefined || startedBy === undefined) {
+			return { jobs: given, room: reading };
+		}
+		const placed = placedInGateLine(given, line, { shellOf, startedBy });
+		return {
+			jobs: placed.jobs,
+			room: { ...reading, walksOutside: placed.heldOutside },
+		};
 	};
 
 	const endings = keptOutcomes(outcomes, path);
@@ -650,7 +680,7 @@ export function queueFolder(
 			locked(now, () => {
 				// A session on older rules leaves turns to a newer one.
 				if (!mayKeep(dir, version, now)) return;
-				const reading = typeof read === "function" ? read() : read;
+				const seen = typeof read === "function" ? read() : read;
 				const standing = noteBeside(
 					jobs()
 						.filter((job) => {
@@ -661,7 +691,7 @@ export function queueFolder(
 							return false;
 						})
 						.map((job) => planned(job, now)),
-					reading,
+					seen,
 					now,
 				);
 				sweep(now);
@@ -674,7 +704,10 @@ export function queueFolder(
 					mostVms: given.mostVms ?? vmsFor(recorded(), now),
 				};
 				const first = questsFirstIn(dir);
-				const answered = answer(standing, now);
+				const { jobs: answered, room: reading } = lined(
+					answer(standing, now),
+					seen,
+				);
 				const next = nextTurn(answered, reading, now, ruled, awaited, first);
 				const turned = next
 					? answered.map((job) =>

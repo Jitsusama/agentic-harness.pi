@@ -614,8 +614,9 @@ export function judgeWaits(
 
 /**
  * Whether a walk of World's objects must wait for another to end: the
- * walks allowed at once are running, a quick push counting as none
- * (job.ts's `isQuick`), or it fetches main while a fetch
+ * walks allowed at once are running, a quick push and a walk waiting
+ * for World's push gate's own turn counting as none (job.ts's `isQuick`,
+ * gate-line.ts), or it fetches main while a fetch
  * of main runs, which will answer it as it ends (fetched.ts). On the
  * evening of 5 November four fetches of main waited up to 75 minutes
  * behind one already running, each to fetch the same commits again
@@ -646,7 +647,10 @@ export const WALK_SETTLES_MS = 60_000;
 
 /** The walks of World's objects running, and whether one is settling. */
 interface Walks {
-	/** Those that map packs: every one but a quick push. */
+	/**
+	 * Those that map packs: every one but a quick push or one waiting in
+	 * World's push gate's line, and the gate's turns held outside the queue.
+	 */
 	readonly running: number;
 	/** One started within {@link WALK_SETTLES_MS}. */
 	readonly settling: boolean;
@@ -725,6 +729,14 @@ function standing(
 	const stillQuick = (job: Job) =>
 		isQuick(job) && now - Date.parse(job.started as string) < QUICK_OUTRUN_MS;
 	const quickRunning = running.filter(stillQuick).length;
+	// A quick push maps no packs, so it holds no walk's place and has no
+	// pressure to settle (job.ts's `isQuick`), nor does a walk waiting for
+	// World's push gate's own turn; one holding the gate's turn that no
+	// job here runs walks all the same (gate-line.ts).
+	const walking = running.filter(
+		(job) =>
+			job.kind === "world-walk" && !isQuick(job) && job.inGateLine !== true,
+	);
 	const beside = running.filter(
 		(job) => job.kind === "build" && !stillQuick(job),
 	).length;
@@ -752,16 +764,9 @@ function standing(
 		builds,
 		quick,
 		walks: {
-			// A quick push maps no packs, so it holds no walk's place and has
-			// no pressure to settle (job.ts's `isQuick`).
-			running: running.filter(
-				(job) => job.kind === "world-walk" && !isQuick(job),
-			).length,
-			settling: running.some(
-				(job) =>
-					job.kind === "world-walk" &&
-					!isQuick(job) &&
-					now - Date.parse(job.started as string) < WALK_SETTLES_MS,
+			running: walking.length + (room.walksOutside ?? 0),
+			settling: walking.some(
+				(job) => now - Date.parse(job.started as string) < WALK_SETTLES_MS,
 			),
 		},
 	};

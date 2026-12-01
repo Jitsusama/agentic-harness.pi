@@ -449,7 +449,11 @@ export function ownedMemoryPeakOf(
 }
 
 /** Whether `pid` is `shell` or a process `shell` started, as /proc says. */
-function startedBy(pid: number, shell: number, proc: string): boolean {
+export function startedBy(
+	pid: number,
+	shell: number,
+	proc: string = KERNEL.proc,
+): boolean {
 	let at = pid;
 	for (let step = 0; step < MOST_ANCESTORS; step += 1) {
 		if (at === shell) return true;
