@@ -118,8 +118,8 @@ export function reach(
 			: "No peer on the mesh is reached by it yet.",
 		gone.length > 0
 			? gone.length === 1
-				? `${gone[0]} runs no session now: it ended, or is starting again. If it ended, nothing reads this unless a session runs under its address within the week, so send what matters to a live peer.`
-				: `${gone.join(", ")} run no session now: they ended, or are starting again. Any that ended reads this only if a session runs under its address within the week, so send what matters to a live peer.`
+				? `${gone[0]} runs no session now: it ended, or is starting again. If it ended, this may never be read, so send what matters to a live peer.`
+				: `${gone.join(", ")} run no session now: they ended, or are starting again. What any that ended is sent may never be read, so send what matters to a live peer.`
 			: "",
 		unknown.length > 0
 			? `No peer goes by ${unknown.join(", ")}; one never will if the address is wrong.`

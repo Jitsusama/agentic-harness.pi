@@ -3,7 +3,6 @@
  * every question still waiting on a peer it was put to.
  */
 
-import { homeOf } from "../../../lib/mesh/group.ts";
 import { othersOn } from "../../../lib/mesh/lease.ts";
 import {
 	clock,
@@ -135,9 +134,9 @@ export async function read(
 		named >= MOST_EXAMINED && latest.length < wanted && index >= 0 && readTo
 			? `\nRead ${named} messages under a receptor's name without finding ${wanted} to show; mesh_read with before ${shortId({ id: readTo })} reads on.`
 			: "";
-	const { present, gone } = await peers(at);
+	const present = (await peers(at)).present;
 	const hasRead = readMarks(at);
-	const receipt = receipts(at, present, gone, hasRead);
+	const receipt = receipts(at, present, hasRead);
 	const withdrawn = withdrawals(latest);
 	const state = await questionStates(
 		at,
@@ -475,40 +474,18 @@ function readMarks(at: Local): (one: Presence, id: string) => boolean {
 }
 
 /**
- * Who has a message no peer running now is meant: an address's marker
- * says whether a session under it read it before it went, and one not
- * yet read is held under it, read only if a session runs there again.
- * A session that went moves the marker of the address it signed with,
- * so an address is read through the presence that named it, as
- * readMarks reads one there. A message to groups alone has no marker.
+ * What becomes of a message no peer running now is meant: no session
+ * runs under its addresses, which may be starting again or may have
+ * ended, so it may never be read. Who read it before is not said: an
+ * address's marker may since be moved by another session signing with
+ * it, as a quest's address passes to the next session on the quest.
  */
-function unattended(
-	at: Local,
-	gone: readonly Presence[],
-	message: Message,
-): string {
-	const addressed = message.to.filter((group) => group.startsWith("@"));
-	if (addressed.length === 0) return "no peer in it runs now";
-	const marked = (group: string) =>
-		gone.find((one) => one.addresses.map(homeOf).includes(group))
-			?.addresses ?? [group.slice(1)];
-	const has = addressed
-		.filter(
-			(group) => (at.transport.lastRead(marked(group)) ?? "") >= message.id,
-		)
+function unattended(message: Message): string {
+	const addresses = message.to
+		.filter((group) => group.startsWith("@"))
 		.map((group) => group.slice(1));
-	const addresses = addressed.map((group) => group.slice(1));
-	const waiting = addresses.filter((address) => !has.includes(address));
-	return [
-		has.length > 0
-			? `${has.join(", ")} ${has.length === 1 ? "has" : "have"} it`
-			: "",
-		waiting.length > 0
-			? `held under ${waiting.join(", ")}, which no session runs now`
-			: "",
-	]
-		.filter(Boolean)
-		.join("; ");
+	if (addresses.length === 0) return "no peer in it runs now";
+	return `no session runs under ${addresses.join(", ")} now, so it may never be read`;
 }
 
 /**
@@ -520,7 +497,6 @@ function unattended(
 function receipts(
 	at: Local,
 	present: readonly Presence[],
-	gone: readonly Presence[],
 	hasRead: (one: Presence, id: string) => boolean,
 ): (message: Message) => string {
 	return (message) => {
@@ -536,7 +512,7 @@ function receipts(
 				one.addresses.length > 0 &&
 				reaches(message, one, -1),
 		);
-		if (meant.length === 0) return unattended(at, gone, message);
+		if (meant.length === 0) return unattended(message);
 		const signed = (list: readonly Presence[]) =>
 			list.map((one) => one.addresses[0]).join(", ");
 		const has = meant.filter((one) => hasRead(one, message.id));
