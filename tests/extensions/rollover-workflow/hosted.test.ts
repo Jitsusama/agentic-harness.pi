@@ -9,11 +9,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	AUTH_PUT_BACK,
 	HOSTED_ROLLOVER,
+	MODEL_NOT_SET_BACK,
 	restoreModelBeforeTurn,
 	rollOverNow,
 	rollsOver,
 } from "../../../extensions/rollover-workflow/index.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
+import { scrubbedMark } from "../../../lib/internal/secrets/words.ts";
 import {
 	forgetAuth,
 	rememberAuth,
@@ -61,6 +63,54 @@ function conversation(id: string) {
 	};
 }
 
+/**
+ * A conversation on no model whose log chose one pi keeps refusing,
+ * and whose provider's auth fails to settle with `fault`. Answers why
+ * its tell says it could not set the model back.
+ */
+async function refusedWhy(id: string, fault: string): Promise<unknown> {
+	const entries: { type: string; data: unknown }[] = [];
+	const pi = {
+		setModel: async () => false,
+		getThinkingLevel: () => "high" as const,
+		setThinkingLevel: () => {},
+		appendEntry: (type: string, data: unknown) => {
+			entries.push({ type, data });
+		},
+		events: createEventBus(),
+		registerProvider: () => {},
+	};
+	const ctx = {
+		sessionManager: {
+			getSessionId: () => id,
+			getSessionFile: () => `/sessions/${id}.jsonl`,
+			getBranch: () => [
+				{ type: "model_change", provider: PROVIDER, modelId: "faux-1" },
+			],
+		},
+		model: undefined,
+		modelRegistry: {
+			find: () => ({ provider: PROVIDER, id: "faux-1" }),
+			refresh: () => Promise.reject(new Error(fault)),
+			getProviderAuthStatus: () => ({ configured: false }),
+		},
+		hasUI: false,
+		ui: { notify: () => {} },
+	};
+	await withSession(id, () =>
+		restoreModelBeforeTurn(
+			pi as unknown as Parameters<typeof restoreModelBeforeTurn>[0],
+			ctx as unknown as Parameters<typeof restoreModelBeforeTurn>[1],
+		),
+	);
+	const told = entries.find((entry) => entry.type === MODEL_NOT_SET_BACK);
+	return told?.data && "why" in told.data ? told.data.why : undefined;
+}
+
+/** Why a tell says pi refused, ahead of why settling failed. */
+const REFUSED =
+	'its provider has no auth configured ({"configured":false}); settling it failed: ';
+
 let dispose: (() => void) | undefined;
 
 afterEach(() => {
@@ -91,6 +141,17 @@ describe("rollover in a host", () => {
 		).toMatchObject({ put: [KEY] });
 	});
 
+	it("scrubs the conversation's own key from why settling its auth failed", async () => {
+		const test = installTestHost();
+		dispose = test.dispose;
+		const key = "q7Z2x9LmP4vR8tK1wB6nY3cJ5hD0sF";
+		test.host.env("a").set(KEY, key);
+
+		const why = await refusedWhy("a", `its tool printed ${key}`);
+
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(KEY)}`);
+	});
+
 	it("never rolls over, by itself or when asked", async () => {
 		const test = installTestHost();
 		dispose = test.dispose;
@@ -100,6 +161,25 @@ describe("rollover in a host", () => {
 			rollOverNow(a.pi as Parameters<typeof rollOverNow>[0], a.ctx),
 		);
 		expect(said).toBe(HOSTED_ROLLOVER);
+	});
+});
+
+describe("why settling auth failed, on plain pi", () => {
+	it("scrubs a key before cutting the reason, so no part of it is said", async () => {
+		const lead = "x".repeat(150);
+		const fault = `${lead} sk-ant-${"a1B2".repeat(8)}`;
+
+		const why = await refusedWhy("a", fault);
+
+		expect(why).toBe(
+			`${REFUSED}${`${lead} ${scrubbedMark("Anthropic key")}`.slice(0, 160)}`,
+		);
+	});
+
+	it("says the first line with words on it", async () => {
+		const why = await refusedWhy("a", "\n  \nthe key's tool went away\nmore");
+
+		expect(why).toBe(`${REFUSED}the key's tool went away`);
 	});
 });
 

@@ -50,7 +50,10 @@ import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { formatSize } from "../../lib/internal/quest/workspace/footprint.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
-import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
+import {
+	knownSecrets,
+	scrubSecrets,
+} from "../../lib/internal/secrets/secrets.ts";
 import {
 	authOf,
 	type CarriedAuth,
@@ -465,21 +468,31 @@ async function settleAuth(
 			allowNetwork: false,
 		});
 		const error = settled.errors.get(provider);
-		return error ? reasonOf(error) : undefined;
+		return error ? reasonOf(ctx, error) : undefined;
 	} catch (error) {
-		return reasonOf(error);
+		return reasonOf(ctx, error);
 	}
 }
 
 /**
  * Why settling failed, as a tell may say it to the log, the window and
- * the orchestrator: its first line, scrubbed and cut, since a key's
- * resolving fails with whatever its tool last printed.
+ * the orchestrator: its first line with words on it, scrubbed and then
+ * cut, since a key's resolving fails with whatever its tool last
+ * printed. The secrets it knows by value are the process's and, in a
+ * host, the conversation's own, which `putBackAuth` may have just set.
  */
-function reasonOf(error: unknown): string {
+function reasonOf(ctx: SetBackContext, error: unknown): string {
 	const said = error instanceof Error ? error.message : String(error);
-	const [first = ""] = said.split("\n");
-	return scrubSecrets(first).text.slice(0, SETTLE_REASON_LENGTH);
+	const first =
+		said
+			.split("\n")
+			.map((line) => line.trim())
+			.find(Boolean) ?? "it said nothing";
+	const known = knownSecrets({
+		...process.env,
+		...sessionEnv(ctx).snapshot(),
+	});
+	return scrubSecrets(first, known).text.slice(0, SETTLE_REASON_LENGTH);
 }
 
 /**
