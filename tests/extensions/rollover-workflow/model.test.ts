@@ -37,6 +37,8 @@ const MODEL = "faux-1";
 
 /** The variable a keyed registration reads its key from, as the proxy's does. */
 const KEY_VARIABLE = "ROLLOVER_MODEL_TEST_KEY";
+/** A key a settle's fault may hold, in its words or as its name. */
+const KEY = `sk-ant-${"a1B2".repeat(8)}`;
 /** Whether the provider reads its key from `KEY_VARIABLE`. */
 let keyed: boolean;
 /** Whether the session left takes `KEY_VARIABLE` with it as it shuts down. */
@@ -406,7 +408,10 @@ describe("a session that rolls over", () => {
 
 	it.each([
 		["its kind", "Error", "an Error"],
-		["an error, when its name is no plain kind", "KEY", "an error"],
+		["its kind", "RangeError", "a RangeError"],
+		["an error, its name a key", KEY, "an error"],
+		["an error, its name a key ending in Error", `${KEY}Error`, "an error"],
+		["an error, its name holding a digit", "Sk9Error", "an error"],
 	])(
 		"says a fault settling reported as %s, never its words, when it still has no model",
 		async (_, name, said) => {
@@ -417,9 +422,8 @@ describe("a session that rolls over", () => {
 			const models = runtime.session.modelRuntime;
 			await models.refresh({ providers: [PROVIDER], allowNetwork: false });
 			const refresh = models.refresh.bind(models);
-			const key = `sk-ant-${"a1B2".repeat(8)}`;
-			const fault = new Error(`its tool printed ${key}\nand more after it`);
-			fault.name = name === "KEY" ? key : name;
+			const fault = new Error(`its tool printed ${KEY}\nand more after it`);
+			fault.name = name;
 			vi.spyOn(models, "refresh").mockImplementation(async (options) => ({
 				...(await refresh(options)),
 				errors: new Map([[PROVIDER, fault]]),
