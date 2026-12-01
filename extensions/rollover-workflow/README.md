@@ -112,9 +112,18 @@ chose last: on a typed prompt's `input`, which pi checks for a model
 before its turn prepares, and on `before_agent_start` for a turn a
 message starts, as the mesh's do.
 
-If the model can't be set back, the session says so in the window as
+pi sets a model only where its record of which providers have auth
+says so, and a fresh process fills that record only as each
+provider's auth resolves, in a host once its gateway key has. On
+2026-11-30 a fresh process took a job, said it had no model, and
+was answering 16 seconds later. So when pi refuses the model, the
+session first waits for pi to settle that provider's auth, then asks
+once more.
+
+If the model still can't be set back, the session says so in the window as
 an error, naming the model it had, why (pi has no such model, or its
-provider has no auth configured) and `/model` to choose one, and
+provider has no auth configured, with why settling it failed if it
+did) and `/model` to choose one, and
 writes the same in its log as a `model-not-set-back` entry, so the
 cause outlives the window. At startup pi says so itself.
 

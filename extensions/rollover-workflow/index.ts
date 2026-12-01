@@ -418,7 +418,8 @@ type SetBackContext = Pick<
  * provider's auth resolves: in a host, once its gateway key has. On 30
  * November 04TNWT's fresh process said it had no model, and was
  * answering 16 seconds later. So a refusal waits on that provider's
- * resolving, yes or no, and asks once more.
+ * resolving, yes or no, and asks once more, whatever the resolving
+ * reported, since its errors count catalogues as well as auth.
  */
 async function setBack(
 	pi: SetBackApi,
@@ -430,12 +431,13 @@ async function setBack(
 	if (!on) {
 		const model = ctx.modelRegistry.find(wanted.provider, wanted.modelId);
 		if (!model) return "pi has no such model";
-		const set =
-			(await pi.setModel(model)) ||
-			((await settledAuth(ctx, wanted.provider)) && (await pi.setModel(model)));
-		if (!set) {
-			const status = ctx.modelRegistry.getProviderAuthStatus(wanted.provider);
-			return `${NO_AUTH} (${JSON.stringify(status)})`;
+		if (!(await pi.setModel(model))) {
+			const unsettled = await settleAuth(ctx, wanted.provider);
+			if (!(await pi.setModel(model))) {
+				const status = ctx.modelRegistry.getProviderAuthStatus(wanted.provider);
+				const because = unsettled ? `; settling it failed: ${unsettled}` : "";
+				return `${NO_AUTH} (${JSON.stringify(status)})${because}`;
+			}
 		}
 	}
 	if (wanted.thinkingLevel && pi.getThinkingLevel() !== wanted.thinkingLevel) {
@@ -446,23 +448,21 @@ async function setBack(
 
 /**
  * Wait for pi to settle whether `provider` has auth, its record
- * brought up to date, answering whether it did: a settling that
- * failed leaves the record as it was, so asking again would change
- * nothing.
+ * brought up to date. Answers nothing once settled, or what went
+ * wrong, for a tell to say beside the refusal.
  */
-async function settledAuth(
+async function settleAuth(
 	ctx: SetBackContext,
 	provider: string,
-): Promise<boolean> {
+): Promise<string | undefined> {
 	try {
 		const settled = await ctx.modelRegistry.refresh({
 			providers: [provider],
 			allowNetwork: false,
 		});
-		return !settled.errors.has(provider);
-	} catch {
-		// A refresh that throws settled nothing; the refusal stands as pi gave it.
-		return false;
+		return settled.errors.get(provider)?.message;
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
 	}
 }
 

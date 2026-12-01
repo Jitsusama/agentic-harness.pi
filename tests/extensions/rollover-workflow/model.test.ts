@@ -22,7 +22,7 @@ import {
 	type InlineExtension,
 	SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rolloverWorkflow, {
 	AUTH_PUT_BACK,
 	COMMAND,
@@ -74,6 +74,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await runtime?.dispose();
 	runtime = undefined;
 	process.env.PI_CODING_AGENT_DIR = saved.agent;
@@ -352,14 +353,7 @@ describe("a session that rolls over", () => {
 		keyed = true;
 		process.env[KEY_VARIABLE] = "the-proxy-key";
 		runtime = await compacted();
-		// pi's record of which providers have auth says none, as a fresh
-		// process's does until the key resolves, though the key is there.
-		delete process.env[KEY_VARIABLE];
-		await runtime.session.modelRuntime.refresh({
-			providers: [PROVIDER],
-			allowNetwork: false,
-		});
-		process.env[KEY_VARIABLE] = "the-proxy-key";
+		await staleAuth(runtime);
 		loseModel(runtime);
 
 		await ask(runtime, "after");
@@ -368,6 +362,46 @@ describe("a session that rolls over", () => {
 		expect(runtime.session.model?.id).toBe(MODEL);
 		expect(notSetBack(runtime)).toEqual([]);
 		expect(heard).toEqual([]);
+	});
+
+	it("asks again when settling its provider's auth reports another fault", async () => {
+		keyed = true;
+		process.env[KEY_VARIABLE] = "the-proxy-key";
+		runtime = await compacted();
+		await staleAuth(runtime);
+		const models = runtime.session.modelRuntime;
+		const refresh = models.refresh.bind(models);
+		vi.spyOn(models, "refresh").mockImplementation(async (options) => ({
+			...(await refresh(options)),
+			errors: new Map([[PROVIDER, new Error("its catalog is unreachable")]]),
+		}));
+		loseModel(runtime);
+
+		await ask(runtime, "after");
+
+		expect(lastAnswer(runtime)).toBe("answer to after");
+		expect(notSetBack(runtime)).toEqual([]);
+	});
+
+	it("says why settling its provider's auth failed when it still has no model", async () => {
+		keyed = true;
+		process.env[KEY_VARIABLE] = "the-proxy-key";
+		runtime = await compacted();
+		await staleAuth(runtime);
+		vi.spyOn(runtime.session.modelRuntime, "refresh").mockRejectedValue(
+			new Error("the key's resolver went away"),
+		);
+		loseModel(runtime);
+
+		await expect(ask(runtime, "after")).rejects.toThrow();
+
+		expect(notSetBack(runtime)).toEqual([
+			{
+				when: "before a turn",
+				model: `${PROVIDER}/${MODEL}`,
+				why: `its provider has no auth configured (${JSON.stringify({ configured: true, source: "environment", label: KEY_VARIABLE })}); settling it failed: the key's resolver went away`,
+			},
+		]);
 	});
 
 	it("says it has no model once its provider's auth has settled with none", async () => {
@@ -422,6 +456,25 @@ function loseModel(host: AgentSessionRuntime): void {
 		provider: "unknown",
 		api: "unknown",
 	};
+}
+
+/**
+ * Leave pi's record of which providers have auth saying the session's
+ * has none, as a fresh process's does until its key resolves, though
+ * the key is there.
+ */
+async function staleAuth(host: AgentSessionRuntime): Promise<void> {
+	const key = process.env[KEY_VARIABLE];
+	delete process.env[KEY_VARIABLE];
+	await host.session.modelRuntime.refresh({
+		providers: [PROVIDER],
+		allowNetwork: false,
+	});
+	process.env[KEY_VARIABLE] = key;
+	expect(
+		host.session.modelRuntime.hasConfiguredAuth(PROVIDER),
+		"pi's record should say the provider has no auth",
+	).toBe(false);
 }
 
 /** What the session's log says about auth it had to put back. */
