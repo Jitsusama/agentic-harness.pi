@@ -20,6 +20,13 @@ const TURN: Turn = {
 	keeper: "the gate",
 };
 
+/** What the listener is told as git starts waiting at the gate. */
+const WAITS = "git waits its turn at the gate, its clock standing still";
+
+/** What the listener is told as git's turn comes after `after`. */
+const cameAfter = (after: string): string =>
+	`git's turn at the gate came after ${after}`;
+
 /** A clock of 1 s on `turn`, with what it said and was told kept. */
 function clocked(turn: Turn | undefined = TURN) {
 	const ended: string[] = [];
@@ -48,9 +55,7 @@ describe("a command's clock", () => {
 		vi.advanceTimersByTime(2_000);
 
 		expect(ended, "a wait is not run time").toEqual([]);
-		expect(told).toEqual([
-			"waiting its turn at the gate, its clock standing still",
-		]);
+		expect(told).toEqual([WAITS]);
 		clock.stop();
 	});
 
@@ -82,7 +87,7 @@ describe("a command's clock", () => {
 		clock.heard(`${waited}gate: its turn came after 3 s\n`);
 		vi.advanceTimersByTime(1_000);
 
-		expect(told[1]).toBe("its turn at the gate came after 3 s");
+		expect(told[1]).toBe(cameAfter("3 s"));
 		expect(ended).toEqual([
 			"git timed out after running 1 s, besides waiting its turn at the gate for 3 s",
 		]);
@@ -105,15 +110,13 @@ describe("a command's clock", () => {
 		vi.advanceTimersByTime(2_000);
 
 		expect(ended, "the gate may wait before ending its line").toEqual([]);
-		expect(told).toEqual([
-			"waiting its turn at the gate, its clock standing still",
-		]);
+		expect(told).toEqual([WAITS]);
 		clock.heard(
 			"gate: three pushes are ahead; this one waits its turn.\ngate: its turn came after 2 s\n",
 		);
 		expect(told, "the line's end is no second wait").toEqual([
-			"waiting its turn at the gate, its clock standing still",
-			"its turn at the gate came after 2 s",
+			WAITS,
+			cameAfter("2 s"),
 		]);
 		vi.advanceTimersByTime(1_000);
 
@@ -126,10 +129,7 @@ describe("a command's clock", () => {
 		const { clock, ended, told } = clocked();
 		clock.heard("gate: this one waits its turn\rgate: its turn came after 0 s");
 
-		expect(told).toEqual([
-			"waiting its turn at the gate, its clock standing still",
-			"its turn at the gate came after 0 ms",
-		]);
+		expect(told).toEqual([WAITS, cameAfter("0 ms")]);
 		vi.advanceTimersByTime(1_000);
 
 		expect(ended, "its run clock went on").toEqual([
@@ -147,10 +147,7 @@ describe("a command's clock", () => {
 			const { clock, told } = clocked();
 			for (const piece of pieces) clock.heard(piece);
 
-			expect(told, pieces.join(" | ")).toEqual([
-				"waiting its turn at the gate, its clock standing still",
-				"its turn at the gate came after 0 ms",
-			]);
+			expect(told, pieces.join(" | ")).toEqual([WAITS, cameAfter("0 ms")]);
 			clock.stop();
 		}
 	});
@@ -161,10 +158,7 @@ describe("a command's clock", () => {
 			"gate: this one waits its turn\rgate: its turn came after 0 s\n",
 		);
 
-		expect(told).toEqual([
-			"waiting its turn at the gate, its clock standing still",
-			"its turn at the gate came after 0 ms",
-		]);
+		expect(told).toEqual([WAITS, cameAfter("0 ms")]);
 		vi.advanceTimersByTime(1_000);
 
 		expect(ended, "its run clock went on").toEqual([
@@ -179,11 +173,7 @@ describe("a command's clock", () => {
 		);
 		vi.advanceTimersByTime(2_000);
 
-		expect(told).toEqual([
-			"waiting its turn at the gate, its clock standing still",
-			"its turn at the gate came after 0 ms",
-			"waiting its turn at the gate, its clock standing still",
-		]);
+		expect(told).toEqual([WAITS, cameAfter("0 ms"), WAITS]);
 		expect(ended, "the second wait is not run time").toEqual([]);
 		clock.stop();
 	});
@@ -238,7 +228,7 @@ describe("a command's clock", () => {
 		vi.advanceTimersByTime(2_000);
 
 		expect(ended, "the mark needs no line's end").toEqual([]);
-		expect(told).toEqual(["waiting its turn, its clock standing still"]);
+		expect(told).toEqual(["git waits its turn, its clock standing still"]);
 		clock.stop();
 	});
 

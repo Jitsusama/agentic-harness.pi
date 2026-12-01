@@ -21,11 +21,11 @@
  * hearing one only starts the clock again. A carriage return starts a
  * line as a newline does, since a gate may redraw its line with one.
  *
- * Whoever listens is told as a wait starts and as it ends, so a command
- * quiet for half an hour reads as waiting its turn rather than hung, and
- * a clock that runs out says how long the command ran and how long it
- * waited, each apart, since a run's ten minutes said alone after forty
- * reads as a clock that counted the wait.
+ * Whoever listens is told as a wait starts and as it ends, in words that
+ * name the command, so a command quiet for half an hour reads as waiting
+ * its turn rather than hung, and a clock that runs out says how long the
+ * command ran and how long it waited, each apart, since a run's ten
+ * minutes said alone after forty reads as a clock that counted the wait.
  *
  * A clock may also be told how to ask whether the command still works.
  * Then, as the run's clock runs out, a command still working gets the
@@ -166,7 +166,7 @@ export function startClock(
 		const thisWait = spent();
 		waitLeft = Math.max(0, waitLeft - thisWait);
 		timer = runFor();
-		tell(`its turn${at} came after ${inWords(thisWait)}`);
+		tell(`${command}'s turn${at} came after ${inWords(thisWait)}`);
 	};
 	const hold = (longestMs: number): void => {
 		left = Math.max(0, left - spent());
@@ -177,7 +177,7 @@ export function startClock(
 				`${command} waited its turn${at} for ${inWords(longestMs)} in all${over}, the longest its waits may take, after running ${inWords(timeoutMs - left)}`,
 			);
 		}, waitLeft);
-		tell(`waiting its turn${at}, its clock standing still`);
+		tell(`${command} waits its turn${at}, its clock standing still`);
 	};
 
 	timer = runFor();
