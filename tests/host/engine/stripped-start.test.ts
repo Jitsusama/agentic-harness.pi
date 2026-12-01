@@ -27,17 +27,30 @@ const SCRIPT = join(
 /** How long a host refused for want of its proof may take, under a busy machine. */
 const ONE_RUN_MS = 20_000;
 
+/**
+ * What the cache reads of the node it runs in, said as JSON: its
+ * version and its hooks. Whether it strips types and keeps source maps
+ * is the host's start's to say, not the node's.
+ */
+const NODE_FACTS = `
+const m = require("node:module");
+console.log(JSON.stringify({
+	version: process.version,
+	hooks: typeof m.registerHooks === "function" && typeof m.stripTypeScriptTypes === "function",
+}));
+`;
+
 let node = "";
 let home = "";
 beforeEach(({ skip }) => {
 	node = hostNodeFor(skip);
-	// A host's node the cache stands aside on keeps nothing to find.
+	// A host's node the cache stands aside on keeps nothing to find, so
+	// it is asked what the cache asks of the node it runs in.
 	const aside = whyNot({
 		env: {},
-		version: execFileSync(node, ["--version"], { encoding: "utf8" }).trim(),
 		typescript: "strip",
 		sourceMaps: false,
-		hooks: true,
+		...JSON.parse(execFileSync(node, ["-e", NODE_FACTS], { encoding: "utf8" })),
 	});
 	if (aside !== undefined) skip(`the host's node: ${aside}`);
 	home = realpathSync(mkdtempSync(join(tmpdir(), "h2-stripped-start-")));

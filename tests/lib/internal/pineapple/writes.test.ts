@@ -411,6 +411,9 @@ describe("writesInBash", () => {
 		held("taskset -c 1 pi -p go", "pi");
 		held("taskset 0x3 pi -p go", "pi");
 		held("chrt -f 10 pi -p go", "pi");
+		// A policy that takes no priority may be given none.
+		held("chrt --other pi -p go", "pi");
+		held("chrt -b pi -p go", "pi");
 		held("chrt -d -T 1000 -P 2000 -D 2000 0 pi -p go", "pi");
 		held(
 			"chrt --deadline --sched-runtime 1000 --sched-period 2000 --sched-deadline 2000 0 pi -p go",
@@ -423,6 +426,12 @@ describe("writesInBash", () => {
 		// BSD's and macOS's script runs the words after its file.
 		held("script -q /dev/null pi -p go", "pi");
 		held("script -t 0 -q out.log pi -p go", "pi");
+		// A -c past the command BSD's runs is that command's own word.
+		held("script -q /dev/null pi -p go -c x", "pi");
+		held("script -q /dev/null pi -c 'keep going'", "pi");
+		held("script -q /dev/null taskset -c 1 pi -p go", "pi");
+		// util-linux's reads a -c given after its file.
+		held("script -q /dev/null -c 'pi -p go'", "pi");
 		held("script --command='pi -p go' /dev/null", "pi");
 		held("mycelium start --need machine=mac -- worker", "mycelium start");
 		held("mycelium carry QEST-X --to mac", "mycelium carry");

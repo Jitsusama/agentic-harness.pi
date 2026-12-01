@@ -154,15 +154,18 @@ const LAUNCHERS = new Map<string, Options>([
  * Programs that run a command after their options and one word of
  * their own, the cpus `taskset` pins it to or the priority `chrt` gives
  * it. Given `-p`, the word left is a running process's id, which
- * starts nothing.
+ * starts nothing. A word of their own that only `own` may be is
+ * skipped only when it is one: chrt's priority is a number, and a
+ * policy that takes none may be given none.
  */
-const PINNERS = new Map<string, Options>([
+const PINNERS = new Map<string, Options & { readonly own?: RegExp }>([
 	["taskset", { letters: "" }],
 	[
 		"chrt",
 		{
 			letters: "TPD",
 			long: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]),
+			own: /^\d+$/,
 		},
 	],
 ]);
@@ -302,12 +305,12 @@ const SCRIPT: LineOptions = {
 };
 
 /**
- * BSD's and macOS's script's options, `-t 0` taking a value, read with
- * util-linux's: past them, its file and the words it runs.
+ * Every script's options, BSD's `-t 0` and util-linux's `-c line` each
+ * taking a value: past them, its file and the words it runs.
  */
-const SCRIPT_WORDS: Options = {
-	letters: `${SCRIPT.letters}t`,
-	long: SCRIPT.long,
+const SCRIPT_READ: Options = {
+	letters: `${SCRIPT.letters}tc`,
+	long: new Set([...(SCRIPT.long ?? []), ...SCRIPT.lines]),
 };
 
 /** The line su runs, as `givenLine` reads it. */
@@ -519,7 +522,9 @@ export function runs(name: string, args: string[]): Runs | undefined {
 	}
 	const pinner = PINNERS.get(name);
 	if (pinner !== undefined) {
-		return argvFrom(args.slice(optionsEnd(args, pinner) + 1));
+		const end = optionsEnd(args, pinner);
+		const own = pinner.own?.test(args[end] ?? "") ?? true;
+		return argvFrom(args.slice(own ? end + 1 : end));
 	}
 	const launcher = LAUNCHERS.get(name);
 	return launcher === undefined
@@ -555,11 +560,16 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 	[
 		"script",
 		(args) => {
-			const line = givenLine(args, SCRIPT);
+			// Past script's options and its file, BSD's runs the words that
+			// follow as a command, -c among them its own; util-linux's
+			// refuses a second word there but still reads options after the
+			// file, its line from a -c among them.
+			const end = optionsEnd(args, SCRIPT_READ);
+			const after = args.slice(end + 1);
+			const command = after[0] !== undefined && !after[0].startsWith("-");
+			const line = givenLine(command ? args.slice(0, end) : args, SCRIPT);
 			if (line !== undefined) return { line };
-			// Given no line, BSD's runs the words after its file; util-linux's
-			// refuses them, so reading them holds nothing it would run.
-			return argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1));
+			return command ? argvFrom(after) : undefined;
 		},
 	],
 ]);
