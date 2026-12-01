@@ -1657,6 +1657,53 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		).toBe(false);
 	});
 
+	it("empties a Mac run's grant and the grants' folder where they are, and lays nothing where they aren't", () => {
+		const offload = `${home}/.local/state/nix-offload`;
+		const grant = `${offload}/nearby-granted`;
+		const granted = `${offload}/granted`;
+		const place = {
+			home,
+			runtimeDir: "/run/user/1000",
+			cwd: tree,
+			ownGitFolder: own,
+		};
+		const given = fenceArgs(
+			place,
+			diskOf([
+				grant,
+				`${granted}/grant`,
+				`${offload}/runs.jsonl`,
+				`${tree}/.git`,
+			]),
+		);
+		const at = given.lastIndexOf(grant);
+		expect(given.slice(at - 2, at + 1), "the grant reads empty").toEqual([
+			"--ro-bind",
+			"/dev/null",
+			grant,
+		]);
+		const folder = given.lastIndexOf(granted);
+		expect(
+			given.slice(folder - 3, folder + 1),
+			"the grants' folder is emptied and read-only",
+		).toEqual(["--tmpfs", granted, "--remount-ro", granted]);
+		expect(given, "nothing is bound inside the emptied folder").not.toContain(
+			`${granted}/grant`,
+		);
+		expect(
+			given,
+			"nix-offload's own records are left as they are",
+		).not.toContain(`${offload}/runs.jsonl`);
+		const bare = fenceArgs(
+			place,
+			diskOf([`${offload}/runs.jsonl`, `${tree}/.git`]),
+		);
+		expect(
+			[bare.includes(grant), bare.includes(granted)],
+			"neither, missing, gets a mount, which bubblewrap would refuse",
+		).toEqual([false, false]);
+	});
+
 	it("empties the logins pi's own tools read outside the fence, for commands and pi's file tools alike", () => {
 		const logins = [
 			`${home}/.config/agentic-harness/google/credentials.json`,
