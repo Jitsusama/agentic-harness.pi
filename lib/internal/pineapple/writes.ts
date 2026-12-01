@@ -461,6 +461,12 @@ const DEFUSED_OPENER = "\uE000\uE000";
 const DEFUSED = new RegExp(DEFUSED_OPENER, "g");
 
 /**
+ * Its character as the line's own, which goes in its place first, so
+ * none in the line passes for a stand-in.
+ */
+const STAND_IN = /\uE000/g;
+
+/**
  * The line as the command model reads it, with each `<<` left in it
  * read as plain text. Every heredoc has been inlined, so one left is
  * quoted or never closed, and the model, which finds heredocs without
@@ -469,7 +475,9 @@ const DEFUSED = new RegExp(DEFUSED_OPENER, "g");
  * line still holds the heredoc it opens.
  */
 function defusedLine(source: string): CommandLine {
-	const read = tokenize(source.replace(HEREDOC_OPENER, DEFUSED_OPENER));
+	const read = tokenize(
+		source.replace(STAND_IN, "\uFFFD").replace(HEREDOC_OPENER, DEFUSED_OPENER),
+	);
 	const word = (each: Word): Word => ({
 		...each,
 		text: each.text.replace(DEFUSED, "<<"),

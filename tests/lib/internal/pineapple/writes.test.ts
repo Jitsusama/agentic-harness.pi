@@ -734,6 +734,9 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | script -q /dev/null", "pi");
 		held("echo 'pi -p go' | script", "pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
+		// A handed-on line's $'...' strings are read as bash reads them.
+		held(`echo 'pi -p go' | sh -c "\\$'bash'"`, "pi");
+		held(`echo 'pi -p go' | sh -c "cat | \\$'ba\\\\x73h'"`, "pi");
 		// A launcher read each way spends no level on it, so a chain as long
 		// as one read only as valued still reaches its shell.
 		held(`echo 'pi -p go' | ${"nice --adj 1 ".repeat(7)}bash`, "pi");
@@ -876,12 +879,26 @@ describe("writesInBash", () => {
 			`su ${"--sh x ".repeat(5)}-c'pi -p go'`,
 			`su ${"--sh x ".repeat(5)}--command='pi -p go'`,
 			`script ${"--log-o x ".repeat(5)}-c'pi -p go'`,
+			// Held for the options alone, the line it runs read for nothing.
+			`su ${"--sh x ".repeat(5)}-c true`,
+			`su ${"--sh x ".repeat(5)}--command=true`,
+			`script ${"--log-o x ".repeat(5)}-c true`,
 		]) {
 			expect(actions(command).length, command).toBeGreaterThan(0);
 		}
-		// env reads the words its -S splits as its own.
+		// env reads the words its -S splits as its own, split as GNU env
+		// splits them: quotes, backslashes and \_ for a space.
 		held("env -S 'A=1 pi -p go'", "pi");
 		held("env -S '-u X pi -p go'", "pi");
+		held(`env -S "'pi' -p go"`, "pi");
+		held(`env -S '"pi" -p go'`, "pi");
+		held(`env -S "p''i -p go"`, "pi");
+		held("env -S 'pi\\_-p\\_go'", "pi");
+		held(`env -S "A='1 2' pi -p go"`, "pi");
+		expect(actions(`env -S "'ls' -l"`)).toEqual([]);
+		// GNU env refuses an escape it doesn't know and runs nothing, but
+		// another env may split the string on its blanks and run it.
+		held("env -S 'pi -p go \\q'", "pi");
 		held("xargs --max-a 1 pi -p go", "xargs pi");
 		for (const command of [
 			"nice --adj 5 htop",
@@ -947,6 +964,32 @@ describe("writesInBash", () => {
 			"git push",
 		);
 		held("$'pi' -p go", "pi");
+		// Each escape bash reads in one, as bash reads it.
+		held("$'p\\x69' -p go", "pi");
+		held("$'p\\151' -p go", "pi");
+		held("$'p\\u0069' -p go", "pi");
+		held("$'\\x70i' -p go", "pi");
+		held("$'pi\\x00x' -p go", "pi");
+		held("$'p\\x{69}' -p go", "pi");
+		held("$'\\x{70}i' -p go", "pi");
+		held("$'p\\x{10000000000000069}' -p go", "pi");
+		// $'\c\\' takes both backslashes, so the newline after them is one.
+		held("bash -c $'\\c\\\\\\npi -p go'", "pi");
+		// A decoded newline is the string's, never the end of a heredoc's
+		// opener line.
+		held("cat <<EOF $'\\n' ; pi -p go\nhi\nEOF", "pi");
+		// An opener line ends where the shell's own reading of it does: a
+		// `#` inside a word starts no comment, so its quote spans lines.
+		held("cat <<EOF a\\ #'\n'\nEOF\npi -p go", "pi");
+		held("cat <<EOF $(true)#'\n'\nEOF\npi -p go", "pi");
+		// A quote nested in a substitution, or a backtick's, ends nothing.
+		held('cat <<EOF "$(echo ")")"\nEOF\npi -p go\n"', "pi");
+		held('cat <<EOF `echo "`\nEOF\npi -p go\n"', "pi");
+		// A comment on the opener line is text, its apostrophe no quote, so
+		// the body ends where the shell ends it and the quote after is seen.
+		held("cat <<EOF # don't\nEOF\n# it's\necho '\nEOF\n#'; pi -p go", "pi");
+		// A line's own private-use pair is no stand-in for a `<<`.
+		held("bash -c 'cat \uE000\uE000EOF\npi -p go\nEOF'", "pi");
 		held('echo "<<EOF"\nx=$(pi -p go)\nEOF', "pi");
 		held("cat <<A <<B > f\nit's\nA\nit's\nB\npi -p go", "pi");
 		held("cat <<A > f && cat <<B > g\na\nA\nb\nB\npi -p go", "pi");

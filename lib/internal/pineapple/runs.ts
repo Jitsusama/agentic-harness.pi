@@ -37,6 +37,7 @@ import {
 	shortenedAt,
 	takesNext,
 } from "./options.ts";
+import { splitWords } from "./split-string.ts";
 
 /**
  * What a command runs: its words, a line a shell reads, or, where its
@@ -270,6 +271,8 @@ export function unwrapped(argv: string[]): string[] {
  * The words `env -S` splits its string into, when this is that option,
  * as getopt_long reads it: `-S` ending a cluster or holding the rest of
  * it, or `--split-string` or a start of it, and how many words it takes.
+ * A string GNU env refuses is split on blanks alone, as another env may
+ * run it so.
  */
 function splitString(
 	word: string,
@@ -278,7 +281,10 @@ function splitString(
 	const valued = (value: string | undefined, takes: number) =>
 		value === undefined
 			? undefined
-			: { words: value.split(/\s+/).filter(Boolean), takes };
+			: {
+					words: splitWords(value) ?? value.split(/\s+/).filter(Boolean),
+					takes,
+				};
 	if (word.startsWith("--")) {
 		const equals = word.indexOf("=");
 		if (!named(equals < 0 ? word : word.slice(0, equals), SPLIT, ENV))

@@ -31,6 +31,8 @@
  * take their bodies in turn, each after the last one's closer.
  */
 
+import { ansiDecoded } from "./ansi-escapes.ts";
+
 /** A line, flattened, and the substitutions its double quotes run. */
 export interface Flattened {
 	readonly line: string;
@@ -96,14 +98,15 @@ const DELIMITER_QUOTING = /\\(.)|'([^']*)'|"([^"]*)"/g;
 /**
  * The heredoc whose `<<` is at `at`, closed by a line holding only its
  * delimiter, which a `<<-` may indent with tabs; none when it never is.
- * Its body starts on the line after its opener, or after the closer of
- * the last of `earlier` opened on the same line.
+ * Its body starts past `lineEnd`, its opener line's end, or after the
+ * closer of the last of `earlier` opened on the same line.
  */
 function heredocAt(
 	source: string,
 	at: number,
 	nested: boolean,
 	earlier: readonly Heredoc[],
+	lineEnd: number,
 ): Heredoc | undefined {
 	OPENER.lastIndex = at;
 	const opener = OPENER.exec(source);
@@ -114,8 +117,6 @@ function heredocAt(
 		(_, escaped, single, double) => escaped ?? single ?? double ?? "",
 	);
 	const openerEnd = at + whole.length;
-	const lineEnd = source.indexOf("\n", openerEnd);
-	if (lineEnd < 0) return undefined;
 	const before = earlier
 		.filter((heredoc) => heredoc.lineEnd === lineEnd)
 		.at(-1);
@@ -153,11 +154,22 @@ interface Scanned {
  * Walk a line as the shell reads it, for its heredocs and comments. A
  * word is under way after any character but a blank or an operator, and
  * after a substitution's `)`, which ends no word as a subshell's does.
+ * A heredoc's body starts past the first newline this walk reaches after
+ * its `<<`, as the shell reads bodies, so a newline in a quote or a
+ * comment's quote never ends its opener line.
  */
 function scan(source: string): Scanned {
 	const heredocs: Heredoc[] = [];
 	const comments: Span[] = [];
 	const ansi: Span[] = [];
+	// The `<<` of each heredoc whose opener line hasn't ended yet.
+	const opened: { at: number; nested: boolean }[] = [];
+	const lineEnds = (lineEnd: number) => {
+		for (const { at, nested } of opened.splice(0)) {
+			const heredoc = heredocAt(source, at, nested, heredocs, lineEnd);
+			if (heredoc) heredocs.push(heredoc);
+		}
+	};
 	const bodyAt = (at: number) =>
 		heredocs.find((heredoc) => at >= heredoc.start && at < heredoc.end);
 
@@ -200,8 +212,7 @@ function scan(source: string): Scanned {
 				at += 3;
 				word = false;
 			} else if (source.startsWith("<<", at)) {
-				const heredoc = heredocAt(source, at, nested, heredocs);
-				if (heredoc) heredocs.push(heredoc);
+				opened.push({ at, nested });
 				at += 2;
 				word = false;
 			} else if (char === "(") {
@@ -213,6 +224,7 @@ function scan(source: string): Scanned {
 				word = parens.pop() ?? false;
 				at += 1;
 			} else {
+				if (char === "\n") lineEnds(at);
 				word = !/[\s;&|<>]/.test(char);
 				at += 1;
 			}
@@ -254,17 +266,15 @@ function ansiQuoted(source: string, from: number): number | undefined {
 
 /**
  * The line with each `$'...'` string, which the command model doesn't
- * know, made a plain single-quoted one: an escaped quote or backslash
- * taken as itself, and an apostrophe closed, double-quoted and reopened,
- * as {@link inlined} does. Other escapes stay as written.
+ * know, made a plain single-quoted one: each escape read as bash reads
+ * it (ansi-escapes.ts), and an apostrophe closed, double-quoted and
+ * reopened, as {@link inlined} does.
  */
 export function ansiUnquoted(source: string): string {
 	let line = "";
 	let at = 0;
 	for (const span of scan(source).ansi) {
-		const inner = source
-			.slice(span.start + 2, span.end - 1)
-			.replace(/\\(['\\])/g, "$1");
+		const inner = ansiDecoded(source.slice(span.start + 2, span.end - 1));
 		line += `${source.slice(at, span.start)}'${inner.replaceAll("'", `'"'"'`)}'`;
 		at = span.end;
 	}
