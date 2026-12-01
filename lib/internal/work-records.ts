@@ -22,6 +22,7 @@ import { join, resolve, sep } from "node:path";
 import type { HeldTree } from "../core/work/broker.ts";
 import {
 	createTreeMemory,
+	type HeldStill,
 	holdRecordWrites,
 	type RecordsRead,
 	recallOff,
@@ -827,11 +828,16 @@ async function readNow(
 	const through = recordWritesSoFar();
 	const letGo = holdRecordWrites(dir, through);
 	const at = recordDirKey(dir);
-	const mine: AskedReading = {
-		through,
-		since: Date.now(),
-		read: recordsOff(dir),
+	let firstTried = (_held: HeldStill | undefined): void => {
+		// Replaced at once by the promise's own.
 	};
+	const firstTry = new Promise<HeldStill | undefined>((heard) => {
+		firstTried = heard;
+	});
+	const read = recordsOff(dir, firstTried);
+	// A reading that fails before its first try ends vouches for no one.
+	read.catch(() => firstTried(undefined));
+	const mine: AskedReading = { through, since: Date.now(), read, firstTry };
 	asked.set(at, mine);
 	waits.on = mine;
 	const ended = (): void => {
@@ -893,8 +899,14 @@ async function joinedReading(
 	try {
 		const seen = await Promise.race([recordsStampOff(dir), waits.quit]);
 		if (seen === undefined) return undefined;
+		// Only the reading's first try can vouch, so this ask waits no
+		// longer than it for a reading the folder moved under.
+		const first = await Promise.race([under.firstTry, waits.quit]);
+		if (!vouchesFor(first, seen)) return undefined;
 		const read = await Promise.race([under.read, waits.quit]);
-		if (read === undefined || !vouchesFor(read, seen)) return undefined;
+		if (read === undefined || !vouchesFor(read.heldStill, seen)) {
+			return undefined;
+		}
 		return await heldAfter(dir, session, read, folder, under, started);
 	} catch {
 		// Its own ask says why it failed; this one reads afresh.
@@ -926,15 +938,17 @@ async function heldAfter(
 }
 
 /**
- * Whether `read` saw the folder as it stood at `seen`: it held still
- * through the reading at that stamp, first looked at clear of the
- * folder's last write by more than a coarse clock's tick.
+ * Whether a reading that `held` still saw the folder as it stood at
+ * `seen`: it held still through its first try at that stamp, first
+ * looked at clear of the folder's last write by more than a coarse
+ * clock's tick.
  */
-function vouchesFor(read: RecordsRead, seen: string | undefined): boolean {
+function vouchesFor(
+	held: HeldStill | undefined,
+	seen: string | undefined,
+): boolean {
 	return (
-		seen !== undefined &&
-		read.heldStill?.stamp === seen &&
-		read.heldStill.clearOfWriteMs >= RACY_MS
+		seen !== undefined && held?.stamp === seen && held.clearOfWriteMs >= RACY_MS
 	);
 }
 
@@ -946,6 +960,8 @@ interface AskedReading {
 	readonly through: number;
 	readonly since: number;
 	readonly read: Promise<RecordsRead>;
+	/** How the folder held still through the reading's first try, as it ends. */
+	readonly firstTry: Promise<HeldStill | undefined>;
 }
 
 // The `treesHeldByNow` reading under way of each folder, which an ask

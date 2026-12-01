@@ -62,6 +62,8 @@ const disk = vi.hoisted(() => {
 		listedOnThread: [] as string[],
 		/** What a listing, on the thread or off it, does to the disk just before it lists. */
 		onList: undefined as ((dir: string) => void) | undefined,
+		/** What a look at a path's stamp off the thread does just before it looks. */
+		onStat: undefined as ((path: string) => void) | undefined,
 		/** The record names a listing leaves out, as btrfs did beside a rename. */
 		hidden: new Set<string>(),
 		/** Every file read on the thread, in order. */
@@ -188,6 +190,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 		return real.readFile(...args);
 	}) as typeof real.readFile;
 	const stat = (async (...args: Parameters<typeof real.stat>) => {
+		disk.onStat?.(String(args[0]));
 		await disk.passStamp(String(args[0]));
 		return real.stat(...args);
 	}) as typeof real.stat;
@@ -435,6 +438,8 @@ describe("the work broker's records", () => {
 		disk.unreadable = undefined;
 		disk.unreadableOnThread = undefined;
 		disk.onList = undefined;
+		disk.onStat = undefined;
+		disk.letStampGo();
 		disk.hidden.clear();
 	});
 
@@ -1347,6 +1352,90 @@ describe("the work broker's records", () => {
 			"asked again, beside the hung reading it no longer waits on",
 		).toEqual([two]);
 		disk.letListingGo();
+	});
+
+	it("answer a caller that asks once from the reading it joined, though that reading's own caller gave up on it first", async () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const one = join(root, "trees", "one");
+		const two = join(root, "trees", "two");
+		recorded(dir, one, ["s-1"]);
+		settled(dir);
+		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		recordedElsewhere(dir, two, ["s-2"]);
+		settled(dir);
+
+		disk.holdListing(dir);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const first = treesHeldByNow("s-1", dir).catch(String);
+		await disk.listingHeld();
+		let listings = 0;
+		disk.onList = (listed) => {
+			if (listed === dir) listings += 1;
+		};
+		// Joined, on a clock far past the first's.
+		const second = treesHeldByNow("s-2", dir, 10 * 60_000);
+		vi.advanceTimersByTime(60_000);
+		vi.useRealTimers();
+		expect(await first).toContain("weren't read");
+		disk.letListingGo();
+
+		expect(
+			await second,
+			"its own answer, from the reading the first gave up on",
+		).toEqual([two]);
+		expect(listings, "no reading but the one it joined").toBe(0);
+	});
+
+	it("read for a caller that asks once as soon as the reading it joined moved in its first try", async () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const one = join(root, "trees", "one");
+		const two = join(root, "trees", "two");
+		recorded(dir, one, ["s-1"]);
+		settled(dir);
+		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		recordedElsewhere(dir, two, ["s-3"]);
+		settled(dir);
+
+		disk.holdListing(dir);
+		const first = treesHeldByNow("s-1", dir);
+		await disk.listingHeld();
+		const second = treesHeldByNow("s-2", dir);
+		await answered();
+		// Moved during the first try's listing, so it can vouch for no one.
+		recordedElsewhere(dir, two, ["s-2"]);
+		settled(dir);
+		// Its first try's last look passes; every look after it is held, the
+		// first reading's second try and any reading the second begins.
+		let looks = 0;
+		let secondTry = (): void => {
+			// Replaced at once by the promise's own.
+		};
+		const secondTried = new Promise<void>((done) => {
+			secondTry = done;
+		});
+		disk.onStat = (path) => {
+			if (path !== dir) return;
+			looks += 1;
+			if (looks !== 2) return;
+			disk.holdStamp(dir);
+			secondTry();
+		};
+		disk.letListingGo();
+		await secondTried;
+		// Not a wait for time: turns of the loop, so the second ask, all
+		// promises once the first try ends, has begun its own reading.
+		await new Promise((done) => setImmediate(done));
+		await new Promise((done) => setImmediate(done));
+		expect(
+			looks,
+			"its own reading begun while the first's second try is held",
+		).toBe(3);
+		disk.letStampGo();
+
+		expect(await first).toEqual([one]);
+		expect(await second).toEqual([two]);
 	});
 
 	it("read at once for a caller that asks once beside a reading begun just after a write, which can't vouch for it", async () => {

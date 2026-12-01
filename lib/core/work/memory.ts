@@ -1158,9 +1158,15 @@ export async function recordsStampOff(
 /**
  * Every tree written down in `dir`, standing or not, read off the thread
  * as {@link recallOff} reads them: what several callers asking at once
- * can share, each looking on disk for its own trees alone.
+ * can share, each looking on disk for its own trees alone. `firstTried`
+ * hears, as its first try ends, how the folder held still through it,
+ * or that it didn't: only that try can vouch for the reading, so one
+ * waiting on it to vouch need wait no longer than that.
  */
-export async function recordsOff(dir: string): Promise<RecordsRead> {
+export async function recordsOff(
+	dir: string,
+	firstTried?: (held: HeldStill | undefined) => void,
+): Promise<RecordsRead> {
 	const read: ReadSoFar = new Map();
 	const seen = new Set<string>();
 	let settled: string[] | undefined;
@@ -1177,9 +1183,11 @@ export async function recordsOff(dir: string): Promise<RecordsRead> {
 					stamp: before.stamp,
 					clearOfWriteMs: lookedAt - before.writtenAtMs,
 				};
+				firstTried?.(heldStill);
 			}
 			break;
 		}
+		if (tries === 0) firstTried?.(undefined);
 		for (const name of names) seen.add(name);
 	}
 	const trees = recordsNamed(settled ?? seen, read).map(({ held }) => held);
