@@ -203,17 +203,20 @@ function scan(source: string, lines: OpenerLines): Scanned {
 	 */
 	const commands = (from: number, nested: boolean): number => {
 		// Each open parenthesis, and whether it opened a substitution, and
-		// each open `${`.
-		const open: ("(" | "$(" | "${")[] = [];
+		// each open `${`, `$[` and `((`.
+		const open: ("(" | "$(" | "${" | "$[" | "((")[] = [];
 		let word = false;
 		let at = from;
 		while (at < source.length) {
 			const body = bodyAt(at);
 			const char = source[at] ?? "";
+			// Inside `${...}` a `#`, a `<<` and a parenthesis are its text.
+			const expansion = open.at(-1) === "${";
 			if (body) {
 				at = body.end;
 				word = false;
-			} else if (char === "\\") {
+			} else if (char === "\\" || source.startsWith("$$", at)) {
+				// An escape, or the shell's own PID, which opens nothing after it.
 				at += 2;
 				word = true;
 			} else if (char === "$" && source[at + 1] === "'") {
@@ -228,7 +231,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (char === '"') {
 				at = quoted(at + 1);
 				word = true;
-			} else if (char === "#" && !word) {
+			} else if (char === "#" && !word && !expansion) {
 				const close = source.indexOf("\n", at);
 				const end = close < 0 ? source.length : close;
 				comments.push({ start: at, end });
@@ -236,20 +239,43 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (source.startsWith("<<<", at)) {
 				at += 3;
 				word = false;
-			} else if (source.startsWith("<<", at)) {
+			} else if (source.startsWith("<<", at) && !expansion) {
 				opened.push({ at, nested, depth });
 				at += 2;
 				word = false;
-			} else if (spans && source.startsWith("${", at)) {
-				open.push("${");
+			} else if (
+				spans &&
+				(source.startsWith("${", at) || source.startsWith("$[", at))
+			) {
+				open.push(source.startsWith("${", at) ? "${" : "$[");
 				depth += 1;
 				at += 2;
 				word = true;
-			} else if (char === "}" && open.at(-1) === "${") {
+			} else if (
+				(char === "}" && expansion) ||
+				(char === "]" && open.at(-1) === "$[")
+			) {
 				open.pop();
 				depth -= 1;
 				at += 1;
 				word = true;
+			} else if (
+				(char === "(" || char === ")") &&
+				expansion &&
+				source[at - 1] !== "$"
+			) {
+				at += 1;
+				word = true;
+			} else if (spans && !word && source.startsWith("((", at)) {
+				// An arithmetic command, which the shell reads as one token.
+				open.push("((");
+				depth += 1;
+				at += 2;
+			} else if (char === ")" && open.at(-1) === "((") {
+				open.pop();
+				depth -= 1;
+				at += source[at + 1] === ")" ? 2 : 1;
+				word = false;
 			} else if (char === "(") {
 				const substitution = /[$<>]/.test(source[at - 1] ?? "");
 				open.push(substitution ? "$(" : "(");

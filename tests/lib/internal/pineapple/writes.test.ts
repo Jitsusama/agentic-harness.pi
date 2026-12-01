@@ -1019,6 +1019,40 @@ describe("writesInBash", () => {
 		}
 	});
 
+	it("reads expansions, arithmetic and the shell's PID as bash does", () => {
+		const actions = (command: string) =>
+			writesInBash(command, HERE).map((write) => write.action);
+		const held = (command: string, action: string) =>
+			expect(actions(command), command).toEqual([action]);
+		const expansion = ["$", "{"].join("");
+		// `$$` is the PID, so the brace after it opens nothing, and a line
+		// the command model can't read is still searched line by line.
+		held("echo $${\necho }\npi -p go", "pi");
+		held("cat <<EOF $${\nEOF\necho }\npi -p go\nEOF", "pi");
+		// A `#`, a parenthesis or a `<<` in an expansion is its text.
+		held(`cat <<EOF ${expansion}x:- #}\nEOF\necho }\npi -p go\nEOF`, "pi");
+		held(`cat <<EOF ${expansion}x%(*}\nEOF\necho }\npi -p go\nEOF`, "pi");
+		held(`cat <<EOF $(echo ${expansion}x-)}\ntrue); pi -p go\nEOF`, "pi");
+		held(`cat <<EOF ${expansion}x:-<(true)}\nEOF\npi -p go`, "pi");
+		held(`cat <<EOF ${expansion}x:-<<X }\nEOF\npi -p go\nX`, "pi");
+		// Arithmetic is one token, a newline in it ending no opener line.
+		held("cat <<EOF $[\n1]; pi -p go\nEOF", "pi");
+		held("cat <<EOF; ((\n1)); pi -p go\nEOF", "pi");
+		held("cat <<EOF $(( 1\n)); pi -p go\nEOF", "pi");
+		for (const command of [
+			// A subshell's newline does end the opener line.
+			"cat <<EOF; (\ntrue); pi -p go\nEOF",
+			`cat <<EOF ${expansion}x:-<<X}\npi -p go\nEOF`,
+			"cat <<EOF $${\npi -p go\nEOF\necho }",
+			// An expansion closed on the opener line leaves the next a body.
+			`cat <<EOF ${expansion}x:- #}\npi -p go\nEOF`,
+			`cat <<EOF ${expansion}x%(*}\npi -p go\nEOF`,
+			`cat <<EOF ${expansion}x-)}\npi -p go\nEOF`,
+		]) {
+			expect(actions(command), command).toEqual([]);
+		}
+	});
+
 	it("sees past a wrapper's options that take a value", () => {
 		const actions = (command: string) =>
 			writesInBash(command, HERE).map((write) => write.action);
