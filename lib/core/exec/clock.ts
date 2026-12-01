@@ -14,8 +14,17 @@
  *
  * A wait is heard only from a line that starts with its mark, as a
  * program's own words do, so a line another program passed on, as git's
- * `remote: ` lines, holds nothing. The end of a wait may be heard
- * anywhere in a line, since hearing one only starts the clock again.
+ * `remote: ` lines, holds nothing. Given a phrase, the wait is heard
+ * from a whole line that starts with the mark and holds the phrase
+ * anywhere, so a program that rewords the rest of its line still holds
+ * the clock. The end of a wait may be heard anywhere in a line, since
+ * hearing one only starts the clock again.
+ *
+ * Whoever listens is told as a wait starts and as it ends, so a command
+ * quiet for half an hour reads as waiting its turn rather than hung, and
+ * a clock that runs out says how long the command ran and how long it
+ * waited, each apart, since a run's ten minutes said alone after forty
+ * reads as a clock that counted the wait.
  *
  * Both clocks read `performance.now()`, which a change to the wall
  * clock doesn't move.
@@ -27,10 +36,14 @@ import { performance } from "node:perf_hooks";
 export interface Turn {
 	/** What a line of its stderr starts with when a wait starts. */
 	waits: string;
+	/** What else that line holds, anywhere after the mark, if anything. */
+	saying?: string;
 	/** What it says when the wait ends: any one of these. */
 	goes: readonly string[];
 	/** The longest its waits, all together, may hold the run's clock. */
 	longestMs: number;
+	/** What holds the turn, as a person knows it, as `World's push gate`. */
+	keeper?: string;
 }
 
 /** What the clock was told: what the command said since, and the end. */
@@ -41,20 +54,30 @@ export interface Clock {
 	stop(): void;
 }
 
+/** How many milliseconds make a second. */
+const MS_PER_SECOND = 1000;
+
+/** How many seconds make a minute. */
+const SECONDS_PER_MINUTE = 60;
+
 /**
  * A clock of `timeoutMs` that calls `timedOut` with why once it runs out,
- * standing still through each wait `turn` names. A turn with an empty
- * mark is no turn, since an empty mark is found everywhere.
+ * standing still through each wait `turn` names, and telling `told` as
+ * each wait starts and ends. A turn with an empty mark is no turn, since
+ * an empty mark is found everywhere.
  */
 export function startClock(
 	timeoutMs: number,
 	given: Turn | undefined,
 	timedOut: (why: string) => void,
 	command: string,
+	told?: (words: string) => void,
 ): Clock {
 	const turn = heardAs(given);
+	const at = turn?.keeper === undefined ? "" : ` at ${turn.keeper}`;
 	let left = timeoutMs;
 	let waitLeft = turn?.longestMs ?? 0;
+	let waits = 0;
 	let since = performance.now();
 	let timer: NodeJS.Timeout | undefined;
 	let waiting = false;
@@ -70,21 +93,31 @@ export function startClock(
 		since = now;
 		return took;
 	};
+	const waited = (): number => (turn?.longestMs ?? 0) - waitLeft;
 	const runFor = (): NodeJS.Timeout =>
-		setTimeout(
-			() => timedOut(`${command} timed out after ${timeoutMs} ms`),
-			left,
-		);
+		setTimeout(() => {
+			timedOut(
+				waits === 0
+					? `${command} timed out after ${timeoutMs} ms`
+					: `${command} timed out after running ${inWords(timeoutMs)}, besides waiting its turn${at} for ${inWords(waited())}`,
+			);
+		}, left);
 	const run = (): void => {
-		waitLeft = Math.max(0, waitLeft - spent());
+		const thisWait = spent();
+		waitLeft = Math.max(0, waitLeft - thisWait);
+		told?.(`its turn${at} came after ${inWords(thisWait)}`);
 		timer = runFor();
 	};
 	const hold = (longestMs: number): void => {
 		left = Math.max(0, left - spent());
-		timer = setTimeout(
-			() => timedOut(`${command} waited its turn for over ${longestMs} ms`),
-			waitLeft,
-		);
+		waits += 1;
+		told?.(`waiting its turn${at}, its clock standing still`);
+		timer = setTimeout(() => {
+			const over = waits === 1 ? "" : ` over ${waits} waits`;
+			timedOut(
+				`${command} waited its turn${at} for ${inWords(longestMs)} in all${over}, the longest its waits may take, after running ${inWords(timeoutMs - left)}`,
+			);
+		}, waitLeft);
 	};
 
 	timer = runFor();
@@ -93,14 +126,11 @@ export function startClock(
 			if (turn === undefined) return;
 			const text = `\n${stderr}`;
 			for (;;) {
-				const marks = waiting ? turn.goes : [`\n${turn.waits}`];
-				const found = firstOf(text, marks, read);
-				if (found === undefined) {
-					const longest = Math.max(...marks.map((mark) => mark.length));
-					read = Math.max(read, text.length - longest + 1);
-					return;
-				}
-				read = found;
+				const found = waiting
+					? endOf(text, turn.goes, read)
+					: waitIn(text, turn, read);
+				read = found.from;
+				if (found.end === undefined) return;
 				clearTimeout(timer);
 				waiting = !waiting;
 				if (waiting) hold(turn.longestMs);
@@ -113,6 +143,17 @@ export function startClock(
 	};
 }
 
+/** A span of time as a person reads it: milliseconds, seconds or minutes. */
+function inWords(ms: number): string {
+	const whole = Math.max(0, Math.round(ms));
+	if (whole < MS_PER_SECOND) return `${whole} ms`;
+	const seconds = Math.round(whole / MS_PER_SECOND);
+	if (seconds < SECONDS_PER_MINUTE) return `${seconds} s`;
+	const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
+	const rest = seconds % SECONDS_PER_MINUTE;
+	return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+}
+
 /** The turn as read: without its empty marks, and none with no mark left. */
 function heardAs(turn: Turn | undefined): Turn | undefined {
 	if (turn === undefined || turn.waits === "") return undefined;
@@ -120,12 +161,40 @@ function heardAs(turn: Turn | undefined): Turn | undefined {
 	return goes.length === 0 ? undefined : { ...turn, goes };
 }
 
+/** Where a mark was found to end, if it was, and where to read on from. */
+interface Found {
+	readonly end?: number;
+	readonly from: number;
+}
+
+/**
+ * Where the first line from `from` saying `turn`'s wait ends: a line
+ * starting with its mark and, given a phrase, holding it. A line not yet
+ * ended is read again once more is said, since its phrase may follow.
+ */
+function waitIn(text: string, turn: Turn, from: number): Found {
+	const mark = `\n${turn.waits}`;
+	let at = from;
+	for (;;) {
+		const start = text.indexOf(mark, at);
+		if (start === -1) {
+			return { from: Math.max(at, text.length - mark.length + 1) };
+		}
+		if (turn.saying === undefined) {
+			const end = start + mark.length;
+			return { end, from: end };
+		}
+		const lineEnd = text.indexOf("\n", start + 1);
+		if (lineEnd === -1) return { from: start };
+		if (text.slice(start, lineEnd).includes(turn.saying)) {
+			return { end: lineEnd, from: lineEnd };
+		}
+		at = lineEnd;
+	}
+}
+
 /** Where the first of `marks` found in `text` from `from` ends. */
-function firstOf(
-	text: string,
-	marks: readonly string[],
-	from: number,
-): number | undefined {
+function endOf(text: string, marks: readonly string[], from: number): Found {
 	let end: number | undefined;
 	let start = Number.POSITIVE_INFINITY;
 	for (const mark of marks) {
@@ -135,5 +204,7 @@ function firstOf(
 			end = at + mark.length;
 		}
 	}
-	return end;
+	if (end !== undefined) return { end, from: end };
+	const longest = Math.max(...marks.map((mark) => mark.length));
+	return { from: Math.max(from, text.length - longest + 1) };
 }

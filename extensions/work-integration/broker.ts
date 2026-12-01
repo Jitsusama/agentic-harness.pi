@@ -45,6 +45,7 @@ import {
 } from "../../lib/core/work/register.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import {
+	inWorldTree,
 	QUEUED_LIMIT_MS,
 	queuedExec,
 	WORLD_PUSH_TURN,
@@ -87,8 +88,8 @@ export function registerBuiltinTreeProviders(_pi: ExtensionAPI): void {
  * The tree provider's git, and the push's: unattended, queued when it is
  * heavy (`treeExecOver`). One the queue doesn't take runs on the
  * unattended clock, which stands still while World's push gate holds a
- * push behind another; only a line that starts with the gate's name
- * holds it.
+ * push of a World tree behind another; only a line that starts with the
+ * gate's name and says the push waits its turn holds it.
  */
 export function treeExec(signal?: AbortSignal): Exec {
 	return fetchExec(signal, UNATTENDED_LIMIT_MS);
@@ -110,8 +111,18 @@ export function fetchExec(
 	queuedMs = QUEUED_LIMIT_MS,
 ): Exec {
 	const stoppedBy = signal ? { signal } : {};
+	const inWorld = gitInEnglish({
+		...stoppedBy,
+		timeoutMs,
+		turn: WORLD_PUSH_TURN,
+	});
+	const elsewhere = gitInEnglish({ ...stoppedBy, timeoutMs });
 	return treeExecOver(
-		gitInEnglish({ ...stoppedBy, timeoutMs, turn: WORLD_PUSH_TURN }),
+		(command, args) =>
+			(command === "git" && inWorldTree(args) ? inWorld : elsewhere)(
+				command,
+				args,
+			),
 		gitInEnglish({ ...stoppedBy, timeoutMs: queuedMs }),
 	);
 }

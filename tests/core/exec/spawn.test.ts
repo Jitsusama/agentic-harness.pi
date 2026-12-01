@@ -256,7 +256,7 @@ describe("a command that will not finish", () => {
 		expect(result.code, "the wait ended in the piece it began").toBe(
 			EXIT_TIMED_OUT,
 		);
-		expect(result.stderr).toContain("timed out after 800 ms");
+		expect(result.stderr).toContain("timed out after running 800 ms");
 	});
 
 	it("hears a second wait said in the piece the first ends in", async () => {
@@ -312,7 +312,9 @@ describe("a command that will not finish", () => {
 		expect(result.code, "what runs after the wait is on the clock").toBe(
 			EXIT_TIMED_OUT,
 		);
-		expect(result.stderr).toContain("timed out after 400 ms");
+		expect(result.stderr, "the run and the wait are said apart").toMatch(
+			/timed out after running 400 ms, besides waiting its turn for \d/,
+		);
 		expect(Date.now() - started).toBeLessThan(3000);
 	});
 
@@ -327,7 +329,9 @@ describe("a command that will not finish", () => {
 		})("sh", ["-c", "echo 'gate: this one waits its turn.' >&2; sleep 30"]);
 
 		expect(result.code, "a wait has a clock of its own").toBe(EXIT_TIMED_OUT);
-		expect(result.stderr).toContain("waited its turn for over 300 ms");
+		expect(result.stderr).toContain(
+			"waited its turn for 300 ms in all, the longest its waits may take",
+		);
 		expect(Date.now() - started).toBeLessThan(3000);
 	});
 
@@ -346,7 +350,9 @@ describe("a command that will not finish", () => {
 		expect(result.code, "saying it waits again earns no more").toBe(
 			EXIT_TIMED_OUT,
 		);
-		expect(result.stderr).toContain("waited its turn for over 1000 ms");
+		expect(result.stderr).toMatch(
+			/waited its turn for 1 s in all over [234] waits, the longest/,
+		);
 	});
 
 	it("reads a turn with an empty mark as no turn", async () => {

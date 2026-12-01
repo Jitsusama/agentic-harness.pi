@@ -24,6 +24,7 @@ import { KILL_GRACE_MS } from "../../../../lib/core/exec/spawn.ts";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
 	type CheckLimit,
+	inWorldTree,
 	QUEUED_LIMIT_MS,
 	queuedCheck,
 	queuedExec,
@@ -432,8 +433,27 @@ describe("World's push gate's turn", () => {
 		expect(result.code, "the clock runs again after the wait").toBe(
 			EXIT_TIMED_OUT,
 		);
-		expect(result.stderr).toContain("timed out after 600 ms");
+		expect(result.stderr, "the run and the wait are said apart").toMatch(
+			/timed out after running 600 ms, besides waiting its turn at World's push gate for \d/,
+		);
 		expect(result.stdout).not.toContain("sent");
+	});
+
+	it("holds a push's clock through a gate that rewords what it waits behind", async () => {
+		const result = await gatedPush(
+			"world-push-gate: two pushes to World are ahead; this one waits its turn.",
+			GATE.came,
+		);
+		expect(result.stdout, "the gate's wait is not run time").toContain("back");
+	});
+
+	it("holds nothing for a line of the gate's that says no wait", async () => {
+		const result = await gatedPush(
+			"world-push-gate: another push to World is running",
+			GATE.came,
+		);
+		expect(result.stdout, "only a wait stops the clock").not.toContain("back");
+		expect(result.code).toBe(EXIT_TIMED_OUT);
 	});
 
 	it.each([
@@ -448,6 +468,27 @@ describe("World's push gate's turn", () => {
 			"back",
 		);
 		expect(result.code).toBe(EXIT_TIMED_OUT);
+	});
+});
+
+describe("a git run in a World tree", () => {
+	const home = "/home/someone";
+
+	it.each([
+		["World's own checkout", ["-C", "/home/someone/world", "push"]],
+		["a tree under it", ["-C", "/home/someone/world/trees/a", "push"]],
+		["a path that walks into it", ["-C", "/home/someone/x/../world/trees/a"]],
+	])("is read as World's for %s", (_, args) => {
+		expect(inWorldTree(args, home)).toBe(true);
+	});
+
+	it.each([
+		["another repository", ["-C", "/home/someone/src/harness", "push"]],
+		["a folder whose name starts as World's", ["-C", "/home/someone/worldly"]],
+		["no folder", ["push", "origin"]],
+		["World's path given to something else", ["push", "/home/someone/world"]],
+	])("is not read as World's for %s", (_, args) => {
+		expect(inWorldTree(args, home)).toBe(false);
 	});
 });
 
