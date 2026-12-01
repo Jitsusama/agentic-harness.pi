@@ -122,8 +122,9 @@ once more.
 
 If the model still can't be set back, the session says so in the window as
 an error, naming the model it had, why (pi has no such model, or its
-provider has no auth configured, with why settling it failed if it
-did) and `/model` to choose one, and
+provider has no auth configured, with the kind of error settling it
+failed with if it did, never its words, which may hold a key) and
+`/model` to choose one, and
 writes the same in its log as a `model-not-set-back` entry, so the
 cause outlives the window. At startup pi says so itself.
 

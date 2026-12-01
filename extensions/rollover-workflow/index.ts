@@ -51,17 +51,6 @@ import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { formatSize } from "../../lib/internal/quest/workspace/footprint.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
-	type KnownSecret,
-	knownSecrets,
-	scrubSecrets,
-} from "../../lib/internal/secrets/secrets.ts";
-import {
-	hidden,
-	looksLikeSecret,
-	replaceWords,
-	SHORTEST_SECRET,
-} from "../../lib/internal/secrets/words.ts";
-import {
 	authOf,
 	type CarriedAuth,
 	type ChosenModel,
@@ -313,9 +302,6 @@ type SetBackApi = Pick<
 /** Why `setBack` gives up on a provider with no auth, at its start. */
 const NO_AUTH = "its provider has no auth configured";
 
-/** The most of why settling auth failed that a tell says. */
-const SETTLE_REASON_LENGTH = 160;
-
 /**
  * Put back the auth the session left had for `carried`'s provider: each
  * variable its registration names that is now unset, and the
@@ -475,92 +461,27 @@ async function settleAuth(
 			allowNetwork: false,
 		});
 		const error = settled.errors.get(provider);
-		return error ? reasonOf(ctx, provider, error) : undefined;
+		return error ? `it reported ${kindOf(error)}` : undefined;
 	} catch (error) {
-		return reasonOf(ctx, provider, error);
+		return `it threw ${kindOf(error)}`;
 	}
 }
 
-/**
- * Why settling failed, as a tell may say it to the log, the window and
- * the orchestrator: its first line with words on it, scrubbed and then
- * cut, since a key's resolving fails with whatever its tool last
- * printed. The secrets it knows by value go first, by name; then every
- * word that could be a credential by its shape goes whole, as a dump's
- * values do, wherever it stands: alone, after a name's equals, or as
- * an address's user.
- */
-function reasonOf(
-	ctx: SetBackContext,
-	provider: string,
-	error: unknown,
-): string {
-	const said = error instanceof Error ? error.message : String(error);
-	const first =
-		said
-			.split("\n")
-			.map((line) => line.trim())
-			.find(Boolean) ?? "it said nothing";
-	const known = scrubSecrets(first, settleSecrets(ctx, provider));
-	const judged = replaceWords(
-		known.text,
-		(word) => hidden(word, SHAPED_CREDENTIAL) ?? word,
-		new Set(known.kinds),
-	);
-	return judged.slice(0, SETTLE_REASON_LENGTH);
-}
-
-/** What a word a settle's reason holds is scrubbed as, known by its shape. */
-const SHAPED_CREDENTIAL = "credential";
+/** An error's kind as JavaScript names one: letters alone, ending in Error. */
+const ERROR_KIND = /^(?:[A-Z][A-Za-z]{0,40})?Error$/;
 
 /**
- * The secrets a settle's fault may hold, longest first: each that the
- * process's and the conversation's environments hold, read apart so
- * neither hides the other's under a shared name, and each the
- * provider's own auth names by variable, whatever it is called. A
- * value is known whole and by each piece that could be a credential,
- * so a token printed apart from its scheme is known; a value shorter
- * than any credential, a version or a name, is never scrubbed from the
- * reason. What a config writes out is no secret by itself, a command
- * or a content type, so a key written there, or one a command prints,
- * is known only by its shape.
+ * What kind of error settling failed with, as a tell may say it to the
+ * log, the window and the orchestrator: its class's name, never its
+ * words. A key's resolving fails with whatever its tool last printed,
+ * and six review rounds found a way past each scrub of that text, so
+ * none of it is said. A name that isn't a plain error kind is said as
+ * an error, so nothing a provider chose can ride in on it.
  */
-function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
-	const env = sessionEnv(ctx).snapshot();
-	const auths = [
-		authOf(ctx.modelRegistry.getRegisteredProviderConfig?.(provider), env),
-		rememberedAuth(provider),
-	];
-	const own: KnownSecret[] = [];
-	for (const auth of auths) {
-		if (!auth) continue;
-		for (const [name, value] of Object.entries(auth.variables)) {
-			for (const known of authSecrets(value)) {
-				own.push({ name, value: known });
-			}
-		}
-	}
-	return [...knownSecrets(process.env), ...knownSecrets(env), ...own].sort(
-		(one, other) => other.value.length - one.value.length,
-	);
-}
-
-/**
- * Where a value of auth parts into pieces: spaces, an equals, quotes,
- * the joiners a credential stands between, and an address's parts.
- */
-const AUTH_PIECE_JOINER = /[\s="'`,;|()[\]:@/]+/;
-
-/**
- * What a value an auth variable holds is known by: itself, where as
- * long as a credential, and each piece that could be one.
- */
-function authSecrets(value: string): string[] {
-	const whole = value.trim();
-	return [
-		...(whole.length >= SHORTEST_SECRET ? [whole] : []),
-		...value.split(AUTH_PIECE_JOINER).filter((each) => looksLikeSecret(each)),
-	];
+function kindOf(error: unknown): string {
+	const name = error instanceof Error ? error.name : "";
+	if (!ERROR_KIND.test(name)) return "an error";
+	return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
 }
 
 /**

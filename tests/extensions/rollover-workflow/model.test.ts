@@ -28,7 +28,6 @@ import rolloverWorkflow, {
 	COMMAND,
 	MODEL_NOT_SET_BACK,
 } from "../../../extensions/rollover-workflow/index.ts";
-import { scrubbedMark } from "../../../lib/internal/secrets/words.ts";
 import { forgetAuth } from "../../../lib/internal/session/carried-model.ts";
 import { SESSION_ON_NO_MODEL } from "../../../lib/internal/session/no-model.ts";
 
@@ -390,7 +389,7 @@ describe("a session that rolls over", () => {
 		runtime = await compacted();
 		await staleAuth(runtime);
 		vi.spyOn(runtime.session.modelRuntime, "refresh").mockRejectedValue(
-			new Error("the key's resolver went away"),
+			new TypeError("the key's resolver went away"),
 		);
 		loseModel(runtime);
 
@@ -400,38 +399,44 @@ describe("a session that rolls over", () => {
 			{
 				when: "before a turn",
 				model: `${PROVIDER}/${MODEL}`,
-				why: `its provider has no auth configured (${JSON.stringify({ configured: true, source: "environment", label: KEY_VARIABLE })}); settling it failed: the key's resolver went away`,
+				why: `its provider has no auth configured (${JSON.stringify({ configured: true, source: "environment", label: KEY_VARIABLE })}); settling it failed: it threw a TypeError`,
 			},
 		]);
 	});
 
-	it("says the first line of a fault settling reported, scrubbed, when it still has no model", async () => {
-		keyed = true;
-		process.env[KEY_VARIABLE] = "the-proxy-key";
-		runtime = await compacted();
-		delete process.env[KEY_VARIABLE];
-		const models = runtime.session.modelRuntime;
-		await models.refresh({ providers: [PROVIDER], allowNetwork: false });
-		const refresh = models.refresh.bind(models);
-		const key = `sk-ant-${"a1B2".repeat(8)}`;
-		vi.spyOn(models, "refresh").mockImplementation(async (options) => ({
-			...(await refresh(options)),
-			errors: new Map([
-				[PROVIDER, new Error(`its tool printed ${key}\nand more after it`)],
-			]),
-		}));
-		loseModel(runtime);
+	it.each([
+		["its kind", "Error", "an Error"],
+		["an error, when its name is no plain kind", "KEY", "an error"],
+	])(
+		"says a fault settling reported as %s, never its words, when it still has no model",
+		async (_, name, said) => {
+			keyed = true;
+			process.env[KEY_VARIABLE] = "the-proxy-key";
+			runtime = await compacted();
+			delete process.env[KEY_VARIABLE];
+			const models = runtime.session.modelRuntime;
+			await models.refresh({ providers: [PROVIDER], allowNetwork: false });
+			const refresh = models.refresh.bind(models);
+			const key = `sk-ant-${"a1B2".repeat(8)}`;
+			const fault = new Error(`its tool printed ${key}\nand more after it`);
+			fault.name = name === "KEY" ? key : name;
+			vi.spyOn(models, "refresh").mockImplementation(async (options) => ({
+				...(await refresh(options)),
+				errors: new Map([[PROVIDER, fault]]),
+			}));
+			loseModel(runtime);
 
-		await expect(ask(runtime, "after")).rejects.toThrow();
+			await expect(ask(runtime, "after")).rejects.toThrow();
 
-		const told = {
-			when: "before a turn",
-			model: `${PROVIDER}/${MODEL}`,
-			why: `its provider has no auth configured ({"configured":false}); settling it failed: its tool printed ${scrubbedMark("Anthropic key")}`,
-		};
-		expect(notSetBack(runtime)).toEqual([told]);
-		expect(heard).toEqual([told]);
-	});
+			const told = {
+				when: "before a turn",
+				model: `${PROVIDER}/${MODEL}`,
+				why: `its provider has no auth configured ({"configured":false}); settling it failed: it reported ${said}`,
+			};
+			expect(notSetBack(runtime)).toEqual([told]);
+			expect(heard).toEqual([told]);
+		},
+	);
 
 	it("says it has no model once its provider's auth has settled with none", async () => {
 		keyed = true;
