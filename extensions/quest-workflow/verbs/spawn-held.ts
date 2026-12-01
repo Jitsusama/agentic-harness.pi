@@ -337,26 +337,26 @@ export interface StaysAsked {
 /**
  * The machine a spawn starts on once `machineFor` chose `machine` for
  * `needs`: that one, or with neither, wherever the node places work that
- * needs nothing, when that is another machine. A session that resumes
- * here, a host or a command the call named keep it here, and so does a
- * node that places it here or doesn't answer. A quest needing Joel's
- * screen, Linux or KVM says so in its needs, which the node was asked.
+ * needs nothing, this machine included, so it starts as a held cell of
+ * the node rather than in a bare window or a pi host (Joel, 1 December:
+ * agents "need to be running in mycelium, not stranded pi hosts"). A
+ * session that resumes here, a host or a command the call named go as
+ * they say, and a node that doesn't answer leaves it to a window here. A
+ * quest needing Joel's screen, Linux or KVM says so in its needs, which
+ * the node was asked.
  */
 export async function machineByDefault(
 	machine: string | undefined,
 	needs: readonly Need[],
 	asked: StaysAsked,
 	place: PlaceOnNode = asked.dryRun ? askWhere : askToStart,
-	name: string = hostname(),
 ): Promise<string | undefined> {
 	if (machine !== undefined || needs.length > 0) return machine;
 	if (asked.resumes || asked.host?.trim() || asked.command?.trim()) {
 		return undefined;
 	}
 	const answer = await place([], asked.fence);
-	return answer.ok && !isThisMachine(answer.machine, name)
-		? answer.machine
-		: undefined;
+	return answer.ok ? answer.machine : undefined;
 }
 
 /** The machine a spawn starts on, and what it was chosen for. */

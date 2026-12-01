@@ -643,20 +643,23 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		return asked;
 	}
 
-	it("tells it none for a staged fence, which a start elsewhere may lift, and claims the fence once it starts here", async () => {
+	// Placed here, it starts held rather than in a window, and no token
+	// reaches a held start, so the staged fence is not what runs.
+	it("tells it none for a staged fence, which a start elsewhere may lift, and starts it held here with none", async () => {
 		const { id, run } = await quest("Alpha");
 		joinSpawns("the test lets spawns join");
 		const asked = await nodeHere();
 
 		const result = succeeded(await run({ action: "spawn-tab", id }));
 
-		expect(asked, "the placement ask claims none").toEqual([
-			{
-				PlaceToStart: { needs: [], fence: { kind: "none", from: "default" } },
-			},
-		]);
-		expect(result.details, "started here, it claims what runs").toMatchObject({
-			fence: { kind: "fence", from: "default" },
+		expect(asked[0], "the placement ask claims none").toEqual({
+			PlaceToStart: { needs: [], fence: { kind: "none", from: "default" } },
+		});
+		expect(asked[1], "the held start claims none").toMatchObject({
+			Start: { work: { fence: { kind: "none", from: "default" } } },
+		});
+		expect(result.details, "and its answer claims what runs").toMatchObject({
+			fence: { kind: "none", from: "default" },
 		});
 	});
 
@@ -667,14 +670,15 @@ describe("the fence a whole spawn tells the realm's node", () => {
 
 		succeeded(await run({ action: "spawn-tab", id }));
 
-		expect(asked, "the placement ask claims strict").toEqual([
-			{
-				PlaceToStart: {
-					needs: [],
-					fence: { kind: "strict", from: "default" },
-				},
+		expect(asked[0], "the placement ask claims strict").toEqual({
+			PlaceToStart: {
+				needs: [],
+				fence: { kind: "strict", from: "default" },
 			},
-		]);
+		});
+		expect(asked[1], "and its held start keeps strict").toMatchObject({
+			Start: { work: { fence: { kind: "strict", from: "default" } } },
+		});
 	});
 
 	it("tells it the same claim beside the needs its quest names, and starts it held with the settled one", async () => {

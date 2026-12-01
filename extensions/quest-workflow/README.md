@@ -278,6 +278,14 @@ shipped and tested.
   shown in (see the terminal library's README). `reopen-sessions`
   refuses `machine` and `needs`: it reopens this machine's saved
   sessions.
+- **Held by default**: a plain `spawn` naming no machine or needs
+  asks the node where work needing nothing goes, and starts held
+  there, this machine included, so a session runs as a cell of the
+  node rather than in a bare window or a pi host (Joel, 1 December:
+  agents "need to be running in mycelium, not stranded pi hosts on
+  this local machine"). A spawn that resumes a live session, or names
+  a `host` or a `command`, goes as it says, and one no node answers
+  opens in a window here as before.
 - **Spawn into a host**: `spawn` with `host` set to `attended` or
   `background` asks this realm's shared pi host, over its control
   socket, to hold the session rather than opening a terminal. The
@@ -300,7 +308,8 @@ shipped and tested.
   `background`) sends a plain `spawn` to that host as if it named
   `host`, read at each spawn, so it takes with no reload. A spawn
   naming a host, `terminal`, `layout`, `nesting`, `machine`, `needs`
-  or `command`, or a `spawn-*` verb, goes as it says. It opens in a
+  or `command`, or a `spawn-*` verb, goes as it says. A spawn the
+  node placed here starts held instead, and says why. It opens in a
   terminal, and says why, when the quest's needs place it on another
   machine, the realm starts an agent other than pi (a personal realm's
   pi-claude), or no host of the kind is there: no realm, no socket, or

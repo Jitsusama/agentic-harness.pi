@@ -355,8 +355,8 @@ async function spawnNaming(
 	);
 	if (!chosen.ok) return refuse(chosen.refusal);
 	const { needs } = chosen;
-	// Naming neither, it goes where the node places work, unless it
-	// resumes a live session.
+	// Naming neither, it goes where the node places work, held as its cell
+	// even here, unless it resumes a live session.
 	const machine = await machineByDefault(chosen.machine, needs, {
 		resumes: reopen.holds,
 		...(target.kind ? { host: target.kind } : {}),
@@ -454,6 +454,9 @@ async function spawnNaming(
 		params,
 		...(machine !== undefined && !isThisMachine(machine)
 			? { elsewhere: machine }
+			: {}),
+		...(machine !== undefined && isThisMachine(machine)
+			? { heldHere: true }
 			: {}),
 		agent: () => agentCommand("pi", here, agentsHere),
 		spawn: {

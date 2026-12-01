@@ -1226,6 +1226,23 @@ describe("spawn into a host", () => {
 		expect(received).toEqual([]);
 	});
 
+	// Joel, 1 December: agents "need to be running in mycelium, not
+	// stranded pi hosts on this local machine".
+	it("leaves a spawn the node placed here to start held, asking no host", async () => {
+		await serveHost("home", "background");
+		const chosen = await hostBySetting({
+			setting: "background",
+			params: { action: "spawn" },
+			placedHere: true,
+			heldHere: true,
+			agent: async () => "pi",
+			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
+		});
+		expect(chosen.kind).toBeUndefined();
+		expect(chosen.note).toContain("starts held as its cell");
+		expect(received).toEqual([]);
+	});
+
 	it("refuses when the conversation names no realm", async () => {
 		const result = await spawnInHost(
 			{
