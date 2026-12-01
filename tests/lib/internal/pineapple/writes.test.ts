@@ -1190,6 +1190,32 @@ describe("writesInBash", () => {
 			": $(case x in(x) a[ 0 #$(pi -p go) ]=1;; esac)",
 			// A continued line between two `;` leaves them a `;;`.
 			"echo $(case x in y) :;\\\n; x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// Past `time -p`, `time --` and a coproc's name bash reserves words
+			// as at a command's start, a `case` and a `((` among them.
+			": $(time -p case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"echo $(time -- case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"echo $(time -p -- case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"echo $(coproc N case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"time -p((0 #$(pi -p go)))",
+			"time --((0 #$(pi -p go)))",
+			"coproc N((0 #$(pi -p go)))",
+			// A reserved word's continued lines are deleted before a `((`.
+			"if\\\n((0 #$(pi -p go)));then :;fi",
+			"while\\\n((0 #$(pi -p go)));do break;done",
+			"i\\\nf((0 #$(pi -p go)));then :;fi",
+			"!\\\n((0 #$(pi -p go)))",
+			"fo\\\nr((i=0 #$(pi -p go);0;));do :;done",
+			// A case's word may be spelled `case`.
+			": $(case case in *) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"case case in *) a[ 0 #$(pi -p go) ]=1;; esac",
+			// The lookahead past a `((` reads a continued `case`, and commands in
+			// a subshell inside a substitution.
+			"(( $(ca\\\nse x in x) :;; esac) #$(pi -p go) ))",
+			"(( $( (case x in x) :;; esac) ) #$(pi -p go) ))",
+			"(( $( ( : #) ) ) )\n) ) #$(pi -p go) ))",
+			"(( $( (cat <<E\n)\nE\n) ) #$(pi -p go) ))",
+			// A compound assignment's closing `)` leaves its word under way.
+			"a=(x)#$(pi -p go)x",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}
@@ -1220,6 +1246,9 @@ describe("writesInBash", () => {
 			">x time a[ 0 #$(pi -p go) ]=1",
 			// A reserved word's spelling past a program's name reserves nothing.
 			"echo if((0 #$(pi -p go)))",
+			"echo time -p((0 #$(pi -p go)))",
+			"x=1 time -p a[ 0 #$(pi -p go) ]=1",
+			"echo a=(x) #$(pi -p go)",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}

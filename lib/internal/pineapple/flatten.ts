@@ -405,9 +405,12 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (char === ")") {
 				const closes = top === "(" || top === "$(";
 				if (nested && level === 0) return at;
+				// A compound assignment's list closing leaves its word under way,
+				// as bash reads `a=(x)#` on.
+				const compound = top === "(" && lists[level]?.compound === true;
 				const closed = closes ? pop() : undefined;
 				if (closed === "$(") depth -= 1;
-				word = closed === "$(";
+				word = closed === "$(" || compound;
 				at += 1;
 				// A `$((` read as a substitution closes on this one `)`.
 				if (inside && open.length === 0) return at;
@@ -515,12 +518,13 @@ function arithmeticCloses(source: string, from: number): boolean {
 			return true;
 		const char = source[at];
 		const top = open.at(-1);
+		const commands = readsCommands(open);
 		if (char === "\\") at += 2;
 		else if (char === "$" && source[at + 1] === "'" && top !== '"') {
 			const end = ansiQuoted(source, at + 2);
 			if (end === undefined) return false;
 			at = end;
-		} else if (top === "$(" && source.startsWith("<<", at)) return true;
+		} else if (commands && source.startsWith("<<", at)) return true;
 		else if (char === "$" && source[at + 1] === "(") {
 			open.push("$(");
 			at += 2;
@@ -533,10 +537,10 @@ function arithmeticCloses(source: string, from: number): boolean {
 			else open.push('"');
 			at += 1;
 		} else if (top === '"') at += 1;
-		else if (top === "$(" && caseStarts(source, at)) return true;
+		else if (commands && caseStarts(source, at)) return true;
 		else if (
 			char === "#" &&
-			top === "$(" &&
+			commands &&
 			/[\s;&|()]/.test(source[at - 1] ?? "")
 		) {
 			const close = source.indexOf("\n", at);
@@ -554,12 +558,22 @@ function arithmeticCloses(source: string, from: number): boolean {
 }
 
 /**
+ * Whether the lookahead stands among commands: the innermost of the
+ * substitutions and quotes open is a substitution, since a subshell's
+ * `(` inside one still holds commands.
+ */
+function readsCommands(open: readonly ("(" | "$(" | '"')[]): boolean {
+	for (let index = open.length - 1; index >= 0; index -= 1)
+		if (open[index] !== "(") return open[index] === "$(";
+	return false;
+}
+
+/**
  * Where a command list stands as `scan` walks it: whether a word
  * starting now would sit where bash reads an assignment, and the word
  * under way, where it started and whether it started there. `previous`
  * is the word before, when it was short enough to be one bash reserves,
- * and `previousAssigns` whether it was an assignment; `worded` is that a
- * word has ended in the command, however long. `step` is where the
+ * and `previousAssigns` whether it was an assignment. `step` is where the
  * walk's last step in this list began, `stepBefore` where the one before
  * it did, and `before` whether a word was under way then. A compound assignment's list is `compound`.
  *
@@ -571,7 +585,8 @@ function arithmeticCloses(source: string, from: number): boolean {
  * `resume` is whether an assignment could stand before the redirection
  * under way, which it may stand after once its target is read. `cases`
  * counts the `case` commands open, `caseOpening` says a `case` awaits
- * its `in`, and `pattern` that a pattern is being read, whose `)` closes
+ * its `in` and `caseWorded` that its word, whatever its spelling, was
+ * read, and `pattern` that a pattern is being read, whose `)` closes
  * nothing; `patternJoined` that a `(` or `|` just stood in it, past
  * which `esac` is a pattern's word. `nameOf` is the word whose name ends at `nameAt`, kept so a
  * long word's name is read once however many `[` it holds.
@@ -581,7 +596,6 @@ interface CommandPlace {
 	wordAt: number | undefined;
 	wordAssigning: boolean;
 	previous: string | undefined;
-	worded?: boolean;
 	previousAssigns: boolean;
 	step: number | undefined;
 	stepBefore?: number;
@@ -592,6 +606,7 @@ interface CommandPlace {
 	resume?: boolean;
 	cases: number;
 	caseOpening: boolean;
+	caseWorded?: boolean;
 	pattern: boolean;
 	patternJoined?: boolean;
 	nameOf?: number;
@@ -638,7 +653,6 @@ function placeIn(
 			place.patternJoined = false;
 			place.previous = ended;
 			place.previousAssigns = assigns;
-			place.worded = true;
 			place.wordAt = undefined;
 		}
 		// An operator's second character is its own step just past its first,
@@ -656,7 +670,6 @@ function placeIn(
 			place.assigning = true;
 			place.previous = undefined;
 			place.previousAssigns = false;
-			place.worded = false;
 			place.redirected = false;
 			place.resume = undefined;
 			// A `case` takes its word and `in` with no separator but lines.
@@ -718,10 +731,15 @@ function commandStart(): CommandPlace {
  * `esac` starting a command or a pattern closes it.
  */
 function caseRead(place: CommandPlace, ended: string | undefined): void {
-	if (ended === "case" && reservedHere(place)) place.caseOpening = true;
-	else if (place.caseOpening) {
+	if (ended === "case" && reservedHere(place)) {
+		place.caseOpening = true;
+		place.caseWorded = false;
+	} else if (place.caseOpening) {
 		// Its word is the one just past it, and `in` the next.
-		if (place.previous === "case") return;
+		if (place.caseWorded !== true) {
+			place.caseWorded = true;
+			return;
+		}
 		place.caseOpening = false;
 		if (ended === "in") opensPatterns(place);
 	} else if (
@@ -747,7 +765,7 @@ function opensPatterns(place: CommandPlace): void {
 function inEndsAt(source: string, place: CommandPlace, at: number): boolean {
 	return (
 		place.caseOpening &&
-		place.previous !== "case" &&
+		place.caseWorded === true &&
 		place.wordAt !== undefined &&
 		reservable(source, place.wordAt, at) === "in"
 	);
@@ -759,23 +777,22 @@ function inRead(place: CommandPlace): void {
 	opensPatterns(place);
 	place.previous = "in";
 	place.previousAssigns = false;
-	place.worded = true;
 	place.wordAt = undefined;
 }
 
 /**
  * Whether a word ending now was read where bash reserves one: a
  * command's first, or the first past a reserved word a command may
- * follow. Past an assignment or a redirection it's a program's name.
+ * follow, as `keepsAssigning` reads them (`time -p`, `time --` and a
+ * `coproc`'s name included). Past an assignment or a redirection it's a
+ * program's name.
  */
 function reservedHere(place: CommandPlace): boolean {
 	return (
 		place.compound !== true &&
 		place.redirected !== true &&
 		place.wordAssigning &&
-		!place.previousAssigns &&
-		(place.worded !== true ||
-			(place.previous !== undefined && ASSIGNABLE_AFTER.has(place.previous)))
+		!place.previousAssigns
 	);
 }
 
@@ -784,11 +801,20 @@ function reservedHere(place: CommandPlace): boolean {
  * separator, whose patterns' `)` a parenthesis count can't follow.
  */
 function caseStarts(source: string, at: number): boolean {
-	return (
-		source.startsWith("case", at) &&
-		/[\s;&|(]/.test(source[at - 1] ?? "") &&
-		/\s/.test(source[at + "case".length] ?? "")
-	);
+	if (source[at] !== "c" || !/[\s;&|(]/.test(source[at - 1] ?? ""))
+		return false;
+	// Read as bash does, its continued lines deleted.
+	const word = "case ";
+	let end = at;
+	let read = "";
+	while (read.length < word.length && end < source.length) {
+		if (source.startsWith(CONTINUED, end)) end += CONTINUED.length;
+		else {
+			read += source[end];
+			end += 1;
+		}
+	}
+	return read.startsWith("case") && /\s/.test(read.at(-1) ?? "");
 }
 
 /**
@@ -811,7 +837,8 @@ function closesPattern(
 /**
  * Whether a `((` at `at` follows a word bash reserves, with no blank
  * between, after which it reads arithmetic as it would after one, as in
- * `if((` and `for((`.
+ * `if((`, `for((`, `time -p((` and a `coproc`'s name. The word is read
+ * as bash reads it, its continued lines deleted.
  */
 function arithmeticFollows(
 	source: string,
@@ -819,9 +846,8 @@ function arithmeticFollows(
 	at: number,
 ): boolean {
 	if (place?.wordAt === undefined || !place.wordAssigning) return false;
-	if (at - place.wordAt > RESERVED_LENGTH) return false;
-	const word = source.slice(place.wordAt, at);
-	return ASSIGNABLE_AFTER.has(word) || word === "for";
+	const word = reservable(source, place.wordAt, at);
+	return word === "for" || keepsAssigning(false, word, place);
 }
 
 /**
