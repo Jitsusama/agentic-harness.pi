@@ -1179,6 +1179,17 @@ describe("writesInBash", () => {
 			">|do case y in\na[ 0 #$(pi -p go) ]=1",
 			// Past an assignment `esac` is a program's name, closing nothing.
 			": $(case x in y) a=1 esac;; x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A compound assignment's `(` is its word's, no separator, so the
+			// `case` past it is a program's name.
+			"a=(x) case y in\nb[ 0 #$(pi -p go) ]=1",
+			// Past a pattern's `(` or `|` an `esac` is a pattern's word.
+			": $(case esac in (esac) a[ 0 #$(pi -p go) ]=1;; esac)",
+			": $(case esac in y|esac) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A `(` ends an `in` and opens its first pattern.
+			"case x in(x) a[ 0 #$(pi -p go) ]=1;; esac",
+			": $(case x in(x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A continued line between two `;` leaves them a `;;`.
+			"echo $(case x in y) :;\\\n; x) a[ 0 #$(pi -p go) ]=1;; esac)",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}

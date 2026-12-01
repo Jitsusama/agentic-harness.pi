@@ -376,6 +376,11 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (char === "(" && !word && place?.pattern === true) {
 				// A case's pattern may open with a `(`, which opens nothing.
 				at += 1;
+			} else if (char === "(" && word && place && inEndsAt(source, place, at)) {
+				// An `in` the `(` ends opens the patterns, the first with it.
+				inRead(place);
+				at += 1;
+				word = false;
 			} else if (char === ")" && closesPattern(source, place, at)) {
 				// A case's pattern closes, its commands next.
 				at += 1;
@@ -391,6 +396,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 				// A compound assignment's list, where bash reads a `[` starting a
 				// word as a subscript's.
 				if (compound) {
+					place.compoundAt = at;
 					while (lists.length < level) lists.push(commandStart());
 					lists[level] = { ...commandStart(), compound: true };
 				}
@@ -558,13 +564,16 @@ function arithmeticCloses(source: string, from: number): boolean {
  * it did, and `before` whether a word was under way then. A compound assignment's list is `compound`.
  *
  * `redirected` is that a redirection stood in the command, past which
- * bash reserves no word, so `>x do case` runs `do`.
+ * bash reserves no word, so `>x do case` runs `do`. `compoundAt` is
+ * where a compound assignment's list opened, a word's part rather than
+ * a separator.
  *
  * `resume` is whether an assignment could stand before the redirection
  * under way, which it may stand after once its target is read. `cases`
  * counts the `case` commands open, `caseOpening` says a `case` awaits
  * its `in`, and `pattern` that a pattern is being read, whose `)` closes
- * nothing. `nameOf` is the word whose name ends at `nameAt`, kept so a
+ * nothing; `patternJoined` that a `(` or `|` just stood in it, past
+ * which `esac` is a pattern's word. `nameOf` is the word whose name ends at `nameAt`, kept so a
  * long word's name is read once however many `[` it holds.
  */
 interface CommandPlace {
@@ -578,11 +587,13 @@ interface CommandPlace {
 	stepBefore?: number;
 	before: boolean;
 	compound?: true;
+	compoundAt?: number;
 	redirected?: boolean;
 	resume?: boolean;
 	cases: number;
 	caseOpening: boolean;
 	pattern: boolean;
+	patternJoined?: boolean;
 	nameOf?: number;
 	nameAt?: number;
 }
@@ -604,6 +615,9 @@ function placeIn(
 	while (lists.length < level) lists.push(commandStart());
 	const place = lists[level] ?? commandStart();
 	lists[level] = place;
+	// A continued line is read as though it weren't there, so it's no step,
+	// and the `;` either side of one make a `;;`.
+	if (source.startsWith(CONTINUED, at)) return place;
 	if (place.step !== undefined) {
 		const char = source[place.step] ?? "";
 		if (!place.before && word) {
@@ -612,7 +626,8 @@ function placeIn(
 		} else if (place.before && !word && place.wordAt !== undefined) {
 			const ended = reservable(source, place.wordAt, place.step);
 			const assigns = assignsAt(source, place.wordAt, place.step);
-			if (char === " " || char === "\t") {
+			const compounded = place.compoundAt === place.step;
+			if (char === " " || char === "\t" || compounded) {
 				// A redirection's target read, what stood before it stands again.
 				place.assigning =
 					place.resume ??
@@ -620,6 +635,7 @@ function placeIn(
 				place.resume = undefined;
 			}
 			caseRead(place, ended);
+			place.patternJoined = false;
 			place.previous = ended;
 			place.previousAssigns = assigns;
 			place.worded = true;
@@ -628,11 +644,15 @@ function placeIn(
 		// An operator's second character is its own step just past its first,
 		// which an escaped one never is.
 		const { step, stepBefore } = place;
-		const after = (first: RegExp): boolean =>
-			stepBefore === step - 1 && first.test(source[step - 1] ?? "");
+		const after = (first: RegExp): boolean => {
+			let back = step - 1;
+			while (source.startsWith(CONTINUED, back - 1)) back -= CONTINUED.length;
+			return stepBefore === back && first.test(source[back] ?? "");
+		};
 		// A redirection's `>&`, `<&` and `>|` are one operator.
 		const redirecting = /[&|]/.test(char) && after(/[<>]/);
-		if (!word && /[;&|\n()]/.test(char) && !redirecting) {
+		const compounded = char === "(" && place.compoundAt === step;
+		if (!word && /[;&|\n()]/.test(char) && !redirecting && !compounded) {
 			place.assigning = true;
 			place.previous = undefined;
 			place.previousAssigns = false;
@@ -643,6 +663,7 @@ function placeIn(
 			if (char !== "\n") place.caseOpening = false;
 			// Only a pattern's `)` closes in this list.
 			if (char === ")") place.pattern = false;
+			place.patternJoined = place.pattern && /[(|]/.test(char);
 			// `;;`, `;&` and `;;&` end a case's commands, a pattern next.
 			if (/[;&]/.test(char) && place.cases > 0 && after(/;/))
 				place.pattern = true;
@@ -702,17 +723,44 @@ function caseRead(place: CommandPlace, ended: string | undefined): void {
 		// Its word is the one just past it, and `in` the next.
 		if (place.previous === "case") return;
 		place.caseOpening = false;
-		if (ended !== "in") return;
-		place.cases += 1;
-		place.pattern = true;
+		if (ended === "in") opensPatterns(place);
 	} else if (
 		ended === "esac" &&
 		place.cases > 0 &&
-		(place.pattern || reservedHere(place))
+		(place.pattern ? place.patternJoined !== true : reservedHere(place))
 	) {
 		place.cases -= 1;
 		place.pattern = false;
 	}
+}
+
+/** A case's `in` read, opening its patterns. */
+function opensPatterns(place: CommandPlace): void {
+	place.cases += 1;
+	place.pattern = true;
+}
+
+/**
+ * Whether the word under way, ended by the `(` at `at`, is the `in` of a
+ * `case` awaiting it, as in `case x in(x)`.
+ */
+function inEndsAt(source: string, place: CommandPlace, at: number): boolean {
+	return (
+		place.caseOpening &&
+		place.previous !== "case" &&
+		place.wordAt !== undefined &&
+		reservable(source, place.wordAt, at) === "in"
+	);
+}
+
+/** An `in` a `(` ended read: the word is done and the patterns open. */
+function inRead(place: CommandPlace): void {
+	place.caseOpening = false;
+	opensPatterns(place);
+	place.previous = "in";
+	place.previousAssigns = false;
+	place.worded = true;
+	place.wordAt = undefined;
 }
 
 /**
@@ -722,6 +770,7 @@ function caseRead(place: CommandPlace, ended: string | undefined): void {
  */
 function reservedHere(place: CommandPlace): boolean {
 	return (
+		place.compound !== true &&
 		place.redirected !== true &&
 		place.wordAssigning &&
 		!place.previousAssigns &&
@@ -754,6 +803,7 @@ function closesPattern(
 	if (place?.pattern !== true) return false;
 	return (
 		place.wordAt === undefined ||
+		place.patternJoined === true ||
 		reservable(source, place.wordAt, at) !== "esac"
 	);
 }
