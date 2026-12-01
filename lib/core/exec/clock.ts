@@ -30,7 +30,12 @@
  * Then, as the run's clock runs out, a command still working gets the
  * whole clock again, so the clock bounds how long it may go doing
  * nothing rather than how long it may take: a push under a disk
- * throttle read for over ten minutes and was ended as hung.
+ * throttle read for over ten minutes and was ended as hung. A working
+ * command gets the clock again only so many times, since whatever
+ * trickles a byte now and then, as ssh's keepalives to a server that
+ * answers them but no longer works, would otherwise keep it forever:
+ * the slowest push seen on 1 December took under eight minutes, well
+ * inside the six clocks a ten-minute bound allows.
  *
  * Both clocks read `performance.now()`, which a change to the wall
  * clock doesn't move.
@@ -66,13 +71,16 @@ const MS_PER_SECOND = 1000;
 /** How many seconds make a minute. */
 const SECONDS_PER_MINUTE = 60;
 
+/** How many times a command still working gets the whole clock again. */
+export const WORKING_RENEWS_AT_MOST = 5;
+
 /**
  * A clock of `timeoutMs` that calls `timedOut` with why once it runs out,
  * standing still through each wait `turn` names, and telling `told` as
  * each wait starts and ends. A turn with an empty mark is no turn, since
  * an empty mark is found everywhere. With `working`, asked each time the
  * run's clock runs out, a command that still works starts the clock
- * again.
+ * again, at most `WORKING_RENEWS_AT_MOST` times.
  */
 export function startClock(
 	timeoutMs: number,
@@ -84,6 +92,7 @@ export function startClock(
 ): Clock {
 	const began = performance.now();
 	let again = false;
+	let renewed = 0;
 	const turn = heardAs(given);
 	const at = turn?.keeper === undefined ? "" : ` at ${turn.keeper}`;
 	let left = timeoutMs;
@@ -106,8 +115,21 @@ export function startClock(
 	};
 	const waited = (): number => (turn?.longestMs ?? 0) - waitLeft;
 	const runOut = (): void => {
-		if (working?.()) {
+		const still = working?.() === true;
+		if (still && renewed >= WORKING_RENEWS_AT_MOST) {
+			const ran = inWords(timeoutMs * (renewed + 1));
+			const turned =
+				waits > 0
+					? `, besides waiting its turn${at} for ${inWords(waited())}`
+					: "";
+			timedOut(
+				`${command} timed out still working after running ${ran}, the most a working command may run${turned}`,
+			);
+			return;
+		}
+		if (still) {
 			again = true;
+			renewed += 1;
 			spent();
 			left = timeoutMs;
 			timer = runFor();

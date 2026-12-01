@@ -5,7 +5,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startClock, type Turn } from "../../../lib/core/exec/clock.ts";
+import {
+	startClock,
+	type Turn,
+	WORKING_RENEWS_AT_MOST,
+} from "../../../lib/core/exec/clock.ts";
 
 /** A gate's words, made up for these cases, with a phrase and a keeper. */
 const TURN: Turn = {
@@ -109,5 +113,48 @@ describe("a command's clock", () => {
 		expect(ended, "the mark needs no line's end").toEqual([]);
 		expect(told).toEqual(["waiting its turn, its clock standing still"]);
 		clock.stop();
+	});
+
+	it("ends a command that never stops working once its clocks run out", () => {
+		const ended: string[] = [];
+		const clock = startClock(
+			1_000,
+			undefined,
+			(why) => ended.push(why),
+			"git",
+			undefined,
+			() => true,
+		);
+		const clocks = WORKING_RENEWS_AT_MOST + 1;
+		vi.advanceTimersByTime(clocks * 1_000 - 1);
+
+		expect(ended, "each clock but the last is given again").toEqual([]);
+		vi.advanceTimersByTime(1);
+		expect(ended).toEqual([
+			`git timed out still working after running ${clocks} s, the most a working command may run`,
+		]);
+		clock.stop();
+	});
+
+	it("ends a working command once a clock passes with nothing done", () => {
+		const ended: string[] = [];
+		let working = 2;
+		startClock(
+			1_000,
+			undefined,
+			(why) => ended.push(why),
+			"git",
+			undefined,
+			() => {
+				working -= 1;
+				return working >= 0;
+			},
+		);
+		vi.advanceTimersByTime(3_000);
+
+		expect(ended).toHaveLength(1);
+		expect(ended[0]).toMatch(
+			/^git timed out after 1000 ms doing nothing, \d+ ms in$/,
+		);
 	});
 });
