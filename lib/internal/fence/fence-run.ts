@@ -61,6 +61,11 @@ import { onDisk, unfencedFolder } from "../sandbox/unfenced-folder.ts";
 import { cutTreeDir, treeRecordDir } from "../work-records.ts";
 import { type FencePlace, fenceArgs, fenceRefusesWrite } from "./fence.ts";
 import { BWRAP_MOST_ARGS, bwrapArgsFile } from "./fence-args-file.ts";
+import {
+	OWN_CGROUP_ARGS,
+	OWN_CGROUP_READ,
+	OWN_CGROUP_WORDS,
+} from "./fence-cgroup.ts";
 import { ARGS_FD } from "./fence-command.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
@@ -475,6 +480,7 @@ function strictText(
 	const counted =
 		root.length +
 		(listed ? ["--args", `${ARGS_FD}`] : []).length +
+		OWN_CGROUP_WORDS +
 		["--", "bash", "-c", inner].length;
 	if (counted > BWRAP_MOST_ARGS) {
 		return {
@@ -486,6 +492,9 @@ function strictText(
 		...(listed
 			? [`--args ${ARGS_FD} ${ARGS_FD}<${quoted(listed.path)}`]
 			: root.map(quoted)),
+		// After the root, so the command's cgroup alone goes over the tree
+		// (`fence-cgroup.ts`).
+		OWN_CGROUP_ARGS,
 		"-- bash -c",
 		// Closed before landrun starts, so nothing inside holds the file.
 		quoted(listed ? `exec ${ARGS_FD}<&-; ${inner}` : inner),
@@ -494,7 +503,7 @@ function strictText(
 	// Where a nest is laid, a program runs outside Landlock and can read
 	// the environment of bubblewrap and the runner, so both start with
 	// only what the command itself may keep (ISXEG8 1051cb57).
-	const text = journal ? keptOnlyExec(words) : words;
+	const text = `${OWN_CGROUP_READ}\n${journal ? keptOnlyExec(words) : words}`;
 	const long = tooLong(text, command, listed ?? root);
 	return long === undefined ? { folder, text } : { refused: long };
 }

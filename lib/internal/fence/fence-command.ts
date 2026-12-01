@@ -9,6 +9,11 @@
 import { quoted, SANDBOXED_COMMAND } from "../sandbox/sandbox-shell.ts";
 import { type ArgsFile, BWRAP_MOST_ARGS } from "./fence-args-file.ts";
 import {
+	OWN_CGROUP_ARGS,
+	OWN_CGROUP_READ,
+	OWN_CGROUP_WORDS,
+} from "./fence-cgroup.ts";
+import {
 	type GitHubDoor,
 	openedOutside,
 	pointedInside,
@@ -118,6 +123,7 @@ export function fencedCommand(
 		`__pi_env=(); for __pi_name in $(compgen -e); do case $__pi_name in ${unset}) ;; *) __pi_env+=(--env "$__pi_name");; esac; done`,
 		// The variables passed are known only here, and bubblewrap counts
 		// them too, so here is where a line it would refuse is said.
+		OWN_CGROUP_READ,
 		`if [ $((${known} + \${#__pi_env[@]})) -gt ${BWRAP_MOST_ARGS} ]; then printf '%s\\n' "The fence would hand bubblewrap $((${known} + \${#__pi_env[@]})) arguments, past the ${BWRAP_MOST_ARGS} it takes; they grow with the trees this session holds and the variables it exports, so release the trees it is done with." >&2; exit 126; fi`,
 		[
 			`${SANDBOXED_COMMAND}=${quoted(command)}`,
@@ -126,6 +132,9 @@ export function fencedCommand(
 			...(file
 				? [`--args ${ARGS_FD} ${ARGS_FD}<${quoted(file)}`]
 				: inline.map(quoted)),
+			// After the fence's own, so the command's cgroup alone goes over
+			// the tree (`fence-cgroup.ts`).
+			OWN_CGROUP_ARGS,
 			"--",
 			quoted(fence.landrun),
 			...fence.rules.map(quoted),
@@ -172,7 +181,8 @@ const ENV_WORDS = 2;
  * How many arguments bubblewrap counts on `fence`'s line, beside the
  * `--env` pair for each variable the shell passes: those it reads from
  * the file, and every word of its own command line after its name,
- * landrun's half after `--` included.
+ * landrun's half after `--` included, and the command's own cgroup's
+ * at most.
  */
 export function bwrapWords(
 	fence: Pick<
@@ -203,6 +213,10 @@ export function bwrapWords(
 	].filter(Boolean).length;
 	const landrun = ["landrun", ...fence.rules].length;
 	return (
-		own + landrun + passed * ENV_WORDS + ["--", "bash", "-c", "stub"].length
+		own +
+		OWN_CGROUP_WORDS +
+		landrun +
+		passed * ENV_WORDS +
+		["--", "bash", "-c", "stub"].length
 	);
 }
