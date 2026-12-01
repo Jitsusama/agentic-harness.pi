@@ -21,7 +21,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RepoLocator } from "../../../lib/core/review/index.ts";
-import { createGitTreeProvider } from "../../../lib/core/work/providers/git.ts";
+import {
+	createGitTreeProvider,
+	namesTheCutGives,
+} from "../../../lib/core/work/providers/git.ts";
 import { GUARD_WORDS } from "../../../lib/core/work/stranded.ts";
 import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
 import { fakeExec } from "../../support/fake-exec.ts";
@@ -57,6 +60,20 @@ const worktree = (
 	repo,
 	purpose: "fix-the-thing",
 	branch: "fix/thing",
+});
+
+describe("the names a cut gives git", () => {
+	it("gives a remote base in full too, as refreshStart hands it", () => {
+		const names = namesTheCutGives({ ...worktree(), baseBranch: "origin/v1" });
+
+		expect(names, "the base, alone and in full").toEqual(
+			expect.arrayContaining(["origin/v1", "refs/remotes/origin/v1"]),
+		);
+	});
+
+	it("gives a snapshot's commit alone", () => {
+		expect(namesTheCutGives(snapshot()), "the commit").toEqual(["abc123"]);
+	});
 });
 
 /**

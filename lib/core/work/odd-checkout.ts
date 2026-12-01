@@ -174,27 +174,35 @@ export function oddCheckoutIn(
 	// What a cut has git read before it lists an entry is looked at by
 	// name too, so no flood hides it, no folder left unwalked holds it and
 	// no spelling git follows passes.
-	const queued = [...asked];
-	const seen = new Set(queued);
-	for (const name of queued) {
-		const bytewise = Buffer.from(name).toString(BYTEWISE);
+	// Names are kept bytewise from here, as a symbolic ref's target is
+	// read, each with how many symbolic refs led to it.
+	const queued = asked.map((name) => ({
+		bytewise: Buffer.from(name).toString(BYTEWISE),
+		depth: 0,
+	}));
+	const seen = new Set(queued.map((name) => name.bytewise));
+	for (const { bytewise, depth } of queued) {
 		let named: Stray | "unread" | undefined;
 		const ref = refNamedAsGitNames(bytewise);
 		if (bytewise.startsWith("logs/") || ref) {
 			named = ref
 				? refJudgedByName(commonDir, bytewise)
 				: logJudgedByName(commonDir, bytewise);
-			// A cut hands git the ref a symbolic one names in full, as
-			// origin's default, which git reads by each rule and its reflog,
-			// and git reads a name at the top under logs as a ref too.
+			// A cut hands git the ref a symbolic one names, as origin's
+			// default, in full or as a remote's branch, which git reads by
+			// each rule and its reflog, and git reads a name at the top under
+			// logs as a ref too; as far as git follows one to the next.
+			// Past `QUEUED_AT_MOST` more, the rest is left to the walk and git.
 			const target =
-				named === undefined ? symbolicTargetOf(commonDir, bytewise) : undefined;
-			for (const path of target === undefined
-				? []
-				: pathsGitReadsFor([target])) {
+				named === undefined &&
+				depth < SYMBOLIC_REFS_FOLLOWED &&
+				queued.length < asked.length + QUEUED_AT_MOST
+					? symbolicTargetOf(commonDir, bytewise)
+					: undefined;
+			for (const path of target === undefined ? [] : targetPaths(target)) {
 				if (seen.has(path)) continue;
 				seen.add(path);
-				queued.push(path);
+				queued.push({ bytewise: path, depth: depth + 1 });
 			}
 		} else if (bytewise !== "HEAD" && branchNamedAsGitNames(bytewise)) {
 			named = topJudgedByName(commonDir, bytewise);
@@ -399,6 +407,27 @@ const LINKED_BY_NEW_WORKDIR = new Set<string>([
 	"svn",
 	"reftable",
 ]);
+
+/**
+ * How many names past those asked symbolic refs may add to be looked
+ * at, each adding a dozen, so a tree of them written to branch keeps
+ * off the host's thread.
+ */
+const QUEUED_AT_MOST = 1_000;
+
+/**
+ * The paths git reads `target`, a ref a symbolic one names, bytewise,
+ * by: in full, and as a remote's branch where it is one, as a cut hands
+ * origin's default to git.
+ */
+function targetPaths(target: string): string[] {
+	const remote = "refs/remotes/";
+	return pathsGitReadsFor(
+		target.startsWith(remote)
+			? [target, target.slice(remote.length)]
+			: [target],
+	);
+}
 
 /**
  * The ref the symbolic ref `at`, kept bytewise in the git folder `git`,

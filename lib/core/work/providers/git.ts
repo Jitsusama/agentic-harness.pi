@@ -184,7 +184,7 @@ function sameCommit(head: string, asked: string): boolean {
  * a snapshot, its commit. Git reads each by every rule it has for a
  * name, so {@link pathsGitReadsFor} turns them into the paths to judge.
  */
-function namesTheCutGives(request: TreeRequest): string[] {
+export function namesTheCutGives(request: TreeRequest): string[] {
 	if (request.intent !== "worktree") return [request.commit];
 	const { branch, baseBranch } = request;
 	return [

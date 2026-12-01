@@ -183,6 +183,39 @@ describe("what a cut has git read in a checkout's git folder", () => {
 		).toBe("refs/heads/refs/remotes/origin/main");
 	});
 
+	it("refuses a fifo at the top by the short name of origin's default", () => {
+		// Where refreshStart can't match origin, the cut hands git
+		// origin/main as it stands, which git reads at the top first.
+		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
+		writeFileSync(join(git, "refs", "remotes", "origin", "main"), COMMIT);
+		writeFileSync(
+			join(git, "refs", "remotes", "origin", "HEAD"),
+			"ref: refs/remotes/origin/main\n",
+		);
+		fifoAt("origin/main");
+
+		expect(foundReading("refs/remotes/origin/HEAD"), "the short default").toBe(
+			"origin/main",
+		);
+	});
+
+	it("refuses a fifo by the name of a default branch not ASCII", () => {
+		// The target is read bytewise, so its paths are built from the bytes
+		// git reads, never encoded twice.
+		const branch = "ma\u00f1ana";
+		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
+		writeFileSync(join(git, "refs", "remotes", "origin", branch), COMMIT);
+		writeFileSync(
+			join(git, "refs", "remotes", "origin", "HEAD"),
+			`ref: refs/remotes/origin/${branch}\n`,
+		);
+		fifoAt(`refs/heads/refs/remotes/origin/${branch}`);
+
+		expect(foundReading("refs/remotes/origin/HEAD"), "the default's path").toBe(
+			`refs/heads/refs/remotes/origin/${branch}`,
+		);
+	});
+
 	it("refuses a symbolic ref at the top under logs naming a fifo", () => {
 		// git reads a branch called logs/x at the top as a ref, and follows
 		// a symbolic one there as anywhere.
