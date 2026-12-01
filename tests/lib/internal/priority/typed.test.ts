@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	talkedAt,
 	typedDir,
 	typedTurns,
 } from "../../../../lib/internal/priority/typed.ts";
@@ -153,5 +154,33 @@ describe("a turn a person typed", () => {
 		expect(existsSync(file()), `${file()} goes with the session`).toBe(false);
 		expect(typedDir({})).toBeUndefined();
 		expect(() => typedTurns(undefined).typed()).not.toThrow();
+	});
+});
+
+describe("when the person's words were written", () => {
+	const now = Date.parse("2026-12-01T22:00:00Z");
+
+	it("reads the time the words say", () => {
+		const at = "2026-12-01T21:59:00.000Z";
+
+		expect(talkedAt({ at }, now)?.toISOString()).toBe(at);
+	});
+
+	// A clock a few seconds ahead of this one, on the machine that wrote
+	// them, would otherwise open the return for an absence begun after.
+	it("takes a time ahead of the clock as now", () => {
+		const at = new Date(now + 5000).toISOString();
+
+		expect(talkedAt({ at }, now)?.getTime(), "never after now").toBe(now);
+	});
+
+	it("says no time for one that doesn't read as a date", () => {
+		expect(talkedAt({ at: "soon" }, now)).toBeUndefined();
+		expect(
+			talkedAt({ at: now }, now),
+			"a number is no ISO time",
+		).toBeUndefined();
+		expect(talkedAt({}, now)).toBeUndefined();
+		expect(talkedAt(undefined, now)).toBeUndefined();
 	});
 });

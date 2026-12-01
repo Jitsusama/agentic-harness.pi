@@ -34,6 +34,7 @@ import {
 	setProgressSource,
 	stoppingFromOutside,
 } from "../../../lib/internal/away/state.ts";
+import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	leaveSession,
@@ -239,6 +240,7 @@ function activate({
 	};
 	return {
 		fire,
+		events,
 		said,
 		entries,
 		wakeable,
@@ -1037,6 +1039,96 @@ describe("across the machine", () => {
 
 		expect(answer).toContain("Away mode stays on");
 		expect(isAway(), "text the model read is no one's word").toBe(true);
+		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	// On 1 December Joel left and came back through the void, each from
+	// the launcher, and only his leaving took.
+	it("ends the absence everywhere when the person says from the launcher, in the void, that they are back", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		await theVoid.goAway("going to sleep for the night");
+		expect(readMachineWord()?.away, "the others go away").toBeDefined();
+		aSecondLater();
+
+		theVoid.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
+		const answer = await theVoid.sayBack();
+
+		expect(answer).not.toContain("Away mode stays on");
+		expect(readMachineWord()?.away, "ended everywhere").toBeUndefined();
+	});
+
+	// A session parked or restarting takes its inbox late, so words from
+	// the launcher can be taken after the leaving they came before.
+	it("stays away for the person's launcher words written before they left, though taken after", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		const written = new Date().toISOString();
+		aSecondLater();
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+
+		theVoid.events.emit(PERSON_TALKED, { at: written });
+		const answer = await theVoid.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+		expect(readMachineWord()?.away, "the others stay away").toBeDefined();
+	});
+
+	// A name or another machine's clock can run ahead of this one.
+	it("stays away for the person's launcher words that say a time to come, given before they left", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		theVoid.events.emit(PERSON_TALKED, { at: "2099-01-01T00:00:00.000Z" });
+		aSecondLater();
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+
+		const answer = await theVoid.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+	});
+
+	// A session parked or restarting takes old words late.
+	it("ends the absence on a line typed since leaving, though older launcher words are taken after it", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		const written = new Date().toISOString();
+		aSecondLater();
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+		await theVoid.fire("input", { text: "i'm back", source: "interactive" });
+
+		theVoid.events.emit(PERSON_TALKED, { at: written });
+		const answer = await theVoid.sayBack();
+
+		expect(answer).not.toContain("Away mode stays on");
+	});
+
+	it("stays away for the person's launcher words that say no time", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+
+		theVoid.events.emit(PERSON_TALKED, {});
+		const answer = await theVoid.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+	});
+
+	it("ends nothing by the person's words from the launcher alone", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		aSecondLater();
+
+		pi.events.emit(PERSON_TALKED, {
+			intoRun: true,
+			at: new Date().toISOString(),
+		});
+
+		expect(isAway(), "until the model passes on a return").toBe(true);
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 

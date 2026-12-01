@@ -4,16 +4,19 @@
  * came before what it would end, and hands each talk to the session in
  * the run under way or after it, as who wrote it says.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import { createSteerer } from "../../../extensions/mesh-workflow/peer/steerer.ts";
-import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
+import {
+	PERSON_TALKED,
+	talkedAt,
+} from "../../../lib/internal/priority/typed.ts";
 import { onSteered, steerWaiting } from "../../../lib/jobs/steer.ts";
-import { giveSteer } from "../../../lib/mesh/steer.ts";
+import { giveSteer, inboxOf } from "../../../lib/mesh/steer.ts";
 
 const ADDRESS = "A1B2C3";
 
@@ -173,10 +176,12 @@ describe("a talk the steerer hands a session", () => {
 	 * What one steer becomes, given to a session busy or idle: what was
 	 * sent, what its bus heard, how often it heard the talk said as a
 	 * typed line is, and the session's bus and life to ask and tell after.
+	 * Given `putAt`, its file is named as though put at that millisecond.
 	 */
 	const handed = async (
 		steer: Parameters<typeof giveSteer>[2],
 		idle: boolean,
+		putAt?: number,
 	) => {
 		const root = mkdtempSync(join(tmpdir(), "steerer-"));
 		roots.push(root);
@@ -186,7 +191,12 @@ describe("a talk the steerer hands a session", () => {
 		const bus = createEventBus();
 		const steered = steeredOn(bus);
 		const m = sessionAt(idle, sent, emitted, lives, bus);
-		giveSteer(root, ADDRESS, steer);
+		const name = giveSteer(root, ADDRESS, steer);
+		if (putAt !== undefined) {
+			const inbox = inboxOf(root, ADDRESS);
+			const renamed = name.replace(/^\d+/, String(putAt));
+			renameSync(join(inbox, name), join(inbox, renamed));
+		}
 		createSteerer(m).steer(root);
 		tell(lives, "session_start");
 		await m.steering?.look();
@@ -195,8 +205,9 @@ describe("a talk the steerer hands a session", () => {
 	};
 
 	it("steers Joel's launcher talk into a busy run, said as a typed line is", async () => {
+		const spoken = "2026-12-01T05:00:00.000Z";
 		const { sent, emitted, steered } = await handed(
-			{ text: "look at X", from: "joel" },
+			{ text: "look at X", from: "joel", at: spoken },
 			false,
 		);
 
@@ -206,8 +217,27 @@ describe("a talk the steerer hands a session", () => {
 		const [said] = sent[0] ?? [];
 		expect(said).toContain(BUSY_FRAMING);
 		expect(said).toContain("then do what is asked, or carry on");
-		expect(emitted).toContainEqual([PERSON_TALKED, { intoRun: true }]);
+		const talked = emitted.find(([name]) => name === PERSON_TALKED);
+		expect(talked?.[1]).toMatchObject({ intoRun: true });
+		expect(
+			talkedAt(talked?.[1])?.toISOString(),
+			"when a node says it was said, not when taken",
+		).toBe(spoken);
 		expect(steered).toBe(1);
+	});
+
+	// The launcher writes no time: its file's name says when it was put.
+	it("says Joel's launcher talk was said when its file was named, given no time", async () => {
+		// A minute before it is taken, so the time it was taken can't pass.
+		const put = Date.now() - 60_000;
+		const { emitted } = await handed(
+			{ text: "look at X", from: "joel" },
+			false,
+			put,
+		);
+
+		const talked = emitted.find(([name]) => name === PERSON_TALKED);
+		expect(talkedAt(talked?.[1])?.getTime(), "when it was put").toBe(put);
 	});
 
 	// F97: pi reads back the words it was sent, framing and all, which

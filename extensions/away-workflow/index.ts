@@ -15,7 +15,8 @@
  * or stopping a run with Escape ends it in that conversation alone, and
  * a line typed in the void never does; `/away off`, or saying they are
  * back, which the model passes on through the `away` tool, ends it
- * everywhere. Their message goes through at once, with a note listing
+ * everywhere. Their words from the launcher count as typed for that,
+ * though they end nothing by themselves. Their message goes through at once, with a note listing
  * what was held and decided. Nothing held
  * is approved by coming back; a call still wanted is made again and
  * asks in its own panel.
@@ -86,6 +87,7 @@ import {
 	takeStoppedFromOutside,
 	typedSince,
 } from "../../lib/internal/away/state.ts";
+import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import {
 	blockedLine,
 	endingOf,
@@ -603,6 +605,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		stopWatching();
 		stopWatching = () => {};
 		disposeListener();
+		unlistenTalk();
 		pendingNudge?.withdraw();
 		pendingNudge = undefined;
 		pendingCarry?.withdraw();
@@ -637,6 +640,19 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (readsLikeDeparture(event.text)) {
 			sayWithTurn(ctx, HINT_MESSAGE, DEPARTURE_HINT);
 		}
+	});
+
+	// The person's own words from the launcher arrive as an extension's
+	// message, not typed input, so the mesh says them on the bus; they are
+	// a line typed here, which lets the model pass on that they are back.
+	// On 1 December Joel's "i'm back", said to the void from the launcher,
+	// was refused as untyped, though his leaving said the same way took.
+	// Like a typed line in the void, they end no absence by themselves.
+	// They count from when they were written, not taken: a session parked
+	// or restarting takes words written before the person left.
+	const unlistenTalk = pi.events.on(PERSON_TALKED, (said) => {
+		const at = talkedAt(said);
+		if (latest && at) withSession(sessionKeyOf(latest), () => sawTyping(at));
 	});
 
 	// A run can end more than once before it settles (a retry, a queued

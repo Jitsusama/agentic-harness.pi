@@ -196,6 +196,60 @@ describe("persistence", () => {
 		).toBe(true);
 	});
 
+	// A clock set back, or a session carried from a machine ahead, leaves a
+	// time to come, which would open the return for a later absence.
+	it("takes a typed line over a kept time ahead of the clock", () => {
+		sawTyping(new Date("2099-01-01T00:00:00Z"));
+		const line = new Date(Date.now() - 60_000);
+
+		sawTyping(line);
+
+		expect(
+			typedSince(new Date(Date.now() - 30_000).toISOString()),
+			"typing lowers a time to come",
+		).toBe(false);
+		expect(typedSince(new Date(line.getTime() - 1).toISOString())).toBe(true);
+	});
+
+	it("reads a kept time ahead of the clock as no line typed", () => {
+		sawTyping(new Date("2099-01-01T00:00:00Z"));
+
+		expect(
+			typedSince(new Date(Date.now() - 60_000).toISOString()),
+			"a time to come opens no return before anything writes again",
+		).toBe(false);
+	});
+
+	it("takes a saved time ahead of the clock as no line typed", () => {
+		sawTyping(new Date("2099-01-01T00:00:00Z"));
+		const saved = snapshot();
+		resetAway();
+
+		restore(saved);
+
+		expect(
+			typedSince(new Date().toISOString()),
+			"a carried time to come opens nothing",
+		).toBe(false);
+	});
+
+	// The later of the two would keep the time to come over a line he
+	// really typed since the save, and refuse the return it opens.
+	it("keeps a line typed since the save over a saved time ahead", () => {
+		sawTyping(new Date("2099-01-01T00:00:00Z"));
+		const saved = snapshot();
+		resetAway();
+		const line = new Date(Date.now() - 60_000);
+		sawTyping(line);
+
+		restore(saved);
+
+		expect(
+			typedSince(new Date(line.getTime() - 1).toISOString()),
+			"the line typed since still opens the return",
+		).toBe(true);
+	});
+
 	it("tells listeners about every change, and survives one that throws", () => {
 		const seen: boolean[] = [];
 		const disposeBroken = onAwayChange(() => {

@@ -184,7 +184,9 @@ You come back everywhere by running `/away off` (or `/away` while
 away), or by telling the agent you are back, which calls the `away`
 tool with `back`. The agent may only pass that on in a session you
 typed in since you left, so text it reads elsewhere can't end your
-absence. A session with no window, or one whose word can't be
+absence. Words you send it from the launcher count as typed there,
+the void's included, though like a line typed in the void they end
+nothing by themselves. A session with no window, or one whose word can't be
 written, can't tell the others, and says so. A session you did not
 come back in is told you are
 back only when something waited there, and is not told to deal with
