@@ -34,17 +34,9 @@ import {
 	inlined,
 	uncommented,
 } from "./flatten.ts";
-import {
-	type Runs,
-	ranAtLast,
-	readsStdin,
-	runs,
-	SHELLS,
-	sourcesStdin,
-	sshReadsStdin,
-	unwrapped,
-} from "./runs.ts";
+import { type Runs, runs, SHELLS, unwrapped } from "./runs.ts";
 import { startIn } from "./starts.ts";
+import { ranAtLast, readsStdin, sourcesStdin, sshReadsStdin } from "./stdin.ts";
 
 /**
  * What a write lands on: one change (a push, a comment, a merge), a
@@ -642,12 +634,28 @@ export function words(simple: SimpleCommand): string[] {
 	return unwrapped(simple.argv.map((word) => unquote(word.text)));
 }
 
-/** The writes one command makes, with those of any command it runs. */
-function writeIn(argv: string[], dir: string | undefined): WriteCall[] {
+/**
+ * What each reading walked so far writes, keyed by the reading and where
+ * it runs, for one command's walk. The readings of a chain of runners
+ * read two ways, such as `chrt nice chrt nice ... pi`, meet again on the
+ * same words, so walking each anew doubles the time with each runner,
+ * where walking each once keeps it to the chain's length.
+ */
+type Walk = Map<string, WriteCall[]>;
+
+/**
+ * The writes one command makes, with those of any command it runs, its
+ * readings walked once each in `walk`.
+ */
+function writeIn(
+	argv: string[],
+	dir: string | undefined,
+	walk: Walk = new Map(),
+): WriteCall[] {
 	const [program, ...rest] = argv;
 	if (program === undefined) return [];
 	const name = program.split("/").at(-1) ?? program;
-	const launched = launchedBy(name, rest)?.(dir) ?? [];
+	const launched = launchedBy(name, rest)?.(dir, walk) ?? [];
 	// A launcher's own verb still counts when what it runs writes nothing,
 	// as `mycelium start ... -- program` does.
 	if (launched.length > 0) return launched;
@@ -701,59 +709,39 @@ function ownWrite(
 function launchedBy(
 	name: string,
 	args: string[],
-): ((dir: string | undefined) => WriteCall[]) | undefined {
+): ((dir: string | undefined, walk: Walk) => WriteCall[]) | undefined {
 	const ran = runs(name, args);
 	if (ran === undefined) return undefined;
-	return (dir) => writesRun(ran, dir);
+	return (dir, walk) => writesRun(ran, dir, walk);
 }
-
-/**
- * What each reading walked so far writes, for the walk under way. The
- * readings of a chain of runners read two ways, such as `chrt nice chrt
- * nice ... pi`, meet again on the same words, so walking each anew
- * doubles the time with each runner, where walking each once keeps it
- * to the chain's length.
- */
-let walked: Map<string, WriteCall[]> | undefined;
 
 /**
  * What `ran` writes run in `dir`: of a command its words read more than
- * one way, what any reading writes, each once.
+ * one way, what any reading writes, each once, from `walk` where it has
+ * walked `ran` in `dir` before.
  */
-function writesRun(ran: Runs, dir: string | undefined): WriteCall[] {
-	if (walked !== undefined) return walkedOnce(walked, ran, dir);
-	const walk = new Map<string, WriteCall[]>();
-	walked = walk;
-	try {
-		return walkedOnce(walk, ran, dir);
-	} finally {
-		walked = undefined;
-	}
-}
-
-/** `writesRun`, from `walk` where it has walked `ran` in `dir` before. */
-function walkedOnce(
-	walk: Map<string, WriteCall[]>,
+function writesRun(
 	ran: Runs,
 	dir: string | undefined,
+	walk: Walk,
 ): WriteCall[] {
 	const key = JSON.stringify([ran, dir ?? null]);
 	const known = walk.get(key);
 	if (known !== undefined) return known;
-	const writes = walkRun(ran, dir);
+	const writes = walkRun(ran, dir, walk);
 	walk.set(key, writes);
 	return writes;
 }
 
 /** What `ran` writes run in `dir`, each reading walked by `writesRun`. */
-function walkRun(ran: Runs, dir: string | undefined): WriteCall[] {
+function walkRun(ran: Runs, dir: string | undefined, walk: Walk): WriteCall[] {
 	const at = ran.opaque === undefined ? dir : undefined;
 	const writes =
 		"either" in ran
-			? onceEach(ran.either.flatMap((one) => writesRun(one, at)))
+			? onceEach(ran.either.flatMap((one) => writesRun(one, at, walk)))
 			: "line" in ran
 				? writesInLine(ran.line, at)
-				: writeIn(unwrapped(ran.argv), at);
+				: writeIn(unwrapped(ran.argv), at, walk);
 	return ran.opaque === undefined ? writes : startsBy(ran.opaque, writes);
 }
 

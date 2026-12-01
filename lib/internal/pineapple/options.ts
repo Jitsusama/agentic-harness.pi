@@ -6,11 +6,17 @@
 
 /**
  * A program's options: the single letters that take a value, and the
- * long options that do, written without their `=`.
+ * long options that do, written without their `=`. One that
+ * `abbreviates` reads a long option as getopt_long does, from any start
+ * of its name; it is set only where no long option taking no value
+ * starts the name of one that does, since getopt_long takes that one by
+ * its whole name, and reading it as the longer would pass over the word
+ * after it.
  */
 export interface Options {
 	readonly letters: string;
 	readonly long?: ReadonlySet<string>;
+	readonly abbreviates?: boolean;
 }
 
 /**
@@ -41,7 +47,7 @@ export function optionsEnd(args: string[], options: Options, from = 0): number {
 /** Whether an option word takes the word after it as its value. */
 export function takesNext(word: string, options: Options): boolean {
 	if (word.startsWith("--"))
-		return !word.includes("=") && (options.long?.has(word) ?? false);
+		return !word.includes("=") && named(word, options.long, options);
 	const letters = word.slice(1);
 	for (let at = 0; at < letters.length; at += 1) {
 		if (options.letters.includes(letters[at] ?? ""))
@@ -67,8 +73,12 @@ export function givenLine(
 			const equals = word.indexOf("=");
 			const name = equals < 0 ? word : word.slice(0, equals);
 			const value = equals < 0 ? undefined : word.slice(equals + 1);
-			if (options.lines.has(name)) return value ?? args[at + 1];
-			if (options.long?.has(name) && value === undefined) at += 1;
+			const valued = named(name, options.long, options);
+			const lines =
+				options.lines.has(name) ||
+				(!options.long?.has(name) && named(name, options.lines, options));
+			if (lines) return value ?? args[at + 1];
+			if (valued && value === undefined) at += 1;
 			continue;
 		}
 		if (!word.startsWith("-") || word === "-") continue;
@@ -82,4 +92,24 @@ export function givenLine(
 		}
 	}
 	return undefined;
+}
+
+/**
+ * Whether a long option's `name` is one of `names`: the whole name, or,
+ * for a program that abbreviates, a start of one. A start of more than
+ * one is a mistake the program refuses, so whichever is read runs
+ * nothing.
+ */
+function named(
+	name: string,
+	names: ReadonlySet<string> | undefined,
+	options: Options,
+): boolean {
+	if (names === undefined) return false;
+	if (names.has(name)) return true;
+	return (
+		options.abbreviates === true &&
+		name.length > "--".length &&
+		[...names].some((whole) => whole.startsWith(name))
+	);
 }

@@ -170,13 +170,14 @@ const PINNERS = new Map<string, Options & { readonly mayLack?: boolean }>([
 		{
 			letters: "TPD",
 			long: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]),
+			abbreviates: true,
 			mayLack: true,
 		},
 	],
 ]);
 
 /** ssh's options. */
-const SSH: Options = { letters: "BbcDEeFIiJLlmOoPpQRSWw" };
+export const SSH: Options = { letters: "BbcDEeFIiJLlmOoPpQRSWw" };
 
 /** flock's options, before the file it locks. */
 const FLOCK: Options = {
@@ -292,6 +293,7 @@ const SU: LineOptions = {
 		"--whitelist-environment",
 	]),
 	lines: new Set(["--command", "--session-command"]),
+	abbreviates: true,
 };
 
 /** util-linux script's options: `-O log` takes a value, `--command` a line. */
@@ -307,6 +309,7 @@ const SCRIPT: LineOptions = {
 		"--output-limit",
 	]),
 	lines: new Set(["--command"]),
+	abbreviates: true,
 };
 
 /**
@@ -316,6 +319,7 @@ const SCRIPT: LineOptions = {
 const SCRIPT_WORDS: Options = {
 	letters: `${SCRIPT.letters}t`,
 	long: SCRIPT.long,
+	abbreviates: true,
 };
 
 /** The line su runs, as `givenLine` reads it. */
@@ -396,20 +400,6 @@ function splitString(
 /** A shell's long options that take the next word as their value. */
 const SHELL_VALUED = new Set(["--rcfile", "--init-file"]);
 
-/** Scripts that are stdin under another name. */
-const STDIN = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
-
-/** Builtins that run a script in the shell they are given in. */
-const SOURCES = new Set(["source", "."]);
-
-/**
- * Whether a command runs stdin as script in the shell it is given in, as
- * `source /dev/stdin` does.
- */
-export function sourcesStdin(name: string, args: string[]): boolean {
-	return SOURCES.has(name) && STDIN.has(args[0] ?? "");
-}
-
 /**
  * Where a shell's options end, as it reads them: past `-o` and `-O` and
  * their value, alone or in a cluster, each taking the next word in turn,
@@ -417,7 +407,7 @@ export function sourcesStdin(name: string, args: string[]): boolean {
  * options that take one, and a lone `-` or `--`. Whether `-c` was among
  * them, and whether `-s` was, come with it.
  */
-function shellOptions(args: string[]): {
+export function shellOptions(args: string[]): {
 	end: number;
 	line: boolean;
 	stdin: boolean;
@@ -435,66 +425,6 @@ function shellOptions(args: string[]): {
 		else if (!word.startsWith("--")) return { end: at, line, stdin };
 	}
 	return { end: args.length, line, stdin };
-}
-
-/**
- * Whether a shell given `args` reads its commands on stdin: given no `-c`
- * line and no script but stdin itself, or told to with `-s`, whatever
- * words follow.
- */
-export function readsStdin(args: string[]): boolean {
-	const { end, line, stdin } = shellOptions(args);
-	if (line) return false;
-	const script = args[end];
-	return stdin || script === undefined || STDIN.has(script);
-}
-
-/** How many launchers deep `ranAtLast` looks before it gives up. */
-const LAUNCHED_DEPTH = 8;
-
-/**
- * The words of the program a command runs at last, past every wrapper
- * and every launcher that hands its words on, such as `nice`, `setsid`
- * or `flock`; an opaque runner, or one handing on a line, is where it
- * stops. A launcher whose words read more than one way gives each
- * reading's program, as any of them may be the one that runs.
- */
-export function ranAtLast(argv: string[]): string[][] {
-	return ranAtLastFrom(unwrapped(argv), 0);
-}
-
-/** `ranAtLast` from `words`, `depth` launchers in. */
-function ranAtLastFrom(words: string[], depth: number): string[][] {
-	const [program, ...args] = words;
-	if (program === undefined || depth >= LAUNCHED_DEPTH) return [words];
-	const ran = runs(program.split("/").at(-1) ?? "", args);
-	return ran === undefined ? [words] : handedOn(ran, words, depth);
-}
-
-/** What each reading of `ran`, launched by `words`, runs at last. */
-function handedOn(ran: Runs, words: string[], depth: number): string[][] {
-	if (ran.opaque !== undefined || "line" in ran) return [words];
-	if ("either" in ran)
-		return ran.either.flatMap((one) => handedOn(one, words, depth));
-	return ranAtLastFrom(unwrapped(ran.argv), depth + 1);
-}
-
-/**
- * Where ssh reads the commands it runs on stdin: given a host and no
- * command, or a shell there that reads its own on stdin.
- */
-export function sshReadsStdin(args: string[]): boolean {
-	const host = optionsEnd(args, SSH);
-	if (host >= args.length) return false;
-	const there = args.slice(optionsEnd(args, SSH, host + 1)).join(" ");
-	const command = there.split(/\s+/).filter(Boolean);
-	if (command.length === 0) return true;
-	return ranAtLast(command).some(
-		([program, ...rest]) =>
-			program !== undefined &&
-			SHELLS.has(program.split("/").at(-1) ?? "") &&
-			readsStdin(rest),
-	);
 }
 
 /** What a command runs of another command, if it runs one. */
@@ -581,12 +511,15 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 			// util-linux's runs the line a -c gives it, wherever the -c sits;
 			// BSD's has no -c and runs the words after its file, a -c among
 			// them that command's own. Which script this is isn't known from
-			// its words, so both readings are judged.
+			// its words, so both readings are judged. Given neither, each opens
+			// a shell, which reads what is piped in.
 			const line = givenLine(args, SCRIPT);
-			return eitherOf([
-				line === undefined ? undefined : { line },
-				argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1)),
-			]);
+			return (
+				eitherOf([
+					line === undefined ? undefined : { line },
+					argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1)),
+				]) ?? { argv: OPENED }
+			);
 		},
 	],
 ]);

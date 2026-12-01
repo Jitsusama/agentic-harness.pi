@@ -425,6 +425,21 @@ describe("writesInBash", () => {
 		// words, so each is walked once. Walked anew, 40 of them take 2^40
 		// walks, and the run never ends.
 		held(`${"chrt nice ".repeat(40)}pi -p go`, "pi");
+		held(`${"script -q /dev/null chrt ".repeat(20)}pi -p go`, "pi");
+		// What a reading writes is kept for where it ran, not only its words:
+		// chrt's first reading walks `chrt nice git push` under xargs, where
+		// it isn't known, and its second reaches the same words here.
+		expect(
+			writesInBash("chrt -b taskset xargs chrt nice git push origin a", HERE),
+		).toEqual([
+			{
+				action: "git push",
+				kind: "change",
+				dir: HERE,
+				remote: "origin",
+				source: "a",
+			},
+		]);
 		held("script -qc 'pi -p go' /dev/null", "pi");
 		held("script -qc'pi -p go' /dev/null", "pi");
 		held("script -cpi /dev/null", "pi");
@@ -710,6 +725,9 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | chrt -b bash -s", "pi");
 		held("echo 'pi -p go' | ssh mac chrt -f 10 bash", "ssh pi");
 		held("echo 'pi -p go' | ssh mac chrt -b bash -s", "ssh pi");
+		// script given no command opens a shell, which reads what is piped in.
+		held("echo 'pi -p go' | script -q /dev/null", "pi");
+		held("echo 'pi -p go' | script", "pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
 		expect(actions("cat <<'EOF' > f\n$(pi -p go)\nEOF")).toEqual([]);
 	});
@@ -760,6 +778,30 @@ describe("writesInBash", () => {
 			"su joel -c 'ls'",
 			"su -l joel",
 			"bash -oc pipefail 'ls'",
+		]) {
+			expect(actions(command), command).toEqual([]);
+		}
+	});
+
+	it("reads su's, script's and chrt's long options from any start of their names", () => {
+		const actions = (command: string) =>
+			writesInBash(command, HERE).map((write) => write.action);
+		const held = (command: string, action: string) =>
+			expect(actions(command), command).toEqual([action]);
+		// getopt_long takes a start of a long option's name that names it alone.
+		held("su --comm 'pi -p go'", "pi");
+		held("su --sess 'pi -p go'", "pi");
+		held("su --sh /bin/bash joel --comm 'pi -p go'", "pi");
+		held("script --comm 'pi -p go' /dev/null", "pi");
+		held("script --log-o pi.log --comm 'pi -p go'", "pi");
+		held(
+			"chrt -d --sched-r 1000 --sched-p 2000 --sched-d 2000 0 pi -p go",
+			"pi",
+		);
+		for (const command of [
+			"su --comm 'ls'",
+			"script --log-o pi.log -q /dev/null",
+			"chrt -d --sched-r 1000 0 htop",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
