@@ -1226,6 +1226,16 @@ describe("writesInBash", () => {
 			": $(coproc case case in *) a[ 0 #$(pi -p go) ]=1;; esac)",
 			"function f((0 #$(pi -p go))); f",
 			"function ABCDEFGHIJ((0 #$(pi -p go))); ABCDEFGHIJ",
+			// A function's name is no reserved word, whatever it spells.
+			"echo $(case x in y) function esac { :; };; x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"function case((0 #$(pi -p go))); \\case",
+			"function for { a[ 0 #$(pi -p go) ]=1; }; \\for",
+			// A `((` among commands that closes on no `))` is two subshells,
+			// and a `#` past a continued line goes on the word before it.
+			"(( $( ((: #) )\n) ) ) #$(pi -p go) ))",
+			"(( $( ((: #) )\n) ) )+$( ((1)) ) #$(pi -p go) ))",
+			"(( $( echo $(:)\\\n#) #$(pi -p go) ))",
+			"(( $(echo \r#)+0 #$(pi -p go) ))",
 			// A carriage return, a vertical tab and a form feed end no word.
 			": \r#$(pi -p go)",
 			": \v#$(pi -p go)",
@@ -1277,6 +1287,10 @@ describe("writesInBash", () => {
 			">x time((0 #$(pi -p go)))",
 			// A subshell's `)` ends its word, so a `#` past it is a comment.
 			"(:)#'\n'pi -p go",
+			// Past a blank and a continued line a `#` is a comment, and a `(((`
+			// that closes is arithmetic.
+			"(( $( echo x \\\n#) #$(pi -p go) ))",
+			"(( $( (((1)) ) #$(pi -p go) ) ))",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}

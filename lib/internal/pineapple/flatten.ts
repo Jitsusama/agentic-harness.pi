@@ -511,7 +511,25 @@ const ARITHMETIC: ReadonlySet<Open> = new Set([
  * line, never less, and the bound keeps nested ones from making the walk
  * quadratic.
  */
-function arithmeticCloses(source: string, from: number): boolean {
+function arithmeticCloses(
+	source: string,
+	from: number,
+	read: Map<number, boolean> = new Map(),
+): boolean {
+	// What a `((` among commands, read once per walk, turned out to be.
+	const known = read.get(from);
+	if (known !== undefined) return known;
+	const closes = closingWalk(source, from, read);
+	read.set(from, closes);
+	return closes;
+}
+
+/** {@link arithmeticCloses}'s walk, its nested answers kept in `read`. */
+function closingWalk(
+	source: string,
+	from: number,
+	read: Map<number, boolean>,
+): boolean {
 	// Each parenthesis open, a substitution's, a subshell's inside one,
 	// and each double quote.
 	const open: ("(" | "$(" | "sub(" | '"')[] = ["("];
@@ -546,11 +564,20 @@ function arithmeticCloses(source: string, from: number): boolean {
 		else if (
 			char === "#" &&
 			commands &&
-			substituted !== at - 1 &&
-			/[ \t\n;&|()]/.test(source[at - 1] ?? "")
+			commentAfter(source, at, substituted)
 		) {
 			const close = source.indexOf("\n", at);
 			at = close < 0 ? source.length : close;
+		} else if (
+			commands &&
+			source.startsWith("((", at) &&
+			source[at - 1] !== "("
+		) {
+			// Among commands a `((` is arithmetic only when it closes on `))`,
+			// and else a subshell in a subshell, where a `#` comments.
+			const opened = arithmeticCloses(source, at + 2, read) ? "(" : "sub(";
+			open.push(opened, opened);
+			at += 2;
 		} else {
 			// Among commands a lone `(` opens a subshell, still commands, and a
 			// `((` or a `$((` arithmetic, which holds no comment.
@@ -564,6 +591,22 @@ function arithmeticCloses(source: string, from: number): boolean {
 		}
 	}
 	return false;
+}
+
+/**
+ * Whether the `#` at `at`, among commands, starts a comment: it starts a
+ * word, after a blank or an operator, read past continued lines as bash
+ * deletes them, and not just past the substitution that closed at
+ * `substituted`, whose word it goes on.
+ */
+function commentAfter(
+	source: string,
+	at: number,
+	substituted: number,
+): boolean {
+	let back = at - 1;
+	while (source.startsWith(CONTINUED, back - 1)) back -= CONTINUED.length;
+	return substituted !== back && /[ \t\n;&|()]/.test(source[back] ?? "");
 }
 
 /**
@@ -710,9 +753,19 @@ function reservable(
 	from: number,
 	to: number,
 ): string | undefined {
-	const raw = source.slice(from, to);
-	const read = raw.includes(CONTINUED) ? raw.replaceAll(CONTINUED, "") : raw;
-	return read.length <= RESERVED_LENGTH ? read : undefined;
+	// Read no further than a reserved word's length, so a long word costs
+	// no more than a short one however often it's asked about.
+	let read = "";
+	let at = from;
+	while (at < to) {
+		if (source.startsWith(CONTINUED, at)) at += CONTINUED.length;
+		else {
+			read += source[at];
+			at += 1;
+			if (read.length > RESERVED_LENGTH) return undefined;
+		}
+	}
+	return read;
 }
 
 /** A command list's place before its first step: a command's start. */
@@ -798,7 +851,9 @@ function reservedHere(place: CommandPlace): boolean {
 		place.compound !== true &&
 		place.redirected !== true &&
 		place.wordAssigning &&
-		!place.previousAssigns
+		!place.previousAssigns &&
+		// The word past `function` is its name, whatever it spells.
+		place.previous !== "function"
 	);
 }
 
@@ -914,7 +969,8 @@ function keepsAssigning(
 	if (assigns) return true;
 	if (before.previousAssigns || before.redirected === true) return false;
 	const { previous } = before;
-	if (previous === "coproc" || previous === "function")
+	if (previous === "function") return true;
+	if (previous === "coproc")
 		return ended === undefined || !NAMES_NEXT.has(ended);
 	if (ended === undefined) return false;
 	return (
