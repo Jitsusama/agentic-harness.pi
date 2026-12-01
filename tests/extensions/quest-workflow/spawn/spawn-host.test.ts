@@ -187,6 +187,40 @@ function backgroundSpawn() {
 	};
 }
 
+/** Spawn a new quest's session into the background host, fenced, as asked. */
+async function spawnFenced(): Promise<Awaited<ReturnType<typeof handle>>> {
+	const { state, id } = await questNamed("Alpha");
+	const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+		action: "spawn",
+		id,
+		host: "background",
+		fence: "fence",
+	});
+	expect(result, said(result)).toMatchObject({ ok: true });
+	return result;
+}
+
+/**
+ * A background host and a quest whose idle session's open record kept
+ * `env`, so a spawn adopts it.
+ */
+async function recordedWith(env: Record<string, string>) {
+	await serveHost("home", "background");
+	const resumed = randomUUID();
+	const { state, id } = await questWithSession(resumed, 60 * 60 * 1000);
+	saveRecord(
+		openRecord({
+			sessionId: resumed,
+			instanceId: "inst",
+			cwd: tmpRoot,
+			questId: id,
+			env,
+			now: new Date(),
+		}),
+	);
+	return { resumed, state, id };
+}
+
 describe("spawn into a host", () => {
 	it("opens each quest's fresh session with its own quest and first words", async () => {
 		await serveHost("home", "background");
@@ -363,14 +397,7 @@ describe("spawn into a host", () => {
 		"hands a declared fence to the host with the mark that keeps it, and claims it",
 		async () => {
 			await serveHost("home", "background");
-			const { state, id } = await questNamed("Alpha");
-			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
-				action: "spawn",
-				id,
-				host: "background",
-				fence: "fence",
-			});
-			expect(result, said(result)).toMatchObject({ ok: true });
+			const result = await spawnFenced();
 			const [open] = received;
 			if (open?.op !== "open") throw new Error("expected an open");
 			expect(open.env, "the open lacks the fence or its mark").toEqual({
@@ -391,14 +418,7 @@ describe("spawn into a host", () => {
 				throw hostRefusal("invalid_request", "Invalid host control request");
 			return identityFor(request);
 		};
-		const { state, id } = await questNamed("Alpha");
-		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
-			action: "spawn",
-			id,
-			host: "background",
-			fence: "fence",
-		});
-		expect(result, said(result)).toMatchObject({ ok: true });
+		const result = await spawnFenced();
 		const again = received.at(1);
 		if (again?.op !== "open") throw new Error("expected a second open");
 		expect(again.env, "the second open still carried the mark").toEqual({
@@ -428,14 +448,7 @@ describe("spawn into a host", () => {
 				throw hostRefusal("invalid_request", "Invalid host control request");
 			return identityFor(request);
 		};
-		const { state, id } = await questNamed("Alpha");
-		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
-			action: "spawn",
-			id,
-			host: "background",
-			fence: "fence",
-		});
-		expect(result, said(result)).toMatchObject({ ok: true });
+		const result = await spawnFenced();
 		expect(
 			received.map((r) => r.op),
 			"asked once more, without the mark alone",
@@ -467,14 +480,7 @@ describe("spawn into a host", () => {
 				throw hostRefusal("invalid_request", "Invalid host control request");
 			return identityFor(request);
 		};
-		const { state, id } = await questNamed("Alpha");
-		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
-			action: "spawn",
-			id,
-			host: "background",
-			fence: "fence",
-		});
-		expect(result, said(result)).toMatchObject({ ok: true });
+		const result = await spawnFenced();
 		expect(
 			received.map((r) => r.op),
 			"without the mark, then without the token",
@@ -677,19 +683,7 @@ describe("spawn into a host", () => {
 	});
 
 	it("adopts a session that ran fenced as fenced", async () => {
-		await serveHost("home", "background");
-		const resumed = randomUUID();
-		const { state, id } = await questWithSession(resumed, 60 * 60 * 1000);
-		saveRecord(
-			openRecord({
-				sessionId: resumed,
-				instanceId: "inst",
-				cwd: tmpRoot,
-				questId: id,
-				env: { PI_SANDBOX: "fence" },
-				now: new Date(),
-			}),
-		);
+		const { resumed, state, id } = await recordedWith({ PI_SANDBOX: "fence" });
 		answer = async () => ({
 			...identityFor(received[0] as ControlRequest),
 			sessionId: resumed,
@@ -705,19 +699,10 @@ describe("spawn into a host", () => {
 	});
 
 	it("adopts without its mark in a host too old for it, as an open is opened", async () => {
-		await serveHost("home", "background");
-		const resumed = randomUUID();
-		const { state, id } = await questWithSession(resumed, 60 * 60 * 1000);
-		saveRecord(
-			openRecord({
-				sessionId: resumed,
-				instanceId: "inst",
-				cwd: tmpRoot,
-				questId: id,
-				env: { PI_SANDBOX: "fence", PI_FENCE_DECLARED: "1" },
-				now: new Date(),
-			}),
-		);
+		const { resumed, state, id } = await recordedWith({
+			PI_SANDBOX: "fence",
+			PI_FENCE_DECLARED: "1",
+		});
 		answer = async (request) => {
 			if (request.op === "adopt" && request.env?.PI_FENCE_DECLARED)
 				throw hostRefusal("invalid_request", "Invalid host control request");
@@ -740,23 +725,11 @@ describe("spawn into a host", () => {
 	});
 
 	it("adopts without its recorded token in a host that knows neither, counting no miss, since its session was listed by id", async () => {
-		await serveHost("home", "background");
-		const resumed = randomUUID();
-		const { state, id } = await questWithSession(resumed, 60 * 60 * 1000);
-		saveRecord(
-			openRecord({
-				sessionId: resumed,
-				instanceId: "inst",
-				cwd: tmpRoot,
-				questId: id,
-				env: {
-					PI_SANDBOX: "fence",
-					PI_FENCE_DECLARED: "1",
-					PI_FENCE_STAGE: "0197a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
-				},
-				now: new Date(),
-			}),
-		);
+		const { resumed, state, id } = await recordedWith({
+			PI_SANDBOX: "fence",
+			PI_FENCE_DECLARED: "1",
+			PI_FENCE_STAGE: "0197a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+		});
 		answer = async (request) => {
 			if (
 				request.op === "adopt" &&
