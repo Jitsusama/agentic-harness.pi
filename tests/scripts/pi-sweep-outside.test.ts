@@ -54,6 +54,7 @@ const seen = vi.hoisted(() => ({
 	rests: [] as (number | undefined)[],
 	idleTakes: [] as (number | undefined)[],
 	idleWithin: [] as (number | undefined)[],
+	othersFirst: [] as (number | undefined)[],
 	stopsJudgingAt: [] as (number | undefined)[],
 	betweenIdleTakes: [] as (undefined | (() => Promise<void>))[],
 	treesDirs: [] as (string | undefined)[],
@@ -82,6 +83,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		restMs?: number;
 		idleTakes?: number;
 		idleWithinMs?: number;
+		othersFirstWithinMs?: number;
 		stopsJudgingAt?: number;
 		betweenIdleTakes?: () => Promise<void>;
 		treesDir?: string;
@@ -96,6 +98,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		seen.rests.push(deps.restMs);
 		seen.idleTakes.push(deps.idleTakes);
 		seen.idleWithin.push(deps.idleWithinMs);
+		seen.othersFirst.push(deps.othersFirstWithinMs);
 		seen.stopsJudgingAt.push(deps.stopsJudgingAt);
 		seen.betweenIdleTakes.push(deps.betweenIdleTakes);
 		seen.treesDirs.push(deps.treesDir);
@@ -158,6 +161,7 @@ beforeEach(() => {
 	seen.rests.length = 0;
 	seen.idleTakes.length = 0;
 	seen.idleWithin.length = 0;
+	seen.othersFirst.length = 0;
 	seen.stopsJudgingAt.length = 0;
 	seen.betweenIdleTakes.length = 0;
 	seen.treesDirs.length = 0;
@@ -291,6 +295,13 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 		"how long it may judge them for, so a loaded machine gets fewer",
 	).toBeGreaterThanOrEqual(60 * 1000);
 	expect(seen.idleWithin[0]).toBeLessThan(60 * 60 * 1000);
+	// Other providers' ended trees get a share before the idle phase, so
+	// a run whose idle phase spends its time still takes some of them.
+	expect(
+		seen.othersFirst[0],
+		"the share other providers' trees get before the idle phase",
+	).toBeGreaterThanOrEqual(60 * 1000);
+	expect(seen.othersFirst[0]).toBeLessThan(60 * 60 * 1000);
 	// The unit's two hours, less the 15 minutes its condition may wait for
 	// room before this process starts and the 15 one call judged just
 	// before it may take, so the run ends inside them, logged and stamped.

@@ -370,6 +370,19 @@ export interface SweepOutcome {
 	 */
 	othersLeft?: number;
 	/**
+	 * Why the other providers' ended trees went unjudged in their share
+	 * before the idle phase: a judgement or take throwing. The idle phase
+	 * still ran, and the pass after it judged the rest.
+	 */
+	othersUnjudged?: string;
+	/** How long the other providers' share before the idle phase took. */
+	othersFirstMs?: number;
+	/**
+	 * Whether another sweep took this one's lock during that share, so
+	 * its idle phase took nothing, as `idleUnjudged` says.
+	 */
+	lockLost?: true;
+	/**
 	 * Why the trees holders let idle rules take as the run began came to
 	 * none by the idle phase, so a run that takes none of them says why:
 	 * the run took or refused a tree a list kept, or asking the holders
@@ -552,9 +565,17 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		const { othersFirstWithinMs } = deps;
 		if (othersFirstWithinMs !== undefined) {
 			const othersBegan = awake();
-			await judgeOthers(
-				() => past() || awake() - othersBegan >= othersFirstWithinMs,
-			);
+			try {
+				const first = await judgeOthers(
+					() => past() || awake() - othersBegan >= othersFirstWithinMs,
+				);
+				if (first === "lost") outcome.lockLost = true;
+			} catch (error) {
+				// A judgement or take failing leaves the idle phase to go as
+				// before, and the rest of these trees to the pass after it.
+				outcome.othersUnjudged = messageOf(error);
+			}
+			outcome.othersFirstMs = Math.round(awake() - othersBegan);
 		}
 		const { idleWithinMs } = deps;
 		// Read as the idle phase begins, not as the run does: the ended trees
@@ -621,8 +642,10 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			// a tree held back in the pause is never judged.
 			// The idle rules' floor of takes holds against their own bound, not
 			// against the run's moment: past it, the idle phase takes nothing,
-			// and its census is never made.
+			// and its census is never made. A lock another sweep took holds no
+			// takes of this one's.
 			if (past()) outcome.idlePast = true;
+			if (outcome.lockLost) throw new Error(LOCK_LOST);
 			for await (const idle of outcome.idlePast
 				? []
 				: eachIdleWorktree(live, worktrees)) {
@@ -659,6 +682,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			// and the dev shells' roots to go as before.
 			outcome.idleUnjudged = messageOf(error);
 		}
+		// After a lost lock this pass returns at once, judging nothing.
 		outcome.idleMs = Math.round(awake() - began);
 		if ((await judgeOthers(past)) === "stopped") {
 			outcome.othersLeft = new Set(
@@ -673,10 +697,13 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 	return outcome;
 }
 
+/** Why a sweep whose lock another took takes nothing idle. */
+const LOCK_LOST = "another sweep took this one's lock";
+
 /**
  * Judge each of the other providers' ended trees not yet `judged`,
  * through its provider, until `stop` says to: "stopped" when it did with
- * some left, else "done", the lock lost included.
+ * some left, "lost" when another sweep took the lock, else "done".
  */
 async function judgeOtherProviders(
 	deps: SweepDeps,
@@ -686,7 +713,7 @@ async function judgeOtherProviders(
 	judged: Set<string>,
 	stop: () => boolean,
 	these: { kept: readonly string[]; outcome: SweepOutcome },
-): Promise<"stopped" | "done"> {
+): Promise<"stopped" | "lost" | "done"> {
 	// One turn a folder: a turn judges and takes every record there, as
 	// World files one tree under two keys, and a second would find none
 	// left and report the tree taken as kept too.
@@ -697,7 +724,7 @@ async function judgeOtherProviders(
 		// while this one lives, so none is finished under it, but marking
 		// on would race the taker, so the sweep holding the lock takes
 		// what's left.
-		if (!release.ours()) return "done";
+		if (!release.ours()) return "lost";
 		if (judged.has(tree.path)) continue;
 		judged.add(tree.path);
 		// A folder is a stopped removal's only while every record there is
