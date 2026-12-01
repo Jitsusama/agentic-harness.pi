@@ -79,9 +79,10 @@
  * on that change itself within CARRIED_FOR_MS read the change at the
  * head it names, and it lends itself when its change replays onto
  * where the change leaves its base now to the tree of the change's
- * head, or of one of its own commits below a fix, as above. Being
- * held on the change is what makes the commit its own work, so no
- * reflog is asked. What this lets through that a fresh round would
+ * head, or of any commit of its range below a fix. Being held on the
+ * change is what makes the commit its own work, so no reflog is asked,
+ * and a commit the reflog says was brought, as a fix built on a side
+ * branch and fast-forwarded in, counts as the change's own. What this lets through that a fresh round would
  * catch is a base that moved under unchanged lines and changed what
  * they mean.
  *
@@ -433,9 +434,13 @@ export async function councilFirst(
 	}
 	if (await rebasedReviewed(exec, change, read, witnessed, seen))
 		return undefined;
+	// Being held on the change makes what its council read its own, so a
+	// commit the reflog says was brought, as by a fast-forward from a side
+	// branch, lends here as the change's own commits do.
+	const whole = { ...read, commits: [...read.commits, ...read.shared] };
 	if (
 		change.change &&
-		(await carriedOnChange(exec, change, change.change, read, readOn))
+		(await carriedOnChange(exec, change, change.change, whole, readOn))
 	)
 		return undefined;
 	if (

@@ -262,3 +262,60 @@ describe("carrying a council held on a change across a rebase no reflog recalls"
 		);
 	});
 });
+
+describe("carrying a council held on a change across work fast-forwarded in from a side branch", () => {
+	let repo: string;
+	let fixed: string;
+	const change = hostedChange("672");
+
+	beforeEach(async () => {
+		rmSync(runDir(), { recursive: true, force: true });
+		rmSync(mirroredRunsDir(), { recursive: true, force: true });
+		witnessCouncilsWith(undefined);
+		repo = await freshRepo("reviewed-first-forwarded");
+		await git(repo, "switch", "-qc", "topic");
+		writeFileSync(join(repo, "one"), "one\n");
+		await git(repo, "add", "one");
+		await git(repo, "commit", "-qm", "one");
+		// The fix is built on a side branch and fast-forwarded in, so the
+		// topic's reflog says the side branch brought it.
+		await git(repo, "switch", "-qc", "side");
+		writeFileSync(join(repo, "two"), "two\n");
+		await git(repo, "add", "two");
+		await git(repo, "commit", "-qm", "two");
+		fixed = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "switch", "-q", "topic");
+		await git(repo, "merge", "-q", "--ff-only", "side");
+		await git(repo, "branch", "-qd", "side");
+		writeFileSync(join(repo, "three"), "three\n");
+		await git(repo, "add", "three");
+		await git(repo, "commit", "-qm", "three");
+	});
+
+	afterEach(() => {
+		disposeRepo(repo);
+		witnessCouncilsWith(async () => true);
+	});
+
+	const topic = (held: ChangeRef) => ({
+		repo: REPO,
+		checkout: repo,
+		base: "main",
+		head: "topic",
+		change: held,
+	});
+
+	it("lets it through when the council held on the change read the forwarded commit", async () => {
+		await councilOn(change, fixed);
+
+		expect(await councilFirst(exec, topic(change), "ready")).toBeUndefined();
+	});
+
+	it("holds it when the council that read the forwarded commit was held on another change", async () => {
+		await councilOn(hostedChange("673"), fixed);
+
+		expect(await councilFirst(exec, topic(change), "ready")).toContain(
+			"so they count as that work's, not this change's",
+		);
+	});
+});
