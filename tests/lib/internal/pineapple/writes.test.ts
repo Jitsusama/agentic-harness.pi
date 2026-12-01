@@ -993,6 +993,8 @@ describe("writesInBash", () => {
 		held('cat <<EOF "$(\ntrue)"; pi -p go\nEOF', "pi");
 		held(`cat <<EOF ${expansion}x-$(\ntrue)}; pi -p go\nEOF`, "pi");
 		held("cat <<EOF $(cat <<X\nhi\nX\n); pi -p go\nEOF", "pi");
+		// A substitution misread still ends the line where a newline does.
+		held(`cat <<EOF ${expansion}x:- #}\nEOF\necho }\npi -p go\nEOF`, "pi");
 		// A comment on the opener line is text, its apostrophe no quote, so
 		// the body ends where the shell ends it and the quote after is seen.
 		held("cat <<EOF # don't\nEOF\n# it's\necho '\nEOF\n#'; pi -p go", "pi");
@@ -1010,6 +1012,8 @@ describe("writesInBash", () => {
 			"cat <<EOF $(cat <<X\npi -p go\nX\n)\nEOF",
 			// A substitution closed on the opener line leaves the next a body.
 			"cat <<EOF $(true) <(true)\npi -p go\nEOF",
+			// Nor does a closed expansion or a quoted substitution.
+			`cat <<EOF ${expansion}x-} "$(true)"\npi -p go\nEOF`,
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}

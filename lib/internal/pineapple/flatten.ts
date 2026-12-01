@@ -143,6 +143,20 @@ function heredocAt(
 	}
 }
 
+/**
+ * Where a heredoc's opener line ends: past every substitution open on it,
+ * as bash ends it, or at the first newline outside quotes, as the walk
+ * read it before substitutions were followed. A substitution misread
+ * moves the first, so a guard reads a line both ways (writes.ts).
+ */
+export type OpenerLines = "past-substitutions" | "at-newlines";
+
+/** Both readings of where an opener line ends, the shell's first. */
+export const OPENER_LINES: readonly OpenerLines[] = [
+	"past-substitutions",
+	"at-newlines",
+];
+
 /** A line's heredocs, comments and `$'...'` strings, where the shell finds them. */
 interface Scanned {
 	readonly heredocs: Heredoc[];
@@ -156,9 +170,11 @@ interface Scanned {
  * after a substitution's `)`, which ends no word as a subshell's does.
  * A heredoc's body starts past the first newline this walk reaches after
  * its `<<`, as the shell reads bodies, so a newline in a quote or a
- * comment's quote never ends its opener line.
+ * comment's quote never ends its opener line, nor, read `lines` past
+ * substitutions, one inside a substitution.
  */
-function scan(source: string): Scanned {
+function scan(source: string, lines: OpenerLines): Scanned {
+	const spans = lines === "past-substitutions";
 	const heredocs: Heredoc[] = [];
 	const comments: Span[] = [];
 	const ansi: Span[] = [];
@@ -170,8 +186,9 @@ function scan(source: string): Scanned {
 	const opened: { at: number; nested: boolean; depth: number }[] = [];
 	let depth = 0;
 	const lineEnds = (lineEnd: number) => {
-		const ending = opened.filter((heredoc) => heredoc.depth >= depth);
-		opened.splice(0, opened.length, ...opened.filter((h) => h.depth < depth));
+		const at = spans ? depth : 0;
+		const ending = opened.filter((heredoc) => heredoc.depth >= at);
+		opened.splice(0, opened.length, ...opened.filter((h) => h.depth < at));
 		for (const { at, nested } of ending) {
 			const heredoc = heredocAt(source, at, nested, heredocs, lineEnd);
 			if (heredoc) heredocs.push(heredoc);
@@ -223,7 +240,7 @@ function scan(source: string): Scanned {
 				opened.push({ at, nested, depth });
 				at += 2;
 				word = false;
-			} else if (source.startsWith("${", at)) {
+			} else if (spans && source.startsWith("${", at)) {
 				open.push("${");
 				depth += 1;
 				at += 2;
@@ -300,10 +317,10 @@ function ansiQuoted(source: string, from: number): number | undefined {
  * it (ansi-escapes.ts), and an apostrophe closed, double-quoted and
  * reopened, as {@link inlined} does.
  */
-export function ansiUnquoted(source: string): string {
+export function ansiUnquoted(source: string, lines: OpenerLines): string {
 	let line = "";
 	let at = 0;
-	for (const span of scan(source).ansi) {
+	for (const span of scan(source, lines).ansi) {
 		const inner = ansiDecoded(source.slice(span.start + 2, span.end - 1));
 		line += `${source.slice(at, span.start)}'${inner.replaceAll("'", `'"'"'`)}'`;
 		at = span.end;
@@ -312,8 +329,11 @@ export function ansiUnquoted(source: string): string {
 }
 
 /** Where each heredoc's body is in a line, to be passed over as data. */
-function bodiesOf(source: string): (at: number) => Span | undefined {
-	const { heredocs } = scan(source);
+function bodiesOf(
+	source: string,
+	lines: OpenerLines,
+): (at: number) => Span | undefined {
+	const { heredocs } = scan(source, lines);
 	return (at) =>
 		heredocs.find((heredoc) => at >= heredoc.start && at < heredoc.end);
 }
@@ -322,10 +342,10 @@ function bodiesOf(source: string): (at: number) => Span | undefined {
  * The line without its comments: a `#` starting a word outside quotes,
  * to the end of its line, outside a heredoc's body.
  */
-export function uncommented(source: string): string {
+export function uncommented(source: string, lines: OpenerLines): string {
 	let line = "";
 	let at = 0;
-	for (const comment of scan(source).comments) {
+	for (const comment of scan(source, lines).comments) {
 		line += source.slice(at, comment.start);
 		at = comment.end;
 	}
@@ -344,11 +364,13 @@ export function uncommented(source: string): string {
  * An opener line a substitution carries past a newline holds the
  * heredocs opened inside it, bodies and all, which are inlined in turn.
  */
-export function inlined(source: string): string {
-	const heredocs = [...scan(source).heredocs].sort((a, b) => a.index - b.index);
+export function inlined(source: string, lines: OpenerLines): string {
+	const heredocs = [...scan(source, lines).heredocs].sort(
+		(a, b) => a.index - b.index,
+	);
 	// Each opener line not yet passed, innermost last: where it ends, and
 	// the end of the last body opened on it.
-	const lines: { lineEnd: number; end: number }[] = [];
+	const openers: { lineEnd: number; end: number }[] = [];
 	let line = "";
 	let at = 0;
 	const pass = (opener: { lineEnd: number; end: number }) => {
@@ -356,19 +378,21 @@ export function inlined(source: string): string {
 		at = opener.end;
 	};
 	for (const heredoc of heredocs) {
-		while ((lines.at(-1)?.lineEnd ?? Number.POSITIVE_INFINITY) <= heredoc.index)
-			pass(lines.pop() ?? heredoc);
+		while (
+			(openers.at(-1)?.lineEnd ?? Number.POSITIVE_INFINITY) <= heredoc.index
+		)
+			pass(openers.pop() ?? heredoc);
 		const body = heredoc.nested
 			? "x"
 			: `'${heredoc.body.replaceAll("'", `'"'"'`)}'`;
 		line += `${source.slice(at, heredoc.index)}<<< ${body}`;
 		at = heredoc.openerEnd;
-		const innermost = lines.at(-1);
+		const innermost = openers.at(-1);
 		if (innermost !== undefined && innermost.lineEnd === heredoc.lineEnd)
 			innermost.end = heredoc.end;
-		else lines.push({ lineEnd: heredoc.lineEnd, end: heredoc.end });
+		else openers.push({ lineEnd: heredoc.lineEnd, end: heredoc.end });
 	}
-	for (const opener of lines.reverse()) pass(opener);
+	for (const opener of openers.reverse()) pass(opener);
 	return line + source.slice(at);
 }
 
@@ -377,8 +401,8 @@ export function inlined(source: string): string {
  * the shell expands as it does in double quotes, though a `"` in a body
  * is only a character.
  */
-export function heredocRuns(source: string): string[] {
-	return scan(source)
+export function heredocRuns(source: string, lines: OpenerLines): string[] {
+	return scan(source, lines)
 		.heredocs.filter((heredoc) => !heredoc.quoted)
 		.flatMap(
 			(heredoc) =>
@@ -392,8 +416,8 @@ export function heredocRuns(source: string): string[] {
 }
 
 /** The line with its structure flattened, and what its double quotes run. */
-export function flatten(source: string): Flattened {
-	const bodyAt = bodiesOf(source);
+export function flatten(source: string, lines: OpenerLines): Flattened {
+	const bodyAt = bodiesOf(source, lines);
 	const substituted: string[] = [];
 	let line = "";
 	let at = 0;
