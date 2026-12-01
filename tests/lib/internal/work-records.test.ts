@@ -1284,6 +1284,34 @@ describe("the work broker's records", () => {
 		expect(await first).toEqual([one]);
 	});
 
+	it("read again for a caller that asks once after another's caller gave up on the reading under way", async () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const one = join(root, "trees", "one");
+		const two = join(root, "trees", "two");
+		recorded(dir, one, ["s-1"]);
+		settled(dir);
+		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		recordedElsewhere(dir, two, ["s-2"]);
+		settled(dir);
+
+		disk.holdListing(dir, true);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const first = treesHeldByNow("s-1", dir).catch(String);
+		await disk.listingHeld();
+		// Its caller's whole wait runs out on a reading held from landing.
+		vi.runOnlyPendingTimers();
+		vi.useRealTimers();
+		expect(await first).toContain("weren't read");
+		const second = await treesHeldByNow("s-2", dir, 2_000);
+		disk.letListingGo();
+
+		expect(
+			second,
+			"read for itself, not held by the one its caller gave up on",
+		).toEqual([two]);
+	});
+
 	it("read again for a caller that asks once beside a reading that first looked at the folder just after a write", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		const root = mkdtempSync(join(tmpdir(), "records-"));
