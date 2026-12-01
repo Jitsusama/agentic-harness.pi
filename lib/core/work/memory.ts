@@ -1139,22 +1139,101 @@ export async function recallOff(
 	dir: string,
 	keep: (held: HeldTree) => boolean = () => true,
 ): Promise<HeldTree[]> {
+	return standingOf((await recordsOff(dir)).trees.filter(keep));
+}
+
+/**
+ * What {@link recordsOff} read: every record's tree, whether it stands
+ * or not, and the folder as it held still, when it did.
+ */
+export interface RecordsRead {
+	readonly trees: readonly HeldTree[];
+	/**
+	 * Set only when the folder's stamp stood the same from the reading's
+	 * first look to its last, so every record was read as the folder
+	 * stood at that stamp. A reading the folder moved under lists again
+	 * but reads only the names it lacks, so a record rewritten after it
+	 * was read stays as it was read, and such a reading vouches for none.
+	 */
+	readonly heldStill?: HeldStill;
+}
+
+/** The folder a reading held still through, as its first look saw it. */
+export interface HeldStill {
+	/** The folder's stamp, as {@link recordsStampOff} reads it. */
+	readonly stamp: string;
+	/**
+	 * How long before the first look the folder was last written. A
+	 * stamp comes from a coarse clock, so a write in the tick of the
+	 * first look can leave it standing: only a look clear of the last
+	 * write by more than a tick can say no write since went unseen.
+	 */
+	readonly clearOfWriteMs: number;
+}
+
+/** `dir`'s stamp, looked at off the thread; none when it can't be looked at. */
+export async function recordsStampOff(
+	dir: string,
+): Promise<string | undefined> {
+	return await stampOff(dir);
+}
+
+/**
+ * Every tree written down in `dir`, standing or not, read off the thread
+ * as {@link recallOff} reads them: what several callers asking at once
+ * can share, each looking on disk for its own trees alone. `firstTried`
+ * hears, as its first try ends, how the folder held still through it,
+ * or that it didn't: only that try can vouch for the reading, so one
+ * waiting on it to vouch need wait no longer than that.
+ */
+export async function recordsOff(
+	dir: string,
+	firstTried?: (held: HeldStill | undefined) => void,
+): Promise<RecordsRead> {
 	const read: ReadSoFar = new Map();
 	const seen = new Set<string>();
 	let settled: string[] | undefined;
+	let heldStill: HeldStill | undefined;
 	for (let tries = 0; tries < LISTING_TRIES; tries += 1) {
-		const before = await stampOff(dir);
+		const lookedAt = Date.now();
+		const before = await lookOff(dir);
 		const names = await namesOff(dir);
 		await readNewOff(dir, names, read);
-		if (before !== undefined && before === (await stampOff(dir))) {
+		if (before !== undefined && before.stamp === (await stampOff(dir))) {
 			settled = names;
+			if (tries === 0) {
+				heldStill = {
+					stamp: before.stamp,
+					clearOfWriteMs: lookedAt - before.writtenAtMs,
+				};
+				firstTried?.(heldStill);
+			}
 			break;
 		}
+		if (tries === 0) firstTried?.(undefined);
 		for (const name of names) seen.add(name);
 	}
-	const trees = recordsNamed(settled ?? seen, read)
-		.map(({ held }) => held)
-		.filter(keep);
+	const trees = recordsNamed(settled ?? seen, read).map(({ held }) => held);
+	return heldStill === undefined ? { trees } : { trees, heldStill };
+}
+
+/** `dir`'s stamp and when it was last written, looked at off the thread. */
+async function lookOff(
+	dir: string,
+): Promise<{ stamp: string; writtenAtMs: number } | undefined> {
+	try {
+		const seen = await stat(dir, { bigint: true });
+		return { stamp: stampOf(seen), writtenAtMs: Number(seen.mtimeMs) };
+	} catch {
+		// A folder that can't be looked at holds no stamp, as stampOff says.
+		return undefined;
+	}
+}
+
+/** Those of `trees` still on disk, looked for off the thread. */
+export async function standingOf(
+	trees: readonly HeldTree[],
+): Promise<HeldTree[]> {
 	const stands = await standingOff(trees.map((held) => held.path));
 	return trees.filter((_, at) => stands[at]);
 }
