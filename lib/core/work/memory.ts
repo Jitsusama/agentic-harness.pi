@@ -1598,20 +1598,24 @@ export function createTreeMemory(
 		},
 
 		async otherHolders(path, facts = systemFacts) {
-			const found = this.recall().find((one) => one.path === path);
-			if (found === undefined) return [];
-			// Its own record read again now: a reading hands each record back
-			// as first read, and a release judging from that would miss a
+			// Every record at the path, a twin filed under another key
+			// among them: a holder named only on a twin still stands in the
+			// tree. Each read again now: a reading hands each record back as
+			// first read, and a release judging from that would miss a
 			// session that took the tree up since. A passing fault throws
 			// rather than falling back to the first read.
-			const tree = recordAgainAt(found.identity.key, path) ?? found;
+			const trees = this.recall()
+				.filter((one) => one.path === path)
+				.map((one) => recordAgainAt(one.identity.key, path) ?? one);
+			if (trees.length === 0) return [];
 			const once = askedOnceWithTicks(
 				facts === systemFacts ? tickFacts : facts,
 			);
 			const us = await holderNow(once);
 			const others: Owner[] = [];
-			for (const owner of named(tree)) {
+			for (const owner of trees.flatMap(named)) {
 				if (us !== undefined && sameOwner(owner, us)) continue;
+				if (others.some((one) => sameOwner(one, owner))) continue;
 				if ((await tickedStanding(owner, once)) !== "gone") others.push(owner);
 			}
 			return others;
@@ -1694,97 +1698,164 @@ export function createTreeMemory(
 				this.forget(path);
 				return 0;
 			}
-			const keys = keysAt(found);
+			/** Write `was` back as it stood, dated as it was last asked for. */
+			const restore = (was: HeldTree, asked: number | undefined): void => {
+				this.remember(was);
+				if (asked === undefined) return;
+				const when = new Date(asked);
+				utimesSync(fileFor(was.identity.key), when, when);
+			};
 			/**
 			 * Write back each record `before` names that still carries the
-			 * mark made under `lock`, dated as it was last asked for, so a
-			 * removal that failed leaves the tree held as it stood.
+			 * mark made under `lock`, so a removal that failed leaves the tree
+			 * held as it stood.
 			 */
 			const putBackUnmarked = (
+				keys: readonly string[],
 				before: readonly HeldTree[],
 				asks: readonly (number | undefined)[],
 				lock: RemovalLock,
 			): Promise<void> =>
-				underLocks(keys, async () => {
+				underLocks([...keys], async () => {
 					const now = this.recall().filter((one) => one.path === path);
 					before.forEach((was, at) => {
 						const stands = now.find((one) => isRecordOf(one, was));
 						if (stands?.going?.lock?.id !== lock.id) return;
-						this.remember(was);
-						const asked = asks[at];
-						if (asked === undefined) return;
-						const when = new Date(asked);
-						utimesSync(fileFor(was.identity.key), when, when);
+						restore(was, asks[at]);
 					});
 				});
-			let kept = 0;
-			let marked:
+			/**
+			 * One pass under every record's lock at the path: kept for others,
+			 * marked going, or why it couldn't mark. `going` is another
+			 * removal under way, `joined` a twin filed since the keys were
+			 * read, and `gone` no record left at the path.
+			 */
+			const markOnce = async (): Promise<
+				| { readonly kind: "kept"; readonly kept: number }
+				| { readonly kind: "going" | "joined" | "gone" }
 				| {
+						readonly kind: "marked";
+						readonly keys: readonly string[];
 						readonly lock: RemovalLock;
 						readonly end: () => void;
 						readonly before: readonly HeldTree[];
 						readonly asks: readonly (number | undefined)[];
 				  }
-				| undefined;
-			await underLocks(keys, async () => {
-				const trees = this.recall().filter((one) => one.path === path);
-				const others = await this.otherHolders(path, facts);
-				const [first] = trees;
-				if (first !== undefined && others.length > 0) {
-					kept = others.length;
-					const { sessions: _, ...rest } = first;
-					this.remember({
-						...rest,
-						owners: named(first).filter((owner) => !sameOwner(owner, us)),
-						...sessionsWith(first, true),
-					});
-					return;
-				}
-				// Another removal's mark is its own to end, and one filed under a
-				// key not locked here came since the read above, a write this
-				// can't hold off, so neither is marked here.
-				const locked = new Set(keys);
-				if (
-					trees.length === 0 ||
-					trees.some(
-						(tree) =>
-							tree.going !== undefined || !locked.has(tree.identity.key),
-					)
-				) {
-					return;
-				}
-				const made = removalLock(`${fileFor(found.identity.key)}.removing`);
-				if (made === undefined) return;
-				try {
+			> => {
+				const now = this.recall().find((one) => one.path === path);
+				if (now === undefined) return { kind: "gone" };
+				const keys = keysAt(now);
+				let result: Awaited<ReturnType<typeof markOnce>> = { kind: "gone" };
+				await underLocks(keys, async () => {
+					const trees = this.recall().filter((one) => one.path === path);
+					if (trees.length === 0) return;
+					const others = await this.otherHolders(path, facts);
+					if (others.length > 0) {
+						// Us off every twin, so none still names us holding it.
+						for (const tree of trees) {
+							const { sessions: _, ...rest } = tree;
+							this.remember({
+								...rest,
+								owners: named(tree).filter((owner) => !sameOwner(owner, us)),
+								...sessionsWith(tree, true),
+							});
+						}
+						result = { kind: "kept", kept: others.length };
+						return;
+					}
+					// Another removal's mark is its own to end.
+					if (trees.some((tree) => tree.going !== undefined)) {
+						result = { kind: "going" };
+						return;
+					}
+					// One filed under a key not locked here came since the read
+					// above, a write this can't hold off.
+					const locked = new Set(keys);
+					if (trees.some((tree) => !locked.has(tree.identity.key))) {
+						result = { kind: "joined" };
+						return;
+					}
+					const made = removalLock(`${fileFor(now.identity.key)}.removing`);
+					if (made === undefined) {
+						result = { kind: "going" };
+						return;
+					}
 					const asks = trees.map((tree) =>
 						this.askedAt(path, tree.identity.key),
 					);
-					trees.forEach((tree, at) => {
-						this.remember(markedGoing(tree, us, by, made.lock, asks[at]));
-					});
-					marked = { lock: made.lock, end: made.end, before: trees, asks };
-				} catch (error) {
-					made.end();
-					throw error;
-				}
-			});
-			if (kept > 0) return kept;
-			const removal = marked;
-			if (removal === undefined) {
-				// Unmarkable, so taken as a release was before marks.
-				await take();
-				this.forget(path);
-				return 0;
+					let written = 0;
+					try {
+						for (const [at, tree] of trees.entries()) {
+							this.remember(markedGoing(tree, us, by, made.lock, asks[at]));
+							written += 1;
+						}
+					} catch (error) {
+						// The marks already written put back, so a fault partway
+						// leaves no twin marked by a removal that never ran.
+						try {
+							for (const [at, was] of trees.slice(0, written).entries()) {
+								restore(was, asks[at]);
+							}
+						} finally {
+							made.end();
+						}
+						throw error;
+					}
+					result = {
+						kind: "marked",
+						keys,
+						lock: made.lock,
+						end: made.end,
+						before: trees,
+						asks,
+					};
+				});
+				return result;
+			};
+			// A twin filed meanwhile is read again once; joined twice, it is
+			// left to whoever filed it, as held.
+			let removal = await markOnce();
+			if (removal.kind === "joined") removal = await markOnce();
+			switch (removal.kind) {
+				case "kept":
+					return removal.kept;
+				case "gone":
+					await take();
+					return 0;
+				case "going":
+					// Never taken under another's mark or busy lock: we drop
+					// out, and the removal under way is its owner's to finish.
+					await this.forgetUsAsHolder(path, facts);
+					return 0;
+				case "joined":
+					await this.forgetUsAsHolder(path, facts);
+					return 1;
+				default:
+					break;
 			}
 			try {
 				await take();
 			} catch (error) {
-				await putBackUnmarked(removal.before, removal.asks, removal.lock);
-				removal.end();
+				try {
+					await putBackUnmarked(
+						removal.keys,
+						removal.before,
+						removal.asks,
+						removal.lock,
+					);
+				} catch {
+					// The mark stays, read as stopped once its lock ends, so the
+					// sweep finishes it; the provider's error is the one said.
+				} finally {
+					removal.end();
+				}
 				throw error;
 			}
 			try {
 				await this.endGoing(found, false, removal.lock);
+			} catch {
+				// The tree is taken; a record left marked reads as stopped once
+				// its lock ends, and the sweep forgets it.
 			} finally {
 				removal.end();
 			}

@@ -10,6 +10,7 @@ import {
 	TreeGoing,
 	TreeInUse,
 } from "../../../lib/core/work/memory.ts";
+import { removalLock } from "../../../lib/core/work/sweep-lock.ts";
 import { sessionHost } from "../../support/session-host.ts";
 
 const OWNER = { pid: 123, startedAt: 1_760_000_000_000 };
@@ -150,6 +151,99 @@ it("leaves a tree B holds too, taking only A off it", async () => {
 	expect(taken, "what was taken").toEqual([]);
 	expect(
 		memory.recall()[0]?.owners?.map((owner) => owner.session),
+		"who holds it now",
+	).toEqual(["b"]);
+});
+
+it("leaves a tree to another removal under way, taking only A off it", async () => {
+	// Taken unmarked beside a removal that holds the lock, a release took
+	// the tree from under a joiner the other removal would have refused.
+	const { memory, path } = await heldByA("busy");
+	const other = removalLock(join(root, "records", "busy.json.removing"));
+	const taken: string[] = [];
+
+	try {
+		const kept = await withSession("a", () =>
+			memory.releaseHeldAlone(
+				path,
+				async () => {
+					taken.push(path);
+				},
+				facts,
+			),
+		);
+
+		expect(kept, "others A's release left the tree to").toBe(0);
+		expect(taken, "what A's release took").toEqual([]);
+		expect(
+			memory.recall()[0]?.owners?.map((owner) => owner.session),
+			"who holds it now",
+		).toEqual([]);
+		expect(existsSync(path), "the tree").toBe(true);
+	} finally {
+		other?.end();
+	}
+});
+
+it("says the provider's error and lets the removal's lock go when putting the tree back fails too", async () => {
+	const { memory, path } = await heldByA("stuck");
+	const records = join(root, "records");
+	const remember = memory.remember;
+
+	try {
+		await expect(
+			withSession("a", () =>
+				memory.releaseHeldAlone(
+					path,
+					async () => {
+						// Every write fails from here, so the put-back does.
+						memory.remember = () => {
+							throw new Error("no room left on the disk");
+						};
+						throw new Error("it has uncommitted work");
+					},
+					facts,
+				),
+			),
+		).rejects.toThrow(/uncommitted/);
+	} finally {
+		memory.remember = remember;
+	}
+
+	expect(
+		existsSync(join(records, "stuck.json.removing")),
+		"the removal's lock",
+	).toBe(false);
+});
+
+it("leaves a tree B holds under a twin record, taking A off every one", async () => {
+	// B's twin files after A's, so a release reading only the first
+	// record at the path misses B.
+	const { memory, path, tree } = await heldByA("twin-a");
+	const twin: HeldTree = {
+		...tree,
+		identity: { key: "twin-b", shareable: true },
+	};
+	await withSession("b", () => memory.rememberHeldByUs(twin, facts));
+	const taken: string[] = [];
+
+	const kept = await withSession("a", () =>
+		memory.releaseHeldAlone(
+			path,
+			async () => {
+				taken.push(path);
+			},
+			facts,
+		),
+	);
+
+	expect(kept, "others holding it").toBe(1);
+	expect(taken, "what was taken").toEqual([]);
+	expect(
+		memory
+			.recall()
+			.flatMap((one) => one.owners ?? [])
+			.map((owner) => owner.session),
 		"who holds it now",
 	).toEqual(["b"]);
 });
