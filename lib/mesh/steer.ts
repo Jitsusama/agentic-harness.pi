@@ -586,6 +586,16 @@ function writtenAt(steer: Steer): { put: number; said: number } {
 	};
 }
 
+/**
+ * When `steer` was written, as an ISO time: the millisecond its file name
+ * opens with, else the time it says; none when neither can be read. The
+ * launcher writes no `at`, so its name is what says.
+ */
+export function steerWrittenAt(steer: Steer): string | undefined {
+	const { put } = writtenAt(steer);
+	return Number.isFinite(put) ? new Date(put).toISOString() : undefined;
+}
+
 /** The millisecond a steer's file name opens with. */
 const NAMED_AT = /^\d+/;
 

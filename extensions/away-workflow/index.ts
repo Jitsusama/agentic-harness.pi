@@ -87,7 +87,7 @@ import {
 	takeStoppedFromOutside,
 	typedSince,
 } from "../../lib/internal/away/state.ts";
-import { PERSON_TALKED } from "../../lib/internal/priority/typed.ts";
+import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import {
 	blockedLine,
 	endingOf,
@@ -648,8 +648,11 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// On 1 December Joel's "i'm back", said to the void from the launcher,
 	// was refused as untyped, though his leaving said the same way took.
 	// Like a typed line in the void, they end no absence by themselves.
-	const unlistenTalk = pi.events.on(PERSON_TALKED, () => {
-		if (latest) withSession(sessionKeyOf(latest), () => sawTyping());
+	// They count from when they were written, not taken: a session parked
+	// or restarting takes words written before the person left.
+	const unlistenTalk = pi.events.on(PERSON_TALKED, (said) => {
+		const at = talkedAt(said);
+		if (latest && at) withSession(sessionKeyOf(latest), () => sawTyping(at));
 	});
 
 	// A run can end more than once before it settles (a retry, a queued

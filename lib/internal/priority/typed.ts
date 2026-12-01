@@ -24,9 +24,23 @@ import { followPidMark } from "./pid-mark.ts";
  * the launcher (isPersonsTalk, lib/mesh/steer.ts). They arrive as an
  * extension's message, not typed input, yet the person waits on the turn
  * they start as on one typed. `intoRun` says they went into a run under
- * way rather than starting one.
+ * way rather than starting one, and `at`, an ISO time, when they were
+ * written, which away mode reads as when they were typed.
  */
 export const PERSON_TALKED = "priority:person-talked:v1";
+
+/**
+ * When the words a PERSON_TALKED says were written; none when it says no
+ * time that reads, so nothing takes them as typed now.
+ */
+export function talkedAt(said: unknown): Date | undefined {
+	if (typeof said !== "object" || said === null || !("at" in said)) {
+		return undefined;
+	}
+	if (typeof said.at !== "string") return undefined;
+	const at = Date.parse(said.at);
+	return Number.isNaN(at) ? undefined : new Date(at);
+}
 
 /** The folder the files are in, or nothing with no runtime folder. */
 export function typedDir(

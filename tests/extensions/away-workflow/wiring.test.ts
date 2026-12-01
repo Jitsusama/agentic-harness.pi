@@ -1051,11 +1051,40 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away, "the others go away").toBeDefined();
 		aSecondLater();
 
-		theVoid.events.emit(PERSON_TALKED, {});
+		theVoid.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
 		const answer = await theVoid.sayBack();
 
 		expect(answer).not.toContain("Away mode stays on");
 		expect(readMachineWord()?.away, "ended everywhere").toBeUndefined();
+	});
+
+	// A session parked or restarting takes its inbox late, so words from
+	// the launcher can be taken after the leaving they came before.
+	it("stays away for the person's launcher words written before they left, though taken after", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		const written = new Date().toISOString();
+		aSecondLater();
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+
+		theVoid.events.emit(PERSON_TALKED, { at: written });
+		const answer = await theVoid.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+		expect(readMachineWord()?.away, "the others stay away").toBeDefined();
+	});
+
+	it("stays away for the person's launcher words that say no time", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+
+		theVoid.events.emit(PERSON_TALKED, {});
+		const answer = await theVoid.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
 	});
 
 	it("ends nothing by the person's words from the launcher alone", async () => {
@@ -1064,7 +1093,10 @@ describe("across the machine", () => {
 		await pi.goAway();
 		aSecondLater();
 
-		pi.events.emit(PERSON_TALKED, { intoRun: true });
+		pi.events.emit(PERSON_TALKED, {
+			intoRun: true,
+			at: new Date().toISOString(),
+		});
 
 		expect(isAway(), "until the model passes on a return").toBe(true);
 		expect(readMachineWord()?.away).toBeDefined();

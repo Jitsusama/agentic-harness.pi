@@ -10,7 +10,11 @@ import { userTextOf } from "../../../lib/internal/session/driven.ts";
 import { isMoveTarget } from "../../../lib/internal/session/move.ts";
 import { answerSteerWaiting, saySteered } from "../../../lib/jobs/steer.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
-import { isPersonsTalk, type Steer } from "../../../lib/mesh/steer.ts";
+import {
+	isPersonsTalk,
+	type Steer,
+	steerWrittenAt,
+} from "../../../lib/mesh/steer.ts";
 import {
 	answerLookSteered,
 	answerSteered,
@@ -205,9 +209,14 @@ export function createSteerer(m: MeshState) {
 				});
 				m.talks.opened(one, inbox, said);
 				// The turn it starts, or the run it goes into, is one the person
-				// waits on, as on one typed.
+				// waits on, as on one typed; when they were written goes with
+				// them, since a session can take them long after.
 				if (isPersonsTalk(one)) {
-					m.pi.events.emit(PERSON_TALKED, { intoRun: !idle });
+					const at = steerWrittenAt(one);
+					m.pi.events.emit(PERSON_TALKED, {
+						intoRun: !idle,
+						...(at === undefined ? {} : { at }),
+					});
 				}
 				steered(said, idle, one);
 			},

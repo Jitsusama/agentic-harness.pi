@@ -11,7 +11,10 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import { createSteerer } from "../../../extensions/mesh-workflow/peer/steerer.ts";
-import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
+import {
+	PERSON_TALKED,
+	talkedAt,
+} from "../../../lib/internal/priority/typed.ts";
 import { onSteered, steerWaiting } from "../../../lib/jobs/steer.ts";
 import { giveSteer } from "../../../lib/mesh/steer.ts";
 
@@ -195,10 +198,12 @@ describe("a talk the steerer hands a session", () => {
 	};
 
 	it("steers Joel's launcher talk into a busy run, said as a typed line is", async () => {
+		const before = Date.now();
 		const { sent, emitted, steered } = await handed(
 			{ text: "look at X", from: "joel" },
 			false,
 		);
+		const after = Date.now();
 
 		expect(sent.map(([, options]) => options)).toEqual([
 			{ deliverAs: "steer" },
@@ -206,7 +211,12 @@ describe("a talk the steerer hands a session", () => {
 		const [said] = sent[0] ?? [];
 		expect(said).toContain(BUSY_FRAMING);
 		expect(said).toContain("then do what is asked, or carry on");
-		expect(emitted).toContainEqual([PERSON_TALKED, { intoRun: true }]);
+		const talked = emitted.find(([name]) => name === PERSON_TALKED);
+		expect(talked?.[1]).toMatchObject({ intoRun: true });
+		// The launcher writes no time; its file's name says when it was put.
+		const at = talkedAt(talked?.[1])?.getTime() ?? Number.NaN;
+		expect(at, "when it was written").toBeGreaterThanOrEqual(before);
+		expect(at).toBeLessThanOrEqual(after);
 		expect(steered).toBe(1);
 	});
 
