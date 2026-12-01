@@ -456,19 +456,27 @@ const LAUNCHED_DEPTH = 8;
  * The words of the program a command runs at last, past every wrapper
  * and every launcher that hands its words on, such as `nice`, `setsid`
  * or `flock`; an opaque runner, or one handing on a line, is where it
- * stops.
+ * stops. A launcher whose words read more than one way gives each
+ * reading's program, as any of them may be the one that runs.
  */
-export function ranAtLast(argv: string[]): string[] {
-	let words = unwrapped(argv);
-	for (let depth = 0; depth < LAUNCHED_DEPTH; depth += 1) {
-		const [program, ...args] = words;
-		if (program === undefined) return words;
-		const ran = runs(program.split("/").at(-1) ?? "", args);
-		if (ran === undefined || !("argv" in ran) || ran.opaque !== undefined)
-			return words;
-		words = unwrapped(ran.argv);
-	}
-	return words;
+export function ranAtLast(argv: string[]): string[][] {
+	return ranAtLastFrom(unwrapped(argv), 0);
+}
+
+/** `ranAtLast` from `words`, `depth` launchers in. */
+function ranAtLastFrom(words: string[], depth: number): string[][] {
+	const [program, ...args] = words;
+	if (program === undefined || depth >= LAUNCHED_DEPTH) return [words];
+	const ran = runs(program.split("/").at(-1) ?? "", args);
+	return ran === undefined ? [words] : handedOn(ran, words, depth);
+}
+
+/** What each reading of `ran`, launched by `words`, runs at last. */
+function handedOn(ran: Runs, words: string[], depth: number): string[][] {
+	if (ran.opaque !== undefined || "line" in ran) return [words];
+	if ("either" in ran)
+		return ran.either.flatMap((one) => handedOn(one, words, depth));
+	return ranAtLastFrom(unwrapped(ran.argv), depth + 1);
 }
 
 /**
@@ -481,9 +489,12 @@ export function sshReadsStdin(args: string[]): boolean {
 	const there = args.slice(optionsEnd(args, SSH, host + 1)).join(" ");
 	const command = there.split(/\s+/).filter(Boolean);
 	if (command.length === 0) return true;
-	const [program, ...rest] = ranAtLast(command);
-	if (program === undefined) return false;
-	return SHELLS.has(program.split("/").at(-1) ?? "") && readsStdin(rest);
+	return ranAtLast(command).some(
+		([program, ...rest]) =>
+			program !== undefined &&
+			SHELLS.has(program.split("/").at(-1) ?? "") &&
+			readsStdin(rest),
+	);
 }
 
 /** What a command runs of another command, if it runs one. */
@@ -785,6 +796,5 @@ function argvFrom(argv: string[]): Runs | undefined {
 /** What a command runs read each of `readings`' ways, those that run something. */
 function eitherOf(readings: (Runs | undefined)[]): Runs | undefined {
 	const found = readings.filter((ran) => ran !== undefined);
-	if (found.length < 2) return found[0];
-	return { either: found };
+	return found.length < 2 ? found[0] : { either: found };
 }

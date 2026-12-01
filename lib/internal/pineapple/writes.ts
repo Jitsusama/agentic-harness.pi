@@ -544,7 +544,8 @@ function writesOf(line: CommandLine, cwd: string | undefined): WriteCall[] {
  * its here-strings, which its heredocs became, and the words and
  * here-strings of the command piped into it. That command is a shell
  * reading stdin, or ssh, whose starts alone count, as it says, behind
- * any wrapper or launcher. Nothing when it is neither.
+ * any wrapper or launcher, in any reading of a launcher's words.
+ * Nothing when it is neither.
  */
 function fedTo(
 	line: CommandLine,
@@ -552,18 +553,31 @@ function fedTo(
 	argv: string[],
 	strings: string[],
 ): { lines: string[]; runner?: string } | undefined {
-	const [program, ...args] = ranAtLast(argv);
-	const name = program?.split("/").at(-1) ?? "";
-	const shell =
-		(SHELLS.has(name) && readsStdin(args)) || sourcesStdin(name, args);
-	if (!shell && !(name === "ssh" && sshReadsStdin(args))) return undefined;
+	const readers = ranAtLast(argv).map(stdinReader);
+	const shell = readers.includes("shell");
+	const ssh = readers.includes("ssh");
+	if (!shell && !ssh) return undefined;
 	const lines = [...strings];
 	const producer = pipedInto(line, simple);
 	if (producer !== undefined) {
 		const fed = hereStrings(words(producer));
 		lines.push(...fed.own.slice(1), ...fed.strings);
 	}
-	return shell ? { lines } : { lines, runner: name };
+	return shell ? { lines } : { lines, runner: "ssh" };
+}
+
+/**
+ * Whether the program `words` run reads its commands on stdin: a shell
+ * that does, or ssh, which may run them on another machine.
+ */
+function stdinReader([program, ...args]: string[]):
+	| "shell"
+	| "ssh"
+	| undefined {
+	const name = program?.split("/").at(-1) ?? "";
+	if ((SHELLS.has(name) && readsStdin(args)) || sourcesStdin(name, args))
+		return "shell";
+	return name === "ssh" && sshReadsStdin(args) ? "ssh" : undefined;
 }
 
 /**

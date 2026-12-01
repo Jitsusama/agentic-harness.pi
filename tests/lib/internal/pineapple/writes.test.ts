@@ -699,6 +699,10 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | sh -", "pi");
 		held("cat <<EOF > f\n$(pi -p go)\nEOF", "pi");
 		held("echo 'pi -p go' | nice bash", "pi");
+		// chrt reads two ways, a priority given or not, and either feeds bash.
+		held("echo 'pi -p go' | chrt -f 10 bash", "pi");
+		held("echo 'pi -p go' | chrt -b bash", "pi");
+		held("echo 'pi -p go' | ssh mac chrt -f 10 bash", "ssh pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
 		expect(actions("cat <<'EOF' > f\n$(pi -p go)\nEOF")).toEqual([]);
 	});
