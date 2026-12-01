@@ -15,7 +15,7 @@
  *
  * Where the host keeps a carried bash call alive (`carries`), a park
  * carries the conversation's calls as a restart does, and the calls it
- * carried wake it once the last one ends (parked-calls.ts). Their record
+ * carried wake it as each one ends (parked-calls.ts). Their record
  * outlives a wake that fails, going only once the conversation runs
  * (`ran`); one that can't be written wakes it as soon as it parks, and
  * a close for good stops the calls, which nobody would take up.
@@ -508,7 +508,7 @@ export function parking(options: {
 				waking: steered,
 				report,
 			});
-		// The calls its park carried wake it through its file once they end.
+		// The calls its park carried wake it through its file as each ends.
 		if (sleepers.get(sessionId) === sleeper)
 			sleeper.calls = watchCarriedCalls({
 				folder: folderOf(sessionId),
@@ -529,11 +529,13 @@ export function parking(options: {
 					? {}
 					: { wakeAgainMs: options.wakeAgainMs }),
 				report,
-				ended: (calls) =>
+				ended: (calls, of) =>
 					options.said?.(
 						calls === 0
 							? `${sessionId}: the record of the bash calls its park carried can't be read; waking it`
-							: `${sessionId}: the ${calls} bash call(s) its park carried ended; waking it`,
+							: calls === of
+								? `${sessionId}: the ${calls} bash call(s) its park carried ended; waking it`
+								: `${sessionId}: ${calls} of the ${of} bash call(s) its park carried ended, the rest running on; waking it`,
 					),
 			});
 	}
@@ -633,7 +635,7 @@ export function parking(options: {
 	}
 
 	// Add to what its park carried each call it recorded as it ran that its
-	// stop never said, so the watch wakes it once they end: at once for one
+	// stop never said, so the watch wakes it as each ends: at once for one
 	// already ended, whose end it hasn't said. Never throws: records that
 	// can't be read in time park it on what its stop said.
 	async function keepRecorded(sessionId: string): Promise<void> {
