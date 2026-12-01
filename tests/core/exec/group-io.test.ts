@@ -30,6 +30,13 @@ const MOVES_WITHIN_MS = 5_000;
  */
 const STILL_FOR_MS = 10;
 
+/**
+ * How many turns the spinning shell's loop counts, on its builtins alone:
+ * about 1.6 s on optimus's bash, so a run interrupted before its
+ * `afterEach` leaves a shell that ends by itself within seconds.
+ */
+const SPIN_TURNS = 100_000;
+
 const started: number[] = [];
 const folders: string[] = [];
 
@@ -171,13 +178,19 @@ describe.runIf(process.platform === "linux")("a process group's work", () => {
 	it("moves while its process only computes, reading and writing nothing", async () => {
 		// A loop on the shell's own builtins makes no read or write, so
 		// only its processor ticks can say it works, as git compressing
-		// deltas does. It makes its marker once, just before the loop.
+		// deltas does. It makes its marker once, just before the loop, and
+		// counts to a bound so that an orphan of it ends by itself.
 		const folder = mkdtempSync(join(tmpdir(), "group-io-"));
 		folders.push(folder);
 		const looping = join(folder, "looping");
 		const child = spawn(
 			"sh",
-			["-c", ': > "$1"; while :; do :; done', "sh", looping],
+			[
+				"-c",
+				`: > "$1"; i=0; while [ $i -lt ${SPIN_TURNS} ]; do i=$((i+1)); done`,
+				"sh",
+				looping,
+			],
 			{ detached: true, stdio: "ignore" },
 		);
 		const pid = child.pid;
@@ -197,9 +210,14 @@ describe.runIf(process.platform === "linux")("a process group's work", () => {
 		const first = groupIo(pid);
 
 		expect(first, "the group is read").toBeDefined();
+		// A shell that has ended reads as no figure at all, which is not a
+		// move: only a live group's figure moving passes.
 		await until(
 			"the spinning shell's figure to move",
-			() => groupIo(pid) !== first,
+			() => {
+				const now = groupIo(pid);
+				return now !== undefined && now !== first;
+			},
 			MOVES_WITHIN_MS,
 		);
 	});
