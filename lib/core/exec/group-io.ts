@@ -1,5 +1,6 @@
 /**
- * How much a process group has read and written, from `/proc`.
+ * How much a process group has done, from `/proc`: what it read and
+ * wrote, the pages it faulted in and the processor time it took.
  *
  * A clock that ends a command which will never finish can tell one
  * still working from one that is stuck by whether its processes still
@@ -8,20 +9,34 @@
  * and were ended as hung while still reading. A stuck git, waiting on
  * a network that stopped answering, reads and writes nothing.
  *
- * The figure is the sum of `rchar` and `wchar`, every byte the group's
- * processes passed through `read` and `write`, files, pipes and
- * sockets alike. A process that exits takes its bytes out of the sum,
- * so a caller asks whether the figure changed, never whether it grew.
+ * The figure is a sum of what moves while a process works: `rchar` and
+ * `wchar`, every byte passed through `read` and `write`, files, pipes
+ * and sockets alike; `read_bytes` and `write_bytes`, what reached the
+ * disk, a page faulted in from a mapped file among them; the major
+ * faults, since git reads its packs and their indexes mapped, which no
+ * `read` counts; and the processor ticks, user and system, since
+ * compressing deltas reads and writes nothing for minutes. It mixes
+ * units, so it says only whether something moved. A process that exits
+ * takes its share out of the sum, so a caller asks whether the figure
+ * changed, never whether it grew.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 
 /** What `/proc/<pid>/io` names the bytes read and written. */
-const IO_FIELDS = ["rchar", "wchar"] as const;
+const IO_FIELDS = ["rchar", "wchar", "read_bytes", "write_bytes"] as const;
 
 /**
- * The bytes the processes of group `group` have read and written, or
- * undefined where none of its processes can be read, as off Linux.
+ * Where, in a stat line's fields after the command's name, the major
+ * faults and the user and system ticks lie (proc(5): fields 12, 14 and
+ * 15, counted from the pid as 1).
+ */
+const STAT_WORK = [9, 11, 12] as const;
+
+/**
+ * What the processes of group `group` have done, as one figure that
+ * changes while any of them works, or undefined where none of its
+ * processes can be read, as off Linux.
  */
 export function groupIo(group: number): number | undefined {
 	let names: string[];
@@ -35,15 +50,19 @@ export function groupIo(group: number): number | undefined {
 	for (const name of names) {
 		const pid = Number(name);
 		if (!Number.isInteger(pid) || pid <= 0) continue;
-		if (groupOf(pid) !== group) continue;
+		const stat = statOf(pid);
+		if (stat === undefined || stat.group !== group) continue;
 		const bytes = ioOf(pid);
-		if (bytes !== undefined) sum = (sum ?? 0) + bytes;
+		if (bytes !== undefined) sum = (sum ?? 0) + bytes + stat.work;
 	}
 	return sum;
 }
 
-/** The process group of `pid`, from its stat line, or undefined. */
-function groupOf(pid: number): number | undefined {
+/**
+ * The process group of `pid` and the work its stat line counts (major
+ * faults and ticks), or undefined once it has gone.
+ */
+function statOf(pid: number): { group: number; work: number } | undefined {
 	let stat: string;
 	try {
 		stat = readFileSync(`/proc/${pid}/stat`, "utf8");
@@ -56,7 +75,12 @@ function groupOf(pid: number): number | undefined {
 	// state, parent, then the group.
 	const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
 	const group = Number(fields[2]);
-	return Number.isInteger(group) ? group : undefined;
+	if (!Number.isInteger(group)) return undefined;
+	const work = STAT_WORK.reduce(
+		(total, at) => total + (Number(fields[at]) || 0),
+		0,
+	);
+	return { group, work };
 }
 
 /** The bytes `pid` has read and written, or undefined if unreadable. */
