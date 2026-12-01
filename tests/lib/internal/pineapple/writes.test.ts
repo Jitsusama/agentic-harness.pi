@@ -1098,6 +1098,24 @@ describe("writesInBash", () => {
 			"a[ 0\n#'\n'$(pi -p go) ]=1",
 			// Anywhere else, a `[` is a glob's and a `#` after a blank comments.
 			"echo a[ #'\npi -p go",
+			"echo {a[ #'\npi -p go",
+			"echo $(true) a[ #'\npi -p go",
+			`echo ${expansion}x}a[ #'\npi -p go`,
+			"echo x\\;a[ #'\npi -p go",
+			// An assignment stands after another, quoted blanks and all, and
+			// after a reserved word.
+			'x="a b" a[ 0 #$(pi -p go) ]=1',
+			"time a[ 0 #$(pi -p go) ]=1",
+			"time -p a[ 0 #$(pi -p go) ]=1",
+			"coproc a[ 0 #$(pi -p go) ]=1",
+			"! a[ 0 #$(pi -p go) ]=1",
+			"{ a[ 0 #$(pi -p go) ]=1; }",
+			// A heredoc opened before a subscript starts its body past it.
+			"cat <<'EOF'; a[ 0\n$(pi -p go) ]=1\nEOF",
+			// Arithmetic's lookahead skips a quote's escape and a
+			// substitution's comment.
+			'(( "\\")" #$(pi -p go) ))',
+			"(( $(: #(\n) + 0 #$(pi -p go) ))",
 			// Bash 5.3 runs `${ cmd; }` as commands, whose `#` comments.
 			`: ${expansion} : #'}\n}\npi -p go`,
 			`cat <<EOF ${expansion} : #}\n}; pi -p go\nEOF`,
@@ -1118,6 +1136,11 @@ describe("writesInBash", () => {
 			'cat <<EOF "$$("\npi -p go\nEOF',
 			`cat <<EOF ${expansion} : ; }\npi -p go\nEOF`,
 			`cat <<EOF ${expansion}x[0]}\npi -p go\nEOF`,
+			// Inside `$[` and a subscript only brackets count.
+			"echo $[ 1 ( ] #$(pi -p go)",
+			"a[ 0 (1 ]=1 #$(pi -p go)",
+			// A `[` past a word's start is a glob's.
+			"echo {a[ 0 #$(pi -p go) ]",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
