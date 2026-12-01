@@ -180,10 +180,11 @@ export interface CallsWatch {
 	readonly now?: () => number;
 	readonly report: (error: unknown) => void;
 	/**
-	 * Said once, as calls are first seen ended: how many, or none where
-	 * its record couldn't be read, which wakes it all the same.
+	 * Said once, as calls are first seen ended: how many of how many it
+	 * carried, or none where its record couldn't be read, which wakes it
+	 * all the same. Later ends land in the conversation it woke.
 	 */
-	readonly ended?: (calls: number) => void;
+	readonly ended?: (calls: number, of: number) => void;
 	/**
 	 * Calls known without a record, one that couldn't be written: they
 	 * count as ended at once, so the conversation wakes and holds them.
@@ -240,7 +241,7 @@ export function watchCarriedCalls(watch: CallsWatch): () => void {
 		}
 		if (stopped || (calls.length > 0 && running.length === calls.length))
 			return;
-		if (!said) watch.ended?.(calls.length - running.length);
+		if (!said) watch.ended?.(calls.length - running.length, calls.length);
 		said = true;
 		// One reading for the look, so the next wake is timed from when this
 		// one was asked, however long the write takes.

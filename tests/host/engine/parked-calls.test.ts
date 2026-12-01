@@ -296,20 +296,21 @@ describe("watching the calls a park carried", () => {
 
 	it("wakes once one call ends while another runs on, as 70183968's wake beside a loop did", async () => {
 		const wake = call("wake");
+		const tally = call("tally");
 		const loop = call("loop");
-		keepCarriedCalls(dir, [wake, loop]);
-		const ended: number[] = [];
+		keepCarriedCalls(dir, [wake, tally, loop]);
+		const ended: [number, number][] = [];
 		const stop = watchCarriedCalls({
 			folder: dir,
 			wakeFile: join(dir, "wake-file"),
 			runs: (work) => work.keep === loop.keep,
 			lookEveryMs: LOOK_MS,
 			report: () => {},
-			ended: (calls) => ended.push(calls),
+			ended: (calls, of) => ended.push([calls, of]),
 		});
 		try {
 			await until("the wake", () => existsSync(join(dir, "wake-file")));
-			expect(ended, "said as the one call ended").toEqual([1]);
+			expect(ended, "said as two of three ended").toEqual([[2, 3]]);
 		} finally {
 			stop();
 		}

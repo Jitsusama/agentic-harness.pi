@@ -906,7 +906,41 @@ describe("a park that carries bash calls", () => {
 			"the first call's end to wake it, the second still running",
 			() => asking.mock.calls.some(([id]) => id === "a"),
 		);
-		expect(asking, "woken once").toHaveBeenCalledOnce();
+		// The second ending before the woken conversation runs adds no wake.
+		runs.delete(second.keep);
+		await quietFor(CALLS_LOOKED_AT_MS, 5);
+		expect(asking, "woken once for both ends").toHaveBeenCalledOnce();
+		parked.unwatch("a");
+	});
+
+	it("carries the call still running into the next park, and wakes it again as that one ends", async () => {
+		const first = call("first");
+		const second = call("second");
+		const calls = [first, second];
+		const runs = new Set([first.keep, second.keep]);
+		const { parked, asking, said } = carrying(calls, runs);
+		await parked.park("a");
+		runs.delete(first.keep);
+		await until("the first call's end to wake it", () =>
+			asking.mock.calls.some(([id]) => id === "a"),
+		);
+		expect(said).toContain(
+			"a: 1 of the 2 bash call(s) its park carried ended, the rest running on; waking it",
+		);
+
+		// Woken, it runs, takes the second call up, and parks carrying it.
+		parked.unwatch("a");
+		parked.ran("a");
+		calls.splice(0, 1);
+		await parked.park("a");
+		expect(keptIn(), "only the call still running").toEqual([second.keep]);
+		await quietFor(CALLS_LOOKED_AT_MS, 5);
+		expect(asking, "no wake while it runs").toHaveBeenCalledOnce();
+		runs.delete(second.keep);
+		await until(
+			"the second call's end to wake it again",
+			() => asking.mock.calls.length > 1,
+		);
 		parked.unwatch("a");
 	});
 

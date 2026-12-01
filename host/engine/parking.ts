@@ -529,11 +529,13 @@ export function parking(options: {
 					? {}
 					: { wakeAgainMs: options.wakeAgainMs }),
 				report,
-				ended: (calls) =>
+				ended: (calls, of) =>
 					options.said?.(
 						calls === 0
 							? `${sessionId}: the record of the bash calls its park carried can't be read; waking it`
-							: `${sessionId}: the ${calls} bash call(s) its park carried ended; waking it`,
+							: calls === of
+								? `${sessionId}: the ${calls} bash call(s) its park carried ended; waking it`
+								: `${sessionId}: ${calls} of the ${of} bash call(s) its park carried ended, the rest running on; waking it`,
 					),
 			});
 	}

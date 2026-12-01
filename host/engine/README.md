@@ -307,7 +307,9 @@ wake file. In a child, recorded-calls.ts adds each call the
 conversation recorded as it ran whose end it hasn't said and its stop
 never named, so a call a stop missed still wakes it. Whoever watches that wake looks at them every five
 seconds, rolling their output as the conversation would, and writing
-the wake file once none still runs. Any doubt wakes it, since a woken
+the wake file once any has ended, as an awake conversation hears each
+end as it lands; a call still running is taken up with the rest, and a
+later park carries it again. Any doubt wakes it, since a woken
 conversation takes its calls up again and holds them or times them
 out: a call past its own time limit or a day old counts as ended, a
 record that can't be written wakes it as it parks, a wake refused is
