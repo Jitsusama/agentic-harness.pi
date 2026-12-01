@@ -27,6 +27,7 @@ import {
 	recallOff,
 	recordDirKey,
 	recordsOff,
+	recordsStampOff,
 	recordWritesRead,
 	recordWritesSince,
 	recordWritesSoFar,
@@ -696,8 +697,9 @@ function heldIn(trees: readonly RecordedTree[], session: string): string[] {
  * keeps, a second ask for the same session refuses at once rather than
  * start another beside it: a carry asked again on a pool too busy to
  * answer would otherwise stack a reading on it at every try. Asks
- * that overlap share the asks' reading under way where it last looked
- * at the folder after each began, and else read again (joinedReading).
+ * that overlap share the asks' reading under way where the folder held
+ * still through it at the stamp each saw, and else read again
+ * (joinedReading).
  */
 export async function treesHeldByNow(
 	session: string,
@@ -773,7 +775,11 @@ async function readNow(session: string, dir: string): Promise<string[]> {
 	const through = recordWritesSoFar();
 	const letGo = holdRecordWrites(dir, through);
 	const at = recordDirKey(dir);
-	const mine: AskedReading = { through, read: recordsOff(dir) };
+	const mine: AskedReading = {
+		through,
+		since: Date.now(),
+		read: recordsOff(dir),
+	};
 	asked.set(at, mine);
 	const ended = (): void => {
 		if (asked.get(at) === mine) asked.delete(at);
@@ -799,11 +805,13 @@ async function readNow(session: string, dir: string): Promise<string[]> {
 
 /**
  * `session`'s trees from the reading another ask of `dir` has under
- * way, once it lands, when it last looked at the folder after this ask
- * began at `started`, so no write since went unseen; else none, and
- * this ask reads for itself. Two carries asking at once on a busy
- * machine then share one reading rather than run two beside the shared
- * one. A joined reading that fails leaves this ask to read again.
+ * way, once it lands, when the folder held still through all of it at
+ * the stamp this ask saw as it began, so the reading saw every write
+ * made before; else none, and this ask reads for itself. Two carries
+ * asking at once on a busy machine then share one reading rather than
+ * run two beside the shared one. A reading under way past the hung
+ * bound is not joined, so one that never lands holds no ask after it;
+ * one that fails leaves this ask to read again.
  */
 async function joinedReading(
 	dir: string,
@@ -812,13 +820,16 @@ async function joinedReading(
 	started: number,
 ): Promise<string[] | undefined> {
 	const under = asked.get(recordDirKey(dir));
-	if (under === undefined) return undefined;
+	if (under === undefined || Date.now() - under.since > HUNG_AFTER_MS) {
+		return undefined;
+	}
+	const seen = await recordsStampOff(dir);
 	// Held from the reading's own start, as it holds them, so a shared
 	// reading landing meanwhile can't let go of one it never saw.
 	const letGo = holdRecordWrites(dir, under.through);
 	try {
 		const read = await under.read;
-		if (read.checkedAt >= started) {
+		if (vouchesFor(read, seen)) {
 			return await heldAfter(dir, session, read, folder, under, started);
 		}
 		// Read too soon for this ask: another begun since may serve it.
@@ -855,9 +866,26 @@ async function heldAfter(
 	return heldIn(laidOver(dir, listing), session);
 }
 
-/** A `treesHeldByNow` reading of every record, and this process's writes when it began. */
+/**
+ * Whether `read` saw the folder as it stood at `seen`: it held still
+ * through the reading at that stamp, first looked at clear of the
+ * folder's last write by more than a coarse clock's tick.
+ */
+function vouchesFor(read: RecordsRead, seen: string | undefined): boolean {
+	return (
+		seen !== undefined &&
+		read.heldStill?.stamp === seen &&
+		read.heldStill.clearOfWriteMs >= RACY_MS
+	);
+}
+
+/**
+ * A `treesHeldByNow` reading of every record, this process's writes and
+ * the time when it began.
+ */
 interface AskedReading {
 	readonly through: number;
+	readonly since: number;
 	readonly read: Promise<RecordsRead>;
 }
 
