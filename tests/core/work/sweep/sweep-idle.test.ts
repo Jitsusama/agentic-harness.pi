@@ -2,6 +2,11 @@
  * Taking back the snapshots a live session pinned and left, out of a
  * real repository, as the sweep's live tests do. How it chooses them,
  * against git's answers made up, is in `sweep-idle-choosing.test.ts`.
+ *
+ * Long because the other providers' share is judged against the same
+ * real repository, idle snapshots and awake clock as the idle phase it
+ * runs before, so its cases share this file's set-up rather than copying
+ * it.
  */
 
 import {
