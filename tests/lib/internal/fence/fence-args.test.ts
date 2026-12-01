@@ -999,18 +999,6 @@ function diskOf(paths: readonly string[]): Disk {
 	};
 }
 
-/**
- * Every mount `args` lays on `path` itself, each as its option and the
- * two paths after it, as `--bind path path`, or the option and the one
- * path for a mount taking one, as `--tmpfs path`.
- */
-function triplesOf(args: readonly string[], path: string): string[][] {
-	return args.flatMap((arg, at) => {
-		if (arg !== path || !args[at - 1]?.startsWith("--")) return [];
-		return [args.slice(at - 1, args[at + 1] === path ? at + 2 : at + 1)];
-	});
-}
-
 describe("a fence whose working folder holds a repository", () => {
 	// A World node starts its lanes in /world, beside world.git. git runs
 	// the settings and hooks there at the next commit, outside the fence.
@@ -1703,16 +1691,12 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			given,
 			"nix-offload's own records are left as they are",
 		).not.toContain(`${offload}/runs.jsonl`);
-		const laid = triplesOf(given, offload);
-		expect(laid, "nix-offload's folder is pinned writable").toContainEqual([
-			"--bind",
-			offload,
-			offload,
-		]);
 		expect(
-			laid.filter(([option]) => option !== "--bind"),
-			"nix-offload's folder is neither emptied nor made read-only",
-		).toEqual([]);
+			mountsOf(given)
+				.filter((mount) => mount.to === offload)
+				.map(({ option, from }) => ({ option, from })),
+			"nix-offload's folder is only pinned writable over itself, never emptied, made read-only or stood in for",
+		).toEqual([{ option: "--bind", from: offload }]);
 		const bare = fenceArgs(
 			place,
 			diskOf([`${offload}/runs.jsonl`, `${tree}/.git`]),
