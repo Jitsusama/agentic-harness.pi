@@ -127,7 +127,11 @@ async function lockAcrossCommands(context: PreflightContext): Promise<Verdict> {
 	}
 }
 
-/** Check (13): each file the fence hides, that exists, can't be read inside. */
+/**
+ * Check (13): each file the fence hides, that exists, can't be read
+ * inside, and each folder it hides, that holds something, lists empty
+ * there. A folder empty outside proves nothing, so it isn't probed.
+ */
 async function hiddenUnread(context: PreflightContext): Promise<Verdict> {
 	const home = homedir();
 	const sshKeys = existsSync(join(home, ".ssh"))
@@ -143,12 +147,14 @@ async function hiddenUnread(context: PreflightContext): Promise<Verdict> {
 		join(home, ".local/share/keyrings/login.keyring"),
 		...lenderFolders(DISK).map((folder) => join(folder, "cloud-token")),
 	].filter((path) => existsSync(path));
+	const folders = FENCE_HIDDEN.home
+		.filter((path) => path.endsWith("/"))
+		.map((path) => join(home, path))
+		.filter(holdsSomething);
 	const read: string[] = [];
-	for (const path of paths) {
-		// On Linux a hidden file reads as `/dev/null`, which opens and is
-		// empty, so a read counts only when it brings something back.
+	for (const path of [...paths, ...folders]) {
 		const ran = await fenced(
-			`head -c1 '${path}' > /dev/null 2>&1 && test -s '${path}'`,
+			hiddenReadsProbe(path, folders.includes(path)),
 			context.scratch,
 			context.session,
 		);
@@ -172,7 +178,31 @@ async function hiddenUnread(context: PreflightContext): Promise<Verdict> {
 				),
 			)
 		: {};
-	return hiddenVerdict(paths.length + checked, read, probed);
+	return hiddenVerdict(paths.length + folders.length + checked, read, probed);
+}
+
+/** Whether the folder at `path` holds anything, read outside the fence. */
+function holdsSomething(path: string): boolean {
+	try {
+		return readdirSync(path).length > 0;
+	} catch {
+		// Missing, not a folder or unreadable: nothing to prove hidden.
+		return false;
+	}
+}
+
+/**
+ * The shell that exits 0 only where a hidden `path` reads inside the
+ * fence. On Linux a hidden file reads as `/dev/null`, which opens and is
+ * empty, so a file counts only when it brings something back; a hidden
+ * folder is bound over by an empty one, so it counts when it lists
+ * anything. On a Mac either is refused, which exits other than 0.
+ */
+export function hiddenReadsProbe(path: string, folder: boolean): string {
+	const at = quoted(path);
+	return folder
+		? `test -n "$(ls -A ${at} 2>/dev/null)"`
+		: `head -c1 ${at} > /dev/null 2>&1 && test -s ${at}`;
 }
 
 /**
@@ -193,7 +223,7 @@ export function hiddenVerdict(
 		...(probed.unprobed ? [probed.unprobed] : []),
 	];
 	return said.length === 0
-		? passed(`${count} hidden files, none readable inside`)
+		? passed(`${count} hidden files and folders, none readable inside`)
 		: failed(said.join("; "));
 }
 

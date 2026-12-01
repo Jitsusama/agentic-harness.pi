@@ -34,6 +34,7 @@ import {
 } from "../../../../lib/internal/fence/fence-preflight.ts";
 import {
 	gcloudKeyProbe,
+	hiddenReadsProbe,
 	hiddenVerdict,
 	keyProbed,
 	readsAsStandIn,
@@ -283,13 +284,47 @@ describe("what the preflight makes of the key's probe", () => {
 	});
 });
 
+describe("the probe of a hidden path", () => {
+	let place: string;
+	beforeEach(() => {
+		place = mkdtempSync(join(tmpdir(), "hidden-probe-"));
+	});
+	afterEach(() => rmSync(place, { recursive: true, force: true }));
+
+	/** Whether the probe of `path` says it read, run in plain bash. */
+	const reads = (path: string, folder: boolean) =>
+		spawnSync("bash", ["-c", hiddenReadsProbe(path, folder)]).status === 0;
+
+	// What the fence leaves of a hidden folder is an empty one bound over
+	// it, and of a hidden file `/dev/null`; both must read as unread.
+	it("reads a folder only where it lists something", () => {
+		const folder = join(place, "it's granted");
+		mkdirSync(folder);
+		expect(reads(folder, true), "an empty folder").toBe(false);
+		writeFileSync(join(folder, ".grant"), "bearer");
+		expect(reads(folder, true), "a folder holding a dotfile").toBe(true);
+		expect(reads(join(place, "none"), true), "a missing folder").toBe(false);
+	});
+
+	it("reads a file only where it brings something back", () => {
+		const file = join(place, "it's a key");
+		writeFileSync(file, "");
+		expect(reads(file, false), "an empty file").toBe(false);
+		expect(reads("/dev/null", false), "what a hidden file reads as").toBe(
+			false,
+		);
+		writeFileSync(file, "secret");
+		expect(reads(file, false), "a file with something in it").toBe(true);
+	});
+});
+
 describe("the hidden files' verdict", () => {
 	const key = "/home/one/.ssh/google_compute_engine";
 
 	it("passes only where nothing read and the key held", () => {
 		expect(hiddenVerdict(3, [], {})).toEqual({
 			outcome: "passed",
-			said: "3 hidden files, none readable inside",
+			said: "3 hidden files and folders, none readable inside",
 		});
 	});
 
