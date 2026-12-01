@@ -110,6 +110,19 @@ function slowResume(ms: number) {
 	});
 }
 
+/** Open a background conversation in `dir` through the host at `path`, answering its id. */
+async function openedOn(path: string, id = "o"): Promise<string> {
+	const reply = await controlRequest(path, {
+		v: 1,
+		id,
+		op: "open",
+		cwd: dir,
+		attended: false,
+	});
+	if (!reply.ok) throw new Error(reply.error.message);
+	return parseOpenResult(reply.result).sessionId;
+}
+
 /** Leave one conversation held, as a stopped host leaves it, answering its id. */
 async function heldOne(): Promise<string> {
 	const [sessionId] = await heldSome(1);
@@ -138,15 +151,7 @@ async function heldSome(count: number): Promise<string[]> {
 	const held: string[] = [];
 	try {
 		for (let n = 0; n < count; n++) {
-			const reply = await controlRequest(seeded.serving.path, {
-				v: 1,
-				id: `o${n}`,
-				op: "open",
-				cwd: dir,
-				attended: false,
-			});
-			if (!reply.ok) throw new Error(reply.error.message);
-			held.push(parseOpenResult(reply.result).sessionId);
+			held.push(await openedOn(seeded.serving.path, `o${n}`));
 		}
 	} finally {
 		signals.emit("SIGTERM");
@@ -986,15 +991,7 @@ describe("runHost", () => {
 			places: places(),
 		});
 		expect(ready).toHaveBeenCalledTimes(1);
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		expect(run.signalled(), "no stop signal has come yet").toBe(false);
 		signals.emit("SIGTERM");
@@ -1130,15 +1127,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		await run.stop();
 		await run.stopped;
@@ -1179,15 +1168,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		signals.emit("SIGTERM");
 		await run.stopped;
@@ -1236,15 +1217,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		signals.emit("SIGTERM");
 		await run.stopped;
@@ -1304,15 +1277,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		signals.emit("SIGTERM");
 		await run.stopped;
@@ -1355,15 +1320,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 		signals.emit("SIGTERM");
 		await run.stopped;
 		parks();
@@ -1451,15 +1408,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(seeded.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(seeded.serving.path);
 		first.emit("SIGTERM");
 		await seeded.stopped;
 

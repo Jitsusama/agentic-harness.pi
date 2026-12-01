@@ -18,7 +18,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FENCE } from "../../../../lib/internal/fence/fence.ts";
 import {
 	type Sandbox,
 	wrapFor,

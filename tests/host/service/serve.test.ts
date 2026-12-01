@@ -113,6 +113,13 @@ async function listed(path: string) {
 	return parseListResult(reply.result);
 }
 
+/** A placement policy that lets every conversation move and open, closing none. */
+const admitsAll = async () => ({
+	moves: () => true,
+	opens: () => true,
+	close: () => undefined,
+});
+
 async function exists(path: string): Promise<boolean> {
 	return access(path).then(
 		() => true,
@@ -792,11 +799,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => engine(h),
 		});
@@ -851,11 +854,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => engine(h),
 			starting: async (step) => {
@@ -909,11 +908,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => ({
 				...engine(h),
@@ -998,11 +993,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => engine(h),
 			starting: async (step) => {
