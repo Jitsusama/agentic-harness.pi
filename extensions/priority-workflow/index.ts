@@ -249,9 +249,14 @@ export function sayTypedTurns(
 	);
 	const results = waitedResults();
 	pi.on("input", async (event) => {
+		const idle = event.streamingBehavior === undefined;
 		if (event.source === "interactive" && !isAutomatedText(event.text))
-			turns.typed();
+			turns.promptTyped(idle);
 		else if (results.reported(jobIdsIn(event.text))) turns.typed();
+		else turns.promptUntyped(idle);
+	});
+	pi.on("before_agent_start", async (event) => {
+		turns.starting(event.messageType === "user");
 	});
 	pi.on("tool_execution_start", async (event) => {
 		if (turns.held()) results.called(event.toolCallId);

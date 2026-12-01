@@ -125,6 +125,28 @@ describe("the model relay's attended header", () => {
 		await beside.fire("session_shutdown");
 	});
 
+	it("marks no run for a typed prompt an extension handled", async () => {
+		const { fire, requested } = loaded();
+		await fire("input", { source: "interactive", text: "ping" });
+		await fire("before_agent_start", { messageType: "custom" });
+		await fire("agent_start");
+		expect(await requested(), "a run a mesh message started").toBeNull();
+		await fire("agent_end");
+
+		await fire("input", { source: "interactive", text: "ping" });
+		await fire("input", { source: "extension", text: "carry on" });
+		await fire("before_agent_start", { messageType: "user" });
+		await fire("agent_start");
+		expect(await requested(), "a run an extension's prompt started").toBeNull();
+		await fire("agent_end");
+
+		await fire("input", { source: "interactive", text: "fix the bar" });
+		await fire("before_agent_start", { messageType: "user" });
+		await fire("agent_start");
+		expect(await requested(), "the run a typed prompt started").toBe("1");
+		await fire("session_shutdown");
+	});
+
 	it("never marks a subagent's requests", async () => {
 		vi.stubEnv("SUBAGENT_RUN_ID", "run-1");
 		const { fire, requested } = loaded();
