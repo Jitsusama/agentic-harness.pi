@@ -18,7 +18,8 @@
  * from a whole line that starts with the mark and holds the phrase
  * anywhere, so a program that rewords the rest of its line still holds
  * the clock. The end of a wait may be heard anywhere in a line, since
- * hearing one only starts the clock again.
+ * hearing one only starts the clock again. A carriage return starts a
+ * line as a newline does, since a gate may redraw its line with one.
  *
  * Whoever listens is told as a wait starts and as it ends, so a command
  * quiet for half an hour reads as waiting its turn rather than hung, and
@@ -183,7 +184,9 @@ export function startClock(
 	return {
 		heard(stderr) {
 			if (turn === undefined) return;
-			const text = `\n${stderr}`;
+			// A gate redrawing its line with a carriage return starts a line
+			// there as a newline does; one character for one keeps `read` true.
+			const text = `\n${stderr}`.replaceAll("\r", "\n");
 			for (;;) {
 				const found = waiting
 					? endOf(text, turn.goes, read)

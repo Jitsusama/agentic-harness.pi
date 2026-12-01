@@ -137,6 +137,39 @@ describe("a command's clock", () => {
 		]);
 	});
 
+	it("hears its turn come after a carriage return, the line ended in the same piece", () => {
+		const { clock, ended, told } = clocked();
+		clock.heard(
+			"gate: this one waits its turn\rgate: its turn came after 0 s\n",
+		);
+
+		expect(told).toEqual([
+			"waiting its turn at the gate, its clock standing still",
+			"its turn at the gate came after 0 ms",
+		]);
+		vi.advanceTimersByTime(1_000);
+
+		expect(ended, "its run clock went on").toEqual([
+			"git timed out after running 1 s, besides waiting its turn at the gate for 0 ms",
+		]);
+	});
+
+	it("hears a second wait that starts after a carriage return", () => {
+		const { clock, ended, told } = clocked();
+		clock.heard(
+			"gate: this one waits its turn\rgate: its turn came after 0 s\rgate: this one waits its turn\r",
+		);
+		vi.advanceTimersByTime(2_000);
+
+		expect(told).toEqual([
+			"waiting its turn at the gate, its clock standing still",
+			"its turn at the gate came after 0 ms",
+			"waiting its turn at the gate, its clock standing still",
+		]);
+		expect(ended, "the second wait is not run time").toEqual([]);
+		clock.stop();
+	});
+
 	it("keeps its clocks whatever its listener throws", () => {
 		const ended: string[] = [];
 		const told: string[] = [];
