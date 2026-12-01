@@ -19,23 +19,20 @@
  * why without one.
  */
 
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, expect } from "vitest";
 import { type HostKind, hostKey } from "../../../host/service/address.ts";
 import type { SessionIdentity } from "../../../host/service/protocol.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
-import { isRecord } from "../../../lib/internal/record.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
 import {
+	answers,
+	exitAndOutput,
 	onHostPi,
+	presencesIn,
 	ROUND_TRIP_MS,
-	repliesIn,
 	steerInbox,
 	textOf,
 	turnEnded,
@@ -49,7 +46,6 @@ import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
 const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const ROOT = resolve(import.meta.dirname, "../../..");
-const run = promisify(execFile);
 
 /** The quest the first conversation works on, whose journal the release writes. */
 const QUEST = "QEST-20261111-E12REL";
@@ -79,33 +75,11 @@ function said(): string {
 	].join("\n");
 }
 
-const presences = () =>
-	createPresences(
-		join(
-			sealed.env.XDG_STATE_HOME ?? "",
-			"pi",
-			"agentic-harness.pi",
-			"mesh-workflow",
-			"presence",
-		),
-	);
+const presences = () => presencesIn(sealed);
 
 /** The address a conversation signs with, its first. */
 function signature(sessionId: string): string {
 	return presences().of(sessionId)?.addresses?.[0] ?? "";
-}
-
-/** Talk to the conversation at `address` and wait until it answers. */
-async function answers(file: string, address: string, what: string) {
-	const word = `hello-${randomUUID()}`;
-	const before = repliesIn(file);
-	await steerInbox(sealed, address, word);
-	await untilAnswered(
-		what,
-		async () => textOf(file).includes(word) && repliesIn(file) > before,
-	).catch((error: unknown) => {
-		throw new Error(`${String(error)}\n${textOf(file)}`);
-	});
 }
 
 /** The lines of a session file that don't parse as a whole entry. */
@@ -126,29 +100,18 @@ function brokenLines(file: string): string[] {
 
 /** Run host-release.ts in the seal, answering its exit and output. */
 async function release(): Promise<{ code: number; out: string }> {
-	try {
-		const { stdout } = await run(
-			process.execPath,
-			[
-				"--no-warnings",
-				join(ROOT, "scripts", "host-release.ts"),
-				"--all",
-				// The seal has no launcher: Sessions to Reopen offers each.
-				"--offer",
-				"--deadline",
-				String(DEADLINE_MINUTES),
-			],
-			{ cwd: ROOT, env: sealed.env, timeout: DEADLINE_MINUTES * 60_000 * 2 },
-		);
-		return { code: 0, out: stdout };
-	} catch (error: unknown) {
-		// execFile fails on a non-zero exit, carrying what the script wrote.
-		if (!isRecord(error)) throw error;
-		return {
-			code: typeof error.code === "number" ? error.code : 1,
-			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
-		};
-	}
+	return await exitAndOutput(
+		[
+			"--no-warnings",
+			join(ROOT, "scripts", "host-release.ts"),
+			"--all",
+			// The seal has no launcher: Sessions to Reopen offers each.
+			"--offer",
+			"--deadline",
+			String(DEADLINE_MINUTES),
+		],
+		{ cwd: ROOT, env: sealed.env, timeout: DEADLINE_MINUTES * 60_000 * 2 },
+	);
 }
 
 /** One hosted conversation, where it runs and what it held before. */
@@ -213,6 +176,7 @@ onLinux(
 			);
 			for (const { one } of opened.filter(({ one }) => one !== busy))
 				await answers(
+					sealed,
 					one.file ?? "",
 					signature(one.sessionId),
 					`${signature(one.sessionId)} answers hosted`,
@@ -327,6 +291,7 @@ onLinux(
 					`${one.sessionId} keeps its addresses`,
 				).toEqual(addresses[at]);
 				await answers(
+					sealed,
 					one.file ?? "",
 					addresses[at]?.[0] ?? "",
 					`${one.sessionId} answers in plain pi`,

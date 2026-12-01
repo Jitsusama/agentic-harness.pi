@@ -20,17 +20,16 @@
  * and fails instead.
  */
 
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, expect } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
 import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
+	exitAndOutput,
 	onHostPi,
+	presencesIn,
 	ROUND_TRIP_MS,
 	repliesIn,
 	steerInbox,
@@ -50,7 +49,6 @@ import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const run = promisify(execFile);
 
 /** How long the release may wait on the busy one, in minutes. */
 const DEADLINE_MINUTES = 10;
@@ -83,16 +81,7 @@ function said(): string {
 	].join("\n");
 }
 
-const presences = () =>
-	createPresences(
-		join(
-			sealed.env.XDG_STATE_HOME ?? "",
-			"pi",
-			"agentic-harness.pi",
-			"mesh-workflow",
-			"presence",
-		),
-	);
+const presences = () => presencesIn(sealed);
 
 /** The address a conversation signs with, its first. */
 function signature(sessionId: string): string {
@@ -160,29 +149,18 @@ function brokenLines(file: string | undefined): string[] {
 async function release(
 	minutes = DEADLINE_MINUTES,
 ): Promise<{ code: number; out: string }> {
-	try {
-		const { stdout } = await run(
-			process.execPath,
-			[
-				"--no-warnings",
-				join(ROOT, "scripts", "host-release.ts"),
-				"--all",
-				// The seal has no launcher: Sessions to Reopen offers each.
-				"--offer",
-				"--deadline",
-				String(minutes),
-			],
-			{ cwd: ROOT, env: sealed.env, timeout: minutes * 60_000 * 2 },
-		);
-		return { code: 0, out: stdout };
-	} catch (error: unknown) {
-		// execFile fails on a non-zero exit, carrying what the script wrote.
-		if (!isRecord(error)) throw error;
-		return {
-			code: typeof error.code === "number" ? error.code : 1,
-			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
-		};
-	}
+	return await exitAndOutput(
+		[
+			"--no-warnings",
+			join(ROOT, "scripts", "host-release.ts"),
+			"--all",
+			// The seal has no launcher: Sessions to Reopen offers each.
+			"--offer",
+			"--deadline",
+			String(minutes),
+		],
+		{ cwd: ROOT, env: sealed.env, timeout: minutes * 60_000 * 2 },
+	);
 }
 
 /** Cases a Mac can't yet run, as BSD script there refuses its input. */

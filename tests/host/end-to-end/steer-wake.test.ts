@@ -21,7 +21,6 @@ import {
 	NAMED_PARK_AFTER_MS,
 	readParked,
 } from "../../../lib/internal/session/park.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
@@ -29,7 +28,12 @@ import {
 	hostPiMissing,
 } from "./support/host-pi.ts";
 import { OPEN_WAIT_MS } from "./support/host-process.ts";
-import { steerInbox, textOf, untilAnswered } from "./support/hosted-case.ts";
+import {
+	presencesIn,
+	steerInbox,
+	textOf,
+	untilAnswered,
+} from "./support/hosted-case.ts";
 import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
 import { type Seal, seal } from "./support/seal.ts";
 
@@ -68,16 +72,7 @@ afterEach(async () => {
 	await sealed.dispose();
 }, TEARDOWN_MS);
 
-const presences = () =>
-	createPresences(
-		join(
-			sealed.env.XDG_STATE_HOME ?? "",
-			"pi",
-			"agentic-harness.pi",
-			"mesh-workflow",
-			"presence",
-		),
-	);
+const presences = () => presencesIn(sealed);
 
 describe.skipIf(!packageDir)(
 	"a parked conversation steered (needs a pi with the host's patches: pnpm test:host)",

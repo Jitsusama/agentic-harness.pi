@@ -23,24 +23,20 @@
  * why without one.
  */
 
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, expect } from "vitest";
 import { hostKey } from "../../../host/service/address.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
-import { isRecord } from "../../../lib/internal/record.ts";
 import { questAddress, sessionAddress } from "../../../lib/mesh/address.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
 import {
+	answers,
+	exitAndOutput,
 	onHostPi,
+	presencesIn,
 	ROUND_TRIP_MS,
-	repliesIn,
-	steerInbox,
 	textOf,
 	untilAnswered,
 } from "./support/hosted-case.ts";
@@ -54,7 +50,6 @@ import "./fixtures/e9-mycelium.sh";
 
 const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const ROOT = resolve(import.meta.dirname, "../../..");
-const run = promisify(execFile);
 
 /** How many conversations wave 3's drill moves, and how many a person drives. */
 const SESSIONS = 10;
@@ -147,16 +142,7 @@ function said(): string {
 	].join("\n");
 }
 
-const presences = () =>
-	createPresences(
-		join(
-			sealed.env.XDG_STATE_HOME ?? "",
-			"pi",
-			"agentic-harness.pi",
-			"mesh-workflow",
-			"presence",
-		),
-	);
+const presences = () => presencesIn(sealed);
 
 /** Run one of wave 3's scripts in the seal, answering its exit and output. */
 async function script(
@@ -164,34 +150,10 @@ async function script(
 	args: string[],
 	env: NodeJS.ProcessEnv,
 ): Promise<{ code: number; out: string }> {
-	try {
-		const { stdout } = await run(
-			process.execPath,
-			["--no-warnings", join(ROOT, "scripts", name), ...args],
-			{ cwd: ROOT, env, timeout: SET_MS },
-		);
-		return { code: 0, out: stdout };
-	} catch (error: unknown) {
-		// execFile fails on a non-zero exit, carrying what the script wrote.
-		if (!isRecord(error)) throw error;
-		return {
-			code: typeof error.code === "number" ? error.code : 1,
-			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
-		};
-	}
-}
-
-/** Talk to the conversation at `address` and wait until it answers. */
-async function answers(file: string, address: string, what: string) {
-	const word = `hello-${randomUUID()}`;
-	const before = repliesIn(file);
-	await steerInbox(sealed, address, word);
-	await untilAnswered(
-		what,
-		async () => textOf(file).includes(word) && repliesIn(file) > before,
-	).catch((error: unknown) => {
-		throw new Error(`${String(error)}\n${textOf(file)}`);
-	});
+	return await exitAndOutput(
+		["--no-warnings", join(ROOT, "scripts", name), ...args],
+		{ cwd: ROOT, env, timeout: SET_MS },
+	);
 }
 
 /** Cases a Mac can't yet run, as BSD script there refuses its input. */
@@ -350,6 +312,7 @@ onLinux(
 					`${address[i]} keeps its addresses in its host`,
 				).toEqual(before[i]);
 				await answers(
+					sealed,
 					one.file,
 					address[i] ?? "",
 					`${address[i]} answers hosted`,
@@ -439,6 +402,7 @@ onLinux(
 				);
 				expect(presences().of(one.sessionId)?.addresses).toEqual(before[i]);
 				await answers(
+					sealed,
 					one.file,
 					address[i] ?? "",
 					`${address[i]} answers in plain pi`,

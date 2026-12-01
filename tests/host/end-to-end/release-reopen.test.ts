@@ -33,8 +33,6 @@
  * why without one.
  */
 
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import {
 	chmodSync,
 	cpSync,
@@ -48,13 +46,11 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, expect } from "vitest";
 import { hostKey } from "../../../host/service/address.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
 import {
 	type HostProcess,
 	PI_ENGINE,
@@ -62,10 +58,11 @@ import {
 	startPiHost,
 } from "./support/host-process.ts";
 import {
+	answers,
+	exitAndOutput,
 	onHostPi,
+	presencesIn,
 	ROUND_TRIP_MS,
-	repliesIn,
-	steerInbox,
 	textOf,
 	untilAnswered,
 } from "./support/hosted-case.ts";
@@ -75,7 +72,6 @@ import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const run = promisify(execFile);
 
 /** How long a release may wait on a busy one, in minutes. */
 const DEADLINE_MINUTES = 5;
@@ -105,33 +101,11 @@ function said(): string {
 	].join("\n");
 }
 
-const presences = () =>
-	createPresences(
-		join(
-			sealed.env.XDG_STATE_HOME ?? "",
-			"pi",
-			"agentic-harness.pi",
-			"mesh-workflow",
-			"presence",
-		),
-	);
+const presences = () => presencesIn(sealed);
 
 /** The address a conversation signs with, its first. */
 function signature(sessionId: string): string {
 	return presences().of(sessionId)?.addresses?.[0] ?? "";
-}
-
-/** Talk to the conversation at `address` and wait until it answers. */
-async function answers(file: string, address: string, what: string) {
-	const word = `hello-${randomUUID()}`;
-	const before = repliesIn(file);
-	await steerInbox(sealed, address, word);
-	await untilAnswered(
-		what,
-		async () => textOf(file).includes(word) && repliesIn(file) > before,
-	).catch((error: unknown) => {
-		throw new Error(`${String(error)}\n${textOf(file)}`);
-	});
 }
 
 /** Trust the seal's home, as Joel's own folders are, for the plain pis after. */
@@ -202,35 +176,24 @@ async function release(
 	names: readonly string[],
 	options: { offer?: boolean; path?: string } = {},
 ): Promise<{ code: number; out: string }> {
-	try {
-		const { stdout } = await run(
-			process.execPath,
-			[
-				"--no-warnings",
-				join(ROOT, "scripts", "host-release.ts"),
-				...names,
-				...(options.offer ? ["--offer"] : []),
-				"--deadline",
-				String(DEADLINE_MINUTES),
-			],
-			{
-				cwd: ROOT,
-				env: {
-					...sealed.env,
-					...(options.path ? { PATH: options.path } : {}),
-				},
-				timeout: DEADLINE_MINUTES * 60_000 * 2,
+	return await exitAndOutput(
+		[
+			"--no-warnings",
+			join(ROOT, "scripts", "host-release.ts"),
+			...names,
+			...(options.offer ? ["--offer"] : []),
+			"--deadline",
+			String(DEADLINE_MINUTES),
+		],
+		{
+			cwd: ROOT,
+			env: {
+				...sealed.env,
+				...(options.path ? { PATH: options.path } : {}),
 			},
-		);
-		return { code: 0, out: stdout };
-	} catch (error: unknown) {
-		// execFile fails on a non-zero exit, carrying what the script wrote.
-		if (!isRecord(error)) throw error;
-		return {
-			code: typeof error.code === "number" ? error.code : 1,
-			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
-		};
-	}
+			timeout: DEADLINE_MINUTES * 60_000 * 2,
+		},
+	);
 }
 
 /** The sessions restore.json offers back, by id. */
@@ -294,6 +257,7 @@ onLinux(
 			const gone = await host.open(going, { model: SCRIPTED });
 			for (const one of [kept, gone])
 				await answers(
+					sealed,
 					one.file ?? "",
 					signature(one.sessionId),
 					`${signature(one.sessionId)} answers hosted`,
@@ -339,6 +303,7 @@ onLinux(
 				},
 			);
 			await answers(
+				sealed,
 				kept.file ?? "",
 				address,
 				`${kept.sessionId} answers in plain pi`,
@@ -406,6 +371,7 @@ onLinux(
 				},
 			);
 			await answers(
+				sealed,
 				busy.file ?? "",
 				address,
 				`${busy.sessionId} answers in plain pi`,
@@ -428,7 +394,12 @@ onLinux(
 			writeFileSync(join(folder, ".pi", "settings.json"), "{}\n");
 			const one = await host.open(folder, { model: SCRIPTED });
 			const address = signature(one.sessionId);
-			await answers(one.file ?? "", address, `${address} answers hosted`);
+			await answers(
+				sealed,
+				one.file ?? "",
+				address,
+				`${address} answers hosted`,
+			);
 
 			const released = await release([one.sessionId], { offer: true });
 			expect(released.code, released.out).toBe(0);
@@ -449,6 +420,7 @@ onLinux(
 				},
 			);
 			await answers(
+				sealed,
 				one.file ?? "",
 				address,
 				`${one.sessionId} answers in plain pi`,

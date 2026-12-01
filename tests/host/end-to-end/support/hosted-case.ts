@@ -3,16 +3,20 @@
  * skipped, a failure that says what the host wrote, a conversation's
  * session file read as it grows, and a poll for what a process answers,
  * spaced so each ask doesn't spawn a program every few milliseconds,
- * and a steer written into a conversation's inbox as the launcher does.
+ * a steer written into a conversation's inbox as the launcher does, the
+ * presences a seal's conversations publish, and a script run to its exit.
  */
 
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import { promisify } from "node:util";
 import { STEERED_RESULTS } from "../../../../extensions/job-workflow/outbox.ts";
 import { isRecord } from "../../../../lib/internal/record.ts";
+import { createPresences } from "../../../../lib/mesh/presence.ts";
 import { inboxOf, type SteerAct } from "../../../../lib/mesh/steer.ts";
 import { until } from "../../../support/until.ts";
 import { hostPiFor } from "./host-pi.ts";
@@ -20,6 +24,8 @@ import type { Seal } from "./seal.ts";
 
 /** A round trip: two conversations loading the whole harness, four turns. */
 export const ROUND_TRIP_MS = 90_000;
+
+const run = promisify(execFile);
 
 /** How long to leave between asks of a program. */
 const ASK_EVERY_MS = 250;
@@ -242,4 +248,53 @@ export function untilAnswered(
 		},
 		timeoutMs,
 	);
+}
+
+/** The presences the conversations in `seal` publish. */
+export function presencesIn(seal: Seal) {
+	return createPresences(
+		join(
+			seal.env.XDG_STATE_HOME ?? "",
+			"pi",
+			"agentic-harness.pi",
+			"mesh-workflow",
+			"presence",
+		),
+	);
+}
+
+/** Talk to the conversation at `address` and wait until it answers. */
+export async function answers(
+	seal: Seal,
+	file: string,
+	address: string,
+	what: string,
+): Promise<void> {
+	const word = `hello-${randomUUID()}`;
+	const before = repliesIn(file);
+	await steerInbox(seal, address, word);
+	await untilAnswered(
+		what,
+		async () => textOf(file).includes(word) && repliesIn(file) > before,
+	).catch((error: unknown) => {
+		throw new Error(`${String(error)}\n${textOf(file)}`);
+	});
+}
+
+/** Run node on `args`, answering its exit and what it wrote, even when it fails. */
+export async function exitAndOutput(
+	args: string[],
+	options: { cwd: string; env: NodeJS.ProcessEnv; timeout: number },
+): Promise<{ code: number; out: string }> {
+	try {
+		const { stdout } = await run(process.execPath, args, options);
+		return { code: 0, out: stdout };
+	} catch (error: unknown) {
+		// execFile fails on a non-zero exit, carrying what the script wrote.
+		if (!isRecord(error)) throw error;
+		return {
+			code: typeof error.code === "number" ? error.code : 1,
+			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
+		};
+	}
 }

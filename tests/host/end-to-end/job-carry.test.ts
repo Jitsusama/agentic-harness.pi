@@ -28,19 +28,17 @@
  * otherwise kill, as it did on htt66.
  */
 
-import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, expect } from "vitest";
-import { isRecord } from "../../../lib/internal/record.ts";
 import { systemProgram } from "../../../lib/internal/sandbox/system-program.ts";
 import { SPAWNER_PROGRAM } from "../../../lib/internal/shell/spawner.ts";
 import { alive, runningWith } from "../../support/processes.ts";
 import { saidAfter, startHeldPi } from "./support/held-pi.ts";
 import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
+	exitAndOutput,
 	onHostPi,
 	ROUND_TRIP_MS,
 	textOf,
@@ -60,7 +58,6 @@ import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const run = promisify(execFile);
 
 /** How long the release may wait on what holds a conversation, in minutes. */
 const RELEASE_MINUTES = 1;
@@ -361,29 +358,18 @@ onLinux(
 
 /** Release every hosted conversation as item 11's rollback does, answering its exit and output. */
 async function releaseAll(): Promise<{ code: number; out: string }> {
-	try {
-		const { stdout } = await run(
-			process.execPath,
-			[
-				"--no-warnings",
-				join(ROOT, "scripts", "host-release.ts"),
-				"--all",
-				// The seal has no launcher: Sessions to Reopen offers each.
-				"--offer",
-				"--deadline",
-				String(RELEASE_MINUTES),
-			],
-			{ cwd: ROOT, env: sealed.env, timeout: MOVE_MS * 2 },
-		);
-		return { code: 0, out: stdout };
-	} catch (error: unknown) {
-		// execFile fails on a non-zero exit, carrying what the script wrote.
-		if (!isRecord(error)) throw error;
-		return {
-			code: typeof error.code === "number" ? error.code : 1,
-			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
-		};
-	}
+	return await exitAndOutput(
+		[
+			"--no-warnings",
+			join(ROOT, "scripts", "host-release.ts"),
+			"--all",
+			// The seal has no launcher: Sessions to Reopen offers each.
+			"--offer",
+			"--deadline",
+			String(RELEASE_MINUTES),
+		],
+		{ cwd: ROOT, env: sealed.env, timeout: MOVE_MS * 2 },
+	);
 }
 
 /** A case a Mac can't yet run, as its timeout stand-in reads as a command still out. */
