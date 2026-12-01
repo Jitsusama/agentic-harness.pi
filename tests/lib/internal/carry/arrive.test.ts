@@ -48,6 +48,37 @@ afterEach(() => removeAll(made));
 
 const { carried, arriveAt } = arrivals(made);
 
+/** The tree's views of origin and what waits beside them, as `ref commit` lines. */
+function refsBesideTheTree(tree: string): Promise<string> {
+	return git(
+		tree,
+		"for-each-ref",
+		"--format=%(refname) %(objectname)",
+		"refs/remotes/",
+		"refs/carry/",
+	);
+}
+
+/** Arrive from `from`, saying into `said`, with notes taken up by `takeNotes`. */
+function arriveTakingNotes(
+	from: string,
+	said: ArrivalLine[],
+	takeNotes: Parameters<typeof arrive>[0]["takeNotes"],
+): ReturnType<typeof arrive> {
+	return arrive({
+		exec,
+		from,
+		session: SESSION,
+		home: folder(made, "arriving"),
+		scratch: scratchOf(from),
+		sessions: folder(made, "store"),
+		clock: fakeClock(),
+		say: (line) => said.push(line),
+		timed: () => {},
+		takeNotes,
+	});
+}
+
 describe("arriving with a carried session", () => {
 	it("clones a tree that isn't here, with its commits and changes, and places its session", async () => {
 		const { from, head } = await carried();
@@ -187,13 +218,7 @@ describe("arriving with a carried session", () => {
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 		const at = (ref: string) => git(origin, "rev-parse", ref);
 		expect(
-			await git(
-				tree,
-				"for-each-ref",
-				"--format=%(refname) %(objectname)",
-				"refs/remotes/",
-				"refs/carry/",
-			),
+			await refsBesideTheTree(tree),
 			"gone goes; same stays; caught follows origin; main and moved, past what's here, come from origin, leaving nothing aside",
 		).toBe(
 			[
@@ -235,15 +260,7 @@ describe("arriving with a carried session", () => {
 
 		expect(whole, "it arrived whole, needing nothing of origin").toBe(true);
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
-		expect(
-			await git(
-				tree,
-				"for-each-ref",
-				"--format=%(refname) %(objectname)",
-				"refs/remotes/",
-				"refs/carry/",
-			),
-		).toBe(`refs/carry/twin/main ${was}`);
+		expect(await refsBesideTheTree(tree)).toBe(`refs/carry/twin/main ${was}`);
 		expect(said[0]).toMatchObject({
 			did: "cloned",
 			unsure: expect.stringMatching(
@@ -275,13 +292,7 @@ describe("arriving with a carried session", () => {
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 		const main = await git(origin, "rev-parse", "main");
 		expect(
-			await git(
-				tree,
-				"for-each-ref",
-				"--format=%(refname) %(objectname)",
-				"refs/remotes/",
-				"refs/carry/",
-			),
+			await refsBesideTheTree(tree),
 			"the twin's own x, cloned as origin's, makes way for origin's x/y",
 		).toBe(
 			[
@@ -309,15 +320,7 @@ describe("arriving with a carried session", () => {
 
 		expect(whole, "it arrived whole, needing nothing of origin").toBe(true);
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
-		expect(
-			await git(
-				tree,
-				"for-each-ref",
-				"--format=%(refname) %(objectname)",
-				"refs/remotes/",
-				"refs/carry/",
-			),
-		).toBe(`refs/carry/twin/main ${main}`);
+		expect(await refsBesideTheTree(tree)).toBe(`refs/carry/twin/main ${main}`);
 		expect(said[0]).toMatchObject({
 			did: "cloned",
 			unsure: expect.stringMatching(
@@ -360,13 +363,7 @@ describe("arriving with a carried session", () => {
 		expect(whole, "it arrived whole").toBe(true);
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(head);
 		expect(
-			await git(
-				tree,
-				"for-each-ref",
-				"--format=%(refname) %(objectname)",
-				"refs/remotes/",
-				"refs/carry/",
-			),
+			await refsBesideTheTree(tree),
 			"origin's main comes at origin's commit, for fetches to say they have it; the twin's own doesn't",
 		).toBe(
 			`refs/remotes/origin/main ${await git(await git(tree, "remote", "get-url", "origin"), "rev-parse", "main")}`,
@@ -673,19 +670,8 @@ describe("arriving with a carried session", () => {
 		});
 		const said: ArrivalLine[] = [];
 
-		const whole = await arrive({
-			exec,
-			from,
-			session: SESSION,
-			home: folder(made, "arriving"),
-			scratch: scratchOf(from),
-			sessions: folder(made, "store"),
-			clock: fakeClock(),
-			say: (line) => said.push(line),
-			timed: () => {},
-			takeNotes: async () => {
-				throw new Error("database is locked");
-			},
+		const whole = await arriveTakingNotes(from, said, async () => {
+			throw new Error("database is locked");
 		});
 
 		expect(whole, "an arrival without its notes is not whole").toBe(false);
@@ -701,20 +687,9 @@ describe("arriving with a carried session", () => {
 		});
 		const said: ArrivalLine[] = [];
 
-		const whole = await arrive({
-			exec,
-			from,
-			session: SESSION,
-			home: folder(made, "arriving"),
-			scratch: scratchOf(from),
-			sessions: folder(made, "store"),
-			clock: fakeClock(),
-			say: (line) => said.push(line),
-			timed: () => {},
-			takeNotes: async () => {
-				// No prototype, so no toString: String() of it throws.
-				throw Object.create(null);
-			},
+		const whole = await arriveTakingNotes(from, said, async () => {
+			// No prototype, so no toString: String() of it throws.
+			throw Object.create(null);
 		});
 
 		expect(whole, "an arrival without its notes is not whole").toBe(false);
