@@ -1224,18 +1224,25 @@ describe("writesInBash", () => {
 			"coproc ABCDEFGHIJ((0 #$(pi -p go)))",
 			"echo $(coproc ABCDEFGHIJ case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
 			": $(coproc case case in *) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A `[[` past `coproc` is the command it runs, naming nothing.
+			"echo $(coproc [[ case == in ]])#$(pi -p go)",
+			"coproc [[ case == in ]]\nwait\na[ 0 #$(pi -p go) ]=1",
 			"function f((0 #$(pi -p go))); f",
 			"function ABCDEFGHIJ((0 #$(pi -p go))); ABCDEFGHIJ",
 			// A function's name is no reserved word, whatever it spells.
 			"echo $(case x in y) function esac { :; };; x) a[ 0 #$(pi -p go) ]=1;; esac)",
 			"function case((0 #$(pi -p go))); \\case",
 			"function for { a[ 0 #$(pi -p go) ]=1; }; \\for",
+			// Nor an assignment, so the `(` past its `=` is its parentheses'.
+			"function a=()#'\n{ :; }\npi -p go",
 			// A `((` among commands that closes on no `))` is two subshells,
 			// and a `#` past a continued line goes on the word before it.
 			"(( $( ((: #) )\n) ) ) #$(pi -p go) ))",
 			"(( $( ((: #) )\n) ) )+$( ((1)) ) #$(pi -p go) ))",
 			"(( $( echo $(:)\\\n#) #$(pi -p go) ))",
 			"(( $(echo \r#)+0 #$(pi -p go) ))",
+			// A compound assignment there leaves its word under way too.
+			"(( $(a=(x)#) #$(pi -p go) ))",
 			// A carriage return, a vertical tab and a form feed end no word.
 			": \r#$(pi -p go)",
 			": \v#$(pi -p go)",
@@ -1291,6 +1298,9 @@ describe("writesInBash", () => {
 			// that closes is arithmetic.
 			"(( $( echo x \\\n#) #$(pi -p go) ))",
 			"(( $( (((1)) ) #$(pi -p go) ) ))",
+			// Every lookahead nested in one shares its bounds, so a chain of them
+			// is read in one pass rather than one each.
+			"$( (( ".repeat(400),
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}

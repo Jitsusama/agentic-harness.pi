@@ -180,6 +180,8 @@ interface Scanned {
  */
 function scan(source: string, lines: OpenerLines): Scanned {
 	const spans = lines === "past-substitutions";
+	// What each `((` looked ahead from turned out to be, read once a scan.
+	const lookedAhead = new Map<number, boolean>();
 	const heredocs: Heredoc[] = [];
 	const comments: Span[] = [];
 	const ansi: Span[] = [];
@@ -315,7 +317,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (
 				spans &&
 				source.startsWith("$((", at) &&
-				arithmeticCloses(source, at + 3)
+				arithmeticCloses(source, at + 3, lookedAhead)
 			) {
 				push("$((");
 				depth += 1;
@@ -366,7 +368,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 				// An arithmetic command, which the shell reads as one token when
 				// its parentheses close on `))`, and else as a subshell in a
 				// subshell; a process substitution's subshell is none.
-				if (arithmeticCloses(source, at + 2)) {
+				if (arithmeticCloses(source, at + 2, lookedAhead)) {
 					push("((");
 					depth += 1;
 				} else push("(", "(");
@@ -435,7 +437,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			else if (
 				spans &&
 				source.startsWith("$((", at) &&
-				arithmeticCloses(source, at + 3)
+				arithmeticCloses(source, at + 3, lookedAhead)
 			) {
 				const outside = depth;
 				depth += 1;
@@ -472,19 +474,29 @@ function listOpens(kind: Open): boolean {
 }
 
 /**
- * How far past a `((` or `$((` {@link arithmeticCloses} looks for its
- * close before reading it as arithmetic: past any arithmetic command a
- * person writes, and short enough that a line of nested ones is walked
- * in milliseconds.
+ * How many steps {@link arithmeticCloses} takes looking past a `((` or
+ * `$((` for its close, every lookahead nested in it included, before
+ * reading it as arithmetic: past any arithmetic command a person writes,
+ * and few enough that a line of nested ones is walked in milliseconds.
  */
 const ARITHMETIC_LOOKAHEAD = 4096;
 
 /**
- * How deep {@link arithmeticCloses} follows parentheses and quotes
- * before reading arithmetic, so a line of nested ones is never followed
- * to its end from each.
+ * How deep {@link arithmeticCloses} follows parentheses and quotes, and
+ * lookaheads nested in one another, before reading arithmetic, so a line
+ * of nested ones is never followed to its end from each.
  */
 const ARITHMETIC_DEPTH = 64;
+
+/**
+ * One lookahead's bounds, shared by every lookahead nested in it: the
+ * answers read so far, the steps left and how deep the nesting stands.
+ */
+interface Lookahead {
+	readonly read: Map<number, boolean>;
+	left: number;
+	nested: number;
+}
 
 /** What `scan` reads as arithmetic, whose `#` and `<<` are text. */
 const ARITHMETIC: ReadonlySet<Open> = new Set([
@@ -509,39 +521,44 @@ const ARITHMETIC: ReadonlySet<Open> = new Set([
  * arithmetic, as `scan` read every `((` before it looked ahead: there a
  * `#` and a `<<` are text, so a misreading shows the guard more of the
  * line, never less, and the bound keeps nested ones from making the walk
- * quadratic.
+ * quadratic. `read` keeps each answer, so a `((` one lookahead already
+ * read, nested in it, is never walked again.
  */
 function arithmeticCloses(
 	source: string,
 	from: number,
-	read: Map<number, boolean> = new Map(),
+	read: Map<number, boolean>,
 ): boolean {
-	// What a `((` among commands, read once per walk, turned out to be.
-	const known = read.get(from);
+	return closesWithin(source, from, {
+		read,
+		left: ARITHMETIC_LOOKAHEAD,
+		nested: 0,
+	});
+}
+
+/** {@link arithmeticCloses} within the bounds `walk` shares. */
+function closesWithin(source: string, from: number, walk: Lookahead): boolean {
+	const known = walk.read.get(from);
 	if (known !== undefined) return known;
-	const closes = closingWalk(source, from, read);
-	read.set(from, closes);
+	const closes = closingWalk(source, from, walk);
+	walk.read.set(from, closes);
 	return closes;
 }
 
-/** {@link arithmeticCloses}'s walk, its nested answers kept in `read`. */
-function closingWalk(
-	source: string,
-	from: number,
-	read: Map<number, boolean>,
-): boolean {
-	// Each parenthesis open, a substitution's, a subshell's inside one,
-	// and each double quote.
-	const open: ("(" | "$(" | "sub(" | '"')[] = ["("];
+/** {@link arithmeticCloses}'s walk, within the bounds `walk` shares. */
+function closingWalk(source: string, from: number, walk: Lookahead): boolean {
+	// Each parenthesis open, a substitution's, a subshell's inside one, a
+	// compound assignment's, and each double quote.
+	const open: ("(" | "$(" | "sub(" | "a(" | '"')[] = ["("];
 	// Where the last substitution closed, past which a `#` is its word's.
 	let substituted = -1;
 	let at = from;
 	while (at < source.length) {
-		if (at - from > ARITHMETIC_LOOKAHEAD || open.length > ARITHMETIC_DEPTH)
-			return true;
+		walk.left -= 1;
+		if (walk.left < 0 || open.length > ARITHMETIC_DEPTH) return true;
 		const char = source[at];
 		const top = open.at(-1);
-		const commands = top === "$(" || top === "sub(";
+		const commands = top === "$(" || top === "sub(" || top === "a(";
 		if (char === "\\") at += 2;
 		else if (char === "$" && source[at + 1] === "'" && top !== '"') {
 			const end = ansiQuoted(source, at + 2);
@@ -575,16 +592,25 @@ function closingWalk(
 		) {
 			// Among commands a `((` is arithmetic only when it closes on `))`,
 			// and else a subshell in a subshell, where a `#` comments.
-			const opened = arithmeticCloses(source, at + 2, read) ? "(" : "sub(";
+			walk.nested += 1;
+			const closes =
+				walk.nested > ARITHMETIC_DEPTH || closesWithin(source, at + 2, walk);
+			walk.nested -= 1;
+			const opened = closes ? "(" : "sub(";
 			open.push(opened, opened);
 			at += 2;
 		} else {
-			// Among commands a lone `(` opens a subshell, still commands, and a
-			// `((` or a `$((` arithmetic, which holds no comment.
-			if (char === "(")
+			// Among commands a lone `(` opens a subshell, still commands, or past
+			// an `=` a compound assignment's list, and a `((` or a `$((`
+			// arithmetic, which holds no comment.
+			if (char === "(" && commands && source[at - 1] === "=") open.push("a(");
+			else if (char === "(")
 				open.push(subshellAt(source, at, commands) ? "sub(" : "(");
 			if (char === ")") {
-				if (open.pop() === "$(") substituted = at;
+				// A substitution's or a compound assignment's `)` leaves its word
+				// under way.
+				const closed = open.pop();
+				if (closed === "$(" || closed === "a(") substituted = at;
 				if (open.length === 0) return source[at + 1] === ")";
 			}
 			at += 1;
@@ -937,7 +963,7 @@ function subscripted(
 /**
  * Whether the `(` at `at` opens a compound assignment's list: the word
  * under way assigns, started where bash reads an assignment, and ends
- * on its `=`.
+ * on its `=`. Past `function` the word is a name, its `(` the name's.
  */
 function assignsCompound(
 	source: string,
@@ -947,6 +973,7 @@ function assignsCompound(
 	return (
 		place.wordAt !== undefined &&
 		place.wordAssigning &&
+		place.previous !== "function" &&
 		source[at - 1] === "=" &&
 		assignsAt(source, place.wordAt, at)
 	);
@@ -981,10 +1008,16 @@ function keepsAssigning(
 }
 
 /**
- * The reserved words whose next word is a subject or a name rather than
- * a command, so past `coproc` they start the command, naming nothing.
+ * The reserved words whose next word is a subject, a name or a test's
+ * rather than a command, so past `coproc` they start the command, naming
+ * nothing.
  */
-const NAMES_NEXT: ReadonlySet<string> = new Set(["case", "for", "select"]);
+const NAMES_NEXT: ReadonlySet<string> = new Set([
+	"case",
+	"for",
+	"select",
+	"[[",
+]);
 
 /**
  * Whether the word from `from` to `to` assigns, its name subscripted or
