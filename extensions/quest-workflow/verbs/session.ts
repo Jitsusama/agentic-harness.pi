@@ -398,6 +398,12 @@ async function spawnNaming(
 		return reachedInHost(resuming, hold, {
 			...(params.dryRun ? { dryRun: true } : {}),
 		});
+	// The machine it starts held on: none for a resume landing here, named
+	// or placed, which is settled first rather than started beside itself.
+	const heldOn =
+		resuming !== undefined && machine !== undefined && isThisMachine(machine)
+			? undefined
+			: machine;
 	// Named before the session starts, so it starts drawing on it, once
 	// where it runs is settled: a reopen runs where its session ran, below.
 	// Only for this machine: its providers know its folders, not another's.
@@ -427,7 +433,7 @@ async function spawnNaming(
 	const started = spawnFenced(fence, {
 		...stage,
 		listed: staged !== undefined,
-		held: machine !== undefined,
+		held: heldOn !== undefined,
 		here: machine === undefined || isThisMachine(machine),
 	});
 	fence = started.claim;
@@ -464,7 +470,7 @@ async function spawnNaming(
 		...(machine !== undefined && !isThisMachine(machine)
 			? { elsewhere: machine }
 			: {}),
-		...(machine !== undefined && isThisMachine(machine)
+		...(heldOn !== undefined && isThisMachine(heldOn)
 			? { heldHere: true }
 			: {}),
 		agent: () => agentCommand("pi", here, agentsHere),
@@ -589,13 +595,21 @@ async function spawnNaming(
 			autoloadQuestId: questIdForSpawn,
 		});
 	};
-	if (machine !== undefined) {
+	// A restart replaces the session's window rather than adding one: one
+	// a holder runs is left, one held parked is woken in its own window,
+	// and a dead one's windows are closed first. Landing here, however
+	// placed, it is settled before anything starts, since a second pi on
+	// one log would split it.
+	const restarting = resumedSessionId ?? resumedBy(command)?.id;
+	const restartsHere =
+		restarting !== undefined && machine !== undefined && isThisMachine(machine);
+	if (heldOn !== undefined && !restartsHere) {
 		// Words left on this machine reach only a session held here; one
 		// elsewhere carries them in its start, and opens no window.
-		const local = isThisMachine(machine);
+		const local = isThisMachine(heldOn);
 		const token = local ? leftUnder(uuidv7()) : undefined;
 		const held = await spawnHeld({
-			machine,
+			machine: heldOn,
 			needs,
 			fence,
 			...(sandbox ? { sandbox } : {}),
@@ -616,10 +630,6 @@ async function spawnNaming(
 		}
 		trustNote = ` The node placed it here, but its start failed (${held.refusal.replace(/\.$/, "")}), so it opened in a window instead.${trustPrompt}`;
 	}
-	// A restart replaces the session's window rather than adding one: one
-	// a holder runs is left, one held parked is woken in its own window,
-	// and a dead one's windows are closed first.
-	const restarting = resumedSessionId ?? resumedBy(command)?.id;
 	if (restarting && !params.dryRun) {
 		const settled = await settleHere([restarting]);
 		const hosting = settled.hosted.find((one) => one.session === restarting);

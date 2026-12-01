@@ -128,7 +128,11 @@ describe("sprouting", () => {
 			stderr: "",
 		});
 		const answer = await sprout({ words: "tea" }, "/home/joel/src", run);
-		expect(answer).toEqual({ ok: false, reason: "no such machine" });
+		expect(answer).toEqual({
+			ok: false,
+			reason: "no such machine",
+			nothingStarted: true,
+		});
 	});
 
 	it("says the node's refusal", async () => {
@@ -140,6 +144,7 @@ describe("sprouting", () => {
 		expect(await sprout({ words: "tea" }, "/", run)).toEqual({
 			ok: false,
 			reason: "no machine named kestrel",
+			nothingStarted: true,
 		});
 	});
 
@@ -279,6 +284,7 @@ describe("sprouting", () => {
 		expect(await sprout({ words: "tea" }, "/", run)).toEqual({
 			ok: false,
 			reason: "no room",
+			nothingStarted: true,
 		});
 	});
 
@@ -291,6 +297,7 @@ describe("sprouting", () => {
 		expect(await sprout({ words: "tea" }, "/", run)).toEqual({
 			ok: false,
 			reason: "the node refused and said nothing that shows",
+			nothingStarted: true,
 		});
 	});
 
@@ -303,6 +310,7 @@ describe("sprouting", () => {
 		expect(await sprout({ words: "tea" }, "/", run)).toEqual({
 			ok: false,
 			reason: "no such machine",
+			nothingStarted: true,
 		});
 	});
 

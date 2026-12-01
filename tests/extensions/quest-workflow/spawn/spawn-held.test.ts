@@ -233,6 +233,7 @@ describe("spawning on a machine", () => {
 		const { start } = node({
 			ok: false,
 			reason: "no link reaches equilibrius now",
+			nothingStarted: true,
 		});
 		const outcome = await spawnHeld(asked(kitty), start, shares);
 		expect(outcome).toEqual({
@@ -307,7 +308,11 @@ describe("a start asked again after the node answered nothing", () => {
 		const kitty = fakeDriver("kitty");
 		const names = startNames();
 		const { asked: starts, start } = answering(
-			{ ok: false, reason: "no link reaches equilibrius now" },
+			{
+				ok: false,
+				reason: "no link reaches equilibrius now",
+				nothingStarted: true,
+			},
 			equilibrius,
 			equilibrius,
 		);

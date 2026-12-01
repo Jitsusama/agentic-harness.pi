@@ -612,10 +612,10 @@ describe("the fence a whole spawn tells the realm's node", () => {
 
 	/**
 	 * The realm's node, placing everything on this machine and starting
-	 * there what it is asked to start, or refusing it with `refusing`,
-	 * keeping each ask.
+	 * there what it is asked to start, or answering a start with the line
+	 * `startsWith`, keeping each ask.
 	 */
-	async function nodeHere(refusing?: string): Promise<unknown[]> {
+	async function nodeHere(startsWith?: string): Promise<unknown[]> {
 		const asked: unknown[] = [];
 		mkdirSync(join(tmpRoot, "mycelium"));
 		server = createServer((client) => {
@@ -625,8 +625,8 @@ describe("the fence a whole spawn tells the realm's node", () => {
 				asked.push(ask);
 				const starting =
 					typeof ask === "object" && ask !== null && "Start" in ask;
-				if (starting && refusing !== undefined) {
-					client.write(`${JSON.stringify({ Err: refusing })}\n`);
+				if (starting && startsWith !== undefined) {
+					client.write(`${startsWith}\n`);
 					return;
 				}
 				const answer = starting
@@ -692,19 +692,58 @@ describe("the fence a whole spawn tells the realm's node", () => {
 	// window; one whose start the node refused still does, saying why.
 	it("opens a window here, saying so, when the node places it here and starts nothing", async () => {
 		const { id, run } = await quest("Alpha");
-		const asked = await nodeHere("no seat is free");
+		const asked = await nodeHere(JSON.stringify({ Err: "no seat is free" }));
 
 		const result = succeeded(await run({ action: "spawn-tab", id }));
 
 		expect(asked[1], "the held start was asked").toHaveProperty("Start");
 		expect(spawned, "a window of plain pi opened").toBeDefined();
-		expect(spawned, "not one joined to a held start").not.toContain(
-			"mycelium attach",
-		);
+		expect(spawned, "not one joined to a held start").not.toContain("c97b4852");
 		expect(result.message).toContain(
 			"The node placed it here, but its start failed",
 		);
 		expect(result.message).toContain("no seat is free");
+	});
+
+	// A second pi on one log would split it, so a session resumed here is
+	// settled first and reopened as before, even with this machine named.
+	it("reopens a session resumed on this machine, named, as before rather than held", async () => {
+		const { id, run } = await quest("Alpha");
+		const asked = await nodeHere();
+		const session = "019a0000-0000-7000-8000-000000000001";
+
+		succeeded(
+			await run({
+				action: "spawn-tab",
+				id,
+				machine: here,
+				command: `pi --session ${session}`,
+			}),
+		);
+
+		expect(
+			asked.some(
+				(ask) => typeof ask === "object" && ask !== null && "Start" in ask,
+			),
+			"no held start was asked",
+		).toBe(false);
+		expect(spawned, "it reopened in a window").toContain(session);
+		expect(spawned, "not one joined to a held start").not.toContain("c97b4852");
+	});
+
+	// A newer node may have started it and said so in words this harness
+	// can't read, so a window here would be a second pi on its quest.
+	it("opens no window when the node answers its start in words it can't read", async () => {
+		const { id, run } = await quest("Alpha");
+		const asked = await nodeHere(
+			JSON.stringify({ Ok: { Begun: { cell: "c97b4852" } } }),
+		);
+
+		const result = refused(await run({ action: "spawn-tab", id }));
+
+		expect(asked[1], "the held start was asked").toHaveProperty("Start");
+		expect(spawned, "no window opened").toBeUndefined();
+		expect(result.guidance).toContain("It may still start there");
 	});
 
 	it("tells it the same claim beside the needs its quest names, and starts it held with the settled one", async () => {

@@ -172,8 +172,9 @@ export function startNames(now: () => number = Date.now): StartNames {
 	// Each start still being asked, by name, with its likeness; a start
 	// just like one in flight is another start, so it is named afresh.
 	const asking = new Map<string, string>();
-	// Each start the node took and never answered, by likeness, till it
-	// is asked again or its time is up.
+	// Each start the node took and never answered, or answered in words
+	// this harness can't read, by likeness, till it is asked again or its
+	// time is up.
 	const unanswered = new Map<string, { name: string; at: number }>();
 	return {
 		nameFor(start) {
@@ -189,7 +190,7 @@ export function startNames(now: () => number = Date.now): StartNames {
 		heard(name, answer) {
 			const like = asking.get(name);
 			asking.delete(name);
-			if (like !== undefined && !answer.ok && answer.mayLand) {
+			if (like !== undefined && !(answer.ok || answer.nothingStarted)) {
 				unanswered.set(like, { name, at: now() });
 			}
 		},
@@ -651,10 +652,13 @@ export async function spawnHeld(
 	const once = names.nameFor(starting);
 	const answer = await start({ ...starting, once });
 	names.heard(once, answer);
-	if (!answer.ok && answer.mayLand) {
+	if (!(answer.ok || answer.nothingStarted)) {
+		const came = answer.mayLand
+			? "No answer came"
+			: "No answer this harness can read came";
 		return {
 			ok: false,
-			refusal: `No answer came from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
+			refusal: `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
 		};
 	}
 	if (!answer.ok) {

@@ -37,7 +37,9 @@ function starting(refusal?: string) {
 	const asked: Parameters<StartOnNode>[0][] = [];
 	const start: StartOnNode = async (one) => {
 		asked.push(one);
-		if (refusal !== undefined) return { ok: false, reason: refusal };
+		if (refusal !== undefined) {
+			return { ok: false, reason: refusal, nothingStarted: true };
+		}
 		return {
 			ok: true,
 			started: {

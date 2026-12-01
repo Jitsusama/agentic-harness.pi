@@ -221,6 +221,12 @@ export type StartAnswer =
 			 * start may still land, and asking again under its name joins it.
 			 */
 			readonly mayLand?: true;
+			/**
+			 * Nothing began: the node refused in its own words, or no node was
+			 * there to ask. An answer this harness can't read says neither,
+			 * since a newer node may have started it and said so otherwise.
+			 */
+			readonly nothingStarted?: true;
 	  };
 
 /**
@@ -236,6 +242,7 @@ export async function startAt(
 		return {
 			ok: false,
 			reason: "no mycelium realm is named here, so there is no node to ask",
+			nothingStarted: true,
 		};
 	}
 	const asked = {
@@ -263,7 +270,11 @@ export async function startAt(
 		};
 	}
 	if (heard.kind === "unreached") {
-		return { ok: false, reason: `no mycelium node answered at ${socket}` };
+		return {
+			ok: false,
+			reason: `no mycelium node answered at ${socket}`,
+			nothingStarted: true,
+		};
 	}
 	return startedFrom(heard.line);
 }
@@ -302,6 +313,7 @@ export function startedFrom(line: string): StartAnswer {
 		return {
 			ok: false,
 			reason: reason || `the node refused and said ${NOTHING_SHOWN}`,
+			nothingStarted: true,
 		};
 	}
 	const started =
