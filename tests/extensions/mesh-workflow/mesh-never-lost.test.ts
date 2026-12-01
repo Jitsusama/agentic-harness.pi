@@ -370,6 +370,22 @@ describe("a message never lost", () => {
 	const slow = { settleMs: 400, spreadMs: 0 };
 	const day = 24 * 60 * 60 * 1000;
 
+	/**
+	 * The messages folder, with 7M6JKG's read marker two days before
+	 * `now` as `floor`, and how to read the marker as it stands.
+	 */
+	const markedTwoDaysBack = (now: number) => {
+		const dir = join(fixture.paths.mesh, "messages");
+		mkdirSync(dir, { recursive: true });
+		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
+		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		return {
+			dir,
+			floor,
+			marker: () => folderTransport(dir).lastRead(["7M6JKG"]),
+		};
+	};
+
 	/** The day's folder a message stamped at this time settles into. */
 	const dayFolder = (at: number) =>
 		join(
@@ -536,13 +552,9 @@ describe("a message never lost", () => {
 		// carried the marker past one still being read, which a restart
 		// then lost; held until the catch-up ended, it left the peer deaf.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { floor, marker } = markedTwoDaysBack(now);
 		const yesterday = settled(now - day, "7M6JKG: yesterday?");
 		const read = holdRead(yesterday);
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 
 		const { sent } = await startSession({}, { isIdle: () => true });
 		await read.held;
@@ -568,15 +580,11 @@ describe("a message never lost", () => {
 		// message handed over meanwhile carried the marker past the backlog,
 		// which a restart then never caught up on.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { dir, floor, marker } = markedTwoDaysBack(now);
 		// Swept just now, so the listing held is the catch-up's, not a sweep's.
 		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
 		settled(now - day, "7M6JKG: yesterday?");
 		const listed = holdListing(dir);
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 
 		const { sent } = await startSession({}, { isIdle: () => true });
 		await listed.held;
@@ -604,17 +612,13 @@ describe("a message never lost", () => {
 		"holds the marker behind a message whose file failed with %s, for the next start",
 		async (code) => {
 			const now = Date.now();
-			const dir = join(fixture.paths.mesh, "messages");
-			mkdirSync(dir, { recursive: true });
-			const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-			writeFileSync(join(dir, ".read-7M6JKG"), floor);
+			const { floor, marker } = markedTwoDaysBack(now);
 			const yesterday = settled(now - day, "7M6JKG: yesterday?");
 			const lately = fromElsewhere({
 				to: ["@7M6JKG"],
 				intent: "question",
 				text: "7M6JKG: lately?",
 			});
-			const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 			reading.failing = { name: `${yesterday}.json`, code };
 			const first = await startSession({}, { isIdle: () => true });
 
@@ -639,17 +643,13 @@ describe("a message never lost", () => {
 		// Held from its day's folder, which no look lists, it was never read
 		// again, so the marker stayed behind it until the next start.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { marker } = markedTwoDaysBack(now);
 		const yesterday = settled(now - day, "7M6JKG: yesterday?");
 		const lately = fromElsewhere({
 			to: ["@7M6JKG"],
 			intent: "question",
 			text: "7M6JKG: lately?",
 		});
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		reading.failing = { name: `${yesterday}.json`, code: "EMFILE" };
 		const { sent, fire } = await startSession({}, { isIdle: () => true });
 
@@ -787,17 +787,13 @@ describe("a message never lost", () => {
 		// peer's was never let go, so the marker stayed behind it for the
 		// rest of the session.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { floor, marker } = markedTwoDaysBack(now);
 		const others = fromElsewhere({ to: ["@QQ1QQ1"], text: "not yours" });
 		const lately = fromElsewhere({
 			to: ["@7M6JKG"],
 			intent: "question",
 			text: "7M6JKG: lately?",
 		});
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		reading.failing = { name: `${others.id}.json`, code: "EMFILE" };
 		const { sent, fire } = await startSession({}, { isIdle: () => true });
 
@@ -816,16 +812,12 @@ describe("a message never lost", () => {
 		// A throw taking one message threw out the whole catch-up, so every
 		// message in it waited for the next start, said only on a screen.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { marker } = markedTwoDaysBack(now);
 		const first = settled(now - day, "7M6JKG: first?");
 		const throwing = settled(now - day + 1, "7M6JKG: join us?", ["@7M6JKG"], {
 			invite: THROWS_JOINING,
 		});
 		settled(now - day + 2, "7M6JKG: last?");
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 
 		const { sent, entries } = await startSession({}, { isIdle: () => true });
 
@@ -948,13 +940,9 @@ describe("a message never lost", () => {
 		// Let go on a throw, what was caught up on, already seen here, was
 		// passed by the marker, so no later start had it either.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { dir, floor, marker } = markedTwoDaysBack(now);
 		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
 		settled(now - day, "7M6JKG: yesterday?");
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		const listed = holdListing(dir);
 		const first = await startSession({}, { isIdle: () => true });
 		await listed.held;
@@ -1233,15 +1221,11 @@ describe("a message never lost", () => {
 		// naming another id let go a hold it never took, the catch-up's
 		// listing among them, whose id is the empty one.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { dir, floor, marker } = markedTwoDaysBack(now);
 		// Swept just now, so the listing held is the catch-up's, not a sweep's.
 		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
 		settled(now - day, "7M6JKG: yesterday?");
 		const listed = holdListing(dir);
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		const { sent } = await startSession({}, { isIdle: () => true });
 		await listed.held;
 		forged(`${now}-QQQQQQ-1-eeeeeeee`);
@@ -1269,15 +1253,11 @@ describe("a message never lost", () => {
 		// id, which let go the catch-up's listing, so the marker passed the
 		// backlog not yet read.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { dir, floor, marker } = markedTwoDaysBack(now);
 		// Swept just now, so the listing held is the catch-up's, not a sweep's.
 		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
 		settled(now - day, "7M6JKG: yesterday?");
 		const listed = holdListing(dir);
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		const { sent } = await startSession({}, { isIdle: () => true });
 		await listed.held;
 		const original = `${now}-WCJQSG-7-eeeeeeee`;
@@ -1419,13 +1399,9 @@ describe("a message never lost", () => {
 		// Letting go of one read for another peer only forgot it, so one
 		// handed over behind it held the marker back until the next landed.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { floor, marker } = markedTwoDaysBack(now);
 		const another = settled(now - day, "ZZZZZZ: yours?", ["@ZZZZZZ"]);
 		const read = holdRead(another);
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 
 		const { sent } = await startSession({}, { isIdle: () => true });
 		await read.held;
@@ -1515,10 +1491,7 @@ describe("a message never lost", () => {
 		// as seen, then, no longer standing, handed none of it over, so the
 		// start that overtook it found all of it seen already.
 		const now = Date.now();
-		const dir = join(fixture.paths.mesh, "messages");
-		mkdirSync(dir, { recursive: true });
-		const floor = `${now - 2 * day}-X-1-bbbbbbbb`;
-		writeFileSync(join(dir, ".read-7M6JKG"), floor);
+		const { dir, marker } = markedTwoDaysBack(now);
 		// Swept just now, so the listings held are the catch-ups', not a sweep's.
 		writeFileSync(join(fixture.paths.mesh, SWEPT_STAMP), `${now}`);
 		// At the top, so a catch-up lists that one folder alone.
@@ -1527,7 +1500,6 @@ describe("a message never lost", () => {
 			intent: "question",
 			text: "7M6JKG: before you started?",
 		});
-		const marker = () => folderTransport(dir).lastRead(["7M6JKG"]);
 		const first = holdListing(dir);
 		const { sent, fire, restart } = await startSession(
 			{},
