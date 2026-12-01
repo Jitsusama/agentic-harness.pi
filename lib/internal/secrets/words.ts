@@ -114,7 +114,7 @@ const MIDDLE = /[ -/]/;
 const WITHIN_SEQUENCE = /[ -?]/;
 
 /** The shortest value taken as a credential's, as CREDENTIAL_VALUE has it. */
-const SHORTEST_SECRET = 16;
+export const SHORTEST_SECRET = 16;
 
 /** Whether a value is long and mixed enough, and not a path or address. */
 export function looksLikeSecret(value: string): boolean {

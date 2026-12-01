@@ -28,8 +28,13 @@ const KEY = "ROLLOVER_HOSTED_TEST_KEY";
 /** A variable a provider's key names, called nothing a secret is called. */
 const PLAIN = "ROLLOVER_HOSTED_TEST_WORD";
 const PROVIDER = "proxied";
-/** A key no shape gives away, known only by where it was put. */
+/**
+ * A key shaped as a credential's but as no kind's, so it is known only
+ * where something says it holds one.
+ */
 const SHAPELESS = "q7Z2x9LmP4vR8tK1wB6nY3cJ5hD0sF";
+/** One that parts, as base64 can, into a piece too short to be one. */
+const SHAPELESS_PARTS = "q7Z2x9Lm/P4vR8tK1+wB6nY3cJ5hD0sF=";
 
 /** A conversation on a model whose provider pi can no longer find auth for. */
 function conversation(id: string) {
@@ -185,17 +190,20 @@ describe("rollover in a host", () => {
 		// inside a conversation, which holds another of its own under it.
 		const name = "PI_PROXY_API_KEY";
 		const before = process.env[name];
-		process.env[name] = SHAPELESS;
-		test.host.env("a").set(name, "n4Wq8Rt2Yp6Lk0Jh3Gf5Ds9Az1Xc7V");
-		const restore = installConversationEnv(test.host);
-
-		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`).finally(
-			() => {
-				restore();
-				if (before === undefined) delete process.env[name];
-				else process.env[name] = before;
-			},
-		);
+		let restore = () => {};
+		let why: unknown;
+		try {
+			process.env[name] = SHAPELESS;
+			test.host.env("a").set(name, "n4Wq8Rt2Yp6Lk0Jh3Gf5Ds9Az1Xc7V");
+			restore = installConversationEnv(test.host);
+			why = await refusedWhy("a", `its tool printed ${SHAPELESS}`);
+		} finally {
+			// The host's real proxy key goes back whatever threw, so no later
+			// test in this worker runs with the made-up one.
+			restore();
+			if (before === undefined) delete process.env[name];
+			else process.env[name] = before;
+		}
 
 		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(name)}`);
 	});
@@ -239,18 +247,27 @@ describe("why settling auth failed, on plain pi", () => {
 		["a bearer header", { headers: { authorization: `Bearer ${SHAPELESS}` } }],
 		["a cookie", { headers: { cookie: `session=${SHAPELESS}; Path=/` } }],
 		["an address", { headers: { via: `https://u:${SHAPELESS}@proxy` } }],
+		["a key with a slash and an equals", { apiKey: SHAPELESS_PARTS }],
 	])(
 		"scrubs a key written into its provider's config as %s",
 		async (_, registered) => {
-			const why = await refusedWhy(
-				"a",
-				`its tool printed ${SHAPELESS}`,
-				registered,
-			);
+			const key = "apiKey" in registered ? registered.apiKey : SHAPELESS;
+			const why = await refusedWhy("a", `its tool printed ${key}`, registered);
 
 			expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PROVIDER)}`);
 		},
 	);
+
+	it.each([
+		["a slash and an equals", SHAPELESS_PARTS],
+		["pieces each too short to be one", "abcd1234/efgh5678:ij"],
+	])("scrubs a remembered key whole that holds %s", async (_, key) => {
+		rememberAuth(PROVIDER, { variables: { [PLAIN]: key } });
+
+		const why = await refusedWhy("a", `its tool printed ${key}`);
+
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PLAIN)}`);
+	});
 
 	it("scrubs a remembered key printed apart from its scheme", async () => {
 		rememberAuth(PROVIDER, { variables: { [PLAIN]: `Bearer ${SHAPELESS}` } });

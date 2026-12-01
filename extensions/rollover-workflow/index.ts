@@ -55,7 +55,10 @@ import {
 	knownSecrets,
 	scrubSecrets,
 } from "../../lib/internal/secrets/secrets.ts";
-import { looksLikeSecret } from "../../lib/internal/secrets/words.ts";
+import {
+	looksLikeSecret,
+	SHORTEST_SECRET,
+} from "../../lib/internal/secrets/words.ts";
 import {
 	authOf,
 	type CarriedAuth,
@@ -504,11 +507,13 @@ function reasonOf(
  * process's and the conversation's environments hold, read apart so
  * neither hides the other's under a shared name, and each the
  * provider's own auth names, by variable whatever it is called, or
- * written into its config. A value is known by its pieces that could
- * be a credential, so a token printed apart from its scheme or cookie
- * is known, and a short word beside it, a version or a name, is never
- * scrubbed from the reason. A key a command prints is known only by
- * its shape, since its output is nowhere to read.
+ * written into its config. A value is known whole, and by each word
+ * and each piece that could be a credential, so a token printed apart
+ * from its scheme or cookie is known, and one holding a slash or an
+ * equals is scrubbed whole rather than in parts; a value or word
+ * shorter than any credential, a version or a name, is never scrubbed
+ * from the reason. A key a command prints is known only by its shape,
+ * since its output is nowhere to read.
  */
 function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
 	const env = sessionEnv(ctx).snapshot();
@@ -520,12 +525,14 @@ function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
 	for (const auth of auths) {
 		if (!auth) continue;
 		for (const [name, value] of Object.entries(auth.variables)) {
-			for (const piece of secretPieces(value)) own.push({ name, value: piece });
+			for (const known of authSecrets(value, HELD)) {
+				own.push({ name, value: known });
+			}
 		}
 		const { apiKey, headers = {} } = auth.config ?? {};
 		for (const written of [apiKey ?? "", ...Object.values(headers)]) {
-			for (const piece of secretPieces(written)) {
-				own.push({ name: provider, value: piece });
+			for (const known of authSecrets(written, WRITTEN)) {
+				own.push({ name: provider, value: known });
 			}
 		}
 	}
@@ -540,9 +547,25 @@ function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
  */
 const AUTH_PIECE_JOINER = /[\s="'`,;|()[\]:@/]+/;
 
-/** The pieces of an auth value that could be a credential. */
-function secretPieces(value: string): string[] {
-	return value.split(AUTH_PIECE_JOINER).filter(looksLikeSecret);
+/** A value a variable holds, which names no other. */
+const HELD = false;
+/** A value written into a provider's config, which may name variables. */
+const WRITTEN = true;
+
+/**
+ * What an auth value is known by: itself and each of its words, where
+ * as long as a credential and, when `written`, naming no variable, and
+ * each piece that could be a credential.
+ */
+function authSecrets(value: string, written: boolean): string[] {
+	const whole = [value.trim(), ...value.split(/\s+/)].filter(
+		(each) =>
+			each.length >= SHORTEST_SECRET && !(written && each.includes("$")),
+	);
+	return [
+		...whole,
+		...value.split(AUTH_PIECE_JOINER).filter((each) => looksLikeSecret(each)),
+	];
 }
 
 /**
