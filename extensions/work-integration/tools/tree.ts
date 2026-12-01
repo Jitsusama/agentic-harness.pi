@@ -18,7 +18,7 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
-import { withCallSignal } from "../../../lib/core/exec/index.ts";
+import { withCallSignal, withCallTold } from "../../../lib/core/exec/index.ts";
 import { sessionKeyOf } from "../../../lib/core/session/index.ts";
 import {
 	endsWithItsPrompts,
@@ -188,7 +188,7 @@ export function registerWorkTool(pi: ExtensionAPI): void {
 			toolCallId,
 			rawArgs,
 			signal,
-			_onUpdate,
+			onUpdate,
 			ctx,
 		): Promise<Answer> => {
 			const args = rawArgs as WorkArgs;
@@ -216,13 +216,22 @@ export function registerWorkTool(pi: ExtensionAPI): void {
 				session: sessionKeyOf(ctx),
 				nested: endsWithItsPrompts(ctx.mode),
 				signal,
-				onUpdate: undefined,
+				onUpdate,
 				bus: pi.events,
 				// Under the run's own signal, whether or not it is handed off:
 				// git a handed-off run starts after the call returned would
-				// otherwise read past the ended call to the inherited one.
-				run: (owned) =>
-					withCallSignal(owned, () => answerWork(pi, args, owned, ctx)),
+				// otherwise read past the ended call to the inherited one. A
+				// push waiting its turn at World's gate says so on the call's
+				// row, and in its hand-off, rather than standing silent.
+				run: (owned, update) =>
+					withCallTold(
+						(words) =>
+							update({
+								content: [{ type: "text", text: `git ${words}` }],
+								details: undefined,
+							}),
+						() => withCallSignal(owned, () => answerWork(pi, args, owned, ctx)),
+					),
 			});
 		},
 		renderCall(args, theme, context) {

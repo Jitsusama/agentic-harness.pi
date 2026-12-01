@@ -1,0 +1,113 @@
+/**
+ * A command's clock read as the command speaks: a wait heard from a
+ * whole line holding its phrase, and the listener told as each wait
+ * starts and ends. Driven on fake timers, so no case waits on a clock.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { startClock, type Turn } from "../../../lib/core/exec/clock.ts";
+
+/** A gate's words, made up for these cases, with a phrase and a keeper. */
+const TURN: Turn = {
+	waits: "gate: ",
+	saying: "this one waits its turn",
+	goes: ["its turn came after"],
+	longestMs: 5_000,
+	keeper: "the gate",
+};
+
+/** A clock of 1 s on `turn`, with what it said and was told kept. */
+function clocked(turn: Turn | undefined = TURN) {
+	const ended: string[] = [];
+	const told: string[] = [];
+	const clock = startClock(
+		1_000,
+		turn,
+		(why) => ended.push(why),
+		"git",
+		(words) => told.push(words),
+	);
+	return { clock, ended, told };
+}
+
+describe("a command's clock", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("stands still for a line that starts with the mark and holds the phrase", () => {
+		const { clock, ended, told } = clocked();
+		clock.heard("gate: three pushes are ahead; this one waits its turn.\n");
+		vi.advanceTimersByTime(2_000);
+
+		expect(ended, "a wait is not run time").toEqual([]);
+		expect(told).toEqual([
+			"waiting its turn at the gate, its clock standing still",
+		]);
+		clock.stop();
+	});
+
+	it("holds nothing for a line with the mark that says no wait", () => {
+		const { clock, ended, told } = clocked();
+		clock.heard("gate: another push is running\n");
+		vi.advanceTimersByTime(1_000);
+
+		expect(ended).toEqual(["git timed out after 1000 ms"]);
+		expect(told, "nothing waited, so nothing is told").toEqual([]);
+	});
+
+	it("reads a line not yet ended again once the rest is said", () => {
+		const { clock, ended } = clocked();
+		const line = "gate: another push is running; this one waits its turn.\n";
+		clock.heard(line.slice(0, 30));
+		clock.heard(line);
+		vi.advanceTimersByTime(2_000);
+
+		expect(ended, "the phrase came in the second piece").toEqual([]);
+		clock.stop();
+	});
+
+	it("tells the listener when the turn comes, and runs again", () => {
+		const { clock, ended, told } = clocked();
+		const waited = "gate: this one waits its turn.\n";
+		clock.heard(waited);
+		vi.advanceTimersByTime(3_000);
+		clock.heard(`${waited}gate: its turn came after 3 s\n`);
+		vi.advanceTimersByTime(1_000);
+
+		expect(told[1]).toMatch(/^its turn at the gate came after \d/);
+		expect(ended).toHaveLength(1);
+		expect(ended[0]).toMatch(
+			/^git timed out after running 1 s, besides waiting its turn at the gate for \d/,
+		);
+	});
+
+	it("says how long it waited and ran once its waits run out", () => {
+		const { clock, ended } = clocked();
+		clock.heard("gate: this one waits its turn.\n");
+		vi.advanceTimersByTime(5_000);
+
+		expect(ended).toHaveLength(1);
+		expect(ended[0]).toMatch(
+			/^git waited its turn at the gate for 5 s in all, the longest its waits may take, after running \d+ ms$/,
+		);
+	});
+
+	it("hears a mark alone as a wait when the turn names no phrase", () => {
+		const { clock, ended, told } = clocked({
+			waits: "gate: this one waits",
+			goes: ["its turn came after"],
+			longestMs: 5_000,
+		});
+		clock.heard("gate: this one wai");
+		clock.heard("gate: this one waits");
+		vi.advanceTimersByTime(2_000);
+
+		expect(ended, "the mark needs no line's end").toEqual([]);
+		expect(told).toEqual(["waiting its turn, its clock standing still"]);
+		clock.stop();
+	});
+});

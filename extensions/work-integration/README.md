@@ -177,7 +177,14 @@ their turn came. A push the queue doesn't take now runs on a clock
 that stands still from the gate's line saying it waits its turn to
 the line saying its turn came, with 35 minutes for all its waits
 together (`lib/core/exec/clock.ts`). Only a line that starts with
-the gate's name holds it, so a remote's `remote: ` line holds none.
+the gate's name and says `this one waits its turn` holds it, so a
+remote's `remote: ` line holds none, and only a git run in a World
+tree is read for it, so another remote's ssh banner can't stretch a
+hung push's clock. While it waits, the call's row says so, and a
+clock that runs out says how long the push ran and how long it
+waited, each apart. The tests pin the gate's words as this package
+reads them, not as the gate says them, so a gate release that
+rewords that phrase needs `WORLD_PUSH_TURN` read again.
 
 This git is held to the folders it may run in (`tree-git.ts`)
 before the queue takes it, since the queue runs it as a shell line

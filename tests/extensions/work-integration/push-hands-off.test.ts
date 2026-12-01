@@ -57,14 +57,18 @@ beforeEach(async () => {
 	forgetTreeBroker();
 	seed = await freshRepo("push-hands-off-seed");
 	place = realpathSync(mkdtempSync(join(tmpdir(), "push-hands-off-")));
-	const origin = join(place, "origin.git");
-	// pi runs git in a tree it holds only when the tree's repository is one
-	// the fence guards, a checkout under the home's src.
-	clone = join(place, "src", "clone");
 	process.env.HOME = place;
 	process.env.XDG_STATE_HOME = join(place, "state");
-	await git(place, "clone", "-q", "--bare", seed, origin);
-	await git(place, "clone", "-q", origin, clone);
+	await git(place, "clone", "-q", "--bare", seed, join(place, "origin.git"));
+	// pi runs git in a tree it holds only when the tree's repository is one
+	// the fence guards, a checkout under the home's src.
+	await cloneAt(join(place, "src", "clone"));
+});
+
+/** A clone of the origin at `at`, on a branch `topic` one commit ahead. */
+async function cloneAt(at: string): Promise<void> {
+	await git(place, "clone", "-q", join(place, "origin.git"), at);
+	clone = at;
 	await git(clone, "config", "user.email", "test@example.com");
 	await git(clone, "config", "user.name", "Test");
 	await git(clone, "config", "commit.gpgsign", "false");
@@ -72,7 +76,7 @@ beforeEach(async () => {
 	writeFileSync(join(clone, "topic.md"), "topic\n");
 	await git(clone, "add", "topic.md");
 	await git(clone, "commit", "-qm", "topic");
-});
+}
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -260,6 +264,9 @@ describe("a push waited on", () => {
 	it(
 		"held by World's push gate past the unattended clock, still publishes",
 		async () => {
+			// Only a push of a World tree is read for the gate's words, and
+			// World's checkout sits straight under the home.
+			await cloneAt(join(place, "world"));
 			const { started, release } = holdPushes(
 				"world-push-gate: another push to World is running; this one waits its turn.",
 			);

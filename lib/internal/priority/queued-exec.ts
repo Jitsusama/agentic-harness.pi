@@ -15,7 +15,8 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve, sep } from "node:path";
 import {
 	callSignal,
 	EXIT_TIMED_OUT,
@@ -27,6 +28,7 @@ import { behindThrough } from "../../core/work/fetch-rules.ts";
 import type { Held } from "../sandbox/tree-git.ts";
 import { queuedJobOf } from "./clock.ts";
 import { queuedCommand } from "./turn.ts";
+import { WORLD_FOLDER } from "./world-git-walks.ts";
 
 /**
  * How long a command the queue took may run, its wait included.
@@ -49,20 +51,49 @@ export const QUEUED_LIMIT_MS = 5 * 60 * 60 * 1000;
  * (IKQ63G [d73f883a]). Here rather than beside the work tool, because
  * this module already says how long a push of World may take.
  *
- * The words are the gate's own, read from its program: each line it says
- * starts with its name, so the wait's mark does too, and since a wait is
- * heard only at a line's start, a remote's `remote: ` line stops no
- * clock. The marks that start it again may be looser, since hearing one
- * early only counts more of the wait. A gate that changes its words
- * stops holding the clock, and its pushes end at ten minutes again: the
- * tests pin these words, not the gate's.
+ * The words are the gate's own, read from its program (its `main.rs`
+ * in the home zone's `world-push-gate` module): each line it says starts
+ * with its name, so the wait is heard from a line starting with that
+ * name, and since a wait is heard only at a line's start, a remote's
+ * `remote: ` line stops no clock. Of the rest of that line only its
+ * close is heard, so a gate that rewords how it names the push it
+ * waits behind still holds the clock; one that drops `this one waits
+ * its turn` stops holding it, and its pushes end at ten minutes again,
+ * saying so with no word of a wait. The tests pin these words, not the
+ * gate's, so a gate release that changes them needs these read again.
+ * The marks that start the clock again may be looser, since hearing one
+ * early only counts more of the wait.
+ *
+ * Only a git run in a World tree is given the turn (`inWorldTree`): an
+ * ssh server's banner reaches git's stderr with no `remote: ` before
+ * it, so any remote could otherwise stretch a hung push's clock.
  */
 export const WORLD_PUSH_TURN: Turn = {
-	waits:
-		"world-push-gate: another push to World is running; this one waits its turn",
+	waits: "world-push-gate: ",
+	saying: "this one waits its turn",
 	goes: ["its turn came after", "this one goes on", "this push goes on"],
 	longestMs: 35 * 60 * 1000,
+	keeper: "World's push gate",
 };
+
+/**
+ * Whether a git's arguments run it in a World tree: a `-C` folder at or
+ * under World's folder in `home`, where World's push gate is the only hook that says
+ * its wait. A git with no `-C` runs where this process does, which the
+ * tree provider never leaves it to.
+ */
+export function inWorldTree(
+	args: readonly string[],
+	home: string = homedir(),
+): boolean {
+	const world = resolve(home, WORLD_FOLDER);
+	return args.some(
+		(arg, at) =>
+			at > 0 &&
+			args[at - 1] === "-C" &&
+			(resolve(arg) === world || resolve(arg).startsWith(`${world}${sep}`)),
+	);
+}
 
 /**
  * What a git held in a folder with no git at or above it runs behind

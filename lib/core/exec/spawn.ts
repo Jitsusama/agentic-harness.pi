@@ -27,6 +27,7 @@ import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { count } from "../../ui/count.ts";
 import { callSignal } from "./call-signal.ts";
+import { callTold, type Told } from "./call-told.ts";
 import { startClock, type Turn } from "./clock.ts";
 import type { Exec, ExecResult } from "./exec.ts";
 
@@ -73,6 +74,11 @@ export interface SpawnExecOptions {
 	 * count (`clock.ts`). Read only with `timeoutMs`.
 	 */
 	turn?: Turn;
+	/**
+	 * Who hears as a wait for its turn starts and ends. The call's own
+	 * listener when absent (`call-told.ts`).
+	 */
+	told?: Told;
 	/** How long a stopped command may take to exit before it is killed. */
 	killGraceMs?: number;
 	/** How much of each stream may be held before the command is stopped. */
@@ -97,6 +103,7 @@ export function spawnExec(options: SpawnExecOptions = {}): Exec {
 		runUnattended(command, args, {
 			...options,
 			...stoppedBy(options.signal, callSignal()),
+			...toldBy(options.told ?? callTold()),
 		});
 }
 
@@ -109,6 +116,11 @@ function stoppedBy(
 		return { signal: AbortSignal.any([own, call]) };
 	const either = own ?? call;
 	return either ? { signal: either } : {};
+}
+
+/** Who hears a command's waits, as an option, when anyone does. */
+function toldBy(told: Told | undefined): { told?: Told } {
+	return told === undefined ? {} : { told };
 }
 
 function runUnattended(
@@ -177,6 +189,7 @@ function runUnattended(
 						options.turn,
 						(why) => stop(EXIT_TIMED_OUT, why),
 						command,
+						options.told,
 					);
 
 		let settled = false;
