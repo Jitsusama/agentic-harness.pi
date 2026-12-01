@@ -67,6 +67,22 @@ vi.mock("../../../host/service/start-gate.ts", async (original) => {
 
 superviseEachTest();
 
+/**
+ * Hold the first two conversations' children short of listening, each
+ * until its own hold settles, so they keep the gate's two turns.
+ */
+function firstTwoHeld() {
+	const holdingFirst = deferred();
+	const holdingSecond = deferred();
+	const [first, second] = [nth(1), nth(2)];
+	units.traitsOf = (unit) => {
+		if (unit === unitOf(first)) return { listensWhen: holdingFirst.promise };
+		if (unit === unitOf(second)) return { listensWhen: holdingSecond.promise };
+		return {};
+	};
+	return { first, second, holdingFirst, holdingSecond };
+}
+
 describe("a resumed conversation", () => {
 	it("tells a child woken from a park that it was, so it doesn't rest parked again", async () => {
 		await supervisor.resume(entry(a), true);
@@ -904,16 +920,7 @@ describe("children starting at once", () => {
 	// from its first ask, it says no move (F20 on #2097).
 	it("starts a queued resume a wake comes to wait on before the resumes queued ahead of it", async () => {
 		superviseAgain({ clocks: { turnWaitSaidMs: 0 } });
-		const holdingFirst = deferred();
-		const holdingSecond = deferred();
-		const first = nth(1);
-		const second = nth(2);
-		units.traitsOf = (unit) => {
-			if (unit === unitOf(first)) return { listensWhen: holdingFirst.promise };
-			if (unit === unitOf(second))
-				return { listensWhen: holdingSecond.promise };
-			return {};
-		};
+		const { first, second, holdingFirst, holdingSecond } = firstTwoHeld();
 		const starting = [
 			supervisor.resume(entry(first)),
 			supervisor.resume(entry(second)),
@@ -958,15 +965,7 @@ describe("children starting at once", () => {
 	// gate; this one hurries a start already waiting there.
 	it("moves a resume already waiting at the gate ahead once a wake comes to wait on it, and says so", async () => {
 		superviseAgain({ clocks: { turnWaitSaidMs: 0 } });
-		const holdingFirst = deferred();
-		const holdingSecond = deferred();
-		const [first, second] = [nth(1), nth(2)];
-		units.traitsOf = (unit) => {
-			if (unit === unitOf(first)) return { listensWhen: holdingFirst.promise };
-			if (unit === unitOf(second))
-				return { listensWhen: holdingSecond.promise };
-			return {};
-		};
+		const { first, second, holdingFirst, holdingSecond } = firstTwoHeld();
 		gateAsks.length = 0;
 		const starting = [first, second].map((id) => supervisor.resume(entry(id)));
 		await vi.waitFor(() => expect(units.started).toHaveLength(2));
@@ -997,15 +996,7 @@ describe("children starting at once", () => {
 	// F16 on #2097: the gate moves only a start that isn't ahead already.
 	it("says no move for a woken start a later wake comes to wait on", async () => {
 		superviseAgain({ clocks: { turnWaitSaidMs: 0 } });
-		const holdingFirst = deferred();
-		const holdingSecond = deferred();
-		const [first, second] = [nth(1), nth(2)];
-		units.traitsOf = (unit) => {
-			if (unit === unitOf(first)) return { listensWhen: holdingFirst.promise };
-			if (unit === unitOf(second))
-				return { listensWhen: holdingSecond.promise };
-			return {};
-		};
+		const { first, second, holdingFirst, holdingSecond } = firstTwoHeld();
 		gateAsks.length = 0;
 		const starting = [first, second].map((id) => supervisor.resume(entry(id)));
 		await vi.waitFor(() => expect(units.started).toHaveLength(2));
@@ -1067,16 +1058,7 @@ describe("children starting at once", () => {
 	it("starts a wake before the resumes queued ahead of it", async () => {
 		// Each held apart, so one turn is freed at a time: two freed at once
 		// let their starts race to systemd in either order.
-		const holdingFirst = deferred();
-		const holdingSecond = deferred();
-		const first = nth(1);
-		const second = nth(2);
-		units.traitsOf = (unit) => {
-			if (unit === unitOf(first)) return { listensWhen: holdingFirst.promise };
-			if (unit === unitOf(second))
-				return { listensWhen: holdingSecond.promise };
-			return {};
-		};
+		const { first, second, holdingFirst, holdingSecond } = firstTwoHeld();
 		const starting = [
 			supervisor.resume(entry(first)),
 			supervisor.resume(entry(second)),
