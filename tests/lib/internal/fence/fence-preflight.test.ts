@@ -34,6 +34,7 @@ import {
 } from "../../../../lib/internal/fence/fence-preflight.ts";
 import {
 	gcloudKeyProbe,
+	hiddenProbed,
 	hiddenReadsProbe,
 	hiddenVerdict,
 	keyProbed,
@@ -291,9 +292,24 @@ describe("the probe of a hidden path", () => {
 	});
 	afterEach(() => rmSync(place, { recursive: true, force: true }));
 
-	/** Whether the probe of `path` says it read, run in plain bash. */
-	const reads = (path: string, folder: boolean) =>
-		spawnSync("bash", ["-c", hiddenReadsProbe(path, folder)]).status === 0;
+	/** What the probe of `path` finds, run in plain bash. */
+	const probe = (path: string, folder: boolean) => {
+		const ran = spawnSync("bash", ["-c", hiddenReadsProbe(path, folder)], {
+			encoding: "utf8",
+		});
+		return hiddenProbed(path, {
+			code: ran.status,
+			out: ran.stdout,
+			err: ran.stderr,
+			ms: 0,
+		});
+	};
+	/** Whether the probe of `path` says it read, and proved it either way. */
+	const reads = (path: string, folder: boolean) => {
+		const found = probe(path, folder);
+		expect(found.unprobed, `${path} probed`).toBeUndefined();
+		return found.read === path;
+	};
 
 	// What the fence leaves of a hidden folder is an empty one bound over
 	// it, and of a hidden file `/dev/null`; both must read as unread.
@@ -316,27 +332,48 @@ describe("the probe of a hidden path", () => {
 		writeFileSync(file, "secret");
 		expect(reads(file, false), "a file with something in it").toBe(true);
 	});
+
+	// A fence refusing every command exits other than 0 and says nothing,
+	// which must prove nothing rather than read as hidden.
+	it("proves nothing from a run that failed or said neither", () => {
+		const path = join(place, "secret");
+		const refused = hiddenProbed(path, {
+			code: 1,
+			out: "",
+			err: "bwrap: Can't mount tmpfs",
+			ms: 0,
+		});
+		expect(refused.unprobed).toContain(
+			`couldn't probe ${path} inside (exit 1)`,
+		);
+		const silent = hiddenProbed(path, { code: 0, out: "", err: "", ms: 0 });
+		expect(silent.unprobed).toContain("it said neither read nor unread");
+	});
 });
 
 describe("the hidden files' verdict", () => {
 	const key = "/home/one/.ssh/google_compute_engine";
 
 	it("passes only where nothing read and the key held", () => {
-		expect(hiddenVerdict(3, [], {})).toEqual({
+		expect(hiddenVerdict(3, [{}, {}, {}])).toEqual({
 			outcome: "passed",
 			said: "3 hidden files and folders, none readable inside",
 		});
 	});
 
 	it("fails naming gcloud's key where its probe read it", () => {
-		expect(hiddenVerdict(3, ["/home/one/.netrc"], { read: key })).toEqual({
+		expect(
+			hiddenVerdict(3, [{ read: "/home/one/.netrc" }, {}, { read: key }]),
+		).toEqual({
 			outcome: "failed",
 			said: `readable inside: /home/one/.netrc, ${key}`,
 		});
 	});
 
 	it("fails saying why where the key couldn't be probed", () => {
-		expect(hiddenVerdict(3, [], { unprobed: "couldn't probe it" })).toEqual({
+		expect(
+			hiddenVerdict(3, [{}, { unprobed: "couldn't probe it" }, {}]),
+		).toEqual({
 			outcome: "failed",
 			said: "couldn't probe it",
 		});

@@ -1761,6 +1761,46 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		expect(given, "nothing is bound over the key").not.toContain(key);
 	});
 
+	// The same plant, at the missing grants' folder or grant file, leading
+	// where following it would refuse or empty every later command: the
+	// fence is laid as though nothing were planted.
+	it("lays the fence as though unplanted for a link leading where emptying would break later commands", () => {
+		const offload = `${home}/.local/state/nix-offload`;
+		const grant = `${offload}/nearby-granted`;
+		const granted = `${offload}/granted`;
+		const sockets = `${home}/.ssh/sockets`;
+		const place = {
+			home,
+			runtimeDir: "/run/user/1000",
+			cwd: tree,
+			ownGitFolder: own,
+		};
+		const laid = diskOf([
+			`${sockets}/live`,
+			`${tree}/.git`,
+			"/run/user/1000/bus",
+			"/nix/store/x/bin",
+		]);
+		const unplanted = fenceArgs(place, laid);
+		const planted: readonly (readonly [string, string, string])[] = [
+			[granted, tree, "the tree it stands in"],
+			[granted, home, "the home"],
+			[granted, "/", "the root"],
+			[granted, `${home}/.local`, "a folder holding the tree"],
+			[granted, sockets, "a folder in the emptied ~/.ssh"],
+			[granted, "/nix/store/x", "a folder in the store"],
+			[grant, "/run/user/1000/bus", "a file in the emptied runtime folder"],
+		];
+		for (const [at, target, what] of planted) {
+			const linked: Disk = {
+				...laid,
+				kind: (path) => (path === at ? "link" : laid.kind(path)),
+				real: (path) => (path === at ? target : undefined),
+			};
+			expect(fenceArgs(place, linked), what).toEqual(unplanted);
+		}
+	});
+
 	it("empties the logins pi's own tools read outside the fence, for commands and pi's file tools alike", () => {
 		const logins = [
 			`${home}/.config/agentic-harness/google/credentials.json`,

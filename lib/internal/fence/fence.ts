@@ -502,7 +502,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 	if (place.sshConfig && exists(place.sshConfig) && settings !== undefined) {
 		args.push("--ro-bind", place.sshConfig, settings);
 	}
-	const laid = [
+	const beforeHidden = [
 		...args,
 		...homeArgs(place, disk),
 		...brokerTreeArgs(place.trees, place.cwd, disk),
@@ -513,7 +513,10 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		// clone in it keeps its git folder as any other repository does.
 		...gitArgs(place, disk),
 		...devArgs(place, disk),
-		...hiddenArgs(place.home, disk),
+	];
+	const laid = [
+		...beforeHidden,
+		...hiddenArgs(place, disk, beforeHidden),
 		...npmrcArgs(place, disk),
 		...(place.docker ? dockerArgs(place.home, disk) : []),
 		...(exists(CGROUPS) ? ["--ro-bind", CGROUPS, CGROUPS] : []),
@@ -658,29 +661,106 @@ interface Emptied {
  * lying in a hidden folder is left to the folder: bubblewrap would make
  * its mount point in the emptied, read-only folder, fail, and refuse
  * every command, as a history file linked into a hidden zsh folder would.
- * So is one in `~/.ssh`, which sshArgs empties before, keeping no secret
- * there: a fenced command can plant a link where a hidden entry is
- * missing, and one into `~/.ssh` would refuse every command after it.
+ * A link is followed only where `followable` lets it.
  */
-function hiddenArgs(home: string, disk: Disk): string[] {
+function hiddenArgs(
+	place: FencePlace,
+	disk: Disk,
+	laidBefore: readonly string[],
+): string[] {
+	const { home } = place;
+	const avoided = [
+		...SYSTEM_ROOTS,
+		...emptiedIn(laidBefore),
+		...laidForWork(place, disk),
+	];
 	const emptied = hiddenIn(home).flatMap(({ path, folder }): Emptied[] => {
 		const link = disk.kind(path) === "link";
 		const over = link ? disk.real?.(path) : path;
 		if (over === undefined) return [];
+		if (link && !followable(over, home, avoided)) return [];
 		const kind = disk.kind(over);
 		if (folder) return kind === "folder" ? [{ over, folder }] : [];
 		return kind === "file" ? [{ over, folder }] : [];
 	});
-	const ssh = sshFolder(home, disk);
-	const folders = [
-		...emptied.filter((one) => one.folder).map((one) => one.over),
-		...(ssh === undefined ? [] : [ssh]),
-	];
+	const folders = emptied.filter((one) => one.folder).map((one) => one.over);
 	return emptied.flatMap(({ over, folder }) => {
 		if (folder) return ["--tmpfs", over, "--remount-ro", over];
 		const inEmptied = folders.some((one) => over.startsWith(`${one}/`));
 		return inEmptied ? [] : ["--ro-bind", "/dev/null", over];
 	});
+}
+
+/**
+ * Whether a link at a hidden path may lead the fence to `target`: neither
+ * the home nor a folder holding it, and neither in nor holding a place in
+ * `avoided`. A fenced command can write where some hidden entries are
+ * missing, such as nix-offload's folder, and so plant a link there.
+ * Followed into a folder already emptied (`~/.ssh`, a builders' folder),
+ * bubblewrap can't make the mount point and refuses every command after
+ * it; followed to the home or the tree it stands in, every later command
+ * finds it emptied. A link elsewhere, as a dotfiles manager makes, is
+ * still followed. No hidden entry on optimus was a link on 1 December.
+ */
+function followable(
+	target: string,
+	home: string,
+	avoided: readonly string[],
+): boolean {
+	if (target === "/" || target === home || home.startsWith(`${target}/`)) {
+		return false;
+	}
+	return !avoided.some(
+		(one) =>
+			one === target ||
+			one.startsWith(`${target}/`) ||
+			target.startsWith(`${one}/`),
+	);
+}
+
+/**
+ * The system's own folders, which a link at a hidden path never leads the
+ * fence to empty: what they hold is the system's, every account reads the
+ * store, and an empty one breaks every command after.
+ */
+const SYSTEM_ROOTS: readonly string[] = [
+	"/bin",
+	"/boot",
+	"/dev",
+	"/etc",
+	"/lib",
+	"/lib64",
+	"/nix",
+	"/proc",
+	"/run",
+	"/sbin",
+	"/sys",
+	"/usr",
+];
+
+/** The folders bubblewrap's arguments `laid` empty with a tmpfs. */
+function emptiedIn(laid: readonly string[]): string[] {
+	return laid.flatMap((arg, at) => {
+		const folder = laid[at + 1];
+		return arg === "--tmpfs" && folder !== undefined ? [folder] : [];
+	});
+}
+
+/**
+ * The places the fence lays down before the hidden entries for a command
+ * to work in or to keep its secrets: `~/.ssh`, where it stands, the
+ * work broker's trees and the quests' own folders.
+ */
+function laidForWork(place: FencePlace, disk: Disk): string[] {
+	const ssh = sshFolder(place.home, disk);
+	return [
+		...(ssh === undefined ? [] : [ssh]),
+		...(place.cwd === undefined ? [] : [place.cwd]),
+		...writtenWorktrees(place).map(({ tree }) => tree),
+		...(place.trees ? [place.trees.root, place.trees.records] : []),
+		...(place.scratch ? [place.scratch.root] : []),
+		...(place.share ? [place.share.root] : []),
+	];
 }
 
 /** The files in `~/.ssh` a command may read: public keys, settings and known hosts. */
