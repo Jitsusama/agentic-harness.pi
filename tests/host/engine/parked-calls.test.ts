@@ -186,7 +186,7 @@ describe("watching the calls a park carried", () => {
 					existsSync(wakeFile) && readFileSync(wakeFile, "utf8").endsWith("\n"),
 			);
 			expect(JSON.parse(readFileSync(wakeFile, "utf8")).why).toBe(
-				"the bash calls its park carried ended",
+				"a bash call its park carried ended",
 			);
 		} finally {
 			stop();
@@ -289,6 +289,27 @@ describe("watching the calls a park carried", () => {
 		});
 		try {
 			await until("the wake", () => existsSync(join(dir, "wake")));
+		} finally {
+			stop();
+		}
+	});
+
+	it("wakes once one call ends while another runs on, as 70183968's wake beside a loop did", async () => {
+		const wake = call("wake");
+		const loop = call("loop");
+		keepCarriedCalls(dir, [wake, loop]);
+		const ended: number[] = [];
+		const stop = watchCarriedCalls({
+			folder: dir,
+			wakeFile: join(dir, "wake-file"),
+			runs: (work) => work.keep === loop.keep,
+			lookEveryMs: LOOK_MS,
+			report: () => {},
+			ended: (calls) => ended.push(calls),
+		});
+		try {
+			await until("the wake", () => existsSync(join(dir, "wake-file")));
+			expect(ended, "said as the one call ended").toEqual([1]);
 		} finally {
 			stop();
 		}

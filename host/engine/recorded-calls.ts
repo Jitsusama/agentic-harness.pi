@@ -3,7 +3,7 @@
  * carried: each one the conversation recorded as it ran
  * (lib/internal/shell/kept-jobs.ts) whose end it hasn't said, and which
  * neither its stop's carry nor an earlier try names. Its park
- * (parking.ts) records them with the rest, so it wakes once they end,
+ * (parking.ts) records them with the rest, so it wakes as each ends,
  * at once for one already ended. On 26 November at 00:25 a roll parked
  * 15277F02 while its `devx ci drill` ran, its stop saying no carry, and
  * the call ran on unwatched, its result waiting half an hour for the

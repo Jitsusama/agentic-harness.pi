@@ -1,5 +1,5 @@
 /**
- * The bash calls a park carried, and the wake once the last one ends.
+ * The bash calls a park carried, and the wake as each one ends.
  *
  * On 22 November at 05:52, 26 of optimus's 78 background conversations,
  * 8.8 GB between them, stayed awake only because a bash call was out:
@@ -13,7 +13,7 @@
  * Nobody would hear such a call end, so the calls a park carried are
  * written beside its wake file, and whoever watches that wake (the host
  * that parked it, the supervisor once its child ends, or the next host)
- * looks at them every `CALLS_LOOK_MS`. Once none still runs it writes
+ * looks at them every `CALLS_LOOK_MS`. Once any of them ends it writes
  * the wake file, which wakes the conversation as a message to it would,
  * held as one is while the host drains, and writes it again after
  * `CALLS_WAKE_AGAIN_MS`, doubling each time up to
@@ -25,6 +25,13 @@
  * `CALLS_WATCHED_MS`, counts as ended. The conversation takes it up as
  * it resumes and says its end, stops it at its limit, or holds it awake
  * as before. The record goes once the conversation runs again.
+ *
+ * Each end wakes it, not only the last: an awake conversation hears
+ * each call's end as it lands, and on 30 November 70183968's wake call,
+ * set for 20:05, ended beside a loop that ran on, and the conversation
+ * slept until a message woke it at 23:20 (WCJQSG [ba9cad0a]). A call
+ * still running as it wakes is taken up with the rest, and a later park
+ * carries it again.
  *
  * Each look reads, rolls and writes off the host's thread: on 23
  * November its sync opens of a call's `.end` held the background host's
@@ -165,7 +172,7 @@ export function hearParkCarry(
 export interface CallsWatch {
 	/** Its folder, where its park wrote the calls. */
 	readonly folder: string;
-	/** Its wake file, written once the last call ends. */
+	/** Its wake file, written once any call ends. */
 	readonly wakeFile: string;
 	readonly runs?: (work: CarriedShell) => boolean | Promise<boolean>;
 	readonly lookEveryMs?: number;
@@ -173,8 +180,8 @@ export interface CallsWatch {
 	readonly now?: () => number;
 	readonly report: (error: unknown) => void;
 	/**
-	 * Said once, as the calls are first seen ended: how many, or none
-	 * where its record couldn't be read, which wakes it all the same.
+	 * Said once, as calls are first seen ended: how many, or none where
+	 * its record couldn't be read, which wakes it all the same.
 	 */
 	readonly ended?: (calls: number) => void;
 	/**
@@ -188,7 +195,7 @@ export interface CallsWatch {
 
 /**
  * Look at the calls a conversation's park carried, rolling their output
- * as the conversation would, until none still runs; then write its wake
+ * as the conversation would, until any has ended; then write its wake
  * file, and again after `wakeAgainMs`, each wait twice the last up to
  * `CALLS_WAKE_AGAIN_MOST_MS`, until stopped. A look still out when the
  * next falls due lets it pass, and one out as the watch stops rolls and
@@ -231,8 +238,9 @@ export function watchCarriedCalls(watch: CallsWatch): () => void {
 			if (!owns()) return;
 			await rollIfFullOff(work.keep, undefined, owns);
 		}
-		if (stopped || running.length > 0) return;
-		if (!said) watch.ended?.(calls.length);
+		if (stopped || (calls.length > 0 && running.length === calls.length))
+			return;
+		if (!said) watch.ended?.(calls.length - running.length);
 		said = true;
 		// One reading for the look, so the next wake is timed from when this
 		// one was asked, however long the write takes.
@@ -241,7 +249,7 @@ export function watchCarriedCalls(watch: CallsWatch): () => void {
 		try {
 			await writeFile(
 				watch.wakeFile,
-				`${JSON.stringify({ why: "the bash calls its park carried ended", at: new Date(at).toISOString() })}\n`,
+				`${JSON.stringify({ why: "a bash call its park carried ended", at: new Date(at).toISOString() })}\n`,
 			);
 		} catch (error) {
 			// Stopped as it wrote: the conversation runs, or is gone, and

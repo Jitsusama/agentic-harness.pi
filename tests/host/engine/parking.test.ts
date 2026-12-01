@@ -867,7 +867,7 @@ function keptIn(): string[] {
 // stayed awake only because a bash call was out, most of them a loop
 // waiting on another run's rc. A host restart already carries such calls
 // to the next host; a park now carries them the same way and wakes the
-// conversation once the last one ends.
+// conversation as each one ends.
 describe("a park that carries bash calls", () => {
 	it("stops the conversation carrying its calls where the host keeps them, and not where it can't", async () => {
 		const kept = carrying([], new Set());
@@ -888,7 +888,7 @@ describe("a park that carries bash calls", () => {
 		unkept.parked.unwatch("a");
 	});
 
-	it("wakes it once the last call it carried ends, and not before", async () => {
+	it("wakes it once any call it carried ends, and not before", async () => {
 		const first = call("first");
 		const second = call("second");
 		const runs = new Set([first.keep, second.keep]);
@@ -899,13 +899,12 @@ describe("a park that carries bash calls", () => {
 		expect(existsSync(parked.wakeFile("a")), "both still run").toBe(false);
 		expect(asking, "both still run").not.toHaveBeenCalled();
 		runs.delete(first.keep);
-		await quietFor(CALLS_LOOKED_AT_MS, 5);
-		expect(existsSync(parked.wakeFile("a")), "one still runs").toBe(false);
-		expect(asking, "one still runs").not.toHaveBeenCalled();
-		runs.delete(second.keep);
 
-		await until("the last call's end to wake it", () =>
-			asking.mock.calls.some(([id]) => id === "a"),
+		// 30 November: 70183968's wake call ended beside a loop that ran on,
+		// and waiting for the last left it asleep for three hours.
+		await until(
+			"the first call's end to wake it, the second still running",
+			() => asking.mock.calls.some(([id]) => id === "a"),
 		);
 		expect(asking, "woken once").toHaveBeenCalledOnce();
 		parked.unwatch("a");
@@ -1103,11 +1102,10 @@ describe("a park that carries bash calls", () => {
 		expect(said).toContain(
 			"a: its park carries 1 bash call(s) it recorded but never said it carried",
 		);
-		runs.delete(told.keep);
 		await quietFor(CALLS_LOOKED_AT_MS, 5);
-		expect(asking, "the untold call still runs").not.toHaveBeenCalled();
+		expect(asking, "both calls still run").not.toHaveBeenCalled();
 		runs.delete(untold.keep);
-		await until("the untold call's end to wake it", () =>
+		await until("the untold call's end to wake it, the told one running", () =>
 			asking.mock.calls.some(([id]) => id === "a"),
 		);
 		parked.unwatch("a");
