@@ -371,11 +371,17 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		end =
 			outcome.skipped !== undefined
 				? "skipped"
-				: outcome.idleUnjudged !== undefined
+				: outcome.idleUnjudged !== undefined ||
+						outcome.othersUnjudged !== undefined
 					? "partly"
 					: "ran";
 		if (outcome.idleUnjudged !== undefined) {
 			asks.told?.(`left idle snapshots unjudged: ${outcome.idleUnjudged}`);
+		}
+		if (outcome.othersUnjudged !== undefined) {
+			asks.told?.(
+				`left other providers' ended trees unjudged before the idle phase: ${outcome.othersUnjudged}`,
+			);
 		}
 	} catch (error) {
 		line = { failed: messageOf(error) };
@@ -804,6 +810,15 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.othersLeft === undefined
 			? {}
 			: { othersLeft: outcome.othersLeft }),
+		// The share before the idle phase: how long it took, what failed in
+		// it, and whether the lock was lost by its end.
+		...(outcome.othersFirstMs === undefined
+			? {}
+			: { othersFirstMs: outcome.othersFirstMs }),
+		...(outcome.othersUnjudged === undefined
+			? {}
+			: { othersUnjudged: outcome.othersUnjudged }),
+		...(outcome.lockLost ? { lockLost: true } : {}),
 		// A run whose holders' let-go trees came to none says why, so eight
 		// runs taking none of them can't pass unexplained again.
 		...(outcome.idleLetGoNone === undefined

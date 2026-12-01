@@ -46,6 +46,7 @@ const seen = vi.hoisted(() => ({
 	releasing: false,
 	trees: 1,
 	partly: undefined as string | undefined,
+	othersFailed: undefined as string | undefined,
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
 	stopped: false,
@@ -125,6 +126,13 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			dropped: [],
 			branches: [],
 			...(seen.partly === undefined ? {} : { idleUnjudged: seen.partly }),
+			...(seen.othersFailed === undefined
+				? {}
+				: {
+						othersUnjudged: seen.othersFailed,
+						othersFirstMs: 1200,
+						lockLost: true as const,
+					}),
 			...(seen.left === undefined ? {} : { idleLeft: seen.left }),
 			...(seen.idleMs === undefined ? {} : { idleMs: seen.idleMs }),
 			// As a run its moment stopped: some of each kind left for the next.
@@ -152,6 +160,7 @@ beforeEach(() => {
 	seen.releasing = false;
 	seen.trees = 1;
 	seen.partly = undefined;
+	seen.othersFailed = undefined;
 	seen.left = undefined;
 	seen.idleMs = undefined;
 	seen.stopped = false;
@@ -711,6 +720,30 @@ it("leaves no stamp after a sweep that left idle snapshots unjudged", async () =
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: the snapshots can't be listed\n",
 	]);
+});
+
+it("leaves no stamp after a sweep whose other providers' share failed, and logs the share", async () => {
+	seen.othersFailed = "the disk is full";
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("partly");
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(exitCodeOf(ran), "the code the run exits with").toBe(1);
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		"pi-sweep: sweep left other providers' ended trees unjudged before the idle phase: the disk is full\n",
+	]);
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({
+			othersUnjudged: "the disk is full",
+			othersFirstMs: 1200,
+			lockLost: true,
+		}),
+	);
 });
 
 it("says in its journal why its sweep failed", async () => {

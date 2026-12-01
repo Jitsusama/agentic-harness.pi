@@ -773,9 +773,54 @@ describe("taking the snapshots a live session pinned and left", () => {
 			new Set([taken[0], taken[2]]),
 			"the spent trees, either side of it",
 		).toEqual(new Set(spent));
-		expect(outcome.othersLeft, "none left past a moment never set").toBe(
-			undefined,
+		expect(taken, "a spent tree judged in both passes").toHaveLength(3);
+	});
+
+	/** A take that hands the lock to another sweep, as after a long sleep, then takes the tree. */
+	const takenOver =
+		(setup: Setup) =>
+		async (held: HeldTree): Promise<void> => {
+			// Another sweep's lock is a new file where this one's stood.
+			renameSync(setup.lockPath, `${setup.lockPath}.aside`);
+			writeFileSync(setup.lockPath, "1");
+			rmSync(held.path, { recursive: true, force: true });
+		};
+
+	it("takes nothing idle once its lock went on the other providers' last take", async () => {
+		const setup = await setUp();
+		const idle = (await leftAlone(setup, "idle", IDLE)).tree;
+		const spent = [setup.elsewhereTree("spent")];
+
+		const outcome = await sweepSpentBeside(
+			setup,
+			spent,
+			60 * 60_000,
+			takenOver(setup),
 		);
+
+		expect(outcome.lockLost, "the lost lock went unsaid").toBe(true);
+		expect(existsSync(idle), "the idle snapshot went").toBe(true);
+	});
+
+	it("takes nothing idle once its lock went on the take that ended the other providers' share", async () => {
+		const setup = await setUp();
+		const idle = (await leftAlone(setup, "idle", IDLE)).tree;
+		const spent = [
+			setup.elsewhereTree("spent-one"),
+			setup.elsewhereTree("spent-two"),
+		];
+
+		// Each take spends the minute the share has.
+		const outcome = await sweepSpentBeside(
+			setup,
+			spent,
+			60_000,
+			takenOver(setup),
+		);
+
+		expect(outcome.lockLost, "the lost lock went unsaid").toBe(true);
+		expect(existsSync(idle), "the idle snapshot went").toBe(true);
+		expect(outcome.othersLeft, "the spent tree left went uncounted").toBe(1);
 	});
 
 	it("takes nothing idle once another sweep took its lock during the other providers' share", async () => {
@@ -790,13 +835,7 @@ describe("taking the snapshots a live session pinned and left", () => {
 			setup,
 			spent,
 			60 * 60_000,
-			async (held) => {
-				// Another sweep takes the lock over, as after a long sleep, its
-				// own a new file where this one's stood.
-				renameSync(setup.lockPath, `${setup.lockPath}.aside`);
-				writeFileSync(setup.lockPath, "1");
-				rmSync(held.path, { recursive: true, force: true });
-			},
+			takenOver(setup),
 		);
 
 		expect(outcome.lockLost, "the lost lock went unsaid").toBe(true);
@@ -839,7 +878,10 @@ describe("taking the snapshots a live session pinned and left", () => {
 		);
 		const taken = outcome.taken.map((one) => one.path);
 		expect(taken[0], "the idle snapshot, after the share failed").toBe(idle);
-		expect(taken, "the other spent tree, after the idle phase").toHaveLength(2);
+		expect(
+			new Set(taken.slice(1)),
+			"both spent trees, the one that failed among them, after the idle phase",
+		).toEqual(new Set(spent));
 	});
 
 	it("judges other providers' spent trees after the idle snapshots when its runner gives them no share", async () => {

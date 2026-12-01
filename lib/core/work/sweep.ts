@@ -372,13 +372,14 @@ export interface SweepOutcome {
 	/**
 	 * Why the other providers' ended trees went unjudged in their share
 	 * before the idle phase: a judgement or take throwing. The idle phase
-	 * still ran, and the pass after it judged the rest.
+	 * still ran, and the pass after it judged the rest, the one that threw
+	 * among them. The run ends partly, as for `idleUnjudged`.
 	 */
 	othersUnjudged?: string;
 	/** How long the other providers' share before the idle phase took. */
 	othersFirstMs?: number;
 	/**
-	 * Whether another sweep took this one's lock during that share, so
+	 * Whether another sweep held this one's lock as that share ended, so
 	 * its idle phase took nothing, as `idleUnjudged` says.
 	 */
 	lockLost?: true;
@@ -566,16 +567,21 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		if (othersFirstWithinMs !== undefined) {
 			const othersBegan = awake();
 			try {
-				const first = await judgeOthers(
+				await judgeOthers(
 					() => past() || awake() - othersBegan >= othersFirstWithinMs,
 				);
-				if (first === "lost") outcome.lockLost = true;
 			} catch (error) {
 				// A judgement or take failing leaves the idle phase to go as
-				// before, and the rest of these trees to the pass after it.
+				// before, and the rest of these trees, the one that failed
+				// among them, to the pass after it, where a fault that stays
+				// fails the run as it did before this share.
 				outcome.othersUnjudged = messageOf(error);
 			}
 			outcome.othersFirstMs = Math.round(awake() - othersBegan);
+			// Asked of the lock itself rather than of how the share ended: its
+			// last take, the one crossing its bound, or one that threw can each
+			// have outlasted the lock.
+			if (!release.ours()) outcome.lockLost = true;
 		}
 		const { idleWithinMs } = deps;
 		// Read as the idle phase begins, not as the run does: the ended trees
@@ -682,9 +688,10 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			// and the dev shells' roots to go as before.
 			outcome.idleUnjudged = messageOf(error);
 		}
-		// After a lost lock this pass returns at once, judging nothing.
+		// After a lost lock this pass returns at once, judging nothing, and
+		// says how many it left as a stopped one does.
 		outcome.idleMs = Math.round(awake() - began);
-		if ((await judgeOthers(past)) === "stopped") {
+		if ((await judgeOthers(past)) !== "done") {
 			outcome.othersLeft = new Set(
 				others.map((one) => one.path).filter((path) => !judged.has(path)),
 			).size;
@@ -726,6 +733,8 @@ async function judgeOtherProviders(
 		// what's left.
 		if (!release.ours()) return "lost";
 		if (judged.has(tree.path)) continue;
+		// Judged once the turn begins, so a twin later in the list is passed
+		// over; a turn that throws is unjudged again, for the next pass.
 		judged.add(tree.path);
 		// A folder is a stopped removal's only while every record there is
 		// marked. An unmarked twin, as code from before marks may file, may
@@ -737,15 +746,20 @@ async function judgeOtherProviders(
 		);
 		// Other providers' rules know nothing of a quest's claim, so it
 		// holds their trees for good.
-		await releaseThroughProvider(
-			deps,
-			facts,
-			release.lock,
-			unmarked ?? tree,
-			others,
-			these.kept,
-			these.outcome,
-		);
+		try {
+			await releaseThroughProvider(
+				deps,
+				facts,
+				release.lock,
+				unmarked ?? tree,
+				others,
+				these.kept,
+				these.outcome,
+			);
+		} catch (error) {
+			judged.delete(tree.path);
+			throw error;
+		}
 	}
 	return "done";
 }
