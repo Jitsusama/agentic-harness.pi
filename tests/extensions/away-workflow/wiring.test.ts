@@ -1075,6 +1075,36 @@ describe("across the machine", () => {
 		expect(readMachineWord()?.away, "the others stay away").toBeDefined();
 	});
 
+	// A name or another machine's clock can run ahead of this one.
+	it("stays away for the person's launcher words that say a time to come, given before they left", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		theVoid.events.emit(PERSON_TALKED, { at: "2099-01-01T00:00:00.000Z" });
+		aSecondLater();
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+
+		const answer = await theVoid.sayBack();
+
+		expect(answer).toContain("Away mode stays on");
+	});
+
+	// A session parked or restarting takes old words late.
+	it("ends the absence on a line typed since leaving, though older launcher words are taken after it", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		const written = new Date().toISOString();
+		aSecondLater();
+		await theVoid.goAway("going to sleep for the night");
+		aSecondLater();
+		await theVoid.fire("input", { text: "i'm back", source: "interactive" });
+
+		theVoid.events.emit(PERSON_TALKED, { at: written });
+		const answer = await theVoid.sayBack();
+
+		expect(answer).not.toContain("Away mode stays on");
+	});
+
 	it("stays away for the person's launcher words that say no time", async () => {
 		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
 		await theVoid.fire("session_start");

@@ -198,12 +198,11 @@ describe("a talk the steerer hands a session", () => {
 	};
 
 	it("steers Joel's launcher talk into a busy run, said as a typed line is", async () => {
-		const before = Date.now();
+		const spoken = "2026-12-01T05:00:00.000Z";
 		const { sent, emitted, steered } = await handed(
-			{ text: "look at X", from: "joel" },
+			{ text: "look at X", from: "joel", at: spoken },
 			false,
 		);
-		const after = Date.now();
 
 		expect(sent.map(([, options]) => options)).toEqual([
 			{ deliverAs: "steer" },
@@ -213,10 +212,10 @@ describe("a talk the steerer hands a session", () => {
 		expect(said).toContain("then do what is asked, or carry on");
 		const talked = emitted.find(([name]) => name === PERSON_TALKED);
 		expect(talked?.[1]).toMatchObject({ intoRun: true });
-		// The launcher writes no time; its file's name says when it was put.
-		const at = talkedAt(talked?.[1])?.getTime() ?? Number.NaN;
-		expect(at, "when it was written").toBeGreaterThanOrEqual(before);
-		expect(at).toBeLessThanOrEqual(after);
+		expect(
+			talkedAt(talked?.[1])?.toISOString(),
+			"when it was said, not when taken",
+		).toBe(spoken);
 		expect(steered).toBe(1);
 	});
 

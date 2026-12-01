@@ -30,16 +30,19 @@ import { followPidMark } from "./pid-mark.ts";
 export const PERSON_TALKED = "priority:person-talked:v1";
 
 /**
- * When the words a PERSON_TALKED says were written; none when it says no
- * time that reads, so nothing takes them as typed now.
+ * When the words a PERSON_TALKED says were written, never after `now`;
+ * none when it says no time that reads, so nothing takes them as typed.
  */
-export function talkedAt(said: unknown): Date | undefined {
+export function talkedAt(
+	said: unknown,
+	now: number = Date.now(),
+): Date | undefined {
 	if (typeof said !== "object" || said === null || !("at" in said)) {
 		return undefined;
 	}
 	if (typeof said.at !== "string") return undefined;
 	const at = Date.parse(said.at);
-	return Number.isNaN(at) ? undefined : new Date(at);
+	return Number.isNaN(at) ? undefined : new Date(Math.min(at, now));
 }
 
 /** The folder the files are in, or nothing with no runtime folder. */

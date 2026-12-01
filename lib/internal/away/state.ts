@@ -156,9 +156,13 @@ export function backHereAlone(from?: string): void {
 	if (absence !== undefined) current.hereFrom = absence;
 }
 
-/** Say that the person typed a line here. */
+/**
+ * Say that the person typed a line here, at `now`; words taken late can
+ * say an earlier time, which never moves back a later line's.
+ */
 export function sawTyping(now: Date = new Date()): void {
-	state().typedAt = now.toISOString();
+	const current = state();
+	current.typedAt = laterOf(current.typedAt, now.toISOString());
 }
 
 /**

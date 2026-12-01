@@ -18,6 +18,7 @@ import {
 	isOthersSteerText,
 	isPersonsTalk,
 	steerFrom,
+	steerWrittenAt,
 	takenSteers,
 	takeSteers,
 	waitingSteers,
@@ -476,6 +477,44 @@ describe("a steer that is the person's own words", () => {
 		for (const [kind, steer] of Object.entries(refused)) {
 			expect(isPersonsTalk(steer), kind).toBe(false);
 		}
+	});
+});
+
+// Away mode counts the person's launcher words as typed from this time,
+// so a session that takes them late must not read them as said late.
+describe("when a steer was said", () => {
+	const now = Date.parse("2026-12-01T21:00:00.000Z");
+	const earlier = Date.parse("2026-12-01T05:00:00.000Z");
+	const steer = (file: string, at?: string) => ({
+		file,
+		text: "i'm back",
+		from: "joel",
+		...(at === undefined ? {} : { at }),
+	});
+
+	it("is the time it says, else the millisecond its name opens with", () => {
+		const said = "2026-12-01T04:00:00.000Z";
+		expect(
+			steerWrittenAt(steer(`${earlier}-0a1b2c3d.json`, said), now),
+			"a node's, which says when it was said, though put later",
+		).toBe(said);
+		expect(
+			steerWrittenAt(steer(`${earlier}-0a1b2c3d.json`), now),
+			"the launcher's, which says no time",
+		).toBe(new Date(earlier).toISOString());
+	});
+
+	it("is never later than now, and none when nothing says", () => {
+		const nowAt = new Date(now).toISOString();
+		expect(
+			steerWrittenAt(steer("99999999999999999-0a1b2c3d.json"), now),
+			"a name past any date",
+		).toBe(nowAt);
+		expect(
+			steerWrittenAt(steer("x.json", "2099-01-01T00:00:00.000Z"), now),
+			"a clock running ahead",
+		).toBe(nowAt);
+		expect(steerWrittenAt(steer("x.json"), now)).toBeUndefined();
 	});
 });
 

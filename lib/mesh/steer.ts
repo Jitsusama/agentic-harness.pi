@@ -587,13 +587,18 @@ function writtenAt(steer: Steer): { put: number; said: number } {
 }
 
 /**
- * When `steer` was written, as an ISO time: the millisecond its file name
- * opens with, else the time it says; none when neither can be read. The
- * launcher writes no `at`, so its name is what says.
+ * When `steer` was said, as an ISO time: the time it says, else the
+ * millisecond its file name opens with, as the launcher, which writes no
+ * `at`, leaves it; never after `now`, since a name or a clock can run
+ * ahead; none when neither can be read.
  */
-export function steerWrittenAt(steer: Steer): string | undefined {
-	const { put } = writtenAt(steer);
-	return Number.isFinite(put) ? new Date(put).toISOString() : undefined;
+export function steerWrittenAt(
+	steer: Steer,
+	now: number = Date.now(),
+): string | undefined {
+	const { said } = writtenAt(steer);
+	if (!Number.isFinite(said)) return undefined;
+	return new Date(Math.min(said, now)).toISOString();
 }
 
 /** The millisecond a steer's file name opens with. */
