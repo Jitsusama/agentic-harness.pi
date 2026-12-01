@@ -412,6 +412,16 @@ describe("a base off the trunk", () => {
 	});
 });
 
+describe("a runner that says yes to everything and prints nothing", () => {
+	it("reads no commit from a blank answer, so the range isn't refused as landed", async () => {
+		const blank: Exec = async () => ({ code: 0, stdout: "", stderr: "" });
+
+		expect(
+			await upstreamBase(blank, blank, clone, "main", "topic"),
+		).toBeUndefined();
+	});
+});
+
 describe("a checkout with no origin", () => {
 	it("reads its base as named, refusing nothing, since there is no trunk to read", async () => {
 		const repo = await freshRepo("upstream-alone");
