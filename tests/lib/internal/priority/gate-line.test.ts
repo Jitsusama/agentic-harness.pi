@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -188,7 +189,9 @@ describe("World's push gate's line of walks", () => {
 			writeFileSync(join(queue, "held.2.5.1400"), "1400 ");
 			const line = gateLineIn(runtime, reads);
 			expect(line?.waiting).toEqual([]);
-			expect(line?.holding).toEqual([1000, 1200]);
+			expect([...(line?.holding ?? [])].sort((a, b) => a - b)).toEqual([
+				1000, 1200,
+			]);
 			expect(
 				line?.turnSince,
 				"the newest of the live held tickets, not the dead one's",
@@ -214,10 +217,16 @@ describe("World's push gate's line of walks", () => {
 		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
 		const queue = join(runtime, GATE_QUEUE);
 		const starts: Record<number, number> = { 500: 7, 600: 7 };
+		// The most read is 256 bytes, so a ticket of 255 reads and one of
+		// 256 is none the gate wrote.
+		const ticket = (pid: number, bytes: number) => {
+			const said = `${pid} 7 `;
+			return `${said}${"x".repeat(bytes - said.length - 1)}\n`;
+		};
 		try {
 			mkdirSync(queue);
-			writeFileSync(join(queue, "1.1.500"), "500 7 git\n");
-			writeFileSync(join(queue, "1.2.600"), `600 7 ${"x".repeat(4096)}\n`);
+			writeFileSync(join(queue, "1.1.500"), ticket(500, 255));
+			writeFileSync(join(queue, "1.2.600"), ticket(600, 256));
 			expect(gateLineIn(runtime, (pid) => starts[pid])).toEqual({
 				waiting: [500],
 				holding: [],
@@ -242,6 +251,35 @@ describe("World's push gate's line of walks", () => {
 				waiting: [],
 				holding: [],
 			});
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("reads no line from a folder another account could write", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		const startOf = (pid: number) => (pid === 500 ? 7 : 1);
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(queue, "held.2.1.500"), "500 7 git\n");
+			chmodSync(runtime, 0o700);
+			chmodSync(queue, 0o755);
+			expect(
+				gateLineIn(runtime, startOf)?.holding,
+				"as the gate makes them",
+			).toEqual([500]);
+			chmodSync(queue, 0o777);
+			expect(
+				gateLineIn(runtime, startOf),
+				"a queue anyone writes",
+			).toBeUndefined();
+			chmodSync(queue, 0o755);
+			chmodSync(runtime, 0o770);
+			expect(
+				gateLineIn(runtime, startOf),
+				"a runtime its group writes",
+			).toBeUndefined();
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
 		}
