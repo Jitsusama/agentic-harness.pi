@@ -18,7 +18,8 @@
  * from a whole line that starts with the mark and holds the phrase
  * anywhere, so a program that rewords the rest of its line still holds
  * the clock. The end of a wait may be heard anywhere in a line, since
- * hearing one only starts the clock again.
+ * hearing one only starts the clock again. A carriage return starts a
+ * line as a newline does, since a gate may redraw its line with one.
  *
  * Whoever listens is told as a wait starts and as it ends, so a command
  * quiet for half an hour reads as waiting its turn rather than hung, and
@@ -40,11 +41,10 @@
  * hour is a step past ten minutes rather than a bound sized to every
  * push seen.
  *
- * Both clocks read `performance.now()`, which a change to the wall
- * clock doesn't move.
+ * Both clocks read the global `performance.now()`, which a change to
+ * the wall clock doesn't move, and which a test's fake timers move as
+ * they move the clocks' timers.
  */
-
-import { performance } from "node:perf_hooks";
 
 /** How a command says it waits its turn, and how long it may wait. */
 export interface Turn {
@@ -153,29 +153,40 @@ export function startClock(
 		);
 	};
 	const runFor = (): NodeJS.Timeout => setTimeout(runOut, left);
+	// Told once its clock is armed, since a listener that throws must
+	// leave the command timed.
+	const tell = (words: string): void => {
+		try {
+			told?.(words);
+		} catch {
+			// What the row shows is the listener's to keep; the clock goes on.
+		}
+	};
 	const run = (): void => {
 		const thisWait = spent();
 		waitLeft = Math.max(0, waitLeft - thisWait);
-		told?.(`its turn${at} came after ${inWords(thisWait)}`);
 		timer = runFor();
+		tell(`its turn${at} came after ${inWords(thisWait)}`);
 	};
 	const hold = (longestMs: number): void => {
 		left = Math.max(0, left - spent());
 		waits += 1;
-		told?.(`waiting its turn${at}, its clock standing still`);
 		timer = setTimeout(() => {
 			const over = waits === 1 ? "" : ` over ${waits} waits`;
 			timedOut(
 				`${command} waited its turn${at} for ${inWords(longestMs)} in all${over}, the longest its waits may take, after running ${inWords(timeoutMs - left)}`,
 			);
 		}, waitLeft);
+		tell(`waiting its turn${at}, its clock standing still`);
 	};
 
 	timer = runFor();
 	return {
 		heard(stderr) {
 			if (turn === undefined) return;
-			const text = `\n${stderr}`;
+			// A gate redrawing its line with a carriage return starts a line
+			// there as a newline does; one character for one keeps `read` true.
+			const text = `\n${stderr}`.replaceAll("\r", "\n");
 			for (;;) {
 				const found = waiting
 					? endOf(text, turn.goes, read)
@@ -220,8 +231,11 @@ interface Found {
 
 /**
  * Where the first line from `from` saying `turn`'s wait ends: a line
- * starting with its mark and, given a phrase, holding it. A line not yet
- * ended is read again once more is said, since its phrase may follow.
+ * starting with its mark and, given a phrase, holding it, the wait ending
+ * where the phrase does, so a turn said past it is heard however the line
+ * was split. A line not yet ended already holding it is a wait, since the
+ * gate may wait before it ends the line; one not holding it yet is read
+ * again once more is said, since its phrase may follow.
  */
 function waitIn(text: string, turn: Turn, from: number): Found {
 	const mark = `\n${turn.waits}`;
@@ -236,10 +250,13 @@ function waitIn(text: string, turn: Turn, from: number): Found {
 			return { end, from: end };
 		}
 		const lineEnd = text.indexOf("\n", start + 1);
-		if (lineEnd === -1) return { from: start };
-		if (text.slice(start, lineEnd).includes(turn.saying)) {
-			return { end: lineEnd, from: lineEnd };
+		const line = lineEnd === -1 ? text.length : lineEnd;
+		const said = text.slice(start, line).indexOf(turn.saying);
+		if (said !== -1) {
+			const end = start + said + turn.saying.length;
+			return { end, from: end };
 		}
+		if (lineEnd === -1) return { from: start };
 		at = lineEnd;
 	}
 }
