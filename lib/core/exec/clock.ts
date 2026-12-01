@@ -40,11 +40,10 @@
  * hour is a step past ten minutes rather than a bound sized to every
  * push seen.
  *
- * Both clocks read `performance.now()`, which a change to the wall
- * clock doesn't move.
+ * Both clocks read the global `performance.now()`, which a change to
+ * the wall clock doesn't move, and which a test's fake timers move as
+ * they move the clocks' timers.
  */
-
-import { performance } from "node:perf_hooks";
 
 /** How a command says it waits its turn, and how long it may wait. */
 export interface Turn {
@@ -248,9 +247,12 @@ function waitIn(text: string, turn: Turn, from: number): Found {
 		}
 		const lineEnd = text.indexOf("\n", start + 1);
 		if (lineEnd === -1) {
-			return text.includes(turn.saying, start)
-				? { end: text.length, from: text.length }
-				: { from: start };
+			// The wait ends where its phrase does, so a turn said past it in the
+			// same piece is read too.
+			const said = text.indexOf(turn.saying, start);
+			if (said === -1) return { from: start };
+			const end = said + turn.saying.length;
+			return { end, from: end };
 		}
 		if (text.slice(start, lineEnd).includes(turn.saying)) {
 			return { end: lineEnd, from: lineEnd };
