@@ -658,6 +658,9 @@ interface Emptied {
  * lying in a hidden folder is left to the folder: bubblewrap would make
  * its mount point in the emptied, read-only folder, fail, and refuse
  * every command, as a history file linked into a hidden zsh folder would.
+ * So is one in `~/.ssh`, which sshArgs empties before, keeping no secret
+ * there: a fenced command can plant a link where a hidden entry is
+ * missing, and one into `~/.ssh` would refuse every command after it.
  */
 function hiddenArgs(home: string, disk: Disk): string[] {
 	const emptied = hiddenIn(home).flatMap(({ path, folder }): Emptied[] => {
@@ -668,7 +671,11 @@ function hiddenArgs(home: string, disk: Disk): string[] {
 		if (folder) return kind === "folder" ? [{ over, folder }] : [];
 		return kind === "file" ? [{ over, folder }] : [];
 	});
-	const folders = emptied.filter((one) => one.folder).map((one) => one.over);
+	const ssh = sshFolder(home, disk);
+	const folders = [
+		...emptied.filter((one) => one.folder).map((one) => one.over),
+		...(ssh === undefined ? [] : [ssh]),
+	];
 	return emptied.flatMap(({ over, folder }) => {
 		if (folder) return ["--tmpfs", over, "--remount-ro", over];
 		const inEmptied = folders.some((one) => over.startsWith(`${one}/`));

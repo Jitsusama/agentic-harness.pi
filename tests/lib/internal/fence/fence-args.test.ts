@@ -1736,6 +1736,31 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		expect(given, "nor on the link itself").not.toContain(grant);
 	});
 
+	// A fenced command can write nix-offload's folder, so it can plant a
+	// link where no grant stands; sshArgs has emptied ~/.ssh read-only by
+	// then, and a bind there would refuse every command after it.
+	it("binds nothing in ~/.ssh for a link planted at a missing grant", () => {
+		const grant = `${home}/.local/state/nix-offload/nearby-granted`;
+		const key = `${home}/.ssh/id_ed25519`;
+		const laid = diskOf([key, `${tree}/.git`]);
+		const linked: Disk = {
+			...laid,
+			kind: (path) => (path === grant ? "link" : laid.kind(path)),
+			real: (path) => (path === grant ? key : undefined),
+		};
+		const given = fenceArgs(
+			{ home, runtimeDir: "/run/user/1000", cwd: tree, ownGitFolder: own },
+			linked,
+		);
+		const ssh = mountsOf(given).filter((mount) => mount.to === `${home}/.ssh`);
+
+		expect(
+			ssh.map((mount) => mount.option),
+			"~/.ssh emptied",
+		).toContain("--tmpfs");
+		expect(given, "nothing is bound over the key").not.toContain(key);
+	});
+
 	it("empties the logins pi's own tools read outside the fence, for commands and pi's file tools alike", () => {
 		const logins = [
 			`${home}/.config/agentic-harness/google/credentials.json`,
