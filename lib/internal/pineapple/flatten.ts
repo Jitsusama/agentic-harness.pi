@@ -98,14 +98,15 @@ const DELIMITER_QUOTING = /\\(.)|'([^']*)'|"([^"]*)"/g;
 /**
  * The heredoc whose `<<` is at `at`, closed by a line holding only its
  * delimiter, which a `<<-` may indent with tabs; none when it never is.
- * Its body starts on the line after its opener, or after the closer of
- * the last of `earlier` opened on the same line.
+ * Its body starts past `lineEnd`, its opener line's end, or after the
+ * closer of the last of `earlier` opened on the same line.
  */
 function heredocAt(
 	source: string,
 	at: number,
 	nested: boolean,
 	earlier: readonly Heredoc[],
+	lineEnd: number,
 ): Heredoc | undefined {
 	OPENER.lastIndex = at;
 	const opener = OPENER.exec(source);
@@ -116,8 +117,6 @@ function heredocAt(
 		(_, escaped, single, double) => escaped ?? single ?? double ?? "",
 	);
 	const openerEnd = at + whole.length;
-	const lineEnd = unquotedLineEnd(source, openerEnd);
-	if (lineEnd === undefined) return undefined;
 	const before = earlier
 		.filter((heredoc) => heredoc.lineEnd === lineEnd)
 		.at(-1);
@@ -144,37 +143,6 @@ function heredocAt(
 	}
 }
 
-/**
- * Where the line holding `from` ends: its first newline outside quotes,
- * as the shell ends a heredoc's opener line, since a quote's newline is
- * its data. A comment runs to the newline, its quotes read as text. None
- * when no newline ends it.
- */
-function unquotedLineEnd(source: string, from: number): number | undefined {
-	let at = from;
-	while (at < source.length) {
-		const char = source[at];
-		if (char === "\n") return at;
-		if (char === "#" && /[\s;&|()<>]/.test(source[at - 1] ?? "")) {
-			const end = source.indexOf("\n", at);
-			return end < 0 ? undefined : end;
-		}
-		if (char === "\\") at += 2;
-		else if (char === "$" && source[at + 1] === "'")
-			at = ansiQuoted(source, at + 2) ?? source.length;
-		else if (char === "'") {
-			const close = source.indexOf("'", at + 1);
-			at = close < 0 ? source.length : close + 1;
-		} else if (char === '"') {
-			at += 1;
-			while (at < source.length && source[at] !== '"')
-				at += source[at] === "\\" ? 2 : 1;
-			at += 1;
-		} else at += 1;
-	}
-	return undefined;
-}
-
 /** A line's heredocs, comments and `$'...'` strings, where the shell finds them. */
 interface Scanned {
 	readonly heredocs: Heredoc[];
@@ -186,11 +154,22 @@ interface Scanned {
  * Walk a line as the shell reads it, for its heredocs and comments. A
  * word is under way after any character but a blank or an operator, and
  * after a substitution's `)`, which ends no word as a subshell's does.
+ * A heredoc's body starts past the first newline this walk reaches after
+ * its `<<`, as the shell reads bodies, so a newline in a quote or a
+ * comment's quote never ends its opener line.
  */
 function scan(source: string): Scanned {
 	const heredocs: Heredoc[] = [];
 	const comments: Span[] = [];
 	const ansi: Span[] = [];
+	// The `<<` of each heredoc whose opener line hasn't ended yet.
+	const opened: { at: number; nested: boolean }[] = [];
+	const lineEnds = (lineEnd: number) => {
+		for (const { at, nested } of opened.splice(0)) {
+			const heredoc = heredocAt(source, at, nested, heredocs, lineEnd);
+			if (heredoc) heredocs.push(heredoc);
+		}
+	};
 	const bodyAt = (at: number) =>
 		heredocs.find((heredoc) => at >= heredoc.start && at < heredoc.end);
 
@@ -233,8 +212,7 @@ function scan(source: string): Scanned {
 				at += 3;
 				word = false;
 			} else if (source.startsWith("<<", at)) {
-				const heredoc = heredocAt(source, at, nested, heredocs);
-				if (heredoc) heredocs.push(heredoc);
+				opened.push({ at, nested });
 				at += 2;
 				word = false;
 			} else if (char === "(") {
@@ -246,6 +224,7 @@ function scan(source: string): Scanned {
 				word = parens.pop() ?? false;
 				at += 1;
 			} else {
+				if (char === "\n") lineEnds(at);
 				word = !/[\s;&|<>]/.test(char);
 				at += 1;
 			}

@@ -225,8 +225,6 @@ export function unwrapped(argv: string[]): string[] {
 				const next = words[at] ?? "";
 				const split = splitString(next, words[at + 1]);
 				if (split !== undefined) {
-					// A string env refuses runs nothing.
-					if (split.words === undefined) return [];
 					// env reads the words it splits as its own, options first.
 					words = [
 						...words.slice(0, at),
@@ -273,13 +271,20 @@ export function unwrapped(argv: string[]): string[] {
  * The words `env -S` splits its string into, when this is that option,
  * as getopt_long reads it: `-S` ending a cluster or holding the rest of
  * it, or `--split-string` or a start of it, and how many words it takes.
+ * A string GNU env refuses is split on blanks alone, as another env may
+ * run it so.
  */
 function splitString(
 	word: string,
 	next: string | undefined,
-): { words: string[] | undefined; takes: number } | undefined {
+): { words: string[]; takes: number } | undefined {
 	const valued = (value: string | undefined, takes: number) =>
-		value === undefined ? undefined : { words: splitWords(value), takes };
+		value === undefined
+			? undefined
+			: {
+					words: splitWords(value) ?? value.split(/\s+/).filter(Boolean),
+					takes,
+				};
 	if (word.startsWith("--")) {
 		const equals = word.indexOf("=");
 		if (!named(equals < 0 ? word : word.slice(0, equals), SPLIT, ENV))
