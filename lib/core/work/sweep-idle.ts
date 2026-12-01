@@ -33,7 +33,7 @@ import {
 	resolvedPath as resolved,
 	type UseSigns,
 } from "./in-use.ts";
-import type { IdleVerdicts } from "./sweep-idle-kept.ts";
+import { type IdleVerdicts, unanswered } from "./sweep-idle-kept.ts";
 import { reflogHeldElsewhere } from "./sweep-reflog.ts";
 import { pinnedCommit } from "./tree.ts";
 
@@ -337,9 +337,17 @@ export async function* eachIdleWorktree(
 			// What holds a tree back may have changed in the pause.
 			if (choice.heldBack?.(tree) === true) continue;
 		}
-		const settled = await nothingOnlyHere(choice.exec, tree.path);
+		// A keep git didn't answer for, a read cut off by its clock or never
+		// started, is no verdict, so it isn't remembered.
+		let silent = false;
+		const heard: Exec = async (command, args) => {
+			const read = await choice.exec(command, args);
+			if (unanswered(read)) silent = true;
+			return read;
+		};
+		const settled = await nothingOnlyHere(heard, tree.path);
 		if (settled === undefined) {
-			if (stamp !== undefined) choice.verdicts?.kept(path, stamp);
+			if (stamp !== undefined && !silent) choice.verdicts?.kept(path, stamp);
 			continue;
 		}
 		// And in the judging, whose status may take a while on a large tree,
