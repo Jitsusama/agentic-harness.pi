@@ -29,6 +29,7 @@ import {
 	readNamedHomes,
 } from "../../../../lib/internal/fence/fence-repository-homes.ts";
 import { unfencedFolder } from "../../../../lib/internal/sandbox/unfenced-folder.ts";
+import { workingBwrap } from "./working-bwrap.ts";
 
 /**
  * The fence and its named homes as a new pi process loads them, with no
@@ -73,22 +74,6 @@ function repository(path: string): string {
 	writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
 	writeFileSync(join(git, "config"), "[core]\n");
 	return git;
-}
-
-/** A bubblewrap on `PATH` that can make a namespace here, or nothing. */
-function workingBwrap(): string | undefined {
-	const found = spawnSync("bash", ["-c", "command -v bwrap"], {
-		encoding: "utf8",
-	}).stdout.trim();
-	if (!found) return undefined;
-	const tried = spawnSync(found, [
-		"--unshare-user",
-		"--ro-bind",
-		"/",
-		"/",
-		"true",
-	]);
-	return tried.status === 0 ? found : undefined;
 }
 
 /**

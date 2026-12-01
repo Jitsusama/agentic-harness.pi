@@ -12,7 +12,6 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
-	readFileSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
@@ -34,6 +33,7 @@ import {
 } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { fileToolRefusal } from "../../../../lib/internal/sandbox/sandbox-files.ts";
 import { quoted } from "../../../../lib/internal/sandbox/sandbox-shell.ts";
+import { argsReadIn, linuxFence, noDelta } from "./fence-stand-ins.ts";
 // Imported only to be named, so `--changed` runs this file when it changes.
 import "../../../support/landrun-stand-in.sh";
 
@@ -45,22 +45,6 @@ const LANDRUN_STAND_IN = fileURLToPath(
 const STORE_OFFLOAD = "/nix/store/0000-nix-offload/bin/nix-offload";
 const DRV = `/nix/store/${"a".repeat(32)}-check.drv`;
 const STORE_ENV = "/nix/store/0000-coreutils/bin/env";
-
-/**
- * `text` with the arguments bubblewrap reads from a file written into
- * it, as the text would carry them had there been no file.
- */
-function argsReadIn(text: string): string {
-	return text.replace(/--args 3 3<'([^']+)'/, (_, file: string) =>
-		readFileSync(file, "utf8").split("\0").slice(0, -1).map(quoted).join(" "),
-	);
-}
-
-/** A broker that never answers, so a test never asks the real one for a token. */
-const noCloud = () => ({ reason: "no broker in this test" });
-
-/** A mint that gives nothing, so a test never mints Delta's token. */
-const noDelta = () => undefined;
 
 /** A finder that knows `programs`, as PATH would. */
 function finder(programs: Record<string, string>) {
@@ -215,17 +199,7 @@ describe("what a session asking for the fence is given", () => {
 			landrun: "/bin/landrun",
 			"pi-github-door": "/bin/pi-github-door",
 		});
-		const fence = sandboxFor(
-			{ PI_SANDBOX: FENCE },
-			"linux",
-			withDoor,
-			undefined,
-			noCloud,
-			undefined,
-			undefined,
-			undefined,
-			noDelta,
-		);
+		const fence = linuxFence(withDoor);
 		expect(fence).toMatchObject({ githubDoor: "/bin/pi-github-door" });
 		const home = realpathSync(mkdtempSync(join(tmpdir(), "fence-door-")));
 		// Its own runtime folder, so the arguments file is always written,
@@ -261,17 +235,7 @@ describe("what a session asking for the fence is given", () => {
 	});
 
 	it("binds the session's copy of dev's settings over the person's, and names its git file to git", () => {
-		const fence = sandboxFor(
-			{ PI_SANDBOX: FENCE },
-			"linux",
-			all,
-			undefined,
-			noCloud,
-			undefined,
-			undefined,
-			undefined,
-			noDelta,
-		);
+		const fence = linuxFence(all);
 		const base = realpathSync(mkdtempSync(join(tmpdir(), "fence-dev-")));
 		const home = join(base, "home");
 		const runtimeDir = join(base, "run");

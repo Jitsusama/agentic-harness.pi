@@ -366,6 +366,13 @@ function idlePi(pid: number, sandbox: string): void {
 	});
 }
 
+/** An idle fenced pi, its keeper, and `command` run under that as pid 103. */
+function underKeeper(command: Omit<Laid, "pid" | "parent">): void {
+	idlePi(100, "fence");
+	keeper(102, 100, ONE);
+	lay({ pid: 103, parent: 102, ...command });
+}
+
 describe("the fence's census", () => {
 	it("proves a session fenced by its command's tree, whatever its presence says", () => {
 		piWithCommand(100, ONE, "fenced");
@@ -395,11 +402,7 @@ describe("the fence's census", () => {
 	// line, move the terminal or draw the rest of its line reversed
 	// (#2558's round, C and D).
 	it("prints a command's controls and format characters as their codes", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "sl\neep\u001b[2J\u202Eab",
 			mounts: MACHINE,
 			noNewPrivs: 0,
@@ -419,11 +422,7 @@ describe("the fence's census", () => {
 	// A name may spell a code itself, and must not print as the control
 	// it spells, nor be escaped twice (#2558's follow-ups).
 	it("prints a backslash in a command's name doubled, once", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "sl\\x0aeep",
 			mounts: MACHINE,
 			noNewPrivs: 0,
@@ -445,11 +444,7 @@ describe("the fence's census", () => {
 	// A presence is written by the session it names, so its address,
 	// quest and title are printed as their codes too (#2558's round, B).
 	it("prints a presence's controls and format characters as their codes", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "sleep",
 			mounts: MACHINE,
 			noNewPrivs: 0,
@@ -474,11 +469,7 @@ describe("the fence's census", () => {
 	// What a command sees in its own root it can name, so a path it
 	// shows is printed as its codes too (#2558's round, A).
 	it("prints a path a command sees as its codes", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "sleep",
 			mounts: FENCED,
 			noNewPrivs: 1,
@@ -521,11 +512,7 @@ describe("the fence's census", () => {
 	});
 
 	it("counts unfenced NoNewPrivs alone, in the machine's own mounts", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "landrun",
 			mounts: MACHINE,
 			noNewPrivs: 1,
@@ -571,11 +558,7 @@ describe("the fence's census", () => {
 	])(
 		"counts unfenced a command with both marks that still sees %s",
 		(_, path, text) => {
-			idlePi(100, "fence");
-			keeper(102, 100, ONE);
-			lay({
-				pid: 103,
-				parent: 102,
+			underKeeper({
 				name: "sleep",
 				mounts: FENCED,
 				noNewPrivs: 1,
@@ -598,11 +581,7 @@ describe("the fence's census", () => {
 	);
 
 	it("counts unfenced a command with both marks whose root can't be read", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "sleep",
 			mounts: FENCED,
 			noNewPrivs: 1,
@@ -618,11 +597,7 @@ describe("the fence's census", () => {
 	});
 
 	it("counts unfenced an end whose NoNewPrivs can't be read", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "sleep",
 			mounts: FENCED,
 			env: {},
@@ -641,11 +616,7 @@ describe("the fence's census", () => {
 	// leaves a process out (ISXEG8, 75d72817): only the keeper's own shell
 	// and tee, by what they run, are outside the fence by design.
 	it("judges a process carrying the keeper's variable that isn't the keeper or its tee", () => {
-		idlePi(100, "fence");
-		keeper(102, 100, ONE);
-		lay({
-			pid: 103,
-			parent: 102,
+		underKeeper({
 			name: "cat",
 			mounts: MACHINE,
 			noNewPrivs: 0,
