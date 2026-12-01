@@ -35,6 +35,7 @@ import {
 	uncommented,
 } from "./flatten.ts";
 import {
+	type Runs,
 	ranAtLast,
 	readsStdin,
 	runs,
@@ -543,7 +544,8 @@ function writesOf(line: CommandLine, cwd: string | undefined): WriteCall[] {
  * its here-strings, which its heredocs became, and the words and
  * here-strings of the command piped into it. That command is a shell
  * reading stdin, or ssh, whose starts alone count, as it says, behind
- * any wrapper or launcher. Nothing when it is neither.
+ * any wrapper or launcher, in any reading of a launcher's words.
+ * Nothing when it is neither.
  */
 function fedTo(
 	line: CommandLine,
@@ -551,18 +553,31 @@ function fedTo(
 	argv: string[],
 	strings: string[],
 ): { lines: string[]; runner?: string } | undefined {
-	const [program, ...args] = ranAtLast(argv);
-	const name = program?.split("/").at(-1) ?? "";
-	const shell =
-		(SHELLS.has(name) && readsStdin(args)) || sourcesStdin(name, args);
-	if (!shell && !(name === "ssh" && sshReadsStdin(args))) return undefined;
+	const readers = ranAtLast(argv).map(stdinReader);
+	const shell = readers.includes("shell");
+	const ssh = readers.includes("ssh");
+	if (!shell && !ssh) return undefined;
 	const lines = [...strings];
 	const producer = pipedInto(line, simple);
 	if (producer !== undefined) {
 		const fed = hereStrings(words(producer));
 		lines.push(...fed.own.slice(1), ...fed.strings);
 	}
-	return shell ? { lines } : { lines, runner: name };
+	return shell ? { lines } : { lines, runner: "ssh" };
+}
+
+/**
+ * Whether the program `words` run reads its commands on stdin: a shell
+ * that does, or ssh, which may run them on another machine.
+ */
+function stdinReader([program, ...args]: string[]):
+	| "shell"
+	| "ssh"
+	| undefined {
+	const name = program?.split("/").at(-1) ?? "";
+	if ((SHELLS.has(name) && readsStdin(args)) || sourcesStdin(name, args))
+		return "shell";
+	return name === "ssh" && sshReadsStdin(args) ? "ssh" : undefined;
 }
 
 /**
@@ -689,14 +704,68 @@ function launchedBy(
 ): ((dir: string | undefined) => WriteCall[]) | undefined {
 	const ran = runs(name, args);
 	if (ran === undefined) return undefined;
-	return (dir) => {
-		const at = ran.opaque === undefined ? dir : undefined;
-		const writes =
-			"line" in ran
+	return (dir) => writesRun(ran, dir);
+}
+
+/**
+ * What each reading walked so far writes, for the walk under way. The
+ * readings of a chain of runners read two ways, such as `chrt nice chrt
+ * nice ... pi`, meet again on the same words, so walking each anew
+ * doubles the time with each runner, where walking each once keeps it
+ * to the chain's length.
+ */
+let walked: Map<string, WriteCall[]> | undefined;
+
+/**
+ * What `ran` writes run in `dir`: of a command its words read more than
+ * one way, what any reading writes, each once.
+ */
+function writesRun(ran: Runs, dir: string | undefined): WriteCall[] {
+	if (walked !== undefined) return walkedOnce(walked, ran, dir);
+	const walk = new Map<string, WriteCall[]>();
+	walked = walk;
+	try {
+		return walkedOnce(walk, ran, dir);
+	} finally {
+		walked = undefined;
+	}
+}
+
+/** `writesRun`, from `walk` where it has walked `ran` in `dir` before. */
+function walkedOnce(
+	walk: Map<string, WriteCall[]>,
+	ran: Runs,
+	dir: string | undefined,
+): WriteCall[] {
+	const key = JSON.stringify([ran, dir ?? null]);
+	const known = walk.get(key);
+	if (known !== undefined) return known;
+	const writes = walkRun(ran, dir);
+	walk.set(key, writes);
+	return writes;
+}
+
+/** What `ran` writes run in `dir`, each reading walked by `writesRun`. */
+function walkRun(ran: Runs, dir: string | undefined): WriteCall[] {
+	const at = ran.opaque === undefined ? dir : undefined;
+	const writes =
+		"either" in ran
+			? onceEach(ran.either.flatMap((one) => writesRun(one, at)))
+			: "line" in ran
 				? writesInLine(ran.line, at)
 				: writeIn(unwrapped(ran.argv), at);
-		return ran.opaque === undefined ? writes : startsBy(ran.opaque, writes);
-	};
+	return ran.opaque === undefined ? writes : startsBy(ran.opaque, writes);
+}
+
+/** `writes` with each write said once, in the order first said. */
+function onceEach(writes: WriteCall[]): WriteCall[] {
+	const seen = new Set<string>();
+	return writes.filter((write) => {
+		const key = JSON.stringify(write);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 /** git's options before its verb that take the next word as their value. */

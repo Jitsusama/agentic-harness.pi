@@ -363,6 +363,9 @@ describe("writesInBash", () => {
 		held("bun --preload ./setup.ts scripts/pi-host.ts", "pi pi-host");
 		held("bun --preload=./scripts/pi-host.ts main.ts", "pi pi-host");
 		held("deno run --preload ./setup.ts scripts/pi-host.ts", "pi pi-host");
+		// A short valued option's value is no script, so the next one runs.
+		held("bun -r setup.ts scripts/pi-host.ts", "pi pi-host");
+		held("deno run -c cfg.ts scripts/pi-host.ts", "pi pi-host");
 		// A long option no list knows may take the next word as its value,
 		// so the script after that one may be what runs.
 		held("node --made-up-flag foo.js ./scripts/pi-host.mjs", "pi pi-host");
@@ -408,7 +411,37 @@ describe("writesInBash", () => {
 		held("taskset -c 1 pi -p go", "pi");
 		held("taskset 0x3 pi -p go", "pi");
 		held("chrt -f 10 pi -p go", "pi");
+		// A policy that takes no priority may be given none.
+		held("chrt --other pi -p go", "pi");
+		held("chrt -b pi -p go", "pi");
+		// chrt takes a signed priority as well as a bare one.
+		held("chrt -b +0 pi -p go", "pi");
+		held("chrt -d -T 1000 -P 2000 -D 2000 0 pi -p go", "pi");
+		held(
+			"chrt --deadline --sched-runtime 1000 --sched-period 2000 --sched-deadline 2000 0 pi -p go",
+			"pi",
+		);
+		// Each chrt doubles the readings, which meet again on the same
+		// words, so each is walked once. Walked anew, 40 of them take 2^40
+		// walks, and the run never ends.
+		held(`${"chrt nice ".repeat(40)}pi -p go`, "pi");
 		held("script -qc 'pi -p go' /dev/null", "pi");
+		held("script -qc'pi -p go' /dev/null", "pi");
+		held("script -cpi /dev/null", "pi");
+		held("script -O log.txt -qc 'pi -p go'", "pi");
+		// BSD's and macOS's script runs the words after its file.
+		held("script -q /dev/null pi -p go", "pi");
+		held("script -t 0 -q out.log pi -p go", "pi");
+		// A -c past the command BSD's runs is that command's own word.
+		held("script -q /dev/null pi -p go -c x", "pi");
+		held("script -q /dev/null pi -c 'keep going'", "pi");
+		held("script -q /dev/null taskset -c 1 pi -p go", "pi");
+		// util-linux's reads a -c given after its file.
+		held("script -q /dev/null -c 'pi -p go'", "pi");
+		// util-linux's -t takes its file only joined, so -c is the next word.
+		held("script -t -c 'pi -p go' log", "pi");
+		// An abbreviated long option names no value the guard knows of.
+		held("script --log-o log out -c 'pi -p go'", "pi");
 		held("script --command='pi -p go' /dev/null", "pi");
 		held("mycelium start --need machine=mac -- worker", "mycelium start");
 		held("mycelium carry QEST-X --to mac", "mycelium carry");
@@ -435,6 +468,13 @@ describe("writesInBash", () => {
 			"node -C dev tool.mjs scripts/pi-host.ts",
 			// A --test after the script is the script's own word.
 			"node tool.mjs --test scripts/pi-host.ts",
+			// A runner's flags take no value, so the script after one runs.
+			"node --no-warnings tool.mjs scripts/pi-host.ts",
+			"node --experimental-strip-types tool.ts scripts/pi-host.ts",
+			"node --watch tool.mjs scripts/pi-host.ts",
+			"tsx --no-cache tool.ts scripts/pi-host.ts",
+			"bun --hot tool.ts scripts/pi-host.ts",
+			"deno run --allow-all tool.ts scripts/pi-host.ts",
 		])
 			expect(start(command), command).toEqual([]);
 	});
@@ -479,6 +519,10 @@ describe("writesInBash", () => {
 			"taskset -p 0x3 4242",
 			"chrt -p 10 4242",
 			"taskset -c 1 cat scripts/pi-host.ts",
+			// script given only its file records a shell, no command.
+			"script -q out.log",
+			"script -O pi.log -q /dev/null",
+			"script -q /dev/null htop",
 		]) {
 			expect(start(command), command).toEqual([]);
 		}
@@ -659,6 +703,13 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | sh -", "pi");
 		held("cat <<EOF > f\n$(pi -p go)\nEOF", "pi");
 		held("echo 'pi -p go' | nice bash", "pi");
+		// chrt reads two ways, a priority given or not, and either feeds bash.
+		held("echo 'pi -p go' | chrt -f 10 bash", "pi");
+		held("echo 'pi -p go' | chrt -b bash", "pi");
+		// Only the reading with no priority has bash read its stdin.
+		held("echo 'pi -p go' | chrt -b bash -s", "pi");
+		held("echo 'pi -p go' | ssh mac chrt -f 10 bash", "ssh pi");
+		held("echo 'pi -p go' | ssh mac chrt -b bash -s", "ssh pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
 		expect(actions("cat <<'EOF' > f\n$(pi -p go)\nEOF")).toEqual([]);
 	});

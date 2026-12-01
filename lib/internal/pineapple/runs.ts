@@ -16,25 +16,29 @@
  * another, and is no wall against a session set on getting past it.
  */
 
-/** What a command runs: its words, or a line a shell reads. */
+import {
+	givenLine,
+	type LineOptions,
+	type Options,
+	optionsEnd,
+	takesNext,
+} from "./options.ts";
+
+/**
+ * What a command runs: its words, a line a shell reads, or, where its
+ * words read more than one way and which one runs isn't known from
+ * them, each reading, every one of which is judged.
+ */
 export type Runs =
 	| { readonly argv: string[]; readonly opaque?: string }
-	| { readonly line: string; readonly opaque?: string };
+	| { readonly line: string; readonly opaque?: string }
+	| { readonly either: readonly Runs[]; readonly opaque?: string };
 
 /** Shells, whose `-c` runs a line of its own. */
 export const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 
 /** A shell's options word that holds `-c`, alone or among others. */
 const RUNS_LINE = /^-[A-Za-z]*c[A-Za-z]*$/;
-
-/**
- * A program's options: the single letters that take a value, and the
- * long options that do, written without their `=`.
- */
-interface Options {
-	readonly letters: string;
-	readonly long?: ReadonlySet<string>;
-}
 
 /** Words that run the command after them: their options, and how many words they take. */
 const WRAPPERS = new Map<string, Options & { readonly takes: number }>([
@@ -155,11 +159,20 @@ const LAUNCHERS = new Map<string, Options>([
  * Programs that run a command after their options and one word of
  * their own, the cpus `taskset` pins it to or the priority `chrt` gives
  * it. Given `-p`, the word left is a running process's id, which
- * starts nothing.
+ * starts nothing. One whose word `mayLack` may be left out, as chrt's
+ * priority is for a policy that takes none, is read both with it and
+ * without.
  */
-const PINNERS = new Map<string, Options>([
+const PINNERS = new Map<string, Options & { readonly mayLack?: boolean }>([
 	["taskset", { letters: "" }],
-	["chrt", { letters: "T", long: new Set(["--sched-runtime"]) }],
+	[
+		"chrt",
+		{
+			letters: "TPD",
+			long: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]),
+			mayLack: true,
+		},
+	],
 ]);
 
 /** ssh's options. */
@@ -257,35 +270,6 @@ const SCREEN_REACHES = new Set([
 ]);
 
 /**
- * Where a program's own options end: the index of its first word that
- * isn't one, past a `--`. A short option whose last letter takes a value
- * takes the next word; one whose value follows its letter, or a long
- * option written with `=`, takes none.
- */
-function optionsEnd(args: string[], options: Options, from = 0): number {
-	let at = from;
-	while (at < args.length) {
-		const word = args[at] ?? "";
-		if (word === "--") return at + 1;
-		if (!word.startsWith("-") || word === "-") return at;
-		at += takesNext(word, options) ? 2 : 1;
-	}
-	return at;
-}
-
-/** Whether an option word takes the word after it as its value. */
-function takesNext(word: string, options: Options): boolean {
-	if (word.startsWith("--"))
-		return !word.includes("=") && (options.long?.has(word) ?? false);
-	const letters = word.slice(1);
-	for (let at = 0; at < letters.length; at += 1) {
-		if (options.letters.includes(letters[at] ?? ""))
-			return at === letters.length - 1;
-	}
-	return false;
-}
-
-/**
  * Privilege wrappers that open a shell of their own, reading stdin, when
  * left with no command: given one of these options, or, for `run0`, any.
  */
@@ -298,49 +282,45 @@ const OPENS_SHELL = new Map<string, RegExp>([
 /** The shell a wrapper with no command opens, standing for any. */
 const OPENED = ["sh"];
 
-/** su's long options that hand it a line to run. */
-const SU_LINES = new Set(["--command", "--session-command"]);
+/** su's options: `-s /bin/zsh` takes a value, `--command` a line. */
+const SU: LineOptions = {
+	letters: "sgGw",
+	long: new Set([
+		"--shell",
+		"--group",
+		"--supp-group",
+		"--whitelist-environment",
+	]),
+	lines: new Set(["--command", "--session-command"]),
+};
 
-/** su's long options that take the next word as their value. */
-const SU_LONG_VALUED = new Set([
-	"--shell",
-	"--group",
-	"--supp-group",
-	"--whitelist-environment",
-]);
-
-/** su's short options that take a value, as `-s /bin/zsh` does. */
-const SU_VALUED = "sgGw";
+/** util-linux script's options: `-O log` takes a value, `--command` a line. */
+const SCRIPT: LineOptions = {
+	letters: "BIOTmEo",
+	long: new Set([
+		"--log-in",
+		"--log-out",
+		"--log-io",
+		"--log-timing",
+		"--logging-format",
+		"--echo",
+		"--output-limit",
+	]),
+	lines: new Set(["--command"]),
+};
 
 /**
- * The line su runs, read as getopt reads its words wherever they sit:
- * from `-c`, alone or in a cluster such as `-lc`, its line the rest of
- * the cluster or else the next word, or from `--command` or
- * `--session-command`; none when it is given no line and opens a shell.
+ * BSD's and macOS's script's options, `-t 0` taking a value, read with
+ * util-linux's: past them, its file and the words it runs.
  */
+const SCRIPT_WORDS: Options = {
+	letters: `${SCRIPT.letters}t`,
+	long: SCRIPT.long,
+};
+
+/** The line su runs, as `givenLine` reads it. */
 function suLine(args: string[]): string | undefined {
-	for (let at = 0; at < args.length; at += 1) {
-		const word = args[at] ?? "";
-		if (word === "--") return undefined;
-		if (word.startsWith("--")) {
-			const equals = word.indexOf("=");
-			const name = equals < 0 ? word : word.slice(0, equals);
-			const value = equals < 0 ? undefined : word.slice(equals + 1);
-			if (SU_LINES.has(name)) return value ?? args[at + 1];
-			if (SU_LONG_VALUED.has(name) && value === undefined) at += 1;
-			continue;
-		}
-		if (!word.startsWith("-") || word === "-") continue;
-		for (let letter = 1; letter < word.length; letter += 1) {
-			const option = word[letter] ?? "";
-			if (option !== "c" && !SU_VALUED.includes(option)) continue;
-			const joined = word.slice(letter + 1);
-			if (option === "c") return joined === "" ? args[at + 1] : joined;
-			if (joined === "") at += 1;
-			break;
-		}
-	}
-	return undefined;
+	return givenLine(args, SU);
 }
 
 /**
@@ -476,19 +456,27 @@ const LAUNCHED_DEPTH = 8;
  * The words of the program a command runs at last, past every wrapper
  * and every launcher that hands its words on, such as `nice`, `setsid`
  * or `flock`; an opaque runner, or one handing on a line, is where it
- * stops.
+ * stops. A launcher whose words read more than one way gives each
+ * reading's program, as any of them may be the one that runs.
  */
-export function ranAtLast(argv: string[]): string[] {
-	let words = unwrapped(argv);
-	for (let depth = 0; depth < LAUNCHED_DEPTH; depth += 1) {
-		const [program, ...args] = words;
-		if (program === undefined) return words;
-		const ran = runs(program.split("/").at(-1) ?? "", args);
-		if (ran === undefined || !("argv" in ran) || ran.opaque !== undefined)
-			return words;
-		words = unwrapped(ran.argv);
-	}
-	return words;
+export function ranAtLast(argv: string[]): string[][] {
+	return ranAtLastFrom(unwrapped(argv), 0);
+}
+
+/** `ranAtLast` from `words`, `depth` launchers in. */
+function ranAtLastFrom(words: string[], depth: number): string[][] {
+	const [program, ...args] = words;
+	if (program === undefined || depth >= LAUNCHED_DEPTH) return [words];
+	const ran = runs(program.split("/").at(-1) ?? "", args);
+	return ran === undefined ? [words] : handedOn(ran, words, depth);
+}
+
+/** What each reading of `ran`, launched by `words`, runs at last. */
+function handedOn(ran: Runs, words: string[], depth: number): string[][] {
+	if (ran.opaque !== undefined || "line" in ran) return [words];
+	if ("either" in ran)
+		return ran.either.flatMap((one) => handedOn(one, words, depth));
+	return ranAtLastFrom(unwrapped(ran.argv), depth + 1);
 }
 
 /**
@@ -501,9 +489,12 @@ export function sshReadsStdin(args: string[]): boolean {
 	const there = args.slice(optionsEnd(args, SSH, host + 1)).join(" ");
 	const command = there.split(/\s+/).filter(Boolean);
 	if (command.length === 0) return true;
-	const [program, ...rest] = ranAtLast(command);
-	if (program === undefined) return false;
-	return SHELLS.has(program.split("/").at(-1) ?? "") && readsStdin(rest);
+	return ranAtLast(command).some(
+		([program, ...rest]) =>
+			program !== undefined &&
+			SHELLS.has(program.split("/").at(-1) ?? "") &&
+			readsStdin(rest),
+	);
 }
 
 /** What a command runs of another command, if it runs one. */
@@ -547,7 +538,11 @@ export function runs(name: string, args: string[]): Runs | undefined {
 	}
 	const pinner = PINNERS.get(name);
 	if (pinner !== undefined) {
-		return argvFrom(args.slice(optionsEnd(args, pinner) + 1));
+		const end = optionsEnd(args, pinner);
+		return eitherOf([
+			argvFrom(args.slice(end + 1)),
+			pinner.mayLack ? argvFrom(args.slice(end)) : undefined,
+		]);
 	}
 	const launcher = LAUNCHERS.get(name);
 	return launcher === undefined
@@ -583,15 +578,15 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 	[
 		"script",
 		(args) => {
-			// `-c` may end a cluster, as in `-qc`, or `--command` carry `=`.
-			const joined = args.find((word) => word.startsWith("--command="));
-			if (joined !== undefined)
-				return { line: joined.slice("--command=".length) };
-			const flag = args.findIndex(
-				(word) => word === "--command" || /^-[A-Za-z]*c$/.test(word),
-			);
-			const line = flag < 0 ? undefined : args[flag + 1];
-			return line === undefined ? undefined : { line };
+			// util-linux's runs the line a -c gives it, wherever the -c sits;
+			// BSD's has no -c and runs the words after its file, a -c among
+			// them that command's own. Which script this is isn't known from
+			// its words, so both readings are judged.
+			const line = givenLine(args, SCRIPT);
+			return eitherOf([
+				line === undefined ? undefined : { line },
+				argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1)),
+			]);
 		},
 	],
 ]);
@@ -796,4 +791,10 @@ function terminals(): [string, (args: string[]) => Runs | undefined][] {
 /** The words a runner runs, or nothing when there are none. */
 function argvFrom(argv: string[]): Runs | undefined {
 	return argv.length === 0 ? undefined : { argv };
+}
+
+/** What a command runs read each of `readings`' ways, those that run something. */
+function eitherOf(readings: (Runs | undefined)[]): Runs | undefined {
+	const found = readings.filter((ran) => ran !== undefined);
+	return found.length < 2 ? found[0] : { either: found };
 }

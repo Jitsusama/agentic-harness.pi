@@ -109,7 +109,10 @@ export function startIn(name: string, args: string[]): WriteCall | undefined {
 		return { action: program, kind: "start" };
 	}
 	const valued = RUNNER_VALUED.get(name);
-	const at = valued === undefined ? -1 : scriptAt(args, valued);
+	const at =
+		valued === undefined
+			? -1
+			: scriptAt(args, valued, RUNNER_FLAGS.get(name) ?? new Set());
 	const preloaded =
 		valued === undefined
 			? []
@@ -173,7 +176,9 @@ const NODE_VALUED = [
  * Each runner's options whose value is the next word, so that word
  * isn't taken for the script it runs. Each runner has its own, since
  * one option means two things: node's `-r` loads a module, deno's
- * reloads and takes no value.
+ * reloads and takes no value. A long one listed here changes nothing
+ * held, since `scriptAt` reads past any long option it doesn't know as
+ * well; a short one does, and the list keeps the reading exact.
  */
 const RUNNER_VALUED = new Map<string, Set<string>>([
 	["node", new Set(NODE_VALUED)],
@@ -201,6 +206,64 @@ const RUNNER_VALUED = new Map<string, Set<string>>([
 	],
 ]);
 
+/** node's long options that take no value, which tsx's take too. */
+const NODE_FLAGS = [
+	"--test",
+	"--test-only",
+	"--watch",
+	"--watch-preserve-output",
+	"--no-warnings",
+	"--no-deprecation",
+	"--trace-warnings",
+	"--trace-deprecation",
+	"--throw-deprecation",
+	"--pending-deprecation",
+	"--experimental-strip-types",
+	"--no-experimental-strip-types",
+	"--experimental-transform-types",
+	"--experimental-vm-modules",
+	"--experimental-test-coverage",
+	"--enable-source-maps",
+	"--expose-gc",
+	"--inspect",
+	"--inspect-brk",
+	"--inspect-wait",
+	"--preserve-symlinks",
+	"--preserve-symlinks-main",
+	"--abort-on-uncaught-exception",
+	"--disable-sigusr1",
+	"--frozen-intrinsics",
+	"--no-addons",
+];
+
+/**
+ * Each runner's long options that take no value, so the word after one
+ * may be the script it runs, not that option's value.
+ */
+const RUNNER_FLAGS = new Map<string, ReadonlySet<string>>([
+	["node", new Set(NODE_FLAGS)],
+	["tsx", new Set([...NODE_FLAGS, "--no-cache"])],
+	["bun", new Set(["--watch", "--hot", "--smol", "--bun", "--silent"])],
+	[
+		"deno",
+		new Set([
+			"--allow-all",
+			"--allow-read",
+			"--allow-write",
+			"--allow-net",
+			"--allow-env",
+			"--allow-run",
+			"--allow-ffi",
+			"--allow-sys",
+			"--no-check",
+			"--no-prompt",
+			"--watch",
+			"--quiet",
+			"--unstable",
+		]),
+	],
+]);
+
 /**
  * Whether the runner `name`, given `before` ahead of its first script,
  * runs tests: then it runs every file it is named, not only the first.
@@ -212,10 +275,20 @@ function testsIn(name: string, before: string[]): boolean {
 
 /**
  * Whether `word` is a long option no list knows, giving no value after
- * `=`, so the next word may be its value rather than the script.
+ * `=`, so the next word may be its value rather than the script. A
+ * runner's own flags take none.
  */
-function mayTakeNext(word: string, valued: Set<string>): boolean {
-	return word.startsWith("--") && !word.includes("=") && !valued.has(word);
+function mayTakeNext(
+	word: string,
+	valued: Set<string>,
+	flags: ReadonlySet<string>,
+): boolean {
+	return (
+		word.startsWith("--") &&
+		!word.includes("=") &&
+		!valued.has(word) &&
+		!flags.has(word)
+	);
 }
 
 /** A word naming a script a runner can run or load. */
@@ -230,13 +303,17 @@ const SCRIPT = /\.[cm]?[jt]s$/;
  * loaded first: a start is held rather than missed. -1 when it runs
  * none.
  */
-function scriptAt(args: string[], valued: Set<string>): number {
+function scriptAt(
+	args: string[],
+	valued: Set<string>,
+	flags: ReadonlySet<string>,
+): number {
 	const isScript = (word: string, at: number): boolean =>
 		!word.startsWith("-") &&
 		!valued.has(args[at - 1] ?? "") &&
 		SCRIPT.test(word);
 	let found = args.findIndex(isScript);
-	while (found > 0 && mayTakeNext(args[found - 1] ?? "", valued)) {
+	while (found > 0 && mayTakeNext(args[found - 1] ?? "", valued, flags)) {
 		const from = found + 1;
 		const next = args
 			.slice(from)

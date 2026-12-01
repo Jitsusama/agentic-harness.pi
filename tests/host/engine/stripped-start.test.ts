@@ -5,12 +5,13 @@
  * one the cache stands aside on, so only this lane sees it keep anything
  * (scripts/pi-host.test.ts checks the order on any node).
  */
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { whyNot } from "../../../lib/internal/stripped-source.mjs";
 import { ROOT_FILE } from "../../../lib/internal/stripped-source-sweep.mjs";
 import { hostNodeFor } from "../end-to-end/support/host-pi.ts";
 
@@ -26,17 +27,42 @@ const SCRIPT = join(
 /** How long a host refused for want of its proof may take, under a busy machine. */
 const ONE_RUN_MS = 20_000;
 
+/**
+ * What the cache reads of the node it runs in, said as JSON: its
+ * version and its hooks. Whether it strips types and keeps source maps
+ * is the host's start's to say, not the node's.
+ */
+const NODE_FACTS = `
+const m = require("node:module");
+console.log(JSON.stringify({
+	version: process.version,
+	hooks: typeof m.registerHooks === "function" && typeof m.stripTypeScriptTypes === "function",
+}));
+`;
+
 let node = "";
 let home = "";
 beforeEach(({ skip }) => {
 	node = hostNodeFor(skip);
+	// A host's node the cache stands aside on keeps nothing to find, so
+	// it is asked what the cache asks of the node it runs in.
+	const aside = whyNot({
+		env: {},
+		typescript: "strip",
+		sourceMaps: false,
+		...JSON.parse(execFileSync(node, ["-e", NODE_FACTS], { encoding: "utf8" })),
+	});
+	if (aside !== undefined) skip(`the host's node: ${aside}`);
 	home = realpathSync(mkdtempSync(join(tmpdir(), "h2-stripped-start-")));
 });
 afterEach(() => {
 	rmSync(home, { recursive: true, force: true });
 });
 
-/** The entries the cache kept under `home`, by name, its root files aside. */
+/**
+ * The entries the cache kept under `home`, by name: whole ones, not its
+ * root files or a write's `.part` left torn.
+ */
 function keptUnder(state: string): string[] {
 	return readdirSync(
 		join(state, "pi", "agentic-harness.pi", "stripped-source"),
@@ -45,7 +71,12 @@ function keptUnder(state: string): string[] {
 			withFileTypes: true,
 		},
 	)
-		.filter((entry) => entry.isFile() && entry.name !== ROOT_FILE)
+		.filter(
+			(entry) =>
+				entry.isFile() &&
+				entry.name !== ROOT_FILE &&
+				!entry.name.endsWith(".part"),
+		)
 		.map((entry) => entry.name);
 }
 
