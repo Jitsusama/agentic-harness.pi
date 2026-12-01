@@ -110,7 +110,8 @@ export async function scopeSettingHere(
 		name: `${process.pid}-${randomUUID().slice(0, 8)}`,
 	};
 	// Where the system has no systemd-run, serverStart makes no scope.
-	const run = setting.find("systemd-run") ?? "systemd-run";
+	const run = setting.find("systemd-run");
+	if (run === undefined) return setting;
 	const trying = serverStart([run, "--version"], {
 		...setting,
 		name: `tried-${setting.name}`,

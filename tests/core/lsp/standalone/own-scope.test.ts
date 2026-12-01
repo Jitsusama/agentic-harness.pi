@@ -172,9 +172,8 @@ function systemdRunKnowsExpansion(): boolean {
 
 /**
  * A runtime folder of its own whose bus and manager's socket are the
- * user's, so a scope tried
- * there is tried afresh, and how to break that bus, as a user manager
- * that stops answering does.
+ * user's, so a scope tried there is tried afresh, and how to break
+ * them, as a user manager that stops answering does.
  */
 function ownWayToTheManager() {
 	const folder = mkdtempSync(join(tmpdir(), "lsp-own-way-"));
@@ -193,6 +192,29 @@ function ownWayToTheManager() {
 			rmSync(manager);
 			rmSync(bus);
 			writeFileSync(bus, "");
+		},
+	};
+}
+
+/**
+ * Each systemd-run spawned until `stop`, and whether it was spawned
+ * staying with pi, through node's own spawn every child goes through.
+ */
+function watchingSystemdRuns() {
+	// Node's own spawn, which its types leave out.
+	const prototype = ChildProcess.prototype as unknown as {
+		spawn: (this: ChildProcess, options: { file: string }) => unknown;
+	};
+	const spawn = prototype.spawn;
+	const staying: boolean[] = [];
+	prototype.spawn = function watched(options) {
+		if (options.file.endsWith("/systemd-run")) staying.push(stayingWithPi());
+		return spawn.call(this, options);
+	};
+	return {
+		staying,
+		stop: () => {
+			prototype.spawn = spawn;
 		},
 	};
 }
@@ -239,6 +261,50 @@ describe.skipIf(!scoped)("the first scope tried", () => {
 		}
 	});
 
+	it("forgets only its own way's answer, and never one tried after it", async () => {
+		const mine = ownWayToTheManager();
+		const other = ownWayToTheManager();
+		try {
+			const first = await scopeSettingHere(mine.env);
+			await scopeSettingHere(other.env);
+			first.forget?.();
+			const newer = await scopeSettingHere(mine.env);
+			expect(newer.unmade, "tried again on its own way").toBeUndefined();
+			mine.break();
+			other.break();
+
+			first.forget?.();
+
+			expect(
+				(await scopeSettingHere(mine.env)).unmade,
+				"the answer tried after it, kept",
+			).toBeUndefined();
+			expect(
+				(await scopeSettingHere(other.env)).unmade,
+				"another way's answer, kept",
+			).toBeUndefined();
+		} finally {
+			rmSync(mine.folder, { recursive: true, force: true });
+			rmSync(other.folder, { recursive: true, force: true });
+		}
+	});
+
+	// Placed in jobs before systemd-run moves it, it would leave its scope
+	// empty, so systemd would refuse the first scope tried.
+	it("is tried where pi is, out of pi's placement", async () => {
+		const way = ownWayToTheManager();
+		const runs = watchingSystemdRuns();
+		try {
+			const tried = await scopeSettingHere(way.env);
+
+			expect(tried.unmade).toBeUndefined();
+			expect(runs.staying, "tried once, staying with pi").toEqual([true]);
+		} finally {
+			runs.stop();
+			rmSync(way.folder, { recursive: true, force: true });
+		}
+	});
+
 	// It runs outside any fence, so a program the fence's PATH finds
 	// first would run there unfenced.
 	it("runs the system's own program, never one its environment's PATH finds", async () => {
@@ -257,7 +323,8 @@ describe.skipIf(!scoped)("the first scope tried", () => {
 			});
 
 			expect(tried.unmade).toBeUndefined();
-			expect(existsSync(ran), "the planted true ran").toBe(false);
+			expect(tried.forget, "a scope was tried").toBeDefined();
+			expect(existsSync(ran), "a planted program ran").toBe(false);
 		} finally {
 			rmSync(way.folder, { recursive: true, force: true });
 		}
@@ -382,23 +449,16 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 	// Placed in jobs before systemd-run moves it, it would leave its
 	// scope empty, so systemd would refuse it.
 	it("is spawned where pi is, out of pi's placement", async () => {
-		const spawned: { file: string; staying: boolean }[] = [];
-		const spawn = ChildProcess.prototype.spawn;
-		const spy = vi
-			.spyOn(ChildProcess.prototype, "spawn")
-			.mockImplementation(function (this: ChildProcess, options) {
-				spawned.push({ file: options.file, staying: stayingWithPi() });
-				return spawn.call(this, options);
-			});
+		// Its way to the manager was tried as this file loaded, so the one
+		// systemd-run here is the server's own.
+		const runs = watchingSystemdRuns();
 		try {
 			server = await StandaloneServer.start(config, dir, process.execPath);
 		} finally {
-			spy.mockRestore();
+			runs.stop();
 		}
 
-		expect(spawned.filter(({ file }) => file.endsWith("/systemd-run"))).toEqual(
-			[expect.objectContaining({ staying: true })],
-		);
+		expect(runs.staying).toEqual([true]);
 	}, 15_000);
 
 	it("describes its scope as a language server, never by the fence's text", async () => {
