@@ -88,6 +88,7 @@ import {
 	nothingButItsBranch,
 	stillNothingOnlyHere,
 } from "./sweep-idle.ts";
+import { IDLE_KEPT, idleVerdictsAt } from "./sweep-idle-kept.ts";
 import {
 	branchesKeptFor,
 	KEPT_BRANCHES,
@@ -355,6 +356,11 @@ export interface SweepOutcome {
 	 */
 	idleWorktreesLeft?: number;
 	/**
+	 * How many day-idle worktrees it passed over unjudged, an earlier
+	 * sweep having kept each at a stamp that still reads the same.
+	 */
+	idleStood?: number;
+	/**
 	 * Whether `stopsJudgingAt` came before or during the idle phase, which
 	 * then took nothing more.
 	 */
@@ -591,6 +597,19 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		const began = awake();
 		const spent = () =>
 			idleWithinMs !== undefined && awake() - began >= idleWithinMs;
+		// Kept beside the lock, as one sweep at a time holds it.
+		const kept = idleVerdictsAt(
+			join(dirname(deps.lockPath), IDLE_KEPT),
+			deps.exec,
+		);
+		const verdicts = {
+			...kept,
+			stands: (path: string, stamp: string) => {
+				const stood = kept.stands(path, stamp);
+				if (stood) outcome.idleStood = (outcome.idleStood ?? 0) + 1;
+				return stood;
+			},
+		};
 		try {
 			const askedAt = (path: string, key?: string) =>
 				deps.memory.askedAt(path, key);
@@ -645,6 +664,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				left: (count: number) => {
 					outcome.idleWorktreesLeft = count;
 				},
+				verdicts,
 			};
 			// The worktrees pause between themselves, before each is judged, so
 			// a tree held back in the pause is never judged.
@@ -690,6 +710,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			// and the dev shells' roots to go as before.
 			outcome.idleUnjudged = messageOf(error);
 		}
+		kept.save();
 		// After a lost lock this pass returns at once, judging nothing, and
 		// says how many it left as a stopped one does.
 		outcome.idleMs = Math.round(awake() - began);

@@ -33,6 +33,7 @@ import {
 	resolvedPath as resolved,
 	type UseSigns,
 } from "./in-use.ts";
+import type { IdleVerdicts } from "./sweep-idle-kept.ts";
 import { reflogHeldElsewhere } from "./sweep-reflog.ts";
 import { pinnedCommit } from "./tree.ts";
 
@@ -136,6 +137,14 @@ export interface IdleChoice extends UseSigns {
 	 * so takes are spaced; none, by default.
 	 */
 	pause?(): Promise<void>;
+	/**
+	 * The worktrees earlier sweeps judged and kept, each at a stamp of
+	 * what its keeping rested on: one whose stamp reads the same now is
+	 * passed over unjudged, costing no walk, take or pause, and one judged
+	 * and kept is remembered at the stamp read before its judging. None
+	 * by default, judging every one.
+	 */
+	verdicts?: IdleVerdicts;
 }
 
 /**
@@ -252,6 +261,8 @@ export async function* eachIdleSnapshot(
  * keep its branch for, or it has a change, an untracked file, an ignored
  * file, a stash on its branch, a head no remote-tracking branch holds, a
  * commit only its own HEAD's reflog holds, or no branch checked out.
+ * One `choice.verdicts` says an earlier sweep kept, at a stamp that
+ * still reads the same, is passed over unjudged.
  * Throws, as {@link eachIdleSnapshot} does, when the machine can't say
  * which processes hold them.
  */
@@ -309,6 +320,12 @@ export async function* eachIdleWorktree(
 			return;
 		}
 		if (busy.has(path) || choice.heldBack?.(tree) === true) continue;
+		// Read before the pause and the judging, so a tree that moves while
+		// it is judged reads differently next time and is judged again.
+		const stamp = await choice.verdicts?.stamp(path, usedAt);
+		if (stamp !== undefined && choice.verdicts?.stands(path, stamp) === true) {
+			continue;
+		}
 		if (!paused && choice.pause !== undefined) {
 			await choice.pause();
 			paused = true;
@@ -321,9 +338,13 @@ export async function* eachIdleWorktree(
 			if (choice.heldBack?.(tree) === true) continue;
 		}
 		const settled = await nothingOnlyHere(choice.exec, tree.path);
+		if (settled === undefined) {
+			if (stamp !== undefined) choice.verdicts?.kept(path, stamp);
+			continue;
+		}
 		// And in the judging, whose status may take a while on a large tree,
 		// so the last look comes just before the tree is given to be taken.
-		if (settled === undefined || choice.heldBack?.(tree) === true) continue;
+		if (choice.heldBack?.(tree) === true) continue;
 		given += 1;
 		paused = false;
 		yield { tree, usedAt, ...settled };
