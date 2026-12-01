@@ -1039,6 +1039,19 @@ describe("writesInBash", () => {
 		held("cat <<EOF $[\n1]; pi -p go\nEOF", "pi");
 		held("cat <<EOF; ((\n1)); pi -p go\nEOF", "pi");
 		held("cat <<EOF $(( 1\n)); pi -p go\nEOF", "pi");
+		// Brackets in arithmetic nest, and a `#` or `<<` in it is no comment
+		// or heredoc.
+		held("cat <<EOF $[a[0]\n]; pi -p go\nEOF", "pi");
+		held("echo $[ 0 #$(pi -p go) ]", "pi");
+		held("(( 0 #$(pi -p go) ))", "pi");
+		held("cat <<EOF; (( 1<<2 ))\nEOF\npi -p go\n2", "pi");
+		held("cat <<EOF $[1<<2]\nEOF\npi -p go\n2", "pi");
+		// A process substitution's subshell is no arithmetic, and one that
+		// closes on a single `)` is a subshell in a subshell.
+		held("cat <<EOF <((true)\n); pi -p go\nEOF", "pi");
+		held("cat <<EOF $(((true) ; true)\ntrue); pi -p go\nEOF", "pi");
+		// Only a `$(` opens a substitution in an expansion.
+		held(`cat <<EOF ${expansion}x-$)\n}; pi -p go\nEOF`, "pi");
 		for (const command of [
 			// A subshell's newline does end the opener line.
 			"cat <<EOF; (\ntrue); pi -p go\nEOF",
@@ -1048,6 +1061,12 @@ describe("writesInBash", () => {
 			`cat <<EOF ${expansion}x:- #}\npi -p go\nEOF`,
 			`cat <<EOF ${expansion}x%(*}\npi -p go\nEOF`,
 			`cat <<EOF ${expansion}x-)}\npi -p go\nEOF`,
+			`cat <<EOF ${expansion}x-$)}\npi -p go\nEOF`,
+			// As does arithmetic or a subshell closed there.
+			"cat <<EOF $[a[0]]\npi -p go\nEOF",
+			"cat <<EOF; ((true) )\npi -p go\nEOF",
+			"cat <<EOF <((true))\npi -p go\nEOF",
+			"cat <<EOF; (( 1<<2 ))\npi -p go\nEOF",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
