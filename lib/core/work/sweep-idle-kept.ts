@@ -155,10 +155,12 @@ export function idleVerdictsAt(
 			const head = await git("symbolic-ref", "--quiet", "HEAD");
 			if (head.code !== 0) return undefined;
 			const branch = head.stdout.trim();
+			// Not `--git-dir`, which the fence's git guard reads as the
+			// caller naming its own git folder and lets by unchecked.
 			const dirs = await git(
 				"rev-parse",
 				"--path-format=absolute",
-				"--git-dir",
+				"--absolute-git-dir",
 				"--git-common-dir",
 			);
 			const [own, common] = dirs.stdout.trim().split("\n");

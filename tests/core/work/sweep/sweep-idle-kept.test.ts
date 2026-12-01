@@ -100,6 +100,26 @@ describe("remembering the idle worktrees a sweep kept", () => {
 		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
 	});
 
+	it("asks git nothing the fence's guard would let by unchecked", async () => {
+		// The guard runs a call naming `--git-dir` as its caller chose,
+		// without checking the tree's own git file.
+		const setup = await setUp();
+		await withNotes(setup, "stamped");
+		const asked: string[][] = [];
+		const recording: Exec = async (command, args) => {
+			asked.push([...args]);
+			return await exec(command, args);
+		};
+
+		await sweepWhileOpen(setup, { exec: recording });
+		await sweepWhileOpen(setup, { exec: recording });
+
+		const unchecked = asked.filter((args) =>
+			args.some((arg) => arg === "--git-dir" || arg.startsWith("--git-dir=")),
+		);
+		expect(unchecked, "calls the guard passes unchecked").toEqual([]);
+	});
+
 	it("judges one again once its folder moves, taking it when what kept it is gone", async () => {
 		const setup = await setUp();
 		const { tree } = await pushedAndLeft(setup, "cleaned", IDLE);
