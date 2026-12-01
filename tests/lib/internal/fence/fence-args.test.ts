@@ -999,6 +999,18 @@ function diskOf(paths: readonly string[]): Disk {
 	};
 }
 
+/**
+ * Every mount `args` lays on `path` itself, each as its option and the
+ * two paths after it, as `--bind path path`, or the option and the one
+ * path for a mount taking one, as `--tmpfs path`.
+ */
+function triplesOf(args: readonly string[], path: string): string[][] {
+	return args.flatMap((arg, at) => {
+		if (arg !== path || !args[at - 1]?.startsWith("--")) return [];
+		return [args.slice(at - 1, args[at + 1] === path ? at + 2 : at + 1)];
+	});
+}
+
 describe("a fence whose working folder holds a repository", () => {
 	// A World node starts its lanes in /world, beside world.git. git runs
 	// the settings and hooks there at the next commit, outside the fence.
@@ -1687,13 +1699,20 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			given.slice(folder - 3, folder + 1),
 			"the grants' folder is emptied and read-only",
 		).toEqual(["--tmpfs", granted, "--remount-ro", granted]);
-		expect(given, "nothing is bound inside the emptied folder").not.toContain(
-			`${granted}/grant`,
-		);
 		expect(
 			given,
 			"nix-offload's own records are left as they are",
 		).not.toContain(`${offload}/runs.jsonl`);
+		const laid = triplesOf(given, offload);
+		expect(laid, "nix-offload's folder is pinned writable").toContainEqual([
+			"--bind",
+			offload,
+			offload,
+		]);
+		expect(
+			laid.filter(([option]) => option !== "--bind"),
+			"nix-offload's folder is neither emptied nor made read-only",
+		).toEqual([]);
 		const bare = fenceArgs(
 			place,
 			diskOf([`${offload}/runs.jsonl`, `${tree}/.git`]),
@@ -1702,6 +1721,35 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			[bare.includes(grant), bare.includes(granted)],
 			"neither, missing, gets a mount, which bubblewrap would refuse",
 		).toEqual([false, false]);
+	});
+
+	// As a history file linked into a hidden zsh folder is: bubblewrap can't
+	// make a mount point in the emptied, read-only folder.
+	it("leaves a grant linked into the grants' folder to the folder", () => {
+		const offload = `${home}/.local/state/nix-offload`;
+		const grant = `${offload}/nearby-granted`;
+		const granted = `${offload}/granted`;
+		const inside = `${granted}/grant`;
+		const laid = diskOf([inside, `${tree}/.git`]);
+		const linked: Disk = {
+			...laid,
+			kind: (path) => (path === grant ? "link" : laid.kind(path)),
+			real: (path) => (path === grant ? inside : undefined),
+		};
+		const given = fenceArgs(
+			{ home, runtimeDir: "/run/user/1000", cwd: tree, ownGitFolder: own },
+			linked,
+		);
+		const folder = given.lastIndexOf(granted);
+
+		expect(
+			given.slice(folder - 3, folder + 1),
+			"the grants' folder is emptied and read-only",
+		).toEqual(["--tmpfs", granted, "--remount-ro", granted]);
+		expect(given, "nothing is bound inside the emptied folder").not.toContain(
+			inside,
+		);
+		expect(given, "nor on the link itself").not.toContain(grant);
 	});
 
 	it("empties the logins pi's own tools read outside the fence, for commands and pi's file tools alike", () => {
