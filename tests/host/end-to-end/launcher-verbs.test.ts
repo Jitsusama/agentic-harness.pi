@@ -21,13 +21,13 @@
  */
 
 import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CLOSED } from "../../../lib/core/viewer/terminal.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folders } from "./support/folders.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -49,7 +49,6 @@ import {
 import { type Seal, seal } from "./support/seal.ts";
 import { attach, type Viewer } from "./support/viewer.ts";
 
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 /** A conversation's turn on the scripted provider, with pi's whole screen drawing it. */
 const TURN_MS = 20_000;
 /**
@@ -111,11 +110,7 @@ it(
 	"E20: a Stop cuts only its own conversation's turn while its neighbour's runs on",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi);
 			for (const folder of ["a", "b"])
 				await mkdir(join(sealed.home, folder), { recursive: true });
 			const a = await host.open(join(sealed.home, "a"), {

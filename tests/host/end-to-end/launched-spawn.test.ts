@@ -32,7 +32,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { OPEN_PATIENCE_MS } from "../../../extensions/quest-workflow/verbs/spawn-host.ts";
 import { leaveFirstWords } from "../../../lib/internal/quest/sessions/first-words.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -45,7 +45,6 @@ import { sealQuest } from "./support/quests.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { runTerminalPi } from "./support/terminal-pi.ts";
 
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const DECIDER = resolve(
 	import.meta.dirname,
 	"..",
@@ -168,12 +167,7 @@ onLinux(
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
 			const { cwd, launched, words, firstWords } = await handed();
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 
 			const ended = await runTerminalPi({
 				seal: sealed,
@@ -244,12 +238,7 @@ it(
 				"the words wait for the window's pi",
 			).toBe(true);
 
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			const sent = await decide(spawn);
 
 			expect(sent.code, "it went to the host").toBe(0);

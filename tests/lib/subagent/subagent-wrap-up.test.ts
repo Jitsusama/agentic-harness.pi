@@ -12,27 +12,20 @@ import {
 	runReviewer,
 } from "../../../lib/subagent/subagent.ts";
 import { at } from "../../support/at.ts";
-import { REVIEWER, review, scriptedRun } from "./fake-runs.ts";
+import {
+	REVIEWER,
+	review,
+	SESSION_ARTIFACTS,
+	scriptedRun,
+} from "./fake-runs.ts";
 
 describe("runReviewer: asking a stopped reviewer for what it has", () => {
-	const ARTIFACTS = {
-		runDir: "/r",
-		reviewerDir: "/r/rev",
-		eventsPath: "/r/rev/events.ndjson",
-		stderrPath: "/r/rev/stderr.log",
-		progressPath: "/r/rev/progress.json",
-		resultPath: "/r/rev/result.json",
-		verifiedOutputPath: "/r/rev/verified-output.json",
-		sessionDir: "/r/rev/session",
-		sessionPath: "/r/rev/session/s.jsonl",
-	};
-
 	/** A reviewer taken away by a clock, partway through its answer. */
 	const stopped = (state: ReviewerTerminalState = "timeout"): RunPiResult => ({
 		exitCode: 1,
 		state,
 		finalAssistantText: '{"findings": [{"subject": "the first one"}, {"sub',
-		artifacts: ARTIFACTS,
+		artifacts: SESSION_ARTIFACTS,
 	});
 
 	describe("asking before the deadline rather than after it", () => {
@@ -219,17 +212,7 @@ describe("runReviewer: asking a stopped reviewer for what it has", () => {
 				finalAssistantText: "",
 				journal: [{ subject: "before the drop" }],
 				error: { stopReason: "error", message: "ECONNRESET" },
-				artifacts: {
-					runDir: "/r",
-					reviewerDir: "/r/rev",
-					eventsPath: "/r/rev/events.ndjson",
-					stderrPath: "/r/rev/stderr.log",
-					progressPath: "/r/rev/progress.json",
-					resultPath: "/r/rev/result.json",
-					verifiedOutputPath: "/r/rev/verified-output.json",
-					sessionDir: "/r/rev/session",
-					sessionPath: "/r/rev/session/s.jsonl",
-				},
+				artifacts: SESSION_ARTIFACTS,
 			},
 			{
 				exitCode: 0,

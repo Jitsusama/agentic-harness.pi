@@ -7,10 +7,10 @@ import {
 	createDraftStore,
 	type DraftStore,
 	emptyDraft,
-	type LineAnchor,
 	type ReviewTarget,
 	setVerdict,
 } from "../../../../lib/core/review/index.ts";
+import { anchor } from "./fixtures.ts";
 
 const hosted: ReviewTarget = {
 	kind: "change",
@@ -27,13 +27,6 @@ const other: ReviewTarget = {
 	repo: { key: "local:/src/app" },
 	base: "main",
 	head: "topic",
-};
-
-const anchor: LineAnchor = {
-	subject: "line",
-	path: "lib/app.ts",
-	blob: "new",
-	line: 3,
 };
 
 let root: string;

@@ -158,6 +158,36 @@ function session(
 	return at;
 }
 
+/**
+ * A session mid-run whose orders are refused once its run ends, as a
+ * lease held then refuses them, after a first order put at the epoch
+ * has ended the run and begun writing its refusal. That write lands
+ * once `written` is called; any after it lands at once.
+ */
+async function firstRefusalWriting() {
+	let writes = 0;
+	let land: () => void = () => undefined;
+	const one = session({
+		idle: false,
+		holding: (runEnded) => (runEnded ? HELD : undefined),
+		writing: () => {
+			writes += 1;
+			return writes > 1
+				? Promise.resolve()
+				: new Promise<void>((done) => {
+						land = done;
+					});
+		},
+		carrying: () => one.holdsTaken() > 0,
+	});
+	const first = one.ordering.order({ ...ORDER, put: new Date(0) });
+	await Promise.resolve();
+	one.ordering.turnEnded();
+	one.idle = true;
+	await until("its refusal is being written", () => writes === 1);
+	return { one, first, written: () => land() };
+}
+
 describe("an ordered carry", () => {
 	it("carries an idle session that holds nothing, then closes it, saying who ordered it and why", async () => {
 		const one = session();
@@ -614,26 +644,7 @@ describe("an ordered carry", () => {
 	// refused too, it took up nothing, and the agent sat mid-task
 	// (PV3TE0's F1 and F12).
 	it("takes up the run the first order ended once the order taken as it wrote refuses too", async () => {
-		let writes = 0;
-		let written: () => void = () => undefined;
-		const one = session({
-			idle: false,
-			holding: (runEnded) => (runEnded ? HELD : undefined),
-			writing: () => {
-				writes += 1;
-				return writes > 1
-					? Promise.resolve()
-					: new Promise<void>((done) => {
-							written = done;
-						});
-			},
-			carrying: () => one.holdsTaken() > 0,
-		});
-		const first = one.ordering.order({ ...ORDER, put: new Date(0) });
-		await Promise.resolve();
-		one.ordering.turnEnded();
-		one.idle = true;
-		await until("its refusal is being written", () => writes === 1);
+		const { one, first, written } = await firstRefusalWriting();
 		one.idle = false;
 		const second = one.ordering.order({ ...ORDER, by: "WM4KSZ" });
 		await Promise.resolve();
@@ -650,26 +661,7 @@ describe("an ordered carry", () => {
 	// PV3TE0's round 8 (F2): the take-up named the order whose refusal
 	// finished first, which may not be the order that ended the run.
 	it("names the order that ended the run as it takes it up, though a later order's refusal does", async () => {
-		let writes = 0;
-		let written: () => void = () => undefined;
-		const one = session({
-			idle: false,
-			holding: (runEnded) => (runEnded ? HELD : undefined),
-			writing: () => {
-				writes += 1;
-				return writes > 1
-					? Promise.resolve()
-					: new Promise<void>((done) => {
-							written = done;
-						});
-			},
-			carrying: () => one.holdsTaken() > 0,
-		});
-		const first = one.ordering.order({ ...ORDER, put: new Date(0) });
-		await Promise.resolve();
-		one.ordering.turnEnded();
-		one.idle = true;
-		await until("its refusal is being written", () => writes === 1);
+		const { one, first, written } = await firstRefusalWriting();
 		// Taken on a session already idle, it ends no run of its own.
 		await one.ordering.order({ ...ORDER, by: "WM4KSZ" });
 		written();
@@ -687,26 +679,7 @@ describe("an ordered carry", () => {
 	// ended a run and refused before the first's write landed started
 	// two turns (PV3TE0's round 7, F5 and F10).
 	it("takes up a run once, though an order taken as the first wrote ends a run and refuses first", async () => {
-		let writes = 0;
-		let written: () => void = () => undefined;
-		const one = session({
-			idle: false,
-			holding: (runEnded) => (runEnded ? HELD : undefined),
-			writing: () => {
-				writes += 1;
-				return writes > 1
-					? Promise.resolve()
-					: new Promise<void>((done) => {
-							written = done;
-						});
-			},
-			carrying: () => one.holdsTaken() > 0,
-		});
-		const first = one.ordering.order({ ...ORDER, put: new Date(0) });
-		await Promise.resolve();
-		one.ordering.turnEnded();
-		one.idle = true;
-		await until("its refusal is being written", () => writes === 1);
+		const { one, first, written } = await firstRefusalWriting();
 		one.idle = false;
 		const second = one.ordering.order({ ...ORDER, by: "WM4KSZ" });
 		await Promise.resolve();
@@ -1032,25 +1005,33 @@ describe("the leases that keep a session from being carried", () => {
 	});
 });
 
+/**
+ * A home of its own for state and cache, with session s-carried on
+ * QEST-20261115-HARBOR in its registry, as a carried session is.
+ */
+function carriedHome(): string {
+	const home = mkdtempSync(join(tmpdir(), "refused-"));
+	vi.stubEnv("XDG_STATE_HOME", join(home, "state"));
+	vi.stubEnv("XDG_CACHE_HOME", join(home, "cache"));
+	const registry = sessionRegistryDir();
+	mkdirSync(registry, { recursive: true });
+	writeFileSync(
+		join(registry, "s-carried.json"),
+		JSON.stringify({
+			sessionId: "s-carried",
+			instanceId: "instance",
+			cwd: "/work",
+			openedAt: "2026-11-18T00:00:00.000Z",
+			quest: "QEST-20261115-HARBOR",
+		}),
+	);
+	return home;
+}
+
 describe("a refusal written where mycelium reads it", () => {
 	it("goes in this machine's handover, as its done file does, stamped as it was asked", async () => {
-		const home = mkdtempSync(join(tmpdir(), "refused-"));
-		vi.stubEnv("XDG_STATE_HOME", join(home, "state"));
-		vi.stubEnv("XDG_CACHE_HOME", join(home, "cache"));
+		const home = carriedHome();
 		try {
-			const registry = sessionRegistryDir();
-			mkdirSync(registry, { recursive: true });
-			writeFileSync(
-				join(registry, "s-carried.json"),
-				JSON.stringify({
-					sessionId: "s-carried",
-					instanceId: "instance",
-					cwd: "/work",
-					openedAt: "2026-11-18T00:00:00.000Z",
-					quest: "QEST-20261115-HARBOR",
-				}),
-			);
-
 			await refuseInHandover(
 				"s-carried",
 				"it holds a lease",
@@ -1079,22 +1060,8 @@ describe("a refusal written where mycelium reads it", () => {
 	// Its node reads its own folder by the name it recorded, so with that
 	// record unread no folder is surely its; the hostname may not be.
 	it("goes nowhere while this machine's record of its name can't be read", async () => {
-		const home = mkdtempSync(join(tmpdir(), "refused-"));
-		vi.stubEnv("XDG_STATE_HOME", join(home, "state"));
-		vi.stubEnv("XDG_CACHE_HOME", join(home, "cache"));
+		const home = carriedHome();
 		try {
-			const registry = sessionRegistryDir();
-			mkdirSync(registry, { recursive: true });
-			writeFileSync(
-				join(registry, "s-carried.json"),
-				JSON.stringify({
-					sessionId: "s-carried",
-					instanceId: "instance",
-					cwd: "/work",
-					openedAt: "2026-11-18T00:00:00.000Z",
-					quest: "QEST-20261115-HARBOR",
-				}),
-			);
 			mkdirSync(join(home, "state/mycelium/machine"), { recursive: true });
 
 			await expect(

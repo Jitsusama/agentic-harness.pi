@@ -11,17 +11,15 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Folders, folders } from "./support/folders.ts";
+import { describe, expect, it } from "vitest";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
 import { itOnlyOn } from "./support/only-on.mts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { type Abilities, attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -103,26 +101,12 @@ function needs(lacking: string | undefined, skip: (note: string) => never) {
 	skip(lacking);
 }
 
-let sealed: Seal;
-let host: ScreenHost;
-const viewers: Viewer[] = [];
-let work: Folders;
+const screen = screenSuite(packageDir, { caseMs: CASE_MS });
+const { host, work, viewer } = screen;
 
 describe.skipIf(!packageDir)(
 	"a hosted conversation on pi's own screen (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const viewer of viewers) await viewer.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"runs before anyone watches, and a viewer joining later sees what it did",
 			async () => {
@@ -225,7 +209,7 @@ describe.skipIf(!packageDir)(
 				await first.shows("Working");
 
 				await first.leave();
-				writeFileSync(join(sealed.home, "unwatched"), "");
+				writeFileSync(join(screen.sealed.home, "unwatched"), "");
 				await host.idle(sessionId, TURN_MS);
 				const next = await viewer(sessionId, 30, 100);
 
@@ -256,7 +240,7 @@ describe.skipIf(!packageDir)(
 		it(
 			"keeps a panel waiting with nobody watching, for a viewer to answer later",
 			async () => {
-				const picked = join(sealed.home, "picked");
+				const picked = join(screen.sealed.home, "picked");
 				const { sessionId } = await host.open(folder());
 				const asking = await viewer(sessionId, 30, 100);
 				asking.type(`/pick${ENTER}`);
@@ -729,17 +713,6 @@ function markedOn(on: Viewer): string | undefined {
 /** `text` matched as it is written, in a regular expression. */
 function literally(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function viewer(
-	sessionId: string,
-	rows: number,
-	columns: number,
-	abilities?: Abilities,
-): Promise<Viewer> {
-	const attached = await attach(host.path, sessionId, rows, columns, abilities);
-	viewers.push(attached);
-	return attached;
 }
 
 /** A horizontal rule `columns` wide, alone on its row, as pi draws round its editor. */

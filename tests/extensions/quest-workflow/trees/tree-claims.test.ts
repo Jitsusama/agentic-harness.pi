@@ -148,6 +148,34 @@ function letGo(root: string): string[] | undefined {
 	return claims.idleMayTake;
 }
 
+/**
+ * A quests root whose one quest places two standing trees, a/first then
+ * a/last, answering the root, the trees and the quest's README.
+ */
+function placedFirstAndLast(): {
+	root: string;
+	first: string;
+	last: string;
+	readme: string;
+} {
+	const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
+	const [first, last] = standing("a/first", "a/last");
+	if (first === undefined || last === undefined)
+		throw new Error("two trees stand");
+	const readme = questPlacing(
+		root,
+		"QEST-20260731-AAAAAA",
+		{ path: first, repo: "/src/a" },
+		{ path: last, repo: "/src/a" },
+	);
+	return { root, first, last, readme };
+}
+
+/** Rewrite `file`, replacing its first `from` with `to`. */
+function rewrite(file: string, from: string, to: string): void {
+	writeFileSync(file, readFileSync(file, "utf8").replace(from, to));
+}
+
 describe("answering who holds a tree", () => {
 	it("names a quest's trees when the working layer asks", () => {
 		const root = questsRootHolding("/src/repo/.worktrees/mine");
@@ -334,21 +362,12 @@ describe("answering who holds a tree", () => {
 	});
 
 	it("never lets idle rules take an older tree a quest's session started in, since its reopen looks there", () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
-		const readme = questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
+		const { root, first, readme } = placedFirstAndLast();
 		// Its session started in the first tree and cut the last from there.
-		writeFileSync(
+		rewrite(
 			readme,
-			readFileSync(readme, "utf8").replace(
-				"---\n\n# Holding",
-				`sessions:\n  - id: closed-one\n    cwd: ${join(`${first}`, "src")}\n---\n\n# Holding`,
-			),
+			"---\n\n# Holding",
+			`sessions:\n  - id: closed-one\n    cwd: ${join(`${first}`, "src")}\n---\n\n# Holding`,
 		);
 
 		expect(letGo(root), "a host's answer, off a host").toEqual([]);
@@ -359,22 +378,13 @@ describe("answering who holds a tree", () => {
 	});
 
 	it("keeps an older tree a session started at the top of, through a linked spelling, since the two folders are one", () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
+		const { root, first, readme } = placedFirstAndLast();
 		const linked = join(mkdtempSync(join(tmpdir(), "claims-link-")), "first");
 		symlinkSync(`${first}`, linked);
-		const readme = questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
-		writeFileSync(
+		rewrite(
 			readme,
-			readFileSync(readme, "utf8").replace(
-				"---\n\n# Holding",
-				`sessions:\n  - id: closed-one\n    cwd: ${linked}\n---\n\n# Holding`,
-			),
+			"---\n\n# Holding",
+			`sessions:\n  - id: closed-one\n    cwd: ${linked}\n---\n\n# Holding`,
 		);
 
 		expect(letGo(root), "a tree started in, spelled through a link").toEqual(
@@ -383,21 +393,12 @@ describe("answering who holds a tree", () => {
 	});
 
 	it("keeps an older tree a session on another quest started in, since that session reopens there", () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
-		questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
+		const { root, first } = placedFirstAndLast();
 		const other = questPlacing(root, "QEST-20260731-BBBBBB");
-		writeFileSync(
+		rewrite(
 			other,
-			readFileSync(other, "utf8").replace(
-				"---\n\n# Holding",
-				`sessions:\n  - id: moved-on\n    cwd: ${first}\n---\n\n# Holding`,
-			),
+			"---\n\n# Holding",
+			`sessions:\n  - id: moved-on\n    cwd: ${first}\n---\n\n# Holding`,
 		);
 
 		expect(letGo(root), "a tree another quest's session started in").toEqual(
@@ -406,21 +407,8 @@ describe("answering who holds a tree", () => {
 	});
 
 	it("keeps an older tree the quest adopted, as adopting it promised", () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
-		const readme = questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
-		writeFileSync(
-			readme,
-			readFileSync(readme, "utf8").replace(
-				"origin: scaffolded",
-				"origin: adopted",
-			),
-		);
+		const { root, readme } = placedFirstAndLast();
+		rewrite(readme, "origin: scaffolded", "origin: adopted");
 
 		expect(letGo(root), "an adopted tree").toEqual([]);
 	});
@@ -516,31 +504,14 @@ describe("answering who holds a tree", () => {
 	);
 
 	it("keeps an older tree with no mark of how it came, as a hand-registered tree has", () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
-		const readme = questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
-		writeFileSync(
-			readme,
-			readFileSync(readme, "utf8").replace("    origin: scaffolded\n", ""),
-		);
+		const { root, readme } = placedFirstAndLast();
+		rewrite(readme, "    origin: scaffolded\n", "");
 
 		expect(letGo(root), "a tree with no mark").toEqual([]);
 	});
 
 	it("lets idle rules take nothing while a walk leaves a quest out, since it may hold any tree", () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
-		questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
+		const { root } = placedFirstAndLast();
 		// Another quest's README is mid-write as the walk reads it.
 		mkdirSync(join(root, "QEST-20260731-BBBBBB"));
 		writeFileSync(
@@ -570,14 +541,7 @@ describe("answering who holds a tree", () => {
 	});
 
 	it("lets idle rules take nothing of an asker that offers no list for it", () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
-		questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
+		const { root, first, last } = placedFirstAndLast();
 		const pi = bus();
 		answerTreeClaims(pi as never, root);
 
@@ -821,12 +785,10 @@ describe("answering who holds a tree on a host", () => {
 		settle(bystander);
 		settle(join(root, "QEST-20260731-CCCCCC"));
 		const holder = questPlacing(root, "QEST-20260731-BBBBBB");
-		writeFileSync(
+		rewrite(
 			holder,
-			readFileSync(holder, "utf8").replace(
-				"---\n\n# Holding",
-				`sessions:\n  - id: moved-on\n    cwd: ${first}\n---\n\n# Holding`,
-			),
+			"---\n\n# Holding",
+			`sessions:\n  - id: moved-on\n    cwd: ${first}\n---\n\n# Holding`,
 		);
 		settle(outgrown);
 		settle(holder);
@@ -859,14 +821,7 @@ describe("answering who holds a tree on a host", () => {
 	});
 
 	it("lets idle rules take nothing while neither walk reads a quest, since it may hold any tree", async () => {
-		const root = mkdtempSync(join(tmpdir(), "claims-quests-"));
-		const [first, last] = standing("a/first", "a/last");
-		const readme = questPlacing(
-			root,
-			"QEST-20260731-AAAAAA",
-			{ path: `${first}`, repo: "/src/a" },
-			{ path: `${last}`, repo: "/src/a" },
-		);
+		const { root, readme } = placedFirstAndLast();
 		// Another quest's README won't parse, for the last walk and the next.
 		const unread = join(root, "QEST-20260731-BBBBBB");
 		mkdirSync(unread);

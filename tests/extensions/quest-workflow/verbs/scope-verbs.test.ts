@@ -76,17 +76,37 @@ afterEach(() => {
 	envGuard.leave();
 });
 
+/** Create a quest named Parent with one subquest, Child, answering the parent. */
+async function parentWithChild(state: ReturnType<typeof buildState>) {
+	const parent = await createQuest(state, "Parent");
+	await act(state, {
+		action: "create",
+		title: "Child",
+		parent: parent.id,
+		kind: "subquest",
+	});
+	return parent;
+}
+
+/** Create a quest of kind quest and load it, answering its id and README's path. */
+async function loadedAsQuest(
+	state: ReturnType<typeof buildState>,
+): Promise<{ id: string; path: string }> {
+	const q = await act(state, {
+		action: "create",
+		title: "Q",
+		kind: "quest",
+	});
+	if (!q.ok) throw new Error(q.guidance);
+	const { id, path } = q.details as { id: string; path: string };
+	await act(state, { action: "load", id });
+	return { id, path };
+}
+
 describe("reclassify verb", () => {
 	it("changes the loaded quest's kind", async () => {
 		const state = buildState();
-		const q = await act(state, {
-			action: "create",
-			title: "Q",
-			kind: "quest",
-		});
-		if (!q.ok) throw new Error(q.guidance);
-		const { id, path } = q.details as { id: string; path: string };
-		await act(state, { action: "load", id });
+		const { path } = await loadedAsQuest(state);
 
 		const result = await act(state, {
 			action: "reclassify",
@@ -98,14 +118,7 @@ describe("reclassify verb", () => {
 
 	it("is reversible: undo restores the prior kind", async () => {
 		const state = buildState();
-		const q = await act(state, {
-			action: "create",
-			title: "Q",
-			kind: "quest",
-		});
-		if (!q.ok) throw new Error(q.guidance);
-		const { id, path } = q.details as { id: string; path: string };
-		await act(state, { action: "load", id });
+		const { id, path } = await loadedAsQuest(state);
 		await act(state, {
 			action: "reclassify",
 			kind: "sidequest",
@@ -348,13 +361,7 @@ describe("conclude / retire scope", () => {
 describe("tree and expand", () => {
 	it("tree returns top-level quests with their children as listing rows", async () => {
 		const state = buildState();
-		const parent = await createQuest(state, "Parent");
-		await act(state, {
-			action: "create",
-			title: "Child",
-			parent: parent.id,
-			kind: "subquest",
-		});
+		const parent = await parentWithChild(state);
 
 		const result = await act(state, {
 			action: "tree",
@@ -373,13 +380,7 @@ describe("tree and expand", () => {
 
 	it("expand returns the named subtree", async () => {
 		const state = buildState();
-		const parent = await createQuest(state, "Parent");
-		await act(state, {
-			action: "create",
-			title: "Child",
-			parent: parent.id,
-			kind: "subquest",
-		});
+		const parent = await parentWithChild(state);
 
 		const result = await act(state, {
 			action: "expand",
@@ -437,13 +438,7 @@ describe("tree and expand", () => {
 describe("find with extended filters", () => {
 	it("filters by parent=null for top-level quests", async () => {
 		const state = buildState();
-		const parent = await createQuest(state, "Parent");
-		await act(state, {
-			action: "create",
-			title: "Child",
-			parent: parent.id,
-			kind: "subquest",
-		});
+		const parent = await parentWithChild(state);
 		const result = await act(state, {
 			action: "find",
 			parent: "null",

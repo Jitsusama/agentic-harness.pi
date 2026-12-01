@@ -19,11 +19,11 @@
 
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { saidAfter } from "./support/held-pi.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -33,8 +33,6 @@ import {
 } from "./support/hosted-case.ts";
 import { SCRIPTED, WAIT_A_WHILE, WAITING } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 /** The record job-workflow leaves when a session's end cuts work off. */
 const CUT_OFF_ENTRY = "job-session-cut-off";
@@ -72,12 +70,7 @@ function said(): string {
 
 /** A host under the seal, kept to be killed after. */
 async function start(pi: string): Promise<HostProcess> {
-	const host = await startHost({
-		seal: sealed,
-		engine: PI_ENGINE,
-		kind: "background",
-		env: { PI_HOST_PACKAGE_DIR: pi },
-	});
+	const host = await startPiHost(sealed, pi, { kind: "background" });
 	hosts.push(host);
 	return host;
 }

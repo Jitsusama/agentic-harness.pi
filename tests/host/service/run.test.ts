@@ -39,6 +39,7 @@ import type {
 } from "../../../host/service/hold-watch.ts";
 import { parseOpenResult } from "../../../host/service/protocol.ts";
 import {
+	type HostRunOptions,
 	hostKind,
 	ROLLED_NOTICE,
 	runHost,
@@ -85,6 +86,45 @@ const env = () => ({
 
 const socket = () => join(dir, "run", "pi-host", "work-background.sock");
 
+/**
+ * A background host on the registering engine that says and reports
+ * nothing, as most cases here run it, with `more` for the rest.
+ */
+function quietBackground(
+	more: Omit<
+		HostRunOptions,
+		"argv" | "engine" | "ready" | "say" | "report" | "places"
+	>,
+) {
+	return runHost({
+		argv: ["background"],
+		engine,
+		ready: async () => {},
+		say: () => {},
+		report: () => {},
+		places: places(),
+		...more,
+	});
+}
+
+/** A child host's slot, under the case's runtime folder as its supervisor makes it. */
+async function childStarted() {
+	const runtime = join(dir, "run");
+	const folder = join(runtime, "pi-host", "work-background.d");
+	await mkdir(folder, { recursive: true, mode: 0o700 });
+	await writeFile(join(folder, "s.json"), "{}");
+	const started = childHost(
+		{
+			PI_HOST_CHILD_KEY: "work-background",
+			PI_HOST_CHILD_SOCKET: join(folder, "s.sock"),
+			MYCELIUM_REALM: "work",
+			XDG_RUNTIME_DIR: runtime,
+		},
+		"/harness",
+	);
+	return { runtime, folder, started };
+}
+
 /** An engine that registers what it opens with the real SessionHost. */
 const engine = async (host: SessionHost): Promise<ConversationEngine> => ({
 	prepare: async () => ({
@@ -110,6 +150,40 @@ function slowResume(ms: number) {
 	});
 }
 
+/**
+ * The engine, with conversations that park only once `parks` is called,
+ * as a stop waits on one still parking.
+ */
+function parkingHeld() {
+	let parks = () => {};
+	return {
+		engine: async (host: SessionHost): Promise<ConversationEngine> => ({
+			...(await engine(host)),
+			start: async ({ sessionId, file, cwd }) => {
+				const close = () =>
+					new Promise<void>((parked) => {
+						parks = parked;
+					});
+				host.register({ id: sessionId, file, cwd, env: {}, close });
+			},
+		}),
+		parks: () => parks(),
+	};
+}
+
+/** Open a background conversation in `dir` through the host at `path`, answering its id. */
+async function openedOn(path: string, id = "o"): Promise<string> {
+	const reply = await controlRequest(path, {
+		v: 1,
+		id,
+		op: "open",
+		cwd: dir,
+		attended: false,
+	});
+	if (!reply.ok) throw new Error(reply.error.message);
+	return parseOpenResult(reply.result).sessionId;
+}
+
 /** Leave one conversation held, as a stopped host leaves it, answering its id. */
 async function heldOne(): Promise<string> {
 	const [sessionId] = await heldSome(1);
@@ -123,30 +197,16 @@ const admitting = async () => {};
 /** Open `count` conversations and stop, so the next start holds them. */
 async function heldSome(count: number): Promise<string[]> {
 	const signals = new EventEmitter();
-	const seeded = await runHost({
-		argv: ["background"],
+	const seeded = await quietBackground({
 		env: env(),
-		engine,
 		signals,
-		ready: async () => {},
 		progress: async () => {},
-		say: () => {},
-		report: () => {},
-		places: places(),
 		rollout: admitting,
 	});
 	const held: string[] = [];
 	try {
 		for (let n = 0; n < count; n++) {
-			const reply = await controlRequest(seeded.serving.path, {
-				v: 1,
-				id: `o${n}`,
-				op: "open",
-				cwd: dir,
-				attended: false,
-			});
-			if (!reply.ok) throw new Error(reply.error.message);
-			held.push(parseOpenResult(reply.result).sessionId);
+			held.push(await openedOn(seeded.serving.path, `o${n}`));
 		}
 	} finally {
 		signals.emit("SIGTERM");
@@ -213,19 +273,7 @@ describe("a child host", () => {
 	// A child's key is its supervisor's, so the policy that started it
 	// moves its conversation too: asked, it would start another unit.
 	it("runs its own conversation, never asking its key's policy to move it", async () => {
-		const runtime = join(dir, "run");
-		const folder = join(runtime, "pi-host", "work-background.d");
-		await mkdir(folder, { recursive: true, mode: 0o700 });
-		await writeFile(join(folder, "s.json"), "{}");
-		const started = childHost(
-			{
-				PI_HOST_CHILD_KEY: "work-background",
-				PI_HOST_CHILD_SOCKET: join(folder, "s.sock"),
-				MYCELIUM_REALM: "work",
-				XDG_RUNTIME_DIR: runtime,
-			},
-			"/harness",
-		);
+		const { runtime, folder, started } = await childStarted();
 		const units = fakeUnits(folder, "work-background", vi.fn());
 		const policy = vi.fn(async () => ({
 			moves: () => true,
@@ -286,19 +334,7 @@ describe("a child host", () => {
 		],
 		["sends its windows on nowhere as it stops for any other reason", false],
 	])("%s", async (_case, rolled) => {
-		const runtime = join(dir, "run");
-		const folder = join(runtime, "pi-host", "work-background.d");
-		await mkdir(folder, { recursive: true, mode: 0o700 });
-		await writeFile(join(folder, "s.json"), "{}");
-		const started = childHost(
-			{
-				PI_HOST_CHILD_KEY: "work-background",
-				PI_HOST_CHILD_SOCKET: join(folder, "s.sock"),
-				MYCELIUM_REALM: "work",
-				XDG_RUNTIME_DIR: runtime,
-			},
-			"/harness",
-		);
+		const { runtime, folder, started } = await childStarted();
 		const signals = new EventEmitter();
 		const run = await runHost({
 			argv: ["--child"],
@@ -419,6 +455,9 @@ function longestGap(at: readonly number[]): number {
 
 // A watchdog timeout of a second, so pings come every 250 ms.
 const WATCHED = { WATCHDOG_USEC: "1000000" };
+
+/** How long a case holds the loop between a stop's signal and its stop. */
+const SPENT_BEFORE_STOP_MS = 30;
 const TIMEOUT_MS = 1000;
 // Twice that for the long turn, so a starved lender's late timer isn't
 // read as a gap.
@@ -487,12 +526,9 @@ describe("runHost's watchdog", () => {
 		const at: number[] = [];
 		const within: number[] = [];
 		const signals = new EventEmitter();
-		const run = await runHost({
-			argv: ["background"],
+		const run = await quietBackground({
 			env: { ...env(), ...WATCHED },
-			engine,
 			signals,
-			ready: async () => {},
 			status: async () => {},
 			// The first ping hangs, as a systemd-notify that never ends would.
 			alive: (_env, given) => {
@@ -500,9 +536,6 @@ describe("runHost's watchdog", () => {
 				within.push(given);
 				return at.length === 1 ? new Promise(() => {}) : Promise.resolve();
 			},
-			say: () => {},
-			report: () => {},
-			places: places(),
 		});
 		try {
 			await vi.waitFor(
@@ -588,17 +621,11 @@ describe("runHost's watchdog", () => {
 	it("stops pinging while its loop is blocked, so a wedged host is restarted", async () => {
 		const pings = pingTimes();
 		const signals = new EventEmitter();
-		const run = await runHost({
-			argv: ["background"],
+		const run = await quietBackground({
 			env: { ...env(), ...WATCHED },
-			engine,
 			signals,
-			ready: async () => {},
 			status: async () => {},
 			alive: pings.alive,
-			say: () => {},
-			report: () => {},
-			places: places(),
 		});
 		try {
 			await vi.waitFor(() => {
@@ -807,12 +834,9 @@ describe("runHost's watchdog", () => {
 			const beats: (BeatOptions | undefined)[] = [];
 			const profiles: (ProfileOptions | undefined)[] = [];
 			const signals = new EventEmitter();
-			const run = await runHost({
-				argv: ["background"],
+			const run = await quietBackground({
 				env: { ...env(), ...extra },
-				engine,
 				signals,
-				ready: async () => {},
 				status: async () => {},
 				alive: async () => {},
 				holds: (watch) => {
@@ -823,9 +847,6 @@ describe("runHost's watchdog", () => {
 						watches.stopped += 1;
 					};
 				},
-				say: () => {},
-				report: () => {},
-				places: places(),
 			});
 			const running = { ...watches };
 			signals.emit("SIGTERM");
@@ -881,17 +902,11 @@ describe("runHost's watchdog", () => {
 			during: () => Promise<void>,
 		) => {
 			const signals = new EventEmitter();
-			const run = await runHost({
-				argv: ["background"],
+			const run = await quietBackground({
 				env: { ...env(), ...extra },
-				engine,
 				signals,
-				ready: async () => {},
 				status: async () => {},
 				alive: pings.alive,
-				say: () => {},
-				report: () => {},
-				places: places(),
 			});
 			try {
 				await during();
@@ -986,15 +1001,7 @@ describe("runHost", () => {
 			places: places(),
 		});
 		expect(ready).toHaveBeenCalledTimes(1);
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		expect(run.signalled(), "no stop signal has come yet").toBe(false);
 		signals.emit("SIGTERM");
@@ -1018,19 +1025,13 @@ describe("runHost", () => {
 			letGo = resolve;
 		});
 		const told: string[] = [];
-		const run = await runHost({
-			argv: ["background"],
+		const run = await quietBackground({
 			env: env(),
-			engine,
 			signals,
-			ready: async () => {},
 			status: async (_env, now) => {
 				told.push(now);
 				if (now.startsWith("stopping")) await held;
 			},
-			say: () => {},
-			report: () => {},
-			places: places(),
 		});
 		await controlRequest(run.serving.path, {
 			v: 1,
@@ -1120,25 +1121,11 @@ describe("runHost", () => {
 	});
 
 	it("parks on a stop it asks of itself as on a stop signal, as a Mac's restart does", async () => {
-		const run = await runHost({
-			argv: ["background"],
+		const run = await quietBackground({
 			env: env(),
-			engine,
 			signals: new EventEmitter(),
-			ready: async () => {},
-			say: () => {},
-			report: () => {},
-			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		await run.stop();
 		await run.stopped;
@@ -1179,15 +1166,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		signals.emit("SIGTERM");
 		await run.stopped;
@@ -1214,21 +1193,12 @@ describe("runHost", () => {
 	it("ends a stop a park holds within three quarters of its unit's stop limit", async () => {
 		const signals = new EventEmitter();
 		const said: string[] = [];
-		let parks = () => {};
+		const held = parkingHeld();
 		const run = await runHost({
 			argv: ["background"],
 			// A unit stopping within 400 ms, as systemd's 150 s is to its 112.5 s.
 			env: { ...env(), PI_HOST_STOP_USEC: "400000" },
-			engine: async (host) => ({
-				...(await engine(host)),
-				start: async ({ sessionId, file, cwd }) => {
-					const close = () =>
-						new Promise<void>((parked) => {
-							parks = parked;
-						});
-					host.register({ id: sessionId, file, cwd, env: {}, close });
-				},
-			}),
+			engine: held.engine,
 			signals,
 			ready: async () => {},
 			status: async () => {},
@@ -1236,15 +1206,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		signals.emit("SIGTERM");
 		await run.stopped;
@@ -1258,8 +1220,66 @@ describe("runHost", () => {
 				),
 			),
 		]);
-		parks();
+		held.parks();
 		await run.serving.stop();
+	});
+
+	// A signal heard as the host starts stops it once it serves, with
+	// that much of its bound already spent.
+	it("says a stop heard while starting ran its whole bound from the signal, as systemd counts", async () => {
+		const sessionId = await heldOne();
+		const signals = new EventEmitter();
+		const said: string[] = [];
+		let parks = () => {};
+		const run = await runHost({
+			argv: ["background"],
+			env: { ...env(), PI_HOST_STOP_USEC: "400000" },
+			// It resumes the held one, whose park then never ends.
+			engine: async (host) => ({
+				...(await engine(host)),
+				resume: async ({ sessionId: id, file, cwd }) => {
+					const close = () =>
+						new Promise<void>((parked) => {
+							parks = parked;
+						});
+					host.register({ id, file, cwd, env: {}, close });
+				},
+			}),
+			signals,
+			// Heard as the start's first step, which then runs on a while.
+			progress: async () => {
+				if (signals.listenerCount("SIGTERM") === 0 || said.length > 1) return;
+				signals.emit("SIGTERM");
+				const heldUntil = performance.now() + SPENT_BEFORE_STOP_MS;
+				while (performance.now() < heldUntil) {
+					// The rest of the start, after the signal.
+				}
+			},
+			ready: async () => {},
+			status: async () => {},
+			say: (line) => said.push(line),
+			report: () => {},
+			places: places(),
+		});
+		try {
+			await run.stopped;
+			const late = said.filter((line) => line.includes("not parked"));
+			expect(late, "the whole bound, not what the start left of it").toEqual([
+				expect.stringMatching(
+					new RegExp(
+						`stopping after \\d+ ms, past its 300 ms bound, 1 not parked: ${sessionId}`,
+					),
+				),
+			]);
+			expect(
+				Number(/after (\d+) ms/u.exec(late[0] ?? "")?.[1]),
+				// Within the ms its whole-ms parts can each lose.
+				"how long since the signal",
+			).toBeGreaterThanOrEqual(299);
+		} finally {
+			parks();
+			await run.serving.stop();
+		}
 	});
 
 	// At 04:33 on 18 November a stop's loop ran on a CPU past its own
@@ -1269,21 +1289,12 @@ describe("runHost", () => {
 		const armed: BackstopOptions[] = [];
 		const told: (readonly string[])[] = [];
 		let disarmed = 0;
-		let parks = () => {};
+		const held = parkingHeld();
 		const run = await runHost({
 			argv: ["background"],
 			// A unit stopping within 160 s, of which the backstop takes 7/8.
 			env: { ...env(), PI_HOST_STOP_USEC: "160000000" },
-			engine: async (host) => ({
-				...(await engine(host)),
-				start: async ({ sessionId, file, cwd }) => {
-					const close = () =>
-						new Promise<void>((parked) => {
-							parks = parked;
-						});
-					host.register({ id: sessionId, file, cwd, env: {}, close });
-				},
-			}),
+			engine: held.engine,
 			signals,
 			ready: async () => {},
 			status: async () => {},
@@ -1304,15 +1315,7 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 
 		signals.emit("SIGTERM");
 		await run.stopped;
@@ -1325,7 +1328,7 @@ describe("runHost", () => {
 		]);
 		expect(told, "told again a second in").toEqual([[sessionId]]);
 		expect(disarmed, "disarmed as the stop ended").toBe(1);
-		parks();
+		held.parks();
 		await run.serving.stop();
 	});
 
@@ -1333,20 +1336,11 @@ describe("runHost", () => {
 	// conversations in 72 s each, and nothing said which had parked.
 	it("says on the next start's resume which conversation the last stop left unparked, once", async () => {
 		const signals = new EventEmitter();
-		let parks = () => {};
+		const held = parkingHeld();
 		const run = await runHost({
 			argv: ["background"],
 			env: env(),
-			engine: async (host) => ({
-				...(await engine(host)),
-				start: async ({ sessionId, file, cwd }) => {
-					const close = () =>
-						new Promise<void>((parked) => {
-							parks = parked;
-						});
-					host.register({ id: sessionId, file, cwd, env: {}, close });
-				},
-			}),
+			engine: held.engine,
 			signals,
 			ready: async () => {},
 			status: async () => {},
@@ -1355,18 +1349,10 @@ describe("runHost", () => {
 			report: () => {},
 			places: places(),
 		});
-		const reply = await controlRequest(run.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(run.serving.path);
 		signals.emit("SIGTERM");
 		await run.stopped;
-		parks();
+		held.parks();
 		await run.serving.stop();
 
 		const resumingLines = async () => {
@@ -1406,16 +1392,10 @@ describe("runHost", () => {
 				throw new Error("no screens here");
 			},
 		}));
-		const run = await runHost({
-			argv: ["background"],
+		const run = await quietBackground({
 			env: env(),
-			engine,
 			viewer,
 			signals,
-			ready: async () => {},
-			say: () => {},
-			report: () => {},
-			places: places(),
 		});
 		expect(viewer.mock.calls.map(([host]) => host.key)).toEqual([
 			"work-background",
@@ -1440,26 +1420,12 @@ describe("runHost", () => {
 
 	it("says each step of the start before ready, and how long it took", async () => {
 		const first = new EventEmitter();
-		const seeded = await runHost({
-			argv: ["background"],
+		const seeded = await quietBackground({
 			env: env(),
-			engine,
 			signals: first,
-			ready: async () => {},
 			progress: async () => {},
-			say: () => {},
-			report: () => {},
-			places: places(),
 		});
-		const reply = await controlRequest(seeded.serving.path, {
-			v: 1,
-			id: "o",
-			op: "open",
-			cwd: dir,
-			attended: false,
-		});
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
+		const sessionId = await openedOn(seeded.serving.path);
 		first.emit("SIGTERM");
 		await seeded.stopped;
 

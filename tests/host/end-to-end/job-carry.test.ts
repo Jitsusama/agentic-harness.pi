@@ -28,19 +28,17 @@
  * otherwise kill, as it did on htt66.
  */
 
-import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, expect } from "vitest";
-import { isRecord } from "../../../lib/internal/record.ts";
 import { systemProgram } from "../../../lib/internal/sandbox/system-program.ts";
 import { SPAWNER_PROGRAM } from "../../../lib/internal/shell/spawner.ts";
 import { alive, runningWith } from "../../support/processes.ts";
 import { saidAfter, startHeldPi } from "./support/held-pi.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
+	exitAndOutput,
 	onHostPi,
 	ROUND_TRIP_MS,
 	textOf,
@@ -59,9 +57,7 @@ import {
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const ROOT = resolve(import.meta.dirname, "../../..");
-const run = promisify(execFile);
 
 /** How long the release may wait on what holds a conversation, in minutes. */
 const RELEASE_MINUTES = 1;
@@ -305,12 +301,7 @@ onLinux(
 	async ({ skip }) => {
 		const spawner = machineSpawner();
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			plain = await startHeldPi(sealed, pi, "e17");
 			await plain.prompt(CARRY_ON);
 			await untilAnswered(
@@ -367,29 +358,18 @@ onLinux(
 
 /** Release every hosted conversation as item 11's rollback does, answering its exit and output. */
 async function releaseAll(): Promise<{ code: number; out: string }> {
-	try {
-		const { stdout } = await run(
-			process.execPath,
-			[
-				"--no-warnings",
-				join(ROOT, "scripts", "host-release.ts"),
-				"--all",
-				// The seal has no launcher: Sessions to Reopen offers each.
-				"--offer",
-				"--deadline",
-				String(RELEASE_MINUTES),
-			],
-			{ cwd: ROOT, env: sealed.env, timeout: MOVE_MS * 2 },
-		);
-		return { code: 0, out: stdout };
-	} catch (error: unknown) {
-		// execFile fails on a non-zero exit, carrying what the script wrote.
-		if (!isRecord(error)) throw error;
-		return {
-			code: typeof error.code === "number" ? error.code : 1,
-			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
-		};
-	}
+	return await exitAndOutput(
+		[
+			"--no-warnings",
+			join(ROOT, "scripts", "host-release.ts"),
+			"--all",
+			// The seal has no launcher: Sessions to Reopen offers each.
+			"--offer",
+			"--deadline",
+			String(RELEASE_MINUTES),
+		],
+		{ cwd: ROOT, env: sealed.env, timeout: MOVE_MS * 2 },
+	);
 }
 
 /** A case a Mac can't yet run, as its timeout stand-in reads as a command still out. */
@@ -402,12 +382,7 @@ onLinuxTimeout(
 	"E19: a hosted conversation released to plain pi with its command running, and the command's end is said in plain pi",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			// Trusted as Joel's own folders are, for the plain pi after.
 			await mkdir(join(sealed.home, ".pi", "agent"), { recursive: true });
 			await writeFile(

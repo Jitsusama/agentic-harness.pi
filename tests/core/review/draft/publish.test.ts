@@ -4,60 +4,16 @@ import {
 	addReaction,
 	addReply,
 	addResolution,
-	type ConversationCapabilities,
 	type ConversationFacet,
 	compilePlan,
 	type DraftState,
 	emptyDraft,
-	type LineAnchor,
-	type Message,
 	publishPlan,
 	type ReviewProvider,
-	type ReviewTarget,
 	setVerdict,
-	type Thread,
 } from "../../../../lib/core/review/index.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
-
-const target: ReviewTarget = {
-	kind: "change",
-	change: {
-		provider: "forge",
-		repo: { key: "forge:o/r" },
-		id: "7",
-		label: "o/r#7",
-	},
-};
-
-const anchor: LineAnchor = {
-	subject: "line",
-	path: "lib/app.ts",
-	blob: "new",
-	line: 3,
-};
-
-// Anchored, because these tests are about publishing an ordinary thread reply and
-// the capabilities below decline to thread onto a top-level message. Without the
-// anchor the plan now refuses the reply, correctly, and every op count here shifts.
-/** The comment the thread opens with, which the reaction tests react to. */
-const question: Message = { id: "c1", author: { id: "someone" }, body: "why?" };
-
-const thread: Thread = {
-	id: "t1",
-	resolved: false,
-	anchor,
-	comments: [question],
-};
-
-const capabilities: ConversationCapabilities = {
-	anchoredBatchReview: true,
-	fileLevelComments: "batch",
-	multiLineRanges: true,
-	unresolve: true,
-	reactions: ["rocket"],
-	topLevelThreading: false,
-	staleness: "pinned",
-};
+import { anchor, capabilities, question, target, thread } from "./fixtures.ts";
 
 /** Records what it was asked to do, and can be told to fail. */
 function recordingProvider(

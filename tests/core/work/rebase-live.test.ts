@@ -79,6 +79,41 @@ async function landing() {
 	return { commit, as, paths: ["log.md"] };
 }
 
+/**
+ * A topic whose first commit halts on plain.txt, a conflict only a person
+ * can settle, ahead of a log entry the base carries and has appended to
+ * since. Answers the landed entry's text.
+ */
+async function haltingBeforeTheLanded(): Promise<string> {
+	await seedLog();
+	await commit("plain.txt", "start\n", "plain");
+	await git(repo, "checkout", "-q", "base");
+	await git(repo, "rebase", "-q", "main");
+	await git(repo, "checkout", "-q", "main");
+	await git(repo, "checkout", "-q", "-b", "topic");
+	await commit("plain.txt", "mine\n", "plain mine");
+	const entry = "# Log\n\n## 1. First\n\nOne.\n";
+	await commit("log.md", entry, "carried");
+	await git(repo, "checkout", "-q", "base");
+	await git(repo, "cherry-pick", "topic");
+	await commit("log.md", `${entry}\n## 2. Later\n\nTwo.\n`, "later");
+	await commit("plain.txt", "theirs\n", "plain theirs");
+	return entry;
+}
+
+/**
+ * Settle plain.txt's halt as a person would and carry on with git itself,
+ * answering whether git's own continue replayed the rest or halted.
+ */
+async function settleAndContinueRaw(): Promise<"replayed" | "halted"> {
+	writeFileSync(join(repo, "plain.txt"), "both\n");
+	await git(repo, "add", "plain.txt");
+	return await git(repo, "-c", "core.editor=true", "rebase", "--continue").then(
+		() => "replayed" as const,
+		() => "halted" as const,
+	);
+}
+
 describe("a branch with no commits of its own", () => {
 	it("moves up to a base that moved on", async () => {
 		await git(repo, "checkout", "-q", "-b", "topic");
@@ -522,19 +557,7 @@ describe("a commit its base already carries", () => {
 	it("keeps the base's side for a landed commit a resume reaches", async () => {
 		// The first commit halts on a conflict only a person can settle; the
 		// landed one comes up on the resume's own round.
-		await seedLog();
-		await commit("plain.txt", "start\n", "plain");
-		await git(repo, "checkout", "-q", "base");
-		await git(repo, "rebase", "-q", "main");
-		await git(repo, "checkout", "-q", "main");
-		await git(repo, "checkout", "-q", "-b", "topic");
-		await commit("plain.txt", "mine\n", "plain mine");
-		const entry = "# Log\n\n## 1. First\n\nOne.\n";
-		await commit("log.md", entry, "carried");
-		await git(repo, "checkout", "-q", "base");
-		await git(repo, "cherry-pick", "topic");
-		await commit("log.md", `${entry}\n## 2. Later\n\nTwo.\n`, "later");
-		await commit("plain.txt", "theirs\n", "plain theirs");
+		const entry = await haltingBeforeTheLanded();
 		const landed = await landing();
 		await git(repo, "checkout", "-q", "topic");
 		const rebaser = createGitRebaser({ exec: spawnExec() });
@@ -555,37 +578,14 @@ describe("a commit its base already carries", () => {
 		// The person settles the tool's halt and carries on with git itself,
 		// which halts on the landed commit. The tool never asked about that
 		// halt, so the resume starting from it must.
-		await seedLog();
-		await commit("plain.txt", "start\n", "plain");
-		await git(repo, "checkout", "-q", "base");
-		await git(repo, "rebase", "-q", "main");
-		await git(repo, "checkout", "-q", "main");
-		await git(repo, "checkout", "-q", "-b", "topic");
-		await commit("plain.txt", "mine\n", "plain mine");
-		const entry = "# Log\n\n## 1. First\n\nOne.\n";
-		await commit("log.md", entry, "carried");
-		await git(repo, "checkout", "-q", "base");
-		await git(repo, "cherry-pick", "topic");
-		await commit("log.md", `${entry}\n## 2. Later\n\nTwo.\n`, "later");
-		await commit("plain.txt", "theirs\n", "plain theirs");
+		const entry = await haltingBeforeTheLanded();
 		const landed = await landing();
 		await git(repo, "checkout", "-q", "topic");
 		const carried = await head();
 		const rebaser = createGitRebaser({ exec: spawnExec() });
 
 		const halted = await rebaser.rebase(repo, "base");
-		writeFileSync(join(repo, "plain.txt"), "both\n");
-		await git(repo, "add", "plain.txt");
-		const raw = await git(
-			repo,
-			"-c",
-			"core.editor=true",
-			"rebase",
-			"--continue",
-		).then(
-			() => "replayed",
-			() => "halted",
-		);
+		const raw = await settleAndContinueRaw();
 		const stoppedOn = await head("REBASE_HEAD");
 		const resumed = await rebaser.resume(repo);
 
@@ -603,36 +603,13 @@ describe("a commit its base already carries", () => {
 		// The person settles the landed halt a raw continue reached by hand,
 		// keeping their own wording on purpose: once its markers are gone, the
 		// file is theirs.
-		await seedLog();
-		await commit("plain.txt", "start\n", "plain");
-		await git(repo, "checkout", "-q", "base");
-		await git(repo, "rebase", "-q", "main");
-		await git(repo, "checkout", "-q", "main");
-		await git(repo, "checkout", "-q", "-b", "topic");
-		await commit("plain.txt", "mine\n", "plain mine");
-		const entry = "# Log\n\n## 1. First\n\nOne.\n";
-		await commit("log.md", entry, "carried");
-		await git(repo, "checkout", "-q", "base");
-		await git(repo, "cherry-pick", "topic");
-		await commit("log.md", `${entry}\n## 2. Later\n\nTwo.\n`, "later");
-		await commit("plain.txt", "theirs\n", "plain theirs");
+		await haltingBeforeTheLanded();
 		await git(repo, "checkout", "-q", "topic");
 		const rebaser = createGitRebaser({ exec: spawnExec() });
 		const byHand = "# Log\n\n## 1. First\n\nOne, in my words.\n";
 
 		await rebaser.rebase(repo, "base");
-		writeFileSync(join(repo, "plain.txt"), "both\n");
-		await git(repo, "add", "plain.txt");
-		const raw = await git(
-			repo,
-			"-c",
-			"core.editor=true",
-			"rebase",
-			"--continue",
-		).then(
-			() => "replayed",
-			() => "halted",
-		);
+		const raw = await settleAndContinueRaw();
 		const marked = readFileSync(join(repo, "log.md"), "utf8");
 		writeFileSync(join(repo, "log.md"), byHand);
 		const resumed = await rebaser.resume(repo);

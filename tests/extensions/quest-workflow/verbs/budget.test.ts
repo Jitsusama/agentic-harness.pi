@@ -181,6 +181,21 @@ function budgetIn(questsRoot: string, id: string): unknown {
 	return parseQuestFrontMatter(readme)?.frontMatter._extra?.budget;
 }
 
+/** Run a verb on `state` from a folder no quest's tree holds. */
+function runFromElsewhere(state: Parameters<typeof handle>[0]) {
+	return (params: Parameters<typeof handle>[3]) =>
+		handle(state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+}
+
+/** Lay `contents` in the conversation as what a person already asked, in order. */
+function alreadyAsked(...contents: string[]): void {
+	for (const content of contents)
+		written.push({
+			type: "message",
+			message: { role: "user", content },
+		} as unknown as (typeof written)[number]);
+}
+
 describe("the budget verb", () => {
 	it("names a quest's budget, journals it, and its subquests draw on it", async () => {
 		const { state, run, top, child } = await quests();
@@ -1813,10 +1828,7 @@ describe("the budget of a session on no quest", () => {
 	it("judges its conversation's first prompt once reloaded, not the follow-up", async () => {
 		const { keeper, ctx, judged } = loose(undefined, "delta");
 		// What the conversation already holds when a keeper reloads in it.
-		written.push({
-			type: "message",
-			message: { role: "user", content: "Speed up walgit" },
-		} as unknown as (typeof written)[number]);
+		alreadyAsked("Speed up walgit");
 
 		await keeper.keep(ctx, { prompt: "yes, go on" });
 
@@ -1828,14 +1840,10 @@ describe("the budget of a session on no quest", () => {
 
 	it("judges a person's first words, not what the harness said before them", async () => {
 		const { keeper, ctx, judged } = loose(undefined, "delta");
-		for (const content of [
+		alreadyAsked(
 			automatedText("a job finished", "Deploy aquifer's walgit"),
 			"Speed up walgit",
-		])
-			written.push({
-				type: "message",
-				message: { role: "user", content },
-			} as unknown as (typeof written)[number]);
+		);
 
 		await keeper.keep(ctx, { prompt: "yes, go on" });
 
@@ -1848,13 +1856,7 @@ describe("the budget of a session on no quest", () => {
 	// its start left it, marked as no person's.
 	it("judges the ask its start left it, without the header", async () => {
 		const { keeper, ctx, judged } = loose(undefined, "delta");
-		written.push({
-			type: "message",
-			message: {
-				role: "user",
-				content: automatedText(START_WORDS_REASON, "Speed up walgit"),
-			},
-		} as unknown as (typeof written)[number]);
+		alreadyAsked(automatedText(START_WORDS_REASON, "Speed up walgit"));
 
 		await keeper.keep(ctx, { prompt: "yes, go on" });
 
@@ -1868,14 +1870,10 @@ describe("the budget of a session on no quest", () => {
 	// to load, it is judged on what a person asks, not the spawn's words.
 	it("passes over a quest spawn's words to the person's ask", async () => {
 		const { keeper, ctx, judged } = loose(undefined, "delta");
-		for (const content of [
+		alreadyAsked(
 			spawnedWords("QEST-1", "Deploy aquifer's walgit"),
 			"Speed up walgit",
-		])
-			written.push({
-				type: "message",
-				message: { role: "user", content },
-			} as unknown as (typeof written)[number]);
+		);
 
 		await keeper.keep(ctx, { prompt: "yes, go on" });
 
@@ -1951,16 +1949,12 @@ describe("the budget of a session on no quest", () => {
 
 	it("keeps the budget it was judged onto through a quest and a reload, without judging again", async () => {
 		const first = loose(undefined, "delta");
-		written.push({
-			type: "message",
-			message: { role: "user", content: "Speed up walgit" },
-		} as unknown as (typeof written)[number]);
+		alreadyAsked("Speed up walgit");
 		await first.keeper.keep(first.ctx, { prompt: "Speed up walgit" });
 		expect(recorded(), "said to be a judgement's").toContainEqual(
 			expect.objectContaining({ name: "delta", judged: true }),
 		);
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(first.state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(first.state);
 		succeeded(await run({ action: "create", title: "Aquifer Work" }));
 		const id = first.state.questId as string;
 		succeeded(await run({ action: "budget", id, ref: "aquifer" }));
@@ -1984,13 +1978,9 @@ describe("the budget of a session on no quest", () => {
 
 	it("goes back to the budget it was judged onto when it leaves a quest it was reloaded on", async () => {
 		const first = loose(undefined, "delta");
-		written.push({
-			type: "message",
-			message: { role: "user", content: "Speed up walgit" },
-		} as unknown as (typeof written)[number]);
+		alreadyAsked("Speed up walgit");
 		await first.keeper.keep(first.ctx, { prompt: "Speed up walgit" });
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(first.state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(first.state);
 		succeeded(await run({ action: "create", title: "Aquifer Work" }));
 		const id = first.state.questId as string;
 		succeeded(await run({ action: "budget", id, ref: "aquifer" }));
@@ -2038,10 +2028,7 @@ describe("the budget of a session on no quest", () => {
 
 	it("waits for a prompt's run to judge a reloaded conversation, so Escape can stop it", async () => {
 		const { keeper, ctx, judged } = loose(undefined, "delta");
-		written.push({
-			type: "message",
-			message: { role: "user", content: "Speed up walgit" },
-		} as unknown as (typeof written)[number]);
+		alreadyAsked("Speed up walgit");
 
 		await keeper.keep(ctx);
 		expect(judged, "nothing at the session's start").toEqual([]);
@@ -2082,8 +2069,7 @@ describe("the budget of a session on no quest", () => {
 	it("isn't taken as started on none after a /new from a quest whose budget is none", async () => {
 		// Unsure, so making the quest names it nothing before it is set none.
 		const first = loose(undefined, "delta", 0.5);
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(first.state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(first.state);
 		succeeded(await run({ action: "create", title: "Mine" }));
 		const id = first.state.questId as string;
 		succeeded(await run({ action: "budget", id, ref: "none" }));
@@ -2126,8 +2112,7 @@ describe("the budget of a session on no quest", () => {
 
 	it("says a quest's none to what it starts, and isn't judged on that quest's words once it leaves it", async () => {
 		const { state, keeper, ctx, judged } = loose(undefined, "delta");
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(state);
 		succeeded(await run({ action: "create", title: "Mine" }));
 		const id = state.questId as string;
 		succeeded(await run({ action: "budget", id, ref: "none" }));
@@ -2253,8 +2238,7 @@ describe("the budget of a session on no quest", () => {
 		const { state, keeper, ctx } = loose(undefined, "delta");
 		await keeper.keep(ctx, { prompt: "walgit" });
 		expect(process.env[KEY]).toBe("delta");
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(state);
 		succeeded(await run({ action: "create", title: "Aquifer Work" }));
 		succeeded(
 			await run({
@@ -2285,8 +2269,7 @@ describe("the budget of a session on no quest", () => {
 		const keeping = keeper.keep(held, { prompt: "Speed up walgit" });
 		await vi.waitFor(() => expect(judged).toHaveLength(1));
 
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(state);
 		succeeded(await run({ action: "create", title: "Aquifer Work" }));
 		const id = state.questId as string;
 		succeeded(await run({ action: "budget", id, ref: "aquifer" }));
@@ -2305,8 +2288,7 @@ describe("the budget of a session on no quest", () => {
 	it("asks its folder again once it leaves a quest it was on as a provider registered", async () => {
 		const { state, keeper, ctx, events } = loose(undefined, "delta", 0.5);
 		await keeper.keep(ctx);
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(state);
 		succeeded(await run({ action: "create", title: "Other Work" }));
 		await keeper.keep(ctx);
 
@@ -2326,8 +2308,7 @@ describe("the budget of a session on no quest", () => {
 		process.env.PI_BUDGET_OPTED_OUT = "1";
 		// Unsure, so the quest made here is named nothing.
 		const { state, keeper, ctx } = loose(undefined, "delta", 0.5);
-		const run = (params: Parameters<typeof handle>[3]) =>
-			handle(state, fakePi(intoTheBranch), fakeCtx("/elsewhere"), params);
+		const run = runFromElsewhere(state);
 		succeeded(await run({ action: "create", title: "Other Work" }));
 
 		await keeper.keep(ctx);

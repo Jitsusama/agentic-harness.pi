@@ -14,12 +14,12 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { JOIN_SCRIPT } from "../../../extensions/mesh-workflow/in-place.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -35,8 +35,6 @@ import {
 	startTerminalPi,
 	type TerminalPi,
 } from "./support/terminal-pi.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 /**
  * How long the move may take once asked: its 5 s with no key pressed,
@@ -73,12 +71,7 @@ onLinux(
 	"E13: /host moves a held plain pi into the background host in its own window, its log intact",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			// A held pi takes no flag a restart would lose, so the scripted
 			// model loads from the settings the host's engine wrote.
 			const settings = join(sealed.home, ".pi", "agent", "settings.json");

@@ -3,59 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	type ConversationCapabilities,
 	type ConversationFacet,
 	createDraftStore,
 	type DraftDeps,
-	type LineAnchor,
-	type Message,
 	openDraft,
 	type ReviewProvider,
-	type ReviewTarget,
 	resumeDraft,
-	type Thread,
 } from "../../../../lib/core/review/index.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
-
-const target: ReviewTarget = {
-	kind: "change",
-	change: {
-		provider: "forge",
-		repo: { key: "forge:o/r" },
-		id: "7",
-		label: "o/r#7",
-	},
-};
-
-const anchor: LineAnchor = {
-	subject: "line",
-	path: "lib/app.ts",
-	blob: "new",
-	line: 3,
-};
-
-// Anchored, so the reply these tests publish is an ordinary thread reply rather
-// than one onto a top-level message, which the capabilities below decline. The
-// third fixture in this suite to carry no anchor while asserting a reply lands.
-/** The comment the thread opens with, which the reaction tests react to. */
-const question: Message = { id: "c1", author: { id: "someone" }, body: "why?" };
-
-const thread: Thread = {
-	id: "t1",
-	resolved: false,
-	anchor,
-	comments: [question],
-};
-
-const capabilities: ConversationCapabilities = {
-	anchoredBatchReview: true,
-	fileLevelComments: "batch",
-	multiLineRanges: true,
-	unresolve: true,
-	reactions: ["rocket"],
-	topLevelThreading: false,
-	staleness: "pinned",
-};
+import { anchor, capabilities, question, target, thread } from "./fixtures.ts";
 
 /** A provider that succeeds, or fails the named methods. */
 function forge(

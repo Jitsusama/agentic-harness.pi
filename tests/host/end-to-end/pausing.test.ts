@@ -15,14 +15,14 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { SessionIdentity } from "../../../host/service/protocol.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import {
 	type HostProcess,
 	type Opening,
-	startHost,
+	startPiHost,
 } from "./support/host-process.ts";
 import {
 	onHostPi,
@@ -35,8 +35,6 @@ import {
 } from "./support/hosted-case.ts";
 import { DAWDLE, DAWDLING, SCRIPTED } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 let sealed: Seal;
 let host: HostProcess | undefined;
@@ -76,11 +74,7 @@ it(
 	"E8: a Stop ends only a busy conversation's run, and a Close only it",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi);
 			for (const folder of ["a", "b"])
 				await mkdir(join(sealed.home, folder), { recursive: true });
 			const opening: Opening = { model: SCRIPTED };

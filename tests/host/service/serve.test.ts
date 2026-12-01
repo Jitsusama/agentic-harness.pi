@@ -113,11 +113,49 @@ async function listed(path: string) {
 	return parseListResult(reply.result);
 }
 
+/** A placement policy that lets every conversation move and open, closing none. */
+const admitsAll = async () => ({
+	moves: () => true,
+	opens: () => true,
+	close: () => undefined,
+});
+
 async function exists(path: string): Promise<boolean> {
 	return access(path).then(
 		() => true,
 		() => false,
 	);
+}
+
+/**
+ * Serve a host whose viewers attach, open a conversation and attach a
+ * window to it, keeping all the window hears and when it closes.
+ */
+async function attachedViewer() {
+	const served = await serveHost({
+		...places(),
+		engine: async (h) => engine(h),
+		viewer: () => ({
+			attach: () => ({ input() {}, resize() {}, detach() {} }),
+		}),
+	});
+	const reply = await opened(served.path, "a");
+	if (!reply.ok) throw new Error(reply.error.message);
+	const { sessionId } = parseOpenResult(reply.result);
+	const socket = createConnection(served.path);
+	let heard = "";
+	const attached = new Promise<void>((resolve) =>
+		socket.on("data", (chunk) => {
+			heard += String(chunk);
+			if (heard.includes('"id":"view"')) resolve();
+		}),
+	);
+	const closed = new Promise<void>((resolve) => socket.on("close", resolve));
+	socket.write(
+		`${JSON.stringify({ v: 1, id: "view", op: "attach", sessionId, rows: 20, columns: 80 })}\n`,
+	);
+	await attached;
+	return { served, closed, heard: () => heard };
 }
 
 describe("serveHost", () => {
@@ -194,34 +232,12 @@ describe("serveHost", () => {
 	// A child rolled under a window sends it to join its conversation again
 	// on the fresh child, saying why on the window first.
 	it("tells an attached viewer why it joins again as it stops, once asked to send its viewers on", async () => {
-		const served = await serveHost({
-			...places(),
-			engine: async (h) => engine(h),
-			viewer: () => ({
-				attach: () => ({ input() {}, resize() {}, detach() {} }),
-			}),
-		});
-		const reply = await opened(served.path, "a");
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
-		const socket = createConnection(served.path);
-		let heard = "";
-		const attached = new Promise<void>((resolve) =>
-			socket.on("data", (chunk) => {
-				heard += String(chunk);
-				if (heard.includes('"id":"view"')) resolve();
-			}),
-		);
-		const closed = new Promise<void>((resolve) => socket.on("close", resolve));
-		socket.write(
-			`${JSON.stringify({ v: 1, id: "view", op: "attach", sessionId, rows: 20, columns: 80 })}\n`,
-		);
-		await attached;
+		const { served, closed, heard } = await attachedViewer();
 
 		served.viewersRejoin?.("moved onto new code");
 		await served.stop();
 		await closed;
-		const frames = heard
+		const frames = heard()
 			.split("\n")
 			.filter(Boolean)
 			.map((line) => JSON.parse(line))
@@ -242,34 +258,12 @@ describe("serveHost", () => {
 			false,
 		],
 	])("%s", async (_case, coming) => {
-		const served = await serveHost({
-			...places(),
-			engine: async (h) => engine(h),
-			viewer: () => ({
-				attach: () => ({ input() {}, resize() {}, detach() {} }),
-			}),
-		});
-		const reply = await opened(served.path, "a");
-		if (!reply.ok) throw new Error(reply.error.message);
-		const { sessionId } = parseOpenResult(reply.result);
-		const socket = createConnection(served.path);
-		let heard = "";
-		const attached = new Promise<void>((resolve) =>
-			socket.on("data", (chunk) => {
-				heard += String(chunk);
-				if (heard.includes('"id":"view"')) resolve();
-			}),
-		);
-		const closed = new Promise<void>((resolve) => socket.on("close", resolve));
-		socket.write(
-			`${JSON.stringify({ v: 1, id: "view", op: "attach", sessionId, rows: 20, columns: 80 })}\n`,
-		);
-		await attached;
+		const { served, closed, heard } = await attachedViewer();
 
 		served.restartComing(coming);
 		await served.stop();
 		await closed;
-		const frames = heard
+		const frames = heard()
 			.split("\n")
 			.filter(Boolean)
 			.map((line) => JSON.parse(line));
@@ -792,11 +786,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => engine(h),
 		});
@@ -851,11 +841,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => engine(h),
 			starting: async (step) => {
@@ -909,11 +895,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => ({
 				...engine(h),
@@ -998,11 +980,7 @@ describe("serveHost with children", () => {
 			say: (words: string) => said.push(words),
 			children: {
 				units,
-				policy: async () => ({
-					moves: () => true,
-					opens: () => true,
-					close: () => undefined,
-				}),
+				policy: admitsAll,
 			},
 			engine: async (h) => engine(h),
 			starting: async (step) => {

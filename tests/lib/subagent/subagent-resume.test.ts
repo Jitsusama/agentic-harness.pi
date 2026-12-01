@@ -14,7 +14,12 @@ import type {
 	RunPiResult,
 } from "../../../lib/subagent/subagent.ts";
 import { at } from "../../support/at.ts";
-import { REVIEWER, review, scriptedRun } from "./fake-runs.ts";
+import {
+	REVIEWER,
+	review,
+	SESSION_ARTIFACTS,
+	scriptedRun,
+} from "./fake-runs.ts";
 
 const TRANSIENT: ReviewerError = {
 	stopReason: "error",
@@ -30,17 +35,7 @@ describe("a fenced session's child followed up", () => {
 				exitCode: 0,
 				finalAssistantText: "",
 				error: TRANSIENT,
-				artifacts: {
-					runDir: "/r",
-					reviewerDir: "/r/rev",
-					eventsPath: "/r/rev/events.ndjson",
-					stderrPath: "/r/rev/stderr.log",
-					progressPath: "/r/rev/progress.json",
-					resultPath: "/r/rev/result.json",
-					verifiedOutputPath: "/r/rev/verified-output.json",
-					sessionDir: "/r/rev/session",
-					sessionPath: "/r/rev/session/s.jsonl",
-				},
+				artifacts: SESSION_ARTIFACTS,
 			},
 			{ exitCode: 0, finalAssistantText: "done" },
 		]);
@@ -70,17 +65,7 @@ describe("runReviewer: auto-resume", () => {
 				exitCode: 0,
 				finalAssistantText: "",
 				error: TRANSIENT,
-				artifacts: {
-					runDir: "/r",
-					reviewerDir: "/r/rev",
-					eventsPath: "/r/rev/events.ndjson",
-					stderrPath: "/r/rev/stderr.log",
-					progressPath: "/r/rev/progress.json",
-					resultPath: "/r/rev/result.json",
-					verifiedOutputPath: "/r/rev/verified-output.json",
-					sessionDir: "/r/rev/session",
-					sessionPath: "/r/rev/session/s.jsonl",
-				},
+				artifacts: SESSION_ARTIFACTS,
 			},
 			{
 				exitCode: 0,
@@ -116,17 +101,7 @@ describe("runReviewer: auto-resume", () => {
 				exitCode: 0,
 				finalAssistantText: "",
 				error: TRANSIENT,
-				artifacts: {
-					runDir: "/r",
-					reviewerDir: "/r/rev",
-					eventsPath: "/r/rev/events.ndjson",
-					stderrPath: "/r/rev/stderr.log",
-					progressPath: "/r/rev/progress.json",
-					resultPath: "/r/rev/result.json",
-					verifiedOutputPath: "/r/rev/verified-output.json",
-					sessionDir: "/r/rev/session",
-					sessionPath: "/r/rev/session/s.jsonl",
-				},
+				artifacts: SESSION_ARTIFACTS,
 			},
 			{ exitCode: 0, finalAssistantText: '{"findings": []}' },
 		]);
@@ -142,17 +117,7 @@ describe("runReviewer: auto-resume", () => {
 			exitCode: 0,
 			finalAssistantText: "",
 			error: TRANSIENT,
-			artifacts: {
-				runDir: "/r",
-				reviewerDir: "/r/rev",
-				eventsPath: "/r/rev/events.ndjson",
-				stderrPath: "/r/rev/stderr.log",
-				progressPath: "/r/rev/progress.json",
-				resultPath: "/r/rev/result.json",
-				verifiedOutputPath: "/r/rev/verified-output.json",
-				sessionDir: "/r/rev/session",
-				sessionPath: "/r/rev/session/s.jsonl",
-			},
+			artifacts: SESSION_ARTIFACTS,
 		};
 		const { runPi, calls } = scriptedRun([withSession, withSession]);
 		const result = await review(runPi, {
@@ -168,17 +133,7 @@ describe("runReviewer: auto-resume", () => {
 				exitCode: 0,
 				finalAssistantText: "",
 				error: { stopReason: "error", message: "No API key found for openai" },
-				artifacts: {
-					runDir: "/r",
-					reviewerDir: "/r/rev",
-					eventsPath: "/r/rev/events.ndjson",
-					stderrPath: "/r/rev/stderr.log",
-					progressPath: "/r/rev/progress.json",
-					resultPath: "/r/rev/result.json",
-					verifiedOutputPath: "/r/rev/verified-output.json",
-					sessionDir: "/r/rev/session",
-					sessionPath: "/r/rev/session/s.jsonl",
-				},
+				artifacts: SESSION_ARTIFACTS,
 			},
 		]);
 		const result = await review(runPi, {
@@ -202,17 +157,7 @@ describe("runReviewer: auto-resume", () => {
 					exitCode: 0,
 					finalAssistantText: "",
 					error: TRANSIENT,
-					artifacts: {
-						runDir: "/r",
-						reviewerDir: "/r/rev",
-						eventsPath: "/r/rev/events.ndjson",
-						stderrPath: "/r/rev/stderr.log",
-						progressPath: "/r/rev/progress.json",
-						resultPath: "/r/rev/result.json",
-						verifiedOutputPath: "/r/rev/verified-output.json",
-						sessionDir: "/r/rev/session",
-						sessionPath: "/r/rev/session/s.jsonl",
-					},
+					artifacts: SESSION_ARTIFACTS,
 				},
 				{ exitCode: 0, finalAssistantText: "", error: TRANSIENT },
 			]);
@@ -238,18 +183,6 @@ describe("runReviewer: auto-resume", () => {
 		expect(calls).toHaveLength(1);
 		expect(result.error?.stopReason).toBe("error");
 	});
-
-	const SESSION_ARTIFACTS = {
-		runDir: "/r",
-		reviewerDir: "/r/rev",
-		eventsPath: "/r/rev/events.ndjson",
-		stderrPath: "/r/rev/stderr.log",
-		progressPath: "/r/rev/progress.json",
-		resultPath: "/r/rev/result.json",
-		verifiedOutputPath: "/r/rev/verified-output.json",
-		sessionDir: "/r/rev/session",
-		sessionPath: "/r/rev/session/s.jsonl",
-	};
 
 	it("does not resume a first attempt that already verified", async () => {
 		// A verified result is good; a transient error flag on

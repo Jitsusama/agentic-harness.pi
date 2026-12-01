@@ -29,7 +29,6 @@ tests/extensions/compaction-workflow/resume.test.ts
 tests/extensions/compaction-workflow/trigger.test.ts
 tests/extensions/mesh-workflow/kept-hub.test.ts
 tests/extensions/mesh-workflow/mesh-groups.test.ts
-tests/extensions/mesh-workflow/mesh-hub-from-use.test.ts
 tests/extensions/mesh-workflow/ordered-carry.test.ts
 tests/extensions/quest-workflow/sessions/session-persist.test.ts
 tests/extensions/quest-workflow/sessions/sprout-start.test.ts

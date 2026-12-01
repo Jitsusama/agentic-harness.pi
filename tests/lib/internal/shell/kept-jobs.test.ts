@@ -315,6 +315,37 @@ function exiting(): void {
 	for (const hook of hooks) hook(0);
 }
 
+/** What this process writes to stderr from here on, line by line, read by what a line names. */
+function stderrSaid(): { naming(text: string): string[] } {
+	const write = vi
+		.spyOn(process.stderr, "write")
+		.mockImplementation(() => true);
+	return {
+		naming: (name) =>
+			write.mock.calls
+				.map(([text]) => String(text))
+				.filter((text) => text.includes(name)),
+	};
+}
+
+/**
+ * Let the held disk go and wait on `going`, quieting what is said past
+ * the case's end, with `refused` refused meanwhile where one is named.
+ */
+async function landsQuietly(going: Promise<unknown>, refused?: Ask) {
+	if (refused !== undefined) disk.refused = refused;
+	const quiet = vi
+		.spyOn(process.stderr, "write")
+		.mockImplementation(() => true);
+	try {
+		disk.go();
+		await going;
+	} finally {
+		quiet.mockRestore();
+		if (refused !== undefined) disk.refused = undefined;
+	}
+}
+
 /**
  * What the process would say as it exits now, with the files it would
  * take back taken: nothing, once no removal runs.
@@ -1082,15 +1113,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		expect(said, "a record stands, so nothing said").toEqual([]);
 		// The process would be gone here; its pool's put-back, let go only so
 		// the case ends, finds nothing left to link back and says so.
-		const late = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			late.mockRestore();
-		}
+		await landsQuietly(going);
 		expect(labelsIn(where), "its record, still").toEqual(["run j1"]);
 	});
 
@@ -1193,17 +1216,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		const going = forgetOwnKeptJob(keep);
 		await parkedByTheClock();
 		disownKeptJob(keep);
-		disk.refused = "rename";
-		const stays = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			stays.mockRestore();
-			disk.refused = undefined;
-		}
+		await landsQuietly(going, "rename");
 		forgetKeptJob(keep);
 		expect(labelsIn(where), "its record, the taker's").toEqual(["run j1"]);
 	});
@@ -1216,17 +1229,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		const going = forgetOwnKeptJob(keep);
 		await parkedByTheClock();
 		await removeKept(keep, { neverHanded: true });
-		disk.refused = "rename";
-		const stays = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			stays.mockRestore();
-			disk.refused = undefined;
-		}
+		await landsQuietly(going, "rename");
 		disk.forget();
 		forgetKeptJob(keep);
 		expect(disk.of(keep).asked, "nothing asked on the thread").toEqual([]);
@@ -1272,15 +1275,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		expect(listed(where), "nothing left set aside").not.toContainEqual(
 			expect.stringMatching(/\.gone$/),
 		);
-		const late = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
-		try {
-			disk.go();
-			await going;
-		} finally {
-			late.mockRestore();
-		}
+		await landsQuietly(going);
 		expect(labelsIn(where), "the taker's record, still").toEqual(["taken up"]);
 	});
 
@@ -1482,9 +1477,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says it couldn't put its record back when the disk refuses to link what it wrote, leaving nothing staged", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		disk.hold(true, "rm", /\.gone$/);
 		const going = forgetOwnKeptJob(job.work.keep);
 		await vi.waitFor(() =>
@@ -1495,9 +1488,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		disk.go();
 		await expect(going).resolves.toBeUndefined();
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line naming it and what follows",
 		).toEqual([
 			// Its aside went before it wrote, so none is said to stay.
@@ -1518,9 +1509,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		async (_, refusal, why) => {
 			const where = folder();
 			const job = await recorded(where, "s1", "j1", HERE);
-			const said = vi
-				.spyOn(process.stderr, "write")
-				.mockImplementation(() => true);
+			const said = stderrSaid();
 			disk.hold(true, "rm", /\.gone$/);
 			const going = forgetOwnKeptJob(job.work.keep);
 			await vi.waitFor(() =>
@@ -1532,9 +1521,7 @@ describe("a call's own record, taken back as the call ends", () => {
 			disk.go();
 			await expect(going).resolves.toBeUndefined();
 			expect(
-				said.mock.calls
-					.map(([text]) => String(text))
-					.filter((text) => text.includes(job.work.keep)),
+				said.naming(job.work.keep),
 				"one line naming it and what follows",
 			).toEqual([
 				expect.stringMatching(
@@ -1554,9 +1541,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says it couldn't put its record back when the disk refuses it, keeping what it set aside", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		disk.hold();
 		const going = forgetOwnKeptJob(job.work.keep);
 		await vi.waitFor(() =>
@@ -1567,9 +1552,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		disk.go();
 		await expect(going).resolves.toBeUndefined();
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line naming it and what follows",
 		).toEqual([
 			expect.stringMatching(
@@ -1584,16 +1567,12 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says what it set aside stays when the disk refuses its removal, and what follows", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		disk.refused = "rm";
 		await expect(forgetOwnKeptJob(job.work.keep)).resolves.toBeUndefined();
 		expect(existsSync(`${job.work.keep}.job`), "no record to read").toBe(false);
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line naming it and what follows",
 		).toEqual([
 			expect.stringMatching(
@@ -1607,9 +1586,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says its record is set aside already when only that removal outlasts its wait", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		disk.hold(true, "rm", /\.gone$/);
 		const going = forgetOwnKeptJob(job.work.keep, { waitMs: 50 });
@@ -1617,9 +1594,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		vi.advanceTimersByTime(50);
 		await going;
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line, that no start reads it",
 		).toEqual([
 			expect.stringMatching(/set aside already, where no start reads it/),
@@ -1636,9 +1611,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says its call was handed on when that came before its removal outlasted its wait", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		disk.hold(true, "rm", /\.gone$/);
 		const going = forgetOwnKeptJob(job.work.keep, { waitMs: 200 });
@@ -1647,9 +1620,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		vi.advanceTimersByTime(200);
 		await going;
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line, that the call is its taker's",
 		).toEqual([expect.stringMatching(/handed on meanwhile.*to strays/)]);
 		disk.go();
@@ -1665,9 +1636,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says its call's files went when a hand-off was undone before its removal outlasted its wait", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		disk.hold(true, "rm", /\.gone$/);
 		const going = forgetOwnKeptJob(job.work.keep, { waitMs: 200 });
@@ -1677,9 +1646,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		vi.advanceTimersByTime(200);
 		await going;
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line, that nothing takes the call up",
 		).toEqual([expect.stringMatching(/files went meanwhile/)]);
 		disk.go();
@@ -1694,9 +1661,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("stops waiting, saying nothing, once the call is stopped", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		const stop = new AbortController();
 		disk.hold(true, "rm", /\.gone$/);
 		const going = forgetOwnKeptJob(job.work.keep, {
@@ -1713,9 +1678,7 @@ describe("a call's own record, taken back as the call ends", () => {
 			"its wait, ended by the stop",
 		).toBe("ended");
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"nothing said of a removal a stopped call leaves to its files'",
 		).toEqual([]);
 		disk.go();
@@ -1732,9 +1695,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("leaves nothing once a stopped call's files go before its removal's rename starts", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		const stop = new AbortController();
 		disk.hold(true, "rename");
 		const going = forgetOwnKeptJob(job.work.keep, { signal: stop.signal });
@@ -1750,9 +1711,7 @@ describe("a call's own record, taken back as the call ends", () => {
 			).toEqual([]),
 		);
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"nothing said of a record that went with its files",
 		).toEqual([]);
 	});
@@ -1760,9 +1719,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("waits for nothing when its call was stopped before it began", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		const stop = new AbortController();
 		stop.abort();
 		disk.hold(true, "rm", /\.gone$/);
@@ -1777,12 +1734,7 @@ describe("a call's own record, taken back as the call ends", () => {
 			]),
 			"its wait, ended by the stop that came first",
 		).toBe("ended");
-		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
-			"nothing said",
-		).toEqual([]);
+		expect(said.naming(job.work.keep), "nothing said").toEqual([]);
 		disk.go();
 	});
 
@@ -1814,9 +1766,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says a record written again stands at its name when its removal outlasts its wait", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		disk.hold(true, "rm", /\.gone$/);
 		const going = forgetOwnKeptJob(job.work.keep, { waitMs: 200 });
@@ -1825,9 +1775,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		vi.advanceTimersByTime(200);
 		await going;
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line, that a start may take it up",
 		).toEqual([expect.stringMatching(/may say the call's end again/)]);
 		disk.go();
@@ -1862,9 +1810,7 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("lets its call settle once its wait has passed, the removal going on", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		disk.hold(true);
 		const going = forgetOwnKeptJob(job.work.keep, { waitMs: 50 });
 		// A bound on the wait, so one that never ends fails here, saying so,
@@ -1876,12 +1822,9 @@ describe("a call's own record, taken back as the call ends", () => {
 			await Promise.race([going.then(() => "settled" as const), bound]),
 			"settled while the disk still holds it",
 		).toBe("settled");
-		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
-			"one line saying what follows",
-		).toEqual([expect.stringMatching(/may say the call's end again/)]);
+		expect(said.naming(job.work.keep), "one line saying what follows").toEqual([
+			expect.stringMatching(/may say the call's end again/),
+		]);
 		disk.go();
 		await vi.waitFor(() =>
 			expect(
@@ -1914,26 +1857,19 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says a removal that took more than a second", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		const clock = [0, 1_500];
 		await forgetOwnKeptJob(job.work.keep, { now: () => clock.shift() ?? 0 });
-		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
-			"one line, saying how long",
-		).toEqual([expect.stringMatching(/took 1500 ms/)]);
+		expect(said.naming(job.work.keep), "one line, saying how long").toEqual([
+			expect.stringMatching(/took 1500 ms/),
+		]);
 	});
 
 	// An NTP step or a resumed VM moves the wall clock mid-removal.
 	it("says nothing of a fast removal across a step of the wall clock", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		const wall = [0, 3_600_000];
 		const stepped = vi
 			.spyOn(Date, "now")
@@ -1944,9 +1880,7 @@ describe("a call's own record, taken back as the call ends", () => {
 			stepped.mockRestore();
 		}
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"no line: the removal took no time",
 		).toEqual([]);
 	});
@@ -1955,16 +1889,12 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says a removal that took more than a second though the disk refused it", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		disk.refused = "rename";
 		const clock = [0, 1_500];
 		await forgetOwnKeptJob(job.work.keep, { now: () => clock.shift() ?? 0 });
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"that it stays, and how long it took",
 		).toEqual([
 			expect.stringMatching(/couldn't remove .*\.job: EIO.*it stays/),
@@ -1991,16 +1921,12 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says its record couldn't be written when its staged name is taken again as it is written", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		disk.takesStaged = true;
 		recordKeptJob({ ...job, label: "again" });
 		disk.takesStaged = false;
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line saying the record wasn't written",
 		).toEqual([
 			expect.stringMatching(
@@ -2021,9 +1947,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		async () => {
 			const where = folder();
 			const job = await recorded(where, "s1", "j1", HERE);
-			const said = vi
-				.spyOn(process.stderr, "write")
-				.mockImplementation(() => true);
+			const said = stderrSaid();
 			chmodSync(where, READ_ONLY);
 			try {
 				recordKeptJob({ ...job, label: "again" });
@@ -2032,9 +1956,7 @@ describe("a call's own record, taken back as the call ends", () => {
 				chmodSync(where, PRIVATE_FOLDER);
 			}
 			expect(
-				said.mock.calls
-					.map(([text]) => String(text))
-					.filter((text) => text.includes(job.work.keep)),
+				said.naming(job.work.keep),
 				"one line saying the record wasn't written",
 			).toEqual([expect.stringMatching(/couldn't record .*\.job: .*EACCES/)]);
 		},
@@ -2045,18 +1967,14 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says its record couldn't be written, throwing nothing, when a folder holds its staged name", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		mkdirSync(`${job.work.keep}.job.${process.pid}.new`);
 		expect(
 			() => recordKeptJob({ ...job, label: "again" }),
 			"nothing thrown into its recorder",
 		).not.toThrow();
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"one line saying the record wasn't written",
 		).toEqual([
 			expect.stringMatching(
@@ -2071,15 +1989,11 @@ describe("a call's own record, taken back as the call ends", () => {
 	it("says nothing when the kept folder is gone before its record was written", async () => {
 		const where = folder();
 		const job = await recorded(where, "s1", "j1", HERE);
-		const said = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+		const said = stderrSaid();
 		rmSync(where, { recursive: true, force: true });
 		recordKeptJob({ ...job, label: "again" });
 		expect(
-			said.mock.calls
-				.map(([text]) => String(text))
-				.filter((text) => text.includes(job.work.keep)),
+			said.naming(job.work.keep),
 			"nothing to say of a call already gone",
 		).toEqual([]);
 	});
@@ -2170,9 +2084,7 @@ describe("a call's own record, taken back as the call ends", () => {
 		async () => {
 			const where = folder();
 			const job = await recorded(where, "s1", "j1", HERE);
-			const said = vi
-				.spyOn(process.stderr, "write")
-				.mockImplementation(() => true);
+			const said = stderrSaid();
 			chmodSync(where, READ_ONLY);
 			try {
 				await expect(forgetOwnKeptJob(job.work.keep)).resolves.toBeUndefined();
@@ -2181,9 +2093,7 @@ describe("a call's own record, taken back as the call ends", () => {
 				chmodSync(where, PRIVATE_FOLDER);
 			}
 			expect(
-				said.mock.calls
-					.map(([text]) => String(text))
-					.filter((text) => text.includes(job.work.keep)),
+				said.naming(job.work.keep),
 				"one line naming it and what follows",
 			).toEqual([
 				expect.stringMatching(

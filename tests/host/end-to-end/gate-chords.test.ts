@@ -15,17 +15,15 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { until } from "../../support/until.ts";
-import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -107,26 +105,12 @@ function showing(on: Viewer, text: string): boolean {
 	return on.screen().some((line) => line.includes(text));
 }
 
-let sealed: Seal;
-let host: ScreenHost;
-const viewers: Viewer[] = [];
-let work: Folders;
+const screen = screenSuite(packageDir, { columns: COLUMNS, caseMs: CASE_MS });
+const { host, work, viewer } = screen;
 
 describe.skipIf(!packageDir)(
 	"the harness's gate and panel chords on hosted screens (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const viewer of viewers) await viewer.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"submits a tabbed gate with Ctrl+Enter, as its footer says",
 			async () => {
@@ -324,9 +308,7 @@ describe.skipIf(!packageDir)(
 /** A viewer `rows` high on a fresh conversation. */
 async function conversation(rows: number): Promise<Viewer> {
 	const { sessionId } = await host.open(work.trusted());
-	const attached = await attach(host.path, sessionId, rows, COLUMNS);
-	viewers.push(attached);
-	return attached;
+	return viewer(sessionId, rows);
 }
 
 /**
@@ -398,7 +380,7 @@ function answer(name: string): string | undefined {
 
 /** Each gate's answer, in the order they were given: `name said`. */
 function gated(): string[] {
-	const file = join(sealed.home, "gated");
+	const file = join(screen.sealed.home, "gated");
 	if (!existsSync(file)) return [];
 	return readFileSync(file, "utf8").split("\n").filter(Boolean);
 }

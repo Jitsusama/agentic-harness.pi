@@ -365,6 +365,21 @@ function removedMidway(): { dir: string; a: string; one: string } {
 	return { dir, a, one };
 }
 
+/**
+ * A folder of records holding tree one for session s-1, settled and
+ * listed once, with where trees two and three would be beside it.
+ */
+function holdingOne() {
+	const root = mkdtempSync(join(tmpdir(), "records-"));
+	const dir = join(root, "cut");
+	const tree = (name: string) => join(root, "trees", name);
+	const one = tree("one");
+	recorded(dir, one, ["s-1"]);
+	settled(dir);
+	expect(treesHeldBy("s-1", dir)).toEqual([one]);
+	return { root, dir, one, two: tree("two"), three: tree("three") };
+}
+
 /** `dir` as last written a while ago, so a listing of it is settled. */
 function settled(dir: string): void {
 	const while_ago = new Date(Date.now() - 10_000);
@@ -422,13 +437,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("show a record this process writes at once, and read it from the folder once a reading lands", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 
 		recorded(dir, two, ["s-1"]);
 
@@ -577,13 +586,7 @@ describe("the work broker's records", () => {
 	// 85PKB2's terms, 21 November: answer from the last listing while one
 	// reading off the thread brings it up to date.
 	it("answer from the last listing while another process's write is read off the thread", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 
 		recordedElsewhere(dir, two, ["s-1"]);
 
@@ -596,14 +599,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("show a tree this process cut or forgot at once, whatever a reading started before says", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { root, dir, one, two, three } = holdingOne();
 
 		disk.stop(root);
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -630,14 +626,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("keep the last listing when a reading off the thread fails, until the folder changes again", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two, three } = holdingOne();
 
 		disk.failing = true;
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -663,13 +652,7 @@ describe("the work broker's records", () => {
 
 	it("read the folder again a minute after a reading fails, though it stands as it failed", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 
 		disk.failing = true;
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -721,13 +704,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("fail a reading off the thread that can't read a record, rather than swap in one without it", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 
 		recorded(dir, two, ["s-1"]);
 		disk.unreadable = recordOf(dir, two);
@@ -743,13 +720,7 @@ describe("the work broker's records", () => {
 	// The council on #1962: a record re-cut at the same key while a
 	// reading off the thread waits must not be removed by it.
 	it("leave a record whose tree is gone for the reading on the thread to remove", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 		const record = recordOf(dir, one);
 
 		rmSync(one, { recursive: true });
@@ -767,14 +738,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("drop at once a tree this process cut and then took by its key or pruned", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two, three } = holdingOne();
 		recorded(dir, two, ["s-1"]);
 		recorded(dir, three, ["s-1"]);
 
@@ -848,13 +812,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("answer a caller that asks once with another process's cut, read off the thread first", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 
 		recordedElsewhere(dir, two, ["s-1"]);
 
@@ -862,13 +820,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("show a cut made through another copy of the modules, as a reloaded conversation holds", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 
 		vi.resetModules();
 		const other = await import("../../../lib/core/work/memory.ts");
@@ -886,14 +838,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("are read off the thread once at a time for the process", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { root, dir, one, two, three } = holdingOne();
 
 		disk.stop(root);
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -1083,14 +1028,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("answer a caller that asks once from a reading begun after it asked, when one under way predates a cut", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { root, dir, one, two, three } = holdingOne();
 
 		disk.stop(root);
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -1158,13 +1096,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("refuse a caller that asks once when its reading fails, saying why, rather than answer stale", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, two } = holdingOne();
 
 		disk.failing = true;
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -1175,13 +1107,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("read at once for a caller that asks once, though a failed reading waits out its minute", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 		disk.failing = true;
 		recordedElsewhere(dir, two, ["s-1"]);
 		treesHeldBy("s-1", dir);
@@ -1296,14 +1222,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("answer a caller that asks once while the shared reading is stuck looking for another session's tree", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two, three } = holdingOne();
 
 		disk.stop(two);
 		recordedElsewhere(dir, two, ["s-2"]);
@@ -1320,13 +1239,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("refuse a caller that asks once when its reading doesn't land in time", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { root, dir, two } = holdingOne();
 
 		disk.stop(root);
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -1340,13 +1253,7 @@ describe("the work broker's records", () => {
 
 	it("refuse a second ask while the reading that ran late still runs, then read afresh once it ends", async () => {
 		// #2247 F18: each try stacked another reading on a pool too busy.
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { root, dir, one, two } = holdingOne();
 
 		disk.stop(root);
 		recordedElsewhere(dir, two, ["s-1"]);
@@ -1370,13 +1277,7 @@ describe("the work broker's records", () => {
 	// #2266 F5, F10: a key let go only on success would wedge a session
 	// after one failed reading.
 	it("read afresh once a reading that ran late fails", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 		recordedElsewhere(dir, two, ["s-1"]);
 
 		disk.holdListing(dir);
@@ -1401,13 +1302,7 @@ describe("the work broker's records", () => {
 	// #2266 F18, F23: a reading that never settles would refuse that
 	// session for the life of the process.
 	it("read again past a late reading that has hung as long as a shared one may", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 		recordedElsewhere(dir, two, ["s-1"]);
 
 		disk.holdListing(dir);
@@ -1436,13 +1331,7 @@ describe("the work broker's records", () => {
 
 	// #2266 F6, F11, F20, F25: only a reading that ran late refuses another.
 	it("answer asks that overlap within their time, each from its own reading", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { dir, one, two } = holdingOne();
 		recordedElsewhere(dir, two, ["s-1"]);
 
 		disk.holdListing(dir);
@@ -1656,14 +1545,7 @@ describe("the work broker's records", () => {
 
 	it("let go of a reading hung five minutes, start another, and keep the newer whichever lands last", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { root, dir, one, two, three } = holdingOne();
 		disk.stop(root);
 		recordedElsewhere(dir, two, ["s-1"]);
 		treesHeldBy("s-1", dir);
@@ -1685,14 +1567,7 @@ describe("the work broker's records", () => {
 	});
 
 	it("swap nothing into a folder made again from a reading begun before it went", async () => {
-		const root = mkdtempSync(join(tmpdir(), "records-"));
-		const dir = join(root, "cut");
-		const one = join(root, "trees", "one");
-		const two = join(root, "trees", "two");
-		const three = join(root, "trees", "three");
-		recorded(dir, one, ["s-1"]);
-		settled(dir);
-		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		const { root, dir, two, three } = holdingOne();
 		disk.stop(root);
 		recordedElsewhere(dir, two, ["s-1"]);
 		treesHeldBy("s-1", dir);

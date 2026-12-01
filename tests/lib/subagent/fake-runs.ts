@@ -36,6 +36,19 @@ export const REVIEWER: CouncilReviewer = {
 	tools: ["read", "grep", "glob", "ls", "bash"],
 };
 
+/** What a reviewer's run leaves, with a session it can be resumed from. */
+export const SESSION_ARTIFACTS = {
+	runDir: "/r",
+	reviewerDir: "/r/rev",
+	eventsPath: "/r/rev/events.ndjson",
+	stderrPath: "/r/rev/stderr.log",
+	progressPath: "/r/rev/progress.json",
+	resultPath: "/r/rev/result.json",
+	verifiedOutputPath: "/r/rev/verified-output.json",
+	sessionDir: "/r/rev/session",
+	sessionPath: "/r/rev/session/s.jsonl",
+};
+
 /** Run the reviewer on `runPi`, in the worktree these tests name. */
 export function review(
 	runPi: RunPi,

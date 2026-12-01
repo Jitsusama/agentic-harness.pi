@@ -107,6 +107,43 @@ function everyText() {
 		.join("\n");
 }
 
+/** A find the node answers at once. */
+const answered = () => Promise.resolve();
+
+/** A find the node never answers, as one too slow for the send's patience. */
+const unanswered = () => new Promise<void>(() => {});
+
+/**
+ * The fixture on its quest, with 5GV2AH live on the parent quest and a
+ * node tied to it whose `ask`th find answers as `answers` says;
+ * `asks` counts the finds so far.
+ */
+async function hubOnNode(answers: (ask: number) => Promise<void>) {
+	onQuest();
+	cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
+	let asked = 0;
+	const env = await node(
+		[asker, { key: "cell:5GV2AH" }],
+		[tieTo("5GV2AH", 2)],
+		() => {
+			asked += 1;
+			return answers(asked);
+		},
+	);
+	return { env, asks: () => asked };
+}
+
+/**
+ * The session started on `env`, its hub's keeping finding every ten
+ * minutes and, after a miss, again in `retry` ms.
+ */
+const keepingEvery = (env: Parameters<typeof startSession>[0], retry: number) =>
+	startSession(env, {}, [], undefined, undefined, undefined, undefined, {
+		every: 600_000,
+		retry,
+		spread: () => 0,
+	});
+
 /** A quest's ending, as the quest tool says one, for plan `id`. */
 const ending = (id: string) => ({
 	how: "concluded",
@@ -380,19 +417,11 @@ describe("orchestrator, on a quest with no mark", () => {
 	// The session's own find was answered as it started; the send's is
 	// held past the node's patience, as a slow node would.
 	it("reaches the hub it last found when the node gives the send no answer in time", async () => {
-		onQuest();
-		cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
-		let asks = 0;
-		const env = await node(
-			[asker, { key: "cell:5GV2AH" }],
-			[tieTo("5GV2AH", 2)],
-			() => {
-				asks += 1;
-				return asks === 1 ? Promise.resolve() : new Promise(() => {});
-			},
+		const { env, asks } = await hubOnNode((ask) =>
+			ask === 1 ? answered() : unanswered(),
 		);
 		const { tools } = await startSession(env);
-		await vi.waitFor(() => expect(asks).toBe(1));
+		await vi.waitFor(() => expect(asks()).toBe(1));
 
 		const answer = await send(tools, "orchestrator", "fyi", "Landed.");
 
@@ -405,19 +434,11 @@ describe("orchestrator, on a quest with no mark", () => {
 	// Reaching the kept hub is still reaching the hub, so the checks that
 	// hold a question for the person's hands there hold here too.
 	it("counts the person's acts in a question for his hands put to the hub it last found", async () => {
-		onQuest();
-		cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
-		let asks = 0;
-		const env = await node(
-			[asker, { key: "cell:5GV2AH" }],
-			[tieTo("5GV2AH", 2)],
-			() => {
-				asks += 1;
-				return asks === 1 ? Promise.resolve() : new Promise(() => {});
-			},
+		const { env, asks } = await hubOnNode((ask) =>
+			ask === 1 ? answered() : unanswered(),
 		);
 		const { tools } = await startSession(env);
-		await vi.waitFor(() => expect(asks).toBe(1));
+		await vi.waitFor(() => expect(asks()).toBe(1));
 
 		const refused = await send(
 			tools,
@@ -454,16 +475,8 @@ describe("orchestrator, on a quest with no mark", () => {
 	// writing no ending; the send's own census sees it gone, and the node
 	// is too slow to say anything else.
 	it("refuses, not reaching the hub it last found, when the send's own census judged it gone", async () => {
-		onQuest();
-		cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
-		let asks = 0;
-		const env = await node(
-			[asker, { key: "cell:5GV2AH" }],
-			[tieTo("5GV2AH", 2)],
-			() => {
-				asks += 1;
-				return asks === 1 ? Promise.resolve() : new Promise(() => {});
-			},
+		const { env } = await hubOnNode((ask) =>
+			ask === 1 ? answered() : unanswered(),
 		);
 		const started = await startSession(env);
 		await untilHubKept(started.emit);
@@ -495,28 +508,11 @@ describe("orchestrator, on a quest with no mark", () => {
 	// backs off for a long while; the send that hears it back up says so,
 	// and the hub is kept now rather than at the keeping's next find.
 	it("keeps the hub at once once a send hears the node answer, though its keeping was backing off", async () => {
-		onQuest();
-		cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
-		let asks = 0;
-		const env = await node(
-			[asker, { key: "cell:5GV2AH" }],
-			[tieTo("5GV2AH", 2)],
-			() => {
-				asks += 1;
-				return asks === 1 ? new Promise(() => {}) : Promise.resolve();
-			},
+		const { env, asks } = await hubOnNode((ask) =>
+			ask === 1 ? unanswered() : answered(),
 		);
-		const started = await startSession(
-			env,
-			{},
-			[],
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ every: 600_000, retry: 300_000, spread: () => 0 },
-		);
-		await vi.waitFor(() => expect(asks).toBe(1));
+		const started = await keepingEvery(env, 300_000);
+		await vi.waitFor(() => expect(asks()).toBe(1));
 
 		// Sent while the keeping's find still waits on the node: that find
 		// misses, and its next would wait a retry no test outlasts, but told
@@ -530,62 +526,26 @@ describe("orchestrator, on a quest with no mark", () => {
 	// backs off as it was: a nudge on every send would ask a node that is
 	// down once a send.
 	it("asks the node nothing more for its keeping when a send's own find gets no answer", async () => {
-		onQuest();
-		cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
-		let asks = 0;
-		const env = await node(
-			[asker, { key: "cell:5GV2AH" }],
-			[tieTo("5GV2AH", 2)],
-			() => {
-				asks += 1;
-				return new Promise(() => {});
-			},
-		);
-		const started = await startSession(
-			env,
-			{},
-			[],
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ every: 600_000, retry: 300_000, spread: () => 0 },
-		);
-		await vi.waitFor(() => expect(asks).toBe(1));
+		const { env, asks } = await hubOnNode(unanswered);
+		const started = await keepingEvery(env, 300_000);
+		await vi.waitFor(() => expect(asks()).toBe(1));
 
 		await send(started.tools, "orchestrator", "fyi", "Landed.");
 		// Long enough for a find the send started to have asked the node.
 		await new Promise((done) => setTimeout(done, 500));
 
-		expect(asks, "the keeping's and the send's own").toBe(2);
+		expect(asks(), "the keeping's and the send's own").toBe(2);
 	}, 15_000);
 
 	// What the mesh says by itself had nobody to go to while no hub was
 	// kept, as after the node was down: it waits for the next find that
 	// keeps one, rather than going nowhere.
 	it("tells a quest's ending once a hub is kept, though none was when it ended", async () => {
-		onQuest();
-		cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
-		let asks = 0;
-		const env = await node(
-			[asker, { key: "cell:5GV2AH" }],
-			[tieTo("5GV2AH", 2)],
-			() => {
-				asks += 1;
-				return asks === 1 ? new Promise(() => {}) : Promise.resolve();
-			},
+		const { env, asks } = await hubOnNode((ask) =>
+			ask === 1 ? unanswered() : answered(),
 		);
-		const started = await startSession(
-			env,
-			{},
-			[],
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ every: 600_000, retry: 100, spread: () => 0 },
-		);
-		await vi.waitFor(() => expect(asks).toBe(1));
+		const started = await keepingEvery(env, 100);
+		await vi.waitFor(() => expect(asks()).toBe(1));
 
 		started.emit(QUEST_CONCLUDED, {
 			how: "concluded",
@@ -625,19 +585,10 @@ describe("orchestrator, on a quest with no mark", () => {
 			[tieTo("5GV2AH", 2), { ...tieTo("5GV2AH", 2), key: "tie:8ABCDE~5GV2AH" }],
 			() => {
 				asks += 1;
-				return asks === 1 ? new Promise(() => {}) : Promise.resolve();
+				return asks === 1 ? unanswered() : answered();
 			},
 		);
-		const started = await startSession(
-			env,
-			{},
-			[],
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ every: 600_000, retry: 100, spread: () => 0 },
-		);
+		const started = await keepingEvery(env, 100);
 		await vi.waitFor(() => expect(asks).toBe(1));
 
 		started.emit(QUEST_CONCLUDED, ending("BBBBBB"));
@@ -660,33 +611,16 @@ describe("orchestrator, on a quest with no mark", () => {
 	}, 15_000);
 
 	it("keeps only the newest ten endings while nobody is kept to tell", async () => {
-		onQuest();
-		cellIn("session-q", "5GV2AH", ["#quest/5gv2ah"], "QEST-20261021-5GV2AH");
-		let asks = 0;
 		let answer = () => {};
-		const env = await node(
-			[asker, { key: "cell:5GV2AH" }],
-			[tieTo("5GV2AH", 2)],
-			() => {
-				asks += 1;
-				return asks === 1
-					? new Promise<void>((resolve) => {
-							answer = resolve;
-						})
-					: Promise.resolve();
-			},
+		const { env, asks } = await hubOnNode((ask) =>
+			ask === 1
+				? new Promise<void>((resolve) => {
+						answer = resolve;
+					})
+				: answered(),
 		);
-		const started = await startSession(
-			env,
-			{},
-			[],
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ every: 600_000, retry: 100, spread: () => 0 },
-		);
-		await vi.waitFor(() => expect(asks).toBe(1));
+		const started = await keepingEvery(env, 100);
+		await vi.waitFor(() => expect(asks()).toBe(1));
 		const ids = Array.from(
 			{ length: 11 },
 			(_, at) => `${String.fromCharCode(65 + at)}AAAAA`,
@@ -716,16 +650,7 @@ describe("orchestrator, on a quest with no mark", () => {
 				[asker, { key: "cell:5GV2AH" }],
 				[tieTo("5GV2AH", 2)],
 			);
-			const started = await startSession(
-				env,
-				{},
-				[],
-				undefined,
-				undefined,
-				undefined,
-				undefined,
-				{ every: 600_000, retry: 100, spread: () => 0 },
-			);
+			const started = await keepingEvery(env, 100);
 			await vi.waitFor(() => {
 				started.emit(QUEST_CONCLUDED, ending("AAAAAA"));
 				expect(everyText()).toContain("PLAN-20261021-AAAAAA concluded");

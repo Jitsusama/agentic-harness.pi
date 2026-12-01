@@ -137,6 +137,19 @@ export function fakeRoster(held: RosterEntry[]): FakeRoster {
 }
 
 /** One value as a line of the protocol. */
+/**
+ * What a child says when its conversation `previousId` becomes `id`,
+ * holding the roster's entry for `holds`.
+ */
+export function became(previousId: string, id: string, holds: string = id) {
+	return {
+		type: "became",
+		previousId,
+		conversation: conversation(id),
+		entry: entry(holds),
+	};
+}
+
 export function line(value: unknown) {
 	return `${JSON.stringify(value)}\n`;
 }

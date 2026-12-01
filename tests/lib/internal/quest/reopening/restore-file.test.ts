@@ -33,6 +33,25 @@ function ranIn(sessionId: string, boot: string, questId?: string) {
 	});
 }
 
+/** The file written from `stored` in boot "this", given only `ways` past the defaults. */
+function restoredWith(
+	stored: Parameters<typeof restoreFileOf>[0],
+	ways: Parameters<typeof restoreFileOf>[9],
+) {
+	return restoreFileOf(
+		stored,
+		"this",
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		ways,
+	);
+}
+
 /** A record of `sessionId` as a shared pi host ran it in the last boot. */
 function hostedIn(sessionId: string, env?: Record<string, string>) {
 	return {
@@ -186,18 +205,9 @@ describe("the restore file", () => {
 			heartbeatAt: "2026-10-29T04:00:00Z",
 		};
 		closed.add("01a1fafa-0101");
-		const file = restoreFileOf(
-			[...hostedRecords(), parkedHosted],
-			"this",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ viewerClosed: (id) => closed.has(id) },
-		);
+		const file = restoredWith([...hostedRecords(), parkedHosted], {
+			viewerClosed: (id) => closed.has(id),
+		});
 		expect(
 			file.sessions.map((entry) => entry.id).sort(),
 			"each marked hosted session, parked or running, is left out, and a plain pi's tab with a mark stays, since it isn't a hosted window",
@@ -264,18 +274,7 @@ describe("the restore file", () => {
 	it("gives no viewer words where the writer's join wouldn't outlast its tree", () => {
 		// These tests run from a tree, not an install, as a pi reloaded
 		// onto a worktree does.
-		const file = restoreFileOf(
-			hostedRecords(),
-			"this",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ logOf: hostedLog },
-		);
+		const file = restoredWith(hostedRecords(), { logOf: hostedLog });
 		const hosted = file.sessions.find((entry) => entry.id === "01a1eeee-ffff");
 		expect(hosted?.hosted, "still hosted").toBe(true);
 		expect(hosted).not.toHaveProperty("view");
@@ -287,18 +286,10 @@ describe("the restore file", () => {
 		const home = mkdtempSync(join(tmpdir(), "restore-file-"));
 		dirs.push(home);
 		const path = join(home, "restore.json");
-		const lasting = restoreFileOf(
-			hostedRecords(),
-			"this",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ logOf: hostedLog, viewWordsOf: viewWords },
-		);
+		const lasting = restoredWith(hostedRecords(), {
+			logOf: hostedLog,
+			viewWordsOf: viewWords,
+		});
 		writeRestoreFile(path, lasting);
 		const before = viewsIn(path);
 		const written = lasting.sessions.find((one) => one.id === "01a1eeee-ffff");
@@ -306,18 +297,10 @@ describe("the restore file", () => {
 			written?.view,
 		);
 		expect(before.has("01a1cccc-dddd"), "a plain session has none").toBe(false);
-		const later = restoreFileOf(
-			hostedRecords(),
-			"this",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ logOf: hostedLog, viewsBefore: before },
-		);
+		const later = restoredWith(hostedRecords(), {
+			logOf: hostedLog,
+			viewsBefore: before,
+		});
 		const kept = later.sessions.find((one) => one.id === "01a1eeee-ffff");
 		expect(kept?.view, "the worktree writer keeps the lasting words").toEqual(
 			written?.view,
@@ -676,16 +659,8 @@ describe("the restore file's placing and lines", () => {
 	});
 
 	it("names the workspace each session's window opens on, by name", () => {
-		const file = restoreFileOf(
+		const file = restoredWith(
 			[lost("01a1aaaa-bbbb", "QEST-20261025-85PKB2"), lost("01a1cccc-dddd")],
-			"this",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
 			{
 				workspaceOf: (questId) =>
 					questId === "QEST-20261025-85PKB2" ? "WCJQSG" : undefined,
@@ -709,18 +684,9 @@ describe("the restore file's placing and lines", () => {
 			),
 			heartbeatAt: "2026-10-29T04:00:00Z",
 		};
-		const file = restoreFileOf(
-			[parked, lost("01a1-new", "QEST-1")],
-			"this",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ parentOf: (id) => (id === "01a1-new" ? "01a1-old" : undefined) },
-		);
+		const file = restoredWith([parked, lost("01a1-new", "QEST-1")], {
+			parentOf: (id) => (id === "01a1-new" ? "01a1-old" : undefined),
+		});
 
 		expect(
 			file.sessions.map((entry) => entry.id),
@@ -740,18 +706,7 @@ describe("the restore file's placing and lines", () => {
 		parentOf: (id: string) => (id === "01a1-new" ? "01a1-old" : undefined),
 	};
 	const offered = (stored: Parameters<typeof restoreFileOf>[0]) =>
-		restoreFileOf(
-			stored,
-			"this",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			carriedOnByNew,
-		).sessions.map((entry) => entry.id);
+		restoredWith(stored, carriedOnByNew).sessions.map((entry) => entry.id);
 
 	it("leaves it out while the session that carries it on runs", () => {
 		const running = {

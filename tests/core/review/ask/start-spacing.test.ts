@@ -94,16 +94,18 @@ const claim = (by: string, extra: object = {}) => ({
 	...extra,
 });
 
+/** Leave the line of starts reading `state`, its folder made. */
+function lineReads(state: object): void {
+	mkdirSync(join(folder, "starts"), { recursive: true });
+	writeFileSync(linePath(), JSON.stringify(state));
+}
+
 /** A line with `by` started at `at`, as another session left it. */
 function startedAt(by: string, at: Date, waiting: object[] = []): void {
-	mkdirSync(join(folder, "starts"), { recursive: true });
-	writeFileSync(
-		linePath(),
-		JSON.stringify({
-			started: { at: at.toISOString(), by, change: `o/r#${by}` },
-			waiting,
-		}),
-	);
+	lineReads({
+		started: { at: at.toISOString(), by, change: `o/r#${by}` },
+		waiting,
+	});
 }
 
 describe("spacing council starts on one machine", () => {
@@ -260,24 +262,20 @@ describe("spacing council starts on one machine", () => {
 	it("places a round asked again by when its change was first asked", async () => {
 		const first = new Date(Date.now() - 30 * 60_000).toISOString();
 		const now = new Date().toISOString();
-		mkdirSync(join(folder, "starts"), { recursive: true });
-		writeFileSync(
-			linePath(),
-			JSON.stringify({
-				started: { at: now, by: "A2VLJN", change: "o/r#A2VLJN" },
-				waiting: [
-					{
-						id: "later",
-						by: "85PKB2",
-						change: "o/r#later",
-						pid: process.pid,
-						askedAt: now,
-						seenAt: now,
-					},
-				],
-				firstAsked: { "o/r#ISXEG8": first },
-			}),
-		);
+		lineReads({
+			started: { at: now, by: "A2VLJN", change: "o/r#A2VLJN" },
+			waiting: [
+				{
+					id: "later",
+					by: "85PKB2",
+					change: "o/r#later",
+					pid: process.pid,
+					askedAt: now,
+					seenAt: now,
+				},
+			],
+			firstAsked: { "o/r#ISXEG8": first },
+		});
 		const giving = new AbortController();
 
 		const waiting = awaitCouncilStart(
@@ -339,19 +337,15 @@ describe("spacing council starts on one machine", () => {
 	// them waited, from 15:48 to 16:31 on a Mac and 18:54 to 19:16 here.
 	it("starts both of two rounds first asked in the same millisecond", async () => {
 		const asked = new Date(Date.now() - 60_000).toISOString();
-		mkdirSync(join(folder, "starts"), { recursive: true });
-		writeFileSync(
-			linePath(),
-			JSON.stringify({
-				started: {
-					at: new Date().toISOString(),
-					by: "A2VLJN",
-					change: "o/r#A2VLJN",
-				},
-				waiting: [],
-				firstAsked: { "o/r#ISXEG8": asked, "o/r#85PKB2": asked },
-			}),
-		);
+		lineReads({
+			started: {
+				at: new Date().toISOString(),
+				by: "A2VLJN",
+				change: "o/r#A2VLJN",
+			},
+			waiting: [],
+			firstAsked: { "o/r#ISXEG8": asked, "o/r#85PKB2": asked },
+		});
 		const giving = new AbortController();
 		const started: string[] = [];
 
@@ -371,21 +365,17 @@ describe("spacing council starts on one machine", () => {
 	});
 
 	it("starts both of two sessions' rounds on one change, which share its first ask", async () => {
-		mkdirSync(join(folder, "starts"), { recursive: true });
-		writeFileSync(
-			linePath(),
-			JSON.stringify({
-				started: {
-					at: new Date().toISOString(),
-					by: "A2VLJN",
-					change: "o/r#A2VLJN",
-				},
-				waiting: [],
-				firstAsked: {
-					"o/r#shared": new Date(Date.now() - 60_000).toISOString(),
-				},
-			}),
-		);
+		lineReads({
+			started: {
+				at: new Date().toISOString(),
+				by: "A2VLJN",
+				change: "o/r#A2VLJN",
+			},
+			waiting: [],
+			firstAsked: {
+				"o/r#shared": new Date(Date.now() - 60_000).toISOString(),
+			},
+		});
 		const giving = new AbortController();
 		const started: string[] = [];
 
@@ -577,14 +567,10 @@ describe("spacing council starts on one machine", () => {
 
 	it("forgets a change's first ask once it has started", async () => {
 		const first = new Date(Date.now() - 30 * 60_000).toISOString();
-		mkdirSync(join(folder, "starts"), { recursive: true });
-		writeFileSync(
-			linePath(),
-			JSON.stringify({
-				waiting: [],
-				firstAsked: { "o/r#ISXEG8": first, "o/r#other": first },
-			}),
-		);
+		lineReads({
+			waiting: [],
+			firstAsked: { "o/r#ISXEG8": first, "o/r#other": first },
+		});
 
 		await awaitCouncilStart(path, claim("ISXEG8"));
 
@@ -792,20 +778,16 @@ describe("spacing council starts on one machine", () => {
 			by: "A2VLJN",
 			change: "o/r#A2VLJN",
 		};
-		mkdirSync(join(folder, "starts"), { recursive: true });
-		writeFileSync(
-			linePath(),
-			JSON.stringify({
-				started: {
-					at: new Date().toISOString(),
-					by: "ISXEG8",
-					change: "o/r#ISXEG8",
-					ticket: "mine",
-					follows: before,
-				},
-				waiting: [],
-			}),
-		);
+		lineReads({
+			started: {
+				at: new Date().toISOString(),
+				by: "ISXEG8",
+				change: "o/r#ISXEG8",
+				ticket: "mine",
+				follows: before,
+			},
+			waiting: [],
+		});
 		nextTicket.id = "mine";
 
 		const start = await awaitCouncilStart(path, claim("ISXEG8"));
@@ -824,19 +806,16 @@ describe("spacing council starts on one machine", () => {
 			change: "o/r#ISXEG8",
 			ticket: "mine",
 		};
-		writeFileSync(
-			linePath(),
-			JSON.stringify({
-				started: {
-					at: new Date().toISOString(),
-					by: "A2VLJN",
-					change: "o/r#A2VLJN",
-					ticket: "theirs",
-					follows: mine,
-				},
-				waiting: [],
-			}),
-		);
+		lineReads({
+			started: {
+				at: new Date().toISOString(),
+				by: "A2VLJN",
+				change: "o/r#A2VLJN",
+				ticket: "theirs",
+				follows: mine,
+			},
+			waiting: [],
+		});
 		nextTicket.id = "mine";
 		const giving = new AbortController();
 
@@ -876,20 +855,17 @@ describe("spacing council starts on one machine", () => {
 			.poll(() => line().waiting.length, { timeout: 4_000, interval: 10 })
 			.toBe(1);
 		// What a look leaves when it took the start and failed on its way out.
-		writeFileSync(
-			linePath(),
-			JSON.stringify({
-				started: {
-					at: new Date().toISOString(),
-					by: "ISXEG8",
-					change: "o/r#ISXEG8",
-					ticket: "mine",
-					follows: before,
-				},
-				// A look that takes the start drops its ticket from the line.
-				waiting: [],
-			}),
-		);
+		lineReads({
+			started: {
+				at: new Date().toISOString(),
+				by: "ISXEG8",
+				change: "o/r#ISXEG8",
+				ticket: "mine",
+				follows: before,
+			},
+			// A look that takes the start drops its ticket from the line.
+			waiting: [],
+		});
 
 		giving.abort();
 

@@ -119,6 +119,42 @@ async function questWithIdleSession() {
 	return { state, id };
 }
 
+/**
+ * A session of the quest whose process crashed, rested parked on the
+ * roster of a host that still runs: this very process stands for it.
+ */
+async function parkedUnderRunningHost(
+	state: ReturnType<typeof buildState>,
+	ctx: ReturnType<typeof fakeCtx>,
+): Promise<{ crashed: string; hosts: string; wake: string }> {
+	const crashed = "01a1be5c-fff0-70a1-9301-f505d5634bf6";
+	await handle(state, fakePi(), ctx, {
+		action: "session-attach",
+		sessionId: crashed,
+	});
+	writeLog(crashed, 60 * 60 * 1000);
+	keepOnRoster("work-background", crashed);
+	const owner = await tickedOwnerNow();
+	if (!owner) throw new Error("this process's start can't be told");
+	const hosts = stateDir("hosts");
+	mkdirSync(hosts, { recursive: true });
+	writeFileSync(
+		join(hosts, `${owner.pid}-${owner.startTicks}.json`),
+		JSON.stringify({ key: "work-background", owner, sessions: [] }),
+	);
+	const wake = join(tmpRoot, "wake");
+	writeParked({
+		session: crashed,
+		sessionFile: join(tmpRoot, `${crashed}.jsonl`),
+		cwd: tmpRoot,
+		addresses: ["1DZYLJ"],
+		parkedAt: new Date().toISOString(),
+		pid: owner.pid,
+		wake,
+	});
+	return { crashed, hosts, wake };
+}
+
 describe("spawn resume", () => {
 	it("resumes the idle session and announces its staleness", async () => {
 		const { state, id } = await questWithIdleSession();
@@ -170,32 +206,7 @@ describe("spawn resume", () => {
 		const state = buildState();
 		const ctx = fakeCtx(tmpRoot, "spawner");
 		await handle(state, fakePi(), ctx, { action: "create", title: "Alpha" });
-		const crashed = "01a1be5c-fff0-70a1-9301-f505d5634bf6";
-		await handle(state, fakePi(), ctx, {
-			action: "session-attach",
-			sessionId: crashed,
-		});
-		writeLog(crashed, 60 * 60 * 1000);
-		keepOnRoster("work-background", crashed);
-		// Its host runs: this very process stands for it.
-		const owner = await tickedOwnerNow();
-		if (!owner) throw new Error("this process's start can't be told");
-		const hosts = stateDir("hosts");
-		mkdirSync(hosts, { recursive: true });
-		writeFileSync(
-			join(hosts, `${owner.pid}-${owner.startTicks}.json`),
-			JSON.stringify({ key: "work-background", owner, sessions: [] }),
-		);
-		const wake = join(tmpRoot, "wake");
-		writeParked({
-			session: crashed,
-			sessionFile: join(tmpRoot, `${crashed}.jsonl`),
-			cwd: tmpRoot,
-			addresses: ["1DZYLJ"],
-			parkedAt: new Date().toISOString(),
-			pid: owner.pid,
-			wake,
-		});
+		const { crashed, hosts, wake } = await parkedUnderRunningHost(state, ctx);
 
 		try {
 			const result = await handle(state, fakePi(), ctx, {
@@ -229,31 +240,7 @@ describe("spawn resume", () => {
 		const state = buildState();
 		const ctx = fakeCtx(tmpRoot, "spawner");
 		await handle(state, fakePi(), ctx, { action: "create", title: "Alpha" });
-		const crashed = "01a1be5c-fff0-70a1-9301-f505d5634bf6";
-		await handle(state, fakePi(), ctx, {
-			action: "session-attach",
-			sessionId: crashed,
-		});
-		writeLog(crashed, 60 * 60 * 1000);
-		keepOnRoster("work-background", crashed);
-		const owner = await tickedOwnerNow();
-		if (!owner) throw new Error("this process's start can't be told");
-		const hosts = stateDir("hosts");
-		mkdirSync(hosts, { recursive: true });
-		writeFileSync(
-			join(hosts, `${owner.pid}-${owner.startTicks}.json`),
-			JSON.stringify({ key: "work-background", owner, sessions: [] }),
-		);
-		const wake = join(tmpRoot, "wake");
-		writeParked({
-			session: crashed,
-			sessionFile: join(tmpRoot, `${crashed}.jsonl`),
-			cwd: tmpRoot,
-			addresses: ["1DZYLJ"],
-			parkedAt: new Date().toISOString(),
-			pid: owner.pid,
-			wake,
-		});
+		const { crashed, hosts, wake } = await parkedUnderRunningHost(state, ctx);
 
 		try {
 			const result = await handle(state, fakePi(), ctx, {

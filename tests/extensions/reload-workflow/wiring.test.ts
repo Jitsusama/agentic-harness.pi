@@ -300,11 +300,38 @@ function runningATree(): string {
 	return install;
 }
 
+/** A runtime started on the install, as a session opens. */
+async function startedOnTheInstall(): Promise<ReturnType<typeof runtime>> {
+	runningTheInstall();
+	const now = runtime();
+	await now.start("startup");
+	return now;
+}
+
+/** A follower's reload for the install, asked and dispatched just now. */
+function dispatchedForTheInstall(): void {
+	const slot = reloadSlot();
+	slot.request = { reason: "the install moved", by: "self" };
+	slot.dispatched = true;
+	slot.dispatchedAt = Date.now();
+}
+
+/** Ask `now` to reload onto `next` while the session's work is carried to penelope. */
+async function reloadUnderCarry(
+	now: ReturnType<typeof runtime>,
+	next: { start: () => Promise<void> },
+): Promise<void> {
+	const hold = holdForCarry(SESSION_ID, "penelope");
+	try {
+		await now.command("reload", next);
+	} finally {
+		hold.release();
+	}
+}
+
 describe("the agent asking for a reload", LANDS, () => {
 	it("queues it for the end of the run and says to end the turn", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 
 		const answer = await now.ask({ reason: "try it", onto: "installed" });
 
@@ -316,9 +343,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	});
 
 	it("reads an onto given as null as left out, not as a path named null", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 
 		// Raw, and as the string pi's schema coercion makes of it.
 		for (const onto of [null, "null"]) {
@@ -330,9 +355,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	});
 
 	it("hands it to the command once, when the run ends", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		await now.ask({ reason: "try it" });
 
 		await now.fire("agent_settled");
@@ -344,9 +367,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	});
 
 	it("waits for a run that started after it was handed over, whatever pi says", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		await now.ask({ reason: "try it" });
 		await now.fire("agent_settled");
 		// The run a compaction resumes, starting before the command runs.
@@ -372,21 +393,14 @@ describe("the agent asking for a reload", LANDS, () => {
 	}, 10_000);
 
 	it("is called off while a carry of the session's work is under way, and goes once it lets go", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		let reloads = 0;
 		const next = {
 			start: async () => {
 				reloads += 1;
 			},
 		};
-		const hold = holdForCarry(SESSION_ID, "penelope");
-		try {
-			await now.command("reload", next);
-		} finally {
-			hold.release();
-		}
+		await reloadUnderCarry(now, next);
 
 		expect(reloads, "nothing reloads under the carry").toBe(0);
 		expect(now.notices).toContain(
@@ -423,13 +437,8 @@ describe("the agent asking for a reload", LANDS, () => {
 		afterEach(() => letMoveGo(SESSION_ID));
 
 		it("takes the follower's back quietly, clearing the slot for its next ask", async () => {
-			runningTheInstall();
-			const now = runtime();
-			await now.start("startup");
-			const slot = reloadSlot();
-			slot.request = { reason: "the install moved", by: "self" };
-			slot.dispatched = true;
-			slot.dispatchedAt = Date.now();
+			const now = await startedOnTheInstall();
+			dispatchedForTheInstall();
 			const said = now.notices.length;
 			await now.command("reload", next, false, moveTaken);
 
@@ -451,9 +460,7 @@ describe("the agent asking for a reload", LANDS, () => {
 		});
 
 		it("lets a person's go, and the move carries over it", async () => {
-			runningTheInstall();
-			const now = runtime();
-			await now.start("startup");
+			const now = await startedOnTheInstall();
 			await now.command("reload", next, false, moveTaken);
 			expect(reloads).toBe(1);
 			expect(moveWaiting(SESSION_ID), "the move still waits").toBe(
@@ -462,9 +469,7 @@ describe("the agent asking for a reload", LANDS, () => {
 		});
 
 		it("lets the agent's go", async () => {
-			runningTheInstall();
-			const now = runtime();
-			await now.start("startup");
+			const now = await startedOnTheInstall();
 			await now.ask({ reason: "try it" });
 			await now.fire("agent_settled");
 			expect(reloadSlot().request?.by).toBe("agent");
@@ -476,9 +481,7 @@ describe("the agent asking for a reload", LANDS, () => {
 		// waits was turned away as already under way, and the follower's
 		// then taken back, so nothing reloaded and nobody was told.
 		it("lets a person's typed meanwhile go in the follower's place", async () => {
-			runningTheInstall();
-			const now = runtime();
-			await now.start("startup");
+			const now = await startedOnTheInstall();
 			const slot = reloadSlot();
 			slot.request = { reason: "the install moved", by: "self" };
 			slot.dispatched = true;
@@ -517,13 +520,8 @@ describe("the agent asking for a reload", LANDS, () => {
 		});
 
 		it("takes the follower's back quietly, logging why", async () => {
-			runningTheInstall();
-			const now = runtime();
-			await now.start("startup");
-			const slot = reloadSlot();
-			slot.request = { reason: "the install moved", by: "self" };
-			slot.dispatched = true;
-			slot.dispatchedAt = Date.now();
+			const now = await startedOnTheInstall();
+			dispatchedForTheInstall();
 			const said = now.notices.length;
 			await now.command("reload", next, false, linkMoved);
 
@@ -574,13 +572,8 @@ describe("the agent asking for a reload", LANDS, () => {
 				linksMovedSince(extensions, performance.timeOrigin),
 				"nothing moved yet",
 			).toEqual([]);
-			runningTheInstall();
-			const now = runtime();
-			await now.start("startup");
-			const slot = reloadSlot();
-			slot.request = { reason: "the install moved", by: "self" };
-			slot.dispatched = true;
-			slot.dispatchedAt = Date.now();
+			const now = await startedOnTheInstall();
+			dispatchedForTheInstall();
 			await now.command("reload", next, false, () => {
 				rmSync(link);
 				symlinkSync(second, link);
@@ -593,9 +586,7 @@ describe("the agent asking for a reload", LANDS, () => {
 		});
 
 		it("lets a person's go, warning what loads from its first target", async () => {
-			runningTheInstall();
-			const now = runtime();
-			await now.start("startup");
+			const now = await startedOnTheInstall();
 			await now.command("reload", next, false, linkMoved);
 
 			expect(reloads).toBe(1);
@@ -610,9 +601,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	// PV3TE0's round 4 (F2, F7, F10): the agent, told to wait for word of
 	// a landing, heard nothing when a carry called its reload off.
 	it("tells the agent its reload was called off by a carry, since no landing will come", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		await now.ask({ reason: "try it" });
 		await now.fire("agent_settled");
 		let reloads = 0;
@@ -621,12 +610,7 @@ describe("the agent asking for a reload", LANDS, () => {
 				reloads += 1;
 			},
 		};
-		const hold = holdForCarry(SESSION_ID, "penelope");
-		try {
-			await now.command("reload", next);
-		} finally {
-			hold.release();
-		}
+		await reloadUnderCarry(now, next);
 
 		expect(reloads).toBe(0);
 		expect(
@@ -648,9 +632,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	});
 
 	it("reloads though the session's id throws as it is read, holding no carry for it", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		let reloads = 0;
 		const next = {
 			start: async () => {
@@ -664,9 +646,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	});
 
 	it("is called off when the person stops the run", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		await now.ask({ reason: "try it" });
 
 		await now.fire("agent_settled", { aborted: true });
@@ -677,9 +657,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	});
 
 	it("comes back as a turn, through the job host, saying what runs", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		await now.ask({ reason: "try the new mark" });
 		await now.fire("agent_settled");
 
@@ -701,9 +679,7 @@ describe("the agent asking for a reload", LANDS, () => {
 		// starts is replaced without being made stale. Its job host stayed
 		// first on the bus on 24 October, holding carried jobs the new
 		// runtime's list never showed, and saying the landing every 30 s.
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		await now.ask({ reason: "take the install" });
 		await now.fire("agent_settled");
 		let reloads = 0;
@@ -742,9 +718,7 @@ describe("the agent asking for a reload", LANDS, () => {
 	});
 
 	it("refuses a directory that is not this package", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		mkdirSync(join(dir, "elsewhere"));
 
 		await expect(
@@ -755,9 +729,7 @@ describe("the agent asking for a reload", LANDS, () => {
 
 	it("refuses a tree in a fenced session, whose commands may have written it", async () => {
 		vi.stubEnv("PI_SANDBOX", "fence");
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		// Another checkout of this package, since in this fixture this
 		// checkout is the install.
 		const tree = join(dir, "tree");
@@ -775,9 +747,7 @@ describe("the agent asking for a reload", LANDS, () => {
 
 	it("still takes a fenced session back onto the install", async () => {
 		vi.stubEnv("PI_SANDBOX", "strict");
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 
 		const answer = await now.ask({ reason: "x", onto: "installed" });
 
@@ -808,9 +778,7 @@ describe("a reload that lands as the session is replaced", LANDS, () => {
 	});
 
 	it("tells the model of its own reload quietly, never the person", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 
 		reloadSlot().landed?.({ reason: "feat: y", by: "self" });
 		await untilSaid("the model is told", () => now.hidden.length > 0);
@@ -821,9 +789,7 @@ describe("a reload that lands as the session is replaced", LANDS, () => {
 	});
 
 	it("starts the turn a delivery put off for it, whoever asked", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		reloadSlot().turnOwed = true;
 
 		reloadSlot().landed?.({ reason: "feat: z", by: "self" });
@@ -866,9 +832,7 @@ describe("a reload nobody asked the agent for", LANDS, () => {
 	});
 
 	it("says nothing at startup, when nothing changed under the model", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		expect(now.hidden).toEqual([]);
 	});
 
@@ -900,9 +864,7 @@ describe("a reload nobody asked the agent for", LANDS, () => {
 		// On 3 November a reload begun as a rollover switched finished on
 		// the log left behind, a runtime that went on reloading the live
 		// session every 30 seconds.
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		const next = runtime();
 		reloadSlot().rolling = true;
 
@@ -934,9 +896,7 @@ describe("a reload nobody asked the agent for", LANDS, () => {
 	});
 
 	it("drops a request the old code was still waiting to run", async () => {
-		runningTheInstall();
-		const now = runtime();
-		await now.start("startup");
+		const now = await startedOnTheInstall();
 		await now.ask({ reason: "try it" });
 
 		const next = runtime();

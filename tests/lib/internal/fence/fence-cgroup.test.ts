@@ -27,22 +27,7 @@ import {
 import { OWN_CGROUP_READ } from "../../../../lib/internal/fence/fence-cgroup.ts";
 import { fencedCommand } from "../../../../lib/internal/fence/fence-command.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
-
-/** A bubblewrap on `PATH` that can make a namespace here, or nothing. */
-function workingBwrap(): string | undefined {
-	const found = spawnSync("bash", ["-c", "command -v bwrap"], {
-		encoding: "utf8",
-	}).stdout.trim();
-	if (!found) return undefined;
-	const tried = spawnSync(found, [
-		"--unshare-user",
-		"--ro-bind",
-		"/",
-		"/",
-		"true",
-	]);
-	return tried.status === 0 ? found : undefined;
-}
+import { workingBwrap } from "./working-bwrap.ts";
 
 /** This process's cgroup, from its `0::` line, or nothing without cgroup v2. */
 function ownCgroup(): string | undefined {

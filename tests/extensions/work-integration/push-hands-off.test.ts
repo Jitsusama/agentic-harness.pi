@@ -101,6 +101,20 @@ function recordingHost(): { host: JobHost; outcomes: JobOutcome[] } {
 }
 
 /**
+ * The work tool, with the clone as a tree it holds and a recording job
+ * host announced, and what each job it hands off finished with.
+ */
+function workOnTheClone() {
+	const { host, outcomes } = recordingHost();
+	const stub = activateWith(workIntegration);
+	stub.pi.events.on(WORK_TREE_CLAIMS, (data) => {
+		(data as TreeClaims).paths.push(clone);
+	});
+	announceJobHost(stub.pi.events as never, host);
+	return { work: toolNamed(stub, "work"), outcomes };
+}
+
+/**
  * Hold every push from the clone until `release` exists, saying it has
  * begun by making `started`. The hook's own sleep is git's child polling
  * for the file, so the test's clock never waits on it. It also lets go
@@ -159,13 +173,7 @@ describe("a branch whose fetch is waited on", () => {
 			await git(clone, "update-ref", "refs/remotes/origin/main", behind);
 			const moved = await git(clone, "rev-parse", "topic");
 			const { started, release } = await holdFetches();
-			const { host, outcomes } = recordingHost();
-			const stub = activateWith(workIntegration);
-			stub.pi.events.on(WORK_TREE_CLAIMS, (data) => {
-				(data as TreeClaims).paths.push(clone);
-			});
-			announceJobHost(stub.pi.events as never, host);
-			const work = toolNamed(stub, "work");
+			const { work, outcomes } = workOnTheClone();
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 			let returned = false;
 			const answer = (
@@ -217,13 +225,7 @@ describe("a push waited on", () => {
 		"still running after a minute moves to a job, which says how it ended",
 		async () => {
 			const { started, release } = holdPushes();
-			const { host, outcomes } = recordingHost();
-			const stub = activateWith(workIntegration);
-			stub.pi.events.on(WORK_TREE_CLAIMS, (data) => {
-				(data as TreeClaims).paths.push(clone);
-			});
-			announceJobHost(stub.pi.events as never, host);
-			const work = toolNamed(stub, "work");
+			const { work, outcomes } = workOnTheClone();
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 			const returned = work.execute(
 				"call-1",
@@ -235,10 +237,7 @@ describe("a push waited on", () => {
 			// The push reads the tree and asks for objections before git runs
 			// the hook, so the clock moves only once the hook has begun. Waited
 			// on by I/O turns, since the timers are the test's.
-			const deadline = Date.now() + GIT_WITHIN_MS;
-			while (!existsSync(started) && Date.now() < deadline) {
-				await new Promise((resolve) => setImmediate(resolve));
-			}
+			await turnsUntil(() => existsSync(started));
 			expect(existsSync(started), "git reached the pre-push hook").toBe(true);
 			await vi.advanceTimersByTimeAsync(60_000);
 			const said = (await returned).content.map((part) => part.text).join("\n");
@@ -264,13 +263,7 @@ describe("a push waited on", () => {
 			const { started, release } = holdPushes(
 				"world-push-gate: another push to World is running; this one waits its turn.",
 			);
-			const { host, outcomes } = recordingHost();
-			const stub = activateWith(workIntegration);
-			stub.pi.events.on(WORK_TREE_CLAIMS, (data) => {
-				(data as TreeClaims).paths.push(clone);
-			});
-			announceJobHost(stub.pi.events as never, host);
-			const work = toolNamed(stub, "work");
+			const { work, outcomes } = workOnTheClone();
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 			const returned = work.execute(
 				"call-3",

@@ -13,28 +13,29 @@
  * between looks, so it is long.
  */
 
-import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hostKey } from "../../../host/service/address.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
-import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	awakePath,
 	NAMED_PARK_AFTER_MS,
 } from "../../../lib/internal/session/park.ts";
 import { saysParked } from "../../../lib/mesh/parked.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { textOf, untilAnswered } from "./support/hosted-case.ts";
+import {
+	exitAndOutput,
+	presencesIn,
+	textOf,
+	untilAnswered,
+} from "./support/hosted-case.ts";
 import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
 import { type Seal, seal } from "./support/seal.ts";
 
@@ -43,7 +44,6 @@ if (!packageDir && process.env[HOST_PI_REQUIRED])
 	throw new Error(hostPiMissing());
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const run = promisify(execFile);
 
 /** How long a turn may take on a loaded machine. */
 const TURN_MS = 20_000;
@@ -66,44 +66,24 @@ afterEach(async () => {
 	await sealed.dispose();
 });
 
-const presences = () =>
-	createPresences(
-		join(
-			sealed.env.XDG_STATE_HOME ?? "",
-			"pi",
-			"agentic-harness.pi",
-			"mesh-workflow",
-			"presence",
-		),
-	);
+const presences = () => presencesIn(sealed);
 
 /** Run host-release.ts in the seal for `names`, answering its exit and output. */
 async function release(
 	names: readonly string[],
 ): Promise<{ code: number; out: string }> {
-	try {
-		const { stdout } = await run(
-			process.execPath,
-			[
-				"--no-warnings",
-				join(ROOT, "scripts", "host-release.ts"),
-				...names,
-				// The seal has no launcher: Sessions to Reopen offers each.
-				"--offer",
-				"--deadline",
-				String(DEADLINE_MINUTES),
-			],
-			{ cwd: ROOT, env: sealed.env, timeout: DEADLINE_MINUTES * MINUTE_MS * 2 },
-		);
-		return { code: 0, out: stdout };
-	} catch (error: unknown) {
-		// execFile fails on a non-zero exit, carrying what the script wrote.
-		if (!isRecord(error)) throw error;
-		return {
-			code: typeof error.code === "number" ? error.code : 1,
-			out: `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`,
-		};
-	}
+	return await exitAndOutput(
+		[
+			"--no-warnings",
+			join(ROOT, "scripts", "host-release.ts"),
+			...names,
+			// The seal has no launcher: Sessions to Reopen offers each.
+			"--offer",
+			"--deadline",
+			String(DEADLINE_MINUTES),
+		],
+		{ cwd: ROOT, env: sealed.env, timeout: DEADLINE_MINUTES * MINUTE_MS * 2 },
+	);
 }
 
 describe.skipIf(!packageDir)(

@@ -127,6 +127,23 @@ beforeEach(() => {
 
 /** The session's log, written as pi writes it at its first answer. */
 const logOf = () => join(folder, "session.jsonl");
+/** The marker an earlier park of this session left, logged at `sessionFile`. */
+const parkedBefore = (
+	sessionFile = "/logs/session.jsonl",
+	parkedAt = "2026-11-06T16:00:00.000Z",
+) =>
+	writeParked(
+		{
+			session: SESSION,
+			sessionFile,
+			cwd: "/src",
+			addresses: [],
+			parkedAt,
+			pid: 1,
+			wake: join(folder, "held.wake"),
+		},
+		folder,
+	);
 
 afterEach(() => {
 	rmSync(folder, { recursive: true, force: true });
@@ -390,18 +407,7 @@ describe("parking a session", () => {
 
 	it("counts idle from its start when a park just ended, so a key that woke it holds", () => {
 		clock = NAMED_PARK_AFTER_MS * 10;
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: logOf(),
-				cwd: "/src",
-				addresses: [],
-				parkedAt: new Date(0).toISOString(),
-				pid: 1,
-				wake: join(folder, "held.wake"),
-			},
-			folder,
-		);
+		parkedBefore(logOf(), new Date(0).toISOString());
 		const logged = session({
 			sessionManager: {
 				getSessionId: () => SESSION,
@@ -421,18 +427,7 @@ describe("parking a session", () => {
 		watching().stop();
 		expect(woken).toEqual([]);
 
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: logOf(),
-				cwd: "/src",
-				addresses: [],
-				parkedAt: new Date(0).toISOString(),
-				pid: 1,
-				wake: join(folder, "held.wake"),
-			},
-			folder,
-		);
+		parkedBefore(logOf(), new Date(0).toISOString());
 		watching().stop();
 
 		expect(woken).toEqual([{ session: SESSION }]);
@@ -477,18 +472,7 @@ describe("parking a session", () => {
 	});
 
 	it("clears the marker an earlier park left, as it starts again", () => {
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: "/logs/session.jsonl",
-				cwd: "/src",
-				addresses: [],
-				parkedAt: "2026-11-06T16:00:00.000Z",
-				pid: 1,
-				wake: join(folder, "held.wake"),
-			},
-			folder,
-		);
+		parkedBefore();
 		watching();
 		expect(readParked(SESSION, folder)).toBeUndefined();
 	});
@@ -573,18 +557,7 @@ describe("parking a session", () => {
 	// F39, F42, F45, F49 of #2521's third round: a sweep that fails on
 	// another session's marker never keeps this one parked.
 	it("clears its own marker, and starts, though the sweep of others fails", () => {
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: "/logs/session.jsonl",
-				cwd: "/src",
-				addresses: [],
-				parkedAt: "2026-11-06T16:00:00.000Z",
-				pid: 1,
-				wake: join(folder, "held.wake"),
-			},
-			folder,
-		);
+		parkedBefore();
 		// A folder by a marker's name, from a boot before this one, which
 		// the sweep can't remove as it removes a file.
 		const stuck = join(folder, "parked", "other.json");
@@ -601,18 +574,7 @@ describe("parking a session", () => {
 	// F1, F13 on #2528: park.ts now skips a name it can't remove, so the
 	// case above no longer throws; a sweep that does pins watch's catch.
 	it("clears its own marker, and starts, though the sweep itself throws", () => {
-		writeParked(
-			{
-				session: SESSION,
-				sessionFile: "/logs/session.jsonl",
-				cwd: "/src",
-				addresses: [],
-				parkedAt: "2026-11-06T16:00:00.000Z",
-				pid: 1,
-				wake: join(folder, "held.wake"),
-			},
-			folder,
-		);
+		parkedBefore();
 		const swept: (string | undefined)[] = [];
 		const start = () =>
 			watching(session(), holder(), [], "linux", {

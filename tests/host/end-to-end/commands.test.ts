@@ -10,17 +10,15 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { until } from "../../support/until.ts";
-import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -38,26 +36,15 @@ const KEEP_RECENT_TOKENS = 1;
 /** The resume selector's row for the earlier conversation, marked as the one Enter takes. */
 const SELECTED_EARLIER = /^\s*› resumable words\b/;
 
-let sealed: Seal;
-let host: ScreenHost;
-const viewers: Viewer[] = [];
-let work: Folders;
+const { host, work, viewer } = screenSuite(packageDir, {
+	rows: ROWS,
+	columns: COLUMNS,
+	caseMs: CASE_MS,
+});
 
 describe.skipIf(!packageDir)(
 	"the commands typed on a hosted conversation's screen (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const viewer of viewers) await viewer.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"runs a ! line in the conversation's folder and shows what it printed",
 			async () => {
@@ -153,10 +140,4 @@ describe.skipIf(!packageDir)(
 /** Whether a viewer's screen shows `words` anywhere. */
 function shown(on: Viewer, words: string): boolean {
 	return on.screen().join("\n").includes(words);
-}
-
-async function viewer(sessionId: string): Promise<Viewer> {
-	const attached = await attach(host.path, sessionId, ROWS, COLUMNS);
-	viewers.push(attached);
-	return attached;
 }

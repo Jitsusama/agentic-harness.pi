@@ -18,6 +18,32 @@ import {
 	startSession,
 } from "./support/mesh.ts";
 
+/** Ask WCJQSG whether equilibrius is ready, answering the question sent. */
+async function askedOfWcjqsg(
+	tools: Awaited<ReturnType<typeof startSession>>["tools"],
+) {
+	peer("session-w", ["WCJQSG"], []);
+	await tools.get("mesh_send")?.execute("call-1", {
+		to: "WCJQSG",
+		intent: "question",
+		text: "is equilibrius ready again?",
+	});
+	const asked = sentOut().at(-1);
+	expect(asked?.intent).toBe("question");
+	return asked;
+}
+
+/** Wait until this session has read the mesh up to the message `id`. */
+async function readUpTo(id: string): Promise<void> {
+	await vi.waitFor(() =>
+		expect(
+			folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+				"7M6JKG",
+			]),
+		).toBe(id),
+	);
+}
+
 describe("a proposal read as news", () => {
 	// A confirmation under a proposal answers the question above it only
 	// when it comes from a peer the question was put to.
@@ -63,6 +89,42 @@ describe("a proposal read as news", () => {
 describe("a proposal and asking again", () => {
 	const later = () => vi.setSystemTime(Date.now() + 5 * 60 * 1000 + 1000);
 	afterEach(() => vi.useRealTimers());
+	type Sent = Awaited<ReturnType<typeof startSession>>["sent"];
+
+	/** A2VLJN proposes an answer to `asked`, to this session. */
+	const proposedByA2vljn = (asked: { id: string } | undefined) =>
+		fromElsewhere({
+			from: "A2VLJN",
+			pid: process.pid + 2,
+			to: ["@7M6JKG"],
+			text: "it may be, once its tests pass",
+			re: asked?.id,
+			proposes: true,
+		});
+
+	/** Past the ask-again time, this session is told WCJQSG has not answered. */
+	const saysStillUnanswered = async (sent: Sent): Promise<void> => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+
+		await vi.waitFor(() =>
+			expect(sent.map((one) => one.message.content).join("\n")).toContain(
+				"has had no answer from WCJQSG",
+			),
+		);
+	};
+
+	/** Past the ask-again time, this session is told of no stuck question. */
+	const saysNothingStuck = async (sent: Sent): Promise<void> => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		// Time for a stuck note it shouldn't send to arrive.
+		await new Promise((done) => setTimeout(done, 100));
+
+		expect(
+			sent.map((one) => String(one.message.content)).join("\n"),
+		).not.toContain("has had no answer");
+	};
 	const start = () =>
 		startSession(
 			{},
@@ -76,97 +138,36 @@ describe("a proposal and asking again", () => {
 
 	it("still tells the asker of a question its peer only proposed an answer to", async () => {
 		const { sent, tools } = await start();
-		peer("session-w", ["WCJQSG"], []);
-		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
-			intent: "question",
-			text: "is equilibrius ready again?",
-		});
-		const asked = sentOut().at(-1);
-		expect(asked?.intent).toBe("question");
+		const asked = await askedOfWcjqsg(tools);
 		const proposed = fromElsewhere({
 			to: ["@7M6JKG"],
 			text: "it may be, once its tests pass",
 			re: asked?.id,
 			proposes: true,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(proposed.id),
-		);
+		await readUpTo(proposed.id);
 
-		vi.useFakeTimers({ toFake: ["Date"] });
-		later();
-
-		await vi.waitFor(() =>
-			expect(sent.map((one) => one.message.content).join("\n")).toContain(
-				"has had no answer from WCJQSG",
-			),
-		);
+		await saysStillUnanswered(sent);
 	});
 
 	it("tells the asker nothing once its peer confirms what was proposed", async () => {
 		const { sent, tools } = await start();
-		peer("session-w", ["WCJQSG"], []);
-		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
-			intent: "question",
-			text: "is equilibrius ready again?",
-		});
-		const asked = sentOut().at(-1);
-		expect(asked?.intent).toBe("question");
-		const proposed = fromElsewhere({
-			from: "A2VLJN",
-			pid: process.pid + 2,
-			to: ["@7M6JKG"],
-			text: "it may be, once its tests pass",
-			re: asked?.id,
-			proposes: true,
-		});
+		const asked = await askedOfWcjqsg(tools);
+		const proposed = proposedByA2vljn(asked);
 		const confirmed = fromElsewhere({
 			to: ["@7M6JKG"],
 			text: "yes, as proposed",
 			re: proposed.id,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(confirmed.id),
-		);
+		await readUpTo(confirmed.id);
 
-		vi.useFakeTimers({ toFake: ["Date"] });
-		later();
-		// Time for a stuck note it shouldn't send to arrive.
-		await new Promise((done) => setTimeout(done, 100));
-
-		expect(
-			sent.map((one) => String(one.message.content)).join("\n"),
-		).not.toContain("has had no answer");
+		await saysNothingStuck(sent);
 	});
 
 	it("still tells the asker when its peer's confirmation reaches only the proposer", async () => {
 		const { sent, tools } = await start();
-		peer("session-w", ["WCJQSG"], []);
-		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
-			intent: "question",
-			text: "is equilibrius ready again?",
-		});
-		const asked = sentOut().at(-1);
-		expect(asked?.intent).toBe("question");
-		const proposed = fromElsewhere({
-			from: "A2VLJN",
-			pid: process.pid + 2,
-			to: ["@7M6JKG"],
-			text: "it may be, once its tests pass",
-			re: asked?.id,
-			proposes: true,
-		});
+		const asked = await askedOfWcjqsg(tools);
+		const proposed = proposedByA2vljn(asked);
 		fromElsewhere({
 			to: ["@A2VLJN"],
 			text: "yes, as proposed",
@@ -179,22 +180,9 @@ describe("a proposal and asking again", () => {
 			to: ["@7M6JKG"],
 			text: "noted",
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(after.id),
-		);
+		await readUpTo(after.id);
 
-		vi.useFakeTimers({ toFake: ["Date"] });
-		later();
-
-		await vi.waitFor(() =>
-			expect(sent.map((one) => one.message.content).join("\n")).toContain(
-				"has had no answer from WCJQSG",
-			),
-		);
+		await saysStillUnanswered(sent);
 	});
 
 	it("asks nothing again once this peer confirms an answer proposed for it", async () => {
@@ -236,21 +224,8 @@ describe("a proposal and asking again", () => {
 
 	it("still tells the asker when a peer it never asked confirms the proposal", async () => {
 		const { sent, tools } = await start();
-		peer("session-w", ["WCJQSG"], []);
-		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
-			intent: "question",
-			text: "is equilibrius ready again?",
-		});
-		const asked = sentOut().at(-1);
-		const proposed = fromElsewhere({
-			from: "A2VLJN",
-			pid: process.pid + 2,
-			to: ["@7M6JKG"],
-			text: "it may be, once its tests pass",
-			re: asked?.id,
-			proposes: true,
-		});
+		const asked = await askedOfWcjqsg(tools);
+		const proposed = proposedByA2vljn(asked);
 		const confirmed = fromElsewhere({
 			from: "QX7AAA",
 			pid: process.pid + 3,
@@ -258,22 +233,9 @@ describe("a proposal and asking again", () => {
 			text: "yes, as proposed",
 			re: proposed.id,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(confirmed.id),
-		);
+		await readUpTo(confirmed.id);
 
-		vi.useFakeTimers({ toFake: ["Date"] });
-		later();
-
-		await vi.waitFor(() =>
-			expect(sent.map((one) => one.message.content).join("\n")).toContain(
-				"has had no answer from WCJQSG",
-			),
-		);
+		await saysStillUnanswered(sent);
 	});
 
 	it("tells the asker nothing once its peer confirms by another address it goes by", async () => {
@@ -285,36 +247,16 @@ describe("a proposal and asking again", () => {
 			text: "is equilibrius ready again?",
 		});
 		const asked = sentOut().at(-1);
-		const proposed = fromElsewhere({
-			from: "A2VLJN",
-			pid: process.pid + 2,
-			to: ["@7M6JKG"],
-			text: "it may be, once its tests pass",
-			re: asked?.id,
-			proposes: true,
-		});
+		const proposed = proposedByA2vljn(asked);
 		const confirmed = fromElsewhere({
 			from: "P9R1KI",
 			to: ["@7M6JKG"],
 			text: "yes, as proposed",
 			re: proposed.id,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(confirmed.id),
-		);
+		await readUpTo(confirmed.id);
 
-		vi.useFakeTimers({ toFake: ["Date"] });
-		later();
-		// Time for a stuck note it shouldn't send to arrive.
-		await new Promise((done) => setTimeout(done, 100));
-
-		expect(
-			sent.map((one) => String(one.message.content)).join("\n"),
-		).not.toContain("has had no answer");
+		await saysNothingStuck(sent);
 	});
 
 	// One asker has no presence (a terminal, the node, a lapsed entry), so
@@ -334,13 +276,7 @@ describe("a proposal and asking again", () => {
 			re: asked.id,
 			proposes: true,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(proposed.id),
-		);
+		await readUpTo(proposed.id);
 		const answer = await tools.get("mesh_send")?.execute("call-1", {
 			intent: "fyi",
 			text: "yes, as proposed",
@@ -366,13 +302,7 @@ describe("a proposal and asking again", () => {
 				re: proposedFor,
 				proposes: true,
 			});
-			await vi.waitFor(() =>
-				expect(
-					folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-						"7M6JKG",
-					]),
-				).toBe(proposed.id),
-			);
+			await readUpTo(proposed.id);
 			await tools.get("mesh_send")?.execute("call-1", {
 				intent: "fyi",
 				text: "yes, as proposed",

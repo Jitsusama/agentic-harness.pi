@@ -10,13 +10,13 @@ import {
 	type DraftState,
 	emptyDraft,
 	type LineAnchor,
-	type Message,
 	type PlanContext,
 	parseUnifiedDiff,
 	type ReviewTarget,
 	setVerdict,
 	type Thread,
 } from "../../../../lib/core/review/index.ts";
+import { question } from "./fixtures.ts";
 
 const target: ReviewTarget = {
 	kind: "change",
@@ -74,9 +74,6 @@ const onNewLine: LineAnchor = {
 // anchor until a reply onto a top-level message started being refused, and three
 // tests here were quietly asserting that a reply onto one gets planned against a
 // provider declaring it cannot thread onto one. They were describing the bug.
-/** The comment the thread opens with, which the reaction tests react to. */
-const question: Message = { id: "c1", author: { id: "someone" }, body: "why?" };
-
 const thread: Thread = {
 	id: "t1",
 	resolved: false,

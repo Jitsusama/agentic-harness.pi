@@ -21,11 +21,11 @@
 
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { questAddress } from "../../../lib/mesh/address.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -38,8 +38,6 @@ import { type PlainPi, startPlainPi } from "./support/plain-pi.ts";
 import { sealQuest } from "./support/quests.ts";
 import { SCRIPTED } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 /** The orchestrating quest, and the one under it whose session is hosted. */
 const PARENT = "QEST-20261110-E6P000";
@@ -147,11 +145,7 @@ it(
 				title: "Be hosted",
 				parent: PARENT,
 			});
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi);
 			const stays = join(sealed.home, "stays");
 			const orchestrates = join(sealed.home, "orchestrates");
 			for (const folder of [stays, orchestrates])
@@ -284,12 +278,7 @@ it(
 					sections: { "quest-workflow": { spawnHost: "background" } },
 				}),
 			);
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			const asking = join(sealed.home, "asking");
 			await mkdir(asking, { recursive: true });
 			const opened = startPlainPi({

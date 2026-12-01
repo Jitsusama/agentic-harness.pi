@@ -52,6 +52,29 @@ const kept = (): { lineage?: unknown } | undefined => {
 	}
 };
 
+/** Leave this session's presence answering to an older quest, as a restarted peer's does. */
+const rememberingAnOlderQuest = () => {
+	mkdirSync(join(root, "presence"), { recursive: true });
+	writeFileSync(
+		join(root, "presence", `${session}.json`),
+		JSON.stringify(
+			presence({
+				session,
+				addresses: [questAddress("QEST-20261122-BEFORE")],
+				at: new Date().toISOString(),
+			}),
+		),
+	);
+};
+/** Write quest `id`'s README, listing this session as a quest it loaded does. */
+const listedIn = (id: string) => {
+	mkdirSync(join(root, "quests", id), { recursive: true });
+	writeFileSync(
+		join(root, "quests", id, "README.md"),
+		`---\nid: ${id}\nstatus: active\n---\n# ${id}\n\n- ${session}\n`,
+	);
+};
+
 describe("the cell this session's peer says its work split from", () => {
 	it("says the cell its quest split from, in the node's own names", () => {
 		write(readme("split-from: TERN02\n"));
@@ -98,11 +121,7 @@ describe("the cell this session's peer says its work split from", () => {
 	// quest it sprouted; it still answers to the old one.
 	it("says none where its quest split from an older quest's address it answers to", () => {
 		const old = "QEST-20261123-ASKERQ";
-		mkdirSync(join(root, "quests", old), { recursive: true });
-		writeFileSync(
-			join(root, "quests", old, "README.md"),
-			`---\nid: ${old}\nstatus: active\n---\n# ${old}\n\n- ${session}\n`,
-		);
+		listedIn(old);
 		write(readme(`split-from: ${questAddress(old)}\n`));
 		localPeer(surroundingsAt(root));
 
@@ -118,11 +137,7 @@ describe("the cell this session's peer says its work split from", () => {
 		const peer = localPeer(surroundingsAt(root));
 
 		const old = "QEST-20261123-ASKERQ";
-		mkdirSync(join(root, "quests", old), { recursive: true });
-		writeFileSync(
-			join(root, "quests", old, "README.md"),
-			`---\nid: ${old}\nstatus: active\n---\n# ${old}\n\n- ${session}\n`,
-		);
+		listedIn(old);
 		write(readme(`split-from: ${questAddress(old)}\n`));
 		peer.refresh();
 
@@ -157,24 +172,9 @@ describe("the cell this session's peer says its work split from", () => {
 	// split's judgement is read off it too, joining the start's reading
 	// rather than sweeping the store beside it, and said once it lands.
 	it("judges a split off the thread once it remembers its addresses, and takes it back once read", async () => {
-		const remembered = questAddress("QEST-20261122-BEFORE");
-		mkdirSync(join(root, "presence"), { recursive: true });
-		writeFileSync(
-			join(root, "presence", `${session}.json`),
-			JSON.stringify(
-				presence({
-					session,
-					addresses: [remembered],
-					at: new Date().toISOString(),
-				}),
-			),
-		);
+		rememberingAnOlderQuest();
 		const old = "QEST-20261123-ASKERQ";
-		mkdirSync(join(root, "quests", old), { recursive: true });
-		writeFileSync(
-			join(root, "quests", old, "README.md"),
-			`---\nid: ${old}\nstatus: active\n---\n# ${old}\n\n- ${session}\n`,
-		);
+		listedIn(old);
 		write(readme(`split-from: ${questAddress(old)}\n`));
 		const peer = localPeer(surroundingsAt(root));
 
@@ -199,24 +199,9 @@ describe("the cell this session's peer says its work split from", () => {
 	// Its start's reading is done by then, so only the split's own
 	// reading, off the thread, finds the old quest that listed it since.
 	it("judges off the thread a split from a quest that listed it after it began", async () => {
-		const remembered = questAddress("QEST-20261122-BEFORE");
-		mkdirSync(join(root, "presence"), { recursive: true });
-		writeFileSync(
-			join(root, "presence", `${session}.json`),
-			JSON.stringify(
-				presence({
-					session,
-					addresses: [remembered],
-					at: new Date().toISOString(),
-				}),
-			),
-		);
+		rememberingAnOlderQuest();
 		const listing = "QEST-20261121-LISTED";
-		mkdirSync(join(root, "quests", listing), { recursive: true });
-		writeFileSync(
-			join(root, "quests", listing, "README.md"),
-			`---\nid: ${listing}\nstatus: active\n---\n# ${listing}\n\n- ${session}\n`,
-		);
+		listedIn(listing);
 		write(readme());
 		const peer = localPeer(surroundingsAt(root));
 
@@ -227,11 +212,7 @@ describe("the cell this session's peer says its work split from", () => {
 				{ timeout: 10_000 },
 			);
 			const old = "QEST-20261123-ASKERQ";
-			mkdirSync(join(root, "quests", old), { recursive: true });
-			writeFileSync(
-				join(root, "quests", old, "README.md"),
-				`---\nid: ${old}\nstatus: active\n---\n# ${old}\n\n- ${session}\n`,
-			);
+			listedIn(old);
 			write(readme(`split-from: ${questAddress(old)}\n`));
 			peer.refresh();
 
@@ -254,24 +235,9 @@ describe("the cell this session's peer says its work split from", () => {
 	// The split joins the start's reading, which may have passed its old
 	// quest before that quest listed it, so a miss is judged again.
 	it("judges again a split its joined reading didn't find", async () => {
-		const remembered = questAddress("QEST-20261122-BEFORE");
-		mkdirSync(join(root, "presence"), { recursive: true });
-		writeFileSync(
-			join(root, "presence", `${session}.json`),
-			JSON.stringify(
-				presence({
-					session,
-					addresses: [remembered],
-					at: new Date().toISOString(),
-				}),
-			),
-		);
+		rememberingAnOlderQuest();
 		const listing = "QEST-20261121-LISTED";
-		mkdirSync(join(root, "quests", listing), { recursive: true });
-		writeFileSync(
-			join(root, "quests", listing, "README.md"),
-			`---\nid: ${listing}\nstatus: active\n---\n# ${listing}\n\n- ${session}\n`,
-		);
+		listedIn(listing);
 		const old = "QEST-20261123-ASKERQ";
 		const oldReadme = (names: string) =>
 			writeFileSync(
@@ -313,24 +279,9 @@ describe("the cell this session's peer says its work split from", () => {
 
 	// A reading that took back every split would pass the two above.
 	it("keeps saying a split from another cell once the readings land", async () => {
-		const remembered = questAddress("QEST-20261122-BEFORE");
-		mkdirSync(join(root, "presence"), { recursive: true });
-		writeFileSync(
-			join(root, "presence", `${session}.json`),
-			JSON.stringify(
-				presence({
-					session,
-					addresses: [remembered],
-					at: new Date().toISOString(),
-				}),
-			),
-		);
+		rememberingAnOlderQuest();
 		const listing = "QEST-20261121-LISTED";
-		mkdirSync(join(root, "quests", listing), { recursive: true });
-		writeFileSync(
-			join(root, "quests", listing, "README.md"),
-			`---\nid: ${listing}\nstatus: active\n---\n# ${listing}\n\n- ${session}\n`,
-		);
+		listedIn(listing);
 		write(readme("split-from: TERN02\n"));
 		const peer = localPeer(surroundingsAt(root));
 

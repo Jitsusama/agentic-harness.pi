@@ -26,6 +26,25 @@ import { gone } from "../../../support/processes.ts";
 import type { Seal } from "./seal.ts";
 
 const RUN = resolve(import.meta.dirname, "../../../../host/service/run.ts");
+/** The engine that runs real pi, as support/pi-engine.ts makes it. */
+export const PI_ENGINE = resolve(import.meta.dirname, "pi-engine.ts");
+
+/**
+ * A host under `seal` running real pi from the package at `pi`, of the
+ * kind `more` names.
+ */
+export function startPiHost(
+	seal: Seal,
+	pi: string,
+	more: { readonly kind?: HostKind } = {},
+): Promise<HostProcess> {
+	return startHost({
+		seal,
+		engine: PI_ENGINE,
+		env: { PI_HOST_PACKAGE_DIR: pi },
+		...more,
+	});
+}
 const DISPATCH = resolve(
 	import.meta.dirname,
 	"../../../../host/service/dispatch.ts",

@@ -396,6 +396,57 @@ async function gate(
 	}
 }
 
+/**
+ * A harness checkout whose state's store holds main, left by one gate
+ * run that passed a tidy change.
+ */
+async function heldOnce(): Promise<{
+	checkout: string;
+	state: string;
+	origin: string;
+}> {
+	const checkout = await harness();
+	const state = stateHome();
+	const origin = await git(checkout, "remote", "get-url", "origin");
+	const tidy = await change(checkout, {
+		"lib/tidy.ts": "export const tidy = 1;\n",
+	});
+	const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
+	expect(first.code, first.said).toBe(0);
+	return { checkout, state, origin };
+}
+
+/** Take main's config out of the state's store, as a disk could lose it. */
+async function loseMainsConfig(checkout: string, state: string): Promise<void> {
+	const store = join(
+		state,
+		"pi",
+		"agentic-harness.pi",
+		"merge-gate",
+		"objects.git",
+	);
+	const blob = await git(checkout, "rev-parse", "origin/main:biome.jsonc");
+	const loose = join(store, "objects", blob.slice(0, 2), blob.slice(2));
+	expect(existsSync(loose), `main's config, loose in ${store}`).toBe(true);
+	rmSync(loose);
+}
+
+/** Gate a second change in the same state, logging the fetches it makes. */
+async function gateAgainLogged(
+	checkout: string,
+	state: string,
+): Promise<{ answered: { code: number; said: string }; log: string }> {
+	const other = await change(checkout, {
+		"lib/other.ts": "export const other = 1;\n",
+	});
+	const log = join(folder(made, "fetches"), "log");
+	const answered = await gate(checkout, other, {
+		...fetchesLogged(log),
+		XDG_STATE_HOME: state,
+	});
+	return { answered, log };
+}
+
 describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 	it("lets a tidy change through to host-gate", async () => {
 		const checkout = await harness();
@@ -661,23 +712,9 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 	});
 
 	it("asks origin for no main a first run left whole in the store", async () => {
-		const checkout = await harness();
-		const state = stateHome();
-		const origin = await git(checkout, "remote", "get-url", "origin");
-		const tidy = await change(checkout, {
-			"lib/tidy.ts": "export const tidy = 1;\n",
-		});
-		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
-		expect(first.code, first.said).toBe(0);
-		const other = await change(checkout, {
-			"lib/other.ts": "export const other = 1;\n",
-		});
+		const { checkout, state, origin } = await heldOnce();
 
-		const log = join(folder(made, "fetches"), "log");
-		const answered = await gate(checkout, other, {
-			...fetchesLogged(log),
-			XDG_STATE_HOME: state,
-		});
+		const { answered, log } = await gateAgainLogged(checkout, state);
 
 		expect(answered.code, answered.said).toBe(0);
 		const { fromOrigin, elsewhere } = fetchesIn(log, origin);
@@ -686,24 +723,10 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 	});
 
 	it("fetches main again once it has moved, and judges the head against it", async () => {
-		const checkout = await harness();
-		const state = stateHome();
-		const origin = await git(checkout, "remote", "get-url", "origin");
-		const tidy = await change(checkout, {
-			"lib/tidy.ts": "export const tidy = 1;\n",
-		});
-		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
-		expect(first.code, first.said).toBe(0);
+		const { checkout, state, origin } = await heldOnce();
 		await landed(checkout, { "lib/landed.ts": "export const landed = 1;\n" });
-		const other = await change(checkout, {
-			"lib/other.ts": "export const other = 1;\n",
-		});
 
-		const log = join(folder(made, "fetches"), "log");
-		const answered = await gate(checkout, other, {
-			...fetchesLogged(log),
-			XDG_STATE_HOME: state,
-		});
+		const { answered, log } = await gateAgainLogged(checkout, state);
 
 		expect(answered.code, answered.said).toBe(0);
 		const { fromOrigin } = fetchesIn(log, origin);
@@ -716,35 +739,10 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 	});
 
 	it("fetches a held main again when the store has lost a file under it", async () => {
-		const checkout = await harness();
-		const state = stateHome();
-		const origin = await git(checkout, "remote", "get-url", "origin");
-		const tidy = await change(checkout, {
-			"lib/tidy.ts": "export const tidy = 1;\n",
-		});
-		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
-		expect(first.code, first.said).toBe(0);
-		// Main's config, taken out of the store as a disk could lose it.
-		const store = join(
-			state,
-			"pi",
-			"agentic-harness.pi",
-			"merge-gate",
-			"objects.git",
-		);
-		const blob = await git(checkout, "rev-parse", "origin/main:biome.jsonc");
-		const loose = join(store, "objects", blob.slice(0, 2), blob.slice(2));
-		expect(existsSync(loose), `main's config, loose in ${store}`).toBe(true);
-		rmSync(loose);
-		const other = await change(checkout, {
-			"lib/other.ts": "export const other = 1;\n",
-		});
+		const { checkout, state, origin } = await heldOnce();
+		await loseMainsConfig(checkout, state);
 
-		const log = join(folder(made, "fetches"), "log");
-		const answered = await gate(checkout, other, {
-			...fetchesLogged(log),
-			XDG_STATE_HOME: state,
-		});
+		const { answered, log } = await gateAgainLogged(checkout, state);
 
 		expect(answered.code, answered.said).toBe(0);
 		const { fromOrigin } = fetchesIn(log, origin);
@@ -754,35 +752,11 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 	// A new main is fetched against the commits the store names, so a file
 	// the old main lost and the new one shares isn't sent by that fetch.
 	it("mends a lost file a main that moved shares with the one held", async () => {
-		const checkout = await harness();
-		const state = stateHome();
-		const origin = await git(checkout, "remote", "get-url", "origin");
-		const tidy = await change(checkout, {
-			"lib/tidy.ts": "export const tidy = 1;\n",
-		});
-		const first = await gate(checkout, tidy, { XDG_STATE_HOME: state });
-		expect(first.code, first.said).toBe(0);
-		const store = join(
-			state,
-			"pi",
-			"agentic-harness.pi",
-			"merge-gate",
-			"objects.git",
-		);
-		const blob = await git(checkout, "rev-parse", "origin/main:biome.jsonc");
-		const loose = join(store, "objects", blob.slice(0, 2), blob.slice(2));
-		expect(existsSync(loose), `main's config, loose in ${store}`).toBe(true);
-		rmSync(loose);
+		const { checkout, state, origin } = await heldOnce();
+		await loseMainsConfig(checkout, state);
 		await landed(checkout, { "lib/landed.ts": "export const landed = 1;\n" });
-		const other = await change(checkout, {
-			"lib/other.ts": "export const other = 1;\n",
-		});
 
-		const log = join(folder(made, "fetches"), "log");
-		const answered = await gate(checkout, other, {
-			...fetchesLogged(log),
-			XDG_STATE_HOME: state,
-		});
+		const { answered, log } = await gateAgainLogged(checkout, state);
 
 		expect(answered.code, answered.said).toBe(0);
 		const { fromOrigin } = fetchesIn(log, origin);
