@@ -56,7 +56,9 @@ import {
 	scrubSecrets,
 } from "../../lib/internal/secrets/secrets.ts";
 import {
+	hidden,
 	looksLikeSecret,
+	replaceWords,
 	SHORTEST_SECRET,
 } from "../../lib/internal/secrets/words.ts";
 import {
@@ -483,7 +485,10 @@ async function settleAuth(
  * Why settling failed, as a tell may say it to the log, the window and
  * the orchestrator: its first line with words on it, scrubbed and then
  * cut, since a key's resolving fails with whatever its tool last
- * printed.
+ * printed. The secrets it knows by value go first, by name; then every
+ * word that could be a credential by its shape goes whole, as a dump's
+ * values do, wherever it stands: alone, after a name's equals, or as
+ * an address's user.
  */
 function reasonOf(
 	ctx: SetBackContext,
@@ -496,24 +501,29 @@ function reasonOf(
 			.split("\n")
 			.map((line) => line.trim())
 			.find(Boolean) ?? "it said nothing";
-	return scrubSecrets(first, settleSecrets(ctx, provider)).text.slice(
-		0,
-		SETTLE_REASON_LENGTH,
+	const known = scrubSecrets(first, settleSecrets(ctx, provider));
+	const judged = replaceWords(
+		known.text,
+		(word) => hidden(word, SHAPED_CREDENTIAL) ?? word,
+		new Set(known.kinds),
 	);
+	return judged.slice(0, SETTLE_REASON_LENGTH);
 }
+
+/** What a word a settle's reason holds is scrubbed as, known by its shape. */
+const SHAPED_CREDENTIAL = "credential";
 
 /**
  * The secrets a settle's fault may hold, longest first: each that the
  * process's and the conversation's environments hold, read apart so
  * neither hides the other's under a shared name, and each the
- * provider's own auth names, by variable whatever it is called, or
- * written into its config. A value is known whole, and by each word
- * and each piece that could be a credential, so a token printed apart
- * from its scheme or cookie is known, and one holding a slash or an
- * equals is scrubbed whole rather than in parts; a value or word
- * shorter than any credential, a version or a name, is never scrubbed
- * from the reason. A key a command prints is known only by its shape,
- * since its output is nowhere to read.
+ * provider's own auth names by variable, whatever it is called. A
+ * value is known whole and by each piece that could be a credential,
+ * so a token printed apart from its scheme is known; a value shorter
+ * than any credential, a version or a name, is never scrubbed from the
+ * reason. What a config writes out is no secret by itself, a command
+ * or a content type, so a key written there, or one a command prints,
+ * is known only by its shape.
  */
 function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
 	const env = sessionEnv(ctx).snapshot();
@@ -525,14 +535,8 @@ function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
 	for (const auth of auths) {
 		if (!auth) continue;
 		for (const [name, value] of Object.entries(auth.variables)) {
-			for (const known of authSecrets(value, HELD)) {
+			for (const known of authSecrets(value)) {
 				own.push({ name, value: known });
-			}
-		}
-		const { apiKey, headers = {} } = auth.config ?? {};
-		for (const written of [apiKey ?? "", ...Object.values(headers)]) {
-			for (const known of authSecrets(written, WRITTEN)) {
-				own.push({ name: provider, value: known });
 			}
 		}
 	}
@@ -547,23 +551,14 @@ function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
  */
 const AUTH_PIECE_JOINER = /[\s="'`,;|()[\]:@/]+/;
 
-/** A value a variable holds, which names no other. */
-const HELD = false;
-/** A value written into a provider's config, which may name variables. */
-const WRITTEN = true;
-
 /**
- * What an auth value is known by: itself and each of its words, where
- * as long as a credential and, when `written`, naming no variable, and
- * each piece that could be a credential.
+ * What a value an auth variable holds is known by: itself, where as
+ * long as a credential, and each piece that could be one.
  */
-function authSecrets(value: string, written: boolean): string[] {
-	const whole = [value.trim(), ...value.split(/\s+/)].filter(
-		(each) =>
-			each.length >= SHORTEST_SECRET && !(written && each.includes("$")),
-	);
+function authSecrets(value: string): string[] {
+	const whole = value.trim();
 	return [
-		...whole,
+		...(whole.length >= SHORTEST_SECRET ? [whole] : []),
 		...value.split(AUTH_PIECE_JOINER).filter((each) => looksLikeSecret(each)),
 	];
 }

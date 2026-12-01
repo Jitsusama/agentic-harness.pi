@@ -245,18 +245,46 @@ describe("why settling auth failed, on plain pi", () => {
 	it.each([
 		["a literal key", { apiKey: SHAPELESS }],
 		["a bearer header", { headers: { authorization: `Bearer ${SHAPELESS}` } }],
-		["a cookie", { headers: { cookie: `session=${SHAPELESS}; Path=/` } }],
-		["an address", { headers: { via: `https://u:${SHAPELESS}@proxy` } }],
+		["a cookie", { headers: { cookie: `session=${SHAPELESS_PARTS}; Path=/` } }],
+		["an address", { headers: { via: `https://u:${SHAPELESS_PARTS}@proxy` } }],
 		["a key with a slash and an equals", { apiKey: SHAPELESS_PARTS }],
 	])(
-		"scrubs a key written into its provider's config as %s",
+		"scrubs a key written into its provider's config as %s, whole",
 		async (_, registered) => {
-			const key = "apiKey" in registered ? registered.apiKey : SHAPELESS;
+			const written = JSON.stringify(registered);
+			const key = written.includes(SHAPELESS_PARTS)
+				? SHAPELESS_PARTS
+				: SHAPELESS;
 			const why = await refusedWhy("a", `its tool printed ${key}`, registered);
 
-			expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PROVIDER)}`);
+			// Base64's padding is no part of a key, and a word ends at an equals.
+			expect(String(why)).toContain(
+				`${REFUSED}its tool printed ${scrubbedMark("credential")}`,
+			);
+			expect(String(why), "no part of the key is said").not.toMatch(
+				/q7Z2|hD0sF/,
+			);
 		},
 	);
+
+	it.each([
+		["after a name's equals", `session=${SHAPELESS_PARTS};`, "session="],
+		["as an address's user", `https://u:${SHAPELESS_PARTS}@proxy`, ""],
+	])("scrubs a key printed %s whole", async (_, printed, kept) => {
+		const why = await refusedWhy("a", `its tool printed ${printed}`);
+
+		expect(String(why)).toContain(`its tool printed ${kept}`);
+		expect(String(why), "no part of the key is said").not.toMatch(/q7Z2|hD0sF/);
+	});
+
+	it("says a command its provider's config names when the command fails", async () => {
+		const command = "!op read op://Private/Anthropic/credential";
+		const fault = "op: could not read op://Private/Anthropic/credential";
+
+		const why = await refusedWhy("a", fault, { apiKey: command });
+
+		expect(why).toBe(`${REFUSED}${fault}`);
+	});
 
 	it.each([
 		["a slash and an equals", SHAPELESS_PARTS],
