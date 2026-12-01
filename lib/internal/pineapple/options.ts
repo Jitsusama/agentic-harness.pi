@@ -8,10 +8,8 @@
  * A program's options: the single letters that take a value, and the
  * long options that do, written without their `=`. One that
  * `abbreviates` reads a long option as getopt_long does, from any start
- * of its name; it is set only where no long option taking no value
- * starts the name of one that does, since getopt_long takes that one by
- * its whole name, and reading it as the longer would pass over the word
- * after it.
+ * of its name. Such a start may name one taking no value on another
+ * version, so runs.ts reads it both ways (`shortenedAt`).
  */
 export interface Options {
 	readonly letters: string;
@@ -95,12 +93,106 @@ export function givenLine(
 }
 
 /**
+ * Where the first of a program's option words from `from` is a start of
+ * one of its valued long options and not the whole of one, written
+ * without `=`; none when there is none. The tables list each program's
+ * newest options, and on a version lacking the valued one such a start
+ * may name an option taking no value, as `--r` names systemd-run's
+ * --remain-after-exit on one older than --root-directory, so which word
+ * it takes isn't known. One that `permutes` reads its options among its
+ * other words, as getopt does for su and script.
+ */
+export function shortenedAt(
+	args: string[],
+	options: Options,
+	from = 0,
+	permutes = false,
+): number | undefined {
+	for (let at = from; at < args.length; at += 1) {
+		const word = args[at] ?? "";
+		if (word === "--") return undefined;
+		if (!word.startsWith("-") || word === "-") {
+			if (permutes) continue;
+			return undefined;
+		}
+		if (shortened(word, options)) return at;
+		if (takesNext(word, options)) at += 1;
+	}
+	return undefined;
+}
+
+/** Whether `word` is a start of a valued long option, not the whole of one. */
+export function shortened(word: string, options: Options): boolean {
+	return (
+		word.startsWith("--") &&
+		!word.includes("=") &&
+		!options.long?.has(word) &&
+		named(word, options.long, options)
+	);
+}
+
+/**
+ * The most shortened valued options of one program read each way. Each
+ * doubles the readings, so past this many runs.ts holds the call
+ * outright instead.
+ */
+const MOST_SHORTENED = 4;
+
+/**
+ * `args` read every way its shortened valued options may be
+ * (`shortenedAt`), each read by `bothWays`, so none is left to read; none
+ * when any reading meets more than `MOST_SHORTENED` among the program's
+ * own options. A program that `permutes` reads its options among its
+ * other words.
+ */
+export function everyReading(
+	args: string[],
+	options: Options,
+	permutes = false,
+): string[][] | undefined {
+	const readOn = (
+		read: string[],
+		from: number,
+		met: number,
+	): string[][] | undefined => {
+		const at = shortenedAt(read, options, from, permutes);
+		if (at === undefined) return [read];
+		if (met === MOST_SHORTENED) return undefined;
+		const readings: string[][] = [];
+		for (const one of bothWays(read, at, options)) {
+			const more = readOn(one, at, met + 1);
+			if (more === undefined) return undefined;
+			readings.push(...more);
+		}
+		return readings;
+	};
+	return readOn(args, 0, 0);
+}
+
+/**
+ * `args` with the shortened option at `at` read each way it may be: as
+ * the whole valued option it starts, taking the next word, and as one
+ * taking none, written with an empty `=` so that nothing reads it again.
+ */
+function bothWays(args: string[], at: number, options: Options): string[][] {
+	const word = args[at] ?? "";
+	const whole =
+		[...(options.long ?? [])].find((name) => name.startsWith(word)) ?? word;
+	const as = (one: string) => [
+		...args.slice(0, at),
+		one,
+		...args.slice(at + 1),
+	];
+	return [as(whole), as(`${word}=`)];
+}
+
+/**
  * Whether a long option's `name` is one of `names`: the whole name, or,
  * for a program that abbreviates, a start of one. A start of more than
  * one is a mistake the program refuses, so whichever is read runs
  * nothing.
  */
-function named(
+export function named(
 	name: string,
 	names: ReadonlySet<string> | undefined,
 	options: Options,

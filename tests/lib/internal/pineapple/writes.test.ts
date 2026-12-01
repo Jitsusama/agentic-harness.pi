@@ -451,6 +451,11 @@ describe("writesInBash", () => {
 		held("script -q /dev/null pi -p go -c x", "pi");
 		held("script -q /dev/null pi -c 'keep going'", "pi");
 		held("script -q /dev/null taskset -c 1 pi -p go", "pi");
+		// What BSD's runs reads its own words, not util-linux's options.
+		held("script -q /dev/null time --output f pi -p go", "pi");
+		// BSD's -t takes the next word, a -c among them.
+		held("script -t -c /dev/null pi -p go", "pi");
+		held("script -t -c x pi -p go", "pi");
 		// util-linux's reads a -c given after its file.
 		held("script -q /dev/null -c 'pi -p go'", "pi");
 		// util-linux's -t takes its file only joined, so -c is the next word.
@@ -729,6 +734,15 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | script -q /dev/null", "pi");
 		held("echo 'pi -p go' | script", "pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
+		// A launcher read each way spends no level on it, so a chain as long
+		// as one read only as valued still reaches its shell.
+		held(`echo 'pi -p go' | ${"nice --adj 1 ".repeat(7)}bash`, "pi");
+		// Each reading of each nice hands on the same next nice, so each is
+		// walked once. Walked anew, 16^8 of them stall the guard.
+		held(
+			`echo 'pi -p go' | ${"nice --adj --adj --adj --adj -- ".repeat(8)}bash`,
+			"pi",
+		);
 		expect(actions("cat <<'EOF' > f\n$(pi -p go)\nEOF")).toEqual([]);
 	});
 
@@ -802,6 +816,118 @@ describe("writesInBash", () => {
 			"su --comm 'ls'",
 			"script --log-o pi.log -q /dev/null",
 			"chrt -d --sched-r 1000 0 htop",
+		]) {
+			expect(actions(command), command).toEqual([]);
+		}
+	});
+
+	it("reads every getopt_long launcher's long options from any start of their names", () => {
+		const actions = (command: string) =>
+			writesInBash(command, HERE).map((write) => write.action);
+		const held = (command: string, action: string) =>
+			expect(actions(command), command).toEqual([action]);
+		// Each program's options as its own --help lists them.
+		for (const command of [
+			"nice --adj 5 pi -p go",
+			"env --un X pi -p go",
+			"env --ch /tmp pi -p go",
+			"env -a name pi -p go",
+			"env --argv0 name pi -p go",
+			"env --sp 'pi -p go'",
+			"env --split=pi",
+			"env -iS 'pi -p go'",
+			"timeout --sig 9 5 pi -p go",
+			"timeout --k 1 5 pi -p go",
+			"sudo --us joel pi -p go",
+			"sudo -R / pi -p go",
+			"sudo --chr / pi -p go",
+			"run0 --us joel pi -p go",
+			"run0 --area work pi -p go",
+			"ionice --classd 4 pi -p go",
+			"time --f %e pi -p go",
+			"stdbuf --output L pi -p go",
+			"stdbuf --o L pi -p go",
+			"systemd-run --user --desc x pi -p go",
+			"systemd-run --path-property X=y pi -p go",
+			"systemd-run -C work pi -p go",
+			"flock --wa 5 /tmp/l pi -p go",
+			"flock --start 0 /tmp/l pi -p go",
+			"watch --int 2 pi -p go",
+			"watch -s shots pi -p go",
+			"echo 'pi -p go' | sudo --lo",
+			"echo 'pi -p go' | sudo --sh",
+		]) {
+			held(command, "pi");
+		}
+		// A start of a valued option names a valueless one on a version that
+		// lacks it, as --r names --remain-after-exit on a systemd-run older
+		// than --root-directory, so the word after it may be the command.
+		for (const command of [
+			"systemd-run --r pi -p go",
+			"flock --s /tmp/l pi -p go",
+		]) {
+			held(command, "pi");
+		}
+		// Past a few such starts the call is held outright, whatever it runs,
+		// rather than walking the 2^N readings. Walked, 41 of them never end.
+		for (const command of [
+			`systemd-run ${"--desc ".repeat(41)}pi -p go`,
+			`systemd-run ${"--desc ".repeat(40)}htop`,
+			`su ${"--sh x ".repeat(5)}-c'pi -p go'`,
+			`su ${"--sh x ".repeat(5)}--command='pi -p go'`,
+			`script ${"--log-o x ".repeat(5)}-c'pi -p go'`,
+		]) {
+			expect(actions(command).length, command).toBeGreaterThan(0);
+		}
+		// env reads the words its -S splits as its own.
+		held("env -S 'A=1 pi -p go'", "pi");
+		held("env -S '-u X pi -p go'", "pi");
+		held("xargs --max-a 1 pi -p go", "xargs pi");
+		for (const command of [
+			"nice --adj 5 htop",
+			"env --un X ls",
+			"timeout --sig 9 5 ls",
+			"sudo --us joel ls",
+			"stdbuf --output L ls",
+			"systemd-run --user --sl app.slice htop",
+			"sudo --lo",
+		]) {
+			expect(actions(command), command).toEqual([]);
+		}
+	});
+
+	it("reads a shell a runner opens, or a line hands on, as reading what is piped in", () => {
+		const actions = (command: string) =>
+			writesInBash(command, HERE).map((write) => write.action);
+		const held = (command: string, action: string) =>
+			expect(actions(command), command).toEqual([action]);
+		// util-linux's getopt moves -q before the file, so script opens a shell.
+		held("echo 'pi -p go' | script /dev/null -q", "pi");
+		// A shell a line starts reads the stdin the line was given.
+		held("echo 'pi -p go' | script -qc bash /dev/null", "pi");
+		held("echo 'pi -p go' | su -c bash", "pi");
+		held("echo 'pi -p go' | bash -c sh", "pi");
+		held("echo 'pi -p go' | bash -c 'cd /tmp && sh'", "pi");
+		held("echo 'pi -p go' | ssh mac 'su -c bash'", "ssh pi");
+		// So does one inside a group, a subshell or a conditional.
+		held("echo 'pi -p go' | su -c '{ bash; }'", "pi");
+		held("echo 'pi -p go' | su -c '(cd /tmp && bash)'", "pi");
+		held(
+			"echo 'pi -p go' | script -qc 'if true; then bash; fi' /dev/null",
+			"pi",
+		);
+		// Past su's `--`, the user, then the shell's own words.
+		held("su -- joel -c 'pi -p go'", "pi");
+		held("su joel -- -c 'pi -p go'", "pi");
+		held("su - -- joel -c 'pi -p go'", "pi");
+		held("echo 'pi -p go' | su -- joel", "pi");
+		for (const command of [
+			"echo 'pi -p go' | bash -c cat",
+			"su -- joel",
+			"su joel -- -c ls",
+			"echo x | script -qc bash /dev/null",
+			// BSD's script has no -c, so it refuses this and runs nothing.
+			"echo 'pi -p go' | script -qc ls",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
