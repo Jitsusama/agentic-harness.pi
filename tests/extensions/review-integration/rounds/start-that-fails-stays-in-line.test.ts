@@ -7,7 +7,7 @@
  * read, so one that threw reading them left nothing behind.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type {
@@ -148,19 +148,12 @@ afterEach(() => {
 	rmSync(folder, { recursive: true, force: true });
 });
 
-/**
- * Every ticket waiting in the line, building or not: those in its own
- * file, and the places still reading their change kept beside it.
- */
+/** Every ticket waiting in the line's own file, building or not. */
 function waitingIn(): unknown[] {
 	const read = JSON.parse(
 		readFileSync(join(dirname(fixture.starts), "line.json"), "utf8"),
 	) as { waiting?: unknown[] };
-	const beside = join(dirname(fixture.starts), "line-kept.json");
-	const kept = existsSync(beside)
-		? (JSON.parse(readFileSync(beside, "utf8")) as { building?: unknown[] })
-		: {};
-	return [...(read.waiting ?? []), ...(kept.building ?? [])];
+	return read.waiting ?? [];
 }
 
 /** Ask for a background round, owed to CGFUHT's question. */

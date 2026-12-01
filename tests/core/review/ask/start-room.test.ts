@@ -83,6 +83,8 @@ describe("a reading of room older than the last start", () => {
 			readings += 1;
 			if (readings === 1) {
 				await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 0 }));
+				// Holds this reading past ISXEG8's start by more than a look,
+				// as a reading that waited on the lock would be.
 				await new Promise((done) => setTimeout(done, 5 * LOOK));
 			}
 			return undefined;
@@ -90,10 +92,7 @@ describe("a reading of room older than the last start", () => {
 
 		await awaitCouncilStart(path, claim("A2VLJN", { spacingMs: 0, room }));
 
-		expect(
-			readings,
-			"a reading taken after ISXEG8's start",
-		).toBeGreaterThan(1);
+		expect(readings, "a reading taken after ISXEG8's start").toBeGreaterThan(1);
 	});
 });
 

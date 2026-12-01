@@ -821,8 +821,9 @@ function look(line: Line, at: LookAt): Look {
 	const free = last + at.spacing;
 	// With starts as close as one look, a reading of room that waited on
 	// the lock can be older than the start before it (F17 and F23 of
-	// #2510's fourth round), and would count one round fewer than run.
-	const stale = at.roomReadAt !== undefined && last > at.roomReadAt;
+	// #2510's fourth round), and would count one round fewer than run. A
+	// start in the reading's own millisecond may have come after it.
+	const stale = at.roomReadAt !== undefined && last >= at.roomReadAt;
 	// Held by a passable bar alone for long enough, it starts once no
 	// round has started for the pass's spacing, as the head says.
 	const passes =
@@ -1433,122 +1434,23 @@ async function oldSlotCome(
 }
 
 /**
- * The records the line keeps a copy of beside itself, where a session
- * on an older install, which rewrites the line whole with only what it
- * knows, never reaches: failed starts, what it told and which starts
- * were given back.
- */
-interface Kept {
-	readonly failed?: readonly FailedStart[];
-	readonly told?: Readonly<Record<string, string>>;
-	readonly gaveBack?: Readonly<Record<string, string>>;
-}
-
-/**
- * Keeps the line at `at` whole, and beside it a copy of what an older
- * install would drop. An older install's look wrote back only the
- * start, the waiting and their times, so within its next look it wiped
- * every failed start, every notice told and every start given back
- * (F103 of #2510's third round). Places still reading their change stay
- * in the line alone: an install that knows them finds them there, and
- * one older than places already held its rounds behind them (F123).
+ * Keeps the line at `at` whole, its places and records with it, in the
+ * one file every install reads. A copy of the records kept beside it
+ * for installs older than records, which reloading between runs retires
+ * within a run, brought back what an install that knows them had
+ * cleared (F3, F15 and F18 of #2510's fifth round).
  */
 async function keep(at: string, line: Line): Promise<void> {
-	const { failed, told, gaveBack } = line;
-	// The line stays whole, so the install before this one, which reads
-	// line.json alone, still finds its places and records there (F4 and
-	// F24 of #2510's fourth round). It goes first, so a write between the
-	// two that fails leaves the records in it.
-	await writeWhole(at, line);
-	await writeWhole(keptPath(at), {
-		...(failed === undefined ? {} : { failed }),
-		...(told === undefined ? {} : { told }),
-		...(gaveBack === undefined ? {} : { gaveBack }),
-	});
-}
-
-async function writeWhole(at: string, value: Line | Kept): Promise<void> {
 	const next = `${at}.${process.pid}.tmp`;
-	await writeFile(next, `${JSON.stringify(value)}\n`);
+	await writeFile(next, `${JSON.stringify(line)}\n`);
 	await rename(next, at);
 }
 
-/** Where what the line kept at `at` keeps beside it is kept. */
-function keptPath(at: string): string {
-	return join(dirname(at), KEPT_FILE);
-}
-
 /**
- * The line kept at `at`, with what it keeps beside it: empty when none
- * is, and spaced from `now` when what is there can't be read or isn't a
- * line.
+ * The line kept at `at`: empty when none is, and spaced from `now` when
+ * what is there can't be read or isn't a line.
  */
 async function readLine(at: string, now = Date.now()): Promise<Line> {
-	return withKept(await readShared(at, now), await readKept(keptPath(at)));
-}
-
-/**
- * `line` with what is kept beside it. A line an install before the
- * file beside it wrote still holds its own records, which are kept too,
- * the line's own copy winning where both hold one.
- */
-function withKept(line: Line, kept: Kept): Line {
-	const failedIds = new Set((line.failed ?? []).map((each) => each.id));
-	const failed = [
-		...(kept.failed ?? []).filter((each) => !failedIds.has(each.id)),
-		...(line.failed ?? []),
-	].sort((a, b) => Date.parse(a.failedAt) - Date.parse(b.failedAt));
-	const told = { ...kept.told, ...line.told };
-	const gaveBack = { ...kept.gaveBack, ...line.gaveBack };
-	return {
-		...line,
-		...(failed.length === 0 ? {} : { failed }),
-		...(Object.keys(told).length === 0 ? {} : { told }),
-		...(Object.keys(gaveBack).length === 0 ? {} : { gaveBack }),
-	};
-}
-
-/**
- * What is kept beside the line at `at`: nothing when none is, or when
- * what is there can't be read, since what it held is a record, and
- * losing it must not fail every round on the machine.
- */
-async function readKept(at: string): Promise<Kept> {
-	let text: string;
-	try {
-		text = await readFile(at, "utf8");
-	} catch (error) {
-		// A passing error may read whole at the next look; writing over it
-		// now would lose what it holds.
-		if (isPassing(error)) throw error;
-		return {};
-	}
-	try {
-		const parsed: unknown = JSON.parse(text);
-		if (typeof parsed !== "object" || parsed === null) return {};
-		const failed =
-			"failed" in parsed && Array.isArray(parsed.failed)
-				? parsed.failed.filter(isFailedStart)
-				: [];
-		const told = "told" in parsed ? timesIn(parsed.told) : undefined;
-		const gaveBack =
-			"gaveBack" in parsed ? timesIn(parsed.gaveBack) : undefined;
-		return {
-			...(failed.length === 0 ? {} : { failed }),
-			...(told === undefined ? {} : { told }),
-			...(gaveBack === undefined ? {} : { gaveBack }),
-		};
-	} catch {
-		// Cut short or overwritten by hand: its records are lost.
-		return {};
-	}
-}
-
-/**
- * The line kept at `at` alone: empty when none is, and spaced from
- * `now` when what is there can't be read or isn't a line.
- */
-async function readShared(at: string, now: number): Promise<Line> {
 	// A line that can't be read or parsed lost whatever it held, its last
 	// start among them. Spacing from now, as though one had just started,
 	// keeps it from letting the next round start unspaced, and the look
@@ -1964,9 +1866,6 @@ export async function failedInLine(
 
 /** The line's file name, said so a person can find a wedged line. */
 const LINE_FILE = "line.json";
-
-/** The file beside the line holding what an older install would drop. */
-const KEPT_FILE = "line-kept.json";
 
 /** A spacing as a person would say it: whole minutes, else seconds. */
 function spacingSaid(ms: number): string {

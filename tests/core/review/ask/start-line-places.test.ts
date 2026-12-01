@@ -7,13 +7,7 @@
  * told: a round joined the line only after its snapshot and diff, so one
  * that failed there left no trace.
  */
-import {
-	existsSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,27 +38,8 @@ afterEach(() => {
 	rmSync(folder, { recursive: true, force: true });
 });
 
-/**
- * The line as a round reads it: its own file, with what it keeps beside
- * it (the places still reading their change, failed starts, what it
- * told and which starts were given back) put back in.
- */
-const line = () => {
-	const shared = JSON.parse(
-		readFileSync(join(folder, "starts", "line.json"), "utf8"),
-	);
-	const beside = join(folder, "starts", "line-kept.json");
-	const kept = existsSync(beside)
-		? JSON.parse(readFileSync(beside, "utf8"))
-		: {};
-	return {
-		...shared,
-		waiting: [...(shared.waiting ?? []), ...(kept.building ?? [])],
-		...(kept.failed === undefined ? {} : { failed: kept.failed }),
-		...(kept.told === undefined ? {} : { told: kept.told }),
-		...(kept.gaveBack === undefined ? {} : { gaveBack: kept.gaveBack }),
-	};
-};
+const line = () =>
+	JSON.parse(readFileSync(join(folder, "starts", "line.json"), "utf8"));
 const asked = (by: string) => ({
 	by,
 	change: `o/r#${by}`,
@@ -115,12 +90,11 @@ describe("a place taken at the ask", () => {
 			claim("A2VLJN", { ...long, held }),
 			stop.signal,
 		);
-		// Its first look keeps the place and ends its reading, moving it
-		// from beside the line into the line's own file.
+		// Its first look keeps the place and ends its reading.
 		await vi.waitFor(() =>
-			expect(
-				line().waiting.find((each: { id: string }) => each.id === held.id),
-			).toEqual(expect.not.objectContaining({ building: true })),
+			expect(line().waiting[0]).toEqual(
+				expect.not.objectContaining({ building: true }),
+			),
 		);
 		expect(line().waiting).toEqual([
 			expect.objectContaining({
@@ -410,86 +384,5 @@ describe("a promised start that goes by", () => {
 		await awaitCouncilStart(path, claim("A2VLJN", { owed: ahead, onLate }));
 
 		expect(onLate).not.toHaveBeenCalled();
-	});
-});
-
-// F103 and F123 of #2510's third round: an older install rewrote the
-// line whole with only its start, its waiting and their times.
-describe("a line an older install writes over", () => {
-	/** Writes the line back as an older install's look would. */
-	const rewrittenByOld = () => {
-		const at = join(folder, "starts", "line.json");
-		const read = JSON.parse(readFileSync(at, "utf8"));
-		writeFileSync(
-			at,
-			`${JSON.stringify({
-				...(read.started === undefined ? {} : { started: read.started }),
-				waiting: read.waiting ?? [],
-			})}\n`,
-		);
-	};
-
-	it("keeps its failed starts", async () => {
-		const held = await takePlace(path, asked("A2VLJN"));
-		await failPlace(path, { held, ...asked("A2VLJN") }, "it threw");
-
-		rewrittenByOld();
-
-		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([
-			expect.objectContaining({ id: held.id, said: "it threw" }),
-		]);
-	});
-
-	it("keeps what it told, so a late promise is told once", async () => {
-		const onLate = vi.fn(async () => undefined);
-		const gone: Owed = {
-			asker: "CGFUHT",
-			question: "cd3d8017",
-			promisedBy: new Date(Date.now() - 60_000).toISOString(),
-		};
-		const held = await takePlace(path, { ...asked("A2VLJN"), owed: gone });
-		await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 60_000 }));
-		const waitFor = async () => {
-			const stop = new AbortController();
-			const waiting = awaitCouncilStart(
-				path,
-				claim("A2VLJN", { held, owed: gone, onLate, spacingMs: 60_000 }),
-				stop.signal,
-			);
-			await vi.waitFor(() =>
-				expect(line().told).toHaveProperty(`late:${held.id}`),
-			);
-			stop.abort();
-			return await waiting;
-		};
-
-		await waitFor();
-		rewrittenByOld();
-		await waitFor();
-
-		expect(onLate).toHaveBeenCalledTimes(1);
-	});
-
-	// F4 and F24 of #2510's fourth round: the install before this one
-	// reads line.json alone, and fails or tells a place it finds there.
-	it("leaves a place still reading its change in the line, where the install before finds it", async () => {
-		const held = await takePlace(path, asked("A2VLJN"));
-
-		await awaitCouncilStart(path, claim("ISXEG8"));
-
-		expect(
-			line().waiting.filter(
-				(each: { building?: boolean }) => each.building === true,
-			),
-		).toEqual([expect.objectContaining({ id: held.id })]);
-	});
-
-	it("keeps its records in the line too, where the install before reads them", async () => {
-		const held = await takePlace(path, asked("A2VLJN"));
-		await failPlace(path, { held, ...asked("A2VLJN") }, "it threw");
-
-		expect(line().failed).toEqual([
-			expect.objectContaining({ id: held.id, said: "it threw" }),
-		]);
 	});
 });
