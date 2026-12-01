@@ -5,10 +5,16 @@
  * real stops it. Fake timers stand in for the hours.
  */
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -632,6 +638,38 @@ describe("warming across a restart", () => {
 			null,
 			null,
 		]);
+	});
+
+	it("never sends the mark a carry kept before the warm took it off", async () => {
+		const { fire, sent, ctx } = await idleSession();
+		await fire("session_shutdown", { reason: "quit" }, ctx);
+		// A carry an older pi wrote kept the turn's headers as they were sent.
+		const carries = readdirSync(state, { recursive: true, withFileTypes: true })
+			.filter(
+				(entry) =>
+					entry.isFile() &&
+					entry.parentPath.endsWith("/warming") &&
+					entry.name.endsWith(".json.gz"),
+			)
+			.map((entry) => join(entry.parentPath, entry.name));
+		expect(carries).toHaveLength(1);
+		for (const path of carries) {
+			const carry = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
+			carry.headers = { ...carry.headers, "X-Pi-Attended": "1" };
+			writeFileSync(path, gzipSync(JSON.stringify(carry)));
+		}
+		const fresh = activate();
+		await fresh.fire("session_start", { reason: "resume" }, ctx);
+		await wait(WARM_EVERY);
+
+		const headers = (sent[0]?.options as { headers: Record<string, unknown> })
+			.headers;
+		const marked = Object.entries(headers).filter(
+			([name, value]) =>
+				name.toLowerCase() === "x-pi-attended" && value !== null,
+		);
+		expect(marked, "no case of the header keeps its mark").toEqual([]);
+		expect(headers["x-pi-attended"]).toBeNull();
 	});
 
 	it("keeps warming on time once pi starts the session again", async () => {

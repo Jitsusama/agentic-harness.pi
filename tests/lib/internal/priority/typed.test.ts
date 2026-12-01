@@ -73,6 +73,17 @@ describe("a turn a person typed", () => {
 		);
 	});
 
+	it("goes with a run whose waiting messages the person didn't type during it", () => {
+		const turns = typedTurns(dir, 4242);
+		turns.typed();
+		turns.began();
+		turns.ended(true);
+		expect(
+			existsSync(file()),
+			`${file()} goes: the words typed before the run went into it`,
+		).toBe(false);
+	});
+
 	it("goes with the run when the person's words were read into it", () => {
 		const turns = typedTurns(dir, 4242);
 		turns.began();

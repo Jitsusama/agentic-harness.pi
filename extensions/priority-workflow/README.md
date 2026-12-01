@@ -64,10 +64,11 @@ core.nix's slices module makes the cgroup and sets the variable.
   request a typed turn makes carries `x-pi-attended: 1`, for the relay
   to send ahead of the agents' requests on the connections they share
   (`lib/internal/priority/attended.ts`). It follows the conversation's
-  own turn, not the host's file. Every other request has the header
-  taken off, whatever its case, so none a provider's or a model's
-  config gives it gets through, and a subagent's requests never carry
-  it. Only Linux follows typed turns so far, so elsewhere no request is
+  own turn, not the host's file. Every other request that passes pi's
+  header hook has the header taken off, whatever its case, so none a
+  provider's or a model's config gives it gets through there, and a
+  subagent's requests never carry it; a side request pi sends outside
+  any turn's work skips the hook, so config could still mark that one. Only Linux follows typed turns so far, so elsewhere no request is
   marked, though the header still comes off. A cache warm resends a
   turn's request with the mark taken off, since nobody waits on it.
 - **A window nobody is at may yield the CPU.** A pi in the terminal
