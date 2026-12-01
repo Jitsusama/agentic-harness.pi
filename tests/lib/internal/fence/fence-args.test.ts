@@ -1763,8 +1763,9 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 
 	// The same plant, at the missing grants' folder or grant file, leading
 	// where following it would refuse or empty every later command: the
-	// fence is laid as though nothing were planted.
-	it("lays the fence as though unplanted for a link leading where emptying would break later commands", () => {
+	// fence is laid as though nothing were planted. Each target is on the
+	// disk as what the entry hides, so only the rule keeps it out.
+	describe("a link planted at a missing grant", () => {
 		const offload = `${home}/.local/state/nix-offload`;
 		const grant = `${offload}/nearby-granted`;
 		const granted = `${offload}/granted`;
@@ -1775,30 +1776,89 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			cwd: tree,
 			ownGitFolder: own,
 		};
-		const laid = diskOf([
+		const files = diskOf([
 			`${sockets}/live`,
 			`${tree}/.git`,
+			`${own}/HEAD`,
+			`${offload}/runs.jsonl`,
+			`${home}/.gnupg/pubring.kbx`,
+			`${home}/.config/git/config`,
 			"/run/user/1000/bus",
-			"/nix/store/x/bin",
+			"/run/agenix/grant",
+			"/persist/granted/one",
 		]);
-		const unplanted = fenceArgs(place, laid);
-		const planted: readonly (readonly [string, string, string])[] = [
-			[granted, tree, "the tree it stands in"],
-			[granted, home, "the home"],
-			[granted, "/", "the root"],
-			[granted, `${home}/.local`, "a folder holding the tree"],
-			[granted, sockets, "a folder in the emptied ~/.ssh"],
-			[granted, "/nix/store/x", "a folder in the store"],
-			[grant, "/run/user/1000/bus", "a file in the emptied runtime folder"],
-		];
-		for (const [at, target, what] of planted) {
-			const linked: Disk = {
-				...laid,
-				kind: (path) => (path === at ? "link" : laid.kind(path)),
-				real: (path) => (path === at ? target : undefined),
+		/** The disk with `at` a link to `target`, and `/` a folder on it. */
+		const linking = (base: Disk, at?: string, target?: string): Disk => ({
+			...base,
+			kind: (path) => {
+				if (path === at) return "link";
+				return path === "/" ? "folder" : base.kind(path);
+			},
+			real: (path) => (path === at ? target : base.real?.(path)),
+		});
+
+		it("lays the fence as though unplanted where following would refuse or empty every later command", () => {
+			const unplanted = fenceArgs(place, linking(files));
+			const planted: readonly (readonly [string, string, string])[] = [
+				[granted, home, "the home"],
+				[granted, "/", "the root"],
+				[granted, `${home}/.local`, "a folder holding places laid"],
+				[granted, sockets, "a folder in the emptied ~/.ssh"],
+				[
+					granted,
+					`${home}/.gnupg`,
+					"a read-only entry holding a hidden folder",
+				],
+				[granted, `${home}/.config`, "a read-only entry"],
+				[granted, `${home}/src/repo/.git`, "a git folder bound back"],
+				[grant, "/run/user/1000/bus", "a file in the emptied runtime folder"],
+			];
+			for (const [at, target, what] of planted) {
+				expect
+					.soft(fenceArgs(place, linking(files, at, target)), what)
+					.toEqual(unplanted);
+			}
+		});
+
+		// The home can lie past a link, as /home to /var/home, where a link's
+		// target reads resolved and the fence's places as spelt.
+		it("lays the fence as though unplanted for a target in an emptied folder spelt as resolved", () => {
+			const resolved = `/var${home}/.ssh`;
+			const spelt: Disk = {
+				...files,
+				kind: (path) =>
+					path === `/var${sockets}` ? "folder" : files.kind(path),
+				real: (path) => (path === `${home}/.ssh` ? resolved : undefined),
 			};
-			expect(fenceArgs(place, linked), what).toEqual(unplanted);
-		}
+			const unplanted = fenceArgs(place, linking(spelt));
+
+			expect(
+				fenceArgs(place, linking(spelt, granted, `/var${sockets}`)),
+			).toEqual(unplanted);
+		});
+
+		// A dotfiles manager, agenix or an impermanent home leaves a secret
+		// where nothing else is laid.
+		it("still empties a target where nothing else is laid", () => {
+			const folder = fenceArgs(
+				place,
+				linking(files, granted, "/persist/granted"),
+			);
+			const at = folder.indexOf("/persist/granted");
+			expect(folder.slice(at - 1, at + 3)).toEqual([
+				"--tmpfs",
+				"/persist/granted",
+				"--remount-ro",
+				"/persist/granted",
+			]);
+			const file = fenceArgs(place, linking(files, grant, "/run/agenix/grant"));
+			const bound = file.indexOf("/run/agenix/grant");
+			expect(file.slice(bound - 2, bound + 1)).toEqual([
+				"--ro-bind",
+				"/dev/null",
+				"/run/agenix/grant",
+			]);
+		});
 	});
 
 	it("empties the logins pi's own tools read outside the fence, for commands and pi's file tools alike", () => {

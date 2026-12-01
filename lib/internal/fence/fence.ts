@@ -108,7 +108,7 @@ import {
 import { COVERED_AFTER_GRANTS, LET_THROUGH } from "./fence-let-through.ts";
 import { NPMRC } from "./fence-npmrc.ts";
 import { inOthersFolder, type OwnFolders, ownArgs } from "./fence-own.ts";
-import { pinnedAbove } from "./fence-pins.ts";
+import { mountsOf, pinnedAbove } from "./fence-pins.ts";
 import { questLockArgs } from "./fence-quest-locks.ts";
 import { pastQuestTempLink, questTempArgs } from "./fence-quest-temp.ts";
 import { namedHomeHolds, remakeNamedHomes } from "./fence-repository-homes.ts";
@@ -514,12 +514,15 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...gitArgs(place, disk),
 		...devArgs(place, disk),
 	];
-	const laid = [
-		...beforeHidden,
-		...hiddenArgs(place, disk, beforeHidden),
+	const afterHidden = [
 		...npmrcArgs(place, disk),
 		...(place.docker ? dockerArgs(place.home, disk) : []),
 		...(exists(CGROUPS) ? ["--ro-bind", CGROUPS, CGROUPS] : []),
+	];
+	const laid = [
+		...beforeHidden,
+		...hiddenArgs(place.home, disk, [...beforeHidden, ...afterHidden]),
+		...afterHidden,
 	];
 	return pinnedAbove(laid, place.home, disk, named);
 }
@@ -660,107 +663,82 @@ interface Emptied {
  * won't mount on a link and the link would still lead to it. A file
  * lying in a hidden folder is left to the folder: bubblewrap would make
  * its mount point in the emptied, read-only folder, fail, and refuse
- * every command, as a history file linked into a hidden zsh folder would.
- * A link is followed only where `followable` lets it.
+ * every command, as a history file linked into a hidden zsh folder would;
+ * so is an entry lying in another hidden folder. A link is followed
+ * only where `leadsAside` lets it, given the rest of the fence, `others`.
  */
 function hiddenArgs(
-	place: FencePlace,
+	home: string,
 	disk: Disk,
-	laidBefore: readonly string[],
+	others: readonly string[],
 ): string[] {
-	const { home } = place;
-	const avoided = [
-		...SYSTEM_ROOTS,
-		...emptiedIn(laidBefore),
-		...laidForWork(place, disk),
+	// The home's read-only entries lie under its one read-only bind, yet
+	// are kept for a reason as any other place laid.
+	const laid = [
+		...laidPlaces(others, disk),
+		...readOnlyPaths(home).map((at) => ({ at, emptied: false })),
 	];
 	const emptied = hiddenIn(home).flatMap(({ path, folder }): Emptied[] => {
 		const link = disk.kind(path) === "link";
 		const over = link ? disk.real?.(path) : path;
 		if (over === undefined) return [];
-		if (link && !followable(over, home, avoided)) return [];
+		if (link && !leadsAside(over, laid)) return [];
 		const kind = disk.kind(over);
 		if (folder) return kind === "folder" ? [{ over, folder }] : [];
 		return kind === "file" ? [{ over, folder }] : [];
 	});
 	const folders = emptied.filter((one) => one.folder).map((one) => one.over);
 	return emptied.flatMap(({ over, folder }) => {
-		if (folder) return ["--tmpfs", over, "--remount-ro", over];
-		const inEmptied = folders.some((one) => over.startsWith(`${one}/`));
-		return inEmptied ? [] : ["--ro-bind", "/dev/null", over];
+		if (folders.some((one) => over.startsWith(`${one}/`))) return [];
+		return folder
+			? ["--tmpfs", over, "--remount-ro", over]
+			: ["--ro-bind", "/dev/null", over];
+	});
+}
+
+/** A place the rest of the fence mounts on, and whether it empties it. */
+interface Laid {
+	readonly at: string;
+	readonly emptied: boolean;
+}
+
+/**
+ * Where bubblewrap's arguments `args` mount, each as spelt and, where
+ * the disk resolves it otherwise, as resolved, since a link's target is
+ * read resolved and the home may lie past a link of its own.
+ */
+function laidPlaces(args: readonly string[], disk: Disk): Laid[] {
+	return mountsOf(args).flatMap(({ option, to }): Laid[] => {
+		if (to === undefined) return [];
+		const emptied = option === "--tmpfs";
+		const real = disk.real?.(to);
+		const spelt = [{ at: to, emptied }];
+		return real === undefined || real === to
+			? spelt
+			: [...spelt, { at: real, emptied }];
 	});
 }
 
 /**
- * Whether a link at a hidden path may lead the fence to `target`: neither
- * the home nor a folder holding it, and neither in nor holding a place in
- * `avoided`. A fenced command can write where some hidden entries are
- * missing, such as nix-offload's folder, and so plant a link there.
- * Followed into a folder already emptied (`~/.ssh`, a builders' folder),
- * bubblewrap can't make the mount point and refuses every command after
- * it; followed to the home or the tree it stands in, every later command
- * finds it emptied. A link elsewhere, as a dotfiles manager makes, is
- * still followed. No hidden entry on optimus was a link on 1 December.
+ * Whether a link at a hidden path may lead the fence to empty `target`:
+ * only where the rest of the fence, `laid`, mounts nothing on it or in
+ * it, and empties no folder holding it. A fenced command can write where
+ * some hidden entries are missing, such as nix-offload's folder, and so
+ * plant a link there. Followed into a folder already emptied, bubblewrap
+ * can't make the mount point and refuses every command after it; followed
+ * over a place laid for work (the home, the tree it stands in, a git
+ * folder, `~/.config`), every later command finds it emptied, though
+ * none could write there. A target inside a place bound, not emptied,
+ * is one the person's link may well lead to and stays followed. A link
+ * elsewhere, as a dotfiles manager or agenix makes, is still followed.
  */
-function followable(
-	target: string,
-	home: string,
-	avoided: readonly string[],
-): boolean {
-	if (target === "/" || target === home || home.startsWith(`${target}/`)) {
-		return false;
-	}
-	return !avoided.some(
-		(one) =>
-			one === target ||
-			one.startsWith(`${target}/`) ||
-			target.startsWith(`${one}/`),
+function leadsAside(target: string, laid: readonly Laid[]): boolean {
+	return !laid.some(
+		({ at, emptied }) =>
+			at === target ||
+			at.startsWith(target === "/" ? "/" : `${target}/`) ||
+			(emptied && target.startsWith(`${at}/`)),
 	);
-}
-
-/**
- * The system's own folders, which a link at a hidden path never leads the
- * fence to empty: what they hold is the system's, every account reads the
- * store, and an empty one breaks every command after.
- */
-const SYSTEM_ROOTS: readonly string[] = [
-	"/bin",
-	"/boot",
-	"/dev",
-	"/etc",
-	"/lib",
-	"/lib64",
-	"/nix",
-	"/proc",
-	"/run",
-	"/sbin",
-	"/sys",
-	"/usr",
-];
-
-/** The folders bubblewrap's arguments `laid` empty with a tmpfs. */
-function emptiedIn(laid: readonly string[]): string[] {
-	return laid.flatMap((arg, at) => {
-		const folder = laid[at + 1];
-		return arg === "--tmpfs" && folder !== undefined ? [folder] : [];
-	});
-}
-
-/**
- * The places the fence lays down before the hidden entries for a command
- * to work in or to keep its secrets: `~/.ssh`, where it stands, the
- * work broker's trees and the quests' own folders.
- */
-function laidForWork(place: FencePlace, disk: Disk): string[] {
-	const ssh = sshFolder(place.home, disk);
-	return [
-		...(ssh === undefined ? [] : [ssh]),
-		...(place.cwd === undefined ? [] : [place.cwd]),
-		...writtenWorktrees(place).map(({ tree }) => tree),
-		...(place.trees ? [place.trees.root, place.trees.records] : []),
-		...(place.scratch ? [place.scratch.root] : []),
-		...(place.share ? [place.share.root] : []),
-	];
 }
 
 /** The files in `~/.ssh` a command may read: public keys, settings and known hosts. */

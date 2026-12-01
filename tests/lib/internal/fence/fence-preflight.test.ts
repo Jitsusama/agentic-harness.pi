@@ -349,6 +349,29 @@ describe("the probe of a hidden path", () => {
 		const silent = hiddenProbed(path, { code: 0, out: "", err: "", ms: 0 });
 		expect(silent.unprobed).toContain("it said neither read nor unread");
 	});
+
+	// A fence whose PATH lacks the tool can read nothing, which is no proof.
+	it("proves nothing where the fence has no tool to read with", () => {
+		const file = join(place, "secret");
+		writeFileSync(file, "secret");
+		for (const [path, folder] of [
+			[file, false],
+			[place, true],
+		] as const) {
+			// Named by path: node looks a bare name up in the PATH given.
+			const ran = spawnSync("/bin/sh", ["-c", hiddenReadsProbe(path, folder)], {
+				encoding: "utf8",
+				env: { PATH: join(place, "no-tools") },
+			});
+			const found = hiddenProbed(path, {
+				code: ran.status,
+				out: ran.stdout,
+				err: ran.stderr,
+				ms: 0,
+			});
+			expect(found.unprobed, `${path} without its tool`).toContain("exit 127");
+		}
+	});
 });
 
 describe("the hidden files' verdict", () => {

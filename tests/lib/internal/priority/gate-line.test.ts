@@ -269,10 +269,10 @@ describe("World's push gate's line of walks", () => {
 				gateLineIn(runtime, startOf)?.holding,
 				"as the gate makes them",
 			).toEqual([500]);
-			chmodSync(queue, 0o777);
+			chmodSync(queue, 0o757);
 			expect(
 				gateLineIn(runtime, startOf),
-				"a queue anyone writes",
+				"a queue anyone writes, though not its group",
 			).toBeUndefined();
 			chmodSync(queue, 0o755);
 			chmodSync(runtime, 0o770);
