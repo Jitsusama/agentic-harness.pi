@@ -608,6 +608,9 @@ function placeIn(
 		} else if (place.before && !word && place.wordAt !== undefined) {
 			const ended = reservable(source, place.wordAt, place.step);
 			const assigns = assignsAt(source, place.wordAt, place.step);
+			// A redirection's target is a file's name, never a reserved word a
+			// command may follow, as `>do case` is a program's name.
+			const target = place.resume !== undefined;
 			if (char === " " || char === "\t") {
 				// A redirection's target read, what stood before it stands again.
 				place.assigning =
@@ -616,7 +619,7 @@ function placeIn(
 				place.resume = undefined;
 			}
 			caseRead(place, ended);
-			place.previous = ended;
+			place.previous = target ? undefined : ended;
 			place.previousAssigns = assigns;
 			place.worded = true;
 			place.wordAt = undefined;

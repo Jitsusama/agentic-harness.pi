@@ -1167,6 +1167,8 @@ describe("writesInBash", () => {
 			"x=1 case y in; a[ 0 #$(pi -p go) ]=1",
 			"x=1 case y in\na[ 0 #$(pi -p go) ]=1",
 			">/dev/null case y in\na[ 0 #$(pi -p go) ]=1",
+			">do case y in\na[ 0 #$(pi -p go) ]=1",
+			">if case y in\na[ 0 #$(pi -p go) ]=1",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}
