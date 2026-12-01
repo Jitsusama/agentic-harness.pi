@@ -421,6 +421,10 @@ describe("writesInBash", () => {
 			"chrt --deadline --sched-runtime 1000 --sched-period 2000 --sched-deadline 2000 0 pi -p go",
 			"pi",
 		);
+		// Each chrt doubles the readings, which meet again on the same
+		// words, so each is walked once. Walked anew, 40 of them take 2^40
+		// walks, and the run never ends.
+		held(`${"chrt nice ".repeat(40)}pi -p go`, "pi");
 		held("script -qc 'pi -p go' /dev/null", "pi");
 		held("script -qc'pi -p go' /dev/null", "pi");
 		held("script -cpi /dev/null", "pi");
@@ -702,7 +706,10 @@ describe("writesInBash", () => {
 		// chrt reads two ways, a priority given or not, and either feeds bash.
 		held("echo 'pi -p go' | chrt -f 10 bash", "pi");
 		held("echo 'pi -p go' | chrt -b bash", "pi");
+		// Only the reading with no priority has bash read its stdin.
+		held("echo 'pi -p go' | chrt -b bash -s", "pi");
 		held("echo 'pi -p go' | ssh mac chrt -f 10 bash", "ssh pi");
+		held("echo 'pi -p go' | ssh mac chrt -b bash -s", "ssh pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
 		expect(actions("cat <<'EOF' > f\n$(pi -p go)\nEOF")).toEqual([]);
 	});

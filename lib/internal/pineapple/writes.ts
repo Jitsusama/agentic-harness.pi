@@ -708,10 +708,45 @@ function launchedBy(
 }
 
 /**
+ * What each reading walked so far writes, for the walk under way. The
+ * readings of a chain of runners read two ways, such as `chrt nice chrt
+ * nice ... pi`, meet again on the same words, so walking each anew
+ * doubles the time with each runner, where walking each once keeps it
+ * to the chain's length.
+ */
+let walked: Map<string, WriteCall[]> | undefined;
+
+/**
  * What `ran` writes run in `dir`: of a command its words read more than
  * one way, what any reading writes, each once.
  */
 function writesRun(ran: Runs, dir: string | undefined): WriteCall[] {
+	if (walked !== undefined) return walkedOnce(walked, ran, dir);
+	const walk = new Map<string, WriteCall[]>();
+	walked = walk;
+	try {
+		return walkedOnce(walk, ran, dir);
+	} finally {
+		walked = undefined;
+	}
+}
+
+/** `writesRun`, from `walk` where it has walked `ran` in `dir` before. */
+function walkedOnce(
+	walk: Map<string, WriteCall[]>,
+	ran: Runs,
+	dir: string | undefined,
+): WriteCall[] {
+	const key = JSON.stringify([ran, dir ?? null]);
+	const known = walk.get(key);
+	if (known !== undefined) return known;
+	const writes = walkRun(ran, dir);
+	walk.set(key, writes);
+	return writes;
+}
+
+/** What `ran` writes run in `dir`, each reading walked by `writesRun`. */
+function walkRun(ran: Runs, dir: string | undefined): WriteCall[] {
 	const at = ran.opaque === undefined ? dir : undefined;
 	const writes =
 		"either" in ran
