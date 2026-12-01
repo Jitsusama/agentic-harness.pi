@@ -181,9 +181,11 @@ function letThrough(place: FencePlace): readonly string[] {
 const FENCE_DISPLAY = "pi-fence-display/wayland";
 
 /**
- * The cgroup tree, bound read-only inside: a fenced command may read
- * where it and its machine stand, but never move a process or change a
- * limit. Every move pi makes (its children's work slice, a queue's turn,
+ * The cgroup tree, which the root's bind would otherwise lay writable,
+ * bound read-only, so a command moves no process and changes no limit.
+ * The shell then covers it with the command's own cgroup alone, once it
+ * knows which that is (`fence-cgroup.ts`); this bind holds wherever it
+ * can't. Every move pi makes (its children's work slice, a queue's turn,
  * a World walk's shared slice) happens outside the fence, before the
  * command starts, and a command's own scope goes through the broker.
  */

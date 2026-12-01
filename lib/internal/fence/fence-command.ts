@@ -9,6 +9,11 @@
 import { quoted, SANDBOXED_COMMAND } from "../sandbox/sandbox-shell.ts";
 import { type ArgsFile, BWRAP_MOST_ARGS } from "./fence-args-file.ts";
 import {
+	OWN_CGROUP_ARGS,
+	OWN_CGROUP_COUNT,
+	OWN_CGROUP_READ,
+} from "./fence-cgroup.ts";
+import {
 	type GitHubDoor,
 	openedOutside,
 	pointedInside,
@@ -116,9 +121,11 @@ export function fencedCommand(
 	return [
 		...openedOutside(fence.github),
 		`__pi_env=(); for __pi_name in $(compgen -e); do case $__pi_name in ${unset}) ;; *) __pi_env+=(--env "$__pi_name");; esac; done`,
-		// The variables passed are known only here, and bubblewrap counts
-		// them too, so here is where a line it would refuse is said.
-		`if [ $((${known} + \${#__pi_env[@]})) -gt ${BWRAP_MOST_ARGS} ]; then printf '%s\\n' "The fence would hand bubblewrap $((${known} + \${#__pi_env[@]})) arguments, past the ${BWRAP_MOST_ARGS} it takes; they grow with the trees this session holds and the variables it exports, so release the trees it is done with." >&2; exit 126; fi`,
+		OWN_CGROUP_READ,
+		// The variables passed and the cgroup's words are known only here,
+		// and bubblewrap counts them too, so here is where a line it would
+		// refuse is said.
+		`if [ $((${known} + \${#__pi_env[@]} + ${OWN_CGROUP_COUNT})) -gt ${BWRAP_MOST_ARGS} ]; then printf '%s\\n' "The fence would hand bubblewrap $((${known} + \${#__pi_env[@]} + ${OWN_CGROUP_COUNT})) arguments, past the ${BWRAP_MOST_ARGS} it takes; they grow with the trees this session holds and the variables it exports, so release the trees it is done with." >&2; exit 126; fi`,
 		[
 			`${SANDBOXED_COMMAND}=${quoted(command)}`,
 			...passed.map(([name, value]) => `${name}=${quoted(value)}`),
@@ -126,6 +133,9 @@ export function fencedCommand(
 			...(file
 				? [`--args ${ARGS_FD} ${ARGS_FD}<${quoted(file)}`]
 				: inline.map(quoted)),
+			// After the fence's own, so the command's cgroup alone goes over
+			// the tree (`fence-cgroup.ts`).
+			OWN_CGROUP_ARGS,
 			"--",
 			quoted(fence.landrun),
 			...fence.rules.map(quoted),
@@ -172,7 +182,8 @@ const ENV_WORDS = 2;
  * How many arguments bubblewrap counts on `fence`'s line, beside the
  * `--env` pair for each variable the shell passes: those it reads from
  * the file, and every word of its own command line after its name,
- * landrun's half after `--` included.
+ * landrun's half after `--` included. The shell counts the command's
+ * own cgroup's words as well, since only it knows whether it set any.
  */
 export function bwrapWords(
 	fence: Pick<

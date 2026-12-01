@@ -51,6 +51,9 @@ would miss what another binds over it.
 - **`fence-disk.ts`**: the disk as the fence reads it, what a path
   is and what a folder holds, which a test hands in a disk of its own
   for.
+- **`fence-cgroup.ts`**: the shell text that lays a fenced command's
+  own cgroup alone under `/sys/fs/cgroup`, read-only, read as it
+  starts, so it sees no other session's scope, count or memory.
 - **`fence-docker.ts`**: whether Docker's settings hold a login
   or name the keychain's helper, and are then emptied inside.
 - **`fence-hidden.ts`**: what the fence keeps from every command,

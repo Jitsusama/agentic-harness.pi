@@ -167,10 +167,13 @@ through landrun:
   prompt's `git status` would run the moment you entered it, and
   `core.fsmonitor=false` stops no filter. Hidden entries, where
   programs keep their caches and state, stay writable.
-- **No moves between cgroups.** `/sys/fs/cgroup` is read-only, so a
-  command reads where it stands but moves no process and changes no
-  limit. pi places a command's work, its queue's turn and a World
-  walk's shared slice outside the fence, before it starts.
+- **No moves between cgroups, and no other session's.** Under
+  `/sys/fs/cgroup` a command sees only its own cgroup, read-only, so
+  it reads where it stands but moves no process, changes no limit and
+  reads no other session's scope, process count or memory. What shares
+  its cgroup still shows: unqueued commands share the jobs service.
+  pi places a command's work, its queue's turn and a World walk's
+  shared slice outside the fence, before it starts.
 - **No new privileges.** A setgid wrapper such as 1Password's `op`
   gains nothing.
 - **No cloud account.** Your own gcloud login is hidden, and gcloud

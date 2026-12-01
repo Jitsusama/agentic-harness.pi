@@ -215,6 +215,8 @@ describe("bubblewrap's arguments from a file", () => {
 			if (!argsFile) throw new Error("no file was written");
 			const fence = { bwrap, landrun, args: argsFile, rules: [] };
 			expect(bwrapWords(fence), "counted without the variables").toBe(
+				// The file's, `--args 3 --`, landrun, two variables' `--env`
+				// pairs and `-- bash -c stub`; the shell counts the cgroup's.
 				count + 3 + 1 + 2 * 2 + 4,
 			);
 			return runAsTheShell(fencedCommand("echo inside", fence));
