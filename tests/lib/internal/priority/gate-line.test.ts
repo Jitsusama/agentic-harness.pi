@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
@@ -73,8 +74,8 @@ describe("World's push gate's line of walks", () => {
 			});
 			expect(gateLineIn(undefined, startOf)).toBeUndefined();
 			expect(
-				gateLineIn("relative/run", startOf),
-				"a folder named from wherever pi runs",
+				gateLineIn(relative(process.cwd(), runtime), startOf),
+				"the same folder, named from wherever pi runs",
 			).toBeUndefined();
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
@@ -85,9 +86,16 @@ describe("World's push gate's line of walks", () => {
 		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
 		const queue = join(runtime, GATE_QUEUE);
 		// 500 runs from tick 7; 600 has gone; 700 is a later process than
-		// the one that placed its ticket at tick 3.
-		const startOf = (pid: number) =>
-			(({ 500: 7, 700: 9 }) as Record<number, number>)[pid];
+		// the one that placed its ticket at tick 3; 800 and 900 run, though
+		// their tickets don't say so; this process reads its own start.
+		const starts: Record<number, number> = {
+			500: 7,
+			700: 9,
+			800: 7,
+			900: 5,
+			[process.pid]: 1,
+		};
+		const startOf = (pid: number) => starts[pid];
 		try {
 			mkdirSync(queue);
 			writeFileSync(join(queue, "1.1.500"), "500 7 a\n");
@@ -102,6 +110,41 @@ describe("World's push gate's line of walks", () => {
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
 		}
+	});
+
+	it("keeps a held ticket it can't show dead, and reads no file that isn't one", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		const reads = (pid: number) => (pid === process.pid ? 1 : undefined);
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(queue, "held.2.1.1000"), "1000 soon\n");
+			// A pipe under a ticket's name would hold a plain read for good.
+			execFileSync("mkfifo", [join(queue, "1.2.1100")]);
+			execFileSync("mkfifo", [join(queue, "held.2.3.1200")]);
+			expect(gateLineIn(runtime, reads)).toEqual({
+				waiting: [],
+				holding: [1000, 1200],
+			});
+			writeFileSync(join(queue, "held.2.4.1300"), "1300 4 e\n");
+			expect(
+				gateLineIn(runtime, () => undefined)?.holding,
+				"where no process's start reads, every held ticket stays",
+			).toEqual([1000, 1200, 1300]);
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("counts no walk as waiting while no live ticket holds the turn", () => {
+		const placed = placedInGateLine(
+			[walk("waits", { started: long })],
+			{ waiting: [100], holding: [] },
+			{ shellOf: () => 10, startedBy: (pid, shell) => pid === shell * 10 },
+		);
+		expect(placed.jobs[0]?.inGateLine, "one waiting takes the turn next").toBe(
+			undefined,
+		);
 	});
 
 	it("marks a running walk whose shell's git waits there, and only that one", () => {
@@ -204,12 +247,14 @@ describe("the queue keeping World's push gate's line", () => {
 		shellSays("two", 202);
 	};
 
-	/** The gate's process 301 waits, started by shell 201. */
+	/** The gate's process 301 waits, started by shell 201; 302 holds, by 202. */
 	const startedBy = (pid: number, shell: number) =>
-		pid === shell || (pid === 301 && shell === 201);
+		pid === shell ||
+		(pid === 301 && shell === 201) ||
+		(pid === 302 && shell === 202);
 
 	it("gives a walk its turn while a running one's git waits for the gate's", () => {
-		const line: GateLine = { waiting: [301], holding: [] };
+		const line: GateLine = { waiting: [301], holding: [302] };
 		const queue = queueFolder(dir, {
 			...processes,
 			gateLine: () => line,

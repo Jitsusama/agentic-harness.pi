@@ -370,9 +370,12 @@ function memoryWaitedMs(job: Job, now: number): number {
  * quests, then the order they asked in), whether or not they lead; a
  * lone `&` sends its whole list to the background (steps.ts), and a
  * walk's class is read past `if`, `elif`, `while` and `until` and
- * cleared by `exec -c` or `sudo` (step-variable.ts).
+ * cleared by `exec -c` or `sudo` (step-variable.ts). 28: a running walk
+ * whose shell's git waits in World's push gate's line while a live
+ * ticket holds its turn holds no walk's place, and a turn held there by
+ * a process no running walk started counts as a walk (gate-line.ts).
  */
-export const RULES_VERSION = 27;
+export const RULES_VERSION = 28;
 
 /**
  * The job to start now, if any: the first waiting in order that its

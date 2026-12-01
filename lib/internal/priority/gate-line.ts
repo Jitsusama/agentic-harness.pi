@@ -16,7 +16,14 @@
  * such a walk holds its place as before.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import {
+	closeSync,
+	constants,
+	fstatSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+} from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { startTicksFromProcSync } from "../process-ticks.ts";
 import type { Job, Room } from "./job.ts";
@@ -60,25 +67,55 @@ export function gateLineOf(
 }
 
 /**
- * Whether the waiter a ticket names, by the pid and start its file
- * says (queue.rs: `pid start who`), still runs: a ticket is left behind
- * by a waiter killed before it could take it away, and the gate drops it
- * only as another waiter looks, so one left while nobody else waits would
- * otherwise hold the turn for as long as it stays. A pid given since to
- * another process starts at another tick.
+ * When the waiter a ticket names started, in ticks since boot, as its
+ * file says (queue.rs: `pid start who`), or nothing where the file isn't
+ * a ticket's. It is opened without waiting and read only as a regular
+ * file, so nothing put there under a ticket's name holds the keep.
  */
-function waiterLives(
-	said: string,
-	pid: number,
-	startOf: (pid: number) => number | undefined,
-): boolean {
-	const [named, start] = said.trim().split(/\s+/);
-	return (
-		Number(named) === pid &&
-		start !== undefined &&
-		/^\d+$/.test(start) &&
-		startOf(pid) === Number(start)
+function startSaid(path: string, pid: number): number | undefined {
+	const fd = openSync(
+		path,
+		constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
 	);
+	try {
+		if (!fstatSync(fd).isFile()) return undefined;
+		const [named, start] = readFileSync(fd, "utf8").trim().split(/\s+/);
+		if (Number(named) !== pid || start === undefined) return undefined;
+		return /^\d+$/.test(start) ? Number(start) : undefined;
+	} finally {
+		closeSync(fd);
+	}
+}
+
+/**
+ * Whether a ticket's waiter still runs. A ticket is left behind by a
+ * waiter killed before it could take it away, and the gate drops it only
+ * as another waiter looks, so one left while nobody else waits would
+ * otherwise hold the turn for as long as it stays; a pid given since to
+ * another process starts at another tick. Each side errs where it
+ * spares memory: a waiting ticket counts only once shown live, since a
+ * walk counted as waiting gives up its place, and a held one stays until
+ * shown dead, since the turn it holds counts as a walk.
+ */
+function ticketLives(
+	said: () => number | undefined,
+	held: boolean,
+	startOf: (pid: number) => number | undefined,
+	pid: number,
+): boolean {
+	let start: number | undefined;
+	try {
+		start = said();
+	} catch {
+		// A ticket gone between the listing and the read has taken its turn
+		// or left the line; one that can't be read is judged unread.
+		start = undefined;
+	}
+	if (!held) return start !== undefined && startOf(pid) === start;
+	// A process's start can't be read at all where /proc can't, so a held
+	// ticket is shown dead only where this process's own start reads.
+	if (start === undefined || startOf(process.pid) === undefined) return true;
+	return startOf(pid) === start;
 }
 
 /**
@@ -101,19 +138,14 @@ export function gateLineIn(
 		// gate kept one.
 		return undefined;
 	}
-	return gateLineOf(names, (name, pid) => {
-		try {
-			return waiterLives(
-				readFileSync(join(folder, name), "utf8"),
-				pid,
-				startOf,
-			);
-		} catch {
-			// A ticket gone between the listing and the read has taken its
-			// turn or left the line; the next keep finds it where it went.
-			return false;
-		}
-	});
+	return gateLineOf(names, (name, pid) =>
+		ticketLives(
+			() => startSaid(join(folder, name), pid),
+			name.startsWith(HELD),
+			startOf,
+			pid,
+		),
+	);
 }
 
 /** What the queue reads of a job's processes to place it in the gate's line. */
@@ -145,8 +177,13 @@ export function placedInGateLine(
 	});
 	const startedIn = (pids: readonly number[], shell: number) =>
 		pids.some((pid) => read.startedBy(pid, shell));
+	// With no live ticket holding the turn, as between one holder going
+	// and the next taking it, one of those waiting walks at any moment, so
+	// none is counted as waiting.
+	const turnHeld = line.holding.length > 0;
 	const inLine = new Set(
 		walking
+			.filter(() => turnHeld)
 			.filter(
 				({ shell }) =>
 					startedIn(line.waiting, shell) && !startedIn(line.holding, shell),
