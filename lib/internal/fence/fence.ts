@@ -676,7 +676,9 @@ function hiddenArgs(
 	// are kept for a reason as any other place laid.
 	const laid = [
 		...laidPlaces(others, disk),
-		...readOnlyPaths(home).map((at) => ({ at, emptied: false })),
+		...readOnlyPaths(home).flatMap((path) =>
+			spellings(path, disk).map((at) => ({ at, sealed: false })),
+		),
 	];
 	const emptied = hiddenIn(home).flatMap(({ path, folder }): Emptied[] => {
 		const link = disk.kind(path) === "link";
@@ -687,57 +689,83 @@ function hiddenArgs(
 		if (folder) return kind === "folder" ? [{ over, folder }] : [];
 		return kind === "file" ? [{ over, folder }] : [];
 	});
-	const folders = emptied.filter((one) => one.folder).map((one) => one.over);
+	// Each as spelt and resolved, since a link's target reads resolved and
+	// the home may lie past a link of its own.
+	const folders = emptied
+		.filter((one) => one.folder)
+		.flatMap((one) => spellings(one.over, disk));
 	return emptied.flatMap(({ over, folder }) => {
-		if (folders.some((one) => over.startsWith(`${one}/`))) return [];
+		const inside = spellings(over, disk).some((path) =>
+			folders.some((one) => path.startsWith(`${one}/`)),
+		);
+		if (inside) return [];
 		return folder
 			? ["--tmpfs", over, "--remount-ro", over]
 			: ["--ro-bind", "/dev/null", over];
 	});
 }
 
-/** A place the rest of the fence mounts on, and whether it empties it. */
+/**
+ * A place the rest of the fence mounts on, and whether it is sealed: a
+ * filesystem of bubblewrap's own (`/proc`, `/dev`) or an emptied folder
+ * made read-only, in which no mount point can be made.
+ */
 interface Laid {
 	readonly at: string;
-	readonly emptied: boolean;
+	readonly sealed: boolean;
 }
+
+/** Options that mount nothing at the path they take: a mode, a remount. */
+const NO_PLACE = new Set(["--perms", "--remount-ro"]);
+
+/** Options laying a filesystem of bubblewrap's own, sealed as laid. */
+const OWN_FILESYSTEM = new Set(["--proc", "--dev"]);
 
 /**
  * Where bubblewrap's arguments `args` mount, each as spelt and, where
- * the disk resolves it otherwise, as resolved, since a link's target is
- * read resolved and the home may lie past a link of its own.
+ * the disk resolves it otherwise, as resolved.
  */
 function laidPlaces(args: readonly string[], disk: Disk): Laid[] {
-	return mountsOf(args).flatMap(({ option, to }): Laid[] => {
-		if (to === undefined) return [];
-		const emptied = option === "--tmpfs";
-		const real = disk.real?.(to);
-		const spelt = [{ at: to, emptied }];
-		return real === undefined || real === to
-			? spelt
-			: [...spelt, { at: real, emptied }];
+	const mounts = mountsOf(args);
+	const remounted = new Set(
+		mounts.flatMap(({ option, to }) =>
+			option === "--remount-ro" && to !== undefined ? [to] : [],
+		),
+	);
+	return mounts.flatMap(({ option, to }): Laid[] => {
+		if (to === undefined || NO_PLACE.has(option)) return [];
+		const sealed =
+			OWN_FILESYSTEM.has(option) || (option === "--tmpfs" && remounted.has(to));
+		return spellings(to, disk).map((at) => ({ at, sealed }));
 	});
+}
+
+/** `path` as spelt and, where the disk resolves it otherwise, as resolved. */
+function spellings(path: string, disk: Disk): string[] {
+	const real = disk.real?.(path);
+	return real === undefined || real === path ? [path] : [path, real];
 }
 
 /**
  * Whether a link at a hidden path may lead the fence to empty `target`:
  * only where the rest of the fence, `laid`, mounts nothing on it or in
- * it, and empties no folder holding it. A fenced command can write where
+ * it, and seals no place holding it. A fenced command can write where
  * some hidden entries are missing, such as nix-offload's folder, and so
- * plant a link there. Followed into a folder already emptied, bubblewrap
- * can't make the mount point and refuses every command after it; followed
+ * plant a link there. Followed into a sealed place, bubblewrap can't
+ * make the mount point and refuses every command after it; followed
  * over a place laid for work (the home, the tree it stands in, a git
  * folder, `~/.config`), every later command finds it emptied, though
- * none could write there. A target inside a place bound, not emptied,
- * is one the person's link may well lead to and stays followed. A link
+ * none could write there. A target inside a place bound, or emptied and
+ * left writable, is one the person's link may well lead to and stays
+ * followed. A link
  * elsewhere, as a dotfiles manager or agenix makes, is still followed.
  */
 function leadsAside(target: string, laid: readonly Laid[]): boolean {
 	return !laid.some(
-		({ at, emptied }) =>
+		({ at, sealed }) =>
 			at === target ||
 			at.startsWith(target === "/" ? "/" : `${target}/`) ||
-			(emptied && target.startsWith(`${at}/`)),
+			(sealed && target.startsWith(`${at}/`)),
 	);
 }
 

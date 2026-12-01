@@ -1784,8 +1784,12 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			`${home}/.gnupg/pubring.kbx`,
 			`${home}/.config/git/config`,
 			"/run/user/1000/bus",
+			"/run/user/1000/kept",
+			"/run/user/1000/pi-agent.sock",
 			"/run/agenix/grant",
 			"/persist/granted/one",
+			"/proc/1/environ",
+			"/dev/pts/0",
 		]);
 		/** The disk with `at` a link to `target`, and `/` a folder on it. */
 		const linking = (base: Disk, at?: string, target?: string): Disk => ({
@@ -1811,7 +1815,13 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 				],
 				[granted, `${home}/.config`, "a read-only entry"],
 				[granted, `${home}/src/repo/.git`, "a git folder bound back"],
-				[grant, "/run/user/1000/bus", "a file in the emptied runtime folder"],
+				[
+					grant,
+					"/run/user/1000/pi-agent.sock",
+					"a door let through the runtime folder",
+				],
+				[grant, "/proc/1/environ", "a file in bubblewrap's own /proc"],
+				[granted, "/dev/pts", "a folder in bubblewrap's own /dev"],
 			];
 			for (const [at, target, what] of planted) {
 				expect
@@ -1851,13 +1861,43 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 				"--remount-ro",
 				"/persist/granted",
 			]);
-			const file = fenceArgs(place, linking(files, grant, "/run/agenix/grant"));
-			const bound = file.indexOf("/run/agenix/grant");
-			expect(file.slice(bound - 2, bound + 1)).toEqual([
-				"--ro-bind",
-				"/dev/null",
-				"/run/agenix/grant",
+			for (const target of ["/run/agenix/grant", "/run/user/1000/kept"]) {
+				const file = fenceArgs(place, linking(files, grant, target));
+				const bound = file.lastIndexOf(target);
+				expect(file.slice(bound - 2, bound + 1), target).toEqual([
+					"--ro-bind",
+					"/dev/null",
+					target,
+				]);
+			}
+		});
+
+		// A dotfiles manager links a read-only entry elsewhere, and the home
+		// can lie past a link, where a hidden folder's target reads resolved.
+		it("lays the fence as though unplanted where a read-only entry or a hidden folder lies past a link", () => {
+			const keys = `${home}/.gnupg/private-keys-v1.d`;
+			const moved: Record<string, string> = {
+				[`${home}/.config`]: "/elsewhere/config",
+				[keys]: `/var${keys}`,
+			};
+			const past = diskOf([
+				`${sockets}/live`,
+				`${tree}/.git`,
+				`${keys}/one.key`,
+				`/var${keys}/sub/two.key`,
+				"/elsewhere/config/git/config",
+				"/run/user/1000/bus",
 			]);
+			const linked: Disk = { ...past, real: (path) => moved[path] };
+			const unplanted = fenceArgs(place, linking(linked));
+			for (const [target, what] of [
+				["/elsewhere/config", "a read-only entry, resolved"],
+				[`/var${keys}/sub`, "a folder in a hidden folder, resolved"],
+			] as const) {
+				expect
+					.soft(fenceArgs(place, linking(linked, granted, target)), what)
+					.toEqual(unplanted);
+			}
 		});
 	});
 
