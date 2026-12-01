@@ -1,0 +1,89 @@
+/**
+ * A model request carries the relay's attended header only while a turn
+ * the person typed runs, never in a subagent, and never as config set it.
+ */
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ProviderHeaders } from "@earendil-works/pi-ai";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	sayAttendedRequests,
+	sayTypedTurns,
+} from "../../../extensions/priority-workflow/index.ts";
+import { automatedText } from "../../../lib/internal/automated.ts";
+import { ATTENDED_HEADER } from "../../../lib/internal/priority/attended.ts";
+
+type Handler = (event: unknown) => Promise<void>;
+
+let runtime: string;
+
+beforeEach(() => {
+	runtime = mkdtempSync(join(tmpdir(), "attended-"));
+	vi.stubEnv("XDG_RUNTIME_DIR", runtime);
+	vi.stubEnv("SUBAGENT_RUN_ID", "");
+});
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(runtime, { recursive: true, force: true });
+});
+
+/** The typed turns and the attended header, and pi's events to raise at them. */
+function loaded() {
+	const handlers = new Map<string, Handler[]>();
+	const pi = {
+		on: (name: string, handler: Handler) =>
+			handlers.set(name, [...(handlers.get(name) ?? []), handler]),
+		events: { on: () => () => {} },
+	} as unknown as Pick<ExtensionAPI, "on" | "events">;
+	sayAttendedRequests(pi, sayTypedTurns(pi));
+	const fire = async (name: string, event: object = {}) => {
+		for (const handler of handlers.get(name) ?? [])
+			await handler({ type: name, ...event });
+	};
+	/** The header a request made now carries, from the headers config gave it. */
+	const requested = async (given: ProviderHeaders = {}) => {
+		const headers = { ...given };
+		await fire("before_provider_headers", { headers });
+		return headers[ATTENDED_HEADER];
+	};
+	return { fire, requested };
+}
+
+describe("the model relay's attended header", () => {
+	it("marks the requests of a turn the person typed, until it ends", async () => {
+		const { fire, requested } = loaded();
+		expect(await requested(), "before anyone types").toBeNull();
+		await fire("input", { source: "interactive", text: "fix the bar" });
+		await fire("agent_start");
+		expect(await requested()).toBe("1");
+		expect(await requested(), "every request of the turn").toBe("1");
+		await fire("agent_end");
+		expect(await requested(), "after the turn").toBeNull();
+		await fire("session_shutdown");
+	});
+
+	it("leaves a turn the harness started unmarked, and takes off config's copy", async () => {
+		const { fire, requested } = loaded();
+		const reopened = automatedText(
+			"the machine restarted, and Reopen Them All reopened this session",
+			"Carry on from where you left off.",
+		);
+		await fire("input", { source: "interactive", text: reopened });
+		await fire("agent_start");
+		expect(await requested({ [ATTENDED_HEADER]: "1" })).toBeNull();
+		await fire("session_shutdown");
+	});
+
+	it("never marks a subagent's requests", async () => {
+		vi.stubEnv("SUBAGENT_RUN_ID", "run-1");
+		const { fire, requested } = loaded();
+		await fire("input", { source: "interactive", text: "review this" });
+		await fire("agent_start");
+		expect(await requested()).toBeNull();
+		await fire("session_shutdown");
+	});
+});

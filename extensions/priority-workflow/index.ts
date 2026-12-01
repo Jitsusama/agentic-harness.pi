@@ -42,6 +42,7 @@ import { isAutomatedText } from "../../lib/internal/automated.ts";
 import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
+import { sayAttended } from "../../lib/internal/priority/attended.ts";
 import {
 	backgroundDir,
 	backgroundTurns,
@@ -195,7 +196,25 @@ export default function priorityWorkflow(pi: ExtensionAPI) {
 	const own = ownCgroup();
 	placeWork(pi, own);
 	keepQueue(pi, linuxMachine(own, sayCallUnasked(pi)));
-	sayBackgroundTurns(pi, sayTypedTurns(pi));
+	const typed = sayTypedTurns(pi);
+	sayBackgroundTurns(pi, typed);
+	sayAttendedRequests(pi, typed);
+}
+
+/**
+ * Marks each model request a turn the person typed makes, for the model
+ * relay to send ahead (lib/internal/priority/attended.ts), and takes the
+ * mark off every other. A subagent's requests are never marked: nobody
+ * types into one, though its first prompt arrives as interactive input.
+ */
+export function sayAttendedRequests(
+	pi: Pick<ExtensionAPI, "on">,
+	typed: { held(): boolean },
+): void {
+	const subagent = Boolean(process.env.SUBAGENT_RUN_ID);
+	pi.on("before_provider_headers", async (event) => {
+		sayAttended(event.headers, !subagent && typed.held());
+	});
 }
 
 /** How often a turn looks again at whether its pi may yield the CPU. */
