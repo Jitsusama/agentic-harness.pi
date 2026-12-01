@@ -380,7 +380,7 @@ last, and the live `MemAvailable` stops a burst the averages are
 slow to show (27 November). A figure Linux doesn't keep holds
 nothing back. The CPU bar came on 26 November, when optimus sat
 over 40 for an hour with 24 councils running, since only memory
-was read. A Mac is never quiet, and keeps none of those
+was read. A Mac keeps none of those
 figures, so it reads the rule the machine queue reads there
 (`lib/core/review/ask/mac-room.ts`): it is short at the kernel's warning pressure, after a swap-out within
 the last minute, or with under 35% of its memory available. It reads
@@ -418,11 +418,15 @@ hours holds no start, however its supervisors stand, since the
 longest reviewer wall here is 90 minutes and a wedged supervisor
 would otherwise hold every round behind it. A retry's reviewer counts while it runs, and so does a
 reviewer whose model runs elsewhere, since its supervisor runs here.
-It also starts at most one round a minute, which a
-`startSpacingMinutes` may widen but never narrow: the claims and the
-share kept back let the next start count and make room for every
-round started before it, and the minute keeps starts from piling into
-one moment of reviewers loading. One reading, or one failure to
+It also starts its rounds at least half a minute apart, which a
+`startSpacingMinutes` may widen but never narrow, or one look,
+fifteen seconds, apart while it is quiet: every round running there
+has settled, and its free reading leaves room for one more round's
+share above 60%. The claims and the share kept back let the next
+start count and make room for every round started before it, so
+that reading, not a fixed minute, keeps starts from piling into one
+moment of reviewers loading; a fixed minute held 755 of 773 starts
+on 30 November for a minute or more while the Mac had room. One reading, or one failure to
 read, serves a session's rounds for 20 seconds, and a program that
 sits out its timeout is killed. A short reading holds a round for as long as it lasts, as on
 Linux. A wait with no verdict, for a figure it can't read or a

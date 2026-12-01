@@ -7,7 +7,7 @@
  * told: a round joined the line only after its snapshot and diff, so one
  * that failed there left no trace.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,8 +38,24 @@ afterEach(() => {
 	rmSync(folder, { recursive: true, force: true });
 });
 
-const line = () =>
-	JSON.parse(readFileSync(join(folder, "starts", "line.json"), "utf8"));
+const lineFile = () => join(folder, "starts", "line.json");
+const line = () => JSON.parse(readFileSync(lineFile(), "utf8"));
+/**
+ * The line as `id`'s wait leaves it after its first look: no longer
+ * reading its change, and just seen, so it holds the line as any
+ * waiting round does.
+ */
+const looked = (id: string) => {
+	const kept = line();
+	kept.waiting = kept.waiting.map(
+		(each: { id: string; building?: boolean }) => {
+			if (each.id !== id) return each;
+			const { building: _, ...rest } = each;
+			return { ...rest, seenAt: new Date().toISOString() };
+		},
+	);
+	writeFileSync(lineFile(), JSON.stringify(kept));
+};
 const asked = (by: string) => ({
 	by,
 	change: `o/r#${by}`,
@@ -327,6 +343,101 @@ describe("a promised start that goes by", () => {
 
 		expect(onLate).toHaveBeenCalledTimes(1);
 		expect(onLate).toHaveBeenCalledWith(gone);
+	});
+
+	it("tells its asker once when its session's process ended before it started", async () => {
+		const onEnded = vi.fn(async () => undefined);
+		const owed: Owed = { asker: "CGFUHT", question: "cd3d8017" };
+		const held = await takePlace(path, { ...asked("A2VLJN"), owed });
+		looked(held.id);
+		// Every other round's process reads as ended: A2VLJN's is the one
+		// that matters, the waiting round's own being its own.
+		const ended = () => false;
+
+		for (const by of ["ISXEG8", "RTOIMQ"]) {
+			const start = await awaitCouncilStart(
+				path,
+				claim(by, { onEnded, alive: ended, spacingMs: 0 }),
+			);
+			await start.tellEnded?.();
+		}
+
+		expect(onEnded).toHaveBeenCalledTimes(1);
+		expect(onEnded).toHaveBeenCalledWith(
+			expect.objectContaining({ id: held.id, owed }),
+		);
+		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([
+			expect.objectContaining({ id: held.id }),
+		]);
+		expect(await placesInLine(path, "o/r#A2VLJN")).toEqual([]);
+	});
+
+	// F6 of #2594's round: the claim that shows a started round to the
+	// Mac's reading of room comes only after the wait hands the start back.
+	it("tells nobody until the round that took the start says it is claimed", async () => {
+		const onEnded = vi.fn(async () => undefined);
+		const owed: Owed = { asker: "CGFUHT", question: "cd3d8017" };
+		const held = await takePlace(path, { ...asked("A2VLJN"), owed });
+		looked(held.id);
+
+		const start = await awaitCouncilStart(
+			path,
+			claim("ISXEG8", { onEnded, alive: () => false, spacingMs: 0 }),
+		);
+
+		expect(onEnded, "told before the start is claimed").not.toHaveBeenCalled();
+		await start.tellEnded?.();
+		expect(onEnded).toHaveBeenCalledWith(
+			expect.objectContaining({ id: held.id, owed }),
+		);
+	});
+
+	// F1 of #2594's round: a session resumed after a host restart keeps
+	// its key but not its process, and asks again.
+	it("only goes, untold, when its session asked again and the new ask holds its place", async () => {
+		const onEnded = vi.fn(async () => undefined);
+		const owed: Owed = { asker: "CGFUHT", question: "cd3d8017" };
+		const first = await takePlace(path, { ...asked("A2VLJN"), owed });
+		looked(first.id);
+		const again = await takePlace(path, { ...asked("A2VLJN"), owed });
+
+		const start = await awaitCouncilStart(
+			path,
+			claim("A2VLJN", {
+				held: again,
+				owed,
+				onEnded,
+				alive: () => false,
+				spacingMs: 0,
+			}),
+		);
+		await start.tellEnded?.();
+
+		expect(start.cancelled).toBeUndefined();
+		expect(onEnded).not.toHaveBeenCalled();
+		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([]);
+		expect(line().waiting.map((each: { id: string }) => each.id)).not.toContain(
+			first.id,
+		);
+	});
+
+	it("is left for a look that can tell, holding nobody back, when its process ended", async () => {
+		const owed: Owed = { asker: "CGFUHT", question: "cd3d8017" };
+		const held = await takePlace(path, { ...asked("A2VLJN"), owed });
+		// Past its first look, so it would hold the line were it alive.
+		looked(held.id);
+
+		const start = await awaitCouncilStart(
+			path,
+			claim("ISXEG8", { alive: () => false, spacingMs: 0 }),
+		);
+
+		expect(start.waited, "it started at once").toBeUndefined();
+		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([]);
+		expect(
+			line().waiting.map((each: { id: string }) => each.id),
+			"still there to be told",
+		).toContain(held.id);
 	});
 
 	it("tells nobody while its promised time is still ahead", async () => {
