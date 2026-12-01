@@ -69,6 +69,7 @@ import {
 import { ARGS_FD } from "./fence-command.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
+import { settleGrantFolder } from "./fence-grant-folder.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { layNest, NEST_JOURNAL_FD } from "./fence-nest.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
@@ -419,6 +420,7 @@ export function fenceRunText(
 		{ ...workerSocketPassed(workerSocket), ...nest?.passed },
 	);
 	const inner = nest ? nest.served(landlocked) : landlocked;
+	settleGrantFolder(home);
 	setAsidePlanted();
 	const planted = plantedCache();
 	if (planted) return { refused: planted };
@@ -432,6 +434,7 @@ export function fenceRunText(
 				docker: dockerHoldsCredentials(home),
 				grants,
 				...worker,
+				...(nest ? { laidAfter: nest.hidden } : {}),
 			},
 			place.disk,
 		),

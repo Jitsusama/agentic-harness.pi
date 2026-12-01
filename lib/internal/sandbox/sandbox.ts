@@ -98,6 +98,7 @@ import {
 	withAfterCheckIn,
 } from "../fence/fence-git-root.ts";
 import { githubDoorFolder } from "../fence/fence-github.ts";
+import { settleGrantFolder } from "../fence/fence-grant-folder.ts";
 import { grantsTheFenceHides } from "../fence/fence-grants.ts";
 import {
 	fenceFolders,
@@ -986,6 +987,7 @@ export function wrapFor(
 				...(naming ? { naming } : {}),
 			};
 			makeFoldersFirst(home);
+			settleGrantFolder(home);
 			setAsidePlanted();
 			const planted = plantedCache();
 			if (planted) return () => refused(planted);

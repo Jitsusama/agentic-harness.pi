@@ -1790,6 +1790,9 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 			"/persist/granted/one",
 			"/proc/1/environ",
 			"/dev/pts/0",
+			"/nix/var/nix/daemon-socket/socket",
+			"/locks/sub/one",
+			`${tree}/notes`,
 		]);
 		/** The disk with `at` a link to `target`, and `/` a folder on it. */
 		const linking = (base: Disk, at?: string, target?: string): Disk => ({
@@ -1869,6 +1872,68 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 					"/dev/null",
 					target,
 				]);
+			}
+		});
+
+		// A nested run hides the Nix daemon's folder after the fence's own
+		// words, and a lock folder not the person's alone is bound over with
+		// the null device: an emptied folder over either, or beneath the
+		// device, would refuse every command.
+		it("lays the fence as though unplanted where what a caller lays after would refuse", () => {
+			const after = {
+				...place,
+				laidAfter: [
+					"--tmpfs",
+					"/nix/var/nix/daemon-socket",
+					"--ro-bind",
+					"/dev/null",
+					"/locks",
+				],
+			};
+			const unplanted = fenceArgs(after, linking(files));
+			for (const [target, what] of [
+				["/nix/var/nix", "a folder holding a nested run's hide"],
+				["/locks/sub", "a folder beneath the null device"],
+			] as const) {
+				expect
+					.soft(fenceArgs(after, linking(files, granted, target)), what)
+					.toEqual(unplanted);
+			}
+		});
+
+		// Only a sealed place refuses a link inside it: a file in the tree,
+		// bound writable, is one the person's link may lead to.
+		it("still empties a target inside a place bound for work", () => {
+			const given = fenceArgs(place, linking(files, grant, `${tree}/notes`));
+			const bound = given.lastIndexOf(`${tree}/notes`);
+
+			expect(given.slice(bound - 2, bound + 1)).toEqual([
+				"--ro-bind",
+				"/dev/null",
+				`${tree}/notes`,
+			]);
+		});
+
+		it("says once that a hidden link to a place laid for work is left shown", () => {
+			const warned = vi
+				.spyOn(process, "emitWarning")
+				.mockImplementation(() => undefined);
+			// The tree the command stands in, which no case before plants a
+			// link to, since a process tells each link once.
+			const target = tree;
+			try {
+				const planted = linking(files, granted, target);
+				fenceArgs(place, planted);
+				fenceArgs(place, planted);
+
+				const said = warned.mock.calls
+					.map(([words]) => String(words))
+					.filter((words) => words.includes(target));
+				expect(said, "once, naming both").toEqual([
+					`pi-fence: ${granted} is a link to ${target}, which the fence lays for work, so it is left shown rather than emptied`,
+				]);
+			} finally {
+				warned.mockRestore();
 			}
 		});
 

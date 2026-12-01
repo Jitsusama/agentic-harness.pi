@@ -312,6 +312,12 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly workerSocket?: string;
 	/**
+	 * bubblewrap's words a caller lays after these, as a nested run's hides
+	 * (`fence-nest.ts`), which a followed link must not seal or empty
+	 * beneath any more than the fence's own.
+	 */
+	readonly laidAfter?: readonly string[];
+	/**
 	 * The folders in the temporary folder that pi and node outside keep
 	 * compiled code in (`fence-temp-caches.ts`), `tempCodeCaches()` unless
 	 * a test names its own.
@@ -521,7 +527,11 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 	];
 	const laid = [
 		...beforeHidden,
-		...hiddenArgs(place.home, disk, [...beforeHidden, ...afterHidden]),
+		...hiddenArgs(place.home, disk, [
+			...beforeHidden,
+			...afterHidden,
+			...(place.laidAfter ?? []),
+		]),
 		...afterHidden,
 	];
 	return pinnedAbove(laid, place.home, disk, named);
@@ -684,7 +694,10 @@ function hiddenArgs(
 		const link = disk.kind(path) === "link";
 		const over = link ? disk.real?.(path) : path;
 		if (over === undefined) return [];
-		if (link && !leadsAside(over, laid)) return [];
+		if (link && !leadsAside(over, laid)) {
+			tellLeftShown(path, over);
+			return [];
+		}
 		const kind = disk.kind(over);
 		if (folder) return kind === "folder" ? [{ over, folder }] : [];
 		return kind === "file" ? [{ over, folder }] : [];
@@ -707,8 +720,9 @@ function hiddenArgs(
 
 /**
  * A place the rest of the fence mounts on, and whether it is sealed: a
- * filesystem of bubblewrap's own (`/proc`, `/dev`) or an emptied folder
- * made read-only, in which no mount point can be made.
+ * filesystem of bubblewrap's own (`/proc`, `/dev`), an emptied folder
+ * made read-only, or the null device bound over a path, in or beneath
+ * which no mount point can be made.
  */
 interface Laid {
 	readonly at: string;
@@ -721,6 +735,26 @@ const NO_PLACE = new Set(["--perms", "--remount-ro"]);
 /** Options laying a filesystem of bubblewrap's own, sealed as laid. */
 const OWN_FILESYSTEM = new Set(["--proc", "--dev"]);
 
+/** What a hide binds over a file, beneath which no mount point is made. */
+const NULL_DEVICE = "/dev/null";
+
+/** The hidden links already told of in this process, as `path → target`. */
+const told = new Set<string>();
+
+/**
+ * Say, once a process, that the hidden `path` is left shown, since it
+ * leads to `target`, which the fence lays for work and won't empty: a
+ * person's own link there was hidden before, and a plant is only seen.
+ */
+function tellLeftShown(path: string, target: string): void {
+	const key = `${path} → ${target}`;
+	if (told.has(key)) return;
+	told.add(key);
+	process.emitWarning(
+		`pi-fence: ${path} is a link to ${target}, which the fence lays for work, so it is left shown rather than emptied`,
+	);
+}
+
 /**
  * Where bubblewrap's arguments `args` mount, each as spelt and, where
  * the disk resolves it otherwise, as resolved.
@@ -732,10 +766,12 @@ function laidPlaces(args: readonly string[], disk: Disk): Laid[] {
 			option === "--remount-ro" && to !== undefined ? [to] : [],
 		),
 	);
-	return mounts.flatMap(({ option, to }): Laid[] => {
+	return mounts.flatMap(({ option, from, to }): Laid[] => {
 		if (to === undefined || NO_PLACE.has(option)) return [];
 		const sealed =
-			OWN_FILESYSTEM.has(option) || (option === "--tmpfs" && remounted.has(to));
+			OWN_FILESYSTEM.has(option) ||
+			from === NULL_DEVICE ||
+			(option === "--tmpfs" && remounted.has(to));
 		return spellings(to, disk).map((at) => ({ at, sealed }));
 	});
 }
