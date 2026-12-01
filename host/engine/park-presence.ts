@@ -19,6 +19,7 @@
  * never read it gone.
  */
 import { join } from "node:path";
+import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import type { TickedOwner } from "../../lib/internal/process-ticks.ts";
 import { parkedPresence, wokenPresence } from "../../lib/mesh/parked.ts";
@@ -41,9 +42,12 @@ export function parkPresence(options: {
 	readonly report: (error: unknown) => void;
 	readonly dir?: string;
 	readonly now?: () => Date;
+	/** The boot this host runs in, which a wake names; the machine's own. */
+	readonly boot?: () => string | undefined;
 }): ParkPresence {
 	const dir = options.dir ?? join(stateDir("mesh-workflow"), "presence");
 	const now = options.now ?? (() => new Date());
+	const boot = options.boot ?? currentBootToken;
 	const rewrite = (
 		sessionId: string,
 		change: Parameters<typeof rewritePresence>[2],
@@ -73,7 +77,7 @@ export function parkPresence(options: {
 		},
 		woken: (sessionId) =>
 			rewrite(sessionId, (presence) => {
-				const woken = wokenPresence(presence, now());
+				const woken = wokenPresence(presence, now(), boot());
 				if (woken && presence.owner) dropped.set(sessionId, presence.owner);
 				return woken;
 			}),

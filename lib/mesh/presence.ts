@@ -279,6 +279,13 @@ export interface Presence {
 	 * owner's bootId first.
 	 */
 	readonly wake?: string;
+	/**
+	 * The boot its holder woke it in, said while it names no owner: from a
+	 * wake until its pi's first publish names its own. A link stands such a
+	 * presence only in that boot, so a reboot mid-wake ends it there as it
+	 * ends a park (KP0L6A, 1 December).
+	 */
+	readonly boot?: string;
 	/** The repository that folder is a checkout of, by name, when it is one. */
 	readonly repo?: string;
 	/**
@@ -1122,6 +1129,9 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...(typeof one.cwd === "string" ? { cwd: one.cwd } : {}),
 		...(typeof one.wake === "string" && one.wake !== ""
 			? { wake: one.wake }
+			: {}),
+		...(typeof one.boot === "string" && one.boot !== ""
+			? { boot: one.boot }
 			: {}),
 		...(typeof one.ended === "string" && one.ended !== ""
 			? { ended: one.ended }

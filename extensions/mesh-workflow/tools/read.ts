@@ -474,6 +474,21 @@ function readMarks(at: Local): (one: Presence, id: string) => boolean {
 }
 
 /**
+ * What becomes of a message no peer running now is meant: no session
+ * runs under its addresses, which may be starting again or may have
+ * ended, so it may never be read. Who read it before is not said: an
+ * address's marker may since be moved by another session signing with
+ * it, as a quest's address passes to the next session on the quest.
+ */
+function unattended(message: Message): string {
+	const addresses = message.to
+		.filter((group) => group.startsWith("@"))
+		.map((group) => group.slice(1));
+	if (addresses.length === 0) return "no peer in it runs now";
+	return `no session runs under ${addresses.join(", ")} now, so it may never be read`;
+}
+
+/**
  * Who has a message this peer sent, and who it is still on its way to,
  * among the peers still there. A peer has it once its read marker has
  * passed it, which happens when the message is handed to its model,
@@ -497,7 +512,7 @@ function receipts(
 				one.addresses.length > 0 &&
 				reaches(message, one, -1),
 		);
-		if (meant.length === 0) return "reached no peer";
+		if (meant.length === 0) return unattended(message);
 		const signed = (list: readonly Presence[]) =>
 			list.map((one) => one.addresses[0]).join(", ");
 		const has = meant.filter((one) => hasRead(one, message.id));

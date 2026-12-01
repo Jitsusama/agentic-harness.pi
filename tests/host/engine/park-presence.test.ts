@@ -71,6 +71,29 @@ describe("a presence the host speaks for", () => {
 		expect(says()).toMatchObject({ state: "parked", owner: busy.owner });
 	});
 
+	it("names the boot it wakes in through a reboot and a host restarted mid-wake", () => {
+		// A link stands an ownerless woken presence only in the boot it names.
+		writeFileSync(
+			file(),
+			JSON.stringify({ ...busy, owner: { ...busy.owner, bootId: "boot-a" } }),
+		);
+		const boot = () => "boot-b";
+		parkPresence({ report: vi.fn(), dir, now: () => AT, boot }).parked(A, WAKE);
+		parkPresence({ report: vi.fn(), dir, now: () => AT, boot }).woken(A);
+		expect(says(), "read back from disk").toMatchObject({
+			state: "listening",
+			boot: "boot-b",
+		});
+
+		// The next host knows no owner to give back, as one restarted does.
+		const next = parkPresence({ report: vi.fn(), dir, now: () => AT, boot });
+		next.parked(A, WAKE);
+		expect(says(), "a park names none").not.toHaveProperty("boot");
+		next.woken(A);
+
+		expect(says()).toMatchObject({ state: "listening", boot: "boot-b" });
+	});
+
 	it("keeps the process a woken one's own pi named as it rests it parked again", () => {
 		writeFileSync(file(), JSON.stringify(busy));
 		const presence = parkPresence({ report: vi.fn(), dir, now: () => AT });

@@ -167,4 +167,40 @@ describe("a presence its host speaks for", () => {
 		).toBe("waiting");
 		expect(wokenPresence(crashed, later), "one not parked").toBeUndefined();
 	});
+
+	// A link stands an ownerless woken presence only in the boot it names,
+	// so a reboot mid-wake ends it there as it ends a park (KP0L6A).
+	it("names the boot its holder wakes it in, not the one its last owner ran in", () => {
+		const booted: Presence = {
+			...crashed,
+			owner: { pid: 40, startedAt: 1000, bootId: "boot-a" },
+		};
+		const rested = parkedPresence(booted, WAKE, AT);
+		const later = new Date("2026-11-28T06:00:00.000Z");
+		if (rested === undefined) throw new Error("a busy presence parks");
+
+		const woken = wokenPresence(rested, later, "boot-b");
+
+		expect(woken, "a parked presence wakes").toBeDefined();
+		expect(woken?.boot, "the boot it wakes in, after a reboot").toBe("boot-b");
+		expect(woken?.owner, "said with no owner").toBeUndefined();
+		expect(
+			wokenPresence(rested, later),
+			"a holder that can't read its boot names none",
+		).not.toHaveProperty("boot");
+	});
+
+	it("names no boot once parked again, as a host restarted mid-wake parks it", () => {
+		const woken = wokenPresence(
+			{ ...crashed, state: "parked", wake: WAKE },
+			AT,
+			"boot-b",
+		);
+		if (woken === undefined) throw new Error("a parked presence wakes");
+
+		const again = parkedPresence(woken, WAKE, AT);
+
+		expect(again, "a woken presence parks").toMatchObject({ state: "parked" });
+		expect(again).not.toHaveProperty("boot");
+	});
 });
