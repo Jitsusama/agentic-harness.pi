@@ -29,6 +29,7 @@ import {
 	NOW as KEPT_AT,
 	processes,
 	ROOMY as ROOMY_HERE,
+	record,
 	shellSays,
 } from "./queue-folder.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
@@ -332,6 +333,12 @@ describe("the queue keeping World's push gate's line", () => {
 		walks(queue);
 		queue.keep(ROOMY_HERE, KEPT_AT, () => undefined);
 		expect(queue.hasTurn("three")).toBe(true);
+		const said = record();
+		expect(
+			said.jobs.filter((one) => one.inGateLine === true).map(({ id }) => id),
+			"queue.json says which walk waits in the gate's line",
+		).toEqual(["one"]);
+		expect(said.walksOutside, "no turn is held outside").toBeUndefined();
 	});
 
 	it("holds it where the gate keeps no line, or its turn is held outside", () => {
@@ -349,5 +356,9 @@ describe("the queue keeping World's push gate's line", () => {
 			outside.hasTurn("three"),
 			"one walk here and the gate's own turn make two",
 		).toBe(false);
+		expect(
+			record().walksOutside,
+			"queue.json counts the turn held outside",
+		).toBe(1);
 	});
 });
