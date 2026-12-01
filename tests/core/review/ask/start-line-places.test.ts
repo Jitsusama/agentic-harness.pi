@@ -7,7 +7,13 @@
  * told: a round joined the line only after its snapshot and diff, so one
  * that failed there left no trace.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -349,6 +355,50 @@ describe("a promised start that goes by", () => {
 		expect(onLate).toHaveBeenCalledWith(gone);
 	});
 
+	it("tells its asker once when its session's process ended before it started", async () => {
+		const onEnded = vi.fn(async () => undefined);
+		const owed: Owed = { asker: "CGFUHT", question: "cd3d8017" };
+		const held = await takePlace(path, { ...asked("A2VLJN"), owed });
+		// Every other round's process reads as ended: A2VLJN's is the one
+		// that matters, the waiting round's own being its own.
+		const ended = () => false;
+
+		await awaitCouncilStart(
+			path,
+			claim("ISXEG8", { onEnded, alive: ended, spacingMs: 0 }),
+		);
+		await awaitCouncilStart(
+			path,
+			claim("RTOIMQ", { onEnded, alive: ended, spacingMs: 0 }),
+		);
+
+		expect(onEnded).toHaveBeenCalledTimes(1);
+		expect(onEnded).toHaveBeenCalledWith(
+			expect.objectContaining({ id: held.id, owed }),
+		);
+		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([
+			expect.objectContaining({ id: held.id }),
+		]);
+		expect(await placesInLine(path, "o/r#A2VLJN")).toEqual([]);
+	});
+
+	it("is left for a look that can tell, holding nobody back, when its process ended", async () => {
+		const owed: Owed = { asker: "CGFUHT", question: "cd3d8017" };
+		const held = await takePlace(path, { ...asked("A2VLJN"), owed });
+
+		const start = await awaitCouncilStart(
+			path,
+			claim("ISXEG8", { alive: () => false, spacingMs: 0 }),
+		);
+
+		expect(start.waited, "it started at once").toBeUndefined();
+		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([]);
+		expect(
+			line().waiting.map((each: { id: string }) => each.id),
+			"still there to be told",
+		).toContain(held.id);
+	});
+
 	it("tells nobody while its promised time is still ahead", async () => {
 		const onLate = vi.fn(async () => undefined);
 		const ahead = {
@@ -360,5 +410,76 @@ describe("a promised start that goes by", () => {
 		await awaitCouncilStart(path, claim("A2VLJN", { owed: ahead, onLate }));
 
 		expect(onLate).not.toHaveBeenCalled();
+	});
+});
+
+// F103 and F123 of #2510's third round: an older install rewrote the
+// line whole with only its start, its waiting and their times.
+describe("a line an older install writes over", () => {
+	/** Writes the line back as an older install's look would. */
+	const rewrittenByOld = () => {
+		const at = join(folder, "starts", "line.json");
+		const read = JSON.parse(readFileSync(at, "utf8"));
+		writeFileSync(
+			at,
+			`${JSON.stringify({
+				...(read.started === undefined ? {} : { started: read.started }),
+				waiting: read.waiting ?? [],
+			})}\n`,
+		);
+	};
+
+	it("keeps its failed starts", async () => {
+		const held = await takePlace(path, asked("A2VLJN"));
+		await failPlace(path, { held, ...asked("A2VLJN") }, "it threw");
+
+		rewrittenByOld();
+
+		expect(await failedInLine(path, "o/r#A2VLJN")).toEqual([
+			expect.objectContaining({ id: held.id, said: "it threw" }),
+		]);
+	});
+
+	it("keeps what it told, so a late promise is told once", async () => {
+		const onLate = vi.fn(async () => undefined);
+		const gone: Owed = {
+			asker: "CGFUHT",
+			question: "cd3d8017",
+			promisedBy: new Date(Date.now() - 60_000).toISOString(),
+		};
+		const held = await takePlace(path, { ...asked("A2VLJN"), owed: gone });
+		await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 60_000 }));
+		const waitFor = async () => {
+			const stop = new AbortController();
+			const waiting = awaitCouncilStart(
+				path,
+				claim("A2VLJN", { held, owed: gone, onLate, spacingMs: 60_000 }),
+				stop.signal,
+			);
+			await vi.waitFor(() =>
+				expect(line().told).toHaveProperty(`late:${held.id}`),
+			);
+			stop.abort();
+			return await waiting;
+		};
+
+		await waitFor();
+		rewrittenByOld();
+		await waitFor();
+
+		expect(onLate).toHaveBeenCalledTimes(1);
+	});
+
+	it("holds no round behind a place still reading its change", async () => {
+		const held = await takePlace(path, asked("A2VLJN"));
+
+		rewrittenByOld();
+		const start = await awaitCouncilStart(path, claim("ISXEG8"));
+
+		expect(start.waited, "it started at once").toBeUndefined();
+		expect(
+			line().waiting.map((each: { id: string }) => each.id),
+			"the place is still kept",
+		).toContain(held.id);
 	});
 });
