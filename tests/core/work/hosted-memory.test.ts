@@ -1,11 +1,15 @@
 /** Two conversations in one host remain distinct holders of shared work. */
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { installHost, withSession } from "../../../lib/core/session/index.ts";
 import type { HeldTree } from "../../../lib/core/work/broker.ts";
-import { createTreeMemory, TreeInUse } from "../../../lib/core/work/memory.ts";
+import {
+	createTreeMemory,
+	TreeGoing,
+	TreeInUse,
+} from "../../../lib/core/work/memory.ts";
 import { sessionHost } from "../../support/session-host.ts";
 
 const OWNER = { pid: 123, startedAt: 1_760_000_000_000 };
@@ -53,6 +57,101 @@ it("B sees A as another holder, and releasing A never removes B", async () => {
 	expect(
 		await withSession("b", () => memory.otherHolders(path, facts)),
 	).toEqual([]);
+});
+
+/** A shared tree conversation A holds alone, and the memory it is in. */
+async function heldByA(key: string) {
+	const memory = createTreeMemory(join(root, "records"));
+	const path = join(root, key);
+	mkdirSync(path);
+	const tree: HeldTree = {
+		path,
+		identity: { key, shareable: true },
+		providerId: "git",
+	};
+	await withSession("a", () => memory.rememberHeldByUs(tree, facts));
+	return { memory, path, tree };
+}
+
+it("refuses B a tree A is giving back while A's removal runs, rather than letting B join a tree about to go", async () => {
+	// Judged and then taken outside the record's lock, B's ask landing
+	// between the two joined the tree, which the removal then took from
+	// under it.
+	const { memory, path, tree } = await heldByA("giving");
+	let asked: unknown;
+
+	const kept = await withSession("a", () =>
+		memory.releaseHeldAlone(
+			path,
+			async () => {
+				asked = await withSession("b", () =>
+					memory.rememberHeldByUs(tree, facts),
+				).catch((error: unknown) => error);
+				rmSync(path, { recursive: true, force: true });
+			},
+			facts,
+		),
+	);
+
+	expect(kept, "others A's release left the tree to").toBe(0);
+	expect(asked, "what B's ask met while the tree went").toBeInstanceOf(
+		TreeGoing,
+	);
+	expect(memory.recall(), "the records left once it went").toEqual([]);
+});
+
+it("puts a tree back as it stood when its removal fails, for B to take up", async () => {
+	const { memory, path, tree } = await heldByA("refused");
+	const before = memory.recall();
+	// Whole milliseconds, as a date sets a file's time.
+	const asked = Math.floor(
+		statSync(join(root, "records", "refused.json")).mtimeMs,
+	);
+
+	await expect(
+		withSession("a", () =>
+			memory.releaseHeldAlone(
+				path,
+				async () => {
+					throw new Error("it has uncommitted work");
+				},
+				facts,
+			),
+		),
+	).rejects.toThrow(/uncommitted/);
+
+	expect(memory.recall(), "the record after the failed removal").toEqual(
+		before,
+	);
+	expect(
+		Math.floor(statSync(join(root, "records", "refused.json")).mtimeMs),
+		"when it reads as last asked for",
+	).toBe(asked);
+	await withSession("b", () => memory.rememberHeldByUs(tree, facts));
+	expect(existsSync(path), "the tree").toBe(true);
+});
+
+it("leaves a tree B holds too, taking only A off it", async () => {
+	const { memory, path, tree } = await heldByA("both");
+	await withSession("b", () => memory.rememberHeldByUs(tree, facts));
+	const taken: string[] = [];
+
+	const kept = await withSession("a", () =>
+		memory.releaseHeldAlone(
+			path,
+			async () => {
+				taken.push(path);
+			},
+			facts,
+		),
+	);
+
+	expect(kept, "others holding it").toBe(1);
+	expect(taken, "what was taken").toEqual([]);
+	expect(
+		memory.recall()[0]?.owners?.map((owner) => owner.session),
+		"who holds it now",
+	).toEqual(["b"]);
 });
 
 it("a closed conversation no longer holds its tree while the host lives", async () => {

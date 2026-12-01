@@ -332,13 +332,11 @@ export function createTreeBroker(
 			// started writing that down, releasing had to read it: taking
 			// the directory while somebody else is standing in it is the
 			// failure this whole change is about, arriving through the one
-			// door that always could remove a tree.
-			const others = await memory?.otherHolders(held.path);
-			if (others !== undefined && others.length > 0) {
-				await memory?.forgetUsAsHolder(held.path);
-				return { kind: "released", kept: others.length };
-			}
-
+			// door that always could remove a tree. Judged by the memory under
+			// the record's lock, which marks the tree going before the take, so
+			// a session asking for it meanwhile waits rather than joining a
+			// tree about to go.
+			//
 			// Forgotten only once the provider has taken the tree. A release
 			// refused, failed or cut off leaves the tree on disk and in git,
 			// and the record is all that names it: forgetting first left two
@@ -347,13 +345,15 @@ export function createTreeBroker(
 			// half-removed stays named too, so a second release finishes it,
 			// and a cut that finds its record asks the provider whether it
 			// still stands. A record that couldn't be read keeps our hold too.
-			await take();
+			const kept =
+				memory === undefined
+					? await take().then(() => 0)
+					: await memory.releaseHeldAlone(held.path, take);
+			return kept > 0 ? { kind: "released", kept } : { kind: "released" };
 		} catch (error) {
 			trees.push(...ours);
 			throw error;
 		}
-		memory?.forget(held.path);
-		return { kind: "released" };
 	};
 
 	/**

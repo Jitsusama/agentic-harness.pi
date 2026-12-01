@@ -160,6 +160,29 @@ export interface TreeMemory {
 		facts?: ProcessFacts,
 	): Promise<number>;
 	/**
+	 * Run `take`, a provider's removal, on a tree this session gives back,
+	 * but only while no other running session holds it, and forget its
+	 * records once `take` has run; while one does, take this session off
+	 * the record instead and leave the tree. Answers how many others hold
+	 * it, 0 once taken.
+	 *
+	 * Judged under the locks of every record at the path, which are then
+	 * marked as going before the locks are let go, so a session asking for
+	 * the tree while `take` runs waits or is refused rather than taking it
+	 * up and having it removed from under it: judged and then acted on
+	 * outside the lock, as a release once was, that stayed open. `take`
+	 * runs outside the locks, since a removal can take minutes. One that
+	 * throws puts the records back as they stood, and the throw goes on. A
+	 * tree with no record, one another removal has marked, or one this
+	 * process can't mark, as when the machine won't say when it started,
+	 * has `take` run as it is and its records forgotten after.
+	 */
+	releaseHeldAlone(
+		path: string,
+		take: () => Promise<void>,
+		facts?: ProcessFacts,
+	): Promise<number>;
+	/**
 	 * Run `take` on a tree only while every session each of its records
 	 * names has ended, and forget them once `take` says the tree is out of
 	 * the way.
@@ -1650,6 +1673,122 @@ export function createTreeMemory(
 				this.forget(path);
 			});
 			return kept;
+		},
+
+		async releaseHeldAlone(path, take, facts = systemFacts) {
+			const found = this.recall().find((one) => one.path === path);
+			if (found === undefined) {
+				await take();
+				return 0;
+			}
+			const us = await holderNow(facts);
+			const by = await ownerNow(facts);
+			if (us === undefined || by === undefined) {
+				// Unmarkable, so judged as a release was before marks.
+				const others = await this.otherHolders(path, facts);
+				if (others.length > 0) {
+					await this.forgetUsAsHolder(path, facts);
+					return others.length;
+				}
+				await take();
+				this.forget(path);
+				return 0;
+			}
+			const keys = keysAt(found);
+			/**
+			 * Write back each record `before` names that still carries the
+			 * mark made under `lock`, dated as it was last asked for, so a
+			 * removal that failed leaves the tree held as it stood.
+			 */
+			const putBackUnmarked = (
+				before: readonly HeldTree[],
+				asks: readonly (number | undefined)[],
+				lock: RemovalLock,
+			): Promise<void> =>
+				underLocks(keys, async () => {
+					const now = this.recall().filter((one) => one.path === path);
+					before.forEach((was, at) => {
+						const stands = now.find((one) => isRecordOf(one, was));
+						if (stands?.going?.lock?.id !== lock.id) return;
+						this.remember(was);
+						const asked = asks[at];
+						if (asked === undefined) return;
+						const when = new Date(asked);
+						utimesSync(fileFor(was.identity.key), when, when);
+					});
+				});
+			let kept = 0;
+			let marked:
+				| {
+						readonly lock: RemovalLock;
+						readonly end: () => void;
+						readonly before: readonly HeldTree[];
+						readonly asks: readonly (number | undefined)[];
+				  }
+				| undefined;
+			await underLocks(keys, async () => {
+				const trees = this.recall().filter((one) => one.path === path);
+				const others = await this.otherHolders(path, facts);
+				const [first] = trees;
+				if (first !== undefined && others.length > 0) {
+					kept = others.length;
+					const { sessions: _, ...rest } = first;
+					this.remember({
+						...rest,
+						owners: named(first).filter((owner) => !sameOwner(owner, us)),
+						...sessionsWith(first, true),
+					});
+					return;
+				}
+				// Another removal's mark is its own to end, and one filed under a
+				// key not locked here came since the read above, a write this
+				// can't hold off, so neither is marked here.
+				const locked = new Set(keys);
+				if (
+					trees.length === 0 ||
+					trees.some(
+						(tree) =>
+							tree.going !== undefined || !locked.has(tree.identity.key),
+					)
+				) {
+					return;
+				}
+				const made = removalLock(`${fileFor(found.identity.key)}.removing`);
+				if (made === undefined) return;
+				try {
+					const asks = trees.map((tree) =>
+						this.askedAt(path, tree.identity.key),
+					);
+					trees.forEach((tree, at) => {
+						this.remember(markedGoing(tree, us, by, made.lock, asks[at]));
+					});
+					marked = { lock: made.lock, end: made.end, before: trees, asks };
+				} catch (error) {
+					made.end();
+					throw error;
+				}
+			});
+			if (kept > 0) return kept;
+			const removal = marked;
+			if (removal === undefined) {
+				// Unmarkable, so taken as a release was before marks.
+				await take();
+				this.forget(path);
+				return 0;
+			}
+			try {
+				await take();
+			} catch (error) {
+				await putBackUnmarked(removal.before, removal.asks, removal.lock);
+				removal.end();
+				throw error;
+			}
+			try {
+				await this.endGoing(found, false, removal.lock);
+			} finally {
+				removal.end();
+			}
+			return 0;
 		},
 
 		async whileUnheld(path, take, facts = systemFacts) {
