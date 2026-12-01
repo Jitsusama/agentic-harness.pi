@@ -7,7 +7,15 @@
  * The home paths are private keys and tokens outside `~/.ssh`, emptied
  * inside: nix-offload's login to the lent builders, which ssh takes from
  * its file through the relay on this machine's loopback, so a command
- * holding it could run anything there, past the exemption's rules; the
+ * holding it could run anything there, past the exemption's rules, and
+ * its grant of a Mac run, a bearer key any run of the person's that holds
+ * it may spend while it stands, at most two hours (80ECO2's
+ * `mac-grant.sh`; ISXEG8's R-mac-grant-bearer-same-user, 1 December),
+ * which is renamed into place, so, as with a history file below, only a
+ * command started after a grant was written has it hidden, until the
+ * grant moves into a folder of its own that nix-offload's home module
+ * makes on every activation, hidden whole, which a rename inside can't
+ * undo (80ECO2, by 1 December; the file's entry goes once it has); the
  * logins pi's own tools read in pi's process, outside the fence, which no
  * command needs (Google's, Slack's and Vault's, and Tuple's sign-in); the
  * person's own cloud login, which fenced gcloud never reads, since it is

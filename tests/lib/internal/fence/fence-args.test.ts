@@ -593,6 +593,9 @@ describe("the fence's arguments", () => {
 			"/home/someone/.local/share/direnv",
 			"/home/someone/.local/state",
 			"/home/someone/.local/state/tec",
+			// Above the Mac grants' hidden folder, still writable for
+			// nix-offload's own records.
+			"/home/someone/.local/state/nix-offload",
 		]);
 	});
 
