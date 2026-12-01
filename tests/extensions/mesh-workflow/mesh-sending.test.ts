@@ -289,9 +289,8 @@ describe("sending", () => {
 		);
 	});
 
-	it("says an answer to a sender with no presence here waits under its address", async () => {
-		// On 30 November a woken session's presence was gone for 24 s before
-		// its pi published, and senders were told no peer would ever hear.
+	it("warns an answer to a sender with no presence here may never be read", async () => {
+		// A mistyped address, or another realm's, has no session to start.
 		const { tools } = await startSession();
 		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
 
@@ -300,8 +299,9 @@ describe("sending", () => {
 			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
 
 		expect(answer?.content[0]?.text).toContain(
-			"No peer goes by ZQ7K2M now; this waits under that address, read once a session starts there, so check it if none should.",
+			"No peer goes by ZQ7K2M; one never will if the address is wrong.",
 		);
+		expect(answer?.content[0]?.text).not.toContain("waits");
 	});
 
 	it("still answers a message whose sender has no presence here", async () => {
@@ -353,15 +353,26 @@ describe("sending", () => {
 		const answer = await send(tools, "wcjqsg", "question", "ready?");
 
 		// Its address may be starting again, as a woken session is before
-		// its pi publishes, so what is sent waits for it rather than is lost.
+		// its pi publishes, but the sender is never told one ended will read.
 		expect(answer).toContain(
-			"WCJQSG runs no session now: it ended, or is starting again. This waits under its address, read once a session runs there.",
+			"WCJQSG runs no session now: it ended, or is starting again. If it ended, nothing reads this unless a session runs under its address within the week, so send what matters to a live peer.",
 		);
-		expect(answer).not.toContain("only if restored");
 		expect(answer).toContain("No peer on the mesh is reached by it yet.");
 		expect(answer).not.toContain("No peer goes by");
 		const group = await send(tools, "#optimus", "hold", "hold builds");
 		expect(group).toContain("Nobody else is in #optimus yet");
+	});
+
+	it("warns that addresses none runs under may never read what is sent", async () => {
+		peer("session-w", ["WCJQSG"], [], true);
+		peer("session-o", ["OVAE1I"], [], true);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "wcjqsg, ovae1i", "fyi", "in");
+
+		expect(answer).toContain(
+			"WCJQSG, OVAE1I run no session now: they ended, or are starting again. Any that ended reads this only if a session runs under its address within the week, so send what matters to a live peer.",
+		);
 	});
 
 	it("sends to a group nobody else is in, saying so", async () => {
@@ -551,9 +562,35 @@ describe("sending", () => {
 
 		const text = read?.content[0]?.text ?? "";
 		expect(text).toContain(
-			"the bridge is in\n  P9R1KI has it; waits under OVAE1I, none running now",
+			"the bridge is in\n  P9R1KI has it; held under OVAE1I, which no session runs now",
 		);
 		expect(text).not.toContain("reached no peer");
+	});
+
+	it("reads a message to a gone session's second address as had by the marker it signed with", async () => {
+		peer("session-p", ["P9R1KI", "P9QUST"], [], true);
+		const { tools } = await startSession();
+		await send(tools, "p9qust", "finding", "the bridge is in");
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		const [id = ""] = transport.ids();
+		transport.markRead("P9R1KI", id);
+
+		const read = await tools.get("mesh_read")?.execute("call-1", {});
+
+		expect(read?.content[0]?.text).toContain(
+			"the bridge is in\n  P9QUST has it",
+		);
+	});
+
+	it("reads back a message to groups none runs in as reaching no peer in it", async () => {
+		const { tools } = await startSession();
+		await send(tools, "#skynet", "fyi", "site is up");
+
+		const read = await tools.get("mesh_read")?.execute("call-1", {});
+
+		expect(read?.content[0]?.text).toContain(
+			"site is up\n  no peer in it runs now",
+		);
 	});
 
 	it("refuses a send to an orchestrator nobody is, and drops the word beside other groups", async () => {

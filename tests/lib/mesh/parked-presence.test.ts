@@ -170,26 +170,37 @@ describe("a presence its host speaks for", () => {
 
 	// A link stands an ownerless woken presence only in the boot it names,
 	// so a reboot mid-wake ends it there as it ends a park (KP0L6A).
-	it("keeps the boot its owner named as it wakes, through a park that lost the owner", () => {
+	it("names the boot its holder wakes it in, not the one its last owner ran in", () => {
 		const booted: Presence = {
 			...crashed,
 			owner: { pid: 40, startedAt: 1000, bootId: "boot-a" },
 		};
-		const rested = parkedPresence(booted, WAKE, AT) ?? booted;
+		const rested = parkedPresence(booted, WAKE, AT);
 		const later = new Date("2026-11-28T06:00:00.000Z");
+		if (rested === undefined) throw new Error("a busy presence parks");
 
-		const woken = wokenPresence(rested, later);
+		const woken = wokenPresence(rested, later, "boot-b");
 
-		expect(woken?.boot, "the owner's boot, said with no owner").toBe("boot-a");
-		expect(rested.boot, "none beside an owner").toBeUndefined();
-		// A host restarted mid-wake re-parks it with no owner to give back.
-		const again = parkedPresence(woken ?? rested, WAKE, later);
-		expect(again?.boot, "kept where no owner says it").toBe("boot-a");
-		expect(wokenPresence(again ?? rested, later)?.boot).toBe("boot-a");
+		expect(woken, "a parked presence wakes").toBeDefined();
+		expect(woken?.boot, "the boot it wakes in, after a reboot").toBe("boot-b");
+		expect(woken?.owner, "said with no owner").toBeUndefined();
 		expect(
-			parkedPresence({ ...(woken ?? rested), owner: booted.owner }, WAKE, later)
-				?.boot,
-			"an owner given back says it again",
-		).toBeUndefined();
+			wokenPresence(rested, later),
+			"a holder that can't read its boot names none",
+		).not.toHaveProperty("boot");
+	});
+
+	it("names no boot once parked again, as a host restarted mid-wake parks it", () => {
+		const woken = wokenPresence(
+			{ ...crashed, state: "parked", wake: WAKE },
+			AT,
+			"boot-b",
+		);
+		if (woken === undefined) throw new Error("a parked presence wakes");
+
+		const again = parkedPresence(woken, WAKE, AT);
+
+		expect(again, "a woken presence parks").toMatchObject({ state: "parked" });
+		expect(again).not.toHaveProperty("boot");
 	});
 });

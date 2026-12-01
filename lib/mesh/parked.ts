@@ -68,14 +68,12 @@ export function parkedPresence(
 		since: _since,
 		step: _step,
 		stepDetail: _stepDetail,
-		boot,
+		// Said only from a wake to its pi's first publish; a park ends it.
+		boot: _boot,
 		...kept
 	} = presence;
 	return {
 		...kept,
-		// Only an owner names its boot; one lost to a host's restart mid-wake
-		// leaves the boot the wake kept to say it.
-		...(boot === undefined || kept.owner !== undefined ? {} : { boot }),
 		busy: false,
 		state: "parked",
 		wake,
@@ -87,17 +85,18 @@ export function parkedPresence(
  * What a parked presence says once its holder starts it again, before
  * its own pi can: running, idle, with no wake, and no process named, since
  * the one it names is gone and the next isn't known yet, which a census
- * takes as there (liveness.ts). It keeps the boot its owner named, so a
- * link stands it only in that boot. Its pi's first publish names its
- * own. Nothing for a presence not parked, which its running pi keeps.
+ * takes as there (liveness.ts). It names `boot`, the boot its holder
+ * wakes it in, so a link stands it only in that boot, whatever boot its
+ * last owner ran in. Its pi's first publish names its own. Nothing for a
+ * presence not parked, which its running pi keeps.
  */
 export function wokenPresence(
 	presence: Presence,
 	at: Date,
+	boot?: string,
 ): Presence | undefined {
 	if (!saysParked(presence)) return undefined;
-	const { wake: _wake, owner, ...kept } = presence;
-	const boot = owner?.bootId ?? presence.boot;
+	const { wake: _wake, owner: _owner, boot: _boot, ...kept } = presence;
 	return {
 		...kept,
 		...(boot === undefined ? {} : { boot }),
