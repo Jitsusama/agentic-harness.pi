@@ -1128,6 +1128,25 @@ describe("writesInBash", () => {
 			// can't follow a heredoc inside a substitution.
 			"(( $'\\')' #$(pi -p go) ))",
 			"(( $(cat <<E\n)\nE\n) #$(pi -p go) ))",
+			// A case's pattern closes on its `)`, which closes nothing open.
+			"(( $(case x in x) :;; esac) #$(pi -p go) ))",
+			"case x in *) a[ 0 #$(pi -p go) ]=1;; esac",
+			"case x in (*) a[ 0 #$(pi -p go) ]=1;; esac",
+			"x=$(case y in y) echo;; esac) a[ 0 #$(pi -p go) ]=1",
+			// An assignment stands after a redirection, before a program's name.
+			">/dev/null a[ 0 #$(pi -p go) ]=1",
+			"2>&1 a[ 0 #$(pi -p go) ]=1",
+			">&2 a[ 0 #$(pi -p go) ]=1",
+			"<<<x a[ 0 #$(pi -p go) ]=1",
+			// A reserved word's `((` needs no blank before it.
+			"if((0 #$(pi -p go)));then :;fi",
+			"while((0 #$(pi -p go)));do :;done",
+			"for((i=0 #$(pi -p go);i<0;i++));do :;done",
+			"!((0 #$(pi -p go)))",
+			"echo x; if((0 #$(pi -p go)));then :;fi",
+			// A continued line inside a name.
+			"a\\\n[ 0 #$(pi -p go) ]=1",
+			"x=1 a\\\nb[ 0 #$(pi -p go) ]=1",
 			// Bash 5.3 runs `${ cmd; }` as commands, whose `#` comments.
 			`: ${expansion} : #'}\n}\npi -p go`,
 			`cat <<EOF ${expansion} : #}\n}; pi -p go\nEOF`,
@@ -1153,6 +1172,10 @@ describe("writesInBash", () => {
 			"a[ 0 (1 ]=1 #$(pi -p go)",
 			// A `[` past a word's start is a glob's.
 			"echo {a[ 0 #$(pi -p go) ]",
+			// A redirection after a program's name leaves its words arguments.
+			"echo >x a[ 0 #$(pi -p go) ]=1",
+			// A reserved word's spelling past a program's name reserves nothing.
+			"echo if((0 #$(pi -p go)))",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
