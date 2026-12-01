@@ -1072,6 +1072,92 @@ describe("writesInBash", () => {
 		}
 	});
 
+	it("reads arithmetic and subscripts as bash 5.3 does", () => {
+		const actions = (command: string) =>
+			writesInBash(command, HERE).map((write) => write.action);
+		const expansion = ["$", "{"].join("");
+		// Each runs pi in bash 5.3.
+		for (const command of [
+			// A parenthesis inside arithmetic nests in it, so a `#` there is
+			// still no comment.
+			"echo $[ (0 #$(pi -p go)) ]",
+			"(( (0 #$(pi -p go)) ))",
+			// `$((` is arithmetic, whose `<<` opens no heredoc, in quotes too.
+			"cat <<EOF $(( 1<<2 ))\nEOF\npi -p go\n2",
+			'echo "$(( 1<<2 ))" <<EOF\nEOF\npi -p go\n2',
+			// `((` whose parentheses close on one `)` is a subshell in a
+			// subshell, whose `#` is a comment.
+			"((true #) )\n))\npi -p go",
+			"((true) #')\n)\npi -p go",
+			// The shell's PID inside double quotes opens nothing.
+			`echo "$$(" #'\npi -p go`,
+			// An assignment's subscript is arithmetic, blanks and all.
+			"a[ 0 #$(pi -p go) ]=1",
+			"x=1 a[ 0 #$(pi -p go) ]=1",
+			// It runs on past its line, quotes and all.
+			"a[ 0\n#'\n'$(pi -p go) ]=1",
+			// Anywhere else, a `[` is a glob's and a `#` after a blank comments.
+			"echo a[ #'\npi -p go",
+			"echo {a[ #'\npi -p go",
+			"echo $(true) a[ #'\npi -p go",
+			`echo ${expansion}x}a[ #'\npi -p go`,
+			"echo x\\;a[ #'\npi -p go",
+			// An assignment stands after another, quoted blanks and all, and
+			// after a reserved word.
+			'x="a b" a[ 0 #$(pi -p go) ]=1',
+			"time a[ 0 #$(pi -p go) ]=1",
+			"time -p a[ 0 #$(pi -p go) ]=1",
+			"coproc a[ 0 #$(pi -p go) ]=1",
+			"! a[ 0 #$(pi -p go) ]=1",
+			"{ a[ 0 #$(pi -p go) ]=1; }",
+			"time -- a[ 0 #$(pi -p go) ]=1",
+			"time -p -- a[ 0 #$(pi -p go) ]=1",
+			"coproc N a[ 0 #$(pi -p go) ]=1",
+			"true && a[ 0 #$(pi -p go) ]=1",
+			"if :; then a[ 0 #$(pi -p go) ]=1; fi",
+			// A continued line, and a compound assignment's list.
+			"x=1 \\\na[ 0 #$(pi -p go) ]=1",
+			"a=([ 0 #$(pi -p go) ]=1)",
+			// A heredoc opened before a subscript starts its body past it.
+			"cat <<'EOF'; a[ 0\n$(pi -p go) ]=1\nEOF",
+			// Arithmetic's lookahead skips a quote's escape and a
+			// substitution's comment.
+			'(( "\\")" #$(pi -p go) ))',
+			"(( $(: #(\n) + 0 #$(pi -p go) ))",
+			// It reads a dollar-quoted string's escapes, and arithmetic where it
+			// can't follow a heredoc inside a substitution.
+			"(( $'\\')' #$(pi -p go) ))",
+			"(( $(cat <<E\n)\nE\n) #$(pi -p go) ))",
+			// Bash 5.3 runs `${ cmd; }` as commands, whose `#` comments.
+			`: ${expansion} : #'}\n}\npi -p go`,
+			`cat <<EOF ${expansion} : #}\n}; pi -p go\nEOF`,
+		]) {
+			expect(actions(command), command).toEqual(["pi"]);
+		}
+		// And none of these does.
+		for (const command of [
+			"cat <<EOF $(( 1<<2 ))\npi -p go\nEOF",
+			'cat <<EOF "$(( (1) ))"\npi -p go\nEOF',
+			"cat <<EOF; x=$(( 2 ))\npi -p go\nEOF",
+			"cat <<EOF; (( (1) ))\npi -p go\nEOF",
+			// Parentheses closing on one `)` open a subshell, whose `<<` is a
+			// heredoc's.
+			"cat <<X; ((cat <<EOF) )\nX\npi -p go\nEOF",
+			"cat <<EOF; a[ 0 ]=1\npi -p go\nEOF",
+			"cat <<EOF; echo a[ #'\npi -p go\nEOF",
+			'cat <<EOF "$$("\npi -p go\nEOF',
+			`cat <<EOF ${expansion} : ; }\npi -p go\nEOF`,
+			`cat <<EOF ${expansion}x[0]}\npi -p go\nEOF`,
+			// Inside `$[` and a subscript only brackets count.
+			"echo $[ 1 ( ] #$(pi -p go)",
+			"a[ 0 (1 ]=1 #$(pi -p go)",
+			// A `[` past a word's start is a glob's.
+			"echo {a[ 0 #$(pi -p go) ]",
+		]) {
+			expect(actions(command), command).toEqual([]);
+		}
+	});
+
 	it("sees past a wrapper's options that take a value", () => {
 		const actions = (command: string) =>
 			writesInBash(command, HERE).map((write) => write.action);

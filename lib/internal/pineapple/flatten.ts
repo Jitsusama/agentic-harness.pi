@@ -29,6 +29,11 @@
  * no word is under way, so one straight after a substitution or an
  * escaped blank is part of its word. Several heredocs opened on one line
  * take their bodies in turn, each after the last one's closer.
+ *
+ * Long because the walk is one reading of bash's grammar: where a
+ * heredoc's body starts depends on its quotes, substitutions,
+ * arithmetic and subscripts all at once, so splitting them apart would
+ * split one state machine across files that each need all of it.
  */
 
 import { ansiDecoded } from "./ansi-escapes.ts";
@@ -201,24 +206,44 @@ function scan(source: string, lines: OpenerLines): Scanned {
 	 * Commands from `at` to the `)` ending them when `nested` in a
 	 * substitution inside double quotes, or to the end.
 	 */
-	const commands = (from: number, nested: boolean): number => {
-		// Each open parenthesis, and whether it opened a substitution, and
-		// each open `${`, `$[`, bracket inside one, and `((`.
-		const open: ("(" | "$(" | "${" | "$[" | "[" | "((")[] = [];
+	const commands = (from: number, nested: boolean, inside?: Open): number => {
+		const open: Open[] = inside ? [inside] : [];
+		// How many of `open` are a subshell or a substitution, kept as it
+		// changes, since counting them each step made a long line's walk
+		// quadratic.
+		let level = inside !== undefined && listOpens(inside) ? 1 : 0;
+		const push = (...kinds: Open[]): void => {
+			for (const kind of kinds) {
+				open.push(kind);
+				if (listOpens(kind)) level += 1;
+			}
+		};
+		const pop = (): Open | undefined => {
+			const kind = open.pop();
+			if (kind !== undefined && listOpens(kind)) level -= 1;
+			return kind;
+		};
+		// Where each command list open (this walk's, and each subshell or
+		// substitution in it) stands, for whether a `[` is a subscript's.
+		const lists: CommandPlace[] = [];
 		let word = false;
 		let at = from;
 		while (at < source.length) {
 			const body = bodyAt(at);
 			const char = source[at] ?? "";
 			// Inside `${...}` a `#`, a `<<` and a parenthesis are its text, and
-			// inside arithmetic a `#` and a `<<` are.
+			// inside arithmetic or a subscript a `#` and a `<<` are.
 			const top = open.at(-1);
 			const expansion = top === "${";
-			const arithmetic = top === "$[" || top === "[" || top === "((";
+			const arithmetic = top !== undefined && ARITHMETIC.has(top);
 			const text = expansion || arithmetic;
+			const place = text ? undefined : placeIn(lists, level, source, word, at);
 			if (body) {
 				at = body.end;
 				word = false;
+			} else if (char === "\\" && source[at + 1] === "\n") {
+				// A line continued, which bash reads as though it weren't there.
+				at += 2;
 			} else if (char === "\\" || source.startsWith("$$", at)) {
 				// An escape, or the shell's own PID, which opens nothing after it.
 				at += 2;
@@ -251,7 +276,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 				spans &&
 				(source.startsWith("${", at) || source.startsWith("$[", at))
 			) {
-				open.push(source.startsWith("${", at) ? "${" : "$[");
+				push(source.startsWith("${", at) ? "${" : "$[");
 				depth += 1;
 				at += 2;
 				word = true;
@@ -259,19 +284,45 @@ function scan(source: string, lines: OpenerLines): Scanned {
 				(char === "}" && expansion) ||
 				(char === "]" && top === "$[")
 			) {
-				open.pop();
+				pop();
 				depth -= 1;
 				at += 1;
 				word = true;
-			} else if (char === "[" && (top === "$[" || top === "[")) {
-				// Arithmetic counts its brackets, closing at the one that matches.
-				open.push("[");
+			} else if (
+				char === "[" &&
+				(top === "$[" || top === "[" || top === "a[")
+			) {
+				// Arithmetic and a subscript count their brackets, closing at the
+				// one that matches.
+				push("[");
 				at += 1;
-			} else if (char === "]" && top === "[") {
-				open.pop();
+			} else if (char === "]" && (top === "[" || top === "a[")) {
+				if (pop() === "a[") depth -= 1;
 				at += 1;
+				word = true;
+			} else if (
+				spans &&
+				char === "[" &&
+				place !== undefined &&
+				subscripted(source, place, word, at)
+			) {
+				// An array subscript in an assignment, which bash reads as
+				// arithmetic, blanks, lines and all, so a heredoc opened before it
+				// starts its body past it.
+				push("a[");
+				depth += 1;
+				at += 1;
+			} else if (
+				spans &&
+				source.startsWith("$((", at) &&
+				arithmeticCloses(source, at + 3)
+			) {
+				push("$((");
+				depth += 1;
+				at += 3;
+				word = true;
 			} else if (char === "$" && source[at + 1] === "(") {
-				open.push("$(");
+				push("$(");
 				depth += 1;
 				at += 2;
 				word = false;
@@ -279,47 +330,74 @@ function scan(source: string, lines: OpenerLines): Scanned {
 				at += 1;
 				word = true;
 			} else if (
+				char === "(" &&
+				(top === "((" || top === "$((" || top === "a(")
+			) {
+				// Parentheses nest in `((` and `$((`; inside `$[` and a subscript
+				// only brackets count, as bash reads them.
+				push("a(");
+				at += 1;
+			} else if (char === ")" && top === "a(") {
+				pop();
+				at += 1;
+			} else if (char === ")" && (top === "((" || top === "$((")) {
+				// Looked ahead to, so the next closes it too; where it doesn't, the
+				// shell reads a subshell in a subshell or a substitution.
+				depth -= 1;
+				if (source[at + 1] === ")") {
+					pop();
+					at += 2;
+					if (open.length === 0 && inside) return at;
+				} else {
+					open[open.length - 1] = top === "((" ? "(" : "$(";
+					level += 1;
+					if (top === "$((") depth += 1;
+					at += 1;
+				}
+				word = top === "$((";
+			} else if ((char === "(" || char === ")") && arithmetic) {
+				at += 1;
+			} else if (
 				spans &&
 				!word &&
 				source.startsWith("((", at) &&
 				!/[<>]/.test(source[at - 1] ?? "")
 			) {
-				// An arithmetic command, which the shell reads as one token; a
-				// process substitution's subshell is none.
-				open.push("((");
-				depth += 1;
+				// An arithmetic command, which the shell reads as one token when
+				// its parentheses close on `))`, and else as a subshell in a
+				// subshell; a process substitution's subshell is none.
+				if (arithmeticCloses(source, at + 2)) {
+					push("((");
+					depth += 1;
+				} else push("(", "(");
 				at += 2;
-			} else if (char === ")" && top === "((") {
-				depth -= 1;
-				if (source[at + 1] === ")") {
-					open.pop();
-					at += 2;
-				} else {
-					// One `)` closes no arithmetic, so the shell reads it again as a
-					// subshell in a subshell, the outer still open.
-					open[open.length - 1] = "(";
-					at += 1;
-				}
-				word = false;
 			} else if (char === "(") {
 				// A `$(` is read at its `$`, so an escaped `\$` or the PID before
 				// a parenthesis opens no substitution.
 				const substitution = /[<>]/.test(source[at - 1] ?? "");
-				open.push(substitution ? "$(" : "(");
+				const compound =
+					place !== undefined && assignsCompound(source, place, at);
+				push(substitution ? "$(" : "(");
 				if (substitution) depth += 1;
+				// A compound assignment's list, where bash reads a `[` starting a
+				// word as a subscript's.
+				if (compound) {
+					while (lists.length < level) lists.push(commandStart());
+					lists[level] = { ...commandStart(), compound: true };
+				}
 				at += 1;
 				word = false;
 			} else if (char === ")") {
-				if (!open.some((kind) => kind !== "${") && nested) return at;
-				while (open.at(-1) === "${") {
-					open.pop();
-					depth -= 1;
-				}
-				const closed = open.pop();
+				const closes = top === "(" || top === "$(";
+				if (nested && level === 0) return at;
+				const closed = closes ? pop() : undefined;
 				if (closed === "$(") depth -= 1;
 				word = closed === "$(";
 				at += 1;
+				// A `$((` read as a substitution closes on this one `)`.
+				if (inside && open.length === 0) return at;
 			} else {
+				// A subscript, like bash's, runs on past its line.
 				if (char === "\n") lineEnds(at);
 				word = !/[\s;&|<>]/.test(char);
 				at += 1;
@@ -333,8 +411,17 @@ function scan(source: string, lines: OpenerLines): Scanned {
 		let at = from;
 		while (at < source.length && source[at] !== '"') {
 			const char = source[at];
-			if (char === "\\") at += 2;
-			else if (char === "$" && source[at + 1] === "(") {
+			if (char === "\\" || source.startsWith("$$", at)) at += 2;
+			else if (
+				spans &&
+				source.startsWith("$((", at) &&
+				arithmeticCloses(source, at + 3)
+			) {
+				const outside = depth;
+				depth += 1;
+				at = commands(at + 3, true, "$((");
+				depth = outside;
+			} else if (char === "$" && source[at + 1] === "(") {
 				// What the substitution leaves open closes with it.
 				const outside = depth;
 				depth += 1;
@@ -351,6 +438,287 @@ function scan(source: string, lines: OpenerLines): Scanned {
 	commands(0, false);
 	return { heredocs, comments, ansi };
 }
+
+/**
+ * What `scan` has open: a subshell, a substitution, an expansion,
+ * arithmetic (`$[`, a bracket inside one, `((`, `$((` and a parenthesis
+ * inside any), and an array subscript.
+ */
+type Open = "(" | "$(" | "${" | "$[" | "[" | "((" | "$((" | "a(" | "a[";
+
+/** Whether `kind` opens a command list: a subshell or a substitution. */
+function listOpens(kind: Open): boolean {
+	return kind === "(" || kind === "$(";
+}
+
+/**
+ * How far past a `((` or `$((` {@link arithmeticCloses} looks for its
+ * close before reading it as arithmetic: past any arithmetic command a
+ * person writes, and short enough that a line of nested ones is walked
+ * in milliseconds.
+ */
+const ARITHMETIC_LOOKAHEAD = 4096;
+
+/**
+ * How deep {@link arithmeticCloses} follows parentheses and quotes
+ * before reading arithmetic, so a line of nested ones is never followed
+ * to its end from each.
+ */
+const ARITHMETIC_DEPTH = 64;
+
+/** What `scan` reads as arithmetic, whose `#` and `<<` are text. */
+const ARITHMETIC: ReadonlySet<Open> = new Set([
+	"$[",
+	"[",
+	"((",
+	"$((",
+	"a(",
+	"a[",
+]);
+
+/**
+ * Whether the parentheses from `from`, just past a `((` or `$((`, close
+ * on `))`, as bash looks ahead to read them as arithmetic: it counts
+ * parentheses past quotes, escapes and a substitution's comments to the
+ * one closing the second, and reads arithmetic only when another `)`
+ * follows it.
+ *
+ * Where this reading can't follow bash, a heredoc inside a substitution
+ * and a lookahead past {@link ARITHMETIC_LOOKAHEAD} or
+ * {@link ARITHMETIC_DEPTH}, it answers
+ * arithmetic, as `scan` read every `((` before it looked ahead: there a
+ * `#` and a `<<` are text, so a misreading shows the guard more of the
+ * line, never less, and the bound keeps nested ones from making the walk
+ * quadratic.
+ */
+function arithmeticCloses(source: string, from: number): boolean {
+	// Each parenthesis open, a substitution's, and each double quote.
+	const open: ("(" | "$(" | '"')[] = ["("];
+	let at = from;
+	while (at < source.length) {
+		if (at - from > ARITHMETIC_LOOKAHEAD || open.length > ARITHMETIC_DEPTH)
+			return true;
+		const char = source[at];
+		const top = open.at(-1);
+		if (char === "\\") at += 2;
+		else if (char === "$" && source[at + 1] === "'" && top !== '"') {
+			const end = ansiQuoted(source, at + 2);
+			if (end === undefined) return false;
+			at = end;
+		} else if (top === "$(" && source.startsWith("<<", at)) return true;
+		else if (char === "$" && source[at + 1] === "(") {
+			open.push("$(");
+			at += 2;
+		} else if (char === "`" || (char === "'" && top !== '"')) {
+			const close = source.indexOf(char, at + 1);
+			if (close < 0) return false;
+			at = close + 1;
+		} else if (char === '"') {
+			if (top === '"') open.pop();
+			else open.push('"');
+			at += 1;
+		} else if (top === '"') at += 1;
+		else if (
+			char === "#" &&
+			top === "$(" &&
+			/[\s;&|()]/.test(source[at - 1] ?? "")
+		) {
+			const close = source.indexOf("\n", at);
+			at = close < 0 ? source.length : close;
+		} else {
+			if (char === "(") open.push("(");
+			if (char === ")") {
+				open.pop();
+				if (open.length === 0) return source[at + 1] === ")";
+			}
+			at += 1;
+		}
+	}
+	return false;
+}
+
+/**
+ * Where a command list stands as `scan` walks it: whether a word
+ * starting now would sit where bash reads an assignment, and the word
+ * under way, where it started and whether it started there. `previous`
+ * is the word before, when it was short enough to be one bash reserves,
+ * and `previousAssigns` whether it was an assignment. `step` is where the
+ * walk's last step in this list began, and `before` whether a word was
+ * under way then. A compound assignment's list is `compound`.
+ */
+interface CommandPlace {
+	assigning: boolean;
+	wordAt: number | undefined;
+	wordAssigning: boolean;
+	previous: string | undefined;
+	previousAssigns: boolean;
+	step: number | undefined;
+	before: boolean;
+	compound?: true;
+}
+
+/**
+ * The place of the command list the walk is in at `at`, `level`
+ * subshells and substitutions deep, first followed past the walk's last
+ * step in it: a word starting or ending there, or a separator.
+ */
+function placeIn(
+	lists: CommandPlace[],
+	level: number,
+	source: string,
+	word: boolean,
+	at: number,
+): CommandPlace {
+	// A list closed since is gone; one opened since starts a command.
+	lists.length = Math.min(lists.length, level + 1);
+	while (lists.length < level) lists.push(commandStart());
+	const place = lists[level] ?? commandStart();
+	lists[level] = place;
+	if (place.step !== undefined) {
+		const char = source[place.step] ?? "";
+		if (!place.before && word) {
+			place.wordAt = place.step;
+			place.wordAssigning = place.assigning;
+		} else if (place.before && !word && place.wordAt !== undefined) {
+			// Only a short word is read whole, so a long one costs nothing.
+			const ended =
+				place.step - place.wordAt <= RESERVED_LENGTH
+					? source.slice(place.wordAt, place.step)
+					: undefined;
+			const assigns = assignsAt(source, place.wordAt, place.step);
+			if (char === " " || char === "\t")
+				place.assigning =
+					place.wordAssigning && keepsAssigning(assigns, ended, place);
+			place.previous = ended;
+			place.previousAssigns = assigns;
+			place.wordAt = undefined;
+		}
+		if (!word && /[;&|\n(]/.test(char)) {
+			place.assigning = true;
+			place.previous = undefined;
+			place.previousAssigns = false;
+		} else if (!word && /[<>]/.test(char)) place.assigning = false;
+	}
+	place.step = at;
+	place.before = word;
+	return place;
+}
+
+/** A command list's place before its first step: a command's start. */
+function commandStart(): CommandPlace {
+	return {
+		assigning: true,
+		wordAt: undefined,
+		wordAssigning: false,
+		previous: undefined,
+		previousAssigns: false,
+		step: undefined,
+		before: false,
+	};
+}
+
+/**
+ * Whether the `[` at `at` opens an array subscript: the word under way
+ * is a bare name, started where bash reads an assignment, or the `[`
+ * starts a word in a compound assignment's list. Anywhere else, a
+ * declaring builtin's word included, it's a glob's.
+ */
+function subscripted(
+	source: string,
+	place: CommandPlace,
+	word: boolean,
+	at: number,
+): boolean {
+	if (!word) return place.compound === true;
+	return (
+		place.wordAt !== undefined &&
+		place.wordAssigning &&
+		nameEnd(source, place.wordAt) === at
+	);
+}
+
+/**
+ * Whether the `(` at `at` opens a compound assignment's list: the word
+ * under way assigns, started where bash reads an assignment, and ends
+ * on its `=`.
+ */
+function assignsCompound(
+	source: string,
+	place: CommandPlace,
+	at: number,
+): boolean {
+	return (
+		place.wordAt !== undefined &&
+		place.wordAssigning &&
+		source[at - 1] === "=" &&
+		assignsAt(source, place.wordAt, at)
+	);
+}
+
+/**
+ * Whether a word ended by a blank leaves the next where an assignment
+ * may stand: an assignment, or past none, a reserved word a command may
+ * follow (`time`'s `-p` and `--` included) or the name `coproc` gives,
+ * as bash's `reserved_word_acceptable` reads them. Past an assignment a
+ * reserved word is a program's name.
+ */
+function keepsAssigning(
+	assigns: boolean,
+	ended: string | undefined,
+	before: Pick<CommandPlace, "previous" | "previousAssigns">,
+): boolean {
+	if (assigns) return true;
+	if (before.previousAssigns || ended === undefined) return false;
+	const { previous } = before;
+	return (
+		ASSIGNABLE_AFTER.has(ended) ||
+		(ended === "-p" && previous === "time") ||
+		(ended === "--" && (previous === "time" || previous === "-p")) ||
+		previous === "coproc"
+	);
+}
+
+/**
+ * Whether the word from `from` to `to` assigns, its name subscripted or
+ * not, read without copying it unless its name is subscripted.
+ */
+function assignsAt(source: string, from: number, to: number): boolean {
+	const end = nameEnd(source, from);
+	if (end === undefined || end >= to) return false;
+	if (source[end] === "[")
+		return SUBSCRIPTED_ASSIGNMENT.test(source.slice(from, to));
+	return source.startsWith("=", end) || source.startsWith("+=", end);
+}
+
+/** Where a name starting at `from` ends, if one starts there. */
+function nameEnd(source: string, from: number): number | undefined {
+	NAME.lastIndex = from;
+	return NAME.test(source) ? NAME.lastIndex : undefined;
+}
+
+/** A shell name, matched where its `lastIndex` says. */
+const NAME = /[A-Za-z_]\w*/y;
+
+/** A word that assigns to a subscripted name. */
+const SUBSCRIPTED_ASSIGNMENT = /^[A-Za-z_]\w*\[[\s\S]*\]\+?=/;
+
+/** The longest word bash reserves, past which a word is read as none. */
+const RESERVED_LENGTH = 8;
+
+/** The reserved words a command, and so an assignment, may follow. */
+const ASSIGNABLE_AFTER: ReadonlySet<string> = new Set([
+	"if",
+	"then",
+	"elif",
+	"else",
+	"while",
+	"until",
+	"do",
+	"!",
+	"{",
+	"time",
+	"coproc",
+]);
 
 /**
  * A `$'...'` string from past its quote, to past its close, where a
