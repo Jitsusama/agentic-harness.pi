@@ -90,7 +90,7 @@ export function placedInGateLine(
 	jobs: readonly Job[],
 	line: GateLine,
 	read: LineReaders,
-): { readonly jobs: readonly Job[]; readonly heldOutside: number } {
+): { readonly jobs: Job[]; readonly heldOutside: number } {
 	const walking = jobs.flatMap((job) => {
 		if (job.kind !== "world-walk" || job.started === undefined) return [];
 		if (job.answered) return [];

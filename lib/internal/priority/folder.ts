@@ -363,9 +363,9 @@ export function queueFolder(
 	 * (gate-line.ts); as they were where the gate keeps no line here.
 	 */
 	const lined = (
-		given: readonly Job[],
+		given: Job[],
 		reading: Reading,
-	): { readonly jobs: readonly Job[]; readonly room: Reading } => {
+	): { readonly jobs: Job[]; readonly room: Reading } => {
 		const line = processes.gateLine?.();
 		const startedBy = processes.startedBy;
 		if (line === undefined || startedBy === undefined) {
