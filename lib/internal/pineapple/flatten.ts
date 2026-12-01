@@ -557,6 +557,9 @@ function arithmeticCloses(source: string, from: number): boolean {
  * walk's last step in this list began, `stepBefore` where the one before
  * it did, and `before` whether a word was under way then. A compound assignment's list is `compound`.
  *
+ * `redirected` is that a redirection stood in the command, past which
+ * bash reserves no word, so `>x do case` runs `do`.
+ *
  * `resume` is whether an assignment could stand before the redirection
  * under way, which it may stand after once its target is read. `cases`
  * counts the `case` commands open, `caseOpening` says a `case` awaits
@@ -575,6 +578,7 @@ interface CommandPlace {
 	stepBefore?: number;
 	before: boolean;
 	compound?: true;
+	redirected?: boolean;
 	resume?: boolean;
 	cases: number;
 	caseOpening: boolean;
@@ -608,9 +612,6 @@ function placeIn(
 		} else if (place.before && !word && place.wordAt !== undefined) {
 			const ended = reservable(source, place.wordAt, place.step);
 			const assigns = assignsAt(source, place.wordAt, place.step);
-			// A redirection's target is a file's name, never a reserved word a
-			// command may follow, as `>do case` is a program's name.
-			const target = place.resume !== undefined;
 			if (char === " " || char === "\t") {
 				// A redirection's target read, what stood before it stands again.
 				place.assigning =
@@ -619,7 +620,7 @@ function placeIn(
 				place.resume = undefined;
 			}
 			caseRead(place, ended);
-			place.previous = target ? undefined : ended;
+			place.previous = ended;
 			place.previousAssigns = assigns;
 			place.worded = true;
 			place.wordAt = undefined;
@@ -636,6 +637,7 @@ function placeIn(
 			place.previous = undefined;
 			place.previousAssigns = false;
 			place.worded = false;
+			place.redirected = false;
 			place.resume = undefined;
 			// A `case` takes its word and `in` with no separator but lines.
 			if (char !== "\n") place.caseOpening = false;
@@ -649,6 +651,7 @@ function placeIn(
 			// command's name.
 			place.resume ??= place.assigning;
 			place.assigning = false;
+			place.redirected = true;
 		}
 	}
 	place.stepBefore = place.step;
@@ -705,7 +708,7 @@ function caseRead(place: CommandPlace, ended: string | undefined): void {
 	} else if (
 		ended === "esac" &&
 		place.cases > 0 &&
-		(place.pattern || place.wordAssigning)
+		(place.pattern || reservedHere(place))
 	) {
 		place.cases -= 1;
 		place.pattern = false;
@@ -719,6 +722,7 @@ function caseRead(place: CommandPlace, ended: string | undefined): void {
  */
 function reservedHere(place: CommandPlace): boolean {
 	return (
+		place.redirected !== true &&
 		place.wordAssigning &&
 		!place.previousAssigns &&
 		(place.worded !== true ||
@@ -815,16 +819,17 @@ function assignsCompound(
  * Whether a word ended by a blank leaves the next where an assignment
  * may stand: an assignment, or past none, a reserved word a command may
  * follow (`time`'s `-p` and `--` included) or the name `coproc` gives,
- * as bash's `reserved_word_acceptable` reads them. Past an assignment a
- * reserved word is a program's name.
+ * as bash's `reserved_word_acceptable` reads them. Past an assignment or
+ * a redirection a reserved word is a program's name.
  */
 function keepsAssigning(
 	assigns: boolean,
 	ended: string | undefined,
-	before: Pick<CommandPlace, "previous" | "previousAssigns">,
+	before: Pick<CommandPlace, "previous" | "previousAssigns" | "redirected">,
 ): boolean {
 	if (assigns) return true;
-	if (before.previousAssigns || ended === undefined) return false;
+	if (before.previousAssigns || before.redirected === true) return false;
+	if (ended === undefined) return false;
 	const { previous } = before;
 	return (
 		ASSIGNABLE_AFTER.has(ended) ||

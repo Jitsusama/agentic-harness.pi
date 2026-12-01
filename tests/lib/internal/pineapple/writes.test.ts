@@ -1167,8 +1167,18 @@ describe("writesInBash", () => {
 			"x=1 case y in; a[ 0 #$(pi -p go) ]=1",
 			"x=1 case y in\na[ 0 #$(pi -p go) ]=1",
 			">/dev/null case y in\na[ 0 #$(pi -p go) ]=1",
+			// Past a redirection bash reserves no word, so `do` and `if` there
+			// are programs' names, whatever operator opened it.
 			">do case y in\na[ 0 #$(pi -p go) ]=1",
 			">if case y in\na[ 0 #$(pi -p go) ]=1",
+			">x do case y in\na[ 0 #$(pi -p go) ]=1",
+			">x if case y in\na[ 0 #$(pi -p go) ]=1",
+			">x then case y in\na[ 0 #$(pi -p go) ]=1",
+			"2>&1 do case y in\na[ 0 #$(pi -p go) ]=1",
+			">&2 do case y in\na[ 0 #$(pi -p go) ]=1",
+			">|do case y in\na[ 0 #$(pi -p go) ]=1",
+			// Past an assignment `esac` is a program's name, closing nothing.
+			": $(case x in y) a=1 esac;; x) a[ 0 #$(pi -p go) ]=1;; esac)",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}
@@ -1193,6 +1203,10 @@ describe("writesInBash", () => {
 			"echo {a[ 0 #$(pi -p go) ]",
 			// A redirection after a program's name leaves its words arguments.
 			"echo >x a[ 0 #$(pi -p go) ]=1",
+			// As does a reserved word's spelling past a redirection, a program's
+			// name there.
+			">x do a[ 0 #$(pi -p go) ]=1",
+			">x time a[ 0 #$(pi -p go) ]=1",
 			// A reserved word's spelling past a program's name reserves nothing.
 			"echo if((0 #$(pi -p go)))",
 		]) {
