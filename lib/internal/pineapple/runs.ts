@@ -24,10 +24,15 @@ import {
 	takesNext,
 } from "./options.ts";
 
-/** What a command runs: its words, or a line a shell reads. */
+/**
+ * What a command runs: its words, a line a shell reads, or, where its
+ * words read more than one way and which one runs isn't known from
+ * them, each reading, every one of which is judged.
+ */
 export type Runs =
 	| { readonly argv: string[]; readonly opaque?: string }
-	| { readonly line: string; readonly opaque?: string };
+	| { readonly line: string; readonly opaque?: string }
+	| { readonly either: readonly Runs[]; readonly opaque?: string };
 
 /** Shells, whose `-c` runs a line of its own. */
 export const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
@@ -154,18 +159,18 @@ const LAUNCHERS = new Map<string, Options>([
  * Programs that run a command after their options and one word of
  * their own, the cpus `taskset` pins it to or the priority `chrt` gives
  * it. Given `-p`, the word left is a running process's id, which
- * starts nothing. A word of their own that only `own` may be is
- * skipped only when it is one: chrt's priority is a number, and a
- * policy that takes none may be given none.
+ * starts nothing. One whose word `mayLack` may be left out, as chrt's
+ * priority is for a policy that takes none, is read both with it and
+ * without.
  */
-const PINNERS = new Map<string, Options & { readonly own?: RegExp }>([
+const PINNERS = new Map<string, Options & { readonly mayLack?: boolean }>([
 	["taskset", { letters: "" }],
 	[
 		"chrt",
 		{
 			letters: "TPD",
 			long: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]),
-			own: /^\d+$/,
+			mayLack: true,
 		},
 	],
 ]);
@@ -305,12 +310,12 @@ const SCRIPT: LineOptions = {
 };
 
 /**
- * Every script's options, BSD's `-t 0` and util-linux's `-c line` each
- * taking a value: past them, its file and the words it runs.
+ * BSD's and macOS's script's options, `-t 0` taking a value, read with
+ * util-linux's: past them, its file and the words it runs.
  */
-const SCRIPT_READ: Options = {
-	letters: `${SCRIPT.letters}tc`,
-	long: new Set([...(SCRIPT.long ?? []), ...SCRIPT.lines]),
+const SCRIPT_WORDS: Options = {
+	letters: `${SCRIPT.letters}t`,
+	long: SCRIPT.long,
 };
 
 /** The line su runs, as `givenLine` reads it. */
@@ -523,8 +528,10 @@ export function runs(name: string, args: string[]): Runs | undefined {
 	const pinner = PINNERS.get(name);
 	if (pinner !== undefined) {
 		const end = optionsEnd(args, pinner);
-		const own = pinner.own?.test(args[end] ?? "") ?? true;
-		return argvFrom(args.slice(own ? end + 1 : end));
+		return eitherOf([
+			argvFrom(args.slice(end + 1)),
+			pinner.mayLack ? argvFrom(args.slice(end)) : undefined,
+		]);
 	}
 	const launcher = LAUNCHERS.get(name);
 	return launcher === undefined
@@ -560,16 +567,15 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 	[
 		"script",
 		(args) => {
-			// Past script's options and its file, BSD's runs the words that
-			// follow as a command, -c among them its own; util-linux's
-			// refuses a second word there but still reads options after the
-			// file, its line from a -c among them.
-			const end = optionsEnd(args, SCRIPT_READ);
-			const after = args.slice(end + 1);
-			const command = after[0] !== undefined && !after[0].startsWith("-");
-			const line = givenLine(command ? args.slice(0, end) : args, SCRIPT);
-			if (line !== undefined) return { line };
-			return command ? argvFrom(after) : undefined;
+			// util-linux's runs the line a -c gives it, wherever the -c sits;
+			// BSD's has no -c and runs the words after its file, a -c among
+			// them that command's own. Which script this is isn't known from
+			// its words, so both readings are judged.
+			const line = givenLine(args, SCRIPT);
+			return eitherOf([
+				line === undefined ? undefined : { line },
+				argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1)),
+			]);
 		},
 	],
 ]);
@@ -774,4 +780,11 @@ function terminals(): [string, (args: string[]) => Runs | undefined][] {
 /** The words a runner runs, or nothing when there are none. */
 function argvFrom(argv: string[]): Runs | undefined {
 	return argv.length === 0 ? undefined : { argv };
+}
+
+/** What a command runs read each of `readings`' ways, those that run something. */
+function eitherOf(readings: (Runs | undefined)[]): Runs | undefined {
+	const found = readings.filter((ran) => ran !== undefined);
+	if (found.length < 2) return found[0];
+	return { either: found };
 }

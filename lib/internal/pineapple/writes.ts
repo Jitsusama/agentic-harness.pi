@@ -35,6 +35,7 @@ import {
 	uncommented,
 } from "./flatten.ts";
 import {
+	type Runs,
 	ranAtLast,
 	readsStdin,
 	runs,
@@ -689,14 +690,33 @@ function launchedBy(
 ): ((dir: string | undefined) => WriteCall[]) | undefined {
 	const ran = runs(name, args);
 	if (ran === undefined) return undefined;
-	return (dir) => {
-		const at = ran.opaque === undefined ? dir : undefined;
-		const writes =
-			"line" in ran
+	return (dir) => writesRun(ran, dir);
+}
+
+/**
+ * What `ran` writes run in `dir`: of a command its words read more than
+ * one way, what any reading writes, each once.
+ */
+function writesRun(ran: Runs, dir: string | undefined): WriteCall[] {
+	const at = ran.opaque === undefined ? dir : undefined;
+	const writes =
+		"either" in ran
+			? onceEach(ran.either.flatMap((one) => writesRun(one, at)))
+			: "line" in ran
 				? writesInLine(ran.line, at)
 				: writeIn(unwrapped(ran.argv), at);
-		return ran.opaque === undefined ? writes : startsBy(ran.opaque, writes);
-	};
+	return ran.opaque === undefined ? writes : startsBy(ran.opaque, writes);
+}
+
+/** `writes` with each write said once, in the order first said. */
+function onceEach(writes: WriteCall[]): WriteCall[] {
+	const seen = new Set<string>();
+	return writes.filter((write) => {
+		const key = JSON.stringify(write);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 /** git's options before its verb that take the next word as their value. */

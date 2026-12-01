@@ -414,6 +414,8 @@ describe("writesInBash", () => {
 		// A policy that takes no priority may be given none.
 		held("chrt --other pi -p go", "pi");
 		held("chrt -b pi -p go", "pi");
+		// chrt takes a signed priority as well as a bare one.
+		held("chrt -b +0 pi -p go", "pi");
 		held("chrt -d -T 1000 -P 2000 -D 2000 0 pi -p go", "pi");
 		held(
 			"chrt --deadline --sched-runtime 1000 --sched-period 2000 --sched-deadline 2000 0 pi -p go",
@@ -432,6 +434,10 @@ describe("writesInBash", () => {
 		held("script -q /dev/null taskset -c 1 pi -p go", "pi");
 		// util-linux's reads a -c given after its file.
 		held("script -q /dev/null -c 'pi -p go'", "pi");
+		// util-linux's -t takes its file only joined, so -c is the next word.
+		held("script -t -c 'pi -p go' log", "pi");
+		// An abbreviated long option names no value the guard knows of.
+		held("script --log-o log out -c 'pi -p go'", "pi");
 		held("script --command='pi -p go' /dev/null", "pi");
 		held("mycelium start --need machine=mac -- worker", "mycelium start");
 		held("mycelium carry QEST-X --to mac", "mycelium carry");
