@@ -32,6 +32,8 @@ import {
 	flatten,
 	heredocRuns,
 	inlined,
+	OPENER_LINES,
+	type OpenerLines,
 	uncommented,
 } from "./flatten.ts";
 import { type Runs, runs, SHELLS, unwrapped } from "./runs.ts";
@@ -427,25 +429,73 @@ export function writesInBash(command: string, cwd: string): WriteCall[] {
  * left without a directory, rather than read from this process's own.
  */
 function writesInLine(command: string, cwd: string | undefined): WriteCall[] {
+	// Where a heredoc's opener line ends moves with every substitution
+	// on it, which a misread one would move wrongly, so a line whose two
+	// readings differ is read both ways and every write either finds is
+	// kept. A line whose heredocs read alike either way is read once.
+	const [shell, newlines] = OPENER_LINES.map((lines) => readAs(command, lines));
+	if (shell === undefined || newlines === undefined) return [];
+	const readings = sameReading(shell, newlines) ? [shell] : [shell, newlines];
+	// Each substitution's line once, however many readings find it.
+	const substituted = [
+		...new Set(readings.flatMap((reading) => reading.substituted)),
+	].flatMap((inner) => writesInLine(inner, undefined));
+	const writes = readings.map((reading) => reading.writes(cwd));
+	const [first = [], ...others] = writes;
+	const seen = new Set(first.map((write) => JSON.stringify(write)));
+	const more = others.flat().filter((write) => {
+		const key = JSON.stringify(write);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+	return [...first, ...more, ...substituted];
+}
+
+/** A line as read with its opener lines ending one way. */
+interface Reading {
+	readonly plain: string;
+	readonly source: string;
+	/**
+	 * What a substitution runs in double quotes or an unquoted heredoc,
+	 * none when the line is searched by pattern.
+	 */
+	readonly substituted: string[];
+	readonly writes: (cwd: string | undefined) => WriteCall[];
+}
+
+/** The line read with its heredocs' opener lines ending as `lines` says. */
+function readAs(command: string, lines: OpenerLines): Reading {
 	// Comments, `$'...'` strings and heredocs, which the command model
 	// misreads, go first.
-	const plain = ansiUnquoted(uncommented(command));
-	const source = inlined(plain);
-	const flat = flatten(source);
-	// What a substitution runs in double quotes or an unquoted heredoc,
-	// where isn't known, read before its heredocs were inlined, which
-	// left those in double quotes bodiless.
-	const substituted = [
-		...flatten(plain).substituted,
-		...heredocRuns(plain),
-	].flatMap((inner) => writesInLine(inner, undefined));
+	const plain = ansiUnquoted(uncommented(command, lines), lines);
+	const source = inlined(plain, lines);
 	const line = defusedLine(source);
-	if (line.supported) return [...writesOf(line, cwd), ...substituted];
-	const flattened = defusedLine(flat.line);
-	if (!flattened.supported) return patternWrites(source);
-	// Its structure moves offsets and may move directories, so no
-	// command in it is said to run anywhere known.
-	return [...writesOf(flattened, undefined), ...substituted];
+	const flattened = line.supported
+		? line
+		: defusedLine(flatten(source, lines).line);
+	// Where isn't known, so this is read before its heredocs were inlined,
+	// which left those in double quotes bodiless.
+	const substituted = flattened.supported
+		? [...flatten(plain, lines).substituted, ...heredocRuns(plain, lines)]
+		: [];
+	const writes = (cwd: string | undefined) => {
+		if (line.supported) return writesOf(line, cwd);
+		if (!flattened.supported) return patternWrites(source);
+		// Its structure moves offsets and may move directories, so no
+		// command in it is said to run anywhere known.
+		return writesOf(flattened, undefined);
+	};
+	return { plain, source, substituted, writes };
+}
+
+/** Whether two readings of a line find the same heredocs in it. */
+function sameReading(one: Reading, other: Reading): boolean {
+	return (
+		one.plain === other.plain &&
+		one.source === other.source &&
+		one.substituted.join("\0") === other.substituted.join("\0")
+	);
 }
 
 /** A `<<` that is no here-string's `<<<`. */
