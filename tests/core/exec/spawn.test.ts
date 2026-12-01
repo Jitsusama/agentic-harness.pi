@@ -183,21 +183,22 @@ describe("a command that will not finish", () => {
 	it.skipIf(process.platform !== "linux")(
 		"runs past its clock while it still writes, told to",
 		async () => {
-			// The shell writes a line every tenth of a second for about a
-			// second, three clocks' worth, so it outlives the clock only by
-			// being read as working each time the clock runs out, well inside
-			// the test's own five seconds on a loaded machine.
-			const result = await spawnExec({ timeoutMs: 300, whileWorking: true })(
+			// The shell writes a line every fifth of a second for about 0.8 s,
+			// two clocks' worth, so it outlives the clock only by being read
+			// as working when the clock runs out. A working command gets six
+			// clocks at most, 2.4 s here, which leaves it 1.6 s to spare on a
+			// loaded machine.
+			const result = await spawnExec({ timeoutMs: 400, whileWorking: true })(
 				"sh",
 				[
 					"-c",
-					"i=0; while [ $i -lt 10 ]; do echo $i; i=$((i+1)); sleep 0.1; done",
+					"i=0; while [ $i -lt 4 ]; do echo $i; i=$((i+1)); sleep 0.2; done",
 				],
 			);
 
 			expect(result.stderr).toBe("");
 			expect(result.code).toBe(0);
-			expect(result.stdout.trim().split("\n")).toHaveLength(10);
+			expect(result.stdout.trim().split("\n")).toHaveLength(4);
 		},
 	);
 

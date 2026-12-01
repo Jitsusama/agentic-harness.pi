@@ -8,6 +8,7 @@
 
 import { spawn } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -170,20 +171,25 @@ describe.runIf(process.platform === "linux")("a process group's work", () => {
 	it("moves while its process only computes, reading and writing nothing", async () => {
 		// A loop on the shell's own builtins makes no read or write, so
 		// only its processor ticks can say it works, as git compressing
-		// deltas does.
-		const child = spawn("sh", ["-c", "while :; do :; done"], {
-			detached: true,
-			stdio: "ignore",
-		});
+		// deltas does. It makes its marker once, just before the loop.
+		const folder = mkdtempSync(join(tmpdir(), "group-io-"));
+		folders.push(folder);
+		const looping = join(folder, "looping");
+		const child = spawn(
+			"sh",
+			["-c", ': > "$1"; while :; do :; done', "sh", looping],
+			{ detached: true, stdio: "ignore" },
+		);
 		const pid = child.pid;
 		if (pid === undefined) throw new Error("the shell never started");
 		started.push(pid);
 		// Starting reads its libraries and faults in pages, which would move
-		// the figure without a tick, so it is first read once everything
-		// but its ticks has held still between two looks.
+		// the figure without a tick, so it is first read only once its
+		// marker says it has reached its loop, and everything but its ticks
+		// has then held still between two looks.
 		let before: string | undefined;
-		await until("the spinning shell's start to settle", () => {
-			const now = untickedOf(pid);
+		await until("the spinning shell to reach its loop and settle", () => {
+			const now = existsSync(looping) ? untickedOf(pid) : undefined;
 			const same = now !== undefined && now === before;
 			before = now;
 			return same;
