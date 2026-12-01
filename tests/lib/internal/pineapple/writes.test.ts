@@ -829,11 +829,11 @@ describe("writesInBash", () => {
 			"sudo --chr / pi -p go",
 			"run0 --us joel pi -p go",
 			"run0 --area work pi -p go",
-			"ionice --cl 3 pi -p go",
+			"ionice --classd 4 pi -p go",
 			"time --f %e pi -p go",
 			"stdbuf --output L pi -p go",
 			"stdbuf --o L pi -p go",
-			"systemd-run --user --sl app.slice pi -p go",
+			"systemd-run --user --desc x pi -p go",
 			"systemd-run --path-property X=y pi -p go",
 			"systemd-run -C work pi -p go",
 			"flock --wa 5 /tmp/l pi -p go",
@@ -842,6 +842,15 @@ describe("writesInBash", () => {
 			"watch -s shots pi -p go",
 			"echo 'pi -p go' | sudo --lo",
 			"echo 'pi -p go' | sudo --sh",
+		]) {
+			held(command, "pi");
+		}
+		// A start of a valued option names a valueless one on a version that
+		// lacks it, as --r names --remain-after-exit on a systemd-run older
+		// than --root-directory, so the word after it may be the command.
+		for (const command of [
+			"systemd-run --r pi -p go",
+			"flock --s /tmp/l pi -p go",
 		]) {
 			held(command, "pi");
 		}
@@ -872,6 +881,13 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | bash -c sh", "pi");
 		held("echo 'pi -p go' | bash -c 'cd /tmp && sh'", "pi");
 		held("echo 'pi -p go' | ssh mac 'su -c bash'", "ssh pi");
+		// So does one inside a group, a subshell or a conditional.
+		held("echo 'pi -p go' | su -c '{ bash; }'", "pi");
+		held("echo 'pi -p go' | su -c '(cd /tmp && bash)'", "pi");
+		held(
+			"echo 'pi -p go' | script -qc 'if true; then bash; fi' /dev/null",
+			"pi",
+		);
 		// Past su's `--`, the user, then the shell's own words.
 		held("su -- joel -c 'pi -p go'", "pi");
 		held("su joel -- -c 'pi -p go'", "pi");
@@ -882,6 +898,8 @@ describe("writesInBash", () => {
 			"su -- joel",
 			"su joel -- -c ls",
 			"echo x | script -qc bash /dev/null",
+			// BSD's script has no -c, so it refuses this and runs nothing.
+			"echo 'pi -p go' | script -qc ls",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}

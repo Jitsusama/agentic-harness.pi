@@ -27,11 +27,14 @@ import {
 	XARGS,
 } from "./launchers.ts";
 import {
+	bothWays,
 	givenLine,
 	type LineOptions,
 	named,
 	type Options,
 	optionsEnd,
+	shortened,
+	shortenedAt,
 	takesNext,
 } from "./options.ts";
 
@@ -215,6 +218,7 @@ export function unwrapped(argv: string[]): string[] {
 		const word = (words[at] ?? "").split("/").at(-1) ?? "";
 		if (word === "command" && LOOKS_UP.test(words[at + 1] ?? "")) return [];
 		if (word === "env") {
+			const env = at;
 			at += 1;
 			while (at < words.length) {
 				const next = words[at] ?? "";
@@ -227,6 +231,8 @@ export function unwrapped(argv: string[]): string[] {
 					];
 					break;
 				}
+				// Read each way by `runs`.
+				if (shortened(next, ENV)) return words.slice(env);
 				if (next.startsWith("-")) at += takesNext(next, ENV) ? 2 : 1;
 				else if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(next)) at += 1;
 				else break;
@@ -238,11 +244,13 @@ export function unwrapped(argv: string[]): string[] {
 			continue;
 		}
 		if (word === "su")
-			return suLine(words.slice(at + 1)) === undefined
+			return suLine(words.slice(at + 1)) === undefined &&
+				shortenedAt(words, SU, at + 1, true) === undefined
 				? OPENED
 				: words.slice(at);
 		const wrapper = WRAPPERS.get(word);
 		if (wrapper === undefined) break;
+		if (shortenedAt(words, wrapper, at + 1) !== undefined) break;
 		const end = optionsEnd(words, wrapper, at + 1) + wrapper.takes;
 		const opens = OPENS_SHELL.get(word);
 		if (
@@ -315,8 +323,45 @@ export function shellOptions(args: string[]): {
 	return { end: args.length, line, stdin };
 }
 
+/**
+ * The programs whose long options are read from any start of their
+ * names, and those that read their options among their other words.
+ */
+const ABBREVIATING = new Map<string, Options>(
+	(
+		[
+			...WRAPPERS,
+			["env", ENV],
+			...LAUNCHERS,
+			...PINNERS,
+			["flock", FLOCK],
+			["watch", WATCH],
+			["xargs", XARGS],
+			["su", SU],
+			["script", SCRIPT_WORDS],
+		] satisfies [string, Options][]
+	).filter(([, options]) => options.abbreviates === true),
+);
+const PERMUTES = new Set(["su", "script"]);
+
+/**
+ * A program given a shortened valued option (`shortenedAt`) read each
+ * way it may be, every reading judged; none when it is given none.
+ */
+function eachWay(name: string, args: string[]): Runs | undefined {
+	const options = ABBREVIATING.get(name);
+	if (options === undefined) return undefined;
+	const at = shortenedAt(args, options, 0, PERMUTES.has(name));
+	if (at === undefined) return undefined;
+	return eitherOf(
+		bothWays(args, at, options).map((read) => ({ argv: [name, ...read] })),
+	);
+}
+
 /** What a command runs of another command, if it runs one. */
 export function runs(name: string, args: string[]): Runs | undefined {
+	const read = eachWay(name, args);
+	if (read !== undefined) return read;
 	if (SHELLS.has(name)) {
 		// The line is the first word past the options, wherever `-c` sat.
 		const { end, line } = shellOptions(args);
@@ -400,17 +445,35 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 			// BSD's has no -c and runs the words after its file, a -c among
 			// them that command's own. Which script this is isn't known from
 			// its words, so both readings are judged. A reading given no command
-			// opens a shell, which reads what is piped in.
+			// opens a shell, which reads what is piped in. BSD's refuses a -c
+			// among its own options, running nothing.
 			const line = givenLine(args, SCRIPT);
-			const words = argvFrom(args.slice(optionsEnd(args, SCRIPT_WORDS) + 1));
+			const end = optionsEnd(args, SCRIPT_WORDS);
+			const words = argvFrom(args.slice(end + 1));
+			const refused = args.slice(0, end).some(ownLine);
 			if (line === undefined && words === undefined) return { argv: OPENED };
 			return eitherOf([
 				line === undefined ? { argv: OPENED } : { line },
-				words ?? { argv: OPENED },
+				refused ? undefined : (words ?? { argv: OPENED }),
 			]);
 		},
 	],
 ]);
+
+/**
+ * Whether one of script's option words is util-linux's line option: a
+ * start of `--command`, or a `-c` in a cluster before any letter that
+ * takes the rest as its value.
+ */
+function ownLine(word: string): boolean {
+	if (word.startsWith("--"))
+		return named(word.split("=")[0] ?? word, SCRIPT.lines, SCRIPT);
+	for (const letter of word.slice(1)) {
+		if (letter === "c") return true;
+		if (SCRIPT_WORDS.letters.includes(letter)) return false;
+	}
+	return false;
+}
 
 /** `nix shell …` and `nix develop …`, whose `-c` runs the words after it. */
 function nixRuns(args: string[]): Runs | undefined {
