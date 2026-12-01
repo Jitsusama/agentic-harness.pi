@@ -78,6 +78,8 @@ const idle: {
 	partly?: string;
 	/** The run takes no tree and only deletes a settled branch. */
 	takesNone?: boolean;
+	/** How many kept idle trees the run passed over unjudged. */
+	stood?: number;
 } = {};
 
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
@@ -134,6 +136,7 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 			],
 			kept: [...keeps],
 			...(idle.partly === undefined ? {} : { idleUnjudged: idle.partly }),
+			...(idle.stood === undefined ? {} : { idleStood: idle.stood }),
 		};
 	},
 }));
@@ -164,6 +167,7 @@ beforeEach(() => {
 	delete idle.failed;
 	delete idle.partly;
 	delete idle.takesNone;
+	delete idle.stood;
 	keeps.length = 0;
 	host = installTestHost();
 });
@@ -455,6 +459,20 @@ it("counts each reason naming its tree's branch, lock or folder as one reason, a
 		"git can't read its folder": 5,
 	});
 	expect(line.held, "the trees a lock kept, and which lock").toEqual(locked);
+});
+
+it("says how many kept idle trees it passed over unjudged", async () => {
+	idle.stood = 828;
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		idleStood?: number;
+	};
+	expect(line.idleStood, "the kept trees it passed over").toBe(828);
 });
 
 it("names at most ten trees a lock kept, the first ten it met", async () => {

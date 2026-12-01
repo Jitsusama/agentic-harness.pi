@@ -84,6 +84,7 @@ export function sweepWhileOpen(
 	known: Partial<
 		Pick<
 			SweepDeps,
+			| "awake"
 			| "betweenIdleTakes"
 			| "busyAmong"
 			| "claims"

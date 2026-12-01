@@ -8,12 +8,20 @@
  * cases are.
  */
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
+import { spawnExec } from "../../../../lib/core/exec/spawn.ts";
 import {
 	IDLE_KEPT,
+	unanswered,
 	VERDICT_LASTS_MS,
 } from "../../../../lib/core/work/sweep-idle-kept.ts";
 import { git } from "../../../support/git-fixture.ts";
@@ -262,5 +270,117 @@ describe("remembering the idle worktrees a sweep kept", () => {
 		const outcome = await sweepWhileOpen(setup);
 
 		expect(outcome.taken.map((one) => one.path)).toEqual([tree]);
+	});
+
+	it("judges one again once origin's trunk, named other than main, comes to hold its head", async () => {
+		const setup = await setUp();
+		const tree = await aheadOfOrigin(setup, "merged-to-develop");
+		const main = await checkoutOf(tree);
+		await git(main, "push", "-q", "origin", "HEAD:refs/heads/develop");
+		await git(main, "fetch", "-q", "origin");
+		await git(main, "remote", "set-head", "origin", "develop");
+		await sweepWhileOpen(setup);
+		await stoodOnce(setup);
+		const head = (await git(tree, "rev-parse", "HEAD")).trim();
+		await git(main, "push", "-q", "origin", `${head}:refs/heads/develop`);
+
+		const outcome = await sweepWhileOpen(setup);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([tree]);
+	});
+
+	it("remembers nothing once another sweep took its lock", async () => {
+		const setup = await setUp();
+		const tree = await withNotes(setup, "lock-lost");
+		let tookOver = false;
+		const takenOver: Exec = async (command, args) => {
+			if (args.includes("status") && args.includes(tree)) {
+				tookOver = true;
+				// Another sweep's lock is a new file where this one's stood.
+				renameSync(setup.lockPath, `${setup.lockPath}.aside`);
+				writeFileSync(setup.lockPath, "1");
+			}
+			return await exec(command, args);
+		};
+
+		await sweepWhileOpen(setup, { exec: takenOver });
+
+		const file = join(dirname(setup.lockPath), IDLE_KEPT);
+		expect(tookOver, "the tree was never judged, so the lock never went").toBe(
+			true,
+		);
+		expect(existsSync(file), `a sweep without its lock wrote ${file}`).toBe(
+			false,
+		);
+	});
+
+	it("writes what it judged as it goes, once half a minute has passed", async () => {
+		const setup = await setUp();
+		const first = await withNotes(setup, "judged-first");
+		await leaveAlone(setup, first, IDLE + 60_000);
+		const second = await withNotes(setup, "judged-second");
+		const file = join(dirname(setup.lockPath), IDLE_KEPT);
+		let clock = 0;
+		let heldBySecond: string | undefined;
+		const slow: Exec = async (command, args) => {
+			if (args.includes("status") && args.includes(first)) clock += 31_000;
+			if (args.includes("status") && args.includes(second)) {
+				heldBySecond = existsSync(file) ? readFileSync(file, "utf8") : "";
+			}
+			return await exec(command, args);
+		};
+
+		await sweepWhileOpen(setup, { exec: slow, awake: () => clock });
+
+		expect(
+			heldBySecond,
+			"what was written before the second was judged",
+		).toContain(JSON.stringify(first).slice(1, -1));
+	});
+});
+
+describe("what counts as git not answering", () => {
+	const said = (code: number, stderr = "") => ({ code, stdout: "", stderr });
+
+	it("counts a read cut off by its clock, a stop or its output's bound", async () => {
+		const clocked = await spawnExec({ timeoutMs: 50 })("tail", [
+			"-f",
+			"/dev/null",
+		]);
+		const stopped = await spawnExec({ signal: AbortSignal.abort() })(
+			"true",
+			[],
+		);
+		const bounded = await spawnExec({ maxOutputChars: 10 })("seq", ["100000"]);
+
+		expect(
+			[clocked, stopped, bounded].map(unanswered),
+			`answered: ${JSON.stringify([clocked.code, stopped.code, bounded.code])}`,
+		).toEqual([true, true, true]);
+	});
+
+	it("counts one killed by a signal, or never started", async () => {
+		const killed = await spawnExec()("sh", ["-c", "kill -KILL $$"]);
+		const unstarted = await spawnExec()("/no/such/git", ["status"]);
+
+		expect(unanswered(killed), `answered: ${JSON.stringify(killed)}`).toBe(
+			true,
+		);
+		expect(
+			unanswered(unstarted),
+			`answered: ${JSON.stringify(unstarted)}`,
+		).toBe(true);
+	});
+
+	it("counts git's own failures as answers", () => {
+		const failures = [
+			said(1),
+			said(1, "error: pathspec 'spawn' did not match any file\n"),
+			said(128, "fatal: not a git repository\n"),
+		];
+
+		expect(failures.map(unanswered), "a failure git said read as none").toEqual(
+			[false, false, false],
+		);
 	});
 });
