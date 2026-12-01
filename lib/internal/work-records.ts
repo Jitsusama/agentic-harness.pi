@@ -10,6 +10,11 @@
  * In the library rather than the work extension because more than it
  * reads them: a session carrying its work to another machine, and
  * `pi-carry` for the sessions no pi runs, carry the trees these name.
+ *
+ * Long because its two readings, the shared listing kept fresh in the
+ * background and the asks that read afresh and share a reading of their
+ * own, keep one account of this process's writes laid over both, which
+ * split across files would each have to reach into.
  */
 
 import { realpathSync, statSync } from "node:fs";
@@ -18,11 +23,14 @@ import type { HeldTree } from "../core/work/broker.ts";
 import {
 	createTreeMemory,
 	holdRecordWrites,
+	type RecordsRead,
 	recallOff,
 	recordDirKey,
+	recordsOff,
 	recordWritesRead,
 	recordWritesSince,
 	recordWritesSoFar,
+	standingOf,
 	standingOff,
 } from "../core/work/memory.ts";
 import { isGone, isPassingFault } from "./files/errno.ts";
@@ -672,9 +680,9 @@ function heldIn(trees: readonly RecordedTree[], session: string): string[] {
  * `treesHeldBy`, read afresh off the thread: for a caller that asks once
  * and acts on the answer, such as a carry, which a tree cut a read ago
  * by another process would otherwise be left out of. A kept listing
- * the folder hasn't moved past answers at once; otherwise its reading
- * is its own, begun after it was asked, so it never waits on the shared one,
- * which a busy machine's writes keep starting again, and it looks on
+ * the folder hasn't moved past answers at once; otherwise it never
+ * waits on the shared reading, which a busy machine's writes keep
+ * starting again, but reads for asks alone, and it looks on
  * disk only for the trees `session` holds, not for every tree the
  * records name: with thousands of them, a look for each, through a
  * host's few threads under load, ran past a minute (A210E4CA, 25
@@ -687,8 +695,9 @@ function heldIn(trees: readonly RecordedTree[], session: string): string[] {
  * then, or until it has run past the hung bound the shared reading
  * keeps, a second ask for the same session refuses at once rather than
  * start another beside it: a carry asked again on a pool too busy to
- * answer would otherwise stack a reading on it at every try. Asks that
- * overlap within their time each read.
+ * answer would otherwise stack a reading on it at every try. Asks
+ * that overlap share the asks' reading under way where it last looked
+ * at the folder after each began, and else read again (joinedReading).
  */
 export async function treesHeldByNow(
 	session: string,
@@ -759,15 +768,26 @@ async function readNow(session: string, dir: string): Promise<string[]> {
 		return heldIn(laidOver(dir, known.listing), session);
 	}
 	const started = Date.now();
+	const joined = await joinedReading(dir, session, folder, started);
+	if (joined !== undefined) return joined;
 	const through = recordWritesSoFar();
 	const letGo = holdRecordWrites(dir, through);
+	const at = recordDirKey(dir);
+	const mine: AskedReading = { through, read: recordsOff(dir) };
+	asked.set(at, mine);
+	const ended = (): void => {
+		if (asked.get(at) === mine) asked.delete(at);
+	};
+	mine.read.then(ended, ended);
 	try {
-		const trees = await recallOff(
+		return await heldAfter(
 			dir,
-			(held) => Array.isArray(held.sessions) && held.sessions.includes(session),
+			session,
+			await mine.read,
+			folder,
+			mine,
+			started,
 		);
-		const listing = listingOf(trees, folder, through, started);
-		return heldIn(laidOver(dir, listing), session);
 	} catch (error) {
 		throw new Error(
 			`the tree records in ${dir} couldn't be read: ${whyOf(error)}`,
@@ -776,3 +796,74 @@ async function readNow(session: string, dir: string): Promise<string[]> {
 		letGo();
 	}
 }
+
+/**
+ * `session`'s trees from the reading another ask of `dir` has under
+ * way, once it lands, when it last looked at the folder after this ask
+ * began at `started`, so no write since went unseen; else none, and
+ * this ask reads for itself. Two carries asking at once on a busy
+ * machine then share one reading rather than run two beside the shared
+ * one. A joined reading that fails leaves this ask to read again.
+ */
+async function joinedReading(
+	dir: string,
+	session: string,
+	folder: Folder,
+	started: number,
+): Promise<string[] | undefined> {
+	const under = asked.get(recordDirKey(dir));
+	if (under === undefined) return undefined;
+	// Held from the reading's own start, as it holds them, so a shared
+	// reading landing meanwhile can't let go of one it never saw.
+	const letGo = holdRecordWrites(dir, under.through);
+	try {
+		const read = await under.read;
+		if (read.checkedAt >= started) {
+			return await heldAfter(dir, session, read, folder, under, started);
+		}
+		// Read too soon for this ask: another begun since may serve it.
+		const next = asked.get(recordDirKey(dir));
+		return next === undefined || next === under
+			? undefined
+			: await joinedReading(dir, session, folder, started);
+	} catch {
+		// Its own ask says why it failed; this one reads afresh.
+		return undefined;
+	} finally {
+		letGo();
+	}
+}
+
+/**
+ * `session`'s trees in `read`, looked for on disk, with this process's
+ * own writes since `reading` began laid over them.
+ */
+async function heldAfter(
+	dir: string,
+	session: string,
+	read: RecordsRead,
+	folder: Folder,
+	reading: AskedReading,
+	started: number,
+): Promise<string[]> {
+	const trees = await standingOf(
+		read.trees.filter(
+			(held) => Array.isArray(held.sessions) && held.sessions.includes(session),
+		),
+	);
+	const listing = listingOf(trees, folder, reading.through, started);
+	return heldIn(laidOver(dir, listing), session);
+}
+
+/** A `treesHeldByNow` reading of every record, and this process's writes when it began. */
+interface AskedReading {
+	readonly through: number;
+	readonly read: Promise<RecordsRead>;
+}
+
+// The `treesHeldByNow` reading under way of each folder, which an ask
+// beside it joins, for the process and every copy of this module.
+const asked = processGlobal(
+	"agentic-harness.internal/work-records/asked.v1",
+	() => new Map<string, AskedReading>(),
+);

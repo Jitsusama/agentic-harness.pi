@@ -1116,22 +1116,49 @@ export async function recallOff(
 	dir: string,
 	keep: (held: HeldTree) => boolean = () => true,
 ): Promise<HeldTree[]> {
+	return standingOf((await recordsOff(dir)).trees.filter(keep));
+}
+
+/**
+ * What {@link recordsOff} read: every record's tree, whether it stands
+ * or not, and when it last looked at the folder's stamp, which it did
+ * after this moment, so a caller that asked before it knows no write
+ * since went unseen.
+ */
+export interface RecordsRead {
+	readonly trees: readonly HeldTree[];
+	readonly checkedAt: number;
+}
+
+/**
+ * Every tree written down in `dir`, standing or not, read off the thread
+ * as {@link recallOff} reads them: what several callers asking at once
+ * can share, each looking on disk for its own trees alone.
+ */
+export async function recordsOff(dir: string): Promise<RecordsRead> {
 	const read: ReadSoFar = new Map();
 	const seen = new Set<string>();
 	let settled: string[] | undefined;
+	let checkedAt = Date.now();
 	for (let tries = 0; tries < LISTING_TRIES; tries += 1) {
 		const before = await stampOff(dir);
 		const names = await namesOff(dir);
 		await readNewOff(dir, names, read);
+		checkedAt = Date.now();
 		if (before !== undefined && before === (await stampOff(dir))) {
 			settled = names;
 			break;
 		}
 		for (const name of names) seen.add(name);
 	}
-	const trees = recordsNamed(settled ?? seen, read)
-		.map(({ held }) => held)
-		.filter(keep);
+	const trees = recordsNamed(settled ?? seen, read).map(({ held }) => held);
+	return { trees, checkedAt };
+}
+
+/** Those of `trees` still on disk, looked for off the thread. */
+export async function standingOf(
+	trees: readonly HeldTree[],
+): Promise<HeldTree[]> {
 	const stands = await standingOff(trees.map((held) => held.path));
 	return trees.filter((_, at) => stands[at]);
 }
