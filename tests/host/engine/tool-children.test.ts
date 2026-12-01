@@ -691,9 +691,10 @@ describe.runIf(process.platform === "linux")("reaping real processes", () => {
 				// Already reaped, as the test expects.
 			}
 		}
+		child?.stdio[3]?.destroy();
 	});
 
-	it("ends a detached shell and the command it started", async () => {
+	it("ends a detached shell and the subshell it started", async () => {
 		const id = `reap-${process.pid}-${Date.now()}`;
 		const shell = spawnPair({
 			PATH: process.env.PATH,
@@ -701,7 +702,7 @@ describe.runIf(process.platform === "linux")("reaping real processes", () => {
 		});
 		child = shell.child;
 		await shell.started;
-		expect(await markedCount(id), "the shell and its command").toBe(2);
+		expect(await markedCount(id), "the shell and its subshell").toBe(PAIR);
 		const reaped = await reapToolChildren(id);
 		expect(reaped.groups, "the shell's own group").toEqual([child.pid]);
 		await shell.gone;
@@ -718,7 +719,7 @@ describe.runIf(process.platform === "linux")("reaping real processes", () => {
 		});
 		child = shell.child;
 		await shell.started;
-		expect(await markedCount(id), "the shell and its command").toBe(2);
+		expect(await markedCount(id), "the shell and its subshell").toBe(PAIR);
 		expect(
 			(await reapLeftBehind(`${id}-other`)).groups,
 			"another key's start leaves it",
@@ -730,30 +731,45 @@ describe.runIf(process.platform === "linux")("reaping real processes", () => {
 });
 
 /**
- * A detached shell that starts a command behind it, then becomes another.
- * Both hold its output open: `started` is its first line, said once the
- * command behind it is forked, and `gone` is the output's end, once both
- * have exited, which a process does after it lets go of its memory and
- * so of the environment its marker is read from.
+ * The pair a detached shell is: it and a subshell it forks, neither ever
+ * exec'ing, so each carries the marker it was forked with until it dies.
+ * Each says a line once it runs, then blocks on a builtin read of a pipe
+ * this test holds and never writes. `started` is both lines; `gone` is
+ * their output's end, once both have exited, which a process does after
+ * letting go of its memory and so of the environment its marker is read
+ * from. A reap that leaves either alive never ends the output, and the
+ * test fails at its timeout.
  */
 function spawnPair(env: NodeJS.ProcessEnv): {
 	child: ChildProcess;
 	started: Promise<void>;
 	gone: Promise<void>;
 } {
-	const child = spawn("sh", ["-c", "sleep 60 & echo $!; exec sleep 60"], {
+	const child = spawn("sh", ["-c", "(echo; read x <&3) & echo; read x <&3"], {
 		detached: true,
-		stdio: ["ignore", "pipe", "ignore"],
+		stdio: ["ignore", "pipe", "ignore", "pipe"],
 		env,
 	});
 	const output = child.stdout;
 	if (output === null) throw new Error("the shell has no output");
-	const started = new Promise<void>((resolve) =>
-		output.once("data", () => resolve()),
-	);
+	let said = "";
+	const started = new Promise<void>((resolve) => {
+		const hear = (chunk: Buffer) => {
+			said += chunk.toString();
+			if (said.split("\n").length > PAIR) {
+				output.off("data", hear);
+				output.resume();
+				resolve();
+			}
+		};
+		output.on("data", hear);
+	});
 	const gone = new Promise<void>((resolve) => output.once("end", resolve));
 	return { child, started, gone };
 }
+
+/** The shell and its subshell. */
+const PAIR = 2;
 
 /** How many processes carry the marker now. */
 async function markedCount(id: string): Promise<number> {
