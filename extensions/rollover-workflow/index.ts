@@ -412,7 +412,14 @@ type SetBackContext = Pick<
 /**
  * Put the session on `wanted` and its thinking level. Answers nothing
  * once it is on it, or why it could not be: pi has no such model, or
- * its provider has no auth configured.
+ * its provider has no auth configured once pi has settled whether it
+ * has. pi sets a model only where its record of which providers have
+ * auth says so, and a fresh process fills that record only as each
+ * provider's auth resolves: in a host, once its gateway key has. On 30
+ * November 04TNWT's fresh process said it had no model, and was
+ * answering 16 seconds later. So a refusal waits on that provider's
+ * resolving, yes or no, and asks once more, whatever the resolving
+ * reported, since its errors count catalogues as well as auth.
  */
 async function setBack(
 	pi: SetBackApi,
@@ -425,14 +432,56 @@ async function setBack(
 		const model = ctx.modelRegistry.find(wanted.provider, wanted.modelId);
 		if (!model) return "pi has no such model";
 		if (!(await pi.setModel(model))) {
-			const status = ctx.modelRegistry.getProviderAuthStatus(wanted.provider);
-			return `${NO_AUTH} (${JSON.stringify(status)})`;
+			const unsettled = await settleAuth(ctx, wanted.provider);
+			if (!(await pi.setModel(model))) {
+				const status = ctx.modelRegistry.getProviderAuthStatus(wanted.provider);
+				const because = unsettled ? `; settling it failed: ${unsettled}` : "";
+				return `${NO_AUTH} (${JSON.stringify(status)})${because}`;
+			}
 		}
 	}
 	if (wanted.thinkingLevel && pi.getThinkingLevel() !== wanted.thinkingLevel) {
 		pi.setThinkingLevel(wanted.thinkingLevel);
 	}
 	return undefined;
+}
+
+/**
+ * Wait for pi to settle whether `provider` has auth, its record
+ * brought up to date. Answers nothing once settled, or what went
+ * wrong, for a tell to say beside the refusal.
+ */
+async function settleAuth(
+	ctx: SetBackContext,
+	provider: string,
+): Promise<string | undefined> {
+	try {
+		const settled = await ctx.modelRegistry.refresh({
+			providers: [provider],
+			allowNetwork: false,
+		});
+		const error = settled.errors.get(provider);
+		return error ? `it reported ${kindOf(error)}` : undefined;
+	} catch (error) {
+		return `it threw ${kindOf(error)}`;
+	}
+}
+
+/** An error's kind as JavaScript names one: letters alone, ending in Error. */
+const ERROR_KIND = /^(?:[A-Z][A-Za-z]{0,40})?Error$/;
+
+/**
+ * What kind of error settling failed with, as a tell may say it to the
+ * log, the window and the orchestrator: its class's name, never its
+ * words. A key's resolving fails with whatever its tool last printed,
+ * and six review rounds found a way past each scrub of that text, so
+ * none of it is said. A name that isn't a plain error kind is said as
+ * an error, so nothing a provider chose can ride in on it.
+ */
+function kindOf(error: unknown): string {
+	const name = error instanceof Error ? error.name : "";
+	if (!ERROR_KIND.test(name)) return "an error";
+	return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
 }
 
 /**
