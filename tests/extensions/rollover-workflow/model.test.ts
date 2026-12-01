@@ -346,6 +346,53 @@ describe("a session that rolls over", () => {
 		expect(runtime.session.thinkingLevel).toBe("high");
 	});
 
+	// On 30 November 04TNWT's fresh process took a job, said it had no
+	// model, and was answering 16 seconds later.
+	it("waits for its provider's auth to settle rather than say it has no model", async () => {
+		keyed = true;
+		process.env[KEY_VARIABLE] = "the-proxy-key";
+		runtime = await compacted();
+		// pi's record of which providers have auth says none, as a fresh
+		// process's does until the key resolves, though the key is there.
+		delete process.env[KEY_VARIABLE];
+		await runtime.session.modelRuntime.refresh({
+			providers: [PROVIDER],
+			allowNetwork: false,
+		});
+		process.env[KEY_VARIABLE] = "the-proxy-key";
+		loseModel(runtime);
+
+		await ask(runtime, "after");
+
+		expect(lastAnswer(runtime)).toBe("answer to after");
+		expect(runtime.session.model?.id).toBe(MODEL);
+		expect(notSetBack(runtime)).toEqual([]);
+		expect(heard).toEqual([]);
+	});
+
+	it("says it has no model once its provider's auth has settled with none", async () => {
+		keyed = true;
+		process.env[KEY_VARIABLE] = "the-proxy-key";
+		runtime = await compacted();
+		delete process.env[KEY_VARIABLE];
+		await runtime.session.modelRuntime.refresh({
+			providers: [PROVIDER],
+			allowNetwork: false,
+		});
+		loseModel(runtime);
+
+		await expect(ask(runtime, "after")).rejects.toThrow();
+
+		expect(notSetBack(runtime)).toEqual([
+			{
+				when: "before a turn",
+				model: `${PROVIDER}/${MODEL}`,
+				why: 'its provider has no auth configured ({"configured":false})',
+			},
+		]);
+		expect(heard).toHaveLength(1);
+	});
+
 	it("says in its log why, when its turn finds no model to set back", async () => {
 		runtime = await compacted();
 		await runtime.session.prompt(`/${COMMAND}`);

@@ -412,7 +412,13 @@ type SetBackContext = Pick<
 /**
  * Put the session on `wanted` and its thinking level. Answers nothing
  * once it is on it, or why it could not be: pi has no such model, or
- * its provider has no auth configured.
+ * its provider has no auth configured once pi has settled whether it
+ * has. pi sets a model only where its record of which providers have
+ * auth says so, and a fresh process fills that record only as each
+ * provider's auth resolves: in a host, once its gateway key has. On 30
+ * November 04TNWT's fresh process said it had no model, and was
+ * answering 16 seconds later. So a refusal waits on that provider's
+ * resolving, yes or no, and asks once more.
  */
 async function setBack(
 	pi: SetBackApi,
@@ -424,7 +430,10 @@ async function setBack(
 	if (!on) {
 		const model = ctx.modelRegistry.find(wanted.provider, wanted.modelId);
 		if (!model) return "pi has no such model";
-		if (!(await pi.setModel(model))) {
+		const set =
+			(await pi.setModel(model)) ||
+			((await settledAuth(ctx, wanted.provider)) && (await pi.setModel(model)));
+		if (!set) {
 			const status = ctx.modelRegistry.getProviderAuthStatus(wanted.provider);
 			return `${NO_AUTH} (${JSON.stringify(status)})`;
 		}
@@ -433,6 +442,28 @@ async function setBack(
 		pi.setThinkingLevel(wanted.thinkingLevel);
 	}
 	return undefined;
+}
+
+/**
+ * Wait for pi to settle whether `provider` has auth, its record
+ * brought up to date, answering whether it did: a settling that
+ * failed leaves the record as it was, so asking again would change
+ * nothing.
+ */
+async function settledAuth(
+	ctx: SetBackContext,
+	provider: string,
+): Promise<boolean> {
+	try {
+		const settled = await ctx.modelRegistry.refresh({
+			providers: [provider],
+			allowNetwork: false,
+		});
+		return !settled.errors.has(provider);
+	} catch {
+		// A refresh that throws settled nothing; the refusal stands as pi gave it.
+		return false;
+	}
 }
 
 /**
