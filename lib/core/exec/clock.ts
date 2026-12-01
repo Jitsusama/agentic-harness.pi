@@ -231,10 +231,11 @@ interface Found {
 
 /**
  * Where the first line from `from` saying `turn`'s wait ends: a line
- * starting with its mark and, given a phrase, holding it. A line not yet
- * ended already holding it is a wait, since the gate may wait before it
- * ends the line; one not holding it yet is read again once more is said,
- * since its phrase may follow.
+ * starting with its mark and, given a phrase, holding it, the wait ending
+ * where the phrase does, so a turn said past it is heard however the line
+ * was split. A line not yet ended already holding it is a wait, since the
+ * gate may wait before it ends the line; one not holding it yet is read
+ * again once more is said, since its phrase may follow.
  */
 function waitIn(text: string, turn: Turn, from: number): Found {
 	const mark = `\n${turn.waits}`;
@@ -249,17 +250,13 @@ function waitIn(text: string, turn: Turn, from: number): Found {
 			return { end, from: end };
 		}
 		const lineEnd = text.indexOf("\n", start + 1);
-		if (lineEnd === -1) {
-			// The wait ends where its phrase does, so a turn said past it in the
-			// same piece is read too.
-			const said = text.indexOf(turn.saying, start);
-			if (said === -1) return { from: start };
-			const end = said + turn.saying.length;
+		const line = lineEnd === -1 ? text.length : lineEnd;
+		const said = text.slice(start, line).indexOf(turn.saying);
+		if (said !== -1) {
+			const end = start + said + turn.saying.length;
 			return { end, from: end };
 		}
-		if (text.slice(start, lineEnd).includes(turn.saying)) {
-			return { end: lineEnd, from: lineEnd };
-		}
+		if (lineEnd === -1) return { from: start };
 		at = lineEnd;
 	}
 }

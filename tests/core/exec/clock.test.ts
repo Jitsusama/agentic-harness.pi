@@ -137,6 +137,24 @@ describe("a command's clock", () => {
 		]);
 	});
 
+	it("ends a wait at its phrase however its line is split", () => {
+		const line = "gate: this one waits its turn; its turn came after 0 s";
+		for (const pieces of [
+			[`${line}\n`],
+			[line],
+			["gate: this one waits its turn", `${line}\n`],
+		]) {
+			const { clock, told } = clocked();
+			for (const piece of pieces) clock.heard(piece);
+
+			expect(told, pieces.join(" | ")).toEqual([
+				"waiting its turn at the gate, its clock standing still",
+				"its turn at the gate came after 0 ms",
+			]);
+			clock.stop();
+		}
+	});
+
 	it("hears its turn come after a carriage return, the line ended in the same piece", () => {
 		const { clock, ended, told } = clocked();
 		clock.heard(
