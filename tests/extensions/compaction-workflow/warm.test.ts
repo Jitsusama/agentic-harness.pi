@@ -2,7 +2,9 @@
  * Idle warming, through the workflow's events: an idle session's last
  * request goes out again with a one-token cap 54 minutes after it was
  * sent and every 54 minutes after, at most four times, and anything
- * real stops it. Fake timers stand in for the hours.
+ * real stops it. Fake timers stand in for the hours. Long because every
+ * case drives the one workflow's events under the same module mocks and
+ * fake clock, which a file split off would have to set up again.
  */
 
 import {
