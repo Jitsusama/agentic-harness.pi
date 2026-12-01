@@ -1214,8 +1214,31 @@ describe("writesInBash", () => {
 			"(( $( (case x in x) :;; esac) ) #$(pi -p go) ))",
 			"(( $( ( : #) ) ) )\n) ) #$(pi -p go) ))",
 			"(( $( (cat <<E\n)\nE\n) ) #$(pi -p go) ))",
-			// A compound assignment's closing `)` leaves its word under way.
-			"a=(x)#$(pi -p go)x",
+			// Arithmetic among those commands holds no comment, nor does the word
+			// a substitution's `)` leaves under way.
+			"(( $( ((1 #2)) ) #$(pi -p go) ))",
+			"(( 0 #$(pi -p go) + $((1 #)) ))",
+			"(( $( (echo $(:)#x) ) #$(pi -p go) ))",
+			// A coproc's or a function's name, however long, leaves the next
+			// word reserved, and a case past `coproc` names nothing.
+			"coproc ABCDEFGHIJ((0 #$(pi -p go)))",
+			"echo $(coproc ABCDEFGHIJ case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			": $(coproc case case in *) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"function f((0 #$(pi -p go))); f",
+			"function ABCDEFGHIJ((0 #$(pi -p go))); ABCDEFGHIJ",
+			// A carriage return, a vertical tab and a form feed end no word.
+			": \r#$(pi -p go)",
+			": \v#$(pi -p go)",
+			": \f#$(pi -p go)",
+			": $(echo\rcase x in x)#$(pi -p go)",
+			": $(echo\vcase x in x)#$(pi -p go)",
+			": $(echo\fcase x in x)#$(pi -p go)",
+			// Past a program's name `case` and `esac` are its arguments.
+			": $(echo case x in x)#$(pi -p go)",
+			": $(case x in x) echo esac;; esac)#$(pi -p go)",
+			// A compound assignment's closing `)` leaves its word under way, so a
+			// quote opened past it may hide a later line.
+			"a=(x)#'\n'; pi -p go",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}
@@ -1248,7 +1271,12 @@ describe("writesInBash", () => {
 			"echo if((0 #$(pi -p go)))",
 			"echo time -p((0 #$(pi -p go)))",
 			"x=1 time -p a[ 0 #$(pi -p go) ]=1",
-			"echo a=(x) #$(pi -p go)",
+			// Past an assignment or a redirection `if` and `time` are programs'
+			// names, and bash refuses the `((` past them.
+			"x=1 if((0 #$(pi -p go)))",
+			">x time((0 #$(pi -p go)))",
+			// A subshell's `)` ends its word, so a `#` past it is a comment.
+			"(:)#'\n'pi -p go",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}

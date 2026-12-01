@@ -359,8 +359,8 @@ function scan(source: string, lines: OpenerLines): Scanned {
 				at += 1;
 			} else if (
 				spans &&
-				(!word || arithmeticFollows(source, place, at)) &&
 				source.startsWith("((", at) &&
+				(!word || arithmeticFollows(source, place, at)) &&
 				!/[<>]/.test(source[at - 1] ?? "")
 			) {
 				// An arithmetic command, which the shell reads as one token when
@@ -417,7 +417,9 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else {
 				// A subscript, like bash's, runs on past its line.
 				if (char === "\n") lineEnds(at);
-				word = !/[\s;&|<>]/.test(char);
+				// Only bash's blanks and operators end a word: a carriage return or
+				// a form feed is its text.
+				word = !/[ \t\n;&|<>]/.test(char);
 				at += 1;
 			}
 		}
@@ -510,15 +512,18 @@ const ARITHMETIC: ReadonlySet<Open> = new Set([
  * quadratic.
  */
 function arithmeticCloses(source: string, from: number): boolean {
-	// Each parenthesis open, a substitution's, and each double quote.
-	const open: ("(" | "$(" | '"')[] = ["("];
+	// Each parenthesis open, a substitution's, a subshell's inside one,
+	// and each double quote.
+	const open: ("(" | "$(" | "sub(" | '"')[] = ["("];
+	// Where the last substitution closed, past which a `#` is its word's.
+	let substituted = -1;
 	let at = from;
 	while (at < source.length) {
 		if (at - from > ARITHMETIC_LOOKAHEAD || open.length > ARITHMETIC_DEPTH)
 			return true;
 		const char = source[at];
 		const top = open.at(-1);
-		const commands = readsCommands(open);
+		const commands = top === "$(" || top === "sub(";
 		if (char === "\\") at += 2;
 		else if (char === "$" && source[at + 1] === "'" && top !== '"') {
 			const end = ansiQuoted(source, at + 2);
@@ -541,14 +546,18 @@ function arithmeticCloses(source: string, from: number): boolean {
 		else if (
 			char === "#" &&
 			commands &&
-			/[\s;&|()]/.test(source[at - 1] ?? "")
+			substituted !== at - 1 &&
+			/[ \t\n;&|()]/.test(source[at - 1] ?? "")
 		) {
 			const close = source.indexOf("\n", at);
 			at = close < 0 ? source.length : close;
 		} else {
-			if (char === "(") open.push("(");
+			// Among commands a lone `(` opens a subshell, still commands, and a
+			// `((` or a `$((` arithmetic, which holds no comment.
+			if (char === "(")
+				open.push(subshellAt(source, at, commands) ? "sub(" : "(");
 			if (char === ")") {
-				open.pop();
+				if (open.pop() === "$(") substituted = at;
 				if (open.length === 0) return source[at + 1] === ")";
 			}
 			at += 1;
@@ -558,14 +567,11 @@ function arithmeticCloses(source: string, from: number): boolean {
 }
 
 /**
- * Whether the lookahead stands among commands: the innermost of the
- * substitutions and quotes open is a substitution, since a subshell's
- * `(` inside one still holds commands.
+ * Whether the `(` at `at`, read `among` commands, opens a subshell: a
+ * lone one, not half of a `((` or a `$((`, which open arithmetic.
  */
-function readsCommands(open: readonly ("(" | "$(" | '"')[]): boolean {
-	for (let index = open.length - 1; index >= 0; index -= 1)
-		if (open[index] !== "(") return open[index] === "$(";
-	return false;
+function subshellAt(source: string, at: number, among: boolean): boolean {
+	return among && source[at - 1] !== "(" && source[at + 1] !== "(";
 }
 
 /**
@@ -894,9 +900,11 @@ function assignsCompound(
 /**
  * Whether a word ended by a blank leaves the next where an assignment
  * may stand: an assignment, or past none, a reserved word a command may
- * follow (`time`'s `-p` and `--` included) or the name `coproc` gives,
- * as bash's `reserved_word_acceptable` reads them. Past an assignment or
- * a redirection a reserved word is a program's name.
+ * follow (`time`'s `-p` and `--` included) or the name `coproc` or
+ * `function` gives, however long, as bash's `reserved_word_acceptable`
+ * reads them. Past an assignment or a redirection a reserved word is a
+ * program's name. `ended` is the word as bash reads it for a reserved
+ * word, none when too long to be one.
  */
 function keepsAssigning(
 	assigns: boolean,
@@ -905,15 +913,22 @@ function keepsAssigning(
 ): boolean {
 	if (assigns) return true;
 	if (before.previousAssigns || before.redirected === true) return false;
-	if (ended === undefined) return false;
 	const { previous } = before;
+	if (previous === "coproc" || previous === "function")
+		return ended === undefined || !NAMES_NEXT.has(ended);
+	if (ended === undefined) return false;
 	return (
 		ASSIGNABLE_AFTER.has(ended) ||
 		(ended === "-p" && previous === "time") ||
-		(ended === "--" && (previous === "time" || previous === "-p")) ||
-		previous === "coproc"
+		(ended === "--" && (previous === "time" || previous === "-p"))
 	);
 }
+
+/**
+ * The reserved words whose next word is a subject or a name rather than
+ * a command, so past `coproc` they start the command, naming nothing.
+ */
+const NAMES_NEXT: ReadonlySet<string> = new Set(["case", "for", "select"]);
 
 /**
  * Whether the word from `from` to `to` assigns, its name subscripted or
@@ -976,6 +991,7 @@ const ASSIGNABLE_AFTER: ReadonlySet<string> = new Set([
 	"{",
 	"time",
 	"coproc",
+	"function",
 ]);
 
 /**
