@@ -46,6 +46,8 @@ const seen = vi.hoisted(() => ({
 	releasing: false,
 	trees: 1,
 	partly: undefined as string | undefined,
+	othersFailed: undefined as string | undefined,
+	lockLost: false,
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
 	stopped: false,
@@ -54,6 +56,7 @@ const seen = vi.hoisted(() => ({
 	rests: [] as (number | undefined)[],
 	idleTakes: [] as (number | undefined)[],
 	idleWithin: [] as (number | undefined)[],
+	othersFirst: [] as (number | undefined)[],
 	stopsJudgingAt: [] as (number | undefined)[],
 	betweenIdleTakes: [] as (undefined | (() => Promise<void>))[],
 	treesDirs: [] as (string | undefined)[],
@@ -82,6 +85,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		restMs?: number;
 		idleTakes?: number;
 		idleWithinMs?: number;
+		othersFirstWithinMs?: number;
 		stopsJudgingAt?: number;
 		betweenIdleTakes?: () => Promise<void>;
 		treesDir?: string;
@@ -96,6 +100,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		seen.rests.push(deps.restMs);
 		seen.idleTakes.push(deps.idleTakes);
 		seen.idleWithin.push(deps.idleWithinMs);
+		seen.othersFirst.push(deps.othersFirstWithinMs);
 		seen.stopsJudgingAt.push(deps.stopsJudgingAt);
 		seen.betweenIdleTakes.push(deps.betweenIdleTakes);
 		seen.treesDirs.push(deps.treesDir);
@@ -122,6 +127,18 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			dropped: [],
 			branches: [],
 			...(seen.partly === undefined ? {} : { idleUnjudged: seen.partly }),
+			...(seen.othersFailed === undefined
+				? {}
+				: { othersUnjudged: seen.othersFailed, othersFirstMs: 1200 }),
+			// As the sweep ends one whose lock went in the share: the idle
+			// phase refused before its census.
+			...(seen.lockLost
+				? {
+						lockLost: true as const,
+						othersFirstMs: 1200,
+						idleUnjudged: "another sweep took this one's lock",
+					}
+				: {}),
 			...(seen.left === undefined ? {} : { idleLeft: seen.left }),
 			...(seen.idleMs === undefined ? {} : { idleMs: seen.idleMs }),
 			// As a run its moment stopped: some of each kind left for the next.
@@ -149,6 +166,8 @@ beforeEach(() => {
 	seen.releasing = false;
 	seen.trees = 1;
 	seen.partly = undefined;
+	seen.othersFailed = undefined;
+	seen.lockLost = false;
 	seen.left = undefined;
 	seen.idleMs = undefined;
 	seen.stopped = false;
@@ -158,6 +177,7 @@ beforeEach(() => {
 	seen.rests.length = 0;
 	seen.idleTakes.length = 0;
 	seen.idleWithin.length = 0;
+	seen.othersFirst.length = 0;
 	seen.stopsJudgingAt.length = 0;
 	seen.betweenIdleTakes.length = 0;
 	seen.treesDirs.length = 0;
@@ -291,6 +311,13 @@ it("claims the quests' trees on disk, never rests, takes more idle snapshots tha
 		"how long it may judge them for, so a loaded machine gets fewer",
 	).toBeGreaterThanOrEqual(60 * 1000);
 	expect(seen.idleWithin[0]).toBeLessThan(60 * 60 * 1000);
+	// Other providers' ended trees get a share before the idle phase, so
+	// a run whose idle phase spends its time still takes some of them.
+	expect(
+		seen.othersFirst[0],
+		"the share other providers' trees get before the idle phase",
+	).toBeGreaterThanOrEqual(60 * 1000);
+	expect(seen.othersFirst[0]).toBeLessThan(60 * 60 * 1000);
 	// The unit's two hours, less the 15 minutes its condition may wait for
 	// room before this process starts and the 15 one call judged just
 	// before it may take, so the run ends inside them, logged and stamped.
@@ -700,6 +727,49 @@ it("leaves no stamp after a sweep that left idle snapshots unjudged", async () =
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: the snapshots can't be listed\n",
 	]);
+});
+
+it("leaves no stamp after a sweep whose other providers' share failed, and logs the share", async () => {
+	seen.othersFailed = "the disk is full";
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("partly");
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(exitCodeOf(ran), "the code the run exits with").toBe(1);
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		"pi-sweep: sweep left other providers' ended trees unjudged before the idle phase: the disk is full\n",
+	]);
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({
+			othersUnjudged: "the disk is full",
+			othersFirstMs: 1200,
+		}),
+	);
+});
+
+it("leaves no stamp after a sweep whose lock went in the other providers' share, and logs it", async () => {
+	seen.lockLost = true;
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("partly");
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(exitCodeOf(ran), "the code the run exits with").toBe(1);
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		"pi-sweep: sweep left idle snapshots unjudged: another sweep took this one's lock\n",
+	]);
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({ lockLost: true, othersFirstMs: 1200 }),
+	);
 });
 
 it("says in its journal why its sweep failed", async () => {

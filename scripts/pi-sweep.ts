@@ -133,8 +133,10 @@ const OUTSIDE_IDLE_TAKES = 200;
  * a host's 20, so a loaded machine gets fewer rather than a longer idle
  * phase. The ended trees and the search for settled branches before it
  * don't count, and a host's 20 are taken whatever the time, so a run
- * lasts as long as those took, then the longer of the 20 and this and
- * one take more, then the other providers' trees and dev shells' roots;
+ * lasts as long as those took, then the other providers' share
+ * (`OUTSIDE_OTHERS_FIRST_WITHIN_MS`), then the longer of the 20 and this
+ * and one take more, then the rest of the other providers' trees and
+ * the dev shells' roots;
  * the run's 80 minutes end judging past them, and the unit's two hours
  * whatever still runs. It stops new
  * judging only: a judgement or take begun runs to its end. On 21
@@ -151,6 +153,19 @@ const OUTSIDE_IDLE_TAKES = 200;
  * stall on the disk.
  */
 const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
+
+/**
+ * How long a run judges the other providers' ended trees, World's dev
+ * trees chief among them, before its idle phase, judging the rest after
+ * it. Judged only after it, they got none of the run's 80 minutes once
+ * the ended worktrees and the idle phase had spent them: the runs ending
+ * 02:15, 05:15 and 08:15 on 1 December left 666, 489 and 688 unjudged,
+ * while 1,962 cut records had every owner gone. The share comes out of
+ * the run's 80 minutes: after the ended worktrees' forty or so, it
+ * leaves the idle phase about twenty rather than its half hour, a cost
+ * taken for the backlog that had been getting no time at all.
+ */
+const OUTSIDE_OTHERS_FIRST_WITHIN_MS = 20 * 60 * 1000;
 
 /**
  * The pause before each idle take but the first. A take removes a tree's
@@ -289,6 +304,7 @@ export async function sweepOutside({
 		fencedGit: true,
 		idleTakes: OUTSIDE_IDLE_TAKES,
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
+		othersFirstWithinMs: OUTSIDE_OTHERS_FIRST_WITHIN_MS,
 		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
 		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),
 		lockWaitMs: OUTSIDE_LOCK_WAIT_MS,

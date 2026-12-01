@@ -246,6 +246,12 @@ export interface SweepAsks {
 	 */
 	idleWithinMs?: number;
 	/**
+	 * How long, in milliseconds of awake time, the sweep judges the other
+	 * providers' ended trees before the idle phase, the rest after it; none
+	 * before it by default.
+	 */
+	othersFirstWithinMs?: number;
+	/**
 	 * The moment on the sweep's awake clock, `performance.now`, past which
 	 * it takes no more ended worktrees, idle trees or other providers'
 	 * trees, for a runner its unit stops at a set time; no limit by default.
@@ -315,6 +321,9 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...(asks.idleWithinMs === undefined
 				? {}
 				: { idleWithinMs: asks.idleWithinMs }),
+			...(asks.othersFirstWithinMs === undefined
+				? {}
+				: { othersFirstWithinMs: asks.othersFirstWithinMs }),
 			...(asks.stopsJudgingAt === undefined
 				? {}
 				: { stopsJudgingAt: asks.stopsJudgingAt }),
@@ -362,11 +371,17 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		end =
 			outcome.skipped !== undefined
 				? "skipped"
-				: outcome.idleUnjudged !== undefined
+				: outcome.idleUnjudged !== undefined ||
+						outcome.othersUnjudged !== undefined
 					? "partly"
 					: "ran";
 		if (outcome.idleUnjudged !== undefined) {
 			asks.told?.(`left idle snapshots unjudged: ${outcome.idleUnjudged}`);
+		}
+		if (outcome.othersUnjudged !== undefined) {
+			asks.told?.(
+				`left other providers' ended trees unjudged before the idle phase: ${outcome.othersUnjudged}`,
+			);
 		}
 	} catch (error) {
 		line = { failed: messageOf(error) };
@@ -795,6 +810,15 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.othersLeft === undefined
 			? {}
 			: { othersLeft: outcome.othersLeft }),
+		// The share before the idle phase: how long it took, what failed in
+		// it, and whether the lock was lost by its end.
+		...(outcome.othersFirstMs === undefined
+			? {}
+			: { othersFirstMs: outcome.othersFirstMs }),
+		...(outcome.othersUnjudged === undefined
+			? {}
+			: { othersUnjudged: outcome.othersUnjudged }),
+		...(outcome.lockLost ? { lockLost: true } : {}),
 		// A run whose holders' let-go trees came to none says why, so eight
 		// runs taking none of them can't pass unexplained again.
 		...(outcome.idleLetGoNone === undefined
