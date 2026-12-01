@@ -18,6 +18,8 @@ describe("ansiDecoded", () => {
 		expect(ansiDecoded("p\\x{69}")).toBe("pi");
 		expect(ansiDecoded("\\x{0069}x")).toBe("ix");
 		expect(ansiDecoded("\\x{169}")).toBe("i");
+		// Past 13 digits a number loses its low byte to rounding.
+		expect(ansiDecoded("p\\x{10000000000000069}")).toBe("pi");
 	});
 
 	it("reads at most four digits for \\u and eight for \\U", () => {

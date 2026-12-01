@@ -102,11 +102,12 @@ function escapeAt(body: string, at: number): { text: string; takes: number } {
 	}
 	if (letter === "x" && body.charAt(at + 1) === "{") {
 		// ksh93's \x{HH...}, which bash reads too: every hex digit, then
-		// its brace if there.
+		// its brace if there. Only the low byte is kept, which is its last
+		// two digits, read alone since a long run loses it to rounding.
 		const digits = HEX.exec(body.slice(at + 2))?.[0] ?? "";
 		const closed = body.charAt(at + 2 + digits.length) === "}";
 		return {
-			text: fromCode(Number.parseInt(digits || "0", 16) & BYTE),
+			text: fromCode(Number.parseInt(digits.slice(-2) || "0", 16) & BYTE),
 			takes: 2 + digits.length + (closed ? 1 : 0),
 		};
 	}

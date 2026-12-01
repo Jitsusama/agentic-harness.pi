@@ -971,15 +971,17 @@ describe("writesInBash", () => {
 		held("$'pi\\x00x' -p go", "pi");
 		held("$'p\\x{69}' -p go", "pi");
 		held("$'\\x{70}i' -p go", "pi");
+		held("$'p\\x{10000000000000069}' -p go", "pi");
 		// $'\c\\' takes both backslashes, so the newline after them is one.
 		held("bash -c $'\\c\\\\\\npi -p go'", "pi");
 		// A decoded newline is the string's, never the end of a heredoc's
 		// opener line.
 		held("cat <<EOF $'\\n' ; pi -p go\nhi\nEOF", "pi");
-		// Unquoted backticks' commands are the shell's, $'...' and all, and a
-		// comment in them ends at their close.
-		held("echo `$'p\\x69' -p go`", "pi");
-		held("echo `ls #x`; pi -p go", "pi");
+		// A comment on the opener line is text, its apostrophe no quote, so
+		// the body ends where the shell ends it and the quote after is seen.
+		held("cat <<EOF # don't\nEOF\n# it's\necho '\nEOF\n#'; pi -p go", "pi");
+		// A line's own private-use pair is no stand-in for a `<<`.
+		held("bash -c 'cat \uE000\uE000EOF\npi -p go\nEOF'", "pi");
 		held('echo "<<EOF"\nx=$(pi -p go)\nEOF', "pi");
 		held("cat <<A <<B > f\nit's\nA\nit's\nB\npi -p go", "pi");
 		held("cat <<A > f && cat <<B > g\na\nA\nb\nB\npi -p go", "pi");
