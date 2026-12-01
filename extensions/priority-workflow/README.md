@@ -148,10 +148,13 @@ whose git waits in that line, while another holds the turn, maps no
 packs, so it holds none of the two places, and `queue.json` marks it
 `inGateLine`. A turn held by git no running walk started, as a
 terminal's own, counts as a walk running, and `queue.json` gives that
-count as `walksOutside`. Only tickets the gate could have written
-count: a regular file under 256 bytes, in a folder this account owns,
-naming a pid that runs from the start it gives; a held ticket whose
-pid runs nothing frees the turn. From 19:50 to 21:41 on 30 November
+count as `walksOutside`. A walk leaving the gate's line maps its packs
+from then, whenever its job started, so for a minute after the gate
+renames a ticket `held.`, as its file's change time says, only one
+walk runs, as after any walk starts. Only tickets the gate could have
+written count: a regular file under 256 bytes, in a folder this
+account owns, naming a pid that runs from the start it gives; a held
+ticket whose pid runs nothing frees the turn. From 19:50 to 21:41 on 30 November
 both places were held by fetches waiting in the gate's line, while 46
 walks waited over 10 minutes behind them.
 

@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import {
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -74,16 +76,41 @@ describe("World's push gate's line of walks", () => {
 		try {
 			expect(gateLineIn(runtime, startOf)).toBeUndefined();
 			mkdirSync(join(runtime, GATE_QUEUE));
-			writeFileSync(join(runtime, GATE_QUEUE, "held.2.1.500"), "500 7 git\n");
+			const held = join(runtime, GATE_QUEUE, "held.2.1.500");
+			writeFileSync(held, "500 7 git\n");
 			expect(gateLineIn(runtime, startOf)).toEqual({
 				waiting: [],
 				holding: [500],
+				turnSince: lstatSync(held).ctimeMs,
 			});
 			expect(gateLineIn(undefined, startOf)).toBeUndefined();
 			expect(
 				gateLineIn(relative(process.cwd(), runtime), startOf),
 				"the same folder, named from wherever pi runs",
 			).toBeUndefined();
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("reads when the gate gave its turn from the held ticket's rename, and from no other", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const folder = join(runtime, GATE_QUEUE);
+		const startOf = (pid: number) => (pid === 400 || pid === 500 ? 7 : 1);
+		try {
+			mkdirSync(folder);
+			writeFileSync(join(folder, "2.1.500"), "500 7 git\n");
+			writeFileSync(join(folder, "2.2.400"), "400 7 git\n");
+			writeFileSync(join(folder, "held.2.0.600"), "600 7 git\n");
+			expect(
+				gateLineIn(runtime, startOf)?.turnSince,
+				"waiting tickets, and a held one whose waiter has gone, give no time",
+			).toBeUndefined();
+			// As queue.rs takes the turn: the waiting ticket renamed held.
+			renameSync(join(folder, "2.1.500"), join(folder, "held.2.1.500"));
+			expect(gateLineIn(runtime, startOf)?.turnSince).toBe(
+				lstatSync(join(folder, "held.2.1.500")).ctimeMs,
+			);
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
 		}
@@ -138,10 +165,18 @@ describe("World's push gate's line of walks", () => {
 			execFileSync("mkfifo", [join(queue, "1.2.1100")]);
 			execFileSync("mkfifo", [join(queue, "held.2.3.1200")]);
 			writeFileSync(join(queue, "held.2.5.1400"), "1400 ");
-			expect(gateLineIn(runtime, reads)).toEqual({
-				waiting: [],
-				holding: [1000, 1200],
-			});
+			const line = gateLineIn(runtime, reads);
+			expect(line?.waiting).toEqual([]);
+			expect(line?.holding).toEqual([1000, 1200]);
+			expect(
+				line?.turnSince,
+				"the newest of the live held tickets, not the dead one's",
+			).toBe(
+				Math.max(
+					lstatSync(join(queue, "held.2.1.1000")).ctimeMs,
+					lstatSync(join(queue, "held.2.3.1200")).ctimeMs,
+				),
+			);
 			writeFileSync(join(queue, "held.2.4.1300"), "1300 4 e\n");
 			expect(
 				[...(gateLineIn(runtime, () => undefined)?.holding ?? [])].sort(
@@ -315,6 +350,19 @@ describe("World's push gate's line of walks", () => {
 		).toBeUndefined();
 	});
 
+	it("settles the walks for a minute from the gate's turn, however long ago the job started", () => {
+		const jobs = [walk("one", { started: long }), walk("three")];
+		expect(nextTurn(jobs, calm, NOW)?.id, "two walks run").toBe("three");
+		expect(
+			nextTurn(jobs, { ...calm, gateTurnSince: NOW - 10_000 }, NOW),
+			"one walk just left the gate's line and maps its packs",
+		).toBeUndefined();
+		expect(
+			nextTurn(jobs, { ...calm, gateTurnSince: NOW - 70_000 }, NOW)?.id,
+			"its packs are in the minute's figure by now",
+		).toBe("three");
+	});
+
 	it("starts a walk beside one just started that waits in the gate's line, not one mapping packs", () => {
 		const jobs = [
 			walk("one", { started: long }),
@@ -381,6 +429,23 @@ describe("the queue keeping World's push gate's line", () => {
 			"queue.json says which walk waits in the gate's line",
 		).toEqual(["one"]);
 		expect(said.walksOutside, "no turn is held outside").toBeUndefined();
+	});
+
+	it("holds it for a minute once the gate has given its turn", () => {
+		// As the case before, but "two" was given the gate's turn just now,
+		// so it has only begun to map its packs.
+		const queue = queueFolder(dir, {
+			...processes,
+			gateLine: () => ({
+				waiting: [301],
+				holding: [302],
+				turnSince: KEPT_AT - 10_000,
+			}),
+			startedBy,
+		});
+		walks(queue);
+		queue.keep(ROOMY_HERE, KEPT_AT, () => undefined);
+		expect(queue.hasTurn("three")).toBe(false);
 	});
 
 	it("holds it where the gate keeps no line, or its turn is held outside", () => {

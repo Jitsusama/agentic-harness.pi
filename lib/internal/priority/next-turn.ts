@@ -655,7 +655,11 @@ interface Walks {
 	 * World's push gate's line, and the gate's turns held outside the queue.
 	 */
 	readonly running: number;
-	/** One started within {@link WALK_SETTLES_MS}. */
+	/**
+	 * One started within {@link WALK_SETTLES_MS}, or World's push gate
+	 * gave its turn within it: a walk that waited in the gate's line maps
+	 * its packs from its turn, long after its job started.
+	 */
 	readonly settling: boolean;
 }
 
@@ -768,9 +772,12 @@ function standing(
 		quick,
 		walks: {
 			running: walking.length + (room.walksOutside ?? 0),
-			settling: walking.some(
-				(job) => now - Date.parse(job.started as string) < WALK_SETTLES_MS,
-			),
+			settling:
+				walking.some(
+					(job) => now - Date.parse(job.started as string) < WALK_SETTLES_MS,
+				) ||
+				(room.gateTurnSince !== undefined &&
+					now - room.gateTurnSince < WALK_SETTLES_MS),
 		},
 	};
 }

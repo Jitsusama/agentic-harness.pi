@@ -53,6 +53,13 @@ const TICKET_BYTES = 256;
 export interface GateLine {
 	readonly waiting: readonly number[];
 	readonly holding: readonly number[];
+	/**
+	 * When the newest live held ticket was renamed held, in epoch
+	 * milliseconds, as its ctime says: the gate takes its turn by that
+	 * rename and writes a ticket only as it is placed (queue.rs), so it is
+	 * when that walk began. Left out where no held ticket's time reads.
+	 */
+	readonly turnSince?: number;
 }
 
 /**
@@ -156,14 +163,37 @@ export function gateLineIn(
 		// gate kept one.
 		return undefined;
 	}
-	return gateLineOf(names, (name, pid) =>
-		ticketLives(
+	const heldLive: string[] = [];
+	const line = gateLineOf(names, (name, pid) => {
+		const held = name.startsWith(HELD);
+		const lives = ticketLives(
 			() => startSaid(join(folder, name), pid),
-			name.startsWith(HELD),
+			held,
 			startOf,
 			pid,
-		),
-	);
+		);
+		if (lives && held) heldLive.push(name);
+		return lives;
+	});
+	const turnSince = newestChange(folder, heldLive);
+	return turnSince === undefined ? line : { ...line, turnSince };
+}
+
+/** The newest ctime of `names` in `folder`, in epoch ms, of those that read. */
+function newestChange(
+	folder: string,
+	names: readonly string[],
+): number | undefined {
+	let newest: number | undefined;
+	for (const name of names) {
+		try {
+			const changed = lstatSync(join(folder, name)).ctimeMs;
+			newest = Math.max(newest ?? changed, changed);
+		} catch {
+			// Gone since it was read: its turn is over, and gives no time.
+		}
+	}
+	return newest;
 }
 
 /**
@@ -253,6 +283,12 @@ export function linedUp<R extends Room>(
 	const placed = placedInGateLine(jobs, line, { shellOf, startedBy });
 	return {
 		jobs: placed.jobs,
-		room: { ...room, walksOutside: placed.heldOutside },
+		room: {
+			...room,
+			walksOutside: placed.heldOutside,
+			...(line.turnSince === undefined
+				? {}
+				: { gateTurnSince: line.turnSince }),
+		},
 	};
 }
