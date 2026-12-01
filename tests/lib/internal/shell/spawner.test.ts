@@ -963,6 +963,37 @@ describe("the node told the session a load's pi-spawner serves", () => {
 		return () => ({ ...program.start(), pid: SPAWNER_PID });
 	}
 
+	/**
+	 * A spawner stand-in run for session s-one whose telling of the
+	 * session is held: `told` is how to let it end, once it has begun.
+	 */
+	function tellingHeld() {
+		const program = standIn();
+		let told: (() => void) | undefined;
+		const ran = through({
+			start: asProcess(program),
+			session: "s-one",
+			register: () =>
+				new Promise((settle) => {
+					told = settle;
+				}),
+		});
+		return { ...ran, program, told: () => told };
+	}
+
+	/** A spawner stand-in run for session s-one whose telling never ends. */
+	function neverTold() {
+		const program = standIn();
+		return {
+			...through({
+				start: asProcess(program),
+				session: "s-one",
+				register: () => new Promise<void>(() => undefined),
+			}),
+			program,
+		};
+	}
+
 	it("is told before the first command reaches the spawner", async () => {
 		const program = standIn();
 		let told: (() => void) | undefined;
@@ -1144,22 +1175,13 @@ describe("the node told the session a load's pi-spawner serves", () => {
 	});
 
 	it("leaves the waiting command to pi's own spawn when the spawner stops meanwhile", async () => {
-		const program = standIn();
-		let told: (() => void) | undefined;
-		const { operations, own } = through({
-			start: asProcess(program),
-			session: "s-one",
-			register: () =>
-				new Promise((settle) => {
-					told = settle;
-				}),
-		});
+		const { program, operations, own, told } = tellingHeld();
 
 		const ran = operations.exec("true", "/", { onData: () => {}, env: {} });
-		await vi.waitFor(() => expect(told, "the telling began").toBeDefined());
+		await vi.waitFor(() => expect(told(), "the telling began").toBeDefined());
 		program.stop();
 		await delivered();
-		told?.();
+		told()?.();
 
 		await expect(ran, "how the command ended").resolves.toEqual({
 			exitCode: 0,
@@ -1168,21 +1190,12 @@ describe("the node told the session a load's pi-spawner serves", () => {
 	});
 
 	it("runs the waiting command through its spawner when the load retires meanwhile, then closes it", async () => {
-		const program = standIn();
-		let told: (() => void) | undefined;
-		const { operations, own } = through({
-			start: asProcess(program),
-			session: "s-one",
-			register: () =>
-				new Promise((settle) => {
-					told = settle;
-				}),
-		});
+		const { program, operations, own, told } = tellingHeld();
 
 		const ran = operations.exec("true", "/", { onData: () => {}, env: {} });
-		await vi.waitFor(() => expect(told, "the telling began").toBeDefined());
+		await vi.waitFor(() => expect(told(), "the telling began").toBeDefined());
 		operations.retire();
-		told?.();
+		told()?.();
 		await askedFor(program, 1);
 		expect(program.hungUp(), "closed while it runs the command").toBe(false);
 		program.ends(1, 10);
@@ -1197,12 +1210,7 @@ describe("the node told the session a load's pi-spawner serves", () => {
 	});
 
 	it("counts the wait on the telling against the command's time limit", async () => {
-		const program = standIn();
-		const { operations } = through({
-			start: asProcess(program),
-			session: "s-one",
-			register: () => new Promise<void>(() => undefined),
-		});
+		const { program, operations } = neverTold();
 
 		const ran = operations.exec("true", "/", {
 			onData: () => {},
@@ -1254,26 +1262,17 @@ describe("the node told the session a load's pi-spawner serves", () => {
 	});
 
 	it("gives pi's own spawn only the time the wait left, when its spawner stops meanwhile", async () => {
-		const program = standIn();
-		let told: (() => void) | undefined;
-		const { operations, own } = through({
-			start: asProcess(program),
-			session: "s-one",
-			register: () =>
-				new Promise((settle) => {
-					told = settle;
-				}),
-		});
+		const { program, operations, own, told } = tellingHeld();
 
 		const ran = operations.exec("true", "/", {
 			onData: () => {},
 			env: {},
 			timeout: 10,
 		});
-		await vi.waitFor(() => expect(told, "the telling began").toBeDefined());
+		await vi.waitFor(() => expect(told(), "the telling began").toBeDefined());
 		program.stop();
 		await delivered();
-		told?.();
+		told()?.();
 		await ran;
 
 		const [given] = own.limits;
@@ -1310,12 +1309,7 @@ describe("the node told the session a load's pi-spawner serves", () => {
 	});
 
 	it("ends as stopped a command stopped while it waited, though its spawner stopped too", async () => {
-		const program = standIn();
-		const { operations, own } = through({
-			start: asProcess(program),
-			session: "s-one",
-			register: () => new Promise<void>(() => undefined),
-		});
+		const { program, operations, own } = neverTold();
 		const stopping = new AbortController();
 
 		const ran = operations.exec("true", "/", {
@@ -1333,12 +1327,7 @@ describe("the node told the session a load's pi-spawner serves", () => {
 	});
 
 	it("refuses a time limit pi refuses before waiting on the telling", async () => {
-		const program = standIn();
-		const { operations } = through({
-			start: asProcess(program),
-			session: "s-one",
-			register: () => new Promise<void>(() => undefined),
-		});
+		const { operations } = neverTold();
 
 		const ran = operations.exec("true", "/", {
 			onData: () => {},
@@ -1521,12 +1510,7 @@ describe("the node told the session a load's pi-spawner serves", () => {
 	});
 
 	it("stops waiting on the telling once the command is stopped", async () => {
-		const program = standIn();
-		const { operations } = through({
-			start: asProcess(program),
-			session: "s-one",
-			register: () => new Promise<void>(() => undefined),
-		});
+		const { program, operations } = neverTold();
 		const stopping = new AbortController();
 
 		const ran = operations.exec("true", "/", {
