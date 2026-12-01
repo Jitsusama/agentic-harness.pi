@@ -542,16 +542,11 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			await branchesKeptFor(deps.exec, keptDir, await deps.liveSessions?.()),
 		);
 		const live = [...new Map(held.map((tree) => [tree.path, tree])).values()];
-		const letGo = await stillLetGo(
-			deps.claims,
-			ask,
-			untilSpent,
-			idleMayTake,
-			outcome,
-		);
 		// The other providers' trees whose sessions have all ended, read
 		// before the idle phase, whose takes are of trees held, so none of
-		// them is among these.
+		// them is among these. Their share runs before the holders are asked
+		// again (stillLetGo), so its minutes never stand between that answer
+		// and the idle takes it judges.
 		const others = deps.memory
 			.recall()
 			.filter(
@@ -583,6 +578,13 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			// have outlasted the lock.
 			if (!release.ours()) outcome.lockLost = true;
 		}
+		const letGo = await stillLetGo(
+			deps.claims,
+			ask,
+			untilSpent,
+			idleMayTake,
+			outcome,
+		);
 		const { idleWithinMs } = deps;
 		// Read as the idle phase begins, not as the run does: the ended trees
 		// before it can spend the whole bound, leaving only a host's share.
@@ -725,14 +727,17 @@ async function judgeOtherProviders(
 	// World files one tree under two keys, and a second would find none
 	// left and report the tree taken as kept too.
 	for (const tree of others) {
-		if (!judged.has(tree.path) && stop()) return "stopped";
+		// One judged already, in an earlier pass or as a twin, is passed
+		// over before the lock is asked, so a pass with nothing left to
+		// judge is done whoever holds the lock (the share asks it after).
+		if (judged.has(tree.path)) continue;
+		if (stop()) return "stopped";
 		// A lock taken over, after a long sleep or past its touching, is
 		// another sweep's. Its note has this one's marks read as running
 		// while this one lives, so none is finished under it, but marking
 		// on would race the taker, so the sweep holding the lock takes
 		// what's left.
 		if (!release.ours()) return "lost";
-		if (judged.has(tree.path)) continue;
 		// Judged once the turn begins, so a twin later in the list is passed
 		// over; a turn that throws is unjudged again, for the next pass.
 		judged.add(tree.path);

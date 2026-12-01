@@ -47,6 +47,7 @@ const seen = vi.hoisted(() => ({
 	trees: 1,
 	partly: undefined as string | undefined,
 	othersFailed: undefined as string | undefined,
+	lockLost: false,
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
 	stopped: false,
@@ -128,11 +129,16 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			...(seen.partly === undefined ? {} : { idleUnjudged: seen.partly }),
 			...(seen.othersFailed === undefined
 				? {}
-				: {
-						othersUnjudged: seen.othersFailed,
-						othersFirstMs: 1200,
+				: { othersUnjudged: seen.othersFailed, othersFirstMs: 1200 }),
+			// As the sweep ends one whose lock went in the share: the idle
+			// phase refused before its census.
+			...(seen.lockLost
+				? {
 						lockLost: true as const,
-					}),
+						othersFirstMs: 1200,
+						idleUnjudged: "another sweep took this one's lock",
+					}
+				: {}),
 			...(seen.left === undefined ? {} : { idleLeft: seen.left }),
 			...(seen.idleMs === undefined ? {} : { idleMs: seen.idleMs }),
 			// As a run its moment stopped: some of each kind left for the next.
@@ -161,6 +167,7 @@ beforeEach(() => {
 	seen.trees = 1;
 	seen.partly = undefined;
 	seen.othersFailed = undefined;
+	seen.lockLost = false;
 	seen.left = undefined;
 	seen.idleMs = undefined;
 	seen.stopped = false;
@@ -741,8 +748,27 @@ it("leaves no stamp after a sweep whose other providers' share failed, and logs 
 		expect.objectContaining({
 			othersUnjudged: "the disk is full",
 			othersFirstMs: 1200,
-			lockLost: true,
 		}),
+	);
+});
+
+it("leaves no stamp after a sweep whose lock went in the other providers' share, and logs it", async () => {
+	seen.lockLost = true;
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("partly");
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(exitCodeOf(ran), "the code the run exits with").toBe(1);
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		"pi-sweep: sweep left idle snapshots unjudged: another sweep took this one's lock\n",
+	]);
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({ lockLost: true, othersFirstMs: 1200 }),
 	);
 });
 

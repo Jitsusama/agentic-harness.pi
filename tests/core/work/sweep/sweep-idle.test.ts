@@ -722,7 +722,8 @@ describe("taking the snapshots a live session pinned and left", () => {
 	 * Sweep an idle snapshot and other providers' spent trees, each of
 	 * whose takes moves the awake clock a minute, given `share` of it for
 	 * those trees before the idle phase, each taken as `take` says and
-	 * remembered in `memory`.
+	 * remembered in `memory`, judging nothing new once the clock reaches
+	 * `stopsJudgingAt`.
 	 */
 	async function sweepSpentBeside(
 		setup: Setup,
@@ -732,6 +733,7 @@ describe("taking the snapshots a live session pinned and left", () => {
 			rmSync(held.path, { recursive: true, force: true });
 		},
 		memory: SweepDeps["memory"] = setup.memory,
+		stopsJudgingAt?: number,
 	) {
 		for (const tree of spent) settleFolder(tree);
 		let clock = 0;
@@ -752,8 +754,30 @@ describe("taking the snapshots a live session pinned and left", () => {
 			],
 			awake: () => clock,
 			...(share === undefined ? {} : { othersFirstWithinMs: share }),
+			...(stopsJudgingAt === undefined ? {} : { stopsJudgingAt }),
 		});
 	}
+
+	it("counts none of the other providers' trees left when its share judged them all and its moment then ran out", async () => {
+		const setup = await setUp();
+		const spent = [setup.elsewhereTree("spent")];
+
+		// The one take spends the run's minute.
+		const outcome = await sweepSpentBeside(
+			setup,
+			spent,
+			60 * 60_000,
+			undefined,
+			setup.memory,
+			60_000,
+		);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual(spent);
+		expect(
+			outcome.othersLeft,
+			"a pass with every tree judged counted as stopped",
+		).toBeUndefined();
+	});
 
 	it("judges other providers' spent trees before the idle snapshots for the share its runner gives, the rest after", async () => {
 		// Judged only after the idle phase, they got none of a bounded run's
@@ -774,6 +798,10 @@ describe("taking the snapshots a live session pinned and left", () => {
 			"the spent trees, either side of it",
 		).toEqual(new Set(spent));
 		expect(taken, "a spent tree judged in both passes").toHaveLength(3);
+		expect(
+			outcome.kept.filter((one) => spent.includes(one.path)),
+			"a spent tree judged again, after its take",
+		).toEqual([]);
 	});
 
 	/** A take that hands the lock to another sweep, as after a long sleep, then takes the tree. */
