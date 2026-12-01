@@ -474,6 +474,33 @@ function readMarks(at: Local): (one: Presence, id: string) => boolean {
 }
 
 /**
+ * Who has a message no peer running now is meant: an address's marker
+ * says whether a session under it read it before it went, and one not
+ * yet read waits under it for the next, as a woken session's does while
+ * its pi starts. A message to groups alone waits for whoever joins.
+ */
+function unattended(at: Local, message: Message): string {
+	const addresses = message.to
+		.filter((group) => group.startsWith("@"))
+		.map((group) => group.slice(1));
+	if (addresses.length === 0) return "no peer in it runs now";
+	const has = addresses.filter(
+		(address) => (at.transport.lastRead([address]) ?? "") >= message.id,
+	);
+	const waiting = addresses.filter((address) => !has.includes(address));
+	return [
+		has.length > 0
+			? `${has.join(", ")} ${has.length === 1 ? "has" : "have"} it`
+			: "",
+		waiting.length > 0
+			? `waits under ${waiting.join(", ")}, none running now`
+			: "",
+	]
+		.filter(Boolean)
+		.join("; ");
+}
+
+/**
  * Who has a message this peer sent, and who it is still on its way to,
  * among the peers still there. A peer has it once its read marker has
  * passed it, which happens when the message is handed to its model,
@@ -497,7 +524,7 @@ function receipts(
 				one.addresses.length > 0 &&
 				reaches(message, one, -1),
 		);
-		if (meant.length === 0) return "reached no peer";
+		if (meant.length === 0) return unattended(at, message);
 		const signed = (list: readonly Presence[]) =>
 			list.map((one) => one.addresses[0]).join(", ");
 		const has = meant.filter((one) => hasRead(one, message.id));

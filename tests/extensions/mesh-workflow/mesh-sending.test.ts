@@ -289,6 +289,21 @@ describe("sending", () => {
 		);
 	});
 
+	it("says an answer to a sender with no presence here waits under its address", async () => {
+		// On 30 November a woken session's presence was gone for 24 s before
+		// its pi published, and senders were told no peer would ever hear.
+		const { tools } = await startSession();
+		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
+
+		const answer = await tools
+			.get("mesh_send")
+			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
+
+		expect(answer?.content[0]?.text).toContain(
+			"No peer goes by ZQ7K2M now; this waits under that address, read once a session starts there, so check it if none should.",
+		);
+	});
+
 	it("still answers a message whose sender has no presence here", async () => {
 		// The machine's crossing holds come from an address no session
 		// here goes by, and a peer answers them once it has parked.
@@ -337,7 +352,12 @@ describe("sending", () => {
 
 		const answer = await send(tools, "wcjqsg", "question", "ready?");
 
-		expect(answer).toContain("WCJQSG has ended");
+		// Its address may be starting again, as a woken session is before
+		// its pi publishes, so what is sent waits for it rather than is lost.
+		expect(answer).toContain(
+			"WCJQSG runs no session now: it ended, or is starting again. This waits under its address, read once a session runs there.",
+		);
+		expect(answer).not.toContain("only if restored");
 		expect(answer).toContain("No peer on the mesh is reached by it yet.");
 		expect(answer).not.toContain("No peer goes by");
 		const group = await send(tools, "#optimus", "hold", "hold builds");
@@ -514,6 +534,26 @@ describe("sending", () => {
 		expect(read?.content[0]?.text).toContain(
 			"the bridge is in\n  P9R1KI has it; not yet OVAE1I",
 		);
+	});
+
+	it("reads back a message to addresses none runs under now as had or waiting, never as reaching no peer", async () => {
+		// On 30 November ISXEG8 was handed three sends from its gap as it
+		// woke, two of which mesh_read had said reached no peer.
+		peer("session-p", ["P9R1KI"], [], true);
+		peer("session-o", ["OVAE1I"], [], true);
+		const { tools } = await startSession();
+		await send(tools, "p9r1ki, ovae1i", "finding", "the bridge is in");
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		const [id = ""] = transport.ids();
+		transport.markRead("P9R1KI", id);
+
+		const read = await tools.get("mesh_read")?.execute("call-1", {});
+
+		const text = read?.content[0]?.text ?? "";
+		expect(text).toContain(
+			"the bridge is in\n  P9R1KI has it; waits under OVAE1I, none running now",
+		);
+		expect(text).not.toContain("reached no peer");
 	});
 
 	it("refuses a send to an orchestrator nobody is, and drops the word beside other groups", async () => {
