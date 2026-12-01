@@ -76,7 +76,7 @@ describe("the names a cut gives git", () => {
 		(baseBranch) => {
 			const names = namesTheCutGives({ ...worktree(), baseBranch });
 
-			expect(names, "the base's tracking name").toContain(
+			expect(names.at(-1), "the base's tracking name").toBe(
 				"refs/remotes/origin/v1",
 			);
 		},

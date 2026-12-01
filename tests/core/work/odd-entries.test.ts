@@ -106,22 +106,23 @@ describe("judging an entry before git reads it", () => {
 	});
 
 	it.each([
-		["first", "a"],
-		["last", "b"],
+		["first", "0-stray"],
+		["last", "stray"],
 	])(
 		"finds a fifo HEAD made %s in an entry holding more names than it lists",
 		(when, kind) => {
 			// Past its bound, an entry's listing gives way to looking at each name
 			// alone, which still finds what git would wait on. A listing cut at
 			// the bound rather than given up leaves HEAD out only where it lists
-			// past the first thousand names, so HEAD is made first and last, among
-			// strays named apart, for a file system listing by when or by name.
+			// past the first thousand names: HEAD made first follows strays
+			// named to sort before it, for a file system listing by name, and
+			// HEAD made last follows the rest, for one listing by when.
 			const { repo, own, tree } = layout("wide");
 			writeFileSync(join(own, "gitdir"), `${join(tree, ".git")}\n`);
 			if (when === "first")
 				writers.push(lateWriter(join(own, "HEAD"), ON_MAIN));
 			for (const at of Array.from({ length: 3_000 }, (_, index) => index)) {
-				writeFileSync(join(own, `stray-${kind}-${at}`), "");
+				writeFileSync(join(own, `${kind}-${at}`), "");
 			}
 			if (when === "last") writers.push(lateWriter(join(own, "HEAD"), ON_MAIN));
 
