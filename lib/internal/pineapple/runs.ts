@@ -27,7 +27,7 @@ import {
 	XARGS,
 } from "./launchers.ts";
 import {
-	bothWays,
+	everyReading,
 	givenLine,
 	type LineOptions,
 	named,
@@ -326,6 +326,8 @@ export function shellOptions(args: string[]): {
 /**
  * The programs whose long options are read from any start of their
  * names, and those that read their options among their other words.
+ * script reads its own in its runner, since BSD's reads its words as
+ * they stand.
  */
 const ABBREVIATING = new Map<string, Options>(
 	(
@@ -338,11 +340,10 @@ const ABBREVIATING = new Map<string, Options>(
 			["watch", WATCH],
 			["xargs", XARGS],
 			["su", SU],
-			["script", SCRIPT_WORDS],
 		] satisfies [string, Options][]
 	).filter(([, options]) => options.abbreviates === true),
 );
-const PERMUTES = new Set(["su", "script"]);
+const PERMUTES = new Set(["su"]);
 
 /**
  * A program given a shortened valued option (`shortenedAt`) read each
@@ -351,11 +352,24 @@ const PERMUTES = new Set(["su", "script"]);
 function eachWay(name: string, args: string[]): Runs | undefined {
 	const options = ABBREVIATING.get(name);
 	if (options === undefined) return undefined;
-	const at = shortenedAt(args, options, 0, PERMUTES.has(name));
-	if (at === undefined) return undefined;
-	return eitherOf(
-		bothWays(args, at, options).map((read) => ({ argv: [name, ...read] })),
-	);
+	const permutes = PERMUTES.has(name);
+	if (shortenedAt(args, options, 0, permutes) === undefined) return undefined;
+	const readings = everyReading(args, options, permutes);
+	return readings === undefined
+		? anyOf(args)
+		: eitherOf(readings.map((read) => ({ argv: [name, ...read] })));
+}
+
+/**
+ * Each way a program's words may run, read too many ways to judge each:
+ * from any of them as a command, any as a line, or a shell opened
+ * reading what is piped in.
+ */
+function anyOf(args: string[]): Runs | undefined {
+	return eitherOf([
+		{ argv: OPENED },
+		...args.flatMap((word, at) => [argvFrom(args.slice(at)), { line: word }]),
+	]);
 }
 
 /** What a command runs of another command, if it runs one. */
@@ -445,20 +459,41 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 			// BSD's has no -c and runs the words after its file, a -c among
 			// them that command's own. Which script this is isn't known from
 			// its words, so both readings are judged. A reading given no command
-			// opens a shell, which reads what is piped in. BSD's refuses a -c
-			// among its own options, running nothing.
-			const line = givenLine(args, SCRIPT);
+			// opens a shell, which reads what is piped in. util-linux's reads
+			// a shortened option each way, and past a few any word may be its
+			// line; BSD's has no long options. BSD's refuses a -c among its own
+			// options, running nothing.
+			const readings = everyReading(args, SCRIPT, true);
+			const lines =
+				readings === undefined
+					? [...args, undefined]
+					: readings.map((read) => givenLine(read, SCRIPT));
 			const end = optionsEnd(args, SCRIPT_WORDS);
 			const words = argvFrom(args.slice(end + 1));
-			const refused = args.slice(0, end).some(ownLine);
-			if (line === undefined && words === undefined) return { argv: OPENED };
+			if (lines.every((line) => line === undefined) && words === undefined)
+				return { argv: OPENED };
 			return eitherOf([
-				line === undefined ? { argv: OPENED } : { line },
-				refused ? undefined : (words ?? { argv: OPENED }),
+				...lines.map((line) =>
+					line === undefined ? { argv: OPENED } : { line },
+				),
+				refusesLine(args, end) ? undefined : (words ?? { argv: OPENED }),
 			]);
 		},
 	],
 ]);
+
+/**
+ * Whether BSD's script refuses its options, the words before `end`: one
+ * is util-linux's line option, not the value of one before it.
+ */
+function refusesLine(args: string[], end: number): boolean {
+	for (let at = 0; at < end; at += 1) {
+		const word = args[at] ?? "";
+		if (ownLine(word)) return true;
+		if (takesNext(word, SCRIPT_WORDS)) at += 1;
+	}
+	return false;
+}
 
 /**
  * Whether one of script's option words is util-linux's line option: a

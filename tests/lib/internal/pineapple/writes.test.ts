@@ -451,6 +451,11 @@ describe("writesInBash", () => {
 		held("script -q /dev/null pi -p go -c x", "pi");
 		held("script -q /dev/null pi -c 'keep going'", "pi");
 		held("script -q /dev/null taskset -c 1 pi -p go", "pi");
+		// What BSD's runs reads its own words, not util-linux's options.
+		held("script -q /dev/null time --output f pi -p go", "pi");
+		// BSD's -t takes the next word, a -c among them.
+		held("script -t -c /dev/null pi -p go", "pi");
+		held("script -t -c x pi -p go", "pi");
 		// util-linux's reads a -c given after its file.
 		held("script -q /dev/null -c 'pi -p go'", "pi");
 		// util-linux's -t takes its file only joined, so -c is the next word.
@@ -854,6 +859,10 @@ describe("writesInBash", () => {
 		]) {
 			held(command, "pi");
 		}
+		// Past a few such starts, every word is read as what may run, rather
+		// than walking the 2^N readings. Walked, 41 of them never end; read
+		// only as valued, the last takes pi as its value.
+		held(`systemd-run ${"--desc ".repeat(41)}pi -p go`, "pi");
 		held("xargs --max-a 1 pi -p go", "xargs pi");
 		for (const command of [
 			"nice --adj 5 htop",
@@ -862,6 +871,7 @@ describe("writesInBash", () => {
 			"sudo --us joel ls",
 			"stdbuf --output L ls",
 			"systemd-run --user --sl app.slice htop",
+			`systemd-run ${"--desc ".repeat(40)}htop`,
 			"sudo --lo",
 		]) {
 			expect(actions(command), command).toEqual([]);

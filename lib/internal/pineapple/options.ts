@@ -132,15 +132,40 @@ export function shortened(word: string, options: Options): boolean {
 }
 
 /**
+ * The most shortened valued options read each way. Each doubles the
+ * readings, so past this many a reader reads every word as what may run
+ * instead (runs.ts).
+ */
+const MOST_SHORTENED = 4;
+
+/**
+ * `args` read every way its shortened valued options may be
+ * (`shortenedAt`), each read by `bothWays`, so none is left to read; none
+ * when it holds more than `MOST_SHORTENED`. A program that `permutes`
+ * reads its options among its other words.
+ */
+export function everyReading(
+	args: string[],
+	options: Options,
+	permutes = false,
+): string[][] | undefined {
+	const shortenedOnes = args.filter((word) => shortened(word, options));
+	if (shortenedOnes.length > MOST_SHORTENED) return undefined;
+	const readOn = (read: string[], from: number): string[][] => {
+		const at = shortenedAt(read, options, from, permutes);
+		return at === undefined
+			? [read]
+			: bothWays(read, at, options).flatMap((one) => readOn(one, at));
+	};
+	return readOn(args, 0);
+}
+
+/**
  * `args` with the shortened option at `at` read each way it may be: as
  * the whole valued option it starts, taking the next word, and as one
  * taking none, written with an empty `=` so that nothing reads it again.
  */
-export function bothWays(
-	args: string[],
-	at: number,
-	options: Options,
-): string[][] {
+function bothWays(args: string[], at: number, options: Options): string[][] {
 	const word = args[at] ?? "";
 	const whole =
 		[...(options.long ?? [])].find((name) => name.startsWith(word)) ?? word;
