@@ -104,7 +104,10 @@ async function refusedWhy(id: string, fault: string): Promise<unknown> {
 		),
 	);
 	const told = entries.find((entry) => entry.type === MODEL_NOT_SET_BACK);
-	return told?.data && "why" in told.data ? told.data.why : undefined;
+	const data = told?.data;
+	return typeof data === "object" && data !== null && "why" in data
+		? data.why
+		: undefined;
 }
 
 /** Why a tell says pi refused, ahead of why settling failed. */
