@@ -81,6 +81,7 @@ import {
 import {
 	agentCommand,
 	askAgents,
+	type HeldSpawnOutcome,
 	isThisMachine,
 	type LeftIdle,
 	machineByDefault,
@@ -356,9 +357,17 @@ async function spawnNaming(
 	if (!chosen.ok) return refuse(chosen.refusal);
 	const { needs } = chosen;
 	// Naming neither, it goes where the node places work, held as its cell
-	// even here, unless it resumes a live session.
+	// even here, unless it resumes a live session or reopens an idle one
+	// here, which is settled first.
+	const placedByNode =
+		chosen.machine === undefined &&
+		needs.length === 0 &&
+		!reopen.holds &&
+		!target.kind?.trim() &&
+		!params.command?.trim();
 	const machine = await machineByDefault(chosen.machine, needs, {
 		resumes: reopen.holds,
+		reopens: reopen.leaves(false) !== undefined,
 		...(target.kind ? { host: target.kind } : {}),
 		...(params.command ? { command: params.command } : {}),
 		...(params.dryRun ? { dryRun: true } : {}),
@@ -518,7 +527,8 @@ async function spawnNaming(
 		trustPromptWaits(cwd, command);
 	// Every answer ends with what holds it up and, under spawnHost, why it
 	// opened in a terminal rather than the host.
-	const trustNote = `${trustWaits ? trustPromptNote(cwd) : ""}${settingNote}`;
+	const trustPrompt = trustWaits ? trustPromptNote(cwd) : "";
+	let trustNote = `${trustPrompt}${settingNote}`;
 	const trusting = trustWaits ? { trustWaits: cwd } : {};
 
 	// The new pi loads this quest at session_start, which names it; a
@@ -559,6 +569,26 @@ async function spawnNaming(
 		{ questId: questIdForSpawn, cwd },
 	);
 	if (!read.ok) return refuse(read.refusal);
+	const heldAnswer = (
+		held: Extract<HeldSpawnOutcome, { ok: true }>,
+		token: string | undefined,
+	) => {
+		const resumed = held.planned
+			? undefined
+			: params.command?.trim()
+				? undefined
+				: resumeMessage(resume, sessions, now);
+		const said = resumed ? `${held.message} ${resumed}` : held.message;
+		return ok(`${said}${trustNote}`, {
+			...held.details,
+			...(token && !held.planned ? { firstWordsKey: token } : {}),
+			...trusting,
+			cwd,
+			command,
+			resumedSessionId,
+			autoloadQuestId: questIdForSpawn,
+		});
+	};
 	if (machine !== undefined) {
 		// Words left on this machine reach only a session held here; one
 		// elsewhere carries them in its start, and opens no window.
@@ -578,22 +608,13 @@ async function spawnNaming(
 			...(read.layout ? { layout: read.layout } : {}),
 			options: read.options,
 		});
-		if (!held.ok) return refuse(held.refusal);
-		const resumed = held.planned
-			? undefined
-			: params.command?.trim()
-				? undefined
-				: resumeMessage(resume, sessions, now);
-		const said = resumed ? `${held.message} ${resumed}` : held.message;
-		return ok(`${said}${trustNote}`, {
-			...held.details,
-			...(token && !held.planned ? { firstWordsKey: token } : {}),
-			...trusting,
-			cwd,
-			command,
-			resumedSessionId,
-			autoloadQuestId: questIdForSpawn,
-		});
+		if (held.ok) return heldAnswer(held, token);
+		// Only a start the node placed here and said it never began opens a
+		// window in its place; one that may still land would be a second.
+		if (!(held.nothingStarted && local && placedByNode)) {
+			return refuse(held.refusal);
+		}
+		trustNote = ` The node placed it here, but its start failed (${held.refusal.replace(/\.$/, "")}), so it opened in a window instead.${trustPrompt}`;
 	}
 	// A restart replaces the session's window rather than adding one: one
 	// a holder runs is left, one held parked is woken in its own window,

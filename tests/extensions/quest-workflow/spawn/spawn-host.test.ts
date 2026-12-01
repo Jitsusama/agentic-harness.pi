@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createServer } from "node:net";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveRecord } from "../../../../extensions/quest-workflow/sessions/records.ts";
@@ -97,6 +98,28 @@ async function serveHost(realm: string, kind: "attended" | "background") {
 		},
 		report: () => {},
 	});
+}
+
+/** The realm's node, placing all work on `machine`, keeping each ask. */
+async function serveNode(machine: string) {
+	const asked: unknown[] = [];
+	mkdirSync(join(runtime, "mycelium"), { recursive: true });
+	const server = createServer((client) => {
+		client.setEncoding("utf8");
+		client.on("data", (line: string) => {
+			asked.push(JSON.parse(line.trim()));
+			client.write(
+				`${JSON.stringify({ Ok: { Placement: { placed: { machine, passed: [] } } } })}\n`,
+			);
+		});
+	});
+	await new Promise<void>((done) =>
+		server.listen(join(runtime, "mycelium", "home.sock"), done),
+	);
+	return {
+		asked,
+		close: () => new Promise((closed) => server.close(closed)),
+	};
 }
 
 /** Set quest-workflow's spawnHost in the package config the spawn reads. */
@@ -1107,6 +1130,37 @@ describe("spawn into a host", () => {
 		expect(received.map((r) => r.op)).toEqual(["list", "open"]);
 		expect(received[1]).toMatchObject({ op: "open", quest: id });
 		expect(said(result)).toContain("quest-workflow.spawnHost is background");
+	});
+
+	// Joel, 1 December: agents "need to be running in mycelium, not
+	// stranded pi hosts on this local machine". Through the whole spawn, so
+	// each step that carries the node's placing here is held to it.
+	it("starts a plain spawn the node places here held, over spawnHost", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const { state, id } = await questNamed("Alpha");
+		try {
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+				dryRun: true,
+			});
+			expect(said(result)).toContain("mycelium node to start a held session");
+			expect(said(result)).toContain("starts held as its cell");
+			expect(
+				node.asked.filter(
+					(ask) =>
+						typeof ask === "object" &&
+						ask !== null &&
+						("Place" in ask || "PlaceToStart" in ask),
+				),
+				"the node was asked where, once",
+			).toEqual([{ Place: { needs: [], fence: expect.anything() } }]);
+			expect(received, "no host is asked anything").toEqual([]);
+		} finally {
+			await node.close();
+		}
 	});
 
 	it("leaves a spawn to its terminal when spawnHost is off or unset", async () => {

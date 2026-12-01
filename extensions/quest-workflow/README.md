@@ -285,7 +285,11 @@ shipped and tested.
   agents "need to be running in mycelium, not stranded pi hosts on
   this local machine"). A spawn that resumes a live session, or names
   a `host` or a `command`, goes as it says, and one no node answers
-  opens in a window here as before.
+  opens in a window here as before. An idle session it reopens, placed
+  here, reopens as before, its holder settled first, since a second pi
+  on one log would split it; one whose start the node refuses opens in
+  a window and says why, while a start that may still land is left to
+  land.
 - **Spawn into a host**: `spawn` with `host` set to `attended` or
   `background` asks this realm's shared pi host, over its control
   socket, to hold the session rather than opening a terminal. The

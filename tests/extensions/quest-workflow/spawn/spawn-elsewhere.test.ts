@@ -80,6 +80,31 @@ describe("the machine a spawn starts on by default", () => {
 		).toBe("optimus");
 	});
 
+	// A holder may run an idle-reading session quietly or keep it parked,
+	// and a second pi on its log would split it (7 November): reopened
+	// here, it is settled first, as before.
+	it("reopens an idle session as before when the node places it here", async () => {
+		const reopening = { resumes: false, reopens: true };
+		expect(
+			await machineByDefault(
+				undefined,
+				[],
+				reopening,
+				placing("optimus").place,
+			),
+			"placed here, it takes the path that settles its holder first",
+		).toBeUndefined();
+		expect(
+			await machineByDefault(
+				undefined,
+				[],
+				reopening,
+				placing("equilibrius").place,
+			),
+			"placed elsewhere, it starts there fresh",
+		).toBe("equilibrius");
+	});
+
 	it("leaves it to a window here when no node answers", async () => {
 		expect(
 			await machineByDefault(undefined, [], plain, placing(undefined).place),
@@ -232,9 +257,17 @@ describe("what spawn asks the machine's node", () => {
 		return asked;
 	}
 
-	it("asks for a place to start when it would start here itself", async () => {
+	// Placed anywhere, a fresh spawn starts through the node's start, which
+	// counts it; asking to start as well would count it twice.
+	it("asks only where for a fresh spawn, whose start the node counts", async () => {
 		const asked = await nodeHere();
 		await machineByDefault(undefined, [], plain);
+		expect(asked).toEqual([{ Place: { needs: [] } }]);
+	});
+
+	it("asks for a place to start for an idle session it would reopen here itself", async () => {
+		const asked = await nodeHere();
+		await machineByDefault(undefined, [], { resumes: false, reopens: true });
 		expect(asked).toEqual([{ PlaceToStart: { needs: [] } }]);
 	});
 

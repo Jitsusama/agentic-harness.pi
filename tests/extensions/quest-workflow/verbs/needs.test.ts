@@ -612,9 +612,10 @@ describe("the fence a whole spawn tells the realm's node", () => {
 
 	/**
 	 * The realm's node, placing everything on this machine and starting
-	 * there what it is asked to start, keeping each ask.
+	 * there what it is asked to start, or refusing it with `refusing`,
+	 * keeping each ask.
 	 */
-	async function nodeHere(): Promise<unknown[]> {
+	async function nodeHere(refusing?: string): Promise<unknown[]> {
 		const asked: unknown[] = [];
 		mkdirSync(join(tmpRoot, "mycelium"));
 		server = createServer((client) => {
@@ -622,17 +623,22 @@ describe("the fence a whole spawn tells the realm's node", () => {
 			client.on("data", (line: string) => {
 				const ask: unknown = JSON.parse(line.trim());
 				asked.push(ask);
-				const answer =
-					typeof ask === "object" && ask !== null && "Start" in ask
-						? {
-								Started: {
-									machine: here,
-									held: "c97b4852",
-									folder: tmpRoot,
-									attach: ["mycelium", "attach", "c97b4852"],
-								},
-							}
-						: { Placement: { placed: { machine: here, passed: [] } } };
+				const starting =
+					typeof ask === "object" && ask !== null && "Start" in ask;
+				if (starting && refusing !== undefined) {
+					client.write(`${JSON.stringify({ Err: refusing })}\n`);
+					return;
+				}
+				const answer = starting
+					? {
+							Started: {
+								machine: here,
+								held: "c97b4852",
+								folder: tmpRoot,
+								attach: ["mycelium", "attach", "c97b4852"],
+							},
+						}
+					: { Placement: { placed: { machine: here, passed: [] } } };
 				client.write(`${JSON.stringify({ Ok: answer })}\n`);
 			});
 		});
@@ -653,8 +659,9 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		const result = succeeded(await run({ action: "spawn-tab", id }));
 
 		expect(asked[0], "the placement ask claims none").toEqual({
-			PlaceToStart: { needs: [], fence: { kind: "none", from: "default" } },
+			Place: { needs: [], fence: { kind: "none", from: "default" } },
 		});
+		expect(spawned, "no window but the one joined to it").toContain("mycelium");
 		expect(asked[1], "the held start claims none").toMatchObject({
 			Start: { work: { fence: { kind: "none", from: "default" } } },
 		});
@@ -671,7 +678,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		succeeded(await run({ action: "spawn-tab", id }));
 
 		expect(asked[0], "the placement ask claims strict").toEqual({
-			PlaceToStart: {
+			Place: {
 				needs: [],
 				fence: { kind: "strict", from: "default" },
 			},
@@ -679,6 +686,25 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(asked[1], "and its held start keeps strict").toMatchObject({
 			Start: { work: { fence: { kind: "strict", from: "default" } } },
 		});
+	});
+
+	// Before held starts here, a spawn the node placed here opened a
+	// window; one whose start the node refused still does, saying why.
+	it("opens a window here, saying so, when the node places it here and starts nothing", async () => {
+		const { id, run } = await quest("Alpha");
+		const asked = await nodeHere("no seat is free");
+
+		const result = succeeded(await run({ action: "spawn-tab", id }));
+
+		expect(asked[1], "the held start was asked").toHaveProperty("Start");
+		expect(spawned, "a window of plain pi opened").toBeDefined();
+		expect(spawned, "not one joined to a held start").not.toContain(
+			"mycelium attach",
+		);
+		expect(result.message).toContain(
+			"The node placed it here, but its start failed",
+		);
+		expect(result.message).toContain("no seat is free");
 	});
 
 	it("tells it the same claim beside the needs its quest names, and starts it held with the settled one", async () => {

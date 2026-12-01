@@ -106,6 +106,7 @@ describe("a spawn needing Aquifer", () => {
 		expect(outcome).toEqual({
 			ok: false,
 			refusal: `Nothing was started on ${AQUIFER}: ${why}.`,
+			nothingStarted: true,
 		});
 	});
 

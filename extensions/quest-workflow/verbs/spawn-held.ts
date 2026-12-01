@@ -108,7 +108,12 @@ export interface HeldSpawn {
 
 /** What came of a held spawn, for spawn to say. */
 export type HeldSpawnOutcome =
-	| { readonly ok: false; readonly refusal: string }
+	| {
+			readonly ok: false;
+			readonly refusal: string;
+			/** The node said it started nothing, so nothing may land later. */
+			readonly nothingStarted?: true;
+	  }
 	| {
 			readonly ok: true;
 			readonly planned: boolean;
@@ -324,6 +329,12 @@ export function whatReopens<R extends object>(
 export interface StaysAsked {
 	/** A live session of the quest's resumes here, with its history. */
 	readonly resumes: boolean;
+	/**
+	 * An idle session of the quest it would reopen, which a holder may
+	 * still run quietly or keep parked: placed here, it reopens as before,
+	 * settled first, since a second pi on one log would split it.
+	 */
+	readonly reopens?: boolean;
 	/** A host the call named, which is this machine's. */
 	readonly host?: string;
 	/** A command the call named, of the caller's own. */
@@ -341,22 +352,31 @@ export interface StaysAsked {
  * the node rather than in a bare window or a pi host (Joel, 1 December:
  * agents "need to be running in mycelium, not stranded pi hosts"). A
  * session that resumes here, a host or a command the call named go as
- * they say, and a node that doesn't answer leaves it to a window here. A
- * quest needing Joel's screen, Linux or KVM says so in its needs, which
- * the node was asked.
+ * they say, and a node that doesn't answer leaves it to a window here. An
+ * idle session it reopens, placed here, reopens as before rather than
+ * held, so whatever holds it is settled first. A quest needing Joel's
+ * screen, Linux or KVM says so in its needs, which the node was asked.
+ *
+ * Only a reopen placed here starts itself, so only it asks to start
+ * (`askToStart`); every other spawn starts through the node's start,
+ * which counts it, so asks where alone.
  */
 export async function machineByDefault(
 	machine: string | undefined,
 	needs: readonly Need[],
 	asked: StaysAsked,
-	place: PlaceOnNode = asked.dryRun ? askWhere : askToStart,
+	place: PlaceOnNode = asked.reopens && !asked.dryRun ? askToStart : askWhere,
+	name: string = hostname(),
 ): Promise<string | undefined> {
 	if (machine !== undefined || needs.length > 0) return machine;
 	if (asked.resumes || asked.host?.trim() || asked.command?.trim()) {
 		return undefined;
 	}
 	const answer = await place([], asked.fence);
-	return answer.ok ? answer.machine : undefined;
+	if (!answer.ok) return undefined;
+	return asked.reopens && isThisMachine(answer.machine, name)
+		? undefined
+		: answer.machine;
 }
 
 /** The machine a spawn starts on, and what it was chosen for. */
@@ -641,6 +661,7 @@ export async function spawnHeld(
 		return {
 			ok: false,
 			refusal: `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`,
+			nothingStarted: true,
 		};
 	}
 	const outcome = window
@@ -692,9 +713,21 @@ async function joined(
 			asked.options,
 		);
 	} catch (err) {
+		// It runs, so it is no refusal: one would invite a second spawn.
 		return {
-			ok: false,
-			refusal: `The session started held (${held}), but its window didn't open: ${err instanceof Error ? err.message : String(err)}. Join it from a terminal with: ${line}`,
+			ok: true,
+			planned: false,
+			message: `${chosenFor(asked)}Started a held session on ${started.machine} (${held}), but its window didn't open: ${err instanceof Error ? err.message : String(err)}. It runs all the same; join it from a terminal with: ${line}.`,
+			details: {
+				machine: started.machine,
+				needs: asked.needs.map(needWords),
+				fence: asked.fence ?? null,
+				held: started.held,
+				folder: started.folder,
+				attach: started.attach,
+				how: "held",
+				windowOpened: false,
+			},
 		};
 	}
 	const noted = opened.notes.map((note) => ` Note: ${note}.`).join("");

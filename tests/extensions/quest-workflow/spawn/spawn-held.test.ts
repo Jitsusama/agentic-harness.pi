@@ -239,6 +239,7 @@ describe("spawning on a machine", () => {
 			ok: false,
 			refusal:
 				"Nothing was started on equilibrius: no link reaches equilibrius now.",
+			nothingStarted: true,
 		});
 		expect(kitty.calls.spawned).toEqual([]);
 	});
