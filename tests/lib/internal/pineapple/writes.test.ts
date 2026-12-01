@@ -1110,12 +1110,24 @@ describe("writesInBash", () => {
 			"coproc a[ 0 #$(pi -p go) ]=1",
 			"! a[ 0 #$(pi -p go) ]=1",
 			"{ a[ 0 #$(pi -p go) ]=1; }",
+			"time -- a[ 0 #$(pi -p go) ]=1",
+			"time -p -- a[ 0 #$(pi -p go) ]=1",
+			"coproc N a[ 0 #$(pi -p go) ]=1",
+			"true && a[ 0 #$(pi -p go) ]=1",
+			"if :; then a[ 0 #$(pi -p go) ]=1; fi",
+			// A continued line, and a compound assignment's list.
+			"x=1 \\\na[ 0 #$(pi -p go) ]=1",
+			"a=([ 0 #$(pi -p go) ]=1)",
 			// A heredoc opened before a subscript starts its body past it.
 			"cat <<'EOF'; a[ 0\n$(pi -p go) ]=1\nEOF",
 			// Arithmetic's lookahead skips a quote's escape and a
 			// substitution's comment.
 			'(( "\\")" #$(pi -p go) ))',
 			"(( $(: #(\n) + 0 #$(pi -p go) ))",
+			// It reads a dollar-quoted string's escapes, and arithmetic where it
+			// can't follow a heredoc inside a substitution.
+			"(( $'\\')' #$(pi -p go) ))",
+			"(( $(cat <<E\n)\nE\n) #$(pi -p go) ))",
 			// Bash 5.3 runs `${ cmd; }` as commands, whose `#` comments.
 			`: ${expansion} : #'}\n}\npi -p go`,
 			`cat <<EOF ${expansion} : #}\n}; pi -p go\nEOF`,
