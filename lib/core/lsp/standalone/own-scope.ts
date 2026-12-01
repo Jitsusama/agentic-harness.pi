@@ -94,7 +94,8 @@ export function sliceOf(cgroup: string): string | undefined {
 	if (manager < 0) return undefined;
 	return steps
 		.slice(manager + 1, -1)
-		.findLast((step) => step.endsWith(".slice"));
+		.reverse()
+		.find((step) => step.endsWith(".slice"));
 }
 
 /**
