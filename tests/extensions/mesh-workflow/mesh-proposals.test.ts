@@ -18,6 +18,32 @@ import {
 	startSession,
 } from "./support/mesh.ts";
 
+/** Ask WCJQSG whether equilibrius is ready, answering the question sent. */
+async function askedOfWcjqsg(
+	tools: Awaited<ReturnType<typeof startSession>>["tools"],
+) {
+	peer("session-w", ["WCJQSG"], []);
+	await tools.get("mesh_send")?.execute("call-1", {
+		to: "WCJQSG",
+		intent: "question",
+		text: "is equilibrius ready again?",
+	});
+	const asked = sentOut().at(-1);
+	expect(asked?.intent).toBe("question");
+	return asked;
+}
+
+/** Wait until this session has read the mesh up to the message `id`. */
+async function readUpTo(id: string): Promise<void> {
+	await vi.waitFor(() =>
+		expect(
+			folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+				"7M6JKG",
+			]),
+		).toBe(id),
+	);
+}
+
 describe("a proposal read as news", () => {
 	// A confirmation under a proposal answers the question above it only
 	// when it comes from a peer the question was put to.
@@ -76,27 +102,14 @@ describe("a proposal and asking again", () => {
 
 	it("still tells the asker of a question its peer only proposed an answer to", async () => {
 		const { sent, tools } = await start();
-		peer("session-w", ["WCJQSG"], []);
-		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
-			intent: "question",
-			text: "is equilibrius ready again?",
-		});
-		const asked = sentOut().at(-1);
-		expect(asked?.intent).toBe("question");
+		const asked = await askedOfWcjqsg(tools);
 		const proposed = fromElsewhere({
 			to: ["@7M6JKG"],
 			text: "it may be, once its tests pass",
 			re: asked?.id,
 			proposes: true,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(proposed.id),
-		);
+		await readUpTo(proposed.id);
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
@@ -110,14 +123,7 @@ describe("a proposal and asking again", () => {
 
 	it("tells the asker nothing once its peer confirms what was proposed", async () => {
 		const { sent, tools } = await start();
-		peer("session-w", ["WCJQSG"], []);
-		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
-			intent: "question",
-			text: "is equilibrius ready again?",
-		});
-		const asked = sentOut().at(-1);
-		expect(asked?.intent).toBe("question");
+		const asked = await askedOfWcjqsg(tools);
 		const proposed = fromElsewhere({
 			from: "A2VLJN",
 			pid: process.pid + 2,
@@ -131,13 +137,7 @@ describe("a proposal and asking again", () => {
 			text: "yes, as proposed",
 			re: proposed.id,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(confirmed.id),
-		);
+		await readUpTo(confirmed.id);
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
@@ -151,14 +151,7 @@ describe("a proposal and asking again", () => {
 
 	it("still tells the asker when its peer's confirmation reaches only the proposer", async () => {
 		const { sent, tools } = await start();
-		peer("session-w", ["WCJQSG"], []);
-		await tools.get("mesh_send")?.execute("call-1", {
-			to: "WCJQSG",
-			intent: "question",
-			text: "is equilibrius ready again?",
-		});
-		const asked = sentOut().at(-1);
-		expect(asked?.intent).toBe("question");
+		const asked = await askedOfWcjqsg(tools);
 		const proposed = fromElsewhere({
 			from: "A2VLJN",
 			pid: process.pid + 2,
@@ -179,13 +172,7 @@ describe("a proposal and asking again", () => {
 			to: ["@7M6JKG"],
 			text: "noted",
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(after.id),
-		);
+		await readUpTo(after.id);
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
@@ -258,13 +245,7 @@ describe("a proposal and asking again", () => {
 			text: "yes, as proposed",
 			re: proposed.id,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(confirmed.id),
-		);
+		await readUpTo(confirmed.id);
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
@@ -299,13 +280,7 @@ describe("a proposal and asking again", () => {
 			text: "yes, as proposed",
 			re: proposed.id,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(confirmed.id),
-		);
+		await readUpTo(confirmed.id);
 
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
@@ -334,13 +309,7 @@ describe("a proposal and asking again", () => {
 			re: asked.id,
 			proposes: true,
 		});
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(proposed.id),
-		);
+		await readUpTo(proposed.id);
 		const answer = await tools.get("mesh_send")?.execute("call-1", {
 			intent: "fyi",
 			text: "yes, as proposed",
@@ -366,13 +335,7 @@ describe("a proposal and asking again", () => {
 				re: proposedFor,
 				proposes: true,
 			});
-			await vi.waitFor(() =>
-				expect(
-					folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-						"7M6JKG",
-					]),
-				).toBe(proposed.id),
-			);
+			await readUpTo(proposed.id);
 			await tools.get("mesh_send")?.execute("call-1", {
 				intent: "fyi",
 				text: "yes, as proposed",
