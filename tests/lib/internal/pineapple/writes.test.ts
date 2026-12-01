@@ -1150,6 +1150,23 @@ describe("writesInBash", () => {
 			// Bash 5.3 runs `${ cmd; }` as commands, whose `#` comments.
 			`: ${expansion} : #'}\n}\npi -p go`,
 			`cat <<EOF ${expansion} : #}\n}; pi -p go\nEOF`,
+			// An escaped `>` or `;` starts no operator, so the `&` or `;` past it
+			// is a separator of its own.
+			"echo \\>& a[ 0 #$(pi -p go) ]=1",
+			"echo x\\>| a[ 0 #$(pi -p go) ]=1",
+			"case x in x) : \\;; a[ 0 #$(pi -p go) ]=1;; esac",
+			// A continued line inside `esac` still closes the case.
+			"case x in x) :;; es\\\nac; a[ 0 #$(pi -p go) ]=1",
+			"case x in y) :;; es\\\nac\na[ 0 #$(pi -p go) ]=1",
+			// A `((` that closes on no `))` opens two subshells, past a
+			// reserved word too.
+			"if((a[ 0 #$(pi -p go) ]=1) ); then :; fi",
+			"while((a[ 0 #$(pi -p go) ]=1) ); do break; done",
+			// Past an assignment `case` is a program's name, and a separator
+			// ends any wait for an `in`.
+			"x=1 case y in; a[ 0 #$(pi -p go) ]=1",
+			"x=1 case y in\na[ 0 #$(pi -p go) ]=1",
+			">/dev/null case y in\na[ 0 #$(pi -p go) ]=1",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}

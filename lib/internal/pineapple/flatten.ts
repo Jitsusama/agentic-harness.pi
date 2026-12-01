@@ -371,6 +371,8 @@ function scan(source: string, lines: OpenerLines): Scanned {
 					depth += 1;
 				} else push("(", "(");
 				at += 2;
+				// A reserved word before it has ended.
+				word = false;
 			} else if (char === "(" && !word && place?.pattern === true) {
 				// A case's pattern may open with a `(`, which opens nothing.
 				at += 1;
@@ -550,9 +552,10 @@ function arithmeticCloses(source: string, from: number): boolean {
  * starting now would sit where bash reads an assignment, and the word
  * under way, where it started and whether it started there. `previous`
  * is the word before, when it was short enough to be one bash reserves,
- * and `previousAssigns` whether it was an assignment. `step` is where the
- * walk's last step in this list began, and `before` whether a word was
- * under way then. A compound assignment's list is `compound`.
+ * and `previousAssigns` whether it was an assignment; `worded` is that a
+ * word has ended in the command, however long. `step` is where the
+ * walk's last step in this list began, `stepBefore` where the one before
+ * it did, and `before` whether a word was under way then. A compound assignment's list is `compound`.
  *
  * `resume` is whether an assignment could stand before the redirection
  * under way, which it may stand after once its target is read. `cases`
@@ -566,8 +569,10 @@ interface CommandPlace {
 	wordAt: number | undefined;
 	wordAssigning: boolean;
 	previous: string | undefined;
+	worded?: boolean;
 	previousAssigns: boolean;
 	step: number | undefined;
+	stepBefore?: number;
 	before: boolean;
 	compound?: true;
 	resume?: boolean;
@@ -601,11 +606,7 @@ function placeIn(
 			place.wordAt = place.step;
 			place.wordAssigning = place.assigning;
 		} else if (place.before && !word && place.wordAt !== undefined) {
-			// Only a short word is read whole, so a long one costs nothing.
-			const ended =
-				place.step - place.wordAt <= RESERVED_LENGTH
-					? source.slice(place.wordAt, place.step)
-					: undefined;
+			const ended = reservable(source, place.wordAt, place.step);
 			const assigns = assignsAt(source, place.wordAt, place.step);
 			if (char === " " || char === "\t") {
 				// A redirection's target read, what stood before it stands again.
@@ -617,25 +618,28 @@ function placeIn(
 			caseRead(place, ended);
 			place.previous = ended;
 			place.previousAssigns = assigns;
+			place.worded = true;
 			place.wordAt = undefined;
 		}
+		// An operator's second character is its own step just past its first,
+		// which an escaped one never is.
+		const { step, stepBefore } = place;
+		const after = (first: RegExp): boolean =>
+			stepBefore === step - 1 && first.test(source[step - 1] ?? "");
 		// A redirection's `>&`, `<&` and `>|` are one operator.
-		const redirecting =
-			/[&|]/.test(char) && /[<>]/.test(source[place.step - 1] ?? "");
+		const redirecting = /[&|]/.test(char) && after(/[<>]/);
 		if (!word && /[;&|\n()]/.test(char) && !redirecting) {
 			place.assigning = true;
 			place.previous = undefined;
 			place.previousAssigns = false;
+			place.worded = false;
 			place.resume = undefined;
+			// A `case` takes its word and `in` with no separator but lines.
+			if (char !== "\n") place.caseOpening = false;
 			// Only a pattern's `)` closes in this list.
 			if (char === ")") place.pattern = false;
 			// `;;`, `;&` and `;;&` end a case's commands, a pattern next.
-			if (
-				char === ";" &&
-				place.cases > 0 &&
-				(/[;&]/.test(source[place.step + 1] ?? "") ||
-					source[place.step - 1] === ";")
-			)
+			if (/[;&]/.test(char) && place.cases > 0 && after(/;/))
 				place.pattern = true;
 		} else if (!word && /[<>]/.test(char)) {
 			// Bash takes assignments and redirections in any order before a
@@ -644,9 +648,25 @@ function placeIn(
 			place.assigning = false;
 		}
 	}
+	place.stepBefore = place.step;
 	place.step = at;
 	place.before = word;
 	return place;
+}
+
+/**
+ * The word from `from` to `to` as bash reads it for a reserved word,
+ * its continued lines deleted, when short enough to be one; a long one
+ * is read whole only past a continued line, once as it ends.
+ */
+function reservable(
+	source: string,
+	from: number,
+	to: number,
+): string | undefined {
+	const raw = source.slice(from, to);
+	const read = raw.includes(CONTINUED) ? raw.replaceAll(CONTINUED, "") : raw;
+	return read.length <= RESERVED_LENGTH ? read : undefined;
 }
 
 /** A command list's place before its first step: a command's start. */
@@ -671,9 +691,12 @@ function commandStart(): CommandPlace {
  * `esac` starting a command or a pattern closes it.
  */
 function caseRead(place: CommandPlace, ended: string | undefined): void {
-	if (ended === "case" && place.wordAssigning) place.caseOpening = true;
-	else if (ended === "in" && place.caseOpening) {
+	if (ended === "case" && reservedHere(place)) place.caseOpening = true;
+	else if (place.caseOpening) {
+		// Its word is the one just past it, and `in` the next.
+		if (place.previous === "case") return;
 		place.caseOpening = false;
+		if (ended !== "in") return;
 		place.cases += 1;
 		place.pattern = true;
 	} else if (
@@ -684,6 +707,20 @@ function caseRead(place: CommandPlace, ended: string | undefined): void {
 		place.cases -= 1;
 		place.pattern = false;
 	}
+}
+
+/**
+ * Whether a word ending now was read where bash reserves one: a
+ * command's first, or the first past a reserved word a command may
+ * follow. Past an assignment or a redirection it's a program's name.
+ */
+function reservedHere(place: CommandPlace): boolean {
+	return (
+		place.wordAssigning &&
+		!place.previousAssigns &&
+		(place.worded !== true ||
+			(place.previous !== undefined && ASSIGNABLE_AFTER.has(place.previous)))
+	);
 }
 
 /**
@@ -709,7 +746,8 @@ function closesPattern(
 ): place is CommandPlace {
 	if (place?.pattern !== true) return false;
 	return (
-		place.wordAt === undefined || source.slice(place.wordAt, at) !== "esac"
+		place.wordAt === undefined ||
+		reservable(source, place.wordAt, at) !== "esac"
 	);
 }
 
