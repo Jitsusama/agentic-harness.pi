@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createOrderedCarrying,
 	leasesHolding,
@@ -1007,10 +1007,12 @@ describe("the leases that keep a session from being carried", () => {
 
 /**
  * A home of its own for state and cache, with session s-carried on
- * QEST-20261115-HARBOR in its registry, as a carried session is.
+ * QEST-20261115-HARBOR in its registry, as a carried session is. Its stubs
+ * are undone after each case, even one whose setup throws part-way.
  */
 function carriedHome(): string {
 	const home = mkdtempSync(join(tmpdir(), "refused-"));
+	madeHomes.push(home);
 	vi.stubEnv("XDG_STATE_HOME", join(home, "state"));
 	vi.stubEnv("XDG_CACHE_HOME", join(home, "cache"));
 	const registry = sessionRegistryDir();
@@ -1028,74 +1030,72 @@ function carriedHome(): string {
 	return home;
 }
 
-describe("a refusal written where mycelium reads it", () => {
-	it("goes in this machine's handover, as its done file does, stamped as it was asked", async () => {
-		const home = carriedHome();
-		try {
-			await refuseInHandover(
-				"s-carried",
-				"it holds a lease",
-				new Date("2026-11-19T14:00:00.001Z"),
-			);
+/** The homes carriedHome made, removed after each case. */
+const madeHomes: string[] = [];
 
-			const refusal = refusedFileOf(
-				handoverOf(
-					questWorkspacesRoot(),
-					"QEST-20261115-HARBOR",
-					thisMachine(),
-				),
-				"s-carried",
-			);
-			expect(existsSync(refusal), "where this machine's node reads").toBe(true);
-			expect(
-				JSON.parse(readFileSync(refusal, "utf8")).at,
-				"stamped as it was asked, not as it was written",
-			).toBe("2026-11-19T14:00:00.001Z");
-		} finally {
-			vi.unstubAllEnvs();
-			rmSync(home, { recursive: true, force: true });
+describe("a refusal written where mycelium reads it", () => {
+	let home: string;
+	beforeEach(() => {
+		home = carriedHome();
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		for (const made of madeHomes.splice(0)) {
+			rmSync(made, { recursive: true, force: true });
 		}
+	});
+
+	it("goes in this machine's handover, as its done file does, stamped as it was asked", async () => {
+		await refuseInHandover(
+			"s-carried",
+			"it holds a lease",
+			new Date("2026-11-19T14:00:00.001Z"),
+		);
+
+		const refusal = refusedFileOf(
+			handoverOf(questWorkspacesRoot(), "QEST-20261115-HARBOR", thisMachine()),
+			"s-carried",
+		);
+		expect(existsSync(refusal), "where this machine's node reads").toBe(true);
+		expect(
+			JSON.parse(readFileSync(refusal, "utf8")).at,
+			"stamped as it was asked, not as it was written",
+		).toBe("2026-11-19T14:00:00.001Z");
 	});
 
 	// Its node reads its own folder by the name it recorded, so with that
 	// record unread no folder is surely its; the hostname may not be.
 	it("goes nowhere while this machine's record of its name can't be read", async () => {
-		const home = carriedHome();
-		try {
-			mkdirSync(join(home, "state/mycelium/machine"), { recursive: true });
+		mkdirSync(join(home, "state/mycelium/machine"), { recursive: true });
 
-			await expect(
-				refuseInHandover(
-					"s-carried",
-					"it holds a lease",
-					new Date("2026-11-19T14:00:00.001Z"),
-				),
-			).rejects.toThrow(
-				/^this machine's record of its name, \S*mycelium\/machine, can't be read \(EISDIR\)$/,
-			);
-			expect(
-				existsSync(join(questWorkspacesRoot(), "QEST-20261115-HARBOR")),
-				"no handover named by the hostname",
-			).toBe(false);
-			rmSync(join(home, "state/mycelium/machine"), { recursive: true });
-			writeFileSync(join(home, "state/mycelium/machine"), "");
-			await expect(
-				refuseInHandover(
-					"s-carried",
-					"it holds a lease",
-					new Date("2026-11-19T14:00:00.001Z"),
-				),
-				"an empty record is said as the record's, not as the carry's",
-			).rejects.toThrow(
-				/^this machine's record of its name, \S*mycelium\/machine, names no machine$/,
-			);
-			expect(
-				existsSync(join(questWorkspacesRoot(), "QEST-20261115-HARBOR")),
-				"the quest's scratch was made though nothing was carried",
-			).toBe(false);
-		} finally {
-			vi.unstubAllEnvs();
-			rmSync(home, { recursive: true, force: true });
-		}
+		await expect(
+			refuseInHandover(
+				"s-carried",
+				"it holds a lease",
+				new Date("2026-11-19T14:00:00.001Z"),
+			),
+		).rejects.toThrow(
+			/^this machine's record of its name, \S*mycelium\/machine, can't be read \(EISDIR\)$/,
+		);
+		expect(
+			existsSync(join(questWorkspacesRoot(), "QEST-20261115-HARBOR")),
+			"no handover named by the hostname",
+		).toBe(false);
+		rmSync(join(home, "state/mycelium/machine"), { recursive: true });
+		writeFileSync(join(home, "state/mycelium/machine"), "");
+		await expect(
+			refuseInHandover(
+				"s-carried",
+				"it holds a lease",
+				new Date("2026-11-19T14:00:00.001Z"),
+			),
+			"an empty record is said as the record's, not as the carry's",
+		).rejects.toThrow(
+			/^this machine's record of its name, \S*mycelium\/machine, names no machine$/,
+		);
+		expect(
+			existsSync(join(questWorkspacesRoot(), "QEST-20261115-HARBOR")),
+			"the quest's scratch was made though nothing was carried",
+		).toBe(false);
 	});
 });
