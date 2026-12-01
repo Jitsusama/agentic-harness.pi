@@ -71,6 +71,17 @@ describe("the names a cut gives git", () => {
 		);
 	});
 
+	it.each(["remotes/origin/v1", "refs/remotes/origin/v1"])(
+		"gives a base spelled %s by the tracking name refreshStart hands git",
+		(baseBranch) => {
+			const names = namesTheCutGives({ ...worktree(), baseBranch });
+
+			expect(names, "the base's tracking name").toContain(
+				"refs/remotes/origin/v1",
+			);
+		},
+	);
+
 	it("gives a snapshot's commit alone", () => {
 		expect(namesTheCutGives(snapshot()), "the commit").toEqual(["abc123"]);
 	});
