@@ -185,6 +185,74 @@ it("leaves a tree to another removal under way, taking only A off it", async () 
 	}
 });
 
+/** Release `path` as A, answering what was taken and how many kept it. */
+async function releasedByA(
+	memory: ReturnType<typeof createTreeMemory>,
+	path: string,
+) {
+	const taken: string[] = [];
+	const kept = await withSession("a", () =>
+		memory.releaseHeldAlone(
+			path,
+			async () => {
+				taken.push(path);
+			},
+			facts,
+		),
+	);
+	return { kept, taken };
+}
+
+it("leaves a tree to another removal whose mark stands, though the record's removal lock is free", async () => {
+	const { memory, path, tree } = await heldByA("marked");
+	const [held] = memory.recall();
+	// Another removal's own lock, as a sweep's is, not the record's.
+	const other = removalLock(join(root, "elsewhere.removing"));
+	const by = { pid: process.pid, startedAt: OWNER.startedAt };
+
+	try {
+		memory.remember({
+			...(held ?? tree),
+			going: { at: Date.now(), by, lock: other?.lock },
+		});
+
+		const { kept, taken } = await releasedByA(memory, path);
+
+		expect(kept, "others A's release left the tree to").toBe(0);
+		expect(taken, "what A's release took").toEqual([]);
+	} finally {
+		other?.end();
+	}
+});
+
+it("finishes a tree a stopped removal left marked, as a release took one before marks", async () => {
+	const { memory, path, tree } = await heldByA("stopped");
+	const [held] = memory.recall();
+	const ended = { pid: 4001, startedAt: 1000 };
+	memory.remember({ ...(held ?? tree), going: { at: Date.now(), by: ended } });
+
+	const { kept, taken } = await releasedByA(memory, path);
+
+	expect(kept, "others A's release left the tree to").toBe(0);
+	expect(taken, "what A's release took").toEqual([path]);
+});
+
+it("takes A off every twin record when it drops out as a holder", async () => {
+	const { memory, path, tree } = await heldByA("twin-one");
+	const twin: HeldTree = {
+		...tree,
+		identity: { key: "twin-two", shareable: true },
+	};
+	await withSession("a", () => memory.rememberHeldByUs(twin, facts));
+
+	await withSession("a", () => memory.forgetUsAsHolder(path, facts));
+
+	expect(
+		memory.recall().map((one) => one.owners?.map((owner) => owner.session)),
+		"who each twin names",
+	).toEqual([[], []]);
+});
+
 it("says the provider's error and lets the removal's lock go when putting the tree back fails too", async () => {
 	const { memory, path } = await heldByA("stuck");
 	const records = join(root, "records");

@@ -1636,17 +1636,18 @@ export function createTreeMemory(
 			if (found === undefined) return;
 			const us = await holderNow(facts);
 			if (us === undefined) return;
-			// Read again under the lock: what was found above may already
-			// be missing a holder that arrived since.
-			await underLock(found.identity.key, async () => {
-				const tree = this.recall().find((one) => one.path === path);
-				if (tree === undefined) return;
-				const { sessions: _, ...rest } = tree;
-				this.remember({
-					...rest,
-					owners: named(tree).filter((owner) => !sameOwner(owner, us)),
-					...sessionsWith(tree, true),
-				});
+			// Read again under the locks: what was found above may already
+			// be missing a holder that arrived since. Us off every twin, so
+			// none still names us holding it.
+			await underLocks(keysAt(found), async () => {
+				for (const tree of this.recall().filter((one) => one.path === path)) {
+					const { sessions: _, ...rest } = tree;
+					this.remember({
+						...rest,
+						owners: named(tree).filter((owner) => !sameOwner(owner, us)),
+						...sessionsWith(tree, true),
+					});
+				}
 			});
 		},
 
@@ -1763,10 +1764,14 @@ export function createTreeMemory(
 						result = { kind: "kept", kept: others.length };
 						return;
 					}
-					// Another removal's mark is its own to end.
-					if (trees.some((tree) => tree.going !== undefined)) {
-						result = { kind: "going" };
-						return;
+					// Another removal's mark is its own to end while its process
+					// runs; one stopped is marked over and finished here, as a
+					// release took a tree before marks.
+					for (const tree of trees) {
+						if (await goingNow(tree, facts)) {
+							result = { kind: "going" };
+							return;
+						}
 					}
 					// One filed under a key not locked here came since the read
 					// above, a write this can't hold off.
