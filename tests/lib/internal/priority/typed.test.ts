@@ -26,9 +26,9 @@ describe("a turn a person typed", () => {
 	it("is said from the input until the turn it started ends", () => {
 		expect(dir).toBe(join(runtime, "pi", "typed"));
 		const turns = typedTurns(dir, 4242);
-		turns.typed(1);
+		turns.typed();
 		expect(existsSync(file()), `${file()} is written at the input`).toBe(true);
-		turns.began(2);
+		turns.began();
 		turns.ended();
 		expect(existsSync(file()), `${file()} goes when the typed turn ends`).toBe(
 			false,
@@ -37,7 +37,7 @@ describe("a turn a person typed", () => {
 
 	it("is never said for a turn nobody typed", () => {
 		const turns = typedTurns(dir, 4242);
-		turns.began(1);
+		turns.began();
 		turns.ended();
 		expect(
 			existsSync(file()),
@@ -45,17 +45,28 @@ describe("a turn a person typed", () => {
 		).toBe(false);
 	});
 
-	it("stays for the next turn when a person typed during this one", () => {
+	it("goes with the run a person typed into, which read their words", () => {
 		const turns = typedTurns(dir, 4242);
-		turns.typed(1);
-		turns.began(2);
-		turns.typed(3);
-		turns.ended();
+		turns.began();
+		turns.typed();
+		turns.ended(false);
+		expect(
+			existsSync(file()),
+			`${file()} goes: nothing waits for a run of its own`,
+		).toBe(false);
+	});
+
+	it("stays for the next turn when a person typed during this one, still waiting as it ended", () => {
+		const turns = typedTurns(dir, 4242);
+		turns.typed();
+		turns.began();
+		turns.typed();
+		turns.ended(true);
 		expect(
 			existsSync(file()),
 			`${file()} stays for the turn typed during this one`,
 		).toBe(true);
-		turns.began(4);
+		turns.began();
 		turns.ended();
 		expect(existsSync(file()), `${file()} goes when that next turn ends`).toBe(
 			false,
@@ -64,7 +75,7 @@ describe("a turn a person typed", () => {
 
 	it("goes with the run when the person's words were read into it", () => {
 		const turns = typedTurns(dir, 4242);
-		turns.began(1);
+		turns.began();
 		turns.steeredIn();
 		expect(existsSync(file()), `${file()} is written as the words go in`).toBe(
 			true,
@@ -79,9 +90,9 @@ describe("a turn a person typed", () => {
 	it("says whether it holds, even where it can't write the file", () => {
 		const turns = typedTurns(undefined, 4242);
 		expect(turns.held(), "nothing is held before any input").toBe(false);
-		turns.typed(1);
+		turns.typed();
 		expect(turns.held(), "a typed turn is held with no folder").toBe(true);
-		turns.began(2);
+		turns.began();
 		turns.ended();
 		expect(turns.held(), "nothing is held once the typed turn ends").toBe(
 			false,
@@ -90,7 +101,7 @@ describe("a turn a person typed", () => {
 
 	it("goes with the session, and says nothing with no runtime folder", () => {
 		const turns = typedTurns(dir, 4242);
-		turns.typed(1);
+		turns.typed();
 		turns.stop();
 		expect(existsSync(file()), `${file()} goes with the session`).toBe(false);
 		expect(typedDir({})).toBeUndefined();

@@ -67,7 +67,9 @@ core.nix's slices module makes the cgroup and sets the variable.
   own turn, not the host's file. Every other request has the header
   taken off, whatever its case, so none a provider's or a model's
   config gives it gets through, and a subagent's requests never carry
-  it.
+  it. Only Linux follows typed turns so far, so elsewhere no request is
+  marked, though the header still comes off. A cache warm resends a
+  turn's request with the mark taken off, since nobody waits on it.
 - **A window nobody is at may yield the CPU.** A pi in the terminal
   keeps a file named by its pid in `$XDG_RUNTIME_DIR/pi/background/`
   only while it runs a turn nobody typed, no key has reached it for a

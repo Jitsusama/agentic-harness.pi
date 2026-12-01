@@ -16,7 +16,7 @@ import {
 import { automatedText } from "../../../lib/internal/automated.ts";
 import { ATTENDED_HEADER } from "../../../lib/internal/priority/attended.ts";
 
-type Handler = (event: unknown) => Promise<void>;
+type Handler = (event: unknown, ctx: unknown) => Promise<void>;
 
 let runtime: string;
 
@@ -40,9 +40,15 @@ function loaded() {
 		events: { on: () => () => {} },
 	} as unknown as Pick<ExtensionAPI, "on" | "events">;
 	sayAttendedRequests(pi, sayTypedTurns(pi));
+	// What pi's queue holds for a run of its own as a run ends.
+	let waiting = false;
+	const ctx = { hasPendingMessages: () => waiting };
 	const fire = async (name: string, event: object = {}) => {
 		for (const handler of handlers.get(name) ?? [])
-			await handler({ type: name, ...event });
+			await handler({ type: name, ...event }, ctx);
+	};
+	const queue = (held: boolean) => {
+		waiting = held;
 	};
 	/** The header a request made now carries, from the headers config gave it. */
 	const requested = async (given: ProviderHeaders = {}) => {
@@ -50,7 +56,7 @@ function loaded() {
 		await fire("before_provider_headers", { headers });
 		return headers[ATTENDED_HEADER];
 	};
-	return { fire, requested };
+	return { fire, requested, queue };
 }
 
 describe("the model relay's attended header", () => {
@@ -76,6 +82,47 @@ describe("the model relay's attended header", () => {
 		await fire("agent_start");
 		expect(await requested({ [ATTENDED_HEADER]: "1" })).toBeNull();
 		await fire("session_shutdown");
+	});
+
+	it("marks the run words typed into a running one went into, and not the next", async () => {
+		const { fire, requested, queue } = loaded();
+		await fire("agent_start");
+		await fire("input", {
+			source: "interactive",
+			text: "and the footer",
+			streamingBehavior: "steer",
+		});
+		expect(await requested(), "the run they went into").toBe("1");
+		await fire("agent_end");
+		await fire("agent_start");
+		expect(await requested(), "the agent's own next run").toBeNull();
+		await fire("agent_end");
+
+		await fire("agent_start");
+		await fire("input", { source: "interactive", text: "then the tests" });
+		queue(true);
+		await fire("agent_end");
+		queue(false);
+		await fire("agent_start");
+		expect(
+			await requested(),
+			"the run pi gives words still waiting as the last ended",
+		).toBe("1");
+		await fire("session_shutdown");
+	});
+
+	it("marks only the conversation the person typed into, of two in one host", async () => {
+		const typedInto = loaded();
+		const beside = loaded();
+		await typedInto.fire("input", { source: "interactive", text: "go" });
+		await typedInto.fire("agent_start");
+		await beside.fire("agent_start");
+		expect([await typedInto.requested(), await beside.requested()]).toEqual([
+			"1",
+			null,
+		]);
+		await typedInto.fire("session_shutdown");
+		await beside.fire("session_shutdown");
 	});
 
 	it("never marks a subagent's requests", async () => {

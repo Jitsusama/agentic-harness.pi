@@ -123,13 +123,13 @@ describe("the pid marks on a host", () => {
 		const b = typedTurns(dir, PID);
 		cleanups.push(a.stop, b.stop);
 
-		a.typed(1);
-		b.began(2);
+		a.typed();
+		b.began();
 		b.ended();
 		expect(existsSync(file), "B's turn ending keeps A's typed mark").toBe(true);
 		expect(b.held(), "B itself holds no typed turn").toBe(false);
-		b.typed(3);
-		a.began(4);
+		b.typed();
+		a.began();
 		a.ended();
 		expect(existsSync(file), "A's turn ending keeps B's typed mark").toBe(true);
 		b.stop();

@@ -68,7 +68,12 @@
  * its first warm would fall due.
  */
 
-import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
+import type {
+	Api,
+	AssistantMessage,
+	Model,
+	ProviderHeaders,
+} from "@earendil-works/pi-ai";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -100,6 +105,7 @@ import {
 	type SectionParse,
 } from "../../lib/internal/config/loader.ts";
 import { isStaleContext } from "../../lib/internal/errors/stale.ts";
+import { sayAttended } from "../../lib/internal/priority/attended.ts";
 import { processGlobal } from "../../lib/internal/process/process-global.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
@@ -392,7 +398,7 @@ export function registerIdleWarming(
 			? {
 					payload: event.payload,
 					// Copied only now: later handlers may still have changed them.
-					headers: { ...(turnHeaders ?? {}) },
+					headers: unattended(turnHeaders ?? {}),
 					model,
 					at: Date.now(),
 				}
@@ -487,6 +493,17 @@ function plan(ctx: ExtensionContext, held: HeldRequest | null): Planned {
 const CREDENTIAL_HEADER =
 	/authorization|api[-_]?key|cookie|token|secret|password/i;
 
+/**
+ * A copy of a turn's headers for its warms, the person's attended mark
+ * taken off (lib/internal/priority/attended.ts): a warm goes out while
+ * nobody waits on it, for hours after the turn that set it.
+ */
+function unattended(headers: Readonly<ProviderHeaders>): ProviderHeaders {
+	const copy = { ...headers };
+	sayAttended(copy, false);
+	return copy;
+}
+
 /** What a restart carries, as written to disk: the model by name alone. */
 function onDisk(sessionId: string, going: Carried): WarmingCarry {
 	const headers = Object.fromEntries(
@@ -529,7 +546,7 @@ function restarted(
 		return undefined;
 	}
 	return {
-		held: { payload: kept.payload, headers: { ...headers }, model, at },
+		held: { payload: kept.payload, headers: unattended(headers), model, at },
 		refreshedAt,
 		warms,
 	};

@@ -23,11 +23,14 @@ const ATTENDED = "1";
  * Marks `headers` as a request the person waits on while `attended`, and
  * otherwise takes the header off. Every other copy, in whatever case, is
  * set to null, which pi's header merging reads as removed, so none that
- * config gave a provider or a model reaches the relay.
+ * config gave a provider or a model reaches the relay. The header's own
+ * name goes last, since a merge reads the names in order and a null after
+ * the mark would take it off.
  */
 export function sayAttended(headers: ProviderHeaders, attended: boolean): void {
 	for (const name of Object.keys(headers)) {
 		if (name.toLowerCase() === ATTENDED_HEADER) headers[name] = null;
 	}
+	delete headers[ATTENDED_HEADER];
 	headers[ATTENDED_HEADER] = attended ? ATTENDED : null;
 }

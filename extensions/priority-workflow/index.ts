@@ -190,9 +190,13 @@ export default function priorityWorkflow(pi: ExtensionAPI) {
 		// a session there already runs at Utility QoS from its launchd job,
 		// so its work needs no placing (G9, 20KSI7 and 5FWIUS).
 		keepQueue(pi, macMachine(sayCallUnasked(pi)));
+		sayAttendedRequests(pi, NOBODY_TYPES);
 		return;
 	}
-	if (process.platform !== "linux") return;
+	if (process.platform !== "linux") {
+		sayAttendedRequests(pi, NOBODY_TYPES);
+		return;
+	}
 	const own = ownCgroup();
 	placeWork(pi, own);
 	keepQueue(pi, linuxMachine(own, sayCallUnasked(pi)));
@@ -200,6 +204,12 @@ export default function priorityWorkflow(pi: ExtensionAPI) {
 	sayBackgroundTurns(pi, typed);
 	sayAttendedRequests(pi, typed);
 }
+
+/**
+ * Where typed turns aren't followed yet, off Linux: no request is marked,
+ * and the header still comes off every one, so config sets none.
+ */
+const NOBODY_TYPES = { held: () => false };
 
 /**
  * Marks each model request a turn the person typed makes, for the model
@@ -262,7 +272,9 @@ export function sayTypedTurns(
 		results.began();
 		turns.began();
 	});
-	pi.on("agent_end", async () => turns.ended());
+	pi.on("agent_end", async (_event, ctx) =>
+		turns.ended(ctx.hasPendingMessages()),
+	);
 	// Every shutdown, a reload's included: its follower outlives the runtime,
 	// and the bus may outlive it too, so a later talk marks nothing here.
 	pi.on("session_shutdown", async () => {

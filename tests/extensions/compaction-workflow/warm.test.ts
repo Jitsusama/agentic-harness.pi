@@ -603,6 +603,37 @@ describe("warming across a restart", () => {
 					: raw.toString("utf8");
 			});
 
+	it("never sends the person's attended mark a typed turn carried", async () => {
+		const { fire } = activate();
+		const { sent, ctx } = session();
+		await fire("session_start", { reason: "startup" }, ctx);
+		await fire("agent_start", {}, ctx);
+		await fire("context", { messages: [] }, ctx);
+		await fire(
+			"before_provider_headers",
+			{ headers: { "pi-session-id": "s1", "x-pi-attended": "1" } },
+			ctx,
+		);
+		await fire("before_provider_request", { payload }, ctx);
+		await fire("agent_end", { messages: [] }, ctx);
+		await fire("agent_settled", { aborted: false }, ctx);
+
+		await wait(WARM_EVERY);
+		await restart(fire, ctx);
+		await wait(WARM_EVERY);
+
+		const marks = sent.map(
+			(one) =>
+				(one.options as { headers: Record<string, string | null> }).headers[
+					"x-pi-attended"
+				],
+		);
+		expect(marks, "the warm before the restart and the one after").toEqual([
+			null,
+			null,
+		]);
+	});
+
 	it("keeps warming on time once pi starts the session again", async () => {
 		const { fire, sent, ctx } = await idleSession();
 		await wait(10 * MINUTE);
