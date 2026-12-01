@@ -7,7 +7,7 @@
  * told: a round joined the line only after its snapshot and diff, so one
  * that failed there left no trace.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,8 +38,27 @@ afterEach(() => {
 	rmSync(folder, { recursive: true, force: true });
 });
 
-const line = () =>
-	JSON.parse(readFileSync(join(folder, "starts", "line.json"), "utf8"));
+/**
+ * The line as a round reads it: its own file, with what it keeps beside
+ * it (the places still reading their change, failed starts, what it
+ * told and which starts were given back) put back in.
+ */
+const line = () => {
+	const shared = JSON.parse(
+		readFileSync(join(folder, "starts", "line.json"), "utf8"),
+	);
+	const beside = join(folder, "starts", "line-kept.json");
+	const kept = existsSync(beside)
+		? JSON.parse(readFileSync(beside, "utf8"))
+		: {};
+	return {
+		...shared,
+		waiting: [...(shared.waiting ?? []), ...(kept.building ?? [])],
+		...(kept.failed === undefined ? {} : { failed: kept.failed }),
+		...(kept.told === undefined ? {} : { told: kept.told }),
+		...(kept.gaveBack === undefined ? {} : { gaveBack: kept.gaveBack }),
+	};
+};
 const asked = (by: string) => ({
 	by,
 	change: `o/r#${by}`,
@@ -90,11 +109,12 @@ describe("a place taken at the ask", () => {
 			claim("A2VLJN", { ...long, held }),
 			stop.signal,
 		);
-		// Its first look keeps the place and ends its reading.
+		// Its first look keeps the place and ends its reading, moving it
+		// from beside the line into the line's own file.
 		await vi.waitFor(() =>
-			expect(line().waiting[0]).toEqual(
-				expect.not.objectContaining({ building: true }),
-			),
+			expect(
+				line().waiting.find((each: { id: string }) => each.id === held.id),
+			).toEqual(expect.not.objectContaining({ building: true })),
 		);
 		expect(line().waiting).toEqual([
 			expect.objectContaining({

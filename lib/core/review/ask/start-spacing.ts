@@ -373,6 +373,13 @@ export interface StartClaim {
 	 * ticket, however many rounds look.
 	 */
 	readonly onLate?: (owed: Owed) => Promise<void>;
+	/**
+	 * Tells the asker of another round, owed to it, that the round's
+	 * process ended before it started, called once for that round, by the
+	 * look that kept it as failed. A wait given none leaves such a round
+	 * waiting for a look that can tell, until it is a day unseen.
+	 */
+	readonly onEnded?: (failed: FailedStart) => Promise<void>;
 	/** How often to look at the line again; {@link LOOK_AGAIN_MS} unless given. */
 	readonly lookAgainMs?: number;
 	/** Whether a process still runs; a real check unless given. */
@@ -480,6 +487,11 @@ export async function awaitCouncilStart(
 				turn.passable === true ? (passableSince ?? turn.lookedAt) : undefined;
 		}
 		if (turn?.short !== undefined) lastShort = turn.short;
+		for (const each of turn?.ended ?? []) {
+			// Kept as failed under the lock that dropped it, so no other look
+			// tells it again; a bus gone stale tells nobody.
+			await claim.onEnded?.(each).catch(() => undefined);
+		}
 		const started = turn?.started;
 		if (started === undefined && !lateSaid && promiseGone(claim.owed)) {
 			// A notice that could not be given, its lock busy, is tried again
@@ -588,6 +600,11 @@ interface Turn {
 	readonly passed?: boolean;
 	/** When the look was made, as a time. */
 	readonly lookedAt?: number;
+	/**
+	 * Rounds owed to another whose process ended before they started,
+	 * kept as failed by this look's write, for its round to tell.
+	 */
+	readonly ended?: readonly FailedStart[];
 }
 
 async function takeTurn(
@@ -613,6 +630,7 @@ async function takeTurn(
 			ticket,
 			now,
 			alive: claim.alive ?? isAlive,
+			tells: claim.onEnded !== undefined,
 			urgent,
 			spacing,
 			held,
@@ -629,7 +647,11 @@ async function takeTurn(
 	// write, which sixty rounds looking at once kept from it.
 	const peekedAt = Date.now();
 	const peeked = await seenFrom(await readLine(at, peekedAt), peekedAt);
-	if (peeked.next === undefined) return peeked.turn;
+	if (peeked.next === undefined) {
+		// Only a look that wrote may tell of a round it kept as failed.
+		const { ended: _unwritten, ...turn } = peeked.turn;
+		return turn;
+	}
 	return withFileLock(at, async () => {
 		const now = Date.now();
 		const seen = await seenFrom(await readLine(at, now), now);
@@ -643,6 +665,11 @@ interface LookAt {
 	readonly ticket: Ticket;
 	readonly now: number;
 	readonly alive: (pid: number) => boolean;
+	/**
+	 * Whether its round can tell the asker of another round whose process
+	 * ended, so the look may keep that round as failed.
+	 */
+	readonly tells: boolean;
 	/** Tickets and changes marked urgent. */
 	readonly urgent: ReadonlySet<string>;
 	readonly spacing: number;
@@ -713,6 +740,20 @@ function look(line: Line, at: LookAt): Look {
 			Date.parse(each.seenAt) - now < UNSEEN_TICKET_MS &&
 			now - Date.parse(each.seenAt) < REMEMBERED_MS,
 	);
+	// A round owed to another whose process ended never starts: a look
+	// that can tell its asker keeps it as failed, and one that can't
+	// leaves it, holding nobody back, for a look that can (F122 of #2510's
+	// third round: a host restart dropped every such round untold).
+	const ended = line.waiting.filter(
+		(each) =>
+			each.id !== ticket.id &&
+			each.owed !== undefined &&
+			!at.alive(each.pid) &&
+			now - Date.parse(each.seenAt) < FAILED_KEPT_MS,
+	);
+	const lingering = at.tells ? [] : ended;
+	const failing = at.tells ? ended.map((each) => endedStart(each, now)) : [];
+	const told = failing.length === 0 ? {} : { ended: failing };
 	const firstAsked = remembered(line.firstAsked, now);
 	let mine: Ticket;
 	let still = others;
@@ -742,6 +783,12 @@ function look(line: Line, at: LookAt): Look {
 			Math.abs(now - Date.parse(kept.seenAt)) >= SEEN_REFRESH_MS
 				? { ...kept, seenAt: new Date(now).toISOString() }
 				: kept;
+	}
+	if (failing.length > 0) {
+		carried = {
+			...carried,
+			failed: [...(carried.failed ?? []), ...failing].slice(-FAILED_AT_MOST),
+		};
 	}
 	const waiting = inOrder([...still, mine], at.urgent);
 	const holding = waiting.filter(
@@ -780,7 +827,10 @@ function look(line: Line, at: LookAt): Look {
 			ticket: ticket.id,
 			...(before === undefined ? {} : { follows: before }),
 		};
-		const left = waiting.filter((each) => each.id !== ticket.id);
+		const left = [
+			...waiting.filter((each) => each.id !== ticket.id),
+			...lingering,
+		];
 		// Its change has had its start, so an ask after this one takes its
 		// own place rather than this one's.
 		const { [ticket.change]: _started, ...asked } = firstAsked;
@@ -797,6 +847,7 @@ function look(line: Line, at: LookAt): Look {
 				waitMs: 0,
 				...seen,
 				...(passes ? { passed: true } : {}),
+				...told,
 			},
 			next: {
 				...remembering(
@@ -815,7 +866,7 @@ function look(line: Line, at: LookAt): Look {
 		...remembering(
 			{
 				...(line.started === undefined ? {} : { started: line.started }),
-				waiting,
+				waiting: [...waiting, ...lingering],
 				...heldLine(at.held),
 			},
 			firstAsked,
@@ -838,10 +889,29 @@ function look(line: Line, at: LookAt): Look {
 				? { behind: { by: first.by, change: first.change } }
 				: {}),
 			...seen,
+			...told,
 		},
 		// Only a change is written: a ticket joining, one dropped or moved,
 		// or a sighting old enough to need saying again.
 		...(sameLine(next, line) ? {} : { next }),
+	};
+}
+
+/** What a round whose process ended before it started says it failed of. */
+const ENDED_SAID =
+	"its session's process ended before it started, so nothing was started; ask again for a round.";
+
+/** A round whose process ended before it started, kept as failed. */
+function endedStart(ticket: Ticket, now: number): FailedStart {
+	return {
+		id: ticket.id,
+		by: ticket.by,
+		change: ticket.change,
+		...(ticket.kind === undefined ? {} : { kind: ticket.kind }),
+		askedAt: ticket.askedAt,
+		failedAt: new Date(now).toISOString(),
+		said: ENDED_SAID,
+		...(ticket.owed === undefined ? {} : { owed: ticket.owed }),
 	};
 }
 
@@ -941,7 +1011,11 @@ export async function takePlace(
 			...(claim.kind === undefined ? {} : { kind: claim.kind }),
 			...(claim.owed === undefined ? {} : { owed: claim.owed }),
 		};
-		const others = line.waiting.filter((each) => alive(each.pid));
+		// A round owed to another stays though its process ended, for a
+		// look to keep as failed and tell its asker of.
+		const others = line.waiting.filter(
+			(each) => alive(each.pid) || each.owed !== undefined,
+		);
 		const firstAsked = remembered(line.firstAsked, now);
 		const replaced = remembered(line.replaced, now);
 		// Placed as an older ask of this session's for the change was, but
@@ -1341,17 +1415,139 @@ async function oldSlotCome(
 	}
 }
 
-async function keep(at: string, line: Line): Promise<void> {
-	const next = `${at}.${process.pid}.tmp`;
-	await writeFile(next, `${JSON.stringify(line)}\n`);
-	await rename(next, at);
+/**
+ * What the line keeps beside itself, where a session on an older
+ * install, which rewrites the line whole with only what it knows, never
+ * reaches: places still reading their change, failed starts, what it
+ * told and which starts were given back.
+ */
+interface Kept {
+	readonly building?: readonly Ticket[];
+	readonly failed?: readonly FailedStart[];
+	readonly told?: Readonly<Record<string, string>>;
+	readonly gaveBack?: Readonly<Record<string, string>>;
 }
 
 /**
- * The line kept at `at`: empty when none is, and spaced from `now` when
- * what is there can't be read or isn't a line.
+ * Keeps the line at `at`, and beside it what an older install would
+ * drop. An older install's look wrote back only the start, the waiting
+ * and their times, so within its next look it wiped every failed start,
+ * every notice told and every start given back, and held its rounds
+ * behind a place still reading its change, as one more waiting
+ * (F103 and F123 of #2510's third round).
+ */
+async function keep(at: string, line: Line): Promise<void> {
+	const { failed, told, gaveBack, waiting, ...shared } = line;
+	const building = waiting.filter((each) => each.building === true);
+	// The line first: a reader between the two writes finds a place that
+	// has just read its change in both, and the line's own copy wins.
+	await writeWhole(at, {
+		...shared,
+		waiting: waiting.filter((each) => each.building !== true),
+	});
+	await writeWhole(keptPath(at), {
+		...(building.length === 0 ? {} : { building }),
+		...(failed === undefined ? {} : { failed }),
+		...(told === undefined ? {} : { told }),
+		...(gaveBack === undefined ? {} : { gaveBack }),
+	});
+}
+
+async function writeWhole(at: string, value: Line | Kept): Promise<void> {
+	const next = `${at}.${process.pid}.tmp`;
+	await writeFile(next, `${JSON.stringify(value)}\n`);
+	await rename(next, at);
+}
+
+/** Where what the line kept at `at` keeps beside it is kept. */
+function keptPath(at: string): string {
+	return join(dirname(at), KEPT_FILE);
+}
+
+/**
+ * The line kept at `at`, with what it keeps beside it: empty when none
+ * is, and spaced from `now` when what is there can't be read or isn't a
+ * line.
  */
 async function readLine(at: string, now = Date.now()): Promise<Line> {
+	return withKept(await readShared(at, now), await readKept(keptPath(at)));
+}
+
+/**
+ * `line` with what is kept beside it. A line an install before the
+ * file beside it wrote still holds its own records, which are kept too,
+ * the line's own copy winning where both hold one.
+ */
+function withKept(line: Line, kept: Kept): Line {
+	const waitingIds = new Set(line.waiting.map((each) => each.id));
+	const waiting = [
+		...line.waiting,
+		...(kept.building ?? []).filter((each) => !waitingIds.has(each.id)),
+	];
+	const failedIds = new Set((line.failed ?? []).map((each) => each.id));
+	const failed = [
+		...(kept.failed ?? []).filter((each) => !failedIds.has(each.id)),
+		...(line.failed ?? []),
+	].sort((a, b) => Date.parse(a.failedAt) - Date.parse(b.failedAt));
+	const told = { ...kept.told, ...line.told };
+	const gaveBack = { ...kept.gaveBack, ...line.gaveBack };
+	return {
+		...line,
+		waiting,
+		...(failed.length === 0 ? {} : { failed }),
+		...(Object.keys(told).length === 0 ? {} : { told }),
+		...(Object.keys(gaveBack).length === 0 ? {} : { gaveBack }),
+	};
+}
+
+/**
+ * What is kept beside the line at `at`: nothing when none is, or when
+ * what is there can't be read, since what it held is a record, and
+ * losing it must not fail every round on the machine.
+ */
+async function readKept(at: string): Promise<Kept> {
+	let text: string;
+	try {
+		text = await readFile(at, "utf8");
+	} catch (error) {
+		// A passing error may read whole at the next look; writing over it
+		// now would lose what it holds.
+		if (isPassing(error)) throw error;
+		return {};
+	}
+	try {
+		const parsed: unknown = JSON.parse(text);
+		if (typeof parsed !== "object" || parsed === null) return {};
+		const building =
+			"building" in parsed && Array.isArray(parsed.building)
+				? parsed.building.filter(
+						(each): each is Ticket => isTicket(each) && each.building === true,
+					)
+				: [];
+		const failed =
+			"failed" in parsed && Array.isArray(parsed.failed)
+				? parsed.failed.filter(isFailedStart)
+				: [];
+		const told = "told" in parsed ? timesIn(parsed.told) : undefined;
+		const gaveBack =
+			"gaveBack" in parsed ? timesIn(parsed.gaveBack) : undefined;
+		return {
+			...(building.length === 0 ? {} : { building }),
+			...(failed.length === 0 ? {} : { failed }),
+			...(told === undefined ? {} : { told }),
+			...(gaveBack === undefined ? {} : { gaveBack }),
+		};
+	} catch {
+		// Cut short or overwritten by hand: its records are lost.
+		return {};
+	}
+}
+
+/**
+ * The line kept at `at` alone: empty when none is, and spaced from
+ * `now` when what is there can't be read or isn't a line.
+ */
+async function readShared(at: string, now: number): Promise<Line> {
 	// A line that can't be read or parsed lost whatever it held, its last
 	// start among them. Spacing from now, as though one had just started,
 	// keeps it from letting the next round start unspaced, and the look
@@ -1767,6 +1963,9 @@ export async function failedInLine(
 
 /** The line's file name, said so a person can find a wedged line. */
 const LINE_FILE = "line.json";
+
+/** The file beside the line holding what an older install would drop. */
+const KEPT_FILE = "line-kept.json";
 
 /** A spacing as a person would say it: whole minutes, else seconds. */
 function spacingSaid(ms: number): string {

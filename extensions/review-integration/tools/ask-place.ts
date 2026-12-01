@@ -150,7 +150,8 @@ export function placeAgain(place: TakenPlace | undefined): TakenPlace {
 
 /**
  * What the round's wait keeps of its place, how it tells a late
- * promise, and where it says a wait after the first holds its place.
+ * promise and another round whose process ended before it started, and
+ * where it says a wait after the first holds its place.
  */
 export function placeForWait(
 	round: FailingStart,
@@ -166,6 +167,15 @@ export function placeForWait(
 				asker: owed.asker,
 				...(owed.question === undefined ? {} : { question: owed.question }),
 				text: `the review round you asked for on ${round.change} has not opened by ${owed.promisedBy ?? "its promised time"}, the time it was promised by; it is still waiting in the start line.`,
+			});
+		},
+		onEnded: async (failed) => {
+			const owed = failed.owed;
+			if (owed === undefined) return;
+			sayLineNotice(bus, {
+				asker: owed.asker,
+				...(owed.question === undefined ? {} : { question: owed.question }),
+				text: `the review round you asked for on ${failed.change} failed before it opened: ${failed.said}`,
 			});
 		},
 	};
