@@ -4,7 +4,13 @@
  * against git's answers made up, is in `sweep-idle-choosing.test.ts`.
  */
 
-import { existsSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	rmSync,
+	statSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HeldTree } from "../../../../lib/core/work/broker.ts";
@@ -709,6 +715,71 @@ describe("taking the snapshots a live session pinned and left", () => {
 		expect(outcome.idleUnjudged, "the failure went unsaid").toBe(
 			"no reading today",
 		);
+	});
+
+	/**
+	 * Sweep an idle snapshot and other providers' spent trees, each of
+	 * whose takes moves the awake clock a minute, given `share` of it for
+	 * those trees before the idle phase.
+	 */
+	async function sweepSpentBeside(
+		setup: Setup,
+		spent: readonly string[],
+		share?: number,
+	) {
+		for (const tree of spent) settleFolder(tree);
+		let clock = 0;
+		return await sweepEndedTrees({
+			exec,
+			memory: setup.memory,
+			claims: [],
+			lockPath: setup.lockPath,
+			// The take holds the tree as this process meanwhile.
+			facts: machineWithUs,
+			liveSessions: async () => new Set([OPEN_SESSION]),
+			busyAmong: async () => new Set(),
+			providers: () => [
+				elsewhere(undefined, async (held) => {
+					clock += 60_000;
+					rmSync(held.path, { recursive: true, force: true });
+				}),
+			],
+			awake: () => clock,
+			...(share === undefined ? {} : { othersFirstWithinMs: share }),
+		});
+	}
+
+	it("judges other providers' spent trees before the idle snapshots for the share its runner gives, the rest after", async () => {
+		// Judged only after the idle phase, they got none of a bounded run's
+		// moment once the phases before it had spent it.
+		const setup = await setUp();
+		const idle = (await leftAlone(setup, "idle", IDLE)).tree;
+		const spent = [
+			setup.elsewhereTree("spent-one"),
+			setup.elsewhereTree("spent-two"),
+		];
+
+		const outcome = await sweepSpentBeside(setup, spent, 60_000);
+
+		const taken = outcome.taken.map((one) => one.path);
+		expect(taken[1], "the idle snapshot came after one spent tree").toBe(idle);
+		expect(
+			new Set([taken[0], taken[2]]),
+			"the spent trees, either side of it",
+		).toEqual(new Set(spent));
+		expect(outcome.othersLeft, "none left past a moment never set").toBe(
+			undefined,
+		);
+	});
+
+	it("judges other providers' spent trees after the idle snapshots when its runner gives them no share", async () => {
+		const setup = await setUp();
+		const idle = (await leftAlone(setup, "idle", IDLE)).tree;
+		const spent = setup.elsewhereTree("spent");
+
+		const outcome = await sweepSpentBeside(setup, [spent]);
+
+		expect(outcome.taken.map((one) => one.path)).toEqual([idle, spent]);
 	});
 
 	it("keeps one a session on older code asked for, its date stale but its record rewritten", async () => {

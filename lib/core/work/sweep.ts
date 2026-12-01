@@ -93,7 +93,12 @@ import {
 	KEPT_BRANCHES,
 	keepBranch,
 } from "./sweep-kept-branches.ts";
-import { type LockFresh, type RemovalLock, sweepLock } from "./sweep-lock.ts";
+import {
+	type HeldSweepLock,
+	type LockFresh,
+	type RemovalLock,
+	sweepLock,
+} from "./sweep-lock.ts";
 import {
 	finishStoppedRemovals,
 	goneGitDir,
@@ -189,6 +194,16 @@ export interface SweepDeps extends UseSigns {
 	 * long as one of those takes.
 	 */
 	idleWithinMs?: number;
+	/**
+	 * How long, in milliseconds of awake time from when it reaches them, a
+	 * sweep judges the other providers' ended trees before the idle phase,
+	 * judging the rest after it; none before it by default. Judged only
+	 * after it, they got what the ended worktrees and the idle phase left:
+	 * on 1 December the 03:15 run spent its 80 minutes on those and left
+	 * 688 of them, most of them World's, unjudged, as the runs before had
+	 * left 489 and 666. It stops new judging only, as under `idleWithinMs`.
+	 */
+	othersFirstWithinMs?: number;
 	/**
 	 * The moment on the `awake` clock past which the sweep takes nothing
 	 * more of the ended worktrees, the idle trees or the other providers'
@@ -520,6 +535,27 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			idleMayTake,
 			outcome,
 		);
+		// The other providers' trees whose sessions have all ended, read
+		// before the idle phase, whose takes are of trees held, so none of
+		// them is among these.
+		const others = deps.memory
+			.recall()
+			.filter(
+				(tree) => tree.providerId !== GIT_WORKTREE && !heldPaths.has(tree.path),
+			);
+		const judged = new Set<string>();
+		const judgeOthers = (stop: () => boolean) =>
+			judgeOtherProviders(deps, facts, release, others, judged, stop, {
+				kept: [...remembered, ...spendable],
+				outcome,
+			});
+		const { othersFirstWithinMs } = deps;
+		if (othersFirstWithinMs !== undefined) {
+			const othersBegan = awake();
+			await judgeOthers(
+				() => past() || awake() - othersBegan >= othersFirstWithinMs,
+			);
+		}
 		const { idleWithinMs } = deps;
 		// Read as the idle phase begins, not as the run does: the ended trees
 		// before it can spend the whole bound, leaving only a host's share.
@@ -624,49 +660,10 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			outcome.idleUnjudged = messageOf(error);
 		}
 		outcome.idleMs = Math.round(awake() - began);
-		const others = deps.memory
-			.recall()
-			.filter(
-				(tree) => tree.providerId !== GIT_WORKTREE && !heldPaths.has(tree.path),
-			);
-		// One turn a folder: a turn judges and takes every record there, as
-		// World files one tree under two keys, and a second would find none
-		// left and report the tree taken as kept too.
-		const judged = new Set<string>();
-		for (const tree of others) {
-			if (!judged.has(tree.path) && past()) {
-				outcome.othersLeft = new Set(
-					others.map((one) => one.path).filter((path) => !judged.has(path)),
-				).size;
-				break;
-			}
-			// A lock taken over, after a long sleep or past its touching, is
-			// another sweep's. Its note has this one's marks read as running
-			// while this one lives, so none is finished under it, but marking
-			// on would race the taker, so the sweep holding the lock takes
-			// what's left.
-			if (!release.ours()) break;
-			if (judged.has(tree.path)) continue;
-			judged.add(tree.path);
-			// A folder is a stopped removal's only while every record there is
-			// marked. An unmarked twin, as code from before marks may file, may
-			// name a fresh cut, so the folder is judged through every gate by
-			// it, whichever record the listing gave first: judged by the mark,
-			// the hold refuses it as no longer the stopped removal, every run.
-			const unmarked = others.find(
-				(one) => one.path === tree.path && one.going === undefined,
-			);
-			// Other providers' rules know nothing of a quest's claim, so it
-			// holds their trees for good.
-			await releaseThroughProvider(
-				deps,
-				facts,
-				release.lock,
-				unmarked ?? tree,
-				others,
-				[...remembered, ...spendable],
-				outcome,
-			);
+		if ((await judgeOthers(past)) === "stopped") {
+			outcome.othersLeft = new Set(
+				others.map((one) => one.path).filter((path) => !judged.has(path)),
+			).size;
 		}
 		await dropIdleRoots(deps, outcome);
 	} finally {
@@ -674,6 +671,56 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		release();
 	}
 	return outcome;
+}
+
+/**
+ * Judge each of the other providers' ended trees not yet `judged`,
+ * through its provider, until `stop` says to: "stopped" when it did with
+ * some left, else "done", the lock lost included.
+ */
+async function judgeOtherProviders(
+	deps: SweepDeps,
+	facts: ProcessFacts,
+	release: HeldSweepLock,
+	others: readonly HeldTree[],
+	judged: Set<string>,
+	stop: () => boolean,
+	these: { kept: readonly string[]; outcome: SweepOutcome },
+): Promise<"stopped" | "done"> {
+	// One turn a folder: a turn judges and takes every record there, as
+	// World files one tree under two keys, and a second would find none
+	// left and report the tree taken as kept too.
+	for (const tree of others) {
+		if (!judged.has(tree.path) && stop()) return "stopped";
+		// A lock taken over, after a long sleep or past its touching, is
+		// another sweep's. Its note has this one's marks read as running
+		// while this one lives, so none is finished under it, but marking
+		// on would race the taker, so the sweep holding the lock takes
+		// what's left.
+		if (!release.ours()) return "done";
+		if (judged.has(tree.path)) continue;
+		judged.add(tree.path);
+		// A folder is a stopped removal's only while every record there is
+		// marked. An unmarked twin, as code from before marks may file, may
+		// name a fresh cut, so the folder is judged through every gate by
+		// it, whichever record the listing gave first: judged by the mark,
+		// the hold refuses it as no longer the stopped removal, every run.
+		const unmarked = others.find(
+			(one) => one.path === tree.path && one.going === undefined,
+		);
+		// Other providers' rules know nothing of a quest's claim, so it
+		// holds their trees for good.
+		await releaseThroughProvider(
+			deps,
+			facts,
+			release.lock,
+			unmarked ?? tree,
+			others,
+			these.kept,
+			these.outcome,
+		);
+	}
+	return "done";
 }
 
 /**

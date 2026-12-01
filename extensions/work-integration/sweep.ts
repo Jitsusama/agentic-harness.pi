@@ -246,6 +246,12 @@ export interface SweepAsks {
 	 */
 	idleWithinMs?: number;
 	/**
+	 * How long, in milliseconds of awake time, the sweep judges the other
+	 * providers' ended trees before the idle phase, the rest after it; none
+	 * before it by default.
+	 */
+	othersFirstWithinMs?: number;
+	/**
 	 * The moment on the sweep's awake clock, `performance.now`, past which
 	 * it takes no more ended worktrees, idle trees or other providers'
 	 * trees, for a runner its unit stops at a set time; no limit by default.
@@ -315,6 +321,9 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...(asks.idleWithinMs === undefined
 				? {}
 				: { idleWithinMs: asks.idleWithinMs }),
+			...(asks.othersFirstWithinMs === undefined
+				? {}
+				: { othersFirstWithinMs: asks.othersFirstWithinMs }),
 			...(asks.stopsJudgingAt === undefined
 				? {}
 				: { stopsJudgingAt: asks.stopsJudgingAt }),

@@ -153,6 +153,18 @@ const OUTSIDE_IDLE_TAKES = 200;
 const OUTSIDE_IDLE_WITHIN_MS = 30 * 60 * 1000;
 
 /**
+ * How long a run judges the other providers' ended trees, World's dev
+ * trees chief among them, before its idle phase, judging the rest after
+ * it. Judged only after it, they got none of the run's 80 minutes once
+ * the ended worktrees and the idle phase had spent them: the runs ending
+ * 02:15, 05:15 and 08:15 on 1 December left 666, 489 and 688 unjudged,
+ * while 1,962 cut records had every owner gone. Twenty minutes leaves
+ * the idle phase its own half hour after the ended worktrees' forty or
+ * so.
+ */
+const OUTSIDE_OTHERS_FIRST_WITHIN_MS = 20 * 60 * 1000;
+
+/**
  * The pause before each idle take but the first. A take removes a tree's
  * folders under the disk's directory locks, the locks Joel's windows
  * stalled on through the morning of 21 November, so many in a row would
@@ -289,6 +301,7 @@ export async function sweepOutside({
 		fencedGit: true,
 		idleTakes: OUTSIDE_IDLE_TAKES,
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
+		othersFirstWithinMs: OUTSIDE_OTHERS_FIRST_WITHIN_MS,
 		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
 		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),
 		lockWaitMs: OUTSIDE_LOCK_WAIT_MS,
