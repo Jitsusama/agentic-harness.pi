@@ -35,6 +35,7 @@ import {
 	SETTLED_AFTER_MS,
 	STARTS_CLAIMED,
 } from "../../../../extensions/review-integration/round-running.ts";
+import { roundRoom } from "../../../../extensions/review-integration/tools/ask-round.ts";
 import {
 	type AskRound,
 	newRunId,
@@ -351,6 +352,34 @@ describe("a start claimed before its round's folder", () => {
 		const held = await roundsHeld(running, 5, async () => 70, 20);
 
 		expect(held?.by).toBe("young");
+	});
+
+	// Round -000020's F9: nothing joined a Linux claim to the next start's
+	// reading, so the claim could stop keeping its share back unseen.
+	it("keeps its share back on Linux from the next start's reading", async () => {
+		const now = Date.now();
+		await claimRosterStart(root, "shop/world#1", now - 40_000, SUPERVISOR);
+		const kept: unknown[] = [];
+		const room = roundRoom(
+			"linux",
+			undefined,
+			() => rosterRoundsRunning(root, SUPERVISOR_LIVES, now),
+			undefined,
+			undefined,
+			async (keeps) => {
+				kept.push(keeps);
+				return undefined;
+			},
+		);
+
+		await room.short();
+
+		expect(kept).toEqual([
+			{
+				gib: ROUND_TAKES_BYTES / 1024 ** 3,
+				for: "a round on shop/world#1 taking its start, whose reviewers may not have loaded",
+			},
+		]);
 	});
 
 	it("gives way to its own round's folder once named for it, counted once", async () => {

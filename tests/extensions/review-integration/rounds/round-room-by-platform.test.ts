@@ -85,6 +85,7 @@ describe("the room a round reads", () => {
 		});
 		expect(room.startedUnjudged()).toBe("started without a verdict");
 		expect(room.spacingMs).toBe(MAC_SPACING_MS);
+		expect(room.claimsStarts, "each start is claimed for its round").toBe(true);
 		// A start claims its round before its folder comes, so the next
 		// start counts it however soon it comes; the reading, not a fixed
 		// minute, keeps starts apart (755 of 773 starts on 30 November
