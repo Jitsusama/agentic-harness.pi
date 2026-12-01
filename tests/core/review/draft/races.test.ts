@@ -13,11 +13,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type ChangeRef,
-	type ConversationCapabilities,
 	type ConversationFacet,
 	createDraftStore,
 	type DraftDeps,
-	type LineAnchor,
 	openDraft,
 	publishAcross,
 	type ReviewProvider,
@@ -25,6 +23,7 @@ import {
 	type Thread,
 } from "../../../../lib/core/review/index.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
+import { anchor, capabilities } from "./fixtures.ts";
 
 const changeOf = (id: string): ChangeRef => ({
 	provider: "forge",
@@ -37,13 +36,6 @@ const targetOf = (id: string): ReviewTarget => ({
 	change: changeOf(id),
 });
 
-const anchor: LineAnchor = {
-	subject: "line",
-	path: "lib/app.ts",
-	blob: "new",
-	line: 3,
-};
-
 const thread: Thread = {
 	id: "t1",
 	resolved: false,
@@ -51,15 +43,6 @@ const thread: Thread = {
 	comments: [{ id: "c1", author: { id: "someone" }, body: "why?" }],
 };
 
-const capabilities: ConversationCapabilities = {
-	anchoredBatchReview: true,
-	fileLevelComments: "batch",
-	multiLineRanges: true,
-	unresolve: true,
-	reactions: ["rocket"],
-	topLevelThreading: false,
-	staleness: "pinned",
-};
 const context = { capabilities: { conversation: capabilities } };
 
 /** A provider whose methods run the hooks a test gives them. */

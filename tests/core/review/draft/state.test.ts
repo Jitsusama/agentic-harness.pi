@@ -7,12 +7,12 @@ import {
 	type DraftState,
 	emptyDraft,
 	type LineAnchor,
-	type Message,
 	type ReviewTarget,
 	removeItem,
 	setVerdict,
 	type Thread,
 } from "../../../../lib/core/review/index.ts";
+import { question } from "./fixtures.ts";
 
 const target: ReviewTarget = {
 	kind: "change",
@@ -30,9 +30,6 @@ const anchor: LineAnchor = {
 	blob: "new",
 	line: 12,
 };
-
-/** The comment the thread opens with, which the reaction tests react to. */
-const question: Message = { id: "c1", author: { id: "someone" }, body: "why?" };
 
 const thread: Thread = {
 	id: "thread-1",

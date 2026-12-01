@@ -2,34 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
 	addFinding,
 	type ChangeRef,
-	type ConversationCapabilities,
 	type ConversationFacet,
 	compilePlan,
 	emptyDraft,
-	type LineAnchor,
 	publishAcross,
 	type ReviewProvider,
 	type StackPublishEntry,
 	setVerdict,
 } from "../../../../lib/core/review/index.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
-
-const anchor: LineAnchor = {
-	subject: "line",
-	path: "lib/app.ts",
-	blob: "new",
-	line: 3,
-};
-
-const capabilities: ConversationCapabilities = {
-	anchoredBatchReview: true,
-	fileLevelComments: "batch",
-	multiLineRanges: true,
-	unresolve: true,
-	reactions: ["rocket"],
-	topLevelThreading: false,
-	staleness: "pinned",
-};
+import { anchor, capabilities } from "./fixtures.ts";
 
 const changeOf = (id: string): ChangeRef => ({
 	provider: "forge",
