@@ -14,6 +14,7 @@ import {
 import {
 	a,
 	b,
+	became,
 	CARRIED,
 	childOf,
 	conversation,
@@ -44,12 +45,7 @@ describe("whose conversation a child holds", () => {
 		roster.held = [entry(a.toUpperCase())];
 		await supervisor.resume(entry(a));
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(() => expect(roster.held).toEqual([entry(b)]));
 		expect(routes.routeOf(b), "routed to what it became").toBeDefined();
@@ -70,12 +66,7 @@ describe("whose conversation a child holds", () => {
 		await supervisor.resume(entry(a));
 		const route = routes.routeOf(a);
 
-		childOf(a).say({
-			type: "became",
-			previousId: a.toUpperCase(),
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a.toUpperCase(), b));
 
 		await vi.waitFor(() => expect(routes.routeOf(b)).toEqual(route));
 		expect(routes.routeOf(a)).toBeUndefined();
@@ -89,12 +80,7 @@ describe("whose conversation a child holds", () => {
 		await supervisor.resume(entry(b));
 		const slotA = slotOf(folder, key, a);
 		units.lingers = true;
-		childOf(b).say({
-			type: "became",
-			previousId: b,
-			conversation: conversation(a),
-			entry: entry(a),
-		});
+		childOf(b).say(became(b, a));
 		await vi.waitFor(() =>
 			expect(String(reported[0])).toContain("which another child runs"),
 		);
@@ -134,12 +120,7 @@ describe("whose conversation a child holds", () => {
 		};
 		// As a host killed before its stop of the child took.
 		units.lingers = true;
-		childOf(b).say({
-			type: "became",
-			previousId: b,
-			conversation: conversation(a),
-			entry: entry(a),
-		});
+		childOf(b).say(became(b, a));
 		await vi.waitFor(() => expect(units.stopped).toContain(slotB.unit));
 		expect(markedAtStop, "marked before its stop").toEqual([{ runs: a }]);
 		superviseAgain({ nextHost: true });
@@ -162,12 +143,7 @@ describe("whose conversation a child holds", () => {
 		const slotB = slotOf(folder, key, b);
 		units.lingers = true;
 		// Onto a conversation no other child runs, so it may run a's file.
-		childOf(b).say({
-			type: "became",
-			previousId: b,
-			conversation: conversation(a),
-			entry: entry(a),
-		});
+		childOf(b).say(became(b, a));
 		await vi.waitFor(() => expect(units.stopped).toContain(slotB.unit));
 		superviseAgain({ nextHost: true });
 
@@ -186,12 +162,7 @@ describe("whose conversation a child holds", () => {
 		await supervisor.resume(entry(b));
 		const slotB = slotOf(folder, key, b);
 		units.lingers = true;
-		childOf(b).say({
-			type: "became",
-			previousId: b,
-			conversation: conversation(a),
-			entry: entry(a),
-		});
+		childOf(b).say(became(b, a));
 		await vi.waitFor(() => expect(units.stopped).toContain(slotB.unit));
 		superviseAgain({ nextHost: true });
 		expect(await supervisor.adopt(), "none taken up").toBe(0);
@@ -214,24 +185,9 @@ describe("whose conversation a child holds", () => {
 		roster.written = disk.promise;
 		const child = childOf(a);
 		// Each became's slot write waits behind the roster change before it.
-		child.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(c),
-			entry: entry(c),
-		});
-		child.say({
-			type: "became",
-			previousId: c,
-			conversation: conversation(d),
-			entry: entry(d),
-		});
-		child.say({
-			type: "became",
-			previousId: d,
-			conversation: conversation(e),
-			entry: entry(b),
-		});
+		child.say(became(a, c));
+		child.say(became(c, d));
+		child.say(became(d, e, b));
 		await vi.waitFor(() =>
 			expect(String(reported[0])).toContain(`but holds ${b}`),
 		);
@@ -250,19 +206,9 @@ describe("whose conversation a child holds", () => {
 		const disk = deferred();
 		roster.written = disk.promise;
 		const child = childOf(a);
-		child.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(c),
-			entry: entry(c),
-		});
+		child.say(became(a, c));
 		// Its slot write waits behind the first became's roster change.
-		child.say({
-			type: "became",
-			previousId: c,
-			conversation: conversation(d),
-			entry: entry(d),
-		});
+		child.say(became(c, d));
 		await child.end("parked");
 
 		// Long past the unit's going, which frees the slot when nothing waits.
@@ -283,18 +229,8 @@ describe("whose conversation a child holds", () => {
 		const disk = deferred();
 		roster.written = disk.promise;
 		const child = childOf(a);
-		child.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(c),
-			entry: entry(c),
-		});
-		child.say({
-			type: "became",
-			previousId: c,
-			conversation: conversation(d),
-			entry: entry(d),
-		});
+		child.say(became(a, c));
+		child.say(became(c, d));
 		await child.end("parked");
 
 		// The queued writes fail, so the child is forsaken as its slot clears.
@@ -315,12 +251,7 @@ describe("whose conversation a child holds", () => {
 		// A roster change that never lands, as a host killed first leaves it.
 		roster.written = deferred().promise;
 		const child = childOf(a);
-		child.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		child.say(became(a, b));
 		await vi.waitFor(async () =>
 			expect(await slotWas(slotA), "its slot names what it was").toBe(a),
 		);
@@ -343,12 +274,7 @@ describe("whose conversation a child holds", () => {
 		const disk = deferred();
 		roster.written = disk.promise;
 		const child = childOf(a);
-		child.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(c),
-			entry: entry(c),
-		});
+		child.say(became(a, c));
 		// Given its grace to exit, which it never takes.
 		child.say({ type: "ending", why: "parked" });
 		await vi.waitFor(() => expect(ended).toEqual([[c, "parked"]]));
@@ -374,12 +300,7 @@ describe("whose conversation a child holds", () => {
 		const disk = deferred();
 		roster.written = disk.promise;
 		const child = childOf(a);
-		child.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(c),
-			entry: entry(c),
-		});
+		child.say(became(a, c));
 		child.say({ type: "ending", why: "parked" });
 		await vi.waitFor(() => expect(ended).toEqual([[c, "parked"]]));
 		// The hurried stop ends the child, but systemd answers it late, and
@@ -415,12 +336,7 @@ describe("whose conversation a child holds", () => {
 		const slotA = slotOf(folder, key, a);
 		const slotB = slotOf(folder, key, b);
 		units.lingers = true;
-		childOf(b).say({
-			type: "became",
-			previousId: b,
-			conversation: conversation(a),
-			entry: entry(a),
-		});
+		childOf(b).say(became(b, a));
 		await vi.waitFor(() =>
 			expect(String(reported[0])).toContain("which another child runs"),
 		);

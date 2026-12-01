@@ -90,6 +90,29 @@ function attaching(sessionId: string, features?: readonly string[]) {
 	});
 }
 
+/**
+ * Ask the host `op` of conversation `sessionId`, naming `expectedHost`
+ * as the host the caller thinks runs it.
+ */
+function asking(
+	op: "abort" | "close",
+	sessionId: string,
+	expectedHost: HostIdentity = host,
+) {
+	return controlRequest(hostPath, {
+		v: 1,
+		id: op,
+		op,
+		sessionId,
+		expectedHost,
+	});
+}
+
+/** That `reply` refused its request with `code`. */
+function expectRefused(reply: unknown, code: string) {
+	expect(reply).toMatchObject({ ok: false, error: { code } });
+}
+
 /** Everything a connection is sent until it closes. */
 async function untilClosed(seen: ReturnType<typeof messages>) {
 	const all: unknown[] = [];
@@ -390,10 +413,7 @@ describe("a host with conversations in children", () => {
 		window.write(attaching(c, [DIRECT_ATTACH]));
 
 		const answer = (await messages(window).next()).value;
-		expect(answer).toMatchObject({
-			ok: false,
-			error: { code: "child_unreachable" },
-		});
+		expectRefused(answer, "child_unreachable");
 		expect(answer, "no socket is named").not.toHaveProperty("result");
 		window.end();
 	});
@@ -449,13 +469,7 @@ describe("a host with conversations in children", () => {
 	});
 
 	it("asks the child to end its conversation under the child's own name", async () => {
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: a,
-			expectedHost: host,
-		});
+		const reply = await asking("close", a);
 
 		expect(reply).toMatchObject({ ok: true, result: { sessionId: a } });
 		expect(childAsked).toEqual([
@@ -472,13 +486,7 @@ describe("a host with conversations in children", () => {
 			noted.push([request.op, childAsked.length]);
 			return (reply) => noted.push([request.op, reply]);
 		};
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: a,
-			expectedHost: host,
-		});
+		const reply = await asking("close", a);
 		await controlRequest(hostPath, {
 			v: 1,
 			id: "close",
@@ -490,13 +498,7 @@ describe("a host with conversations in children", () => {
 			socket: join(dir, "gone.sock"),
 			identity: child,
 		});
-		const gone = await controlRequest(hostPath, {
-			v: 1,
-			id: "abort",
-			op: "abort",
-			sessionId: a,
-			expectedHost: host,
-		});
+		const gone = await asking("abort", a);
 
 		expect(
 			noted,
@@ -665,18 +667,9 @@ describe("a host with conversations in children", () => {
 		// first stage and asks again, so only a heap snapshot is told it.
 		await strangeChild(b, (socket) => socket.write(line(UNREAD)));
 
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: b,
-			expectedHost: host,
-		});
+		const reply = await asking("close", b);
 
-		expect(reply).toMatchObject({
-			ok: false,
-			error: { code: "child_unreachable" },
-		});
+		expectRefused(reply, "child_unreachable");
 	});
 	it("says an asker that didn't name itself, and refuses one named past 128 characters before the child hears of it", async () => {
 		const unnamed = await controlRequest(hostPath, {
@@ -710,22 +703,13 @@ describe("a host with conversations in children", () => {
 				"a heap snapshot of its process, asked by a control request that didn't say who sent it, passed on to its child",
 			),
 		]);
-		expect(long).toMatchObject({
-			ok: false,
-			error: { code: "invalid_request" },
-		});
+		expectRefused(long, "invalid_request");
 		expect(childAsked, "only the one named in time").toHaveLength(1);
 	});
 	it("ends a child's conversation asked under the child's name, as the child lists it", async () => {
 		// The machine's host registry, and so a mesh presence, names the
 		// child's process for a conversation a child runs.
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: a,
-			expectedHost: child,
-		});
+		const reply = await asking("close", a, child);
 
 		expect(reply).toMatchObject({ ok: true, result: { sessionId: a } });
 		expect(childAsked).toEqual([
@@ -741,35 +725,17 @@ describe("a host with conversations in children", () => {
 		const reached: unknown[] = [];
 		await strangeChild(c, (_socket, request) => reached.push(request), other);
 
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: c,
-			expectedHost: child,
-		});
+		const reply = await asking("close", c, child);
 
-		expect(reply).toMatchObject({
-			ok: false,
-			error: { code: "stale_host" },
-		});
+		expectRefused(reply, "stale_host");
 		expect(reached, "the child running it was never asked").toEqual([]);
 		expect(childAsked).toEqual([]);
 		expect(asked).toEqual([]);
 	});
 	it("refuses a child's name for a conversation this host runs itself", async () => {
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: b,
-			expectedHost: child,
-		});
+		const reply = await asking("close", b, child);
 
-		expect(reply).toMatchObject({
-			ok: false,
-			error: { code: "stale_host" },
-		});
+		expectRefused(reply, "stale_host");
 		expect(asked).toEqual([]);
 	});
 	it("answers what is asked after a child's answer itself, on the same connection", async () => {
@@ -805,10 +771,7 @@ describe("a host with conversations in children", () => {
 			expectedHost: { ...host, owner: { pid: process.pid, startedAt: 9 } },
 		});
 
-		expect(reply).toMatchObject({
-			ok: false,
-			error: { code: "stale_host" },
-		});
+		expectRefused(reply, "stale_host");
 		expect(childAsked).toEqual([]);
 	});
 	it("says a child answering as another process doesn't answer, not that the caller's host changed", async () => {
@@ -822,27 +785,12 @@ describe("a host with conversations in children", () => {
 				}),
 			);
 		});
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: b,
-			expectedHost: host,
-		});
+		const reply = await asking("close", b);
 
-		expect(reply).toMatchObject({
-			ok: false,
-			error: { code: "child_unreachable" },
-		});
+		expectRefused(reply, "child_unreachable");
 	});
 	it("keeps a conversation the host runs itself on the host", async () => {
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "abort",
-			op: "abort",
-			sessionId: b,
-			expectedHost: host,
-		});
+		const reply = await asking("abort", b);
 
 		expect(reply).toMatchObject({ ok: true, result: { sessionId: b } });
 		expect(asked).toEqual([expect.objectContaining({ sessionId: b })]);
@@ -874,44 +822,20 @@ describe("a host with conversations in children", () => {
 			socket: join(dir, "gone.sock"),
 			identity: child,
 		});
-		const gone = await controlRequest(hostPath, {
-			v: 1,
-			id: "abort",
-			op: "abort",
-			sessionId: a,
-			expectedHost: host,
-		});
+		const gone = await asking("abort", a);
 		routes.drop(a);
-		const back = await controlRequest(hostPath, {
-			v: 1,
-			id: "abort",
-			op: "abort",
-			sessionId: a,
-			expectedHost: host,
-		});
+		const back = await asking("abort", a);
 
-		expect(gone).toMatchObject({
-			ok: false,
-			error: { code: "child_unreachable" },
-		});
+		expectRefused(gone, "child_unreachable");
 		expect(back, "a dropped route is the host's again").toMatchObject({
 			ok: true,
 		});
 	});
 	it("says a child that takes a request and ends without answering doesn't answer", async () => {
 		await strangeChild(b, (socket) => socket.destroy());
-		const reply = await controlRequest(hostPath, {
-			v: 1,
-			id: "close",
-			op: "close",
-			sessionId: b,
-			expectedHost: host,
-		});
+		const reply = await asking("close", b);
 
-		expect(reply).toMatchObject({
-			ok: false,
-			error: { code: "child_unreachable" },
-		});
+		expectRefused(reply, "child_unreachable");
 	});
 	it("tells a window why when the child running its conversation ends under it", async () => {
 		let childSide: Socket | undefined;

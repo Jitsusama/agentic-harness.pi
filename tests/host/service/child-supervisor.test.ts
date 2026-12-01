@@ -20,6 +20,7 @@ import {
 	a,
 	atRest,
 	b,
+	became,
 	becameTold,
 	childOf,
 	conversation,
@@ -755,12 +756,7 @@ describe("a resumed conversation", () => {
 
 	it("refuses a second start in a slot whose child runs on as another", async () => {
 		await supervisor.resume(entry(a));
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 		await vi.waitFor(() => expect(routes.routeOf(b)).toBeDefined());
 		const route = routes.routeOf(b);
 
@@ -1288,12 +1284,7 @@ describe("what a child says", () => {
 		await vi.waitFor(() => expect(routes.child(a)?.heap).toBeDefined());
 		const heap = routes.child(a)?.heap;
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(() => expect(routes.routeOf(b)).toBeDefined());
 		expect(routes.child(b)?.heap, "the same child's").toStrictEqual(heap);
@@ -1303,12 +1294,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		const route = routes.routeOf(a);
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(() => expect(routes.routeOf(b)).toEqual(route));
 		expect(routes.routeOf(a)).toBeUndefined();
@@ -1322,12 +1308,7 @@ describe("what a child says", () => {
 
 	it("says a conversation has left once its child became another, which runs on in its slot", async () => {
 		await supervisor.resume(entry(a));
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 		await vi.waitFor(() => expect(routes.routeOf(b)).toBeDefined());
 
 		await supervisor.left(a);
@@ -1341,12 +1322,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		const write = deferred();
 		roster.written = write.promise;
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 		await vi.waitFor(() => expect(routes.routeOf(b)).toBeDefined());
 
 		let hasLeft = false;
@@ -1375,12 +1351,7 @@ describe("what a child says", () => {
 		const leaving = supervisor.left(a).then(() => {
 			hasLeft = true;
 		});
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 		await vi.waitFor(() => expect(routes.routeOf(b)).toBeDefined());
 		looked.settle();
 		await expect(first, "a still ran when it looked").rejects.toThrow(
@@ -1401,12 +1372,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		const last = childOf(a);
 		const slotA = slotOf(folder, key, a);
-		last.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		last.say(became(a, b));
 		await vi.waitFor(() => expect(roster.held).toEqual([entry(b)]));
 		last.say({ type: "ending", why: "parked" });
 		await vi.waitFor(() => expect(ended).toEqual([[b, "parked"]]));
@@ -1428,12 +1394,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		roster.held = [];
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(() => expect(roster.held).toEqual([entry(b)]));
 		expect(reported).toEqual([]);
@@ -1442,12 +1403,7 @@ describe("what a child says", () => {
 	it("lets the hold of what its conversation became go when it closes", async () => {
 		await supervisor.resume(entry(a));
 		const child = childOf(a);
-		child.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		child.say(became(a, b));
 		await vi.waitFor(() => expect(roster.held).toEqual([entry(b)]));
 
 		await child.end("closed");
@@ -1463,12 +1419,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(b));
 		const route = routes.routeOf(b);
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(() =>
 			expect(units.stopped).toEqual([slotOf(folder, key, a).unit]),
@@ -1709,12 +1660,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		const route = routes.routeOf(a);
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry("c0000000-0000-4000-8000-000000000003"),
-		});
+		childOf(a).say(became(a, b, "c0000000-0000-4000-8000-000000000003"));
 
 		await vi.waitFor(() =>
 			expect(String(reported[0])).toContain(`became ${b}, but holds`),
@@ -1733,12 +1679,7 @@ describe("what a child says", () => {
 		const slotA = slotOf(folder, key, a);
 		units.lingers = true;
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(() => expect(units.stopped).toEqual([slotA.unit]));
 		expect(String(reported[0])).toContain("the roster holds already");
@@ -1757,12 +1698,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		roster.refuses = true;
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(() =>
 			expect(units.stopped).toEqual([slotOf(folder, key, a).unit]),
@@ -1781,12 +1717,7 @@ describe("what a child says", () => {
 		const write = deferred();
 		roster.written = write.promise;
 		roster.refuses = true;
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 		await vi.waitFor(() => expect(routes.routeOf(b)).toBeDefined());
 
 		let hasLeft = false;
@@ -1812,12 +1743,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(b));
 		const upper = b.toUpperCase();
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(upper),
-			entry: entry(upper),
-		});
+		childOf(a).say(became(a, upper));
 
 		await vi.waitFor(() =>
 			expect(String(reported[0])).toContain("which another child runs"),
@@ -1833,12 +1759,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		const slot = slotOf(folder, key, a);
 
-		childOf(a).say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		childOf(a).say(became(a, b));
 
 		await vi.waitFor(async () =>
 			expect(JSON.parse(await readFile(slot.file, "utf8"))).toEqual({
@@ -1852,12 +1773,7 @@ describe("what a child says", () => {
 		superviseAgain({ clocks: { exitsWithinMs: 3_000 } });
 		await supervisor.resume(entry(a));
 		const last = childOf(a);
-		last.say({
-			type: "became",
-			previousId: a,
-			conversation: conversation(b),
-			entry: entry(b),
-		});
+		last.say(became(a, b));
 		await vi.waitFor(() => expect(roster.held).toEqual([entry(b)]));
 		last.say({ type: "ending", why: "parked" });
 		await vi.waitFor(() => expect(ended).toEqual([[b, "parked"]]));
@@ -1921,12 +1837,7 @@ describe("what a child says", () => {
 		await supervisor.resume(entry(a));
 		const route = routes.routeOf(a);
 
-		childOf(a).say({
-			type: "became",
-			previousId: b,
-			conversation: conversation(a),
-			entry: entry(a),
-		});
+		childOf(a).say(became(b, a));
 
 		await vi.waitFor(() => expect(reported).toHaveLength(1));
 		expect(routes.routeOf(a)).toEqual(route);
