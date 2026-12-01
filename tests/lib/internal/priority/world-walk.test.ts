@@ -438,15 +438,15 @@ describe("walks of World's objects among themselves", () => {
 		const rootSearch = "cd ~/world/trees/x/src & rg x";
 		expect(
 			searchesWorldWhole("cd ~/world/trees/x/src && rg x", atHome),
-			"a cd the shell runs moves the search into World",
+			"a cd the shell runs moves the search to a World checkout's root",
 		).toBe(true);
 		expect(
 			searchesWorldWhole(rootSearch, atHome),
-			"a backgrounded cd leaves the search at home",
+			"a backgrounded cd leaves the search at home, outside any checkout",
 		).toBe(false);
 		expect(
 			searchesWorldWhole("cd ~/src & rg x", inWorld),
-			"a backgrounded cd leaves the search in World",
+			"a backgrounded cd leaves the search at the World checkout's root",
 		).toBe(true);
 	});
 

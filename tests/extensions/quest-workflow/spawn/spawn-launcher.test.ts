@@ -408,7 +408,7 @@ describe("spawn through the desktop's launcher", () => {
 			).toBeUndefined();
 			expect(
 				nodeAsked.every((asked) => asked === "Machines"),
-				`the node was asked only for its machines, not ${nodeAsked.join(", ")}`,
+				`the node was asked only for its machines, but was asked ${JSON.stringify(nodeAsked.filter((asked) => asked !== "Machines"))}`,
 			).toBe(true);
 			expect(nodeAsked.length).toBeGreaterThan(0);
 		} finally {
