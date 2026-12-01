@@ -4,10 +4,13 @@
  */
 
 import { execFile } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runDir } from "../../../../extensions/review-integration/engine.ts";
+import {
+	mirroredRunsDir,
+	runDir,
+} from "../../../../extensions/review-integration/engine.ts";
 import {
 	councilFirst,
 	witnessCouncilsWith,
@@ -61,6 +64,18 @@ async function councilOn(
 	});
 }
 
+/** A finished stack round held on `change` whose reviewers read `witnesses`. */
+async function stackOn(change: ChangeRef, witnesses: string[]) {
+	await createRunStore(runDir()).record(change, {
+		id: "stack-round",
+		round: "stack",
+		startedAt: new Date().toISOString(),
+		participants: [{ id: "hawk", role: "reviewer" }],
+		outcomes: [{ participantId: "hawk", findingIds: [] }],
+		witnesses,
+	});
+}
+
 describe("carrying a council held on a change across a rebase no reflog recalls", () => {
 	let repo: string;
 	let before: string;
@@ -70,6 +85,7 @@ describe("carrying a council held on a change across a rebase no reflog recalls"
 		// Copies of one pristine repo give commits made in the same second the
 		// same hashes, so an earlier test's council would read as this one's.
 		rmSync(runDir(), { recursive: true, force: true });
+		rmSync(mirroredRunsDir(), { recursive: true, force: true });
 		witnessCouncilsWith(undefined);
 		repo = await freshRepo("reviewed-first-carried");
 		await git(repo, "config", "core.logAllRefUpdates", "false");
@@ -90,6 +106,7 @@ describe("carrying a council held on a change across a rebase no reflog recalls"
 	});
 
 	afterEach(() => {
+		rmSync(mirroredRunsDir(), { recursive: true, force: true });
 		disposeRepo(repo);
 		witnessCouncilsWith(async () => true);
 	});
@@ -144,6 +161,46 @@ describe("carrying a council held on a change across a rebase no reflog recalls"
 		expect(await councilFirst(exec, topic(), "ready")).toContain(
 			"No council of ours has read main..topic",
 		);
+	});
+
+	it("holds it when the council's stamp is later than now", async () => {
+		await councilOn(
+			change,
+			before,
+			new Date(Date.now() + PAST_A_DAY_MS).toISOString(),
+		);
+
+		expect(await councilFirst(exec, topic(), "ready")).toContain(
+			"No council of ours has read main..topic",
+		);
+	});
+
+	it("lets it through when a stack round read it at a head before a clean rebase", async () => {
+		await stackOn(change, [before]);
+
+		expect(await councilFirst(exec, topic(), "ready")).toBeUndefined();
+	});
+
+	it("holds it when the stack round read only a change its base already holds", async () => {
+		// An empty commit at the bottom gives one of its own commits the
+		// tree of the fork, which an empty replay of the base's head gives.
+		await git(repo, "reset", "-q", "--hard", "main");
+		await git(repo, "commit", "-q", "--allow-empty", "-m", "empty");
+		await git(repo, "cherry-pick", `${before}~1`, before);
+		await stackOn(change, [await git(repo, "rev-parse", "main")]);
+
+		expect(await councilFirst(exec, topic(), "ready")).toContain(
+			"No council of ours has read main..topic",
+		);
+	});
+
+	it("lets it through beside a mirror whose ledger for the change is torn", async () => {
+		await councilOn(change, before);
+		const torn = join(mirroredRunsDir(), "aardvark");
+		mkdirSync(torn, { recursive: true });
+		writeFileSync(join(torn, "delta_delta_shop_world_2583568.json"), "{");
+
+		expect(await councilFirst(exec, topic(), "ready")).toBeUndefined();
 	});
 
 	it("holds it, rather than throwing, when the head the council read isn't in the checkout", async () => {

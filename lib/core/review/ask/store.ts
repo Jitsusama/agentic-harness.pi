@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileReads } from "../../../internal/files/file-reads.ts";
+import { isRecord } from "../../../internal/record.ts";
 import { withFileLock } from "../../internal/file-lock.ts";
 import type { ChangeRef } from "../change.ts";
 import { changeKey } from "../keys.ts";
@@ -161,6 +162,12 @@ export interface OpenRuns {
 interface Ledger {
 	change?: ChangeRef;
 	runs: AskRun[];
+	/**
+	 * The key of the change the file says it holds, as read; missing for
+	 * a file that names none. Two changes whose keys fold to one file
+	 * name share a file, so only this tells whose rounds it holds.
+	 */
+	storedKey?: string;
 }
 
 /** Runs on disk, one file per change. */
@@ -209,7 +216,11 @@ export function createRunStore(root: string): RunStore {
 			"runs" in parsed &&
 			Array.isArray(parsed.runs)
 		) {
-			return { runs: parsed.runs as AskRun[] };
+			const storedKey = keyOf("change" in parsed ? parsed.change : undefined);
+			return {
+				runs: parsed.runs as AskRun[],
+				...(storedKey === undefined ? {} : { storedKey }),
+			};
 		}
 		throw new Error(
 			`The rounds held against ${change.label} are at ${join(root, fileFor(change))} and could not be read as a ledger. Nothing was changed. Move that file aside to start a fresh one, keeping it if the rounds in it still matter.`,
@@ -261,7 +272,10 @@ export function createRunStore(root: string): RunStore {
 		},
 
 		async readOn(change) {
-			return (await read(change)).runs.filter(readSomething);
+			const ledger = await read(change);
+			// A file another change's key folds onto holds that change's rounds.
+			if (ledger.storedKey !== changeKey(change)) return [];
+			return ledger.runs.filter(readSomething);
 		},
 
 		async openRunIds() {
@@ -606,6 +620,15 @@ function isChangeRef(value: unknown): value is ChangeRef {
 		"key" in repo &&
 		typeof repo.key === "string"
 	);
+}
+
+/** The key of the change a ledger file names, or nothing it can read. */
+function keyOf(stored: unknown): string | undefined {
+	if (!isRecord(stored)) return undefined;
+	const { provider, repo, id } = stored;
+	if (typeof provider !== "string" || typeof id !== "string") return undefined;
+	if (!isRecord(repo) || typeof repo.key !== "string") return undefined;
+	return changeKey({ provider, repo: { key: repo.key }, id, label: id });
 }
 
 function fileFor(change: ChangeRef): string {

@@ -232,12 +232,16 @@ function realmLedgers(): Ledgers {
 		},
 		readOn: async (change) => {
 			const { ledgers } = await mirrors();
-			const read = await Promise.all(
+			// A ledger torn or unreadable lends nothing, as witnessed passes
+			// over it: the refusal it leaves says what else to do.
+			const read = await Promise.allSettled(
 				[runDir(), ...ledgers].map((ledger) =>
 					createRunStore(ledger).readOn(change),
 				),
 			);
-			return read.flat().sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+			return read
+				.flatMap((one) => (one.status === "fulfilled" ? one.value : []))
+				.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 		},
 		said: async () => {
 			const { ledgers, trouble } = await mirrors();
@@ -668,13 +672,19 @@ async function carriedOnChange(
 	read: { base: string; head: string; commits: readonly string[] },
 	readOn: Ledgers["readOn"],
 ): Promise<boolean> {
-	const since = Date.now() - CARRIED_FOR_MS;
+	const until = Date.now();
+	const since = until - CARRIED_FOR_MS;
+	// A stamp later than now, from a skewed clock or a hand, lends nothing,
+	// or it would lend for as long as the clock takes to pass it.
 	const heads = (await readOn(hosted))
-		.filter((run) => Date.parse(run.startedAt) >= since)
+		.filter((run) => {
+			const at = Date.parse(run.startedAt);
+			return at >= since && at <= until;
+		})
 		.flatMap((run) =>
-			typeof run.witness === "string" && COMMIT_ID.test(run.witness)
-				? [run.witness]
-				: [],
+			[run.witness, ...(run.witnesses ?? [])].filter(
+				(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
+			),
 		)
 		.reverse();
 	if (heads.length === 0) return false;
@@ -698,6 +708,16 @@ async function carriedOnChange(
 	if (scratch === undefined) return false;
 	try {
 		for (const head of earlier) {
+			// One the base already holds, as a stack round's lower change, read
+			// nothing of this one: its empty replay is the fork's own tree.
+			const held = await git(
+				"merge-base",
+				"--is-ancestor",
+				"--end-of-options",
+				head,
+				read.base,
+			);
+			if (held.code === 0) continue;
 			// A head this checkout lacks replays to nothing, and lends nothing.
 			const tree = await replayed(git, scratch, read.base, head, onto);
 			if (tree !== undefined && trees.has(tree)) return true;
