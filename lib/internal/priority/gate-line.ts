@@ -16,8 +16,9 @@
  * such a walk holds its place as before.
  */
 
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { startTicksFromProcSync } from "../process-ticks.ts";
 import type { Job, Room } from "./job.ts";
 
 /** The gate's queue folder, in the account's runtime folder. */
@@ -26,8 +27,11 @@ export const GATE_QUEUE = "world-walk-queue";
 /** What a ticket holding the gate's turn is named with first. */
 const HELD = "held.";
 
-/** The parts of a ticket's name: its class, when it was placed, its pid. */
-const TICKET_PARTS = 3;
+/** A ticket's name, `class.placed.pid`, as queue.rs writes it. */
+const TICKET = /^(?:held\.)?[012]\.\d+\.(\d+)$/;
+
+/** The first pid a ticket's waiter can have: init's is 1. */
+const FIRST_WAITER = 2;
 
 /** The processes in the gate's line: those that wait, and those holding its turn. */
 export interface GateLine {
@@ -36,39 +40,80 @@ export interface GateLine {
 }
 
 /**
- * The gate's line from the names in its queue folder. A name starting
- * with a dot is a ticket being written, and one not of a ticket's shape
- * is nobody's.
+ * The gate's line from the names in its queue folder, of the tickets
+ * whose waiter `lives`. A name being written starts with a dot, so is
+ * none of a ticket's shape, and nor is anything else in the folder.
  */
-export function gateLineOf(names: readonly string[]): GateLine {
+export function gateLineOf(
+	names: readonly string[],
+	lives: (name: string, pid: number) => boolean = () => true,
+): GateLine {
 	const waiting: number[] = [];
 	const holding: number[] = [];
 	for (const name of names) {
-		if (name.startsWith(".")) continue;
-		const held = name.startsWith(HELD);
-		const parts = (held ? name.slice(HELD.length) : name).split(".");
-		const pid = Number(parts.at(-1));
-		if (parts.length !== TICKET_PARTS || !Number.isInteger(pid) || pid <= 1) {
-			continue;
-		}
-		(held ? holding : waiting).push(pid);
+		const pid = Number(TICKET.exec(name)?.[1]);
+		if (!Number.isSafeInteger(pid) || pid < FIRST_WAITER) continue;
+		if (!lives(name, pid)) continue;
+		(name.startsWith(HELD) ? holding : waiting).push(pid);
 	}
 	return { waiting, holding };
 }
 
 /**
- * The gate's line in the runtime folder `runtime`, or nothing where it
- * keeps none there.
+ * Whether the waiter a ticket names, by the pid and start its file
+ * says (queue.rs: `pid start who`), still runs: a ticket is left behind
+ * by a waiter killed before it could take it away, and the gate drops it
+ * only as another waiter looks, so one left while nobody else waits would
+ * otherwise hold the turn for as long as it stays. A pid given since to
+ * another process starts at another tick.
  */
-export function gateLineIn(runtime: string | undefined): GateLine | undefined {
-	if (runtime === undefined || runtime === "") return undefined;
+function waiterLives(
+	said: string,
+	pid: number,
+	startOf: (pid: number) => number | undefined,
+): boolean {
+	const [named, start] = said.trim().split(/\s+/);
+	return (
+		Number(named) === pid &&
+		start !== undefined &&
+		/^\d+$/.test(start) &&
+		startOf(pid) === Number(start)
+	);
+}
+
+/**
+ * The gate's line in the runtime folder `runtime`, of the tickets whose
+ * waiter still runs, as `startOf` says when each started in ticks since
+ * boot; or nothing where it keeps none there, or the folder isn't one a
+ * path can name from anywhere.
+ */
+export function gateLineIn(
+	runtime: string | undefined,
+	startOf: (pid: number) => number | undefined = startTicksFromProcSync,
+): GateLine | undefined {
+	if (runtime === undefined || !isAbsolute(runtime)) return undefined;
+	const folder = join(runtime, GATE_QUEUE);
+	let names: string[];
 	try {
-		return gateLineOf(readdirSync(join(runtime, GATE_QUEUE)));
+		names = readdirSync(folder);
 	} catch {
 		// No folder is no line: every walk holds its place, as before the
 		// gate kept one.
 		return undefined;
 	}
+	return gateLineOf(names, (name, pid) => {
+		try {
+			return waiterLives(
+				readFileSync(join(folder, name), "utf8"),
+				pid,
+				startOf,
+			);
+		} catch {
+			// A ticket gone between the listing and the read has taken its
+			// turn or left the line; the next keep finds it where it went.
+			return false;
+		}
+	});
 }
 
 /** What the queue reads of a job's processes to place it in the gate's line. */
@@ -81,8 +126,9 @@ export interface LineReaders {
 
 /**
  * The jobs, each running walk marked `inGateLine` while a process its
- * shell started waits for the gate's turn and none holds it, with every
- * other's mark taken off; and how many of the gate's turns are held by a
+ * shell started waits for the gate's turn and none holds it, since the
+ * jobs come from disk each keep and a mark is never written there; and
+ * how many of the gate's turns are held by a
  * process no running walk started, as a terminal's own git or the gate's
  * own prefetch, each walking where the queue counts nothing.
  */
@@ -111,12 +157,9 @@ export function placedInGateLine(
 		(pid) => !walking.some(({ shell }) => read.startedBy(pid, shell)),
 	).length;
 	return {
-		jobs: jobs.map((job) => {
-			if (inLine.has(job.id)) return { ...job, inGateLine: true as const };
-			if (job.inGateLine === undefined) return job;
-			const { inGateLine: _left, ...rest } = job;
-			return rest;
-		}),
+		jobs: jobs.map((job) =>
+			inLine.has(job.id) ? { ...job, inGateLine: true as const } : job,
+		),
 		heldOutside,
 	};
 }

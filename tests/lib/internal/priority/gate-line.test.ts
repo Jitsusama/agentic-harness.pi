@@ -22,7 +22,6 @@ import {
 	NOW as KEPT_AT,
 	processes,
 	ROOMY as ROOMY_HERE,
-	running,
 	shellSays,
 } from "./queue-folder.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
@@ -54,18 +53,52 @@ describe("World's push gate's line of walks", () => {
 				".1.01796126885293941001.2433190",
 				"notes",
 				"1.x.y.0",
+				"3.01796126885293941002.2433200",
+				"1.01796126885293941003.0x1f4",
+				"1.01796126885293941004.1",
 			]),
 		).toEqual({ waiting: [2433170, 2433180], holding: [2433160] });
 	});
 
 	it("reads the line from the runtime folder, and none where it keeps none", () => {
 		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const startOf = (pid: number) => (pid === 500 ? 7 : undefined);
 		try {
-			expect(gateLineIn(runtime)).toBeUndefined();
+			expect(gateLineIn(runtime, startOf)).toBeUndefined();
 			mkdirSync(join(runtime, GATE_QUEUE));
-			writeFileSync(join(runtime, GATE_QUEUE, "held.2.1.500"), "500 1 git\n");
-			expect(gateLineIn(runtime)).toEqual({ waiting: [], holding: [500] });
-			expect(gateLineIn(undefined)).toBeUndefined();
+			writeFileSync(join(runtime, GATE_QUEUE, "held.2.1.500"), "500 7 git\n");
+			expect(gateLineIn(runtime, startOf)).toEqual({
+				waiting: [],
+				holding: [500],
+			});
+			expect(gateLineIn(undefined, startOf)).toBeUndefined();
+			expect(
+				gateLineIn("relative/run", startOf),
+				"a folder named from wherever pi runs",
+			).toBeUndefined();
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("counts no ticket whose waiter has gone, or whose pid another took", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		// 500 runs from tick 7; 600 has gone; 700 is a later process than
+		// the one that placed its ticket at tick 3.
+		const startOf = (pid: number) =>
+			(({ 500: 7, 700: 9 }) as Record<number, number>)[pid];
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(queue, "1.1.500"), "500 7 a\n");
+			writeFileSync(join(queue, "held.2.2.600"), "600 5 b\n");
+			writeFileSync(join(queue, "held.2.3.700"), "700 3 c\n");
+			writeFileSync(join(queue, "1.4.800"), "801 7 d\n");
+			writeFileSync(join(queue, "1.5.900"), "");
+			expect(gateLineIn(runtime, startOf)).toEqual({
+				waiting: [500],
+				holding: [],
+			});
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
 		}
@@ -86,7 +119,7 @@ describe("World's push gate's line of walks", () => {
 				walk("waits", { started: long }),
 				walk("holds", { started: long }),
 				walk("both", { started: long }),
-				walk("asked", { inGateLine: true }),
+				walk("asked"),
 			],
 			line,
 			{ shellOf: (id) => shells.get(id), startedBy },
@@ -97,7 +130,7 @@ describe("World's push gate's line of walks", () => {
 				["holds", false],
 				// A shell whose git holds the turn walks, whatever else waits.
 				["both", false],
-				// A mark the last reading left is taken off a job not running.
+				// A job not yet running waits in nobody's line.
 				["asked", false],
 			],
 		);
@@ -127,7 +160,7 @@ describe("World's push gate's line of walks", () => {
 		).toBeUndefined();
 	});
 
-	it("starts no walk beside one just started, though it waits in the gate's line", () => {
+	it("starts a walk beside one just started that waits in the gate's line, not one mapping packs", () => {
 		const jobs = [
 			walk("one", { started: long }),
 			walk("two", { started: startedAgo(10_000), inGateLine: true }),
@@ -183,7 +216,6 @@ describe("the queue keeping World's push gate's line", () => {
 			startedBy,
 		});
 		walks(queue);
-		running.add(301);
 		queue.keep(ROOMY_HERE, KEPT_AT, () => undefined);
 		expect(queue.hasTurn("three")).toBe(true);
 	});
