@@ -53,6 +53,13 @@
  * is read only where any of them can't be. `MemAvailable` stays the
  * machine's, since it is the memory every slice shares.
  *
+ * `MemAvailable` reads memory only as it stands, and a round's
+ * reviewers load a minute or more after it starts, so a round started
+ * beside a young one judged the room the young one had yet to take, as
+ * a Mac's did on 26 November (round-running.ts). So a round's start can
+ * name what is kept back for the rounds not yet settled, and the floor
+ * is judged on `MemAvailable` less that (85PKB2, 1 December).
+ *
  * A roll reads the CPU alone (`cpuShort`): on 27 November an install
  * move at 02:53 rolled conversations together and optimus's CPU `some
  * avg60` went from 20.6 to 64.7 (A210E4CA), and a roll held on memory
@@ -112,6 +119,15 @@ export const QUIET_MEM_AVAILABLE_GIB_AT_LEAST = 20;
 const SMALL_MACHINE_SHARE = 0.5;
 
 const KIB_PER_GIB = 1024 * 1024;
+
+/**
+ * Memory kept back from `MemAvailable` for work that has started but
+ * not yet taken what it will, and who it is kept for, said in a hold.
+ */
+export interface KeptBack {
+	readonly gib: number;
+	readonly for: string;
+}
 
 /** The readings a round's room is judged by, each a file's text. */
 export interface MachineReads {
@@ -195,6 +211,7 @@ const LINUX_READS: MachineReads = {
  */
 export async function machineShort(
 	reads: MachineReads = LINUX_READS,
+	kept?: KeptBack,
 ): Promise<RoomHeld | undefined> {
 	const { memory, cpu, available, total } = await readings(reads);
 	const slices = await sliceReadings(reads.sliceCpuPressure, "some");
@@ -214,12 +231,7 @@ export async function machineShort(
 						: undefined,
 				]
 			: memorySlicesShort(memorySlices)),
-		available !== undefined && available < floor
-			? {
-					reading: AVAILABLE_READING,
-					said: `MemAvailable was ${tenthsDown(available)} GiB, under ${tenthsUp(floor)}`,
-				}
-			: undefined,
+		availableShort(available, floor, kept),
 		...(slices === undefined
 			? [
 					cpu !== undefined && cpu >= CPU_SOME_AVG60_AT_MOST
@@ -238,6 +250,30 @@ export async function machineShort(
 		said: short.map((each) => each.said).join("; "),
 		readings: held,
 		passable: held.every((reading) => reading === CPU_READING),
+	};
+}
+
+/**
+ * `MemAvailable` under its floor, once what `kept` names is kept back
+ * from it, said as the reading a round is held on; nothing where it
+ * can't be read or is above.
+ */
+function availableShort(
+	available: number | undefined,
+	floor: number,
+	kept: KeptBack | undefined,
+): { reading: string; said: string } | undefined {
+	if (available === undefined) return undefined;
+	const keeps = kept !== undefined && kept.gib > 0 ? kept : undefined;
+	const left = available - (keeps?.gib ?? 0);
+	if (left >= floor) return undefined;
+	const once =
+		keeps === undefined
+			? ""
+			: `, ${tenthsDown(Math.max(0, left))} GiB once ${tenthsUp(keeps.gib)} GiB is kept back for ${keeps.for}`;
+	return {
+		reading: AVAILABLE_READING,
+		said: `MemAvailable was ${tenthsDown(available)} GiB${once}, under ${tenthsUp(floor)}`,
 	};
 }
 

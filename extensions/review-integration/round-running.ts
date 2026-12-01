@@ -30,6 +30,12 @@
  * counts no more, which is also how a claim its round never named ends;
  * a round that gives its start back drops its claim.
  *
+ * Linux reads the same young rounds and claims (85PKB2, 1 December):
+ * its `MemAvailable` floor is judged once {@link ROUND_TAKES_BYTES} is
+ * kept back for each round not yet settled ({@link keptForYoung}),
+ * with no cap on rounds at once, since on 30 November optimus had no
+ * reading of what a round just started would take.
+ *
  * On 27 November a round first in line waited two hours on a roomy Mac,
  * since every start beside another then waited until it was 3 minutes
  * in, however much was free; the share kept back lets the next start
@@ -59,6 +65,7 @@ import {
 import { totalmem } from "node:os";
 import { join } from "node:path";
 import { rosterStartOf } from "../../lib/core/review/ask/start-spacing.ts";
+import type { KeptBack } from "../../lib/internal/machine/room.ts";
 import {
 	askedOnceWithTicks,
 	type TickFacts,
@@ -219,6 +226,28 @@ function settled(round: RunningRound): boolean {
 		round.reviewersUpMs !== undefined && round.reviewersUpMs >= LOADED_AFTER_MS
 	);
 }
+
+/**
+ * What Linux keeps back from `MemAvailable` for the rounds in `running`
+ * not yet settled, {@link ROUND_TAKES_BYTES} each, since the reading may
+ * leave their reviewers out; nothing when every round has settled.
+ */
+export function keptForYoung(
+	running: readonly RunningRound[],
+): KeptBack | undefined {
+	const young = running.filter((round) => !settled(round));
+	const [only] = young;
+	if (only === undefined) return undefined;
+	return {
+		gib: (young.length * ROUND_TAKES_BYTES) / BYTES_PER_GIB,
+		for:
+			young.length === 1
+				? `${only.runId}, whose reviewers may not have loaded`
+				: `${young.length} rounds whose reviewers may not have loaded (${young.map((round) => round.runId).join(", ")})`,
+	};
+}
+
+const BYTES_PER_GIB = 1024 ** 3;
 
 /** Which condition holds a start beside the rounds already running. */
 export type RoundsHeldBy = "count" | "young" | "free";

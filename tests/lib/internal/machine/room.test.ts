@@ -91,6 +91,40 @@ describe("whether the machine has room for a round", () => {
 		);
 	});
 
+	// A round's reviewers load a minute or more after it starts, so the
+	// reading leaves out what a young round is about to take.
+	it("judges the floor on MemAvailable less what is kept back for young rounds, saying both", async () => {
+		const young = {
+			gib: 8,
+			for: "council-new, whose reviewers may not have loaded",
+		};
+
+		expect(
+			(await machineShort(reads({ meminfo: meminfo(23.96) }), young))?.said,
+		).toBe(
+			"MemAvailable was 23.9 GiB, 15.9 GiB once 8.0 GiB is kept back for council-new, whose reviewers may not have loaded, under 16.0",
+		);
+		expect(
+			await machineShort(reads({ meminfo: meminfo(24) }), young),
+			"room for the young round's share and the floor both",
+		).toBeUndefined();
+		expect(
+			(await machineShort(reads({ meminfo: meminfo(4) }), young))?.said,
+			"never a share kept back past what there is",
+		).toBe(
+			"MemAvailable was 4.0 GiB, 0.0 GiB once 8.0 GiB is kept back for council-new, whose reviewers may not have loaded, under 16.0",
+		);
+		expect(
+			(
+				await machineShort(reads({ meminfo: meminfo(15.94) }), {
+					gib: 0,
+					for: "nothing",
+				})
+			)?.said,
+			"nothing kept back says nothing of it",
+		).toBe("MemAvailable was 15.9 GiB, under 16.0");
+	});
+
 	it("never says a reading just under the floor as the floor", async () => {
 		expect(await saidOf(reads({ meminfo: meminfo(15.96) }))).toBe(
 			"MemAvailable was 15.9 GiB, under 16.0",

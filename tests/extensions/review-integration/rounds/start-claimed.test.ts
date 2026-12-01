@@ -1,7 +1,8 @@
 /**
  * A start a Mac gives a roster round is claimed for that round until
  * its folder comes, so the next start counts it. These pin which starts
- * claim (a Mac's, never Linux's, a room's or a stopped one's), that
+ * claim (those a machine's room counts, never a room's or a stopped
+ * one's), that
  * giving the start back drops the claim, that the round names its claim
  * for its run once whatever its reviewers, and that a claim that can't
  * be written gives the start back rather than starting unclaimed.
@@ -16,7 +17,7 @@ import {
 } from "../../../../extensions/review-integration/tools/ask-round.ts";
 import type { CouncilStart } from "../../../../lib/core/review/ask/start-spacing.ts";
 
-const MAC = { spacingMs: 60_000 };
+const MAC = { claimsStarts: true };
 
 /** A claim that records what its round did with it. */
 function recorded(): { said: string[]; claim: () => Promise<ClaimedStart> } {
@@ -61,7 +62,7 @@ describe("which starts are claimed for their round", () => {
 		expect(said).toEqual(["claimed", "named council-1", "dropped", "released"]);
 	});
 
-	it("claims nothing on Linux, which spaces no starts by a Mac's rule", async () => {
+	it("claims nothing where the room counts no young rounds", async () => {
 		const { said, claim } = recorded();
 		const start = givenBack(said);
 
@@ -94,7 +95,7 @@ describe("which starts are claimed for their round", () => {
 		};
 
 		await expect(claimed(givenBack(said), "a#1", MAC, failing)).rejects.toThrow(
-			"The round couldn't claim its start on this Mac, so it gave the start back: no space left on device",
+			"The round couldn't claim its start on this machine, so it gave the start back: no space left on device",
 		);
 		expect(said).toEqual(["released"]);
 	});
