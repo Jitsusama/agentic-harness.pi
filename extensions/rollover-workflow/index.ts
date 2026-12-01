@@ -479,9 +479,24 @@ const ERROR_KIND = /^(?:[A-Z][A-Za-z]{0,40})?Error$/;
  * an error, so nothing a provider chose can ride in on it.
  */
 function kindOf(error: unknown): string {
-	const name = error instanceof Error ? error.name : "";
-	if (!ERROR_KIND.test(name)) return "an error";
-	return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
+	const name = nameOf(error);
+	return ERROR_KIND.test(name) ? name : "an error";
+}
+
+/**
+ * An error's name, read once, or nothing. A name is a string only by
+ * convention: a provider's own error may make it anything, or a getter
+ * that throws, and either would escape the settle's catch.
+ */
+function nameOf(error: unknown): string {
+	if (!(error instanceof Error)) return "";
+	try {
+		const name: unknown = error.name;
+		return typeof name === "string" ? name : "";
+	} catch {
+		// A name that throws says nothing of the kind, and is said as none.
+		return "";
+	}
 }
 
 /**

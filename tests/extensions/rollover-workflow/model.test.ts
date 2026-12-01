@@ -385,30 +385,64 @@ describe("a session that rolls over", () => {
 		expect(notSetBack(runtime)).toEqual([]);
 	});
 
-	it("says why settling its provider's auth failed when it still has no model", async () => {
-		keyed = true;
-		process.env[KEY_VARIABLE] = "the-proxy-key";
-		runtime = await compacted();
-		await staleAuth(runtime);
-		vi.spyOn(runtime.session.modelRuntime, "refresh").mockRejectedValue(
-			new TypeError("the key's resolver went away"),
-		);
-		loseModel(runtime);
+	it.each([
+		["TypeError", new TypeError(`the key's resolver printed ${KEY}`)],
+		["URIError", new URIError(`the key's address ${KEY} is malformed`)],
+		["an error", `a thrown string holding ${KEY}`],
+		[
+			"an error",
+			Object.assign(new Error(`its name is no string, its words ${KEY}`), {
+				name: Symbol("kind"),
+			}),
+		],
+		[
+			"an error",
+			Object.defineProperty(new Error(`its words ${KEY}`), "name", {
+				get: () => {
+					throw new Error(`its name throws ${KEY}`);
+				},
+			}),
+		],
+	])(
+		"says settling its provider's auth threw %s when it still has no model",
+		async (said, thrown) => {
+			keyed = true;
+			process.env[KEY_VARIABLE] = "the-proxy-key";
+			runtime = await compacted();
+			await staleAuth(runtime);
+			vi.spyOn(runtime.session.modelRuntime, "refresh").mockRejectedValue(
+				thrown,
+			);
+			loseModel(runtime);
 
-		await expect(ask(runtime, "after")).rejects.toThrow();
+			const rejected: unknown = await ask(runtime, "after").then(
+				() => undefined,
+				(error: unknown) => error,
+			);
 
-		expect(notSetBack(runtime)).toEqual([
-			{
+			const told = {
 				when: "before a turn",
 				model: `${PROVIDER}/${MODEL}`,
-				why: `its provider has no auth configured (${JSON.stringify({ configured: true, source: "environment", label: KEY_VARIABLE })}); settling it failed: it threw a TypeError`,
-			},
-		]);
-	});
+				why: `its provider has no auth configured (${JSON.stringify({ configured: true, source: "environment", label: KEY_VARIABLE })}); settling it failed: it threw ${said}`,
+			};
+			expect(rejected, "the prompt is refused").toBeInstanceOf(Error);
+			expect(notSetBack(runtime)).toEqual([told]);
+			expect(heard).toEqual([told]);
+			const everywhere = JSON.stringify({
+				refused: String(rejected),
+				notices,
+				log: runtime.session.sessionManager.getEntries(),
+			});
+			expect(
+				everywhere,
+				"no window, log or refusal holds the key",
+			).not.toContain(KEY);
+		},
+	);
 
 	it.each([
-		["its kind", "Error", "an Error"],
-		["its kind", "RangeError", "a RangeError"],
+		["its kind", "Error", "Error"],
+		["its kind", "RangeError", "RangeError"],
 		["an error, its name a key", KEY, "an error"],
 		["an error, its name a key ending in Error", `${KEY}Error`, "an error"],
 		["an error, its name holding a digit", "Sk9Error", "an error"],
