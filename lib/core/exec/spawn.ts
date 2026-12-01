@@ -245,7 +245,11 @@ function runUnattended(
  * asked, or since it started. Undefined `pid`, a child that never
  * started, or a group that can't be read, reads as not working. Nothing
  * is read until first asked, since a scan of `/proc` at every start
- * would slow every call to learn what is near nothing.
+ * would slow every call to learn what is near nothing. So the first ask
+ * measures from nothing and, wherever the group can be read, reads as
+ * working: a command stuck
+ * from its start ends after two clocks, not one. A reading taken at the
+ * start would not tell it apart either, since starting reads libraries.
  */
 function stillWorking(pid: number | undefined): () => boolean {
 	if (pid === undefined) return () => false;

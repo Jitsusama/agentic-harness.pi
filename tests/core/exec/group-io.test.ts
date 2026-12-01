@@ -32,10 +32,12 @@ const STILL_FOR_MS = 10;
 
 /**
  * How many turns the spinning shell's loop counts, on its builtins alone:
- * about 1.6 s on optimus's bash, so a run interrupted before its
- * `afterEach` leaves a shell that ends by itself within seconds.
+ * about 14 s on optimus's bash, and a few seconds where `sh` is a faster
+ * dash, so the case has its readings long before the shell ends, while a
+ * run interrupted before its `afterEach` leaves a shell that ends by
+ * itself. A passing case kills it at once, so the count costs it nothing.
  */
-const SPIN_TURNS = 100_000;
+const SPIN_TURNS = 1_000_000;
 
 const started: number[] = [];
 const folders: string[] = [];
