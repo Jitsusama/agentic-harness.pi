@@ -225,6 +225,8 @@ export function unwrapped(argv: string[]): string[] {
 				const next = words[at] ?? "";
 				const split = splitString(next, words[at + 1]);
 				if (split !== undefined) {
+					// A string env refuses runs nothing.
+					if (split.words === undefined) return [];
 					// env reads the words it splits as its own, options first.
 					words = [
 						...words.slice(0, at),
@@ -275,7 +277,7 @@ export function unwrapped(argv: string[]): string[] {
 function splitString(
 	word: string,
 	next: string | undefined,
-): { words: string[]; takes: number } | undefined {
+): { words: string[] | undefined; takes: number } | undefined {
 	const valued = (value: string | undefined, takes: number) =>
 		value === undefined ? undefined : { words: splitWords(value), takes };
 	if (word.startsWith("--")) {

@@ -116,8 +116,8 @@ function heredocAt(
 		(_, escaped, single, double) => escaped ?? single ?? double ?? "",
 	);
 	const openerEnd = at + whole.length;
-	const lineEnd = source.indexOf("\n", openerEnd);
-	if (lineEnd < 0) return undefined;
+	const lineEnd = unquotedLineEnd(source, openerEnd);
+	if (lineEnd === undefined) return undefined;
 	const before = earlier
 		.filter((heredoc) => heredoc.lineEnd === lineEnd)
 		.at(-1);
@@ -144,6 +144,32 @@ function heredocAt(
 	}
 }
 
+/**
+ * Where the line holding `from` ends: its first newline outside quotes,
+ * as the shell ends a heredoc's opener line, since a quote's newline is
+ * its data. None when no newline ends it.
+ */
+function unquotedLineEnd(source: string, from: number): number | undefined {
+	let at = from;
+	while (at < source.length) {
+		const char = source[at];
+		if (char === "\n") return at;
+		if (char === "\\") at += 2;
+		else if (char === "$" && source[at + 1] === "'")
+			at = ansiQuoted(source, at + 2) ?? source.length;
+		else if (char === "'") {
+			const close = source.indexOf("'", at + 1);
+			at = close < 0 ? source.length : close + 1;
+		} else if (char === '"') {
+			at += 1;
+			while (at < source.length && source[at] !== '"')
+				at += source[at] === "\\" ? 2 : 1;
+			at += 1;
+		} else at += 1;
+	}
+	return undefined;
+}
+
 /** A line's heredocs, comments and `$'...'` strings, where the shell finds them. */
 interface Scanned {
 	readonly heredocs: Heredoc[];
@@ -165,9 +191,10 @@ function scan(source: string): Scanned {
 
 	/**
 	 * Commands from `at` to the `)` ending them when `nested` in a
-	 * substitution inside double quotes, or to the end.
+	 * substitution inside double quotes, the backtick ending them when
+	 * `ticked`, or to the end.
 	 */
-	const commands = (from: number, nested: boolean): number => {
+	const commands = (from: number, nested: boolean, ticked = false): number => {
 		// Whether each parenthesis open opened a substitution.
 		const parens: boolean[] = [];
 		let word = false;
@@ -175,6 +202,7 @@ function scan(source: string): Scanned {
 		while (at < source.length) {
 			const body = bodyAt(at);
 			const char = source[at] ?? "";
+			if (ticked && char === "`") return at;
 			if (body) {
 				at = body.end;
 				word = false;
@@ -186,16 +214,24 @@ function scan(source: string): Scanned {
 				if (end !== undefined) ansi.push({ start: at, end });
 				at = end ?? source.length;
 				word = true;
-			} else if (char === "'" || char === "`") {
+			} else if (char === "'") {
 				const close = source.indexOf(char, at + 1);
 				at = close < 0 ? source.length : close + 1;
+				word = true;
+			} else if (char === "`" && !ticked) {
+				// Its commands are the shell's as any are, $'...' strings and all.
+				at = commands(at + 1, nested, true) + 1;
 				word = true;
 			} else if (char === '"') {
 				at = quoted(at + 1);
 				word = true;
 			} else if (char === "#" && !word) {
-				const close = source.indexOf("\n", at);
-				const end = close < 0 ? source.length : close;
+				// Inside backticks the shell has already found their close, so a
+				// comment there ends at it.
+				const ends = [source.indexOf("\n", at)];
+				if (ticked) ends.push(source.indexOf("`", at));
+				const found = ends.filter((end) => end >= 0);
+				const end = found.length === 0 ? source.length : Math.min(...found);
 				comments.push({ start: at, end });
 				at = end;
 			} else if (source.startsWith("<<<", at)) {

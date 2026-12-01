@@ -34,11 +34,27 @@ const OCTAL_MOST = 3;
 /** The most a code point may be, past which bash writes nothing. */
 const MOST_CODE_POINT = 0x10ffff;
 
-/** What an octal escape keeps: one byte. */
+/** What an octal or `\x` escape keeps: one byte. */
 const BYTE = 0xff;
 
 /** Bits that `\cx` keeps of x, making it a control character. */
 const CONTROL_BITS = 0x1f;
+
+/** What `\c?` makes: DEL, as bash's TOCTRL has it. */
+const DELETE = 0x7f;
+
+/**
+ * The private-use characters, which the guard's own readers take as
+ * stand-ins (writes.ts marks a defused `<<` with them), so one decoded
+ * from an escape is written as the replacement character in its place.
+ */
+const PRIVATE_USE = { first: 0xe000, last: 0xf8ff } as const;
+
+/** What stands in for a decoded private-use character. */
+const REPLACEMENT = "\uFFFD";
+
+/** Hex digits, as many as there are. */
+const HEX = /^[0-9a-fA-F]+/;
 
 /**
  * The body of a `$'...'` string as bash reads it, ending at a NUL as
@@ -73,24 +89,46 @@ function escapeAt(body: string, at: number): { text: string; takes: number } {
 			text: fromCode(Number.parseInt(octal, 8) & BYTE),
 			takes: octal.length,
 		};
-	if (letter === "c" && at + 1 < body.length)
+	if (letter === "c" && at + 1 < body.length) {
+		const of = body.charAt(at + 1);
+		// POSIX has $'\c\\' take both backslashes, as bash does.
+		const both = of === "\\" && body.charAt(at + 2) === "\\";
 		return {
-			text: fromCode(body.charCodeAt(at + 1) & CONTROL_BITS),
-			takes: 2,
+			text: fromCode(
+				of === "?" ? DELETE : of.toUpperCase().charCodeAt(0) & CONTROL_BITS,
+			),
+			takes: both ? 3 : 2,
 		};
+	}
+	if (letter === "x" && body.charAt(at + 1) === "{") {
+		// ksh93's \x{HH...}, which bash reads too: every hex digit, then
+		// its brace if there.
+		const digits = HEX.exec(body.slice(at + 2))?.[0] ?? "";
+		const closed = body.charAt(at + 2 + digits.length) === "}";
+		return {
+			text: fromCode(Number.parseInt(digits || "0", 16) & BYTE),
+			takes: 2 + digits.length + (closed ? 1 : 0),
+		};
+	}
 	const numbered = NUMBERED[letter];
 	const digits =
 		numbered === undefined
 			? undefined
 			: numbered.pattern.exec(body.slice(at + 1, at + 1 + numbered.most))?.[0];
 	if (digits === undefined) return { text: `\\${letter}`, takes: 1 };
+	const code = Number.parseInt(digits, 16);
 	return {
-		text: fromCode(Number.parseInt(digits, 16)),
+		text: fromCode(letter === "x" ? code & BYTE : code),
 		takes: 1 + digits.length,
 	};
 }
 
-/** The character at code point `code`, or none past Unicode's last. */
+/**
+ * The character at code point `code`, the replacement character for a
+ * private-use one, or none past Unicode's last.
+ */
 function fromCode(code: number): string {
-	return code > MOST_CODE_POINT ? "" : String.fromCodePoint(code);
+	if (code > MOST_CODE_POINT) return "";
+	if (code >= PRIVATE_USE.first && code <= PRIVATE_USE.last) return REPLACEMENT;
+	return String.fromCodePoint(code);
 }
