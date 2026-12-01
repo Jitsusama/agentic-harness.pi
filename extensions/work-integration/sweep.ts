@@ -803,6 +803,10 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleWorktreesLeft === undefined
 			? {}
 			: { idleWorktreesLeft: outcome.idleWorktreesLeft }),
+		// The kept trees it passed over unjudged, as what kept each stood.
+		...(outcome.idleStood === undefined
+			? {}
+			: { idleStood: outcome.idleStood }),
 		...(outcome.endedLeft === undefined
 			? {}
 			: { endedLeft: outcome.endedLeft }),

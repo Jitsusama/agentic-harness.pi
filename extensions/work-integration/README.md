@@ -472,7 +472,17 @@ deletes the branch. One whose record names no
 session stays, as nothing could tell or keep its
 branch for it. Worktrees go first, with half the share, so a backlog
 of snapshots never starves them, and `idleWorktreesLeft` says how many
-a run left.
+a run left. One a run judged and kept is remembered in `idle-kept.json`,
+beside the lock, at a stamp of what its keeping rested on: its last use,
+which its git or folder moving changes, its branch on origin, its lock,
+its checkout's stash log, and whether origin's trunk (its HEAD, else
+`main`) holds its head. A later run passes it over unjudged while that
+stamp reads the same, for a week at most, and `idleStood` says how many
+it passed over: on 1 December three runs in a row spent their half hour
+judging the same oldest kept trees again and took none. A keep git
+didn't answer for, a read past its clock or never started, isn't
+remembered. The file is written as verdicts are made, at most every
+half minute, and only while the run still holds the lock.
 Before one goes a note in `kept-branches/`, beside the lock, keeps its
 branch at its head while any session it names lives, written aside and
 renamed in, and taken back if the tree stays where it was; a second
