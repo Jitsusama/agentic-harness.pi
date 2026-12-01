@@ -1312,7 +1312,7 @@ describe("the work broker's records", () => {
 		).toEqual([two]);
 	});
 
-	it("let a caller that asks once and joined a reading go to read for itself once another's caller gives up on it", async () => {
+	it("let a caller that asks once ask again at once after it gave up on a reading it joined", async () => {
 		const root = mkdtempSync(join(tmpdir(), "records-"));
 		const dir = join(root, "cut");
 		const one = join(root, "trees", "one");
@@ -1327,15 +1327,24 @@ describe("the work broker's records", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const first = treesHeldByNow("s-1", dir).catch(String);
 		await disk.listingHeld();
-		// Joined, with a wait far past the first's.
-		const second = treesHeldByNow("s-2", dir, 10 * 60_000);
+		let listings = 0;
+		disk.onList = (listed) => {
+			if (listed === dir) listings += 1;
+		};
+		const second = treesHeldByNow("s-2", dir).catch(String);
 		vi.advanceTimersByTime(60_000);
 		vi.useRealTimers();
 		expect(await first).toContain("weren't read");
+		expect(await second).toContain("weren't read");
+		// Not a wait for time: one turn of the loop, so the joined ask's
+		// own ending, all promises, has run.
+		await new Promise((done) => setImmediate(done));
+		await new Promise((done) => setImmediate(done));
+		expect(listings, "a reading begun for a caller gone").toBe(0);
 
 		expect(
-			await second,
-			"let go of the reading the first gave up on, and read for itself",
+			await treesHeldByNow("s-2", dir),
+			"asked again, beside the hung reading it no longer waits on",
 		).toEqual([two]);
 		disk.letListingGo();
 	});
