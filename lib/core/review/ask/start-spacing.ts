@@ -617,7 +617,9 @@ async function takeTurn(
 ): Promise<Turn> {
 	const elsewhere = await claim.startedElsewhere?.();
 	// Read before the lock, as they may be slow; a round that reads room
-	// and then finds another first in line waits its turn all the same.
+	// and then finds another first in line waits its turn all the same,
+	// and one that finds a start made since its reading reads again.
+	const roomReadAt = Date.now();
 	const held = await claim.room?.();
 	const hurry =
 		spacings.quickest < spacings.spacing &&
@@ -634,6 +636,7 @@ async function takeTurn(
 			urgent,
 			spacing,
 			held,
+			...(claim.room === undefined ? {} : { roomReadAt }),
 			pass: {
 				since: passableSince,
 				afterMs: claim.pass?.afterMs ?? PASS_AFTER_MS,
@@ -674,6 +677,11 @@ interface LookAt {
 	readonly urgent: ReadonlySet<string>;
 	readonly spacing: number;
 	readonly held: RoomHeld | undefined;
+	/**
+	 * When `held` was read, for a round that reads room: a start made
+	 * since took room that reading never saw, so it can't start on it.
+	 */
+	readonly roomReadAt?: number;
 	/** When a passable bar alone began to hold this round, and how long it may. */
 	readonly pass: {
 		readonly since: number | undefined;
@@ -811,6 +819,10 @@ function look(line: Line, at: LookAt): Look {
 		Number.NEGATIVE_INFINITY,
 	);
 	const free = last + at.spacing;
+	// With starts as close as one look, a reading of room that waited on
+	// the lock can be older than the start before it (F17 and F23 of
+	// #2510's fourth round), and would count one round fewer than run.
+	const stale = at.roomReadAt !== undefined && last > at.roomReadAt;
 	// Held by a passable bar alone for long enough, it starts once no
 	// round has started for the pass's spacing, as the head says.
 	const passes =
@@ -818,7 +830,12 @@ function look(line: Line, at: LookAt): Look {
 		at.pass.since !== undefined &&
 		now - at.pass.since >= at.pass.afterMs &&
 		now >= last + Math.max(at.spacing, at.pass.spacingMs);
-	if (ahead === 0 && now >= free && (at.held === undefined || passes)) {
+	if (
+		ahead === 0 &&
+		now >= free &&
+		!stale &&
+		(at.held === undefined || passes)
+	) {
 		const before = withoutFollows(line.started);
 		const started: Started = {
 			at: new Date(now).toISOString(),
@@ -883,7 +900,7 @@ function look(line: Line, at: LookAt): Look {
 			// least a moment, which says it waited.
 			waitMs: Math.max(
 				Math.max(free, now) + ahead * at.spacing - now,
-				ahead > 0 || at.held !== undefined ? 1 : 0,
+				ahead > 0 || at.held !== undefined || stale ? 1 : 0,
 			),
 			...(ahead > 0 && first !== undefined
 				? { behind: { by: first.by, change: first.change } }
@@ -1416,37 +1433,34 @@ async function oldSlotCome(
 }
 
 /**
- * What the line keeps beside itself, where a session on an older
- * install, which rewrites the line whole with only what it knows, never
- * reaches: places still reading their change, failed starts, what it
- * told and which starts were given back.
+ * The records the line keeps a copy of beside itself, where a session
+ * on an older install, which rewrites the line whole with only what it
+ * knows, never reaches: failed starts, what it told and which starts
+ * were given back.
  */
 interface Kept {
-	readonly building?: readonly Ticket[];
 	readonly failed?: readonly FailedStart[];
 	readonly told?: Readonly<Record<string, string>>;
 	readonly gaveBack?: Readonly<Record<string, string>>;
 }
 
 /**
- * Keeps the line at `at`, and beside it what an older install would
- * drop. An older install's look wrote back only the start, the waiting
- * and their times, so within its next look it wiped every failed start,
- * every notice told and every start given back, and held its rounds
- * behind a place still reading its change, as one more waiting
- * (F103 and F123 of #2510's third round).
+ * Keeps the line at `at` whole, and beside it a copy of what an older
+ * install would drop. An older install's look wrote back only the
+ * start, the waiting and their times, so within its next look it wiped
+ * every failed start, every notice told and every start given back
+ * (F103 of #2510's third round). Places still reading their change stay
+ * in the line alone: an install that knows them finds them there, and
+ * one older than places already held its rounds behind them (F123).
  */
 async function keep(at: string, line: Line): Promise<void> {
-	const { failed, told, gaveBack, waiting, ...shared } = line;
-	const building = waiting.filter((each) => each.building === true);
-	// The line first: a reader between the two writes finds a place that
-	// has just read its change in both, and the line's own copy wins.
-	await writeWhole(at, {
-		...shared,
-		waiting: waiting.filter((each) => each.building !== true),
-	});
+	const { failed, told, gaveBack } = line;
+	// The line stays whole, so the install before this one, which reads
+	// line.json alone, still finds its places and records there (F4 and
+	// F24 of #2510's fourth round). It goes first, so a write between the
+	// two that fails leaves the records in it.
+	await writeWhole(at, line);
 	await writeWhole(keptPath(at), {
-		...(building.length === 0 ? {} : { building }),
 		...(failed === undefined ? {} : { failed }),
 		...(told === undefined ? {} : { told }),
 		...(gaveBack === undefined ? {} : { gaveBack }),
@@ -1479,11 +1493,6 @@ async function readLine(at: string, now = Date.now()): Promise<Line> {
  * the line's own copy winning where both hold one.
  */
 function withKept(line: Line, kept: Kept): Line {
-	const waitingIds = new Set(line.waiting.map((each) => each.id));
-	const waiting = [
-		...line.waiting,
-		...(kept.building ?? []).filter((each) => !waitingIds.has(each.id)),
-	];
 	const failedIds = new Set((line.failed ?? []).map((each) => each.id));
 	const failed = [
 		...(kept.failed ?? []).filter((each) => !failedIds.has(each.id)),
@@ -1493,7 +1502,6 @@ function withKept(line: Line, kept: Kept): Line {
 	const gaveBack = { ...kept.gaveBack, ...line.gaveBack };
 	return {
 		...line,
-		waiting,
 		...(failed.length === 0 ? {} : { failed }),
 		...(Object.keys(told).length === 0 ? {} : { told }),
 		...(Object.keys(gaveBack).length === 0 ? {} : { gaveBack }),
@@ -1518,12 +1526,6 @@ async function readKept(at: string): Promise<Kept> {
 	try {
 		const parsed: unknown = JSON.parse(text);
 		if (typeof parsed !== "object" || parsed === null) return {};
-		const building =
-			"building" in parsed && Array.isArray(parsed.building)
-				? parsed.building.filter(
-						(each): each is Ticket => isTicket(each) && each.building === true,
-					)
-				: [];
 		const failed =
 			"failed" in parsed && Array.isArray(parsed.failed)
 				? parsed.failed.filter(isFailedStart)
@@ -1532,7 +1534,6 @@ async function readKept(at: string): Promise<Kept> {
 		const gaveBack =
 			"gaveBack" in parsed ? timesIn(parsed.gaveBack) : undefined;
 		return {
-			...(building.length === 0 ? {} : { building }),
 			...(failed.length === 0 ? {} : { failed }),
 			...(told === undefined ? {} : { told }),
 			...(gaveBack === undefined ? {} : { gaveBack }),

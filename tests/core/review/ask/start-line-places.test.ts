@@ -470,16 +470,26 @@ describe("a line an older install writes over", () => {
 		expect(onLate).toHaveBeenCalledTimes(1);
 	});
 
-	it("holds no round behind a place still reading its change", async () => {
+	// F4 and F24 of #2510's fourth round: the install before this one
+	// reads line.json alone, and fails or tells a place it finds there.
+	it("leaves a place still reading its change in the line, where the install before finds it", async () => {
 		const held = await takePlace(path, asked("A2VLJN"));
 
-		rewrittenByOld();
-		const start = await awaitCouncilStart(path, claim("ISXEG8"));
+		await awaitCouncilStart(path, claim("ISXEG8"));
 
-		expect(start.waited, "it started at once").toBeUndefined();
 		expect(
-			line().waiting.map((each: { id: string }) => each.id),
-			"the place is still kept",
-		).toContain(held.id);
+			line().waiting.filter(
+				(each: { building?: boolean }) => each.building === true,
+			),
+		).toEqual([expect.objectContaining({ id: held.id })]);
+	});
+
+	it("keeps its records in the line too, where the install before reads them", async () => {
+		const held = await takePlace(path, asked("A2VLJN"));
+		await failPlace(path, { held, ...asked("A2VLJN") }, "it threw");
+
+		expect(line().failed).toEqual([
+			expect.objectContaining({ id: held.id, said: "it threw" }),
+		]);
 	});
 });

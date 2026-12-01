@@ -74,6 +74,29 @@ function startedAt(by: string, at: Date, waiting: object[] = []): void {
 	);
 }
 
+// F17 and F23 of #2510's fourth round: with starts a look apart, a
+// reading that waited on the lock can predate the start before it.
+describe("a reading of room older than the last start", () => {
+	it("is read again before the round starts on it", async () => {
+		let readings = 0;
+		const room = async (): Promise<RoomHeld | undefined> => {
+			readings += 1;
+			if (readings === 1) {
+				await awaitCouncilStart(path, claim("ISXEG8", { spacingMs: 0 }));
+				await new Promise((done) => setTimeout(done, 5 * LOOK));
+			}
+			return undefined;
+		};
+
+		await awaitCouncilStart(path, claim("A2VLJN", { spacingMs: 0, room }));
+
+		expect(
+			readings,
+			"a reading taken after ISXEG8's start",
+		).toBeGreaterThan(1);
+	});
+});
+
 /** A hold on memory, which no wait lets a round past, said as `said`. */
 const onMemory = (said: string): RoomHeld => ({
 	said,
