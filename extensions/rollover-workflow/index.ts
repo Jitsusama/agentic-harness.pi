@@ -479,10 +479,19 @@ const ERROR_KIND = /^(?:[A-Z][A-Za-z]{0,40})?Error$/;
  * an error, so nothing a provider chose can ride in on it.
  */
 function kindOf(error: unknown): string {
-	const name = error instanceof Error ? error.name : "";
+	// A name is a string only by convention: a provider's own error may
+	// make it anything, and testing a Symbol would throw out of the catch.
+	const name =
+		error instanceof Error && typeof error.name === "string" ? error.name : "";
 	if (!ERROR_KIND.test(name)) return "an error";
-	return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
+	return `${SPOKEN_VOWEL.test(name) ? "an" : "a"} ${name}`;
 }
+
+/**
+ * The kinds said with "an": those opening on a vowel's sound, so a
+ * URIError, said "you", takes "a" as an Error and an EvalError take "an".
+ */
+const SPOKEN_VOWEL = /^[AEIO]/;
 
 /**
  * Say in the session's log, loudly in its window, and on pi's bus for
