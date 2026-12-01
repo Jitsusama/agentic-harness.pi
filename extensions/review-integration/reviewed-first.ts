@@ -79,12 +79,17 @@
  * on that change itself within CARRIED_FOR_MS read the change at the
  * head it names, and it lends itself when its change replays onto
  * where the change leaves its base now to the tree of the change's
- * head, or of any commit of its range below a fix. Being held on the
- * change is what makes the commit its own work, so no reflog is asked,
- * and a commit the reflog says was brought, as a fix built on a side
- * branch and fast-forwarded in, counts as the change's own. What this lets through that a fresh round would
- * catch is a base that moved under unchanged lines and changed what
- * they mean.
+ * head, or of one of its own commits below a fix. Being held on the
+ * change is what makes the commit it read its own work, so no reflog
+ * is asked of it. A commit only a fast-forward or reset brought, as a
+ * fix built on a side branch and fast-forwarded in, counts as its own
+ * there too (mycelium #672, 1 December), when the reflog reaches back
+ * to the branch's making and no remote branch or merge holds it. What
+ * the branch was cut from or rebased onto, as a lower change of a
+ * stack, lends nothing, so a council that read only that never lends
+ * to the change above it. What this lets through that a fresh round
+ * would catch is a base that moved under unchanged lines and changed
+ * what they mean.
  *
  * A council counts wherever in the realm it ran: this machine's ledger
  * is asked first, and only when it holds none, each other machine's
@@ -404,6 +409,8 @@ type Read =
 	| {
 			commits: string[];
 			shared: string[];
+			/** Of `shared`, those only a fast-forward or reset brought. */
+			forwarded: string[];
 			holders: string[];
 			/** The base and head as read, each as the remote has it when it does. */
 			base: string;
@@ -434,13 +441,9 @@ export async function councilFirst(
 	}
 	if (await rebasedReviewed(exec, change, read, witnessed, seen))
 		return undefined;
-	// Being held on the change makes what its council read its own, so a
-	// commit the reflog says was brought, as by a fast-forward from a side
-	// branch, lends here as the change's own commits do.
-	const whole = { ...read, commits: [...read.commits, ...read.shared] };
 	if (
 		change.change &&
-		(await carriedOnChange(exec, change, change.change, whole, readOn))
+		(await carriedOnChange(exec, change, change.change, read, readOn))
 	)
 		return undefined;
 	if (
@@ -544,6 +547,7 @@ async function rangeOf(
 	| {
 			commits: string[];
 			shared: string[];
+			forwarded: string[];
 			holders: string[];
 			crowded?: true;
 			partial?: true;
@@ -578,6 +582,7 @@ async function rangeOf(
 		return {
 			commits: tip === undefined ? [] : [tip],
 			shared: below,
+			forwarded: [],
 			holders: [
 				...holding.names,
 				"the work this branch was cut from (its reflog here no longer says which)",
@@ -586,18 +591,26 @@ async function rangeOf(
 			partial: true,
 		};
 	}
-	const others = withArrivals(
-		withMerged(holding, merged),
-		arrivals?.found,
-		all,
-	);
+	const held = withMerged(holding, merged);
+	const others = withArrivals(held, arrivals?.found, all);
 	// A commit is the change's own when no other branch holds it.
 	const kept = others.commits.length > 0 ? await list(...others.commits) : all;
 	if (kept === undefined) return undefined;
 	const own = new Set(kept);
+	const shared = all.filter((sha) => !own.has(sha));
+	const forwarded = await forwardedOf(
+		list,
+		held,
+		arrivals,
+		all,
+		shared,
+		others.commits.length,
+	);
+	if (forwarded === undefined) return undefined;
 	return {
 		commits: all.filter((sha) => own.has(sha)),
-		shared: all.filter((sha) => !own.has(sha)),
+		shared,
+		forwarded,
 		holders: others.names,
 		...(crowded ? { crowded } : {}),
 	};
@@ -667,14 +680,21 @@ async function rebasedReviewed(
  * Whether a council held on the hosted change itself in the last
  * CARRIED_FOR_MS read an earlier head of it whose change, replayed onto
  * where the change leaves its base now, gives the tree of its head or
- * of one of its own commits: a rebase the checkout's reflogs don't
- * recall, with nothing moved but the base.
+ * of one of its own commits, or of a shared one above an own one: a
+ * rebase the checkout's reflogs don't recall, with nothing moved but
+ * the base. `read.forwarded` is read from the change as it stands now,
+ * since that is what the replay is compared with.
  */
 async function carriedOnChange(
 	exec: Exec,
 	change: ChangeCommits,
 	hosted: ChangeRef,
-	read: { base: string; head: string; commits: readonly string[] },
+	read: {
+		base: string;
+		head: string;
+		commits: readonly string[];
+		forwarded: readonly string[];
+	},
 	readOn: Ledgers["readOn"],
 ): Promise<boolean> {
 	const until = Date.now();
@@ -710,7 +730,12 @@ async function carriedOnChange(
 	const earlier = [...new Set(heads)].filter((sha) => sha !== now);
 	if (earlier.length === 0) return false;
 	const onto = await forkOf(git, read.base, now);
-	const trees = await ownTrees(git, read.base, now, read.commits);
+	// Held on the change, a commit only a fast-forward or reset brought,
+	// as a fix built on a side branch, is its own work too.
+	const trees = await ownTrees(git, read.base, now, [
+		...read.commits,
+		...read.forwarded,
+	]);
 	if (onto === undefined || trees === undefined) return false;
 	const fork = await git("rev-parse", "--verify", "--quiet", `${onto}^{tree}`);
 	if (fork.code !== 0) return false;
@@ -1334,6 +1359,47 @@ async function namesItsOwnRemote(
 		`refs/remotes/${remote[1]}/${branch}`,
 	);
 	return known.code === 0;
+}
+
+/**
+ * Of `shared`, those only a fast-forward or reset brought: no remote
+ * branch or merge holds them (`held`), and they lie above what the
+ * branch was made, copied or rebased from, as a fix built on a side
+ * branch and fast-forwarded in does. None where the reflog doesn't
+ * reach back to the branch's making, since then where it was cut from
+ * is unknown, nor where every arrival is a making or a rebase's onto.
+ * `othersCount` is how many commits the arrivals and `held` mark
+ * another's together; `list` lists the range without those named.
+ */
+async function forwardedOf(
+	list: (...without: string[]) => Promise<string[] | undefined>,
+	held: { commits: string[]; names: string[] },
+	arrivals: Arrivals | undefined,
+	all: readonly string[],
+	shared: readonly string[],
+	othersCount: number,
+): Promise<string[] | undefined> {
+	if (arrivals?.whole !== true || shared.length === 0) return [];
+	const cutFrom = arrivals.found.filter(({ said }) => !broughtLater(said));
+	const firm = withArrivals(held, cutFrom, all);
+	if (firm.commits.length === othersCount) return [];
+	const kept = firm.commits.length > 0 ? await list(...firm.commits) : all;
+	if (kept === undefined) return undefined;
+	const ownButForwarding = new Set(kept);
+	return shared.filter((sha) => ownButForwarding.has(sha));
+}
+
+/**
+ * Whether a reflog entry brought work after the branch was made: a
+ * fast-forward, reset, `branch -f` or `checkout -B`, rather than its
+ * making, its copying or a rebase's onto.
+ */
+function broughtLater(said: string): boolean {
+	return !(
+		said.startsWith(MADE) ||
+		said.startsWith(COPIED) ||
+		REBASED.test(said)
+	);
 }
 
 /**

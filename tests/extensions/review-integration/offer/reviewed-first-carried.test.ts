@@ -318,4 +318,34 @@ describe("carrying a council held on a change across work fast-forwarded in from
 			"so they count as that work's, not this change's",
 		);
 	});
+
+	/** A lower change of a stack, and an upper one cut from it; the lower's head. */
+	const stacked = async () => {
+		await git(repo, "switch", "-qc", "lower", "main");
+		writeFileSync(join(repo, "low"), "low\n");
+		await git(repo, "add", "low");
+		await git(repo, "commit", "-qm", "low");
+		const lower = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "switch", "-qc", "upper");
+		writeFileSync(join(repo, "up"), "up\n");
+		await git(repo, "add", "up");
+		await git(repo, "commit", "-qm", "up");
+		return lower;
+	};
+
+	it("holds the upper change when the council held on it read only the lower one", async () => {
+		await councilOn(change, await stacked());
+
+		expect(
+			await councilFirst(exec, { ...topic(change), head: "upper" }, "ready"),
+		).toContain("main..upper isn't ready");
+	});
+
+	it("holds the upper change when a stack round held on it read only the lower one", async () => {
+		await stackOn(change, [await stacked()]);
+
+		expect(
+			await councilFirst(exec, { ...topic(change), head: "upper" }, "ready"),
+		).toContain("main..upper isn't ready");
+	});
 });
