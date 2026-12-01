@@ -50,6 +50,7 @@ import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { formatSize } from "../../lib/internal/quest/workspace/footprint.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
+import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 import {
 	authOf,
 	type CarriedAuth,
@@ -302,6 +303,9 @@ type SetBackApi = Pick<
 /** Why `setBack` gives up on a provider with no auth, at its start. */
 const NO_AUTH = "its provider has no auth configured";
 
+/** The most of why settling auth failed that a tell says. */
+const SETTLE_REASON_LENGTH = 160;
+
 /**
  * Put back the auth the session left had for `carried`'s provider: each
  * variable its registration names that is now unset, and the
@@ -460,10 +464,22 @@ async function settleAuth(
 			providers: [provider],
 			allowNetwork: false,
 		});
-		return settled.errors.get(provider)?.message;
+		const error = settled.errors.get(provider);
+		return error ? reasonOf(error) : undefined;
 	} catch (error) {
-		return error instanceof Error ? error.message : String(error);
+		return reasonOf(error);
 	}
+}
+
+/**
+ * Why settling failed, as a tell may say it to the log, the window and
+ * the orchestrator: its first line, scrubbed and cut, since a key's
+ * resolving fails with whatever its tool last printed.
+ */
+function reasonOf(error: unknown): string {
+	const said = error instanceof Error ? error.message : String(error);
+	const [first = ""] = said.split("\n");
+	return scrubSecrets(first).text.slice(0, SETTLE_REASON_LENGTH);
 }
 
 /**
