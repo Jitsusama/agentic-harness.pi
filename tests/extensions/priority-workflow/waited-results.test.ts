@@ -14,7 +14,10 @@ import { sayTypedTurns } from "../../../extensions/priority-workflow/index.ts";
 import { JOBS_FINISHED } from "../../../lib/jobs/host.ts";
 import { OUTBOX_HEADER } from "../../../lib/jobs/report.ts";
 
-type Handler = (event: unknown) => Promise<void>;
+type Handler = (event: unknown, ctx: unknown) => Promise<void>;
+
+/** pi's context at an event: nothing waits for a run of its own. */
+const ctx = { hasPendingMessages: () => false };
 
 let runtime: string;
 
@@ -49,7 +52,7 @@ function loaded() {
 	sayTypedTurns(pi);
 	const fire = async (name: string, event: object = {}) => {
 		for (const handler of handlers.get(name) ?? [])
-			await handler({ type: name, ...event });
+			await handler({ type: name, ...event }, ctx);
 	};
 	const jobEnded = (jobId: string, toolCallId: string) =>
 		pi.events.emit(JOBS_FINISHED, {

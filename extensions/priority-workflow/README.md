@@ -60,6 +60,17 @@ core.nix's slices module makes the cgroup and sets the variable.
   sessions doing so filled a 1.4 MB/s upload, so a turn Joel typed
   waited behind them all and hit pi's five minute timeout twice. Node
   can't mark its own sockets, so the file is the whole contract.
+- **The model relay hears the same turn by a header.** Each model
+  request a typed turn makes carries `x-pi-attended: 1`, for the relay
+  to send ahead of the agents' requests on the connections they share
+  (`lib/internal/priority/attended.ts`). It follows the conversation's
+  own turn, not the host's file. Every other request that passes pi's
+  header hook has the header taken off, whatever its case, so none a
+  provider's or a model's config gives it gets through there, and a
+  subagent's requests never carry it; a side request pi sends outside
+  any turn's work skips the hook, so config could still mark that one. Only Linux follows typed turns so far, so elsewhere no request is
+  marked, though the header still comes off. A cache warm resends a
+  turn's request with the mark taken off, since nobody waits on it.
 - **A window nobody is at may yield the CPU.** A pi in the terminal
   keeps a file named by its pid in `$XDG_RUNTIME_DIR/pi/background/`
   only while it runs a turn nobody typed, no key has reached it for a

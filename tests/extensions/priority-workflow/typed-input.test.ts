@@ -15,7 +15,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sayTypedTurns } from "../../../extensions/priority-workflow/index.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
 
-type Handler = (event: unknown) => Promise<void>;
+type Handler = (event: unknown, ctx: unknown) => Promise<void>;
+
+/** pi's context at an event: nothing waits for a run of its own. */
+const ctx = { hasPendingMessages: () => false };
 
 let runtime: string;
 
@@ -41,7 +44,7 @@ function loaded() {
 	sayTypedTurns(pi);
 	return async (name: string, event: object = {}) => {
 		for (const handler of handlers.get(name) ?? [])
-			await handler({ type: name, ...event });
+			await handler({ type: name, ...event }, ctx);
 	};
 }
 

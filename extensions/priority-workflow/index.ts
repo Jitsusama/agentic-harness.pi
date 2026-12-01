@@ -42,6 +42,7 @@ import { isAutomatedText } from "../../lib/internal/automated.ts";
 import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
+import { sayAttended } from "../../lib/internal/priority/attended.ts";
 import {
 	backgroundDir,
 	backgroundTurns,
@@ -189,13 +190,41 @@ export default function priorityWorkflow(pi: ExtensionAPI) {
 		// a session there already runs at Utility QoS from its launchd job,
 		// so its work needs no placing (G9, 20KSI7 and 5FWIUS).
 		keepQueue(pi, macMachine(sayCallUnasked(pi)));
+		sayAttendedRequests(pi, NOBODY_TYPES);
 		return;
 	}
-	if (process.platform !== "linux") return;
+	if (process.platform !== "linux") {
+		sayAttendedRequests(pi, NOBODY_TYPES);
+		return;
+	}
 	const own = ownCgroup();
 	placeWork(pi, own);
 	keepQueue(pi, linuxMachine(own, sayCallUnasked(pi)));
-	sayBackgroundTurns(pi, sayTypedTurns(pi));
+	const typed = sayTypedTurns(pi);
+	sayBackgroundTurns(pi, typed);
+	sayAttendedRequests(pi, typed);
+}
+
+/**
+ * Where typed turns aren't followed yet, off Linux: no request is marked,
+ * and the header still comes off every one, so config sets none.
+ */
+const NOBODY_TYPES = { held: () => false };
+
+/**
+ * Marks each model request a turn the person typed makes, for the model
+ * relay to send ahead (lib/internal/priority/attended.ts), and takes the
+ * mark off every other. A subagent's requests are never marked: nobody
+ * types into one, though its first prompt arrives as interactive input.
+ */
+export function sayAttendedRequests(
+	pi: Pick<ExtensionAPI, "on">,
+	typed: { held(): boolean },
+): void {
+	const subagent = Boolean(process.env.SUBAGENT_RUN_ID);
+	pi.on("before_provider_headers", async (event) => {
+		sayAttended(event.headers, !subagent && typed.held());
+	});
 }
 
 /** How often a turn looks again at whether its pi may yield the CPU. */
@@ -243,7 +272,9 @@ export function sayTypedTurns(
 		results.began();
 		turns.began();
 	});
-	pi.on("agent_end", async () => turns.ended());
+	pi.on("agent_end", async (_event, ctx) =>
+		turns.ended(ctx.hasPendingMessages()),
+	);
 	// Every shutdown, a reload's included: its follower outlives the runtime,
 	// and the bus may outlive it too, so a later talk marks nothing here.
 	pi.on("session_shutdown", async () => {

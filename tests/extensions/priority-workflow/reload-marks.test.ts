@@ -53,6 +53,7 @@ function loaded() {
 	let listener: ((data: string) => unknown) | undefined;
 	const ctx = {
 		mode: "tui",
+		hasPendingMessages: () => false,
 		ui: {
 			getEditorText: () => "",
 			onTerminalInput: (handler: (data: string) => unknown) => {

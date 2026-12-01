@@ -38,17 +38,19 @@ export function typedDir(
 
 /**
  * Follows one pi's turns: a turn is typed from the moment a person's
- * input arrives until the turn it started ends, and a person's input
- * that arrives while a turn runs, to follow it, keeps the file for the
- * next turn. Errors writing are dropped: the shaper then treats the turn
- * as bulk, which is how it was before.
+ * input arrives until the turn it started ends. A person's input that
+ * arrives while a turn runs is read into that run, since pi's loop
+ * drains what was queued before its end, so it keeps the file for the
+ * next turn only where it was still waiting as the run ended, which pi
+ * then gives a run of its own. Errors writing are dropped: the shaper
+ * then treats the turn as bulk, which is how it was before.
  */
 export function typedTurns(dir: string | undefined, pid = process.pid) {
 	const file = dir
 		? followPidMark(dir, join(dir, String(pid)), "any")
 		: undefined;
-	let typedAt = 0;
-	let turnAt = 0;
+	let running = false;
+	let typedInRun = false;
 	let held = false;
 	const mark = () => {
 		held = true;
@@ -60,8 +62,8 @@ export function typedTurns(dir: string | undefined, pid = process.pid) {
 	};
 	return {
 		/** A person's input arrived. */
-		typed(now = Date.now()) {
-			typedAt = now;
+		typed() {
+			if (running) typedInRun = true;
 			mark();
 		},
 		/**
@@ -73,12 +75,18 @@ export function typedTurns(dir: string | undefined, pid = process.pid) {
 			mark();
 		},
 		/** A turn began. */
-		began(now = Date.now()) {
-			turnAt = now;
+		began() {
+			running = true;
+			typedInRun = false;
 		},
-		/** A turn ended; the file stays when a person typed during it. */
-		ended() {
-			if (typedAt <= turnAt) unmark();
+		/**
+		 * A turn ended, with messages still `waiting` for a run of their
+		 * own or none; the file stays for that run when a person typed
+		 * during this one.
+		 */
+		ended(waiting = false) {
+			running = false;
+			if (!(typedInRun && waiting)) unmark();
 		},
 		/** Whether a turn a person typed holds this pi now. */
 		held: () => held,

@@ -2,13 +2,21 @@
  * Idle warming, through the workflow's events: an idle session's last
  * request goes out again with a one-token cap 54 minutes after it was
  * sent and every 54 minutes after, at most four times, and anything
- * real stops it. Fake timers stand in for the hours.
+ * real stops it. Fake timers stand in for the hours. Long because every
+ * case drives the one workflow's events under the same module mocks and
+ * fake clock, which a file split off would have to set up again.
  */
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -602,6 +610,72 @@ describe("warming across a restart", () => {
 					? gunzipSync(raw).toString("utf8")
 					: raw.toString("utf8");
 			});
+
+	it("never sends the person's attended mark a typed turn carried", async () => {
+		const { fire } = activate();
+		const { sent, ctx } = session();
+		await fire("session_start", { reason: "startup" }, ctx);
+		await fire("agent_start", {}, ctx);
+		await fire("context", { messages: [] }, ctx);
+		await fire(
+			"before_provider_headers",
+			{ headers: { "pi-session-id": "s1", "x-pi-attended": "1" } },
+			ctx,
+		);
+		await fire("before_provider_request", { payload }, ctx);
+		await fire("agent_end", { messages: [] }, ctx);
+		await fire("agent_settled", { aborted: false }, ctx);
+
+		await wait(WARM_EVERY);
+		await restart(fire, ctx);
+		await wait(WARM_EVERY);
+
+		const marks = sent.map(
+			(one) =>
+				(one.options as { headers: Record<string, string | null> }).headers[
+					"x-pi-attended"
+				],
+		);
+		expect(marks, "the warm before the restart and the one after").toEqual([
+			null,
+			null,
+		]);
+	});
+
+	it("never sends the mark a carry kept before the warm took it off", async () => {
+		const { fire, sent, ctx } = await idleSession();
+		await fire("session_shutdown", { reason: "quit" }, ctx);
+		// A carry an older pi wrote kept the turn's headers as they were sent.
+		const carries = readdirSync(state, { recursive: true, withFileTypes: true })
+			.filter(
+				(entry) =>
+					entry.isFile() &&
+					entry.parentPath.endsWith("/warming") &&
+					entry.name.endsWith(".json.gz"),
+			)
+			.map((entry) => join(entry.parentPath, entry.name));
+		expect(carries).toHaveLength(1);
+		for (const path of carries) {
+			const carry = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
+			carry.headers = { ...carry.headers, "X-Pi-Attended": "1" };
+			writeFileSync(path, gzipSync(JSON.stringify(carry)));
+		}
+		const fresh = activate();
+		await fresh.fire("session_start", { reason: "resume" }, ctx);
+		await wait(WARM_EVERY);
+
+		const options = sent[0]?.options as
+			| { headers: Record<string, unknown> }
+			| undefined;
+		// With no warm sent, no header reads null, so the last check fails.
+		const headers = options?.headers ?? {};
+		const marked = Object.entries(headers).filter(
+			([name, value]) =>
+				name.toLowerCase() === "x-pi-attended" && value !== null,
+		);
+		expect(marked, "no case of the header keeps its mark").toEqual([]);
+		expect(headers["x-pi-attended"]).toBeNull();
+	});
 
 	it("keeps warming on time once pi starts the session again", async () => {
 		const { fire, sent, ctx } = await idleSession();
