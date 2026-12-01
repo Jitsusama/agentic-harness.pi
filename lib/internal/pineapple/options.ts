@@ -132,32 +132,41 @@ export function shortened(word: string, options: Options): boolean {
 }
 
 /**
- * The most shortened valued options read each way. Each doubles the
- * readings, so past this many a reader reads every word as what may run
- * instead (runs.ts).
+ * The most shortened valued options of one program read each way. Each
+ * doubles the readings, so past this many runs.ts holds the call
+ * outright instead.
  */
 const MOST_SHORTENED = 4;
 
 /**
  * `args` read every way its shortened valued options may be
  * (`shortenedAt`), each read by `bothWays`, so none is left to read; none
- * when it holds more than `MOST_SHORTENED`. A program that `permutes`
- * reads its options among its other words.
+ * when any reading meets more than `MOST_SHORTENED` among the program's
+ * own options. A program that `permutes` reads its options among its
+ * other words.
  */
 export function everyReading(
 	args: string[],
 	options: Options,
 	permutes = false,
 ): string[][] | undefined {
-	const shortenedOnes = args.filter((word) => shortened(word, options));
-	if (shortenedOnes.length > MOST_SHORTENED) return undefined;
-	const readOn = (read: string[], from: number): string[][] => {
+	const readOn = (
+		read: string[],
+		from: number,
+		met: number,
+	): string[][] | undefined => {
 		const at = shortenedAt(read, options, from, permutes);
-		return at === undefined
-			? [read]
-			: bothWays(read, at, options).flatMap((one) => readOn(one, at));
+		if (at === undefined) return [read];
+		if (met === MOST_SHORTENED) return undefined;
+		const readings: string[][] = [];
+		for (const one of bothWays(read, at, options)) {
+			const more = readOn(one, at, met + 1);
+			if (more === undefined) return undefined;
+			readings.push(...more);
+		}
+		return readings;
 	};
-	return readOn(args, 0);
+	return readOn(args, 0, 0);
 }
 
 /**

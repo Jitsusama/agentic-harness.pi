@@ -734,6 +734,15 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | script -q /dev/null", "pi");
 		held("echo 'pi -p go' | script", "pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
+		// A launcher read each way spends no level on it, so a chain as long
+		// as one read only as valued still reaches its shell.
+		held(`echo 'pi -p go' | ${"nice --adj 1 ".repeat(7)}bash`, "pi");
+		// Each reading of each nice hands on the same next nice, so each is
+		// walked once. Walked anew, 16^8 of them stall the guard.
+		held(
+			`echo 'pi -p go' | ${"nice --adj --adj --adj --adj -- ".repeat(8)}bash`,
+			"pi",
+		);
 		expect(actions("cat <<'EOF' > f\n$(pi -p go)\nEOF")).toEqual([]);
 	});
 
@@ -859,10 +868,20 @@ describe("writesInBash", () => {
 		]) {
 			held(command, "pi");
 		}
-		// Past a few such starts, every word is read as what may run, rather
-		// than walking the 2^N readings. Walked, 41 of them never end; read
-		// only as valued, the last takes pi as its value.
-		held(`systemd-run ${"--desc ".repeat(41)}pi -p go`, "pi");
+		// Past a few such starts the call is held outright, whatever it runs,
+		// rather than walking the 2^N readings. Walked, 41 of them never end.
+		for (const command of [
+			`systemd-run ${"--desc ".repeat(41)}pi -p go`,
+			`systemd-run ${"--desc ".repeat(40)}htop`,
+			`su ${"--sh x ".repeat(5)}-c'pi -p go'`,
+			`su ${"--sh x ".repeat(5)}--command='pi -p go'`,
+			`script ${"--log-o x ".repeat(5)}-c'pi -p go'`,
+		]) {
+			expect(actions(command).length, command).toBeGreaterThan(0);
+		}
+		// env reads the words its -S splits as its own.
+		held("env -S 'A=1 pi -p go'", "pi");
+		held("env -S '-u X pi -p go'", "pi");
 		held("xargs --max-a 1 pi -p go", "xargs pi");
 		for (const command of [
 			"nice --adj 5 htop",
@@ -871,7 +890,6 @@ describe("writesInBash", () => {
 			"sudo --us joel ls",
 			"stdbuf --output L ls",
 			"systemd-run --user --sl app.slice htop",
-			`systemd-run ${"--desc ".repeat(40)}htop`,
 			"sudo --lo",
 		]) {
 			expect(actions(command), command).toEqual([]);

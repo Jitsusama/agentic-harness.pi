@@ -19,6 +19,10 @@ describe("unwrapped", () => {
 			["su", "--sh", "/bin/sh", "joel"],
 		]) {
 			expect(unwrapped(argv), argv.join(" ")).toEqual(argv);
+			// Behind another wrapper, from where that one ends.
+			expect(unwrapped(["nohup", ...argv]), `nohup ${argv.join(" ")}`).toEqual(
+				argv,
+			);
 		}
 	});
 });

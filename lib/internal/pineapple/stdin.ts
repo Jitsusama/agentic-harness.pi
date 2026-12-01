@@ -59,22 +59,60 @@ const LAUNCHED_DEPTH = 8;
  * may be the one that runs.
  */
 export function ranAtLast(argv: string[]): string[][] {
-	return ranAtLastFrom(unwrapped(argv), 0);
+	return ranAtLastFrom(unwrapped(argv), 0, new Map());
 }
 
+/**
+ * What each walk from some words, so many launchers in, ran at last, for
+ * one `ranAtLast`. A launcher's readings meet again on the words it hands
+ * on, so each is walked once, rather than once for every way there.
+ */
+type Walked = Map<string, string[][]>;
+
 /** `ranAtLast` from `words`, `depth` launchers in. */
-function ranAtLastFrom(words: string[], depth: number): string[][] {
+function ranAtLastFrom(
+	words: string[],
+	depth: number,
+	walked: Walked,
+): string[][] {
+	const key = JSON.stringify([words, depth]);
+	const known = walked.get(key);
+	if (known !== undefined) return known;
 	const [program, ...args] = words;
-	if (program === undefined || depth >= LAUNCHED_DEPTH) return [words];
-	const ran = runs(program.split("/").at(-1) ?? "", args);
-	return ran === undefined ? [words] : handedOn(ran, words, depth);
+	const ran =
+		program === undefined || depth >= LAUNCHED_DEPTH
+			? undefined
+			: runs(program.split("/").at(-1) ?? "", args);
+	const last =
+		ran === undefined ? [words] : eachOnce(handedOn(ran, words, depth, walked));
+	walked.set(key, last);
+	return last;
+}
+
+/**
+ * `programs` with each said once, since readings that meet again would
+ * else multiply what each launcher gives by every way there.
+ */
+function eachOnce(programs: string[][]): string[][] {
+	const seen = new Set<string>();
+	return programs.filter((words) => {
+		const key = JSON.stringify(words);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 /** What each reading of `ran`, launched by `words`, runs at last. */
-function handedOn(ran: Runs, words: string[], depth: number): string[][] {
+function handedOn(
+	ran: Runs,
+	words: string[],
+	depth: number,
+	walked: Walked,
+): string[][] {
 	if (ran.opaque !== undefined) return [words];
 	if ("either" in ran)
-		return ran.either.flatMap((one) => handedOn(one, words, depth));
+		return ran.either.flatMap((one) => handedOn(one, words, depth, walked));
 	if ("line" in ran) {
 		// Flattened, as writes.ts reads a line, so a shell in a group, a
 		// subshell or a loop is one of its commands.
@@ -84,10 +122,14 @@ function handedOn(ran: Runs, words: string[], depth: number): string[][] {
 			ranAtLastFrom(
 				unwrapped(simple.argv.map((word) => unquote(word.text))),
 				depth + 1,
+				walked,
 			),
 		);
 	}
-	return ranAtLastFrom(unwrapped(ran.argv), depth + 1);
+	// A program read again its own way, every word kept, is the same
+	// launcher, so it spends no level of the depth.
+	const again = ran.argv.length === words.length;
+	return ranAtLastFrom(unwrapped(ran.argv), again ? depth : depth + 1, walked);
 }
 
 /**

@@ -224,12 +224,13 @@ export function unwrapped(argv: string[]): string[] {
 				const next = words[at] ?? "";
 				const split = splitString(next, words[at + 1]);
 				if (split !== undefined) {
+					// env reads the words it splits as its own, options first.
 					words = [
 						...words.slice(0, at),
 						...split.words,
 						...words.slice(at + split.takes),
 					];
-					break;
+					continue;
 				}
 				// Read each way by `runs`.
 				if (shortened(next, ENV)) return words.slice(env);
@@ -356,20 +357,17 @@ function eachWay(name: string, args: string[]): Runs | undefined {
 	if (shortenedAt(args, options, 0, permutes) === undefined) return undefined;
 	const readings = everyReading(args, options, permutes);
 	return readings === undefined
-		? anyOf(args)
+		? unread(name)
 		: eitherOf(readings.map((read) => ({ argv: [name, ...read] })));
 }
 
 /**
- * Each way a program's words may run, read too many ways to judge each:
- * from any of them as a command, any as a line, or a shell opened
- * reading what is piped in.
+ * What a program whose words read too many ways to judge each runs, as
+ * far as the guard can tell: a pi start, named by the program, and a
+ * shell reading what is piped in, so the call is held whatever it runs.
  */
-function anyOf(args: string[]): Runs | undefined {
-	return eitherOf([
-		{ argv: OPENED },
-		...args.flatMap((word, at) => [argvFrom(args.slice(at)), { line: word }]),
-	]);
+function unread(name: string): Runs {
+	return { either: [{ argv: OPENED }, { argv: ["pi"], opaque: name }] };
 }
 
 /** What a command runs of another command, if it runs one. */
@@ -460,14 +458,12 @@ const LINE_RUNNERS = new Map<string, (args: string[]) => Runs | undefined>([
 			// them that command's own. Which script this is isn't known from
 			// its words, so both readings are judged. A reading given no command
 			// opens a shell, which reads what is piped in. util-linux's reads
-			// a shortened option each way, and past a few any word may be its
-			// line; BSD's has no long options. BSD's refuses a -c among its own
+			// a shortened option each way, and past a few is held outright;
+			// BSD's has no long options. BSD's refuses a -c among its own
 			// options, running nothing.
 			const readings = everyReading(args, SCRIPT, true);
-			const lines =
-				readings === undefined
-					? [...args, undefined]
-					: readings.map((read) => givenLine(read, SCRIPT));
+			if (readings === undefined) return unread("script");
+			const lines = readings.map((read) => givenLine(read, SCRIPT));
 			const end = optionsEnd(args, SCRIPT_WORDS);
 			const words = argvFrom(args.slice(end + 1));
 			if (lines.every((line) => line === undefined) && words === undefined)
