@@ -18,7 +18,9 @@
  *
  * systemd-run is found only in the system's profile (system-program.ts),
  * as the spawner's is, and told to expand nothing, since a fence's text
- * is bash's to read. Off Linux, without systemd-run, a user manager to
+ * is bash's to read, nor to journal: the scope's description is fixed.
+ * The first scope is tried with the environment the server will start
+ * with, the fence's for a fenced one. Off Linux, without systemd-run, a user manager to
  * reach or a slice above pi, or where one scope tried first fails to
  * start, the server starts directly, as it always has. When the server
  * exits its scope is stopped, ending whatever it left running there.
@@ -32,6 +34,13 @@ import { systemProgram } from "../../../internal/sandbox/system-program.ts";
 
 /** What every language server's scope name starts with. */
 const SCOPE_PREFIX = "pi-lsp-";
+
+/**
+ * How every language server's scope describes itself. Without one
+ * systemd describes a scope by its command line, which for a fenced
+ * server is the fence's whole text, written to the journal as it starts.
+ */
+export const SCOPE_DESCRIPTION = "A language server of pi's";
 
 /** What deciding where a server runs reads, for tests to stand in for. */
 export interface ScopeSetting {
@@ -59,13 +68,17 @@ export interface ServerStart {
 /** How long the first scope tried may take to start and end. */
 const TRIED_MS = 10_000;
 
-/** The first scope tried for each runtime folder: why it failed, or nothing. */
+/**
+ * The first scope tried for each way of reaching a user manager, its
+ * runtime folder and bus: why it failed, or nothing.
+ */
 const tried = new Map<string, Promise<string | undefined>>();
 
 /**
- * This process's setting, with `env` as the environment: its platform,
- * cgroup and files, and, where a scope could be made, whether the first
- * one tried for its runtime folder started. That is tried once a process.
+ * This process's setting, with `env` as the environment systemd-run
+ * will start with: its platform, cgroup and files, and, where a scope
+ * could be made, whether the first one tried with that environment's
+ * way to the user manager started. That is tried once a process.
  */
 export async function scopeSettingHere(
 	env: NodeJS.ProcessEnv = process.env,
@@ -89,12 +102,12 @@ export async function scopeSettingHere(
 		...setting,
 		name: `tried-${setting.name}`,
 	});
-	const runtime = env.XDG_RUNTIME_DIR;
-	if (trying.scope === undefined || !runtime) return setting;
-	let first = tried.get(runtime);
+	if (trying.scope === undefined) return setting;
+	const way = `${env.XDG_RUNTIME_DIR}\0${env.DBUS_SESSION_BUS_ADDRESS ?? ""}`;
+	let first = tried.get(way);
 	if (!first) {
 		first = startsIn(trying, env);
-		tried.set(runtime, first);
+		tried.set(way, first);
 	}
 	const unmade = await first;
 	return unmade === undefined ? setting : { ...setting, unmade };
@@ -179,6 +192,7 @@ export function serverStart(
 			"--quiet",
 			"--collect",
 			"--expand-environment=no",
+			`--description=${SCOPE_DESCRIPTION}`,
 			`--unit=${scope}`,
 			`--slice=${slice}`,
 			"--",

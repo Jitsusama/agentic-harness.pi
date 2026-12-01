@@ -148,7 +148,9 @@ export class StandaloneServer {
 		fence?: LspFence,
 		graceMs: number = END_GRACE_MS,
 		bash: () => string | undefined = () => systemProgram("bash"),
-		scopes: () => Promise<ScopeSetting> = scopeSettingHere,
+		scopes: (
+			env: NodeJS.ProcessEnv,
+		) => Promise<ScopeSetting> = scopeSettingHere,
 	): Promise<StandaloneServer> {
 		const words = [binaryPath, ...config.args];
 		const fenced = await fence?.launch(words);
@@ -164,12 +166,12 @@ export class StandaloneServer {
 			fenced && shell
 				? [shell, "-c", fenced.text]
 				: [binaryPath, ...config.args];
-		const here = await scopes();
 		// A fenced server's systemd-run starts with the fence's environment,
-		// so it is that which must say where the user manager is.
+		// so it is that which must say where the user manager is, and with
+		// which the first scope is tried.
 		const placed = serverStart(
 			launched,
-			fenced ? { ...here, env: fenced.env } : here,
+			await scopes(fenced ? fenced.env : process.env),
 		);
 		return await StandaloneServer.spawned(
 			config,

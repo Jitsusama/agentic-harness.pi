@@ -5,7 +5,13 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,12 +26,14 @@ import {
 } from "vitest";
 import type { ServerConfig } from "../../../../lib/core/lsp/config.ts";
 import {
+	SCOPE_DESCRIPTION,
 	type ScopeSetting,
 	scopeSettingHere,
 	serverStart,
 	sliceOf,
 } from "../../../../lib/core/lsp/standalone/own-scope.ts";
 import { StandaloneServer } from "../../../../lib/core/lsp/standalone/server.ts";
+import { systemProgram } from "../../../../lib/internal/sandbox/system-program.ts";
 import { until } from "../../../support/until.ts";
 
 const fixture = fileURLToPath(
@@ -83,6 +91,7 @@ describe("how a language server starts", () => {
 				"--quiet",
 				"--collect",
 				"--expand-environment=no",
+				`--description=${SCOPE_DESCRIPTION}`,
 				"--unit=pi-lsp-42-abcdef01.scope",
 				"--slice=agents.slice",
 				"--",
@@ -130,8 +139,18 @@ const here = await scopeSettingHere({
 	...process.env,
 	XDG_RUNTIME_DIR: runtime,
 });
-/** Whether systemd makes this machine's scopes: a user manager answers here. */
-const scoped = serverStart(["true"], here).scope !== undefined;
+/**
+ * Whether systemd should make this machine's scopes: Linux, the user's
+ * bus, systemd-run in the system's profile and a slice above this
+ * process. Read apart from the code under test, so a broken probe
+ * fails these cases rather than skipping them.
+ */
+const scoped =
+	process.platform === "linux" &&
+	runtime !== undefined &&
+	existsSync(join(runtime, "bus")) &&
+	systemProgram("systemd-run") !== undefined &&
+	sliceOf(readFileSync("/proc/self/cgroup", "utf8")) !== undefined;
 
 describe.skipIf(!scoped)("the first scope tried", () => {
 	it("says why it failed where a bus seems to be but no user manager answers", async () => {
@@ -156,6 +175,7 @@ describe.skipIf(!scoped)("the first scope tried", () => {
 
 	it("started where the user manager answers", () => {
 		expect(here.unmade).toBeUndefined();
+		expect(serverStart(["true"], here).scope).toBeDefined();
 	});
 });
 
@@ -188,6 +208,7 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 		await server?.dispose();
 		server = undefined;
 		delete process.env.FAKE_LEAVE_BEHIND;
+		delete process.env.FAKE_INIT_EXIT;
 		rmSync(dir, { recursive: true, force: true });
 	});
 
@@ -241,20 +262,80 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 		expect(serverCgroup().split("/").at(-1)).toMatch(/^pi-lsp-.*\.scope$/u);
 	}, 15_000);
 
+	it("starts a fenced one directly where the fence's environment reaches no user manager", async () => {
+		const empty = mkdtempSync(join(tmpdir(), "lsp-fence-no-manager-"));
+		writeFileSync(join(empty, "bus"), "");
+		const quoted = (given: readonly string[]) =>
+			given.map((word) => `'${word.replaceAll("'", `'\\''`)}'`).join(" ");
+		try {
+			server = await StandaloneServer.start(
+				config,
+				dir,
+				process.execPath,
+				{
+					key: "fence|elsewhere",
+					launch: async (given) => ({
+						text: `exec ${quoted(given)}`,
+						env: {
+							...process.env,
+							XDG_RUNTIME_DIR: empty,
+							DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(empty, "bus")}`,
+						},
+					}),
+					refuses: () => undefined,
+				},
+				undefined,
+				() => "bash",
+			);
+
+			expect(serverCgroup().split("/").at(-1)).not.toMatch(/^pi-lsp-/u);
+		} finally {
+			rmSync(empty, { recursive: true, force: true });
+		}
+	}, 15_000);
+
+	it("describes its scope as a language server, never by the fence's text", async () => {
+		server = await StandaloneServer.start(config, dir, process.execPath);
+		const scope = serverCgroup().split("/").at(-1) ?? "";
+
+		const shown = spawnSync(
+			"systemctl",
+			["--user", "show", "--property=Description", "--value", scope],
+			{ encoding: "utf8" },
+		);
+		expect(shown.stdout.trim()).toBe(SCOPE_DESCRIPTION);
+	}, 15_000);
+
+	it("starts a server that fails in its scope once, never again directly", async () => {
+		process.env.FAKE_INIT_EXIT = "1";
+
+		await expect(
+			StandaloneServer.start(config, dir, process.execPath),
+		).rejects.toThrow();
+
+		const starts = readFileSync(join(dir, "starts.log"), "utf8");
+		expect(starts.split("\n").filter(Boolean)).toEqual(["start"]);
+	}, 15_000);
+
 	it("ends what it left running in its scope once it has gone", async () => {
 		process.env.FAKE_LEAVE_BEHIND = "1";
 		server = await StandaloneServer.start(config, dir, process.execPath);
 		const left = Number(readFileSync(join(dir, "starts.log.left"), "utf8"));
 		const scope = serverCgroup().split("/").at(-1) ?? "";
+		try {
+			await server.dispose();
+			server = undefined;
 
-		await server.dispose();
-		server = undefined;
-
-		await until("the process it left to end", () => !alive(left), 10_000);
-		const state = spawnSync("systemctl", ["--user", "is-active", scope], {
-			encoding: "utf8",
-		});
-		expect(state.stdout.trim()).not.toBe("active");
+			await until("the process it left to end", () => !alive(left), 10_000);
+			const state = spawnSync("systemctl", ["--user", "is-active", scope], {
+				encoding: "utf8",
+			});
+			// What systemctl says of a scope that has gone, never its silence.
+			expect(state.stdout.trim()).toMatch(/^(inactive|failed)$/u);
+		} finally {
+			// A failing case leaves nothing running past the file.
+			if (alive(left)) process.kill(left, "SIGKILL");
+		}
 	}, 30_000);
 });
 
