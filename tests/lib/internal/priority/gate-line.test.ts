@@ -256,6 +256,48 @@ describe("World's push gate's line of walks", () => {
 		expect(outside.heldOutside, "a turn no running walk holds").toBe(1);
 	});
 
+	it("marks no job that isn't a running walk, though its shell's git waits there", () => {
+		// Each has a shell whose git waits in the line, so only what it is
+		// keeps it unmarked; "holds" holds the turn, so the line is live.
+		const shells = new Map([
+			["holds", 20],
+			["build", 40],
+			["answered", 50],
+			["asked", 60],
+		]);
+		const startedBy = (pid: number, shell: number) => pid === shell * 10;
+		const placed = placedInGateLine(
+			[
+				walk("holds", { started: long }),
+				job("build", { kind: "vm-check", started: long }),
+				walk("answered", { started: long, answered: true }),
+				walk("asked"),
+			],
+			{ waiting: [400, 500, 600], holding: [200] },
+			{ shellOf: (id) => shells.get(id), startedBy },
+		);
+		expect(
+			placed.jobs.filter((one) => one.inGateLine).map(({ id }) => id),
+		).toEqual([]);
+	});
+
+	it("counts a turn held by a job that isn't a running walk as held outside", () => {
+		const shells = new Map([
+			["build", 40],
+			["answered", 50],
+		]);
+		const startedBy = (pid: number, shell: number) => pid === shell * 10;
+		const placed = placedInGateLine(
+			[
+				job("build", { kind: "vm-check", started: long }),
+				walk("answered", { started: long, answered: true }),
+			],
+			{ waiting: [], holding: [400, 500] },
+			{ shellOf: (id) => shells.get(id), startedBy },
+		);
+		expect(placed.heldOutside).toBe(2);
+	});
+
 	it("gives a walk the place one waiting in the gate's line holds", () => {
 		const jobs = [
 			walk("one", { started: long }),
