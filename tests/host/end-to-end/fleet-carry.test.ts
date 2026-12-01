@@ -19,7 +19,12 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { takeBackMove } from "../../../lib/internal/session/move.ts";
 import { saidAfter, startHeldPi } from "./support/held-pi.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import {
+	type HostProcess,
+	PI_ENGINE,
+	startHost,
+	startPiHost,
+} from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -32,7 +37,6 @@ import { CARRIED_FLEET, SCRIPTED } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const PROVIDER = resolve(import.meta.dirname, "support/scripted-provider.ts");
 
 /** How long the move may take once asked, as E17 times it. */
@@ -135,12 +139,7 @@ onLinux(
 	"E21: /host moves a plain pi with its background fleet running, and the fleet's summary is said in the host",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			const { file, held } = await fleetInPlainPi(pi, "e21");
 
 			plain?.type("/host");

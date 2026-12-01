@@ -39,7 +39,7 @@ import { systemProgram } from "../../../lib/internal/sandbox/system-program.ts";
 import { SPAWNER_PROGRAM } from "../../../lib/internal/shell/spawner.ts";
 import { alive, runningWith } from "../../support/processes.ts";
 import { saidAfter, startHeldPi } from "./support/held-pi.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -59,7 +59,6 @@ import {
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const ROOT = resolve(import.meta.dirname, "../../..");
 const run = promisify(execFile);
 
@@ -305,12 +304,7 @@ onLinux(
 	async ({ skip }) => {
 		const spawner = machineSpawner();
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			plain = await startHeldPi(sealed, pi, "e17");
 			await plain.prompt(CARRY_ON);
 			await untilAnswered(
@@ -402,12 +396,7 @@ onLinuxTimeout(
 	"E19: a hosted conversation released to plain pi with its command running, and the command's end is said in plain pi",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			// Trusted as Joel's own folders are, for the plain pi after.
 			await mkdir(join(sealed.home, ".pi", "agent"), { recursive: true });
 			await writeFile(

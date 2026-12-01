@@ -14,10 +14,10 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -28,8 +28,6 @@ import { nodeFor, type SealedNode, startNode } from "./support/node.ts";
 import { itOnlyOn } from "./support/only-on.mts";
 import { SCRIPTED } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 let sealed: Seal;
 let host: HostProcess | undefined;
@@ -63,11 +61,7 @@ onLinux(
 			await nodeFor(sealed, skip);
 			const mycelium = await startNode(sealed);
 			node = mycelium;
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi);
 			for (const folder of ["a", "b"])
 				await mkdir(join(sealed.home, folder), { recursive: true });
 			const a = await host.open(join(sealed.home, "a"), { model: SCRIPTED });

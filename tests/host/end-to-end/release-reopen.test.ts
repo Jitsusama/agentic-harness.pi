@@ -55,7 +55,12 @@ import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import {
+	type HostProcess,
+	PI_ENGINE,
+	startHost,
+	startPiHost,
+} from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -69,7 +74,6 @@ import { SCRIPTED, WAIT_A_WHILE } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const ROOT = resolve(import.meta.dirname, "../../..");
 const run = promisify(execFile);
 
@@ -277,12 +281,7 @@ onLinux(
 	"E29: a release hands the launcher the one it can open and only offers one whose folder went",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			const host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			const host = await startPiHost(sealed, pi, { kind: "background" });
 			hosts.push(host);
 			trustHome();
 			// As pi names them, so the release's words and the launcher's agree.
@@ -421,12 +420,7 @@ onLinux(
 	"E31: a folder its host left untrusted stays so in plain pi, which never asks",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			const host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			const host = await startPiHost(sealed, pi, { kind: "background" });
 			hosts.push(host);
 			// Settings of its own, which pi loads only in a folder it trusts.
 			const folder = join(realpathSync(sealed.home), "untrusted");

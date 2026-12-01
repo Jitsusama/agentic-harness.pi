@@ -16,10 +16,10 @@
  */
 
 import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -32,8 +32,6 @@ import {
 import { launcherReopens, nextBootRestore } from "./support/reopen.ts";
 import { REOPEN, SCRIPTED, STORE } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 /** A handle as the store mints it, cited in spend's answer. */
 const HANDLE = /result-[0-9a-f]{16}/;
@@ -61,11 +59,7 @@ it(
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
 			const start = async () => {
-				const host = await startHost({
-					seal: sealed,
-					engine: PI_ENGINE,
-					env: { PI_HOST_PACKAGE_DIR: pi },
-				});
+				const host = await startPiHost(sealed, pi);
 				hosts.push(host);
 				return host;
 			};

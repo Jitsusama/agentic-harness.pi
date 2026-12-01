@@ -27,7 +27,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { alive } from "../../support/processes.ts";
@@ -37,7 +37,7 @@ import {
 	type HostProcess,
 	LISTEN_WAIT_MS,
 	OPEN_WAIT_MS,
-	startHost,
+	startPiHost,
 } from "./support/host-process.ts";
 import {
 	answeredLast,
@@ -55,8 +55,6 @@ import {
 	SCRIPTED,
 } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 /** How long the carried command runs, as CARRYING times it. */
 const RUNS_MS = 45_000;
@@ -287,12 +285,7 @@ function carriedOnce(file: string, when: string): void {
 
 /** A host under the seal, kept to be killed after. */
 async function start(pi: string): Promise<HostProcess> {
-	const host = await startHost({
-		seal: sealed,
-		engine: PI_ENGINE,
-		kind: "background",
-		env: { PI_HOST_PACKAGE_DIR: pi },
-	});
+	const host = await startPiHost(sealed, pi, { kind: "background" });
 	hosts.push(host);
 	return host;
 }

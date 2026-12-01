@@ -28,7 +28,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, expect } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -49,7 +49,6 @@ import {
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
 
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 const ROOT = resolve(import.meta.dirname, "../../..");
 const run = promisify(execFile);
 
@@ -193,12 +192,7 @@ onLinux(
 	"E27: a release as queued prompts follow a run's end loses none of them",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			// Trusted as Joel's own folders are, for the plain pi after.
 			await mkdir(join(sealed.home, ".pi", "agent"), { recursive: true });
 			await writeFile(
@@ -306,12 +300,7 @@ onLinux(
 	"E28: a release of a conversation away mode keeps sending back lets it go, and it carries on in plain pi",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				kind: "background",
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi, { kind: "background" });
 			// Trusted as Joel's own folders are, for the plain pi after.
 			await mkdir(join(sealed.home, ".pi", "agent"), { recursive: true });
 			await writeFile(

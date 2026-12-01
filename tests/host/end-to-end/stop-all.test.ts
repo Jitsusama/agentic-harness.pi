@@ -16,13 +16,13 @@
 
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { automatedHeader } from "../../../lib/internal/automated.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
-import { type HostProcess, startHost } from "./support/host-process.ts";
+import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
@@ -38,8 +38,6 @@ import {
 	WAITING,
 } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
-
-const PI_ENGINE = resolve(import.meta.dirname, "support/pi-engine.ts");
 
 /** How long Joel's stop all waits for every session to park. */
 const PARKING_MS = 60_000;
@@ -122,11 +120,7 @@ it(
 	"parks every conversation at Joel's stop all, and starts nothing until he resumes",
 	async ({ skip }) => {
 		await onHostPi(skip, said, async (pi) => {
-			host = await startHost({
-				seal: sealed,
-				engine: PI_ENGINE,
-				env: { PI_HOST_PACKAGE_DIR: pi },
-			});
+			host = await startPiHost(sealed, pi);
 			for (const folder of ["busy", "idle"])
 				await mkdir(join(sealed.home, folder), { recursive: true });
 			const busy = await host.open(join(sealed.home, "busy"), {
