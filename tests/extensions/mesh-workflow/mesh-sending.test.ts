@@ -299,9 +299,39 @@ describe("sending", () => {
 			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
 
 		expect(answer?.content[0]?.text).toContain(
-			"No peer goes by ZQ7K2M; one never will if the address is wrong.",
+			"It is written to ZQ7K2M, which sent what this answers but shows no presence here now, so it is read only once that peer is back.",
 		);
+		expect(answer?.content[0]?.text).not.toContain("No peer goes by");
 		expect(answer?.content[0]?.text).not.toContain("waits");
+	});
+
+	// On 1 December an answer to a cloud lane and its lender, its presence
+	// not yet on optimus, was written to both and said no peer went by it,
+	// so its sender took the send for refused and sent it again.
+	it("writes an answer to its unseen asker and another, saying only that the asker is unseen", async () => {
+		peer("session-p", ["P9R1KI"], []);
+		const { tools } = await startSession();
+		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
+
+		const answer = await tools.get("mesh_send")?.execute("call-1", {
+			to: "ZQ7K2M, P9R1KI",
+			intent: "fyi",
+			text: "yes",
+			re: asked.id,
+		});
+		const text = answer?.content[0]?.text ?? "";
+
+		expect(text).toContain("It goes to P9R1KI;");
+		expect(text).toContain(
+			"It is written to ZQ7K2M, which sent what this answers",
+		);
+		expect(text).not.toContain("No peer goes by");
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		const mine = transport
+			.ids()
+			.map((id) => transport.read(id))
+			.find((one) => one?.re === asked.id);
+		expect(mine?.to).toEqual(["@ZQ7K2M", "@P9R1KI"]);
 	});
 
 	it("still answers a message whose sender has no presence here", async () => {

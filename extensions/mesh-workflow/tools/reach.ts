@@ -69,13 +69,22 @@ export function peersNamed(
 	return [named.join(", "), nameless].filter(Boolean).join(" and ");
 }
 
-/** Who a message just sent goes to, and which addressed peers it misses. */
+/**
+ * Who a message just sent goes to, and which addressed peers it misses.
+ * `known` are the homes the send took as heard though no presence names
+ * them, as the asker's: one is said to show no presence now, never to
+ * be an address nobody goes by, which reads as a refusal of what was
+ * written. On 1 December an answer written to a cloud lane whose
+ * presence hadn't reached optimus told its sender no peer went by it,
+ * and the sender took the send for refused.
+ */
 export function reach(
 	message: Message,
 	standing: Census,
 	peer: Peer,
 	read: Reader,
 	refusal: Refusal,
+	known: readonly string[] = [],
 ): { notes: string[]; reached: string[]; gone: string[] } {
 	const everyone = standing.present;
 	const reaching = everyone
@@ -90,7 +99,13 @@ export function reach(
 	const gone = addressed
 		.filter((group) => !there.has(group) && ended.has(group))
 		.map((group) => group.slice(1));
-	const unknown = unheardOf(addressed, standing).map((group) => group.slice(1));
+	const unheard = unheardOf(addressed, standing);
+	const unknown = unheard
+		.filter((group) => !known.includes(group))
+		.map((group) => group.slice(1));
+	const unseen = unheard
+		.filter((group) => known.includes(group))
+		.map((group) => group.slice(1));
 	// Waited on as though it were free to answer, it would hold its asker up.
 	const waiting = everyone.flatMap((one) => {
 		const address = told(one);
@@ -123,6 +138,9 @@ export function reach(
 			: "",
 		unknown.length > 0
 			? `No peer goes by ${unknown.join(", ")}; one never will if the address is wrong.`
+			: "",
+		unseen.length > 0
+			? `It is written to ${unseen.join(", ")}, which sent what this answers but shows no presence here now, so it is read only once ${unseen.length === 1 ? "that peer is" : "they are"} back.`
 			: "",
 		waiting.length > 0
 			? `${waiting.join(" and ")} ${waiting.length === 1 ? "is waiting on its person, so it" : "are waiting on their people, so they"} may be slow to take this up.`
