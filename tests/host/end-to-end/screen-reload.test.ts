@@ -8,17 +8,15 @@
  * a screen still drawing the old load's footer once pi invalidated that
  * load throws there, as the background host did on 11 November.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { until } from "../../support/until.ts";
-import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -43,32 +41,20 @@ function footerLoad(on: Viewer): number | undefined {
 	return undefined;
 }
 
-let sealed: Seal;
-let host: ScreenHost;
-let work: Folders;
-const viewers: Viewer[] = [];
+const { host, work, viewer } = screenSuite(packageDir, {
+	rows: ROWS,
+	columns: COLUMNS,
+	caseMs: CASE_MS,
+});
 
 describe.skipIf(!packageDir)(
 	"a hosted screen reloaded between runs (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const viewer of viewers) await viewer.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"draws the new load's footer, takes a resize and the next words, and keeps the host up",
 			async () => {
 				const { sessionId } = await host.open(work.trusted());
-				const on = await attach(host.path, sessionId, ROWS, COLUMNS);
-				viewers.push(on);
+				const on = await viewer(sessionId);
 				on.type(`/footer${ENTER}`);
 				await on.shows(FOOTER, TURN_MS);
 				const first = footerLoad(on);

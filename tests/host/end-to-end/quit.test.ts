@@ -12,17 +12,15 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
-import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -50,22 +48,30 @@ const QUESTION = /Close this conversation for everyone\?/;
 const LEFT_RUNNING =
 	"Left the conversation running; open it again from the launcher";
 
-let sealed: Seal;
-let host: ScreenHost;
-let work: Folders;
-const viewers: Viewer[] = [];
+// The host reads Joel's own Ctrl+D bindings from its agent folder.
+const screen = screenSuite(packageDir, {
+	rows: ROWS,
+	columns: COLUMNS,
+	caseMs: CASE_MS,
+	before: (sealed) => {
+		const agent = join(sealed.home, ".pi", "agent");
+		mkdirSync(agent, { recursive: true });
+		writeFileSync(
+			join(agent, "keybindings.json"),
+			JSON.stringify(JOELS_CTRL_D),
+		);
+	},
+});
+const { host, work } = screen;
 
 /** A viewer of `sessionId`, left at the end of the file if a case doesn't. */
-async function viewer(sessionId: string, window?: string): Promise<Viewer> {
-	const on = await attach(
-		host.path,
+function viewer(sessionId: string, window?: string): Promise<Viewer> {
+	return screen.viewer(
 		sessionId,
-		ROWS,
-		COLUMNS,
+		undefined,
+		undefined,
 		window ? { window } : {},
 	);
-	viewers.push(on);
-	return on;
 }
 
 /** The journal line the host writes as `sessionId` ends. */
@@ -81,24 +87,6 @@ function said(): string {
 describe.skipIf(!packageDir)(
 	"a quit typed in a hosted viewer (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			const agent = join(sealed.home, ".pi", "agent");
-			mkdirSync(agent, { recursive: true });
-			writeFileSync(
-				join(agent, "keybindings.json"),
-				JSON.stringify(JOELS_CTRL_D),
-			);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const on of viewers) await on.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"keeps the conversation when the only viewer's input ends",
 			async () => {

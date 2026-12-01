@@ -12,17 +12,15 @@
 
 import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { until } from "../../support/until.ts";
-import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -46,26 +44,15 @@ const KEY = {
 /** The footer's model, with the thinking level pi shows for one that reasons. */
 const THINKING = /faux-2 • (thinking off|minimal|low|medium|high|xhigh)\b/;
 
-let sealed: Seal;
-let host: ScreenHost;
-let work: Folders;
-const viewers: Viewer[] = [];
+const { host, work, viewer } = screenSuite(packageDir, {
+	rows: ROWS,
+	columns: COLUMNS,
+	caseMs: CASE_MS,
+});
 
 describe.skipIf(!packageDir)(
 	"pi's footer on a hosted conversation's screen (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const on of viewers) await on.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"shows each conversation's own folder and branch, and the branch it moves to",
 			async () => {
@@ -95,13 +82,7 @@ describe.skipIf(!packageDir)(
 			"shows the status line an extension sets, and redraws it as it changes and goes",
 			async () => {
 				const reading = await opened(work.trusted());
-				const watching = await attach(
-					host.path,
-					reading.sessionId,
-					ROWS,
-					COLUMNS,
-				);
-				viewers.push(watching);
+				const watching = await viewer(reading.sessionId);
 
 				reading.type(`/status first word${ENTER}`);
 				await reading.shows("first word", TURN_MS);
@@ -166,9 +147,7 @@ async function opened(
 	cwd: string,
 ): Promise<Viewer & { readonly sessionId: string }> {
 	const { sessionId } = await host.open(cwd);
-	const on = await attach(host.path, sessionId, ROWS, COLUMNS);
-	viewers.push(on);
-	return Object.assign(on, { sessionId });
+	return Object.assign(await viewer(sessionId), { sessionId });
 }
 
 /** A trusted folder that is a git repository on `branch`, with nothing committed. */

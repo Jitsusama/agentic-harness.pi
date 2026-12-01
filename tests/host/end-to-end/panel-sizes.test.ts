@@ -17,17 +17,15 @@
  * is the fixture's `/gate`, the harness's own; one drawn wider than the
  * screen shows as rows the viewer's terminal had to wrap.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { until } from "../../support/until.ts";
-import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -96,26 +94,14 @@ function fitsGate(on: Viewer, name: string): boolean {
 	);
 }
 
-let sealed: Seal;
-let host: ScreenHost;
-const viewers: Viewer[] = [];
-let work: Folders;
+const { host, work, viewer } = screenSuite(packageDir, {
+	columns: COLUMNS,
+	caseMs: CASE_MS,
+});
 
 describe.skipIf(!packageDir)(
 	"the harness's views on hosted screens of two sizes (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const viewer of viewers) await viewer.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"keeps a view's footer on a short viewer",
 			async () => {
@@ -292,15 +278,4 @@ async function raise(on: Viewer, name: string): Promise<void> {
 async function conversation(): Promise<string> {
 	const { sessionId } = await host.open(work.trusted());
 	return sessionId;
-}
-
-/** A viewer `rows` high, and `columns` wide, on the conversation `sessionId`. */
-async function viewer(
-	sessionId: string,
-	rows: number,
-	columns = COLUMNS,
-): Promise<Viewer> {
-	const attached = await attach(host.path, sessionId, rows, columns);
-	viewers.push(attached);
-	return attached;
 }

@@ -10,17 +10,15 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { until } from "../../support/until.ts";
-import { type Folders, folders } from "./support/folders.ts";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -71,26 +69,16 @@ const COPY = /\u001b\]52;c;([A-Za-z0-9+/=]+)/g;
 /** Lines in the file the model reads, more than a collapsed read shows. */
 const NOTES = 60;
 
-let sealed: Seal;
-let host: ScreenHost;
-const viewers: Viewer[] = [];
-let work: Folders;
+const screen = screenSuite(packageDir, {
+	rows: ROWS,
+	columns: COLUMNS,
+	caseMs: CASE_MS,
+});
+const { host, work, viewer } = screen;
 
 describe.skipIf(!packageDir)(
 	"the keys on a hosted conversation's screen (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const viewer of viewers) await viewer.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"scrolls a long answer back with the wheel and PgUp, and jumps to its top and its end",
 			async () => {
@@ -234,7 +222,7 @@ describe.skipIf(!packageDir)(
 
 				queuing.type(`and then this${KEY.altEnter}`);
 				await queuing.shows("Follow-up: and then this");
-				writeFileSync(join(sealed.home, "queued"), "");
+				writeFileSync(join(screen.sealed.home, "queued"), "");
 
 				await queuing.shows("released: queued", TURN_MS);
 				await queuing.shows("heard: and then this", TURN_MS);
@@ -260,7 +248,7 @@ describe.skipIf(!packageDir)(
 					TURN_MS,
 				);
 				await queuing.shows("not after all");
-				writeFileSync(join(sealed.home, "dequeued"), "");
+				writeFileSync(join(screen.sealed.home, "dequeued"), "");
 				await queuing.shows("released: dequeued", TURN_MS);
 				await host.idle(sessionId, TURN_MS);
 				expect(
@@ -509,10 +497,4 @@ function top(on: Viewer): string {
 function copied(on: Viewer): string {
 	const copies = [...on.output.join("").matchAll(COPY)];
 	return Buffer.from(copies.at(-1)?.[1] ?? "", "base64").toString();
-}
-
-async function viewer(sessionId: string): Promise<Viewer> {
-	const attached = await attach(host.path, sessionId, ROWS, COLUMNS);
-	viewers.push(attached);
-	return attached;
 }

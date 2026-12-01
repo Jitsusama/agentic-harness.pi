@@ -9,16 +9,14 @@
  * screens and engine the host program composes, with nothing listening
  * for a throw that escapes them, so one that did would end the process.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Folders, folders } from "./support/folders.ts";
+import { describe, expect, it } from "vitest";
 import {
 	HOST_PI_REQUIRED,
 	hostPackageDir,
 	hostPiMissing,
 } from "./support/host-pi.ts";
-import { type ScreenHost, startScreenHost } from "./support/screen-host.ts";
-import { type Seal, seal } from "./support/seal.ts";
-import { attach, type Viewer } from "./support/viewer.ts";
+import { screenSuite } from "./support/screen-suite.ts";
+import type { Viewer } from "./support/viewer.ts";
 
 const packageDir = hostPackageDir();
 if (!packageDir && process.env[HOST_PI_REQUIRED])
@@ -36,26 +34,15 @@ const TAKEN_DOWN = "Something on this screen failed";
 /** What the host tells its journal of each contained throw. */
 const CONTAINED = "threw where nothing caught it";
 
-let sealed: Seal;
-let host: ScreenHost;
-const viewers: Viewer[] = [];
-let work: Folders;
+const { host, work, viewer } = screenSuite(packageDir, {
+	rows: ROWS,
+	columns: COLUMNS,
+	caseMs: CASE_MS,
+});
 
 describe.skipIf(!packageDir)(
 	"a throw from one conversation's screen (needs a pi with the host's patches: pnpm test:host)",
 	() => {
-		beforeAll(async () => {
-			if (!packageDir) return;
-			sealed = await seal();
-			work = folders(sealed);
-			host = await startScreenHost(sealed, packageDir);
-		}, CASE_MS);
-		afterAll(async () => {
-			for (const viewer of viewers) await viewer.leave();
-			await host?.stop();
-			await sealed?.dispose();
-		}, CASE_MS);
-
 		it(
 			"takes down that screen's extensions, and both conversations answer on",
 			async () => {
@@ -101,9 +88,7 @@ describe.skipIf(!packageDir)(
 /** A viewer on a fresh conversation, and the conversation's id. */
 async function conversation(): Promise<[Viewer, string]> {
 	const { sessionId } = await host.open(work.trusted());
-	const attached = await attach(host.path, sessionId, ROWS, COLUMNS);
-	viewers.push(attached);
-	return [attached, sessionId];
+	return [await viewer(sessionId), sessionId];
 }
 
 /** Say `words` and wait for the scripted model's echo of them. */
