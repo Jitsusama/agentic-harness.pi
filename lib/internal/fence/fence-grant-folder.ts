@@ -24,19 +24,21 @@ export const GRANT_FOLDER = ".local/state/nix-offload/granted";
  * Set aside a link of this account's at `home`'s grant folder and make
  * the folder where it is missing and nix-offload's folder stands.
  * Another account's link is left, since only its owner may move it.
+ * It never throws: a folder a fenced command made unreadable leaves the
+ * fence to lay itself as it finds the disk, rather than refuse every
+ * command after.
  */
 export function settleGrantFolder(
 	home: string,
 	now: () => number = Date.now,
 ): void {
 	const folder = join(home, GRANT_FOLDER);
-	if (!lstatSync(dirname(folder), { throwIfNoEntry: false })?.isDirectory()) {
-		return;
-	}
-	const stat = lstatSync(folder, { throwIfNoEntry: false });
-	if (stat?.isDirectory()) return;
-	if (stat && process.getuid && stat.uid !== process.getuid()) return;
 	try {
+		const parent = lstatSync(dirname(folder), { throwIfNoEntry: false });
+		if (!parent?.isDirectory()) return;
+		const stat = lstatSync(folder, { throwIfNoEntry: false });
+		if (stat?.isDirectory()) return;
+		if (stat && process.getuid && stat.uid !== process.getuid()) return;
 		if (stat) {
 			renameSync(
 				folder,
@@ -45,7 +47,7 @@ export function settleGrantFolder(
 		}
 		mkdirSync(folder, { mode: 0o700 });
 	} catch {
-		// Moved or made meanwhile; a link still there is followed only where
-		// it leads aside, as every hidden link is.
+		// Moved or made meanwhile, or unreadable; a link still there is
+		// followed only where it leads aside, as every hidden link is.
 	}
 }

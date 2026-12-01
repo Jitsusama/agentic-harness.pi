@@ -562,6 +562,24 @@ describe("the fence on a Mac", () => {
 		);
 	});
 
+	// sandbox-exec judges a path as its link resolves, so a grant written
+	// through a link planted at the grant folder would land unhidden.
+	it("settles the grant folder before laying the profile, as on Linux", () => {
+		const offload = join(home, ".local", "state", "nix-offload");
+		const granted = join(offload, "granted");
+		mkdirSync(offload, { recursive: true });
+		symlinkSync(join(home, ".cache"), granted);
+		try {
+			onMac("fence");
+
+			expect(lstatSync(granted).isDirectory(), "a folder stands there").toBe(
+				true,
+			);
+		} finally {
+			rmSync(join(home, ".local"), { recursive: true, force: true });
+		}
+	});
+
 	it("reads no grant a fenced command could have made a link into the home", () => {
 		// The fence writes ~/.config/dev no more than ~/.config, but a link
 		// there into the home stands in for any grant one could plant.

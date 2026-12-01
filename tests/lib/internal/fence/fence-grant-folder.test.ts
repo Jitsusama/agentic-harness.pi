@@ -4,6 +4,7 @@
  */
 
 import {
+	chmodSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -71,6 +72,20 @@ describe("nix-offload's grant folder, before the fence", () => {
 
 		expect(readdirSync(folder)).toEqual(["grant"]);
 		expect(readdirSync(dirname(folder))).toEqual(["granted"]);
+	});
+
+	// A fenced command can chmod nix-offload's folder, and a throw here
+	// would refuse every fenced command after it.
+	it("lays nothing and throws nothing where nix-offload's folder can't be read", () => {
+		const offload = dirname(folder);
+		mkdirSync(offload, { recursive: true });
+		chmodSync(offload, 0o000);
+		try {
+			expect(() => settleGrantFolder(home)).not.toThrow();
+		} finally {
+			chmodSync(offload, 0o700);
+		}
+		expect(readdirSync(offload)).toEqual([]);
 	});
 
 	it("makes nothing where nix-offload's folder isn't there", () => {

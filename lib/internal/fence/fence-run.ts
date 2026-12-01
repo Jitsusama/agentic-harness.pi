@@ -618,8 +618,12 @@ function macFenceText(
 	const { home } = place;
 	// As on Linux (sandbox.ts): the read-only folders nothing inside could
 	// make are made first, and a link or file planted where a cache goes
-	// is moved aside, so neither stays writable or refuses every run.
+	// is moved aside, so neither stays writable or refuses every run. The
+	// grant folder is settled too, since sandbox-exec judges a path as a
+	// link resolves, so a grant written through a planted link would land
+	// where the profile never hides it.
 	makeFoldersFirst(home);
+	settleGrantFolder(home);
 	// The Mac's, asked once, so the account's own temporary folder is
 	// held whatever TMPDIR this process was handed.
 	const caches = tempCodeCaches("darwin");
