@@ -1,6 +1,7 @@
 /**
  * A round reads the room its platform has: a Mac the queue's swap rule,
- * spaced a minute apart, and Linux its memory and CPU pressure and
+ * spaced by the line's own floor, or one look apart while every round
+ * running has settled and leaves room, and Linux its memory and CPU pressure and
  * available memory with no spacing of its own. A Mac starts as many
  * roster rounds at once as its config allows, one unless it says more,
  * and a further one only on a reading with room for it once what each
@@ -68,7 +69,7 @@ function roomyMacAt(free: number): { room: RoundRoom; looked: () => boolean } {
 const TAKES = 9;
 
 describe("the room a round reads", () => {
-	it("is the Mac's rule on a Mac, spaced a minute apart", async () => {
+	it("is the Mac's rule on a Mac, spaced by the line's own floor", async () => {
 		const room = roundRoom(
 			"darwin",
 			() => macRoom,
@@ -84,18 +85,82 @@ describe("the room a round reads", () => {
 		});
 		expect(room.startedUnjudged()).toBe("started without a verdict");
 		expect(room.spacingMs).toBe(MAC_SPACING_MS);
-		// A start claims its round before its folder comes, so a start a
-		// minute later counts it, however long its folder takes.
-		expect(MAC_SPACING_MS).toBe(60_000);
+		// A start claims its round before its folder comes, so the next
+		// start counts it however soon it comes; the reading, not a fixed
+		// minute, keeps starts apart (755 of 773 starts on 30 November
+		// waited out a minute on a Mac with room).
+		expect(MAC_SPACING_MS).toBe(FEWEST_SPACING_MS);
 		expect(MAC_SPACING_MS).toBeLessThan(SETTLED_AFTER_MS);
-		expect(MAC_SPACING_MS).toBeGreaterThanOrEqual(FEWEST_SPACING_MS);
+	});
+
+	it("reads a roomy Mac with every round settled as quiet, so its next start may come one look after the last", async () => {
+		const mac = roomyMacAt(90);
+		const room = roundRoom(
+			"darwin",
+			() => mac.room,
+			oneFor(5),
+			atOnce(5),
+			TAKES,
+		);
+
+		expect(await room.quiet?.()).toBe(true);
+	});
+
+	it("reads a Mac with none running and room as quiet", async () => {
+		const room = roundRoom(
+			"darwin",
+			() => roomyMacAt(90).room,
+			none,
+			atOnce(5),
+			TAKES,
+		);
+
+		expect(await room.quiet?.()).toBe(true);
+	});
+
+	it("never reads a Mac quiet while a round is young, however much is free", async () => {
+		const room = roundRoom(
+			"darwin",
+			() => roomyMacAt(99).room,
+			oneFor(1),
+			atOnce(5),
+			TAKES,
+		);
+
+		expect(await room.quiet?.()).toBe(false);
+	});
+
+	it("never reads a Mac quiet where one more round's share would take it under the bar", async () => {
+		// 68% free less a round's 9% is 59%, under the 60% a second round
+		// starts beside one on.
+		const room = roundRoom(
+			"darwin",
+			() => roomyMacAt(68).room,
+			none,
+			atOnce(5),
+			TAKES,
+		);
+
+		expect(await room.quiet?.()).toBe(false);
+	});
+
+	it("never reads a Mac quiet when its free memory can't be read", async () => {
+		const room = roundRoom(
+			"darwin",
+			() => ({ ...macRoom, freePercent: async () => undefined }),
+			none,
+			atOnce(5),
+			TAKES,
+		);
+
+		expect(await room.quiet?.()).toBe(false);
 	});
 
 	// Cadence's miss of 27 November 12:43 ("why the fuck does a review
 	// take 2 hours to start?"): a round first in line waited on a roomy
 	// Mac while every start beside another waited 3 minutes for it to
 	// settle, so starts came no closer than that whatever was free.
-	it("lets a round first in line start a minute after the last on a roomy Mac", async () => {
+	it("lets a round first in line start one spacing after the last on a roomy Mac", async () => {
 		const mac = roomyMacAt(90);
 		const room = roundRoom(
 			"darwin",
@@ -109,7 +174,9 @@ describe("the room a round reads", () => {
 			await room.short(),
 			"a round a minute in holds nothing past one start's spacing",
 		).toBeUndefined();
-		expect(room.spacingMs, "and the spacing is that minute").toBe(60_000);
+		expect(room.spacingMs, "and the spacing is the line's floor").toBe(
+			FEWEST_SPACING_MS,
+		);
 		expect(mac.looked(), "the 35% bar and swap rule still judge it").toBe(true);
 	});
 
@@ -297,7 +364,7 @@ describe("how many roster rounds a Mac's config lets run at once", () => {
 // Mac's two minutes, which the README said a config couldn't do.
 describe("the spacing a round keeps on a machine with its own", () => {
 	it("never goes under the machine's own, whatever the config sets", async () => {
-		const configured = async () => 60_000;
+		const configured = async () => MAC_SPACING_MS / 2;
 		expect(await spacingAtLeast(configured, MAC_SPACING_MS)()).toBe(
 			MAC_SPACING_MS,
 		);

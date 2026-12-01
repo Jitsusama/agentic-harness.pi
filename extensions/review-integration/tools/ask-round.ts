@@ -19,6 +19,7 @@ import {
 	awaitCouncilStart,
 	COUNCIL_START_SPACING_MS,
 	type CouncilStart,
+	FEWEST_SPACING_MS,
 	newestRosterStartIn,
 	type RoomHeld,
 	type StartClaim,
@@ -60,6 +61,7 @@ import {
 import {
 	type ClaimedStart,
 	claimRosterStart,
+	macQuiet,
 	type RunningRound,
 	rosterRoundsRunning,
 	roundsHeld,
@@ -185,7 +187,10 @@ export type RosterRound = "council" | "stack" | "critique";
  * its snapshot and diff, and whom its round is owed to: carried to the
  * wait, so the round keeps that place rather than joining at the back.
  */
-export type TakenPlace = Pick<StartClaim, "held" | "owed" | "onLate"> & {
+export type TakenPlace = Pick<
+	StartClaim,
+	"held" | "owed" | "onLate" | "onEnded"
+> & {
 	/**
 	 * Told the place a wait after the first holds, as after a room
 	 * dropped, so a start that fails after it is judged by that place.
@@ -359,14 +364,16 @@ export function spacingAtLeast(
 
 /**
  * The least a Mac leaves between round starts, whatever its config
- * sets. Each start claims its round before the round's folder comes,
- * and each young round keeps back what its reviewers will take of the
- * Mac's memory, so the next start counts every round started before it
- * and judges the room left after them; a minute keeps the starts from
- * piling into one moment of reviewers loading. A config may set it
- * wider.
+ * sets: the line's own floor, as on Linux. Each start claims its round
+ * before the round's folder comes, and each young round keeps back
+ * what its reviewers will take of the Mac's memory, so the next start
+ * counts every round started before it and judges the room left after
+ * them; that reading, not a fixed minute, keeps starts from piling into
+ * one moment of reviewers loading. A fixed minute held 755 of 773
+ * starts on 30 November for a minute or more while the Mac had room.
+ * A config may set it wider.
  */
-export const MAC_SPACING_MS = 60_000;
+export const MAC_SPACING_MS = FEWEST_SPACING_MS;
 
 /**
  * The room a round reads on `platform`: a Mac waits while the roster
@@ -376,7 +383,9 @@ export const MAC_SPACING_MS = 60_000;
  * (`takes`, a share of the Mac's memory), reads too little free for
  * another, as `roundsHeld` judges; then it reads the queue's rule for a Mac, since it keeps no
  * pressure file, and spaces its starts at least
- * {@link MAC_SPACING_MS} apart, wider where config says; Linux
+ * {@link MAC_SPACING_MS} apart, wider where config says, or one look
+ * apart while every round running has settled and leaves room, as
+ * `macQuiet` judges; Linux
  * reads its memory and CPU pressure and available memory, runs rounds
  * side by side, and alone keeps the readings a quiet machine is judged
  * on.
@@ -406,6 +415,8 @@ export function roundRoom(
 				return short === undefined ? undefined : macHeld(MAC_ROOM, short);
 			},
 			startedUnjudged: () => room.startedUnjudged(),
+			quiet: async () =>
+				macQuiet(await running(), () => room.freePercent(), takes),
 			spacingMs: MAC_SPACING_MS,
 		};
 	}

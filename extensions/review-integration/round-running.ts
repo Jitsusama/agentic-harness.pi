@@ -374,6 +374,26 @@ async function forget(file: string): Promise<void> {
 }
 
 /**
+ * Whether a Mac running `running` is quiet enough to start its next
+ * round one look after the last: every round running has settled, so
+ * the free reading counts what their reviewers take, and that reading
+ * leaves room for one more round's share above
+ * {@link LEAST_FREE_FOR_ANOTHER_PERCENT}%. A reading that can't be had
+ * is never quiet. This is what keeps starts from piling into one
+ * moment of reviewers loading, rather than a fixed minute between
+ * starts, which held starts for minutes on a Mac with room.
+ */
+export async function macQuiet(
+	running: readonly RunningRound[],
+	freePercent: () => Promise<number | undefined>,
+	takes: number = roundTakesPercent(totalmem()),
+): Promise<boolean> {
+	if (!running.every(settled)) return false;
+	const free = await freePercent();
+	return free !== undefined && free - takes >= LEAST_FREE_FOR_ANOTHER_PERCENT;
+}
+
+/**
  * What holds a start on a Mac running `running`, where it may run
  * `atOnce` roster rounds at a time, or nothing when it may start: the
  * count once it is reached; below it, a free reading under
