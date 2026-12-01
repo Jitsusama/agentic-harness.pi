@@ -79,17 +79,11 @@
  * on that change itself within CARRIED_FOR_MS read the change at the
  * head it names, and it lends itself when its change replays onto
  * where the change leaves its base now to the tree of the change's
- * head, or of one of its own commits below a fix. Being held on the
- * change is what makes the commit it read its own work, so no reflog
- * is asked of it. A commit only a fast-forward or reset brought, as a
- * fix built on a side branch and fast-forwarded in, counts as its own
- * there too (mycelium #672, 1 December), when the reflog reaches back
- * to the branch's making and no remote branch or merge holds it. What
- * the branch was cut from or rebased onto, as a lower change of a
- * stack, lends nothing, so a council that read only that never lends
- * to the change above it. What this lets through that a fresh round
- * would catch is a base that moved under unchanged lines and changed
- * what they mean.
+ * head, or of one of its own commits below a fix, as above. Being
+ * held on the change is what makes the commit its own work, so no
+ * reflog is asked. What this lets through that a fresh round would
+ * catch is a base that moved under unchanged lines and changed what
+ * they mean.
  *
  * A council counts wherever in the realm it ran: this machine's ledger
  * is asked first, and only when it holds none, each other machine's
@@ -171,16 +165,6 @@ const RENAMED = "Branch: renamed ";
 
 /** How git's reflog says a branch was copied, its entries older than this the source's. */
 const COPIED = "Branch: copied ";
-/**
- * How git words a reflog entry that brought work to a branch already
- * made: a reset, a `branch -f` or `checkout -B`, and a fast-forward by
- * merge or pull.
- */
-const BROUGHT_LATER = [
-	/^reset: moving to /u,
-	/^branch: Reset to /u,
-	/: Fast-forward$/u,
-];
 
 /** How many of the branches holding a change's reviewed commits a refusal names. */
 const HOLDERS_NAMED = 3;
@@ -419,8 +403,6 @@ type Read =
 	| {
 			commits: string[];
 			shared: string[];
-			/** Of `shared`, those only a fast-forward or reset brought. */
-			forwarded: string[];
 			holders: string[];
 			/** The base and head as read, each as the remote has it when it does. */
 			base: string;
@@ -557,7 +539,6 @@ async function rangeOf(
 	| {
 			commits: string[];
 			shared: string[];
-			forwarded: string[];
 			holders: string[];
 			crowded?: true;
 			partial?: true;
@@ -592,7 +573,6 @@ async function rangeOf(
 		return {
 			commits: tip === undefined ? [] : [tip],
 			shared: below,
-			forwarded: [],
 			holders: [
 				...holding.names,
 				"the work this branch was cut from (its reflog here no longer says which)",
@@ -601,31 +581,18 @@ async function rangeOf(
 			partial: true,
 		};
 	}
-	const held = withMerged(holding, merged);
-	const others = withArrivals(held, arrivals?.found, all);
+	const others = withArrivals(
+		withMerged(holding, merged),
+		arrivals?.found,
+		all,
+	);
 	// A commit is the change's own when no other branch holds it.
 	const kept = others.commits.length > 0 ? await list(...others.commits) : all;
 	if (kept === undefined) return undefined;
 	const own = new Set(kept);
-	const shared = all.filter((sha) => !own.has(sha));
-	// A crowded clone's other branches are seen only where their tips
-	// point into the range, so nothing there counts as forwarded.
-	const forwarded = crowded
-		? []
-		: await forwardedOf(
-				list,
-				() => localTips(git, head, branch),
-				held,
-				arrivals,
-				all,
-				shared,
-				others.commits.length,
-			);
-	if (forwarded === undefined) return undefined;
 	return {
 		commits: all.filter((sha) => own.has(sha)),
-		shared,
-		forwarded,
+		shared: all.filter((sha) => !own.has(sha)),
 		holders: others.names,
 		...(crowded ? { crowded } : {}),
 	};
@@ -695,21 +662,14 @@ async function rebasedReviewed(
  * Whether a council held on the hosted change itself in the last
  * CARRIED_FOR_MS read an earlier head of it whose change, replayed onto
  * where the change leaves its base now, gives the tree of its head or
- * of one of its own commits, or of a forwarded one (`forwardedOf`): a
- * rebase the checkout's reflogs don't recall, with nothing moved but
- * the base. `read.forwarded` is read from the change as it stands now,
- * since that is what the replay is compared with.
+ * of one of its own commits: a rebase the checkout's reflogs don't
+ * recall, with nothing moved but the base.
  */
 async function carriedOnChange(
 	exec: Exec,
 	change: ChangeCommits,
 	hosted: ChangeRef,
-	read: {
-		base: string;
-		head: string;
-		commits: readonly string[];
-		forwarded: readonly string[];
-	},
+	read: { base: string; head: string; commits: readonly string[] },
 	readOn: Ledgers["readOn"],
 ): Promise<boolean> {
 	const until = Date.now();
@@ -745,12 +705,7 @@ async function carriedOnChange(
 	const earlier = [...new Set(heads)].filter((sha) => sha !== now);
 	if (earlier.length === 0) return false;
 	const onto = await forkOf(git, read.base, now);
-	// Held on the change, a commit only a fast-forward or reset brought,
-	// as a fix built on a side branch, is its own work too.
-	const trees = await ownTrees(git, read.base, now, [
-		...read.commits,
-		...read.forwarded,
-	]);
+	const trees = await ownTrees(git, read.base, now, read.commits);
 	if (onto === undefined || trees === undefined) return false;
 	const fork = await git("rev-parse", "--verify", "--quiet", `${onto}^{tree}`);
 	if (fork.code !== 0) return false;
@@ -1374,75 +1329,6 @@ async function namesItsOwnRemote(
 		`refs/remotes/${remote[1]}/${branch}`,
 	);
 	return known.code === 0;
-}
-
-/**
- * The tips of the checkout's own branches but `branch` that don't hold
- * `head`: a lower change of a stack is one, wherever it was pushed.
- */
-async function localTips(
-	git: (...args: string[]) => ReturnType<Exec>,
-	head: string,
-	branch: string,
-): Promise<string[] | undefined> {
-	const refs = await git(
-		"for-each-ref",
-		"--format=%(objectname) %(refname:lstrip=2)",
-		`--no-contains=${head}`,
-		"refs/heads",
-	);
-	if (refs.code !== 0) return undefined;
-	return refs.stdout
-		.split("\n")
-		.map((line) => line.split(" "))
-		.flatMap(([commit, name]) =>
-			commit && name && COMMIT_ID.test(commit) && name !== branch
-				? [commit]
-				: [],
-		);
-}
-
-/**
- * Of `shared`, those only a fast-forward or reset brought: no remote
- * branch, merge or other branch of the checkout's holds them (`held`,
- * `tips`), and they lie above what the branch was made, copied or
- * rebased from, as a fix built on a side branch since deleted and
- * fast-forwarded in does. None where the reflog doesn't reach back to
- * the branch's making, since then where it was cut from is unknown, nor
- * where every arrival is a making or a rebase's onto. `othersCount` is
- * how many commits the arrivals and `held` mark another's together;
- * `list` lists the range without those named.
- */
-async function forwardedOf(
-	list: (...without: string[]) => Promise<string[] | undefined>,
-	tips: () => Promise<string[] | undefined>,
-	held: { commits: string[]; names: string[] },
-	arrivals: Arrivals | undefined,
-	all: readonly string[],
-	shared: readonly string[],
-	othersCount: number,
-): Promise<string[] | undefined> {
-	if (arrivals?.whole !== true || shared.length === 0) return [];
-	const cutFrom = arrivals.found.filter(({ said }) => !broughtLater(said));
-	const firm = withArrivals(held, cutFrom, all);
-	if (firm.commits.length === othersCount) return [];
-	const others = await tips();
-	if (others === undefined) return undefined;
-	const without = [...firm.commits, ...others];
-	const kept = without.length > 0 ? await list(...without) : all;
-	if (kept === undefined) return undefined;
-	const ownButForwarding = new Set(kept);
-	return shared.filter((sha) => ownButForwarding.has(sha));
-}
-
-/**
- * Whether a reflog entry brought work after the branch was made: a
- * fast-forward, reset, `branch -f` or `checkout -B`. Any other entry,
- * one git words otherwise or a hand wrote, counts as what the branch was
- * cut from, as its making, its copying and a rebase's onto do.
- */
-function broughtLater(said: string): boolean {
-	return BROUGHT_LATER.some((brought) => brought.test(said));
 }
 
 /**
