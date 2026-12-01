@@ -504,7 +504,11 @@ function reasonOf(
  * process's and the conversation's environments hold, read apart so
  * neither hides the other's under a shared name, and each the
  * provider's own auth names, by variable whatever it is called, or
- * written into its config.
+ * written into its config. A value is known by its pieces that could
+ * be a credential, so a token printed apart from its scheme or cookie
+ * is known, and a short word beside it, a version or a name, is never
+ * scrubbed from the reason. A key a command prints is known only by
+ * its shape, since its output is nowhere to read.
  */
 function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
 	const env = sessionEnv(ctx).snapshot();
@@ -516,18 +520,29 @@ function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
 	for (const auth of auths) {
 		if (!auth) continue;
 		for (const [name, value] of Object.entries(auth.variables)) {
-			own.push({ name, value });
+			for (const piece of secretPieces(value)) own.push({ name, value: piece });
 		}
 		const { apiKey, headers = {} } = auth.config ?? {};
 		for (const written of [apiKey ?? "", ...Object.values(headers)]) {
-			for (const word of written.split(/\s+/)) {
-				if (looksLikeSecret(word)) own.push({ name: provider, value: word });
+			for (const piece of secretPieces(written)) {
+				own.push({ name: provider, value: piece });
 			}
 		}
 	}
 	return [...knownSecrets(process.env), ...knownSecrets(env), ...own].sort(
 		(one, other) => other.value.length - one.value.length,
 	);
+}
+
+/**
+ * Where a value of auth parts into pieces: spaces, an equals, quotes,
+ * the joiners a credential stands between, and an address's parts.
+ */
+const AUTH_PIECE_JOINER = /[\s="'`,;|()[\]:@/]+/;
+
+/** The pieces of an auth value that could be a credential. */
+function secretPieces(value: string): string[] {
+	return value.split(AUTH_PIECE_JOINER).filter(looksLikeSecret);
 }
 
 /**

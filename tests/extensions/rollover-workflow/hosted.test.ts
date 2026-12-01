@@ -181,12 +181,23 @@ describe("rollover in a host", () => {
 	it("scrubs the host's key when the conversation holds another under its name", async () => {
 		const test = installTestHost();
 		dispose = test.dispose;
-		process.env[KEY] = SHAPELESS;
-		test.host.env("a").set(KEY, "n4Wq8Rt2Yp6Lk0Jh3Gf5Ds9Az1Xc7V");
+		// A key the host's view reads from the host's own environment even
+		// inside a conversation, which holds another of its own under it.
+		const name = "PI_PROXY_API_KEY";
+		const before = process.env[name];
+		process.env[name] = SHAPELESS;
+		test.host.env("a").set(name, "n4Wq8Rt2Yp6Lk0Jh3Gf5Ds9Az1Xc7V");
+		const restore = installConversationEnv(test.host);
 
-		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`);
+		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`).finally(
+			() => {
+				restore();
+				if (before === undefined) delete process.env[name];
+				else process.env[name] = before;
+			},
+		);
 
-		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(KEY)}`);
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(name)}`);
 	});
 
 	it("never rolls over, by itself or when asked", async () => {
@@ -223,12 +234,40 @@ describe("why settling auth failed, on plain pi", () => {
 		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PLAIN)}`);
 	});
 
-	it("scrubs a key written into its provider's config", async () => {
-		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`, {
-			headers: { authorization: `Bearer ${SHAPELESS}` },
+	it.each([
+		["a literal key", { apiKey: SHAPELESS }],
+		["a bearer header", { headers: { authorization: `Bearer ${SHAPELESS}` } }],
+		["a cookie", { headers: { cookie: `session=${SHAPELESS}; Path=/` } }],
+		["an address", { headers: { via: `https://u:${SHAPELESS}@proxy` } }],
+	])(
+		"scrubs a key written into its provider's config as %s",
+		async (_, registered) => {
+			const why = await refusedWhy(
+				"a",
+				`its tool printed ${SHAPELESS}`,
+				registered,
+			);
+
+			expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PROVIDER)}`);
+		},
+	);
+
+	it("scrubs a remembered key printed apart from its scheme", async () => {
+		rememberAuth(PROVIDER, { variables: { [PLAIN]: `Bearer ${SHAPELESS}` } });
+
+		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`);
+
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PLAIN)}`);
+	});
+
+	it("leaves a short value its provider's headers name in the reason", async () => {
+		process.env[PLAIN] = "1";
+
+		const why = await refusedWhy("a", "its gateway answered 401", {
+			headers: { "x-version": `$${PLAIN}` },
 		});
 
-		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PROVIDER)}`);
+		expect(why).toBe(`${REFUSED}its gateway answered 401`);
 	});
 
 	it("says the first line with words on it", async () => {
