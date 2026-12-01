@@ -110,6 +110,27 @@ function slowResume(ms: number) {
 	});
 }
 
+/**
+ * The engine, with conversations that park only once `parks` is called,
+ * as a stop waits on one still parking.
+ */
+function parkingHeld() {
+	let parks = () => {};
+	return {
+		engine: async (host: SessionHost): Promise<ConversationEngine> => ({
+			...(await engine(host)),
+			start: async ({ sessionId, file, cwd }) => {
+				const close = () =>
+					new Promise<void>((parked) => {
+						parks = parked;
+					});
+				host.register({ id: sessionId, file, cwd, env: {}, close });
+			},
+		}),
+		parks: () => parks(),
+	};
+}
+
 /** Open a background conversation in `dir` through the host at `path`, answering its id. */
 async function openedOn(path: string, id = "o"): Promise<string> {
 	const reply = await controlRequest(path, {
@@ -1195,21 +1216,12 @@ describe("runHost", () => {
 	it("ends a stop a park holds within three quarters of its unit's stop limit", async () => {
 		const signals = new EventEmitter();
 		const said: string[] = [];
-		let parks = () => {};
+		const held = parkingHeld();
 		const run = await runHost({
 			argv: ["background"],
 			// A unit stopping within 400 ms, as systemd's 150 s is to its 112.5 s.
 			env: { ...env(), PI_HOST_STOP_USEC: "400000" },
-			engine: async (host) => ({
-				...(await engine(host)),
-				start: async ({ sessionId, file, cwd }) => {
-					const close = () =>
-						new Promise<void>((parked) => {
-							parks = parked;
-						});
-					host.register({ id: sessionId, file, cwd, env: {}, close });
-				},
-			}),
+			engine: held.engine,
 			signals,
 			ready: async () => {},
 			status: async () => {},
@@ -1231,7 +1243,7 @@ describe("runHost", () => {
 				),
 			),
 		]);
-		parks();
+		held.parks();
 		await run.serving.stop();
 	});
 
@@ -1242,21 +1254,12 @@ describe("runHost", () => {
 		const armed: BackstopOptions[] = [];
 		const told: (readonly string[])[] = [];
 		let disarmed = 0;
-		let parks = () => {};
+		const held = parkingHeld();
 		const run = await runHost({
 			argv: ["background"],
 			// A unit stopping within 160 s, of which the backstop takes 7/8.
 			env: { ...env(), PI_HOST_STOP_USEC: "160000000" },
-			engine: async (host) => ({
-				...(await engine(host)),
-				start: async ({ sessionId, file, cwd }) => {
-					const close = () =>
-						new Promise<void>((parked) => {
-							parks = parked;
-						});
-					host.register({ id: sessionId, file, cwd, env: {}, close });
-				},
-			}),
+			engine: held.engine,
 			signals,
 			ready: async () => {},
 			status: async () => {},
@@ -1290,7 +1293,7 @@ describe("runHost", () => {
 		]);
 		expect(told, "told again a second in").toEqual([[sessionId]]);
 		expect(disarmed, "disarmed as the stop ended").toBe(1);
-		parks();
+		held.parks();
 		await run.serving.stop();
 	});
 
@@ -1298,20 +1301,11 @@ describe("runHost", () => {
 	// conversations in 72 s each, and nothing said which had parked.
 	it("says on the next start's resume which conversation the last stop left unparked, once", async () => {
 		const signals = new EventEmitter();
-		let parks = () => {};
+		const held = parkingHeld();
 		const run = await runHost({
 			argv: ["background"],
 			env: env(),
-			engine: async (host) => ({
-				...(await engine(host)),
-				start: async ({ sessionId, file, cwd }) => {
-					const close = () =>
-						new Promise<void>((parked) => {
-							parks = parked;
-						});
-					host.register({ id: sessionId, file, cwd, env: {}, close });
-				},
-			}),
+			engine: held.engine,
 			signals,
 			ready: async () => {},
 			status: async () => {},
@@ -1323,7 +1317,7 @@ describe("runHost", () => {
 		const sessionId = await openedOn(run.serving.path);
 		signals.emit("SIGTERM");
 		await run.stopped;
-		parks();
+		held.parks();
 		await run.serving.stop();
 
 		const resumingLines = async () => {
