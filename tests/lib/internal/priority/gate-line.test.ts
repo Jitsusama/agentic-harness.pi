@@ -170,6 +170,26 @@ describe("World's push gate's line of walks", () => {
 		}
 	});
 
+	it("follows no ticket that is a link, and holds no turn for a pid no process can have", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		// 500 runs from tick 7, and its ticket links to a file saying so;
+		// 4194305 is past the largest pid Linux gives, so runs nothing.
+		const starts: Record<number, number> = { 500: 7, [process.pid]: 1 };
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(runtime, "said"), "500 7 git\n");
+			symlinkSync(join(runtime, "said"), join(queue, "1.1.500"));
+			writeFileSync(join(queue, "held.2.2.4194305"), "4194305 7 git\n");
+			expect(gateLineIn(runtime, (pid) => starts[pid])).toEqual({
+				waiting: [],
+				holding: [],
+			});
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
 	it("reads no line from a queue folder that is a link", () => {
 		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
 		const elsewhere = mkdtempSync(join(tmpdir(), "gate-elsewhere-"));
