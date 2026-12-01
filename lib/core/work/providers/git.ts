@@ -195,10 +195,14 @@ export function namesTheCutGives(request: TreeRequest): string[] {
 		`refs/remotes/${branch}`,
 		"refs/remotes/origin/HEAD",
 		"HEAD",
-		// A remote base reaches git as its full tracking name too.
+		// A remote base reaches git as its full tracking name too, however
+		// it is spelled, as refreshStart reads it.
 		...(baseBranch === undefined
 			? []
-			: [baseBranch, `refs/remotes/${baseBranch}`]),
+			: [
+					baseBranch,
+					`refs/remotes/${baseBranch.replace(/^(refs\/)?remotes\//, "")}`,
+				]),
 	];
 }
 

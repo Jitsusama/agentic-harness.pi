@@ -192,11 +192,13 @@ export function oddCheckoutIn(
 			// default, in full or as a remote's branch, which git reads by
 			// each rule and its reflog, and git reads a name at the top under
 			// logs as a ref too; as far as git follows one to the next.
-			// Past `QUEUED_AT_MOST` more, the rest is left to the walk and git.
+			// Past `QUEUED_AT_MOST` more, the rest is left to the walk and git,
+			// but for a name asked itself, so refs planted beside origin's
+			// default can't spend the budget before it.
 			const target =
 				named === undefined &&
 				depth < SYMBOLIC_REFS_FOLLOWED &&
-				queued.length < asked.length + QUEUED_AT_MOST
+				(depth === 0 || queued.length < asked.length + QUEUED_AT_MOST)
 					? symbolicTargetOf(commonDir, bytewise)
 					: undefined;
 			for (const path of target === undefined ? [] : targetPaths(target)) {

@@ -216,6 +216,52 @@ describe("what a cut has git read in a checkout's git folder", () => {
 		);
 	});
 
+	it("judges origin's default though refs planted before it would spend the bound", () => {
+		// Each of a hundred names asked before it is a symbolic ref, whose
+		// target adds a dozen paths, past the thousand targets may add.
+		const planted = Array.from({ length: 100 }, (_, n) => `b${n}`);
+		for (const name of planted) {
+			writeFileSync(
+				join(git, "refs", "heads", name),
+				`ref: refs/heads/c${name}\n`,
+			);
+			writeFileSync(join(git, "refs", "heads", `c${name}`), COMMIT);
+		}
+		mkdirSync(join(git, "refs", "remotes", "origin"), { recursive: true });
+		writeFileSync(join(git, "refs", "remotes", "origin", "main"), COMMIT);
+		writeFileSync(
+			join(git, "refs", "remotes", "origin", "HEAD"),
+			"ref: refs/remotes/origin/main\n",
+		);
+		fifoAt("origin/main");
+
+		const names = [
+			...planted.map((name) => `refs/heads/${name}`),
+			"refs/remotes/origin/HEAD",
+		];
+		expect(foundReading(...names), "the short default").toBe("origin/main");
+	});
+
+	it.each([
+		["judges", 5, "refs/heads/refs/heads/x5"],
+		["leaves to git", 6, undefined],
+	])(
+		"%s a target %i symbolic refs away, as git follows them",
+		(_, far, found) => {
+			// Each target's tag-named path names the next, a step deeper each.
+			writeFileSync(join(git, "refs", "heads", "a"), "ref: refs/heads/x1\n");
+			for (let step = 1; step <= 6; step += 1) {
+				writeFileSync(join(git, "refs", "heads", `x${step}`), COMMIT);
+				const tag = join(git, "refs", "tags", "refs", "heads", `x${step}`);
+				mkdirSync(dirname(tag), { recursive: true });
+				writeFileSync(tag, `ref: refs/heads/x${step + 1}\n`);
+			}
+			fifoAt(`refs/heads/refs/heads/x${far}`);
+
+			expect(foundReading("refs/heads/a"), "the target's path").toBe(found);
+		},
+	);
+
 	it("refuses a symbolic ref at the top under logs naming a fifo", () => {
 		// git reads a branch called logs/x at the top as a ref, and follows
 		// a symbolic one there as anywhere.
