@@ -243,10 +243,16 @@ export async function awaitRosterStart(
 		},
 		signal,
 	);
-	return withUnjudged(
-		await claimed(start, change, room),
-		room.startedUnjudged(),
+	// Told only once the start is claimed, so telling can't hold it
+	// unseen, and told still when the claim fails and the start goes back.
+	const { tellEnded, ...held } = await claimed(start, change, room).catch(
+		async (error: unknown) => {
+			await start.tellEnded?.();
+			throw error;
+		},
 	);
+	await tellEnded?.();
+	return withUnjudged(held, room.startedUnjudged());
 }
 
 /**

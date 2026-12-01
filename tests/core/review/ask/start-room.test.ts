@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newRunId } from "../../../../lib/core/review/ask/run.ts";
 import {
 	awaitCouncilStart,
@@ -91,6 +91,33 @@ describe("a reading of room older than the last start", () => {
 		};
 
 		await awaitCouncilStart(path, claim("A2VLJN", { spacingMs: 0, room }));
+
+		expect(readings, "a reading taken after ISXEG8's start").toBeGreaterThan(1);
+	});
+
+	it("is read again when the start came in the reading's own millisecond", async () => {
+		// One clock for the reading and ISXEG8's start, so neither is later;
+		// the start is written as the line keeps it, with no older slot's
+		// file whose own time would come later. Both sit a second back, so
+		// the spacing behind ISXEG8 has passed by A2VLJN's first look and
+		// only the reading's age can hold it.
+		const at = Date.now() - 1000;
+		const frozen = vi.spyOn(Date, "now").mockReturnValue(at);
+		let readings = 0;
+		const room = async (): Promise<RoomHeld | undefined> => {
+			readings += 1;
+			if (readings === 1) {
+				startedAt("ISXEG8", new Date(at));
+				frozen.mockRestore();
+			}
+			return undefined;
+		};
+
+		try {
+			await awaitCouncilStart(path, claim("A2VLJN", { spacingMs: 0, room }));
+		} finally {
+			frozen.mockRestore();
+		}
 
 		expect(readings, "a reading taken after ISXEG8's start").toBeGreaterThan(1);
 	});

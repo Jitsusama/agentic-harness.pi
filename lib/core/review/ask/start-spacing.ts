@@ -402,6 +402,13 @@ export interface CouncilStart {
 	 * is held for the round until that run's folder comes.
 	 */
 	readonly named?: (runId: string) => Promise<void>;
+	/**
+	 * Tells the askers of rounds the look that took the start kept as
+	 * failed, for the caller to run once its start is claimed: until then
+	 * no reading of room sees the round, and a slow mesh would leave it
+	 * unseen past the next spacing.
+	 */
+	readonly tellEnded?: () => Promise<void>;
 }
 
 /** Where the line is kept, beside the fixed slot older installs keep at `path`. */
@@ -487,12 +494,18 @@ export async function awaitCouncilStart(
 				turn.passable === true ? (passableSince ?? turn.lookedAt) : undefined;
 		}
 		if (turn?.short !== undefined) lastShort = turn.short;
-		for (const each of turn?.ended ?? []) {
-			// Kept as failed under the lock that dropped it, so no other look
-			// tells it again; a bus gone stale tells nobody.
-			await claim.onEnded?.(each).catch(() => undefined);
-		}
+		const ended = turn?.ended ?? [];
+		const tellEnded = async () => {
+			for (const each of ended) {
+				// Kept as failed under the lock that dropped it, so no other look
+				// tells it again; a bus gone stale tells nobody.
+				await claim.onEnded?.(each).catch(() => undefined);
+			}
+		};
 		const started = turn?.started;
+		// A look that took the start tells once its round has its claim, so
+		// nothing it says can widen the window before the claim is written.
+		if (started === undefined) await tellEnded();
 		if (started === undefined && !lateSaid && promiseGone(claim.owed)) {
 			// A notice that could not be given, its lock busy, is tried again
 			// at the next look; the line's own record keeps it to once.
@@ -512,6 +525,7 @@ export async function awaitCouncilStart(
 				// Given up during the look that took the start: nothing is
 				// started in its name, so the start goes back.
 				await release();
+				await tellEnded();
 				return { cancelled: stoppedSaid(firstSeen, spacings, lastShort) };
 			}
 			const waitedMs = Date.now() - Date.parse(asked);
@@ -539,11 +553,13 @@ export async function awaitCouncilStart(
 								(passableSince ?? turn.lookedAt ?? Date.now()),
 						)
 					: "";
+			const telling = ended.length === 0 ? {} : { tellEnded };
 			return firstSeen === undefined || firstSeen.waitMs <= 0
-				? { release }
+				? { release, ...telling }
 				: {
 						waited: `${waitSaid(firstSeen, spacings, waitedMs, lastShort)}${passed}`,
 						release,
+						...telling,
 					};
 		}
 		try {
@@ -751,13 +767,17 @@ function look(line: Line, at: LookAt): Look {
 	// A round owed to another whose process ended never starts: a look
 	// that can tell its asker keeps it as failed, and one that can't
 	// leaves it, holding nobody back, for a look that can (F122 of #2510's
-	// third round: a host restart dropped every such round untold).
+	// third round: a host restart dropped every such round untold). One
+	// its session asked again for, which a live ask now holds, only goes:
+	// its asker's round still comes, and is told nothing of a failure.
+	const asksAgain = [ticket, ...others];
 	const ended = line.waiting.filter(
 		(each) =>
 			each.id !== ticket.id &&
 			each.owed !== undefined &&
 			!at.alive(each.pid) &&
-			now - Date.parse(each.seenAt) < FAILED_KEPT_MS,
+			now - Date.parse(each.seenAt) < FAILED_KEPT_MS &&
+			!asksAgain.some((live) => live.id !== each.id && sameAsk(each, live)),
 	);
 	const lingering = at.tells ? [] : ended;
 	const failing = at.tells ? ended.map((each) => endedStart(each, now)) : [];
