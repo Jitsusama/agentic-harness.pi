@@ -569,7 +569,9 @@ export async function runHost(options: HostRunOptions): Promise<HostRun> {
 		let outOfTime: string | undefined;
 		stopping = endWithin(parked, bound, (waited) => {
 			const held = serving.held();
-			outOfTime = unparkedLine(bound, waited, held);
+			// Said from the signal, as systemd counts its stop limit, against
+			// the whole bound, not what was left of it once the stop began.
+			outOfTime = unparkedLine(whole, spent + waited, held);
 			say(outOfTime);
 			unparked.write(held.map(({ id }) => id));
 		})

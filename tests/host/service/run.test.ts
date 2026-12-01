@@ -455,6 +455,9 @@ function longestGap(at: readonly number[]): number {
 
 // A watchdog timeout of a second, so pings come every 250 ms.
 const WATCHED = { WATCHDOG_USEC: "1000000" };
+
+/** How long a case holds the loop between a stop's signal and its stop. */
+const SPENT_BEFORE_STOP_MS = 30;
 const TIMEOUT_MS = 1000;
 // Twice that for the long turn, so a starved lender's late timer isn't
 // read as a gap.
@@ -1219,6 +1222,64 @@ describe("runHost", () => {
 		]);
 		held.parks();
 		await run.serving.stop();
+	});
+
+	// A signal heard as the host starts stops it once it serves, with
+	// that much of its bound already spent.
+	it("says a stop heard while starting ran its whole bound from the signal, as systemd counts", async () => {
+		const sessionId = await heldOne();
+		const signals = new EventEmitter();
+		const said: string[] = [];
+		let parks = () => {};
+		const run = await runHost({
+			argv: ["background"],
+			env: { ...env(), PI_HOST_STOP_USEC: "400000" },
+			// It resumes the held one, whose park then never ends.
+			engine: async (host) => ({
+				...(await engine(host)),
+				resume: async ({ sessionId: id, file, cwd }) => {
+					const close = () =>
+						new Promise<void>((parked) => {
+							parks = parked;
+						});
+					host.register({ id, file, cwd, env: {}, close });
+				},
+			}),
+			signals,
+			// Heard as the start's first step, which then runs on a while.
+			progress: async () => {
+				if (signals.listenerCount("SIGTERM") === 0 || said.length > 1) return;
+				signals.emit("SIGTERM");
+				const heldUntil = performance.now() + SPENT_BEFORE_STOP_MS;
+				while (performance.now() < heldUntil) {
+					// The rest of the start, after the signal.
+				}
+			},
+			ready: async () => {},
+			status: async () => {},
+			say: (line) => said.push(line),
+			report: () => {},
+			places: places(),
+		});
+		try {
+			await run.stopped;
+			const late = said.filter((line) => line.includes("not parked"));
+			expect(late, "the whole bound, not what the start left of it").toEqual([
+				expect.stringMatching(
+					new RegExp(
+						`stopping after \\d+ ms, past its 300 ms bound, 1 not parked: ${sessionId}`,
+					),
+				),
+			]);
+			expect(
+				Number(/after (\d+) ms/u.exec(late[0] ?? "")?.[1]),
+				// Within the ms its whole-ms parts can each lose.
+				"how long since the signal",
+			).toBeGreaterThanOrEqual(299);
+		} finally {
+			parks();
+			await run.serving.stop();
+		}
 	});
 
 	// At 04:33 on 18 November a stop's loop ran on a CPU past its own
