@@ -131,22 +131,30 @@ export async function scopeSettingHere(
 	return unmade === undefined ? { ...setting, forget } : { ...setting, unmade };
 }
 
-/** Why `start` failed to run in its scope, or nothing when it ran. */
+/**
+ * Why `start` failed to run in its scope, or nothing when it ran. A spawn
+ * that throws as it starts, as one refused its environment does, is a
+ * failure like any other, so the answer kept for its way never rejects.
+ */
 function startsIn(
 	start: ServerStart,
 	env: NodeJS.ProcessEnv,
 ): Promise<string | undefined> {
-	return new Promise((done) =>
-		withPi(() =>
-			execFile(
-				start.command,
-				[...start.args],
-				{ env, timeout: TRIED_MS },
-				(error, _stdout, stderr) =>
-					done(error ? stderr.trim() || error.message : undefined),
-			),
-		),
-	);
+	return new Promise((done) => {
+		try {
+			withPi(() =>
+				execFile(
+					start.command,
+					[...start.args],
+					{ env, timeout: TRIED_MS },
+					(error, _stdout, stderr) =>
+						done(error ? stderr.trim() || error.message : undefined),
+				),
+			);
+		} catch (error) {
+			done(error instanceof Error ? error.message : String(error));
+		}
+	});
 }
 
 /**
@@ -156,9 +164,14 @@ function startsIn(
 export function endScope(scope: string): void {
 	const systemctl = systemProgram("systemctl");
 	if (!systemctl) return;
-	execFile(systemctl, ["--user", "stop", "--no-block", scope], () => {
-		// A scope that ended with its last process is already gone.
-	});
+	try {
+		execFile(systemctl, ["--user", "stop", "--no-block", scope], () => {
+			// A scope that ended with its last process is already gone.
+		});
+	} catch {
+		// Run from a server's exit, where a throw would end pi; a scope
+		// left running ends with its last process, as above.
+	}
 }
 
 /**

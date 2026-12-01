@@ -240,6 +240,27 @@ describe.skipIf(!scoped)("the first scope tried", () => {
 		}
 	});
 
+	// Node refuses such an environment as the spawn starts, by a throw.
+	it("says why it failed where the try's spawn throws, and never rejects after", async () => {
+		const way = ownWayToTheManager();
+		const refused = { ...way.env, REFUSED: "a\0b" };
+		try {
+			const failing = await scopeSettingHere(refused);
+			const again = await scopeSettingHere(refused);
+
+			expect(failing.unmade).toMatch(/null bytes/u);
+			expect(again.unmade, "the kept answer, still an answer").toBe(
+				failing.unmade,
+			);
+			expect(serverStart(["tsc"], failing)).toEqual({
+				command: "tsc",
+				args: [],
+			});
+		} finally {
+			rmSync(way.folder, { recursive: true, force: true });
+		}
+	});
+
 	it("started where the user manager answers", () => {
 		expect(here.unmade).toBeUndefined();
 		expect(serverStart(["true"], here).scope).toBeDefined();
