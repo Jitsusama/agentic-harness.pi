@@ -32,9 +32,11 @@ import { guardedExec } from "./tree-git.ts";
 /**
  * How long one command may run when its caller names no clock.
  *
- * Ten minutes, longer than any fetch or push here has taken and shorter
- * than forever: it ends a wait that will never finish, it is not a budget
- * on honest work.
+ * Ten minutes, shorter than forever: it ends a wait that will never
+ * finish, it is not a budget on honest work. Honest work can take
+ * longer: on 1 December a push of four commits starved of disk read for
+ * over ten minutes. So the work tool's own git reads it as the longest
+ * git may go reading and writing nothing (`broker.ts`).
  */
 export const UNATTENDED_LIMIT_MS = 10 * 60 * 1000;
 

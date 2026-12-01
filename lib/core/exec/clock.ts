@@ -26,6 +26,12 @@
  * waited, each apart, since a run's ten minutes said alone after forty
  * reads as a clock that counted the wait.
  *
+ * A clock may also be told how to ask whether the command still works.
+ * Then, as the run's clock runs out, a command still working gets the
+ * whole clock again, so the clock bounds how long it may go doing
+ * nothing rather than how long it may take: a push under a disk
+ * throttle read for over ten minutes and was ended as hung.
+ *
  * Both clocks read `performance.now()`, which a change to the wall
  * clock doesn't move.
  */
@@ -64,7 +70,9 @@ const SECONDS_PER_MINUTE = 60;
  * A clock of `timeoutMs` that calls `timedOut` with why once it runs out,
  * standing still through each wait `turn` names, and telling `told` as
  * each wait starts and ends. A turn with an empty mark is no turn, since
- * an empty mark is found everywhere.
+ * an empty mark is found everywhere. With `working`, asked each time the
+ * run's clock runs out, a command that still works starts the clock
+ * again.
  */
 export function startClock(
 	timeoutMs: number,
@@ -72,7 +80,10 @@ export function startClock(
 	timedOut: (why: string) => void,
 	command: string,
 	told?: (words: string) => void,
+	working?: () => boolean,
 ): Clock {
+	const began = performance.now();
+	let again = false;
 	const turn = heardAs(given);
 	const at = turn?.keeper === undefined ? "" : ` at ${turn.keeper}`;
 	let left = timeoutMs;
@@ -94,14 +105,29 @@ export function startClock(
 		return took;
 	};
 	const waited = (): number => (turn?.longestMs ?? 0) - waitLeft;
-	const runFor = (): NodeJS.Timeout =>
-		setTimeout(() => {
+	const runOut = (): void => {
+		if (working?.()) {
+			again = true;
+			spent();
+			left = timeoutMs;
+			timer = runFor();
+			return;
+		}
+		const took = Math.round(performance.now() - began);
+		const idle = again ? " doing nothing" : "";
+		if (waits > 0) {
 			timedOut(
-				waits === 0
-					? `${command} timed out after ${timeoutMs} ms`
-					: `${command} timed out after running ${inWords(timeoutMs)}, besides waiting its turn${at} for ${inWords(waited())}`,
+				`${command} timed out after running ${inWords(timeoutMs)}${idle}, besides waiting its turn${at} for ${inWords(waited())}`,
 			);
-		}, left);
+			return;
+		}
+		timedOut(
+			again
+				? `${command} timed out after ${timeoutMs} ms doing nothing, ${took} ms in`
+				: `${command} timed out after ${timeoutMs} ms`,
+		);
+	};
+	const runFor = (): NodeJS.Timeout => setTimeout(runOut, left);
 	const run = (): void => {
 		const thisWait = spent();
 		waitLeft = Math.max(0, waitLeft - thisWait);
