@@ -18,7 +18,7 @@ import {
 	RUNTIME_COMPILE,
 } from "../../../../lib/internal/fence/compile-cache-place.ts";
 import { fenceArgs } from "../../../../lib/internal/fence/fence.ts";
-import { workingBwrap } from "./working-bwrap.ts";
+import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
 

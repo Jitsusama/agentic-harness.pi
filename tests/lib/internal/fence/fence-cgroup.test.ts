@@ -27,7 +27,7 @@ import {
 import { OWN_CGROUP_READ } from "../../../../lib/internal/fence/fence-cgroup.ts";
 import { fencedCommand } from "../../../../lib/internal/fence/fence-command.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
-import { workingBwrap } from "./working-bwrap.ts";
+import { workingBwrap } from "./support/working-bwrap.ts";
 
 /** This process's cgroup, from its `0::` line, or nothing without cgroup v2. */
 function ownCgroup(): string | undefined {

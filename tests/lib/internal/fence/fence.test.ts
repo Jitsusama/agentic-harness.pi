@@ -33,7 +33,7 @@ import {
 } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { fileToolRefusal } from "../../../../lib/internal/sandbox/sandbox-files.ts";
 import { quoted } from "../../../../lib/internal/sandbox/sandbox-shell.ts";
-import { argsReadIn, linuxFence, noDelta } from "./fence-stand-ins.ts";
+import { argsReadIn, linuxFence, noDelta } from "./support/fence-stand-ins.ts";
 // Imported only to be named, so `--changed` runs this file when it changes.
 import "../../../support/landrun-stand-in.sh";
 

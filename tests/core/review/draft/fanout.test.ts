@@ -11,7 +11,7 @@ import {
 	setVerdict,
 } from "../../../../lib/core/review/index.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
-import { anchor, capabilities } from "./fixtures.ts";
+import { anchor, capabilities } from "./support/fixtures.ts";
 
 const changeOf = (id: string): ChangeRef => ({
 	provider: "forge",

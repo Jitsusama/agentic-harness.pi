@@ -28,7 +28,7 @@ import {
 	lenderFolders,
 } from "../../../../lib/internal/fence/fence-builders.ts";
 import { DISK, type Disk } from "../../../../lib/internal/fence/fence-disk.ts";
-import { workingBwrap } from "./working-bwrap.ts";
+import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
 

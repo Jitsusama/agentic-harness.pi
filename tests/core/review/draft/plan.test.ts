@@ -16,7 +16,7 @@ import {
 	setVerdict,
 	type Thread,
 } from "../../../../lib/core/review/index.ts";
-import { question } from "./fixtures.ts";
+import { question } from "./support/fixtures.ts";
 
 const target: ReviewTarget = {
 	kind: "change",

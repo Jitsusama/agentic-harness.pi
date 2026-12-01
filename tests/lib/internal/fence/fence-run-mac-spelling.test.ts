@@ -24,7 +24,7 @@ import {
 	questSharesRoot,
 	questWorkspacesRoot,
 } from "../../../../lib/internal/quest/workspace/workspace-root.ts";
-import { deciding } from "./mac-profile.ts";
+import { deciding } from "./support/mac-profile.ts";
 
 /** The folder the volume spells `Vol` where the home names `vol`. */
 const spelled = vi.hoisted(() => ({ given: "", onDisk: "" }));

@@ -29,7 +29,7 @@ import {
 	readNamedHomes,
 } from "../../../../lib/internal/fence/fence-repository-homes.ts";
 import { unfencedFolder } from "../../../../lib/internal/sandbox/unfenced-folder.ts";
-import { workingBwrap } from "./working-bwrap.ts";
+import { workingBwrap } from "./support/working-bwrap.ts";
 
 /**
  * The fence and its named homes as a new pi process loads them, with no

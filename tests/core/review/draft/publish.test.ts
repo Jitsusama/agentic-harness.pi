@@ -13,7 +13,13 @@ import {
 	setVerdict,
 } from "../../../../lib/core/review/index.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
-import { anchor, capabilities, question, target, thread } from "./fixtures.ts";
+import {
+	anchor,
+	capabilities,
+	question,
+	target,
+	thread,
+} from "./support/fixtures.ts";
 
 /** Records what it was asked to do, and can be told to fail. */
 function recordingProvider(

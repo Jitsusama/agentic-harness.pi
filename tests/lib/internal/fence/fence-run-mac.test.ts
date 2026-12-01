@@ -30,7 +30,7 @@ import {
 } from "../../../../lib/internal/fence/fence-run.ts";
 import { questWorkspacesRoot } from "../../../../lib/internal/quest/workspace/workspace-root.ts";
 import { macSandbox } from "../../../../lib/internal/sandbox/mac-sandbox.ts";
-import { deciding } from "./mac-profile.ts";
+import { deciding } from "./support/mac-profile.ts";
 
 /**
  * Whether this machine has sandbox-exec and can lay a profile, so one
