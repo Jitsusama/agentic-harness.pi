@@ -18,7 +18,7 @@
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Job } from "./job.ts";
+import type { Job, Room } from "./job.ts";
 
 /** The gate's queue folder, in the account's runtime folder. */
 export const GATE_QUEUE = "world-walk-queue";
@@ -118,5 +118,33 @@ export function placedInGateLine(
 			return rest;
 		}),
 		heldOutside,
+	};
+}
+
+/** Where the queue reads the gate's line, and the processes to place in it. */
+export interface LineSources {
+	/** The gate's line, or nothing where it keeps none here. */
+	readonly gateLine?: () => GateLine | undefined;
+	readonly shellOf: LineReaders["shellOf"];
+	readonly startedBy?: LineReaders["startedBy"];
+}
+
+/**
+ * The jobs placed in the gate's line (`placedInGateLine`), and the room
+ * with the gate's turns held outside the queue; both as they were where
+ * the gate keeps no line here, or its processes can't be read.
+ */
+export function linedUp<R extends Room>(
+	jobs: Job[],
+	room: R,
+	sources: LineSources,
+): { readonly jobs: Job[]; readonly room: R } {
+	const line = sources.gateLine?.();
+	const { shellOf, startedBy } = sources;
+	if (line === undefined || startedBy === undefined) return { jobs, room };
+	const placed = placedInGateLine(jobs, line, { shellOf, startedBy });
+	return {
+		jobs: placed.jobs,
+		room: { ...room, walksOutside: placed.heldOutside },
 	};
 }

@@ -53,7 +53,7 @@ import {
 	placeFetchedGit,
 	worldGit,
 } from "./fetched.ts";
-import { type GateLine, placedInGateLine } from "./gate-line.ts";
+import { type GateLine, linedUp } from "./gate-line.ts";
 import type { Late } from "./job.ts";
 import { mayKeep } from "./keeper.ts";
 import { keptOutcomes } from "./kept-outcomes.ts";
@@ -355,27 +355,6 @@ export function queueFolder(
 	const shellOf = (id: string): number | undefined => {
 		const pid = Number(text(path(id, "pid")).trim());
 		return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-	};
-
-	/**
-	 * The jobs, each running walk waiting in World's push gate's line
-	 * marked so, and the room with the gate's turns held outside the queue
-	 * (gate-line.ts); as they were where the gate keeps no line here.
-	 */
-	const lined = (
-		given: Job[],
-		reading: Reading,
-	): { readonly jobs: Job[]; readonly room: Reading } => {
-		const line = processes.gateLine?.();
-		const startedBy = processes.startedBy;
-		if (line === undefined || startedBy === undefined) {
-			return { jobs: given, room: reading };
-		}
-		const placed = placedInGateLine(given, line, { shellOf, startedBy });
-		return {
-			jobs: placed.jobs,
-			room: { ...reading, walksOutside: placed.heldOutside },
-		};
 	};
 
 	const endings = keptOutcomes(outcomes, path);
@@ -704,9 +683,10 @@ export function queueFolder(
 					mostVms: given.mostVms ?? vmsFor(recorded(), now),
 				};
 				const first = questsFirstIn(dir);
-				const { jobs: answered, room: reading } = lined(
+				const { jobs: answered, room: reading } = linedUp(
 					answer(standing, now),
 					seen,
+					{ ...processes, shellOf },
 				);
 				const next = nextTurn(answered, reading, now, ruled, awaited, first);
 				const turned = next
