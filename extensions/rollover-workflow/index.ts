@@ -479,19 +479,25 @@ const ERROR_KIND = /^(?:[A-Z][A-Za-z]{0,40})?Error$/;
  * an error, so nothing a provider chose can ride in on it.
  */
 function kindOf(error: unknown): string {
-	// A name is a string only by convention: a provider's own error may
-	// make it anything, and testing a Symbol would throw out of the catch.
-	const name =
-		error instanceof Error && typeof error.name === "string" ? error.name : "";
-	if (!ERROR_KIND.test(name)) return "an error";
-	return `${SPOKEN_VOWEL.test(name) ? "an" : "a"} ${name}`;
+	const name = nameOf(error);
+	return ERROR_KIND.test(name) ? name : "an error";
 }
 
 /**
- * The kinds said with "an": those opening on a vowel's sound, so a
- * URIError, said "you", takes "a" as an Error and an EvalError take "an".
+ * An error's name, read once, or nothing. A name is a string only by
+ * convention: a provider's own error may make it anything, or a getter
+ * that throws, and either would escape the settle's catch.
  */
-const SPOKEN_VOWEL = /^[AEIO]/;
+function nameOf(error: unknown): string {
+	if (!(error instanceof Error)) return "";
+	try {
+		const name: unknown = error.name;
+		return typeof name === "string" ? name : "";
+	} catch {
+		// A name that throws says nothing of the kind, and is said as none.
+		return "";
+	}
+}
 
 /**
  * Say in the session's log, loudly in its window, and on pi's bus for
