@@ -29,6 +29,12 @@ export interface RunStore {
 	record(change: ChangeRef, run: AskRun): Promise<void>;
 	/** Every round on a change, in the order they ran. */
 	list(change: ChangeRef): Promise<AskRun[]>;
+	/**
+	 * The finished council and stack rounds on a change whose reviewers
+	 * read what they name, as `witnessed` counts them, in the order they
+	 * ran.
+	 */
+	readOn(change: ChangeRef): Promise<AskRun[]>;
 	/** The most recent finished round of one kind, if there was one. */
 	latest(change: ChangeRef, round: AskRound): Promise<AskRun | undefined>;
 	/** One round by its id. */
@@ -252,6 +258,10 @@ export function createRunStore(root: string): RunStore {
 
 		async list(change) {
 			return (await read(change)).runs;
+		},
+
+		async readOn(change) {
+			return (await read(change)).runs.filter(readSomething);
 		},
 
 		async openRunIds() {

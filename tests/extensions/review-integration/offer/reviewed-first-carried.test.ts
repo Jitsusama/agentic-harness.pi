@@ -1,0 +1,156 @@
+/**
+ * Whether a council held on a hosted change carries across a rebase its
+ * checkout keeps no reflog of, as World's checkout keeps none.
+ */
+
+import { execFile } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runDir } from "../../../../extensions/review-integration/engine.ts";
+import {
+	councilFirst,
+	witnessCouncilsWith,
+} from "../../../../extensions/review-integration/reviewed-first.ts";
+import type { Exec } from "../../../../lib/core/exec/index.ts";
+import {
+	type ChangeRef,
+	createRunStore,
+} from "../../../../lib/core/review/index.ts";
+import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
+
+const REPO = "delta:shop/world";
+
+/** A day and an hour, past how long a council on a change carries. */
+const PAST_A_DAY_MS = 25 * 60 * 60 * 1000;
+
+const exec: Exec = async (command, args) =>
+	new Promise((done) =>
+		execFile(command, [...args], (error, stdout, stderr) =>
+			done({
+				code: error ? Number(error.code ?? 1) : 0,
+				stdout: String(stdout),
+				stderr: String(stderr),
+			}),
+		),
+	);
+
+/** A hosted change, as its rounds are held. */
+function hostedChange(id: string): ChangeRef {
+	return {
+		provider: "delta",
+		repo: { key: REPO },
+		id,
+		label: `shop/world#${id}`,
+	};
+}
+
+/** A finished council held on `change` whose reviewers read `witness`. */
+async function councilOn(
+	change: ChangeRef,
+	witness: string,
+	startedAt = new Date().toISOString(),
+) {
+	await createRunStore(runDir()).record(change, {
+		id: `council-${witness}`,
+		round: "council",
+		startedAt,
+		participants: [{ id: "hawk", role: "reviewer" }],
+		outcomes: [{ participantId: "hawk", findingIds: [] }],
+		witness,
+	});
+}
+
+describe("carrying a council held on a change across a rebase no reflog recalls", () => {
+	let repo: string;
+	let before: string;
+	const change = hostedChange("2583568");
+
+	beforeEach(async () => {
+		// Copies of one pristine repo give commits made in the same second the
+		// same hashes, so an earlier test's council would read as this one's.
+		rmSync(runDir(), { recursive: true, force: true });
+		witnessCouncilsWith(undefined);
+		repo = await freshRepo("reviewed-first-carried");
+		await git(repo, "config", "core.logAllRefUpdates", "false");
+		await git(repo, "switch", "-qc", "topic");
+		for (const name of ["one", "two"]) {
+			writeFileSync(join(repo, name), `${name}\n`);
+			await git(repo, "add", name);
+			await git(repo, "commit", "-qm", name);
+		}
+		before = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "switch", "-q", "main");
+		writeFileSync(join(repo, "elsewhere"), "elsewhere\n");
+		await git(repo, "add", "elsewhere");
+		await git(repo, "commit", "-qm", "elsewhere");
+		await git(repo, "switch", "-q", "topic");
+		await git(repo, "rebase", "-q", "main");
+		rmSync(join(repo, ".git", "logs"), { recursive: true, force: true });
+	});
+
+	afterEach(() => {
+		disposeRepo(repo);
+		witnessCouncilsWith(async () => true);
+	});
+
+	const topic = (over: { change?: ChangeRef } = { change }) => ({
+		repo: REPO,
+		checkout: repo,
+		base: "main",
+		head: "topic",
+		...over,
+	});
+
+	it("lets it through when the council read it at a head before a clean rebase", async () => {
+		await councilOn(change, before);
+
+		expect(await councilFirst(exec, topic(), "ready")).toBeUndefined();
+	});
+
+	it("holds it when the change isn't named, so no ledger of its own is asked", async () => {
+		await councilOn(change, before);
+
+		expect(await councilFirst(exec, topic({}), "ready")).toContain(
+			"No council of ours has read main..topic",
+		);
+	});
+
+	it("holds it when the council was held on another change", async () => {
+		await councilOn(hostedChange("2583569"), before);
+
+		expect(await councilFirst(exec, topic(), "ready")).toContain(
+			"No council of ours has read main..topic",
+		);
+	});
+
+	it("holds it when the council ran more than a day ago", async () => {
+		await councilOn(
+			change,
+			before,
+			new Date(Date.now() - PAST_A_DAY_MS).toISOString(),
+		);
+
+		expect(await councilFirst(exec, topic(), "ready")).toContain(
+			"A council held on the hosted change itself in the last day keeps it too",
+		);
+	});
+
+	it("holds it when the rebase changed one of its own lines", async () => {
+		await councilOn(change, before);
+		writeFileSync(join(repo, "two"), "two, changed\n");
+		await git(repo, "commit", "-qam", "two", "--amend");
+
+		expect(await councilFirst(exec, topic(), "ready")).toContain(
+			"No council of ours has read main..topic",
+		);
+	});
+
+	it("holds it, rather than throwing, when the head the council read isn't in the checkout", async () => {
+		await councilOn(change, "0123456789abcdef0123456789abcdef01234567");
+
+		expect(await councilFirst(exec, topic(), "ready")).toContain(
+			"No council of ours has read main..topic",
+		);
+	});
+});
