@@ -216,8 +216,8 @@ describe("bubblewrap's arguments from a file", () => {
 			const fence = { bwrap, landrun, args: argsFile, rules: [] };
 			expect(bwrapWords(fence), "counted without the variables").toBe(
 				// The file's, `--args 3 --`, landrun, two variables' `--env`
-				// pairs, `-- bash -c stub`, and the command's own cgroup's at most.
-				count + 3 + 1 + 2 * 2 + 4 + 7,
+				// pairs and `-- bash -c stub`; the shell counts the cgroup's.
+				count + 3 + 1 + 2 * 2 + 4,
 			);
 			return runAsTheShell(fencedCommand("echo inside", fence));
 		};

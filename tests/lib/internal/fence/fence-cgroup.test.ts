@@ -20,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { OWN_CGROUP_READ } from "../../../../lib/internal/fence/fence-cgroup.ts";
 import { fencedCommand } from "../../../../lib/internal/fence/fence-command.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
 
@@ -65,9 +66,13 @@ describe.skipIf(
 	chmodSync(landrun, 0o755);
 	afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-	/** What `script` prints, run in the fence as pi's shell runs it. */
-	function fenced(script: string) {
-		const text = fencedCommand(script, {
+	/**
+	 * What `script` prints, run in the fence as pi's shell runs it, its
+	 * cgroup read from `cgroupLines` in place of `/proc/self/cgroup` when
+	 * given.
+	 */
+	function fenced(script: string, cgroupLines?: string) {
+		const made = fencedCommand(script, {
 			bwrap: bwrap ?? "bwrap",
 			landrun,
 			args: [
@@ -87,8 +92,33 @@ describe.skipIf(
 			],
 			rules: [],
 		});
+		const text =
+			cgroupLines === undefined
+				? made
+				: made.replace(
+						OWN_CGROUP_READ,
+						OWN_CGROUP_READ.replaceAll("/proc/self/cgroup", cgroupLines),
+					);
 		return spawnSync("bash", ["-c", text], { encoding: "utf8" });
 	}
+
+	it("keeps the whole tree read-only where it can't read its own, or it stands at the root", () => {
+		const atRoot = join(folder, "at-root");
+		writeFileSync(atRoot, "0::/\n");
+		const climbing = join(folder, "climbing");
+		writeFileSync(climbing, `0::${own}/..\n`);
+		for (const lines of [join(folder, "missing"), atRoot, climbing]) {
+			const ran = fenced(
+				`[ -e ${CGROUPS}/cgroup.procs ] && echo tree; mkdir ${CGROUPS}/made 2>/dev/null && echo made; :`,
+				lines,
+			);
+			expect(ran.stderr, lines).toBe("");
+			expect(
+				ran.stdout,
+				`${lines}: the tree as the fence laid it, unwritten`,
+			).toBe("tree\n");
+		}
+	});
 
 	it("reads its own cgroup's figures where it stands", () => {
 		const ran = fenced(
@@ -150,7 +180,7 @@ describe.skipIf(
 
 	it("moves no process and changes no limit, even in its own", () => {
 		const ran = fenced(
-			`c=$(sed -n 's/^0:://p' /proc/self/cgroup); echo $$ > "${CGROUPS}$c/cgroup.procs" && echo moved; mkdir ${CGROUPS}/made 2>/dev/null && echo made; :`,
+			`c=$(sed -n 's/^0:://p' /proc/self/cgroup); echo $$ > "${CGROUPS}$c/cgroup.procs" && echo moved; h=$(cat "${CGROUPS}$c/memory.high"); echo "$h" > "${CGROUPS}$c/memory.high" && echo limited; mkdir ${CGROUPS}/made 2>/dev/null && echo made; :`,
 		);
 		expect(ran.stdout, "a write landed").toBe("");
 		expect(ran.stderr).toContain("Read-only file system");
