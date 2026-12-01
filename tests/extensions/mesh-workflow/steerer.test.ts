@@ -4,7 +4,7 @@
  * came before what it would end, and hands each talk to the session in
  * the run under way or after it, as who wrote it says.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
@@ -16,7 +16,7 @@ import {
 	talkedAt,
 } from "../../../lib/internal/priority/typed.ts";
 import { onSteered, steerWaiting } from "../../../lib/jobs/steer.ts";
-import { giveSteer } from "../../../lib/mesh/steer.ts";
+import { giveSteer, inboxOf } from "../../../lib/mesh/steer.ts";
 
 const ADDRESS = "A1B2C3";
 
@@ -176,10 +176,12 @@ describe("a talk the steerer hands a session", () => {
 	 * What one steer becomes, given to a session busy or idle: what was
 	 * sent, what its bus heard, how often it heard the talk said as a
 	 * typed line is, and the session's bus and life to ask and tell after.
+	 * Given `putAt`, its file is named as though put at that millisecond.
 	 */
 	const handed = async (
 		steer: Parameters<typeof giveSteer>[2],
 		idle: boolean,
+		putAt?: number,
 	) => {
 		const root = mkdtempSync(join(tmpdir(), "steerer-"));
 		roots.push(root);
@@ -189,7 +191,12 @@ describe("a talk the steerer hands a session", () => {
 		const bus = createEventBus();
 		const steered = steeredOn(bus);
 		const m = sessionAt(idle, sent, emitted, lives, bus);
-		giveSteer(root, ADDRESS, steer);
+		const name = giveSteer(root, ADDRESS, steer);
+		if (putAt !== undefined) {
+			const inbox = inboxOf(root, ADDRESS);
+			const renamed = name.replace(/^\d+/, String(putAt));
+			renameSync(join(inbox, name), join(inbox, renamed));
+		}
 		createSteerer(m).steer(root);
 		tell(lives, "session_start");
 		await m.steering?.look();
@@ -221,17 +228,16 @@ describe("a talk the steerer hands a session", () => {
 
 	// The launcher writes no time: its file's name says when it was put.
 	it("says Joel's launcher talk was said when its file was named, given no time", async () => {
-		const before = Date.now();
+		// A minute before it is taken, so the time it was taken can't pass.
+		const put = Date.now() - 60_000;
 		const { emitted } = await handed(
 			{ text: "look at X", from: "joel" },
 			false,
+			put,
 		);
-		const after = Date.now();
 
 		const talked = emitted.find(([name]) => name === PERSON_TALKED);
-		const at = talkedAt(talked?.[1])?.getTime() ?? Number.NaN;
-		expect(at, "when it was put").toBeGreaterThanOrEqual(before);
-		expect(at).toBeLessThanOrEqual(after);
+		expect(talkedAt(talked?.[1])?.getTime(), "when it was put").toBe(put);
 	});
 
 	// F97: pi reads back the words it was sent, framing and all, which

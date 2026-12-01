@@ -211,6 +211,15 @@ describe("persistence", () => {
 		expect(typedSince(new Date(line.getTime() - 1).toISOString())).toBe(true);
 	});
 
+	it("reads a kept time ahead of the clock as no line typed", () => {
+		sawTyping(new Date("2099-01-01T00:00:00Z"));
+
+		expect(
+			typedSince(new Date(Date.now() - 60_000).toISOString()),
+			"a time to come opens no return before anything writes again",
+		).toBe(false);
+	});
+
 	it("takes a saved time ahead of the clock as no line typed", () => {
 		sawTyping(new Date("2099-01-01T00:00:00Z"));
 		const saved = snapshot();

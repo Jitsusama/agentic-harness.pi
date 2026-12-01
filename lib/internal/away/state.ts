@@ -168,10 +168,11 @@ export function sawTyping(now: Date = new Date()): void {
 
 /**
  * Whether the person typed a line here after `since`, an ISO timestamp:
- * the line that said they were leaving is no return.
+ * the line that said they were leaving is no return, and nor is a time
+ * kept ahead of the clock, which no line typed yet can have.
  */
 export function typedSince(since: string): boolean {
-	const typed = state().typedAt;
+	const typed = notAhead(state().typedAt);
 	return typed !== undefined && typed > since;
 }
 
