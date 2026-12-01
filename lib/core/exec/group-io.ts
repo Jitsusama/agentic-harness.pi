@@ -22,6 +22,7 @@
  */
 
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** What `/proc/<pid>/io` names the bytes read and written. */
 const IO_FIELDS = ["rchar", "wchar", "read_bytes", "write_bytes"] as const;
@@ -36,12 +37,13 @@ const STAT_WORK = [9, 11, 12] as const;
 /**
  * What the processes of group `group` have done, as one figure that
  * changes while any of them works, or undefined where none of its
- * processes can be read, as off Linux.
+ * processes can be read, as off Linux. Read from `proc`, the system's
+ * `/proc` unless another folder laid out as it is given.
  */
-export function groupIo(group: number): number | undefined {
+export function groupIo(group: number, proc = "/proc"): number | undefined {
 	let names: string[];
 	try {
-		names = readdirSync("/proc");
+		names = readdirSync(proc);
 	} catch {
 		// No /proc, as on macOS: there is no figure to give.
 		return undefined;
@@ -50,22 +52,23 @@ export function groupIo(group: number): number | undefined {
 	for (const name of names) {
 		const pid = Number(name);
 		if (!Number.isInteger(pid) || pid <= 0) continue;
-		const stat = statOf(pid);
+		const stat = statOf(join(proc, name));
 		if (stat === undefined || stat.group !== group) continue;
-		const bytes = ioOf(pid);
+		const bytes = ioOf(join(proc, name));
 		if (bytes !== undefined) sum = (sum ?? 0) + bytes + stat.work;
 	}
 	return sum;
 }
 
 /**
- * The process group of `pid` and the work its stat line counts (major
- * faults and ticks), or undefined once it has gone.
+ * The process group of the process whose folder is `at` and the work its
+ * stat line counts (major faults and ticks), or undefined once it has
+ * gone.
  */
-function statOf(pid: number): { group: number; work: number } | undefined {
+function statOf(at: string): { group: number; work: number } | undefined {
 	let stat: string;
 	try {
-		stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+		stat = readFileSync(join(at, "stat"), "utf8");
 	} catch {
 		// The process exited since the folder was listed.
 		return undefined;
@@ -83,11 +86,14 @@ function statOf(pid: number): { group: number; work: number } | undefined {
 	return { group, work };
 }
 
-/** The bytes `pid` has read and written, or undefined if unreadable. */
-function ioOf(pid: number): number | undefined {
+/**
+ * The bytes the process whose folder is `at` has read and written, or
+ * undefined if unreadable.
+ */
+function ioOf(at: string): number | undefined {
 	let io: string;
 	try {
-		io = readFileSync(`/proc/${pid}/io`, "utf8");
+		io = readFileSync(join(at, "io"), "utf8");
 	} catch {
 		// Exited, or another account's: it adds nothing to the sum.
 		return undefined;

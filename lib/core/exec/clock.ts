@@ -33,9 +33,12 @@
  * throttle read for over ten minutes and was ended as hung. A working
  * command gets the clock again only so many times, since whatever
  * trickles a byte now and then, as ssh's keepalives to a server that
- * answers them but no longer works, would otherwise keep it forever:
- * the slowest push seen on 1 December took under eight minutes, well
- * inside the six clocks a ten-minute bound allows.
+ * answers them but no longer works, would otherwise keep it forever.
+ * Six clocks of the work tool's ten minutes is an hour: the pushes ended
+ * as hung on 1 December were still reading at ten, and the queue's own
+ * record holds a 97-minute push, run on its clock of five hours, so an
+ * hour is a step past ten minutes rather than a bound sized to every
+ * push seen.
  *
  * Both clocks read `performance.now()`, which a change to the wall
  * clock doesn't move.

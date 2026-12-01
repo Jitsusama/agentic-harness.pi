@@ -1,20 +1,104 @@
 /**
  * What a process group has done, read from `/proc`: work that reads and
- * writes nothing still moves the figure. A real child, since the
- * figures are the kernel's and a fake would only restate the reading.
+ * writes nothing still moves the figure. Each term is pinned on a folder
+ * laid out as `/proc` is, since a mapped read can't be made to miss the
+ * page cache on demand, and once on a real child, since the figures are
+ * the kernel's.
  */
 
 import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { groupIo } from "../../../lib/core/exec/group-io.ts";
-import { until } from "../../support/until.ts";
+import { quietFor, until } from "../../support/until.ts";
 
 /** How long the spinning shell gets to show its ticks moving. */
 const MOVES_WITHIN_MS = 5_000;
 
+/**
+ * How long a sleeping process is watched doing nothing: a tick of the
+ * processor's clock, at 100 a second, five times over.
+ */
+const STILL_FOR_MS = 10;
+
 const started: number[] = [];
+const folders: string[] = [];
+
+/** What one made-up process has done, each term as `/proc` names it. */
+interface Done {
+	rchar: number;
+	wchar: number;
+	read_bytes: number;
+	write_bytes: number;
+	majflt: number;
+	utime: number;
+	stime: number;
+}
+
+/** Every term the figure takes. */
+const TERMS: readonly (keyof Done)[] = [
+	"rchar",
+	"wchar",
+	"read_bytes",
+	"write_bytes",
+	"majflt",
+	"utime",
+	"stime",
+];
+
+const NOTHING: Done = {
+	rchar: 10,
+	wchar: 20,
+	read_bytes: 30,
+	write_bytes: 40,
+	majflt: 50,
+	utime: 60,
+	stime: 70,
+};
+
+/**
+ * A folder laid out as `/proc`, holding process 7 of group 7 with `done`,
+ * named with a space and a bracket as a command may be, and process 8
+ * of another group, whose work never counts.
+ */
+function procWith(done: Done): string {
+	const proc = mkdtempSync(join(tmpdir(), "proc-"));
+	folders.push(proc);
+	const lay = (pid: number, group: number, of: Done) => {
+		const at = join(proc, String(pid));
+		mkdirSync(at);
+		// proc(5): state, parent, group, session, tty, its group, flags,
+		// minflt, cminflt, majflt, cmajflt, utime, stime, and on.
+		const after = ["S", 1, group, 1, 0, -1, 0, 5, 0, of.majflt, 0];
+		writeFileSync(
+			join(at, "stat"),
+			`${pid} (git (a) b) ${[...after, of.utime, of.stime, 0, 0].join(" ")}\n`,
+		);
+		writeFileSync(
+			join(at, "io"),
+			[
+				`rchar: ${of.rchar}`,
+				`wchar: ${of.wchar}`,
+				"syscr: 1",
+				"syscw: 1",
+				`read_bytes: ${of.read_bytes}`,
+				`write_bytes: ${of.write_bytes}`,
+				"cancelled_write_bytes: 0",
+				"",
+			].join("\n"),
+		);
+	};
+	lay(7, 7, done);
+	lay(8, 9, { ...done, rchar: done.rchar + 1_000 });
+	return proc;
+}
 
 afterEach(() => {
+	for (const folder of folders.splice(0)) {
+		rmSync(folder, { recursive: true, force: true });
+	}
 	for (const pid of started.splice(0)) {
 		try {
 			process.kill(-pid, "SIGKILL");
@@ -22,6 +106,27 @@ afterEach(() => {
 			// Already gone, which is what the stop is for.
 		}
 	}
+});
+
+describe("a process group's work, read from a folder laid out as /proc", () => {
+	it.each(TERMS)("moves when only %s moves", (term) => {
+		const before = groupIo(7, procWith(NOTHING));
+		const after = groupIo(
+			7,
+			procWith({ ...NOTHING, [term]: NOTHING[term] + 1 }),
+		);
+
+		expect(before, "the group is read").toBeDefined();
+		expect(after, `${term} counts as work`).not.toBe(before);
+	});
+
+	it("counts only its own group's processes", () => {
+		const proc = procWith(NOTHING);
+
+		expect(groupIo(9, proc), "the other group is read").toBeDefined();
+		expect(groupIo(7, proc)).not.toBe(groupIo(9, proc));
+		expect(groupIo(11, proc), "a group with no process").toBeUndefined();
+	});
 });
 
 describe.runIf(process.platform === "linux")("a process group's work", () => {
@@ -44,6 +149,25 @@ describe.runIf(process.platform === "linux")("a process group's work", () => {
 			() => groupIo(pid) !== first,
 			MOVES_WITHIN_MS,
 		);
+	});
+
+	it("stays still while its process only sleeps, as a git waiting on a dead network does", async () => {
+		const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+		const pid = child.pid;
+		if (pid === undefined) throw new Error("sleep never started");
+		started.push(pid);
+		// Starting moves it, so it is read once it has settled: twice the
+		// same, a poll apart.
+		let last: number | undefined;
+		await until("the sleeping process's figure to settle", () => {
+			const now = groupIo(pid);
+			const same = now !== undefined && now === last;
+			last = now;
+			return same;
+		});
+		await quietFor(STILL_FOR_MS);
+
+		expect(groupIo(pid), "a sleep does nothing").toBe(last);
 	});
 
 	it("gives nothing for a group with no process", () => {

@@ -220,7 +220,10 @@ describe("a command that will not finish", () => {
 		const grandchild = Number(result.stdout.trim());
 
 		expect(result.code).toBe(EXIT_TIMED_OUT);
-		expect(result.stderr).toContain("timed out after 300 ms");
+		// Ended as idle, not at the ceiling a command always read as working
+		// meets; that an idle group reads still is pinned in group-io's
+		// cases, since a loaded machine's late timers blur any count here.
+		expect(result.stderr).toContain("timed out after 300 ms doing nothing");
 		// The clock it starts with may count the shell's own start as work.
 		expect(Date.now() - started).toBeLessThan(3000);
 		await until(
