@@ -682,7 +682,10 @@ async function carriedOnChange(
 			return at >= since && at <= until;
 		})
 		.flatMap((run) =>
-			[run.witness, ...(run.witnesses ?? [])].filter(
+			[
+				run.witness,
+				...(Array.isArray(run.witnesses) ? run.witnesses : []),
+			].filter(
 				(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
 			),
 		)
@@ -704,23 +707,20 @@ async function carriedOnChange(
 	const onto = await forkOf(git, read.base, now);
 	const trees = await ownTrees(git, read.base, now, read.commits);
 	if (onto === undefined || trees === undefined) return false;
+	const fork = await git("rev-parse", "--verify", "--quiet", `${onto}^{tree}`);
+	if (fork.code !== 0) return false;
+	const forkTree = fork.stdout.trim();
 	const scratch = await scratchRepo(exec, git);
 	if (scratch === undefined) return false;
 	try {
 		for (const head of earlier) {
-			// One the base already holds, as a stack round's lower change, read
-			// nothing of this one: its empty replay is the fork's own tree.
-			const held = await git(
-				"merge-base",
-				"--is-ancestor",
-				"--end-of-options",
-				head,
-				read.base,
-			);
-			if (held.code === 0) continue;
 			// A head this checkout lacks replays to nothing, and lends nothing.
 			const tree = await replayed(git, scratch, read.base, head, onto);
-			if (tree !== undefined && trees.has(tree)) return true;
+			// One that replays to the fork's own tree read nothing of this
+			// change: a stack round's lower change the base now holds, by its
+			// commits, a squash or its content alone.
+			if (tree === undefined || tree === forkTree) continue;
+			if (trees.has(tree)) return true;
 		}
 		return false;
 	} finally {
