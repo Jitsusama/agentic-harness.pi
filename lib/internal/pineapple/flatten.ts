@@ -203,17 +203,24 @@ function scan(source: string, lines: OpenerLines): Scanned {
 	 */
 	const commands = (from: number, nested: boolean): number => {
 		// Each open parenthesis, and whether it opened a substitution, and
-		// each open `${`.
-		const open: ("(" | "$(" | "${")[] = [];
+		// each open `${`, `$[`, bracket inside one, and `((`.
+		const open: ("(" | "$(" | "${" | "$[" | "[" | "((")[] = [];
 		let word = false;
 		let at = from;
 		while (at < source.length) {
 			const body = bodyAt(at);
 			const char = source[at] ?? "";
+			// Inside `${...}` a `#`, a `<<` and a parenthesis are its text, and
+			// inside arithmetic a `#` and a `<<` are.
+			const top = open.at(-1);
+			const expansion = top === "${";
+			const arithmetic = top === "$[" || top === "[" || top === "((";
+			const text = expansion || arithmetic;
 			if (body) {
 				at = body.end;
 				word = false;
-			} else if (char === "\\") {
+			} else if (char === "\\" || source.startsWith("$$", at)) {
+				// An escape, or the shell's own PID, which opens nothing after it.
 				at += 2;
 				word = true;
 			} else if (char === "$" && source[at + 1] === "'") {
@@ -228,7 +235,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (char === '"') {
 				at = quoted(at + 1);
 				word = true;
-			} else if (char === "#" && !word) {
+			} else if (char === "#" && !word && !text) {
 				const close = source.indexOf("\n", at);
 				const end = close < 0 ? source.length : close;
 				comments.push({ start: at, end });
@@ -236,22 +243,68 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (source.startsWith("<<<", at)) {
 				at += 3;
 				word = false;
-			} else if (source.startsWith("<<", at)) {
+			} else if (source.startsWith("<<", at) && !text) {
 				opened.push({ at, nested, depth });
 				at += 2;
 				word = false;
-			} else if (spans && source.startsWith("${", at)) {
-				open.push("${");
+			} else if (
+				spans &&
+				(source.startsWith("${", at) || source.startsWith("$[", at))
+			) {
+				open.push(source.startsWith("${", at) ? "${" : "$[");
 				depth += 1;
 				at += 2;
 				word = true;
-			} else if (char === "}" && open.at(-1) === "${") {
+			} else if (
+				(char === "}" && expansion) ||
+				(char === "]" && top === "$[")
+			) {
 				open.pop();
 				depth -= 1;
 				at += 1;
 				word = true;
+			} else if (char === "[" && (top === "$[" || top === "[")) {
+				// Arithmetic counts its brackets, closing at the one that matches.
+				open.push("[");
+				at += 1;
+			} else if (char === "]" && top === "[") {
+				open.pop();
+				at += 1;
+			} else if (char === "$" && source[at + 1] === "(") {
+				open.push("$(");
+				depth += 1;
+				at += 2;
+				word = false;
+			} else if ((char === "(" || char === ")") && expansion) {
+				at += 1;
+				word = true;
+			} else if (
+				spans &&
+				!word &&
+				source.startsWith("((", at) &&
+				!/[<>]/.test(source[at - 1] ?? "")
+			) {
+				// An arithmetic command, which the shell reads as one token; a
+				// process substitution's subshell is none.
+				open.push("((");
+				depth += 1;
+				at += 2;
+			} else if (char === ")" && top === "((") {
+				depth -= 1;
+				if (source[at + 1] === ")") {
+					open.pop();
+					at += 2;
+				} else {
+					// One `)` closes no arithmetic, so the shell reads it again as a
+					// subshell in a subshell, the outer still open.
+					open[open.length - 1] = "(";
+					at += 1;
+				}
+				word = false;
 			} else if (char === "(") {
-				const substitution = /[$<>]/.test(source[at - 1] ?? "");
+				// A `$(` is read at its `$`, so an escaped `\$` or the PID before
+				// a parenthesis opens no substitution.
+				const substitution = /[<>]/.test(source[at - 1] ?? "");
 				open.push(substitution ? "$(" : "(");
 				if (substitution) depth += 1;
 				at += 1;

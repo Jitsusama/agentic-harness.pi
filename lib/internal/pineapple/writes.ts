@@ -1297,7 +1297,7 @@ function patternWrites(command: string): WriteCall[] {
 		],
 		[/\bpi-packages\s+update\b/, "pi-packages update", "start"],
 		[
-			/(?:^|[;&|(`]|\b(?:do|then|else|nohup|exec|setsid|command|time|sudo)\b)\s*(?:[\w.~-]*\/)*pi(?:-host|-carry)?(?=[\s;&|)`]|$)(?!\s+(?:--version|-v|--help|-h)\s*(?:$|[;&|)]))/,
+			/(?:^|[;&|(`\n{]|\b(?:do|then|else|nohup|exec|setsid|command|time|sudo)\b)\s*(?:[\w.~-]*\/)*pi(?:-host|-carry)?(?=[\s;&|)`]|$)(?!\s+(?:--version|-v|--help|-h)\s*(?:$|[;&|)]))/,
 			"pi",
 			"start",
 		],
