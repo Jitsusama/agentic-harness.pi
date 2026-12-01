@@ -236,7 +236,8 @@ rules, and where it doesn't yet.
   `tools-say-the-glossary`, and every `biome-ignore` carries its
   reason.
 - **Skips:** a test skips only when the machine lacks what it
-  drives: `hasServer` (a language server), `NPM_RUNS`,
+  drives: `hasServer` (a language server), a systemd user manager
+  that makes a scope (`scoped`), `NPM_RUNS`,
   `PI_RACE_TESTS`, a bubblewrap that can make a namespace, a kernel
   that hides a non-dumpable process's exe from its own account (not
   root, `fs.suid_dumpable` not 1), a `/proc` that shows every

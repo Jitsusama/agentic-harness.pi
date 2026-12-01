@@ -17,12 +17,14 @@
  * that sits in jobs, as a pi there would.
  *
  * systemd-run is found only in the system's profile (system-program.ts),
- * as the spawner's is. Off Linux, without systemd-run, a user manager to
- * reach or a slice above pi, the server starts directly, as it always
- * has. A scope that fails to start is remembered, and every server after
- * it in this process starts directly (`scopeFailed`).
+ * as the spawner's is, and told to expand nothing, since a fence's text
+ * is bash's to read. Off Linux, without systemd-run, a user manager to
+ * reach or a slice above pi, or where one scope tried first fails to
+ * start, the server starts directly, as it always has. When the server
+ * exits its scope is stopped, ending whatever it left running there.
  */
 
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -40,8 +42,8 @@ export interface ScopeSetting {
 	readonly exists: (path: string) => boolean;
 	/** Where a program is in the system's profile, or nothing. */
 	readonly find: (program: string) => string | undefined;
-	/** Why a scope failed to start in this process, once one has. */
-	readonly failed?: string;
+	/** Why the scope tried first here failed to start, when it did. */
+	readonly unmade?: string;
 	/** Names the scope apart from every other server's. */
 	readonly name: string;
 }
@@ -54,11 +56,20 @@ export interface ServerStart {
 	readonly scope?: string;
 }
 
-/** Why a scope failed to start in this process, once one has. */
-let failedBecause: string | undefined;
+/** How long the first scope tried may take to start and end. */
+const TRIED_MS = 10_000;
 
-/** This process's setting: its platform, cgroup, environment and files. */
-export function scopeSettingHere(): ScopeSetting {
+/** The first scope tried for each runtime folder: why it failed, or nothing. */
+const tried = new Map<string, Promise<string | undefined>>();
+
+/**
+ * This process's setting, with `env` as the environment: its platform,
+ * cgroup and files, and, where a scope could be made, whether the first
+ * one tried for its runtime folder started. That is tried once a process.
+ */
+export async function scopeSettingHere(
+	env: NodeJS.ProcessEnv = process.env,
+): Promise<ScopeSetting> {
 	let cgroup: string | undefined;
 	try {
 		cgroup = readFileSync("/proc/self/cgroup", "utf8");
@@ -66,15 +77,55 @@ export function scopeSettingHere(): ScopeSetting {
 		// No /proc, as off Linux, where there is no scope to make.
 		cgroup = undefined;
 	}
-	return {
+	const setting: ScopeSetting = {
 		platform: process.platform,
 		cgroup,
-		env: process.env,
+		env,
 		exists: existsSync,
 		find: (program) => systemProgram(program),
-		...(failedBecause !== undefined ? { failed: failedBecause } : {}),
 		name: `${process.pid}-${randomUUID().slice(0, 8)}`,
 	};
+	const trying = serverStart(["true"], {
+		...setting,
+		name: `tried-${setting.name}`,
+	});
+	const runtime = env.XDG_RUNTIME_DIR;
+	if (trying.scope === undefined || !runtime) return setting;
+	let first = tried.get(runtime);
+	if (!first) {
+		first = startsIn(trying, env);
+		tried.set(runtime, first);
+	}
+	const unmade = await first;
+	return unmade === undefined ? setting : { ...setting, unmade };
+}
+
+/** Why `start` failed to run in its scope, or nothing when it ran. */
+function startsIn(
+	start: ServerStart,
+	env: NodeJS.ProcessEnv,
+): Promise<string | undefined> {
+	return new Promise((done) =>
+		execFile(
+			start.command,
+			[...start.args],
+			{ env, timeout: TRIED_MS },
+			(error, _stdout, stderr) =>
+				done(error ? stderr.trim() || error.message : undefined),
+		),
+	);
+}
+
+/**
+ * Stop the scope a server ran in, once it has exited, ending whatever it
+ * left running there. One already gone is no matter.
+ */
+export function endScope(scope: string): void {
+	const systemctl = systemProgram("systemctl");
+	if (!systemctl) return;
+	execFile(systemctl, ["--user", "stop", "--no-block", scope], () => {
+		// A scope that ended with its last process is already gone.
+	});
 }
 
 /**
@@ -108,7 +159,7 @@ export function serverStart(
 ): ServerStart {
 	const [command, ...args] = words;
 	const direct = { command, args };
-	if (setting.platform !== "linux" || setting.failed !== undefined)
+	if (setting.platform !== "linux" || setting.unmade !== undefined)
 		return direct;
 	const slice =
 		setting.cgroup === undefined ? undefined : sliceOf(setting.cgroup);
@@ -127,6 +178,7 @@ export function serverStart(
 			"--scope",
 			"--quiet",
 			"--collect",
+			"--expand-environment=no",
 			`--unit=${scope}`,
 			`--slice=${slice}`,
 			"--",
@@ -134,14 +186,4 @@ export function serverStart(
 		],
 		scope,
 	};
-}
-
-/**
- * Remember that a scoped server failed to start, so every server after
- * it in this process starts directly. A server that failed of itself is
- * taken the same way, since nothing tells the two apart from here, and
- * it then starts directly, as it did before scopes.
- */
-export function scopeFailed(why: string): void {
-	failedBecause ??= why;
 }

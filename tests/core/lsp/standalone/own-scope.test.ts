@@ -4,9 +4,10 @@
  * directly, as before.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	afterAll,
@@ -25,6 +26,7 @@ import {
 	sliceOf,
 } from "../../../../lib/core/lsp/standalone/own-scope.ts";
 import { StandaloneServer } from "../../../../lib/core/lsp/standalone/server.ts";
+import { until } from "../../../support/until.ts";
 
 const fixture = fileURLToPath(
 	new URL("./fixtures/dying-server.mjs", import.meta.url),
@@ -72,7 +74,7 @@ describe("the slice a pi sits in", () => {
 describe("how a language server starts", () => {
 	const words: [string, ...string[]] = ["tsc", "--lsp", "--stdio"];
 
-	it("starts in a scope of its own in pi's slice where systemd can make one", () => {
+	it("starts in a scope of its own in pi's slice where systemd can make one, expanding nothing", () => {
 		expect(serverStart(words, linux())).toEqual({
 			command: "/run/current-system/sw/bin/systemd-run",
 			args: [
@@ -80,6 +82,7 @@ describe("how a language server starts", () => {
 				"--scope",
 				"--quiet",
 				"--collect",
+				"--expand-environment=no",
 				"--unit=pi-lsp-42-abcdef01.scope",
 				"--slice=agents.slice",
 				"--",
@@ -91,6 +94,15 @@ describe("how a language server starts", () => {
 		});
 	});
 
+	it("starts in a scope where only the user manager's private socket answers", () => {
+		expect(
+			serverStart(
+				words,
+				linux({ exists: (path) => path === "/run/user/1000/systemd/private" }),
+			).scope,
+		).toBe("pi-lsp-42-abcdef01.scope");
+	});
+
 	it.each<[string, Partial<ScopeSetting>]>([
 		["off Linux", { platform: "darwin" }],
 		["without a cgroup to read", { cgroup: undefined }],
@@ -98,7 +110,10 @@ describe("how a language server starts", () => {
 		["without systemd-run in the system's profile", { find: () => undefined }],
 		["without a runtime folder", { env: {} }],
 		["where no user manager answers", { exists: () => false }],
-		["once a scope has failed to start", { failed: "it exited" }],
+		[
+			"where the first scope tried failed to start",
+			{ unmade: "Failed to start transient scope unit" },
+		],
 	])("starts directly %s", (_, over) => {
 		expect(serverStart(words, linux(over))).toEqual({
 			command: "tsc",
@@ -107,10 +122,56 @@ describe("how a language server starts", () => {
 	});
 });
 
-describe("a language server started where it runs", () => {
+// The tests' runtime folder is a sandbox, where no user manager
+// answers, so these start with the user's own, as a pi would.
+const runtime =
+	process.getuid === undefined ? undefined : `/run/user/${process.getuid()}`;
+const here = await scopeSettingHere({
+	...process.env,
+	XDG_RUNTIME_DIR: runtime,
+});
+/** Whether systemd makes this machine's scopes: a user manager answers here. */
+const scoped = serverStart(["true"], here).scope !== undefined;
+
+describe.skipIf(!scoped)("the first scope tried", () => {
+	it("says why it failed where a bus seems to be but no user manager answers", async () => {
+		const empty = mkdtempSync(join(tmpdir(), "lsp-no-manager-"));
+		writeFileSync(join(empty, "bus"), "");
+		try {
+			const failing = await scopeSettingHere({
+				...process.env,
+				XDG_RUNTIME_DIR: empty,
+				DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(empty, "bus")}`,
+			});
+
+			expect(failing.unmade).toBeTruthy();
+			expect(serverStart(["tsc"], failing)).toEqual({
+				command: "tsc",
+				args: [],
+			});
+		} finally {
+			rmSync(empty, { recursive: true, force: true });
+		}
+	});
+
+	it("started where the user manager answers", () => {
+		expect(here.unmade).toBeUndefined();
+	});
+});
+
+describe.skipIf(!scoped)("a language server started in its scope", () => {
 	let dir: string;
 	let config: ServerConfig;
 	let server: StandaloneServer | undefined;
+
+	const sandboxed = process.env.XDG_RUNTIME_DIR;
+	beforeAll(() => {
+		process.env.XDG_RUNTIME_DIR = runtime;
+	});
+	afterAll(() => {
+		if (sandboxed === undefined) delete process.env.XDG_RUNTIME_DIR;
+		else process.env.XDG_RUNTIME_DIR = sandboxed;
+	});
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "lsp-own-scope-"));
@@ -126,88 +187,84 @@ describe("a language server started where it runs", () => {
 	afterEach(async () => {
 		await server?.dispose();
 		server = undefined;
+		delete process.env.FAKE_LEAVE_BEHIND;
 		rmSync(dir, { recursive: true, force: true });
 	});
 
-	// The tests' runtime folder is a sandbox, where no user manager
-	// answers, so these start with the user's own, as a pi would.
-	const runtime =
-		process.getuid === undefined ? undefined : `/run/user/${process.getuid()}`;
-	const sandboxed = process.env.XDG_RUNTIME_DIR;
-	beforeAll(() => {
-		if (runtime !== undefined) process.env.XDG_RUNTIME_DIR = runtime;
-	});
-	afterAll(() => {
-		process.env.XDG_RUNTIME_DIR = sandboxed;
-	});
-
-	const here = scopeSettingHere();
-	const scoped =
-		serverStart(["true"], {
-			...here,
-			env: { ...here.env, XDG_RUNTIME_DIR: runtime },
-		}).scope !== undefined;
-
-	/** The cgroup the fixture found itself in, its last line's path. */
-	const serverCgroup = (): string =>
-		readFileSync(join(dir, "starts.log.cgroup"), "utf8")
+	/** A cgroup file's path, from its line for the unified hierarchy. */
+	const pathOf = (text: string): string =>
+		text
 			.split("\n")
 			.find((line) => line.startsWith("0::"))
 			?.slice(3) ?? "";
+	const serverCgroup = (): string =>
+		pathOf(readFileSync(join(dir, "starts.log.cgroup"), "utf8"));
 
-	it.skipIf(!scoped)(
-		"runs in a scope of its own in the slice of the pi that started it",
-		async () => {
-			server = await StandaloneServer.start(config, dir, process.execPath);
+	it("runs in a scope of its own beside the pi that started it", async () => {
+		// pi's placement may move this worker as it runs, so where it was
+		// as the server started is either where it was before or after.
+		const ownNow = () => pathOf(readFileSync("/proc/self/cgroup", "utf8"));
+		const before = ownNow();
+		server = await StandaloneServer.start(config, dir, process.execPath);
+		const after = ownNow();
 
-			const steps = serverCgroup().split("/");
-			expect(steps.at(-1)).toMatch(/^pi-lsp-\d+-[0-9a-f]{8}\.scope$/u);
-			expect(steps.at(-2)).toBe(sliceOf(here.cgroup ?? ""));
-		},
-		15_000,
-	);
+		const cgroup = serverCgroup();
+		expect(cgroup.split("/").at(-1)).toMatch(
+			/^pi-lsp-\d+-[0-9a-f]{8}\.scope$/u,
+		);
+		expect([dirname(before), dirname(after)]).toContain(dirname(cgroup));
+	}, 15_000);
 
-	it.skipIf(!scoped)(
-		"runs a fenced one in a scope of its own too, as its fence launches it",
-		async () => {
-			const words = (given: readonly string[]) =>
-				given.map((word) => `'${word.replaceAll("'", `'\\''`)}'`).join(" ");
-			server = await StandaloneServer.start(
-				config,
-				dir,
-				process.execPath,
-				{
-					key: "fence|test",
-					launch: async (given) => ({
-						text: `exec ${words(given)}`,
-						env: process.env,
-					}),
-					refuses: () => undefined,
-				},
-				undefined,
-				() => "bash",
-			);
-
-			expect(serverCgroup().split("/").at(-1)).toMatch(/^pi-lsp-.*\.scope$/u);
-		},
-		15_000,
-	);
-
-	// Last here: a failed scope is remembered for the rest of the process.
-	it("starts again directly when its scope fails to start", async () => {
+	it("runs a fenced one in a scope of its own, its fence's text read by bash alone", async () => {
+		const quoted = (given: readonly string[]) =>
+			given.map((word) => `'${word.replaceAll("'", `'\\''`)}'`).join(" ");
+		const seen = join(dir, "seen");
 		server = await StandaloneServer.start(
 			config,
 			dir,
 			process.execPath,
+			{
+				key: "fence|test",
+				// Its own pid and the pipe pi holds for its life, as a fence's
+				// watcher reads them: what systemd would expand, it mustn't.
+				launch: async (given) => ({
+					text: `[ -e /proc/$$/fd/3 ] && echo "\${BASH_VERSION:+bash}" > '${seen}'; exec ${quoted(given)}`,
+					env: process.env,
+				}),
+				refuses: () => undefined,
+			},
 			undefined,
-			undefined,
-			undefined,
-			() =>
-				linux({ find: () => "false", cgroup: here.cgroup ?? linux().cgroup }),
+			() => "bash",
 		);
 
-		expect(server.serverName).toBe("fake");
-		if (existsSync("/proc/self/cgroup"))
-			expect(serverCgroup().split("/").at(-1)).not.toMatch(/^pi-lsp-/u);
+		expect(readFileSync(seen, "utf8")).toBe("bash\n");
+		expect(serverCgroup().split("/").at(-1)).toMatch(/^pi-lsp-.*\.scope$/u);
+	}, 15_000);
+
+	it("ends what it left running in its scope once it has gone", async () => {
+		process.env.FAKE_LEAVE_BEHIND = "1";
+		server = await StandaloneServer.start(config, dir, process.execPath);
+		const left = Number(readFileSync(join(dir, "starts.log.left"), "utf8"));
+		const scope = serverCgroup().split("/").at(-1) ?? "";
+
+		await server.dispose();
+		server = undefined;
+
+		await until("the process it left to end", () => !alive(left), 10_000);
+		const state = spawnSync("systemctl", ["--user", "is-active", scope], {
+			encoding: "utf8",
+		});
+		expect(state.stdout.trim()).not.toBe("active");
 	}, 30_000);
 });
+
+/** Whether the process `pid` still runs. */
+function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		// No such process: it has gone.
+		return false;
+	}
+}

@@ -9,7 +9,9 @@
  *
  * It writes the processId its initialize named beside the log, as
  * `<log>.pid`, and its own cgroup, where the system has them, as
- * `<log>.cgroup`. With FAKE_INIT_ERROR set it says so on its error output
+ * `<log>.cgroup`. With FAKE_LEAVE_BEHIND set it starts a process of its
+ * own that outlives it, in a session of its own, its pid beside the log
+ * as `<log>.left`. With FAKE_INIT_ERROR set it says so on its error output
  * and answers initialize with that error instead; with FAKE_INIT_EXIT
  * set it says that and exits instead, as a server that crashes as it
  * starts. A rename answers with an edit to the file FAKE_RENAME_PATH
@@ -17,6 +19,7 @@
  * document is told of is written beside the log, as `<log>.changed`.
  */
 
+import { spawn } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
@@ -47,6 +50,18 @@ connection.onRequest("initialize", (params) => {
 	writeFileSync(`${log}.pid`, JSON.stringify(params.processId));
 	if (existsSync("/proc/self/cgroup"))
 		writeFileSync(`${log}.cgroup`, readFileSync("/proc/self/cgroup", "utf8"));
+	if (process.env.FAKE_LEAVE_BEHIND) {
+		const left = spawn(
+			process.execPath,
+			["-e", "setInterval(() => {}, 1000)"],
+			{
+				detached: true,
+				stdio: "ignore",
+			},
+		);
+		left.unref();
+		writeFileSync(`${log}.left`, String(left.pid));
+	}
 	const crashing = process.env.FAKE_INIT_EXIT;
 	if (crashing) {
 		process.stderr.write(`${crashing}\n`, () => process.exit(1));

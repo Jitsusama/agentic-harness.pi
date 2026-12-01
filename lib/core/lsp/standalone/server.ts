@@ -79,9 +79,9 @@ import {
 import { answerClientRequests, CLIENT_CAPABILITIES } from "./handshake.ts";
 import { type Refuses, readJudged } from "./judged-files.ts";
 import {
+	endScope,
 	type ScopeSetting,
 	type ServerStart,
-	scopeFailed,
 	scopeSettingHere,
 	serverStart,
 } from "./own-scope.ts";
@@ -139,8 +139,7 @@ export class StandaloneServer {
 	 * The bash that runs the fence's text runs outside it, so it is the
 	 * system's own, from `bash`, never one found on the session's PATH.
 	 * It runs in a scope of its own in pi's slice where systemd can make
-	 * one (own-scope.ts), and one that fails to start there is started
-	 * again directly, as is every server after it in this process.
+	 * one (own-scope.ts), and the scope is stopped once it exits.
 	 */
 	static async start(
 		config: ServerConfig,
@@ -149,7 +148,7 @@ export class StandaloneServer {
 		fence?: LspFence,
 		graceMs: number = END_GRACE_MS,
 		bash: () => string | undefined = () => systemProgram("bash"),
-		scopes: () => ScopeSetting = scopeSettingHere,
+		scopes: () => Promise<ScopeSetting> = scopeSettingHere,
 	): Promise<StandaloneServer> {
 		const words = [binaryPath, ...config.args];
 		const fenced = await fence?.launch(words);
@@ -161,38 +160,25 @@ export class StandaloneServer {
 			throw new Error(
 				`${config.name} won't start: no bash lies where only the system's administrator can put one, to run its fence`,
 			);
-		const [command, ...args]: [string, ...string[]] =
+		const launched: [string, ...string[]] =
 			fenced && shell
 				? [shell, "-c", fenced.text]
 				: [binaryPath, ...config.args];
-		const here = scopes();
+		const here = await scopes();
 		// A fenced server's systemd-run starts with the fence's environment,
 		// so it is that which must say where the user manager is.
 		const placed = serverStart(
-			[command, ...args],
+			launched,
 			fenced ? { ...here, env: fenced.env } : here,
 		);
-		try {
-			return await StandaloneServer.spawned(
-				config,
-				root,
-				fence,
-				fenced,
-				placed,
-				graceMs,
-			);
-		} catch (error) {
-			if (placed.scope === undefined) throw error;
-			scopeFailed(error instanceof Error ? error.message : String(error));
-			return await StandaloneServer.spawned(
-				config,
-				root,
-				fence,
-				fenced,
-				{ command, args },
-				graceMs,
-			);
-		}
+		return await StandaloneServer.spawned(
+			config,
+			root,
+			fence,
+			fenced,
+			placed,
+			graceMs,
+		);
 	}
 
 	/**
@@ -226,6 +212,8 @@ export class StandaloneServer {
 		// Under withPi, so pi's placement never writes it into jobs before
 		// systemd-run moves it into its scope, which would empty the scope.
 		const child = placed.scope ? withPi(spawning) : spawning();
+		const { scope } = placed;
+		if (scope) child.once("exit", () => endScope(scope));
 		// Its far end closes as the group ends.
 		child.stdio[3]?.on("error", () => {});
 		const end = fenced
