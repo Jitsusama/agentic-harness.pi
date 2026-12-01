@@ -51,9 +51,11 @@ import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
 import { formatSize } from "../../lib/internal/quest/workspace/footprint.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
+	type KnownSecret,
 	knownSecrets,
 	scrubSecrets,
 } from "../../lib/internal/secrets/secrets.ts";
+import { looksLikeSecret } from "../../lib/internal/secrets/words.ts";
 import {
 	authOf,
 	type CarriedAuth,
@@ -468,9 +470,9 @@ async function settleAuth(
 			allowNetwork: false,
 		});
 		const error = settled.errors.get(provider);
-		return error ? reasonOf(ctx, error) : undefined;
+		return error ? reasonOf(ctx, provider, error) : undefined;
 	} catch (error) {
-		return reasonOf(ctx, error);
+		return reasonOf(ctx, provider, error);
 	}
 }
 
@@ -478,21 +480,54 @@ async function settleAuth(
  * Why settling failed, as a tell may say it to the log, the window and
  * the orchestrator: its first line with words on it, scrubbed and then
  * cut, since a key's resolving fails with whatever its tool last
- * printed. The secrets it knows by value are the process's and, in a
- * host, the conversation's own, which `putBackAuth` may have just set.
+ * printed.
  */
-function reasonOf(ctx: SetBackContext, error: unknown): string {
+function reasonOf(
+	ctx: SetBackContext,
+	provider: string,
+	error: unknown,
+): string {
 	const said = error instanceof Error ? error.message : String(error);
 	const first =
 		said
 			.split("\n")
 			.map((line) => line.trim())
 			.find(Boolean) ?? "it said nothing";
-	const known = knownSecrets({
-		...process.env,
-		...sessionEnv(ctx).snapshot(),
-	});
-	return scrubSecrets(first, known).text.slice(0, SETTLE_REASON_LENGTH);
+	return scrubSecrets(first, settleSecrets(ctx, provider)).text.slice(
+		0,
+		SETTLE_REASON_LENGTH,
+	);
+}
+
+/**
+ * The secrets a settle's fault may hold, longest first: each that the
+ * process's and the conversation's environments hold, read apart so
+ * neither hides the other's under a shared name, and each the
+ * provider's own auth names, by variable whatever it is called, or
+ * written into its config.
+ */
+function settleSecrets(ctx: SetBackContext, provider: string): KnownSecret[] {
+	const env = sessionEnv(ctx).snapshot();
+	const auths = [
+		authOf(ctx.modelRegistry.getRegisteredProviderConfig?.(provider), env),
+		rememberedAuth(provider),
+	];
+	const own: KnownSecret[] = [];
+	for (const auth of auths) {
+		if (!auth) continue;
+		for (const [name, value] of Object.entries(auth.variables)) {
+			own.push({ name, value });
+		}
+		const { apiKey, headers = {} } = auth.config ?? {};
+		for (const written of [apiKey ?? "", ...Object.values(headers)]) {
+			for (const word of written.split(/\s+/)) {
+				if (looksLikeSecret(word)) own.push({ name: provider, value: word });
+			}
+		}
+	}
+	return [...knownSecrets(process.env), ...knownSecrets(env), ...own].sort(
+		(one, other) => other.value.length - one.value.length,
+	);
 }
 
 /**

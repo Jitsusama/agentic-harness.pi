@@ -14,6 +14,7 @@ import {
 	rollOverNow,
 	rollsOver,
 } from "../../../extensions/rollover-workflow/index.ts";
+import { installConversationEnv } from "../../../host/engine/process-env.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
 import { scrubbedMark } from "../../../lib/internal/secrets/words.ts";
 import {
@@ -24,7 +25,11 @@ import { installTestHost } from "../../support/session-host.ts";
 
 /** The variable the provider's key names, never set by anything else. */
 const KEY = "ROLLOVER_HOSTED_TEST_KEY";
+/** A variable a provider's key names, called nothing a secret is called. */
+const PLAIN = "ROLLOVER_HOSTED_TEST_WORD";
 const PROVIDER = "proxied";
+/** A key no shape gives away, known only by where it was put. */
+const SHAPELESS = "q7Z2x9LmP4vR8tK1wB6nY3cJ5hD0sF";
 
 /** A conversation on a model whose provider pi can no longer find auth for. */
 function conversation(id: string) {
@@ -68,7 +73,11 @@ function conversation(id: string) {
  * and whose provider's auth fails to settle with `fault`. Answers why
  * its tell says it could not set the model back.
  */
-async function refusedWhy(id: string, fault: string): Promise<unknown> {
+async function refusedWhy(
+	id: string,
+	fault: string,
+	registered?: { apiKey?: string; headers?: Record<string, string> },
+): Promise<unknown> {
 	const entries: { type: string; data: unknown }[] = [];
 	const pi = {
 		setModel: async () => false,
@@ -93,6 +102,7 @@ async function refusedWhy(id: string, fault: string): Promise<unknown> {
 			find: () => ({ provider: PROVIDER, id: "faux-1" }),
 			refresh: () => Promise.reject(new Error(fault)),
 			getProviderAuthStatus: () => ({ configured: false }),
+			getRegisteredProviderConfig: () => registered,
 		},
 		hasUI: false,
 		ui: { notify: () => {} },
@@ -121,6 +131,7 @@ afterEach(() => {
 	dispose = undefined;
 	forgetAuth();
 	delete process.env[KEY];
+	delete process.env[PLAIN];
 });
 
 describe("rollover in a host", () => {
@@ -147,10 +158,33 @@ describe("rollover in a host", () => {
 	it("scrubs the conversation's own key from why settling its auth failed", async () => {
 		const test = installTestHost();
 		dispose = test.dispose;
-		const key = "q7Z2x9LmP4vR8tK1wB6nY3cJ5hD0sF";
-		test.host.env("a").set(KEY, key);
+		test.host.env("a").set(KEY, SHAPELESS);
 
-		const why = await refusedWhy("a", `its tool printed ${key}`);
+		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`);
+
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(KEY)}`);
+	});
+
+	it("scrubs it through the host's own view of process.env", async () => {
+		const test = installTestHost();
+		dispose = test.dispose;
+		test.host.env("a").set(KEY, SHAPELESS);
+		const restore = installConversationEnv(test.host);
+
+		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`).finally(
+			restore,
+		);
+
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(KEY)}`);
+	});
+
+	it("scrubs the host's key when the conversation holds another under its name", async () => {
+		const test = installTestHost();
+		dispose = test.dispose;
+		process.env[KEY] = SHAPELESS;
+		test.host.env("a").set(KEY, "n4Wq8Rt2Yp6Lk0Jh3Gf5Ds9Az1Xc7V");
+
+		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`);
 
 		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(KEY)}`);
 	});
@@ -177,6 +211,24 @@ describe("why settling auth failed, on plain pi", () => {
 		expect(why).toBe(
 			`${REFUSED}${`${lead} ${scrubbedMark("Anthropic key")}`.slice(0, 160)}`,
 		);
+	});
+
+	it("scrubs a key its provider's key names, whatever its variable is called", async () => {
+		process.env[PLAIN] = SHAPELESS;
+
+		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`, {
+			apiKey: `$${PLAIN}`,
+		});
+
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PLAIN)}`);
+	});
+
+	it("scrubs a key written into its provider's config", async () => {
+		const why = await refusedWhy("a", `its tool printed ${SHAPELESS}`, {
+			headers: { authorization: `Bearer ${SHAPELESS}` },
+		});
+
+		expect(why).toBe(`${REFUSED}its tool printed ${scrubbedMark(PROVIDER)}`);
 	});
 
 	it("says the first line with words on it", async () => {
