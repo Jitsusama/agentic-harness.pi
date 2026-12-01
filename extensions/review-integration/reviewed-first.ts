@@ -171,6 +171,16 @@ const RENAMED = "Branch: renamed ";
 
 /** How git's reflog says a branch was copied, its entries older than this the source's. */
 const COPIED = "Branch: copied ";
+/**
+ * How git words a reflog entry that brought work to a branch already
+ * made: a reset, a `branch -f` or `checkout -B`, and a fast-forward by
+ * merge or pull.
+ */
+const BROUGHT_LATER = [
+	/^reset: moving to /u,
+	/^branch: Reset to /u,
+	/: Fast-forward$/u,
+];
 
 /** How many of the branches holding a change's reviewed commits a refusal names. */
 const HOLDERS_NAMED = 3;
@@ -598,14 +608,19 @@ async function rangeOf(
 	if (kept === undefined) return undefined;
 	const own = new Set(kept);
 	const shared = all.filter((sha) => !own.has(sha));
-	const forwarded = await forwardedOf(
-		list,
-		held,
-		arrivals,
-		all,
-		shared,
-		others.commits.length,
-	);
+	// A crowded clone's other branches are seen only where their tips
+	// point into the range, so nothing there counts as forwarded.
+	const forwarded = crowded
+		? []
+		: await forwardedOf(
+				list,
+				() => localTips(git, head, branch),
+				held,
+				arrivals,
+				all,
+				shared,
+				others.commits.length,
+			);
 	if (forwarded === undefined) return undefined;
 	return {
 		commits: all.filter((sha) => own.has(sha)),
@@ -680,7 +695,7 @@ async function rebasedReviewed(
  * Whether a council held on the hosted change itself in the last
  * CARRIED_FOR_MS read an earlier head of it whose change, replayed onto
  * where the change leaves its base now, gives the tree of its head or
- * of one of its own commits, or of a shared one above an own one: a
+ * of one of its own commits, or of a forwarded one (`forwardedOf`): a
  * rebase the checkout's reflogs don't recall, with nothing moved but
  * the base. `read.forwarded` is read from the change as it stands now,
  * since that is what the replay is compared with.
@@ -1362,17 +1377,45 @@ async function namesItsOwnRemote(
 }
 
 /**
+ * The tips of the checkout's own branches but `branch` that don't hold
+ * `head`: a lower change of a stack is one, wherever it was pushed.
+ */
+async function localTips(
+	git: (...args: string[]) => ReturnType<Exec>,
+	head: string,
+	branch: string,
+): Promise<string[] | undefined> {
+	const refs = await git(
+		"for-each-ref",
+		"--format=%(objectname) %(refname:lstrip=2)",
+		`--no-contains=${head}`,
+		"refs/heads",
+	);
+	if (refs.code !== 0) return undefined;
+	return refs.stdout
+		.split("\n")
+		.map((line) => line.split(" "))
+		.flatMap(([commit, name]) =>
+			commit && name && COMMIT_ID.test(commit) && name !== branch
+				? [commit]
+				: [],
+		);
+}
+
+/**
  * Of `shared`, those only a fast-forward or reset brought: no remote
- * branch or merge holds them (`held`), and they lie above what the
- * branch was made, copied or rebased from, as a fix built on a side
- * branch and fast-forwarded in does. None where the reflog doesn't
- * reach back to the branch's making, since then where it was cut from
- * is unknown, nor where every arrival is a making or a rebase's onto.
- * `othersCount` is how many commits the arrivals and `held` mark
- * another's together; `list` lists the range without those named.
+ * branch, merge or other branch of the checkout's holds them (`held`,
+ * `tips`), and they lie above what the branch was made, copied or
+ * rebased from, as a fix built on a side branch since deleted and
+ * fast-forwarded in does. None where the reflog doesn't reach back to
+ * the branch's making, since then where it was cut from is unknown, nor
+ * where every arrival is a making or a rebase's onto. `othersCount` is
+ * how many commits the arrivals and `held` mark another's together;
+ * `list` lists the range without those named.
  */
 async function forwardedOf(
 	list: (...without: string[]) => Promise<string[] | undefined>,
+	tips: () => Promise<string[] | undefined>,
 	held: { commits: string[]; names: string[] },
 	arrivals: Arrivals | undefined,
 	all: readonly string[],
@@ -1383,7 +1426,10 @@ async function forwardedOf(
 	const cutFrom = arrivals.found.filter(({ said }) => !broughtLater(said));
 	const firm = withArrivals(held, cutFrom, all);
 	if (firm.commits.length === othersCount) return [];
-	const kept = firm.commits.length > 0 ? await list(...firm.commits) : all;
+	const others = await tips();
+	if (others === undefined) return undefined;
+	const without = [...firm.commits, ...others];
+	const kept = without.length > 0 ? await list(...without) : all;
 	if (kept === undefined) return undefined;
 	const ownButForwarding = new Set(kept);
 	return shared.filter((sha) => ownButForwarding.has(sha));
@@ -1391,15 +1437,12 @@ async function forwardedOf(
 
 /**
  * Whether a reflog entry brought work after the branch was made: a
- * fast-forward, reset, `branch -f` or `checkout -B`, rather than its
- * making, its copying or a rebase's onto.
+ * fast-forward, reset, `branch -f` or `checkout -B`. Any other entry,
+ * one git words otherwise or a hand wrote, counts as what the branch was
+ * cut from, as its making, its copying and a rebase's onto do.
  */
 function broughtLater(said: string): boolean {
-	return !(
-		said.startsWith(MADE) ||
-		said.startsWith(COPIED) ||
-		REBASED.test(said)
-	);
+	return BROUGHT_LATER.some((brought) => brought.test(said));
 }
 
 /**

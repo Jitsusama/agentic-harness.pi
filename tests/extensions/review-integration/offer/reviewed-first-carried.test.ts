@@ -24,6 +24,32 @@ import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 
 const REPO = "delta:shop/world";
 
+/** More remote branches than a range asks about, so the clone is crowded. */
+const CROWDING_BRANCHES = 301;
+
+/** Crowd the clone at `cwd` with remote branches, each a commit on `parent`. */
+function crowd(cwd: string, parent: string): Promise<void> {
+	const stream = Array.from({ length: CROWDING_BRANCHES }, (_, at) => {
+		const message = `beside-${at}\n`;
+		return [
+			`commit refs/remotes/origin/beside-${String(at).padStart(3, "0")}`,
+			"committer Test <test@example.com> 1700000000 +0000",
+			`data ${message.length}`,
+			message,
+			`from ${parent}`,
+			"",
+		].join("\n");
+	}).join("\n");
+	return new Promise((done, fail) => {
+		const child = execFile(
+			"git",
+			["-C", cwd, "fast-import", "--quiet"],
+			(error) => (error ? fail(error) : done()),
+		);
+		child.stdin?.end(stream);
+	});
+}
+
 /** A day and an hour, past how long a council on a change carries. */
 const PAST_A_DAY_MS = 25 * 60 * 60 * 1000;
 
@@ -333,19 +359,84 @@ describe("carrying a council held on a change across work fast-forwarded in from
 		return lower;
 	};
 
+	/** The refusal of work another branch holds, never that of a range unread. */
+	const ANOTHERS = "so they count as that work's, not this change's";
+	const upper = () =>
+		councilFirst(exec, { ...topic(change), head: "upper" }, "ready");
+
 	it("holds the upper change when the council held on it read only the lower one", async () => {
 		await councilOn(change, await stacked());
 
-		expect(
-			await councilFirst(exec, { ...topic(change), head: "upper" }, "ready"),
-		).toContain("main..upper isn't ready");
+		expect(await upper()).toContain(ANOTHERS);
 	});
 
 	it("holds the upper change when a stack round held on it read only the lower one", async () => {
 		await stackOn(change, [await stacked()]);
 
-		expect(
-			await councilFirst(exec, { ...topic(change), head: "upper" }, "ready"),
-		).toContain("main..upper isn't ready");
+		expect(await upper()).toContain(ANOTHERS);
+	});
+
+	/** An upper change made from main and then reset onto `onto`, its own commit above. */
+	const resetOnto = async (onto: string, how = "reset") => {
+		await git(repo, "switch", "-qc", "upper", "main");
+		if (how === "reset") await git(repo, "reset", "-q", "--hard", onto);
+		else {
+			await git(repo, "update-ref", "-m", how, "refs/heads/upper", onto);
+			await git(repo, "reset", "-q", "--hard");
+		}
+		writeFileSync(join(repo, "up"), "up\n");
+		await git(repo, "add", "up");
+		await git(repo, "commit", "-qm", "up");
+	};
+
+	/** A lower change of a stack, its branch kept; its head. */
+	const lowerKept = async () => {
+		await git(repo, "switch", "-qc", "lower", "main");
+		writeFileSync(join(repo, "low"), "low\n");
+		await git(repo, "add", "low");
+		await git(repo, "commit", "-qm", "low");
+		return git(repo, "rev-parse", "HEAD");
+	};
+
+	it("holds an upper change reset onto a lower one whose branch is kept, when the council read only the lower", async () => {
+		const lower = await lowerKept();
+		await resetOnto("lower");
+		await councilOn(change, lower);
+
+		expect(await upper()).toContain(ANOTHERS);
+	});
+
+	it("lets an upper change through, reset onto work whose branch is gone, when the council read that work", async () => {
+		const lower = await lowerKept();
+		await resetOnto("lower");
+		await git(repo, "update-ref", "-d", "refs/heads/lower");
+		await councilOn(change, lower);
+
+		expect(await upper()).toBeUndefined();
+	});
+
+	it("holds an upper change whose reflog words its arrival as git never does", async () => {
+		const lower = await lowerKept();
+		await resetOnto("lower", "moved by hand");
+		await git(repo, "update-ref", "-d", "refs/heads/lower");
+		await councilOn(change, lower);
+
+		expect(await upper()).toContain(ANOTHERS);
+	});
+
+	it("holds an upper change reset onto another's pushed work in a crowded clone", async () => {
+		const lower = await lowerKept();
+		writeFileSync(join(repo, "lower-on"), "on\n");
+		await git(repo, "add", "lower-on");
+		await git(repo, "commit", "-qm", "lower on");
+		// Pushed with its tip above the commit the upper change is reset onto,
+		// so no remote branch's tip points into the upper change's range.
+		await git(repo, "update-ref", "refs/remotes/origin/lower", "lower");
+		await resetOnto(lower);
+		await git(repo, "update-ref", "-d", "refs/heads/lower");
+		await crowd(repo, await git(repo, "rev-parse", "main"));
+		await councilOn(change, lower);
+
+		expect(await upper()).toContain(ANOTHERS);
 	});
 });
