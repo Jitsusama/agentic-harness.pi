@@ -34,6 +34,7 @@ import {
 	setProgressSource,
 	stoppingFromOutside,
 } from "../../../lib/internal/away/state.ts";
+import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	leaveSession,
@@ -239,6 +240,7 @@ function activate({
 	};
 	return {
 		fire,
+		events,
 		said,
 		entries,
 		wakeable,
@@ -1037,6 +1039,34 @@ describe("across the machine", () => {
 
 		expect(answer).toContain("Away mode stays on");
 		expect(isAway(), "text the model read is no one's word").toBe(true);
+		expect(readMachineWord()?.away).toBeDefined();
+	});
+
+	// On 1 December Joel left and came back through the void, each from
+	// the launcher, and only his leaving took.
+	it("ends the absence everywhere when the person says from the launcher, in the void, that they are back", async () => {
+		const theVoid = activate({ cwd: join(homedir(), ".local/state/void") });
+		await theVoid.fire("session_start");
+		await theVoid.goAway("going to sleep for the night");
+		expect(readMachineWord()?.away, "the others go away").toBeDefined();
+		aSecondLater();
+
+		theVoid.events.emit(PERSON_TALKED, {});
+		const answer = await theVoid.sayBack();
+
+		expect(answer).not.toContain("Away mode stays on");
+		expect(readMachineWord()?.away, "ended everywhere").toBeUndefined();
+	});
+
+	it("ends nothing by the person's words from the launcher alone", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		aSecondLater();
+
+		pi.events.emit(PERSON_TALKED, { intoRun: true });
+
+		expect(isAway(), "until the model passes on a return").toBe(true);
 		expect(readMachineWord()?.away).toBeDefined();
 	});
 
