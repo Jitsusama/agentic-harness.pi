@@ -760,6 +760,7 @@ interface Waits {
 function stopJoining(dir: string, waits: Waits): void {
 	const at = recordDirKey(dir);
 	if (waits.on !== undefined && asked.get(at) === waits.on) asked.delete(at);
+	waits.on?.drop();
 }
 
 // The `treesHeldByNow` readings that ran late and run on, by folder and
@@ -797,11 +798,7 @@ async function readNow(
 	const through = recordWritesSoFar();
 	const letGo = holdRecordWrites(dir, through);
 	const at = recordDirKey(dir);
-	const mine: AskedReading = {
-		through,
-		since: Date.now(),
-		read: recordsOff(dir),
-	};
+	const mine = askedReading(through, recordsOff(dir));
 	asked.set(at, mine);
 	waits.on = mine;
 	const ended = (): void => {
@@ -834,8 +831,12 @@ async function readNow(
  * asking at once on a busy machine then share one reading rather than
  * run two beside the shared one. A reading under way past the hung
  * bound, or past a caller's whole wait (stopJoining), is not joined, so
- * one that never lands holds no ask after it; one that fails leaves
- * this ask to read again. It `waits` on the one it joins.
+ * one that never lands holds no ask after it, and a caller giving up
+ * lets go of the asks already waiting on it too. A reading begun too
+ * near the folder's last write to vouch for anyone, or a stamp that
+ * can't be read, is not waited on, since this ask would only read again
+ * after. One that fails leaves this ask to read again. It `waits` on
+ * the one it joins.
  */
 async function joinedReading(
 	dir: string,
@@ -848,6 +849,9 @@ async function joinedReading(
 	if (under === undefined || Date.now() - under.since > HUNG_AFTER_MS) {
 		return undefined;
 	}
+	// Written too near the reading's start for it to vouch for any ask, so
+	// one waiting on it would only read again after.
+	if (under.since - folder.writtenAt < RACY_MS) return undefined;
 	// Held from the reading's own start, as it holds them, and before this
 	// ask looks at the stamp, so a shared reading landing meanwhile can't
 	// let go of one it never saw.
@@ -855,7 +859,10 @@ async function joinedReading(
 	waits.on = under;
 	try {
 		const seen = await recordsStampOff(dir);
-		const read = await under.read;
+		if (seen === undefined) return undefined;
+		// A reading a caller gave up on lets its joiners go, to read afresh.
+		const read = await Promise.race([under.read, under.dropped]);
+		if (read === undefined) return undefined;
 		if (vouchesFor(read, seen)) {
 			return await heldAfter(dir, session, read, folder, under, started);
 		}
@@ -914,6 +921,23 @@ interface AskedReading {
 	readonly through: number;
 	readonly since: number;
 	readonly read: Promise<RecordsRead>;
+	/** Settles, with nothing, once a caller gives up on it (stopJoining). */
+	readonly dropped: Promise<undefined>;
+	readonly drop: () => void;
+}
+
+/** The asks' reading `read`, begun now, holding writes from `through`. */
+function askedReading(
+	through: number,
+	read: Promise<RecordsRead>,
+): AskedReading {
+	let drop = (): void => {
+		// Replaced at once by the promise's own.
+	};
+	const dropped = new Promise<undefined>((settle) => {
+		drop = () => settle(undefined);
+	});
+	return { through, since: Date.now(), read, dropped, drop };
 }
 
 // The `treesHeldByNow` reading under way of each folder, which an ask

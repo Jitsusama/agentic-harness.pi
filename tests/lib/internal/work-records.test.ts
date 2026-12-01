@@ -1312,6 +1312,55 @@ describe("the work broker's records", () => {
 		).toEqual([two]);
 	});
 
+	it("let a caller that asks once and joined a reading go to read for itself once another's caller gives up on it", async () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const one = join(root, "trees", "one");
+		const two = join(root, "trees", "two");
+		recorded(dir, one, ["s-1"]);
+		settled(dir);
+		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		recordedElsewhere(dir, two, ["s-2"]);
+		settled(dir);
+
+		disk.holdListing(dir, true);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const first = treesHeldByNow("s-1", dir).catch(String);
+		await disk.listingHeld();
+		// Joined, with a wait far past the first's.
+		const second = treesHeldByNow("s-2", dir, 10 * 60_000);
+		vi.advanceTimersByTime(60_000);
+		vi.useRealTimers();
+		expect(await first).toContain("weren't read");
+
+		expect(
+			await second,
+			"let go of the reading the first gave up on, and read for itself",
+		).toEqual([two]);
+		disk.letListingGo();
+	});
+
+	it("read at once for a caller that asks once beside a reading begun just after a write, which can't vouch for it", async () => {
+		const root = mkdtempSync(join(tmpdir(), "records-"));
+		const dir = join(root, "cut");
+		const one = join(root, "trees", "one");
+		const two = join(root, "trees", "two");
+		recorded(dir, one, ["s-1"]);
+		settled(dir);
+		expect(treesHeldBy("s-1", dir)).toEqual([one]);
+		recordedElsewhere(dir, two, ["s-2"]);
+
+		disk.holdListing(dir, true);
+		const first = treesHeldByNow("s-1", dir);
+		await disk.listingHeld();
+		// A wait far past the test's, so a joiner would hang on the held listing.
+		const second = await treesHeldByNow("s-2", dir, 10 * 60_000);
+		disk.letListingGo();
+
+		expect(second, "read beside the first, not after it").toEqual([two]);
+		expect(await first).toEqual([one]);
+	});
+
 	it("read again for a caller that asks once beside a reading that first looked at the folder just after a write", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		const root = mkdtempSync(join(tmpdir(), "records-"));
