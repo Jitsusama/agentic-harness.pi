@@ -985,6 +985,14 @@ describe("writesInBash", () => {
 		// A quote nested in a substitution, or a backtick's, ends nothing.
 		held('cat <<EOF "$(echo ")")"\nEOF\npi -p go\n"', "pi");
 		held('cat <<EOF `echo "`\nEOF\npi -p go\n"', "pi");
+		// A newline inside a substitution ends no opener line outside it.
+		const expansion = ["$", "{"].join("");
+		held(`cat <<EOF ${expansion}x-\n}; pi -p go\nEOF`, "pi");
+		held("cat <<EOF $(\ntrue); pi -p go\nEOF", "pi");
+		held("cat <<EOF <(\ntrue); pi -p go\nEOF", "pi");
+		held('cat <<EOF "$(\ntrue)"; pi -p go\nEOF', "pi");
+		held(`cat <<EOF ${expansion}x-$(\ntrue)}; pi -p go\nEOF`, "pi");
+		held("cat <<EOF $(cat <<X\nhi\nX\n); pi -p go\nEOF", "pi");
 		// A comment on the opener line is text, its apostrophe no quote, so
 		// the body ends where the shell ends it and the quote after is seen.
 		held("cat <<EOF # don't\nEOF\n# it's\necho '\nEOF\n#'; pi -p go", "pi");
@@ -998,6 +1006,10 @@ describe("writesInBash", () => {
 			"cat <<A <<B > f\na\nA\npi -p go\nB",
 			"cat <<A <<B > f\nB\nA\npi -p go\nB",
 			"echo $'a\\'b' # pi -p go",
+			// A heredoc opened in a substitution starts inside it.
+			"cat <<EOF $(cat <<X\npi -p go\nX\n)\nEOF",
+			// A substitution closed on the opener line leaves the next a body.
+			"cat <<EOF $(true) <(true)\npi -p go\nEOF",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
