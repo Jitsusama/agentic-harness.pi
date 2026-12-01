@@ -695,57 +695,67 @@ describe.runIf(process.platform === "linux")("reaping real processes", () => {
 
 	it("ends a detached shell and the command it started", async () => {
 		const id = `reap-${process.pid}-${Date.now()}`;
-		child = spawn("sh", ["-c", "sleep 60 & exec sleep 60"], {
-			detached: true,
-			stdio: "ignore",
-			env: {
-				PATH: process.env.PATH,
-				...conversationMarker(id, { key: id, mark: ownerMark() }),
-			},
+		const shell = spawnPair({
+			PATH: process.env.PATH,
+			...conversationMarker(id, { key: id, mark: ownerMark() }),
 		});
-		const exited = new Promise((resolve) => child?.once("exit", resolve));
-		await waitForMarked(id, 2);
+		child = shell.child;
+		await shell.started;
+		expect(await markedCount(id), "the shell and its command").toBe(2);
 		const reaped = await reapToolChildren(id);
 		expect(reaped.groups, "the shell's own group").toEqual([child.pid]);
-		await exited;
-		await waitForMarked(id, 0);
+		await shell.gone;
+		expect(await markedCount(id), "none left").toBe(0);
 	});
 
 	it("ends what a host under the key that no longer runs left, by its group", async () => {
 		const id = `left-${process.pid}-${Date.now()}`;
 		// This pid, but a start no running process has: a host gone, its pid since reused.
 		const gone = { key: id, mark: `${process.pid}:0` };
-		child = spawn("sh", ["-c", "sleep 60 & exec sleep 60"], {
-			detached: true,
-			stdio: "ignore",
-			env: { PATH: process.env.PATH, ...conversationMarker(id, gone) },
+		const shell = spawnPair({
+			PATH: process.env.PATH,
+			...conversationMarker(id, gone),
 		});
-		const exited = new Promise((resolve) => child?.once("exit", resolve));
-		await waitForMarked(id, 2);
+		child = shell.child;
+		await shell.started;
+		expect(await markedCount(id), "the shell and its command").toBe(2);
 		expect(
 			(await reapLeftBehind(`${id}-other`)).groups,
 			"another key's start leaves it",
 		).toEqual([]);
 		expect((await reapLeftBehind(id)).groups).toEqual([child.pid]);
-		await exited;
-		await waitForMarked(id, 0);
+		await shell.gone;
+		expect(await markedCount(id), "none left").toBe(0);
 	});
 });
 
-const POLL_MS = 20;
-const MOST_WAIT_MS = 5000;
+/**
+ * A detached shell that starts a command behind it, then becomes another.
+ * Both hold its output open: `started` is its first line, said once the
+ * command behind it is forked, and `gone` is the output's end, once both
+ * have exited, which a process does after it lets go of its memory and
+ * so of the environment its marker is read from.
+ */
+function spawnPair(env: NodeJS.ProcessEnv): {
+	child: ChildProcess;
+	started: Promise<void>;
+	gone: Promise<void>;
+} {
+	const child = spawn("sh", ["-c", "sleep 60 & echo $!; exec sleep 60"], {
+		detached: true,
+		stdio: ["ignore", "pipe", "ignore"],
+		env,
+	});
+	const output = child.stdout;
+	if (output === null) throw new Error("the shell has no output");
+	const started = new Promise<void>((resolve) =>
+		output.once("data", () => resolve()),
+	);
+	const gone = new Promise<void>((resolve) => output.once("end", resolve));
+	return { child, started, gone };
+}
 
-/** Wait until exactly `count` processes carry the marker. */
-async function waitForMarked(id: string, count: number): Promise<void> {
-	const table = linuxProcessTable();
-	const until = Date.now() + MOST_WAIT_MS;
-	for (;;) {
-		const seen = (await marked(id, table)).length;
-		if (seen === count) return;
-		if (Date.now() > until) {
-			throw new Error(`expected ${count} marked processes, saw ${seen}`);
-		}
-		// Polling /proc: a process appears and leaves on the kernel's schedule.
-		await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-	}
+/** How many processes carry the marker now. */
+async function markedCount(id: string): Promise<number> {
+	return (await marked(id, linuxProcessTable())).length;
 }
