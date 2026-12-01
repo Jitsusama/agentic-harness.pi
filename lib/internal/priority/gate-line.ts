@@ -20,9 +20,10 @@ import {
 	closeSync,
 	constants,
 	fstatSync,
+	lstatSync,
 	openSync,
 	readdirSync,
-	readFileSync,
+	readSync,
 } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { startTicksFromProcSync } from "../process-ticks.ts";
@@ -39,6 +40,14 @@ const TICKET = /^(?:held\.)?[012]\.\d+\.(\d+)$/;
 
 /** The first pid a ticket's waiter can have: init's is 1. */
 const FIRST_WAITER = 2;
+
+/**
+ * The most of a ticket's file read. queue.rs writes `pid start who`, a
+ * pid, a tick count and a short name, well under this; a file larger is
+ * none the gate wrote, and reading it whole would be reading what anyone
+ * put there.
+ */
+const TICKET_BYTES = 256;
 
 /** The processes in the gate's line: those that wait, and those holding its turn. */
 export interface GateLine {
@@ -79,7 +88,10 @@ function startSaid(path: string, pid: number): number | undefined {
 	);
 	try {
 		if (!fstatSync(fd).isFile()) return undefined;
-		const [named, start] = readFileSync(fd, "utf8").trim().split(/\s+/);
+		const buffer = Buffer.alloc(TICKET_BYTES);
+		const size = readSync(fd, buffer, 0, TICKET_BYTES, 0);
+		if (size === TICKET_BYTES) return undefined;
+		const [named, start] = buffer.toString("utf8", 0, size).trim().split(/\s+/);
 		if (Number(named) !== pid || start === undefined) return undefined;
 		return /^\d+$/.test(start) ? Number(start) : undefined;
 	} finally {
@@ -95,7 +107,9 @@ function startSaid(path: string, pid: number): number | undefined {
  * another process starts at another tick. Each side errs where it
  * spares memory: a waiting ticket counts only once shown live, since a
  * walk counted as waiting gives up its place, and a held one stays until
- * shown dead, since the turn it holds counts as a walk.
+ * shown dead, since the turn it holds counts as a walk. A held ticket
+ * whose pid runs nothing is dead whatever its file says, so one a
+ * killed waiter left half written frees the turn.
  */
 function ticketLives(
 	said: () => number | undefined,
@@ -114,15 +128,18 @@ function ticketLives(
 	if (!held) return start !== undefined && startOf(pid) === start;
 	// A process's start can't be read at all where /proc can't, so a held
 	// ticket is shown dead only where this process's own start reads.
-	if (start === undefined || startOf(process.pid) === undefined) return true;
-	return startOf(pid) === start;
+	if (startOf(process.pid) === undefined) return true;
+	const runs = startOf(pid);
+	if (runs === undefined) return false;
+	return start === undefined || runs === start;
 }
 
 /**
  * The gate's line in the runtime folder `runtime`, of the tickets whose
  * waiter still runs, as `startOf` says when each started in ticks since
- * boot; or nothing where it keeps none there, or the folder isn't one a
- * path can name from anywhere.
+ * boot; or nothing where it keeps none there, the folder isn't one a
+ * path can name from anywhere, or it is no folder of this account's,
+ * whose tickets anyone could have written.
  */
 export function gateLineIn(
 	runtime: string | undefined,
@@ -132,6 +149,7 @@ export function gateLineIn(
 	const folder = join(runtime, GATE_QUEUE);
 	let names: string[];
 	try {
+		if (!ownFolder(runtime) || !ownFolder(folder)) return undefined;
 		names = readdirSync(folder);
 	} catch {
 		// No folder is no line: every walk holds its place, as before the
@@ -146,6 +164,16 @@ export function gateLineIn(
 			pid,
 		),
 	);
+}
+
+/**
+ * Whether `path` is a folder itself, not a link to one, that this
+ * account owns; true where the platform names no account, as Windows.
+ */
+function ownFolder(path: string): boolean {
+	const stat = lstatSync(path);
+	if (!stat.isDirectory()) return false;
+	return process.getuid === undefined || stat.uid === process.getuid();
 }
 
 /** What the queue reads of a job's processes to place it in the gate's line. */

@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -115,24 +121,67 @@ describe("World's push gate's line of walks", () => {
 	it("keeps a held ticket it can't show dead, and reads no file that isn't one", () => {
 		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
 		const queue = join(runtime, GATE_QUEUE);
-		const reads = (pid: number) => (pid === process.pid ? 1 : undefined);
+		// 1000, 1100 and 1200 run, though no ticket of theirs says when
+		// they started; 1400 has gone.
+		const starts: Record<number, number> = {
+			1000: 4,
+			1100: 4,
+			1200: 4,
+			[process.pid]: 1,
+		};
+		const reads = (pid: number) => starts[pid];
 		try {
 			mkdirSync(queue);
 			writeFileSync(join(queue, "held.2.1.1000"), "1000 soon\n");
 			// A pipe under a ticket's name would hold a plain read for good.
 			execFileSync("mkfifo", [join(queue, "1.2.1100")]);
 			execFileSync("mkfifo", [join(queue, "held.2.3.1200")]);
+			writeFileSync(join(queue, "held.2.5.1400"), "1400 ");
 			expect(gateLineIn(runtime, reads)).toEqual({
 				waiting: [],
 				holding: [1000, 1200],
 			});
 			writeFileSync(join(queue, "held.2.4.1300"), "1300 4 e\n");
 			expect(
-				gateLineIn(runtime, () => undefined)?.holding,
+				[...(gateLineIn(runtime, () => undefined)?.holding ?? [])].sort(
+					(a, b) => a - b,
+				),
 				"where no process's start reads, every held ticket stays",
-			).toEqual([1000, 1200, 1300]);
+			).toEqual([1000, 1200, 1300, 1400]);
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("reads no more of a ticket than the gate writes", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		const starts: Record<number, number> = { 500: 7, 600: 7 };
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(queue, "1.1.500"), "500 7 git\n");
+			writeFileSync(join(queue, "1.2.600"), `600 7 ${"x".repeat(4096)}\n`);
+			expect(gateLineIn(runtime, (pid) => starts[pid])).toEqual({
+				waiting: [500],
+				holding: [],
+			});
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("reads no line from a queue folder that is a link", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const elsewhere = mkdtempSync(join(tmpdir(), "gate-elsewhere-"));
+		try {
+			writeFileSync(join(elsewhere, "held.2.1.500"), "500 7 git\n");
+			symlinkSync(elsewhere, join(runtime, GATE_QUEUE));
+			expect(
+				gateLineIn(runtime, (pid) => (pid === 500 ? 7 : 1)),
+			).toBeUndefined();
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+			rmSync(elsewhere, { recursive: true, force: true });
 		}
 	});
 
