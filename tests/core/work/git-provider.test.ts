@@ -18,10 +18,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RepoLocator } from "../../../lib/core/review/index.ts";
-import { createGitTreeProvider } from "../../../lib/core/work/providers/git.ts";
+import {
+	createGitTreeProvider,
+	namesTheCutGives,
+} from "../../../lib/core/work/providers/git.ts";
 import { GUARD_WORDS } from "../../../lib/core/work/stranded.ts";
 import { type TreeRequest, treeIdentity } from "../../../lib/core/work/tree.ts";
 import { fakeExec } from "../../support/fake-exec.ts";
@@ -57,6 +60,20 @@ const worktree = (
 	repo,
 	purpose: "fix-the-thing",
 	branch: "fix/thing",
+});
+
+describe("the names a cut gives git", () => {
+	it("gives a remote base in full too, as refreshStart hands it", () => {
+		const names = namesTheCutGives({ ...worktree(), baseBranch: "origin/v1" });
+
+		expect(names, "the base, alone and in full").toEqual(
+			expect.arrayContaining(["origin/v1", "refs/remotes/origin/v1"]),
+		);
+	});
+
+	it("gives a snapshot's commit alone", () => {
+		expect(namesTheCutGives(snapshot()), "the commit").toEqual(["abc123"]);
+	});
 });
 
 /**
@@ -1176,6 +1193,40 @@ describe("a tree standing where git won't read it", () => {
 
 			await expect(cut).rejects.toThrow(
 				`holds ${JSON.stringify(at.join("/"))} as a ref git never writes`,
+			);
+			expect(
+				calls.filter((call) => call.args.includes(checkout)),
+				"no git in the checkout",
+			).toEqual([]);
+		},
+	);
+
+	it.each([
+		["the branch asked for", "fix/thing", undefined],
+		["the base asked for", "release/v1", "release/v1"],
+		["a snapshot's commit", "abc123", undefined],
+	])(
+		"runs no git at all where a fifo stands at the top of the git folder named for %s",
+		async (what, at, baseBranch) => {
+			// git reads a name at the git folder's top first of all, in a
+			// folder there no walk reaches. A snapshot's commit, having no
+			// folder, stands where the walk of the top finds it too.
+			const checkout = join(stateDir, "checkout");
+			mkdirSync(join(checkout, ".git", dirname(at)), { recursive: true });
+			writeFileSync(join(checkout, ".git", "HEAD"), "ref: refs/heads/main\n");
+			execFileSync("mkfifo", [join(checkout, ".git", at)]);
+			const { exec, calls } = fakeExec(ok);
+			const provider = createGitTreeProvider({ exec, stateDir });
+			const repo = { key: "github:o/r", localPath: checkout };
+
+			const cut = provider.ensure(
+				what === "a snapshot's commit"
+					? snapshot(repo)
+					: { ...worktree(repo), ...(baseBranch ? { baseBranch } : {}) },
+			);
+
+			await expect(cut).rejects.toThrow(
+				`holds ${JSON.stringify(at)} as a fifo or a device`,
 			);
 			expect(
 				calls.filter((call) => call.args.includes(checkout)),

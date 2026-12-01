@@ -125,8 +125,10 @@ const OPENED_AT_TOP = [
  * git's own fsmonitor daemon keeps one there, and opening one fails at
  * once. Nothing is opened but HEAD. Past `mostLookedAt` names, a bound
  * tests lower, the rest is left to git and the clock its run is given,
- * as it was before any of it was looked at. Each of `asked`, the refs a
- * cut is about to ask git of, is looked at by name as HEAD's branch is.
+ * as it was before any of it was looked at. Each of `asked`, the paths
+ * a cut is about to have git read, as {@link pathsGitReadsFor} gives
+ * them, is looked at by name: a ref as HEAD's branch is, a reflog by its
+ * kind, and a name at the top as git reads one there.
  */
 export function oddCheckoutIn(
 	commonDir: string,
@@ -169,12 +171,42 @@ export function oddCheckoutIn(
 			if (found !== undefined) return odd(STRAY_FOUND[found.found], found.at);
 		}
 	}
-	// The refs a cut asks git of before it lists an entry are looked at by
-	// name too, so no flood hides them and no spelling git follows passes.
-	for (const name of asked) {
-		const bytewise = Buffer.from(name).toString(BYTEWISE);
-		if (!refNamedAsGitNames(bytewise)) continue;
-		const named = refJudgedByName(commonDir, bytewise);
+	// What a cut has git read before it lists an entry is looked at by
+	// name too, so no flood hides it, no folder left unwalked holds it and
+	// no spelling git follows passes.
+	// Names are kept bytewise from here, as a symbolic ref's target is
+	// read, each with how many symbolic refs led to it.
+	const queued = asked.map((name) => ({
+		bytewise: Buffer.from(name).toString(BYTEWISE),
+		depth: 0,
+	}));
+	const seen = new Set(queued.map((name) => name.bytewise));
+	for (const { bytewise, depth } of queued) {
+		let named: Stray | "unread" | undefined;
+		const ref = refNamedAsGitNames(bytewise);
+		if (bytewise.startsWith("logs/") || ref) {
+			named = ref
+				? refJudgedByName(commonDir, bytewise)
+				: logJudgedByName(commonDir, bytewise);
+			// A cut hands git the ref a symbolic one names, as origin's
+			// default, in full or as a remote's branch, which git reads by
+			// each rule and its reflog, and git reads a name at the top under
+			// logs as a ref too; as far as git follows one to the next.
+			// Past `QUEUED_AT_MOST` more, the rest is left to the walk and git.
+			const target =
+				named === undefined &&
+				depth < SYMBOLIC_REFS_FOLLOWED &&
+				queued.length < asked.length + QUEUED_AT_MOST
+					? symbolicTargetOf(commonDir, bytewise)
+					: undefined;
+			for (const path of target === undefined ? [] : targetPaths(target)) {
+				if (seen.has(path)) continue;
+				seen.add(path);
+				queued.push({ bytewise: path, depth: depth + 1 });
+			}
+		} else if (bytewise !== "HEAD" && branchNamedAsGitNames(bytewise)) {
+			named = topJudgedByName(commonDir, bytewise);
+		}
 		if (named === "unread") return odd(UNREAD_NOW);
 		if (named !== undefined) return odd(STRAY_FOUND[named.found], named.at);
 	}
@@ -216,23 +248,9 @@ function refJudgedByName(
 	at: string,
 	depth = SYMBOLIC_REFS_FOLLOWED,
 ): Stray | "unread" | undefined {
-	const pathOf = (name: string) =>
-		Buffer.concat([Buffer.from(git), Buffer.from(`/${name}`, BYTEWISE)]);
-	const shownOf = (name: string) => Buffer.from(name, BYTEWISE).toString();
-	const parts = at.split("/");
-	for (const end of parts.keys()) {
-		if (end === 0) continue;
-		const folder = parts.slice(0, end).join("/");
-		const kind = kindAt(pathOf(folder), false);
-		if (kind === "link" && !LINKS_FOLLOWED.has(folder)) {
-			return { at: shownOf(folder), found: "link" };
-		}
-		if (kind === "neither") return { at: shownOf(folder), found: "fifo" };
-		if (kind === "unread") return "unread";
-		// Nothing there, or a folder not looked in, fails git's read at once.
-		if (kind === "nothing" || kind === "unlooked") return undefined;
-	}
-	const path = pathOf(at);
+	const way = strayOnTheWay(git, at);
+	if (way !== undefined) return way === "none" ? undefined : way;
+	const path = pathOf(git, at);
 	const shown = shownOf(at);
 	const kind = kindAt(path, false);
 	if (kind === "neither") return { at: shown, found: "fifo" };
@@ -258,6 +276,211 @@ function refJudgedByName(
 	// Past its depth, git gives up rather than reads further.
 	if (names === undefined || depth === 0) return undefined;
 	return refJudgedByName(git, names, depth - 1);
+}
+
+/** The path of `name`, kept bytewise, in the git folder `git`. */
+function pathOf(git: string, name: string): Buffer {
+	return Buffer.concat([Buffer.from(git), Buffer.from(`/${name}`, BYTEWISE)]);
+}
+
+/** A name kept bytewise, as it is shown. */
+function shownOf(name: string): string {
+	return Buffer.from(name, BYTEWISE).toString();
+}
+
+/**
+ * A stray among the folders on the way to `at`, kept bytewise, in the
+ * git folder `git`, each looked at unfollowed: a fifo or a device, or a
+ * link but at git-new-workdir's roots; `unread` for want of files; or
+ * `none` where one is missing or won't be looked in, which fails git's
+ * own read at once; else nothing.
+ */
+function strayOnTheWay(
+	git: string,
+	at: string,
+): Stray | "unread" | "none" | undefined {
+	const parts = at.split("/");
+	for (const end of parts.keys()) {
+		if (end === 0) continue;
+		const folder = parts.slice(0, end).join("/");
+		const kind = kindAt(pathOf(git, folder), false);
+		if (kind === "link" && !LINKS_FOLLOWED.has(folder)) {
+			return { at: shownOf(folder), found: "link" };
+		}
+		if (kind === "neither") return { at: shownOf(folder), found: "fifo" };
+		if (kind === "unread") return "unread";
+		if (kind === "nothing" || kind === "unlooked") return "none";
+	}
+	return undefined;
+}
+
+/**
+ * A stray at the reflog `at`, a path under logs kept bytewise, in the
+ * git folder `git`, looked at by name as a cut reads or adds to it: a
+ * fifo or a device at it or on its way, or a link, which git never makes
+ * a reflog; `unread` for want of files; else nothing. What a plain file
+ * holds fails git at once where it isn't a reflog, so it isn't read.
+ */
+function logJudgedByName(
+	git: string,
+	at: string,
+): Stray | "unread" | undefined {
+	const way = strayOnTheWay(git, at);
+	if (way !== undefined) return way === "none" ? undefined : way;
+	const kind = kindAt(pathOf(git, at), false);
+	if (kind === "neither") return { at: shownOf(at), found: "fifo" };
+	if (kind === "link") return { at: shownOf(at), found: "link" };
+	return kind === "unread" ? "unread" : undefined;
+}
+
+/**
+ * A stray at `at`, a name kept bytewise at the top of the git folder
+ * `git`, which git reads first of every name it is given, as a ref: a
+ * fifo or a device at it or on its way; a symbolic ref there, as a link
+ * or as text, has the ref it names judged as one; a link git-new-workdir
+ * makes, on its way or at it, passes unfollowed, and any other link is
+ * refused unfollowed, since a stat where it leads may wait on a mount
+ * that never answers, with the host; a plain file holding anything
+ * else, the settings or the index for a branch of their name, fails
+ * git's read as a ref at once, so passes.
+ */
+function topJudgedByName(
+	git: string,
+	at: string,
+): Stray | "unread" | undefined {
+	const parts = at.split("/");
+	for (const end of parts.keys()) {
+		if (end === 0) continue;
+		const folder = parts.slice(0, end).join("/");
+		const kind = kindAt(pathOf(git, folder), false);
+		// git-new-workdir's links lead to another checkout's folder, which is
+		// judged as that checkout is; any other link is git's never.
+		if (kind === "link") {
+			return LINKED_BY_NEW_WORKDIR.has(folder)
+				? undefined
+				: { at: shownOf(folder), found: "link" };
+		}
+		if (kind === "neither") return { at: shownOf(folder), found: "fifo" };
+		if (kind === "unread") return "unread";
+		if (kind === "nothing" || kind === "unlooked") return undefined;
+	}
+	const path = pathOf(git, at);
+	const kind = kindAt(path, false);
+	if (kind === "neither") return { at: shownOf(at), found: "fifo" };
+	if (kind === "unread") return "unread";
+	// A link is never followed, since a stat where one leads may wait on a
+	// mount that never answers, with the host.
+	if (kind === "link") {
+		const names = refNamedBy(path);
+		if (names !== undefined) return refJudgedByName(git, names);
+		return LINKED_BY_NEW_WORKDIR.has(at)
+			? undefined
+			: { at: shownOf(at), found: "link" };
+	}
+	if (kind !== "file") return undefined;
+	const reading = readPlainSaying(path, undefined, BYTEWISE);
+	if (reading.kind === "unread" && OUT_OF_FILES.has(reading.code)) {
+		return "unread";
+	}
+	if (reading.kind !== "plain") return undefined;
+	const names = SYMBOLIC_REF_AS_GIT_WRITES.exec(reading.text)?.[1];
+	if (names === undefined) return undefined;
+	return refNamedAsGitNames(names)
+		? refJudgedByName(git, names)
+		: { at: shownOf(at), found: "odd" };
+}
+
+/**
+ * The names git-new-workdir links at a new checkout's git folder's top
+ * to the checkout it shares, its own list.
+ */
+const LINKED_BY_NEW_WORKDIR = new Set<string>([
+	"config",
+	"refs",
+	"logs/refs",
+	"objects",
+	"info",
+	"hooks",
+	"packed-refs",
+	"remotes",
+	"rr-cache",
+	"svn",
+	"reftable",
+]);
+
+/**
+ * How many names past those asked symbolic refs may add to be looked
+ * at, each adding a dozen, so a tree of them written to branch keeps
+ * off the host's thread.
+ */
+const QUEUED_AT_MOST = 1_000;
+
+/**
+ * The paths git reads `target`, a ref a symbolic one names, bytewise,
+ * by: in full, and as a remote's branch where it is one, as a cut hands
+ * origin's default to git.
+ */
+function targetPaths(target: string): string[] {
+	const remote = "refs/remotes/";
+	return pathsGitReadsFor(
+		target.startsWith(remote)
+			? [target, target.slice(remote.length)]
+			: [target],
+	);
+}
+
+/**
+ * The ref the symbolic ref `at`, kept bytewise in the git folder `git`,
+ * names, as a link or as text git writes, or nothing.
+ */
+function symbolicTargetOf(git: string, at: string): string | undefined {
+	const path = pathOf(git, at);
+	const kind = kindAt(path, false);
+	if (kind === "link") return refNamedBy(path);
+	if (kind !== "file") return undefined;
+	const reading = readPlainSaying(path, undefined, BYTEWISE);
+	if (reading.kind !== "plain") return undefined;
+	const names = SYMBOLIC_REF_AS_GIT_WRITES.exec(reading.text)?.[1];
+	return names !== undefined && refNamedAsGitNames(names) ? names : undefined;
+}
+
+/**
+ * The paths git reads a name by, in a git folder, in the order of its
+ * own `ref_rev_parse_rules`. With `core.warnAmbiguousRefs` as it is by
+ * default, git reads every one of them for each name it is handed, a
+ * full name or a whole commit's id among them, to warn where two match.
+ */
+const NAME_RULES = [
+	(name: string) => name,
+	(name: string) => `refs/${name}`,
+	(name: string) => `refs/tags/${name}`,
+	(name: string) => `refs/heads/${name}`,
+	(name: string) => `refs/remotes/${name}`,
+	(name: string) => `refs/remotes/${name}/HEAD`,
+] as const;
+
+/**
+ * Every path git reads in a git folder as it takes each of `names`, as
+ * a cut hands them to it, for {@link oddCheckoutIn} to judge: each of
+ * git's rules for a name, and the reflog of each ref among them, which
+ * git reads for when a fetch moved it and adds to as it moves it. A
+ * name's suffix walking from it, such as `~2`, `^{commit}` or `@{1}`, is
+ * dropped, as git reads the name alone; a name git can't take reads
+ * nothing. The checkout's HEAD is judged apart.
+ */
+export function pathsGitReadsFor(names: readonly string[]): string[] {
+	const paths = new Set<string>();
+	for (const given of names) {
+		const name = given.split(/[~^:]|@\{/)[0] ?? "";
+		if (!branchNamedAsGitNames(name)) continue;
+		for (const rule of NAME_RULES) {
+			const path = rule(name);
+			if (path === "HEAD") continue;
+			paths.add(path);
+			if (path.startsWith("refs/")) paths.add(`logs/${path}`);
+		}
+	}
+	return [...paths];
 }
 
 /**
