@@ -15,4 +15,5 @@ ahead of the standalone one to take over when it is there.
   supervises the language servers itself: the pool that routes
   each file to its servers and stops idle ones and those whose
   project folder is gone, one server over
-  stdio, and the mapping between the tool's positions and LSP's.
+  stdio, started on Linux in a systemd scope of its own in the
+  slice of the pi that starts it, and the mapping between the tool's positions and LSP's.

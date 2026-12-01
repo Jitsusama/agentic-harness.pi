@@ -8,7 +8,8 @@
  * kept asking the dead one.
  *
  * It writes the processId its initialize named beside the log, as
- * `<log>.pid`. With FAKE_INIT_ERROR set it says so on its error output
+ * `<log>.pid`, and its own cgroup, where the system has them, as
+ * `<log>.cgroup`. With FAKE_INIT_ERROR set it says so on its error output
  * and answers initialize with that error instead; with FAKE_INIT_EXIT
  * set it says that and exits instead, as a server that crashes as it
  * starts. A rename answers with an edit to the file FAKE_RENAME_PATH
@@ -44,6 +45,8 @@ const connection = createMessageConnection(
 
 connection.onRequest("initialize", (params) => {
 	writeFileSync(`${log}.pid`, JSON.stringify(params.processId));
+	if (existsSync("/proc/self/cgroup"))
+		writeFileSync(`${log}.cgroup`, readFileSync("/proc/self/cgroup", "utf8"));
 	const crashing = process.env.FAKE_INIT_EXIT;
 	if (crashing) {
 		process.stderr.write(`${crashing}\n`, () => process.exit(1));

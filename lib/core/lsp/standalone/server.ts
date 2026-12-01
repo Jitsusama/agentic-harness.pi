@@ -39,11 +39,13 @@ import {
 	RenameRequest,
 	WorkspaceSymbolRequest,
 } from "vscode-languageserver-protocol";
+import { withPi } from "../../../internal/process/stays-with-pi.ts";
 import { systemProgram } from "../../../internal/sandbox/system-program.ts";
 import type { ServerConfig } from "../config.ts";
 import type {
 	CodeAction,
 	Diagnostic,
+	FencedLaunch,
 	HoverInfo,
 	LspFence,
 	LspLocation,
@@ -76,6 +78,13 @@ import {
 } from "./fenced-process.ts";
 import { answerClientRequests, CLIENT_CAPABILITIES } from "./handshake.ts";
 import { type Refuses, readJudged } from "./judged-files.ts";
+import {
+	type ScopeSetting,
+	type ServerStart,
+	scopeFailed,
+	scopeSettingHere,
+	serverStart,
+} from "./own-scope.ts";
 import { settledWriter } from "./settled-writer.ts";
 import { applyWorkspaceEdit } from "./workspace-edit.ts";
 
@@ -129,6 +138,9 @@ export class StandaloneServer {
 	 * its whole process group, told first and killed `graceMs` later.
 	 * The bash that runs the fence's text runs outside it, so it is the
 	 * system's own, from `bash`, never one found on the session's PATH.
+	 * It runs in a scope of its own in pi's slice where systemd can make
+	 * one (own-scope.ts), and one that fails to start there is started
+	 * again directly, as is every server after it in this process.
 	 */
 	static async start(
 		config: ServerConfig,
@@ -137,6 +149,7 @@ export class StandaloneServer {
 		fence?: LspFence,
 		graceMs: number = END_GRACE_MS,
 		bash: () => string | undefined = () => systemProgram("bash"),
+		scopes: () => ScopeSetting = scopeSettingHere,
 	): Promise<StandaloneServer> {
 		const words = [binaryPath, ...config.args];
 		const fenced = await fence?.launch(words);
@@ -148,22 +161,71 @@ export class StandaloneServer {
 			throw new Error(
 				`${config.name} won't start: no bash lies where only the system's administrator can put one, to run its fence`,
 			);
+		const [command, ...args]: [string, ...string[]] =
+			fenced && shell
+				? [shell, "-c", fenced.text]
+				: [binaryPath, ...config.args];
+		const here = scopes();
+		// A fenced server's systemd-run starts with the fence's environment,
+		// so it is that which must say where the user manager is.
+		const placed = serverStart(
+			[command, ...args],
+			fenced ? { ...here, env: fenced.env } : here,
+		);
+		try {
+			return await StandaloneServer.spawned(
+				config,
+				root,
+				fence,
+				fenced,
+				placed,
+				graceMs,
+			);
+		} catch (error) {
+			if (placed.scope === undefined) throw error;
+			scopeFailed(error instanceof Error ? error.message : String(error));
+			return await StandaloneServer.spawned(
+				config,
+				root,
+				fence,
+				fenced,
+				{ command, args },
+				graceMs,
+			);
+		}
+	}
+
+	/**
+	 * Spawn the server as `placed` says, run the initialize handshake and
+	 * return it ready. `fenced` is how its fence launches it, if it has one.
+	 */
+	private static async spawned(
+		config: ServerConfig,
+		root: string,
+		fence: LspFence | undefined,
+		fenced: FencedLaunch | undefined,
+		placed: ServerStart,
+		graceMs: number,
+	): Promise<StandaloneServer> {
 		// The fence's text is bash's, and runs in a process group of its
 		// own: strict's landrun doesn't die with the shell that started it,
 		// so the whole group is ended with the server. The fourth pipe is
 		// held for the server's life, so the text can tell once pi is gone.
-		const child =
-			fenced && shell
-				? spawn(shell, ["-c", fenced.text], {
+		const spawning = () =>
+			fenced
+				? spawn(placed.command, [...placed.args], {
 						cwd: root,
 						env: fenced.env,
 						stdio: ["pipe", "pipe", "pipe", "pipe"],
 						detached: true,
 					})
-				: spawn(binaryPath, [...config.args], {
+				: spawn(placed.command, [...placed.args], {
 						cwd: root,
 						stdio: ["pipe", "pipe", "pipe"],
 					});
+		// Under withPi, so pi's placement never writes it into jobs before
+		// systemd-run moves it into its scope, which would empty the scope.
+		const child = placed.scope ? withPi(spawning) : spawning();
 		// Its far end closes as the group ends.
 		child.stdio[3]?.on("error", () => {});
 		const end = fenced
