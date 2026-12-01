@@ -153,22 +153,31 @@ export function startClock(
 		);
 	};
 	const runFor = (): NodeJS.Timeout => setTimeout(runOut, left);
+	// Told once its clock is armed, since a listener that throws must
+	// leave the command timed.
+	const tell = (words: string): void => {
+		try {
+			told?.(words);
+		} catch {
+			// What the row shows is the listener's to keep; the clock goes on.
+		}
+	};
 	const run = (): void => {
 		const thisWait = spent();
 		waitLeft = Math.max(0, waitLeft - thisWait);
-		told?.(`its turn${at} came after ${inWords(thisWait)}`);
 		timer = runFor();
+		tell(`its turn${at} came after ${inWords(thisWait)}`);
 	};
 	const hold = (longestMs: number): void => {
 		left = Math.max(0, left - spent());
 		waits += 1;
-		told?.(`waiting its turn${at}, its clock standing still`);
 		timer = setTimeout(() => {
 			const over = waits === 1 ? "" : ` over ${waits} waits`;
 			timedOut(
 				`${command} waited its turn${at} for ${inWords(longestMs)} in all${over}, the longest its waits may take, after running ${inWords(timeoutMs - left)}`,
 			);
 		}, waitLeft);
+		tell(`waiting its turn${at}, its clock standing still`);
 	};
 
 	timer = runFor();
@@ -221,7 +230,9 @@ interface Found {
 /**
  * Where the first line from `from` saying `turn`'s wait ends: a line
  * starting with its mark and, given a phrase, holding it. A line not yet
- * ended is read again once more is said, since its phrase may follow.
+ * ended already holding it is a wait, since the gate may wait before it
+ * ends the line; one not holding it yet is read again once more is said,
+ * since its phrase may follow.
  */
 function waitIn(text: string, turn: Turn, from: number): Found {
 	const mark = `\n${turn.waits}`;
@@ -236,7 +247,11 @@ function waitIn(text: string, turn: Turn, from: number): Found {
 			return { end, from: end };
 		}
 		const lineEnd = text.indexOf("\n", start + 1);
-		if (lineEnd === -1) return { from: start };
+		if (lineEnd === -1) {
+			return text.includes(turn.saying, start)
+				? { end: text.length, from: text.length }
+				: { from: start };
+		}
 		if (text.slice(start, lineEnd).includes(turn.saying)) {
 			return { end: lineEnd, from: lineEnd };
 		}
