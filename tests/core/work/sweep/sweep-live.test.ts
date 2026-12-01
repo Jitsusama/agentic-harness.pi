@@ -2233,7 +2233,7 @@ describe("taking a tree in a repository of thousands", () => {
 	});
 
 	it("keeps one whose .git is a link to another tree's, and that tree's git", async () => {
-		const { main, memory, lockPath, cut } = await setUp();
+		const { main, cut, sweep } = await setUp();
 		const ended = await cut("ended", ["--detach", "@", "main"]);
 		const live = await cut("live", ["--detach", "@", "main"], [RUNNING]);
 		const liveGit = await git(live, "rev-parse", "--absolute-git-dir");
@@ -2242,13 +2242,7 @@ describe("taking a tree in a repository of thousands", () => {
 		rmSync(join(ended, ".git"));
 		symlinkSync(join(live, ".git"), join(ended, ".git"));
 
-		const outcome = await sweepEndedTrees({
-			exec,
-			memory,
-			claims: [],
-			lockPath,
-			facts: machine,
-		});
+		const outcome = await sweep();
 
 		expect(outcome.refused).toEqual([
 			{ path: ended, why: "it has no plain .git file" },
@@ -2263,7 +2257,7 @@ describe("taking a tree in a repository of thousands", () => {
 	});
 
 	it("keeps one whose .git names another tree's git folder, and that tree's git", async () => {
-		const { main, memory, lockPath, cut } = await setUp();
+		const { main, cut, sweep } = await setUp();
 		const ended = await cut("ended", ["--detach", "@", "main"]);
 		const live = await cut("live", ["--detach", "@", "main"], [RUNNING]);
 		const liveGit = await git(live, "rev-parse", "--absolute-git-dir");
@@ -2272,13 +2266,7 @@ describe("taking a tree in a repository of thousands", () => {
 		// one's index at the same commit, so it judges clean.
 		writeFileSync(join(ended, ".git"), `gitdir: ${liveGit}\n`);
 
-		const outcome = await sweepEndedTrees({
-			exec,
-			memory,
-			claims: [],
-			lockPath,
-			facts: machine,
-		});
+		const outcome = await sweep();
 
 		expect(outcome.taken.map((one) => one.path)).not.toContain(ended);
 		expect(outcome.refused).toEqual([
@@ -2297,13 +2285,7 @@ describe("taking a tree in a repository of thousands", () => {
 		const { main, memory, lockPath, cut } = await setUp();
 		const tree = await cut("late", ["--detach", "@", "main"]);
 		// A file written as the take begins, after the sweep judged it clean.
-		const late: Exec = async (command, args) => {
-			if (command === "git" && args.includes("--ignore-submodules=none")) {
-				const where = args[args.indexOf("-C") + 1] ?? "";
-				writeFileSync(join(where, "notes.txt"), "unsaved\n");
-			}
-			return await exec(command, args);
-		};
+		const late = writingAsTheTakeBegins();
 
 		const outcome = await sweepEndedTrees({
 			exec: late,
@@ -2335,13 +2317,7 @@ describe("taking a tree in a repository of thousands", () => {
 		const { main, memory, lockPath, cut } = await setUp();
 		await git(main, "config", "status.showUntrackedFiles", "no");
 		const tree = await cut("hidden", ["--detach", "@", "main"]);
-		const late: Exec = async (command, args) => {
-			if (command === "git" && args.includes("--ignore-submodules=none")) {
-				const where = args[args.indexOf("-C") + 1] ?? "";
-				writeFileSync(join(where, "notes.txt"), "unsaved\n");
-			}
-			return await exec(command, args);
-		};
+		const late = writingAsTheTakeBegins();
 
 		const outcome = await sweepEndedTrees({
 			exec: late,
@@ -2513,7 +2489,7 @@ describe("taking a tree in a repository of thousands", () => {
 	it.skipIf(process.getuid?.() === 0)(
 		"says a git folder that won't go stays, and goes on to the next tree",
 		async () => {
-			const { memory, lockPath, cut, state } = await setUp();
+			const { cut, state, sweep } = await setUp();
 			const stuck = await cut("stuck", ["--detach", "@", "main"]);
 			const next = await cut("next", ["--detach", "@", "main"]);
 			const gitDir = await git(stuck, "rev-parse", "--absolute-git-dir");
@@ -2522,13 +2498,7 @@ describe("taking a tree in a repository of thousands", () => {
 			writeFileSync(join(readOnly, "deep", "file"), "kept\n");
 			chmodSync(readOnly, 0o500);
 			try {
-				const outcome = await sweepEndedTrees({
-					exec,
-					memory,
-					claims: [],
-					lockPath,
-					facts: machine,
-				});
+				const outcome = await sweep();
 
 				expect(outcome.taken.map((one) => one.path)).toEqual([next]);
 				expect(outcome.refused).toEqual([
@@ -2549,7 +2519,7 @@ describe("taking a tree in a repository of thousands", () => {
 	it.skipIf(process.getuid?.() === 0)(
 		"says where what won't go is left, and still lets its git folder go",
 		async () => {
-			const { main, memory, lockPath, cut, state } = await setUp();
+			const { main, memory, cut, state, sweep } = await setUp();
 			const tree = await cut("cache", ["--detach", "@", "main"]);
 			const gitDir = await git(tree, "rev-parse", "--absolute-git-dir");
 			// Build output the commit ignores, read-only as a module cache is.
@@ -2558,13 +2528,7 @@ describe("taking a tree in a repository of thousands", () => {
 			writeFileSync(join(readOnly, "deep", "file"), "built\n");
 			chmodSync(readOnly, 0o500);
 			try {
-				const outcome = await sweepEndedTrees({
-					exec,
-					memory,
-					claims: [],
-					lockPath,
-					facts: machine,
-				});
+				const outcome = await sweep();
 
 				const [aside] = asidesOf(state, tree);
 				expect(outcome.refused).toEqual([
@@ -2632,6 +2596,20 @@ describe("taking a tree in a repository of thousands", () => {
 		expect(asidesOf(state, tree), "what was aside").toEqual([]);
 	});
 });
+
+/**
+ * The runner, writing an untracked notes.txt into a tree as the take
+ * begins, after the sweep judged the tree clean.
+ */
+function writingAsTheTakeBegins(): Exec {
+	return async (command, args) => {
+		if (command === "git" && args.includes("--ignore-submodules=none")) {
+			const where = args[args.indexOf("-C") + 1] ?? "";
+			writeFileSync(join(where, "notes.txt"), "unsaved\n");
+		}
+		return await exec(command, args);
+	};
+}
 
 /** The worktrees `git worktree list --porcelain` names, each whole. */
 function worktreesOf(listed: string): string[] {
