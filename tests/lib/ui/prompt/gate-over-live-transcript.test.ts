@@ -18,82 +18,17 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
 	type Component,
-	type Terminal,
 	type TUI,
 	TuiMainScreen,
 } from "@earendil-works/pi-tui";
-import xterm from "@xterm/headless";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { showSinglePrompt } from "../../../../lib/ui/prompt/prompt-single.ts";
 import { wordWrap } from "../../../../lib/ui/text-layout.ts";
 import { plainTheme } from "../fake-theme.ts";
+import { VirtualTerminal } from "../pi-screen.ts";
 
 const COLUMNS = 170;
 const ROWS = 45;
-
-/** A terminal that is really xterm, so wraps and scrolls are the real ones. */
-class VirtualTerminal implements Terminal {
-	readonly emulator: InstanceType<typeof xterm.Terminal>;
-
-	readonly columns: number;
-	readonly rows: number;
-
-	constructor(columns: number, rows: number) {
-		this.columns = columns;
-		this.rows = rows;
-		this.emulator = new xterm.Terminal({
-			cols: columns,
-			rows,
-			disableStdin: true,
-			allowProposedApi: true,
-		});
-	}
-
-	start(): void {}
-	stop(): void {}
-	async drainInput(): Promise<void> {}
-	write(data: string): void {
-		this.emulator.write(data);
-	}
-	get kittyProtocolActive(): boolean {
-		return true;
-	}
-	moveBy(lines: number): void {
-		if (lines > 0) this.write(`\x1b[${lines}B`);
-		else if (lines < 0) this.write(`\x1b[${-lines}A`);
-	}
-	hideCursor(): void {
-		this.write("\x1b[?25l");
-	}
-	showCursor(): void {
-		this.write("\x1b[?25h");
-	}
-	clearLine(): void {
-		this.write("\r\x1b[2K");
-	}
-	clearFromCursor(): void {
-		this.write("\x1b[0J");
-	}
-	clearScreen(): void {
-		this.write("\x1b[2J\x1b[H");
-	}
-	setTitle(): void {}
-	setProgramStatus(): void {}
-	setProgress(): void {}
-
-	/** Every pending write applied, then the screen as a person sees it. */
-	async screen(): Promise<string[]> {
-		await new Promise<void>((resolve) => this.emulator.write("", resolve));
-		const lines: string[] = [];
-		const buffer = this.emulator.buffer.active;
-		for (let i = 0; i < this.rows; i++) {
-			lines.push(
-				buffer.getLine(buffer.viewportY + i)?.translateToString(true) ?? "",
-			);
-		}
-		return lines;
-	}
-}
 
 /** The transcript as a component, mutable the way pi's own tree is. */
 class LiveTranscript implements Component {
