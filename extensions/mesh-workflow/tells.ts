@@ -23,6 +23,7 @@ import { senderIdentity } from "../../lib/mesh/message.ts";
 import type { Peer } from "../../lib/mesh/peer.ts";
 import type { Presence } from "../../lib/mesh/presence.ts";
 import { stoppedBy } from "../../lib/mesh/stop.ts";
+import { idNamed } from "../../lib/mesh/thread.ts";
 import type { Transport } from "../../lib/mesh/transport.ts";
 
 /** The longest the quest tool's answer is quoted at. */
@@ -81,6 +82,12 @@ export function tellOnNoModel(
  * went past its promised time, as an fyi answering the question that
  * asked for it; nothing, as `tellOrchestrator`, when this peer isn't
  * made yet or the asker has stopped it.
+ *
+ * The question is named as its asker wrote it, most often by the eight
+ * characters a message shows, so it is looked up as `mesh_send` looks
+ * up a `re`. One that names no message, or more than one, is left off
+ * rather than sent as an answer to nothing: the fyi still reaches the
+ * asker, its text naming the change.
  */
 export function tellAsker(
 	peer: Peer | undefined,
@@ -95,7 +102,22 @@ export function tellAsker(
 		everyone,
 		"fyi",
 		quoted(notice.text),
-		notice.question,
+		notice.question === undefined
+			? undefined
+			: questionNamed(transport, notice.question),
+	);
+}
+
+/**
+ * The message a question was named by: looked for among the last
+ * hours' first, and in the whole week only when not found there.
+ */
+function questionNamed(
+	transport: Transport,
+	written: string,
+): string | undefined {
+	return (
+		idNamed(written, transport.recentIds()) ?? idNamed(written, transport.ids())
 	);
 }
 

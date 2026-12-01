@@ -17,14 +17,25 @@ const peer = {
 	addresses: ["1OGSE7"],
 } as unknown as Peer;
 
-/** A transport that keeps what it is asked to send. */
-function sending(): { transport: Transport; sent: object[] } {
+/** The question that asked for the round, as the mesh holds it. */
+const ASKED = "2026-12-01T01-58-02-111Z-cd3d8017";
+
+/**
+ * A transport that keeps what it is asked to send, holding the messages
+ * named in `recent` from the last hours and `older` from the week.
+ */
+function sending(
+	recent: readonly string[] = [ASKED],
+	older: readonly string[] = [],
+): { transport: Transport; sent: object[] } {
 	const sent: object[] = [];
 	const transport = {
 		send: (draft: object) => {
 			sent.push(draft);
 			return { id: `m${sent.length}`, ...draft } as unknown as Message;
 		},
+		recentIds: () => [...recent],
+		ids: () => [...older, ...recent],
 	} as unknown as Transport;
 	return { transport, sent };
 }
@@ -47,10 +58,47 @@ describe("telling the asker of a round", () => {
 				from: "1OGSE7",
 				to: ["@CGFUHT"],
 				intent: "fyi",
-				re: "cd3d8017",
+				re: ASKED,
 				text: expect.stringContaining("failed before it opened: it threw"),
 			}),
 		]);
+	});
+
+	it("answers a question named whole as it is", () => {
+		const { transport, sent } = sending();
+
+		tellAsker(peer, transport, { ...notice, question: ASKED }, []);
+
+		expect(sent).toEqual([expect.objectContaining({ re: ASKED })]);
+	});
+
+	it("finds a question asked earlier in the week", () => {
+		const { transport, sent } = sending([], [ASKED]);
+
+		tellAsker(peer, transport, notice, []);
+
+		expect(sent).toEqual([expect.objectContaining({ re: ASKED })]);
+	});
+
+	it("still tells, answering nothing, when the question names no message", () => {
+		const { transport, sent } = sending([]);
+
+		expect(tellAsker(peer, transport, notice, [])).toBeDefined();
+		expect(sent).toEqual([
+			expect.objectContaining({ to: ["@CGFUHT"], intent: "fyi" }),
+		]);
+		expect(sent[0]).not.toHaveProperty("re");
+	});
+
+	it("answers nothing when the question could name either of two", () => {
+		const { transport, sent } = sending([
+			ASKED,
+			"2026-12-01T01-59-40-002Z-cd3d8017",
+		]);
+
+		tellAsker(peer, transport, notice, []);
+
+		expect(sent[0]).not.toHaveProperty("re");
 	});
 
 	it("sends nothing to an asker that has stopped this peer", () => {
