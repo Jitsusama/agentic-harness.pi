@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { ProviderHeaders } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
+import priorityWorkflow, {
 	sayAttendedRequests,
 	sayTypedTurns,
 } from "../../../extensions/priority-workflow/index.ts";
@@ -146,6 +146,36 @@ describe("the model relay's attended header", () => {
 		expect(await requested(), "the run a typed prompt started").toBe("1");
 		await fire("session_shutdown");
 	});
+
+	// Typed turns are followed only on Linux; elsewhere the extension
+	// still takes the mark off, so config can't send one.
+	it.each(["darwin", "win32"])(
+		"marks no request on %s, and takes off config's copy",
+		async (platform) => {
+			const ran = process.platform;
+			const handlers = new Map<string, Handler[]>();
+			const pi = {
+				on: (name: string, handler: Handler) =>
+					handlers.set(name, [...(handlers.get(name) ?? []), handler]),
+				events: { on: () => () => {}, emit: () => {} },
+			} as unknown as ExtensionAPI;
+			Object.defineProperty(process, "platform", { value: platform });
+			try {
+				priorityWorkflow(pi);
+			} finally {
+				Object.defineProperty(process, "platform", { value: ran });
+			}
+			const fire = async (name: string, event: object) => {
+				for (const handler of handlers.get(name) ?? [])
+					await handler({ type: name, ...event }, {});
+			};
+			await fire("input", { source: "interactive", text: "fix the bar" });
+			const headers: ProviderHeaders = { [ATTENDED_HEADER]: "1" };
+			await fire("before_provider_headers", { headers });
+			expect(handlers.get("before_provider_headers")?.length).toBe(1);
+			expect(headers[ATTENDED_HEADER]).toBeNull();
+		},
+	);
 
 	it("never marks a subagent's requests", async () => {
 		vi.stubEnv("SUBAGENT_RUN_ID", "run-1");
