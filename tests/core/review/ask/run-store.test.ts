@@ -456,6 +456,43 @@ describe("finding a council that read a change's commits", () => {
 	});
 });
 
+describe("the rounds held on one change that read it", () => {
+	let root: string;
+
+	beforeEach(() => {
+		root = mkdtempSync(join(tmpdir(), "run-store-"));
+	});
+
+	afterEach(() => {
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	it("gives finished councils and stack rounds, and no open, closed or unanswered one", async () => {
+		const store = createRunStore(root);
+		await store.record(change, run({ id: "council-done" }));
+		await store.record(change, run({ id: "stack-done", round: "stack" }));
+		await store.record(change, run({ id: "council-open", open: true }));
+		await store.record(change, run({ id: "council-closed", closed: true }));
+		await store.record(change, run({ id: "judge-done", round: "judge" }));
+		await store.record(change, run({ id: "council-unanswered", outcomes: [] }));
+
+		expect((await store.readOn(change)).map((one) => one.id)).toEqual([
+			"council-done",
+			"stack-done",
+		]);
+	});
+
+	it("gives none from a file another change's key folds onto", async () => {
+		const store = createRunStore(root);
+		await store.record(change, run());
+		const file = onlyFile(root);
+		const held = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify({ ...held, change: other }));
+
+		expect(await store.readOn(change)).toEqual([]);
+	});
+});
+
 describe("finding the run you mean", () => {
 	let root: string;
 

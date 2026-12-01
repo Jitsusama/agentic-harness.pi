@@ -211,6 +211,16 @@ describe("retrying into a round the change has moved past", () => {
 		);
 	});
 
+	it("reads a round's own head past witnesses that aren't a list", () => {
+		// As a hand or an older writer may leave it on disk.
+		const torn = {
+			witness: A,
+			witnesses: { torn: true } as unknown as string[],
+		};
+
+		expect(retryHeadMoved(run(torn), B)).toContain(`moved from ${A} to ${B}`);
+	});
+
 	it("lets a round that recorded no read retry, claiming nothing", () => {
 		expect(retryHeadMoved(run(), B)).toBeUndefined();
 	});

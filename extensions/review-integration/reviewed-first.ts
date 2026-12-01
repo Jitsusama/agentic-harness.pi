@@ -72,6 +72,19 @@
  * EARLIER_HEADS of each reflog are asked about, and a checkout that
  * never held the branch before its rebase remembers none.
  *
+ * A checkout that keeps no reflog, as World's, recalls no earlier head,
+ * so there a clean rebase cost a fresh round of 20 to 45 minutes for a
+ * change none of whose lines moved (IKQ63G, 1 December). So a hosted
+ * change's own ledger names its earlier heads too: each council held
+ * on that change itself within CARRIED_FOR_MS read the change at the
+ * head it names, and it lends itself when its change replays onto
+ * where the change leaves its base now to the tree of the change's
+ * head, or of one of its own commits below a fix, as above. Being
+ * held on the change is what makes the commit its own work, so no
+ * reflog is asked. What this lets through that a fresh round would
+ * catch is a base that moved under unchanged lines and changed what
+ * they mean.
+ *
  * A council counts wherever in the realm it ran: this machine's ledger
  * is asked first, and only when it holds none, each other machine's
  * mirrored under runs-from, a folder a node holding the files of that
@@ -88,7 +101,11 @@ import { access, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { Exec } from "../../lib/core/exec/index.ts";
-import { createRunStore } from "../../lib/core/review/index.ts";
+import {
+	type AskRun,
+	type ChangeRef,
+	createRunStore,
+} from "../../lib/core/review/index.ts";
 import { removeTree } from "../../lib/internal/files/remove-tree.ts";
 import { mirroredRunsDir, runDir } from "./engine.ts";
 
@@ -111,6 +128,13 @@ const BRANCHES_ASKED = 300;
 
 /** How many of a branch's earlier heads, newest first, each reflog is asked for. */
 const EARLIER_HEADS = 30;
+
+/**
+ * How long a council held on a change lends itself across a rebase
+ * its checkout's reflogs don't recall: the longer since it ran, the
+ * further its base has moved under it, which no replay can judge.
+ */
+const CARRIED_FOR_MS = 24 * 60 * 60 * 1000;
 
 /** How git's reflog says a branch was made, in its oldest entry. */
 const MADE = "branch: Created from ";
@@ -160,6 +184,8 @@ export type Witnesses = (
 /** The ledgers one judgement asks, and what to say of them on a refusal. */
 interface Ledgers {
 	readonly witnessed: Witnesses;
+	/** The finished councils held on `change`, in every ledger asked. */
+	readonly readOn: (change: ChangeRef) => Promise<AskRun[]>;
 	/** Which mirrors were asked, or why they couldn't be, as a sentence. */
 	readonly said: () => Promise<string>;
 }
@@ -203,6 +229,19 @@ function realmLedgers(): Ledgers {
 				if (read !== undefined) return true;
 			}
 			return false;
+		},
+		readOn: async (change) => {
+			const { ledgers } = await mirrors();
+			// A ledger torn or unreadable lends nothing, as witnessed passes
+			// over it: the refusal it leaves says what else to do.
+			const read = await Promise.allSettled(
+				[runDir(), ...ledgers].map((ledger) =>
+					createRunStore(ledger).readOn(change),
+				),
+			);
+			return read
+				.flatMap((one) => (one.status === "fulfilled" ? one.value : []))
+				.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 		},
 		said: async () => {
 			const { ledgers, trouble } = await mirrors();
@@ -336,7 +375,7 @@ export function witnessCouncilsWith(witnesses: Witnesses | undefined): void {
 function ledgersNow(): Ledgers {
 	return judge === undefined
 		? realmLedgers()
-		: { witnessed: judge, said: async () => "" };
+		: { witnessed: judge, readOn: async () => [], said: async () => "" };
 }
 
 /** What a change is, for asking whether a council read it. */
@@ -351,6 +390,8 @@ export interface ChangeCommits {
 	readonly head: string;
 	/** A commit known to be its head, when the backend says. */
 	readonly headCommit?: string;
+	/** The hosted change, whose own rounds recall its earlier heads. */
+	readonly change?: ChangeRef;
 }
 
 /**
@@ -380,7 +421,7 @@ export async function councilFirst(
 	change: ChangeCommits,
 	doing: string,
 ): Promise<string | undefined> {
-	const { witnessed, said } = ledgersNow();
+	const { witnessed, readOn, said } = ledgersNow();
 	const seen = sightOf(exec, change);
 	const read = await commitsOf(exec, change, seen);
 	const commits = new Set("commits" in read ? read.commits : []);
@@ -393,6 +434,11 @@ export async function councilFirst(
 	if (await rebasedReviewed(exec, change, read, witnessed, seen))
 		return undefined;
 	if (
+		change.change &&
+		(await carriedOnChange(exec, change, change.change, read, readOn))
+	)
+		return undefined;
+	if (
 		read.shared.length > 0 &&
 		(await witnessed(change.repo, new Set(read.shared)))
 	) {
@@ -403,7 +449,7 @@ export async function councilFirst(
 	const crowded = read.crowded
 		? ` (This checkout has more than ${BRANCHES_ASKED} remote branches, so only those pointing into the range, and what this branch's reflog here says it was cut from or brought to, were asked about, at this head and at each earlier one.)`
 		: "";
-	const kept = `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix.)${crowded}`;
+	const kept = `(A rebase keeps a council when the commit it read is among the last ${EARLIER_HEADS} heads this checkout's reflogs recall, or under one of them, the branch's reflog here reaches back to its making, that commit is its own work above wherever it was made, reset or fast-forwarded to, and git replays it onto the new base cleanly to this change's tree, or to one of its commits below a fix. A council held on the hosted change itself in the last day keeps it too, when this checkout has the head it read and that head replays the same way.)${crowded}`;
 	return `No council of ours has read ${range} yet, so it isn't ${doing} (Joel's rule: our own review before anyone else's). ${kept} Run review_ask council on it at its head (base the change below it, for a change in a stack), or review_ask stack over a stack already proposed, as drafts if need be (with an intent saying why, if it refuses another), check each finding against the source, fix and push what holds, then ask again. A draft can go up first: propose with draft true and no reviewers.${await said()}`;
 }
 
@@ -605,6 +651,76 @@ async function rebasedReviewed(
 			if (tree === undefined || !trees.has(tree)) continue;
 			if (await ownWherever(git, read.base, commit, earlier, change.head, seen))
 				return true;
+		}
+		return false;
+	} finally {
+		scratch.remove();
+	}
+}
+
+/**
+ * Whether a council held on the hosted change itself in the last
+ * CARRIED_FOR_MS read an earlier head of it whose change, replayed onto
+ * where the change leaves its base now, gives the tree of its head or
+ * of one of its own commits: a rebase the checkout's reflogs don't
+ * recall, with nothing moved but the base.
+ */
+async function carriedOnChange(
+	exec: Exec,
+	change: ChangeCommits,
+	hosted: ChangeRef,
+	read: { base: string; head: string; commits: readonly string[] },
+	readOn: Ledgers["readOn"],
+): Promise<boolean> {
+	const until = Date.now();
+	const since = until - CARRIED_FOR_MS;
+	// A stamp later than now, from a skewed clock or a hand, lends nothing,
+	// or it would lend for as long as the clock takes to pass it.
+	const heads = (await readOn(hosted))
+		.filter((run) => {
+			const at = Date.parse(run.startedAt);
+			return at >= since && at <= until;
+		})
+		.flatMap((run) =>
+			[
+				run.witness,
+				...(Array.isArray(run.witnesses) ? run.witnesses : []),
+			].filter(
+				(sha): sha is string => typeof sha === "string" && COMMIT_ID.test(sha),
+			),
+		)
+		.reverse();
+	if (heads.length === 0) return false;
+	const git = (...args: string[]) =>
+		exec("git", ["-C", change.checkout, ...args]);
+	const tip = await git(
+		"rev-parse",
+		"--verify",
+		"--quiet",
+		"--end-of-options",
+		`${read.head}^{commit}`,
+	);
+	if (tip.code !== 0) return false;
+	const now = tip.stdout.trim();
+	const earlier = [...new Set(heads)].filter((sha) => sha !== now);
+	if (earlier.length === 0) return false;
+	const onto = await forkOf(git, read.base, now);
+	const trees = await ownTrees(git, read.base, now, read.commits);
+	if (onto === undefined || trees === undefined) return false;
+	const fork = await git("rev-parse", "--verify", "--quiet", `${onto}^{tree}`);
+	if (fork.code !== 0) return false;
+	const forkTree = fork.stdout.trim();
+	const scratch = await scratchRepo(exec, git);
+	if (scratch === undefined) return false;
+	try {
+		for (const head of earlier) {
+			// A head this checkout lacks replays to nothing, and lends nothing.
+			const tree = await replayed(git, scratch, read.base, head, onto);
+			// One that replays to the fork's own tree read nothing of this
+			// change: a stack round's lower change the base now holds, by its
+			// commits, a squash or its content alone.
+			if (tree === undefined || tree === forkTree) continue;
+			if (trees.has(tree)) return true;
 		}
 		return false;
 	} finally {
