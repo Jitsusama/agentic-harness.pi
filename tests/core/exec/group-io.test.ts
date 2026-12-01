@@ -7,7 +7,13 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -95,6 +101,20 @@ function procWith(done: Done): string {
 	return proc;
 }
 
+/**
+ * The state `/proc` gives process `pid`, as `S` for asleep in a wait, or
+ * undefined once it has gone.
+ */
+function stateOf(pid: number): string | undefined {
+	try {
+		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+		return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0];
+	} catch {
+		// Gone, or never there: it has no state.
+		return undefined;
+	}
+}
+
 afterEach(() => {
 	for (const folder of folders.splice(0)) {
 		rmSync(folder, { recursive: true, force: true });
@@ -156,11 +176,12 @@ describe.runIf(process.platform === "linux")("a process group's work", () => {
 		const pid = child.pid;
 		if (pid === undefined) throw new Error("sleep never started");
 		started.push(pid);
-		// Starting moves it, so it is read once it has settled: twice the
-		// same, a poll apart.
+		// Starting moves it, loading its libraries and faulting in pages,
+		// so it is read once the kernel says it sleeps, which it does only
+		// in its wait, and once two readings then agree.
 		let last: number | undefined;
 		await until("the sleeping process's figure to settle", () => {
-			const now = groupIo(pid);
+			const now = stateOf(pid) === "S" ? groupIo(pid) : undefined;
 			const same = now !== undefined && now === last;
 			last = now;
 			return same;

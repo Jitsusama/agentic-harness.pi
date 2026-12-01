@@ -211,27 +211,32 @@ describe("a command that will not finish", () => {
 		expect(result.stderr).toContain("timed out after 300 ms");
 	});
 
-	it("is still stopped once a whole clock passes with nothing done, told to run while working", async () => {
-		const started = Date.now();
-		const result = await spawnExec({ timeoutMs: 300, whileWorking: true })(
-			"sh",
-			["-c", "sleep 30 & echo $!; wait"],
-		);
-		const grandchild = Number(result.stdout.trim());
+	// Off Linux no process's work can be read, so the clock ends it as it
+	// would any command, never saying it did nothing.
+	it.skipIf(process.platform !== "linux")(
+		"is still stopped once a whole clock passes with nothing done, told to run while working",
+		async () => {
+			const started = Date.now();
+			const result = await spawnExec({ timeoutMs: 300, whileWorking: true })(
+				"sh",
+				["-c", "sleep 30 & echo $!; wait"],
+			);
+			const grandchild = Number(result.stdout.trim());
 
-		expect(result.code).toBe(EXIT_TIMED_OUT);
-		// Ended as idle, not at the ceiling a command always read as working
-		// meets; that an idle group reads still is pinned in group-io's
-		// cases, since a loaded machine's late timers blur any count here.
-		expect(result.stderr).toContain("timed out after 300 ms doing nothing");
-		// The clock it starts with may count the shell's own start as work.
-		expect(Date.now() - started).toBeLessThan(3000);
-		await until(
-			"the stalled command's child to be gone",
-			() => !alive(grandchild),
-			GONE_WITHIN_MS,
-		);
-	});
+			expect(result.code).toBe(EXIT_TIMED_OUT);
+			// Ended as idle, not at the ceiling a command always read as working
+			// meets; that an idle group reads still is pinned in group-io's
+			// cases, since a loaded machine's late timers blur any count here.
+			expect(result.stderr).toContain("timed out after 300 ms doing nothing");
+			// The clock it starts with may count the shell's own start as work.
+			expect(Date.now() - started).toBeLessThan(3000);
+			await until(
+				"the stalled command's child to be gone",
+				() => !alive(grandchild),
+				GONE_WITHIN_MS,
+			);
+		},
+	);
 
 	it("is stopped with everything it started once its output passes the ceiling", async () => {
 		// The clock is only a backstop: without the ceiling this child never
