@@ -116,7 +116,8 @@ export function retryHeadMoved(
 	if (head === undefined) return undefined;
 	const read = [
 		...(run.witness === undefined ? [] : [run.witness]),
-		...(run.witnesses ?? []),
+		// A torn ledger's witnesses may not be a list; they read nothing.
+		...(Array.isArray(run.witnesses) ? run.witnesses : []),
 	];
 	if (read.length === 0 || read.includes(head)) return undefined;
 	return (

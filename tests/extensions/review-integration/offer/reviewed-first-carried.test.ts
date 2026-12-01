@@ -211,6 +211,25 @@ describe("carrying a council held on a change across a rebase no reflog recalls"
 		);
 	});
 
+	it("lets it through past a squashed lower change when the round read its own head too", async () => {
+		// The control beside the one above: the skipped lower head is asked
+		// first, and the search goes on to the head that lends.
+		await git(repo, "switch", "-q", "main");
+		writeFileSync(join(repo, "one"), "one\n");
+		await git(repo, "add", "one");
+		await git(repo, "commit", "-qm", "one, squashed");
+		await git(repo, "switch", "-q", "topic");
+		await git(repo, "reset", "-q", "--hard", "main");
+		await git(repo, "commit", "-q", "--allow-empty", "-m", "empty");
+		await git(repo, "cherry-pick", before);
+		await stackOn(change, [
+			before,
+			await git(repo, "rev-parse", `${before}~1`),
+		]);
+
+		expect(await councilFirst(exec, topic(), "ready")).toBeUndefined();
+	});
+
 	it("reads a council's head past witnesses that aren't a list", async () => {
 		await createRunStore(runDir()).record(change, {
 			id: "council-torn-witnesses",
