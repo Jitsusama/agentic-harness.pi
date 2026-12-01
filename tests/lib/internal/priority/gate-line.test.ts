@@ -6,6 +6,7 @@ import {
 	renameSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,7 @@ import {
 	nextTurn,
 	RAMP_MS,
 } from "../../../../lib/internal/priority/queue.ts";
+import { until } from "../../../support/until.ts";
 import {
 	job as asked,
 	dir,
@@ -35,6 +37,12 @@ import {
 	shellSays,
 } from "./queue-folder.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
+
+/**
+ * How far past a file's change the clock goes before the next, well past
+ * the kernel's coarse clock a file's times are taken from.
+ */
+const CLOCK_STEP_MS = 50;
 
 /** A walk of World's objects, fetching a branch, with `over` laid over it. */
 const walk = (id: string, over: Partial<Job> = {}): Job =>
@@ -93,7 +101,7 @@ describe("World's push gate's line of walks", () => {
 		}
 	});
 
-	it("reads when the gate gave its turn from the held ticket's rename, and from no other", () => {
+	it("reads when the gate gave its turn from the held ticket's rename, and from no other", async () => {
 		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
 		const folder = join(runtime, GATE_QUEUE);
 		const startOf = (pid: number) => (pid === 400 || pid === 500 ? 7 : 1);
@@ -106,11 +114,24 @@ describe("World's push gate's line of walks", () => {
 				gateLineIn(runtime, startOf)?.turnSince,
 				"waiting tickets, and a held one whose waiter has gone, give no time",
 			).toBeUndefined();
-			// As queue.rs takes the turn: the waiting ticket renamed held.
-			renameSync(join(folder, "2.1.500"), join(folder, "held.2.1.500"));
-			expect(gateLineIn(runtime, startOf)?.turnSince).toBe(
-				lstatSync(join(folder, "held.2.1.500")).ctimeMs,
+			// Written long ago, and its change before the rename left behind,
+			// so neither the write's time nor a rename that kept the ctime
+			// can pass for the turn.
+			const waiting = join(folder, "2.1.500");
+			const longAgo = new Date("2000-01-01T00:00:00Z");
+			utimesSync(waiting, longAgo, longAgo);
+			const before = lstatSync(waiting).ctimeMs;
+			await until(
+				"the clock to pass the waiting ticket's change",
+				() => Date.now() > before + CLOCK_STEP_MS,
 			);
+			// As queue.rs takes the turn: the waiting ticket renamed held.
+			renameSync(waiting, join(folder, "held.2.1.500"));
+			const held = lstatSync(join(folder, "held.2.1.500"));
+			expect(held.ctimeMs, "the rename moved the ctime").toBeGreaterThan(
+				before,
+			);
+			expect(gateLineIn(runtime, startOf)?.turnSince).toBe(held.ctimeMs);
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
 		}
