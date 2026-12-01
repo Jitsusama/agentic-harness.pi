@@ -108,4 +108,29 @@ describe("uncommented, read as the shell reads opener lines", () => {
 	it("reads parentheses closing on one `)` as a subshell in a subshell", () => {
 		expect(read("((true #) )\n))")).toBe("((true \n))");
 	});
+
+	it("reads arithmetic where its lookahead runs past its bounds", () => {
+		const within = " ".repeat(4000);
+		const past = " ".repeat(4100);
+		expect(read(`((true${within}#) )\n))`)).toBe(`((true${within}\n))`);
+		expect(read(`((true${past}#) )\n))`)).toBe(`((true${past}#) )\n))`);
+		const nested = (depth: number) =>
+			`((true ${"(".repeat(depth)}${")".repeat(depth)} `;
+		expect(read(`${nested(60)}#) )\n))`)).toBe(`${nested(60)}\n))`);
+		expect(read(`${nested(70)}#) )\n))`)).toBe(`${nested(70)}#) )\n))`);
+	});
+
+	it("reads a case's pattern, whose `)` closes nothing open", () => {
+		for (const source of [
+			"case x in *) a[ 0 #x ]=1;; esac",
+			"case x in (*) a[ 0 #x ]=1;; esac",
+			"case x in y) :;; *) a[ 0 #x ]=1;; esac",
+		]) {
+			expect(read(source), source).toBe(source);
+		}
+		// A pattern is a word, never an assignment.
+		expect(read("case x in a[ #x\n]) :;; esac")).toBe(
+			"case x in a[ \n]) :;; esac",
+		);
+	});
 });

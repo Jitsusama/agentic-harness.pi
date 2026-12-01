@@ -1128,9 +1128,68 @@ describe("writesInBash", () => {
 			// can't follow a heredoc inside a substitution.
 			"(( $'\\')' #$(pi -p go) ))",
 			"(( $(cat <<E\n)\nE\n) #$(pi -p go) ))",
+			// A case's pattern closes on its `)`, which closes nothing open.
+			"(( $(case x in x) :;; esac) #$(pi -p go) ))",
+			"case x in *) a[ 0 #$(pi -p go) ]=1;; esac",
+			"case x in (*) a[ 0 #$(pi -p go) ]=1;; esac",
+			"x=$(case y in y) echo;; esac) a[ 0 #$(pi -p go) ]=1",
+			// An assignment stands after a redirection, before a program's name.
+			">/dev/null a[ 0 #$(pi -p go) ]=1",
+			"2>&1 a[ 0 #$(pi -p go) ]=1",
+			">&2 a[ 0 #$(pi -p go) ]=1",
+			"<<<x a[ 0 #$(pi -p go) ]=1",
+			// A reserved word's `((` needs no blank before it.
+			"if((0 #$(pi -p go)));then :;fi",
+			"while((0 #$(pi -p go)));do :;done",
+			"for((i=0 #$(pi -p go);i<0;i++));do :;done",
+			"!((0 #$(pi -p go)))",
+			"echo x; if((0 #$(pi -p go)));then :;fi",
+			// A continued line inside a name.
+			"a\\\n[ 0 #$(pi -p go) ]=1",
+			"x=1 a\\\nb[ 0 #$(pi -p go) ]=1",
 			// Bash 5.3 runs `${ cmd; }` as commands, whose `#` comments.
 			`: ${expansion} : #'}\n}\npi -p go`,
 			`cat <<EOF ${expansion} : #}\n}; pi -p go\nEOF`,
+			// An escaped `>` or `;` starts no operator, so the `&` or `;` past it
+			// is a separator of its own.
+			"echo \\>& a[ 0 #$(pi -p go) ]=1",
+			"echo x\\>| a[ 0 #$(pi -p go) ]=1",
+			"case x in x) : \\;; a[ 0 #$(pi -p go) ]=1;; esac",
+			// A continued line inside `esac` still closes the case.
+			"case x in x) :;; es\\\nac; a[ 0 #$(pi -p go) ]=1",
+			"case x in y) :;; es\\\nac\na[ 0 #$(pi -p go) ]=1",
+			// A `((` that closes on no `))` opens two subshells, past a
+			// reserved word too.
+			"if((a[ 0 #$(pi -p go) ]=1) ); then :; fi",
+			"while((a[ 0 #$(pi -p go) ]=1) ); do break; done",
+			// Past an assignment `case` is a program's name, and a separator
+			// ends any wait for an `in`.
+			"x=1 case y in; a[ 0 #$(pi -p go) ]=1",
+			"x=1 case y in\na[ 0 #$(pi -p go) ]=1",
+			">/dev/null case y in\na[ 0 #$(pi -p go) ]=1",
+			// Past a redirection bash reserves no word, so `do` and `if` there
+			// are programs' names, whatever operator opened it.
+			">do case y in\na[ 0 #$(pi -p go) ]=1",
+			">if case y in\na[ 0 #$(pi -p go) ]=1",
+			">x do case y in\na[ 0 #$(pi -p go) ]=1",
+			">x if case y in\na[ 0 #$(pi -p go) ]=1",
+			">x then case y in\na[ 0 #$(pi -p go) ]=1",
+			"2>&1 do case y in\na[ 0 #$(pi -p go) ]=1",
+			">&2 do case y in\na[ 0 #$(pi -p go) ]=1",
+			">|do case y in\na[ 0 #$(pi -p go) ]=1",
+			// Past an assignment `esac` is a program's name, closing nothing.
+			": $(case x in y) a=1 esac;; x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A compound assignment's `(` is its word's, no separator, so the
+			// `case` past it is a program's name.
+			"a=(x) case y in\nb[ 0 #$(pi -p go) ]=1",
+			// Past a pattern's `(` or `|` an `esac` is a pattern's word.
+			": $(case esac in (esac) a[ 0 #$(pi -p go) ]=1;; esac)",
+			": $(case esac in y|esac) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A `(` ends an `in` and opens its first pattern.
+			"case x in(x) a[ 0 #$(pi -p go) ]=1;; esac",
+			": $(case x in(x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A continued line between two `;` leaves them a `;;`.
+			"echo $(case x in y) :;\\\n; x) a[ 0 #$(pi -p go) ]=1;; esac)",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}
@@ -1153,6 +1212,14 @@ describe("writesInBash", () => {
 			"a[ 0 (1 ]=1 #$(pi -p go)",
 			// A `[` past a word's start is a glob's.
 			"echo {a[ 0 #$(pi -p go) ]",
+			// A redirection after a program's name leaves its words arguments.
+			"echo >x a[ 0 #$(pi -p go) ]=1",
+			// As does a reserved word's spelling past a redirection, a program's
+			// name there.
+			">x do a[ 0 #$(pi -p go) ]=1",
+			">x time a[ 0 #$(pi -p go) ]=1",
+			// A reserved word's spelling past a program's name reserves nothing.
+			"echo if((0 #$(pi -p go)))",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
