@@ -214,9 +214,24 @@ describe("a talk the steerer hands a session", () => {
 		expect(talked?.[1]).toMatchObject({ intoRun: true });
 		expect(
 			talkedAt(talked?.[1])?.toISOString(),
-			"when it was said, not when taken",
+			"when a node says it was said, not when taken",
 		).toBe(spoken);
 		expect(steered).toBe(1);
+	});
+
+	// The launcher writes no time: its file's name says when it was put.
+	it("says Joel's launcher talk was said when its file was named, given no time", async () => {
+		const before = Date.now();
+		const { emitted } = await handed(
+			{ text: "look at X", from: "joel" },
+			false,
+		);
+		const after = Date.now();
+
+		const talked = emitted.find(([name]) => name === PERSON_TALKED);
+		const at = talkedAt(talked?.[1])?.getTime() ?? Number.NaN;
+		expect(at, "when it was put").toBeGreaterThanOrEqual(before);
+		expect(at).toBeLessThanOrEqual(after);
 	});
 
 	// F97: pi reads back the words it was sent, framing and all, which

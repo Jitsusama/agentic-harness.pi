@@ -587,18 +587,20 @@ function writtenAt(steer: Steer): { put: number; said: number } {
 }
 
 /**
- * When `steer` was said, as an ISO time: the time it says, else the
- * millisecond its file name opens with, as the launcher, which writes no
- * `at`, leaves it; never after `now`, since a name or a clock can run
- * ahead; none when neither can be read.
+ * When `steer` was said, as an ISO time: the earliest of the time it
+ * says, the millisecond its file name opens with and `now`. A node puts
+ * what it relays after it was said, so its `at` comes first; another
+ * machine's clock can run ahead, so this one's putting bounds it; the
+ * launcher writes no `at`, so its name says. None when neither reads.
  */
 export function steerWrittenAt(
 	steer: Steer,
 	now: number = Date.now(),
 ): string | undefined {
-	const { said } = writtenAt(steer);
-	if (!Number.isFinite(said)) return undefined;
-	return new Date(Math.min(said, now)).toISOString();
+	const { put, said } = writtenAt(steer);
+	const earliest = Math.min(put, said);
+	if (!Number.isFinite(earliest)) return undefined;
+	return new Date(Math.min(earliest, now)).toISOString();
 }
 
 /** The millisecond a steer's file name opens with. */

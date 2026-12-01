@@ -492,12 +492,19 @@ describe("when a steer was said", () => {
 		...(at === undefined ? {} : { at }),
 	});
 
-	it("is the time it says, else the millisecond its name opens with", () => {
+	it("is the earlier of the time it says and the millisecond its name opens with", () => {
 		const said = "2026-12-01T04:00:00.000Z";
 		expect(
 			steerWrittenAt(steer(`${earlier}-0a1b2c3d.json`, said), now),
 			"a node's, which says when it was said, though put later",
 		).toBe(said);
+		expect(
+			steerWrittenAt(
+				steer(`${earlier}-0a1b2c3d.json`, "2026-12-01T06:00:00.000Z"),
+				now,
+			),
+			"a node's whose clock runs ahead of this one's putting",
+		).toBe(new Date(earlier).toISOString());
 		expect(
 			steerWrittenAt(steer(`${earlier}-0a1b2c3d.json`), now),
 			"the launcher's, which says no time",

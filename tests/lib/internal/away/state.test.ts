@@ -196,6 +196,34 @@ describe("persistence", () => {
 		).toBe(true);
 	});
 
+	// A clock set back, or a session carried from a machine ahead, leaves a
+	// time to come, which would open the return for a later absence.
+	it("takes a typed line over a kept time ahead of the clock", () => {
+		sawTyping(new Date("2099-01-01T00:00:00Z"));
+		const line = new Date(Date.now() - 60_000);
+
+		sawTyping(line);
+
+		expect(
+			typedSince(new Date(Date.now() - 30_000).toISOString()),
+			"typing lowers a time to come",
+		).toBe(false);
+		expect(typedSince(new Date(line.getTime() - 1).toISOString())).toBe(true);
+	});
+
+	it("takes a saved time ahead of the clock as no line typed", () => {
+		sawTyping(new Date("2099-01-01T00:00:00Z"));
+		const saved = snapshot();
+		resetAway();
+
+		restore(saved);
+
+		expect(
+			typedSince(new Date().toISOString()),
+			"a carried time to come opens nothing",
+		).toBe(false);
+	});
+
 	it("tells listeners about every change, and survives one that throws", () => {
 		const seen: boolean[] = [];
 		const disposeBroken = onAwayChange(() => {

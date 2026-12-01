@@ -158,11 +158,12 @@ export function backHereAlone(from?: string): void {
 
 /**
  * Say that the person typed a line here, at `now`; words taken late can
- * say an earlier time, which never moves back a later line's.
+ * say an earlier time, which never moves back a later line's. A time
+ * kept ahead of the clock, from a clock set back, is no line at all.
  */
 export function sawTyping(now: Date = new Date()): void {
 	const current = state();
-	current.typedAt = laterOf(current.typedAt, now.toISOString());
+	current.typedAt = laterOf(notAhead(current.typedAt), now.toISOString());
 }
 
 /**
@@ -323,11 +324,18 @@ export function restore(saved: AwaySnapshot): void {
 	current.since = saved.since;
 	current.goal = saved.goal;
 	current.hereFrom = saved.hereFrom;
-	// A line typed since the save outlives a reload's restore.
-	current.typedAt = laterOf(current.typedAt, saved.typedAt);
+	// A line typed since the save outlives a reload's restore; a saved time
+	// ahead of this clock, carried from another or kept before it was set
+	// back, says no line was typed.
+	current.typedAt = laterOf(notAhead(current.typedAt), notAhead(saved.typedAt));
 	current.held = [...saved.held];
 	current.decided = [...saved.decided];
 	changed();
+}
+
+/** An ISO timestamp `at`, unless it is later than now. */
+function notAhead(at: string | undefined): string | undefined {
+	return at !== undefined && Date.parse(at) <= Date.now() ? at : undefined;
 }
 
 /** The later of two ISO timestamps, either of which may be missing. */
