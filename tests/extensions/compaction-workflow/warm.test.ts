@@ -664,8 +664,11 @@ describe("warming across a restart", () => {
 		await fresh.fire("session_start", { reason: "resume" }, ctx);
 		await wait(WARM_EVERY);
 
-		const headers = (sent[0]?.options as { headers: Record<string, unknown> })
-			.headers;
+		const options = sent[0]?.options as
+			| { headers: Record<string, unknown> }
+			| undefined;
+		// With no warm sent, no header reads null, so the last check fails.
+		const headers = options?.headers ?? {};
 		const marked = Object.entries(headers).filter(
 			([name, value]) =>
 				name.toLowerCase() === "x-pi-attended" && value !== null,
