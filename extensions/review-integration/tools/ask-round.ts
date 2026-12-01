@@ -40,6 +40,7 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { loadPackageConfig } from "../../../lib/internal/config/loader.ts";
 import {
+	type KeptBack,
 	machineQuiet,
 	machineShort,
 } from "../../../lib/internal/machine/room.ts";
@@ -61,6 +62,7 @@ import {
 import {
 	type ClaimedStart,
 	claimRosterStart,
+	keptForYoung,
 	macQuiet,
 	type RunningRound,
 	rosterRoundsRunning,
@@ -256,10 +258,10 @@ export async function awaitRosterStart(
 }
 
 /**
- * The start, claimed for its round on a Mac until the round's folder
- * comes, so a start a minute later counts it however long its
- * reviewers take to be handed out. A round sent to a room, or a start
- * that was stopped, claims nothing; giving the start back drops the
+ * The start, claimed for its round until the round's folder comes, on
+ * a machine whose room counts its young rounds, so a start a minute
+ * later counts it however long its reviewers take to be handed out. A
+ * round sent to a room, or a start that was stopped, claims nothing; giving the start back drops the
  * claim with it, and naming the round's run ties the claim to its
  * folder. A claim that can't be written gives the start back and says
  * why, since a round started unclaimed would let the next start pass
@@ -268,12 +270,12 @@ export async function awaitRosterStart(
 export async function claimed(
 	start: CouncilStart,
 	change: string,
-	room: Pick<RosterRoom, "spacingMs" | "away">,
+	room: Pick<RosterRoom, "claimsStarts" | "away">,
 	claim: (change: string) => Promise<ClaimedStart> = (asked) =>
 		claimRosterStart(runArtifactDir(), asked),
 ): Promise<CouncilStart> {
 	if (
-		room.spacingMs === undefined ||
+		room.claimsStarts !== true ||
 		room.away === true ||
 		start.cancelled !== undefined
 	) {
@@ -286,7 +288,7 @@ export async function claimed(
 		await start.release?.();
 		const why = error instanceof Error ? error.message : String(error);
 		throw new Error(
-			`The round couldn't claim its start on this Mac, so it gave the start back: ${why}`,
+			`The round couldn't claim its start on this machine, so it gave the start back: ${why}`,
 		);
 	}
 	return {
@@ -392,16 +394,21 @@ export const MAC_SPACING_MS = FEWEST_SPACING_MS;
  * {@link MAC_SPACING_MS} apart, wider where config says, or one look
  * apart while every round running has settled and leaves room, as
  * `macQuiet` judges; Linux
- * reads its memory and CPU pressure and available memory, runs rounds
- * side by side, and alone keeps the readings a quiet machine is judged
- * on.
+ * reads its memory and CPU pressure and available memory (`linux`),
+ * the last less what each young round's reviewers will take, runs
+ * rounds side by side, and alone keeps the readings a quiet machine is
+ * judged on. Either claims each start for its round, so the next start
+ * counts it as young before its folder comes.
  */
 export function roundRoom(
 	platform: NodeJS.Platform,
 	mac: () => RoundRoom = macRoundRoom,
-	running: () => Promise<readonly RunningRound[]> = macRoundsRunning,
+	running: () => Promise<readonly RunningRound[]> = roundsRunningHere,
 	atOnce: () => Promise<number> = configuredRoundsAtOnce,
 	takes?: number,
+	linux: (kept: KeptBack | undefined) => Promise<RoomHeld | undefined> = (
+		kept,
+	) => machineShort(undefined, kept),
 ): RosterRoom {
 	if (platform === "darwin") {
 		const room = mac();
@@ -424,10 +431,12 @@ export function roundRoom(
 			quiet: async () =>
 				macQuiet(await running(), () => room.freePercent(), takes),
 			spacingMs: MAC_SPACING_MS,
+			claimsStarts: true,
 		};
 	}
 	return {
-		short: () => machineShort(),
+		short: async () => linux(keptForYoung(await running())),
+		claimsStarts: true,
 		startedUnjudged: () => undefined,
 		quiet: () => machineQuiet(),
 	};
@@ -457,6 +466,11 @@ export interface RosterRoom extends Omit<RoundRoom, "short" | "freePercent"> {
 	readonly short: () => Promise<RoomHeld | undefined>;
 	/** The least spacing between starts, which the config may only widen. */
 	readonly spacingMs?: number;
+	/**
+	 * Whether a start claims its round until the round's folder comes,
+	 * since this machine's room counts the rounds not yet settled.
+	 */
+	readonly claimsStarts?: boolean;
 	/** Whether the machine is quiet; left out where it can't be read. */
 	readonly quiet?: () => Promise<boolean>;
 	/** Whether the round's reviewers run on another machine. */
@@ -476,8 +490,8 @@ function macHeld(reading: string, said: string): RoomHeld {
 	return { said, readings: [reading], passable: false };
 }
 
-/** The roster rounds still running on this Mac, newest first. */
-function macRoundsRunning(): Promise<readonly RunningRound[]> {
+/** The roster rounds still running on this machine, newest first. */
+function roundsRunningHere(): Promise<readonly RunningRound[]> {
 	return rosterRoundsRunning(runArtifactDir());
 }
 

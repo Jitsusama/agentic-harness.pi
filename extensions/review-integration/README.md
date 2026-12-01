@@ -370,8 +370,12 @@ Joel's app and session slices, read from `/proc/pressure`,
 `/proc/meminfo` and each slice's `cpu.pressure`
 (`lib/internal/machine/room.ts`). The jobs slice stalls on itself by
 design, so it holds nothing; where a slice can't be read, the
-machine's CPU `some avg60` must be under 40, and the hold says so. They
-start at most two a minute, so a long line drains no faster than those
+machine's CPU `some avg60` must be under 40, and the hold says so.
+The `MemAvailable` floor is judged after 4 GiB is kept back for each
+round still young, as a Mac's reading is below, since its reviewers
+may not have loaded yet; each start is claimed for its round the same
+way, and the hold names the young rounds. Linux sets no cap on rounds
+at once. They start at most two a minute, so a long line drains no faster than those
 minute-long averages can show what the rounds before took. While
 the machine is quiet, well inside every bar (memory `full avg60`
 under 2, CPU `some avg60` under 25 and at least 20 GiB

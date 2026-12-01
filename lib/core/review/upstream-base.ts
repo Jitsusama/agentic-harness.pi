@@ -106,14 +106,20 @@ function gitIn(exec: Exec, root: string): Git {
 	};
 }
 
-function commitOf(git: Git, ref: string): Promise<string | undefined> {
-	return git(
+/**
+ * The commit `ref` names, or nothing when it names none. An answer with
+ * no commit in it, as from a runner that says yes to everything, names
+ * none, rather than a blank commit every other holds.
+ */
+async function commitOf(git: Git, ref: string): Promise<string | undefined> {
+	const commit = await git(
 		"rev-parse",
 		"--verify",
 		"--quiet",
 		"--end-of-options",
 		`${ref}^{commit}`,
 	);
+	return commit ? commit : undefined;
 }
 
 /** Whether `descendant` holds `commit`. */

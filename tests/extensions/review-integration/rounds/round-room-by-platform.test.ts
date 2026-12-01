@@ -85,6 +85,7 @@ describe("the room a round reads", () => {
 		});
 		expect(room.startedUnjudged()).toBe("started without a verdict");
 		expect(room.spacingMs).toBe(MAC_SPACING_MS);
+		expect(room.claimsStarts, "each start is claimed for its round").toBe(true);
 		// A start claims its round before its folder comes, so the next
 		// start counts it however soon it comes; the reading, not a fixed
 		// minute, keeps starts apart (755 of 773 starts on 30 November
@@ -309,27 +310,79 @@ describe("the room a round reads", () => {
 		}
 	});
 
-	it("is Linux's own reading off a Mac, with no spacing and no wait for other rounds", async () => {
+	it("is Linux's own reading off a Mac, with no spacing and no cap on rounds at once", async () => {
 		let asked = false;
-		let runningAsked = false;
+		let capAsked = false;
+		const settledFive = async (): Promise<readonly RunningRound[]> =>
+			Array.from({ length: 5 }, (_, at) => ({
+				runId: `council-${at}`,
+				reviewersRunning: 3,
+				runningMs: 30 * 60_000,
+			}));
+		const kept: unknown[] = [];
 		const room = roundRoom(
 			"linux",
 			() => {
 				asked = true;
 				return macRoom;
 			},
+			settledFive,
 			async () => {
-				runningAsked = true;
-				return [{ runId: "council-x", reviewersRunning: 1 }];
+				capAsked = true;
+				return 1;
 			},
-			atOnce(undefined),
+			TAKES,
+			async (keeps) => {
+				kept.push(keeps);
+				return undefined;
+			},
 		);
 
 		expect(room.spacingMs).toBeUndefined();
 		expect(room.startedUnjudged()).toBeUndefined();
+		expect(room.claimsStarts, "each start is claimed for its round").toBe(true);
 		expect(asked, "a Linux round never builds the Mac's room").toBe(false);
-		await room.short();
-		expect(runningAsked, "Linux runs rounds side by side").toBe(false);
+		expect(await room.short()).toBeUndefined();
+		expect(capAsked, "Linux runs rounds side by side").toBe(false);
+		expect(kept, "settled rounds have taken their memory already").toEqual([
+			undefined,
+		]);
+	});
+
+	// 30 November: optimus held 113 rounds on a stall figure while 28 GiB
+	// was free, and nothing kept back what a round just started would
+	// take once its reviewers loaded, as the Mac's reading does.
+	it("keeps back on Linux what each young round's reviewers will take, and says the machine's hold", async () => {
+		const running = async (): Promise<readonly RunningRound[]> => [
+			{ runId: "council-new", reviewersRunning: 0, runningMs: 0 },
+			{ runId: "council-young", reviewersRunning: 3, runningMs: 60_000 },
+			{ runId: "council-old", reviewersRunning: 3, runningMs: 30 * 60_000 },
+		];
+		const kept: unknown[] = [];
+		const held = {
+			said: "the machine's own reason",
+			readings: ["MemAvailable"],
+			passable: false,
+		};
+		const room = roundRoom(
+			"linux",
+			() => macRoom,
+			running,
+			atOnce(undefined),
+			TAKES,
+			async (keeps) => {
+				kept.push(keeps);
+				return held;
+			},
+		);
+
+		expect(await room.short()).toBe(held);
+		expect(kept).toEqual([
+			{
+				gib: 8,
+				for: "2 rounds whose reviewers may not have loaded (council-new, council-young)",
+			},
+		]);
 	});
 });
 
