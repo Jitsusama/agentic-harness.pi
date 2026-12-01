@@ -546,7 +546,8 @@ function restarted(
 		return undefined;
 	}
 	return {
-		held: { payload: kept.payload, headers: unattended(headers), model, at },
+		// The carry's reader has taken the attended mark off its headers.
+		held: { payload: kept.payload, headers: { ...headers }, model, at },
 		refreshedAt,
 		warms,
 	};
