@@ -85,6 +85,18 @@ function remembering(held: HeldTree, others: number[]): TreeMemory {
 			await take();
 			return 0;
 		},
+		// Through the memory it is spread into, so a test standing in for
+		// who else holds a tree, or for forgetting it, is heard here too.
+		async releaseHeldAlone(path, take) {
+			const others = await this.otherHolders(path);
+			if (others.length > 0) {
+				await this.forgetUsAsHolder(path);
+				return others.length;
+			}
+			await take();
+			this.forget(path);
+			return 0;
+		},
 		whileUnheld: async () => undefined,
 		holdWhileUnheld: async () => undefined,
 		endGoing: async () => "unmarked",
