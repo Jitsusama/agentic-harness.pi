@@ -20,6 +20,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import {
+	BWRAP_MOST_ARGS,
+	bwrapArgsFile,
+} from "../../../../lib/internal/fence/fence-args-file.ts";
 import { OWN_CGROUP_READ } from "../../../../lib/internal/fence/fence-cgroup.ts";
 import { fencedCommand } from "../../../../lib/internal/fence/fence-command.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
@@ -92,22 +96,56 @@ describe.skipIf(
 			],
 			rules: [],
 		});
-		const text =
-			cgroupLines === undefined
-				? made
-				: made.replace(
-						OWN_CGROUP_READ,
-						OWN_CGROUP_READ.replaceAll("/proc/self/cgroup", cgroupLines),
-					);
-		return spawnSync("bash", ["-c", text], { encoding: "utf8" });
+		return spawnSync("bash", ["-c", readingFrom(made, cgroupLines)], {
+			encoding: "utf8",
+		});
 	}
+
+	/** The fence's `text`, its cgroup read from `cgroupLines` when given. */
+	function readingFrom(text: string, cgroupLines?: string): string {
+		if (cgroupLines === undefined) return text;
+		// A function, so the `$` the shell text is full of stays as it is.
+		return text.replace(OWN_CGROUP_READ, () =>
+			OWN_CGROUP_READ.replaceAll("/proc/self/cgroup", cgroupLines),
+		);
+	}
+
+	it("counts against bubblewrap's limit the cgroup words it set, and none where it set none", () => {
+		const run = join(folder, "run");
+		mkdirSync(run, { recursive: true });
+		const args = Array.from({ length: BWRAP_MOST_ARGS }, () => "--unshare-ipc");
+		const argsFile = bwrapArgsFile(run, args);
+		if (!argsFile) throw new Error("no file was written");
+		const made = fencedCommand("echo inside", {
+			bwrap: bwrap ?? "bwrap",
+			landrun,
+			args: argsFile,
+			rules: [],
+		});
+		const counted = (cgroupLines?: string) => {
+			const ran = spawnSync("bash", ["-c", readingFrom(made, cgroupLines)], {
+				encoding: "utf8",
+			});
+			expect(ran.status, ran.stderr).toBe(126);
+			return Number(/hand bubblewrap (\d+) arguments/.exec(ran.stderr)?.[1]);
+		};
+		expect(
+			counted() - counted(join(folder, "missing")),
+			"the tmpfs, its bind and its remount, and nothing without them",
+		).toBe(7);
+	});
 
 	it("keeps the whole tree read-only where it can't read its own, or it stands at the root", () => {
 		const atRoot = join(folder, "at-root");
 		writeFileSync(atRoot, "0::/\n");
 		const climbing = join(folder, "climbing");
 		writeFileSync(climbing, `0::${own}/..\n`);
-		for (const lines of [join(folder, "missing"), atRoot, climbing]) {
+		// As a cgroup namespace prints one outside it, which lands on the
+		// parent.
+		const parent = dirname(own ?? "/");
+		const through = join(folder, "through");
+		writeFileSync(through, `0::${parent}/../${parent.split("/").pop()}\n`);
+		for (const lines of [join(folder, "missing"), atRoot, climbing, through]) {
 			const ran = fenced(
 				`[ -e ${CGROUPS}/cgroup.procs ] && echo tree; mkdir ${CGROUPS}/made 2>/dev/null && echo made; :`,
 				lines,
