@@ -9,7 +9,7 @@
 
 import { tokenize } from "../../command/index.ts";
 import { unquote } from "../../shell/index.ts";
-import { flatten, inlined, uncommented } from "./flatten.ts";
+import { ansiUnquoted, flatten, inlined, uncommented } from "./flatten.ts";
 import { optionsEnd } from "./options.ts";
 import {
 	type Runs,
@@ -114,9 +114,11 @@ function handedOn(
 	if ("either" in ran)
 		return ran.either.flatMap((one) => handedOn(one, words, depth, walked));
 	if ("line" in ran) {
-		// Flattened, as writes.ts reads a line, so a shell in a group, a
-		// subshell or a loop is one of its commands.
-		const { commands } = tokenize(flatten(inlined(uncommented(ran.line))).line);
+		// Read as writes.ts reads a line: its $'...' strings made plain and
+		// flattened, so a shell in a group, a subshell or a loop is one of
+		// its commands.
+		const plain = ansiUnquoted(uncommented(ran.line));
+		const { commands } = tokenize(flatten(inlined(plain)).line);
 		if (commands.length === 0) return [words];
 		return commands.flatMap((simple) =>
 			ranAtLastFrom(

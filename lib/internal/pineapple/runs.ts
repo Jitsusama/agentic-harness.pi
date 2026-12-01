@@ -37,6 +37,7 @@ import {
 	shortenedAt,
 	takesNext,
 } from "./options.ts";
+import { splitWords } from "./split-string.ts";
 
 /**
  * What a command runs: its words, a line a shell reads, or, where its
@@ -276,9 +277,7 @@ function splitString(
 	next: string | undefined,
 ): { words: string[]; takes: number } | undefined {
 	const valued = (value: string | undefined, takes: number) =>
-		value === undefined
-			? undefined
-			: { words: value.split(/\s+/).filter(Boolean), takes };
+		value === undefined ? undefined : { words: splitWords(value), takes };
 	if (word.startsWith("--")) {
 		const equals = word.indexOf("=");
 		if (!named(equals < 0 ? word : word.slice(0, equals), SPLIT, ENV))

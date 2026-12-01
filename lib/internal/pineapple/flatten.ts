@@ -31,6 +31,8 @@
  * take their bodies in turn, each after the last one's closer.
  */
 
+import { ansiDecoded } from "./ansi-escapes.ts";
+
 /** A line, flattened, and the substitutions its double quotes run. */
 export interface Flattened {
 	readonly line: string;
@@ -254,17 +256,15 @@ function ansiQuoted(source: string, from: number): number | undefined {
 
 /**
  * The line with each `$'...'` string, which the command model doesn't
- * know, made a plain single-quoted one: an escaped quote or backslash
- * taken as itself, and an apostrophe closed, double-quoted and reopened,
- * as {@link inlined} does. Other escapes stay as written.
+ * know, made a plain single-quoted one: each escape read as bash reads
+ * it (ansi-escapes.ts), and an apostrophe closed, double-quoted and
+ * reopened, as {@link inlined} does.
  */
 export function ansiUnquoted(source: string): string {
 	let line = "";
 	let at = 0;
 	for (const span of scan(source).ansi) {
-		const inner = source
-			.slice(span.start + 2, span.end - 1)
-			.replace(/\\(['\\])/g, "$1");
+		const inner = ansiDecoded(source.slice(span.start + 2, span.end - 1));
 		line += `${source.slice(at, span.start)}'${inner.replaceAll("'", `'"'"'`)}'`;
 		at = span.end;
 	}

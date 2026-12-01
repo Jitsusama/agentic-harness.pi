@@ -734,6 +734,9 @@ describe("writesInBash", () => {
 		held("echo 'pi -p go' | script -q /dev/null", "pi");
 		held("echo 'pi -p go' | script", "pi");
 		held("echo 'pi -p go' | ssh mac sudo bash", "ssh pi");
+		// A handed-on line's $'...' strings are read as bash reads them.
+		held(`echo 'pi -p go' | sh -c "\\$'bash'"`, "pi");
+		held(`echo 'pi -p go' | sh -c "cat | \\$'ba\\\\x73h'"`, "pi");
 		// A launcher read each way spends no level on it, so a chain as long
 		// as one read only as valued still reaches its shell.
 		held(`echo 'pi -p go' | ${"nice --adj 1 ".repeat(7)}bash`, "pi");
@@ -876,12 +879,24 @@ describe("writesInBash", () => {
 			`su ${"--sh x ".repeat(5)}-c'pi -p go'`,
 			`su ${"--sh x ".repeat(5)}--command='pi -p go'`,
 			`script ${"--log-o x ".repeat(5)}-c'pi -p go'`,
+			// Held for the options alone, the line it runs read for nothing.
+			`su ${"--sh x ".repeat(5)}-c true`,
+			`su ${"--sh x ".repeat(5)}--command=true`,
+			`script ${"--log-o x ".repeat(5)}-c true`,
 		]) {
 			expect(actions(command).length, command).toBeGreaterThan(0);
 		}
-		// env reads the words its -S splits as its own.
+		// env reads the words its -S splits as its own, split as GNU env
+		// splits them: quotes, backslashes and \_ for a space.
 		held("env -S 'A=1 pi -p go'", "pi");
 		held("env -S '-u X pi -p go'", "pi");
+		held(`env -S "'pi' -p go"`, "pi");
+		held(`env -S '"pi" -p go'`, "pi");
+		held("env -S 'p\\i -p go'", "pi");
+		held("env -S 'pi\\_-p\\_go'", "pi");
+		held(`env -S "A='1 2' pi -p go"`, "pi");
+		expect(actions(`env -S "'ls' -l"`)).toEqual([]);
+		expect(actions("env -S 'ls # pi -p go'")).toEqual([]);
 		held("xargs --max-a 1 pi -p go", "xargs pi");
 		for (const command of [
 			"nice --adj 5 htop",
@@ -947,6 +962,12 @@ describe("writesInBash", () => {
 			"git push",
 		);
 		held("$'pi' -p go", "pi");
+		// Each escape bash reads in one, as bash reads it.
+		held("$'p\\x69' -p go", "pi");
+		held("$'p\\151' -p go", "pi");
+		held("$'p\\u0069' -p go", "pi");
+		held("$'\\x70i' -p go", "pi");
+		held("$'pi\\x00x' -p go", "pi");
 		held('echo "<<EOF"\nx=$(pi -p go)\nEOF', "pi");
 		held("cat <<A <<B > f\nit's\nA\nit's\nB\npi -p go", "pi");
 		held("cat <<A > f && cat <<B > g\na\nA\nb\nB\npi -p go", "pi");
