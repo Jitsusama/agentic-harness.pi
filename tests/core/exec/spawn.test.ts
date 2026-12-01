@@ -183,20 +183,21 @@ describe("a command that will not finish", () => {
 	it.skipIf(process.platform !== "linux")(
 		"runs past its clock while it still writes, told to",
 		async () => {
-			// The shell writes a line every tenth of a second for about three
-			// seconds, three clocks' worth, so it outlives the clock only by
-			// being read as working each time the clock runs out.
-			const result = await spawnExec({ timeoutMs: 1_000, whileWorking: true })(
+			// The shell writes a line every tenth of a second for about a
+			// second, three clocks' worth, so it outlives the clock only by
+			// being read as working each time the clock runs out, well inside
+			// the test's own five seconds on a loaded machine.
+			const result = await spawnExec({ timeoutMs: 300, whileWorking: true })(
 				"sh",
 				[
 					"-c",
-					"i=0; while [ $i -lt 30 ]; do echo $i; i=$((i+1)); sleep 0.1; done",
+					"i=0; while [ $i -lt 10 ]; do echo $i; i=$((i+1)); sleep 0.1; done",
 				],
 			);
 
 			expect(result.stderr).toBe("");
 			expect(result.code).toBe(0);
-			expect(result.stdout.trim().split("\n")).toHaveLength(30);
+			expect(result.stdout.trim().split("\n")).toHaveLength(10);
 		},
 	);
 
@@ -211,32 +212,36 @@ describe("a command that will not finish", () => {
 		expect(result.stderr).toContain("timed out after 300 ms");
 	});
 
-	// Off Linux no process's work can be read, so the clock ends it as it
-	// would any command, never saying it did nothing.
-	it.skipIf(process.platform !== "linux")(
-		"is still stopped once a whole clock passes with nothing done, told to run while working",
-		async () => {
-			const started = Date.now();
-			const result = await spawnExec({ timeoutMs: 300, whileWorking: true })(
-				"sh",
-				["-c", "sleep 30 & echo $!; wait"],
-			);
-			const grandchild = Number(result.stdout.trim());
+	it("is still stopped once a whole clock passes with nothing done, told to run while working", async () => {
+		const started = Date.now();
+		const result = await spawnExec({ timeoutMs: 300, whileWorking: true })(
+			"sh",
+			["-c", "sleep 30 & echo $!; wait"],
+		);
+		const grandchild = Number(result.stdout.trim());
 
-			expect(result.code).toBe(EXIT_TIMED_OUT);
-			// Ended as idle, not at the ceiling a command always read as working
-			// meets; that an idle group reads still is pinned in group-io's
-			// cases, since a loaded machine's late timers blur any count here.
+		expect(result.code).toBe(EXIT_TIMED_OUT);
+		// Ended as idle, not at the ceiling a command always read as working
+		// meets; that an idle group reads still is pinned in group-io's
+		// cases, since a loaded machine's late timers blur any count here.
+		// Off Linux no process's work can be read, so the clock ends it at
+		// its first run out, as it would any command.
+		if (process.platform === "linux") {
 			expect(result.stderr).toContain("timed out after 300 ms doing nothing");
-			// The clock it starts with may count the shell's own start as work.
-			expect(Date.now() - started).toBeLessThan(3000);
-			await until(
-				"the stalled command's child to be gone",
-				() => !alive(grandchild),
-				GONE_WITHIN_MS,
+		} else {
+			expect(result.stderr).toContain("timed out after 300 ms");
+			expect(result.stderr, "never read as working").not.toContain(
+				"doing nothing",
 			);
-		},
-	);
+		}
+		// The clock it starts with may count the shell's own start as work.
+		expect(Date.now() - started).toBeLessThan(3000);
+		await until(
+			"the stalled command's child to be gone",
+			() => !alive(grandchild),
+			GONE_WITHIN_MS,
+		);
+	});
 
 	it("is stopped with everything it started once its output passes the ceiling", async () => {
 		// The clock is only a backstop: without the ceiling this child never

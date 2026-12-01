@@ -115,6 +115,23 @@ function stateOf(pid: number): string | undefined {
 	}
 }
 
+/**
+ * What process `pid` has done but for its processor ticks: its io file
+ * whole and its major faults, or undefined once it has gone.
+ */
+function untickedOf(pid: number): string | undefined {
+	try {
+		const io = readFileSync(`/proc/${pid}/io`, "utf8");
+		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+		// proc(5): majflt is the tenth field after the state's.
+		const majflt = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[9];
+		return `${io}${majflt}`;
+	} catch {
+		// Gone, or never there: nothing to read.
+		return undefined;
+	}
+}
+
 afterEach(() => {
 	for (const folder of folders.splice(0)) {
 		rmSync(folder, { recursive: true, force: true });
@@ -161,6 +178,16 @@ describe.runIf(process.platform === "linux")("a process group's work", () => {
 		const pid = child.pid;
 		if (pid === undefined) throw new Error("the shell never started");
 		started.push(pid);
+		// Starting reads its libraries and faults in pages, which would move
+		// the figure without a tick, so it is first read once everything
+		// but its ticks has held still between two looks.
+		let before: string | undefined;
+		await until("the spinning shell's start to settle", () => {
+			const now = untickedOf(pid);
+			const same = now !== undefined && now === before;
+			before = now;
+			return same;
+		});
 		const first = groupIo(pid);
 
 		expect(first, "the group is read").toBeDefined();
