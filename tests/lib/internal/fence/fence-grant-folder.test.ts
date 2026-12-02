@@ -396,7 +396,9 @@ describe("giving a folder back its owner's read, write and search", () => {
 		expect(lstatSync(stripped).mode & 0o777).toBe(0o755);
 	});
 
-	it("leaves the mode of what a link at the folder leads to", () => {
+	// A link planted before the call; one swapped in after its check, the
+	// race the descriptor closes, has no seam to plant it (council 000097, B).
+	it("leaves the mode of what a link planted at the folder leads to", () => {
 		const elsewhere = join(home, "elsewhere");
 		mkdirSync(elsewhere, { mode: 0o700 });
 		chmodSync(elsewhere, 0o500);

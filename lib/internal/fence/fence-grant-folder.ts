@@ -26,13 +26,13 @@
  * 000151, B). nix-offload's home module makes its folder again.
  */
 
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
 	chmodSync,
 	closeSync,
 	constants,
 	fstatSync,
-	lchmodSync,
 	lstatSync,
 	mkdirSync,
 	openSync,
@@ -136,6 +136,9 @@ export function settleGrantFolder(
  */
 const LINUX_O_PATH = 0o10000000;
 
+/** How long a Mac's chmod may take to set one folder's mode. */
+const MAC_CHMOD_MS = 5000;
+
 /**
  * Give a folder of this account's at `path` back the owner's read, write
  * and search where a command took them, never throwing: where it can't
@@ -143,8 +146,10 @@ const LINUX_O_PATH = 0o10000000;
  * may swap the folder for a link at any moment, and a mode set by path
  * would follow it to any file of the account's (council 000084, A), so
  * the mode is set on the folder itself: on Linux through a descriptor
- * opened without following a link, and on a Mac with lchmod, which sets
- * a link's own mode rather than its target's.
+ * opened without following a link, and on a Mac with `chmod -h`, whose
+ * call sets a link's own mode rather than its target's. Node's lchmod
+ * opens what it sets for writing, which a Mac refuses for a folder
+ * (council 000097, A).
  */
 export function giveBackOwnerAll(path: string): void {
 	try {
@@ -152,7 +157,11 @@ export function giveBackOwnerAll(path: string): void {
 			const stat = lstatSync(path);
 			if (!stat.isDirectory() || !ownedHere(stat.uid)) return;
 			if ((stat.mode & OWNER_ALL) === OWNER_ALL) return;
-			lchmodSync(path, (stat.mode & 0o7777) | OWNER_ALL);
+			const mode = ((stat.mode & 0o7777) | OWNER_ALL).toString(8);
+			execFileSync("/bin/chmod", ["-h", mode, path], {
+				stdio: "ignore",
+				timeout: MAC_CHMOD_MS,
+			});
 			return;
 		}
 		const fd = openSync(
