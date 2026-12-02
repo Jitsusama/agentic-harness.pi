@@ -227,7 +227,7 @@ export function registerWorkTool(pi: ExtensionAPI): void {
 					withCallTold(
 						(words) =>
 							update({
-								content: [{ type: "text", text: `git ${words}` }],
+								content: [{ type: "text", text: words }],
 								details: undefined,
 							}),
 						() => withCallSignal(owned, () => answerWork(pi, args, owned, ctx)),
