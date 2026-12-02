@@ -119,6 +119,38 @@ describe("the body an ask sent home carries", () => {
 			refused: expect.stringContaining("reads as a credential"),
 		});
 	});
+
+	it("is refused for a key that follows a line end, which its escape in the body would hide", () => {
+		const key = `AKIA${"ABCDEFGH".repeat(2)}`;
+		const made = homeAskBody(ask({ argv: ["sh", "-c", `echo\n${key}`] }));
+
+		expect(made).toEqual({
+			refused: expect.stringContaining("reads as a credential"),
+		});
+	});
+
+	it.each([
+		[
+			"an item that is no reference",
+			{ item: "the registry token" },
+			/isn't an op:/,
+		],
+		[
+			"a variable a command's start reads",
+			{ given: "PATH" },
+			/can't carry a value/,
+		],
+		["more minutes than an ask may run", { minutes: 31 }, /outside 1 to 30/],
+		["a why of two lines", { why: "To read it.\nAnd more." }, /one line/],
+		["no command", { argv: [] }, /needs a command/],
+	])(
+		"is refused here for %s, as the daemon at home would refuse it",
+		(_what, over, why) => {
+			const made = homeAskBody(ask(over));
+
+			expect("refused" in made && made.refused).toMatch(why);
+		},
+	);
 });
 
 describe("the line that comes back from home", () => {
@@ -191,6 +223,42 @@ describe("an ask sent home", () => {
 			answer: { state: "refused", why: "refused by Joel" },
 		});
 		expect(heard.at(-1)).toEqual({ kind: HOME_ASK_WANT, said: null });
+	});
+
+	it("takes an id of its own when an ask left standing is still there, so that one's answer is never read as its own", async () => {
+		vi.useFakeTimers();
+		const { heard, wants } = bound();
+		const signal = new AbortController().signal;
+		const left = askHome(bodyOf(ask()), wants, signal, 60_000);
+		const first = standingId(heard);
+		vi.advanceTimersByTime(5);
+		const next = askHome(
+			bodyOf(ask({ why: "To read another list." })),
+			wants,
+			signal,
+			60_000,
+		);
+		const line = JSON.stringify({ state: "ran", exit: 0, why: "" });
+
+		expect(heard[1], "the ask left standing was ended").toEqual({
+			kind: HOME_ASK_WANT,
+			said: null,
+		});
+		const second = standingId(heard.slice(2));
+		expect(second, "the new ask's id").not.toBe(first);
+		expect(
+			wants.answer?.(first, { other: line }),
+			"an answer to the ask that was left",
+		).toBe(false);
+		expect(
+			wants.answer?.(second, { other: line }),
+			"an answer to this ask",
+		).toBe(true);
+		expect((await next).kind).toBe("answered");
+		vi.advanceTimersByTime(60_000);
+		expect((await left).kind, "the ask left ends on its own time").toBe(
+			"unanswered",
+		);
 	});
 
 	it("ends garbled on a line that is no answer, rather than waiting past it", async () => {

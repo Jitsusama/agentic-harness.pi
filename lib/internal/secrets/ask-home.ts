@@ -29,6 +29,7 @@ import {
 	wholeAsk,
 } from "../session/wants.ts";
 import { ROOM_ASK_KIND, type RoomAnswer, type RoomAsk } from "./room-ask.ts";
+import { refusalAtHome } from "./secret-ask.ts";
 import { scrubSecrets } from "./secrets.ts";
 
 /**
@@ -62,6 +63,9 @@ const STATES: ReadonlySet<string> = new Set([
 export function homeAskBody(
 	ask: RoomAsk,
 ): { readonly body: string } | { readonly refused: string } {
+	// What the daemon at home would refuse is said here, not a crossing later.
+	const refused = refusalAtHome(ask);
+	if (refused !== undefined) return { refused };
 	const body = JSON.stringify({
 		kind: ROOM_ASK_KIND,
 		item: ask.item,
@@ -78,7 +82,10 @@ export function homeAskBody(
 			refused: `the ask runs to ${body.length} characters as it is sent, past the ${ASKED_CHARS} an ask sent to Joel's own machine may hold; give a shorter command`,
 		};
 	}
-	if (scrubSecrets(body).text !== body) {
+	// Each word is read as it was written as well as in the body, where a
+	// line end's escape runs into what follows it and would hide a key.
+	const words = [ask.item, ask.why, ask.given, ...ask.argv, body];
+	if (words.some((text) => scrubSecrets(text).text !== text)) {
 		return {
 			refused:
 				"the ask's words hold what reads as a credential, which never goes in an ask; name the secret by its item and let the command read it from its variable",
@@ -159,6 +166,12 @@ export function askHome(
 		// Past this nobody at home is answering, so the want is lowered
 		// rather than left standing. The timer is the deadline, not a poll.
 		timer = setTimeout(() => end({ kind: "unanswered" }), withinMs);
+		// A want of a kind still standing is raised again under its own id,
+		// so an ask left by a wait that lost its session would lend this one
+		// its id, and home's answer to that ask would be read as this one's.
+		// Ending it first gives this ask an id of its own, and takes the
+		// other back at home.
+		wants.end(HOME_ASK_WANT);
 		lower = wants.raise(
 			HOME_ASK_WANT,
 			HOME_ASK_SAID,

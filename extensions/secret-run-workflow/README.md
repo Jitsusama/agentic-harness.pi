@@ -54,6 +54,12 @@ its answer comes, when it's stopped or when its time runs out, which is
 home's sign to take the ask back. It's never shown among what waits on
 Joel, since the ask itself is.
 
+What the daemon at home would refuse is refused where the ask is made,
+before anything is sent. Nothing tells the asking machine whether home
+carries secret asks yet, so where it doesn't, the ask isn't refused at
+once: it waits its whole time, handed to the background after a minute
+as any ask is, and ends saying no answer came back.
+
 ## What It Refuses
 
 - Any ask while the session's commands run outside the agent fence, since

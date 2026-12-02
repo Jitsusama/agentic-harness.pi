@@ -149,6 +149,18 @@ function refusal(ask: SecretAsk): string | undefined {
 	return undefined;
 }
 
+/**
+ * Why the daemon on Joel's own machine would refuse an ask sent there
+ * from another, or nothing when it would read it: what any ask is held
+ * to but the folder, which such an ask never names. Said where the ask
+ * is made, so a refusal needs no crossing.
+ */
+export function refusalAtHome(
+	ask: Pick<SecretAsk, "item" | "argv" | "why" | "given" | "minutes">,
+): string | undefined {
+	return refusal({ ...ask, session: "", from: "elsewhere" });
+}
+
 /** What the route reads of the machine, given so a test can say it. */
 export interface RouteReads {
 	readonly exists: (path: string) => boolean;
