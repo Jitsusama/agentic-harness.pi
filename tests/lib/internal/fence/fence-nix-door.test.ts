@@ -4,7 +4,14 @@
  * path; the sandboxes' door serves everywhere else.
  */
 
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +21,9 @@ import {
 	AGENTS_NIX_DOOR,
 	agentsNixDoor,
 	NIX_DOOR_DISK,
+	nixDoorDisk,
 } from "../../../../lib/internal/fence/fence-nix-door.ts";
+import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
 
 const place = { home: "/home/someone", runtimeDir: "/run/user/1000" };
 
@@ -49,6 +58,42 @@ describe("the agents' Nix door", () => {
 		).toContain(AGENTS_NIX_DOOR);
 	});
 
+	// Council 000193, A: beside it, a command naming the sandboxes' door
+	// would still build on this machine.
+	it("lets a command reach the sandboxes' door only where the agents' door doesn't serve", () => {
+		const sandboxes = "/run/user/1000/nix-untrusted.sock";
+		expect(sockets(fenceRules(place))).toContain(sandboxes);
+		expect(
+			sockets(fenceRules({ ...place, nixAgents: AGENTS_NIX_DOOR })),
+		).not.toContain(sandboxes);
+	});
+
+	// Council 000193, D: the rules reach the command a shell wraps.
+	it("hands a fenced command's Landlock the agents' door, and names it as Nix's", () => {
+		const home = realpathSync(mkdtempSync(join(tmpdir(), "nix-door-home-")));
+		try {
+			const cwd = join(home, "project");
+			mkdirSync(cwd);
+			const wrapped = wrapFor(
+				{
+					kind: "fence",
+					bwrap: "/fenced/bwrap",
+					landrun: "/fenced/landrun",
+					nixDoors: { ownSocket: (path) => path === AGENTS_NIX_DOOR },
+				},
+				{ cwd, env: { XDG_RUNTIME_DIR: join(home, "run") } },
+				home,
+			)?.("nix build");
+
+			expect(wrapped, "no wrap was made").toBeDefined();
+			expect(wrapped).toContain(`'--unix' '${AGENTS_NIX_DOOR}'`);
+			expect(wrapped).toContain(`NIX_REMOTE=unix://${AGENTS_NIX_DOOR}`);
+			expect(wrapped).not.toMatch(/'--unix' '[^']*nix-untrusted\.sock'/);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
 	describe("on the disk as it is", () => {
 		let folder: string;
 		let server: Server;
@@ -77,6 +122,13 @@ describe("the agents' Nix door", () => {
 			expect(NIX_DOOR_DISK.ownSocket(join(folder, "none")), "nothing").toBe(
 				false,
 			);
+		});
+
+		// Council 000193, D: the owner half, judged for another account.
+		it("takes no socket another account owns", () => {
+			const uid = process.getuid?.() ?? 0;
+			expect(nixDoorDisk(uid).ownSocket(socket), "this account's").toBe(true);
+			expect(nixDoorDisk(uid + 1).ownSocket(socket)).toBe(false);
 		});
 	});
 });

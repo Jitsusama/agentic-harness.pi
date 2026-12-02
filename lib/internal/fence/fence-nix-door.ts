@@ -34,18 +34,25 @@ export interface NixDoorDisk {
 	ownSocket(path: string): boolean;
 }
 
-/** The disk as it is. */
-export const NIX_DOOR_DISK: NixDoorDisk = {
-	ownSocket(path) {
-		try {
-			const stat = lstatSync(path);
-			return stat.isSocket() && stat.uid === process.getuid?.();
-		} catch {
-			// No door there, so the sandboxes' door serves.
-			return false;
-		}
-	},
-};
+/** The disk as it is, judged for the account `uid`, by default this one. */
+export function nixDoorDisk(
+	uid: number | undefined = process.getuid?.(),
+): NixDoorDisk {
+	return {
+		ownSocket(path) {
+			try {
+				const stat = lstatSync(path);
+				return stat.isSocket() && uid !== undefined && stat.uid === uid;
+			} catch {
+				// No door there, so the sandboxes' door serves.
+				return false;
+			}
+		},
+	};
+}
+
+/** The disk as it is, for this account. */
+export const NIX_DOOR_DISK: NixDoorDisk = nixDoorDisk();
 
 /**
  * The agents' door a fenced or strict command may reach, or none where

@@ -1126,12 +1126,21 @@ function grantedInside(git: string, place: FencePlace): string[] {
 	});
 }
 
-/** landrun's arguments for the fence: every path, and only the listed sockets. */
+/**
+ * landrun's arguments for the fence: every path, and only the listed
+ * sockets. Where the agents' Nix door serves, it stands in for the
+ * sandboxes' door rather than beside it, so a command naming the
+ * sandboxes' door builds nothing on this machine either (council
+ * 000193, A); its socket is still laid, and Landlock refuses it.
+ */
 export function fenceRules(place: FencePlace): string[] {
+	const laid = letThrough(place).filter(
+		(name) => !(place.nixAgents && name === LET_THROUGH[0]),
+	);
 	const sockets = [
 		...SOCKETS_ELSEWHERE,
 		...(place.runtimeDir
-			? letThrough(place).map((name) => join(place.runtimeDir as string, name))
+			? laid.map((name) => join(place.runtimeDir as string, name))
 			: []),
 		...(place.githubDoor ? [place.githubDoor] : []),
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
