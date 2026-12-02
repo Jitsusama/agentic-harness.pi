@@ -361,6 +361,14 @@ out at dispatch, so a reviewer never silently falls back to pi's
 round that would ask more than `maxReviewers` reviewers, eight by
 default, is refused with the count and how to raise it.
 
+A machine that should run no rounds of its own says so in
+`notHere` under `ask`, as words naming where rounds run. A council,
+stack round or critique asked there whose reviewers would run on that
+machine is stopped at once with those words, and joins no line. One
+sent to a room still waits its place. Optimus's line held 21 rounds for
+hours on 2 December behind bars that never cleared, while the Mac had
+room for them all.
+
 Rounds on one machine start in the order they were asked, each as
 soon as the machine has room for it. On Linux that is while the
 kernel's memory `full avg60` is under 5, `MemAvailable` is at least

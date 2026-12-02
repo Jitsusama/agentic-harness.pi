@@ -249,6 +249,20 @@ export function startSpacingMs(section: unknown): number | undefined {
 }
 
 /**
+ * What a machine that runs no roster rounds of its own says to a round
+ * asked there, as the config sets it in `notHere`, or undefined where it
+ * runs them: optimus's line held 21 rounds for hours behind bars that
+ * didn't clear all day, while the Mac had room for every one (WCJQSG,
+ * 2 December), so such a round is told at once where rounds run.
+ */
+export function roundsNotHere(section: unknown): string | undefined {
+	const said = isRecord(section) ? section.notHere : undefined;
+	return typeof said === "string" && said.trim() !== ""
+		? said.trim()
+		: undefined;
+}
+
+/**
  * How many roster rounds a Mac may run at once, as the config sets it
  * in `roundsAtOnce` under `review.mac`: a whole number of at least one,
  * else one, since a Mac that runs too many at once runs out of memory

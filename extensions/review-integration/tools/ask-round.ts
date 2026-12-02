@@ -59,6 +59,7 @@ import {
 	builtInPersonaDir,
 	type MacLimits,
 	macLimits,
+	roundsNotHere,
 	startSpacingMs,
 } from "../roster.ts";
 import {
@@ -212,6 +213,11 @@ export type TakenPlace = Pick<
  * Called last, once nothing else refuses the round, so only a round
  * about to start its reviewers holds the slot. A judge, an audit and a
  * retry each ask one participant, so they start whenever they are asked.
+ *
+ * On a machine whose config says it runs no roster rounds (`notHere`),
+ * a round whose reviewers would run here is stopped at once, saying
+ * those words, rather than joining a line that may never move; one sent
+ * to a room still waits its place.
  */
 export async function awaitRosterStart(
 	change: string,
@@ -219,7 +225,14 @@ export async function awaitRosterStart(
 	kind: RosterRound,
 	room: RosterRoom = roundRoom(process.platform),
 	place: TakenPlace = {},
+	notHere: () => Promise<string | undefined> = configuredNotHere,
 ): Promise<CouncilStart> {
+	if (room.away !== true) {
+		const said = await notHere();
+		if (said !== undefined) {
+			return { cancelled: `This machine runs no review rounds: ${said}` };
+		}
+	}
 	// A round a session on an older install started never joined the
 	// line, but its reviewers' folder says when it began, read again at
 	// each look since such rounds start while this one waits.
@@ -571,6 +584,18 @@ async function configuredSpacing(): Promise<SpacingRead> {
 	if (!loaded.ok) return undefined;
 	const review = loaded.config.sections[REVIEW_SLUG];
 	return { ms: startSpacingMs(isRecord(review) ? review.ask : undefined) };
+}
+
+/**
+ * What this machine's config says to a round it runs no roster rounds
+ * for, or undefined where it runs them or the config can't be read, so
+ * an unreadable file never stops a round.
+ */
+async function configuredNotHere(): Promise<string | undefined> {
+	const loaded = await loadPackageConfig();
+	if (!loaded.ok) return undefined;
+	const review = loaded.config.sections[REVIEW_SLUG];
+	return roundsNotHere(isRecord(review) ? review.ask : undefined);
 }
 
 /**
