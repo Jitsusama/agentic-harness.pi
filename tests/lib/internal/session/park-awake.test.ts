@@ -7,6 +7,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	utimesSync,
 	writeFileSync,
@@ -17,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	awakePath,
 	clearOutlivedAwake,
+	pidSpace,
 	writeAwake,
 } from "../../../../lib/internal/session/park.ts";
 
@@ -100,6 +102,38 @@ describe("clearing awake notes that outlived what wrote them", () => {
 
 		expect(clearOutlivedAwake(folder, () => undefined, runs)).toEqual([]);
 		expect(existsSync(old)).toBe(true);
+	});
+
+	// Council 000097, E: under bubblewrap's --unshare-pid every pid
+	// outside reads as dead, and one counted inside means nothing here.
+	it("keeps a note whose pid was counted in another pid namespace, either way", () => {
+		const here = pidSpace();
+		const inside = note("inside", BOOT + 60_000, DEAD);
+		if (here !== undefined) {
+			expect(
+				JSON.parse(readFileSync(inside, "utf8")),
+				"a note says its pid's namespace",
+			).toMatchObject({ pidSpace: here });
+		}
+		writeAwake(
+			{
+				session: "outside",
+				why: "not idle long enough",
+				since: new Date(BOOT + 60_000).toISOString(),
+				pid: DEAD,
+				pidSpace: "pid:[1]",
+			},
+			folder,
+		);
+		const outside = awakePath("outside", folder);
+		utimesSync(outside, (BOOT + 60_000) / 1000, (BOOT + 60_000) / 1000);
+
+		expect(
+			clearOutlivedAwake(folder, booted, runs, "pid:[2]"),
+			"a sweep in a fence's own namespace clears nothing",
+		).toEqual([]);
+		expect(existsSync(inside)).toBe(true);
+		expect(existsSync(outside)).toBe(true);
 	});
 
 	it("finds nothing to clear where no note was ever written", () => {

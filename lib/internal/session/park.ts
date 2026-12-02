@@ -63,6 +63,7 @@ import {
 	lstatSync,
 	readdirSync,
 	readFileSync,
+	readlinkSync,
 	renameSync,
 	rmSync,
 	statSync,
@@ -942,6 +943,23 @@ export interface Awake {
 	 * older harness wrote.
 	 */
 	readonly pid?: number;
+	/**
+	 * The pid namespace `pid` is counted in, as Linux names it: a pid
+	 * from a fence's own namespace (bubblewrap's --unshare-pid) means
+	 * nothing outside it, nor one from outside within it. Missing on a
+	 * Mac, which has none, and from a note an older harness wrote.
+	 */
+	readonly pidSpace?: string;
+}
+
+/** This process's pid namespace, as Linux names it, or nothing where none is read, as on a Mac. */
+export function pidSpace(): string | undefined {
+	try {
+		return readlinkSync("/proc/self/ns/pid");
+	} catch {
+		// No /proc, as on a Mac: pids are the machine's own.
+		return undefined;
+	}
 }
 
 /**
@@ -951,12 +969,16 @@ export interface Awake {
  * 1 December 68 of 169 notes predated the boot, and all of them, each
  * saying why a long-gone session stayed awake, counted in the tally of
  * why sessions stay up. A note with no pid from this boot is kept, since
- * nothing says its session is gone. Answers the sessions whose notes went.
+ * nothing says its session is gone, and so is one whose pid was counted
+ * in another pid namespace than this process's: inside a fence that
+ * unshares them, every pid outside reads as dead (council 000097, E).
+ * Answers the sessions whose notes went.
  */
 export function clearOutlivedAwake(
 	folder: string = parkFolder(),
 	booted: Booted = machineBooted,
 	runs: (pid: number) => boolean = processRuns,
+	space: string | undefined = pidSpace(),
 ): string[] {
 	const awake = join(folder, "awake");
 	let names: string[];
@@ -971,7 +993,7 @@ export function clearOutlivedAwake(
 		if (!name.endsWith(".json")) continue;
 		const session = name.slice(0, -".json".length);
 		const path = awakePath(session, folder);
-		const pid = writtenThisBoot(path, booted) ? pidOf(path) : 0;
+		const pid = writtenThisBoot(path, booted) ? pidOf(path, space) : 0;
 		if (pid === undefined || (pid > 0 && runs(pid))) continue;
 		try {
 			// It may have gone between the listing and now; gone is the aim.
@@ -986,15 +1008,18 @@ export function clearOutlivedAwake(
 }
 
 /**
- * The pid an awake note names, or nothing where it names none or can't
- * be read, which keeps it.
+ * The pid an awake note names, counted in `space`, or nothing where it
+ * names none, names one of another namespace, or can't be read, which
+ * keeps it.
  */
-function pidOf(path: string): number | undefined {
+function pidOf(path: string, space: string | undefined): number | undefined {
 	try {
 		const note: unknown = JSON.parse(readFileSync(path, "utf8"));
 		if (typeof note !== "object" || note === null || !("pid" in note)) {
 			return undefined;
 		}
+		const written = "pidSpace" in note ? note.pidSpace : undefined;
+		if (written !== space) return undefined;
 		return typeof note.pid === "number" &&
 			Number.isInteger(note.pid) &&
 			note.pid > 0
@@ -1021,7 +1046,13 @@ function processRuns(pid: number): boolean {
 
 /** Say why this session stays awake. */
 export function writeAwake(awake: Awake, folder: string = parkFolder()): void {
-	writeWhole(awakePath(awake.session, folder), `${JSON.stringify(awake)}\n`);
+	// Its pid's namespace goes with it, so a sweep in another can leave it.
+	const space = awake.pid === undefined ? undefined : pidSpace();
+	const said =
+		space !== undefined && awake.pidSpace === undefined
+			? { ...awake, pidSpace: space }
+			: awake;
+	writeWhole(awakePath(awake.session, folder), `${JSON.stringify(said)}\n`);
 }
 
 /** Say nothing keeps this session awake, as it parks or ends. */

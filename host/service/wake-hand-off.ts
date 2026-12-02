@@ -16,14 +16,30 @@
  * a wake a message asked for: a window attaching resumes it here, for
  * the window to show. Never one opened for a window (attended), one whose open gave it an environment
  * of its own (a hold would start it without), or one the overnight rule
- * keeps where it is (NEVER_HANDED_OFF). Where the hold can't be had, the
- * wake loads it in the host as before, so a wake never fails for it.
+ * keeps where it is (NEVER_HANDED_OFF). Where the hold surely wasn't had,
+ * since mycelium's list of holds names none on its log, the wake loads it
+ * in the host as before; where that can't be told, it is left to the hold
+ * it may have, never loaded beside it (council 000097, B).
+ *
+ * A record of each hand-off is written before the roster lets the
+ * conversation go, and goes once the hold is known to run it, so a host
+ * killed between the two finds it at its next start (`settleHandOffs`)
+ * rather than losing the conversation (council 000097, A).
  */
 
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
+import type { HostRoster } from "./roster.ts";
 
 /**
  * Conversations no wake hands off, whatever the switch says. 8VBQXO's
@@ -45,31 +61,49 @@ export const WAKE_TO_HOLD_SWITCH = "wake-to-hold";
 /** How long `mycelium holds add` may take to say it started the hold. */
 const HOLD_START_MS = 30_000;
 
+/** How long `mycelium held` may take to list the holds. */
+const HELD_READ_MS = 20_000;
+
 /** What a host's wake asks before it loads a parked conversation. */
 export interface WakeHandOff {
 	/** Why `entry` stays in the host when woken, or undefined to hand it off. */
 	staysBecause(entry: RosterEntry): string | undefined;
+	/**
+	 * Note `entry` as being handed off, before the roster lets it go, so a
+	 * host killed meanwhile finds it at its next start.
+	 */
+	note(entry: RosterEntry): void;
 	/** Start `entry` in a hold of its own; rejects with why none was had. */
 	start(entry: RosterEntry): Promise<void>;
+	/**
+	 * Whether a hold runs `entry`'s log now, as mycelium lists its holds:
+	 * undefined where the list can't be read, which proves nothing either
+	 * way.
+	 */
+	runs(entry: RosterEntry): Promise<boolean | undefined>;
+	/** Its hand-off is settled, held here again or by a hold of its own. */
+	settled(sessionId: string): void;
+	/** Every hand-off noted and never settled, as a host killed mid-way left them. */
+	unsettled(): RosterEntry[];
 }
 
-/** Runs a command, settling once it exits; rejects when it fails. */
+/** Runs a command, settling with what it printed once it exits; rejects when it fails. */
 export type RunCommand = (
 	command: string,
 	args: readonly string[],
 	options: { readonly cwd: string; readonly timeoutMs: number },
-) => Promise<void>;
+) => Promise<string>;
 
 /** Run a command with node's execFile, rejecting with what it said on a failure. */
-const runCommand: RunCommand = (command, args, options) =>
+export const runCommand: RunCommand = (command, args, options) =>
 	new Promise((resolve, reject) => {
 		execFile(
 			command,
 			[...args],
 			{ cwd: options.cwd, timeout: options.timeoutMs },
-			(error, _stdout, stderr) => {
+			(error, stdout, stderr) => {
 				if (!error) {
-					resolve();
+					resolve(String(stdout));
 					return;
 				}
 				const said = String(stderr).trim();
@@ -81,16 +115,45 @@ const runCommand: RunCommand = (command, args, options) =>
 /**
  * The hand-off for the host keyed `key` (such as work-background), its
  * switch read at `switchFile` on each wake, so turning it on or off
- * needs no restart.
+ * needs no restart, and its records kept in `records`.
  */
 export function wakeHandOff(options: {
 	readonly key: string;
 	readonly switchFile: string;
+	readonly records: string;
 	readonly run?: RunCommand;
 }): WakeHandOff {
 	const realm = options.key.replace(/-(?:attended|background)$/, "");
 	const run = options.run ?? runCommand;
+	const recordOf = (sessionId: string) =>
+		join(options.records, `${sessionId}.json`);
 	return {
+		note(entry) {
+			mkdirSync(options.records, { recursive: true, mode: 0o700 });
+			const path = recordOf(entry.sessionId);
+			const writing = `${path}.writing`;
+			writeFileSync(writing, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+			renameSync(writing, path);
+		},
+		settled(sessionId) {
+			rmSync(recordOf(sessionId), { force: true });
+		},
+		unsettled() {
+			return recordsIn(options.records);
+		},
+		async runs(entry) {
+			let listed: string;
+			try {
+				listed = await run("mycelium", ["--realm", realm, "held"], {
+					cwd: tmpdir(),
+					timeoutMs: HELD_READ_MS,
+				});
+			} catch {
+				// No list read: nothing says whether a hold runs it.
+				return undefined;
+			}
+			return heldNames(listed, entry);
+		},
 		staysBecause(entry) {
 			if (NEVER_HANDED_OFF.has(entry.sessionId))
 				return "the overnight rule keeps it in this host";
@@ -101,8 +164,8 @@ export function wakeHandOff(options: {
 				? undefined
 				: "wakes hand nothing off while the switch is off";
 		},
-		start: (entry) =>
-			run(
+		async start(entry) {
+			await run(
 				"mycelium",
 				[
 					"--realm",
@@ -119,8 +182,114 @@ export function wakeHandOff(options: {
 				],
 				// Started from a folder that stands, whatever became of its own.
 				{ cwd: tmpdir(), timeoutMs: HOLD_START_MS },
-			),
+			);
+		},
 	};
+}
+
+/**
+ * Whether mycelium's list of holds, a JSON line a hold, names a hold
+ * running `entry`'s log, by its path or its session's id; undefined where
+ * a line can't be read, which may be the one.
+ */
+export function heldNames(
+	listed: string,
+	entry: RosterEntry,
+): boolean | undefined {
+	for (const line of listed.split("\n")) {
+		if (line.trim() === "") continue;
+		let hold: unknown;
+		try {
+			hold = JSON.parse(line);
+		} catch {
+			// A line it can't read may be the hold that runs it.
+			return undefined;
+		}
+		const command =
+			typeof hold === "object" && hold !== null && "command" in hold
+				? hold.command
+				: undefined;
+		if (!Array.isArray(command)) return undefined;
+		if (
+			command.some(
+				(word) =>
+					typeof word === "string" &&
+					(word === entry.file || word.includes(entry.sessionId)),
+			)
+		)
+			return true;
+	}
+	return false;
+}
+
+/** Every record in `folder` that reads as a roster entry; a torn one is skipped. */
+function recordsIn(folder: string): RosterEntry[] {
+	let names: string[];
+	try {
+		names = readdirSync(folder);
+	} catch {
+		// No folder: nothing was ever handed off here.
+		return [];
+	}
+	const entries: RosterEntry[] = [];
+	for (const name of names.sort()) {
+		if (!name.endsWith(".json")) continue;
+		try {
+			const entry: unknown = JSON.parse(
+				readFileSync(join(folder, name), "utf8"),
+			);
+			if (isEntry(entry)) entries.push(entry);
+		} catch {
+			// Written whole by rename, so only a stranger's file reads torn.
+		}
+	}
+	return entries;
+}
+
+/** Whether `value` has what a hand-off needs of a roster entry. */
+function isEntry(value: unknown): value is RosterEntry {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"sessionId" in value &&
+		typeof value.sessionId === "string" &&
+		"file" in value &&
+		typeof value.file === "string" &&
+		"cwd" in value &&
+		typeof value.cwd === "string"
+	);
+}
+
+/**
+ * Settle what a host killed mid-hand-off left, as the next one starts and
+ * before it resumes its roster: one a hold runs is that hold's; one no
+ * hold runs is held here again, to resume as the rest do; one it can't
+ * tell is left noted and named, never resumed beside a hold it may have.
+ */
+export async function settleHandOffs(
+	handOff: WakeHandOff,
+	roster: HostRoster,
+	say?: (line: string) => void,
+): Promise<void> {
+	for (const entry of handOff.unsettled()) {
+		const runs = await handOff.runs(entry);
+		if (runs === undefined) {
+			say?.(
+				`${entry.sessionId}: its hand-off to a hold of its own was never settled, and mycelium's holds can't be read, so it is left noted for the next start`,
+			);
+			continue;
+		}
+		if (
+			!runs &&
+			!roster.entries().some((held) => held.sessionId === entry.sessionId)
+		) {
+			await roster.hold(entry);
+			say?.(
+				`${entry.sessionId}: no hold ran it after a hand-off this host never settled, so it is held here again`,
+			);
+		}
+		handOff.settled(entry.sessionId);
+	}
 }
 
 /** Whether the switch's first line says `on`; a missing or unreadable one is off. */

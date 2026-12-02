@@ -120,7 +120,11 @@ it("refuses a session its own end where no host holds it, and ends nothing", asy
 
 	expect(await end("AAAAAAAA")).toContain("runs as a pi of its own");
 	turnEnds();
-	expect(open.size).toBe(2);
+	// A close the turn's end asked would go over the host's socket some
+	// turns of the loop later, so the count waits long enough to see one
+	// land: the close case above lands within this on a loaded machine.
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	expect(open.size, "nothing closed after the turn ended").toBe(2);
 	self.dispose();
 });
 

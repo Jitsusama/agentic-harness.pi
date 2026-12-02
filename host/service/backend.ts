@@ -2,8 +2,9 @@
  * The service's control backend: the order a conversation is held, started,
  * ended and resumed in, over the engine's live ownership and the durable
  * roster. A conversation is held durably before the engine registers it and
- * dropped only after a deliberate close or release commits, so a crash at any
- * step leaves it held for the next start rather than lost.
+ * dropped only after a deliberate close or release commits, or after a wake's
+ * hand-off to a hold of its own is noted where the next start reads it, so a
+ * crash at any step leaves it held for the next start rather than lost.
  */
 import { resolve } from "node:path";
 import { getHeapStatistics } from "node:v8";
@@ -429,6 +430,9 @@ export function hostBackend(options: {
 	// Each conversation's ends asked but not yet in their turn, counted, so
 	// a wake ahead of one starts no child it would wait out (F24).
 	const ending = new Map<string, number>();
+	// Each conversation a wake handed to a hold of its own, so an end asked
+	// of it after says where it went rather than that it was never here.
+	const handedAway = new Set<string>();
 	// Each open or adopt from its roster hold until its start has settled.
 	// The engine lists a conversation as it registers it, seconds before
 	// its screen exists, and a join in place takes a listed conversation as
@@ -506,35 +510,76 @@ export function hostBackend(options: {
 
 	/**
 	 * Hand a woken conversation to a hold of its own, in the wake's turn,
-	 * where the hand-off wants it and its park carried no calls. It leaves
-	 * the roster first, since a pi refuses a log a host's roster names
-	 * (lib/internal/session/one-writer.ts), and goes back on it, to be
-	 * resumed here as before, when no hold could be had: so a wake never
-	 * fails for it. Only once the hold has started does the host let go of
-	 * what it kept for the conversation.
+	 * where the hand-off wants it, its park carried no calls and no end
+	 * waits behind the wake. It is noted first, then let go of whole (the
+	 * engine's hold on its log, then the roster), since a pi refuses a log
+	 * its host still names (lib/internal/session/writer-hold.ts). Whatever
+	 * the start answers, mycelium's list of holds says what came of it: a
+	 * hold running its log has it; none, and it goes back on the roster to
+	 * resume here as before; a list that can't be read leaves it to the
+	 * hold it may have, noted for the next start, never resumed beside it.
 	 */
 	async function handedOff(entry: RosterEntry): Promise<boolean> {
 		const handOff = options.handOff;
 		if (!handOff) return false;
 		const { sessionId } = entry;
 		if (engine.keepsCalls?.(sessionId) === true) return false;
+		// A close or release asked behind this wake takes it here, as the
+		// child path leaves it to an end (council 000097, C).
+		if (ending.has(sessionId)) return false;
 		if (handOff.staysBecause(entry) !== undefined) return false;
-		await roster.drop(sessionId);
+		const named = `${sessionAddress(sessionId)} (${sessionId})`;
+		const asked = "handed to a hold of its own as a message woke it";
+		// Noted before anything lets it go, so a host killed from here on
+		// finds it at its next start rather than holding it nowhere.
 		try {
-			await handOff.start(entry);
+			handOff.note(entry);
 		} catch (error) {
-			await roster.hold(entry);
-			const why = error instanceof Error ? error.message : String(error);
 			options.say?.(
-				`${sessionAddress(sessionId)} (${sessionId}): no hold of its own could be had as it woke (${why}), so it resumes here`,
+				`${named}: its hand-off couldn't be noted (${messageOf(error)}), so it resumes here`,
 			);
 			return false;
 		}
-		const asked = "handed to a hold of its own as a message woke it";
+		// Everything this host keeps for it goes before the hold's pi starts,
+		// since a pi refuses a log its host still names: its list, which a
+		// settled park already left, its roster, and the log it held open.
 		engine.handsOn?.(sessionId);
-		options.say?.(endedLine(sessionId, `${asked}, held but not running`));
 		await engine.dropped?.(sessionId, asked);
-		return true;
+		await roster.drop(sessionId);
+		let failed: string | undefined;
+		try {
+			await handOff.start(entry);
+		} catch (error) {
+			failed = messageOf(error);
+		}
+		// What the start answered says nothing of the hold a timeout or a
+		// late failure may have left, so mycelium's list is read either way.
+		const runs = await handOff.runs(entry);
+		if (runs === true) {
+			handOff.settled(sessionId);
+			handedAway.add(sessionId);
+			const late = failed === undefined ? "" : ` (its start said: ${failed})`;
+			options.say?.(
+				endedLine(sessionId, `${asked}, held but not running${late}`),
+			);
+			return true;
+		}
+		if (runs === undefined) {
+			// Never resumed here beside a hold it may have (council 000097,
+			// B): its record stays for the next start to settle.
+			handedAway.add(sessionId);
+			options.say?.(
+				`${named}: ${asked}, but mycelium's holds can't be read to say it runs there${failed === undefined ? "" : ` (its start said: ${failed})`}, so it is left to that hold and noted for the host's next start`,
+			);
+			return true;
+		}
+		// No hold runs it: held here again, to resume as before.
+		await roster.hold(entry);
+		handOff.settled(sessionId);
+		options.say?.(
+			`${named}: no hold of its own was had as it woke (${failed ?? "mycelium lists none on its log"}), so it resumes here`,
+		);
+		return false;
 	}
 
 	// A window's attach: answered once its conversation can be shown, the
@@ -811,6 +856,8 @@ export function hostBackend(options: {
 				since: now().toISOString(),
 				...(prepared.launch ? { launch: prepared.launch } : {}),
 			});
+			// Held here again, as an adopt takes back one it handed away.
+			handedAway.delete(prepared.sessionId);
 		} catch (error) {
 			await undoing(prepared, "discarding what it prepared", () =>
 				engine.discard(prepared),
@@ -888,6 +935,10 @@ export function hostBackend(options: {
 			// Moved into a child while this waited: the child ends it.
 			if (!running && children?.running(sessionId))
 				return children.ask(sessionId, request);
+			if (!running && !rostered(sessionId) && handedAway.has(sessionId))
+				throw new Error(
+					`Conversation ${sessionId} was handed to a hold of its own as a message woke it, so this host no longer holds it; its own pi takes its end`,
+				);
 			if (!running && !rostered(sessionId))
 				throw new Error(`Conversation is not hosted: ${sessionId}`);
 			const asked = `${why}, asked by ${askedBy(by)}`;
@@ -1034,6 +1085,11 @@ function namedIn(answer: unknown): string | undefined {
 	if (!("sessionId" in answer) || typeof answer.sessionId !== "string")
 		return undefined;
 	return answer.sessionId;
+}
+
+/** What an error says, as a journal line carries it. */
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /**

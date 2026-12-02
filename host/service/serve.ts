@@ -54,7 +54,11 @@ import {
 	type ViewerBridge,
 	type WatchBridge,
 } from "./server.ts";
-import { WAKE_TO_HOLD_SWITCH, wakeHandOff } from "./wake-hand-off.ts";
+import {
+	settleHandOffs,
+	WAKE_TO_HOLD_SWITCH,
+	wakeHandOff,
+} from "./wake-hand-off.ts";
 
 /**
  * A step a starting host has reached: waiting on a last host that still
@@ -306,6 +310,18 @@ export async function serveHost(options: {
 				);
 			}
 		}
+		// A host of one conversation's own has no other holder to hand to.
+		const handOff =
+			options.ownProcess === true
+				? undefined
+				: wakeHandOff({
+						key: host.key,
+						switchFile: join(stateDir("host-service"), WAKE_TO_HOLD_SWITCH),
+						records: join(stateDir("host-service"), host.key, "handed-off"),
+					});
+		// Before the order is read, so one a killed host was handing off and
+		// no hold runs resumes with the rest.
+		if (handOff) await settleHandOffs(handOff, roster, options.say);
 		const order = heldOrder(roster);
 		const identity = { key: host.key, owner: host.owner };
 		const slowAfter =
@@ -319,15 +335,7 @@ export async function serveHost(options: {
 			engine,
 			admitAnother,
 			held: order,
-			// A host of one conversation's own has no other holder to hand to.
-			...(options.ownProcess === true
-				? { ownProcess: true }
-				: {
-						handOff: wakeHandOff({
-							key: host.key,
-							switchFile: join(stateDir("host-service"), WAKE_TO_HOLD_SWITCH),
-						}),
-					}),
+			...(handOff ? { handOff } : { ownProcess: true }),
 			...(children ? { children: children.backend } : {}),
 			...(options.say ? { say: options.say } : {}),
 			...(options.changes ? { changes: options.changes } : {}),
