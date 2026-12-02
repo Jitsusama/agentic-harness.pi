@@ -859,7 +859,7 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
 	return {
 		ok: true,
 		planned: false,
-		message: `${chosenFor(asked)}Started a held session on ${started.machine} (${started.machine} holds it as ${started.held}, begun in ${started.folder || "its home"}). No window was opened; join it with: ${line}.`,
+		message: `${chosenFor(asked)}Started a held session on ${started.machine} (${started.machine} holds it as ${started.held}, begun in ${started.folder || "its home"}). No window was opened; join it with: ${line}.${strictOnRoom(asked)}`,
 		details: {
 			machine: started.machine,
 			needs: asked.needs.map(needWords),
@@ -870,6 +870,20 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
 			how: "held",
 		},
 	};
+}
+
+/**
+ * What a cloud start nobody declared a fence for should know: its room
+ * runs it strict, where its commands reach no repository, as the
+ * fence's own guard refuses one whose git folder it can't keep
+ * read-only. Nothing is declared for it, since the fence is a claim
+ * about the work only its spawner can make.
+ */
+function strictOnRoom(asked: HeldSpawn): string {
+	const cloud = asked.needs.some((need) => need.kind === "cloud");
+	const declared = asked.fence !== undefined && asked.fence.from !== "default";
+	if (!cloud || declared) return "";
+	return ' A cloud room runs a session nobody declared a fence for strict, where its commands reach no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".';
 }
 
 /** Opens a terminal here on the words that join a session started held. */
