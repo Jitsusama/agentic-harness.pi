@@ -4,10 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-	HOST_SWEEP_JUDGES_FOR_MS,
-	registerTreeSweeps,
-} from "../../../extensions/work-integration/sweep.ts";
+import { registerTreeSweeps } from "../../../extensions/work-integration/sweep.ts";
 import { ambientSession } from "../../../lib/core/session/index.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
@@ -31,6 +28,12 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 
 const FIRST_SWEEP_MS = 3 * 60 * 1000;
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
+
+/**
+ * The longest a host's sweep may judge: inside the half hour the sweep
+ * outside the hosts waits for the lock, with room for its last take.
+ */
+const HOST_JUDGES_AT_MOST_MS = 20 * 60 * 1000;
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
@@ -86,15 +89,30 @@ it("sweeps each conversation as itself, B's start and close leaving A's", async 
 	expect(sweptAs).toEqual(["a"]);
 });
 
-it("stops a host's sweep judging within its bound, so the run outside gets the lock", async () => {
+it("bounds each of a host's sweeps from its own start, inside the outside run's wait", async () => {
+	// The awake clock is faked too, so a bound fixed once, as the session
+	// or the module began, reads as long past by the hourly sweep.
+	vi.useFakeTimers({
+		toFake: [
+			"setTimeout",
+			"clearTimeout",
+			"setInterval",
+			"clearInterval",
+			"Date",
+			"performance",
+		],
+	});
 	const hook = loaded();
 	hook("session_start", "a");
 	await after(FIRST_SWEEP_MS);
+	await after(SWEEP_EVERY_MS);
 
-	const [bound] = judgesFor;
-	expect(
-		bound !== undefined && bound > 0 && bound <= HOST_SWEEP_JUDGES_FOR_MS,
-		`a host's sweep should stop judging within ${HOST_SWEEP_JUDGES_FOR_MS} ms of its start, ` +
-			`but it was given ${bound} ms`,
-	).toBe(true);
+	expect(judgesFor, "the first sweep and the hourly one").toHaveLength(2);
+	for (const bound of judgesFor) {
+		expect(
+			bound !== undefined && bound > 0 && bound <= HOST_JUDGES_AT_MOST_MS,
+			`each host's sweep should stop judging within ${HOST_JUDGES_AT_MOST_MS} ms of its ` +
+				`own start, but one was given ${bound} ms`,
+		).toBe(true);
+	}
 });

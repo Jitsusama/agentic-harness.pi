@@ -81,7 +81,7 @@ const SWEEP_REST_MS = 20 * 60 * 1000;
  * an hour for the lock, so a host's sweep that stops judging well inside
  * that, its last take aside, hands the lock over within the wait.
  */
-export const HOST_SWEEP_JUDGES_FOR_MS = 20 * 60 * 1000;
+const HOST_SWEEP_JUDGES_FOR_MS = 20 * 60 * 1000;
 
 /**
  * How long a session a crash or a signal took away keeps its trees:
