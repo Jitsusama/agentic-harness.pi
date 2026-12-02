@@ -10,16 +10,23 @@
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { macRoundsAtOnce } from "../../../../extensions/review-integration/roster.ts";
 import {
+	type MacLimits,
+	macLimits,
+	macRoundsAtOnce,
+} from "../../../../extensions/review-integration/roster.ts";
+import {
+	ROUND_TAKES_BYTES,
 	type RunningRound,
+	roundTakesPercent,
 	SETTLED_AFTER_MS,
 } from "../../../../extensions/review-integration/round-running.ts";
 import {
 	MAC_SPACING_MS,
+	macLimitsKeptAcrossFailedReads,
 	roundRoom,
 	spacingAtLeast,
 	withUnjudged,
@@ -45,8 +52,8 @@ function oneFor(minutes: number): () => Promise<readonly RunningRound[]> {
 }
 
 /** A config's `review.mac.roundsAtOnce` of `said`, as a round reads it. */
-function atOnce(said: unknown): () => Promise<number> {
-	return async () => macRoundsAtOnce({ roundsAtOnce: said });
+function atOnce(said: unknown): () => Promise<MacLimits> {
+	return async () => macLimits({ roundsAtOnce: said });
 }
 
 /** A Mac reading `free`% free, whose own bar finds room. */
@@ -285,6 +292,94 @@ describe("the room a round reads", () => {
 			expect(await room.short()).toBeUndefined();
 		});
 
+		// 1OGSE7, 1 December: at 83% free with no swap, the 4 GiB and the
+		// 60% set when the Mac had swapped made its starts come in bursts.
+		// Each reading is just enough free for the lowered value and too
+		// little for the default, on whatever memory this machine has, so
+		// each value is pinned to the start it decides (council 000105, B).
+		it("starts a second beside a young one where review.mac lowers the share", async () => {
+			const young = oneFor(1);
+			const small = roundTakesPercent(totalmem(), 1024 ** 3);
+			expect(small, "1 GiB is a smaller share here").toBeLessThan(
+				roundTakesPercent(totalmem(), ROUND_TAKES_BYTES),
+			);
+			const free = 50 + small;
+			configHolds({ mac: { roundsAtOnce: 2, freeFloorPercent: 50 } });
+			const held = await roundRoom(
+				"darwin",
+				() => roomyMacAt(free).room,
+				young,
+			).short();
+			expect(held?.readings, "held at the default share").toEqual([
+				"another round on this Mac",
+			]);
+
+			configHolds({
+				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 50 },
+			});
+			const room = roundRoom("darwin", () => roomyMacAt(free).room, young);
+
+			expect(await room.short()).toBeUndefined();
+			expect(await room.quiet?.(), "never quiet beside a young round").toBe(
+				false,
+			);
+		});
+
+		it("starts a second beside a young one where review.mac lowers the floor", async () => {
+			const young = oneFor(1);
+			const free = 30 + roundTakesPercent(totalmem(), ROUND_TAKES_BYTES);
+			configHolds({ mac: { roundsAtOnce: 2 } });
+			const held = await roundRoom(
+				"darwin",
+				() => roomyMacAt(free).room,
+				young,
+			).short();
+			expect(held?.said, "held at the default floor").toContain(
+				"only at 60% free or more",
+			);
+
+			configHolds({ mac: { roundsAtOnce: 2, freeFloorPercent: 30 } });
+			const room = roundRoom("darwin", () => roomyMacAt(free).room, young);
+
+			expect(await room.short()).toBeUndefined();
+		});
+
+		// Council 000105, D: a floor of none still keeps each young round's
+		// share back, so a reading under the share holds and one just over
+		// it starts, which a floor of 60 would hold (000128, E; 000011, A).
+		it("keeps a young round's share back at a floor of 0, and no more", async () => {
+			const share = roundTakesPercent(totalmem(), 1024 ** 3);
+			expect(share + 1, "room under the default floor").toBeLessThan(60);
+			configHolds({
+				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 0 },
+			});
+			const under = roundRoom(
+				"darwin",
+				() => roomyMacAt(share - 1).room,
+				oneFor(1),
+			);
+			const over = roundRoom(
+				"darwin",
+				() => roomyMacAt(share + 1).room,
+				oneFor(1),
+			);
+
+			expect((await under.short())?.readings, "under its share").toEqual([
+				"another round on this Mac",
+			]);
+			expect(await over.short(), "just over its share").toBeUndefined();
+		});
+
+		it("holds at its own floor where review.mac raises it", async () => {
+			configHolds({ mac: { roundsAtOnce: 2, freeFloorPercent: 80 } });
+			const room = roundRoom("darwin", () => roomyMacAt(75).room, oneFor(30));
+
+			const held = await room.short();
+
+			expect(held?.readings).toEqual(["the Mac's memory"]);
+			expect(held?.said).toContain("only at 80% free or more");
+		});
+
 		it("holds one at a time where it sits outside review.mac, or the config says nothing", async () => {
 			for (const review of [{ roundsAtOnce: 2 }, { mac: {} }, undefined]) {
 				configHolds(review);
@@ -329,7 +424,7 @@ describe("the room a round reads", () => {
 			settledFive,
 			async () => {
 				capAsked = true;
-				return 1;
+				return macLimits({ roundsAtOnce: 1 });
 			},
 			TAKES,
 			async (keeps) => {
@@ -383,6 +478,78 @@ describe("the room a round reads", () => {
 				for: "2 rounds whose reviewers may not have loaded (council-new, council-young)",
 			},
 		]);
+	});
+});
+
+describe("what a Mac's config sets of starting rounds beside each other", () => {
+	it("is the share and floor it sets, within their bounds", () => {
+		expect(
+			macLimits({ roundsAtOnce: 3, youngRoundGB: 2, freeFloorPercent: 45 }),
+		).toEqual({
+			atOnce: 3,
+			youngRoundBytes: 2 * 1024 ** 3,
+			freeFloorPercent: 45,
+		});
+		expect(macLimits({ youngRoundGB: 1, freeFloorPercent: 0 })).toMatchObject({
+			youngRoundBytes: 1024 ** 3,
+			freeFloorPercent: 0,
+		});
+	});
+
+	// Council 000054, C: a share of none would switch off the keep-back.
+	it("reads a share under 1 GiB as out of bounds", () => {
+		for (const under of [0, 0.5]) {
+			expect(
+				macLimits({ youngRoundGB: under }).youngRoundBytes,
+				String(under),
+			).toBe(4 * 1024 ** 3);
+		}
+	});
+
+	// Council 000054, D: falling back to the defaults would loosen a
+	// tighter setting on a typo or a config caught half-saved.
+	it("keeps the last good read's limits where a read fails or a value is out of bounds", async () => {
+		const reads: unknown[] = [
+			{ youngRoundGB: 8, freeFloorPercent: 75 },
+			undefined,
+			{ youngRoundGB: 0, freeFloorPercent: 120 },
+			{},
+		];
+		const limits = macLimitsKeptAcrossFailedReads(async () => reads.shift());
+		const tight = { youngRoundBytes: 8 * 1024 ** 3, freeFloorPercent: 75 };
+
+		expect(await limits()).toMatchObject(tight);
+		expect(await limits(), "a config that can't be read").toMatchObject(tight);
+		expect(await limits(), "values out of bounds").toMatchObject(tight);
+		expect(await limits(), "a config that sets none").toMatchObject({
+			youngRoundBytes: 4 * 1024 ** 3,
+			freeFloorPercent: 60,
+		});
+	});
+
+	it("is the defaults where the first read fails", async () => {
+		const limits = macLimitsKeptAcrossFailedReads(async () => undefined);
+		expect(await limits()).toEqual(macLimits(undefined));
+	});
+
+	it("is 4 GiB and 60% where it sets none, or a value out of bounds", () => {
+		const defaults = { youngRoundBytes: 4 * 1024 ** 3, freeFloorPercent: 60 };
+		expect(macLimits(undefined)).toEqual({ atOnce: 1, ...defaults });
+		for (const bad of [-1, "2", Number.NaN, null, true]) {
+			expect(
+				macLimits({ youngRoundGB: bad, freeFloorPercent: bad }),
+				String(bad),
+			).toMatchObject(defaults);
+		}
+		expect(macLimits({ youngRoundGB: 65 }).youngRoundBytes).toBe(
+			defaults.youngRoundBytes,
+		);
+		expect(macLimits({ freeFloorPercent: 101 }).freeFloorPercent).toBe(60);
+		expect(macLimits({ youngRoundGB: 64, freeFloorPercent: 100 })).toEqual({
+			atOnce: 1,
+			youngRoundBytes: 64 * 1024 ** 3,
+			freeFloorPercent: 100,
+		});
 	});
 });
 

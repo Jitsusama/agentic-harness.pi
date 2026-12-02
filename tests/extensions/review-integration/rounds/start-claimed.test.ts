@@ -9,6 +9,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { macLimits } from "../../../../extensions/review-integration/roster.ts";
 import type { ClaimedStart } from "../../../../extensions/review-integration/round-running.ts";
 import {
 	askNamingItsStart,
@@ -31,7 +32,7 @@ function roomOn(platform: NodeJS.Platform) {
 			freePercent: async () => 95,
 		}),
 		async () => [],
-		async () => 1,
+		async () => macLimits(undefined),
 		undefined,
 		async () => undefined,
 	);

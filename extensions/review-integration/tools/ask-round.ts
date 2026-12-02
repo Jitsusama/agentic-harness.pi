@@ -10,6 +10,7 @@
  */
 
 import { existsSync } from "node:fs";
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import {
 	macRoundRoom,
@@ -56,7 +57,8 @@ import {
 import { rangeProposal } from "../range.ts";
 import {
 	builtInPersonaDir,
-	macRoundsAtOnce,
+	type MacLimits,
+	macLimits,
 	startSpacingMs,
 } from "../roster.ts";
 import {
@@ -67,6 +69,7 @@ import {
 	type RunningRound,
 	rosterRoundsRunning,
 	roundsHeld,
+	roundTakesPercent,
 } from "../round-running.ts";
 import { roundToRead } from "../round-to-read.ts";
 import type { ReadableTree } from "../work.ts";
@@ -388,8 +391,9 @@ export const MAC_SPACING_MS = FEWEST_SPACING_MS;
  * rounds running there number the config's `review.mac.roundsAtOnce`,
  * one unless it says more, and below that while any of them is young
  * and its memory, less what each young round's reviewers will take
- * (`takes`, a share of the Mac's memory), reads too little free for
- * another, as `roundsHeld` judges; then it reads the queue's rule for a Mac, since it keeps no
+ * (`takes`, a share of the Mac's memory, else `review.mac.youngRoundGB`'s
+ * share), reads under `review.mac.freeFloorPercent` free for another,
+ * as `roundsHeld` judges, each limit read at every look (`limits`); then it reads the queue's rule for a Mac, since it keeps no
  * pressure file, and spaces its starts at least
  * {@link MAC_SPACING_MS} apart, wider where config says, or one look
  * apart while every round running has settled and leaves room, as
@@ -404,7 +408,7 @@ export function roundRoom(
 	platform: NodeJS.Platform,
 	mac: () => RoundRoom = macRoundRoom,
 	running: () => Promise<readonly RunningRound[]> = roundsRunningHere,
-	atOnce: () => Promise<number> = configuredRoundsAtOnce,
+	limits: () => Promise<MacLimits> = configuredMacLimits,
 	takes?: number,
 	linux: (kept: KeptBack | undefined) => Promise<RoomHeld | undefined> = (
 		kept,
@@ -414,11 +418,13 @@ export function roundRoom(
 		const room = mac();
 		return {
 			short: async () => {
+				const set = await limits();
 				const held = await roundsHeld(
 					await running(),
-					await atOnce(),
+					set.atOnce,
 					() => room.freePercent(),
-					takes,
+					takes ?? roundTakesPercent(totalmem(), set.youngRoundBytes),
+					set.freeFloorPercent,
 				);
 				if (held !== undefined) {
 					const reading = held.by === "free" ? MAC_ROOM : MAC_ROUND_RUNNING;
@@ -428,8 +434,15 @@ export function roundRoom(
 				return short === undefined ? undefined : macHeld(MAC_ROOM, short);
 			},
 			startedUnjudged: () => room.startedUnjudged(),
-			quiet: async () =>
-				macQuiet(await running(), () => room.freePercent(), takes),
+			quiet: async () => {
+				const set = await limits();
+				return macQuiet(
+					await running(),
+					() => room.freePercent(),
+					takes ?? roundTakesPercent(totalmem(), set.youngRoundBytes),
+					set.freeFloorPercent,
+				);
+			},
 			spacingMs: MAC_SPACING_MS,
 			claimsStarts: true,
 		};
@@ -496,16 +509,35 @@ function roundsRunningHere(): Promise<readonly RunningRound[]> {
 }
 
 /**
- * How many roster rounds this Mac's config lets run at once, read at
- * each look as the spacing is, so a value set while rounds wait reaches
- * them. One when the config can't be read, as for a bad value, since
- * one at a time only waits longer.
+ * This Mac's limits as its config sets them, read at each look as the
+ * spacing is, so a value set while rounds wait reaches them. A config
+ * that can't be read, or a value out of bounds, keeps the last good
+ * read's, so a config caught half-saved never loosens a limit set
+ * tighter (council 000054, D); the defaults before any good read.
  */
-async function configuredRoundsAtOnce(): Promise<number> {
+const configuredMacLimits = macLimitsKeptAcrossFailedReads(async () => {
 	const loaded = await loadPackageConfig();
-	if (!loaded.ok) return 1;
+	if (!loaded.ok) return undefined;
 	const review = loaded.config.sections[REVIEW_SLUG];
-	return macRoundsAtOnce(isRecord(review) ? review.mac : undefined);
+	// A config with no review.mac sets none, which is no failed read.
+	return (isRecord(review) ? review.mac : undefined) ?? {};
+});
+
+/**
+ * A reader of the Mac's limits from `read`, which answers the config's
+ * `review.mac` section or undefined when the config can't be read, that
+ * answers the last good read where a read or a value fails.
+ */
+export function macLimitsKeptAcrossFailedReads(
+	read: () => Promise<unknown>,
+): () => Promise<MacLimits> {
+	let kept: MacLimits | undefined;
+	return async () => {
+		const section = await read();
+		if (section === undefined) return kept ?? macLimits(undefined);
+		kept = macLimits(section, kept);
+		return kept;
+	};
 }
 
 /** A config read: what it set, or that it couldn't be read. */

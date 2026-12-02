@@ -23,6 +23,10 @@ import {
 } from "../../lib/core/review/ask/start-spacing.ts";
 import type { Participant, Roster } from "../../lib/core/review/index.ts";
 import { isRecord } from "../../lib/internal/record.ts";
+import {
+	LEAST_FREE_FOR_ANOTHER_PERCENT,
+	ROUND_TAKES_BYTES,
+} from "./round-running.ts";
 
 /**
  * What a reviewer is given to read with: enough to follow the change
@@ -255,6 +259,69 @@ export function macRoundsAtOnce(section: unknown): number {
 	return typeof said === "number" && Number.isInteger(said) && said >= 1
 		? said
 		: 1;
+}
+
+/** What a Mac's config sets of how its rounds start beside each other. */
+export interface MacLimits {
+	/** How many roster rounds may run at once. */
+	readonly atOnce: number;
+	/** What each round not yet settled is taken to need, in bytes. */
+	readonly youngRoundBytes: number;
+	/** The least free share, in percent, on which a round starts beside another. */
+	readonly freeFloorPercent: number;
+}
+
+/** The most a Mac's config may keep back for one young round, in GiB. */
+const MOST_YOUNG_ROUND_GB = 64;
+
+/**
+ * The least, in GiB: none would switch off the keep-back of 26 November
+ * by a typo (council 000054, C).
+ */
+const LEAST_YOUNG_ROUND_GB = 1;
+
+/** A Mac's limits where its config sets none. */
+const MAC_DEFAULTS: MacLimits = {
+	atOnce: 1,
+	youngRoundBytes: ROUND_TAKES_BYTES,
+	freeFloorPercent: LEAST_FREE_FOR_ANOTHER_PERCENT,
+};
+
+/**
+ * A Mac's limits as `review.mac` sets them: `roundsAtOnce` as
+ * {@link macRoundsAtOnce} reads it, `youngRoundGB` (GiB kept back for
+ * each round not yet settled, 1 to 64) and `freeFloorPercent` (0 to
+ * 100). A share or floor missing reads as the default, 4 and 60, which
+ * were set when the work Mac had swapped; velocity asked to move them
+ * without a release on 1 December, when the Mac read 83% free with no
+ * swap at 16 rounds and starts still came in bursts. One out of range
+ * reads as `kept`, the last good read's, so a typo never loosens a
+ * limit set tighter (council 000054, D).
+ */
+export function macLimits(
+	section: unknown,
+	kept: MacLimits = MAC_DEFAULTS,
+): MacLimits {
+	const said = isRecord(section) ? section : {};
+	const gb = said.youngRoundGB;
+	const floor = said.freeFloorPercent;
+	return {
+		atOnce: macRoundsAtOnce(section),
+		youngRoundBytes:
+			gb === undefined
+				? ROUND_TAKES_BYTES
+				: typeof gb === "number" &&
+						gb >= LEAST_YOUNG_ROUND_GB &&
+						gb <= MOST_YOUNG_ROUND_GB
+					? gb * 1024 ** 3
+					: kept.youngRoundBytes,
+		freeFloorPercent:
+			floor === undefined
+				? LEAST_FREE_FOR_ANOTHER_PERCENT
+				: typeof floor === "number" && floor >= 0 && floor <= 100
+					? floor
+					: kept.freeFloorPercent,
+	};
 }
 
 /** Why a round of this size is refused, or undefined when it fits. */
