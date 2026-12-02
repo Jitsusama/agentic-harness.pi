@@ -72,6 +72,18 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 const SWEEP_REST_MS = 20 * 60 * 1000;
 
 /**
+ * How long a host's sweep goes on judging trees, in awake time from its
+ * start. Unbounded, a host's sweep that began while the sweep outside the
+ * hosts had missed two runs took other providers' ended trees one at a
+ * time for hours, holding the machine's one lock, so every run outside
+ * skipped: on 2 December one held it from 05:00 to past 08:30 while the
+ * work trees rose from 1,407 to 1,419. The run outside waits up to half
+ * an hour for the lock, so a host's sweep that stops judging well inside
+ * that, its last take aside, hands the lock over within the wait.
+ */
+export const HOST_SWEEP_JUDGES_FOR_MS = 20 * 60 * 1000;
+
+/**
  * How long a session a crash or a signal took away keeps its trees:
  * a day, the time a restore after a reboot or a crash takes to be
  * noticed. A reopen after that finds its folder gone and starts in a
@@ -182,6 +194,7 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 			pi.events.emit(WORK_TREES_SWEPT, swept);
 		},
 		restMs: SWEEP_REST_MS,
+		stopsJudgingAt: performance.now() + HOST_SWEEP_JUDGES_FOR_MS,
 	});
 }
 

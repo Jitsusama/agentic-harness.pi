@@ -4,16 +4,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { registerTreeSweeps } from "../../../extensions/work-integration/sweep.ts";
+import {
+	HOST_SWEEP_JUDGES_FOR_MS,
+	registerTreeSweeps,
+} from "../../../extensions/work-integration/sweep.ts";
 import { ambientSession } from "../../../lib/core/session/index.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
 /** Which conversation each sweep ran as. */
 const sweptAs: (string | undefined)[] = [];
 
+/** How far past its start, on the awake clock, each sweep stops judging. */
+const judgesFor: (number | undefined)[] = [];
+
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
-	sweepEndedTrees: async () => {
+	sweepEndedTrees: async (deps: { stopsJudgingAt?: number }) => {
 		sweptAs.push(ambientSession());
+		judgesFor.push(
+			deps.stopsJudgingAt === undefined
+				? undefined
+				: deps.stopsJudgingAt - performance.now(),
+		);
 		return { taken: [], refused: [], kept: [] };
 	},
 }));
@@ -51,6 +62,7 @@ beforeEach(() => {
 	vi.stubEnv("XDG_DATA_HOME", join(root, "data"));
 	vi.useFakeTimers();
 	sweptAs.length = 0;
+	judgesFor.length = 0;
 	host = installTestHost();
 });
 afterEach(() => {
@@ -72,4 +84,17 @@ it("sweeps each conversation as itself, B's start and close leaving A's", async 
 	await after(SWEEP_EVERY_MS);
 
 	expect(sweptAs).toEqual(["a"]);
+});
+
+it("stops a host's sweep judging within its bound, so the run outside gets the lock", async () => {
+	const hook = loaded();
+	hook("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+
+	const [bound] = judgesFor;
+	expect(
+		bound !== undefined && bound > 0 && bound <= HOST_SWEEP_JUDGES_FOR_MS,
+		`a host's sweep should stop judging within ${HOST_SWEEP_JUDGES_FOR_MS} ms of its start, ` +
+			`but it was given ${bound} ms`,
+	).toBe(true);
 });
