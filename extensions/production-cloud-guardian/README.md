@@ -10,8 +10,10 @@ back ask first, and records the rest without stopping the work.
 - **Asks:** a shell command that reaches a production project and
   deletes there, or changes who may reach it or its keys: a
   `delete`, `destroy` or `rm`, an IAM policy or binding, a service
-  account, a key or keyring, an ssh key in metadata or OS Login, a
-  kubectl delete, prune or RBAC change, a helm uninstall, an HTTP
+  account, a key or keyring, a secret's new value, an ssh key in
+  metadata or OS Login, a sync that deletes, SQL that drops or
+  deletes, a kubectl delete, prune or RBAC change, a helm
+  uninstall, an HTTP
   `DELETE` or `:setIamPolicy`, and a terraform, tofu or pulumi
   apply, which may do either.
 - **Records:** any other call that does more than read, with

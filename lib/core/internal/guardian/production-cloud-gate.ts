@@ -106,7 +106,14 @@ const GCLOUD_WRITE =
  * `service-accounts sign-blob`.
  */
 const GCLOUD_GRAVE =
-	/^(delete|remove|remove-.+|destroy|purge|rm|set-iam-policy|add-iam-policy-binding|grant|revoke|sign-.+)$/;
+	/^(delete|remove|remove-.+|destroy|purge|rm|set-iam-policy|add-iam-policy-binding|set-service-account|grant|revoke|sign-.+)$/;
+
+/**
+ * SQL that deletes, as `bq query` or `gcloud spanner databases
+ * execute-sql` would carry it.
+ */
+const SQL_GRAVE =
+	/\b(DROP\s+(TABLE|DATABASE|SCHEMA|VIEW)|TRUNCATE\s+TABLE|DELETE\s+FROM)\b/i;
 
 /**
  * gcloud's words that put a change among identities and keys, where any
@@ -385,15 +392,18 @@ function isGrave(call: CloudCall): boolean {
 	const verb = path[0] ?? "";
 	switch (call.program) {
 		case "gcloud":
-			return isGcloudGrave(path, call.words);
+			return isGcloudGrave(path, call.words) || SQL_GRAVE.test(call.text);
 		case "gsutil":
 			return (
 				/^(rm|rb)$/.test(verb) ||
+				(verb === "rsync" && call.words.some((w) => /^-[A-Za-z]*d/.test(w))) ||
 				(/^(iam|acl|defacl)$/.test(verb) && path[1] !== "get")
 			);
 		case "bq":
-			return /^(rm|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding)$/.test(
-				verb,
+			return (
+				/^(rm|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding)$/.test(
+					verb,
+				) || SQL_GRAVE.test(call.text)
 			);
 		case "terraform":
 		case "tofu":
@@ -422,8 +432,9 @@ function isGrave(call: CloudCall): boolean {
 
 /**
  * A grave gcloud call: a delete or an IAM change anywhere past the
- * product, any change among identities and keys, or metadata that sets
- * the SSH keys that may log in.
+ * product, any change among identities and keys, a secret's change
+ * other than reading it, a sync that deletes what the source lacks, or
+ * metadata that sets the SSH keys that may log in.
  */
 function isGcloudGrave(
 	path: readonly string[],
@@ -433,19 +444,22 @@ function isGcloudGrave(
 	return (
 		verbs.some((w) => GCLOUD_GRAVE.test(w)) ||
 		verbs.some((w) => GCLOUD_ACCESS.test(w)) ||
+		(verbs[0] === "secrets" && !verbs.includes("access")) ||
+		words.some((w) => /^--delete-unmatched-destination-objects\b/.test(w)) ||
 		words.some((w) => /ssh-keys|block-project-ssh-keys|enable-oslogin/.test(w))
 	);
 }
 
 /**
- * A grave kubectl call: a delete, a drain, a prune, or a change to roles,
- * bindings, service accounts or secrets.
+ * A grave kubectl call: a delete, a drain, a prune, an RBAC reconcile,
+ * or a change to roles, bindings, service accounts or secrets.
  */
 function isKubeGrave(
 	path: readonly string[],
 	words: readonly string[],
 ): boolean {
 	if (/^(delete|drain)$/.test(path[0] ?? "")) return true;
+	if (path[0] === "auth" && path[1] === "reconcile") return true;
 	if (words.some((w) => /^--prune\b/.test(w))) return true;
 	return path
 		.slice(1)
@@ -463,7 +477,7 @@ const HTTP_GRAVE_RPC = /(:setIamPolicy|:signBlob|:signJwt|\/keys\b)/;
 function isHttpGrave(call: CloudCall): boolean {
 	const said = call.words.some(
 		(w, i) =>
-			/^(-XDELETE|--request=DELETE|--method=DELETE)$/i.test(w) ||
+			/^(-[A-Za-z]*XDELETE|--request=DELETE|--method=DELETE)$/i.test(w) ||
 			(/^(-X|--request|--method)$/.test(w) &&
 				/^DELETE$/i.test(call.words[i + 1] ?? "")) ||
 			/^DELETE$/.test(w),

@@ -180,8 +180,8 @@ describe("which changes are grave", () => {
 			"gcloud compute os-login ssh-keys add --key-file k.pub --project acme-prod",
 			"gcloud compute instances add-metadata vm --project acme-prod --metadata ssh-keys=a:b",
 			"gcloud secrets versions destroy 3 --secret tok --project acme-prod",
-			"gsutil rm gs://acme-prod-data/a",
-			"gsutil iam ch user:a:admin gs://acme-prod-data",
+			"gsutil rm gs://acme-prod/a",
+			"gsutil iam ch user:a:admin gs://acme-prod",
 			"bq rm -f acme-prod:ds.t",
 			"terraform apply -var project=acme-prod",
 			"terraform destroy -var project=acme-prod",
@@ -193,6 +193,13 @@ describe("which changes are grave", () => {
 			`http DELETE ${base}/zones/z/instances/a`,
 			"curl -X POST -d @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy",
 			"GCP_PROVIDER_PROJECT=acme-prod gcp-provider delete node-1",
+			`curl -sSXDELETE ${base}/zones/z/instances/a`,
+			"kubectl --context gke_acme-prod_us_c auth reconcile -f rbac.yaml",
+			"gsutil -m rsync -r -d . gs://acme-prod",
+			"gcloud storage rsync . gs://acme-prod --delete-unmatched-destination-objects",
+			"bq query --project_id acme-prod 'DROP TABLE ds.t'",
+			"gcloud secrets versions add tok --project acme-prod --data-file=-",
+			"gcloud compute instances set-service-account vm --project acme-prod --scopes cloud-platform",
 		]) {
 			expect(grave(command), command).toEqual([command]);
 		}
@@ -213,6 +220,8 @@ describe("which changes are grave", () => {
 			"kubectl --context gke_acme-prod_us_c rollout restart deploy/api",
 			`docker push ${image}`,
 			`curl -sSX POST ${base}/zones/z/instances/a/reset`,
+			"gsutil -m rsync -r . gs://acme-prod",
+			"bq query --project_id acme-prod 'INSERT INTO ds.t VALUES (1)'",
 		]) {
 			expect(writes(command), command).toEqual([command]);
 			expect(grave(command), command).toEqual([]);
