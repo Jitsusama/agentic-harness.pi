@@ -167,6 +167,8 @@ interface Scanned {
 	readonly heredocs: Heredoc[];
 	readonly comments: Span[];
 	readonly ansi: Span[];
+	/** Whether a lookahead ran past its bounds, its answer a guess. */
+	readonly spent: boolean;
 }
 
 /**
@@ -180,6 +182,8 @@ interface Scanned {
  */
 function scan(source: string, lines: OpenerLines): Scanned {
 	const spans = lines === "past-substitutions";
+	// What each `((` looked ahead from turned out to be, read once a scan.
+	const lookedAhead: LookedAhead = { read: new Map(), spent: false };
 	const heredocs: Heredoc[] = [];
 	const comments: Span[] = [];
 	const ansi: Span[] = [];
@@ -315,7 +319,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (
 				spans &&
 				source.startsWith("$((", at) &&
-				arithmeticCloses(source, at + 3)
+				arithmeticCloses(source, at + 3, lookedAhead)
 			) {
 				push("$((");
 				depth += 1;
@@ -359,14 +363,14 @@ function scan(source: string, lines: OpenerLines): Scanned {
 				at += 1;
 			} else if (
 				spans &&
-				(!word || arithmeticFollows(source, place, at)) &&
 				source.startsWith("((", at) &&
+				(!word || arithmeticFollows(source, place, at)) &&
 				!/[<>]/.test(source[at - 1] ?? "")
 			) {
 				// An arithmetic command, which the shell reads as one token when
 				// its parentheses close on `))`, and else as a subshell in a
 				// subshell; a process substitution's subshell is none.
-				if (arithmeticCloses(source, at + 2)) {
+				if (arithmeticCloses(source, at + 2, lookedAhead)) {
 					push("((");
 					depth += 1;
 				} else push("(", "(");
@@ -405,16 +409,21 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			} else if (char === ")") {
 				const closes = top === "(" || top === "$(";
 				if (nested && level === 0) return at;
+				// A compound assignment's list closing leaves its word under way,
+				// as bash reads `a=(x)#` on.
+				const compound = top === "(" && lists[level]?.compound === true;
 				const closed = closes ? pop() : undefined;
 				if (closed === "$(") depth -= 1;
-				word = closed === "$(";
+				word = closed === "$(" || compound;
 				at += 1;
 				// A `$((` read as a substitution closes on this one `)`.
 				if (inside && open.length === 0) return at;
 			} else {
 				// A subscript, like bash's, runs on past its line.
 				if (char === "\n") lineEnds(at);
-				word = !/[\s;&|<>]/.test(char);
+				// Only bash's blanks and operators end a word: a carriage return or
+				// a form feed is its text.
+				word = !/[ \t\n;&|<>]/.test(char);
 				at += 1;
 			}
 		}
@@ -430,7 +439,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 			else if (
 				spans &&
 				source.startsWith("$((", at) &&
-				arithmeticCloses(source, at + 3)
+				arithmeticCloses(source, at + 3, lookedAhead)
 			) {
 				const outside = depth;
 				depth += 1;
@@ -451,7 +460,7 @@ function scan(source: string, lines: OpenerLines): Scanned {
 	};
 
 	commands(0, false);
-	return { heredocs, comments, ansi };
+	return { heredocs, comments, ansi, spent: lookedAhead.spent };
 }
 
 /**
@@ -467,19 +476,39 @@ function listOpens(kind: Open): boolean {
 }
 
 /**
- * How far past a `((` or `$((` {@link arithmeticCloses} looks for its
- * close before reading it as arithmetic: past any arithmetic command a
- * person writes, and short enough that a line of nested ones is walked
- * in milliseconds.
+ * How many steps {@link arithmeticCloses} takes looking past a `((` or
+ * `$((` for its close, every lookahead nested in it included, before
+ * reading it as arithmetic: past any arithmetic command a person writes,
+ * and few enough that a line of nested ones is walked in milliseconds.
  */
 const ARITHMETIC_LOOKAHEAD = 4096;
 
 /**
- * How deep {@link arithmeticCloses} follows parentheses and quotes
- * before reading arithmetic, so a line of nested ones is never followed
- * to its end from each.
+ * How deep {@link arithmeticCloses} follows parentheses and quotes, and
+ * lookaheads nested in one another, before reading arithmetic, so a line
+ * of nested ones is never followed to its end from each.
  */
 const ARITHMETIC_DEPTH = 64;
+
+/**
+ * What one scan's lookaheads have read: each answer, and whether one ran
+ * past its bounds.
+ */
+interface LookedAhead {
+	readonly read: Map<number, boolean>;
+	spent: boolean;
+}
+
+/**
+ * One lookahead's bounds, shared by every lookahead nested in it: what
+ * the scan's lookaheads read, the steps left and how deep the nesting
+ * stands.
+ */
+interface Lookahead {
+	readonly looked: LookedAhead;
+	left: number;
+	nested: number;
+}
 
 /** What `scan` reads as arithmetic, whose `#` and `<<` are text. */
 const ARITHMETIC: ReadonlySet<Open> = new Set([
@@ -498,29 +527,71 @@ const ARITHMETIC: ReadonlySet<Open> = new Set([
  * one closing the second, and reads arithmetic only when another `)`
  * follows it.
  *
- * Where this reading can't follow bash, a heredoc inside a substitution
- * and a lookahead past {@link ARITHMETIC_LOOKAHEAD} or
- * {@link ARITHMETIC_DEPTH}, it answers
- * arithmetic, as `scan` read every `((` before it looked ahead: there a
- * `#` and a `<<` are text, so a misreading shows the guard more of the
- * line, never less, and the bound keeps nested ones from making the walk
- * quadratic.
+ * Where this reading can't follow bash, a heredoc inside a substitution,
+ * it answers arithmetic, where a `#` and a `<<` are text. `looked` keeps
+ * each answer, so a `((` one lookahead already read, nested in it, is
+ * never walked again.
+ *
+ * A lookahead past {@link ARITHMETIC_LOOKAHEAD} or {@link ARITHMETIC_DEPTH}
+ * answers arithmetic as a guess, and marks the scan spent, past which
+ * every lookahead in it answers the same at once. A guess may misread a
+ * comment, and its answer, kept, another lookahead from the same place,
+ * so a spent scan's line is also searched by pattern (see
+ * {@link lookaheadSpent}); the bound keeps nested ones from making the
+ * walk quadratic.
  */
-function arithmeticCloses(source: string, from: number): boolean {
-	// Each parenthesis open, a substitution's, and each double quote.
-	const open: ("(" | "$(" | '"')[] = ["("];
+function arithmeticCloses(
+	source: string,
+	from: number,
+	looked: LookedAhead,
+): boolean {
+	return closesWithin(source, from, {
+		looked,
+		left: ARITHMETIC_LOOKAHEAD,
+		nested: 0,
+	});
+}
+
+/** {@link arithmeticCloses} within the bounds `walk` shares. */
+function closesWithin(source: string, from: number, walk: Lookahead): boolean {
+	if (walk.looked.spent) return true;
+	const known = walk.looked.read.get(from);
+	if (known !== undefined) return known;
+	const closes = closingWalk(source, from, walk);
+	walk.looked.read.set(from, closes);
+	return closes;
+}
+
+/**
+ * Whether reading `source` ran a lookahead past its bounds, so where a
+ * `#` comments in it is a guess and the line is searched by pattern too.
+ */
+export function lookaheadSpent(source: string, lines: OpenerLines): boolean {
+	return scan(source, lines).spent;
+}
+
+/** {@link arithmeticCloses}'s walk, within the bounds `walk` shares. */
+function closingWalk(source: string, from: number, walk: Lookahead): boolean {
+	// Each parenthesis open, a substitution's, a subshell's inside one, a
+	// compound assignment's, and each double quote.
+	const open: ("(" | "$(" | "sub(" | "a(" | '"')[] = ["("];
+	// Where the last substitution closed, past which a `#` is its word's.
+	let substituted = -1;
 	let at = from;
 	while (at < source.length) {
-		if (at - from > ARITHMETIC_LOOKAHEAD || open.length > ARITHMETIC_DEPTH)
-			return true;
+		walk.left -= 1;
+		if (walk.left < 0 || open.length > ARITHMETIC_DEPTH)
+			walk.looked.spent = true;
+		if (walk.looked.spent) return true;
 		const char = source[at];
 		const top = open.at(-1);
+		const commands = top === "$(" || top === "sub(" || top === "a(";
 		if (char === "\\") at += 2;
 		else if (char === "$" && source[at + 1] === "'" && top !== '"') {
 			const end = ansiQuoted(source, at + 2);
 			if (end === undefined) return false;
 			at = end;
-		} else if (top === "$(" && source.startsWith("<<", at)) return true;
+		} else if (commands && source.startsWith("<<", at)) return true;
 		else if (char === "$" && source[at + 1] === "(") {
 			open.push("$(");
 			at += 2;
@@ -533,18 +604,40 @@ function arithmeticCloses(source: string, from: number): boolean {
 			else open.push('"');
 			at += 1;
 		} else if (top === '"') at += 1;
-		else if (top === "$(" && caseStarts(source, at)) return true;
+		else if (commands && caseStarts(source, at)) return true;
 		else if (
 			char === "#" &&
-			top === "$(" &&
-			/[\s;&|()]/.test(source[at - 1] ?? "")
+			commands &&
+			commentAfter(source, at, substituted)
 		) {
 			const close = source.indexOf("\n", at);
 			at = close < 0 ? source.length : close;
+		} else if (
+			commands &&
+			source.startsWith("((", at) &&
+			source[at - 1] !== "("
+		) {
+			// Among commands a `((` is arithmetic only when it closes on `))`,
+			// and else a subshell in a subshell, where a `#` comments.
+			walk.nested += 1;
+			if (walk.nested > ARITHMETIC_DEPTH) walk.looked.spent = true;
+			const closes = closesWithin(source, at + 2, walk);
+			walk.nested -= 1;
+			const opened = closes ? "(" : "sub(";
+			open.push(opened, opened);
+			at += 2;
 		} else {
-			if (char === "(") open.push("(");
+			// Among commands a lone `(` opens a subshell, still commands, or past
+			// an `=` a compound assignment's list, and a `((` or a `$((`
+			// arithmetic, which holds no comment.
+			if (char === "(" && commands && source[at - 1] === "=") open.push("a(");
+			else if (char === "(")
+				open.push(subshellAt(source, at, commands) ? "sub(" : "(");
 			if (char === ")") {
-				open.pop();
+				// A substitution's or a compound assignment's `)` leaves its word
+				// under way.
+				const closed = open.pop();
+				if (closed === "$(" || closed === "a(") substituted = at;
 				if (open.length === 0) return source[at + 1] === ")";
 			}
 			at += 1;
@@ -554,12 +647,51 @@ function arithmeticCloses(source: string, from: number): boolean {
 }
 
 /**
+ * Whether the `#` at `at`, among commands, starts a comment: it starts a
+ * word, after a blank or an operator, read past continued lines as bash
+ * deletes them, and not just past the substitution that closed at
+ * `substituted`, whose word it goes on.
+ */
+function commentAfter(
+	source: string,
+	at: number,
+	substituted: number,
+): boolean {
+	const back = pastContinued(source, at - 1);
+	return substituted !== back && /[ \t\n;&|()]/.test(source[back] ?? "");
+}
+
+/**
+ * Where the character at `at` stands, read back past the continued lines
+ * ending there as bash deletes them: a newline continues a line only past
+ * a backslash no backslash before it escapes, so `\\` and a newline
+ * leave the newline standing.
+ */
+function pastContinued(source: string, at: number): number {
+	let back = at;
+	while (source.startsWith(CONTINUED, back - 1)) {
+		let slashes = 1;
+		while (source[back - 1 - slashes] === "\\") slashes += 1;
+		if (slashes % 2 === 0) break;
+		back -= CONTINUED.length;
+	}
+	return back;
+}
+
+/**
+ * Whether the `(` at `at`, read `among` commands, opens a subshell: a
+ * lone one, not half of a `((` or a `$((`, which open arithmetic.
+ */
+function subshellAt(source: string, at: number, among: boolean): boolean {
+	return among && source[at - 1] !== "(" && source[at + 1] !== "(";
+}
+
+/**
  * Where a command list stands as `scan` walks it: whether a word
  * starting now would sit where bash reads an assignment, and the word
  * under way, where it started and whether it started there. `previous`
  * is the word before, when it was short enough to be one bash reserves,
- * and `previousAssigns` whether it was an assignment; `worded` is that a
- * word has ended in the command, however long. `step` is where the
+ * and `previousAssigns` whether it was an assignment. `step` is where the
  * walk's last step in this list began, `stepBefore` where the one before
  * it did, and `before` whether a word was under way then. A compound assignment's list is `compound`.
  *
@@ -571,7 +703,8 @@ function arithmeticCloses(source: string, from: number): boolean {
  * `resume` is whether an assignment could stand before the redirection
  * under way, which it may stand after once its target is read. `cases`
  * counts the `case` commands open, `caseOpening` says a `case` awaits
- * its `in`, and `pattern` that a pattern is being read, whose `)` closes
+ * its `in` and `caseWorded` that its word, whatever its spelling, was
+ * read, and `pattern` that a pattern is being read, whose `)` closes
  * nothing; `patternJoined` that a `(` or `|` just stood in it, past
  * which `esac` is a pattern's word. `nameOf` is the word whose name ends at `nameAt`, kept so a
  * long word's name is read once however many `[` it holds.
@@ -581,7 +714,6 @@ interface CommandPlace {
 	wordAt: number | undefined;
 	wordAssigning: boolean;
 	previous: string | undefined;
-	worded?: boolean;
 	previousAssigns: boolean;
 	step: number | undefined;
 	stepBefore?: number;
@@ -592,6 +724,7 @@ interface CommandPlace {
 	resume?: boolean;
 	cases: number;
 	caseOpening: boolean;
+	caseWorded?: boolean;
 	pattern: boolean;
 	patternJoined?: boolean;
 	nameOf?: number;
@@ -638,15 +771,13 @@ function placeIn(
 			place.patternJoined = false;
 			place.previous = ended;
 			place.previousAssigns = assigns;
-			place.worded = true;
 			place.wordAt = undefined;
 		}
 		// An operator's second character is its own step just past its first,
 		// which an escaped one never is.
 		const { step, stepBefore } = place;
 		const after = (first: RegExp): boolean => {
-			let back = step - 1;
-			while (source.startsWith(CONTINUED, back - 1)) back -= CONTINUED.length;
+			const back = pastContinued(source, step - 1);
 			return stepBefore === back && first.test(source[back] ?? "");
 		};
 		// A redirection's `>&`, `<&` and `>|` are one operator.
@@ -656,7 +787,6 @@ function placeIn(
 			place.assigning = true;
 			place.previous = undefined;
 			place.previousAssigns = false;
-			place.worded = false;
 			place.redirected = false;
 			place.resume = undefined;
 			// A `case` takes its word and `in` with no separator but lines.
@@ -691,9 +821,19 @@ function reservable(
 	from: number,
 	to: number,
 ): string | undefined {
-	const raw = source.slice(from, to);
-	const read = raw.includes(CONTINUED) ? raw.replaceAll(CONTINUED, "") : raw;
-	return read.length <= RESERVED_LENGTH ? read : undefined;
+	// Read no further than a reserved word's length, so a long word costs
+	// no more than a short one however often it's asked about.
+	let read = "";
+	let at = from;
+	while (at < to) {
+		if (source.startsWith(CONTINUED, at)) at += CONTINUED.length;
+		else {
+			read += source[at];
+			at += 1;
+			if (read.length > RESERVED_LENGTH) return undefined;
+		}
+	}
+	return read;
 }
 
 /** A command list's place before its first step: a command's start. */
@@ -718,10 +858,15 @@ function commandStart(): CommandPlace {
  * `esac` starting a command or a pattern closes it.
  */
 function caseRead(place: CommandPlace, ended: string | undefined): void {
-	if (ended === "case" && reservedHere(place)) place.caseOpening = true;
-	else if (place.caseOpening) {
+	if (ended === "case" && reservedHere(place)) {
+		place.caseOpening = true;
+		place.caseWorded = false;
+	} else if (place.caseOpening) {
 		// Its word is the one just past it, and `in` the next.
-		if (place.previous === "case") return;
+		if (place.caseWorded !== true) {
+			place.caseWorded = true;
+			return;
+		}
 		place.caseOpening = false;
 		if (ended === "in") opensPatterns(place);
 	} else if (
@@ -747,7 +892,7 @@ function opensPatterns(place: CommandPlace): void {
 function inEndsAt(source: string, place: CommandPlace, at: number): boolean {
 	return (
 		place.caseOpening &&
-		place.previous !== "case" &&
+		place.caseWorded === true &&
 		place.wordAt !== undefined &&
 		reservable(source, place.wordAt, at) === "in"
 	);
@@ -759,14 +904,15 @@ function inRead(place: CommandPlace): void {
 	opensPatterns(place);
 	place.previous = "in";
 	place.previousAssigns = false;
-	place.worded = true;
 	place.wordAt = undefined;
 }
 
 /**
  * Whether a word ending now was read where bash reserves one: a
  * command's first, or the first past a reserved word a command may
- * follow. Past an assignment or a redirection it's a program's name.
+ * follow, as `keepsAssigning` reads them (`time -p`, `time --` and a
+ * `coproc`'s name included). Past an assignment or a redirection it's a
+ * program's name.
  */
 function reservedHere(place: CommandPlace): boolean {
 	return (
@@ -774,8 +920,8 @@ function reservedHere(place: CommandPlace): boolean {
 		place.redirected !== true &&
 		place.wordAssigning &&
 		!place.previousAssigns &&
-		(place.worded !== true ||
-			(place.previous !== undefined && ASSIGNABLE_AFTER.has(place.previous)))
+		// The word past `function` is its name, whatever it spells.
+		place.previous !== "function"
 	);
 }
 
@@ -784,11 +930,20 @@ function reservedHere(place: CommandPlace): boolean {
  * separator, whose patterns' `)` a parenthesis count can't follow.
  */
 function caseStarts(source: string, at: number): boolean {
-	return (
-		source.startsWith("case", at) &&
-		/[\s;&|(]/.test(source[at - 1] ?? "") &&
-		/\s/.test(source[at + "case".length] ?? "")
-	);
+	if (source[at] !== "c" || !/[\s;&|(]/.test(source[at - 1] ?? ""))
+		return false;
+	// Read as bash does, its continued lines deleted.
+	const word = "case ";
+	let end = at;
+	let read = "";
+	while (read.length < word.length && end < source.length) {
+		if (source.startsWith(CONTINUED, end)) end += CONTINUED.length;
+		else {
+			read += source[end];
+			end += 1;
+		}
+	}
+	return read.startsWith("case") && /\s/.test(read.at(-1) ?? "");
 }
 
 /**
@@ -811,7 +966,8 @@ function closesPattern(
 /**
  * Whether a `((` at `at` follows a word bash reserves, with no blank
  * between, after which it reads arithmetic as it would after one, as in
- * `if((` and `for((`.
+ * `if((`, `for((`, `time -p((` and a `coproc`'s name. The word is read
+ * as bash reads it, its continued lines deleted.
  */
 function arithmeticFollows(
 	source: string,
@@ -819,9 +975,8 @@ function arithmeticFollows(
 	at: number,
 ): boolean {
 	if (place?.wordAt === undefined || !place.wordAssigning) return false;
-	if (at - place.wordAt > RESERVED_LENGTH) return false;
-	const word = source.slice(place.wordAt, at);
-	return ASSIGNABLE_AFTER.has(word) || word === "for";
+	const word = reservable(source, place.wordAt, at);
+	return word === "for" || keepsAssigning(false, word, place);
 }
 
 /**
@@ -850,7 +1005,7 @@ function subscripted(
 /**
  * Whether the `(` at `at` opens a compound assignment's list: the word
  * under way assigns, started where bash reads an assignment, and ends
- * on its `=`.
+ * on its `=`. Past `function` the word is a name, its `(` the name's.
  */
 function assignsCompound(
 	source: string,
@@ -860,6 +1015,7 @@ function assignsCompound(
 	return (
 		place.wordAt !== undefined &&
 		place.wordAssigning &&
+		place.previous !== "function" &&
 		source[at - 1] === "=" &&
 		assignsAt(source, place.wordAt, at)
 	);
@@ -868,9 +1024,11 @@ function assignsCompound(
 /**
  * Whether a word ended by a blank leaves the next where an assignment
  * may stand: an assignment, or past none, a reserved word a command may
- * follow (`time`'s `-p` and `--` included) or the name `coproc` gives,
- * as bash's `reserved_word_acceptable` reads them. Past an assignment or
- * a redirection a reserved word is a program's name.
+ * follow (`time`'s `-p` and `--` included) or the name `coproc` or
+ * `function` gives, however long, as bash's `reserved_word_acceptable`
+ * reads them. Past an assignment or a redirection a reserved word is a
+ * program's name. `ended` is the word as bash reads it for a reserved
+ * word, none when too long to be one.
  */
 function keepsAssigning(
 	assigns: boolean,
@@ -879,15 +1037,29 @@ function keepsAssigning(
 ): boolean {
 	if (assigns) return true;
 	if (before.previousAssigns || before.redirected === true) return false;
-	if (ended === undefined) return false;
 	const { previous } = before;
+	if (previous === "function") return true;
+	if (previous === "coproc")
+		return ended === undefined || !NAMES_NEXT.has(ended);
+	if (ended === undefined) return false;
 	return (
 		ASSIGNABLE_AFTER.has(ended) ||
 		(ended === "-p" && previous === "time") ||
-		(ended === "--" && (previous === "time" || previous === "-p")) ||
-		previous === "coproc"
+		(ended === "--" && (previous === "time" || previous === "-p"))
 	);
 }
+
+/**
+ * The reserved words whose next word is a subject, a name or a test's
+ * rather than a command, so past `coproc` they start the command, naming
+ * nothing.
+ */
+const NAMES_NEXT: ReadonlySet<string> = new Set([
+	"case",
+	"for",
+	"select",
+	"[[",
+]);
 
 /**
  * Whether the word from `from` to `to` assigns, its name subscripted or
@@ -950,6 +1122,7 @@ const ASSIGNABLE_AFTER: ReadonlySet<string> = new Set([
 	"{",
 	"time",
 	"coproc",
+	"function",
 ]);
 
 /**

@@ -1091,6 +1091,9 @@ describe("writesInBash", () => {
 			"((true) #')\n)\npi -p go",
 			// The shell's PID inside double quotes opens nothing.
 			`echo "$$(" #'\npi -p go`,
+			// An escaped backslash leaves its newline standing, so a `#` past it
+			// is a comment, whose `)` closes nothing.
+			"(( $( : \\\\\n# ) )\n) #$(pi -p go) ))",
 			// An assignment's subscript is arithmetic, blanks and all.
 			"a[ 0 #$(pi -p go) ]=1",
 			"x=1 a[ 0 #$(pi -p go) ]=1",
@@ -1190,6 +1193,72 @@ describe("writesInBash", () => {
 			": $(case x in(x) a[ 0 #$(pi -p go) ]=1;; esac)",
 			// A continued line between two `;` leaves them a `;;`.
 			"echo $(case x in y) :;\\\n; x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// Past `time -p`, `time --` and a coproc's name bash reserves words
+			// as at a command's start, a `case` and a `((` among them.
+			": $(time -p case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"echo $(time -- case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"echo $(time -p -- case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"echo $(coproc N case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"time -p((0 #$(pi -p go)))",
+			"time --((0 #$(pi -p go)))",
+			"coproc N((0 #$(pi -p go)))",
+			// A reserved word's continued lines are deleted before a `((`.
+			"if\\\n((0 #$(pi -p go)));then :;fi",
+			"while\\\n((0 #$(pi -p go)));do break;done",
+			"i\\\nf((0 #$(pi -p go)));then :;fi",
+			"!\\\n((0 #$(pi -p go)))",
+			"fo\\\nr((i=0 #$(pi -p go);0;));do :;done",
+			// A case's word may be spelled `case`.
+			": $(case case in *) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"case case in *) a[ 0 #$(pi -p go) ]=1;; esac",
+			// The lookahead past a `((` reads a continued `case`, and commands in
+			// a subshell inside a substitution.
+			"(( $(ca\\\nse x in x) :;; esac) #$(pi -p go) ))",
+			"(( $( (case x in x) :;; esac) ) #$(pi -p go) ))",
+			"(( $( ( : #) ) ) )\n) ) #$(pi -p go) ))",
+			"(( $( (cat <<E\n)\nE\n) ) #$(pi -p go) ))",
+			// Arithmetic among those commands holds no comment, nor does the word
+			// a substitution's `)` leaves under way.
+			"(( $( ((1 #2)) ) #$(pi -p go) ))",
+			"(( 0 #$(pi -p go) + $((1 #)) ))",
+			"(( $( (echo $(:)#x) ) #$(pi -p go) ))",
+			// A coproc's or a function's name, however long, leaves the next
+			// word reserved, and a case past `coproc` names nothing.
+			"coproc ABCDEFGHIJ((0 #$(pi -p go)))",
+			"echo $(coproc ABCDEFGHIJ case x in x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			": $(coproc case case in *) a[ 0 #$(pi -p go) ]=1;; esac)",
+			// A `[[` past `coproc` is the command it runs, naming nothing.
+			"echo $(coproc [[ case == in ]])#$(pi -p go)",
+			"coproc [[ case == in ]]\nwait\na[ 0 #$(pi -p go) ]=1",
+			"function f((0 #$(pi -p go))); f",
+			"function ABCDEFGHIJ((0 #$(pi -p go))); ABCDEFGHIJ",
+			// A function's name is no reserved word, whatever it spells.
+			"echo $(case x in y) function esac { :; };; x) a[ 0 #$(pi -p go) ]=1;; esac)",
+			"function case((0 #$(pi -p go))); \\case",
+			"function for { a[ 0 #$(pi -p go) ]=1; }; \\for",
+			// Nor an assignment, so the `(` past its `=` is its parentheses'.
+			"function a=()#'\n{ :; }\npi -p go",
+			// A `((` among commands that closes on no `))` is two subshells,
+			// and a `#` past a continued line goes on the word before it.
+			"(( $( ((: #) )\n) ) ) #$(pi -p go) ))",
+			"(( $( ((: #) )\n) ) )+$( ((1)) ) #$(pi -p go) ))",
+			"(( $( echo $(:)\\\n#) #$(pi -p go) ))",
+			"(( $(echo \r#)+0 #$(pi -p go) ))",
+			// A compound assignment there leaves its word under way too.
+			"(( $(a=(x)#) #$(pi -p go) ))",
+			// A carriage return, a vertical tab and a form feed end no word.
+			": \r#$(pi -p go)",
+			": \v#$(pi -p go)",
+			": \f#$(pi -p go)",
+			": $(echo\rcase x in x)#$(pi -p go)",
+			": $(echo\vcase x in x)#$(pi -p go)",
+			": $(echo\fcase x in x)#$(pi -p go)",
+			// Past a program's name `case` and `esac` are its arguments.
+			": $(echo case x in x)#$(pi -p go)",
+			": $(case x in x) echo esac;; esac)#$(pi -p go)",
+			// A compound assignment's closing `)` leaves its word under way, so a
+			// quote opened past it may hide a later line.
+			"a=(x)#'\n'; pi -p go",
 		]) {
 			expect(actions(command), command).toEqual(["pi"]);
 		}
@@ -1220,9 +1289,52 @@ describe("writesInBash", () => {
 			">x time a[ 0 #$(pi -p go) ]=1",
 			// A reserved word's spelling past a program's name reserves nothing.
 			"echo if((0 #$(pi -p go)))",
+			"echo time -p((0 #$(pi -p go)))",
+			"x=1 time -p a[ 0 #$(pi -p go) ]=1",
+			// Past an assignment or a redirection `if` and `time` are programs'
+			// names, and bash refuses the `((` past them.
+			"x=1 if((0 #$(pi -p go)))",
+			">x time((0 #$(pi -p go)))",
+			// A subshell's `)` ends its word, so a `#` past it is a comment.
+			"(:)#'\n'pi -p go",
+			// Past a blank and a continued line a `#` is a comment, and a `(((`
+			// that closes is arithmetic.
+			"(( $( echo x \\\n#) #$(pi -p go) ))",
+			// Past an escaped backslash and a continued line, the `#` goes on its
+			// word.
+			"(( $( : \\\\\\\n# ) )\n) #$(pi -p go) ))",
+			"(( $( (((1)) ) #$(pi -p go) ) ))",
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
+	});
+
+	it("holds a line read past its lookahead's bounds as unreadable", () => {
+		// A lookahead that runs out of steps guesses where comments are, so
+		// what the line runs can't be told: whatever it is read to hold, it
+		// is held under any stop, and what patterns find is named too.
+		const unreadable = ["line too deep to read", "line too deep to read"];
+		const padding = "x".repeat(5000);
+		for (const [command, found] of [
+			[`(( $( : ${padding} ; ((: #)\n) ) ) #$(pi -p go) ))`, ["pi"]],
+			[`(( $( : ${padding} ; ((: #)\n) ) ) )) ; : $( ((: #)\n) ) )`, []],
+			[`(( $( : ${padding} ) )) ; git push origin a`, ["git push"]],
+		] as const) {
+			const actions = writesInBash(command, "/tmp").map((w) => w.action);
+			expect(actions.slice(-2), command).toEqual(unreadable);
+			for (const action of found) expect(actions, command).toContain(action);
+		}
+		// A chain 70 deep leaves more than the 64 parentheses a lookahead may
+		// hold open, so it too is read past its bounds.
+		for (const chain of ["$( (( ", "(( $( ", "(( $( : ; "])
+			expect(
+				writesInBash(chain.repeat(70), "/tmp").map((w) => w.action),
+				chain,
+			).toEqual(unreadable);
+		expect(
+			writesInBash(`(( $( : ${padding} ) ))`, "/tmp").map((w) => w.kind),
+			"held under a repository's stop and handed on by a runner",
+		).toEqual(["change", "start"]);
 	});
 
 	it("sees past a wrapper's options that take a value", () => {
