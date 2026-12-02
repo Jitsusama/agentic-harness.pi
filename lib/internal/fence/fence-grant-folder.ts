@@ -19,6 +19,8 @@
  * first, and a link that still stands where the grants go refuses the
  * command: hiding the folder inside hides nothing of where nix-offload,
  * outside, would write its next grant through it (council 000106, A).
+ * A link or file at nix-offload's own folder refuses too, since every
+ * grant would be written through it (council 000054, B).
  */
 
 import { randomBytes } from "node:crypto";
@@ -47,7 +49,8 @@ const OWNER_ALL = 0o700;
  * the folder where it is missing and nix-offload's folder stands, first
  * giving that folder back the owner's write and search where it is this
  * account's. Another account's link is left, since only its owner may
- * move it. It never throws, so an unreadable folder hides rather than
+ * move it, and so is a link or file at nix-offload's own folder, which
+ * holds its key, so either refuses rather than hides. It never throws, so an unreadable folder hides rather than
  * refuses every command after. `move` is `renameSync` unless a test
  * stands in a move that fails.
  */
@@ -57,14 +60,30 @@ export function settleGrantFolder(
 	move: (from: string, to: string) => void = renameSync,
 ): GrantFolder {
 	const folder = join(home, GRANT_FOLDER);
+	const offload = dirname(folder);
+	let parent: ReturnType<typeof lstatSync>;
+	try {
+		parent = lstatSync(offload, { throwIfNoEntry: false });
+	} catch {
+		// Unreadable above it: nothing here is proved, so the caller hides
+		// nix-offload's whole folder.
+		return "hide";
+	}
+	if (parent === undefined) return "settled";
+	// A link or file at nix-offload's own folder leads every grant written
+	// outside through it, which hiding the folder inside never stops, so
+	// it refuses as a link at the grant folder does (council 000054, B).
+	if (!parent.isDirectory()) return "planted";
+	if (ownedHere(parent.uid) && (parent.mode & OWNER_ALL) !== OWNER_ALL) {
+		try {
+			chmodSync(offload, (parent.mode & 0o7777) | OWNER_ALL);
+		} catch {
+			// Its mode stays: what stands at the grant folder, read below,
+			// still says whether a link leads grants away (council 000054, A).
+		}
+	}
 	let stat: ReturnType<typeof lstatSync>;
 	try {
-		const parent = lstatSync(dirname(folder), { throwIfNoEntry: false });
-		if (parent === undefined) return "settled";
-		if (!parent.isDirectory()) return "hide";
-		if (ownedHere(parent.uid) && (parent.mode & OWNER_ALL) !== OWNER_ALL) {
-			chmodSync(dirname(folder), (parent.mode & 0o7777) | OWNER_ALL);
-		}
 		stat = lstatSync(folder, { throwIfNoEntry: false });
 	} catch {
 		// Unreadable, or moved meanwhile: nothing here is proved, so the
@@ -115,7 +134,7 @@ export function offloadHidden(
 			return { alsoHidden: [OFFLOAD_FOLDER] };
 		case "planted":
 			return {
-				refused: `something not a folder stands at ~/${GRANT_FOLDER} and can't be moved aside, so nix-offload's next grant would be written through it; nothing fenced runs until it is removed`,
+				refused: `something not a folder stands at ~/${GRANT_FOLDER}, or at ~/${OFFLOAD_FOLDER} holding it, and can't be moved aside, so nix-offload's next grant would be written through it; nothing fenced runs until it is removed`,
 			};
 	}
 }

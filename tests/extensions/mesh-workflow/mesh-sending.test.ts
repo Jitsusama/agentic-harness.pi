@@ -289,7 +289,9 @@ describe("sending", () => {
 		);
 	});
 
-	it("warns an answer to a sender with no presence here may never be read", async () => {
+	// Council 000054, D: named for the note it gives, that it is read
+	// once its asker is back, never that it may not be read.
+	it("says an answer to a sender with no presence here is read once that sender is back", async () => {
 		// A mistyped address, or another realm's, has no session to start.
 		const { tools } = await startSession();
 		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
@@ -349,6 +351,10 @@ describe("sending", () => {
 			answer?.content[0]?.text,
 			"the machine is never waited back for (council 000106, D)",
 		).not.toContain("shows no presence here now");
+		expect(
+			answer?.content[0]?.text,
+			"nor taken for an address nobody goes by",
+		).not.toContain("No peer goes by");
 	});
 
 	it("reaches a peer that once held this peer's quest", async () => {
