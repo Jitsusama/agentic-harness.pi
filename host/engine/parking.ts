@@ -156,9 +156,10 @@ export interface Parking {
 	/**
 	 * It is asked for: wake it, or once its park settles. Settles once the
 	 * wake has, rejecting with why it failed, so whoever asked can say so
-	 * and ask again.
+	 * and ask again. `byMessage` says a message to it asked, through its
+	 * wake file or a steer, rather than a window or the host itself.
 	 */
-	wake(sessionId: string): Promise<void>;
+	wake(sessionId: string, byMessage?: boolean): Promise<void>;
 	/**
 	 * Once a park of it under way has settled, at once when none is. One
 	 * whose stop failed is owed it: each call tries the stop again, once at
@@ -182,6 +183,11 @@ export interface Parking {
 	 * stays awake holding them rather than parking and waking in a loop.
 	 */
 	mayCarry(sessionId: string): boolean;
+	/**
+	 * Whether its park carried bash calls that only its resume in this
+	 * host takes up, or may have: an unreadable record counts as some.
+	 */
+	carries(sessionId: string): boolean;
 	/**
 	 * Whether a wake of it asked now would be held for the next start,
 	 * rather than wake it here: `holding` says so, and no drain's restart
@@ -278,7 +284,9 @@ export function parking(options: {
 		why: string,
 		carrying: boolean,
 	) => Promise<void>;
-	readonly asking: () => ((sessionId: string) => Promise<void>) | undefined;
+	readonly asking: () =>
+		| ((sessionId: string, byMessage?: boolean) => Promise<void>)
+		| undefined;
 	readonly report: (error: unknown) => void;
 	/** It parked: said before its wake is watched, so any wake comes after. */
 	readonly parked?: (sessionId: string) => void;
@@ -392,7 +400,7 @@ export function parking(options: {
 			messageId: string | undefined,
 			settled?: () => void,
 		) =>
-			wake(sessionId).then(settled, async (error: unknown) => {
+			wake(sessionId, true).then(settled, async (error: unknown) => {
 				settled?.();
 				// Reported as it failed; kept for the mesh to say, until the next
 				// message writes the file again or the conversation runs. One
@@ -540,8 +548,10 @@ export function parking(options: {
 			});
 	}
 
-	function wake(sessionId: string): Promise<void> {
+	function wake(sessionId: string, byMessage = false): Promise<void> {
 		const parked = settling.get(sessionId);
+		// One asked for while it parks wakes once parked, as any wake did
+		// before: not `byMessage`, so it resumes in this host.
 		if (parked)
 			return new Promise((resolve, reject) => {
 				parked.asked.push({ resolve, reject });
@@ -554,7 +564,8 @@ export function parking(options: {
 			report(error);
 			return Promise.reject(error);
 		}
-		return asking(sessionId).catch((error: unknown) => {
+		const woken = byMessage ? asking(sessionId, true) : asking(sessionId);
+		return woken.catch((error: unknown) => {
 			report(error);
 			throw error;
 		});
@@ -769,6 +780,7 @@ export function parking(options: {
 	return {
 		wakeFile,
 		mayCarry,
+		carries: carriedSome,
 		watches: (sessionId) => sleepers.has(sessionId),
 		running(sessionId) {
 			// It runs, so the stop a failed park owed it is no longer owed.

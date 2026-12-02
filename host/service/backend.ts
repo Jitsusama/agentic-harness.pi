@@ -40,6 +40,7 @@ import {
 	unsettledMessage,
 	unsettledSession,
 } from "./unsettled-open.ts";
+import type { WakeHandOff } from "./wake-hand-off.ts";
 
 /** An open request as the wire validated it. */
 export type OpenRequest = Extract<ControlRequest, { op: "open" }>;
@@ -170,6 +171,11 @@ export interface ConversationEngine {
 	 * none is: until then it is still held, though it is no longer running.
 	 */
 	parkSettled?(sessionId: string): Promise<void>;
+	/**
+	 * Whether a parked conversation's park carried bash calls that only its
+	 * resume here takes up, so no wake hands it to another holder.
+	 */
+	keepsCalls?(sessionId: string): boolean;
 	watch?(events: ConversationEvents): void;
 	/**
 	 * A held conversation that wasn't running, such as a parked one, was
@@ -257,12 +263,13 @@ export interface BackendChildren {
  * or resume), awaited before the engine registers the new id, which it
  * must not register when this rejects. wake: a conversation the engine
  * parked is asked for (its wake file was written, or a viewer typed to
- * it): the service wakes it as an attach would, or says why not.
+ * it): the service wakes it as an attach would, or says why not,
+ * `byMessage` saying a message to it asked rather than a viewer.
  */
 export interface ConversationEvents {
 	ended(sessionId: string, why: string): Promise<void>;
 	became(previousId: string, next: Prepared): Promise<void>;
-	wake?(sessionId: string): Promise<void>;
+	wake?(sessionId: string, byMessage?: boolean): Promise<void>;
 }
 
 /** The engine's live ownership, as SessionHost keeps it. */
@@ -293,8 +300,10 @@ export interface HostBackend extends ControlBackend {
 	 * conversation. One running already, or no longer held, is left alone;
 	 * one whose build fails stays held, parked, as a failed open does, and
 	 * a wake of it after says so. One still parking is woken once settled.
+	 * One a message asked for (`byMessage`) may be handed to a hold of its
+	 * own instead, where `handOff` says (wake-hand-off.ts).
 	 */
-	wake(sessionId: string): Promise<void>;
+	wake(sessionId: string, byMessage?: boolean): Promise<void>;
 	/**
 	 * Once every wake and end under way has finished, so a stop parks what
 	 * they leave rather than racing a resume into a host it disposes.
@@ -358,6 +367,11 @@ export function hostBackend(options: {
 	 * watchdog's pings, and hold all their memory in its file.
 	 */
 	ownProcess?: boolean;
+	/**
+	 * Hands a background conversation a message wakes to a hold of its
+	 * own rather than resuming it here; without it, every wake resumes here.
+	 */
+	handOff?: WakeHandOff;
 }): HostBackend {
 	const { host, roster, engine, children } = options;
 	const now = options.now ?? (() => new Date());
@@ -443,7 +457,7 @@ export function hostBackend(options: {
 		return options.held?.ahead(sessionId) ?? Promise.resolve();
 	}
 
-	function wake(sessionId: string): Promise<void> {
+	function wake(sessionId: string, byMessage = false): Promise<void> {
 		const owed = startOwes(sessionId);
 		return inTurn(sessionId, async () => {
 			await owed;
@@ -464,6 +478,7 @@ export function hostBackend(options: {
 				.entries()
 				.find((held) => held.sessionId === sessionId);
 			if (!entry) return;
+			if (byMessage && (await handedOff(entry))) return;
 			const another =
 				roster.entries().some((held) => held.sessionId !== sessionId) ||
 				beginning > 0;
@@ -487,6 +502,39 @@ export function hostBackend(options: {
 				woke?.();
 			}
 		});
+	}
+
+	/**
+	 * Hand a woken conversation to a hold of its own, in the wake's turn,
+	 * where the hand-off wants it and its park carried no calls. It leaves
+	 * the roster first, since a pi refuses a log a host's roster names
+	 * (lib/internal/session/one-writer.ts), and goes back on it, to be
+	 * resumed here as before, when no hold could be had: so a wake never
+	 * fails for it. Only once the hold has started does the host let go of
+	 * what it kept for the conversation.
+	 */
+	async function handedOff(entry: RosterEntry): Promise<boolean> {
+		const handOff = options.handOff;
+		if (!handOff) return false;
+		const { sessionId } = entry;
+		if (engine.keepsCalls?.(sessionId) === true) return false;
+		if (handOff.staysBecause(entry) !== undefined) return false;
+		await roster.drop(sessionId);
+		try {
+			await handOff.start(entry);
+		} catch (error) {
+			await roster.hold(entry);
+			const why = error instanceof Error ? error.message : String(error);
+			options.say?.(
+				`${sessionAddress(sessionId)} (${sessionId}): no hold of its own could be had as it woke (${why}), so it resumes here`,
+			);
+			return false;
+		}
+		const asked = "handed to a hold of its own as a message woke it";
+		engine.handsOn?.(sessionId);
+		options.say?.(endedLine(sessionId, `${asked}, held but not running`));
+		await engine.dropped?.(sessionId, asked);
+		return true;
 	}
 
 	// A window's attach: answered once its conversation can be shown, the

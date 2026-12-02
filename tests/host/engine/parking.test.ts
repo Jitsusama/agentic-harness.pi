@@ -205,7 +205,10 @@ describe("parking a conversation", () => {
 		await writeFile(parked.wakeFile("a"), "message");
 
 		await until("the wake file to wake it", () => asking.mock.calls.length > 0);
-		expect(asking, "it was woken").toHaveBeenCalledWith("a");
+		expect(asking, "it was woken, as a message asks").toHaveBeenCalledWith(
+			"a",
+			true,
+		);
 		parked.unwatch("a");
 	});
 
@@ -234,7 +237,7 @@ describe("parking a conversation", () => {
 			() => asking.mock.calls.length > 0,
 			WATCH_STARTS_MS + 2000,
 		);
-		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a");
+		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a", true);
 		parked.unwatch("a");
 	});
 
@@ -287,7 +290,7 @@ describe("parking a conversation", () => {
 		await written;
 		await until("the wake to be asked", () => asking.mock.calls.length > 0);
 		await quietFor(STEER_WAKES_WITHIN_MS, 3);
-		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a");
+		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a", true);
 		parked.unwatch("a");
 	});
 
@@ -302,7 +305,7 @@ describe("parking a conversation", () => {
 		await mkdir(parked.wakeFile("a"));
 
 		await until("the wake to be asked", () => asking.mock.calls.length > 0);
-		expect(asking, "anything there wakes it").toHaveBeenCalledWith("a");
+		expect(asking, "anything there wakes it").toHaveBeenCalledWith("a", true);
 		expect(report, "why it stays").toHaveBeenCalledWith(
 			expect.objectContaining({ code: expect.stringMatching(/EISDIR/) }),
 		);
@@ -371,7 +374,7 @@ describe("parking a conversation", () => {
 		giveSteer(steers(), ADDRESS, { text: "are you there?", from: "joel" });
 
 		await until("the talk to wake it", () => asked.length > 0);
-		expect(asking, "woken for its talk").toHaveBeenCalledWith("a");
+		expect(asking, "woken for its talk").toHaveBeenCalledWith("a", true);
 		expect(
 			(asked[0] ?? Number.POSITIVE_INFINITY) - landed,
 			"steer landed to wake asked, in ms",
@@ -582,7 +585,7 @@ describe("parking while the host drains", () => {
 		draining = false;
 		parked.release();
 		await until("the lifted drain to wake it", () => asked.length > 0);
-		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a");
+		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a", true);
 		parked.unwatch("a");
 	});
 
@@ -601,7 +604,7 @@ describe("parking while the host drains", () => {
 		draining = false;
 		parked.release();
 		await until("the lifted drain to wake it", () => asked.length > 0);
-		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a");
+		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a", true);
 		parked.unwatch("a");
 	});
 
@@ -656,7 +659,7 @@ describe("parking while the host drains", () => {
 
 		expect(parked.letThrough(true), "the one held, woken").toBe(1);
 		await until("the held steer to wake it", () => asked.length > 0);
-		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a");
+		expect(asking, "woken once").toHaveBeenCalledExactlyOnceWith("a", true);
 		parked.unwatch("a");
 	});
 
@@ -1543,7 +1546,7 @@ describe("a park whose stop fails", () => {
 		wakeAsTheMeshDoes(parked.wakeFile("a"));
 		await until("the wake to be asked", () => order.includes("woken"));
 
-		expect(asking).toHaveBeenCalledExactlyOnceWith("a");
+		expect(asking).toHaveBeenCalledExactlyOnceWith("a", true);
 		expect(order, "stopped, then parked, then woken").toEqual([
 			"stop carrying true",
 			"stop carrying true",

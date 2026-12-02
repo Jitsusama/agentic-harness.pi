@@ -13,7 +13,7 @@ import { listenControl } from "../../../host/service/server.ts";
 import { hostRegistryPath } from "../../../lib/core/session/index.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import { createBoard } from "../../../lib/mesh/lease.ts";
-import { localPeer } from "../../../lib/mesh/peer.ts";
+import { localPeer, type Surroundings } from "../../../lib/mesh/peer.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import { hosted, inHost, peer, stops, type Tool } from "./support/hosted.ts";
@@ -24,32 +24,41 @@ vi.mock("../../../lib/mesh/present.ts", () => ({
 }));
 
 /**
- * alpha as the orchestrator of ORCHST, in `cwd`, with the mesh tools
- * registered over `presences` and `more` of its own; and its `mesh_end`,
- * answering what it said.
+ * alpha as the orchestrator of `orchestrates` (none where undefined), in
+ * `cwd`, with the mesh tools registered over `presences` and `more` of
+ * its own, held as `held` says (a pi of its own unless it names a host);
+ * its `mesh_end`, answering what it said; and its turn's end.
  */
 function orchestrator(
 	cwd: string,
 	presences: ReturnType<typeof createPresences>,
 	more: Partial<Local> = {},
+	orchestrates: string | undefined = "ORCHST",
+	held: Pick<Surroundings, "owner" | "hosted"> = {},
 ): {
 	self: ReturnType<typeof localPeer>;
 	end: (peer: string, signal?: AbortSignal) => Promise<string | undefined>;
 	groups: () => Promise<string | undefined>;
+	turnEnds: () => void;
 } {
 	const self = localPeer({
 		session: "alpha-AAAAAAAA",
 		cwd,
 		records: hosted.paths,
 		presences,
+		...held,
 	});
 	const tools = new Map<string, Tool>();
+	const turnEnded: (() => unknown)[] = [];
 	registerTools(
 		{
 			registerTool: (tool: Tool) => tools.set(tool.name, tool),
+			on: (name: string, handler: () => unknown) => {
+				if (name === "agent_end") turnEnded.push(handler);
+			},
 		} as unknown as ExtensionAPI,
 		() => ({
-			peer: { ...self, orchestrates: "ORCHST" },
+			peer: { ...self, orchestrates },
 			presences,
 			transport: folderTransport(join(hosted.paths.mesh, "messages")),
 			board: createBoard(join(hosted.paths.mesh, "leases")),
@@ -64,8 +73,56 @@ function orchestrator(
 			?.text;
 	const groups = async () =>
 		(await tools.get("mesh_groups")?.execute("groups", {}))?.content[0]?.text;
-	return { self, end, groups };
+	const turnEnds = () => {
+		for (const handler of turnEnded) handler();
+	};
+	return { self, end, groups, turnEnds };
 }
+
+it("lets a hosted session end its own conversation once its turn ends, orchestrator or not", async () => {
+	const { open, host, whys } = await inHost();
+	const a = await peer("alpha-AAAAAAAA");
+	await peer("bravo-BBBBBBBB");
+	const presences = createPresences(join(hosted.paths.mesh, "presence"));
+	// Its own peer says it is hosted, since each tool call publishes anew.
+	const { self, end, turnEnds } = orchestrator(
+		a.ctx.cwd,
+		presences,
+		{},
+		undefined,
+		{
+			owner: host.owner,
+			hosted: { host: host.key, conversation: "alpha-AAAAAAAA" },
+		},
+	);
+
+	expect(await end("AAAAAAAA")).toContain(
+		"closes in its host once this turn ends",
+	);
+	expect(open.size, "nothing closes inside the turn that asked").toBe(2);
+	turnEnds();
+	await vi.waitFor(() => expect([...open]).toEqual(["bravo-BBBBBBBB"]));
+	expect(whys, "the host's close says it ended itself").toEqual([
+		"alpha-AAAAAAAA: closed, asked by mesh_end from AAAAAAAA, of itself",
+	]);
+	self.dispose();
+});
+
+it("refuses a session its own end where no host holds it, and ends nothing", async () => {
+	const { open } = await inHost();
+	const a = await peer("alpha-AAAAAAAA");
+	const presences = createPresences(join(hosted.paths.mesh, "presence"));
+	const alpha = presences.of("alpha-AAAAAAAA");
+	if (!alpha) throw new Error("alpha did not publish");
+	const { hosted: _held, ...plain } = alpha;
+	presences.publish(plain);
+	const { self, end, turnEnds } = orchestrator(a.ctx.cwd, presences);
+
+	expect(await end("AAAAAAAA")).toContain("runs as a pi of its own");
+	turnEnds();
+	expect(open.size).toBe(2);
+	self.dispose();
+});
 
 it("ends only the addressed conversation and refuses a foreign host without signalling it", async () => {
 	const { open, host, whys } = await inHost();

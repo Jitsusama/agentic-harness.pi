@@ -469,7 +469,7 @@ export async function createEngine(
 		if (record.runtime || record.questioned) {
 			const screens = options.screens;
 			if (record.parking && screens?.parked)
-				await screens.parked(sessionId, () => parked.wake(sessionId));
+				await screens.parked(sessionId, () => parked.wake(sessionId, false));
 			else await screens?.closed(sessionId, why);
 		}
 		const agent = record.conversation?.agent;
@@ -765,6 +765,8 @@ export async function createEngine(
 			}),
 
 		parkSettled: (sessionId) => parked.settled(sessionId),
+
+		keepsCalls: (sessionId) => parked.carries(sessionId),
 
 		// Said running at once, before a start that waits its turn (#2483).
 		waking: (sessionId) => parked.waking(sessionId),

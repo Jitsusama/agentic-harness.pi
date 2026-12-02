@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endTarget } from "../../../lib/mesh/end.ts";
+import { endTarget, selfEndTarget } from "../../../lib/mesh/end.ts";
 
 const owner = { pid: 4242, startedAt: 1, startTicks: 99 };
 const builder = {
@@ -53,5 +53,35 @@ describe("ending a session by address", () => {
 		expect(refusal("AWAYSS", "ORCHST")).toMatch(/runs on a-mac/);
 		expect(refusal("NOBODY", "ORCHST")).toMatch(/no session/);
 		expect(refusal("ORCHST", "ORCHST")).toMatch(/this session/);
+	});
+});
+
+describe("a session ending its own conversation", () => {
+	const inHost = {
+		addresses: ["HOSTED"],
+		session: "hosted-session",
+		owner,
+		hosted: { host: "work-background", conversation: "hosted-session" },
+	};
+
+	it("names its host and conversation, needing no orchestrator", () => {
+		expect(selfEndTarget("hosted-session", "HOSTED", [inHost])).toEqual({
+			address: "HOSTED",
+			session: "hosted-session",
+			owner: { ...owner, host: "work-background", session: "hosted-session" },
+		});
+	});
+
+	it("is refused to a pi of its own, and to a host it names no process of", () => {
+		const refused = (present: Parameters<typeof selfEndTarget>[2]) => {
+			const target = selfEndTarget("hosted-session", "HOSTED", present);
+			return "refused" in target ? target.refused : undefined;
+		};
+		const { hosted: _held, ...plain } = inHost;
+		const { owner: _owner, ...unowned } = inHost;
+
+		expect(refused([plain])).toMatch(/a pi of its own/);
+		expect(refused([unowned])).toMatch(/names no host process/);
+		expect(refused([]), "no presence of its own").toMatch(/a pi of its own/);
 	});
 });

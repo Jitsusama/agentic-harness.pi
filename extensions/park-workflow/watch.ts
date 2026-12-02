@@ -23,6 +23,7 @@ import {
 	AGAIN_ENV,
 	BACKGROUND_PARK_AFTER_MS,
 	clearEase,
+	clearOutlivedAwake,
 	clearOutlivedParks,
 	clearParked,
 	EASED_PARK_AFTER_MS,
@@ -261,12 +262,16 @@ export function noteNeverParks(
 	if (!isPersons(ctx, env)) return false;
 	const inHost = hosted() !== undefined && !parkingHost();
 	if (!inHost && env[WAKE_ENV]) return false;
+	// A session that never watches never sweeps, so it clears what dead
+	// sessions left as it says its own.
+	clearOutlivedAwake(folder);
 	try {
 		writeAwake(
 			{
 				session: ctx.sessionManager.getSessionId(),
 				why: inHost ? HOST_PARKS : "no holder would wake it",
 				since: new Date(now()).toISOString(),
+				pid: process.pid,
 			},
 			folder,
 		);
@@ -366,9 +371,9 @@ export interface WatchOptions {
 	 */
 	readonly desk?: Desk;
 	/**
-	 * Sweep the markers a reboot outlived from `folder`; park.ts's
-	 * `clearOutlivedParks` unless given, which tests replace to see a
-	 * failed sweep never stops a start.
+	 * Sweep the markers a reboot outlived, and the awake notes a reboot
+	 * or a dead process did, from `folder`; {@link sweepOutlived} unless
+	 * given, which tests replace to see a failed sweep never stops a start.
 	 */
 	readonly sweep?: (folder: string | undefined) => void;
 }
@@ -413,8 +418,18 @@ function lastMessageAt(ctx: Parkable): number | undefined {
 }
 
 /**
+ * Clear the awake notes and park markers that outlived what wrote them.
+ * The notes go first: their sweep never throws, so a marker sweep that
+ * fails still leaves them true.
+ */
+function sweepOutlived(folder: string | undefined): void {
+	clearOutlivedAwake(folder);
+	clearOutlivedParks(folder);
+}
+
+/**
  * Watch this session, clearing any marker an earlier park left, and any
- * marker on the machine that its boot outlived.
+ * marker or awake note on the machine that outlived what wrote it.
  */
 export function watch(
 	ctx: Parkable,
@@ -437,7 +452,7 @@ export function watch(
 	// a failed sweep never keeps it parked (F39); a clear that fails on
 	// its own still fails the start, as it always has (F7 on #2535).
 	try {
-		(options.sweep ?? clearOutlivedParks)(folder);
+		(options.sweep ?? sweepOutlived)(folder);
 	} catch {
 		// What it couldn't sweep stays for the next start's sweep.
 	}
@@ -877,7 +892,7 @@ export function watch(
 		if (why === undefined) data.restarting = true;
 		else data.why = why;
 	});
-	const note = awakeNote(session, folder, now);
+	const note = awakeNote(session, folder, now, options.pid ?? process.pid);
 	const look = (): string | undefined => {
 		const why = decide();
 		note(why);

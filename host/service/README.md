@@ -25,6 +25,15 @@ input pipeline or screen. No unit or running host is installed yet.
   conversation passes, as another start would, and an attach to it wakes it first. A wake of one whose
   start or park failed, which leaves it held but not running, says so,
   since only a close lets it go.
+- wake-hand-off.ts: wakeHandOff, which a shared host's wake asks
+  before it resumes a parked conversation a message woke. Where the
+  switch `wake-to-hold` in the host service's state folder says `on`,
+  a background conversation opened with no environment of its own,
+  whose park carried no calls, leaves the roster and starts in a
+  `mycelium holds add --detached` hold of its own, so the host stops
+  growing with every conversation a message wakes. A window's attach
+  still resumes it here, 8VBQXO's conversation never leaves, and where
+  the hold can't be had it goes back on the roster and resumes here.
   A rollback's release (scripts/host-release.ts) never cuts a run: a
   busy conversation lets go only between runs (mesh-workflow
   moving.ts), what was queued behind its run waits in its log for

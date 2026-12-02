@@ -936,6 +936,87 @@ export interface Awake {
 	readonly session: string;
 	readonly why: string;
 	readonly since: string;
+	/**
+	 * The process that said it, so a note whose process died without
+	 * clearing it can be told from one still true. Missing from a note an
+	 * older harness wrote.
+	 */
+	readonly pid?: number;
+}
+
+/**
+ * Clear every awake note that outlived what wrote it: one from before the
+ * machine booted, or one whose process no longer runs. A session clears
+ * its own as it ends, but one killed or lost to a crash never does: on
+ * 1 December 68 of 169 notes predated the boot, and all of them, each
+ * saying why a long-gone session stayed awake, counted in the tally of
+ * why sessions stay up. A note with no pid from this boot is kept, since
+ * nothing says its session is gone. Answers the sessions whose notes went.
+ */
+export function clearOutlivedAwake(
+	folder: string = parkFolder(),
+	booted: Booted = machineBooted,
+	runs: (pid: number) => boolean = processRuns,
+): string[] {
+	const awake = join(folder, "awake");
+	let names: string[];
+	try {
+		names = readdirSync(awake);
+	} catch {
+		// No folder of notes is nothing to clear.
+		return [];
+	}
+	const cleared: string[] = [];
+	for (const name of names.sort()) {
+		if (!name.endsWith(".json")) continue;
+		const session = name.slice(0, -".json".length);
+		const path = awakePath(session, folder);
+		const pid = writtenThisBoot(path, booted) ? pidOf(path) : 0;
+		if (pid === undefined || (pid > 0 && runs(pid))) continue;
+		try {
+			// It may have gone between the listing and now; gone is the aim.
+			rmSync(path, { force: true });
+		} catch {
+			// One it can't remove is left for the next sweep, never a stop.
+			continue;
+		}
+		cleared.push(session);
+	}
+	return cleared;
+}
+
+/**
+ * The pid an awake note names, or nothing where it names none or can't
+ * be read, which keeps it.
+ */
+function pidOf(path: string): number | undefined {
+	try {
+		const note: unknown = JSON.parse(readFileSync(path, "utf8"));
+		if (typeof note !== "object" || note === null || !("pid" in note)) {
+			return undefined;
+		}
+		return typeof note.pid === "number" &&
+			Number.isInteger(note.pid) &&
+			note.pid > 0
+			? note.pid
+			: undefined;
+	} catch {
+		// Half-written or gone: kept, and judged again at the next sweep.
+		return undefined;
+	}
+}
+
+/**
+ * Whether a process runs, as a signal of nothing says: one of another
+ * account's (EPERM) runs too.
+ */
+function processRuns(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return error instanceof Error && "code" in error && error.code === "EPERM";
+	}
 }
 
 /** Say why this session stays awake. */
