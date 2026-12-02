@@ -12,6 +12,9 @@
  * replaced, beside a tool that raises the real single-prompt gate.
  */
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
@@ -47,6 +50,7 @@ let held: Map<string, Held>;
 let runner: RunPi;
 let answers: unknown[];
 let pi: PiSession | undefined;
+let state: string;
 
 /** A tool that raises a gate and answers with what the gate said. */
 function gateTool(api: ExtensionAPI): void {
@@ -73,6 +77,11 @@ function gateTool(api: ExtensionAPI): void {
 beforeEach(() => {
 	// The person's own config is not this test's to read.
 	vi.stubEnv("XDG_CONFIG_HOME", "/nonexistent/fleet-dock-hop-config");
+	// Each case boots a session of its own, and a fleet's run id stays
+	// claimed by the session that ran it, so a ledger kept from an earlier
+	// case refuses the next one's fleet.
+	state = mkdtempSync(join(tmpdir(), "fleet-dock-hop-state-"));
+	vi.stubEnv("XDG_STATE_HOME", state);
 	held = new Map();
 	answers = [];
 	runner = (input) =>
@@ -98,6 +107,7 @@ afterEach(async () => {
 	pi = undefined;
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
+	rmSync(state, { recursive: true, force: true });
 });
 
 /** A fleet of `ids` under `runId`, as the model would ask for one. */
