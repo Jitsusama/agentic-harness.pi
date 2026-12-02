@@ -16,11 +16,14 @@ import { type FSWatcher, watch } from "node:fs";
 import { withSession } from "../../lib/core/session/index.ts";
 import { automatedHeader } from "../../lib/internal/automated.ts";
 import { coalescing } from "../../lib/internal/process/single-flight.ts";
+import { answerWant } from "../../lib/internal/session/wants.ts";
 import {
-	answerWant,
-	type GivenAnswer,
-} from "../../lib/internal/session/wants.ts";
-import { answerLook, type Look, looksIn } from "../../lib/mesh/looks/looks.ts";
+	answerLateLook,
+	answerLook,
+	type Look,
+	type LookResolution,
+	looksIn,
+} from "../../lib/mesh/looks/looks.ts";
 import {
 	ASKING_FROM_OUTSIDE,
 	inboxOf,
@@ -304,14 +307,18 @@ export function answerLookSteered(
 		// He picked on a look this session took off his list before the
 		// pick came: the agent hears it, since only it can still act on it
 		// (WCJQSG's b49dc87a, 8PAZIP's pick of 1 Dec lost to a screen notice).
-		const late = ours && !waits && given !== undefined && !wasAnswered(look);
-		if (late) say(lateAnswerText(look, given, steer.from));
+		// Kept on the look, held to what it takes, and only once.
+		const late =
+			ours && !waits && given !== undefined
+				? answerLateLook(looks, look.id, given)
+				: undefined;
+		if (late) say(lateAnswerText(late, steer.from));
 		tell(
 			ours && waits && given !== undefined && "other" in given
 				? LOOK_TAKES_CHOICES
 				: LOOK_GONE,
 		);
-		return late;
+		return late !== undefined;
 	}
 	say(lookAnswerText(answered, steer.from));
 	return true;
@@ -369,35 +376,54 @@ export function markAnswer(
 	}
 }
 
-/** Whether a look left the list answered, so a later pick is a second. */
-function wasAnswered(look: Look): boolean {
-	return look.how?.startsWith("answered:") === true;
+/**
+ * How a look left the list, as the note to the agent says it after
+ * "after" (council 000004, C): each way it leaves but by an answer, which
+ * takes no late one.
+ */
+export function leftHow(how: LookResolution | undefined): string {
+	if (how === undefined) return "it left their list";
+	if (how.startsWith("reviewed by ")) {
+		return `${how.slice("reviewed by ".length)} reviewed its change`;
+	}
+	switch (how) {
+		case "merged":
+			return "its change was merged";
+		case "closed":
+			return "its change was closed";
+		case "taken back":
+			return "this session took it back";
+		case "replaced":
+			return "a newer look replaced it";
+		case "seen":
+			return "they had opened it";
+		case "its quest ended":
+			return "its quest ended";
+		case "its session ended":
+			return "the session that put it up ended";
+		case "cleared by you":
+			return "they cleared it";
+		default:
+			return "it left their list";
+	}
 }
 
 /**
- * What the agent reads of a pick on a look that had left the person's
- * list some other way before it came: what he gave, and that nothing
- * answered it there.
+ * What the agent reads of a pick kept on a look that had left the
+ * person's list some other way before it came: what he gave, said as
+ * {@link lookAnswerText} says it, and that nothing there took it.
  */
-export function lateAnswerText(
-	look: Look,
-	given: GivenAnswer,
-	from?: string,
-): string {
+export function lateAnswerText(look: Look, from?: string): string {
 	const picked =
-		"value" in given
-			? look.choices?.find((one) => one.value === given.value)
-			: undefined;
-	// Quoted, so his words, or a value no choice names, end where the
-	// note's own go on.
+		look.answeredInWords === true
+			? undefined
+			: look.choices?.find((one) => one.value === look.answer);
+	// Quoted, so his words end where the note's own go on.
 	const said = picked
 		? `They picked: ${picked.label}.`
-		: "value" in given
-			? `They picked ${JSON.stringify(given.value)}, which it no longer offers.`
-			: `They answered in their own words: ${JSON.stringify(given.other)}.`;
+		: `They answered in their own words: ${JSON.stringify(look.answer ?? "")}.`;
 	const asked = look.ask ? ` It asked: ${look.ask}` : "";
-	const gone = look.how ? ` after it was ${look.how}` : " after it left it";
-	return `[${asker(from)} answered from outside this window what this session put on their look list, "${look.title}",${gone}, so nothing on their list took it.${asked} ${said} Act on it if it still holds, and ask again in a new look if it needs their word now.]`;
+	return `[${asker(from)} answered from outside this window what this session put on their look list, "${look.title}", after ${leftHow(look.how)}, so nothing on their list took it.${asked} ${said} Act on it if it still holds, and ask again in a new look if it needs their word now.]`;
 }
 
 /** Nothing, for a look that failed: what still waits, the next one takes. */

@@ -866,14 +866,52 @@ export function answerLook(
 ): Look | undefined {
 	const look = looksIn(dir).find((one) => one.id === id);
 	if (!look || !answerable(look)) return undefined;
+	const answer = answerOf(look, given, now);
+	if (!answer) return undefined;
+	const how: LookResolution = `answered: ${answer.label}`;
+	return markResolvedLook(dir, look, how, now, answer.kept);
+}
+
+/**
+ * Keep the person's answer on the look `id`, which had left his list
+ * some other way before it came, leaving how it left as it was: what
+ * {@link answerLook} takes, held to the same choices and words, and
+ * only once, so a second pick on it is no news (council 000004, A).
+ * Answers the look as it now reads, or nothing when it still stands,
+ * was answered already, or takes no such answer.
+ */
+export function answerLateLook(
+	dir: string,
+	id: string,
+	given: GivenAnswer,
+	now: Date = new Date(),
+): Look | undefined {
+	const look = looksIn(dir).find((one) => one.id === id);
+	if (!look || answerable(look) || look.answeredAt !== undefined) {
+		return undefined;
+	}
+	if (look.how?.startsWith("answered:")) return undefined;
+	const answer = answerOf(look, given, now);
+	if (!answer) return undefined;
+	return rewriteLook(dir, look, (still) => ({ ...still, ...answer.kept }));
+}
+
+/** What a look keeps of an answer it takes, and how it reads, or none. */
+function answerOf(
+	look: Look,
+	given: GivenAnswer,
+	now: Date,
+):
+	| {
+			label: string;
+			kept: Pick<Look, "answer" | "answeredAt" | "answeredInWords">;
+	  }
+	| undefined {
 	const answeredAt = now.toISOString();
 	if ("value" in given) {
 		const choice = look.choices?.find((one) => one.value === given.value);
 		if (!choice) return undefined;
-		return markResolvedLook(dir, look, `answered: ${choice.label}`, now, {
-			answer: choice.value,
-			answeredAt,
-		});
+		return { label: choice.label, kept: { answer: choice.value, answeredAt } };
 	}
 	// By code point, so the cut never leaves half an emoji that a strict
 	// reader of the file refuses.
@@ -881,11 +919,10 @@ export function answerLook(
 		.slice(0, ANSWER_CHARACTERS)
 		.join("");
 	if (look.wants?.words !== true || words === "") return undefined;
-	return markResolvedLook(dir, look, `answered: ${words}`, now, {
-		answer: words,
-		answeredAt,
-		answeredInWords: true,
-	});
+	return {
+		label: words,
+		kept: { answer: words, answeredAt, answeredInWords: true },
+	};
 }
 
 /**

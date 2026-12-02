@@ -24,6 +24,7 @@ import {
 	createSteering,
 	LOOK_GONE,
 	LOOK_TAKES_CHOICES,
+	leftHow,
 	markAnswer,
 	steerDelivery,
 	steerText,
@@ -37,6 +38,7 @@ import {
 	wantId,
 } from "../../../lib/internal/session/wants.ts";
 import {
+	type LookResolution,
 	looksIn,
 	pointAt,
 	withdrawLook,
@@ -329,17 +331,82 @@ describe("a look answered from the launcher", () => {
 			(text) => said.push(text),
 			(text) => told.push(text),
 		);
+		// Council 000004, A: a second pick, the opposite one, is no news.
+		const again = answerLookSteered(
+			answer(id, "Not yet"),
+			looks,
+			{ session: "s1" },
+			(text) => said.push(text),
+			(text) => told.push(text),
+		);
 
-		expect(said, "the agent hears it, the other quest's nothing").toEqual([
+		expect(said, "the agent hears the first, once").toEqual([
 			expect.stringMatching(
-				/Joel answered .*"The reply to Sam", after it was taken back, so nothing on their list took it\..*They picked: Posted\./,
+				/Joel answered .*"The reply to Sam", after this session took it back, so nothing on their list took it\..*They picked: Posted\./,
 			),
 		]);
+		expect(again, "the second taken by nothing").toBe(false);
 		expect(told, "the window still says nothing was answered").toEqual([
 			LOOK_GONE,
 			LOOK_GONE,
+			LOOK_GONE,
 		]);
-		expect(looksIn(looks)[0]?.how, "left as taken back").toBe("taken back");
+		expect(
+			looksIn(looks)[0],
+			"left as taken back, the pick kept",
+		).toMatchObject({ how: "taken back", state: "resolved", answer: "Posted" });
+	});
+
+	// Council 000004, B: a late pick is held to what the look takes.
+	it("tells the agent no late words a look of choices never took", () => {
+		const id = asking();
+		withdrawLook(
+			looks,
+			{ session: "s1", address: "85PKB2", quest: "Q1" },
+			"page",
+			"https://example.com/draft",
+		);
+		const said: string[] = [];
+
+		const taken = [
+			{ ...answer(id, ""), given: { other: "x".repeat(5000) } },
+			answer(id, "Never offered"),
+		].map((steer) =>
+			answerLookSteered(
+				steer,
+				looks,
+				{ session: "s1" },
+				(text) => said.push(text),
+				() => undefined,
+			),
+		);
+
+		expect(said, "nothing reached the agent").toEqual([]);
+		expect(taken).toEqual([false, false]);
+		expect(looksIn(looks)[0]?.answer, "nothing kept").toBeUndefined();
+	});
+
+	// Council 000004, C: each way a look leaves, said as what happened.
+	it("says how the look left, in words the agent can read", () => {
+		const hows: (LookResolution | undefined)[] = [
+			"merged",
+			"reviewed by jitsusama",
+			"replaced",
+			"seen",
+			"its session ended",
+			"cleared by you",
+			undefined,
+		];
+
+		expect(hows.map(leftHow)).toEqual([
+			"its change was merged",
+			"jitsusama reviewed its change",
+			"a newer look replaced it",
+			"they had opened it",
+			"the session that put it up ended",
+			"they cleared it",
+			"it left their list",
+		]);
 	});
 
 	it("answers nothing for another quest's look, or one no longer waiting", () => {
