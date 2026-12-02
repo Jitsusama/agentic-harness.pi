@@ -10,6 +10,7 @@
 
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -579,6 +580,26 @@ describe("the fence on a Mac", () => {
 			rmSync(join(home, ".local"), { recursive: true, force: true });
 		}
 	});
+
+	// A link it can't move would carry the next grant past the profile,
+	// so the whole of nix-offload's folder is denied. Root moves it anyway.
+	it.skipIf(process.getuid?.() === 0)(
+		"denies nix-offload's whole folder where a planted link can't be moved",
+		() => {
+			const offload = join(home, ".local", "state", "nix-offload");
+			mkdirSync(offload, { recursive: true });
+			symlinkSync(join(home, ".cache"), join(offload, "granted"));
+			chmodSync(offload, 0o500);
+			try {
+				expect(onMac("fence")).toContain(
+					`(deny file-read* file-write* (subpath "${offload}"))`,
+				);
+			} finally {
+				chmodSync(offload, 0o700);
+				rmSync(join(home, ".local"), { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("reads no grant a fenced command could have made a link into the home", () => {
 		// The fence writes ~/.config/dev no more than ~/.config, but a link

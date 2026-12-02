@@ -318,6 +318,12 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly laidAfter?: readonly string[];
 	/**
+	 * Entries in the home emptied beyond the hidden list, in its form (a
+	 * folder ends in `/`): nix-offload's whole folder where its grant
+	 * folder couldn't be settled (`fence-grant-folder.ts`).
+	 */
+	readonly alsoHidden?: readonly string[];
+	/**
 	 * The folders in the temporary folder that pi and node outside keep
 	 * compiled code in (`fence-temp-caches.ts`), `tempCodeCaches()` unless
 	 * a test names its own.
@@ -527,11 +533,12 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 	];
 	const laid = [
 		...beforeHidden,
-		...hiddenArgs(place.home, disk, [
-			...beforeHidden,
-			...afterHidden,
-			...(place.laidAfter ?? []),
-		]),
+		...hiddenArgs(
+			place.home,
+			disk,
+			[...beforeHidden, ...afterHidden, ...(place.laidAfter ?? [])],
+			place.alsoHidden,
+		),
 		...afterHidden,
 	];
 	return pinnedAbove(laid, place.home, disk, named);
@@ -594,9 +601,15 @@ function deviceGrantable(path: string, disk: Disk): boolean {
  */
 export const HIDDEN: readonly string[] = FENCE_HIDDEN.home;
 
-/** A hidden path's place in the home folder, and whether it is a folder. */
-function hiddenIn(home: string): { path: string; folder: boolean }[] {
-	return HIDDEN.map((hidden) => {
+/**
+ * A hidden path's place in the home folder, and whether it is a folder:
+ * the hidden list's, and `also`'s beyond it.
+ */
+function hiddenIn(
+	home: string,
+	also: readonly string[] = [],
+): { path: string; folder: boolean }[] {
+	return [...HIDDEN, ...also].map((hidden) => {
 		const folder = hidden.endsWith("/");
 		// join keeps a trailing slash, which no resolved path has.
 		return { path: join(home, folder ? hidden.slice(0, -1) : hidden), folder };
@@ -676,11 +689,13 @@ interface Emptied {
  * every command, as a history file linked into a hidden zsh folder would;
  * so is an entry lying in another hidden folder. A link is followed
  * only where `leadsAside` lets it, given the rest of the fence, `others`.
+ * `also` names entries hidden beyond the list (`FencePlace.alsoHidden`).
  */
 function hiddenArgs(
 	home: string,
 	disk: Disk,
 	others: readonly string[],
+	also?: readonly string[],
 ): string[] {
 	// The home's read-only entries lie under its one read-only bind, yet
 	// are kept for a reason as any other place laid.
@@ -690,18 +705,20 @@ function hiddenArgs(
 			spellings(path, disk).map((at) => ({ at, sealed: false })),
 		),
 	];
-	const emptied = hiddenIn(home).flatMap(({ path, folder }): Emptied[] => {
-		const link = disk.kind(path) === "link";
-		const over = link ? disk.real?.(path) : path;
-		if (over === undefined) return [];
-		if (link && !leadsAside(over, laid)) {
-			tellLeftShown(path, over);
-			return [];
-		}
-		const kind = disk.kind(over);
-		if (folder) return kind === "folder" ? [{ over, folder }] : [];
-		return kind === "file" ? [{ over, folder }] : [];
-	});
+	const emptied = hiddenIn(home, also).flatMap(
+		({ path, folder }): Emptied[] => {
+			const link = disk.kind(path) === "link";
+			const over = link ? disk.real?.(path) : path;
+			if (over === undefined) return [];
+			if (link && !leadsAside(over, laid)) {
+				tellLeftShown(path, over);
+				return [];
+			}
+			const kind = disk.kind(over);
+			if (folder) return kind === "folder" ? [{ over, folder }] : [];
+			return kind === "file" ? [{ over, folder }] : [];
+		},
+	);
 	// Each as spelt and resolved, since a link's target reads resolved and
 	// the home may lie past a link of its own.
 	const folders = emptied

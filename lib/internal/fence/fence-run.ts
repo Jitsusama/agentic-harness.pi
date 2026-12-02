@@ -69,7 +69,7 @@ import {
 import { ARGS_FD } from "./fence-command.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
-import { settleGrantFolder } from "./fence-grant-folder.ts";
+import { offloadHidden } from "./fence-grant-folder.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { layNest, NEST_JOURNAL_FD } from "./fence-nest.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
@@ -420,7 +420,7 @@ export function fenceRunText(
 		{ ...workerSocketPassed(workerSocket), ...nest?.passed },
 	);
 	const inner = nest ? nest.served(landlocked) : landlocked;
-	settleGrantFolder(home);
+	const offload = offloadHidden(home);
 	setAsidePlanted();
 	const planted = plantedCache();
 	if (planted) return { refused: planted };
@@ -428,6 +428,7 @@ export function fenceRunText(
 		...fenceArgs(
 			{
 				home,
+				...offload,
 				runtimeDir,
 				...sessionWorktrees(folder, undefined, treesRoot),
 				npmrc: fenceNpmrc(home, runtimeDir),
@@ -623,7 +624,7 @@ function macFenceText(
 	// link resolves, so a grant written through a planted link would land
 	// where the profile never hides it.
 	makeFoldersFirst(home);
-	settleGrantFolder(home);
+	const offload = offloadHidden(home);
 	// The Mac's, asked once, so the account's own temporary folder is
 	// held whatever TMPDIR this process was handed.
 	const caches = tempCodeCaches("darwin");
@@ -648,6 +649,7 @@ function macFenceText(
 	// run starts in, so its .git stays read-only as the fence keeps it.
 	const fencePlace: FencePlace = {
 		home,
+		...offload,
 		runtimeDir: undefined,
 		...sessionWorktrees(tree ?? folder, undefined, treesRoot),
 		scratch,

@@ -98,7 +98,7 @@ import {
 	withAfterCheckIn,
 } from "../fence/fence-git-root.ts";
 import { githubDoorFolder } from "../fence/fence-github.ts";
-import { settleGrantFolder } from "../fence/fence-grant-folder.ts";
+import { offloadHidden } from "../fence/fence-grant-folder.ts";
 import { grantsTheFenceHides } from "../fence/fence-grants.ts";
 import {
 	fenceFolders,
@@ -987,7 +987,7 @@ export function wrapFor(
 				...(naming ? { naming } : {}),
 			};
 			makeFoldersFirst(home);
-			settleGrantFolder(home);
+			const offload = offloadHidden(home);
 			setAsidePlanted();
 			const planted = plantedCache();
 			if (planted) return () => refused(planted);
@@ -995,7 +995,7 @@ export function wrapFor(
 			// Never waited on: a command started first finds what the own
 			// homes held already.
 			void seedOwnHomes(home, own);
-			const args = fenceArgs(fence);
+			const args = fenceArgs({ ...fence, ...offload });
 			const made = {
 				bwrap: sandbox.bwrap,
 				landrun: sandbox.landrun,

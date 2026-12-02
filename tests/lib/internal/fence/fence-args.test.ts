@@ -1510,6 +1510,30 @@ describe("what the fence keeps from the person's own keys, devices and repositor
 		expect(args).not.toContain("--dev-bind");
 	});
 
+	// Where nix-offload's grant folder couldn't be settled, its folder is
+	// hidden whole, since a hide inside it could be missed (000066, A).
+	it("empties nix-offload's whole folder where it is hidden beyond the list", () => {
+		const offload = `${home}/.local/state/nix-offload`;
+		const whole = fenceArgs(
+			{
+				home,
+				runtimeDir: "/run/user/1000",
+				cwd: tree,
+				ownGitFolder: own,
+				alsoHidden: [".local/state/nix-offload/"],
+			},
+			disk,
+		).join(" ");
+
+		expect(whole).toContain(`--tmpfs ${offload} --remount-ro ${offload}`);
+		expect(whole, "nothing in it is laid alone").not.toContain(
+			`${offload}/store_ed25519`,
+		);
+		expect(args.join(" "), "only where asked").not.toContain(
+			`--tmpfs ${offload} `,
+		);
+	});
+
 	it("empties ~/.ssh but for what names hosts and keys, and makes it read-only", () => {
 		const ssh = `${home}/.ssh`;
 		const at = args.indexOf(ssh);
