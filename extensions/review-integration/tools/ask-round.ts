@@ -519,7 +519,8 @@ const configuredMacLimits = macLimitsKeptAcrossFailedReads(async () => {
 	const loaded = await loadPackageConfig();
 	if (!loaded.ok) return undefined;
 	const review = loaded.config.sections[REVIEW_SLUG];
-	return isRecord(review) ? review.mac : {};
+	// A config with no review.mac sets none, which is no failed read.
+	return (isRecord(review) ? review.mac : undefined) ?? {};
 });
 
 /**

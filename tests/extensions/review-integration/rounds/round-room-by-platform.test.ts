@@ -305,7 +305,9 @@ describe("the room a round reads", () => {
 			);
 
 			configHolds({
-				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 50 },
+				// A floor of none, so 1 GiB kept back starts it on any machine of
+				// 2 GiB or more, whatever this one's memory (council 000054, A).
+				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 0 },
 			});
 			const room = roundRoom("darwin", () => roomyMacAt(55).room, young);
 
