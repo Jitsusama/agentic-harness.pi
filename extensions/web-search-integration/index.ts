@@ -61,6 +61,21 @@ function isReaderDetails(details: unknown): details is ReaderDetails {
 	);
 }
 
+/** The most a background read's label holds, as a command's does. */
+const LABEL_CHARS = 60;
+
+/**
+ * A background read named in one line of at most LABEL_CHARS, as a
+ * job's label is (council 000029, E): a URL carries no line break but
+ * may run to thousands of characters.
+ */
+function readLabel(url: string): string {
+	const line = `read ${url.replace(/\s+/g, " ").trim()}`;
+	return line.length <= LABEL_CHARS
+		? line
+		: `${line.slice(0, LABEL_CHARS - 3)}...`;
+}
+
 /** Check whether tool details indicate an error. */
 function hasErrorDetails(details: unknown): boolean {
 	return (
@@ -321,7 +336,7 @@ export default function webSearch(pi: ExtensionAPI) {
 			const session = sessionKeyOf(ctx);
 			return await runOrHandOff<unknown>({
 				kind: "web",
-				label: `read ${params.url}`,
+				label: readLabel(params.url),
 				noun: "background read",
 				filePrefix: "pi-web",
 				stopping: (jobId) =>

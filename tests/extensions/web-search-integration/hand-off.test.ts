@@ -141,6 +141,13 @@ afterEach(() => {
 	vi.useRealTimers();
 	reads.readPage.mockReset();
 	reads.cleanupSessionBundles.mockClear();
+	// A case that failed mid-read leaves its read counted for the
+	// process, which the quit cases after it would read (council
+	// 000029, C).
+	const underWay = (globalThis as Record<symbol, { running: number }>)[
+		Symbol.for("pi:web-reads-under-way")
+	];
+	if (underWay) underWay.running = 0;
 	browser.closeBrowser.mockClear();
 });
 
@@ -186,6 +193,21 @@ describe("web_read", () => {
 		await vi.waitFor(() => expect(outcomes).toHaveLength(1));
 		expect(outcomes[0]?.summary).toContain("A Slow Page");
 		expect(outcomes[0]?.failed).toBeUndefined();
+	});
+
+	// Council 000029, E: a job's label is one bounded line.
+	it("names a background read of a long address in one short line", async () => {
+		const { tool, specs } = readingWithHost();
+		const page = slowRead();
+		const url = `https://example.com/${"a".repeat(4000)}`;
+		const running = tool.execute("call", { url }, undefined, undefined, CTX);
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MS);
+		await running;
+		page.end();
+
+		const label = specs[0]?.label ?? "";
+		expect(label.length).toBeLessThanOrEqual(60);
+		expect(label).toMatch(/^read https:\/\/example\.com\/a+\.\.\.$/);
 	});
 
 	// Council 000020, B: a moved read's notice carries no page, and read

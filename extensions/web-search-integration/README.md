@@ -28,8 +28,11 @@ than the tile budget is truncated and the manifest says so.
 Each conversation's bundles live under the XDG state tree in a
 folder named for its session id, with an owner record, so a hosted
 conversation's manifest paths still open after its host restarts.
-A plain-pi quit removes the caller's bundles; a hosted quit keeps
-them, since a host stop quits conversations it will resume. Session
+A plain-pi quit with no read under way removes the caller's
+bundles. Every other ending keeps them: a reload, a switch, a fork
+or a rollover carries a conversation on whose manifests name them,
+a read the job host carried on may still be writing them, and a
+hosted quit is a host stop that will resume its conversations. Session
 start reaps a folder only when its owner is proven gone and, for a
 hosted conversation, no host holds it; unknown ownership is kept
 rather than guessed from age. The old temp-dir layouts are still
@@ -43,8 +46,9 @@ swept.
 ## How It Works
 
 A headless Chrome instance launches on first use and gets
-reused across tool calls within a session. On plain pi it closes
-when the session ends. In a host it is shared by every
+reused across tool calls, closing itself after five idle minutes
+or when the process exits. On plain pi a quit with no read under
+way closes it too. In a host it is shared by every
 conversation in the process, so one conversation's quit leaves it
 running and adds no exit listener of its own. Search tries DuckDuckGo's
 HTML interface first and falls back to Bing's; Google blocks
