@@ -166,6 +166,33 @@ describe("web_read", () => {
 		expect(outcomes[0]?.failed).toBeUndefined();
 	});
 
+	// Council 000196, B: a failed read was said as a finished job.
+	it("says a background read that failed as failed", async () => {
+		const { tool, outcomes } = readingWithHost();
+		let fail: (error: Error) => void = () => {};
+		reads.readPage.mockImplementation(
+			() =>
+				new Promise((_resolve, reject) => {
+					fail = reject;
+				}),
+		);
+
+		const running = tool.execute(
+			"call",
+			{ url: BUNDLE.url },
+			undefined,
+			undefined,
+			CTX,
+		);
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MS);
+		await running;
+		fail(new Error("the page never answered"));
+
+		await vi.waitFor(() => expect(outcomes).toHaveLength(1));
+		expect(outcomes[0]?.failed).toBe(true);
+		expect(outcomes[0]?.summary).toContain("the page never answered");
+	});
+
 	// Council 000196, E: stopping the job stops the read itself.
 	it("stops the read a stopped background read was doing", async () => {
 		const { tool, stops } = readingWithHost();

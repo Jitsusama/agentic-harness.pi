@@ -86,7 +86,8 @@ function stopped(cause: unknown): Error {
  * tools do, rather than reading as an answer. The conversation is named
  * by its key, read as the call began, since a read handed to a job
  * may outlive the call's context, which a reload makes stale (council
- * 000196, D).
+ * 000196, D). A read that failed says so as an error, so a background
+ * read's job is told it failed rather than finished (council 000196, B).
  */
 async function readAnswer(
 	url: string,
@@ -116,12 +117,14 @@ async function readAnswer(
 			return {
 				content: [{ type: "text", text: err.message }],
 				details: { error: true, authSetupNeeded: true },
+				isError: true,
 			};
 		}
 		const msg = err instanceof Error ? err.message : String(err);
 		return {
 			content: [{ type: "text", text: `Failed to read page: ${msg}` }],
 			details: { error: true },
+			isError: true,
 		};
 	}
 }
