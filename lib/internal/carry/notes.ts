@@ -9,44 +9,130 @@
  * On arrival each note the store here lacks is added, judged by its
  * quest and text, so arriving twice, or two sessions of one quest
  * arriving, adds each once.
+ *
+ * Each way, the drop rule judges every note first: a note it holds
+ * neither leaves nor is taken up, and the hold is told by its reason
+ * and origin alone (lib/memory/drop-rule.ts).
  */
 
+import {
+	type FactOrigin,
+	type Held,
+	heldFact,
+	type ToolClasses,
+} from "../../memory/drop-rule.ts";
+import type { HeldEntry } from "../../memory/held-log.ts";
 import type { MemoryStore } from "../../memory/index.ts";
+import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
 
 /** One fact as a done file carries it. */
 export interface CarriedNote {
 	readonly text: string;
 	readonly tags: readonly string[];
 	readonly source?: string;
+	/**
+	 * The tool it was drawn from, when its machine kept that, as the done
+	 * file gave it: read as a {@link FactOrigin} only once it is one.
+	 */
+	readonly origin?: unknown;
 }
 
-/** The quest's facts in `store`, as a done file carries them. */
-export async function notesOf(
-	store: MemoryStore,
-	quest: string,
-): Promise<CarriedNote[]> {
-	const facts = await store.active({ kind: "quest", id: quest });
-	return facts.map((fact) => ({
-		text: fact.text,
-		tags: [...fact.tags],
-		...(fact.source === undefined ? {} : { source: fact.source }),
-	}));
+/** How notes are judged on their way, and where each hold is told. */
+export interface NoteJudging {
+	readonly tools: ToolClasses;
+	readonly held: (entry: HeldEntry) => void;
+	/** Credentials this machine holds by value, held wherever a note says one. */
+	readonly known?: readonly KnownSecret[];
 }
 
 /**
- * Adds each of `notes` that `store` lacks for `quest`, answering how
- * many it added.
+ * No tool is known here to read other people's data or answer a
+ * credential: those lists are the gateway's owner's, in a package this
+ * one can't import, so until they are handed over only Talent's tools
+ * and a note's words decide.
+ */
+export const noToolListed: ToolClasses = {
+	readsOthers: () => false,
+	answersCredential: () => false,
+};
+
+/**
+ * Judging with no list of tools, but this machine's credentials by
+ * value, keeping each hold in `holds` so the caller can record them
+ * once the notes are read.
+ */
+export function keepingHolds(): {
+	readonly judging: NoteJudging;
+	readonly holds: HeldEntry[];
+} {
+	const holds: HeldEntry[] = [];
+	return {
+		judging: {
+			tools: noToolListed,
+			held: (entry) => holds.push(entry),
+			known: knownSecrets(),
+		},
+		holds,
+	};
+}
+
+/**
+ * The quest's facts in `store` that may leave, as a done file carries
+ * them; each the drop rule holds is told to `judging`.
+ */
+export async function notesOf(
+	store: MemoryStore,
+	quest: string,
+	judging: NoteJudging,
+): Promise<CarriedNote[]> {
+	const facts = await store.active({ kind: "quest", id: quest });
+	const notes: CarriedNote[] = [];
+	for (const fact of facts) {
+		const held = heldFact(fact, judging.tools, judging.known);
+		if (held !== undefined) {
+			judging.held({
+				quest,
+				way: "leaving",
+				reason: held.reason,
+				fact: fact.id,
+			});
+			continue;
+		}
+		notes.push({
+			text: fact.text,
+			tags: [...fact.tags],
+			...(fact.source === undefined ? {} : { source: fact.source }),
+		});
+	}
+	return notes;
+}
+
+/**
+ * Adds each of `notes` that `store` lacks for `quest` and the drop rule
+ * lets in, answering how many it added; each it holds is told to
+ * `judging`.
  */
 export async function takeNotes(
 	store: MemoryStore,
 	quest: string,
 	notes: readonly CarriedNote[],
+	judging: NoteJudging,
 ): Promise<number> {
 	const scope = { kind: "quest", id: quest } as const;
 	const known = new Set((await store.active(scope)).map((fact) => fact.text));
 	let added = 0;
 	for (const note of notes) {
 		if (known.has(note.text)) continue;
+		const held = arrivingHeld(note, judging);
+		if (held !== undefined) {
+			judging.held({
+				quest,
+				way: "arriving",
+				reason: held.reason,
+				...(isOrigin(note.origin) ? { origin: originOnly(note.origin) } : {}),
+			});
+			continue;
+		}
 		await store.retain({
 			scope,
 			text: note.text,
@@ -59,7 +145,37 @@ export async function takeNotes(
 	return added;
 }
 
-/** Whether a done file's field is one note it may carry. */
+/**
+ * Why an arriving note is held: an origin it gives that can't be read
+ * says nothing of where it came from, so it is held rather than judged
+ * by its words alone, and any other note is judged by the drop rule.
+ */
+function arrivingHeld(
+	note: CarriedNote,
+	{ tools, known }: NoteJudging,
+): Held | undefined {
+	const said = { text: note.text, tags: note.tags, source: note.source };
+	if (note.origin === undefined) return heldFact(said, tools, known);
+	if (!isOrigin(note.origin)) return { reason: "unreadable-origin" };
+	return heldFact({ ...said, origin: originOnly(note.origin) }, tools, known);
+}
+
+/**
+ * An origin's tool and call alone, so what else a peer's done file put
+ * beside them is never written to the held log.
+ */
+function originOnly(origin: FactOrigin): FactOrigin {
+	return {
+		tool: origin.tool,
+		...(origin.call === undefined ? {} : { call: origin.call }),
+	};
+}
+
+/**
+ * Whether a done file's field is one note it may carry. Its origin is
+ * not judged here, since one note's unreadable origin holds that note
+ * alone rather than turning the whole done file away.
+ */
 export function isCarriedNote(value: unknown): value is CarriedNote {
 	if (typeof value !== "object" || value === null) return false;
 	const note = value as Record<string, unknown>;
@@ -69,5 +185,15 @@ export function isCarriedNote(value: unknown): value is CarriedNote {
 		Array.isArray(note.tags) &&
 		note.tags.every((tag) => typeof tag === "string") &&
 		(note.source === undefined || typeof note.source === "string")
+	);
+}
+
+/** Whether a note's origin names a tool, and a call only as text. */
+function isOrigin(value: unknown): value is FactOrigin {
+	if (typeof value !== "object" || value === null) return false;
+	const origin = value as Record<string, unknown>;
+	return (
+		typeof origin.tool === "string" &&
+		(origin.call === undefined || typeof origin.call === "string")
 	);
 }

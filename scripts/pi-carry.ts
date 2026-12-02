@@ -90,7 +90,7 @@ import {
 	CARRY_HELP,
 } from "../lib/internal/carry/help.ts";
 import { messageOf } from "../lib/internal/carry/message.ts";
-import { takeNotes } from "../lib/internal/carry/notes.ts";
+import { keepingHolds, takeNotes } from "../lib/internal/carry/notes.ts";
 import { carriedBy, tellCarried } from "../lib/internal/carry/ordered.ts";
 import { questHere, runsHere } from "../lib/internal/carry/quest-here.ts";
 import { carryRest } from "../lib/internal/carry/rest.ts";
@@ -117,6 +117,7 @@ import { parseSessionRecord } from "../lib/internal/quest/sessions/session-regis
 import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import { isParked } from "../lib/internal/session/park.ts";
 import { treeRecordDir } from "../lib/internal/work-records.ts";
+import { logHeld } from "../lib/memory/held-log.ts";
 import { memoryDbPath, openMemoryStore } from "../lib/memory/index.ts";
 import { nodeMachine } from "../lib/mesh/steer-who.ts";
 
@@ -306,10 +307,12 @@ if (arriving) {
 			),
 		takeNotes: async (carried, notes) => {
 			const store = await openMemoryStore(await memoryDbPath());
+			const { judging, holds } = keepingHolds();
 			try {
-				return await takeNotes(store, carried, notes);
+				return await takeNotes(store, carried, notes, judging);
 			} finally {
 				await store.close();
+				await logHeld(holds);
 			}
 		},
 	}).catch((error: unknown) => {

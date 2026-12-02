@@ -28,6 +28,30 @@ being old. Memory is bounded three other ways: scope lifecycle
 and a soft per-scope cap that surfaces the weakest facts for
 curation rather than deleting them.
 
+## What Never Leaves a Machine
+
+A quest's facts go with a session that moves, but the drop rule
+(`lib/memory/drop-rule.ts`) judges each first, leaving and
+arriving: a fact from a tool that reads other people's data,
+from one that answers a credential, or from Talent, or one whose
+words carry a credential, a support case or a person's id, is
+kept out: leaving, it isn't written to the done file; arriving,
+it isn't taken into the store, though a machine without the rule
+may have sent its words, which then sit in the done file it came
+in. So is an arriving fact whose origin can't be read. A
+credential is read by its shape, or by a value this machine
+holds. Each hold is written to `held.jsonl` beside the database,
+with its quest, its way and its reason, and the fact's id when it
+was leaving, or its origin's tool and call when it arrived marked
+with one; never its text.
+
+The rule covers the quest's notes, not the session's own log,
+which a move carries whole: a tool's answer, and any fact said in
+the conversation, travel there as they were. A fact doesn't yet
+record the tool it came from, and the lists of tools are the
+gateway owner's, not yet handed to the harness, so today only a
+fact's words decide; the tool holds wait on both.
+
 ## Design
 
 The store, scope resolution and lifecycle logic live in
