@@ -840,7 +840,10 @@ export function hostBackend(options: {
 			heldElsewhere(request);
 			// Before a child's adopt too, which this host's start never sees
 			// (council 000121, C).
-			await handedBack(request);
+			const handed = handedBack(request);
+			// Awaited only when there is one, so a begin with none starts in the
+			// same turn it was asked, as its repeats rely on.
+			if (handed !== undefined) await takenBack(handed);
 			if (children?.opens()) return await inChild(children, request, taken);
 			return await started(request);
 		} finally {
@@ -848,15 +851,17 @@ export function hostBackend(options: {
 		}
 	}
 
-	// An adopt of a log this host handed to a hold of its own is taken back
-	// only once no hold runs it, wherever it would run.
-	async function handedBack(
+	// The hand-off an adopt would take back, when its log is one this host
+	// handed to a hold of its own; it is taken back only once no hold runs
+	// it, wherever it would run.
+	function handedBack(
 		request: OpenRequest | AdoptRequest,
-	): Promise<void> {
-		if (request.op !== "adopt") return;
+	): RosterEntry | undefined {
+		if (request.op !== "adopt") return undefined;
 		const file = resolve(request.sessionFile);
 		for (const entry of handedAway.values())
-			if (resolve(entry.file) === file) await takenBack(entry);
+			if (resolve(entry.file) === file) return entry;
+		return undefined;
 	}
 
 	// The engine refuses an adopt of a file it holds, but only as an
