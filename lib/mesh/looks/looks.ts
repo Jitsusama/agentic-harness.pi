@@ -1018,7 +1018,9 @@ function resolveEach(
  * the file still holds it as `look` was read: a clock reads the list off
  * the thread and writes after, and the launcher or another session may
  * have opened, answered or cleared it meanwhile, which a write from the
- * old read would undo. Answers what it wrote, or nothing.
+ * old read would undo. A late answer kept meanwhile counts too, so two
+ * picks after a look left are kept once (council 000014 of #2645, A).
+ * Answers what it wrote, or nothing.
  */
 function rewriteLook(
 	dir: string,
@@ -1030,7 +1032,8 @@ function rewriteLook(
 		still === undefined ||
 		still.state !== look.state ||
 		still.openedAt !== look.openedAt ||
-		still.resolvedAt !== look.resolvedAt
+		still.resolvedAt !== look.resolvedAt ||
+		still.answeredAt !== look.answeredAt
 	) {
 		return undefined;
 	}
