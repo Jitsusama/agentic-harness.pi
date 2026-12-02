@@ -419,7 +419,15 @@ and can answer a question or a gate left open on screen.
   most four short labels, kept as `choices: [{value, label}]`; the
   launcher answers it with the steer act `answer` below, and the
   session resolves it ("answered: <label>", with `answer` and
-  `answeredAt`) and tells its agent what he picked.
+  `answeredAt`) and tells its agent what he picked. On a machine
+  whose node names a worker socket, as a cloud room's does, no
+  launcher reads its look list, so each look is also raised as an
+  approval want with its choices, or one saying it was seen, and so
+  crosses in presence to Needs You (`look-want.ts`). His pick comes
+  back as a steer answering the want, which is lowered, and the
+  session is told what he picked; taking the look back lowers it.
+  One want stands per kind, so such a look and a gate's approval
+  waiting beside it say the newer of the two.
 - `person_needs`: read what waits on the person across the machine,
   so every window he is in shows what the launcher shows (Joel, 24
   November: "any interface i'm in should be directly engagable to a
@@ -1097,7 +1105,14 @@ its allowance.
 
 The person can speak to a session from outside its window, as
 the launcher's Steer box does, through a folder per address
-under `$XDG_STATE_HOME/pi/agentic-harness.pi/steer/`: a file
+under `$XDG_STATE_HOME/pi/agentic-harness.pi/steer/`, or under
+the folder `MYCELIUM_STEER_INBOXES` names where it is an absolute
+path. A cloud room names one: its node runs as an account of its
+own and writes steers there, in a folder its lanes' account
+shares, since they can't read the node's home. No session sweeps
+that folder's idle inboxes, which are the node's to tidy, and
+there any lane on the room can write a steer too, as every lane
+runs as the same account: a file
 renamed into `steer/<ADDRESS>/` as `<unix-ms>-<random>.json`,
 holding `{"text": "...", "at": "<ISO time>", "from": "joel"}`
 (only `text` is needed), reaches the session going by that
