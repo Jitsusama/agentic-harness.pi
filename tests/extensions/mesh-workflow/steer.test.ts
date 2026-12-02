@@ -7,6 +7,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
@@ -16,11 +17,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	ANSWER_GONE,
+	ANSWER_NOT_TAKEN,
+	ANSWER_TAKEN,
 	answerLookSteered,
 	answerSteered,
 	createSteering,
 	LOOK_GONE,
 	LOOK_TAKES_CHOICES,
+	markAnswer,
 	steerDelivery,
 	steerText,
 } from "../../../extensions/mesh-workflow/steer.ts";
@@ -34,6 +38,7 @@ import {
 } from "../../../lib/internal/session/wants.ts";
 import { looksIn, pointAt } from "../../../lib/mesh/looks/looks.ts";
 import { inboxOf, type Steer, steerFrom } from "../../../lib/mesh/steer.ts";
+import { talkFile } from "../../../lib/mesh/talk.ts";
 
 const AT = new Date("2026-11-12T06:00:00.000Z");
 const WANT = wantId("question", AT.toISOString());
@@ -328,6 +333,47 @@ describe("a look answered from the launcher", () => {
 			LOOK_GONE,
 		]);
 		expect(looksIn(looks)[0]?.answer, "the first answer stands").toBe("Posted");
+	});
+});
+
+// WCJQSG's b49dc87a: every answer read "not taken up", taken or not,
+// since only a talk's replies mark what the person said.
+describe("an answer's talk", () => {
+	let inbox: string;
+	afterEach(() => rmSync(inbox, { recursive: true, force: true }));
+	const stages = (talk: string) =>
+		readFileSync(talkFile(inbox, talk), "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line));
+
+	it("says an answer taken was delivered and answered", () => {
+		inbox = mkdtempSync(join(tmpdir(), "inbox-"));
+
+		markAnswer(inbox, "said-1-ab", "s1", true, AT);
+
+		expect(stages("said-1-ab")).toEqual([
+			{ stage: "delivered", session: "s1", text: "", at: AT.toISOString() },
+			{ stage: "replied", text: ANSWER_TAKEN, at: AT.toISOString() },
+		]);
+	});
+
+	it("says nothing took an answer nothing waited for", () => {
+		inbox = mkdtempSync(join(tmpdir(), "inbox-"));
+
+		markAnswer(inbox, "said-2-cd", "s1", false, AT);
+
+		expect(stages("said-2-cd")).toEqual([
+			{ stage: "failed", why: ANSWER_NOT_TAKEN, at: AT.toISOString() },
+		]);
+	});
+
+	it("writes nothing under a talk id that could leave the replies folder", () => {
+		inbox = mkdtempSync(join(tmpdir(), "inbox-"));
+
+		markAnswer(inbox, "../escape", "s1", true, AT);
+
+		expect(readdirSync(inbox)).toEqual([]);
 	});
 });
 

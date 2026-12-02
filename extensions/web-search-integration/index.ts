@@ -97,8 +97,9 @@ function readsUnderWay(): { running: number } {
 }
 
 /**
- * Kill Chrome when the process exits, if a crash or a signal ends it
- * before a quit closes it. The guard is the process's, laid once by
+ * Kill Chrome when the process exits before a quit closes it; a signal
+ * that ends the process is the shared browser's own handlers' to answer
+ * (`lib/core/web/browser/shared.ts`). The guard is the process's, laid once by
  * the first plain-pi load and never taken back, since a session's end
  * leaves the browser to the loads after it (council 000041, A).
  */

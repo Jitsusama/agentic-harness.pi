@@ -20,6 +20,7 @@ import {
 	answerSteered,
 	createSteering,
 	LOOK_GONE,
+	markAnswer,
 	steerDelivery,
 	steerText,
 	takenAtNextLook,
@@ -135,22 +136,29 @@ export function createSteerer(m: MeshState) {
 	 * as typed, a look resolves and its answer goes to the agent, or,
 	 * when either has moved on, the window says so.
 	 */
-	const answerFromAway = (one: Steer) => {
+	const answerFromAway = (one: Steer, inbox: string) => {
+		const taken = answerTaken(one);
+		// Under its talk, when the node gave it one, so the person's list
+		// tells an answer taken from one lost (WCJQSG's b49dc87a).
+		if (one.id) markAnswer(inbox, one.id, m.peer?.session ?? "", taken);
+	};
+
+	/** Give the answer to what it answers, saying whether it was taken. */
+	const answerTaken = (one: Steer): boolean => {
 		const at = m.ctx;
-		if (!at) return;
+		if (!at) return false;
 		const tell = (text: string) => {
 			if (at.hasUI) at.ui.notify(text, "info");
 		};
 		if (one.look === undefined) {
-			answerSteered(one, sessionKeyOf(at), tell);
-			return;
+			return answerSteered(one, sessionKeyOf(at), tell);
 		}
 		if (!(m.paths.looks && m.peer)) {
 			tell(LOOK_GONE);
-			return;
+			return false;
 		}
 		const quest = loadedQuest(m.peer.session, m.paths.sessions);
-		answerLookSteered(
+		return answerLookSteered(
 			one,
 			m.paths.looks,
 			{ session: m.peer.session, ...(quest ? { quest } : {}) },
@@ -189,7 +197,7 @@ export function createSteerer(m: MeshState) {
 					return;
 				}
 				if (one.act === "answer") {
-					answerFromAway(one);
+					answerFromAway(one, inbox);
 					return;
 				}
 				// A resume, a talk or typing says the person is at the desk.

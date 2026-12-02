@@ -111,8 +111,8 @@ describe("web-search on plain pi", () => {
 		const a = runner();
 		const b = runner();
 		cleanups.push(() => {
-			// The first plain-pi load lays the process's orphan guard; take
-			// back only that.
+			// The first plain-pi load lays the process's exit guard; take
+			// back every exit listener this case added, which is that one.
 			for (const listener of process.listeners("exit"))
 				if (!before.has(listener)) process.removeListener("exit", listener);
 		});
