@@ -485,7 +485,9 @@ function readAs(command: string, lines: OpenerLines): Reading {
 		: [];
 	// A lookahead past its bounds guessed where comments are, so what the
 	// line holds can't be told: it is held as unreadable under any stop,
-	// and searched by pattern too, so a refusal names what it found. The
+	// and searched by pattern too, so each write found is held wherever a
+	// stop tells it apart. The refusal leads with the unreadable one, which
+	// says how to free the line, rather than naming those (enforce.ts). The
 	// unquoted and inlined text are scanned afresh, and unquoting can grow
 	// a line within the bounds past them, so each is looked at too.
 	const guessed = [command, plain, source].some((text) =>
