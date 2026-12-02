@@ -23,6 +23,7 @@ import {
 	NIX_DOOR_DISK,
 	nixDoorDisk,
 } from "../../../../lib/internal/fence/fence-nix-door.ts";
+import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
 import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
 
 const place = { home: "/home/someone", runtimeDir: "/run/user/1000" };
@@ -58,6 +59,65 @@ describe("the agents' Nix door", () => {
 		).toContain(AGENTS_NIX_DOOR);
 	});
 
+	// Council 000019, A: a strict command, from a shell or from pi-fence,
+	// reaches the agents' door alone where it serves (council 000193, B).
+	describe("a strict command", () => {
+		let home: string;
+		let cwd: string;
+		const agents = { ownSocket: (path: string) => path === AGENTS_NIX_DOOR };
+		const none = { ownSocket: () => false };
+		const granting = () => ({ read: [], write: [] });
+
+		beforeAll(() => {
+			home = realpathSync(mkdtempSync(join(tmpdir(), "nix-door-strict-")));
+			cwd = join(home, "project");
+			mkdirSync(cwd);
+		});
+		afterAll(() => rmSync(home, { recursive: true, force: true }));
+
+		const shell = (nixDoors: typeof agents) =>
+			wrapFor(
+				{ kind: "strict", landrun: "/fenced/landrun", nixDoors },
+				{ cwd, env: { XDG_RUNTIME_DIR: join(home, "run") } },
+				home,
+			)?.("nix build") ?? "";
+		const fenceRun = (nixDoors: typeof agents) => {
+			const made = fenceRunText(
+				{ kind: "strict", folder: cwd, words: ["nix", "build"] },
+				{
+					env: { XDG_RUNTIME_DIR: join(home, "run") },
+					home,
+					platform: "linux",
+					sandbox: {
+						kind: "fence",
+						bwrap: "/fenced/bwrap",
+						landrun: "/fenced/landrun",
+						grants: granting,
+						nixDoors,
+					},
+				},
+			);
+			return "text" in made ? made.text : JSON.stringify(made);
+		};
+
+		for (const [by, made] of [
+			["a shell", shell],
+			["pi-fence", fenceRun],
+		] as const) {
+			it(`from ${by} names the agents' door to Nix where it serves, and only there`, () => {
+				expect(made(agents)).toContain(`NIX_REMOTE=unix://${AGENTS_NIX_DOOR}`);
+				// Landlock's rule, however deep its quoting; a bind may still lay it.
+				expect(made(agents)).not.toMatch(
+					/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
+				);
+				expect(made(none)).toMatch(
+					/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
+				);
+				expect(made(none)).not.toContain(AGENTS_NIX_DOOR);
+			});
+		}
+	});
+
 	// Council 000193, A: beside it, a command naming the sandboxes' door
 	// would still build on this machine.
 	it("lets a command reach the sandboxes' door only where the agents' door doesn't serve", () => {
@@ -68,7 +128,7 @@ describe("the agents' Nix door", () => {
 		).not.toContain(sandboxes);
 	});
 
-	// Council 000193, D: the rules reach the command a shell wraps.
+	// Council 000193, A: the rules reach the command a shell wraps.
 	it("hands a fenced command's Landlock the agents' door, and names it as Nix's", () => {
 		const home = realpathSync(mkdtempSync(join(tmpdir(), "nix-door-home-")));
 		try {
