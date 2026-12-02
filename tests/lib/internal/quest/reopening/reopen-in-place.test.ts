@@ -85,6 +85,26 @@ describe("what the node holds", () => {
 		).toBe("01a1b2ae-49ca");
 		expect(sessionOfCommand(["pi"])).toBeUndefined();
 	});
+
+	// Council 000144, E: spawn holds its starts as env ... sh -c LINE.
+	it("names the session a start held through spawn opens, within its shell's line", () => {
+		const held = (line: string) =>
+			sessionOfCommand([
+				"env",
+				"QUEST_WORKFLOW_AUTOLOAD_ID=QEST-1",
+				"sh",
+				"-c",
+				line,
+			]);
+		expect(held("pi --session s3 --model m")).toBe("s3");
+		expect(held("pi --session-id=s4")).toBe("s4");
+		expect(
+			held(
+				"pi --session '/home/j/.pi/agent/sessions/--w--/2026-11-06T21-05-30-270Z_01a1b2ae-49cb.jsonl'",
+			),
+		).toBe("01a1b2ae-49cb");
+		expect(held("pi"), "a fresh start names none yet").toBeUndefined();
+	});
 });
 
 describe("a kitty listing", () => {

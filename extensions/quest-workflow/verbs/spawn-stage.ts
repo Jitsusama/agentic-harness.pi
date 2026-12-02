@@ -172,8 +172,9 @@ export interface StartedSpawn extends StagedSpawn {
 /**
  * How `spawn` starts, for the claim it settles: a dry run is staged as
  * the stage would list it; the token reaches what opens here, in a
- * terminal, the launcher or a host, but never a held start, even on this
- * machine. A declared fence's mark goes wherever its `PI_SANDBOX` does,
+ * terminal, the launcher, a host or a hold of this machine's node, but
+ * never a start held on another machine, whose stage it isn't (council
+ * 000144, D). A declared fence's mark goes wherever its `PI_SANDBOX` does,
  * but is claimed kept only on Linux, where a pi of this install keeps
  * it: a start on another machine may meet an older pi, which lifts it.
  * A Mac's pi keeps it only inside some other sandbox around pi, which
@@ -186,7 +187,7 @@ export function spawnSettled(
 ): SpawnSettled {
 	return {
 		staged: spawn.dryRun ? wouldStage(spawn) : spawn.listed,
-		carried: !spawn.held,
+		carried: !spawn.held || spawn.here,
 		reopens: reopens(spawn),
 		pi: runsPi(spawn.command),
 		kept: spawn.here && platform === "linux",

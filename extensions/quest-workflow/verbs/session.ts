@@ -492,7 +492,7 @@ async function spawnNaming(
 		});
 	const byHost = await askHost(heldOn !== undefined && isThisMachine(heldOn));
 	if ("result" in byHost) return byHost.result;
-	let settingNote = byHost.terminalNote;
+	const settingNote = byHost.terminalNote;
 	const spawned = resolveSpawnCommand(params.command, resume);
 	const { resumedSessionId } = spawned;
 	// A reopen starts where its session ran, since pi finds a session by
@@ -619,6 +619,7 @@ async function spawnNaming(
 			needs,
 			fence,
 			...(sandbox ? { sandbox } : {}),
+			...(staged && local ? { stage: staged } : {}),
 			command,
 			cwd,
 			home: homedir(),
@@ -644,10 +645,20 @@ async function spawnNaming(
 					: held.refusal,
 			);
 		}
+		// Said either way, so a fallback never reads as the start it
+		// replaced (council 000144, B).
+		const failed = `The node placed it here, but its held start failed (${held.refusal.replace(/\.$/, "")})`;
 		const instead = await askHost(false);
-		if ("result" in instead) return instead.result;
-		settingNote = instead.terminalNote;
-		trustNote = ` The node placed it here, but its start failed (${held.refusal.replace(/\.$/, "")}), so it opened in a window instead.${trustPrompt}`;
+		if ("result" in instead) {
+			const { result } = instead;
+			return result.ok
+				? {
+						...result,
+						message: `${result.message} ${failed}, so its pi host took it instead.`,
+					}
+				: result;
+		}
+		trustNote = ` ${failed}, so it opened in a window instead.${trustPrompt}${instead.terminalNote}`;
 	}
 	if (restarting && !params.dryRun) {
 		const settled = await settleHere([restarting]);

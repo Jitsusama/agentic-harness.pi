@@ -651,9 +651,10 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		return asked;
 	}
 
-	// Placed here, it starts held rather than in a window, and no token
-	// reaches a held start, so the staged fence is not what runs.
-	it("tells it none for a staged fence, which a start elsewhere may lift, and starts it held here with none", async () => {
+	// Placed here, it starts held rather than in a window, and the stage's
+	// token reaches a start held here as it reaches a window's (council
+	// 000144, D), so the staged fence is what runs.
+	it("tells it none for a staged fence, which a start elsewhere may lift, and starts it held here with the stage's fence", async () => {
 		const { id, run } = await quest("Alpha");
 		joinSpawns("the test lets spawns join");
 		const asked = await nodeHere();
@@ -664,11 +665,14 @@ describe("the fence a whole spawn tells the realm's node", () => {
 			Place: { needs: [], fence: { kind: "none", from: "default" } },
 		});
 		expect(spawned, "no window but the one joined to it").toContain("mycelium");
-		expect(asked[1], "the held start claims none").toMatchObject({
-			Start: { work: { fence: { kind: "none", from: "default" } } },
+		expect(asked[1], "the held start claims the stage's fence").toMatchObject({
+			Start: { work: { fence: { kind: "fence", from: "default" } } },
 		});
+		expect(JSON.stringify(asked[1]), "and carries the stage's token").toContain(
+			`${STAGE_VARIABLE}=`,
+		);
 		expect(result.details, "and its answer claims what runs").toMatchObject({
-			fence: { kind: "none", from: "default" },
+			fence: { kind: "fence", from: "default" },
 		});
 	});
 
@@ -702,7 +706,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(spawned, "a window of plain pi opened").toBeDefined();
 		expect(spawned, "not one joined to a held start").not.toContain("c97b4852");
 		expect(result.message).toContain(
-			"The node placed it here, but its start failed",
+			"The node placed it here, but its held start failed",
 		);
 		expect(result.message).toContain("no mycelium node answered");
 	});
@@ -927,7 +931,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		});
 	});
 
-	it("starts a staged fence held with none, since no token reaches a held start", async () => {
+	it("starts a staged fence held here with the stage's fence, whose token it carries", async () => {
 		const { id, run } = await quest("Alpha");
 		await run({ action: "need-add", ref: "reach=home" });
 		joinSpawns("the test lets spawns join");
@@ -935,11 +939,12 @@ describe("the fence a whole spawn tells the realm's node", () => {
 
 		const result = succeeded(await run({ action: "spawn-tab", id }));
 
-		expect(asked[1], "the held start claims none").toMatchObject({
-			Start: { work: { fence: { kind: "none", from: "default" } } },
+		expect(asked[1], "the held start claims the stage's fence").toMatchObject({
+			Start: { work: { fence: { kind: "fence", from: "default" } } },
 		});
+		expect(JSON.stringify(asked[1])).toContain(`${STAGE_VARIABLE}=`);
 		expect(result.details, "and so does its answer").toMatchObject({
-			fence: { kind: "none", from: "default" },
+			fence: { kind: "fence", from: "default" },
 		});
 	});
 });

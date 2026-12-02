@@ -13,6 +13,7 @@ import {
 	spawnHeld,
 	startNames,
 } from "../../../../extensions/quest-workflow/verbs/spawn-held.ts";
+import { STAGE_VARIABLE } from "../../../../lib/internal/fence/fence-stage.ts";
 import type { NodeStart } from "../../../../lib/mesh/node.ts";
 import type { Need } from "../../../../lib/mesh/placement.ts";
 import { fakeDriver } from "../../../lib/terminal/fakes.ts";
@@ -154,6 +155,14 @@ describe("the words a held spawn uses", () => {
 		).not.toContain("PI_SANDBOX");
 	});
 
+	// Council 000144, D: a start held here is the stage's to fence.
+	it("names the stage's token for a spawn it listed, and none otherwise", () => {
+		expect(
+			heldWords("pi", "QEST-1", undefined, undefined, undefined, "tok"),
+		).toContain(`${STAGE_VARIABLE}=tok`);
+		expect(heldWords("pi", "QEST-1").join(" ")).not.toContain(STAGE_VARIABLE);
+	});
+
 	it("quotes each attach word so the shell runs them as given", () => {
 		expect(joinLine(["ssh", "-t", "it's here"])).toBe(
 			"'ssh' '-t' 'it'\\''s here'",
@@ -216,6 +225,24 @@ describe("spawning on a machine", () => {
 			windowOpened: false,
 			held: "c97b4852",
 		});
+	});
+
+	it("hands the stage's token to a start held here, and never to another machine's", async () => {
+		const kitty = fakeDriver("kitty");
+		const { asked: starts, start } = node({
+			ok: true,
+			started: { ...equilibrius.started, machine: "optimus" },
+		});
+		await spawnHeld(
+			{ ...asked(kitty), machine: "optimus", stage: "tok" },
+			start,
+			shares,
+		);
+		await spawnHeld({ ...asked(kitty), stage: "tok" }, start, shares);
+		expect(starts[0]?.command, "held here").toContain(`${STAGE_VARIABLE}=tok`);
+		expect(starts[1]?.command.join(" "), "held elsewhere").not.toContain(
+			STAGE_VARIABLE,
+		);
 	});
 
 	it("tells the node the fence it declares, and starts it in that sandbox", async () => {
@@ -371,6 +398,13 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(again.ok, "asked again after a silent start").toBe(false);
 		expect(again, "whose first may still land").not.toHaveProperty(
 			"noNodeAsked",
+		);
+		// Council 000144, A: nor is any other way of starting it offered.
+		expect(again, "so no other way round is offered").toMatchObject({
+			mayStillStart: true,
+		});
+		expect(again.ok || again.refusal).toContain(
+			"An earlier start under the same name may still land there",
 		);
 		// Council 000024, A: an ask no node heard says nothing of the
 		// silent start, so the one after still goes under its name.

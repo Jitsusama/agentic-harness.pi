@@ -82,9 +82,14 @@ describe("how a spawn starts, for the claim it settles", () => {
 	const fresh = { questId: "QEST-1", listed: true, held: false, here: true };
 	const staged = { kind: "fence", from: "default" } as const;
 
-	it("carries no token to a held start, so an undeclared staged fence claims none there", () => {
+	it("carries no token to a start held elsewhere, so an undeclared staged fence claims none there", () => {
 		const held = spawnSettled({ ...fresh, held: true, here: false });
 		expect(held.carried, "a held start carried the token").toBe(false);
+		// Council 000144, D: one held here is handed it (heldWords).
+		expect(
+			declarationSettled(staged, spawnSettled({ ...fresh, held: true })),
+			"one held here keeps the stage's fence",
+		).toEqual(staged);
 		expect(
 			declarationSettled(staged, held),
 			"the node's Start was told the stage's fence",

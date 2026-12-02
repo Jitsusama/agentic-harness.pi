@@ -25,6 +25,11 @@ describe("the session a command resumes", () => {
 			`pi --session "/my logs/2026-12-01T10-00-00-000Z_${SESSION}.jsonl"`,
 		],
 		[
+			"by --session-id, as park-workflow reads it",
+			`pi --session-id ${SESSION}`,
+		],
+		["by --session-id=", `pi --session-id=${SESSION} --thinking high`],
+		[
 			"by a single-quoted path with a space in it",
 			`pi --session '/my logs/${FOLDER}/x_${SESSION}.jsonl'`,
 		],

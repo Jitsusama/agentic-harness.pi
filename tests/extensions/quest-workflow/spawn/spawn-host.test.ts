@@ -1189,6 +1189,10 @@ describe("spawn into a host", () => {
 		});
 		expect(received.map((r) => r.op)).toEqual(["list", "open"]);
 		expect(said(result)).not.toContain("starts held as its cell");
+		// Council 000144, B: never read as the start it stood in for.
+		expect(said(result), "it says the held start failed").toContain(
+			"held start failed",
+		);
 		expect(
 			node.asked.map((ask) => Object.keys(Object(ask))[0]),
 			"the node placed it, and was gone for its start",

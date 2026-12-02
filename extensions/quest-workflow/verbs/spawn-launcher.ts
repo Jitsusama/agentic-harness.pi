@@ -69,10 +69,12 @@ export function resumedBy(
 }
 
 /**
- * `--session` and the session it names, wherever it stands in a command:
- * quoted, which a path with a space in it is, or bare.
+ * `--session` or `--session-id` and the session it names, wherever it
+ * stands in a command: quoted, which a path with a space in it is, or
+ * bare. Both are read, as park-workflow reads them (council 000144, C).
  */
-const NAMES_SESSION = /(?:^|\s)--session(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/;
+const NAMES_SESSION =
+	/(?:^|\s)--session(?:-id)?(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/;
 
 /** A session's id, as a log's file name ends in one. */
 const SESSION_ID =

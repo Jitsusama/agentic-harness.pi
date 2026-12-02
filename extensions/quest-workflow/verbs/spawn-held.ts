@@ -40,6 +40,7 @@ import type {
 	FenceDeclaration,
 } from "../../../lib/internal/fence/fence-declaration.ts";
 import { declaredSandbox } from "../../../lib/internal/fence/fence-lifted.ts";
+import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
 import {
 	FIRST_TEXT_VARIABLE,
 	FIRST_WORDS_VARIABLE,
@@ -84,6 +85,11 @@ export interface HeldSpawn {
 	 * fresh session's fence was declared (`sandboxFor`).
 	 */
 	readonly sandbox?: DeclaredFence;
+	/**
+	 * The token the stage lists a fresh spawn by (`STAGE_VARIABLE`), for a
+	 * start held on this machine, whose stage it is (council 000144, D).
+	 */
+	readonly stage?: string;
 	/** The shell command the session runs, as spawn resolved it. */
 	readonly command: string;
 	/** The folder spawn resolved, on this machine. */
@@ -592,12 +598,14 @@ export function heldWords(
 	firstWords?: string,
 	firstText?: string,
 	sandbox?: DeclaredFence,
+	stage?: string,
 ): string[] {
 	return [
 		"env",
 		`QUEST_WORKFLOW_AUTOLOAD_ID=${questId}`,
 		...(firstWords ? [`${FIRST_WORDS_VARIABLE}=${firstWords}`] : []),
 		...(firstText ? [`${FIRST_TEXT_VARIABLE}=${firstText}`] : []),
+		...(stage ? [`${STAGE_VARIABLE}=${stage}`] : []),
 		...Object.entries(declaredSandbox(sandbox)).map(
 			([name, value]) => `${name}=${value}`,
 		),
@@ -678,6 +686,7 @@ export async function spawnHeld(
 			asked.firstWords,
 			here ? undefined : asked.firstText,
 			asked.sandbox,
+			here ? asked.stage : undefined,
 		),
 	};
 	const once = names.nameFor(starting);
@@ -695,9 +704,15 @@ export async function spawnHeld(
 		};
 	}
 	if (!answer.ok) {
+		// A re-ask under a kept name that no node heard says nothing of the
+		// start the name was kept for, which may still land (council 000144, A).
+		const unheard = answer.unreached && reused;
 		return {
 			ok: false,
-			refusal: `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`,
+			refusal: unheard
+				? `No node answered ${asked.machine}'s start: ${answer.reason}. An earlier start under the same name may still land there, so look for it there before spawning it again.${unshared}`
+				: `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`,
+			...(unheard ? { mayStillStart: true as const } : {}),
 			...(answer.unreached && !reused ? { noNodeAsked: true as const } : {}),
 		};
 	}
