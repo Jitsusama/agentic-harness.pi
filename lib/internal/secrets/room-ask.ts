@@ -139,9 +139,12 @@ export interface RoomAnswer {
 	readonly why: string;
 }
 
+/** How the why of an ask refused here, before Joel saw a line, opens. */
+export const REFUSED_UNSEEN = "refused before it reached Joel: ";
+
 /** An ask refused here, before it reached Joel, and why. */
 function refused(why: string): RoomAnswer {
-	return { state: "refused", why: `refused before it reached Joel: ${why}` };
+	return { state: "refused", why: `${REFUSED_UNSEEN}${why}` };
 }
 
 /**

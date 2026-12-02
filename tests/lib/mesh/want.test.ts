@@ -7,7 +7,12 @@ import {
 	ASKED_CHARS,
 	SAID_CHARS,
 } from "../../../lib/internal/session/wants.ts";
-import { longestStanding, wantFrom, wantId } from "../../../lib/mesh/want.ts";
+import {
+	longestStanding,
+	wantFrom,
+	wantId,
+	wantsThePerson,
+} from "../../../lib/mesh/want.ts";
 
 describe("a want", () => {
 	it("reads from outside as one line no longer than it keeps", () => {
@@ -114,5 +119,28 @@ describe("a want", () => {
 			])?.since,
 		).toBe("2026-10-22T07:00:00.000Z");
 		expect(longestStanding([])).toBeUndefined();
+	});
+
+	it("is a secret ask sent home when read from outside, and never the person's to see as a want", () => {
+		const read = wantFrom({
+			kind: "secret-ask",
+			since: "2026-10-22T08:00:00Z",
+			said: "Secret ask: op://Work/Registry/token for curl example.com",
+			asked: '{"kind":"secret-ask"}',
+		});
+
+		expect(read).toMatchObject({
+			id: "secret-ask@2026-10-22T08:00:00.000Z",
+			kind: "secret-ask",
+			asked: '{"kind":"secret-ask"}',
+		});
+		expect(
+			wantsThePerson("secret-ask", undefined),
+			"with nobody above it",
+		).toBe(false);
+		expect(wantsThePerson("secret-ask", "ABC123"), "with a steward").toBe(
+			false,
+		);
+		expect(wantsThePerson("approval", "ABC123"), "an approval").toBe(true);
 	});
 });

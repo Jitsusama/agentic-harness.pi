@@ -762,6 +762,8 @@ export const CHECKS: readonly Check[] = [
 				runtimeDir: runtime(),
 			});
 			if ("refused" in route) return failed(route.refused);
+			// No worker is said here, so the route is never the one home.
+			if ("home" in route) return failed("the ask would be sent home");
 			try {
 				accessSync(route.folder, constants.W_OK);
 			} catch (error) {

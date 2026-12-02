@@ -9,13 +9,18 @@
  * writes the one standing longest into the session's presence for the
  * launcher to mark and notice.
  *
- * Three kinds, since an ask and an approval can stand at once and are
- * answered apart:
+ * Three kinds are the person's, since an ask and an approval can stand
+ * at once and are answered apart, and a fourth is answered for him by
+ * his own machine:
  *
  * - question: the session asked something and is waiting for the answer.
  * - approval: a gate is waiting for a yes or no, or calls were held for
  *   the person's return while they were away.
  * - blocked: an away run ended on something only the person can do.
+ * - secret-ask: a session on a machine with no daemon to ask sent a
+ *   secret ask home (lib/internal/secrets/ask-home.ts). The person's own
+ *   machine files it and answers the want with how it ended, so it is
+ *   never shown to him as a want: the ask itself is what he sees.
  *
  * A want is said when it starts, when what it says changes, and when it
  * ends. Raising one already standing keeps when it started, so "since"
@@ -46,9 +51,10 @@ export const SESSION_WANTS = "session:wants:v1";
  * approval, or an unattended run that ended blocked. Something only he
  * can do while the session carries on, said with mesh_wait, is no want:
  * the launcher's Needs You reads it from its own file, and the session
- * is still free to answer its peers.
+ * is still free to answer its peers. A secret ask sent home waits on
+ * him too, through the ask his own machine files for it.
  */
-export type WantKind = "question" | "approval" | "blocked";
+export type WantKind = "question" | "approval" | "blocked" | "secret-ask";
 
 /** What `SESSION_WANTS` carries: a want standing, or one kind ended. */
 export type WantEvent =
@@ -129,7 +135,15 @@ export function wantId(kind: WantKind, since: string): string {
 	return `${kind}@${since}`;
 }
 
-const KINDS: ReadonlySet<string> = new Set(["question", "approval", "blocked"]);
+/** The kind of want a secret ask sent home is said as. */
+export const HOME_ASK_WANT = "secret-ask" satisfies WantKind;
+
+const KINDS: ReadonlySet<string> = new Set([
+	"question",
+	"approval",
+	"blocked",
+	HOME_ASK_WANT,
+]);
 
 /** Whether a payload is a want, as this version says one. */
 function isWant(data: unknown): data is WantEvent {
@@ -254,6 +268,8 @@ export interface Wants {
 	resay?(lower: () => void, said: string, asked?: string): boolean;
 	/** End every raising of this kind, as the person's answer does. */
 	end(kind: WantKind): void;
+	/** Whether a want of this kind stands. */
+	stands?(kind: WantKind): boolean;
 	/**
 	 * Give the want `id` names an answer from away from its panel,
 	 * answering whether a panel took it. Nothing takes one for a want
@@ -425,6 +441,7 @@ export function createWants(): Wants {
 			return lower;
 		},
 		end,
+		stands: (kind) => standing.has(kind),
 		answer(id, given) {
 			for (const [kind, want] of standing) {
 				if (wantId(kind, want.since) !== id) continue;

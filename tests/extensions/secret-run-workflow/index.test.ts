@@ -33,11 +33,41 @@ describe("what the agent hears of an answer", () => {
 		expect(text).toContain("Don't ask again");
 	});
 
+	it("says a refusal at home before Joel saw a line as that, not as his no", () => {
+		const text = answerText({
+			state: "refused",
+			why: "refused before it reached Joel: its command names gcloud, which changes a cloud",
+		});
+
+		expect(text).toBe(
+			"The ask was refused before it reached Joel: its command names gcloud, which changes a cloud. Joel saw nothing of it.",
+		);
+	});
+
 	it("says any other end and that nothing ran", () => {
 		expect(
 			answerText({ state: "expired", why: "nobody answered in 10 minutes" }),
 		).toBe(
 			"The ask ended expired: nobody answered in 10 minutes. Nothing ran.",
+		);
+	});
+
+	it("says an ask home never filed as one Joel never saw", () => {
+		expect(
+			answerText({ state: "unasked", why: "the filing printed nothing" }),
+		).toBe(
+			"The ask never reached Joel: the filing printed nothing. Nothing ran.",
+		);
+	});
+
+	it("doesn't say nothing ran of a stop, which can come after Joel's yes", () => {
+		const text = answerText({
+			state: "stopped",
+			why: "stopped once Joel had said yes, with its command running; how that ended isn't known",
+		});
+
+		expect(text).toBe(
+			"The ask ended stopped: stopped once Joel had said yes, with its command running; how that ended isn't known.",
 		);
 	});
 });

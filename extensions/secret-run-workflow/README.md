@@ -35,11 +35,38 @@ The wait is handed off after a minute, as a long command is
 The ask is taken back the moment its call is stopped, its job is stopped
 or its session ends, and once its answer is read.
 
+## From Another Machine
+
+A session that is a worker of a node elsewhere, on a machine where
+nothing answers asks, sends its ask home rather than refusing it
+(`lib/internal/secrets/ask-home.ts`). The ask stands as a want of kind
+`secret-ask` whose whole ask is the JSON `scripts/pi-room-ask.ts` reads,
+in plain ASCII so a want's cleaning can't change it. Its one line says
+only that it's a secret ask, since agents on other machines list wants
+and the item, command and why are this machine's text. The node at home
+files it there, where Joel answers it in his launcher's Asks as any
+other, and carries the line the script printed back as the want's
+answer: the one act a session takes from the machine rather than the
+person (`lib/mesh/steer.ts`), and only for a want of this kind. The command runs at home, in an empty folder with Joel's home
+out of reach, never on the asking machine, so such an ask names no
+folder and needs no fence around the asker. The want is lowered when
+its answer comes, when it's stopped or when its time runs out, which is
+home's sign to take the ask back. It's never shown among what waits on
+Joel, since the ask itself is.
+
+What the daemon at home would refuse is refused where the ask is made,
+before anything is sent. Nothing tells the asking machine whether home
+carries secret asks yet, so where it doesn't, the ask isn't refused at
+once: it waits its whole time, handed to the background after a minute
+as any ask is, and ends saying no answer came back.
+
 ## What It Refuses
 
-- Any ask while the session's commands run outside the agent fence, since
-  the fence is what keeps an agent's command from the asks folder and the
-  daemon's socket.
+- Any ask filed on this machine while the session's commands run outside
+  the agent fence, since the fence is what keeps an agent's command from
+  the asks folder and the daemon's socket. An ask sent home is held to no
+  fence here: this machine has no asks to keep, and home holds what
+  arrives as a stranger's.
 - A call from inside a script, which can't hand the wait off.
 - A second ask while one waits, so a looping agent can't stack lines on
   Joel's screen.
@@ -47,4 +74,7 @@ or its session ends, and once its answer is read.
 - Anything the daemon would refuse, before it's written: a variable a
   command's start reads, an empty command, more than 30 minutes, a why
   longer than one line.
-- Any ask on a machine where neither daemon answers asks.
+- Any ask on a machine where neither daemon answers asks, unless the
+  session is a worker of a node elsewhere, whose ask goes home.
+- An ask sent home that names a folder, runs past what a want's whole
+  ask may hold, or holds words that read as a credential.

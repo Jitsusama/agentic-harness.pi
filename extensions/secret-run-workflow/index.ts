@@ -11,10 +11,18 @@
  * its job is stopped or its session ends, so no line waits on Joel for
  * work nobody wants any more.
  *
+ * On a machine with no daemon to ask that is a worker of a node
+ * elsewhere, such as a cloud room, the ask is sent to the person's own
+ * machine instead (lib/internal/secrets/ask-home.ts): it is put to Joel
+ * there marked with this machine's name, and its command runs there, in
+ * an empty folder with nothing of this machine's in reach, so it names
+ * no folder. The agent hears the same of how it ended.
+ *
  * It's refused, before anything reaches Joel's screen: while this
  * session's commands run outside the fence, which is what keeps an
  * agent's command from reaching the asks folder or the daemon's socket
- * itself; inside a script, which can't hand the wait off; while the
+ * itself, unless the ask goes to another machine, where there are no
+ * asks here for a fence to keep; inside a script, which can't hand the wait off; while the
  * session already has an ask waiting; and for the same item and command
  * within an hour of Joel's no.
  */
@@ -27,10 +35,13 @@ import {
 	sessionCwd,
 	sessionEnv,
 	sessionKeyOf,
+	withSession,
 } from "../../lib/core/session/index.ts";
 import { questsDir } from "../../lib/internal/paths.ts";
 import { extractTitle } from "../../lib/internal/quest/documents/quest-doc.ts";
 import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
+import { askHome, homeAskBody } from "../../lib/internal/secrets/ask-home.ts";
+import { REFUSED_UNSEEN } from "../../lib/internal/secrets/room-ask.ts";
 import {
 	askRoute,
 	LONGEST_MINUTES,
@@ -39,8 +50,10 @@ import {
 	takeAsk,
 } from "../../lib/internal/secrets/secret-ask.ts";
 import { waitForAnswer } from "../../lib/internal/secrets/secret-wait.ts";
+import { sessionWants } from "../../lib/internal/session/wants.ts";
 import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
 import { questAddress, sessionAddress } from "../../lib/mesh/address.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 
 /** The tool's name. */
 export const SECRET_RUN_TOOL = "secret_run";
@@ -53,6 +66,9 @@ const REFUSED_FOR_MS = 60 * 60 * 1000;
 
 /** Past the ask's wait and its run, how long before nobody is taken to be answering. */
 const GRACE_MS = 60 * 1000;
+
+/** How long an ask and its answer may take to cross between two machines, both ways together. */
+const CROSSING_MS = 2 * 60 * 1000;
 
 /** How long a command runs when the ask doesn't say. */
 const DEFAULT_MINUTES = 5;
@@ -89,10 +105,18 @@ export function answerText(answer: SecretAnswer): string {
 		const cut = answer.cut ? "\n(The output was cut at its cap.)" : "";
 		return `Joel said yes and the command ran. ${ended} Its output, with the value masked:\n${output}${cut}`;
 	}
+	if (answer.state === "refused" && answer.why.startsWith(REFUSED_UNSEEN)) {
+		return `The ask was ${answer.why}. Joel saw nothing of it.`;
+	}
 	if (answer.state === "refused") {
 		return `Joel said no${answer.why ? ` (${answer.why})` : ""}. Don't ask again for this; say in words what you need it for, or do the work another way.`;
 	}
-	return `The ask ended ${answer.state}${answer.why ? `: ${answer.why}` : ""}. Nothing ran.`;
+	if (answer.state === "unasked") {
+		return `The ask never reached Joel${answer.why ? `: ${answer.why}` : ""}. Nothing ran.`;
+	}
+	// A stop can come after Joel's yes, so only its why says what ran.
+	const ran = answer.state === "stopped" ? "" : " Nothing ran.";
+	return `The ask ended ${answer.state}${answer.why ? `: ${answer.why}` : ""}.${ran}`;
 }
 
 /** The quest's title from its README, or its id when it can't be read. */
@@ -129,6 +153,7 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 		promptGuidelines: [
 			"Use secret_run only when a command can't work without a secret, and say why in one plain line Joel can judge at a glance.",
 			"After a no from Joel, don't ask again for the same thing: say in words what you need it for.",
+			"On a cloud machine secret_run's command runs on Joel's own machine, in an empty folder with none of this machine's files: give a command that needs only the network, and leave tree out.",
 		],
 		parameters: Type.Object({
 			item: Type.String({
@@ -173,6 +198,7 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 			const route = askRoute({
 				fenced: sandboxFor(env.snapshot()).kind === "fence",
 				runtimeDir: env.get("XDG_RUNTIME_DIR"),
+				worker: workerSocket(env.snapshot()) !== undefined,
 			});
 			if ("refused" in route) return said(route.refused, true);
 			if (waiting.has(session)) {
@@ -194,9 +220,98 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 				);
 			}
 
+			const minutes = asked.minutes ?? DEFAULT_MINUTES;
+			if ("home" in route) {
+				if (asked.tree !== undefined) {
+					return said(
+						"From this machine the ask goes to Joel's own machine, where its command runs in an empty folder with none of this machine's files, so it can't name a folder here. Leave tree out, and give a command that needs only the network.",
+						true,
+					);
+				}
+				const sent = {
+					item: asked.item,
+					argv: asked.argv,
+					why: asked.why,
+					given: asked.given ?? DEFAULT_GIVEN,
+					minutes,
+				};
+				const made = homeAskBody(sent);
+				if ("refused" in made) {
+					return said(
+						`The ask was refused before it left this machine: ${made.refused}.`,
+						true,
+					);
+				}
+				const wants = withSession(session, () => sessionWants());
+				waiting.set(session, "home");
+				return await runOrHandOff({
+					kind: "secret",
+					label: `an ask for ${asked.item}`,
+					noun: "background ask",
+					filePrefix: "pi-secret-run",
+					stopping: (jobId) =>
+						`To take the ask back, call the jobs tool's stop with ${jobId} (load it with tool_search). The person can stop it with /jobs, or answer it in the launcher on their own machine.`,
+					quiet:
+						"It waits on Joel's answer in the launcher on his own machine.",
+					toolCallId,
+					session,
+					nested: endsWithItsPrompts(ctx.mode),
+					signal,
+					onUpdate,
+					bus: pi.events,
+					run: async (owned) => {
+						try {
+							const waited = await askHome(
+								made.body,
+								wants,
+								owned,
+								WAITS_MS + minutes * 60 * 1000 + GRACE_MS + CROSSING_MS,
+							);
+							if (waited.kind === "busy") {
+								return said(
+									"This session already has an ask waiting on Joel; wait for its answer before asking again.",
+									true,
+								);
+							}
+							if (waited.kind === "stopped") {
+								return said(
+									"The ask was taken back before an answer came from Joel's machine.",
+									true,
+								);
+							}
+							if (waited.kind === "unanswered") {
+								return said(
+									"No answer came back from Joel's own machine, so the ask was taken back: it may not be carrying secret asks from this machine yet. Whether anything ran there isn't known here.",
+									true,
+								);
+							}
+							if (waited.kind === "garbled") {
+								return said(
+									"What came back from Joel's own machine wasn't an answer to the ask, so how it ended isn't known here.",
+									true,
+								);
+							}
+							// Only Joel's own no stands for the hour, not a refusal
+							// at home before he saw a line.
+							if (
+								waited.answer.state === "refused" &&
+								!waited.answer.why.startsWith(REFUSED_UNSEEN)
+							) {
+								refusals.set(session, { what, at: Date.now() });
+							}
+							return said(
+								answerText(waited.answer),
+								waited.answer.state !== "ran",
+							);
+						} finally {
+							waiting.delete(session);
+						}
+					},
+				});
+			}
+
 			const { folder } = route;
 			const questId = env.get("PI_QUEST");
-			const minutes = asked.minutes ?? DEFAULT_MINUTES;
 			let id: string;
 			try {
 				id = putAsk(folder, {

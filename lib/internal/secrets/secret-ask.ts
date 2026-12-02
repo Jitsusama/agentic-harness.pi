@@ -149,6 +149,18 @@ function refusal(ask: SecretAsk): string | undefined {
 	return undefined;
 }
 
+/**
+ * Why the daemon on Joel's own machine would refuse an ask sent there
+ * from another, or nothing when it would read it: what any ask is held
+ * to but the folder, which such an ask never names. Said where the ask
+ * is made, so a refusal needs no crossing.
+ */
+export function refusalAtHome(
+	ask: Pick<SecretAsk, "item" | "argv" | "why" | "given" | "minutes">,
+): string | undefined {
+	return refusal({ ...ask, session: "", from: "elsewhere" });
+}
+
 /** What the route reads of the machine, given so a test can say it. */
 export interface RouteReads {
 	readonly exists: (path: string) => boolean;
@@ -239,19 +251,34 @@ export function asksAnswered(
  * the asks, and only where something answers them (`asksAnswered`).
  * Nothing is filed, so the pre-flight checks the whole route without
  * asking Joel.
+ *
+ * A worker of a node elsewhere with nothing answering asks of its own,
+ * such as a cloud room, sends them home instead (ask-home.ts), fenced or
+ * not: what it sends is held there as a stranger's, and there are no
+ * asks here for a fence to guard.
  */
 export function askRoute(
-	place: { readonly fenced: boolean; readonly runtimeDir: string | undefined },
+	place: {
+		readonly fenced: boolean;
+		readonly runtimeDir: string | undefined;
+		/** Whether this machine is a worker of a node on another. */
+		readonly worker?: boolean;
+	},
 	reads: RouteReads = MACHINE,
-): { readonly folder: string } | { readonly refused: string } {
+):
+	| { readonly folder: string }
+	| { readonly home: true }
+	| { readonly refused: string } {
+	const runtime = place.runtimeDir;
+	const answered = runtime ? asksAnswered(runtime, reads) : false;
+	if (!answered && place.worker === true) return { home: true };
 	if (!place.fenced) {
 		return {
 			refused:
 				"secret_run is refused while this session's commands run outside the agent fence, since only the fence keeps them from the asks. Ask Joel in words instead.",
 		};
 	}
-	const runtime = place.runtimeDir;
-	if (!(runtime && asksAnswered(runtime, reads))) {
+	if (!(runtime && answered)) {
 		return {
 			refused:
 				"secret_run needs core's passwords or secret-asks daemon answering asks, and neither does on this machine. Ask Joel in words instead.",

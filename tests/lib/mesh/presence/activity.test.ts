@@ -327,6 +327,39 @@ describe("this session's peer", () => {
 		expect(kept()).toBeUndefined();
 	});
 
+	it("never says a secret ask sent home as what it waits on its person for, however long it stands", () => {
+		const at = surroundings();
+		const peer = localPeer(at);
+		const sent = {
+			id: wantId("secret-ask", "2026-10-22T07:00:00.000Z"),
+			kind: "secret-ask" as const,
+			since: "2026-10-22T07:00:00.000Z",
+			said: "A secret ask sent to Joel's own machine",
+		};
+		const asked = {
+			id: wantId("question", "2026-10-22T08:00:00.000Z"),
+			kind: "question" as const,
+			since: "2026-10-22T08:00:00.000Z",
+			said: "Which launcher?",
+		};
+		const kept = () => surroundings().presences.of(session);
+
+		peer.want(sent);
+		expect(kept()?.wants, "with the ask alone standing").toBeUndefined();
+		expect(kept()?.state, "with the ask alone standing").not.toBe("waiting");
+		peer.want(asked);
+		expect(kept()?.wants, "the question, though the ask stood first").toEqual(
+			asked,
+		);
+		expect(
+			kept()?.wanting?.map((want) => [want.kind, want.forPerson]),
+			"every want standing, each saying whether it is the person's",
+		).toEqual([
+			["secret-ask", false],
+			["question", true],
+		]);
+	});
+
 	it("waits on nothing after a start, whatever its presence said", () => {
 		const peer = localPeer(surroundings());
 		peer.want({
