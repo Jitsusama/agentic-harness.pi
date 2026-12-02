@@ -228,12 +228,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 
 	it.each<[string, string, KnownSecret[], string]>([
 		["by its shape", `the token is ${TOKEN}`, [], "GitHub token"],
-		[
-			"by a lent sign-in's shape",
-			`mint gave ${SIGN_IN}`,
-			[],
-			"JSON web token",
-		],
+		["by a lent sign-in's shape", `mint gave ${SIGN_IN}`, [], "JSON web token"],
 		[
 			"as a value this machine holds",
 			"the door opens with hunter2-hunter2-hunter2",
