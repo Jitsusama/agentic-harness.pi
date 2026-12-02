@@ -108,7 +108,7 @@ import {
 import { COVERED_AFTER_GRANTS, LET_THROUGH } from "./fence-let-through.ts";
 import { NPMRC } from "./fence-npmrc.ts";
 import { inOthersFolder, type OwnFolders, ownArgs } from "./fence-own.ts";
-import { pinnedAbove } from "./fence-pins.ts";
+import { mountsOf, pinnedAbove } from "./fence-pins.ts";
 import { questLockArgs } from "./fence-quest-locks.ts";
 import { pastQuestTempLink, questTempArgs } from "./fence-quest-temp.ts";
 import { namedHomeHolds, remakeNamedHomes } from "./fence-repository-homes.ts";
@@ -312,6 +312,18 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly workerSocket?: string;
 	/**
+	 * bubblewrap's words a caller lays after these, as a nested run's hides
+	 * (`fence-nest.ts`), which a followed link must not seal or empty
+	 * beneath any more than the fence's own.
+	 */
+	readonly laidAfter?: readonly string[];
+	/**
+	 * Entries in the home emptied beyond the hidden list, in its form (a
+	 * folder ends in `/`): nix-offload's whole folder where its grant
+	 * folder couldn't be settled (`fence-grant-folder.ts`).
+	 */
+	readonly alsoHidden?: readonly string[];
+	/**
 	 * The folders in the temporary folder that pi and node outside keep
 	 * compiled code in (`fence-temp-caches.ts`), `tempCodeCaches()` unless
 	 * a test names its own.
@@ -502,7 +514,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 	if (place.sshConfig && exists(place.sshConfig) && settings !== undefined) {
 		args.push("--ro-bind", place.sshConfig, settings);
 	}
-	const laid = [
+	const beforeHidden = [
 		...args,
 		...homeArgs(place, disk),
 		...brokerTreeArgs(place.trees, place.cwd, disk),
@@ -513,10 +525,21 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		// clone in it keeps its git folder as any other repository does.
 		...gitArgs(place, disk),
 		...devArgs(place, disk),
-		...hiddenArgs(place.home, disk),
+	];
+	const afterHidden = [
 		...npmrcArgs(place, disk),
 		...(place.docker ? dockerArgs(place.home, disk) : []),
 		...(exists(CGROUPS) ? ["--ro-bind", CGROUPS, CGROUPS] : []),
+	];
+	const laid = [
+		...beforeHidden,
+		...hiddenArgs(
+			place.home,
+			disk,
+			[...beforeHidden, ...afterHidden, ...(place.laidAfter ?? [])],
+			place.alsoHidden,
+		),
+		...afterHidden,
 	];
 	return pinnedAbove(laid, place.home, disk, named);
 }
@@ -578,9 +601,15 @@ function deviceGrantable(path: string, disk: Disk): boolean {
  */
 export const HIDDEN: readonly string[] = FENCE_HIDDEN.home;
 
-/** A hidden path's place in the home folder, and whether it is a folder. */
-function hiddenIn(home: string): { path: string; folder: boolean }[] {
-	return HIDDEN.map((hidden) => {
+/**
+ * A hidden path's place in the home folder, and whether it is a folder:
+ * the hidden list's, and `also`'s beyond it.
+ */
+function hiddenIn(
+	home: string,
+	also: readonly string[] = [],
+): { path: string; folder: boolean }[] {
+	return [...HIDDEN, ...also].map((hidden) => {
 		const folder = hidden.endsWith("/");
 		// join keeps a trailing slash, which no resolved path has.
 		return { path: join(home, folder ? hidden.slice(0, -1) : hidden), folder };
@@ -657,23 +686,140 @@ interface Emptied {
  * won't mount on a link and the link would still lead to it. A file
  * lying in a hidden folder is left to the folder: bubblewrap would make
  * its mount point in the emptied, read-only folder, fail, and refuse
- * every command, as a history file linked into a hidden zsh folder would.
+ * every command, as a history file linked into a hidden zsh folder would;
+ * so is an entry lying in another hidden folder. A link is followed
+ * only where `leadsAside` lets it, given the rest of the fence, `others`.
+ * `also` names entries hidden beyond the list (`FencePlace.alsoHidden`).
  */
-function hiddenArgs(home: string, disk: Disk): string[] {
-	const emptied = hiddenIn(home).flatMap(({ path, folder }): Emptied[] => {
-		const link = disk.kind(path) === "link";
-		const over = link ? disk.real?.(path) : path;
-		if (over === undefined) return [];
-		const kind = disk.kind(over);
-		if (folder) return kind === "folder" ? [{ over, folder }] : [];
-		return kind === "file" ? [{ over, folder }] : [];
-	});
-	const folders = emptied.filter((one) => one.folder).map((one) => one.over);
+function hiddenArgs(
+	home: string,
+	disk: Disk,
+	others: readonly string[],
+	also?: readonly string[],
+): string[] {
+	// The home's read-only entries lie under its one read-only bind, yet
+	// are kept for a reason as any other place laid.
+	const laid = [
+		...laidPlaces(others, disk),
+		...readOnlyPaths(home).flatMap((path) =>
+			spellings(path, disk).map((at) => ({ at, sealed: false })),
+		),
+	];
+	const emptied = hiddenIn(home, also).flatMap(
+		({ path, folder }): Emptied[] => {
+			const link = disk.kind(path) === "link";
+			const over = link ? disk.real?.(path) : path;
+			if (over === undefined) return [];
+			if (link && !leadsAside(over, laid)) {
+				tellLeftShown(path, over);
+				return [];
+			}
+			const kind = disk.kind(over);
+			if (folder) return kind === "folder" ? [{ over, folder }] : [];
+			return kind === "file" ? [{ over, folder }] : [];
+		},
+	);
+	// Each as spelt and resolved, since a link's target reads resolved and
+	// the home may lie past a link of its own.
+	const folders = emptied
+		.filter((one) => one.folder)
+		.flatMap((one) => spellings(one.over, disk));
 	return emptied.flatMap(({ over, folder }) => {
-		if (folder) return ["--tmpfs", over, "--remount-ro", over];
-		const inEmptied = folders.some((one) => over.startsWith(`${one}/`));
-		return inEmptied ? [] : ["--ro-bind", "/dev/null", over];
+		const inside = spellings(over, disk).some((path) =>
+			folders.some((one) => path.startsWith(`${one}/`)),
+		);
+		if (inside) return [];
+		return folder
+			? ["--tmpfs", over, "--remount-ro", over]
+			: ["--ro-bind", "/dev/null", over];
 	});
+}
+
+/**
+ * A place the rest of the fence mounts on, and whether it is sealed: a
+ * filesystem of bubblewrap's own (`/proc`, `/dev`), an emptied folder
+ * made read-only, or the null device bound over a path, in or beneath
+ * which no mount point can be made.
+ */
+interface Laid {
+	readonly at: string;
+	readonly sealed: boolean;
+}
+
+/** Options that mount nothing at the path they take: a mode, a remount. */
+const NO_PLACE = new Set(["--perms", "--remount-ro"]);
+
+/** Options laying a filesystem of bubblewrap's own, sealed as laid. */
+const OWN_FILESYSTEM = new Set(["--proc", "--dev"]);
+
+/** What a hide binds over a file, beneath which no mount point is made. */
+const NULL_DEVICE = "/dev/null";
+
+/** The hidden links already told of in this process, as `path → target`. */
+const told = new Set<string>();
+
+/**
+ * Say, once a process, that the hidden `path` is left shown, since it
+ * leads to `target`, which the fence lays for work and won't empty: a
+ * person's own link there was hidden before, and a plant is only seen.
+ */
+function tellLeftShown(path: string, target: string): void {
+	const key = `${path} → ${target}`;
+	if (told.has(key)) return;
+	told.add(key);
+	process.emitWarning(
+		`pi-fence: ${path} is a link to ${target}, which the fence lays for work, so it is left shown rather than emptied`,
+	);
+}
+
+/**
+ * Where bubblewrap's arguments `args` mount, each as spelt and, where
+ * the disk resolves it otherwise, as resolved.
+ */
+function laidPlaces(args: readonly string[], disk: Disk): Laid[] {
+	const mounts = mountsOf(args);
+	const remounted = new Set(
+		mounts.flatMap(({ option, to }) =>
+			option === "--remount-ro" && to !== undefined ? [to] : [],
+		),
+	);
+	return mounts.flatMap(({ option, from, to }): Laid[] => {
+		if (to === undefined || NO_PLACE.has(option)) return [];
+		const sealed =
+			OWN_FILESYSTEM.has(option) ||
+			from === NULL_DEVICE ||
+			(option === "--tmpfs" && remounted.has(to));
+		return spellings(to, disk).map((at) => ({ at, sealed }));
+	});
+}
+
+/** `path` as spelt and, where the disk resolves it otherwise, as resolved. */
+function spellings(path: string, disk: Disk): string[] {
+	const real = disk.real?.(path);
+	return real === undefined || real === path ? [path] : [path, real];
+}
+
+/**
+ * Whether a link at a hidden path may lead the fence to empty `target`:
+ * only where the rest of the fence, `laid`, mounts nothing on it or in
+ * it, and seals no place holding it. A fenced command can write where
+ * some hidden entries are missing, such as nix-offload's folder, and so
+ * plant a link there. Followed into a sealed place, bubblewrap can't
+ * make the mount point and refuses every command after it; followed
+ * over a place laid for work (the home, the tree it stands in, a git
+ * folder, `~/.config`), every later command finds it emptied, though
+ * none could write there. A target inside a place bound, or emptied and
+ * left writable, is one the person's link may well lead to and stays
+ * followed. A link
+ * elsewhere, as a dotfiles manager or agenix makes, is still followed.
+ */
+function leadsAside(target: string, laid: readonly Laid[]): boolean {
+	return !laid.some(
+		({ at, sealed }) =>
+			at === target ||
+			at.startsWith(target === "/" ? "/" : `${target}/`) ||
+			(sealed && target.startsWith(`${at}/`)),
+	);
 }
 
 /** The files in `~/.ssh` a command may read: public keys, settings and known hosts. */

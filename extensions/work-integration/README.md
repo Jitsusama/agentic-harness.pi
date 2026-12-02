@@ -278,6 +278,12 @@ stop it. An entry written wrong is left out, and that checkout
 pushes as it always did. The folder is matched as written or
 through its links, as a fetch rule's is.
 
+The check runs at once, not in the machine's queue, and stops with
+the work call that runs it. It waited for a turn from #2575 until 1
+December, when the only check configured on any machine was a Mac's
+clippy, which lowers its own priority to 19 and so yields by itself;
+optimus names none, and the queue had never taken one.
+
 ## Trees It Did Not Cut
 
 A quest cuts its own trees and records them in its own front

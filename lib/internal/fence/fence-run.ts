@@ -69,6 +69,7 @@ import {
 import { ARGS_FD } from "./fence-command.ts";
 import type { Disk } from "./fence-disk.ts";
 import { dockerHoldsCredentials } from "./fence-docker.ts";
+import { offloadHidden } from "./fence-grant-folder.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { layNest, NEST_JOURNAL_FD } from "./fence-nest.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
@@ -419,6 +420,8 @@ export function fenceRunText(
 		{ ...workerSocketPassed(workerSocket), ...nest?.passed },
 	);
 	const inner = nest ? nest.served(landlocked) : landlocked;
+	const offload = offloadHidden(home);
+	if ("refused" in offload) return offload;
 	setAsidePlanted();
 	const planted = plantedCache();
 	if (planted) return { refused: planted };
@@ -426,12 +429,14 @@ export function fenceRunText(
 		...fenceArgs(
 			{
 				home,
+				...offload,
 				runtimeDir,
 				...sessionWorktrees(folder, undefined, treesRoot),
 				npmrc: fenceNpmrc(home, runtimeDir),
 				docker: dockerHoldsCredentials(home),
 				grants,
 				...worker,
+				...(nest ? { laidAfter: nest.hidden } : {}),
 			},
 			place.disk,
 		),
@@ -615,8 +620,13 @@ function macFenceText(
 	const { home } = place;
 	// As on Linux (sandbox.ts): the read-only folders nothing inside could
 	// make are made first, and a link or file planted where a cache goes
-	// is moved aside, so neither stays writable or refuses every run.
+	// is moved aside, so neither stays writable or refuses every run. The
+	// grant folder is settled too, since sandbox-exec judges a path as a
+	// link resolves, so a grant written through a planted link would land
+	// where the profile never hides it.
 	makeFoldersFirst(home);
+	const offload = offloadHidden(home);
+	if ("refused" in offload) return offload;
 	// The Mac's, asked once, so the account's own temporary folder is
 	// held whatever TMPDIR this process was handed.
 	const caches = tempCodeCaches("darwin");
@@ -641,6 +651,7 @@ function macFenceText(
 	// run starts in, so its .git stays read-only as the fence keeps it.
 	const fencePlace: FencePlace = {
 		home,
+		...offload,
 		runtimeDir: undefined,
 		...sessionWorktrees(tree ?? folder, undefined, treesRoot),
 		scratch,

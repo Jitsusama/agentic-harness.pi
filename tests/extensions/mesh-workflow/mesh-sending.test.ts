@@ -289,7 +289,9 @@ describe("sending", () => {
 		);
 	});
 
-	it("warns an answer to a sender with no presence here may never be read", async () => {
+	// Council 000054, D: named for the note it gives, that it is read
+	// once its asker is back, never that it may not be read.
+	it("says an answer to a sender with no presence here is read once that sender is back", async () => {
 		// A mistyped address, or another realm's, has no session to start.
 		const { tools } = await startSession();
 		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
@@ -299,9 +301,39 @@ describe("sending", () => {
 			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
 
 		expect(answer?.content[0]?.text).toContain(
-			"No peer goes by ZQ7K2M; one never will if the address is wrong.",
+			"It is written to ZQ7K2M, which sent what this answers but shows no presence here now, so it is read only once that peer is back.",
 		);
+		expect(answer?.content[0]?.text).not.toContain("No peer goes by");
 		expect(answer?.content[0]?.text).not.toContain("waits");
+	});
+
+	// On 1 December an answer to a cloud lane and its lender, its presence
+	// not yet on optimus, was written to both and said no peer went by it,
+	// so its sender took the send for refused and sent it again.
+	it("writes an answer to its unseen asker and another, saying only that the asker is unseen", async () => {
+		peer("session-p", ["P9R1KI"], []);
+		const { tools } = await startSession();
+		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
+
+		const answer = await tools.get("mesh_send")?.execute("call-1", {
+			to: "ZQ7K2M, P9R1KI",
+			intent: "fyi",
+			text: "yes",
+			re: asked.id,
+		});
+		const text = answer?.content[0]?.text ?? "";
+
+		expect(text).toContain("It goes to P9R1KI;");
+		expect(text).toContain(
+			"It is written to ZQ7K2M, which sent what this answers",
+		);
+		expect(text).not.toContain("No peer goes by");
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		const mine = transport
+			.ids()
+			.map((id) => transport.read(id))
+			.find((one) => one?.re === asked.id);
+		expect(mine?.to).toEqual(["@ZQ7K2M", "@P9R1KI"]);
 	});
 
 	it("still answers a message whose sender has no presence here", async () => {
@@ -315,6 +347,14 @@ describe("sending", () => {
 			?.execute("call-1", { intent: "fyi", text: "parked", re: hold.id });
 
 		expect(answer?.content[0]?.text).toContain("Sent as");
+		expect(
+			answer?.content[0]?.text,
+			"the machine is never waited back for (council 000106, D)",
+		).not.toContain("shows no presence here now");
+		expect(
+			answer?.content[0]?.text,
+			"nor taken for an address nobody goes by",
+		).not.toContain("No peer goes by");
 	});
 
 	it("reaches a peer that once held this peer's quest", async () => {

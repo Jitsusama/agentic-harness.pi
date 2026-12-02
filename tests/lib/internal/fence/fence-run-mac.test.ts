@@ -5,11 +5,12 @@
  * ssh's keys and pi's and mycelium's state whatever is granted, writes
  * nothing in the home but the folder when strict, grants a held broker
  * tree again after every hide, and reads npm's settings only as the copy
- * without tokens.
+ * without tokens. Run under sandbox-exec itself, rather than read, in
+ * fence-run-mac-sandbox.test.ts.
  */
 
-import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -29,89 +30,7 @@ import {
 	fenceRunText,
 } from "../../../../lib/internal/fence/fence-run.ts";
 import { questWorkspacesRoot } from "../../../../lib/internal/quest/workspace/workspace-root.ts";
-import { macSandbox } from "../../../../lib/internal/sandbox/mac-sandbox.ts";
 import { deciding } from "./support/mac-profile.ts";
-
-/**
- * Whether this machine has sandbox-exec and can lay a profile, so one
- * can be run, not only read: inside a sandbox, as a fenced Mac
- * session's commands run, macOS lays no second one. A trial that
- * couldn't tell runs them, so a busy Mac fails loudly, not silently.
- */
-const sandboxes =
-	process.platform === "darwin" &&
-	existsSync("/usr/bin/sandbox-exec") &&
-	macSandbox() !== "inside";
-
-// The rules read above as sandbox-exec would, run by it: what strict
-// may and may not read in the home, past the test's model of it.
-describe.skipIf(!sandboxes)(
-	"strict's reads in the home, under sandbox-exec",
-	() => {
-		let home: string;
-		beforeAll(() => {
-			home = realpathSync(mkdtempSync(join(tmpdir(), "fx-")));
-			mkdirSync(join(home, "work"), { recursive: true });
-			mkdirSync(join(home, "other"), { recursive: true });
-			writeFileSync(join(home, "work", "mine"), "mine\n");
-			writeFileSync(join(home, "other", "notes"), "theirs\n");
-		});
-		afterAll(() => rmSync(home, { recursive: true, force: true }));
-
-		const running = (words: string[], kind: FenceRunAsk["kind"] = "strict") => {
-			const made = fenceRunText(
-				{ kind, folder: join(home, "work"), words },
-				{ env: { PATH: "/usr/bin:/bin" }, home, platform: "darwin" },
-			);
-			if (!("text" in made)) throw new Error(JSON.stringify(made));
-			return spawnSync("/bin/sh", ["-c", made.text], { encoding: "utf8" });
-		};
-
-		it("reads its folder, but no other file in the home, though it may stat one", () => {
-			expect(running(["/bin/cat", join(home, "work", "mine")]).stdout).toBe(
-				"mine\n",
-			);
-			const other = join(home, "other", "notes");
-			const refused = running(["/bin/cat", other]);
-			expect(refused.status).not.toBe(0);
-			expect(refused.stderr).toContain("Operation not permitted");
-			expect(running(["/usr/bin/stat", "-f", "%z", other]).stdout).toBe("7\n");
-			// Nor copied in through a clone or a hard link.
-			expect(
-				running(["/bin/cp", "-c", other, join(home, "work", "c")]).status,
-			).not.toBe(0);
-			expect(
-				running(["/bin/ln", other, join(home, "work", "h")]).status,
-			).not.toBe(0);
-		});
-
-		it("keeps the shell's history from a fenced command, and writes /tmp when strict", () => {
-			const history = join(home, ".zsh_history");
-			writeFileSync(history, "export TOKEN=not-a-token\n");
-			// The same fence reads a file it doesn't hide, so a refusal below
-			// is the hide, not a fence that never started.
-			expect(
-				running(["/bin/cat", join(home, "work", "mine")], "fence").stdout,
-				"the fence ran",
-			).toBe("mine\n");
-			const read = running(["/bin/cat", history], "fence");
-			expect(read.status, "the history read refused").not.toBe(0);
-			expect(read.stderr, "refused by the profile").toContain(
-				"Operation not permitted",
-			);
-			expect(read.stdout, "the history unread").not.toContain("TOKEN");
-			const made = join(realpathSync("/tmp"), `fx-${process.pid}`);
-			try {
-				expect(
-					running(["/usr/bin/touch", made]).status,
-					"strict writes /tmp",
-				).toBe(0);
-			} finally {
-				rmSync(made, { force: true });
-			}
-		});
-	},
-);
 
 describe("the fence on a Mac", () => {
 	let home: string;
@@ -561,6 +480,49 @@ describe("the fence on a Mac", () => {
 			/^\(allow /,
 		);
 	});
+
+	// sandbox-exec judges a path as its link resolves, so a grant written
+	// through a link planted at the grant folder would land unhidden.
+	it("settles the grant folder before laying the profile, as on Linux", () => {
+		const offload = join(home, ".local", "state", "nix-offload");
+		const granted = join(offload, "granted");
+		mkdirSync(offload, { recursive: true });
+		symlinkSync(join(home, ".cache"), granted);
+		try {
+			onMac("fence");
+
+			expect(lstatSync(granted).isDirectory(), "a folder stands there").toBe(
+				true,
+			);
+		} finally {
+			rmSync(join(home, ".local"), { recursive: true, force: true });
+		}
+	});
+
+	// A link it can't move would carry the next grant past the profile,
+	// so the whole of nix-offload's folder is denied. Root moves it anyway.
+	it.skipIf(process.getuid?.() === 0)(
+		"sets a planted link aside though its folder was made read-only",
+		() => {
+			// Council 000106, A: the folder is this account's, so its mode is
+			// given back and the link moved, rather than hidden and still
+			// written through by nix-offload outside the fence.
+			const offload = join(home, ".local", "state", "nix-offload");
+			mkdirSync(offload, { recursive: true });
+			symlinkSync(join(home, ".cache"), join(offload, "granted"));
+			chmodSync(offload, 0o500);
+			try {
+				const text = onMac("fence");
+				expect(text).not.toContain(
+					`(deny file-read* file-write* (subpath "${offload}"))`,
+				);
+				expect(lstatSync(join(offload, "granted")).isDirectory()).toBe(true);
+			} finally {
+				chmodSync(offload, 0o700);
+				rmSync(join(home, ".local"), { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("reads no grant a fenced command could have made a link into the home", () => {
 		// The fence writes ~/.config/dev no more than ~/.config, but a link

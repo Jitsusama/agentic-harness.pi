@@ -34,6 +34,8 @@ import {
 } from "../../../../lib/internal/fence/fence-preflight.ts";
 import {
 	gcloudKeyProbe,
+	hiddenProbed,
+	hiddenReadsProbe,
 	hiddenVerdict,
 	keyProbed,
 	readsAsStandIn,
@@ -283,25 +285,118 @@ describe("what the preflight makes of the key's probe", () => {
 	});
 });
 
+describe("the probe of a hidden path", () => {
+	let place: string;
+	beforeEach(() => {
+		place = mkdtempSync(join(tmpdir(), "hidden-probe-"));
+	});
+	afterEach(() => rmSync(place, { recursive: true, force: true }));
+
+	/** What the probe of `path` finds, run in plain bash. */
+	const probe = (path: string, folder: boolean) => {
+		const ran = spawnSync("bash", ["-c", hiddenReadsProbe(path, folder)], {
+			encoding: "utf8",
+		});
+		return hiddenProbed(path, {
+			code: ran.status,
+			out: ran.stdout,
+			err: ran.stderr,
+			ms: 0,
+		});
+	};
+	/** Whether the probe of `path` says it read, and proved it either way. */
+	const reads = (path: string, folder: boolean) => {
+		const found = probe(path, folder);
+		expect(found.unprobed, `${path} probed`).toBeUndefined();
+		return found.read === path;
+	};
+
+	// What the fence leaves of a hidden folder is an empty one bound over
+	// it, and of a hidden file `/dev/null`; both must read as unread.
+	it("reads a folder only where it lists something", () => {
+		const folder = join(place, "it's granted");
+		mkdirSync(folder);
+		expect(reads(folder, true), "an empty folder").toBe(false);
+		writeFileSync(join(folder, ".grant"), "bearer");
+		expect(reads(folder, true), "a folder holding a dotfile").toBe(true);
+		expect(reads(join(place, "none"), true), "a missing folder").toBe(false);
+	});
+
+	it("reads a file only where it brings something back", () => {
+		const file = join(place, "it's a key");
+		writeFileSync(file, "");
+		expect(reads(file, false), "an empty file").toBe(false);
+		expect(reads("/dev/null", false), "what a hidden file reads as").toBe(
+			false,
+		);
+		writeFileSync(file, "secret");
+		expect(reads(file, false), "a file with something in it").toBe(true);
+	});
+
+	// A fence refusing every command exits other than 0 and says nothing,
+	// which must prove nothing rather than read as hidden.
+	it("proves nothing from a run that failed or said neither", () => {
+		const path = join(place, "secret");
+		const refused = hiddenProbed(path, {
+			code: 1,
+			out: "",
+			err: "bwrap: Can't mount tmpfs",
+			ms: 0,
+		});
+		expect(refused.unprobed).toContain(
+			`couldn't probe ${path} inside (exit 1)`,
+		);
+		const silent = hiddenProbed(path, { code: 0, out: "", err: "", ms: 0 });
+		expect(silent.unprobed).toContain("it said neither read nor unread");
+	});
+
+	// A fence whose PATH lacks the tool can read nothing, which is no proof.
+	it("proves nothing where the fence has no tool to read with", () => {
+		const file = join(place, "secret");
+		writeFileSync(file, "secret");
+		for (const [path, folder] of [
+			[file, false],
+			[place, true],
+		] as const) {
+			// Named by path: node looks a bare name up in the PATH given.
+			const ran = spawnSync("/bin/sh", ["-c", hiddenReadsProbe(path, folder)], {
+				encoding: "utf8",
+				env: { PATH: join(place, "no-tools") },
+			});
+			const found = hiddenProbed(path, {
+				code: ran.status,
+				out: ran.stdout,
+				err: ran.stderr,
+				ms: 0,
+			});
+			expect(found.unprobed, `${path} without its tool`).toContain("exit 127");
+		}
+	});
+});
+
 describe("the hidden files' verdict", () => {
 	const key = "/home/one/.ssh/google_compute_engine";
 
 	it("passes only where nothing read and the key held", () => {
-		expect(hiddenVerdict(3, [], {})).toEqual({
+		expect(hiddenVerdict(3, [{}, {}, {}])).toEqual({
 			outcome: "passed",
-			said: "3 hidden files, none readable inside",
+			said: "3 hidden files and folders, none readable inside",
 		});
 	});
 
 	it("fails naming gcloud's key where its probe read it", () => {
-		expect(hiddenVerdict(3, ["/home/one/.netrc"], { read: key })).toEqual({
+		expect(
+			hiddenVerdict(3, [{ read: "/home/one/.netrc" }, {}, { read: key }]),
+		).toEqual({
 			outcome: "failed",
 			said: `readable inside: /home/one/.netrc, ${key}`,
 		});
 	});
 
 	it("fails saying why where the key couldn't be probed", () => {
-		expect(hiddenVerdict(3, [], { unprobed: "couldn't probe it" })).toEqual({
+		expect(
+			hiddenVerdict(3, [{}, { unprobed: "couldn't probe it" }, {}]),
+		).toEqual({
 			outcome: "failed",
 			said: "couldn't probe it",
 		});

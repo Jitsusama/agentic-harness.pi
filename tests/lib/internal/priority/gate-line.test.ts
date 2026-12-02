@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -44,6 +45,16 @@ import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
  */
 const CLOCK_STEP_MS = 50;
 
+/**
+ * Make the gate's queue folder at `path` as the gate makes it, 0755,
+ * set outright so the umask can't decide it: under umask 002 a folder
+ * a group may write reads as none of the gate's (council 000151, C).
+ */
+function gateFolder(path: string): void {
+	mkdirSync(path, { mode: 0o755 });
+	chmodSync(path, 0o755);
+}
+
 /** A walk of World's objects, fetching a branch, with `over` laid over it. */
 const walk = (id: string, over: Partial<Job> = {}): Job =>
 	job(id, {
@@ -83,7 +94,7 @@ describe("World's push gate's line of walks", () => {
 		const startOf = (pid: number) => (pid === 500 ? 7 : undefined);
 		try {
 			expect(gateLineIn(runtime, startOf)).toBeUndefined();
-			mkdirSync(join(runtime, GATE_QUEUE));
+			gateFolder(join(runtime, GATE_QUEUE));
 			const held = join(runtime, GATE_QUEUE, "held.2.1.500");
 			writeFileSync(held, "500 7 git\n");
 			expect(gateLineIn(runtime, startOf)).toEqual({
@@ -106,7 +117,7 @@ describe("World's push gate's line of walks", () => {
 		const folder = join(runtime, GATE_QUEUE);
 		const startOf = (pid: number) => (pid === 400 || pid === 500 ? 7 : 1);
 		try {
-			mkdirSync(folder);
+			gateFolder(folder);
 			writeFileSync(join(folder, "2.1.500"), "500 7 git\n");
 			writeFileSync(join(folder, "2.2.400"), "400 7 git\n");
 			writeFileSync(join(folder, "held.2.0.600"), "600 7 git\n");
@@ -152,7 +163,7 @@ describe("World's push gate's line of walks", () => {
 		};
 		const startOf = (pid: number) => starts[pid];
 		try {
-			mkdirSync(queue);
+			gateFolder(queue);
 			writeFileSync(join(queue, "1.1.500"), "500 7 a\n");
 			writeFileSync(join(queue, "held.2.2.600"), "600 5 b\n");
 			writeFileSync(join(queue, "held.2.3.700"), "700 3 c\n");
@@ -180,7 +191,7 @@ describe("World's push gate's line of walks", () => {
 		};
 		const reads = (pid: number) => starts[pid];
 		try {
-			mkdirSync(queue);
+			gateFolder(queue);
 			writeFileSync(join(queue, "held.2.1.1000"), "1000 soon\n");
 			// A pipe under a ticket's name would hold a plain read for good.
 			execFileSync("mkfifo", [join(queue, "1.2.1100")]);
@@ -188,7 +199,9 @@ describe("World's push gate's line of walks", () => {
 			writeFileSync(join(queue, "held.2.5.1400"), "1400 ");
 			const line = gateLineIn(runtime, reads);
 			expect(line?.waiting).toEqual([]);
-			expect(line?.holding).toEqual([1000, 1200]);
+			expect([...(line?.holding ?? [])].sort((a, b) => a - b)).toEqual([
+				1000, 1200,
+			]);
 			expect(
 				line?.turnSince,
 				"the newest of the live held tickets, not the dead one's",
@@ -214,10 +227,16 @@ describe("World's push gate's line of walks", () => {
 		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
 		const queue = join(runtime, GATE_QUEUE);
 		const starts: Record<number, number> = { 500: 7, 600: 7 };
+		// The most read is 256 bytes, so a ticket of 255 reads and one of
+		// 256 is none the gate wrote.
+		const ticket = (pid: number, bytes: number) => {
+			const said = `${pid} 7 `;
+			return `${said}${"x".repeat(bytes - said.length - 1)}\n`;
+		};
 		try {
-			mkdirSync(queue);
-			writeFileSync(join(queue, "1.1.500"), "500 7 git\n");
-			writeFileSync(join(queue, "1.2.600"), `600 7 ${"x".repeat(4096)}\n`);
+			gateFolder(queue);
+			writeFileSync(join(queue, "1.1.500"), ticket(500, 255));
+			writeFileSync(join(queue, "1.2.600"), ticket(600, 256));
 			expect(gateLineIn(runtime, (pid) => starts[pid])).toEqual({
 				waiting: [500],
 				holding: [],
@@ -234,7 +253,7 @@ describe("World's push gate's line of walks", () => {
 		// 4194305 is past the largest pid Linux gives, so runs nothing.
 		const starts: Record<number, number> = { 500: 7, [process.pid]: 1 };
 		try {
-			mkdirSync(queue);
+			gateFolder(queue);
 			writeFileSync(join(runtime, "said"), "500 7 git\n");
 			symlinkSync(join(runtime, "said"), join(queue, "1.1.500"));
 			writeFileSync(join(queue, "held.2.2.4194305"), "4194305 7 git\n");
@@ -242,6 +261,35 @@ describe("World's push gate's line of walks", () => {
 				waiting: [],
 				holding: [],
 			});
+		} finally {
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
+	it("reads no line from a folder another account could write", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "gate-"));
+		const queue = join(runtime, GATE_QUEUE);
+		const startOf = (pid: number) => (pid === 500 ? 7 : 1);
+		try {
+			mkdirSync(queue);
+			writeFileSync(join(queue, "held.2.1.500"), "500 7 git\n");
+			chmodSync(runtime, 0o700);
+			chmodSync(queue, 0o755);
+			expect(
+				gateLineIn(runtime, startOf)?.holding,
+				"as the gate makes them",
+			).toEqual([500]);
+			chmodSync(queue, 0o757);
+			expect(
+				gateLineIn(runtime, startOf),
+				"a queue anyone writes, though not its group",
+			).toBeUndefined();
+			chmodSync(queue, 0o755);
+			chmodSync(runtime, 0o770);
+			expect(
+				gateLineIn(runtime, startOf),
+				"a runtime its group writes",
+			).toBeUndefined();
 		} finally {
 			rmSync(runtime, { recursive: true, force: true });
 		}

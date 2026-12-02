@@ -198,13 +198,19 @@ function newestChange(
 
 /**
  * Whether `path` is a folder itself, not a link to one, that this
- * account owns; true where the platform names no account, as Windows.
+ * account owns and no other can write, since a ticket another account
+ * wrote there would pass for the gate's; true where the platform names
+ * no account, as Windows. The gate's own are 0700 and 0755.
  */
 function ownFolder(path: string): boolean {
 	const stat = lstatSync(path);
 	if (!stat.isDirectory()) return false;
-	return process.getuid === undefined || stat.uid === process.getuid();
+	if (process.getuid === undefined) return true;
+	return stat.uid === process.getuid() && (stat.mode & OTHERS_WRITE) === 0;
 }
+
+/** The mode bits that let a group or anyone write a folder. */
+const OTHERS_WRITE = 0o022;
 
 /** What the queue reads of a job's processes to place it in the gate's line. */
 export interface LineReaders {

@@ -717,10 +717,11 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// in the work realm sat unread while it waited on them.
 	// Whoever wrote what this answers goes by its address here, presence
 	// or none, as the machine's crossing holds do.
-	const unheard = unheardOf(unbarred, standing, [
+	const known = [
 		...(asker ? [homeOf(asker.from)] : []),
 		...(proposalAsker ? [proposalAsker] : []),
-	]);
+	];
+	const unheard = unheardOf(unbarred, standing, known);
 	// No peer can join a group longer than one may run, nor any part of
 	// it, so what is written there would be read by nobody, ever.
 	const tooLong = unbarred.filter(
@@ -829,6 +830,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		at.peer,
 		at.transport.read,
 		at.presences.refusal,
+		known,
 	);
 	notes.unshift(...reachNotes);
 	const glancing = stops.filter(({ stopper }) => reaches(message, stopper, -1));
