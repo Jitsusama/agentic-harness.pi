@@ -41,7 +41,9 @@ may have sent its words, which then sit in the done file it came
 in. So is an arriving fact whose origin can't be read. A
 credential is read by its shape, or by a value this machine
 holds. Each hold is written to `held.jsonl` beside the database,
-with its reason and its origin's tool and call, never its text.
+with its quest, its way and its reason, and the fact's id when it
+was leaving, or its origin's tool and call when it arrived marked
+with one; never its text.
 
 The rule covers the quest's notes, not the session's own log,
 which a move carries whole: a tool's answer, and any fact said in
