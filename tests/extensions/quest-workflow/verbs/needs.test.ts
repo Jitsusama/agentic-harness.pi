@@ -723,6 +723,23 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(result.guidance).toContain("name host attended or background");
 	});
 
+	// Council 000053, A: an answer it can't read may hide a start that
+	// landed, so no other way of starting it is offered beside it.
+	it("offers no way round a start placed here that may still land", async () => {
+		const { id, run } = await quest("Alpha");
+		const asked = await nodeHere(JSON.stringify({ Ok: { Unknown: {} } }));
+
+		const result = refused(await run({ action: "spawn-tab", id }));
+
+		expect(asked[1], "the held start was asked").toHaveProperty("Start");
+		expect(spawned, "no window opened").toBeUndefined();
+		expect(result.guidance).toContain("It may still start there");
+		expect(
+			result.guidance,
+			"a host or command would be a second pi",
+		).not.toContain("name host attended");
+	});
+
 	// Council 000024, E: only a start the node placed may fall back; one
 	// named here was asked for held, so no node to ask refuses it.
 	it("opens no window for a start named here that no node was there to take", async () => {

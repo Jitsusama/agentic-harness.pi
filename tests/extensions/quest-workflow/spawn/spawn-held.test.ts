@@ -197,6 +197,27 @@ describe("spawning on a machine", () => {
 		});
 	});
 
+	// Council 000053, E: it runs, so a window that fails is no refusal,
+	// which would invite a second spawn of it.
+	it("answers a start held here as started when its window fails to open", async () => {
+		const kitty = fakeDriver("kitty", { failSpawn: true });
+		const { start } = node({
+			ok: true,
+			started: { ...equilibrius.started, machine: "optimus" },
+		});
+		const outcome = await spawnHeld(
+			{ ...asked(kitty), machine: "optimus" },
+			start,
+			shares,
+		);
+		expect(outcome.ok, "it started, window or not").toBe(true);
+		expect(outcome.ok && outcome.message).toContain("its window didn't open");
+		expect(outcome.ok && outcome.details).toMatchObject({
+			windowOpened: false,
+			held: "c97b4852",
+		});
+	});
+
 	it("tells the node the fence it declares, and starts it in that sandbox", async () => {
 		const kitty = fakeDriver("kitty");
 		const { asked: starts, start } = node(equilibrius);
@@ -292,6 +313,9 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(first.ok || first.refusal).toContain(
 			"It may still start there, so look for it there before spawning it again.",
 		);
+		expect(first, "so no other way round is offered").toMatchObject({
+			mayStillStart: true,
+		});
 		const again = await spawnHeld(
 			{ ...asked(kitty), firstWords: "01JAGAIN" },
 			start,
@@ -355,6 +379,35 @@ describe("a start asked again after the node answered nothing", () => {
 			"noNodeAsked",
 		);
 		expect(starts[3]?.once).toBe(starts[1]?.once);
+	});
+
+	// Council 000053, E: a name kept past unheard asks keeps only its
+	// first time, so it never refuses a fresh start for ever.
+	it("lets a kept name go ten minutes after the silent start it was kept for", async () => {
+		const kitty = fakeDriver("kitty");
+		let now = 0;
+		const names = startNames(() => now);
+		const unreached = {
+			ok: false,
+			reason: "no mycelium node answered at work.sock",
+			nothingStarted: true,
+			unreached: true,
+		} as const;
+		const { asked: starts, start } = answering(silent, unreached, unreached);
+		await spawnHeld(asked(kitty), start, shares, names);
+		now = 9 * 60_000;
+		const kept = await spawnHeld(asked(kitty), start, shares, names);
+		expect(kept, "still within the silent start's time").not.toHaveProperty(
+			"noNodeAsked",
+		);
+		now = 10 * 60_000;
+		const fresh = await spawnHeld(asked(kitty), start, shares, names);
+		expect(fresh, "once its time is up").toMatchObject({
+			ok: false,
+			noNodeAsked: true,
+		});
+		expect(starts[1]?.once).toBe(starts[0]?.once);
+		expect(starts[2]?.once).not.toBe(starts[0]?.once);
 	});
 
 	it("names each start afresh once the node answered the one before", async () => {

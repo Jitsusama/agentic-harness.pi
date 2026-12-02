@@ -100,14 +100,23 @@ async function serveHost(realm: string, kind: "attended" | "background") {
 	});
 }
 
-/** The realm's node, placing all work on `machine`, keeping each ask. */
-async function serveNode(machine: string) {
+/**
+ * The realm's node, placing all work on `machine`, keeping each ask;
+ * gone once it has placed when `gone`, so a start finds no node to ask.
+ */
+async function serveNode(machine: string, gone = false) {
 	const asked: unknown[] = [];
 	mkdirSync(join(runtime, "mycelium"), { recursive: true });
 	const server = createServer((client) => {
 		client.setEncoding("utf8");
 		client.on("data", (line: string) => {
-			asked.push(JSON.parse(line.trim()));
+			const ask: unknown = JSON.parse(line.trim());
+			asked.push(ask);
+			const placing =
+				typeof ask === "object" &&
+				ask !== null &&
+				("Place" in ask || "PlaceToStart" in ask);
+			if (gone && placing) server.close();
 			client.write(
 				`${JSON.stringify({ Ok: { Placement: { placed: { machine, passed: [] } } } })}\n`,
 			);
@@ -1161,6 +1170,30 @@ describe("spawn into a host", () => {
 		} finally {
 			await node.close();
 		}
+	});
+
+	// Council 000053, B: a held start no node was there to take falls
+	// back as a spawn with no node goes, to the host spawnHost names.
+	it("sends a spawn whose held start found no node to the host spawnHost names", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "", true);
+		const { state, id } = await questNamed("Alpha");
+		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "spawn",
+			id,
+		});
+		expect(result).toMatchObject({
+			ok: true,
+			details: { how: "host", host: "home-background" },
+		});
+		expect(received.map((r) => r.op)).toEqual(["list", "open"]);
+		expect(said(result)).not.toContain("starts held as its cell");
+		expect(
+			node.asked.map((ask) => Object.keys(Object(ask))[0]),
+			"the node placed it, and was gone for its start",
+		).toContain("Place");
+		await node.close();
 	});
 
 	// A resume landing here is settled as before, never started held

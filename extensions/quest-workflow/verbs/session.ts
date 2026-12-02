@@ -463,32 +463,36 @@ async function spawnNaming(
 		...(staged ? { [STAGE_VARIABLE]: staged } : {}),
 		...declaredSandbox(sandbox),
 	};
-	// The host the call names, or for a plain spawn the one spawnHost says.
-	const byHost = await spawnByHost({
-		...(target.kind ? { asked: target.kind } : {}),
-		params,
-		...(machine !== undefined && !isThisMachine(machine)
-			? { elsewhere: machine }
-			: {}),
-		...(heldOn !== undefined && isThisMachine(heldOn)
-			? { heldHere: true }
-			: {}),
-		agent: () => agentCommand("pi", here, agentsHere),
-		spawn: {
-			questId: questIdForSpawn,
-			cwd,
-			chosenBy,
-			...(params.note !== undefined ? { note: params.note } : {}),
-			...(picked ? { resume: picked } : {}),
-			...(runsOn.model ? { model: runsOn.model } : {}),
-			...(runsOn.thinkingLevel ? { thinkingLevel: runsOn.thinkingLevel } : {}),
-			env: sessionEnv(ctx).snapshot(),
-			...(Object.keys(carried).length > 0 ? { carried } : {}),
-			...(params.dryRun ? { dryRun: true } : {}),
-		},
-	});
+	// The host the call names, or for a plain spawn the one spawnHost says;
+	// asked again, not held here, when a held start falls back (council
+	// 000053, B), so the fallback goes where a spawn with no node would.
+	const askHost = (heldHere: boolean) =>
+		spawnByHost({
+			...(target.kind ? { asked: target.kind } : {}),
+			params,
+			...(machine !== undefined && !isThisMachine(machine)
+				? { elsewhere: machine }
+				: {}),
+			...(heldHere ? { heldHere: true } : {}),
+			agent: () => agentCommand("pi", here, agentsHere),
+			spawn: {
+				questId: questIdForSpawn,
+				cwd,
+				chosenBy,
+				...(params.note !== undefined ? { note: params.note } : {}),
+				...(picked ? { resume: picked } : {}),
+				...(runsOn.model ? { model: runsOn.model } : {}),
+				...(runsOn.thinkingLevel
+					? { thinkingLevel: runsOn.thinkingLevel }
+					: {}),
+				env: sessionEnv(ctx).snapshot(),
+				...(Object.keys(carried).length > 0 ? { carried } : {}),
+				...(params.dryRun ? { dryRun: true } : {}),
+			},
+		});
+	const byHost = await askHost(heldOn !== undefined && isThisMachine(heldOn));
 	if ("result" in byHost) return byHost.result;
-	const settingNote = byHost.terminalNote;
+	let settingNote = byHost.terminalNote;
 	const spawned = resolveSpawnCommand(params.command, resume);
 	const { resumedSessionId } = spawned;
 	// A reopen starts where its session ran, since pi finds a session by
@@ -631,13 +635,18 @@ async function spawnNaming(
 		// refusal, such as no seat being free, is its ruling to keep.
 		if (!(held.noNodeAsked && local && placedByNode)) {
 			// Council 000024, D: a start the node placed rests on its node,
-			// so the refusal names the spawns that go as they say instead.
+			// so the refusal names the spawns that go as they say instead,
+			// but never while the start may still land, when another way of
+			// starting it would be a second pi (council 000053, A).
 			return refuse(
-				placedByNode
+				placedByNode && !held.mayStillStart
 					? `${held.refusal} To start it without the node, name host attended or background, which this machine's pi host holds, or a command of its own, which opens as it says.`
 					: held.refusal,
 			);
 		}
+		const instead = await askHost(false);
+		if ("result" in instead) return instead.result;
+		settingNote = instead.terminalNote;
 		trustNote = ` The node placed it here, but its start failed (${held.refusal.replace(/\.$/, "")}), so it opened in a window instead.${trustPrompt}`;
 	}
 	if (restarting && !params.dryRun) {

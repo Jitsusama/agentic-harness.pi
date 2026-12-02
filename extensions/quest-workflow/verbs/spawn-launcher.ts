@@ -68,12 +68,15 @@ export function resumedBy(
 	return model ? { id, model } : { id };
 }
 
-/** `--session` and the session it names, wherever it stands in a command. */
-const NAMES_SESSION = /(?:^|\s)--session(?:=|\s+)(\S+)/;
+/**
+ * `--session` and the session it names, wherever it stands in a command:
+ * quoted, which a path with a space in it is, or bare.
+ */
+const NAMES_SESSION = /(?:^|\s)--session(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/;
 
 /** A session's id, as a log's file name ends in one. */
 const SESSION_ID =
-	/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+	/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /**
  * The session a command names to resume, in any form: beside other
@@ -81,9 +84,13 @@ const SESSION_ID =
  * the launcher can't take still resumes a log, so it is settled as one.
  */
 export function sessionResumedBy(command: string): string | undefined {
-	const named = NAMES_SESSION.exec(command)?.[1]?.replace(/^['"]|['"]$/g, "");
+	const [, double, single, bare] = NAMES_SESSION.exec(command) ?? [];
+	const named = double ?? single ?? bare;
 	if (!named) return undefined;
-	return SESSION_ID.exec(named)?.[0] ?? named;
+	// A log's name ends in its session's id, and a folder above it may
+	// hold another id, so the last one in its file's name is its own.
+	const file = named.slice(named.lastIndexOf("/") + 1);
+	return [...file.matchAll(SESSION_ID)].at(-1)?.[0] ?? named;
 }
 
 /**

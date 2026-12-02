@@ -117,6 +117,11 @@ export type HeldSpawnOutcome =
 			 * A node's own refusal is its ruling and never this.
 			 */
 			readonly noNodeAsked?: true;
+			/**
+			 * The start may still land, so no other way of starting it may be
+			 * offered: that would be a second pi for one session.
+			 */
+			readonly mayStillStart?: true;
 	  }
 	| {
 			readonly ok: true;
@@ -686,6 +691,7 @@ export async function spawnHeld(
 		return {
 			ok: false,
 			refusal: `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
+			mayStillStart: true,
 		};
 	}
 	if (!answer.ok) {
