@@ -35,8 +35,9 @@
  * by step, each piece would carry the others' state across files.
  */
 
+import { readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
-import { posix, relative } from "node:path";
+import { join, posix, relative, resolve } from "node:path";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { shellQuote } from "../../../lib/core/internal/terminal/drivers/shared.ts";
 import type {
@@ -641,6 +642,89 @@ export function isThisMachine(
 /** Where a room lays what every room holds alike: its repositories. */
 const ROOM_FOLDERS = "/world/";
 
+/** Where a room keeps each repository's own checkout, by its name. */
+const ROOM_CHECKOUTS = "/world/src";
+
+/** Where repositories are checked out under a home here. */
+const HOME_CHECKOUTS = "src";
+
+/**
+ * How the gcp-provider names each cloud room it seats, so a spawn naming
+ * one, or placed on one by the node, is a room's though it said no
+ * cloud need (council 000001, A).
+ */
+const ROOM_MACHINE_PREFIX = "v2s-gcp-provider-";
+
+/** Whether a spawn starts on a cloud room, by its needs or its machine. */
+function startsOnRoom(asked: HeldSpawn): boolean {
+	return (
+		asked.needs.some((need) => need.kind === "cloud") ||
+		asked.machine.startsWith(ROOM_MACHINE_PREFIX)
+	);
+}
+
+/**
+ * The repository a folder here is the work of, by its checkout's name
+ * under ~/src: a worktree cut from it, whose `.git` file names the
+ * checkout's git folder, or else the checkout itself. A worktree is read
+ * first, so one laid beside its checkout under ~/src names the checkout
+ * rather than itself (council 000001, C). None for anything else.
+ */
+export function repositoryOf(
+	cwd: string,
+	home: string,
+	gitFile: (path: string) => string | undefined = readGitFile,
+): string | undefined {
+	const checkouts = join(home, HOME_CHECKOUTS);
+	const named = (folder: string) => {
+		const within = relative(checkouts, folder);
+		return within !== "" && !within.startsWith("..") && !within.includes("/")
+			? within
+			: undefined;
+	};
+	const gitdir = /^gitdir: (.+)$/m
+		.exec(gitFile(join(cwd, ".git")) ?? "")?.[1]
+		?.trim();
+	if (gitdir === undefined) return named(posix.normalize(cwd));
+	// <checkout>/.git/worktrees/<tree>, as git lays a worktree's folder,
+	// read from the tree's own folder when git wrote it relative
+	// (worktree.useRelativePaths; council 000001, B).
+	const parts = resolve(cwd, gitdir).split("/");
+	if (parts.at(-2) !== "worktrees" || parts.at(-3) !== ".git") {
+		return undefined;
+	}
+	return named(parts.slice(0, -3).join("/"));
+}
+
+/** A `.git` file's words, or none where it is a folder or missing. */
+function readGitFile(path: string): string | undefined {
+	try {
+		return statSync(path).isFile() ? readFileSync(path, "utf8") : undefined;
+	} catch {
+		// No .git there: the folder is no repository's.
+		return undefined;
+	}
+}
+
+/**
+ * The folder a start names on a cloud room for work here in a repository
+ * checked out under ~/src: that repository's own checkout on the room,
+ * where its node cuts the session a tree of its own and seats it there
+ * (KP0L6A, 2 December), since a strict session on a room can work only
+ * in the tree it is seated in (ACZWX5, room 16). None where the folder
+ * is no such repository's, and the start names its folder as before.
+ */
+export function roomFolderFor(
+	cwd: string,
+	home: string,
+	gitFile?: (path: string) => string | undefined,
+): string | undefined {
+	const repository = repositoryOf(cwd, home, gitFile);
+	return repository === undefined
+		? undefined
+		: `${ROOM_CHECKOUTS}/${repository}`;
+}
+
 /**
  * The folder a start names for `machine`: this machine's own folder as
  * it is, or for another the folder's place within home, since that
@@ -710,7 +794,10 @@ export async function spawnHeld(
 	names: StartNames = namesHere,
 ): Promise<HeldSpawnOutcome> {
 	const here = isThisMachine(asked.machine);
-	const folder = folderFor(asked.cwd, asked.home, here);
+	const folder =
+		(startsOnRoom(asked) && !here
+			? roomFolderFor(asked.cwd, asked.home)
+			: undefined) ?? folderFor(asked.cwd, asked.home, here);
 	const where = folder ?? "its home";
 	const window = here;
 	if (asked.options.dryRun) {
