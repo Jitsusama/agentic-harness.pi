@@ -1,0 +1,67 @@
+/**
+ * The standing drawn as the strip above the input: a row a line said,
+ * each led by its mark and name in its kind's colour, its time muted,
+ * then its words, cut to the width rather than wrapped, so the strip
+ * never grows past three rows.
+ */
+
+import { truncateToWidth } from "@earendil-works/pi-tui";
+import type { RenderTheme } from "../../lib/ui/tool-call.ts";
+import {
+	STANDING_PARTS,
+	type Standing,
+	type StandingPart,
+} from "./standing.ts";
+
+/** How each line is named on the strip, with its mark and colour. */
+const SHOWN: Record<
+	StandingPart,
+	{ readonly mark: string; readonly name: string; readonly role: string }
+> = {
+	landed: { mark: "✓", name: "Landed", role: "success" },
+	now: { mark: "▸", name: "Now", role: "accent" },
+	waitingOn: { mark: "◷", name: "Waiting on", role: "warning" },
+};
+
+/** The widest name, so every line's words start in one column. */
+const NAME_WIDTH = Math.max(
+	...Object.values(SHOWN).map((shown) => shown.name.length),
+);
+
+/**
+ * The strip's rows for `standing` at `width`, times read against
+ * `today`: a time from another day says its weekday too.
+ */
+export function stripRows(
+	standing: Standing,
+	width: number,
+	theme: RenderTheme,
+	today: Date = new Date(),
+): string[] {
+	const said = STANDING_PARTS.flatMap((part) => {
+		const line = standing[part];
+		return line ? [{ part, line, time: timeOf(new Date(line.at), today) }] : [];
+	});
+	// Times line up too, though one from another day is longer.
+	const timeWidth = Math.max(0, ...said.map((one) => one.time.length));
+	return said.map(({ part, line, time }) => {
+		const shown = SHOWN[part];
+		const lead = theme.fg(
+			shown.role,
+			`${shown.mark} ${shown.name.padEnd(NAME_WIDTH)}`,
+		);
+		const when = theme.fg("muted", time.padStart(timeWidth));
+		return truncateToWidth(`${lead}  ${when}  ${line.text}`, width);
+	});
+}
+
+/** Days of the week as the strip says them. */
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** A line's time: its hour and minute, with its weekday when not today's. */
+export function timeOf(at: Date, today: Date): string {
+	const clock = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+	return at.toDateString() === today.toDateString()
+		? clock
+		: `${WEEKDAYS[at.getDay()]} ${clock}`;
+}

@@ -202,7 +202,12 @@ folder. All but `advisor`, `convention-context` and
   `content-viewer-widget`, `status-line-widget`,
   `panel-zoom-widget`, `terminal-modes-widget`,
   `link-click-widget`, `done-chime-widget`,
-  `working-spinner-widget`, `clipboard-widget`
+  `working-spinner-widget`, `clipboard-widget`,
+  `standing-widget`
+
+  `standing-widget` is the one a session writes to: its
+  `standing` tool pins what landed, what it does now and what it
+  waits on above the input, where nothing scrolls it away.
 
   `done-chime-widget` is the one a person hears rather than sees:
   a run they typed into rings once it outlasts their glance, with
