@@ -70,7 +70,9 @@ trust gap, and `code-style-standard` keeps the code readable.
 
 **Keep history clean.** A family of guardians watches the
 moments worth reviewing: `commit-guardian`, `pr-guardian`,
-`issue-guardian` and `history-guardian`. Interceptors quietly
+`issue-guardian` and `history-guardian`, and
+`production-cloud-guardian` asks before a command changes a
+production cloud project. Interceptors quietly
 enforce convention as the agent types:
 `attribution-interceptor`, `git-cli-interceptor`,
 `github-cli-interceptor` and `shell-habit-interceptor`, which

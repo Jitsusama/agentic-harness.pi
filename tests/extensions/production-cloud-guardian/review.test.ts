@@ -1,0 +1,168 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	createProductionCloudGuardian,
+	explain,
+	refusalLine,
+} from "../../../extensions/production-cloud-guardian/review.ts";
+import { registerGuardian } from "../../../lib/guardian/index.ts";
+import {
+	guardMode,
+	restoreSessionModes,
+	setSessionMode,
+} from "../../../lib/guardian/policy.ts";
+import {
+	goAway,
+	heldCalls,
+	resetAway,
+} from "../../../lib/internal/away/state.ts";
+import {
+	declareGuards,
+	GUARDS,
+} from "../../../lib/internal/guardian/guards.ts";
+import { clear } from "../../../lib/internal/guardian/registry.ts";
+
+// A made-up production project, as the person's settings would name one.
+const guardian = createProductionCloudGuardian(() => ({
+	projects: [{ id: "acme-prod", number: "111122223333" }],
+}));
+
+type Ctx = Parameters<typeof guardian.review>[1];
+const headless = { hasUI: false } as unknown as Ctx;
+
+/** A screen whose panel answers with whatever the test says. */
+function answering(answer: unknown): Ctx {
+	return {
+		hasUI: true,
+		ui: { setStatus: () => {}, custom: async () => answer },
+	} as unknown as Ctx;
+}
+
+const DELETE = "gcloud compute instances delete cp-1 --project acme-prod";
+
+function parsed(command: string) {
+	const findings = guardian.parse(command);
+	if (!findings) throw new Error(`nothing found in ${command}`);
+	return findings;
+}
+
+afterEach(() => {
+	resetAway();
+	restoreSessionModes({});
+	clear();
+});
+
+describe("the production cloud guardian", () => {
+	it("detects a write and passes a read", () => {
+		expect(guardian.detect(DELETE)).toBe(true);
+		expect(
+			guardian.detect("gcloud compute instances list --project acme-prod"),
+		).toBe(false);
+	});
+
+	it("refuses with no screen, in one line naming a read", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const result = await guardian.review(parsed(DELETE), headless);
+
+		expect(result).toEqual({
+			block: true,
+			reason: refusalLine(parsed(DELETE)),
+		});
+		const reason = result && "reason" in result ? result.reason : "";
+		expect(reason.split("\n")).toHaveLength(1);
+		expect(reason).toContain("acme-prod");
+		expect(reason).toContain("list");
+	});
+
+	it("is held while the person is away", async () => {
+		declareGuards(GUARDS.productionCloud);
+		goAway("finish the plan");
+		const result = await guardian.review(parsed(DELETE), headless);
+
+		expect(result).toMatchObject({ block: true });
+		expect(heldCalls().map((h) => h.guard)).toEqual(["production-cloud"]);
+	});
+
+	it("stays blocking whatever the session sets", () => {
+		declareGuards(GUARDS.productionCloud);
+		setSessionMode(GUARDS.productionCloud.name, "off");
+
+		expect(guardMode(GUARDS.productionCloud.name)).toBe("block");
+	});
+});
+
+describe("what the person's answer does", () => {
+	const review = (answer: unknown) => {
+		declareGuards(GUARDS.productionCloud);
+		return guardian.review(parsed(DELETE), answering(answer));
+	};
+
+	it("runs the command on Enter alone", async () => {
+		expect(await review({ type: "action", key: "__enter__" })).toBeUndefined();
+	});
+
+	it("refuses on reject, on Escape and on an answer it doesn't know", async () => {
+		const refused = { block: true, reason: refusalLine(parsed(DELETE)) };
+		expect(await review({ type: "action", key: "r" })).toEqual(refused);
+		expect(await review(null)).toEqual(refused);
+		expect(await review({ type: "option", value: "yes" })).toEqual(refused);
+		expect(await review({ type: "action", key: "y" })).toEqual(refused);
+	});
+
+	it("hands a steer back with the command, unrun", async () => {
+		const result = await review({ type: "redirect", note: "use staging" });
+		expect(result).toMatchObject({ block: true });
+		const reason = result && "reason" in result ? result.reason : "";
+		expect(reason).toContain("use staging");
+		expect(reason).toContain(DELETE);
+	});
+});
+
+describe("what the person is shown", () => {
+	it("keeps a command's backticks inside its fence", () => {
+		const command = `${DELETE} # \`\`\`\n**Safe: a read**\n\`\`\``;
+		expect(explain(parsed(command))).toContain(
+			`\`\`\`\`bash\n${command}\n\`\`\`\``,
+		);
+	});
+
+	it("says when the active configuration pointed it at production", () => {
+		const pointed = createProductionCloudGuardian(() => ({
+			projects: [{ id: "acme-prod" }],
+			ambient: { gcloudProject: "acme-prod" },
+		})).parse("gcloud compute instances delete a");
+		expect(pointed && explain(pointed)).toContain(
+			"active gcloud configuration",
+		);
+	});
+});
+
+describe("registered as a guardian", () => {
+	it("asks for a project named in quoted text, which detect reads whole", async () => {
+		type Pi = Parameters<typeof registerGuardian>[0];
+		type Handler = (
+			event: unknown,
+			ctx: Ctx,
+		) => Promise<{ block?: boolean } | undefined>;
+		let handler: Handler | undefined;
+		const pi = {
+			on: (event: string, h: Handler) => {
+				if (event === "tool_call") handler = h;
+			},
+		} as unknown as Pi;
+		registerGuardian(pi, guardian, {
+			declaration: GUARDS.productionCloud,
+			enforceWithoutUI: true,
+			detectsData: true,
+		});
+		const event = {
+			type: "tool_call",
+			toolCallId: "t1",
+			toolName: "bash",
+			input: {
+				command: "gcloud compute instances delete a --project 'acme-prod'",
+			},
+		};
+
+		expect(await handler?.(event, headless)).toMatchObject({ block: true });
+	});
+});

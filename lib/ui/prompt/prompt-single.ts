@@ -371,7 +371,7 @@ export function elsewhereVerdict(
 const REJECT_KEY = "r";
 
 /** The action Enter stands for when no action is bound to it. */
-const ENTER_ACTION = "__enter__";
+export const ENTER_ACTION = "__enter__";
 
 /** What a single prompt's record says of `result`. */
 function singleVerdict(

@@ -18,7 +18,7 @@ folder. All but `advisor`, `convention-context` and
   guard policy says. Implement `CommandGuardian<T>` with
   detect → parse → review.
   `commit-guardian`, `pr-guardian`, `issue-guardian`,
-  `history-guardian`
+  `history-guardian`, `production-cloud-guardian`
 
 - **Interceptors** (`*-interceptor`): intercept a tool's call or
   its answer and modify or block it silently, without a review

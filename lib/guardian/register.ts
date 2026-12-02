@@ -53,6 +53,14 @@ export interface RegisterGuardianOptions {
 	 * off and stay skipped without a UI.
 	 */
 	enforceWithoutUI?: boolean;
+	/**
+	 * Hand detect the command whole, quoted text and heredoc bodies
+	 * included. A guardian whose target is named in data, as a cloud
+	 * project in a quoted flag or a script fed to `bash -s`, sets this;
+	 * the rest detect on the skeleton, so a message that mentions a
+	 * command is not mistaken for one.
+	 */
+	detectsData?: boolean;
 }
 
 /**
@@ -93,7 +101,10 @@ export function registerGuardian<T>(
 			}
 
 			const command = event.input.command;
-			if (!guardian.detect(stripShellData(stripHeredocBodies(command)))) {
+			const detectable = options?.detectsData
+				? command
+				: stripShellData(stripHeredocBodies(command));
+			if (!guardian.detect(detectable)) {
 				if (trackedName)
 					record(trackedName, { kind: "skipped", why: "detect-miss" });
 				return;

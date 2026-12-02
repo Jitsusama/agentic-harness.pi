@@ -746,8 +746,8 @@ displayed. Pressing a key triggers the corresponding action.
 
 #### Guardians
 
-All four guardians (commit, PR, issue, history) present
-confirmation gates.
+All five guardians (commit, PR, issue, history, production
+cloud) present confirmation gates.
 
 | Context | Key | Action |
 |---|---|---|
@@ -759,6 +759,8 @@ confirmation gates.
 | issue-guardian | `r` | Reject |
 | history-guardian | `a` | Approve |
 | history-guardian | `r` | Reject |
+| production-cloud-guardian | `Enter` | Approve |
+| production-cloud-guardian | `r` | Reject |
 
 #### Plan Mode
 
