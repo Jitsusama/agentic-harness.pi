@@ -79,6 +79,10 @@ export function settleGrantFolder(
 	// it is set aside, or refuses where it can't be (council 000054, B).
 	if (!parent.isDirectory()) {
 		if (!ownedHere(parent.uid)) return "planted";
+		// The folder holding it is this account's too, and a fenced command
+		// could take its write away to keep the link from moving (council
+		// 000026, A), so it is given back first.
+		giveBackOwnerAll(dirname(offload));
 		try {
 			move(offload, setAside(offload, now));
 			return "settled";
@@ -88,14 +92,9 @@ export function settleGrantFolder(
 			return standing(offload, "settled");
 		}
 	}
-	if (ownedHere(parent.uid) && (parent.mode & OWNER_ALL) !== OWNER_ALL) {
-		try {
-			chmodSync(offload, (parent.mode & 0o7777) | OWNER_ALL);
-		} catch {
-			// Its mode stays: what stands at the grant folder, read below,
-			// still says whether a link leads grants away (council 000054, A).
-		}
-	}
+	// Its mode may stay: what stands at the grant folder, read below,
+	// still says whether a link leads grants away (council 000054, A).
+	giveBackOwnerAll(offload, parent);
 	let stat: ReturnType<typeof lstatSync>;
 	try {
 		stat = lstatSync(folder, { throwIfNoEntry: false });
@@ -116,6 +115,25 @@ export function settleGrantFolder(
 		// Kept from moving, or made meanwhile: whatever stands there now
 		// says which.
 		return standing(folder);
+	}
+}
+
+/**
+ * Give a folder of this account's at `path` back the owner's read, write
+ * and search where a command took them, never throwing: where it can't
+ * be, what is read or moved after it says what stands.
+ */
+function giveBackOwnerAll(
+	path: string,
+	seen?: ReturnType<typeof lstatSync>,
+): void {
+	try {
+		const stat = seen ?? lstatSync(path);
+		if (!stat.isDirectory() || !ownedHere(stat.uid)) return;
+		if ((stat.mode & OWNER_ALL) === OWNER_ALL) return;
+		chmodSync(path, (stat.mode & 0o7777) | OWNER_ALL);
+	} catch {
+		// Its mode stays, and the move or read after it answers.
 	}
 }
 

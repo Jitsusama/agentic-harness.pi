@@ -16,17 +16,37 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	GRANT_FOLDER,
-	OFFLOAD_FOLDER,
-	offloadHidden,
-	settleGrantFolder,
-} from "../../../../lib/internal/fence/fence-grant-folder.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FENCE_HIDDEN } from "../../../../lib/internal/fence/fence-hidden.ts";
-import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
-import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { linuxFence } from "./support/fence-stand-ins.ts";
+
+/**
+ * Whether every move is kept from happening, as by a folder no command
+ * here can take back, which a test can't otherwise make without root.
+ */
+const moves = vi.hoisted(() => ({ stuck: false }));
+vi.mock("node:fs", async (original) => {
+	const real = await original<typeof import("node:fs")>();
+	return {
+		...real,
+		renameSync: (from: string, to: string) => {
+			if (moves.stuck) {
+				throw Object.assign(new Error("kept"), { code: "EPERM" });
+			}
+			real.renameSync(from, to);
+		},
+	};
+});
+
+// Loaded afresh, so they read node:fs through the mock above rather
+// than a copy a setup file loaded first.
+vi.resetModules();
+const { GRANT_FOLDER, OFFLOAD_FOLDER, offloadHidden, settleGrantFolder } =
+	await import("../../../../lib/internal/fence/fence-grant-folder.ts");
+const { fenceRunText } = await import(
+	"../../../../lib/internal/fence/fence-run.ts"
+);
+const { wrapFor } = await import("../../../../lib/internal/sandbox/sandbox.ts");
 
 describe("nix-offload's grant folder, before the fence", () => {
 	let home: string;
@@ -37,6 +57,7 @@ describe("nix-offload's grant folder, before the fence", () => {
 		folder = join(home, GRANT_FOLDER);
 	});
 	afterEach(() => {
+		moves.stuck = false;
 		const state = dirname(dirname(folder));
 		if (lstatSync(state, { throwIfNoEntry: false })) chmodSync(state, 0o700);
 		rmSync(home, { recursive: true, force: true });
@@ -50,17 +71,13 @@ describe("nix-offload's grant folder, before the fence", () => {
 		symlinkSync(cache, dirname(folder));
 	}
 
-	/**
-	 * That link, in a folder made read-only, so it can't be set aside: only
-	 * nix-offload's own folder is given its mode back. afterEach gives this
-	 * one back, so the home folder can be removed.
-	 */
+	/** That link, which nothing can move. */
 	function plantStuckOffloadLink() {
 		plantOffloadLink();
-		chmodSync(dirname(dirname(folder)), 0o500);
+		moves.stuck = true;
 	}
 
-	/** Root moves past a read-only folder, so it never meets a stuck link. */
+	/** Root reads past a mode, so it never meets a folder made read-only. */
 	const asRoot = process.getuid?.() === 0;
 
 	it("is the folder the hidden list empties whole", () => {
@@ -199,22 +216,38 @@ describe("nix-offload's grant folder, before the fence", () => {
 		);
 	});
 
+	// Council 000026, A: a fenced command could take the write of the
+	// folder holding the link away, which is this account's to give back.
 	it.skipIf(asRoot)(
-		"says nix-offload's own folder in its refusal while a link there can't be set aside",
+		"sets a link at nix-offload's own folder aside though the folder holding it was made read-only",
 		() => {
-			plantStuckOffloadLink();
+			plantOffloadLink();
+			const state = dirname(dirname(folder));
+			chmodSync(state, 0o500);
 
-			const said = offloadHidden(home);
-			expect(said).toHaveProperty("refused");
-			expect("refused" in said && said.refused).toContain(
-				"~/.local/state/nix-offload/ holding it",
-			);
+			expect(offloadHidden(home)).toEqual({});
+
+			expect(
+				lstatSync(dirname(folder), { throwIfNoEntry: false }),
+				"the link is set aside",
+			).toBe(undefined);
+			expect(lstatSync(state).mode & 0o700, "its write given back").toBe(0o700);
 		},
 	);
 
+	it("says nix-offload's own folder in its refusal while a link there can't be set aside", () => {
+		plantStuckOffloadLink();
+
+		const said = offloadHidden(home);
+		expect(said).toHaveProperty("refused");
+		expect("refused" in said && said.refused).toContain(
+			"~/.local/state/nix-offload/ holding it",
+		);
+	});
+
 	// Council 000054, C: each place a fence is laid refuses before any
 	// text is made, so nothing runs past the link.
-	it.skipIf(asRoot).each(["linux", "darwin"] as const)(
+	it.each(["linux", "darwin"] as const)(
 		"refuses the %s strict fence's text while a link stands where grants go",
 		(platform) => {
 			plantStuckOffloadLink();
@@ -250,30 +283,26 @@ describe("nix-offload's grant folder, before the fence", () => {
 		},
 	);
 
-	it.skipIf(asRoot)(
-		"refuses every command a session's fence wraps while a link stands where grants go",
-		() => {
-			plantStuckOffloadLink();
-			const run = join(home, "run");
-			mkdirSync(run);
-			const fence = linuxFence(
-				(program) =>
-					({ bwrap: "/bin/bwrap", landrun: "/bin/landrun" })[program],
-			);
+	it("refuses every command a session's fence wraps while a link stands where grants go", () => {
+		plantStuckOffloadLink();
+		const run = join(home, "run");
+		mkdirSync(run);
+		const fence = linuxFence(
+			(program) => ({ bwrap: "/bin/bwrap", landrun: "/bin/landrun" })[program],
+		);
 
-			const text =
-				wrapFor(
-					fence,
-					{ cwd: home, env: { XDG_RUNTIME_DIR: run } },
-					home,
-				)?.("true") ?? "";
+		const text =
+			wrapFor(
+				fence,
+				{ cwd: home, env: { XDG_RUNTIME_DIR: run } },
+				home,
+			)?.("true") ?? "";
 
-			// Quoted for the shell, whose quoting splits each apostrophe.
-			expect(text).toContain("next grant would be written through it");
-			expect(text, "it ends refused").toMatch(/exit 126$/);
-			expect(text, "no fence is laid").not.toContain("/bin/bwrap");
-		},
-	);
+		// Quoted for the shell, whose quoting splits each apostrophe.
+		expect(text).toContain("next grant would be written through it");
+		expect(text, "it ends refused").toMatch(/exit 126$/);
+		expect(text, "no fence is laid").not.toContain("/bin/bwrap");
+	});
 
 	it("hides nix-offload's whole folder where a folder was made meanwhile", () => {
 		mkdirSync(dirname(folder), { recursive: true });
