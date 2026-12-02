@@ -1,5 +1,7 @@
 /**
- * How much room the machine has left, read from the kernel.
+ * How much room the machine has left, read from the kernel. Long because
+ * every figure of one reading is read together in one pass off pi's main
+ * thread, and a split would read the kernel's files twice a turn.
  *
  * Memory available is the kernel's own MemAvailable, less what the
  * memory floors core.nix sets keep for the programs under them. A floor
