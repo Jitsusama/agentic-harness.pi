@@ -43,11 +43,13 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	alive,
+	beganAtOff,
 	CALLS_WATCHED_MS,
 	type CarriedShell,
 	isCarriedShell,
 	provedCall,
 	stopCarried,
+	turnsRead,
 	withinWatch,
 } from "../../lib/internal/shell/carried.ts";
 import { endRead, rollIfFullOff } from "../../lib/internal/shell/kept.ts";
@@ -83,15 +85,30 @@ export { CALLS_WATCHED_MS };
 
 /**
  * Whether a carried call's shell still runs, as the call it was, within
- * its time limit and `CALLS_WATCHED_MS` of its start, its end read off
- * the thread.
+ * its time limit and `CALLS_WATCHED_MS` of its start, its end and any
+ * turn's mark read off the thread. A call still waiting its turn spends
+ * none of its limit.
  */
 export async function callRuns(
 	work: CarriedShell,
 	now: number = Date.now(),
+	read: (path: string) => Promise<number | undefined> = beganAtOff,
 ): Promise<boolean> {
-	if (!withinWatch(work, now)) return false;
+	const began = work.turn ? await read(work.turn.began) : undefined;
+	if (!withinWatch(work, now, () => began)) return false;
 	return (await endRead(work.keep)) === undefined && alive(work.pid, work.mark);
+}
+
+/**
+ * {@link callRuns} for one watch, by its clock, each turn's mark kept once
+ * read, since the queue deletes it with its job while the call may run
+ * on (turnsRead).
+ */
+export function callsRunning(
+	clock: () => number = Date.now,
+): (work: CarriedShell, now?: number) => Promise<boolean> {
+	const turns = turnsRead(clock);
+	return (work, now = clock()) => callRuns(work, now, turns.beganOff);
 }
 
 /**
@@ -219,11 +236,11 @@ export function watchCarriedCalls(watch: CallsWatch): () => void {
 		doubt = true;
 	}
 	if (calls.length === 0 && !doubt) return () => {};
+	const now = watch.now ?? Date.now;
 	const runs =
 		watch.unrecorded !== undefined
 			? () => false
-			: (watch.runs ?? ((work: CarriedShell) => callRuns(work)));
-	const now = watch.now ?? Date.now;
+			: (watch.runs ?? callsRunning(now));
 	let wait = watch.wakeAgainMs ?? CALLS_WAKE_AGAIN_MS;
 	let nextAt = Number.NEGATIVE_INFINITY;
 	let failing = false;

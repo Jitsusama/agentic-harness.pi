@@ -130,6 +130,28 @@ describe("a queued call with a time limit", () => {
 		await ended;
 	});
 
+	// A deadline fixed while it waits would count its wait: on 1 December
+	// two World pushes were stopped at their limit having never run.
+	it("carries its turn, not a deadline, while it waits one", async () => {
+		const at = operations(true);
+		const { caller, ended } = start(at.operations, 600);
+		const began = join(at.dir, "j1.began");
+		const waiting = await carried(() => at.carryOf(caller.signal));
+		expect(waiting.what.turn, "its turn's mark and whole limit").toEqual({
+			began,
+			leftMs: 600_000,
+		});
+		expect(waiting.what.deadline, "no deadline yet").toBeUndefined();
+		writeFileSync(began, "");
+		const running = await carried(
+			() => at.carryOf(caller.signal),
+			(found) => found.deadline !== undefined,
+		);
+		expect(running.what.turn, "no turn once it began").toBeUndefined();
+		caller.abort();
+		await ended;
+	});
+
 	it("is no longer stopped here at its limit once handed on", async () => {
 		const at = operations(true);
 		const { caller, ended } = start(at.operations, 1);

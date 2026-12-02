@@ -12,7 +12,9 @@
  *
  * So each timed call is remembered by pi's signal. Its carry is
  * keeping's, found by the inner signal, with the time left of the limit
- * as its deadline, and handing it on stops the clock here.
+ * as its deadline, and handing it on stops the clock here. One handed on
+ * still waiting its turn carries that turn in place of a deadline, since
+ * a deadline fixed then would count its wait (carried.ts).
  */
 
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
@@ -56,13 +58,17 @@ export function timedKeeping(
 	};
 }
 
-/** `carry`, saying the timed call's deadline and stopping its clock when handed. */
+/**
+ * `carry`, saying the timed call's deadline, or its turn while it waits
+ * one, and stopping its clock when handed.
+ */
 function withClock(carry: JobCarry, call: TimedCall): JobCarry {
 	return {
 		what() {
 			const work = carry.what();
 			if (!work || work.deadline !== undefined) return work;
-			return { ...work, deadline: call.deadline() };
+			const turn = call.waiting();
+			return turn ? { ...work, turn } : { ...work, deadline: call.deadline() };
 		},
 		handed() {
 			call.disarm();

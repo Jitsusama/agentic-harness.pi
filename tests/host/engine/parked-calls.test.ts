@@ -7,6 +7,8 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	unlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +18,7 @@ import {
 	CALLS_WAKE_AGAIN_MOST_MS,
 	CALLS_WATCHED_MS,
 	callRuns,
+	callsRunning,
 	carriedCalls,
 	keepCarriedCalls,
 	watchCarriedCalls,
@@ -106,6 +109,62 @@ describe("whether a carried call still runs", () => {
 			expect(await callRuns(old, now + CALLS_WATCHED_MS), "a day on").toBe(
 				false,
 			);
+		},
+	);
+
+	// On 1 December two World pushes still in the machine's queue were
+	// read as ended here at their limit, their conversation woken, and the
+	// calls stopped having never run.
+	it.runIf(linux)(
+		"runs past its limit while it waits its turn, its limit counted from the turn",
+		async () => {
+			const now = Date.now();
+			const began = `${live.work.keep}.began`;
+			// Its job stands in the queue until its turn comes.
+			writeFileSync(`${live.work.keep}.job`, "");
+			const queued = { ...live.work, turn: { began, leftMs: 60_000 } };
+			const runs = callsRunning(() => now);
+			expect(await runs(queued, now + 120_000), "still waiting its turn").toBe(
+				true,
+			);
+			expect(
+				await runs(queued, now + 240_000),
+				"still waiting, a limit on from that look",
+			).toBe(true);
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			expect(
+				await runs(queued, now + 59_000),
+				"within its limit from the turn",
+			).toBe(true);
+			expect(
+				await runs(queued, now + 60_000),
+				"at its limit from the turn",
+			).toBe(false);
+		},
+	);
+
+	// The queue deletes a job's mark with the job, while its call may run on.
+	it.runIf(linux)(
+		"keeps its limit from the turn once its mark is gone, as a watch reads it",
+		async () => {
+			const now = Date.now();
+			const began = `${live.work.keep}.began`;
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			const queued = { ...live.work, turn: { began, leftMs: 60_000 } };
+			// The watch's clock reads past the mark, so a turn read afresh once
+			// the mark and job are gone would begin later than the one kept.
+			const runs = callsRunning(() => now + 30_000);
+			expect(
+				await runs(queued, now + 59_000),
+				"within its limit from the turn",
+			).toBe(true);
+			unlinkSync(began);
+			expect(
+				await runs(queued, now + 60_000),
+				"at its limit from the turn",
+			).toBe(false);
 		},
 	);
 
@@ -315,6 +374,60 @@ describe("watching the calls a park carried", () => {
 			stop();
 		}
 	});
+
+	// Its own reading of each call, by its clock, keeping a turn once read:
+	// here one whose job and mark the queue dropped before the park's watch
+	// began, which counts its limit from that first look.
+	it.runIf(process.platform === "linux")(
+		"judges each call by its own clock and keeps a turn once read, with no reading given",
+		async () => {
+			const live = liveCall("queued");
+			try {
+				await execed(live.work.pid, "sleep");
+				const queued = {
+					...live.work,
+					turn: { began: `${live.work.keep}.began`, leftMs: 60_000 },
+				};
+				keepCarriedCalls(dir, [queued]);
+				const wakeFile = join(dir, "wake-file");
+				let at = 1_000_000;
+				let asked = 0;
+				let read: () => void = () => {};
+				// The first look asks the time it judges by, then its turn's; its
+				// third reading comes either as it times a wake, once it has said
+				// the call ended, or as the next look starts, since looks never
+				// overlap.
+				let ended = 0;
+				const firstDecided = new Promise<void>((resolve) => {
+					read = resolve;
+				});
+				const stop = watchCarriedCalls({
+					folder: dir,
+					wakeFile,
+					lookEveryMs: LOOK_MS,
+					report: () => {},
+					ended: () => {
+						ended += 1;
+					},
+					now: () => {
+						asked += 1;
+						if (asked === 3) read();
+						return at;
+					},
+				});
+				try {
+					await firstDecided;
+					expect(ended, "within its limit").toBe(0);
+					at += 60_000;
+					await until("the wake at its limit", () => existsSync(wakeFile));
+				} finally {
+					stop();
+				}
+			} finally {
+				live.child.kill("SIGKILL");
+			}
+		},
+	);
 
 	it("rolls a running call's output as its conversation would", async () => {
 		const chatty = call("chatty");

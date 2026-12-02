@@ -5,19 +5,30 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdtempSync,
+	rmSync,
+	unlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	alive,
+	beganAt,
+	beganAtOff,
 	CALLS_WATCHED_MS,
 	type CarriedShell,
 	carriesMark,
+	deadlineOf,
+	deadlineOff,
 	isCarriedShell,
 	type MacReading,
 	provedCall,
 	stopCarried,
+	turnsRead,
 	watchCarried,
 	withinWatch,
 } from "../../../../lib/internal/shell/carried.ts";
@@ -150,6 +161,121 @@ describe("whether a call is still within its watch", () => {
 			"a day old",
 		).toBe(false);
 	});
+
+	it("spends none of a queued call's limit until its turn's mark is written", () => {
+		const now = 10 * CALLS_WATCHED_MS;
+		const work = {
+			startedAt: now,
+			turn: { began: "/queue/j1.began", leftMs: 60_000 },
+		};
+		const marks = new Map<string, number>();
+		const began = (path: string) => marks.get(path);
+		expect(
+			withinWatch(work, now + 120_000, began),
+			"waiting its turn past its limit",
+		).toBe(true);
+		expect(deadlineOf(work, began), "no limit counting yet").toBeUndefined();
+		marks.set("/queue/j1.began", now + 120_000);
+		expect(deadlineOf(work, began), "its limit from the turn").toBe(
+			now + 180_000,
+		);
+		expect(
+			withinWatch(work, now + 179_999, began),
+			"within its limit from the turn",
+		).toBe(true);
+		expect(
+			withinWatch(work, now + 180_000, began),
+			"at its limit from the turn",
+		).toBe(false);
+		expect(
+			deadlineOf({ deadline: now, turn: work.turn }, began),
+			"a deadline already fixed stands",
+		).toBe(now);
+	});
+
+	it("reads a turn's mark from the disk, none while it isn't written", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "carried-turn-"));
+		made.push(folder);
+		const mark = join(folder, "j1.began");
+		expect(beganAt(mark), "not written").toBeUndefined();
+		expect(
+			await beganAtOff(mark),
+			"not written, off the thread",
+		).toBeUndefined();
+		writeFileSync(mark, "");
+		utimesSync(mark, new Date(5_000), new Date(5_000));
+		expect(beganAt(mark), "written").toBe(5_000);
+		expect(
+			await deadlineOff({ turn: { began: mark, leftMs: 1_000 } }),
+			"its limit from the mark, off the thread",
+		).toBe(6_000);
+	});
+
+	// The queue deletes a job's mark with the job, while its call may run on.
+	it("keeps a turn's mark once read, after the mark is gone", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "carried-turn-"));
+		made.push(folder);
+		const mark = join(folder, "j1.began");
+		// Each job stands in the queue, so a mark not yet written is waiting.
+		writeFileSync(join(folder, "j1.job"), "");
+		writeFileSync(join(folder, "j2.job"), "");
+		const turns = turnsRead();
+		expect(turns.began(mark), "not written").toBeUndefined();
+		writeFileSync(mark, "");
+		utimesSync(mark, new Date(5_000), new Date(5_000));
+		expect(turns.began(mark), "written").toBe(5_000);
+		unlinkSync(mark);
+		expect(turns.began(mark), "kept once gone").toBe(5_000);
+		expect(await turns.beganOff(mark), "kept, off the thread").toBe(5_000);
+		const other = join(folder, "j2.began");
+		writeFileSync(other, "");
+		utimesSync(other, new Date(7_000), new Date(7_000));
+		expect(await turns.beganOff(other), "read off the thread").toBe(7_000);
+		unlinkSync(other);
+		expect(turns.began(other), "kept once gone, read off it").toBe(7_000);
+	});
+
+	// A watch a hand-on, a park or a restart starts may come after the queue
+	// dropped the job and its mark both.
+	it("reads a turn as begun at its first look once its job is gone, and as waiting while it stands", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "carried-turn-"));
+		made.push(folder);
+		const mark = join(folder, "j1.began");
+		const job = join(folder, "j1.job");
+		writeFileSync(job, "");
+		let at = 8_000;
+		const turns = turnsRead(() => at);
+		expect(turns.began(mark), "its job still waits").toBeUndefined();
+		expect(
+			await turns.beganOff(mark),
+			"still waits, off the thread",
+		).toBeUndefined();
+		unlinkSync(job);
+		expect(turns.began(mark), "its job gone").toBe(8_000);
+		at = 9_000;
+		expect(turns.began(mark), "kept from that first look").toBe(8_000);
+		expect(
+			await turnsRead(() => at).beganOff(mark),
+			"its job gone, off the thread",
+		).toBe(9_000);
+		expect(
+			turnsRead(() => at).began(join(folder, "j1.other")),
+			"a mark no queue names",
+		).toBeUndefined();
+		// A job that can't be read, here for a plain file where its folder
+		// should be, may still wait: only one the folder says isn't there is gone.
+		const plain = join(folder, "plain");
+		writeFileSync(plain, "");
+		const unreadable = join(plain, "j2.began");
+		expect(
+			turnsRead(() => at).began(unreadable),
+			"its job unreadable",
+		).toBeUndefined();
+		expect(
+			await turnsRead(() => at).beganOff(unreadable),
+			"its job unreadable, off the thread",
+		).toBeUndefined();
+	});
 });
 
 describe("a carried call's watch", () => {
@@ -205,6 +331,106 @@ describe("a carried call's watch", () => {
 		expect(stopped, "its work was killed").toEqual([work]);
 	});
 
+	// Its first look runs as the watch starts, so a hand-off straight after
+	// says whether that look stopped it.
+	it("spends none of its limit while it waits its turn", async () => {
+		const work = await carried();
+		const began = `${work.keep}.began`;
+		const queued = { ...work, turn: { began, leftMs: 1000 } };
+		// Its job still stands in the queue, so its turn hasn't come.
+		writeFileSync(`${work.keep}.job`, "");
+		const stopped: CarriedShell[] = [];
+		// Each reading of the clock comes a limit after the last, so a turn
+		// read as begun at any of them would time out at the next.
+		let at = 6000;
+		const moving = {
+			everyMs: QUICK,
+			alive: () => true,
+			now: () => {
+				at += 10_000;
+				return at;
+			},
+			stop: (one: CarriedShell) => stopped.push(one),
+		};
+		const waiting = watchCarried(queued, new AbortController().signal, moving);
+		waiting.handed();
+		expect((await waiting.ended).how, "still waiting its turn").toBe("handed");
+		const options = { ...moving, now: () => 6000 };
+		writeFileSync(began, "");
+		utimesSync(began, new Date(5000), new Date(5000));
+		const running = watchCarried(queued, new AbortController().signal, options);
+		expect((await running.ended).how, "at its limit from the turn").toBe(
+			"timed-out",
+		);
+		expect(stopped, "its work was killed once").toEqual([queued]);
+	});
+
+	it("keeps its limit from the turn once its mark is gone", async () => {
+		const work = await carried();
+		const began = `${work.keep}.began`;
+		writeFileSync(began, "");
+		utimesSync(began, new Date(5000), new Date(5000));
+		const queued = { ...work, turn: { began, leftMs: 1000 } };
+		let at = 5500;
+		let looks = 0;
+		let looked: () => void = () => {};
+		const aLookOn = new Promise<void>((resolve) => {
+			looked = resolve;
+		});
+		const watch = watchCarried(queued, new AbortController().signal, {
+			everyMs: QUICK,
+			alive: () => {
+				looks += 1;
+				// The look after the mark went, whose limit is read just after.
+				if (looks === 2) looked();
+				return true;
+			},
+			now: () => at,
+			stop: () => {},
+		});
+		// Its first look, as the watch started, read the mark.
+		unlinkSync(began);
+		at = 6000;
+		await aLookOn;
+		watch.handed();
+		expect((await watch.ended).how, "at its limit from the turn").toBe(
+			"timed-out",
+		);
+	});
+
+	// As a hand-on, a park or a restart starts one, after the queue dropped
+	// the job and its mark both.
+	it("keeps a limit from its first look when its turn's job and mark are gone", async () => {
+		const work = await carried();
+		const queued = {
+			...work,
+			turn: { began: `${work.keep}.began`, leftMs: 1000 },
+		};
+		let at = 5000;
+		let looks = 0;
+		let looked: () => void = () => {};
+		const aLookOn = new Promise<void>((resolve) => {
+			looked = resolve;
+		});
+		const watch = watchCarried(queued, new AbortController().signal, {
+			everyMs: QUICK,
+			alive: () => {
+				looks += 1;
+				if (looks === 2) looked();
+				return true;
+			},
+			now: () => at,
+			stop: () => {},
+		});
+		// Its first look, as the watch started, read the turn as begun.
+		at = 6000;
+		await aLookOn;
+		watch.handed();
+		expect((await watch.ended).how, "at its limit from that look").toBe(
+			"timed-out",
+		);
+	});
+
 	it("lets it run on when it moves again", async () => {
 		const work = await carried();
 		const stopped: CarriedShell[] = [];
@@ -237,6 +463,22 @@ describe("carried work", () => {
 		expect(
 			isCarriedShell({ ...(await carried()), dumps: "yes" }),
 			"one that says it otherwise",
+		).toBe(false);
+	});
+
+	it("carries a turn only as its mark and the limit it has left", async () => {
+		const turn = { began: "/queue/j1.began", leftMs: 60_000 };
+		expect(
+			isCarriedShell({ ...(await carried()), turn }),
+			"one waiting its turn",
+		).toBe(true);
+		expect(
+			isCarriedShell({ ...(await carried()), turn: { began: turn.began } }),
+			"a turn with no limit",
+		).toBe(false);
+		expect(
+			isCarriedShell({ ...(await carried()), turn: "soon" }),
+			"a turn said otherwise",
 		).toBe(false);
 	});
 });

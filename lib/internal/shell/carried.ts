@@ -15,12 +15,21 @@
  * mark; from the first look, as the call is taken up, on. A Mac's `ps`
  * shows no environment for Apple's own /bin/bash, so there the shell's
  * command line carries the mark instead (darwin-ps.ts).
+ *
+ * A call the machine's queue still holds hasn't begun its run, and its
+ * limit measures the run (clock.ts). Carried with a deadline fixed as it
+ * parked, its wait spent that limit: on 1 December two World pushes,
+ * 11th and 16th in line, were stopped at their 1600 s having never run.
+ * So such a call carries its turn's mark and the time it has left, and
+ * its limit counts only once the mark is written.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { access, stat } from "node:fs/promises";
 import type { CarriedWork } from "../../jobs/index.ts";
 import { callShellNow } from "./darwin-ps.ts";
 import { endOf, outputOf, rollIfFull } from "./kept.ts";
+import { isMissing } from "./kept-removal.ts";
 import { CALL_VARIABLE, reap } from "./reap.ts";
 
 /** What a host needs to take up a bash call another pi started. */
@@ -36,6 +45,8 @@ export interface CarriedShell extends CarriedWork {
 	readonly startedAt: number;
 	/** When its time limit runs out, if it had one. */
 	readonly deadline?: number;
+	/** Its limit, for one carried before its turn in the machine's queue. */
+	readonly turn?: CarriedTurn;
 	/**
 	 * Its command prints the environment, as the process that started it
 	 * read it, so its end is read as a dump wherever it is said.
@@ -43,13 +54,32 @@ export interface CarriedShell extends CarriedWork {
 	readonly dumps?: boolean;
 }
 
+/**
+ * The limit of a call carried while it waits its turn: it runs `leftMs`
+ * from when its shell writes the mark at `began`, and not before.
+ */
+export interface CarriedTurn {
+	readonly began: string;
+	readonly leftMs: number;
+}
+
+/** Whether `turn` is a carried call's turn, or none. */
+function isTurnOrNone(turn: unknown): turn is CarriedTurn | undefined {
+	if (turn === undefined) return true;
+	if (typeof turn !== "object" || turn === null) return false;
+	return (
+		"began" in turn &&
+		typeof turn.began === "string" &&
+		"leftMs" in turn &&
+		typeof turn.leftMs === "number"
+	);
+}
+
 /** Whether carried work is a bash call this code can take up. */
 export function isCarriedShell(work: unknown): work is CarriedShell {
 	if (typeof work !== "object" || work === null) return false;
-	const { kind, keep, pid, mark, startedAt, deadline, dumps } = work as Record<
-		string,
-		unknown
-	>;
+	const { kind, keep, pid, mark, startedAt, deadline, turn, dumps } =
+		work as Record<string, unknown>;
 	return (
 		kind === "shell" &&
 		typeof keep === "string" &&
@@ -57,6 +87,7 @@ export function isCarriedShell(work: unknown): work is CarriedShell {
 		typeof mark === "string" &&
 		typeof startedAt === "number" &&
 		(deadline === undefined || typeof deadline === "number") &&
+		isTurnOrNone(turn) &&
 		(dumps === undefined || typeof dumps === "boolean")
 	);
 }
@@ -199,16 +230,144 @@ export function provedCall(
  */
 export const CALLS_WATCHED_MS = 24 * 60 * 60 * 1000;
 
+/** When the mark at `path` was written, or nothing while it isn't there. */
+export function beganAt(path: string): number | undefined {
+	try {
+		return statSync(path).mtimeMs;
+	} catch {
+		// Not written: the turn hasn't come, so no limit counts yet.
+		return undefined;
+	}
+}
+
+/** {@link beganAt}, read off the thread. */
+export async function beganAtOff(path: string): Promise<number | undefined> {
+	try {
+		return (await stat(path)).mtimeMs;
+	} catch {
+		// Not written: the turn hasn't come, so no limit counts yet.
+		return undefined;
+	}
+}
+
+/** The turns' marks a watch has read, each kept once read. */
+export interface TurnsRead {
+	/** When the mark at `path` was written, as {@link beganAt}, kept once read. */
+	began(path: string): number | undefined;
+	/** {@link TurnsRead.began}, read off the thread. */
+	beganOff(path: string): Promise<number | undefined>;
+}
+
+/** The ending a turn's mark has, beside its job's `.job` (folder.ts). */
+const MARK_ENDING = ".began";
+
+/**
+ * The `.job` beside a turn's mark, which its queue keeps until it drops
+ * the job, or nothing for a mark not named as a queue names one.
+ */
+function jobOf(mark: string): string | undefined {
+	return mark.endsWith(MARK_ENDING)
+		? `${mark.slice(0, -MARK_ENDING.length)}.job`
+		: undefined;
+}
+
+/**
+ * Whether a turn's job is gone from its queue. Its shell waits only while
+ * its `.job` is there (turn.ts), so a job gone has had its turn begin;
+ * the queue drops the mark with the job, or sweeps it soon after. Only
+ * a job its folder says isn't there is gone: one that can't be read for
+ * any other reason may still wait, and a turn read as begun stays so.
+ */
+function jobGone(mark: string): boolean {
+	const job = jobOf(mark);
+	if (job === undefined) return false;
+	try {
+		statSync(job);
+		return false;
+	} catch (error) {
+		return isMissing(error);
+	}
+}
+
+/** {@link jobGone}, read off the thread. */
+async function jobGoneOff(mark: string): Promise<boolean> {
+	const job = jobOf(mark);
+	if (job === undefined) return false;
+	try {
+		await access(job);
+		return false;
+	} catch (error) {
+		return isMissing(error);
+	}
+}
+
+/**
+ * A watch's reading of the turns' marks, which keeps each once read:
+ * the queue deletes a job's mark with the job, and a call that runs on
+ * after that keeps its limit rather than losing it. A watch that starts
+ * only after both are gone, as one a hand-on, a park or a restart starts
+ * does, reads the turn as begun at its first look, so the call keeps a
+ * limit, late by at most how long before that look its turn began.
+ */
+export function turnsRead(now: () => number = Date.now): TurnsRead {
+	const seen = new Map<string, number>();
+	const kept = (path: string, at: number | undefined): number | undefined => {
+		if (at !== undefined) seen.set(path, at);
+		return at;
+	};
+	return {
+		began: (path) =>
+			seen.get(path) ??
+			kept(path, beganAt(path) ?? (jobGone(path) ? now() : undefined)),
+		beganOff: async (path) =>
+			seen.get(path) ??
+			kept(
+				path,
+				(await beganAtOff(path)) ??
+					((await jobGoneOff(path)) ? now() : undefined),
+			),
+	};
+}
+
+/**
+ * When a call's time limit runs out: its deadline, or for one carried
+ * before its turn, the time it had left from its turn's mark, and none
+ * while that mark isn't written. `began` reads the mark.
+ */
+export function deadlineOf(
+	work: Pick<CarriedShell, "deadline" | "turn">,
+	began: (path: string) => number | undefined = beganAt,
+): number | undefined {
+	if (work.deadline !== undefined) return work.deadline;
+	if (work.turn === undefined) return undefined;
+	const at = began(work.turn.began);
+	return at === undefined ? undefined : at + work.turn.leftMs;
+}
+
+/** {@link deadlineOf}, its mark read off the thread by `began`. */
+export async function deadlineOff(
+	work: Pick<CarriedShell, "deadline" | "turn">,
+	began: (path: string) => Promise<number | undefined> = beganAtOff,
+): Promise<number | undefined> {
+	if (work.deadline !== undefined || work.turn === undefined)
+		return work.deadline;
+	const at = await began(work.turn.began);
+	return deadlineOf(work, () => at);
+}
+
 /**
  * Whether a call is still within its watch: before its time limit, and
  * within {@link CALLS_WATCHED_MS} of its start. A park carries only such
- * a call, since past either its watch would wake it at once.
+ * a call, since past either its watch would wake it at once. `began`
+ * reads a queued call's turn mark (deadlineOf).
  */
 export function withinWatch(
-	work: Pick<CarriedShell, "startedAt" | "deadline">,
+	work: Pick<CarriedShell, "startedAt" | "deadline" | "turn">,
 	now: number = Date.now(),
+	began: (path: string) => number | undefined = beganAt,
 ): boolean {
-	if (work.deadline !== undefined && now >= work.deadline) return false;
+	const deadline = deadlineOf(work, began);
+	if (deadline !== undefined && now >= deadline) return false;
 	return now - work.startedAt < CALLS_WATCHED_MS;
 }
 
@@ -256,6 +415,7 @@ export function watchCarried(
 	const now = options.now ?? Date.now;
 	const isAlive = options.alive ?? alive;
 	const stop = options.stop ?? stopCarried;
+	const turns = turnsRead(now);
 	let settle: (end: CarriedEnd) => void = () => {};
 	const ended = new Promise<CarriedEnd>((resolve) => {
 		settle = resolve;
@@ -287,7 +447,8 @@ export function watchCarried(
 			);
 			return;
 		}
-		if (work.deadline !== undefined && now() >= work.deadline) {
+		const deadline = deadlineOf(work, turns.began);
+		if (deadline !== undefined && now() >= deadline) {
 			stop(work);
 			done({ how: "timed-out", output: outputOf(work.keep) });
 		}

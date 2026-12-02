@@ -1,3 +1,9 @@
+/**
+ * The shells a host carries across a move or a restart, and the watch
+ * it keeps over each. Long because the move, a Mac's carry and the
+ * watch over what a restart kept all read the same records, and they
+ * share the fixtures that write them.
+ */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -5,6 +11,8 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	unlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -543,6 +551,52 @@ describe("carried shells", () => {
 			expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
 		});
 
+		it("leaves one waiting its turn past its limit", async () => {
+			const began = join(stateDir, "j1.began");
+			writeFileSync(join(stateDir, "j1.job"), "");
+			keptEarlier(call(shell("m1", { turn: { began, leftMs: 60_000 } })));
+			const look = watched(() => false);
+			now += 120_000;
+			await look();
+			expect(stopped, "still waiting its turn").toEqual([]);
+			now += 120_000;
+			await look();
+			expect(stopped, "still waiting, a limit on from that look").toEqual([]);
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			now += 60_000;
+			await look();
+			expect(stopped, "at its limit from the turn").toHaveLength(1);
+			expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
+		});
+
+		// The queue deletes a job's mark with the job, while its call may run on.
+		it("keeps one's limit from the turn once its mark is gone", async () => {
+			const began = join(stateDir, "j1.began");
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			keptEarlier(call(shell("m1", { turn: { began, leftMs: 60_000 } })));
+			const look = watched(() => false);
+			await look();
+			expect(stopped, "within its limit from the turn").toEqual([]);
+			unlinkSync(began);
+			now += 60_000;
+			await look();
+			expect(stopped, "at its limit from the turn").toHaveLength(1);
+		});
+
+		// A restart's watch may start after the queue dropped both.
+		it("keeps one's limit from its first look once its turn's job and mark are gone", async () => {
+			const began = join(stateDir, "j1.began");
+			keptEarlier(call(shell("m1", { turn: { began, leftMs: 60_000 } })));
+			const look = watched(() => false);
+			await look();
+			expect(stopped, "within its limit from that look").toEqual([]);
+			now += 60_000;
+			await look();
+			expect(stopped, "at its limit from that look").toHaveLength(1);
+		});
+
 		describe("a call recorded as it ran, whose pi has gone", () => {
 			const stray = (work: CarriedShell, session = "s1"): KeptJob => ({
 				session,
@@ -578,6 +632,63 @@ describe("carried shells", () => {
 				await look();
 				expect(stopped).toEqual([work]);
 				expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
+			});
+
+			// On 1 December two World pushes, 11th and 16th in the machine's
+			// queue, were stopped here at their 1600 s having never run.
+			it("spends none of its limit while it waits its turn, and counts it from the turn", async () => {
+				const began = join(stateDir, "j1.began");
+				writeFileSync(join(stateDir, "j1.job"), "");
+				const work = shell("m1", {
+					startedAt: now,
+					turn: { began, leftMs: 60_000 },
+				});
+				const look = watched(() => false, { recorded: () => [stray(work)] });
+				now += 120_000;
+				await look();
+				expect(stopped, "still waiting its turn").toEqual([]);
+				now += 120_000;
+				await look();
+				expect(stopped, "still waiting, a limit on from that look").toEqual([]);
+				writeFileSync(began, "");
+				utimesSync(began, new Date(now), new Date(now));
+				now += 59_000;
+				await look();
+				expect(stopped, "within its limit from the turn").toEqual([]);
+				now += 1000;
+				await look();
+				expect(stopped, "at its limit from the turn").toEqual([work]);
+				expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
+			});
+
+			it("keeps its limit from the turn once its mark is gone", async () => {
+				const began = join(stateDir, "j1.began");
+				writeFileSync(began, "");
+				utimesSync(began, new Date(now), new Date(now));
+				const work = shell("m1", {
+					startedAt: now,
+					turn: { began, leftMs: 60_000 },
+				});
+				const look = watched(() => false, { recorded: () => [stray(work)] });
+				await look();
+				expect(stopped, "within its limit from the turn").toEqual([]);
+				unlinkSync(began);
+				now += 60_000;
+				await look();
+				expect(stopped, "at its limit from the turn").toEqual([work]);
+			});
+
+			it("keeps its limit from its first look once its turn's job and mark are gone", async () => {
+				const work = shell("m1", {
+					startedAt: now,
+					turn: { began: join(stateDir, "j1.began"), leftMs: 60_000 },
+				});
+				const look = watched(() => false, { recorded: () => [stray(work)] });
+				await look();
+				expect(stopped, "within its limit from that look").toEqual([]);
+				now += 60_000;
+				await look();
+				expect(stopped, "at its limit from that look").toEqual([work]);
 			});
 
 			// The kept folder is read off the thread the host's conversations
