@@ -1337,6 +1337,31 @@ describe("writesInBash", () => {
 		).toEqual(["change", "start"]);
 	});
 
+	it("holds a line whose unquoted text spends the lookahead as unreadable", () => {
+		// A `$'...'` string is one step of the raw line's lookahead, but each
+		// apostrophe it decodes is several of the unquoted text's, which its
+		// heredocs are read from: past the bounds there, they are guessed.
+		const quotes = `$'${"\\'".repeat(1200)}'`;
+		for (const command of [
+			`((echo ${quotes}) )\ncat <<EOF\n$(pi -p go)\nEOF`,
+			`((echo ${quotes}) ); git push origin a`,
+		]) {
+			expect(
+				writesInBash(command, "/tmp").filter(
+					(w) => w.action === "line too deep to read",
+				),
+				command.slice(0, 40),
+			).toHaveLength(2);
+		}
+		expect(
+			writesInBash(
+				`((echo $'${"\\'".repeat(50)}') ); git push origin a`,
+				"/tmp",
+			).map((w) => w.action),
+			"a line within the bounds both ways is read",
+		).toEqual(["git push"]);
+	});
+
 	it("sees past a wrapper's options that take a value", () => {
 		const actions = (command: string) =>
 			writesInBash(command, HERE).map((write) => write.action);

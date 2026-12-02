@@ -79,6 +79,19 @@ describe("the write guard", () => {
 		expect(verdict?.refuse).toContain("Only Joel resumes");
 	});
 
+	it("tells a line it couldn't read how to go, not to name where it goes", async () => {
+		const verdict = await judge(
+			call("bash", {
+				// The push is held too, and found first.
+				command: `(( $( : ${"x".repeat(5000)} ) )) ; git push origin fix-it`,
+			}),
+			machine([live]),
+		);
+		expect(verdict?.refuse).toContain("holds this line too deep to read");
+		expect(verdict?.refuse).toContain("split it into shorter commands");
+		expect(verdict?.refuse).not.toContain("name the change or repository");
+	});
+
 	it("lets the session's other work through", async () => {
 		const judging = machine([live]);
 		expect(
