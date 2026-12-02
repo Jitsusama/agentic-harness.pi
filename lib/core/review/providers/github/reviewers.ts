@@ -1,11 +1,11 @@
 /**
  * Who a pull request's review request names, as GitHub takes it and as
- * it reads back.
+ * it answers.
  *
  * On 1 December a request for the team `Shopify/acheloians` went out as a
  * user login, GitHub added nobody, and the tool said it had asked; two
  * pull requests sat a day with no reviewer. So a team goes as a team, and
- * the request is believed only once the pull request lists it.
+ * the request is believed only for the names GitHub's answer lists.
  */
 
 /** A request split the way GitHub's route wants it. */
@@ -20,12 +20,19 @@ export interface ReviewerRequest {
 	elsewhere: string[];
 }
 
+/** The logins and team slugs an answer lists as requested, lowercased. */
+export interface Listed {
+	users: Set<string>;
+	teams: Set<string>;
+}
+
 /**
  * Split what the caller named into users and teams.
  *
  * A name with a slash is a team, `org/slug`, and GitHub takes only the
  * slug, and only of the repo's own organization. A leading `@` is how
- * people write either, so it is dropped.
+ * people write either, so it is dropped. A name given twice, in any
+ * case, is asked once.
  */
 export function reviewerRequest(
 	actors: string[],
@@ -41,53 +48,69 @@ export function reviewerRequest(
 		const name = actor.trim().replace(/^@/, "");
 		const slash = name.indexOf("/");
 		if (slash === -1) {
+			const key = `user:${name.toLowerCase()}`;
+			if (request.askedAs.has(key)) continue;
 			request.users.push(name);
-			request.askedAs.set(`user:${name.toLowerCase()}`, actor);
+			request.askedAs.set(key, actor);
 			continue;
 		}
 		const org = name.slice(0, slash);
 		const slug = name.slice(slash + 1);
 		if (org.toLowerCase() !== owner.toLowerCase()) {
-			request.elsewhere.push(actor);
+			if (!request.elsewhere.includes(actor)) request.elsewhere.push(actor);
 			continue;
 		}
+		const key = `team:${slug.toLowerCase()}`;
+		if (request.askedAs.has(key)) continue;
 		request.teams.push(slug);
-		request.askedAs.set(`team:${slug.toLowerCase()}`, actor);
+		request.askedAs.set(key, actor);
 	}
 	return request;
 }
 
 /**
- * Which of the request the pull request doesn't list, from the answer to
- * its `requested_reviewers` route.
+ * Whom the request's own answer lists, when it is the pull request GitHub
+ * documents it as answering with.
  *
- * Logins and slugs are compared without case, as GitHub compares them.
- * An answer that isn't the shape GitHub documents lists nobody, so every
- * name asked for reads as missing rather than as asked.
+ * This is the evidence read first, since it is the request's own result:
+ * a team that assigns its reviews to members swaps itself for them only
+ * afterwards, so a later read wouldn't list it. An answer of another
+ * shape, or none, says nothing, and the list is read again instead.
  */
-export function reviewersMissing(
-	request: ReviewerRequest,
-	answer: unknown,
-): string[] {
-	const listed = new Set([
-		...namesIn(answer, "users", "login").map((login) => `user:${login}`),
-		...namesIn(answer, "teams", "slug").map((slug) => `team:${slug}`),
-	]);
-	return [...request.askedAs]
-		.filter(([key]) => !listed.has(key))
-		.map(([, actor]) => actor);
+export function listedByRequest(answer: string): Listed | undefined {
+	const pull = parsed(answer);
+	if (pull === undefined) return undefined;
+	return listedUnder(pull, "requested_reviewers", "requested_teams");
 }
 
-/** The lowercased `field` of each entry under `list`, where there is one. */
-function namesIn(answer: unknown, list: string, field: string): string[] {
-	if (typeof answer !== "object" || answer === null) return [];
-	const entries: unknown = Reflect.get(answer, list);
-	if (!Array.isArray(entries)) return [];
-	return entries.flatMap((entry: unknown) => {
-		if (typeof entry !== "object" || entry === null) return [];
-		const name: unknown = Reflect.get(entry, field);
-		return typeof name === "string" ? [name.toLowerCase()] : [];
-	});
+/**
+ * Whom the pull request's `requested_reviewers` route lists. An answer
+ * not of the shape GitHub documents lists nobody, so every name asked
+ * for reads as missing rather than as asked.
+ */
+export function listedNow(answer: string): Listed {
+	const list = parsed(answer);
+	return (
+		(list === undefined ? undefined : listedUnder(list, "users", "teams")) ?? {
+			users: new Set(),
+			teams: new Set(),
+		}
+	);
+}
+
+/** Which of the request isn't listed, compared without case as GitHub does. */
+export function reviewersMissing(
+	request: ReviewerRequest,
+	listed: Listed,
+): string[] {
+	return [...request.askedAs]
+		.filter(([key]) => {
+			const [kind, name] = [key.slice(0, 5), key.slice(5)];
+			return kind === "user:"
+				? !listed.users.has(name)
+				: !listed.teams.has(name);
+		})
+		.map(([, actor]) => actor);
 }
 
 /**
@@ -95,19 +118,19 @@ function namesIn(answer: unknown, list: string, field: string): string[] {
  * who was asked and who wasn't, and the likely way it went wrong.
  */
 export function reviewersRefused(
-	asked: string[],
+	request: ReviewerRequest,
 	missing: string[],
-	elsewhere: string[],
 	repo: string,
 ): string {
-	const took = asked.filter(
-		(actor) => !missing.includes(actor) && !elsewhere.includes(actor),
+	const took = [...request.askedAs.values()].filter(
+		(actor) => !missing.includes(actor),
 	);
+	const { elsewhere } = request;
 	const parts = [
 		took.length > 0 ? `asked ${took.join(", ")}` : "asked nobody",
 		...(missing.length > 0
 			? [
-					`${repo} doesn't list ${missing.join(", ")} as requested after the request, so GitHub didn't add them: a reviewer must be a collaborator, and a team must have access to the repository`,
+					`${repo} doesn't list ${missing.join(", ")} as requested, so GitHub didn't add them: a reviewer must be a collaborator, and a team must have access to the repository`,
 				]
 			: []),
 		...(elsewhere.length > 0
@@ -117,4 +140,43 @@ export function reviewersRefused(
 			: []),
 	];
 	return `${parts.join("; ")}.`;
+}
+
+/** JSON's value, or undefined where the text isn't JSON. */
+function parsed(text: string): unknown {
+	if (text.trim() === "") return undefined;
+	try {
+		return JSON.parse(text);
+	} catch {
+		// Text that isn't JSON lists nobody, which the caller says.
+		return undefined;
+	}
+}
+
+/**
+ * The lowercased logins under `users` and slugs under `teams`, when both
+ * are lists; undefined otherwise.
+ */
+function listedUnder(
+	answer: unknown,
+	users: string,
+	teams: string,
+): Listed | undefined {
+	if (typeof answer !== "object" || answer === null) return undefined;
+	const people: unknown = Reflect.get(answer, users);
+	const groups: unknown = Reflect.get(answer, teams);
+	if (!(Array.isArray(people) && Array.isArray(groups))) return undefined;
+	return {
+		users: new Set(namesIn(people, "login")),
+		teams: new Set(namesIn(groups, "slug")),
+	};
+}
+
+/** The lowercased `field` of each entry, where there is one. */
+function namesIn(entries: unknown[], field: string): string[] {
+	return entries.flatMap((entry: unknown) => {
+		if (typeof entry !== "object" || entry === null) return [];
+		const name: unknown = Reflect.get(entry, field);
+		return typeof name === "string" ? [name.toLowerCase()] : [];
+	});
 }

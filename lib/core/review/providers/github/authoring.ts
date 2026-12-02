@@ -34,6 +34,10 @@ import type {
 import { githubChange, ownerRepoFromKey } from "./claims.ts";
 import { labelsAndAssignees } from "./fields.ts";
 import {
+	type Listed,
+	listedByRequest,
+	listedNow,
+	type ReviewerRequest,
 	reviewerRequest,
 	reviewersMissing,
 	reviewersRefused,
@@ -499,42 +503,55 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 			const slug = slugOf(ref.repo);
 			const route = `repos/${slug}/pulls/${ref.id}/requested_reviewers`;
 			const request = reviewerRequest(actors, slug.split("/")[0] ?? "");
-			if (request.askedAs.size > 0) {
-				await send(
-					"POST",
-					route,
-					{
-						...(request.users.length > 0 ? { reviewers: request.users } : {}),
-						...(request.teams.length > 0
-							? { team_reviewers: request.teams }
-							: {}),
-					},
-					`requesting reviewers on pull request ${ref.id}`,
-				);
-			}
-			// GitHub has answered a request it didn't carry out as if it had,
-			// so the pull request's own list is what says who was asked.
 			const missing =
 				request.askedAs.size > 0
-					? reviewersMissing(
-							request,
-							JSON.parse(
-								await run(
-									exec,
-									"gh",
-									["api", route],
-									`reading the reviewers requested on pull request ${ref.id}`,
-								),
-							),
-						)
+					? reviewersMissing(request, await askFor(route, request, ref))
 					: [];
 			if (missing.length > 0 || request.elsewhere.length > 0) {
-				throw new Error(
-					reviewersRefused(actors, missing, request.elsewhere, slug),
-				);
+				throw new Error(reviewersRefused(request, missing, slug));
 			}
 		},
 	};
+
+	/**
+	 * Send the request, and say whom GitHub lists as asked.
+	 *
+	 * GitHub has answered a request it didn't carry out as if it had, so
+	 * success is read from the pull request it answers with, or, where it
+	 * answers with nothing of that shape, from the list read again.
+	 */
+	async function askFor(
+		route: string,
+		request: ReviewerRequest,
+		ref: ChangeRef,
+	): Promise<Listed> {
+		const answer = await send(
+			"POST",
+			route,
+			{
+				...(request.users.length > 0 ? { reviewers: request.users } : {}),
+				...(request.teams.length > 0 ? { team_reviewers: request.teams } : {}),
+			},
+			`requesting reviewers on pull request ${ref.id}`,
+		);
+		const listed = listedByRequest(answer);
+		if (listed !== undefined) return listed;
+		try {
+			return listedNow(
+				await run(
+					exec,
+					"gh",
+					["api", route],
+					`reading the reviewers requested on pull request ${ref.id}`,
+				),
+			);
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			throw new Error(
+				`GitHub took the request for ${[...request.askedAs.values()].join(", ")} without saying whom it reached, and reading the pull request's list failed, so whether they were asked isn't known: ${reason}`,
+			);
+		}
+	}
 
 	/**
 	 * The change a create made, when the create answered with nothing.
