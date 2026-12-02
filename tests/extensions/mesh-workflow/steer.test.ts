@@ -7,6 +7,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
@@ -16,11 +17,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	ANSWER_GONE,
+	ANSWER_NOT_TAKEN,
+	ANSWER_TAKEN,
 	answerLookSteered,
 	answerSteered,
 	createSteering,
 	LOOK_GONE,
 	LOOK_TAKES_CHOICES,
+	markAnswer,
 	steerDelivery,
 	steerText,
 } from "../../../extensions/mesh-workflow/steer.ts";
@@ -32,8 +36,13 @@ import {
 	sessionWants,
 	wantId,
 } from "../../../lib/internal/session/wants.ts";
-import { looksIn, pointAt } from "../../../lib/mesh/looks/looks.ts";
+import {
+	looksIn,
+	pointAt,
+	withdrawLook,
+} from "../../../lib/mesh/looks/looks.ts";
 import { inboxOf, type Steer, steerFrom } from "../../../lib/mesh/steer.ts";
+import { talkFile } from "../../../lib/mesh/talk.ts";
 
 const AT = new Date("2026-11-12T06:00:00.000Z");
 const WANT = wantId("question", AT.toISOString());
@@ -293,6 +302,46 @@ describe("a look answered from the launcher", () => {
 		expect(looksIn(looks)[0]?.state, "still his to pick").toBe("waiting");
 	});
 
+	// WCJQSG's b49dc87a: 8PAZIP took a look back, his pick came 25
+	// minutes later, and only a screen notice said so.
+	it("tells the agent a pick that came after its look was taken back", () => {
+		const id = asking();
+		withdrawLook(
+			looks,
+			{ session: "s1", address: "85PKB2", quest: "Q1" },
+			"page",
+			"https://example.com/draft",
+		);
+		const said: string[] = [];
+		const told: string[] = [];
+
+		answerLookSteered(
+			answer(id, "Posted"),
+			looks,
+			{ session: "s1" },
+			(text) => said.push(text),
+			(text) => told.push(text),
+		);
+		answerLookSteered(
+			answer(id, "Posted"),
+			looks,
+			{ session: "s3", quest: "Q2" },
+			(text) => said.push(text),
+			(text) => told.push(text),
+		);
+
+		expect(said, "the agent hears it, the other quest's nothing").toEqual([
+			expect.stringMatching(
+				/Joel answered .*"The reply to Sam", after it was taken back, so nothing on their list took it\..*They picked: Posted\./,
+			),
+		]);
+		expect(told, "the window still says nothing was answered").toEqual([
+			LOOK_GONE,
+			LOOK_GONE,
+		]);
+		expect(looksIn(looks)[0]?.how, "left as taken back").toBe("taken back");
+	});
+
 	it("answers nothing for another quest's look, or one no longer waiting", () => {
 		const id = asking();
 		const said: string[] = [];
@@ -328,6 +377,47 @@ describe("a look answered from the launcher", () => {
 			LOOK_GONE,
 		]);
 		expect(looksIn(looks)[0]?.answer, "the first answer stands").toBe("Posted");
+	});
+});
+
+// WCJQSG's b49dc87a: every answer read "not taken up", taken or not,
+// since only a talk's replies mark what the person said.
+describe("an answer's talk", () => {
+	let inbox: string;
+	afterEach(() => rmSync(inbox, { recursive: true, force: true }));
+	const stages = (talk: string) =>
+		readFileSync(talkFile(inbox, talk), "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line));
+
+	it("says an answer taken was delivered and answered", () => {
+		inbox = mkdtempSync(join(tmpdir(), "inbox-"));
+
+		markAnswer(inbox, "said-1-ab", "s1", true, AT);
+
+		expect(stages("said-1-ab")).toEqual([
+			{ stage: "delivered", session: "s1", text: "", at: AT.toISOString() },
+			{ stage: "replied", text: ANSWER_TAKEN, at: AT.toISOString() },
+		]);
+	});
+
+	it("says nothing took an answer nothing waited for", () => {
+		inbox = mkdtempSync(join(tmpdir(), "inbox-"));
+
+		markAnswer(inbox, "said-2-cd", "s1", false, AT);
+
+		expect(stages("said-2-cd")).toEqual([
+			{ stage: "failed", why: ANSWER_NOT_TAKEN, at: AT.toISOString() },
+		]);
+	});
+
+	it("writes nothing under a talk id that could leave the replies folder", () => {
+		inbox = mkdtempSync(join(tmpdir(), "inbox-"));
+
+		markAnswer(inbox, "../escape", "s1", true, AT);
+
+		expect(readdirSync(inbox)).toEqual([]);
 	});
 });
 

@@ -16,7 +16,10 @@ import { type FSWatcher, watch } from "node:fs";
 import { withSession } from "../../lib/core/session/index.ts";
 import { automatedHeader } from "../../lib/internal/automated.ts";
 import { coalescing } from "../../lib/internal/process/single-flight.ts";
-import { answerWant } from "../../lib/internal/session/wants.ts";
+import {
+	answerWant,
+	type GivenAnswer,
+} from "../../lib/internal/session/wants.ts";
 import { answerLook, type Look, looksIn } from "../../lib/mesh/looks/looks.ts";
 import {
 	ASKING_FROM_OUTSIDE,
@@ -31,6 +34,7 @@ import {
 	FROM_PERSON,
 	isFromPerson,
 } from "../../lib/mesh/steer-who.ts";
+import { isTalkId, sayTalk } from "../../lib/mesh/talk.ts";
 
 /** What steering needs from the session it delivers to. */
 export interface SteeringHost {
@@ -236,19 +240,21 @@ export const ANSWER_GONE =
 /**
  * Give an `answer` steer to the open ask its want names, in `session`,
  * since a watcher's callback may run outside the session it serves.
- * When the ask has moved on, `tell` says so on screen.
+ * When the ask has moved on, `tell` says so on screen. Answers whether
+ * the ask took it.
  */
 export function answerSteered(
 	steer: Steer,
 	session: string | undefined,
 	tell: (text: string) => void,
-): void {
+): boolean {
 	const { want, given } = steer;
 	const taken =
 		want !== undefined &&
 		given !== undefined &&
 		withSession(session, () => answerWant(want, given));
 	if (!taken) tell(ANSWER_GONE);
+	return taken;
 }
 
 /** What the window says of an answer that came for a look now gone. */
@@ -273,7 +279,10 @@ export interface Answering {
  * resolves with what the person picked, and `say` hands it to the agent.
  * A look of this session's, or of its quest's, since a session gone is
  * answered by the one on its quest now. When the look no longer waits
- * or isn't this session's to answer, `tell` says so on screen.
+ * or isn't this session's to answer, `tell` says so on screen; when it
+ * was this session's and left his list unanswered, the agent hears the
+ * pick too, since nothing else will act on it. Answers whether the
+ * agent heard it.
  */
 export function answerLookSteered(
 	steer: Steer,
@@ -281,7 +290,7 @@ export function answerLookSteered(
 	answering: Answering,
 	say: (text: string) => void,
 	tell: (text: string) => void,
-): void {
+): boolean {
 	const { look: id, given } = steer;
 	const look = looksIn(looks).find((one) => one.id === id);
 	const ours =
@@ -292,14 +301,20 @@ export function answerLookSteered(
 		ours && given !== undefined ? answerLook(looks, look.id, given) : undefined;
 	if (!answered) {
 		const waits = look?.state === "waiting" || look?.state === "opened";
+		// He picked on a look this session took off his list before the
+		// pick came: the agent hears it, since only it can still act on it
+		// (WCJQSG's b49dc87a, 8PAZIP's pick of 1 Dec lost to a screen notice).
+		const late = ours && !waits && given !== undefined && !wasAnswered(look);
+		if (late) say(lateAnswerText(look, given, steer.from));
 		tell(
 			ours && waits && given !== undefined && "other" in given
 				? LOOK_TAKES_CHOICES
 				: LOOK_GONE,
 		);
-		return;
+		return late;
 	}
 	say(lookAnswerText(answered, steer.from));
+	return true;
 }
 
 /** What the agent reads of the person's answer to a look. */
@@ -319,6 +334,70 @@ export function lookAnswerText(look: Look, from?: string): string {
 		? ` The look said this would follow, though his list may not have shown it, so it is no yes to it: ${picked.follows}`
 		: "";
 	return `[${asker(from)} answered from outside this window what this session put on their look list, "${look.title}".${asked} ${said}${promised} Act on it, and take nothing back: the look is already off their list.]`;
+}
+
+/** What an answer's talk says the session made of it, when it took it. */
+export const ANSWER_TAKEN = "Taken: this session has the answer.";
+
+/** Why an answer's talk says it failed, when nothing took it. */
+export const ANSWER_NOT_TAKEN =
+	"nothing here waits for it any more, so nothing took it";
+
+/**
+ * Mark an answer under the talk the node gave it, as a talk is marked,
+ * so the person's list says it was taken, or that nothing took it,
+ * rather than leaving every answer "not taken up" (KP0L6A, 2 Dec).
+ */
+export function markAnswer(
+	inbox: string,
+	talk: string,
+	session: string,
+	taken: boolean,
+	at: Date = new Date(),
+): void {
+	if (!isTalkId(talk)) return;
+	try {
+		if (!taken) {
+			sayTalk(inbox, talk, { stage: "failed", why: ANSWER_NOT_TAKEN }, at);
+			return;
+		}
+		sayTalk(inbox, talk, { stage: "delivered", session, text: "" }, at);
+		sayTalk(inbox, talk, { stage: "replied", text: ANSWER_TAKEN }, at);
+	} catch {
+		// The answer stands either way; its mark only tells his list of it,
+		// and an inbox that can't be written says nothing either way.
+	}
+}
+
+/** Whether a look left the list answered, so a later pick is a second. */
+function wasAnswered(look: Look): boolean {
+	return look.how?.startsWith("answered:") === true;
+}
+
+/**
+ * What the agent reads of a pick on a look that had left the person's
+ * list some other way before it came: what he gave, and that nothing
+ * answered it there.
+ */
+export function lateAnswerText(
+	look: Look,
+	given: GivenAnswer,
+	from?: string,
+): string {
+	const picked =
+		"value" in given
+			? look.choices?.find((one) => one.value === given.value)
+			: undefined;
+	// Quoted, so his words, or a value no choice names, end where the
+	// note's own go on.
+	const said = picked
+		? `They picked: ${picked.label}.`
+		: "value" in given
+			? `They picked ${JSON.stringify(given.value)}, which it no longer offers.`
+			: `They answered in their own words: ${JSON.stringify(given.other)}.`;
+	const asked = look.ask ? ` It asked: ${look.ask}` : "";
+	const gone = look.how ? ` after it was ${look.how}` : " after it left it";
+	return `[${asker(from)} answered from outside this window what this session put on their look list, "${look.title}",${gone}, so nothing on their list took it.${asked} ${said} Act on it if it still holds, and ask again in a new look if it needs their word now.]`;
 }
 
 /** Nothing, for a look that failed: what still waits, the next one takes. */
