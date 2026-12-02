@@ -287,7 +287,9 @@ shipped and tested.
   a `host` or a `command`, goes as it says. An idle session it
   reopens, or any command that resumes a log, landing here, reopens as
   before, its holder settled first, since a second pi on one log would
-  split it. A start placed here opens in a window in its place only
+  split it. A fresh pi it starts held runs under an id minted for it
+  (`pi --session-id`), named in the answer, so a later restart finds
+  that holder. A start placed here opens in a window in its place only
   when no node was reached to ask and no earlier start under its name
   may still land; a start the node refuses in its own words, such as
   no seat being free, is refused, naming `host` and `command` as the

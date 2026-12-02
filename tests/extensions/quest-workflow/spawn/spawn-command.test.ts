@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	carryingModel,
+	namingSession,
 	resolveSpawnCommand,
 	resumeMessage,
 } from "../../../../extensions/quest-workflow/verbs/spawn-command.ts";
@@ -43,6 +44,29 @@ describe("resolveSpawnCommand", () => {
 		expect(resolveSpawnCommand("pi --model x", { id: "019abc" })).toEqual({
 			command: "pi --model x",
 		});
+	});
+});
+
+// Council 000126, A: a held fresh pi names its session, so a restart's
+// settle finds its holder.
+describe("namingSession", () => {
+	it("starts a fresh pi under the id minted for it", () => {
+		expect(namingSession("pi --model x", "019a")).toBe(
+			"pi --model x --session-id 019a",
+		);
+	});
+
+	it.each([
+		"pi --session 019abc",
+		"pi --session=019abc",
+		"pi --session-id 019abc",
+		"pi -c",
+		"pi --continue --model x",
+		"pi --resume",
+		"pi -r",
+		"pi --no-session",
+	])("leaves %s its own session", (command) => {
+		expect(namingSession(command, "019a")).toBe(command);
 	});
 });
 

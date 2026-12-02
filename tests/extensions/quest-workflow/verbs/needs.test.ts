@@ -685,6 +685,24 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		});
 	});
 
+	// Council 000126, A: a held start naming no session left a restart's
+	// settle nothing to match its holder by, so it opened a second pi on
+	// its log.
+	it("starts a fresh pi held here under an id it names, so a restart finds its holder", async () => {
+		const { id, run } = await quest("Alpha");
+		joinSpawns("the test lets spawns join");
+		const asked = await nodeHere();
+
+		const result = succeeded(await run({ action: "spawn-tab", id }));
+
+		const sessionId = result.details?.sessionId;
+		expect(typeof sessionId, "the answer names its session").toBe("string");
+		expect(
+			JSON.stringify(asked[1]),
+			"the held start runs pi under it",
+		).toContain(`--session-id ${String(sessionId)}`);
+	});
+
 	it("tells it strict for a strict session's spawn, which no pi lifts", async () => {
 		const { id, run } = await quest("Alpha");
 		process.env.PI_SANDBOX = "strict";
