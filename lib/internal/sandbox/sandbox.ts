@@ -988,6 +988,7 @@ export function wrapFor(
 			};
 			makeFoldersFirst(home);
 			const offload = offloadHidden(home);
+			if ("refused" in offload) return () => refused(offload.refused);
 			setAsidePlanted();
 			const planted = plantedCache();
 			if (planted) return () => refused(planted);

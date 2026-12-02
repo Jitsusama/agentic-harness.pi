@@ -584,16 +584,21 @@ describe("the fence on a Mac", () => {
 	// A link it can't move would carry the next grant past the profile,
 	// so the whole of nix-offload's folder is denied. Root moves it anyway.
 	it.skipIf(process.getuid?.() === 0)(
-		"denies nix-offload's whole folder where a planted link can't be moved",
+		"sets a planted link aside though its folder was made read-only",
 		() => {
+			// Council 000106, A: the folder is this account's, so its mode is
+			// given back and the link moved, rather than hidden and still
+			// written through by nix-offload outside the fence.
 			const offload = join(home, ".local", "state", "nix-offload");
 			mkdirSync(offload, { recursive: true });
 			symlinkSync(join(home, ".cache"), join(offload, "granted"));
 			chmodSync(offload, 0o500);
 			try {
-				expect(onMac("fence")).toContain(
+				const text = onMac("fence");
+				expect(text).not.toContain(
 					`(deny file-read* file-write* (subpath "${offload}"))`,
 				);
+				expect(lstatSync(join(offload, "granted")).isDirectory()).toBe(true);
 			} finally {
 				chmodSync(offload, 0o700);
 				rmSync(join(home, ".local"), { recursive: true, force: true });

@@ -23,6 +23,7 @@ import {
 	settleGrantFolder,
 } from "../../../../lib/internal/fence/fence-grant-folder.ts";
 import { FENCE_HIDDEN } from "../../../../lib/internal/fence/fence-hidden.ts";
+import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
 
 describe("nix-offload's grant folder, before the fence", () => {
 	let home: string;
@@ -44,10 +45,7 @@ describe("nix-offload's grant folder, before the fence", () => {
 		mkdirSync(dirname(folder), { recursive: true });
 		symlinkSync(cache, folder);
 
-		expect(
-			settleGrantFolder(home, () => 42),
-			"settled",
-		).toBe(true);
+		expect(settleGrantFolder(home, () => 42)).toBe("settled");
 
 		expect(lstatSync(folder).isDirectory(), "a folder stands there").toBe(true);
 		const aside = readdirSync(dirname(folder)).filter((name) =>
@@ -63,7 +61,7 @@ describe("nix-offload's grant folder, before the fence", () => {
 	it("makes a missing folder for this account alone", () => {
 		mkdirSync(dirname(folder), { recursive: true });
 
-		expect(settleGrantFolder(home)).toBe(true);
+		expect(settleGrantFolder(home)).toBe("settled");
 
 		const made = lstatSync(folder);
 		expect(made.isDirectory()).toBe(true);
@@ -79,57 +77,113 @@ describe("nix-offload's grant folder, before the fence", () => {
 		expect(readdirSync(dirname(folder))).toEqual(["granted"]);
 	});
 
-	// A fenced command can chmod nix-offload's folder, and a throw here
-	// would refuse every fenced command after it, while laying the fence
-	// as the disk stands would hide nothing in it. Root reads past the
-	// mode, so it never meets the case.
+	// A fenced command can chmod nix-offload's folder, which is this
+	// account's, so its mode is given back rather than read as proof of
+	// anything. Root reads past the mode, so it never meets the case.
 	it.skipIf(process.getuid?.() === 0)(
-		"hides nix-offload's whole folder, throwing nothing, where it can't be read",
+		"gives an unreadable folder of its own back its mode, and settles",
 		() => {
 			const offload = dirname(folder);
 			mkdirSync(offload, { recursive: true });
 			chmodSync(offload, 0o000);
 			try {
-				expect(offloadHidden(home)).toEqual({
-					alsoHidden: [OFFLOAD_FOLDER],
-				});
+				expect(offloadHidden(home), "nothing hidden beyond the list").toEqual(
+					{},
+				);
+				expect(lstatSync(offload).mode & 0o700).toBe(0o700);
 			} finally {
 				chmodSync(offload, 0o700);
 			}
-			expect(readdirSync(offload)).toEqual([]);
+			expect(readdirSync(offload)).toEqual(["granted"]);
 		},
 	);
 
-	// At 0500 the link is seen but can't be moved, so the next grant would
-	// still go through it.
+	// At 0500 the link is seen but couldn't be moved, so the next grant,
+	// written outside the fence, would go through it (council 000106, A).
 	it.skipIf(process.getuid?.() === 0)(
-		"hides nix-offload's whole folder where a planted link can't be moved",
+		"sets a planted link aside though its folder was made read-only",
 		() => {
 			const offload = dirname(folder);
 			mkdirSync(offload, { recursive: true });
 			symlinkSync(join(home, ".cache"), folder);
 			chmodSync(offload, 0o500);
 			try {
-				expect(offloadHidden(home)).toEqual({
-					alsoHidden: [OFFLOAD_FOLDER],
-				});
+				expect(offloadHidden(home)).toEqual({});
 			} finally {
 				chmodSync(offload, 0o700);
 			}
-			expect(lstatSync(folder).isSymbolicLink(), "the link stands").toBe(true);
+			expect(lstatSync(folder).isDirectory(), "a folder stands there").toBe(
+				true,
+			);
 		},
 	);
 
-	it("is nix-offload's folder, which holds every hidden entry of its", () => {
-		const offloads = FENCE_HIDDEN.home.filter((entry) =>
-			entry.startsWith(OFFLOAD_FOLDER),
+	it("refuses, rather than hides, while a link it can't move stands where grants go", () => {
+		mkdirSync(dirname(folder), { recursive: true });
+		symlinkSync(join(home, ".cache"), folder);
+		const stuck = () => {
+			throw Object.assign(new Error("kept"), { code: "EPERM" });
+		};
+
+		expect(settleGrantFolder(home, Date.now, stuck)).toBe("planted");
+		expect(lstatSync(folder).isSymbolicLink(), "the link stands").toBe(true);
+	});
+
+	it("hides nix-offload's whole folder where a folder was made meanwhile", () => {
+		mkdirSync(dirname(folder), { recursive: true });
+		symlinkSync(join(home, ".cache"), folder);
+		const raced = (from: string) => {
+			rmSync(from);
+			mkdirSync(from);
+			throw Object.assign(new Error("made meanwhile"), { code: "EEXIST" });
+		};
+
+		expect(settleGrantFolder(home, Date.now, raced)).toBe("hide");
+	});
+
+	it("names nix-offload's folder as the one holding its key and grants", () => {
+		expect(OFFLOAD_FOLDER).toBe(`${dirname(GRANT_FOLDER)}/`);
+		for (const entry of [
+			".local/state/nix-offload/store_ed25519",
+			".local/state/nix-offload/nearby-granted",
+			`${GRANT_FOLDER}/`,
+		]) {
+			expect(FENCE_HIDDEN.home, entry).toContain(entry);
+			expect(entry.startsWith(OFFLOAD_FOLDER), entry).toBe(true);
+		}
+	});
+
+	// The strict fence on Linux settles the folder before it lays itself,
+	// as the Mac's does (fence-run-mac tests).
+	it("is settled by the strict fence on Linux before its text is made", () => {
+		const work = join(home, "work");
+		mkdirSync(work, { recursive: true });
+		mkdirSync(dirname(folder), { recursive: true });
+		symlinkSync(join(home, ".cache"), folder);
+
+		const made = fenceRunText(
+			{ kind: "strict", folder: work, words: ["true"] },
+			{
+				env: { PATH: process.env.PATH ?? "" },
+				home,
+				platform: "linux",
+				sandbox: {
+					kind: "fence",
+					bwrap: "bwrap",
+					landrun: "landrun",
+					grants: () => ({ read: [], write: [] }),
+				},
+			},
 		);
-		expect(offloads).toContain(`${GRANT_FOLDER}/`);
-		expect(offloads.length).toBeGreaterThan(1);
+
+		expect(made, "it lays the fence").toHaveProperty("text");
+		expect(lstatSync(folder).isDirectory(), "the link was set aside").toBe(
+			true,
+		);
 	});
 
 	it("makes nothing, and hides nothing more, where nix-offload's folder isn't there", () => {
-		expect(settleGrantFolder(home)).toBe(true);
+		expect(settleGrantFolder(home)).toBe("settled");
 
 		expect(lstatSync(dirname(folder), { throwIfNoEntry: false })).toBe(
 			undefined,

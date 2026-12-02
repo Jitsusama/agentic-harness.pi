@@ -421,6 +421,7 @@ export function fenceRunText(
 	);
 	const inner = nest ? nest.served(landlocked) : landlocked;
 	const offload = offloadHidden(home);
+	if ("refused" in offload) return offload;
 	setAsidePlanted();
 	const planted = plantedCache();
 	if (planted) return { refused: planted };
@@ -625,6 +626,7 @@ function macFenceText(
 	// where the profile never hides it.
 	makeFoldersFirst(home);
 	const offload = offloadHidden(home);
+	if ("refused" in offload) return offload;
 	// The Mac's, asked once, so the account's own temporary folder is
 	// held whatever TMPDIR this process was handed.
 	const caches = tempCodeCaches("darwin");

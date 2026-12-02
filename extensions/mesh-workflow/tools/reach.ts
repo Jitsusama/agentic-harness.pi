@@ -4,6 +4,7 @@
  */
 
 import { isAddress } from "../../../lib/mesh/address.ts";
+import { MACHINE_SENDER } from "../../../lib/mesh/crossing.ts";
 import { homeOf } from "../../../lib/mesh/group.ts";
 import type { Census } from "../../../lib/mesh/liveness.ts";
 import { clock, type Message, reaches } from "../../../lib/mesh/message.ts";
@@ -103,9 +104,12 @@ export function reach(
 	const unknown = unheard
 		.filter((group) => !known.includes(group))
 		.map((group) => group.slice(1));
+	// The crossing mirror's sender never has a presence, and its hold
+	// ends as it is answered, so it is never waited back for.
 	const unseen = unheard
 		.filter((group) => known.includes(group))
-		.map((group) => group.slice(1));
+		.map((group) => group.slice(1))
+		.filter((address) => address !== MACHINE_SENDER);
 	// Waited on as though it were free to answer, it would hold its asker up.
 	const waiting = everyone.flatMap((one) => {
 		const address = told(one);

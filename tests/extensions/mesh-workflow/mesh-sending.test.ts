@@ -345,6 +345,10 @@ describe("sending", () => {
 			?.execute("call-1", { intent: "fyi", text: "parked", re: hold.id });
 
 		expect(answer?.content[0]?.text).toContain("Sent as");
+		expect(
+			answer?.content[0]?.text,
+			"the machine is never waited back for (council 000106, D)",
+		).not.toContain("shows no presence here now");
 	});
 
 	it("reaches a peer that once held this peer's quest", async () => {
