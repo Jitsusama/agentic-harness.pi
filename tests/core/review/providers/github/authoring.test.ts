@@ -513,7 +513,7 @@ describe("requesting reviewers", () => {
 
 	// Council 000112, A: a team that swapped itself for members before
 	// GitHub answered was blamed on its access.
-	it("says a team listed only as people nobody named was likely handed to them", async () => {
+	it("says a team missing beside people the request didn't name may have been handed to them, or lack access", async () => {
 		const { exec } = fakeExec(
 			reviewerAnswers(
 				{ users: [], teams: [] },
@@ -532,7 +532,7 @@ describe("requesting reviewers", () => {
 		]);
 
 		await expect(asking).rejects.toThrow(
-			"asked wren; o/r lists heron, whom nobody named, in place of o/acheloians, as a team that assigns its reviews to members does, so it was likely asked; o/r doesn't list finch as requested",
+			"asked wren; o/r lists heron, whom this request didn't name, and not o/acheloians: a team that assigns its reviews to members reads so once it has, and a team without access to the repository reads so too; o/r doesn't list finch as requested",
 		);
 	});
 

@@ -119,8 +119,10 @@ export function reviewersMissing(
  *
  * A team that assigns its reviews to members may swap itself for them
  * before GitHub answers (council 000112, A), so where `listed` names
- * people nobody asked for, a missing team is said to have likely been
- * handed to them rather than refused for want of access.
+ * people this request didn't, a missing team is said to read as one
+ * handed to them may, beside the access it may lack. Those people may
+ * have been asked before, and which team went to whom can't be told
+ * from the list, so neither is claimed (council 000006, A and B).
  */
 export function reviewersRefused(
 	request: ReviewerRequest,
@@ -143,7 +145,7 @@ export function reviewersRefused(
 		took.length > 0 ? `asked ${took.join(", ")}` : "asked nobody",
 		...(handed.length > 0
 			? [
-					`${repo} lists ${standIns.join(", ")}, whom nobody named, in place of ${handed.join(", ")}, as a team that assigns its reviews to members does, so ${handed.length === 1 ? "it was" : "they were"} likely asked`,
+					`${repo} lists ${standIns.join(", ")}, whom this request didn't name, and not ${handed.join(", ")}: a team that assigns its reviews to members reads so once it has, and a team without access to the repository reads so too`,
 				]
 			: []),
 		...(refused.length > 0
