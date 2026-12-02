@@ -14,8 +14,8 @@ import {
 	questsDir,
 	stateDir,
 } from "../../lib/internal/paths.ts";
-import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { machineQueueDir } from "../../lib/internal/priority/folder.ts";
+import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { CHOSEN_FOR_THE_RUN } from "./held-session.ts";
 
 describe("the test suite's XDG sandbox", () => {
