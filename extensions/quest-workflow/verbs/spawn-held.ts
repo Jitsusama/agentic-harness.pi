@@ -99,9 +99,10 @@ export interface HeldSpawn {
 	readonly command: string;
 	/**
 	 * The command naming the session it starts as `id`, for a fresh pi of
-	 * the spawn's own: it is given the start's own name, which a re-ask of
-	 * the same start keeps, so the re-ask names the same session rather
-	 * than one the node would take for another start (council 000052, A).
+	 * the spawn's own: it is given the start's own name. A re-ask of a
+	 * start that may still land names none, since a node that knows start
+	 * names answers the first start, and an older one would start a second
+	 * pi on the first's log (council 000052, A; 000123, A and B).
 	 */
 	readonly namesSession?: (id: string) => string;
 	/** The folder spawn resolved, on this machine. */
@@ -716,7 +717,7 @@ export async function spawnHeld(
 	};
 	const once = names.nameFor(starting);
 	const reused = names.reused(once);
-	const namedCommand = asked.namesSession?.(once);
+	const namedCommand = reused ? undefined : asked.namesSession?.(once);
 	const named =
 		namedCommand !== undefined && namedCommand !== asked.command
 			? { sessionId: once, command: namedCommand }

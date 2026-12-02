@@ -356,7 +356,9 @@ describe("a start asked again after the node answered nothing", () => {
 
 	// Council 000052, A: an id minted on each ask made each start unlike the
 	// last, so a re-ask went under a new name and could start a second pi.
-	it("names the same session when a start naming its session is asked again", async () => {
+	// Council 000123, A and B: a re-ask naming the first's session would put
+	// a second pi on its log through an older node, so it names none.
+	it("asks a start naming its session again under its name, naming no session the second time", async () => {
 		const kitty = fakeDriver("kitty");
 		const names = startNames();
 		const { asked: starts, start } = answering(silent, equilibrius);
@@ -375,12 +377,13 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(starts[1]?.once, "asked under the first's name").toBe(once);
 		expect(
 			starts.map((one) => one.command.at(-1)),
-			"each runs pi on the session the start's name names",
-		).toEqual([`pi --session-id ${once}`, `pi --session-id ${once}`]);
-		expect(again, "its answer names that session").toMatchObject({
-			ok: true,
-			named: { sessionId: once, command: `pi --session-id ${once}` },
-		});
+			"the first names its session by the start's name, the re-ask none",
+		).toEqual([`pi --session-id ${once}`, "pi"]);
+		expect(again.ok, "answered as the first start").toBe(true);
+		expect(
+			again.ok && again.named,
+			"claiming no session it can't vouch for",
+		).toBeUndefined();
 	});
 
 	it("names no session for a command that keeps its own", async () => {

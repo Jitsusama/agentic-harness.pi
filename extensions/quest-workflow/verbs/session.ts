@@ -669,8 +669,8 @@ async function spawnNaming(
 		// A fresh pi of the spawn's own starts under its start's own name, so
 		// its holder names the session, a later restart settles it rather
 		// than starting a second pi on its log (council 000126, A), and a
-		// re-ask names the same one (council 000052, A). A command of the
-		// caller's own, or another agent, keeps its own.
+		// re-ask stays like the start it repeats (council 000052, A). A
+		// command of the caller's own, or another agent, keeps its own.
 		const names =
 			spawnsPi && agents === spawned.command && restarting === undefined;
 		const held = await spawnHeld({
