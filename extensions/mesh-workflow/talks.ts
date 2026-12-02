@@ -58,9 +58,10 @@ export interface TalksHost {
 	/** The inboxes the session answers from, for its talks when it ends. */
 	readonly inboxes?: () => readonly string[];
 	/**
-	 * A talk's line could not be written, said once a talk: whoever sent
-	 * it reads nothing back, and until now nothing on the session said
-	 * so, which left an empty talk on a room with no sign of its cause.
+	 * A talk's line could not be written, said once for each run of
+	 * failed lines: whoever sent it may read nothing back, and until now
+	 * nothing on the session said so, which left an empty talk on a room
+	 * with no sign of its cause.
 	 */
 	readonly unwritten?: (id: string, inbox: string, why: string) => void;
 }
@@ -109,7 +110,7 @@ interface Open {
 	/** Taken into a run already working, so its first text replies. */
 	intoWork: boolean;
 	reply: string;
-	/** Its line failed to be written once, which is said once. */
+	/** Its last line failed to be written, which was said. */
 	unwritten?: boolean;
 	/** The last stage said of it, and the last reply, so none is said twice. */
 	last?: TalkEvent["stage"];
@@ -197,9 +198,11 @@ export function createTalks(host: TalksHost): Talks {
 		}
 		try {
 			sayTalk(talk.inbox, talk.id, event, new Date(now()));
+			// Written again, so a later failure is a loss of its own to say.
+			talk.unwritten = false;
 		} catch (error) {
 			// The session answers all the same; only the sender reads nothing,
-			// which is said once a talk rather than at every line.
+			// which is said once a run of failed lines rather than at each.
 			if (talk.unwritten) return;
 			talk.unwritten = true;
 			host.unwritten?.(
@@ -433,7 +436,7 @@ const KINDS: Record<string, string> = {
 
 /** What the session's screen says of a talk whose lines can't be written. */
 export function talkUnwritten(id: string, inbox: string, why: string): string {
-	return `Talk: ${id} was heard, but nothing of it could be written back to ${inbox} (${why}), so whoever sent it reads no reply.`;
+	return `Talk: ${id} was heard, but a line of it couldn't be written back to ${inbox} (${why}), so whoever sent it may not read how it went.`;
 }
 
 /** What ending a quest or document reads as in a talk: "plan concluded". */
