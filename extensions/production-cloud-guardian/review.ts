@@ -102,9 +102,15 @@ export function createProductionCloudGuardian(
 				explain(parsed),
 			);
 			if (approval.kind === "go") return ALLOW;
-			const refused = { block: true, reason: refusalLine(parsed) };
+			const refused: GuardianResult = {
+				block: true,
+				reason: refusalLine(parsed),
+			};
 			if (approval.kind === "held")
-				return { block: true, reason: `${refused.reason}\n${approval.reason}` };
+				return {
+					block: true,
+					reason: `${refusalLine(parsed)}\n${approval.reason}`,
+				};
 			if (!ctx.hasUI) return refused;
 
 			const result = await promptSingle(ctx, {
