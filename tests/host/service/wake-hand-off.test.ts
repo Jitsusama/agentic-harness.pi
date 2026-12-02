@@ -1,4 +1,7 @@
-/** A message's wake hands a parked background conversation to a hold of its own, where the switch and its open allow, and resumes it here otherwise. */
+/**
+ * A message's wake hands a parked background conversation to a hold of its own, where the switch and its open allow, and resumes it here otherwise.
+ * Long because every case drives the one fake hand-off and host built above, which a split would copy.
+ */
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -451,6 +454,56 @@ describe("a message's wake of a parked background conversation", () => {
 			sessionId,
 		);
 		expect([...notes.keys()], "its record kept").toContain(sessionId);
+	});
+
+	// Council 000242, B: an adopt while the hold's start runs saw no claim
+	// and opened a second pi beside the hold's.
+	it("refuses an adopt asked while its hold starts, once that hold runs it", async () => {
+		const conversation = {
+			sessionId: randomUUID(),
+			file: join(dir, "starting.jsonl"),
+			cwd: "/work",
+		};
+		const fake = engine({ prepare: vi.fn(async () => conversation) });
+		let begun = false;
+		let finish: () => void = () => undefined;
+		const { handOff } = handing({
+			start: () =>
+				new Promise((done) => {
+					begun = true;
+					finish = done;
+				}),
+		});
+		const backend = backendWith(fake, handOff, [], 60_000);
+		const { sessionId } = parseOpenResult(
+			await backend.execute({
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: "/work",
+				attended: false,
+			}),
+		);
+		await host.stop(sessionId, "parked while idle");
+		const waking = backend.wake(sessionId, true);
+		await vi.waitFor(() => expect(begun, "the hold starts").toBe(true), {
+			timeout: 5000,
+		});
+
+		const adopting = backend.execute({
+			v: 1,
+			id: "a",
+			op: "adopt",
+			sessionFile: conversation.file,
+			attended: false,
+		});
+		finish();
+		await waking;
+
+		await expect(adopting, "its hold runs it").rejects.toThrow(
+			"which still runs it",
+		);
+		expect(fake.resume, "never opened here beside it").not.toHaveBeenCalled();
 	});
 
 	// Council 000162, B: an adopt reading mycelium beside a recheck could

@@ -574,6 +574,10 @@ export function hostBackend(options: {
 		// Everything this host keeps for it goes before the hold's pi starts,
 		// since a pi refuses a log its host still names: its list, which a
 		// settled park already left, its roster, and the log it held open.
+		// Handed away from before its roster drop, so an adopt meanwhile waits
+		// on this turn and then takes it back only once no hold runs it
+		// (council 000242, B).
+		handedAway.set(sessionId, entry);
 		engine.handsOn?.(sessionId);
 		await engine.dropped?.(sessionId, asked);
 		await roster.drop(sessionId);
@@ -618,8 +622,12 @@ export function hostBackend(options: {
 			return true;
 		}
 		// No hold runs it and its start failed: held here again, to resume
-		// as before.
-		await roster.hold(entry);
+		// as before, and handed away till the roster holds it.
+		try {
+			await roster.hold(entry);
+		} finally {
+			handedAway.delete(sessionId);
+		}
 		handOff.settled(sessionId);
 		options.say?.(
 			`${named}: no hold of its own was had as it woke (${failed}), so it resumes here`,
