@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -58,8 +58,14 @@ describe("the record of changes let through", () => {
 	});
 
 	it("stops nothing when the record can't be written", () => {
+		// A folder that is a file, so making it fails at once and alike on
+		// every machine.
+		const dir = mkdtempSync(join(tmpdir(), "cloud-record-"));
+		dirs.push(dir);
+		const file = join(dir, "a-file");
+		writeFileSync(file, "");
 		expect(() =>
-			recordChange(FINDINGS, "/proc/no/such/changes.jsonl"),
+			recordChange(FINDINGS, join(file, "state", "changes.jsonl")),
 		).not.toThrow();
 	});
 });
