@@ -453,6 +453,9 @@ function writesInLine(command: string, cwd: string | undefined): WriteCall[] {
 	return [...first, ...more, ...substituted];
 }
 
+/** What a line too deep to read is held as, which a refusal tells apart. */
+export const UNREADABLE_ACTION = "line too deep to read";
+
 /** A line as read with its opener lines ending one way. */
 interface Reading {
 	readonly plain: string;
@@ -482,8 +485,12 @@ function readAs(command: string, lines: OpenerLines): Reading {
 		: [];
 	// A lookahead past its bounds guessed where comments are, so what the
 	// line holds can't be told: it is held as unreadable under any stop,
-	// and searched by pattern too, so a refusal names what it found.
-	const guessed = lookaheadSpent(command, lines);
+	// and searched by pattern too, so a refusal names what it found. The
+	// unquoted and inlined text are scanned afresh, and unquoting can grow
+	// a line within the bounds past them, so each is looked at too.
+	const guessed = [command, plain, source].some((text) =>
+		lookaheadSpent(text, lines),
+	);
 	const read = (cwd: string | undefined): WriteCall[] => {
 		if (line.supported) return writesOf(line, cwd);
 		if (!flattened.supported) return patternWrites(source);
@@ -505,8 +512,8 @@ function readAs(command: string, lines: OpenerLines): Reading {
  * a runner's line hands on.
  */
 const UNREADABLE: readonly WriteCall[] = [
-	{ action: "line too deep to read", kind: "change" },
-	{ action: "line too deep to read", kind: "start" },
+	{ action: UNREADABLE_ACTION, kind: "change" },
+	{ action: UNREADABLE_ACTION, kind: "start" },
 ];
 
 /** Whether two readings of a line find the same heredocs in it. */

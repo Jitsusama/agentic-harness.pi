@@ -22,6 +22,7 @@ import {
 	type GitFacts,
 	machineWide,
 	settle,
+	UNREADABLE_ACTION,
 	type Write,
 	type WriteCall,
 	writeInTool,
@@ -81,7 +82,10 @@ export async function judge(call: Call, judging: Judging): Promise<Verdict> {
 		const enforced = held.filter((one) => !one.stop.shadow);
 		if (enforced.length > 0) live.push({ write, held: enforced });
 	}
-	const first = live[0];
+	// A line the guard couldn't read stays held however the rest is told
+	// apart, so its refusal is the one that says how to free the call.
+	const first =
+		live.find((one) => one.write.action === UNREADABLE_ACTION) ?? live[0];
 	return first ? { refuse: refusal(first.write, first.held) } : undefined;
 }
 
@@ -111,7 +115,9 @@ export function refusal(write: Write, held: readonly Held[]): string {
 	}
 	lines.push(
 		"Only Joel resumes a stop, so leave this write until he does and carry on with other work: reads, builds, commits and edits in your own tree still go.",
-		"If this write is outside what was stopped and the guard couldn't tell, name the change or repository it goes to, so it can.",
+		write.action === UNREADABLE_ACTION
+			? "The guard couldn't read this line, so it holds it under every stop. If it is outside what was stopped, split it into shorter commands the guard can read."
+			: "If this write is outside what was stopped and the guard couldn't tell, name the change or repository it goes to, so it can.",
 	);
 	return lines.join("\n");
 }
