@@ -877,12 +877,13 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
  * runs it strict, where its commands reach no repository, as the
  * fence's own guard refuses one whose git folder it can't keep
  * read-only. Nothing is declared for it, since the fence is a claim
- * about the work only its spawner can make.
+ * about the work only its spawner can make. It is judged by the sandbox
+ * handed on, which a room keeps, not by the fence told the node, which
+ * a start held elsewhere settles to unfenced whatever was declared.
  */
 function strictOnRoom(asked: HeldSpawn): string {
 	const cloud = asked.needs.some((need) => need.kind === "cloud");
-	const declared = asked.fence !== undefined && asked.fence.from !== "default";
-	if (!cloud || declared) return "";
+	if (!cloud || asked.sandbox !== undefined) return "";
 	return ' A cloud room runs a session nobody declared a fence for strict, where its commands reach no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".';
 }
 
