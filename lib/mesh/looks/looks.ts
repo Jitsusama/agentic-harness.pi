@@ -1028,18 +1028,25 @@ function rewriteLook(
 	change: (still: Look) => Look,
 ): Look | undefined {
 	const still = lookNow(dir, look.id);
-	if (
-		still === undefined ||
-		still.state !== look.state ||
-		still.openedAt !== look.openedAt ||
-		still.resolvedAt !== look.resolvedAt ||
-		still.answeredAt !== look.answeredAt
-	) {
-		return undefined;
-	}
+	if (still === undefined || !stillAsListed(still, look)) return undefined;
 	const changed = change(still);
 	writeLook(dir, changed);
 	return changed;
+}
+
+/**
+ * Whether `still`, a look as its file holds it now, is the look `listed`
+ * was read as: not opened, resolved or answered since. Two late picks
+ * racing from two sessions of a quest both pass answerLateLook's own
+ * check, so only this re-read keeps the second from being kept too.
+ */
+export function stillAsListed(still: Look, listed: Look): boolean {
+	return (
+		still.state === listed.state &&
+		still.openedAt === listed.openedAt &&
+		still.resolvedAt === listed.resolvedAt &&
+		still.answeredAt === listed.answeredAt
+	);
 }
 
 /** Look `id` as its file in `dir` holds it now, or nothing. */

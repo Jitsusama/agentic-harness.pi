@@ -64,17 +64,21 @@ describe("a pick after its look left the list", () => {
 		const said: string[] = [];
 		const told: string[] = [];
 
+		// Council 000023, F1: another quest's pick comes first, so only
+		// whose look it is can refuse it, not an answer already kept.
+		const stranger = answerLookSteered(
+			answer(id, "Posted"),
+			looks,
+			{ session: "s3", quest: "Q2" },
+			(text) => said.push(text),
+			(text) => told.push(text),
+		);
+		expect(stranger, "another quest's pick taken by nothing").toBe(false);
+		expect(looksIn(looks)[0]?.answer, "nor kept").toBeUndefined();
 		answerLookSteered(
 			answer(id, "Posted"),
 			looks,
 			{ session: "s1" },
-			(text) => said.push(text),
-			(text) => told.push(text),
-		);
-		answerLookSteered(
-			answer(id, "Posted"),
-			looks,
-			{ session: "s3", quest: "Q2" },
 			(text) => said.push(text),
 			(text) => told.push(text),
 		);
