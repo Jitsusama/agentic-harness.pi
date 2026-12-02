@@ -82,6 +82,18 @@ describe("the standing a session keeps", () => {
 		});
 	});
 
+	// Council 000059, D.
+	it("is none where the latest entry is cleared or unreadable, whatever an older one says", () => {
+		const older = kept({ now: { text: "older", at: 1 } });
+
+		expect(standingOf([older, kept({})]), "cleared").toEqual({});
+		expect(standingOf([older, kept(null)]), "unreadable").toBeUndefined();
+		expect(
+			standingOf([older, kept({ now: { text: "\u0007 ", at: 2 } })]),
+			"a line that reads as nothing",
+		).toEqual({});
+	});
+
 	it("keeps only the lines that read as lines, and is none where nothing was kept", () => {
 		expect(
 			standingOf([

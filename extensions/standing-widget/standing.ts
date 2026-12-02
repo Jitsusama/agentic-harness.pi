@@ -60,7 +60,7 @@ export function standingAfter(
  * zero-width mark) read as a space, so nothing a call says drives the
  * terminal or reorders the row (council 000072, E).
  */
-function oneLine(words: string): string {
+export function oneLine(words: string): string {
 	return words
 		.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
 		.replace(/\s+/g, " ")

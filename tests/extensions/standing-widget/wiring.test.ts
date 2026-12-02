@@ -6,7 +6,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import standingWidget from "../../../extensions/standing-widget/index.ts";
 import { plainTheme } from "../../lib/ui/fake-theme.ts";
 
@@ -39,6 +39,7 @@ function loaded(start: unknown[] = [], mode = "tui") {
 				execute: (...args: unknown[]) => Promise<{
 					content: { text: string }[];
 				}>;
+				renderCall: (...args: unknown[]) => Rendered;
 		  }
 		| undefined;
 	const widgets = new Map<string, Rendered>();
@@ -79,8 +80,15 @@ function loaded(start: unknown[] = [], mode = "tui") {
 			(await tool?.execute("call-1", params, undefined, undefined, ctx))
 				?.content[0]?.text,
 		strip: () => widgets.get("standing")?.render(100),
+		/** The call's row in the transcript, as drawn. */
+		row: (params: object) =>
+			tool?.renderCall(params, plainTheme(), undefined).render(100).join("\n"),
 	};
 }
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("the standing strip", () => {
 	it("shows nothing in a session that never set it", async () => {
@@ -104,6 +112,7 @@ describe("the standing strip", () => {
 		expect(rows).toHaveLength(2);
 		expect(rows[0]).toMatch(/^✓ Landed {6}\d\d:\d\d {2}the fence fix$/);
 		expect(rows[1]).toMatch(/^▸ Now {9}\d\d:\d\d {2}the strip$/);
+		expect(said).toContain("The strip above the input now reads");
 		expect(said).toContain("Now: the strip");
 		expect(session.entries.at(-1)?.customType).toBe("standing");
 	});
@@ -122,11 +131,15 @@ describe("the standing strip", () => {
 
 	// Council 000072, B: two calls, so an entry holding only what the last
 	// call said, or a left-out line's time lost, is caught.
+	// Council 000059, B: the calls are minutes apart, so a restamp shows.
 	it("shows the kept standing again when the session starts again, as after a park", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date(2026, 11, 2, 1, 0));
 		const first = loaded();
 		await first.start();
 		await first.call({ landed: "the fence fix" });
 		const before = first.strip()?.[0];
+		vi.setSystemTime(new Date(2026, 11, 2, 1, 7));
 		await first.call({ now: "the strip" });
 
 		const again = loaded(asBranch(first.entries));
@@ -135,7 +148,18 @@ describe("the standing strip", () => {
 		const rows = again.strip() ?? [];
 		expect(rows).toHaveLength(2);
 		expect(rows[0], "the left-out line, time and all").toBe(before);
-		expect(rows[1]).toMatch(/the strip$/);
+		expect(rows[0]).toContain("01:00");
+		expect(rows[1]).toMatch(/01:07 {2}the strip$/);
+	});
+
+	// Council 000059, A: the call's own row is drawn to the same terminal.
+	it("draws a call's row with its escapes, bells and bidi marks read as spaces", () => {
+		const session = loaded();
+
+		const row = session.row({ now: "one\u001b[2Jtwo\u0007\u202ethree" }) ?? "";
+
+		expect(row).toContain("one [2Jtwo three");
+		expect(row).not.toMatch(/[\u001b\u0007\u202e]/u);
 	});
 
 	// Council 000072, A.

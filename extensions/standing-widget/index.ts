@@ -27,6 +27,7 @@ import {
 	STANDING_ENTRY,
 	type Standing,
 	type StandingSaid,
+	oneLine,
 	saysAnything,
 	standingAfter,
 	standingOf,
@@ -140,12 +141,18 @@ function answerFor(standing: Standing, shown: boolean): string {
 		: `The standing is kept, but this session has no terminal to show a strip on. It reads:\n${said.join("\n")}`;
 }
 
-/** The call's row: the newest line it says, as the person reads it. */
+/**
+ * The call's row: the newest line it says, as the person reads it, held
+ * to one row as the strip's lines are, since the transcript draws it to
+ * the same terminal (council 000059, A).
+ */
 function subjectOf(args: unknown): string | undefined {
 	if (typeof args !== "object" || args === null) return undefined;
 	for (const part of ["now", "landed", "waitingOn"]) {
 		const words: unknown = Reflect.get(args, part);
-		if (typeof words === "string" && words.trim() !== "") return words;
+		if (typeof words !== "string") continue;
+		const row = oneLine(words);
+		if (row !== "") return row;
 	}
 	return undefined;
 }
