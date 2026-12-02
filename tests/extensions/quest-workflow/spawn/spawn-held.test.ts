@@ -331,7 +331,12 @@ describe("a start asked again after the node answered nothing", () => {
 			nothingStarted: true,
 			unreached: true,
 		} as const;
-		const { start } = answering(unreached, silent, unreached);
+		const { asked: starts, start } = answering(
+			unreached,
+			silent,
+			unreached,
+			unreached,
+		);
 		const fresh = await spawnHeld(asked(kitty), start, shares, names);
 		expect(fresh, "a fresh start no node heard").toMatchObject({
 			ok: false,
@@ -343,6 +348,13 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(again, "whose first may still land").not.toHaveProperty(
 			"noNodeAsked",
 		);
+		// Council 000024, A: an ask no node heard says nothing of the
+		// silent start, so the one after still goes under its name.
+		const third = await spawnHeld(asked(kitty), start, shares, names);
+		expect(third, "nor after a second unheard ask").not.toHaveProperty(
+			"noNodeAsked",
+		);
+		expect(starts[3]?.once).toBe(starts[1]?.once);
 	});
 
 	it("names each start afresh once the node answered the one before", async () => {

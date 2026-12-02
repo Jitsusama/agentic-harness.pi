@@ -719,6 +719,24 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(spawned, "no window opened").toBeUndefined();
 		expect(result.guidance).toContain("Nothing was started");
 		expect(result.guidance).toContain("no seat is free");
+		// Council 000024, D: it names the spawns that go as they say.
+		expect(result.guidance).toContain("name host attended or background");
+	});
+
+	// Council 000024, E: only a start the node placed may fall back; one
+	// named here was asked for held, so no node to ask refuses it.
+	it("opens no window for a start named here that no node was there to take", async () => {
+		const { id, run } = await quest("Alpha");
+
+		const result = refused(
+			await run({ action: "spawn-tab", id, machine: here }),
+		);
+
+		expect(spawned, "no window opened").toBeUndefined();
+		expect(result.guidance).toContain("no mycelium node answered");
+		expect(result.guidance, "a named machine has no way round").not.toContain(
+			"name host attended",
+		);
 	});
 
 	// The quest's own session, reopened with no command, resumes it as the
@@ -779,6 +797,47 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(spawned, "it reopened in a window").toContain(session);
 		expect(spawned, "not one joined to a held start").not.toContain("c97b4852");
 	});
+
+	// Council 000024, C: a command of the caller's own resuming in another
+	// form, beside other flags or by its log's path, is a restart too.
+	it.each([
+		[
+			"beside other flags",
+			(one: string) => `pi --thinking high --session ${one}`,
+		],
+		[
+			"by its log's path",
+			(one: string) =>
+				`pi --session /logs/2026-12-01T10-00-00-000Z_${one}.jsonl`,
+		],
+	])(
+		"reopens a session resumed %s on this machine as before rather than held",
+		async (_form, resuming) => {
+			const { id, run } = await quest("Alpha");
+			const asked = await nodeHere();
+			const session = "019a0000-0000-7000-8000-000000000003";
+
+			succeeded(
+				await run({
+					action: "spawn-tab",
+					id,
+					machine: here,
+					command: resuming(session),
+				}),
+			);
+
+			expect(
+				asked.some(
+					(ask) => typeof ask === "object" && ask !== null && "Start" in ask,
+				),
+				"no held start was asked",
+			).toBe(false);
+			expect(spawned, "it reopened in a window").toContain(session);
+			expect(spawned, "not one joined to a held start").not.toContain(
+				"c97b4852",
+			);
+		},
+	);
 
 	// A newer node may have started it and said so in words this harness
 	// can't read, so a window here would be a second pi on its quest.

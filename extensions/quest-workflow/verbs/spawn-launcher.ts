@@ -68,6 +68,24 @@ export function resumedBy(
 	return model ? { id, model } : { id };
 }
 
+/** `--session` and the session it names, wherever it stands in a command. */
+const NAMES_SESSION = /(?:^|\s)--session(?:=|\s+)(\S+)/;
+
+/** A session's id, as a log's file name ends in one. */
+const SESSION_ID =
+	/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * The session a command names to resume, in any form: beside other
+ * flags, after `env`, or as its log's path, whose id it gives. A restart
+ * the launcher can't take still resumes a log, so it is settled as one.
+ */
+export function sessionResumedBy(command: string): string | undefined {
+	const named = NAMES_SESSION.exec(command)?.[1]?.replace(/^['"]|['"]$/g, "");
+	if (!named) return undefined;
+	return SESSION_ID.exec(named)?.[0] ?? named;
+}
+
 /**
  * The session a spawn would hand the launcher, or undefined when it
  * opens its own terminal: when the call named where it opens, in a realm

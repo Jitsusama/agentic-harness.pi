@@ -97,6 +97,7 @@ import {
 	launcherOpens,
 	launcherSession,
 	resumedBy,
+	sessionResumedBy,
 	spawnedByLauncher,
 } from "./spawn-launcher.ts";
 import { modelWords, spawnModelOf } from "./spawn-model.ts";
@@ -598,8 +599,10 @@ async function spawnNaming(
 	// a holder runs is left, one held parked is woken in its own window,
 	// and a dead one's windows are closed first. Landing here, however
 	// placed, it is settled before anything starts, since a second pi on
-	// one log would split it.
-	const restarting = resumedSessionId ?? resumedBy(command)?.id;
+	// one log would split it. A command of the caller's own that resumes in
+	// another form is a restart too (council 000024, C).
+	const restarting =
+		resumedSessionId ?? resumedBy(command)?.id ?? sessionResumedBy(command);
 	const restartsHere =
 		restarting !== undefined && machine !== undefined && isThisMachine(machine);
 	if (heldOn !== undefined && !restartsHere) {
@@ -627,7 +630,13 @@ async function spawnNaming(
 		// one that may still land would be a second pi, and a node's own
 		// refusal, such as no seat being free, is its ruling to keep.
 		if (!(held.noNodeAsked && local && placedByNode)) {
-			return refuse(held.refusal);
+			// Council 000024, D: a start the node placed rests on its node,
+			// so the refusal names the spawns that go as they say instead.
+			return refuse(
+				placedByNode
+					? `${held.refusal} To start it without the node, name host attended or background, which this machine's pi host holds, or a command of its own, which opens as it says.`
+					: held.refusal,
+			);
 		}
 		trustNote = ` The node placed it here, but its start failed (${held.refusal.replace(/\.$/, "")}), so it opened in a window instead.${trustPrompt}`;
 	}

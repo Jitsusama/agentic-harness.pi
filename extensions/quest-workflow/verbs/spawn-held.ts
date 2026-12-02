@@ -180,7 +180,10 @@ function likeness(start: Omit<NodeStart, "once">): string {
 export function startNames(now: () => number = Date.now): StartNames {
 	// Each start still being asked, by name, with its likeness; a start
 	// just like one in flight is another start, so it is named afresh.
-	const asking = new Map<string, { like: string; reused: boolean }>();
+	const asking = new Map<
+		string,
+		{ like: string; reused: boolean; at: number | undefined }
+	>();
 	// Each start the node took and never answered, or answered in words
 	// this harness can't read, by likeness, till it is asked again or its
 	// time is up.
@@ -191,20 +194,30 @@ export function startNames(now: () => number = Date.now): StartNames {
 				if (now() - one.at >= UNANSWERED_FOR_MS) unanswered.delete(like);
 			}
 			const like = likeness(start);
-			const earlier = unanswered.get(like)?.name;
-			const name = earlier ?? randomUUID();
+			const earlier = unanswered.get(like);
+			const name = earlier?.name ?? randomUUID();
 			unanswered.delete(like);
-			asking.set(name, { like, reused: earlier !== undefined });
+			asking.set(name, {
+				like,
+				reused: earlier !== undefined,
+				at: earlier?.at,
+			});
 			return name;
 		},
 		reused(name) {
 			return asking.get(name)?.reused ?? false;
 		},
 		heard(name, answer) {
-			const like = asking.get(name)?.like;
+			const one = asking.get(name);
 			asking.delete(name);
-			if (like !== undefined && !(answer.ok || answer.nothingStarted)) {
-				unanswered.set(like, { name, at: now() });
+			if (one === undefined || answer.ok) return;
+			if (!answer.nothingStarted) {
+				unanswered.set(one.like, { name, at: now() });
+			} else if (answer.unreached && one.reused && one.at !== undefined) {
+				// No node heard this ask, so it says nothing of the earlier
+				// start under its name, which may still land: it is kept, as
+				// long as it was to be kept, for the next ask.
+				unanswered.set(one.like, { name, at: one.at });
 			}
 		},
 	};
