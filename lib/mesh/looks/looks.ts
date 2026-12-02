@@ -876,7 +876,8 @@ export function answerLook(
  * Keep the person's answer on the look `id`, which had left his list
  * some other way before it came, leaving how it left as it was: what
  * {@link answerLook} takes, held to the same choices and words, and
- * only once, so a second pick on it is no news (council 000004, A).
+ * only once, so a pick after the first is kept is no news (council
+ * 000004, A); two landing together are {@link stillAsListed}'s race.
  * Answers the look as it now reads, or nothing when it still stands,
  * was answered already, or takes no such answer.
  */
@@ -1018,9 +1019,9 @@ function resolveEach(
  * the file still holds it as `look` was read: a clock reads the list off
  * the thread and writes after, and the launcher or another session may
  * have opened, answered or cleared it meanwhile, which a write from the
- * old read would undo. A late answer kept meanwhile counts too, so two
- * picks after a look left are kept once (council 000014 of #2645, A).
- * Answers what it wrote, or nothing.
+ * old read would undo. A late answer kept meanwhile counts too, which
+ * narrows the race of two picks after a look left (council 000014 of
+ * #2645, A); see {@link stillAsListed}. Answers what it wrote, or nothing.
  */
 function rewriteLook(
 	dir: string,
@@ -1028,18 +1029,27 @@ function rewriteLook(
 	change: (still: Look) => Look,
 ): Look | undefined {
 	const still = lookNow(dir, look.id);
-	if (
-		still === undefined ||
-		still.state !== look.state ||
-		still.openedAt !== look.openedAt ||
-		still.resolvedAt !== look.resolvedAt ||
-		still.answeredAt !== look.answeredAt
-	) {
-		return undefined;
-	}
+	if (still === undefined || !stillAsListed(still, look)) return undefined;
 	const changed = change(still);
 	writeLook(dir, changed);
 	return changed;
+}
+
+/**
+ * Whether `still`, a look as its file holds it now, is the look `listed`
+ * was read as: not opened, resolved or answered since. Two late picks
+ * racing from two sessions of a quest both pass answerLateLook's own
+ * check, and this re-read refuses the second once the first is on
+ * disk. The read and the write aren't one step, so two picks landing
+ * between them can still both be kept: it narrows the race, no more.
+ */
+export function stillAsListed(still: Look, listed: Look): boolean {
+	return (
+		still.state === listed.state &&
+		still.openedAt === listed.openedAt &&
+		still.resolvedAt === listed.resolvedAt &&
+		still.answeredAt === listed.answeredAt
+	);
 }
 
 /** Look `id` as its file in `dir` holds it now, or nothing. */

@@ -346,7 +346,7 @@ describe("an owner's wants", () => {
 		const own = createOwnWants(wants);
 		const taken: GivenAnswer[] = [];
 		own.say("approval", "Holds a call for you: Open PR #1", AT);
-		wants.raise("approval", "Look: the page", LATER, {
+		const lowerLook = wants.raise("approval", "Look: the page", LATER, {
 			choices: [{ value: "seen", label: "Seen" }],
 			take: (given) => taken.push(given),
 		});
@@ -360,6 +360,15 @@ describe("an owner's wants", () => {
 		const id = wantId("approval", AT.toISOString());
 		expect(answerWant(id, { value: "seen" }, wants)).toBe(true);
 		expect(taken).toEqual([{ value: "seen" }]);
+
+		// Council 000049, B: once the look is gone, the own want shows what
+		// it was said anew as, not the words it first stood with.
+		lowerLook();
+
+		expect(heard.at(-1), "the own want's newest words").toMatchObject({
+			kind: "approval",
+			said: "Holds 2 calls for you, the latest: Open PR #2",
+		});
 	});
 
 	it("are the same ones for a reloaded copy of the extension", () => {
