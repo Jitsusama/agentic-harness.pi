@@ -2,15 +2,18 @@
  * Which remembered facts never leave the machine that holds them, or
  * reach this one from another: a fact drawn from a tool that reads
  * other people's data, from one that answers a credential, or from
- * Talent, and a fact whose words carry a
- * support case or a person's id, whatever tool it came from (ISXEG8's
- * memory term, 2 December). Rooms read other people's data under the
+ * Talent, and a fact whose words carry a credential, a support case or
+ * a person's id, whatever tool it came from (ISXEG8's memory term, 2
+ * December). The words are read for every fact, since most carry no
+ * origin, and the lists of tools are the gateway owner's to hand over. Rooms read other people's data under the
  * parity grant, so their facts are judged before Joel's machines keep
  * them, and his before a room does.
  *
  * The rule answers why a fact is held, never its text, so whoever logs
  * a hold can log the reason and the fact's origin and nothing it said.
  */
+
+import { scrubSecrets } from "../internal/secrets/secrets.ts";
 
 /** Where a fact was drawn from: the tool whose answer it came from. */
 export interface FactOrigin {
@@ -33,7 +36,8 @@ export type HeldReason =
 	| "credential"
 	| "talent"
 	| "support-case"
-	| "person-id";
+	| "person-id"
+	| "unreadable-origin";
 
 /** A hold: the reason alone, never the fact's text. */
 export interface Held {
@@ -53,15 +57,29 @@ export interface ToolClasses {
 /** Talent's tools, each named for it. */
 const TALENT_TOOL = /^talent_/;
 
+/**
+ * A link that signs its holder in: a token, code or signature in its
+ * query, long enough to be one.
+ */
+const SIGN_IN_LINK =
+	/[?&](?:token|access_token|refresh_token|code|sig|signature|key|auth|otp)=[\w.~%-]{16,}/i;
+
 /** A support case or ticket, named as one or by its number. */
 const SUPPORT_CASE = [
-	/\b(?:support|zendesk|helpdesk|gorgias)\s+(?:case|ticket)s?\b/i,
-	/\b(?:case|ticket)\s*(?:#|no\.?|number)\s*\d{4,}\b/i,
+	/\b(?:support|zendesk|helpdesk|gorgias|salesforce|sf)\s+(?:case|ticket)s?\b/i,
+	/\b(?:case|ticket)\s*(?:#|no\.?|number|id)\s*[:=]?\s*\d{4,}\b/i,
+	/\b(?:case|ticket)\s+\d{5,}\b/i,
 ];
 
-/** A person's id: a user, subject, employee, customer or staff id, given. */
+/**
+ * A person's id given: a user, subject, employee, customer or staff id
+ * in any spelling (user_id, userId, "user-id": or user #), a uid or
+ * subject claim, or a person's global id.
+ */
 const PERSON_ID = [
-	/\b(?:user|subject|employee|customer|staff|buyer|merchant)[ _-]?id\b\s*[:=#]?\s*[\w-]*\d[\w-]*/i,
+	/\b(?:user|subject|employee|customer|staff|buyer|merchant|account)[ _-]?id\b["']?\s*[:=#]?\s*["']?[\w-]*\d[\w-]*/i,
+	/\b(?:user|employee|customer|staff|buyer|merchant)\s*(?:#|no\.?|number)\s*\d{3,}/i,
+	/\b(?:uid|sub)["']?\s*[:=]\s*["']?[\w-]*\d[\w-]*/i,
 	/\bgid:\/\/shopify\/(?:Customer|StaffMember|User|Employee|CompanyContact)\/\d+/i,
 ];
 
@@ -69,7 +87,9 @@ const PERSON_ID = [
  * Why `fact` is held back, or undefined when it may be kept: its origin
  * is judged first (a tool `tools` says reads others' data or answers a
  * credential, then Talent's), then its words, which every fact passes
- * through, since most facts carry no origin.
+ * through, since most facts carry no origin: a credential (any shape
+ * the harness's scrubber knows, or a sign-in link), then a support case,
+ * then a person's id.
  */
 export function heldFact(
 	fact: JudgedFact,
@@ -84,9 +104,19 @@ export function heldFact(
 	}
 	if (tool !== undefined && TALENT_TOOL.test(tool)) return { reason: "talent" };
 	const words = [fact.text, ...fact.tags, fact.source ?? ""];
+	if (words.some(carriesCredential)) return { reason: "credential" };
 	if (anyMatch(words, SUPPORT_CASE)) return { reason: "support-case" };
 	if (anyMatch(words, PERSON_ID)) return { reason: "person-id" };
 	return undefined;
+}
+
+/**
+ * Whether `said` holds a credential: a shape the scrubber knows (a key,
+ * a token, a password set), judged by shape alone so the rule reads no
+ * environment, or a sign-in link.
+ */
+function carriesCredential(said: string): boolean {
+	return SIGN_IN_LINK.test(said) || scrubSecrets(said, []).kinds.length > 0;
 }
 
 /** Whether any of `words` matches any of `patterns`. */

@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	isCarriedNote,
 	keepingHolds,
 	notesOf,
 	takeNotes,
@@ -139,5 +140,25 @@ describe("a quest's carried notes", () => {
 			JSON.stringify(holds),
 			"no hold carries the note's words",
 		).not.toMatch(/from a /);
+	});
+
+	// The council on #2634: an origin of the wrong shape turned the whole
+	// done file away, so the session never arrived.
+	it("hold a note whose origin can't be read, taking up the rest", async () => {
+		const odd = { text: "from somewhere", tags: [], origin: { tool: 7 } };
+		expect(isCarriedNote(odd), "the done file still reads").toBe(true);
+		const { judging, holds } = keepingHolds();
+
+		const added = await takeNotes(
+			arriving,
+			QUEST,
+			[{ text: "kept", tags: [] }, odd],
+			judging,
+		);
+
+		expect(added).toBe(1);
+		expect(holds).toEqual([
+			{ quest: QUEST, way: "arriving", reason: "unreadable-origin" },
+		]);
 	});
 });

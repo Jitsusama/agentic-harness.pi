@@ -32,11 +32,18 @@ curation rather than deleting them.
 
 A quest's facts go with a session that moves, but the drop rule
 (`lib/memory/drop-rule.ts`) judges each first, leaving and
-arriving: a fact from a tool that reads other people's data or
-from Talent, or one whose words carry a support case or a
-person's id, stays where it is. Each hold is written to
-`held.jsonl` beside the database, with its reason and origin and
-never its text.
+arriving: a fact from a tool that reads other people's data,
+from one that answers a credential, or from Talent, or one whose
+words carry a credential, a support case or a person's id, stays
+where it is. So does an arriving fact whose origin can't be read.
+Each hold is written to `held.jsonl` beside the database, with
+its reason and origin and never its text.
+
+The rule covers the quest's notes, not the session's own log,
+which a move carries whole: a tool's answer, and any fact said in
+the conversation, travel there as they were. The lists of tools
+are the gateway owner's, not yet handed to the harness, so today
+only Talent's tools and a fact's words decide.
 
 ## Design
 

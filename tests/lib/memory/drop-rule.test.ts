@@ -1,7 +1,8 @@
 /**
  * The drop rule: a fact from a tool that reads other people's data or
- * answers a credential, from Talent, or whose words carry a support case or a person's id is
- * held, and every other fact is kept, the hold saying its reason alone.
+ * answers a credential, from Talent, or whose words carry a credential,
+ * a support case or a person's id is held, and every other fact is
+ * kept, the hold saying its reason alone.
  */
 
 import { describe, expect, it } from "vitest";
@@ -64,11 +65,36 @@ describe("the drop rule", () => {
 		).toEqual({ reason: "talent" });
 	});
 
+	// The council on #2634: no list reaches the harness yet, so a
+	// credential in a fact's words must hold it by itself.
+	it("holds a fact whose words carry a credential, from no listed tool", () => {
+		// Made whole only as the test runs, so no scanner reads one here.
+		const held = [
+			`the bot signs in with ghp_${"Ab3".repeat(12)}`,
+			`its admin token is shpat_${"0a".repeat(16)}`,
+			"sign in at https://shop.app/login?token=Zm9vYmFyYmF6cXV4MTIzNDU2",
+		];
+		for (const text of held) {
+			expect(heldFact({ text, tags: [] }, none), text).toEqual({
+				reason: "credential",
+			});
+		}
+		expect(
+			heldFact(
+				{ text: "the token is read from the keyring at start", tags: [] },
+				none,
+			),
+			"a credential named, with none given",
+		).toBeUndefined();
+	});
+
 	it("holds a fact naming a support case, in its text, tags or source", () => {
 		const cases = [
 			{ text: "the Zendesk ticket says the shop was charged twice", tags: [] },
 			{ text: "seen first", tags: ["case #482113"] },
 			{ text: "seen first", tags: [], source: "support case for a merchant" },
+			{ text: "ticket 4821377 has the logs", tags: [] },
+			{ text: "case id: 90211 was escalated", tags: [] },
 		];
 		for (const fact of cases) {
 			expect(heldFact(fact, none), JSON.stringify(fact)).toEqual({
@@ -82,6 +108,10 @@ describe("the drop rule", () => {
 			"the failing account is user_id: 88412",
 			"employee id E-10233 owns it",
 			"see gid://shopify/Customer/5521",
+			"the request had userId=48213",
+			'its payload was {"customer_id": 77120}',
+			"customer #55120 saw it",
+			"the token's sub: 9910442",
 		];
 		for (const text of held) {
 			expect(heldFact({ text, tags: [] }, none), text).toEqual({

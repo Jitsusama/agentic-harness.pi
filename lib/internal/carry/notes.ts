@@ -17,6 +17,7 @@
 
 import {
 	type FactOrigin,
+	type Held,
 	heldFact,
 	type ToolClasses,
 } from "../../memory/drop-rule.ts";
@@ -28,8 +29,11 @@ export interface CarriedNote {
 	readonly text: string;
 	readonly tags: readonly string[];
 	readonly source?: string;
-	/** The tool it was drawn from, when its machine kept that. */
-	readonly origin?: FactOrigin;
+	/**
+	 * The tool it was drawn from, when its machine kept that, as the done
+	 * file gave it: read as a {@link FactOrigin} only once it is one.
+	 */
+	readonly origin?: unknown;
 }
 
 /** How notes are judged on their way, and where each hold is told. */
@@ -111,13 +115,13 @@ export async function takeNotes(
 	let added = 0;
 	for (const note of notes) {
 		if (known.has(note.text)) continue;
-		const held = heldFact(note, judging.tools);
+		const held = arrivingHeld(note, judging.tools);
 		if (held !== undefined) {
 			judging.held({
 				quest,
 				way: "arriving",
 				reason: held.reason,
-				...(note.origin === undefined ? {} : { origin: note.origin }),
+				...(isOrigin(note.origin) ? { origin: note.origin } : {}),
 			});
 			continue;
 		}
@@ -133,7 +137,23 @@ export async function takeNotes(
 	return added;
 }
 
-/** Whether a done file's field is one note it may carry. */
+/**
+ * Why an arriving note is held: an origin it gives that can't be read
+ * says nothing of where it came from, so it is held rather than judged
+ * by its words alone, and any other note is judged by the drop rule.
+ */
+function arrivingHeld(note: CarriedNote, tools: ToolClasses): Held | undefined {
+	const said = { text: note.text, tags: note.tags, source: note.source };
+	if (note.origin === undefined) return heldFact(said, tools);
+	if (!isOrigin(note.origin)) return { reason: "unreadable-origin" };
+	return heldFact({ ...said, origin: note.origin }, tools);
+}
+
+/**
+ * Whether a done file's field is one note it may carry. Its origin is
+ * not judged here, since one note's unreadable origin holds that note
+ * alone rather than turning the whole done file away.
+ */
 export function isCarriedNote(value: unknown): value is CarriedNote {
 	if (typeof value !== "object" || value === null) return false;
 	const note = value as Record<string, unknown>;
@@ -142,8 +162,7 @@ export function isCarriedNote(value: unknown): value is CarriedNote {
 		note.text.trim() !== "" &&
 		Array.isArray(note.tags) &&
 		note.tags.every((tag) => typeof tag === "string") &&
-		(note.source === undefined || typeof note.source === "string") &&
-		(note.origin === undefined || isOrigin(note.origin))
+		(note.source === undefined || typeof note.source === "string")
 	);
 }
 
