@@ -272,10 +272,11 @@ interface Raising {
 
 /**
  * A want standing, with every raising of it still up, oldest first. It
- * says its newest raising's line, and the choices of the newest that
- * offers any, so a raising lowered gives the want back to the one
- * beneath it: a look raised beside a gate's approval, once answered,
- * leaves the gate's line and choices (council 000024, B).
+ * says its newest raising whole, line and choices together, so a pick
+ * always answers what the person read (council 000035, C), and a raising
+ * lowered gives the want back to the one beneath it: a look raised beside
+ * a gate's approval, once answered, leaves the gate's line and choices
+ * (council 000024, B).
  */
 interface Standing {
 	readonly since: string;
@@ -289,16 +290,9 @@ interface Said {
 	readonly ask?: AskedWant;
 }
 
-/** What `want` says: its newest raising's line, and the newest choices. */
+/** What `want` says: its newest raising. */
 function saidBy(want: Standing): Said | undefined {
-	const newest = want.raisings.at(-1);
-	if (newest === undefined) return undefined;
-	const ask = [...want.raisings].reverse().find((one) => one.ask)?.ask;
-	return {
-		said: newest.said,
-		...(newest.asked === undefined ? {} : { asked: newest.asked }),
-		...(ask === undefined ? {} : { ask }),
-	};
+	return want.raisings.at(-1);
 }
 
 /** Whether two things a want says say the same. */

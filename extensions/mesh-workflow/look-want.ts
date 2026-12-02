@@ -16,6 +16,7 @@
  * here too.
  */
 
+import { sessionCell } from "../../lib/core/session/index.ts";
 import {
 	type GivenAnswer,
 	sessionWants,
@@ -33,12 +34,41 @@ export const LOOK_PICKED = "mesh-look-picked";
 /** The parts of a look said in the want's whole ask, before what opens. */
 const LOOK_LINES = ["happened", "matters"] as const;
 
-/** Each raised look's lowering, by what it opens. */
-const raised = new Map<string, () => void>();
+/** A look raised as a want: what it opens, its thread, and its lowering. */
+interface Raised {
+	readonly kind: string;
+	readonly target: string;
+	readonly thread?: string;
+	readonly lower: () => void;
+}
 
-/** The key a look's want is kept under: what it opens. */
-function keyOf(kind: string, target: string): string {
-	return `${kind}\u0000${target}`;
+/** The session cell keeping the looks each session's wants hold. */
+const RAISED = "agentic-harness.mesh-look-wants";
+
+/**
+ * The looks raised on `wants`, kept in the session's cell rather than
+ * the module, so a reload still lowers what an earlier load raised, and
+ * by the wants they stand on, so no session lowers another's (council
+ * 000035, D).
+ */
+function raisedOn(wants: Wants): Raised[] {
+	const cell = sessionCell<WeakMap<Wants, Raised[]>>(RAISED);
+	const byWants = cell.get() ?? new WeakMap<Wants, Raised[]>();
+	cell.set(byWants);
+	const there = byWants.get(wants);
+	if (there) return there;
+	const made: Raised[] = [];
+	byWants.set(wants, made);
+	return made;
+}
+
+/** Lower and forget every look on `wants` that `which` picks. */
+function lowerWhere(wants: Wants, which: (one: Raised) => boolean): void {
+	const all = raisedOn(wants);
+	for (const one of all.filter(which)) {
+		all.splice(all.indexOf(one), 1);
+		one.lower();
+	}
 }
 
 /** The choices a look offers as a want's, or the one saying it was seen. */
@@ -75,15 +105,19 @@ export function pickedText(look: Look, given: GivenAnswer): string {
 /**
  * Raise `look` as an approval on the session's wants, telling `tell` the
  * person's pick, which lowers it; a look raised again replaces the one
- * standing at the same thing.
+ * standing at the same thing, or on the same thread, as the look list
+ * folds them.
  */
 export function raiseLook(
 	look: Look,
 	tell: (text: string) => void,
 	wants: Wants = sessionWants(),
 ): void {
-	const key = keyOf(look.kind, look.target);
-	const before = raised.get(key);
+	const thread = look.thread?.trim() || undefined;
+	const replaced = (one: Raised) =>
+		(one.kind === look.kind && one.target === look.target) ||
+		(thread !== undefined && one.thread === thread);
+	const before = raisedOn(wants).filter(replaced);
 	// Taken only once the person answers, long after the raise returned.
 	const lower: () => void = wants.raise(
 		"approval",
@@ -93,7 +127,7 @@ export function raiseLook(
 			choices: choicesOf(look),
 			...(look.wants?.words === true ? { allowOther: true } : {}),
 			take(given) {
-				if (raised.get(key) === lower) raised.delete(key);
+				lowerWhere(wants, (one) => one.lower === lower);
 				lower();
 				tell(pickedText(look, given));
 			},
@@ -101,13 +135,20 @@ export function raiseLook(
 		askedOf(look),
 	);
 	// Raised anew before the old is lowered, so the want never ends between.
-	before?.();
-	raised.set(key, lower);
+	lowerWhere(wants, (one) => before.includes(one));
+	raisedOn(wants).push({
+		kind: look.kind,
+		target: look.target,
+		...(thread === undefined ? {} : { thread }),
+		lower,
+	});
 }
 
 /** Lower the want a look at this thing raised, if one stands. */
-export function lowerLook(kind: string, target: string): void {
-	const key = keyOf(kind, target);
-	raised.get(key)?.();
-	raised.delete(key);
+export function lowerLook(
+	kind: string,
+	target: string,
+	wants: Wants = sessionWants(),
+): void {
+	lowerWhere(wants, (one) => one.kind === kind && one.target === target);
 }

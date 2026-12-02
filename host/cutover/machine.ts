@@ -50,6 +50,7 @@ import { census } from "../../lib/mesh/liveness.ts";
 import type { MoveOff } from "../../lib/mesh/moving.ts";
 import { createPresences, type Presence } from "../../lib/mesh/presence.ts";
 import { giveSteer } from "../../lib/mesh/steer.ts";
+import { steerRoot } from "../../lib/mesh/steer-root.ts";
 import { type HostKind, hostKey, hostSocketPath } from "../service/address.ts";
 import { controlRequest, nothingListens } from "../service/client.ts";
 import { parseListResult } from "../service/protocol.ts";
@@ -234,7 +235,7 @@ export function releaseFacts(places: ReleasePlaces): ReleaseFacts {
 	const presences = createPresences(
 		places.presence ?? join(stateDir("mesh-workflow"), "presence"),
 	);
-	const steer = places.steer ?? stateDir("steer");
+	const steer = places.steer ?? steerRoot();
 	const moves = places.moves ?? moveFolder();
 	const quests = places.quests ?? join(dataDir("quest-workflow"), "quests");
 	return {
@@ -305,7 +306,7 @@ export function machineFacts(places: CutoverPlaces): CutoverFacts & MoveFacts {
 	const presences = createPresences(
 		places.presence ?? join(stateDir("mesh-workflow"), "presence"),
 	);
-	const steer = places.steer ?? stateDir("steer");
+	const steer = places.steer ?? steerRoot();
 	const moves = places.moves ?? moveFolder();
 	const ticks = places.ticks ?? tickFacts;
 	let logs: Map<string, string> | undefined;

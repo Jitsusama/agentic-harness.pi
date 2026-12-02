@@ -499,6 +499,29 @@ describe("an ask answered from away", () => {
 		expect(gate).toEqual([{ value: "allow" }]);
 	});
 
+	// Council 000035, C: a pick must answer what the person read.
+	it("offers no choices under a newer line that has none, and gives them back after", () => {
+		const { heard, wants } = bound();
+		const taken: GivenAnswer[] = [];
+		wants.raise("approval", "Look: the page", AT, {
+			choices: [{ value: "seen", label: "Seen" }],
+			take: (given) => taken.push(given),
+		});
+		const lowerGate = wants.raise("approval", "Send the draft?", LATER);
+		const id = wantId("approval", AT.toISOString());
+
+		expect(heard.at(-1), "the gate's line showed the look's choices").toEqual({
+			kind: "approval",
+			since: AT.toISOString(),
+			said: "Send the draft?",
+		});
+		expect(answerWant(id, { value: "seen" }, wants)).toBe(false);
+		lowerGate();
+		expect(heard.at(-1)).toMatchObject({ said: "Look: the page" });
+		expect(answerWant(id, { value: "seen" }, wants)).toBe(true);
+		expect(taken).toEqual([{ value: "seen" }]);
+	});
+
 	it("drops its choices once its own panel goes while the want stands", () => {
 		const { heard, wants } = bound();
 		const plain = wants.raise("question", "Keep the bar?", AT);

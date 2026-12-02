@@ -47,8 +47,8 @@ import { doingFolder } from "../../lib/internal/quest/sessions/doing.ts";
 import { carriedTrust } from "../../lib/internal/session/carried-trust.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
+import { steerRoot } from "../../lib/mesh/steer-root.ts";
 import { waitingFolder } from "../../lib/mesh/waiting.ts";
-import { steerInboxes } from "../../lib/mesh/worker-socket.ts";
 import {
 	SUBAGENT_READY,
 	SUBAGENT_REGISTER_DEFAULT_EXTENSION,
@@ -87,7 +87,7 @@ export {
 export function machinePaths(env: NodeJS.ProcessEnv = process.env): MeshPaths {
 	return {
 		mesh: stateDir("mesh-workflow"),
-		steer: steerInboxes(env) ?? stateDir("steer"),
+		steer: steerRoot(env),
 		waiting: waitingFolder(),
 		looks: stateDir("looks"),
 		sessions: join(stateDir("quest-workflow"), "sessions"),

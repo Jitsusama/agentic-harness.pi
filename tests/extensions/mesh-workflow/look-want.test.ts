@@ -84,7 +84,7 @@ describe("a look said as a want", () => {
 			"Open: https://example.test/a",
 		);
 		expect(told).toEqual([]);
-		lowerLook(look.kind, look.target);
+		lowerLook(look.kind, look.target, wants);
 	});
 
 	it("tells the session the person's pick from away, and lowers the want", () => {
@@ -135,7 +135,7 @@ describe("a look said as a want", () => {
 		raiseLook(look, tell, wants);
 		const id = standingId(heard);
 
-		lowerLook(look.kind, look.target);
+		lowerLook(look.kind, look.target, wants);
 
 		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
 		expect(wants.answer?.(id, { value: SEEN })).toBe(false);
@@ -156,5 +156,38 @@ describe("a look said as a want", () => {
 			'The person saw the look "Newer" (https://example.test/e) from the launcher.',
 		]);
 		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+	});
+
+	// Council 000035, D: the look list folds a thread whatever it opens.
+	it("replaces the look on the same thread, though it opens something else", () => {
+		const { heard, wants, tell } = bound();
+		raiseLook(lookAt("https://example.test/f1", { thread: "t" }), tell, wants);
+		raiseLook(
+			lookAt("https://example.test/f2", { thread: "t", title: "Second" }),
+			tell,
+			wants,
+		);
+
+		lowerLook("page", "https://example.test/f2", wants);
+
+		expect(heard.at(-1), "the replaced look's want stood").toEqual({
+			kind: "approval",
+			said: null,
+		});
+	});
+
+	it("lowers only the looks raised on its own wants", () => {
+		const one = bound();
+		const other = bound();
+		const look = lookAt("https://example.test/g");
+		raiseLook(look, one.tell, one.wants);
+		raiseLook(look, other.tell, other.wants);
+
+		lowerLook(look.kind, look.target, one.wants);
+
+		expect(one.heard.at(-1)).toEqual({ kind: "approval", said: null });
+		expect(other.heard.at(-1), "another's look was lowered").toMatchObject({
+			said: "Look: The room's page",
+		});
 	});
 });
