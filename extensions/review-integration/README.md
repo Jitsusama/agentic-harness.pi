@@ -445,11 +445,13 @@ The 4 GB and the 60% are a Mac's defaults, set when the work Mac
 had swapped: `youngRoundGB` under `mac` sets the GiB kept back for
 each round under 3 minutes in (1 to 64) and `freeFloorPercent` the
 free share another round starts on (0 to 100), read at each look as
-`roundsAtOnce` is. A value out of bounds, or a config that can't be
-read, keeps the last good read this session made, so a typo never
-loosens a limit a running session already read tighter; a session
-that starts or reloads after the typo has read nothing good, so it
-reads the default. On
+`roundsAtOnce` is. A share or floor out of bounds keeps the last
+good read this session made, and a config that can't be read keeps
+all three, `roundsAtOnce` too. A key left out or misspelt, or a `mac`
+that isn't an object, reads as the default. So a mistyped value never
+loosens a limit a running session already read tighter, while a
+misspelt key, or a session that starts after the mistake, reads the
+default. A floor of 0 still keeps each young round's share back. On
 1 December the Mac read 83% free with no swap at 16 rounds while
 its starts still came in bursts.
 Rounds with the same first ask, as two sessions' rounds on one
