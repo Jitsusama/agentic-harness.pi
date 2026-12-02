@@ -60,7 +60,7 @@ describe("judging a command that names production", () => {
 		).toBeNull();
 	});
 
-	it("asks for a delete, an ssh, a tunnel, a metadata change and a secret", () => {
+	it("finds a change in a delete, an ssh, a tunnel, metadata and a secret", () => {
 		for (const command of [
 			"gcloud compute instances delete cp-1 --project acme-prod",
 			"gcloud compute ssh vm-1 --project=acme-prod --tunnel-through-iap",
@@ -200,6 +200,17 @@ describe("which changes are grave", () => {
 			"bq query --project_id acme-prod 'DROP TABLE ds.t'",
 			"gcloud secrets versions add tok --project acme-prod --data-file=-",
 			"gcloud compute instances set-service-account vm --project acme-prod --scopes cloud-platform",
+			"gcloud compute instances delete-access-config vm --project acme-prod",
+			"gcloud services api-keys create --project acme-prod",
+			"gcloud storage hmac create a@acme-prod.iam.gserviceaccount.com",
+			"gcloud sql users set-password u --instance i --project acme-prod",
+			"gcloud run deploy api --allow-unauthenticated --project acme-prod",
+			`http delete ${base}/zones/z/instances/a`,
+			"bq -q rm -f acme-prod:ds.t",
+			"kubectl --insecure-skip-tls-verify --context gke_acme-prod_us_c delete pod a",
+			"bq query --project_id acme-prod 'DELETE ds.t WHERE true'",
+			"bq query --project_id acme-prod 'ALTER TABLE ds.t DROP COLUMN c'",
+			"bq query --project_id acme-prod 'CREATE OR REPLACE TABLE ds.t AS SELECT 1'",
 		]) {
 			// One call each: the gate names a call without a leading
 			// NAME=value, so the count is what's judged.
@@ -301,6 +312,35 @@ describe("finding where a command runs", () => {
 		]) {
 			expect(writes(command), command).toHaveLength(1);
 		}
+	});
+
+	it("asks for a cloud call run inside another program's words", () => {
+		for (const command of [
+			`kubectl --context kind-local exec pod -- ${DELETE}`,
+			`docker run --rm sdk-image ${DELETE}`,
+		]) {
+			expect(grave(command), command).toEqual([DELETE]);
+		}
+	});
+
+	it("asks for a script piped into a shell or sent by gcloud ssh", () => {
+		for (const command of [
+			`cat <<'EOF' | bash\n${DELETE}\nEOF`,
+			`echo '${DELETE}' | sh`,
+			`cat <<< '${DELETE}' | bash -s`,
+			`gcloud compute ssh vm --project acme-experiments --command '${DELETE}'`,
+			`gcloud compute ssh vm --project acme-experiments --command="${DELETE}"`,
+		]) {
+			expect(grave(command), command).toEqual([DELETE]);
+		}
+	});
+
+	it("takes a folder named for a cloud program as no call", () => {
+		expect(
+			judge(
+				"cd infra/terraform && gcloud compute instances list --project acme-prod",
+			),
+		).toBeNull();
 	});
 
 	it("finds a write in a script fed to bash -s, not in one fed to cat", () => {

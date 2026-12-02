@@ -35,6 +35,11 @@ describe("the record of changes let through", () => {
 		expect(changeName("TOKEN=s3cret gcloud compute ssh vm")).toBe(
 			"gcloud compute ssh vm",
 		);
+		// Quotes are gone by now, so what a value holds is what stops it.
+		expect(changeName("curl https://user:s3cret@x/a")).toBe("curl");
+		expect(changeName("http POST x.example Authorization:Bearer s3cret")).toBe(
+			"http POST x.example",
+		);
 	});
 
 	it("keeps when, which projects and each change, never the command", () => {

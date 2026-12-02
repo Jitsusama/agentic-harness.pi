@@ -106,14 +106,14 @@ const GCLOUD_WRITE =
  * `service-accounts sign-blob`.
  */
 const GCLOUD_GRAVE =
-	/^(delete|remove|remove-.+|destroy|purge|rm|set-iam-policy|add-iam-policy-binding|set-service-account|grant|revoke|sign-.+)$/;
+	/^(delete|delete-.+|remove|remove-.+|destroy|purge|rm|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
 
 /**
  * SQL that deletes, as `bq query` or `gcloud spanner databases
  * execute-sql` would carry it.
  */
 const SQL_GRAVE =
-	/\b(DROP\s+(TABLE|DATABASE|SCHEMA|VIEW)|TRUNCATE\s+TABLE|DELETE\s+FROM)\b/i;
+	/\b(DROP\s+(TABLE|DATABASE|SCHEMA|VIEW|COLUMN)|TRUNCATE\s+TABLE|DELETE\s+FROM|DELETE\s+[`"\w.-]+\s+WHERE|CREATE\s+OR\s+REPLACE\s+(TABLE|VIEW)|ALTER\s+TABLE\s+\S+\s+DROP)\b/i;
 
 /**
  * gcloud's words that put a change among identities and keys, where any
@@ -121,7 +121,7 @@ const SQL_GRAVE =
  * versions disable`, `compute os-login ssh-keys add`.
  */
 const GCLOUD_ACCESS =
-	/^(iam|keys|ssh-keys|keyrings|kms|service-accounts|roles|os-login)$/;
+	/^(iam|keys|ssh-keys|keyrings|kms|service-accounts|roles|os-login|api-keys|hmac|users)$/;
 
 /** gcloud's release tracks, which come before a product's name. */
 const GCLOUD_TRACK = /^(alpha|beta|preview)$/;
@@ -170,9 +170,18 @@ const SECOND_READS: Readonly<Record<string, Readonly<Record<string, RegExp>>>> =
  * the next word, which errs toward asking.
  */
 const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
-	gcloud: new Set(["-q", "--quiet", "--log-http", "--verbose"]),
+	gcloud: new Set([
+		"-q",
+		"--quiet",
+		"--log-http",
+		"--no-user-output-enabled",
+		"--user-output-enabled",
+	]),
 	gsutil: new Set(["-m", "-q", "-D", "-DD", "-d"]),
+	bq: new Set(["-q", "--quiet", "--headless", "--sync", "--nosync"]),
 	kubectl: new Set([
+		"--insecure-skip-tls-verify",
+		"--warnings-as-errors",
 		"-A",
 		"--all-namespaces",
 		"-w",
@@ -273,36 +282,52 @@ interface CloudCall {
 
 /**
  * Every cloud program's call in a command. A program run through `sudo`,
- * `env`, `timeout`, `nix shell -c` or a path is found by its last path
- * part wherever it stands among the command's unquoted words. The word
- * that starts the command, past any `NAME=value`, runs however it is
- * quoted, since `"gcloud"` and `\gcloud` run gcloud too.
+ * `env`, `timeout`, `nix shell -c` or a `bin` folder is found by its name
+ * wherever it stands among the command's unquoted words, and each one
+ * found is a call of its own, so `kubectl exec pod -- gcloud ... delete`
+ * and `docker run image gcloud ... delete` are judged for the gcloud
+ * inside too. The word that starts the command, past any `NAME=value`,
+ * runs however it is quoted or wherever its path leads, since
+ * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too.
  */
 function cloudCalls(command: string): CloudCall[] {
 	const calls: CloudCall[] = [];
 	for (const found of shellCommands(command)) {
 		const words = found.words;
 		const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
-		const at = words.findIndex(
-			(w, i) =>
-				isCloudProgram(w) ||
-				(i === first && CLOUD_PROGRAMS.has(programName(w.text))),
-		);
-		if (at < 0) continue;
-		const program = programName(words[at]?.text ?? "");
-		const after = words.slice(at + 1).map((w) => w.text);
-		calls.push({
-			program,
-			words: after,
-			piped: found.piped,
-			text: words.map((w) => w.text).join(" "),
-		});
+		let whole = true;
+		for (const [at, word] of words.entries()) {
+			const runs =
+				at === first
+					? CLOUD_PROGRAMS.has(programName(word.text))
+					: isCloudProgram(word);
+			if (!runs) continue;
+			// The first call keeps the command's words whole, as `sudo gcloud
+			// ...` reads; one inside another's words starts at its own name.
+			const from = whole ? 0 : at;
+			whole = false;
+			calls.push({
+				program: programName(word.text),
+				words: words.slice(at + 1).map((w) => w.text),
+				piped: found.piped,
+				text: words
+					.slice(from)
+					.map((w) => w.text)
+					.join(" "),
+			});
+		}
 	}
 	return calls;
 }
 
+/**
+ * An argument that runs a cloud program: its name bare, or at the end
+ * of a `bin` folder's path, so `cd infra/terraform` names a folder, not
+ * a call.
+ */
 function isCloudProgram(word: ShellWord): boolean {
-	return !word.quoted && CLOUD_PROGRAMS.has(programName(word.text));
+	if (word.quoted || !CLOUD_PROGRAMS.has(programName(word.text))) return false;
+	return !word.text.includes("/") || /(^|\/)bin\/[^/]+$/.test(word.text);
 }
 
 /** Where a call points without naming it, from the ambient config. */
@@ -446,6 +471,7 @@ function isGcloudGrave(
 		verbs.some((w) => GCLOUD_ACCESS.test(w)) ||
 		(verbs[0] === "secrets" && !verbs.includes("access")) ||
 		words.some((w) => /^--delete-unmatched-destination-objects\b/.test(w)) ||
+		words.some((w) => /^--allow-unauthenticated\b/.test(w)) ||
 		words.some((w) => /ssh-keys|block-project-ssh-keys|enable-oslogin/.test(w))
 	);
 }
@@ -480,7 +506,7 @@ function isHttpGrave(call: CloudCall): boolean {
 			/^(-[A-Za-z]*XDELETE|--request=DELETE|--method=DELETE)$/i.test(w) ||
 			(/^(-X|--request|--method)$/.test(w) &&
 				/^DELETE$/i.test(call.words[i + 1] ?? "")) ||
-			/^DELETE$/.test(w),
+			/^DELETE$/i.test(w),
 	);
 	return (
 		said ||

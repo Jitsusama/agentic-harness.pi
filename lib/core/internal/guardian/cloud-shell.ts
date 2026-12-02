@@ -6,8 +6,10 @@
  * command a script runs, and only those. Commands inside `$( )`,
  * backticks and `( )` subshells run as surely as the rest, as do those
  * after a lone `&`, a line continued with a backslash, a script handed to
- * `bash -c`, `eval` or a shell's heredoc, and a quoted command handed to
- * a runner such as `watch`. A quoted word or a heredoc fed to anything
+ * `bash -c`, `eval` or a shell's heredoc, a quoted command handed to a
+ * runner such as `watch` or to `gcloud compute ssh --command`, and every
+ * quoted word, heredoc and here-string on a line that pipes into a shell,
+ * as `cat <<EOF | bash` does. A quoted word or a heredoc fed to anything
  * else is data: a commit message or a file that mentions `gcloud` runs
  * nothing.
  *
@@ -95,6 +97,15 @@ function scriptsWithin(command: ShellCommand, depth: number): ShellCommand[] {
 			const code = flag < 0 ? undefined : words[at + 1 + flag + 1];
 			if (code) found.push(...shellCommands(code.text, depth + 1));
 		}
+		if (name === "gcloud") {
+			for (const [i, flag] of words.slice(at + 1).entries()) {
+				const joined = /^--command=([\s\S]*)$/.exec(flag.text)?.[1];
+				const code =
+					joined ??
+					(flag.text === "--command" ? words[at + 2 + i]?.text : undefined);
+				if (code) found.push(...shellCommands(code, depth + 1));
+			}
+		}
 		if (name === "eval") {
 			const rest = words.slice(at + 1).map((w) => w.text);
 			found.push(...shellCommands(rest.join(" "), depth + 1));
@@ -117,6 +128,10 @@ class Reader {
 	private inWord = false;
 	private heredocs: Heredoc[] = [];
 	private at = 0;
+	/** Where this line's commands start, to tell whether it pipes into a shell. */
+	private lineStart = 0;
+	/** This line's here-strings fed to no shell, read if a pipe leads to one. */
+	private lineStrings: string[] = [];
 	/**
 	 * What becomes of the word after a redirection: a file's name is
 	 * dropped, and a here-string is read as a script when a shell is fed
@@ -155,6 +170,30 @@ class Reader {
 			else this.add(c, 1);
 		}
 		this.endCommand(false);
+		this.endLine(this.pipesToAShell());
+	}
+
+	/** Whether a command on this line is a shell a pipe feeds. */
+	private pipesToAShell(): boolean {
+		return this.commands
+			.slice(this.lineStart)
+			.some((command) => command.piped && feedsAShell(command.words));
+	}
+
+	/**
+	 * Ends a line: where it pipes into a shell, what it sends may be the
+	 * script, so its quoted words and here-strings are read as one.
+	 */
+	private endLine(piped: boolean): void {
+		const line = this.commands.slice(this.lineStart);
+		const strings = this.lineStrings;
+		this.lineStrings = [];
+		if (piped) {
+			for (const command of line)
+				for (const word of command.words)
+					if (word.quoted) this.inner(word.text);
+			for (const text of strings) this.inner(text);
+		}
 	}
 
 	private add(text: string, length: number): void {
@@ -166,8 +205,10 @@ class Reader {
 	private endWord(): void {
 		if (this.inWord && this.target === undefined)
 			this.words.push({ text: this.text, quoted: this.quoted });
-		else if (this.inWord && this.target === "string" && feedsAShell(this.words))
-			this.inner(this.text);
+		else if (this.inWord && this.target === "string") {
+			if (feedsAShell(this.words)) this.inner(this.text);
+			else this.lineStrings.push(this.text);
+		}
 		if (this.inWord) this.target = undefined;
 		this.text = "";
 		this.quoted = false;
@@ -273,8 +314,11 @@ class Reader {
 	private newline(): void {
 		this.endCommand(false);
 		this.at += 1;
-		for (const heredoc of this.heredocs) this.heredocBody(heredoc);
+		const piped = this.pipesToAShell();
+		this.endLine(piped);
+		for (const heredoc of this.heredocs) this.heredocBody(heredoc, piped);
 		this.heredocs = [];
+		this.lineStart = this.commands.length;
 	}
 
 	/** `<<WORD`, `<<-WORD` or `<<'WORD'`: its body starts at the next line. */
@@ -294,8 +338,11 @@ class Reader {
 		this.at += named[0].length;
 	}
 
-	/** Reads a heredoc's body, as a script when a shell is fed it. */
-	private heredocBody(heredoc: Heredoc): void {
+	/**
+	 * Reads a heredoc's body, as a script when a shell is fed it, or its
+	 * line pipes into one.
+	 */
+	private heredocBody(heredoc: Heredoc, piped: boolean): void {
 		const s = this.script;
 		const lines: string[] = [];
 		while (this.at < s.length) {
@@ -307,7 +354,7 @@ class Reader {
 			if (bare === heredoc.delimiter) break;
 			lines.push(bare);
 		}
-		if (feedsAShell(heredoc.owner)) this.inner(lines.join("\n"));
+		if (piped || feedsAShell(heredoc.owner)) this.inner(lines.join("\n"));
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */

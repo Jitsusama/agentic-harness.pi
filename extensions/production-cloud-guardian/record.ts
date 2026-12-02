@@ -23,15 +23,19 @@ const NAMING_WORDS = 5;
 
 /**
  * A change as the record keeps it: past any leading `NAME=value`, its
- * words before the first flag, quote or `=`, so `gcloud run services
- * update svc --image x` keeps `gcloud run services update svc`.
+ * words before the first flag, quote, `=` or word that could be an
+ * address, a header or a path (`:`, `@`, `/`, `?`, `%`, `&`), so
+ * `gcloud run services update svc --image x` keeps `gcloud run services
+ * update svc`, and `curl https://user:pass@host` keeps only `curl`.
+ * Its quotes are gone by the time it gets here, so the marks a value
+ * holds are what stop it.
  */
 export function changeName(write: string): string {
 	const words = write.split(/\s+/).filter((word) => word !== "");
 	const start = words.findIndex((word) => !/^[A-Za-z_]\w*=/.test(word));
 	const kept: string[] = [];
 	for (const word of start < 0 ? [] : words.slice(start)) {
-		if (/^-|["'=$`]/.test(word)) break;
+		if (/^-|["'=$`:@/?%&\\]/.test(word)) break;
 		kept.push(word);
 		if (kept.length >= NAMING_WORDS) break;
 	}

@@ -13,7 +13,10 @@
  * is read as each command is judged, from a copy kept while the file is
  * unchanged, so a project added takes hold at the next command with no
  * reload. A file that won't parse keeps the last list read well, so a
- * half-saved edit doesn't drop the guard.
+ * half-saved edit doesn't drop the guard. One bad entry drops only
+ * itself, and a number written as a JSON number is taken as written;
+ * what was dropped, or why the file won't read, is kept for the session
+ * to say.
  */
 
 import { readFileSync, statSync } from "node:fs";
@@ -24,10 +27,17 @@ import { isRecord } from "../../lib/internal/record.ts";
 /** The section's name in the package configuration. */
 export const PRODUCTION_CLOUD_SLUG = "production-cloud";
 
-/** The section's projects, or why it won't parse. */
-export function parseProductionProjects(
-	value: unknown,
-): { ok: true; value: ProductionProject[] } | { ok: false; error: string } {
+/** A section's projects as read, and what was dropped from it, and why. */
+export type ParsedProjects =
+	| { ok: true; value: ProductionProject[]; dropped?: string }
+	| { ok: false; error: string };
+
+/**
+ * The section's projects, or why it won't parse. An entry with no id,
+ * or a number that is neither text nor a whole number, is dropped and
+ * named, and the rest are kept.
+ */
+export function parseProductionProjects(value: unknown): ParsedProjects {
 	if (value === undefined) return { ok: true, value: [] };
 	if (!isRecord(value) || !Array.isArray(value.projects))
 		return {
@@ -35,24 +45,42 @@ export function parseProductionProjects(
 			error: `${PRODUCTION_CLOUD_SLUG}.projects must be a list`,
 		};
 	const projects: ProductionProject[] = [];
-	for (const entry of value.projects) {
-		if (!isRecord(entry) || typeof entry.id !== "string" || entry.id === "")
-			return { ok: false, error: "each project needs an id" };
-		if (entry.number !== undefined && typeof entry.number !== "string")
-			return {
-				ok: false,
-				error: `project ${entry.id}'s number must be a string`,
-			};
+	const dropped: string[] = [];
+	for (const [at, entry] of value.projects.entries()) {
+		if (!isRecord(entry) || typeof entry.id !== "string" || entry.id === "") {
+			dropped.push(`entry ${at + 1} has no id`);
+			continue;
+		}
+		const number =
+			typeof entry.number === "number" && Number.isSafeInteger(entry.number)
+				? String(entry.number)
+				: entry.number;
+		if (number !== undefined && typeof number !== "string") {
+			dropped.push(`${entry.id}'s number isn't a project number`);
+			projects.push({ id: entry.id });
+			continue;
+		}
 		projects.push(
-			entry.number === undefined
-				? { id: entry.id }
-				: { id: entry.id, number: entry.number },
+			number === undefined ? { id: entry.id } : { id: entry.id, number },
 		);
 	}
-	return { ok: true, value: projects };
+	return dropped.length === 0
+		? { ok: true, value: projects }
+		: { ok: true, value: projects, dropped: dropped.join("; ") };
 }
 
 let kept: { stamp: string; projects: ProductionProject[] } | undefined;
+
+/** What the last read of the settings couldn't take, if anything. */
+let problem: string | undefined;
+
+/**
+ * Why the guard judges less than the settings meant, as of the last
+ * read: an entry it dropped, or a file it couldn't read.
+ */
+export function productionProjectsProblem(): string | undefined {
+	return problem;
+}
 
 /** The production projects the person's settings name now. */
 export function productionProjectsNow(
@@ -83,17 +111,25 @@ function readProjects(path: string): ProductionProject[] | undefined {
 	} catch (error) {
 		const missing =
 			error instanceof Error && "code" in error && error.code === "ENOENT";
+		problem = missing ? undefined : "its settings file can't be read";
 		return missing ? [] : undefined;
 	}
+	let parsed: unknown;
 	try {
-		const parsed: unknown = JSON.parse(text);
-		const sections = isRecord(parsed) ? parsed.sections : undefined;
-		const section = isRecord(sections)
-			? sections[PRODUCTION_CLOUD_SLUG]
-			: undefined;
-		const read = parseProductionProjects(section);
-		return read.ok ? read.value : undefined;
+		parsed = JSON.parse(text);
 	} catch {
+		problem = "its settings file isn't JSON, so it keeps the last list read";
 		return undefined;
 	}
+	const sections = isRecord(parsed) ? parsed.sections : undefined;
+	const section = isRecord(sections)
+		? sections[PRODUCTION_CLOUD_SLUG]
+		: undefined;
+	const read = parseProductionProjects(section);
+	if (!read.ok) {
+		problem = `${read.error}, so it keeps the last list read`;
+		return undefined;
+	}
+	problem = read.dropped && `some projects were left out: ${read.dropped}`;
+	return read.value;
 }

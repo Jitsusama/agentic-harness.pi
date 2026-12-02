@@ -61,6 +61,12 @@ export interface RegisterGuardianOptions {
 	 * command is not mistaken for one.
 	 */
 	detectsData?: boolean;
+	/**
+	 * The guardian reads substitutions, subshells, brace groups and loops
+	 * itself, so a command in those shapes goes to its review rather than
+	 * being refused as one the gate can't read.
+	 */
+	readsShell?: boolean;
 }
 
 /**
@@ -114,7 +120,9 @@ export function registerGuardian<T>(
 			// parse. A blocking guard fails closed, since passing it would
 			// skip the review it promised. Any other promised only to show
 			// what it saw, so it says it could not and lets it run.
-			const unsupported = blockIfUnsupported(command);
+			const unsupported = options?.readsShell
+				? undefined
+				: blockIfUnsupported(command);
 			if (unsupported) {
 				if (mode === "block") {
 					if (trackedName)

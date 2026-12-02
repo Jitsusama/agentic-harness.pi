@@ -174,6 +174,30 @@ describe("registerGuardian under the policy", () => {
 
 		expect(result).toMatchObject({ block: true });
 	});
+
+	it("reviews an unreadable shape when the guardian reads shells itself", async () => {
+		const { pi, handler } = captureHandler();
+		let parsed = false;
+		registerGuardian(
+			pi,
+			guardian({
+				parse: () => {
+					parsed = true;
+					return "x";
+				},
+			}),
+			{ declaration: declared, readsShell: true },
+		);
+		setConfiguredModes({ approval: "block" });
+
+		const result = await handler()(
+			bashEvent("x=$(git commit -m y)"),
+			ctx(true),
+		);
+
+		expect(result).toBeUndefined();
+		expect(parsed).toBe(true);
+	});
 });
 
 describe("registerGuardian pipeline", () => {
