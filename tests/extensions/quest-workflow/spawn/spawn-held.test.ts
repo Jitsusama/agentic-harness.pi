@@ -89,6 +89,16 @@ describe("the folder a start names", () => {
 		expect(folderFor("/home/joelle", "/home/joel", false)).toBeUndefined();
 	});
 
+	// A room lays its repositories under /world/src, the same on every
+	// room, and a session started anywhere else there can't reach them
+	// (5HJZ8Z's probes, 2 December).
+	it("names a room's own folder as it is on another machine", () => {
+		expect(folderFor("/world/src/mycelium", "/home/joel", false)).toBe(
+			"/world/src/mycelium",
+		);
+		expect(folderFor("/worldly", "/home/joel", false)).toBeUndefined();
+	});
+
 	it("names this machine's own folder as it is", () => {
 		expect(folderFor("/tmp/scratch", "/home/joel", true)).toBe("/tmp/scratch");
 	});
