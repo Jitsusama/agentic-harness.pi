@@ -13,11 +13,14 @@ import {
 	type JobSpec,
 } from "../../../lib/jobs/index.ts";
 
-const reads = vi.hoisted(() => ({ readPage: vi.fn() }));
+const reads = vi.hoisted(() => ({
+	readPage: vi.fn(),
+	cleanupSessionBundles: vi.fn(),
+}));
 
 vi.mock("../../../lib/core/web/reader.ts", () => ({
 	AuthSetupNeeded: class AuthSetupNeeded extends Error {},
-	cleanupSessionBundles: vi.fn(),
+	cleanupSessionBundles: reads.cleanupSessionBundles,
 	readPage: reads.readPage,
 	reapAbandonedBundles: vi.fn(),
 }));
@@ -137,6 +140,7 @@ afterEach(() => {
 	for (const dispose of disposers.splice(0)) dispose();
 	vi.useRealTimers();
 	reads.readPage.mockReset();
+	reads.cleanupSessionBundles.mockClear();
 	browser.closeBrowser.mockClear();
 });
 
@@ -218,9 +222,10 @@ describe("web_read", () => {
 		expect(colours).toEqual(["muted", "error"]);
 	});
 
-	// Council 000020, C: a reload hands a background read on, so its
-	// browser waits for it to end.
-	it("closes the browser at a reload only once a background read ends", async () => {
+	// Council 000020, C and 000017, A and B: a reload carries the
+	// conversation on, and the browser is the process's, so neither its
+	// bundles nor the browser go, during a read or after it.
+	it("leaves the bundles and the browser to the conversation a reload carries on", async () => {
 		const { tool, handlers } = readingWithHost();
 		const page = slowRead();
 		const running = tool.execute(
@@ -234,13 +239,47 @@ describe("web_read", () => {
 		await running;
 
 		await handlers.get("session_shutdown")?.({ reason: "reload" }, CTX);
+		page.end();
+		await vi.advanceTimersByTimeAsync(0);
+		await handlers.get("session_shutdown")?.({ reason: "reload" }, CTX);
+
+		expect(browser.closeBrowser, "the shared browser").not.toHaveBeenCalled();
 		expect(
-			browser.closeBrowser,
-			"closed under the read",
+			reads.cleanupSessionBundles,
+			"the bundles its manifests name",
 		).not.toHaveBeenCalled();
+	});
+
+	// Council 000017, C: the job host hands a read on to a resumed
+	// session's successor too, so a session moving on under a read leaves
+	// it its browser and its bundle.
+	it("leaves a read under way its browser and bundle when the session moves on", async () => {
+		const { tool, handlers } = readingWithHost();
+		const page = slowRead();
+		const running = tool.execute(
+			"call",
+			{ url: BUNDLE.url },
+			undefined,
+			undefined,
+			CTX,
+		);
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MS);
+		await running;
+
+		await handlers.get("session_shutdown")?.({ reason: "resume" }, CTX);
+		expect(browser.closeBrowser).not.toHaveBeenCalled();
+		expect(reads.cleanupSessionBundles).not.toHaveBeenCalled();
 
 		page.end();
-		await vi.waitFor(() => expect(browser.closeBrowser).toHaveBeenCalledOnce());
+		await vi.advanceTimersByTimeAsync(0);
+		await handlers.get("session_shutdown")?.({ reason: "quit" }, CTX);
+		expect(
+			browser.closeBrowser,
+			"once no read is under way",
+		).toHaveBeenCalledOnce();
+		expect(reads.cleanupSessionBundles).toHaveBeenCalledWith(
+			CTX.sessionManager.getSessionId(),
+		);
 	});
 
 	// Council 000196, B: a failed read was said as a finished job.

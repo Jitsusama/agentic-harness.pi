@@ -71,13 +71,10 @@ function hasErrorDetails(details: unknown): boolean {
 }
 
 /**
- * The reads under way in this load, and what a reload left to do once
- * the last of them ends: close the browser they read with and take away
- * the session's bundles.
+ * How many reads this load has under way, so a session ending under one
+ * leaves it its browser and its bundle.
  */
-const reads: { running: number; afterLast?: () => Promise<void> } = {
-	running: 0,
-};
+const reads = { running: 0 };
 
 /**
  * The error a stopped call ends with. Pi marks a result as an error only
@@ -138,13 +135,6 @@ async function readAnswer(
 		};
 	} finally {
 		reads.running -= 1;
-		if (reads.running === 0) {
-			const close = reads.afterLast;
-			reads.afterLast = undefined;
-			close?.().catch(() => {
-				// The browser was going anyway; the next read starts its own.
-			});
-		}
 	}
 }
 
@@ -405,22 +395,19 @@ export default function webSearch(pi: ExtensionAPI) {
 	});
 
 	// We clean up the browser and this session's page bundles when the
-	// session ends gracefully. A reload hands background reads on still
-	// running, so while one reads its browser and bundles wait for the
-	// last to end (council 000020, C).
+	// session ends gracefully, with two exceptions. A reload carries the
+	// conversation on, and the manifests it was given name these bundles,
+	// so they stay; the browser is the process's, shared with the next
+	// load, and closes itself when idle or at exit. And a read still under
+	// way, which the job host hands on through a reload or a resume, keeps
+	// both: the reaper takes its bundles once this process is gone
+	// (council 000020, C; 000017, A to C).
 	pi.on("session_shutdown", async (event, ctx) => {
 		if (hosted()) return;
 		process.removeListener("exit", killBrowserSync);
-		const session = sessionKeyOf(ctx);
-		const close = async () => {
-			cleanupSessionBundles(session);
-			await closeBrowser();
-		};
-		if (event.reason === "reload" && reads.running > 0) {
-			reads.afterLast = close;
-			return;
-		}
-		await close();
+		if (event.reason === "reload" || reads.running > 0) return;
+		cleanupSessionBundles(sessionKeyOf(ctx));
+		await closeBrowser();
 	});
 
 	// If the process dies without a clean session_end (e.g., crash,
