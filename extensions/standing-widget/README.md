@@ -25,6 +25,8 @@ scrolls it.
   the latest again. A session that never set it shows nothing.
 - It sits in the dock (`lib/ui/dock.ts`), which shares the rows above
   the input with a fleet's or a round's progress, and takes no keys.
+- A fleet's subagent is never given the tool, since nobody watches its
+  screen and its standing is its parent's to say.
 
 ## Not Yet
 

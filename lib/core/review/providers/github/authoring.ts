@@ -503,12 +503,13 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 			const slug = slugOf(ref.repo);
 			const route = `repos/${slug}/pulls/${ref.id}/requested_reviewers`;
 			const request = reviewerRequest(actors, slug.split("/")[0] ?? "");
-			const missing =
+			const listed =
 				request.askedAs.size > 0
-					? reviewersMissing(request, await askFor(route, request, ref))
-					: [];
+					? await askFor(route, request, ref)
+					: undefined;
+			const missing = listed ? reviewersMissing(request, listed) : [];
 			if (missing.length > 0 || request.elsewhere.length > 0) {
-				throw new Error(reviewersRefused(request, missing, slug));
+				throw new Error(reviewersRefused(request, missing, slug, listed));
 			}
 		},
 	};

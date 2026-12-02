@@ -511,6 +511,31 @@ describe("requesting reviewers", () => {
 		expect(calls).toHaveLength(1);
 	});
 
+	// Council 000112, A: a team that swapped itself for members before
+	// GitHub answered was blamed on its access.
+	it("says a team missing beside people the request didn't name may have been handed to them, or lack access", async () => {
+		const { exec } = fakeExec(
+			reviewerAnswers(
+				{ users: [], teams: [] },
+				{
+					number: 7,
+					requested_reviewers: [{ login: "wren" }, { login: "Heron" }],
+					requested_teams: [],
+				},
+			),
+		);
+
+		const asking = githubAuthoring(exec).requestReviewers?.(ref, [
+			"wren",
+			"o/acheloians",
+			"finch",
+		]);
+
+		await expect(asking).rejects.toThrow(
+			"asked wren; o/r lists heron, whom this request didn't name, and not o/acheloians: a team that assigns its reviews to members reads so once it has, and a team without access to the repository reads so too; o/r doesn't list finch as requested",
+		);
+	});
+
 	it("says who wasn't added when the request's own answer leaves them out", async () => {
 		const { exec, calls } = fakeExec(
 			reviewerAnswers(

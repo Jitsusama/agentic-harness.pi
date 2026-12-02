@@ -72,6 +72,7 @@ let held: Map<string, Held>;
 let runner: RunPi;
 let pi: PiSession | undefined;
 let config: string;
+let state: string;
 
 /**
  * Let a fleet run more subagents than the default cap, in a package
@@ -91,6 +92,11 @@ beforeEach(() => {
 	// The person's own config is not this test's to read.
 	config = mkdtempSync(join(tmpdir(), "fleet-board-config-"));
 	vi.stubEnv("XDG_CONFIG_HOME", config);
+	// Each case boots a session of its own, and a fleet's run id stays
+	// claimed by the session that ran it, so a ledger kept from an earlier
+	// case refuses the next one's fleet.
+	state = mkdtempSync(join(tmpdir(), "fleet-board-state-"));
+	vi.stubEnv("XDG_STATE_HOME", state);
 	held = new Map();
 	runner = (input) =>
 		new Promise((resolve) => {
@@ -115,6 +121,7 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 	rmSync(config, { recursive: true, force: true });
+	rmSync(state, { recursive: true, force: true });
 });
 
 /** Boots pi with the fleet and the hop, and starts a fleet of `ids`. */

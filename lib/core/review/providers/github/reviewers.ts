@@ -73,8 +73,9 @@ export function reviewerRequest(
  * documents it as answering with.
  *
  * This is the evidence read first, since it is the request's own result:
- * a team that assigns its reviews to members swaps itself for them only
- * afterwards, so a later read wouldn't list it. An answer of another
+ * a team that assigns its reviews to members may swap itself for them,
+ * before this answer or after it, and a later read is likelier to miss
+ * it (council 000016, A). An answer of another
  * shape, or none, says nothing, and the list is read again instead.
  */
 export function listedByRequest(answer: string): Listed | undefined {
@@ -116,21 +117,41 @@ export function reviewersMissing(
 /**
  * What to tell the caller when some of the request didn't take, naming
  * who was asked and who wasn't, and the likely way it went wrong.
+ *
+ * A team that assigns its reviews to members may swap itself for them
+ * before GitHub answers (council 000112, A), so where `listed` names
+ * people this request didn't, a missing team is said to read as one
+ * handed to them may, beside the access it may lack. Those people may
+ * have been asked before, and which team went to whom can't be told
+ * from the list, so neither is claimed (council 000006, A and B).
  */
 export function reviewersRefused(
 	request: ReviewerRequest,
 	missing: string[],
 	repo: string,
+	listed?: Listed,
 ): string {
 	const took = [...request.askedAs.values()].filter(
 		(actor) => !missing.includes(actor),
 	);
+	const asked = new Set(request.users.map((user) => user.toLowerCase()));
+	const standIns = [...(listed?.users ?? [])].filter(
+		(user) => !asked.has(user),
+	);
+	const handed =
+		standIns.length > 0 ? missing.filter((actor) => actor.includes("/")) : [];
+	const refused = missing.filter((actor) => !handed.includes(actor));
 	const { elsewhere } = request;
 	const parts = [
 		took.length > 0 ? `asked ${took.join(", ")}` : "asked nobody",
-		...(missing.length > 0
+		...(handed.length > 0
 			? [
-					`${repo} doesn't list ${missing.join(", ")} as requested, so GitHub didn't add them: a reviewer must be a collaborator, and a team must have access to the repository`,
+					`${repo} lists ${standIns.join(", ")}, whom this request didn't name, and not ${handed.join(", ")}: a team that assigns its reviews to members reads so once it has, and a team without access to the repository reads so too`,
+				]
+			: []),
+		...(refused.length > 0
+			? [
+					`${repo} doesn't list ${refused.join(", ")} as requested, so GitHub didn't add them: a reviewer must be a collaborator, and a team must have access to the repository`,
 				]
 			: []),
 		...(elsewhere.length > 0
