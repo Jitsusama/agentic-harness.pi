@@ -11,7 +11,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { refreshRestoreFile } from "../../extensions/quest-workflow/sessions/restore.ts";
 import { systemFacts } from "../../lib/core/process/process.ts";
-import { dataDir, sessionsDir, stateDir } from "../../lib/internal/paths.ts";
+import { questsDir, sessionsDir, stateDir } from "../../lib/internal/paths.ts";
 import {
 	type TickFacts,
 	tickedStanding,
@@ -236,7 +236,7 @@ export function releaseFacts(places: ReleasePlaces): ReleaseFacts {
 	);
 	const steer = places.steer ?? stateDir("steer");
 	const moves = places.moves ?? moveFolder();
-	const quests = places.quests ?? join(dataDir("quest-workflow"), "quests");
+	const quests = places.quests ?? questsDir();
 	return {
 		held: () => listHeld(places.realm, places.runtimeDir),
 		addressesOf: (session) => presences.of(session)?.addresses ?? [],

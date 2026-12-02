@@ -23,7 +23,6 @@
  */
 
 import { homedir } from "node:os";
-import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { TuiAltScreen } from "@earendil-works/pi-tui";
 import { answerPlainPresses } from "../../lib/internal/links/press.ts";
@@ -37,7 +36,7 @@ import {
 	kittySocket,
 	openThroughKitty,
 } from "../../lib/internal/links/through-terminal.ts";
-import { dataDir } from "../../lib/internal/paths.ts";
+import { questsDir } from "../../lib/internal/paths.ts";
 import { heldWindowAt, nodeSocket } from "../../lib/mesh/node.ts";
 
 export default function linkClickWidget(pi: ExtensionAPI) {
@@ -72,7 +71,7 @@ function sessionWorld(cwd: string): PlaceWorld {
 	let origin: { repo: GithubRepo | undefined } | undefined;
 	return {
 		home: homedir(),
-		questsRoot: join(dataDir("quest-workflow"), "quests"),
+		questsRoot: questsDir(),
 		originRepo: () => {
 			origin ??= { repo: originRepoOf(cwd) };
 			return origin.repo;

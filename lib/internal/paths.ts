@@ -301,6 +301,19 @@ export function dataDir(slug: string): string {
 }
 
 /**
+ * Where this machine's quests live by default: the folder
+ * `PI_QUESTS_ROOT` names, or quests under the quest workflow's
+ * data folder. A cloud room names a store its node and its
+ * sessions both reach, since they run as two accounts and a
+ * quest given to the room lands where the node writes.
+ */
+export function questsDir(): string {
+	return (
+		process.env.PI_QUESTS_ROOT || join(dataDir("quest-workflow"), "quests")
+	);
+}
+
+/**
  * Resolve the on-disk state directory for one consumer in
  * this package. Use for machine-owned state (workflow runs,
  * stream logs, fix worktrees, anything not meant for the

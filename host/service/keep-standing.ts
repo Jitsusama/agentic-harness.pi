@@ -23,14 +23,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { buildSessionSnapshot } from "../../extensions/quest-workflow/liveness.ts";
 import {
 	resumeInHost,
 	spawnInHost,
 } from "../../extensions/quest-workflow/verbs/spawn-host.ts";
 import type { QuestResult } from "../../lib/core/quest/verbs/shared.ts";
-import { dataDir, sessionsDir } from "../../lib/internal/paths.ts";
+import { questsDir, sessionsDir } from "../../lib/internal/paths.ts";
 import { discoverQuests } from "../../lib/internal/quest/discovery/discovery.ts";
 import {
 	deriveLiveness,
@@ -223,7 +223,7 @@ export async function keepStandingHere(options: {
 	readonly questsRoot?: string;
 }): Promise<void> {
 	const { env, say } = options;
-	const root = options.questsRoot ?? join(dataDir("quest-workflow"), "quests");
+	const root = options.questsRoot ?? questsDir();
 	const logs = sessionsDir();
 	const probe = async (
 		sessions: readonly QuestSession[],

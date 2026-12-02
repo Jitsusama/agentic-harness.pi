@@ -28,7 +28,7 @@ import {
 	sessionEnv,
 	sessionKeyOf,
 } from "../../lib/core/session/index.ts";
-import { dataDir } from "../../lib/internal/paths.ts";
+import { questsDir } from "../../lib/internal/paths.ts";
 import { extractTitle } from "../../lib/internal/quest/documents/quest-doc.ts";
 import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
 import {
@@ -99,7 +99,7 @@ export function answerText(answer: SecretAnswer): string {
 function questTitle(id: string): string {
 	try {
 		const readme = readFileSync(
-			join(dataDir("quest-workflow"), "quests", id, "README.md"),
+			join(questsDir(), id, "README.md"),
 			"utf8",
 		);
 		return extractTitle(readme) ?? id;

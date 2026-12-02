@@ -36,7 +36,7 @@ import { refusalUnder } from "../../lib/guardian/apply.ts";
 import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { sessionRealmName } from "../../lib/internal/machine/realm.ts";
-import { dataDir, stateDir } from "../../lib/internal/paths.ts";
+import { questsDir, stateDir } from "../../lib/internal/paths.ts";
 import type { HeadOf } from "../../lib/internal/pineapple/cover.ts";
 import { askedHead, keptHeads } from "../../lib/internal/pineapple/heads.ts";
 import { asksRepos, type Parked } from "../../lib/internal/pineapple/park.ts";
@@ -82,7 +82,7 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 	let ctx: ExtensionContext | undefined;
 	const folder = stopsFolder();
 	const stops = (): Stop[] => [...standingStops(folder).stops];
-	const quests = join(dataDir("quest-workflow"), "quests");
+	const quests = questsDir();
 	const whereabouts = createWhereabouts(treeRecordDir());
 	const parking = createParking({
 		stops,
@@ -202,7 +202,7 @@ function judging(session: string, heads: HeadOf): Judging {
 			quests: questsOf(
 				session,
 				join(stateDir("quest-workflow"), "sessions"),
-				join(dataDir("quest-workflow"), "quests"),
+				questsDir(),
 			),
 		}),
 		trees: join(stateDir("work"), "trees"),

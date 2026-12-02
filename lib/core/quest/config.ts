@@ -165,7 +165,9 @@ export function resolveQuestsRoot(
 	config: QuestWorkflowConfig,
 	dataDir: string,
 ): string {
-	return config.questsRoot ?? join(dataDir, "quests");
+	return (
+		process.env.PI_QUESTS_ROOT || (config.questsRoot ?? join(dataDir, "quests"))
+	);
 }
 
 /** Effective quest-workflow config with provenance for the query verb. */
