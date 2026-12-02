@@ -163,6 +163,27 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 			]);
 		},
 
+		async hold(holds): Promise<number[]> {
+			const now = Date.now();
+			const marked: number[] = [];
+			for (const { id, reason } of holds) {
+				const made = await db.all<{ fact_id: number }>(
+					"INSERT INTO held (fact_id, reason, held_at) VALUES (?, ?, ?) ON CONFLICT (fact_id) DO NOTHING RETURNING fact_id",
+					[id, reason, now],
+				);
+				if (made.length > 0) marked.push(id);
+			}
+			return marked;
+		},
+
+		async held(scope: Scope): Promise<number[]> {
+			const rows = await db.all<{ id: number }>(
+				"SELECT facts.id AS id FROM facts JOIN held ON held.fact_id = facts.id WHERE facts.scope = ? AND facts.status = 'active' ORDER BY facts.id ASC",
+				[serializeScope(scope)],
+			);
+			return rows.map((row) => row.id);
+		},
+
 		async concludeScope(scope: Scope, mode): Promise<number> {
 			const key = serializeScope(scope);
 			const before = await db.all<{ n: number }>(

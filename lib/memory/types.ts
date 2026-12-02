@@ -68,6 +68,17 @@ export interface MemoryStore {
 	/** Retire a fact so it is never recalled again. */
 	invalidate(id: number): Promise<void>;
 	/**
+	 * Marks facts as held on this machine, each with why, answering the
+	 * ids newly marked. A fact marked before keeps its first reason. The
+	 * mark stays until the fact is invalidated or its scope concluded,
+	 * whatever its text is amended to.
+	 */
+	hold(
+		holds: readonly { readonly id: number; readonly reason: string }[],
+	): Promise<number[]>;
+	/** The active facts in exactly this scope that are held, by id, lowest first. */
+	held(scope: Scope): Promise<number[]>;
+	/**
 	 * Archive or drop every fact in a scope, for when the scope's
 	 * owner (a quest, say) concludes or retires. Returns the count
 	 * affected.

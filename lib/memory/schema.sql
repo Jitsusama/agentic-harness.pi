@@ -1,4 +1,4 @@
--- The memory store's one table, made when missing.
+-- The memory store's tables, each made when missing.
 CREATE TABLE IF NOT EXISTS facts (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	scope TEXT NOT NULL,
@@ -11,3 +11,11 @@ CREATE TABLE IF NOT EXISTS facts (
 	last_recalled_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS facts_scope_status ON facts (scope, status);
+-- The facts a look judged must not leave this machine, each with why,
+-- so the judgement outlives the look that made it and whatever file
+-- reported it.
+CREATE TABLE IF NOT EXISTS held (
+	fact_id INTEGER PRIMARY KEY,
+	reason TEXT NOT NULL,
+	held_at INTEGER NOT NULL
+);

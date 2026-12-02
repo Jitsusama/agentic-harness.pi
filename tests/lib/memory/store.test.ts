@@ -98,4 +98,38 @@ describe("memory store", () => {
 		expect(again[0]?.id).toBe(fact.id);
 		expect(again[0]?.recalledCount).toBeGreaterThanOrEqual(1);
 	});
+
+	it("marks a fact held once, keeping its first reason, and names the scope's held facts while they are active", async () => {
+		const clean = await store.retain({ scope: quest, text: "clean" });
+		const first = await store.retain({ scope: quest, text: "held first" });
+		const second = await store.retain({ scope: quest, text: "held second" });
+		const elsewhere = await store.retain({ scope: other, text: "another's" });
+
+		const marked = await store.hold([
+			{ id: second.id, reason: "credential" },
+			{ id: first.id, reason: "person-id" },
+			{ id: elsewhere.id, reason: "credential" },
+		]);
+		const again = await store.hold([
+			{ id: first.id, reason: "credential" },
+			{ id: clean.id, reason: "support-case" },
+		]);
+
+		expect(marked).toEqual([second.id, first.id, elsewhere.id]);
+		expect(again, "only the fact newly marked").toEqual([clean.id]);
+		expect(await store.held(quest), "this scope's, lowest first").toEqual([
+			clean.id,
+			first.id,
+			second.id,
+		]);
+		expect(await store.held(global)).toEqual([]);
+
+		await store.invalidate(first.id);
+		expect(await store.held(quest), "a forgotten fact holds nothing").toEqual([
+			clean.id,
+			second.id,
+		]);
+		await store.edit(second.id, { text: "amended, and still held" });
+		expect(await store.held(quest)).toEqual([clean.id, second.id]);
+	});
 });
