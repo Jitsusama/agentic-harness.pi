@@ -29,6 +29,16 @@ export const DOCUMENT_FOLDERS = [
 /** The folder a quest's attachments live in. */
 export const ATTACHMENTS_FOLDER = "attachments";
 
+/**
+ * A machine's notes for the others a quest is shared with, by its
+ * quest-relative path (`lib/internal/carry/shared-notes.ts`). Memory
+ * writes one for each machine that keeps facts for the quest, and no
+ * document need cite it: the facts it holds are backed up from the
+ * store they live in.
+ */
+export const SHARED_NOTES_ATTACHMENT =
+	/^attachments\/notes-from-[A-Za-z0-9.][A-Za-z0-9.-]*\.json$/;
+
 /** The file a quest's Journey lives in, beside its README. */
 export const JOURNEY_FILE_NAME = "JOURNEY.md";
 
