@@ -57,36 +57,56 @@ fact's words decide; the tool holds wait on both.
 Facts live in each machine's own store, so a session started on
 a quest shared to another machine would wake without them. The
 quest's record crosses with every share, so its facts ride it,
-as one attachment: `attachments/notes-for-rooms.json`, which
-names the quest, the machine that wrote it, when, and each
-fact's text, tags and source.
+an attachment for each machine that keeps some:
+`attachments/notes-from-<machine>.json`, which names the quest,
+the machine that wrote it, when, and each fact's text, tags and
+source.
 
-- **Written** by the machine that keeps the facts: when a
-  session first reads its quest's facts, and after each
+- **Written** by each machine for itself, and by no other:
+  where a session's prompt is first built, and after each
   `memory_retain` and `memory_edit`. Only the quest's own facts
   go in, never a project's, a global one or another quest's.
+  A fact that is amended or invalidated changes or leaves the
+  file at that write.
 - **Held whole** while any fact reads as holding a credential,
   by its shape or as a value in the session's environment: the
-  file stays as it was, never written with that fact left out.
-  The tool's answer names the facts by id, so the agent can
-  amend or invalidate them, and the quest's `harness.log` keeps
-  a line of it.
-- **Taken** by a session on any other machine, before it reads
-  the quest's facts: each note its store lacks is added, once.
-  A file that isn't the quest's notes as written here (not
-  JSON, another quest's, a note out of shape, more than 2,000
-  notes or past an attachment's size) is dropped whole, and the
-  answer to `memory_recall` says so.
-- **One way.** The machine that wrote the file never takes from
-  it, so a fact it has since invalidated stays gone; a machine
-  that took the notes never writes over the file, and nothing
-  it keeps is sent back by this. Where the record can't be
-  written, as on a machine a quest was shared with, nothing is
-  written and nothing fails.
+  file is written with no notes at all, naming the held facts
+  by id, never with that fact left out, so a credential an
+  older file carried is taken back. A held fact stays held
+  until it is invalidated, whichever session looks next. The
+  tool's answer names the facts, and the quest's `harness.log`
+  keeps a line of it.
+- **Read, never taken** by a session on any other machine:
+  each `memory_recall` shows the other machines' notes after
+  this machine's own facts, under the name of the machine that
+  keeps them, marked read-only and no instruction. Nothing of
+  them enters this machine's store, so what their writer amends
+  or forgets changes or goes here with the file's next version,
+  and nothing is sent back. A note this machine's store holds
+  in the same words isn't shown twice. `memory_reflect` reads
+  this machine's store alone.
+- **Named, not said, in the resident prompt**: it says which
+  machines keep notes for the quest, how many and when written,
+  and to read them with `memory_recall`. Their text stays out
+  of it on every machine, since a machine that reads strangers'
+  mail and pages may have kept a stranger's words, and a tool's
+  answer is where untrusted text belongs.
+- **Dropped whole** when a file isn't its machine's notes for
+  the quest as written here: a link or anything but a regular
+  file, not JSON, another quest's, a machine's name that isn't
+  its file's, a note out of shape or past 8,000 characters,
+  more than 2,000 notes, past an attachment's size, or beyond
+  the sixteenth machine's file. `memory_recall` says so, and
+  the quest's `harness.log` keeps a line of it.
 
-It doesn't hold where a quest's home moves: the former home's
-file stays, and the new home takes from it and writes none of
-its own, until that file is removed.
+Where the record may only be read, as on a machine given a
+quest to read, nothing is written and nothing fails: the session
+is told once that what it retains stays on that machine.
+
+It doesn't hold where a machine's name changes: the file under
+its old name stays, and reads from then on as another machine's
+notes, less those the store still holds in the same words,
+until that file is removed.
 
 ## Design
 

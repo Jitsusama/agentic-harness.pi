@@ -10,10 +10,13 @@
  * than by changing the frozen block). When a quest concludes
  * or retires, its scoped facts are archived.
  *
- * A quest's facts are also written beside its record, so a
- * session on a machine the quest is shared with takes them up
- * (`shared.ts`): written when the scope's facts change and where
- * a session first reads them, taken before each reading.
+ * A quest's facts are also written beside its record, for the
+ * machines the quest is shared with, and what those machines
+ * keep is shown beside this one's facts, never taken in among
+ * them (`shared.ts`): written when the scope's facts change and
+ * where a session's prompt is first built, read there and at
+ * each recall. The prompt says only which machines keep notes
+ * and how many; a recall's answer holds their text.
  *
  * The domain logic lives in lib/memory; this extension is the
  * thin wiring plus the store handle cached for the session.
@@ -36,12 +39,14 @@ import {
 	resolveScope,
 } from "../../lib/memory/index.ts";
 import { registerPromptContributor } from "../../lib/prompt/index.ts";
-import { createSharing } from "./shared.ts";
+import { createSharing, recalledNotes, residentNotes } from "./shared.ts";
 
 /** Memory recall sits just below the conventions in the resident block. */
 const MEMORY_ORDER = 10;
 /** How many facts to rehydrate into the prompt on resume. */
 const REHYDRATE_LIMIT = 12;
+/** How many of another machine's notes a recall shows unless told. */
+const SHARED_RECALL_LIMIT = 20;
 
 interface MemoryDetails {
 	readonly ok: boolean;
@@ -69,18 +74,26 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 		order: MEMORY_ORDER,
 		async contribute(ctx) {
 			if (!store) return undefined;
-			// Where the session's quest is known first: what another
-			// machine kept is taken before the facts are read, and what
-			// this one keeps is written for the others.
-			await sharing.take(store, ctx);
+			// Where the session's quest is known first: what this machine
+			// keeps is written for the others, and what they keep is read
+			// to be named, not shown, after this one's own.
 			await sharing.share(store, ctx);
+			const view = await sharing.read(store, ctx);
 			const facts = await store.recall({
 				scope: resolveScope(ctx),
 				limit: REHYDRATE_LIMIT,
 			});
-			if (facts.length === 0) return undefined;
-			const lines = facts.map((f) => `- ${f.text}`).join("\n");
-			return `## Remembered\n\nFacts retained from earlier work on this quest or project:\n${lines}`;
+			const blocks: string[] = [];
+			if (facts.length > 0) {
+				const lines = facts.map((f) => `- ${f.text}`).join("\n");
+				blocks.push(
+					`Facts retained from earlier work on this quest or project:\n${lines}`,
+				);
+			}
+			const theirs = view === undefined ? undefined : residentNotes(view);
+			if (theirs !== undefined) blocks.push(theirs);
+			if (blocks.length === 0) return undefined;
+			return `## Remembered\n\n${blocks.join("\n\n")}`;
 		},
 	});
 
@@ -175,7 +188,14 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 			ctx,
 		): Promise<AgentToolResult<MemoryDetails>> {
 			if (!store) return notReady();
-			const taken = await sharing.take(store, ctx);
+			const view = await sharing.read(store, ctx);
+			const theirs =
+				view === undefined
+					? undefined
+					: recalledNotes(view, {
+							...(params.query ? { query: params.query } : {}),
+							limit: params.limit ?? SHARED_RECALL_LIMIT,
+						});
 			const facts = await store.recall({
 				scope: resolveScope(ctx),
 				...(params.query ? { text: params.query } : {}),
@@ -186,7 +206,7 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 					{
 						type: "text",
 						text: citeListing(openSessionStore(ctx), {
-							view: withNote(formatFacts(facts), taken),
+							view: withNote(formatFacts(facts), theirs),
 							records: facts,
 							unit: "facts",
 							narrowing:
