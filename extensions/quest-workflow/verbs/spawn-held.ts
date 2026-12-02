@@ -638,12 +638,16 @@ export function isThisMachine(
 	return machine === name.split(".")[0];
 }
 
+/** Where a room lays what every room holds alike: its repositories. */
+const ROOM_FOLDERS = "/world/";
+
 /**
  * The folder a start names for `machine`: this machine's own folder as
  * it is, or for another the folder's place within home, since that
  * machine's home is elsewhere (/home/joel here is /Users/joel on a
- * Mac). A folder outside home names nothing there, so its node begins
- * the session in its home.
+ * Mac). A room's own folder, under `/world`, is the same on every room,
+ * so it is named as it is. Any other folder outside home names nothing
+ * there, so its node begins the session in its home.
  */
 export function folderFor(
 	cwd: string,
@@ -651,6 +655,7 @@ export function folderFor(
 	here: boolean,
 ): string | undefined {
 	if (here) return cwd;
+	if (cwd.startsWith(ROOM_FOLDERS)) return cwd;
 	const within = relative(home, cwd);
 	if (within === "" || within.startsWith("..") || within.startsWith("/")) {
 		return undefined;
