@@ -88,7 +88,13 @@ import {
 	nothingButItsBranch,
 	stillNothingOnlyHere,
 } from "./sweep-idle.ts";
-import { IDLE_KEPT, idleVerdictsAt } from "./sweep-idle-kept.ts";
+import {
+	ENDED_KEPT,
+	IDLE_KEPT,
+	type IdleVerdicts,
+	idleVerdictsAt,
+	unanswered,
+} from "./sweep-idle-kept.ts";
 import {
 	branchesKeptFor,
 	KEPT_BRANCHES,
@@ -145,6 +151,47 @@ const SWEEP_STATUS_AT_ONCE = 1;
  * its unit's clock, loses no more than this much of its judging.
  */
 const VERDICTS_SAVED_EVERY_MS = 30 * 1000;
+
+/**
+ * Why an ended tree on a branch no remote holds is kept, judged now or
+ * passed over at a stamp that reads as it did when it was.
+ */
+const UNPUSHED_KEPT =
+	"no remote holds its branch, and git can't show its branch holds all it has";
+
+/**
+ * `kept`, written only while `ours` says the sweep holds its lock, so a
+ * sweep that lost it never writes over what the one holding it now
+ * remembers; and as verdicts are made, at most every
+ * {@link VERDICTS_SAVED_EVERY_MS} of `awake` time, so a run stopped
+ * midway keeps what it judged. `stood` hears of each tree passed over.
+ */
+function savedWhileOurs(
+	kept: IdleVerdicts,
+	ours: () => boolean,
+	awake: () => number,
+	stood: () => void,
+): IdleVerdicts {
+	let savedAt = awake();
+	const save = () => {
+		if (!ours()) return;
+		kept.save();
+		savedAt = awake();
+	};
+	return {
+		stamp: (path, usedAt) => kept.stamp(path, usedAt),
+		stands: (path, stamp) => {
+			const stands = kept.stands(path, stamp);
+			if (stands) stood();
+			return stands;
+		},
+		kept: (path, stamp) => {
+			kept.kept(path, stamp);
+			if (awake() - savedAt >= VERDICTS_SAVED_EVERY_MS) save();
+		},
+		save,
+	};
+}
 
 /** What a sweep needs. */
 export interface SweepDeps extends UseSigns {
@@ -369,6 +416,12 @@ export interface SweepOutcome {
 	 */
 	idleStood?: number;
 	/**
+	 * How many ended worktrees on a branch no remote holds it passed over
+	 * unjudged, an earlier sweep having kept each at a stamp that still
+	 * reads the same.
+	 */
+	endedStood?: number;
+	/**
 	 * Whether `stopsJudgingAt` came before or during the idle phase, which
 	 * then took nothing more.
 	 */
@@ -537,14 +590,29 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			];
 			await finishStoppedRemovals(deps, deps.treesDir, known, now, outcome);
 		}
-		for (const [main, trees] of repositories.byMain) {
-			await sweepRepository(deps, facts, main, trees, {
-				past,
-				remembered,
-				spendable,
-				unattributed: [...unattributed].map(resolved),
-				outcome,
-			});
+		// Kept beside the lock, as one sweep at a time holds it.
+		const endedKept = savedWhileOurs(
+			idleVerdictsAt(join(dirname(deps.lockPath), ENDED_KEPT), deps.exec),
+			() => release.ours(),
+			awake,
+			() => {
+				outcome.endedStood = (outcome.endedStood ?? 0) + 1;
+			},
+		);
+		try {
+			for (const [main, trees] of repositories.byMain) {
+				await sweepRepository(deps, facts, main, trees, {
+					past,
+					remembered,
+					spendable,
+					unattributed: [...unattributed].map(resolved),
+					outcome,
+					verdicts: endedKept,
+				});
+			}
+		} finally {
+			// A take throwing ends the run, and what it judged before stays.
+			endedKept.save();
 		}
 		const keptDir = join(dirname(deps.lockPath), KEPT_BRANCHES);
 		await dropSettledBranches(
@@ -606,32 +674,14 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		const spent = () =>
 			idleWithinMs !== undefined && awake() - began >= idleWithinMs;
 		// Kept beside the lock, as one sweep at a time holds it.
-		const kept = idleVerdictsAt(
-			join(dirname(deps.lockPath), IDLE_KEPT),
-			deps.exec,
+		const verdicts = savedWhileOurs(
+			idleVerdictsAt(join(dirname(deps.lockPath), IDLE_KEPT), deps.exec),
+			() => release.ours(),
+			awake,
+			() => {
+				outcome.idleStood = (outcome.idleStood ?? 0) + 1;
+			},
 		);
-		// Written only while the lock is ours, so a sweep that lost it never
-		// writes over what the one holding it now remembers; and as verdicts
-		// are made, at most every half minute, so a run stopped midway keeps
-		// what it judged.
-		let savedAt = awake();
-		const save = () => {
-			if (!release.ours()) return;
-			kept.save();
-			savedAt = awake();
-		};
-		const verdicts = {
-			...kept,
-			stands: (path: string, stamp: string) => {
-				const stood = kept.stands(path, stamp);
-				if (stood) outcome.idleStood = (outcome.idleStood ?? 0) + 1;
-				return stood;
-			},
-			kept: (path: string, stamp: string) => {
-				kept.kept(path, stamp);
-				if (awake() - savedAt >= VERDICTS_SAVED_EVERY_MS) save();
-			},
-		};
 		try {
 			const askedAt = (path: string, key?: string) =>
 				deps.memory.askedAt(path, key);
@@ -732,7 +782,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 			// and the dev shells' roots to go as before.
 			outcome.idleUnjudged = messageOf(error);
 		}
-		save();
+		verdicts.save();
 		// After a lost lock this pass returns at once, judging nothing, and
 		// says how many it left as a stopped one does.
 		outcome.idleMs = Math.round(awake() - began);
@@ -1291,6 +1341,11 @@ async function sweepRepository(
 		spendable: readonly string[];
 		unattributed: readonly string[];
 		outcome: SweepOutcome;
+		/**
+		 * The trees on a branch no remote holds that earlier sweeps kept for
+		 * holding more than it, each at a stamp of what that rested on.
+		 */
+		verdicts?: IdleVerdicts;
 	},
 ): Promise<void> {
 	const { outcome } = held;
@@ -1380,6 +1435,22 @@ async function sweepRepository(
 			leftForTheNextRun(tree, outcome);
 			continue;
 		}
+		// An unpushed tree an earlier sweep kept, at a stamp that reads the
+		// same, is passed over before its pause and its reflog walk: on 1
+		// December a run spent its whole bound on 326 ended trees, 74 of
+		// them kept this way, and left the idle phase 25 ms. Read before
+		// both, so a tree that moves while it is judged reads differently
+		// next time and is judged again.
+		const stamp = offer.unpushed
+			? await held.verdicts?.stamp(
+					path,
+					lastUsed(tree, deps.memory.askedAt(tree.path, tree.identity.key)),
+				)
+			: undefined;
+		if (stamp !== undefined && held.verdicts?.stands(path, stamp) === true) {
+			outcome.kept.push({ path: tree.path, why: UNPUSHED_KEPT });
+			continue;
+		}
 		const remote = offer.pushed
 			? await remoteHolding(deps.exec, tree.path)
 			: undefined;
@@ -1411,14 +1482,20 @@ async function sweepRepository(
 		// and a reflog walk of a large tree may take longer on a loaded
 		// machine; under the lock, the tree must still sit where this read it,
 		// with nobody in it.
+		// A keep git didn't answer for, a read cut off by its clock or never
+		// started, is no verdict, so it isn't remembered.
+		let silent = false;
+		const heard: Exec = async (command, args) => {
+			const answer = await deps.exec(command, args);
+			if (unanswered(answer)) silent = true;
+			return answer;
+		};
 		const read = offer.unpushed
-			? await nothingButItsBranch(deps.exec, tree.path)
+			? await nothingButItsBranch(heard, tree.path)
 			: undefined;
 		if (offer.unpushed && read?.branch !== offer.branch) {
-			outcome.kept.push({
-				path: tree.path,
-				why: "no remote holds its branch, and git can't show its branch holds all it has",
-			});
+			if (stamp !== undefined && !silent) held.verdicts?.kept(path, stamp);
+			outcome.kept.push({ path: tree.path, why: UNPUSHED_KEPT });
 			continue;
 		}
 		// Where it was read: merged at its HEAD when chosen, or holding only

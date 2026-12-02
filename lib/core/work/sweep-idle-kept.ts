@@ -42,6 +42,14 @@ import {
 export const IDLE_KEPT = "idle-kept.json";
 
 /**
+ * The file beside it that keeps the ended worktrees kept for holding
+ * more than their branch, each at the same stamp. Apart from the idle
+ * verdicts, which other rules made: a tree kept while its session lived,
+ * for a claim, says nothing of what it holds once that session ends.
+ */
+export const ENDED_KEPT = "ended-kept.json";
+
+/**
  * How long a remembered verdict stands, whatever its stamp reads: a
  * week, for what the stamp can't see, as a file removed below a tree's
  * top folder. A week of an idle tree kept costs its disk for a week; a
