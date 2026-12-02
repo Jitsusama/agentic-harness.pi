@@ -130,6 +130,19 @@ describe("the folder a start names", () => {
 		).toBeUndefined();
 	});
 
+	// Council 000001, B and C.
+	it("reads a tree's checkout from a relative gitdir, and a tree beside its checkout as that checkout", () => {
+		const relativeTree = (path: string) =>
+			path === "/home/joel/src/core.nix-t3/.git"
+				? "gitdir: ../core.nix/.git/worktrees/t3\n"
+				: undefined;
+
+		expect(
+			roomFolderFor("/home/joel/src/core.nix-t3", "/home/joel", relativeTree),
+			"a relative gitdir is read from the tree's folder",
+		).toBe("/world/src/core.nix");
+	});
+
 	it("asks a room's node for the checkout, and another machine's for the folder in home", async () => {
 		const kitty = fakeDriver("kitty");
 		const toRoom = node({
@@ -148,8 +161,25 @@ describe("the folder a start names", () => {
 		const toMac = node(equilibrius);
 		await spawnHeld(asked(kitty), toMac.start, shares);
 
-		expect(toRoom.asked[0]?.folder).toBe("/world/src/core.nix");
-		expect(toMac.asked[0]?.folder).toBe("src/core.nix");
+		expect(toRoom.asked[0]?.folder, "a room by its need").toBe(
+			"/world/src/core.nix",
+		);
+		expect(toMac.asked[0]?.folder, "the Mac").toBe("src/core.nix");
+	});
+
+	// Council 000001, A and E: the machine alone makes it a room's.
+	it("asks a room named with no cloud need for the checkout", async () => {
+		const kitty = fakeDriver("kitty");
+		const room = "v2s-gcp-provider-pur3w9-1796239325";
+		const toRoom = node({
+			ok: true,
+			started: { ...equilibrius.started, machine: room },
+		});
+		await spawnHeld({ ...asked(kitty), machine: room }, toRoom.start, shares);
+
+		expect(toRoom.asked[0]?.folder, "a room by its name").toBe(
+			"/world/src/core.nix",
+		);
 	});
 
 	// A folder that only reads as under /world before its dots are

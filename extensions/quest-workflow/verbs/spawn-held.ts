@@ -37,7 +37,7 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
-import { join, posix, relative } from "node:path";
+import { join, posix, relative, resolve } from "node:path";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { shellQuote } from "../../../lib/core/internal/terminal/drivers/shared.ts";
 import type {
@@ -649,9 +649,26 @@ const ROOM_CHECKOUTS = "/world/src";
 const HOME_CHECKOUTS = "src";
 
 /**
+ * How the gcp-provider names each cloud room it seats, so a spawn naming
+ * one, or placed on one by the node, is a room's though it said no
+ * cloud need (council 000001, A).
+ */
+const ROOM_MACHINE_PREFIX = "v2s-gcp-provider-";
+
+/** Whether a spawn starts on a cloud room, by its needs or its machine. */
+function startsOnRoom(asked: HeldSpawn): boolean {
+	return (
+		asked.needs.some((need) => need.kind === "cloud") ||
+		asked.machine.startsWith(ROOM_MACHINE_PREFIX)
+	);
+}
+
+/**
  * The repository a folder here is the work of, by its checkout's name
- * under ~/src: the checkout itself, or a worktree cut from it, whose
- * `.git` file names the checkout's git folder. None for anything else.
+ * under ~/src: a worktree cut from it, whose `.git` file names the
+ * checkout's git folder, or else the checkout itself. A worktree is read
+ * first, so one laid beside its checkout under ~/src names the checkout
+ * rather than itself (council 000001, C). None for anything else.
  */
 export function repositoryOf(
 	cwd: string,
@@ -665,11 +682,14 @@ export function repositoryOf(
 			? within
 			: undefined;
 	};
-	const own = named(posix.normalize(cwd));
-	if (own !== undefined) return own;
-	const gitdir = /^gitdir: (.+)$/m.exec(gitFile(join(cwd, ".git")) ?? "")?.[1];
-	// <checkout>/.git/worktrees/<tree>, as git lays a worktree's folder.
-	const parts = gitdir?.trim().split("/") ?? [];
+	const gitdir = /^gitdir: (.+)$/m
+		.exec(gitFile(join(cwd, ".git")) ?? "")?.[1]
+		?.trim();
+	if (gitdir === undefined) return named(posix.normalize(cwd));
+	// <checkout>/.git/worktrees/<tree>, as git lays a worktree's folder,
+	// read from the tree's own folder when git wrote it relative
+	// (worktree.useRelativePaths; council 000001, B).
+	const parts = resolve(cwd, gitdir).split("/");
 	if (parts.at(-2) !== "worktrees" || parts.at(-3) !== ".git") {
 		return undefined;
 	}
@@ -774,10 +794,10 @@ export async function spawnHeld(
 	names: StartNames = namesHere,
 ): Promise<HeldSpawnOutcome> {
 	const here = isThisMachine(asked.machine);
-	const room = asked.needs.some((need) => need.kind === "cloud");
 	const folder =
-		(room && !here ? roomFolderFor(asked.cwd, asked.home) : undefined) ??
-		folderFor(asked.cwd, asked.home, here);
+		(startsOnRoom(asked) && !here
+			? roomFolderFor(asked.cwd, asked.home)
+			: undefined) ?? folderFor(asked.cwd, asked.home, here);
 	const where = folder ?? "its home";
 	const window = here;
 	if (asked.options.dryRun) {
