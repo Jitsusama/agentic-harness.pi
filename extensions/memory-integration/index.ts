@@ -10,6 +10,11 @@
  * than by changing the frozen block). When a quest concludes
  * or retires, its scoped facts are archived.
  *
+ * A quest's facts are also written beside its record, so a
+ * session on a machine the quest is shared with takes them up
+ * (`shared.ts`): written when the scope's facts change and where
+ * a session first reads them, taken before each reading.
+ *
  * The domain logic lives in lib/memory; this extension is the
  * thin wiring plus the store handle cached for the session.
  * No slash command: the agent calls the tools.
@@ -31,6 +36,7 @@ import {
 	resolveScope,
 } from "../../lib/memory/index.ts";
 import { registerPromptContributor } from "../../lib/prompt/index.ts";
+import { createSharing } from "./shared.ts";
 
 /** Memory recall sits just below the conventions in the resident block. */
 const MEMORY_ORDER = 10;
@@ -44,6 +50,7 @@ interface MemoryDetails {
 
 export default function memoryIntegration(pi: ExtensionAPI) {
 	let store: MemoryStore | null = null;
+	const sharing = createSharing();
 
 	pi.on("session_start", async () => {
 		if (store) return;
@@ -62,6 +69,11 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 		order: MEMORY_ORDER,
 		async contribute(ctx) {
 			if (!store) return undefined;
+			// Where the session's quest is known first: what another
+			// machine kept is taken before the facts are read, and what
+			// this one keeps is written for the others.
+			await sharing.take(store, ctx);
+			await sharing.share(store, ctx);
 			const facts = await store.recall({
 				scope: resolveScope(ctx),
 				limit: REHYDRATE_LIMIT,
@@ -122,8 +134,14 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 				...(params.tags ? { tags: params.tags } : {}),
 				...(params.source ? { source: params.source } : {}),
 			});
+			const shared = await sharing.share(store, ctx);
 			return {
-				content: [{ type: "text", text: `Retained #${fact.id}: ${fact.text}` }],
+				content: [
+					{
+						type: "text",
+						text: withNote(`Retained #${fact.id}: ${fact.text}`, shared),
+					},
+				],
 				details: { ok: true, count: 1 },
 			};
 		},
@@ -157,6 +175,7 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 			ctx,
 		): Promise<AgentToolResult<MemoryDetails>> {
 			if (!store) return notReady();
+			const taken = await sharing.take(store, ctx);
 			const facts = await store.recall({
 				scope: resolveScope(ctx),
 				...(params.query ? { text: params.query } : {}),
@@ -167,7 +186,7 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 					{
 						type: "text",
 						text: citeListing(openSessionStore(ctx), {
-							view: formatFacts(facts),
+							view: withNote(formatFacts(facts), taken),
 							records: facts,
 							unit: "facts",
 							narrowing:
@@ -230,12 +249,24 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 				}),
 			),
 		}),
-		async execute(_id, params): Promise<AgentToolResult<MemoryDetails>> {
+		async execute(
+			_id,
+			params,
+			_signal,
+			_onUpdate,
+			ctx,
+		): Promise<AgentToolResult<MemoryDetails>> {
 			if (!store) return notReady();
 			if (params.invalidate) {
 				await store.invalidate(params.id);
+				const shared = await sharing.share(store, ctx);
 				return {
-					content: [{ type: "text", text: `Invalidated #${params.id}.` }],
+					content: [
+						{
+							type: "text",
+							text: withNote(`Invalidated #${params.id}.`, shared),
+						},
+					],
 					details: { ok: true },
 				};
 			}
@@ -243,12 +274,13 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 				...(params.text !== undefined ? { text: params.text } : {}),
 				...(params.tags !== undefined ? { tags: params.tags } : {}),
 			});
+			const shared = fact ? await sharing.share(store, ctx) : undefined;
 			return {
 				content: [
 					{
 						type: "text",
 						text: fact
-							? `Updated #${fact.id}: ${fact.text}`
+							? withNote(`Updated #${fact.id}: ${fact.text}`, shared)
 							: `No fact #${params.id}.`,
 					},
 				],
@@ -263,6 +295,11 @@ function notReady(): AgentToolResult<MemoryDetails> {
 		content: [{ type: "text", text: "Memory store is not open." }],
 		details: { ok: false },
 	};
+}
+
+/** An answer with what the quest's shared notes had to say after it. */
+function withNote(answer: string, note: string | undefined): string {
+	return note === undefined ? answer : `${answer}\n\n${note}`;
 }
 
 function formatFacts(facts: readonly Fact[]): string {

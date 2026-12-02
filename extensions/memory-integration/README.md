@@ -52,10 +52,48 @@ record the tool it came from, and the lists of tools are the
 gateway owner's, not yet handed to the harness, so today only a
 fact's words decide; the tool holds wait on both.
 
+## Notes for the Machines a Quest Is Shared With
+
+Facts live in each machine's own store, so a session started on
+a quest shared to another machine would wake without them. The
+quest's record crosses with every share, so its facts ride it,
+as one attachment: `attachments/notes-for-rooms.json`, which
+names the quest, the machine that wrote it, when, and each
+fact's text, tags and source.
+
+- **Written** by the machine that keeps the facts: when a
+  session first reads its quest's facts, and after each
+  `memory_retain` and `memory_edit`. Only the quest's own facts
+  go in, never a project's, a global one or another quest's.
+- **Held whole** while any fact reads as holding a credential,
+  by its shape or as a value in the session's environment: the
+  file stays as it was, never written with that fact left out.
+  The tool's answer names the facts by id, so the agent can
+  amend or invalidate them, and the quest's `harness.log` keeps
+  a line of it.
+- **Taken** by a session on any other machine, before it reads
+  the quest's facts: each note its store lacks is added, once.
+  A file that isn't the quest's notes as written here (not
+  JSON, another quest's, a note out of shape, more than 2,000
+  notes or past an attachment's size) is dropped whole, and the
+  answer to `memory_recall` says so.
+- **One way.** The machine that wrote the file never takes from
+  it, so a fact it has since invalidated stays gone; a machine
+  that took the notes never writes over the file, and nothing
+  it keeps is sent back by this. Where the record can't be
+  written, as on a machine a quest was shared with, nothing is
+  written and nothing fails.
+
+It doesn't hold where a quest's home moves: the former home's
+file stays, and the new home takes from it and writes none of
+its own, until that file is removed.
+
 ## Design
 
 The store, scope resolution and lifecycle logic live in
 `lib/memory` over SQLite, in the memory store's own database
 file, separate from the observability table. This extension
 caches the store handle for the session and wires the tools,
-the recall contributor and the conclude hook.
+the recall contributor and the conclude hook. The shared notes'
+file is `lib/internal/carry/shared-notes.ts`, and what a session
+says and logs of it is `shared.ts` here.
