@@ -178,6 +178,20 @@ describe("the machine's room", () => {
 			expect((await read()).memoryPressure, "the felt pressure").toBe(0);
 		});
 
+		it("never sets aside a memory floor near its own high", async () => {
+			stalls(`${user}/agents.slice`, 45, `${8 * GIB}`, 8 * GIB);
+			stalls(`${user}/app.slice`, 30, `${8 * GIB}`, 8 * GIB);
+			writeFileSync(
+				join(root, "cgroups", user, "app.slice", "memory.min"),
+				`${GIB}\n`,
+			);
+
+			expect(
+				(await read()).memoryPressure,
+				"the person's own stall still counts",
+			).toBe(30);
+		});
+
 		it("still holds the queue when others stall as well", async () => {
 			stalls(`${user}/background.slice`, 86, `${4 * GIB}`, 4.4 * GIB);
 			stalls(`${user}/app.slice`, 30);

@@ -132,8 +132,12 @@ function memoryHolder(jobs: readonly Job[], room: Room): (job: Job) => boolean {
 	const walks = walkHeldByMemory(room);
 	const pressed = room.memoryPressure >= MOST_MEMORY_PRESSURE;
 	const lane = pressed && oneLaneOpen(jobs, room);
+	// The machine itself stalling holds walks too, as it shuts the lane.
+	const thrashing = (room.memoryFullMinute ?? 0) >= MOST_MEMORY_STALL_FOR_ONE;
 	return (job) => {
-		if (job.kind === "world-walk" && walks !== undefined) return walks;
+		if (job.kind === "world-walk" && walks !== undefined) {
+			return (walks || thrashing) && !startsPressed(job);
+		}
 		return pressed && !startsPressed(job) && !(lane && !isVm(job));
 	};
 }

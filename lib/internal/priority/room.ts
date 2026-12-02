@@ -564,18 +564,24 @@ async function memoryPressureFelt(
 }
 
 /**
- * How near its own memory.high a cgroup is held there. The kernel keeps
- * a group throttled just under its high rather than over it: at 16:50 on
- * 2 December agents.slice stood 10 MB under its 31.3 GB high, with 8.6
- * million high events, so a test of over it never set the slice aside
- * and its own stall held World's walks all day (WCJQSG).
+ * How near its own memory.high a cgroup is held there. A group the
+ * kernel throttles at its high may stand over it, as background.slice
+ * did on 26 October, or just under it: at 16:50 on 2 December
+ * agents.slice stood 10 MB under its 31.3 GB high, with 8.6 million
+ * high events, so a test of over it never set the slice aside and its
+ * own stall held World's walks all day (WCJQSG).
  */
 const HELD_WITHIN = 0.01;
 
-/** Whether a cgroup is held at its own memory.high: at or within 1% of it. */
+/**
+ * Whether a cgroup is held at its own memory.high: at or within 1% of
+ * it. Never a memory floor, which keeps the person's own programs, so
+ * their stall always counts, whatever high is set on them.
+ */
 async function overOwnHigh(cgroup: string): Promise<boolean> {
 	const high = (await read(join(cgroup, "memory.high"))).trim();
 	if (!/^\d+$/.test(high)) return false;
+	if ((await numberIn(join(cgroup, "memory.min"))) > 0) return false;
 	const current = await numberIn(join(cgroup, "memory.current"));
 	return current >= Number(high) * (1 - HELD_WITHIN);
 }

@@ -46,8 +46,8 @@ describe("memory's hold on a walk of World's objects", () => {
 			"fetch",
 		);
 		expect(
-			nextTurn([fetch], { ...PRESSED, memoryFullMinute: 45 }, NOW)?.id,
-			"the walk's turn with the heavy lane shut",
+			nextTurn([fetch], { ...PRESSED, memoryFullMinute: 20 }, NOW)?.id,
+			"the walk's turn with the machine stalling, short of thrashing",
 		).toBe("fetch");
 	});
 
@@ -79,6 +79,29 @@ describe("memory's hold on a walk of World's objects", () => {
 		};
 		expect(
 			waitReasons([fetch], stalled, NOW).get("fetch"),
+			"the walk's wait",
+		).toBe("memory");
+	});
+
+	it("still lets a quick light push through while MemAvailable is short", () => {
+		const push = job("push", {
+			kind: "world-walk",
+			walk: "push",
+			what: "git push origin HEAD",
+			quick: true,
+			needsGib: 0.25,
+		});
+		const short = {
+			...PRESSED,
+			memAvailableGib: LEAST_AVAILABLE_FOR_WALKS_GIB - 0.5,
+		};
+		expect(nextTurn([push], short, NOW)?.id, "the push's turn").toBe("push");
+	});
+
+	it("holds a walk while the machine itself stalls, whatever MemAvailable says", () => {
+		const thrashing = { ...PRESSED, memoryFullMinute: 45 };
+		expect(
+			waitReasons([fetch], thrashing, NOW).get("fetch"),
 			"the walk's wait",
 		).toBe("memory");
 	});
