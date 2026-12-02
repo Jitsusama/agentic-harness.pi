@@ -1,3 +1,9 @@
+/**
+ * The shells a host carries across a move or a restart, and the watch
+ * it keeps over each. Long because the move, a Mac's carry and the
+ * watch over what a restart kept all read the same records, and they
+ * share the fixtures that write them.
+ */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
