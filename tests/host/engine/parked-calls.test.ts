@@ -367,6 +367,53 @@ describe("watching the calls a park carried", () => {
 		}
 	});
 
+	// Its own reading of each call, by its clock, keeping a turn once read:
+	// here one whose job and mark the queue dropped before the park's watch
+	// began, which counts its limit from that first look.
+	it.runIf(process.platform === "linux")(
+		"judges each call by its own clock and keeps a turn once read, with no reading given",
+		async () => {
+			const live = liveCall("queued");
+			try {
+				await execed(live.work.pid, "sleep");
+				const queued = {
+					...live.work,
+					turn: { began: `${live.work.keep}.began`, leftMs: 60_000 },
+				};
+				keepCarriedCalls(dir, [queued]);
+				const wakeFile = join(dir, "wake-file");
+				let at = 1_000_000;
+				let asked = 0;
+				let read: () => void = () => {};
+				// The first look asks the time it judges by, then its turn's.
+				const turnRead = new Promise<void>((resolve) => {
+					read = resolve;
+				});
+				const stop = watchCarriedCalls({
+					folder: dir,
+					wakeFile,
+					lookEveryMs: LOOK_MS,
+					report: () => {},
+					now: () => {
+						asked += 1;
+						if (asked === 2) read();
+						return at;
+					},
+				});
+				try {
+					await turnRead;
+					expect(existsSync(wakeFile), "within its limit").toBe(false);
+					at += 60_000;
+					await until("the wake at its limit", () => existsSync(wakeFile));
+				} finally {
+					stop();
+				}
+			} finally {
+				live.child.kill("SIGKILL");
+			}
+		},
+	);
+
 	it("rolls a running call's output as its conversation would", async () => {
 		const chatty = call("chatty");
 		keepCarriedCalls(dir, [chatty]);

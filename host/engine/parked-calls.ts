@@ -100,15 +100,15 @@ export async function callRuns(
 }
 
 /**
- * {@link callRuns} for one watch, each turn's mark kept once read, since
- * the queue deletes it with its job while the call may run on.
+ * {@link callRuns} for one watch, by its clock, each turn's mark kept once
+ * read, since the queue deletes it with its job while the call may run
+ * on (turnsRead).
  */
-export function callsRunning(): (
-	work: CarriedShell,
-	now?: number,
-) => Promise<boolean> {
-	const turns = turnsRead();
-	return (work, now = Date.now()) => callRuns(work, now, turns.beganOff);
+export function callsRunning(
+	clock: () => number = Date.now,
+): (work: CarriedShell, now?: number) => Promise<boolean> {
+	const turns = turnsRead(clock);
+	return (work, now = clock()) => callRuns(work, now, turns.beganOff);
 }
 
 /**
@@ -236,11 +236,11 @@ export function watchCarriedCalls(watch: CallsWatch): () => void {
 		doubt = true;
 	}
 	if (calls.length === 0 && !doubt) return () => {};
+	const now = watch.now ?? Date.now;
 	const runs =
 		watch.unrecorded !== undefined
 			? () => false
-			: (watch.runs ?? callsRunning());
-	const now = watch.now ?? Date.now;
+			: (watch.runs ?? callsRunning(now));
 	let wait = watch.wakeAgainMs ?? CALLS_WAKE_AGAIN_MS;
 	let nextAt = Number.NEGATIVE_INFINITY;
 	let failing = false;

@@ -24,8 +24,8 @@
  * its limit counts only once the mark is written.
  */
 
-import { readFileSync, statSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { access, stat } from "node:fs/promises";
 import type { CarriedWork } from "../../jobs/index.ts";
 import { callShellNow } from "./darwin-ps.ts";
 import { endOf, outputOf, rollIfFull } from "./kept.ts";
@@ -257,21 +257,67 @@ export interface TurnsRead {
 	beganOff(path: string): Promise<number | undefined>;
 }
 
+/** The ending a turn's mark has, beside its job's `.job` (folder.ts). */
+const MARK_ENDING = ".began";
+
+/**
+ * The `.job` beside a turn's mark, which its queue keeps until it drops
+ * the job, or nothing for a mark not named as a queue names one.
+ */
+function jobOf(mark: string): string | undefined {
+	return mark.endsWith(MARK_ENDING)
+		? `${mark.slice(0, -MARK_ENDING.length)}.job`
+		: undefined;
+}
+
+/**
+ * Whether a turn's job is gone from its queue. Its shell waits only while
+ * its `.job` is there (turn.ts), so a job gone has had its turn begin;
+ * the queue drops the mark with the job, or sweeps it soon after.
+ */
+function jobGone(mark: string): boolean {
+	const job = jobOf(mark);
+	return job !== undefined && !existsSync(job);
+}
+
+/** {@link jobGone}, read off the thread. */
+async function jobGoneOff(mark: string): Promise<boolean> {
+	const job = jobOf(mark);
+	if (job === undefined) return false;
+	try {
+		await access(job);
+		return false;
+	} catch {
+		// Not there: the queue has dropped the job.
+		return true;
+	}
+}
+
 /**
  * A watch's reading of the turns' marks, which keeps each once read:
  * the queue deletes a job's mark with the job, and a call that runs on
- * after that keeps its limit rather than losing it.
+ * after that keeps its limit rather than losing it. A watch that starts
+ * only after both are gone, as one a hand-on, a park or a restart starts
+ * does, reads the turn as begun at its first look, so the call keeps a
+ * limit, late by at most how long before that look its turn began.
  */
-export function turnsRead(): TurnsRead {
+export function turnsRead(now: () => number = Date.now): TurnsRead {
 	const seen = new Map<string, number>();
 	const kept = (path: string, at: number | undefined): number | undefined => {
 		if (at !== undefined) seen.set(path, at);
 		return at;
 	};
 	return {
-		began: (path) => seen.get(path) ?? kept(path, beganAt(path)),
+		began: (path) =>
+			seen.get(path) ??
+			kept(path, beganAt(path) ?? (jobGone(path) ? now() : undefined)),
 		beganOff: async (path) =>
-			seen.get(path) ?? kept(path, await beganAtOff(path)),
+			seen.get(path) ??
+			kept(
+				path,
+				(await beganAtOff(path)) ??
+					((await jobGoneOff(path)) ? now() : undefined),
+			),
 	};
 }
 
@@ -361,7 +407,7 @@ export function watchCarried(
 	const now = options.now ?? Date.now;
 	const isAlive = options.alive ?? alive;
 	const stop = options.stop ?? stopCarried;
-	const turns = turnsRead();
+	const turns = turnsRead(now);
 	let settle: (end: CarriedEnd) => void = () => {};
 	const ended = new Promise<CarriedEnd>((resolve) => {
 		settle = resolve;

@@ -340,7 +340,7 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 	const recorded = options.recorded ?? (() => strayKeptJobs());
 	const carried: KeptCall[] = [];
 	// Each call's turn, kept once read, since its mark goes with its job.
-	const turns = turnsRead();
+	const turns = turnsRead(now);
 
 	/**
 	 * Drop from `carried` each call of `calls` that ended, keeping one not
