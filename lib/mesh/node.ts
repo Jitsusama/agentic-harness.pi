@@ -227,6 +227,12 @@ export type StartAnswer =
 			 * since a newer node may have started it and said so otherwise.
 			 */
 			readonly nothingStarted?: true;
+			/**
+			 * No node was there to ask, so none ruled on it: what the node
+			 * refuses in its own words, such as no seat being free, is its
+			 * ruling and never this.
+			 */
+			readonly unreached?: true;
 	  };
 
 /**
@@ -243,6 +249,7 @@ export async function startAt(
 			ok: false,
 			reason: "no mycelium realm is named here, so there is no node to ask",
 			nothingStarted: true,
+			unreached: true,
 		};
 	}
 	const asked = {
@@ -274,6 +281,7 @@ export async function startAt(
 			ok: false,
 			reason: `no mycelium node answered at ${socket}`,
 			nothingStarted: true,
+			unreached: true,
 		};
 	}
 	return startedFrom(heard.line);

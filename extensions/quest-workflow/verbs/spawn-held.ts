@@ -111,8 +111,12 @@ export type HeldSpawnOutcome =
 	| {
 			readonly ok: false;
 			readonly refusal: string;
-			/** The node said it started nothing, so nothing may land later. */
-			readonly nothingStarted?: true;
+			/**
+			 * No node was reached to ask, and no earlier start under this
+			 * ask's name may land, so a window here would be the only pi.
+			 * A node's own refusal is its ruling and never this.
+			 */
+			readonly noNodeAsked?: true;
 	  }
 	| {
 			readonly ok: true;
@@ -146,6 +150,11 @@ const UNANSWERED_FOR_MS = 10 * 60_000;
 export interface StartNames {
 	/** The name to ask `start` under. */
 	nameFor(start: Omit<NodeStart, "once">): string;
+	/**
+	 * Whether `name`, still being asked, was an earlier start's, which may
+	 * yet land whatever this ask is answered.
+	 */
+	reused(name: string): boolean;
 	/** Hears how the start asked under `name` was answered. */
 	heard(name: string, answer: StartAnswer): void;
 }
@@ -171,7 +180,7 @@ function likeness(start: Omit<NodeStart, "once">): string {
 export function startNames(now: () => number = Date.now): StartNames {
 	// Each start still being asked, by name, with its likeness; a start
 	// just like one in flight is another start, so it is named afresh.
-	const asking = new Map<string, string>();
+	const asking = new Map<string, { like: string; reused: boolean }>();
 	// Each start the node took and never answered, or answered in words
 	// this harness can't read, by likeness, till it is asked again or its
 	// time is up.
@@ -182,13 +191,17 @@ export function startNames(now: () => number = Date.now): StartNames {
 				if (now() - one.at >= UNANSWERED_FOR_MS) unanswered.delete(like);
 			}
 			const like = likeness(start);
-			const name = unanswered.get(like)?.name ?? randomUUID();
+			const earlier = unanswered.get(like)?.name;
+			const name = earlier ?? randomUUID();
 			unanswered.delete(like);
-			asking.set(name, like);
+			asking.set(name, { like, reused: earlier !== undefined });
 			return name;
 		},
+		reused(name) {
+			return asking.get(name)?.reused ?? false;
+		},
 		heard(name, answer) {
-			const like = asking.get(name);
+			const like = asking.get(name)?.like;
 			asking.delete(name);
 			if (like !== undefined && !(answer.ok || answer.nothingStarted)) {
 				unanswered.set(like, { name, at: now() });
@@ -650,6 +663,7 @@ export async function spawnHeld(
 		),
 	};
 	const once = names.nameFor(starting);
+	const reused = names.reused(once);
 	const answer = await start({ ...starting, once });
 	names.heard(once, answer);
 	if (!(answer.ok || answer.nothingStarted)) {
@@ -665,7 +679,7 @@ export async function spawnHeld(
 		return {
 			ok: false,
 			refusal: `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`,
-			nothingStarted: true,
+			...(answer.unreached && !reused ? { noNodeAsked: true as const } : {}),
 		};
 	}
 	const outcome = window

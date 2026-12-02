@@ -236,11 +236,10 @@ describe("spawning on a machine", () => {
 			nothingStarted: true,
 		});
 		const outcome = await spawnHeld(asked(kitty), start, shares);
-		expect(outcome).toEqual({
+		expect(outcome, "the node's ruling, which no window overrules").toEqual({
 			ok: false,
 			refusal:
 				"Nothing was started on equilibrius: no link reaches equilibrius now.",
-			nothingStarted: true,
 		});
 		expect(kitty.calls.spawned).toEqual([]);
 	});
@@ -302,6 +301,48 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(again.ok, "asked again, it is the start that landed").toBe(true);
 		expect(starts[0]?.once).toMatch(/^\S{1,64}$/);
 		expect(starts[1]?.once).toBe(starts[0]?.once);
+	});
+
+	// A newer node may have started it and said so in words this harness
+	// can't read, so it may land as a silent start may.
+	it("asks again under the name of a start answered in words it can't read", async () => {
+		const kitty = fakeDriver("kitty");
+		const names = startNames();
+		const { asked: starts, start } = answering(
+			{ ok: false, reason: "the node answered what this harness can't read" },
+			equilibrius,
+		);
+		const first = await spawnHeld(asked(kitty), start, shares, names);
+		expect(first.ok || first.refusal).toContain(
+			"No answer this harness can read came from equilibrius's start",
+		);
+		await spawnHeld(asked(kitty), start, shares, names);
+		expect(starts[1]?.once).toBe(starts[0]?.once);
+	});
+
+	// Only where no node was there to ask, under a name no earlier start
+	// may land as, may a window here stand in for the start.
+	it("lets a window stand in only where no node was reached and no earlier start may land", async () => {
+		const kitty = fakeDriver("kitty");
+		const names = startNames();
+		const unreached = {
+			ok: false,
+			reason: "no mycelium node answered at work.sock",
+			nothingStarted: true,
+			unreached: true,
+		} as const;
+		const { start } = answering(unreached, silent, unreached);
+		const fresh = await spawnHeld(asked(kitty), start, shares, names);
+		expect(fresh, "a fresh start no node heard").toMatchObject({
+			ok: false,
+			noNodeAsked: true,
+		});
+		await spawnHeld(asked(kitty), start, shares, names);
+		const again = await spawnHeld(asked(kitty), start, shares, names);
+		expect(again.ok, "asked again after a silent start").toBe(false);
+		expect(again, "whose first may still land").not.toHaveProperty(
+			"noNodeAsked",
+		);
 	});
 
 	it("names each start afresh once the node answered the one before", async () => {

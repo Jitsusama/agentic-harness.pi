@@ -105,10 +105,10 @@ describe("a spawn needing Aquifer", () => {
 			shareAll,
 		);
 
+		// The node's refusal is its ruling: no window may stand in for it.
 		expect(outcome).toEqual({
 			ok: false,
 			refusal: `Nothing was started on ${AQUIFER}: ${why}.`,
-			nothingStarted: true,
 		});
 	});
 

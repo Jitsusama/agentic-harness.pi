@@ -1163,6 +1163,39 @@ describe("spawn into a host", () => {
 		}
 	});
 
+	// A resume landing here is settled as before, never started held
+	// beside its own log, so spawnHost still adopts it.
+	it("sends a resume the node lands here to the host spawnHost names, not held", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const resumed = randomUUID();
+		const { state, id, log } = await questWithSession(resumed, 60 * 60 * 1000);
+		answer = async () => ({
+			...identityFor(received[0] as ControlRequest),
+			sessionId: resumed,
+		});
+		try {
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+			});
+			expect(result).toMatchObject({
+				ok: true,
+				details: { how: "host", resumedSessionId: resumed },
+			});
+			expect(received.map((r) => r.op)).toEqual(["list", "adopt"]);
+			expect(received[1]).toMatchObject({
+				op: "adopt",
+				sessionFile: log,
+				quest: id,
+			});
+			expect(said(result)).not.toContain("starts held as its cell");
+		} finally {
+			await node.close();
+		}
+	});
+
 	it("leaves a spawn to its terminal when spawnHost is off or unset", async () => {
 		await serveHost("home", "background");
 		const { state, id } = await questNamed("Alpha");

@@ -398,12 +398,11 @@ async function spawnNaming(
 		return reachedInHost(resuming, hold, {
 			...(params.dryRun ? { dryRun: true } : {}),
 		});
-	// The machine it starts held on: none for a resume landing here, named
-	// or placed, which is settled first rather than started beside itself.
-	const heldOn =
-		resuming !== undefined && machine !== undefined && isThisMachine(machine)
-			? undefined
-			: machine;
+	// The machine it starts held on, the one named or placed. A restart
+	// landing here is settled first rather than started beside itself
+	// (restartsHere, below), its claim is none as any reopen's is, and a
+	// named machine never meets spawnHost, so nothing here sets it aside.
+	const heldOn = machine;
 	// Named before the session starts, so it starts drawing on it, once
 	// where it runs is settled: a reopen runs where its session ran, below.
 	// Only for this machine: its providers know its folders, not another's.
@@ -623,9 +622,11 @@ async function spawnNaming(
 			options: read.options,
 		});
 		if (held.ok) return heldAnswer(held, token);
-		// Only a start the node placed here and said it never began opens a
-		// window in its place; one that may still land would be a second.
-		if (!(held.nothingStarted && local && placedByNode)) {
+		// Only a start placed here that no node was reached to ask, under a
+		// name no earlier start may land as, opens a window in its place:
+		// one that may still land would be a second pi, and a node's own
+		// refusal, such as no seat being free, is its ruling to keep.
+		if (!(held.noNodeAsked && local && placedByNode)) {
 			return refuse(held.refusal);
 		}
 		trustNote = ` The node placed it here, but its start failed (${held.refusal.replace(/\.$/, "")}), so it opened in a window instead.${trustPrompt}`;

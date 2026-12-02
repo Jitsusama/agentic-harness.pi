@@ -398,12 +398,21 @@ describe("asking the node to start a session held", () => {
 			ok: false,
 			reason: `no mycelium node answered at ${none}`,
 			nothingStarted: true,
+			unreached: true,
 		});
 		expect(await startAt(undefined, start)).toEqual({
 			ok: false,
 			reason: "no mycelium realm is named here, so there is no node to ask",
 			nothingStarted: true,
+			unreached: true,
 		});
+	});
+
+	// The node's own refusal is its ruling, which nothing here overrules.
+	it("takes the node's own refusal as nothing started, by a node reached", () => {
+		const answer = startedFrom('{"Err":"no seat is free"}');
+		expect(answer).toMatchObject({ ok: false, nothingStarted: true });
+		expect(answer).not.toHaveProperty("unreached");
 	});
 
 	// A newer node's answer may say it started in words this one can't
