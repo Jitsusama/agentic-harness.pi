@@ -105,8 +105,18 @@ export function heldSessionsIn(output: string): HeldSession[] {
 const LOG_NAME = /_([^_/]+)\.jsonl$/;
 
 /**
+ * A session named in a line a shell runs, by `--session` or
+ * `--session-id`, quoted or bare, as spawn-launcher.ts reads one.
+ */
+const SESSION_IN_LINE =
+	/(?:^|\s)--session(?:-id)?(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/;
+
+/**
  * The session a held command opens, by `--session` or `--session-id`,
  * given as its id or as the path of its log, whose name ends in the id.
+ * A start held through spawn runs its pi as `sh -c` with one line,
+ * whose words are read too, so a restart held that way is found as the
+ * one it holds (council 000144, E).
  */
 export function sessionOfCommand(
 	command: readonly string[],
@@ -114,7 +124,11 @@ export function sessionOfCommand(
 	const at = command.findIndex(
 		(word) => word === "--session" || word === "--session-id",
 	);
-	const named = at >= 0 ? command[at + 1] : undefined;
+	const line = command.indexOf("-c");
+	const inLine =
+		at < 0 && line >= 0 ? SESSION_IN_LINE.exec(command[line + 1] ?? "") : null;
+	const named =
+		at >= 0 ? command[at + 1] : (inLine?.[1] ?? inLine?.[2] ?? inLine?.[3]);
 	return named ? (LOG_NAME.exec(named)?.[1] ?? named) : undefined;
 }
 

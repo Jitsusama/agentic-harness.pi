@@ -69,6 +69,33 @@ export function resumedBy(
 }
 
 /**
+ * `--session` or `--session-id` and the session it names, wherever it
+ * stands in a command: quoted, which a path with a space in it is, or
+ * bare. Both are read, as park-workflow reads them (council 000144, C).
+ */
+const NAMES_SESSION =
+	/(?:^|\s)--session(?:-id)?(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/;
+
+/** A session's id, as a log's file name ends in one. */
+const SESSION_ID =
+	/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * The session a command names to resume, in any form: beside other
+ * flags, after `env`, or as its log's path, whose id it gives. A restart
+ * the launcher can't take still resumes a log, so it is settled as one.
+ */
+export function sessionResumedBy(command: string): string | undefined {
+	const [, double, single, bare] = NAMES_SESSION.exec(command) ?? [];
+	const named = double ?? single ?? bare;
+	if (!named) return undefined;
+	// A log's name ends in its session's id, and a folder above it may
+	// hold another id, so the last one in its file's name is its own.
+	const file = named.slice(named.lastIndexOf("/") + 1);
+	return [...file.matchAll(SESSION_ID)].at(-1)?.[0] ?? named;
+}
+
+/**
  * The session a spawn would hand the launcher, or undefined when it
  * opens its own terminal: when the call named where it opens, in a realm
  * other than the machine's home one (the launcher holds what it opens

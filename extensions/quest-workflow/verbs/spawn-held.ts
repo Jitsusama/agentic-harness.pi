@@ -28,9 +28,13 @@
  * (fence-declaration.ts), which the node judges where it may go by; a
  * fresh session whose fence was declared starts with `PI_SANDBOX` set
  * to it.
+ *
+ * Long because a held start's whole road is one decision read in one
+ * place: which machine, what the node is asked, which names a re-ask
+ * keeps, and every refusal's words with the way round it names. Split
+ * by step, each piece would carry the others' state across files.
  */
 
-import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { relative } from "node:path";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
@@ -40,11 +44,13 @@ import type {
 	FenceDeclaration,
 } from "../../../lib/internal/fence/fence-declaration.ts";
 import { declaredSandbox } from "../../../lib/internal/fence/fence-lifted.ts";
+import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
 import {
 	FIRST_TEXT_VARIABLE,
 	FIRST_WORDS_VARIABLE,
 } from "../../../lib/internal/quest/sessions/first-words.ts";
 import type { SessionView } from "../../../lib/internal/quest/sessions/session-liveness.ts";
+import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import {
 	agentsAt,
 	type NodeStart,
@@ -84,8 +90,27 @@ export interface HeldSpawn {
 	 * fresh session's fence was declared (`sandboxFor`).
 	 */
 	readonly sandbox?: DeclaredFence;
+	/**
+	 * The token the stage lists a fresh spawn by (`STAGE_VARIABLE`), for a
+	 * start held on this machine, whose stage it is (council 000144, D).
+	 */
+	readonly stage?: string;
 	/** The shell command the session runs, as spawn resolved it. */
 	readonly command: string;
+	/**
+	 * The command naming the session it starts as `id`, for a fresh pi of
+	 * the spawn's own: it is given the start's own name. A start so named
+	 * that may still land isn't asked again while its name is kept, since
+	 * an older node would start a second pi on its log (council 000052, A;
+	 * 000123, A; 000157, A and B).
+	 */
+	readonly namesSession?: (id: string) => string;
+	/**
+	 * The session a command of the caller's own resumes, which an earlier
+	 * start of it that may still land holds just as a named one does
+	 * (council 000187, C).
+	 */
+	readonly resumes?: string;
 	/** The folder spawn resolved, on this machine. */
 	readonly cwd: string;
 	/** The person's home here. */
@@ -108,12 +133,28 @@ export interface HeldSpawn {
 
 /** What came of a held spawn, for spawn to say. */
 export type HeldSpawnOutcome =
-	| { readonly ok: false; readonly refusal: string }
+	| {
+			readonly ok: false;
+			readonly refusal: string;
+			/**
+			 * No node was reached to ask, and no earlier start under this
+			 * ask's name may land, so a window here would be the only pi.
+			 * A node's own refusal is its ruling and never this.
+			 */
+			readonly noNodeAsked?: true;
+			/**
+			 * The start may still land, so no other way of starting it may be
+			 * offered: that would be a second pi for one session.
+			 */
+			readonly mayStillStart?: true;
+	  }
 	| {
 			readonly ok: true;
 			readonly planned: boolean;
 			readonly message: string;
 			readonly details: Record<string, unknown>;
+			/** The session it started under, and the command naming it, where `namesSession` named one. */
+			readonly named?: { readonly sessionId: string; readonly command: string };
 	  };
 
 /** How a held spawn asks a node to start; the machine's node by default. */
@@ -141,14 +182,20 @@ const UNANSWERED_FOR_MS = 10 * 60_000;
 export interface StartNames {
 	/** The name to ask `start` under. */
 	nameFor(start: Omit<NodeStart, "once">): string;
+	/**
+	 * Whether `name`, still being asked, was an earlier start's, which may
+	 * yet land whatever this ask is answered.
+	 */
+	reused(name: string): boolean;
 	/** Hears how the start asked under `name` was answered. */
 	heard(name: string, answer: StartAnswer): void;
 }
 
 /**
- * A start as spawn asks it, as a key for one just like it. The key a
- * spawn here leaves its first words under is new each time, so it is left
- * out: a start asked again is told as the first was.
+ * A start as spawn asks it, as a key for one just like it. The keys a
+ * spawn here leaves its first words and its stage's listing under are
+ * new each time, so they are left out: a start asked again is told as
+ * the first was (council 000017, B).
  */
 function likeness(start: Omit<NodeStart, "once">): string {
 	return JSON.stringify([
@@ -157,7 +204,11 @@ function likeness(start: Omit<NodeStart, "once">): string {
 		start.fence ?? null,
 		start.folder ?? null,
 		start.command.filter(
-			(word) => !word.startsWith(`${FIRST_WORDS_VARIABLE}=`),
+			(word) =>
+				!(
+					word.startsWith(`${FIRST_WORDS_VARIABLE}=`) ||
+					word.startsWith(`${STAGE_VARIABLE}=`)
+				),
 		),
 	]);
 }
@@ -166,9 +217,13 @@ function likeness(start: Omit<NodeStart, "once">): string {
 export function startNames(now: () => number = Date.now): StartNames {
 	// Each start still being asked, by name, with its likeness; a start
 	// just like one in flight is another start, so it is named afresh.
-	const asking = new Map<string, string>();
-	// Each start the node took and never answered, by likeness, till it
-	// is asked again or its time is up.
+	const asking = new Map<
+		string,
+		{ like: string; reused: boolean; at: number | undefined }
+	>();
+	// Each start the node took and never answered, or answered in words
+	// this harness can't read, by likeness, till it is asked again or its
+	// time is up.
 	const unanswered = new Map<string, { name: string; at: number }>();
 	return {
 		nameFor(start) {
@@ -176,16 +231,32 @@ export function startNames(now: () => number = Date.now): StartNames {
 				if (now() - one.at >= UNANSWERED_FOR_MS) unanswered.delete(like);
 			}
 			const like = likeness(start);
-			const name = unanswered.get(like)?.name ?? randomUUID();
+			const earlier = unanswered.get(like);
+			// A session's own kind of id, since a start may name its session by it.
+			const name = earlier?.name ?? uuidv7();
 			unanswered.delete(like);
-			asking.set(name, like);
+			asking.set(name, {
+				like,
+				reused: earlier !== undefined,
+				at: earlier?.at,
+			});
 			return name;
 		},
+		reused(name) {
+			return asking.get(name)?.reused ?? false;
+		},
 		heard(name, answer) {
-			const like = asking.get(name);
+			const one = asking.get(name);
 			asking.delete(name);
-			if (like !== undefined && !answer.ok && answer.mayLand) {
-				unanswered.set(like, { name, at: now() });
+			if (one === undefined || answer.ok) return;
+			if (!answer.nothingStarted) {
+				unanswered.set(one.like, { name, at: now() });
+			} else if (one.reused && one.at !== undefined) {
+				// Unheard, or refused by a node that may know no start names,
+				// this ask says nothing of the earlier start under its name,
+				// which may still land: it is kept, as long as it was to be
+				// kept, for the next ask (council 000017, A).
+				unanswered.set(one.like, { name, at: one.at });
 			}
 		},
 	};
@@ -324,6 +395,12 @@ export function whatReopens<R extends object>(
 export interface StaysAsked {
 	/** A live session of the quest's resumes here, with its history. */
 	readonly resumes: boolean;
+	/**
+	 * An idle session of the quest it would reopen, which a holder may
+	 * still run quietly or keep parked: placed here, it reopens as before,
+	 * settled first, since a second pi on one log would split it.
+	 */
+	readonly reopens?: boolean;
 	/** A host the call named, which is this machine's. */
 	readonly host?: string;
 	/** A command the call named, of the caller's own. */
@@ -337,16 +414,24 @@ export interface StaysAsked {
 /**
  * The machine a spawn starts on once `machineFor` chose `machine` for
  * `needs`: that one, or with neither, wherever the node places work that
- * needs nothing, when that is another machine. A session that resumes
- * here, a host or a command the call named keep it here, and so does a
- * node that places it here or doesn't answer. A quest needing Joel's
+ * needs nothing, this machine included, so it starts as a held cell of
+ * the node rather than in a bare window or a pi host (Joel, 1 December:
+ * agents "need to be running in mycelium, not stranded pi hosts"). A
+ * session that resumes here, a host or a command the call named go as
+ * they say, and a node that doesn't answer leaves it to a window here. An
+ * idle session it reopens, placed here, reopens as before rather than
+ * held, so whatever holds it is settled first. A quest needing Joel's
  * screen, Linux or KVM says so in its needs, which the node was asked.
+ *
+ * Only a reopen placed here starts itself, so only it asks to start
+ * (`askToStart`); every other spawn starts through the node's start,
+ * which counts it, so asks where alone.
  */
 export async function machineByDefault(
 	machine: string | undefined,
 	needs: readonly Need[],
 	asked: StaysAsked,
-	place: PlaceOnNode = asked.dryRun ? askWhere : askToStart,
+	place: PlaceOnNode = asked.reopens && !asked.dryRun ? askToStart : askWhere,
 	name: string = hostname(),
 ): Promise<string | undefined> {
 	if (machine !== undefined || needs.length > 0) return machine;
@@ -354,9 +439,10 @@ export async function machineByDefault(
 		return undefined;
 	}
 	const answer = await place([], asked.fence);
-	return answer.ok && !isThisMachine(answer.machine, name)
-		? answer.machine
-		: undefined;
+	if (!answer.ok) return undefined;
+	return asked.reopens && isThisMachine(answer.machine, name)
+		? undefined
+		: answer.machine;
 }
 
 /** The machine a spawn starts on, and what it was chosen for. */
@@ -540,12 +626,14 @@ export function heldWords(
 	firstWords?: string,
 	firstText?: string,
 	sandbox?: DeclaredFence,
+	stage?: string,
 ): string[] {
 	return [
 		"env",
 		`QUEST_WORKFLOW_AUTOLOAD_ID=${questId}`,
 		...(firstWords ? [`${FIRST_WORDS_VARIABLE}=${firstWords}`] : []),
 		...(firstText ? [`${FIRST_TEXT_VARIABLE}=${firstText}`] : []),
+		...(stage ? [`${STAGE_VARIABLE}=${stage}`] : []),
 		...Object.entries(declaredSandbox(sandbox)).map(
 			([name, value]) => `${name}=${value}`,
 		),
@@ -615,39 +703,97 @@ export async function spawnHeld(
 	const unshared = shared.ok
 		? ""
 		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} to give it one.`;
+	const words = (command: string) =>
+		heldWords(
+			command,
+			asked.questId,
+			asked.firstWords,
+			here ? undefined : asked.firstText,
+			asked.sandbox,
+			here ? asked.stage : undefined,
+		);
+	// Told apart from an earlier start by its command before the session is
+	// named, since the name it is given is that start's when it is a re-ask.
 	const starting = {
 		machine: asked.machine,
 		needs: asked.needs,
 		...(asked.fence ? { fence: asked.fence } : {}),
 		...(folder !== undefined ? { folder } : {}),
-		command: heldWords(
-			asked.command,
-			asked.questId,
-			asked.firstWords,
-			here ? undefined : asked.firstText,
-			asked.sandbox,
-		),
+		command: words(asked.command),
 	};
 	const once = names.nameFor(starting);
-	const answer = await start({ ...starting, once });
-	names.heard(once, answer);
-	if (!answer.ok && answer.mayLand) {
+	const reused = names.reused(once);
+	const namedCommand = asked.namesSession?.(once);
+	const named =
+		namedCommand !== undefined && namedCommand !== asked.command
+			? { sessionId: once, command: namedCommand }
+			: undefined;
+	// The session its log is, once the start names one or resumes one.
+	const onLog = named?.sessionId ?? asked.resumes;
+	// A start that named its session and may still land is never asked
+	// again while its name is kept: an older node, knowing no start names,
+	// would put a second pi on its log under that name, or under none, a
+	// session nothing settles (council 000123, A; 000157, A and B). Its
+	// name is kept, so an ask after its time starts afresh. A resume of the
+	// caller's own is held to the same rule (council 000187, C).
+	if (reused && onLog !== undefined) {
+		names.heard(once, {
+			ok: false,
+			reason: "asked again while it may still land",
+			nothingStarted: true,
+		});
 		return {
 			ok: false,
-			refusal: `No answer came from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
+			refusal: `An earlier start of this session on ${asked.machine} gave no answer and may still land there, as session ${onLog}, so it isn't asked again: a second start could put two pis on its log. Look for it there; spawned again more than ten minutes after that start's answer, it ${named ? "starts afresh under a new name" : "is asked again, resuming the same log, so look for it there first"}.${unshared}`,
+			mayStillStart: true,
+		};
+	}
+	const answer = await start({
+		...starting,
+		...(named ? { command: words(named.command) } : {}),
+		once,
+	});
+	names.heard(once, answer);
+	if (!(answer.ok || answer.nothingStarted)) {
+		const came = answer.mayLand
+			? "No answer came"
+			: "No answer this harness can read came";
+		return {
+			ok: false,
+			refusal: onLog
+				? `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, as session ${onLog}, so look for it there. Spawned again from this session within ten minutes of this answer, it is refused rather than asked again, since a second start could put two pis on its log.${unshared}`
+				: `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
+			mayStillStart: true,
 		};
 	}
 	if (!answer.ok) {
+		// A re-ask under a kept name that no node heard, or that a node
+		// refused, says nothing of the start the name was kept for, which may
+		// still land (council 000144, A, and 000017, A).
+		const earlier = reused
+			? ` An earlier start under the same name may still land there, so look for it there before spawning it again.${unshared}`
+			: undefined;
 		return {
 			ok: false,
-			refusal: `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`,
+			refusal:
+				earlier === undefined
+					? `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`
+					: answer.unreached
+						? `No node answered ${asked.machine}'s start: ${answer.reason}.${earlier}`
+						: `${asked.machine}'s node started nothing for this ask: ${answer.reason}.${earlier}`,
+			...(reused ? { mayStillStart: true as const } : {}),
+			...(answer.unreached && !reused ? { noNodeAsked: true as const } : {}),
 		};
 	}
 	const outcome = window
 		? await joined(asked, answer.started, here)
 		: leftHeld(asked, answer.started);
 	return outcome.ok
-		? { ...outcome, message: `${outcome.message}${unshared}` }
+		? {
+				...outcome,
+				message: `${outcome.message}${unshared}`,
+				...(named ? { named } : {}),
+			}
 		: { ...outcome, refusal: `${outcome.refusal}${unshared}` };
 }
 
@@ -692,9 +838,21 @@ async function joined(
 			asked.options,
 		);
 	} catch (err) {
+		// It runs, so it is no refusal: one would invite a second spawn.
 		return {
-			ok: false,
-			refusal: `The session started held (${held}), but its window didn't open: ${err instanceof Error ? err.message : String(err)}. Join it from a terminal with: ${line}`,
+			ok: true,
+			planned: false,
+			message: `${chosenFor(asked)}Started a held session on ${started.machine} (${held}), but its window didn't open: ${err instanceof Error ? err.message : String(err)}. It runs all the same; join it from a terminal with: ${line}.`,
+			details: {
+				machine: started.machine,
+				needs: asked.needs.map(needWords),
+				fence: asked.fence ?? null,
+				held: started.held,
+				folder: started.folder,
+				attach: started.attach,
+				how: "held",
+				windowOpened: false,
+			},
 		};
 	}
 	const noted = opened.notes.map((note) => ` Note: ${note}.`).join("");

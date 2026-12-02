@@ -137,6 +137,8 @@ export interface SettingSpawn {
 	readonly params: QuestToolParams;
 	/** Whether the spawn starts on this machine, the only one a host is on. */
 	readonly placedHere: boolean;
+	/** Whether the node placed it here, to start held as its cell. */
+	readonly heldHere?: boolean;
 	/** The agent command this machine's realm starts its sessions with. */
 	readonly agent: () => Promise<string>;
 	/** The asking conversation's environment, never the host process's. */
@@ -148,7 +150,8 @@ export interface SettingSpawn {
  * its answer either way. A spawn that names a terminal, a layout, a
  * machine, needs or a command, or a suffixed verb, goes as it says, and
  * so does one placed on another machine or in a realm whose sessions
- * start an agent other than pi, which no host runs. A host that isn't
+ * start an agent other than pi, which no host runs, and one the node
+ * placed here, which starts held as its cell. A host that isn't
  * there, with no realm or socket or nothing listening on it, leaves the
  * spawn to its terminal and says so; any other answer counts as there,
  * so a host that then refuses opens nothing else.
@@ -170,6 +173,11 @@ export async function hostBySetting(
 	if (!spawn.placedHere) {
 		return {
 			note: `${said}, but this quest's needs place it on another machine, where no host of this one's runs it, so it opens there in a terminal.`,
+		};
+	}
+	if (spawn.heldHere) {
+		return {
+			note: `${said}, but the node placed it here, and a session the node places starts held as its cell rather than in a host.`,
 		};
 	}
 	const agent = (await spawn.agent()).split(" ")[0] ?? "pi";
@@ -218,6 +226,8 @@ export interface HostChoice {
 	readonly params: QuestToolParams;
 	/** The machine the quest's needs place it on, when not this one. */
 	readonly elsewhere?: string;
+	/** Whether the node placed it here, to start held as its cell. */
+	readonly heldHere?: boolean;
 	/** The agent command this machine's realm starts its sessions with. */
 	readonly agent: () => Promise<string>;
 	/** The spawn to send, once a host is chosen. */
@@ -255,6 +265,7 @@ export async function spawnByHost(
 			...(await spawnHostSetting()),
 			params: choice.params,
 			placedHere: choice.elsewhere === undefined,
+			...(choice.heldHere ? { heldHere: true } : {}),
 			agent: choice.agent,
 			env: spawn.env,
 		},

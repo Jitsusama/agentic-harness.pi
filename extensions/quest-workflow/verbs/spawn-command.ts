@@ -31,6 +31,23 @@ export function resolveSpawnCommand(
 }
 
 /**
+ * A fresh pi's `command` naming the session it starts as `id`, with
+ * `--session-id`, so its holder's command says which session it holds
+ * and a later restart's settle finds it rather than opening a second pi
+ * on its log (council 000126, A). A command already naming a session,
+ * or one pi refuses to join with `--session-id`, keeps its own.
+ */
+export function namingSession(command: string, id: string): string {
+	if (
+		/(^| )(--session(-id)?|--continue|-c|--resume|-r|--no-session)( |=|$)/.test(
+			command,
+		)
+	)
+		return command;
+	return `${command} --session-id ${id}`;
+}
+
+/**
  * The command a spawn runs with the model of the session asking for it,
  * so the new one runs on the same model rather than on whatever pi's
  * default says: on 9 November a launcher pi is wrapped in changed that

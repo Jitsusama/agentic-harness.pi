@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createServer } from "node:net";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveRecord } from "../../../../extensions/quest-workflow/sessions/records.ts";
@@ -97,6 +98,37 @@ async function serveHost(realm: string, kind: "attended" | "background") {
 		},
 		report: () => {},
 	});
+}
+
+/**
+ * The realm's node, placing all work on `machine`, keeping each ask;
+ * gone once it has placed when `gone`, so a start finds no node to ask.
+ */
+async function serveNode(machine: string, gone = false) {
+	const asked: unknown[] = [];
+	mkdirSync(join(runtime, "mycelium"), { recursive: true });
+	const server = createServer((client) => {
+		client.setEncoding("utf8");
+		client.on("data", (line: string) => {
+			const ask: unknown = JSON.parse(line.trim());
+			asked.push(ask);
+			const placing =
+				typeof ask === "object" &&
+				ask !== null &&
+				("Place" in ask || "PlaceToStart" in ask);
+			if (gone && placing) server.close();
+			client.write(
+				`${JSON.stringify({ Ok: { Placement: { placed: { machine, passed: [] } } } })}\n`,
+			);
+		});
+	});
+	await new Promise<void>((done) =>
+		server.listen(join(runtime, "mycelium", "home.sock"), done),
+	);
+	return {
+		asked,
+		close: () => new Promise((closed) => server.close(closed)),
+	};
 }
 
 /** Set quest-workflow's spawnHost in the package config the spawn reads. */
@@ -1109,6 +1141,162 @@ describe("spawn into a host", () => {
 		expect(said(result)).toContain("quest-workflow.spawnHost is background");
 	});
 
+	// Joel, 1 December: agents "need to be running in mycelium, not
+	// stranded pi hosts on this local machine". Through the whole spawn, so
+	// each step that carries the node's placing here is held to it.
+	it("starts a plain spawn the node places here held, over spawnHost", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const { state, id } = await questNamed("Alpha");
+		try {
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+				dryRun: true,
+			});
+			expect(said(result)).toContain("mycelium node to start a held session");
+			expect(said(result)).toContain("starts held as its cell");
+			expect(
+				node.asked.filter(
+					(ask) =>
+						typeof ask === "object" &&
+						ask !== null &&
+						("Place" in ask || "PlaceToStart" in ask),
+				),
+				"the node was asked where, once",
+			).toEqual([{ Place: { needs: [], fence: expect.anything() } }]);
+			expect(received, "no host is asked anything").toEqual([]);
+		} finally {
+			await node.close();
+		}
+	});
+
+	// Council 000053, B: a held start no node was there to take falls
+	// back as a spawn with no node goes, to the host spawnHost names.
+	it("sends a spawn whose held start found no node to the host spawnHost names", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "", true);
+		const { state, id } = await questNamed("Alpha");
+		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "spawn",
+			id,
+		});
+		expect(result).toMatchObject({
+			ok: true,
+			details: { how: "host", host: "home-background" },
+		});
+		expect(received.map((r) => r.op)).toEqual(["list", "open"]);
+		expect(said(result)).not.toContain("starts held as its cell");
+		// Council 000144, B: never read as the start it stood in for.
+		expect(said(result), "it says the held start failed").toContain(
+			"held start failed",
+		);
+		expect(
+			node.asked.map((ask) => Object.keys(Object(ask))[0]),
+			"the node placed it, and was gone for its start",
+		).toContain("Place");
+		await node.close();
+	});
+
+	// Council 000017, C: a host that refuses the fallback too still says
+	// the held start failed first.
+	it("says the held start failed though the host spawnHost names refuses it too", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		answer = async (request) => {
+			if (request.op === "open")
+				throw hostRefusal("invalid_request", "Invalid host control request");
+			return identityFor(request);
+		};
+		const node = await serveNode(hostname().split(".")[0] ?? "", true);
+		const { state, id } = await questNamed("Alpha");
+		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "spawn",
+			id,
+		});
+		expect(result.ok, "the host refused it").toBe(false);
+		expect(said(result), "it says the held start failed").toContain(
+			"held start failed",
+		);
+		expect(said(result)).toContain("its pi host couldn't take it either");
+		await node.close();
+	});
+
+	// A resume landing here is settled as before, never started held
+	// beside its own log, so spawnHost still adopts it.
+	it("sends a resume the node lands here to the host spawnHost names, not held", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const resumed = randomUUID();
+		const { state, id, log } = await questWithSession(resumed, 60 * 60 * 1000);
+		answer = async () => ({
+			...identityFor(received[0] as ControlRequest),
+			sessionId: resumed,
+		});
+		try {
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+			});
+			expect(result).toMatchObject({
+				ok: true,
+				details: { how: "host", resumedSessionId: resumed },
+			});
+			expect(received.map((r) => r.op)).toEqual(["list", "adopt"]);
+			expect(received[1]).toMatchObject({
+				op: "adopt",
+				sessionFile: log,
+				quest: id,
+			});
+			expect(said(result)).not.toContain("starts held as its cell");
+		} finally {
+			await node.close();
+		}
+	});
+
+	// Council 000083, A: a quest's own needs choose its machine without the
+	// node placing it, and a resume landing here is still no held start.
+	it("sends a resume its quest's needs land here to the host spawnHost names, not held", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const resumed = randomUUID();
+		const { state, id, log } = await questWithSession(resumed, 60 * 60 * 1000);
+		const needed = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "need-add",
+			id,
+			ref: "reach=home",
+		});
+		expect(needed).toMatchObject({ ok: true });
+		answer = async () => ({
+			...identityFor(received[0] as ControlRequest),
+			sessionId: resumed,
+		});
+		try {
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+			});
+			expect(result).toMatchObject({
+				ok: true,
+				details: { how: "host", resumedSessionId: resumed },
+			});
+			expect(received[1]).toMatchObject({ op: "adopt", sessionFile: log });
+			expect(said(result)).not.toContain("starts held as its cell");
+			// The machine it landed on was the one the quest's needs asked for,
+			// not the plain spawn's of the case before (council 000096, B).
+			expect(
+				JSON.stringify(node.asked),
+				"the quest's needs went to the node",
+			).toMatch(/reach.{0,6}home/);
+		} finally {
+			await node.close();
+		}
+	});
+
 	it("leaves a spawn to its terminal when spawnHost is off or unset", async () => {
 		await serveHost("home", "background");
 		const { state, id } = await questNamed("Alpha");
@@ -1223,6 +1411,23 @@ describe("spawn into a host", () => {
 			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
 		});
 		expect(chosen.kind).toBeUndefined();
+		expect(received).toEqual([]);
+	});
+
+	// Joel, 1 December: agents "need to be running in mycelium, not
+	// stranded pi hosts on this local machine".
+	it("leaves a spawn the node placed here to start held, asking no host", async () => {
+		await serveHost("home", "background");
+		const chosen = await hostBySetting({
+			setting: "background",
+			params: { action: "spawn" },
+			placedHere: true,
+			heldHere: true,
+			agent: async () => "pi",
+			env: { MYCELIUM_REALM: "home", XDG_RUNTIME_DIR: runtime },
+		});
+		expect(chosen.kind).toBeUndefined();
+		expect(chosen.note).toContain("starts held as its cell");
 		expect(received).toEqual([]);
 	});
 

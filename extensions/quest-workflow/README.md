@@ -278,6 +278,30 @@ shipped and tested.
   shown in (see the terminal library's README). `reopen-sessions`
   refuses `machine` and `needs`: it reopens this machine's saved
   sessions.
+- **Held by default**: a plain `spawn` naming no machine or needs
+  asks the node where work needing nothing goes, and starts held
+  there, this machine included, so a session runs as a cell of the
+  node rather than in a bare window or a pi host (Joel, 1 December:
+  agents "need to be running in mycelium, not stranded pi hosts on
+  this local machine"). A spawn that resumes a live session, or names
+  a `host` or a `command`, goes as it says. An idle session it
+  reopens, or any command that resumes a log, landing here, reopens as
+  before, its holder settled first, since a second pi on one log would
+  split it. A fresh pi it starts held runs under an id minted for it
+  (`pi --session-id`), named in the answer, so a later restart finds
+  that holder. A start that names or resumes a session and gave no
+  answer may still land, so for ten minutes from that answer the
+  same start from the same session is refused rather than asked
+  again, even when the node hung up before reading it: a second start
+  could put two pis on its log. Past them, a fresh pi starts under a
+  new name, and a resume is asked again on the same log. Only this
+  session's memory keeps the refusal, so another session, a reload,
+  or a start that differs from it, as by machine, folder or command,
+  is asked as usual. A start placed here opens in a window in its place only
+  when no node was reached to ask and no earlier start under its name
+  may still land; a start the node refuses in its own words, such as
+  no seat being free, is refused, naming `host` and `command` as the
+  spawns that go as they say.
 - **Spawn into a host**: `spawn` with `host` set to `attended` or
   `background` asks this realm's shared pi host, over its control
   socket, to hold the session rather than opening a terminal. The
@@ -300,7 +324,8 @@ shipped and tested.
   `background`) sends a plain `spawn` to that host as if it named
   `host`, read at each spawn, so it takes with no reload. A spawn
   naming a host, `terminal`, `layout`, `nesting`, `machine`, `needs`
-  or `command`, or a `spawn-*` verb, goes as it says. It opens in a
+  or `command`, or a `spawn-*` verb, goes as it says. A spawn the
+  node placed here starts held instead, and says why. It opens in a
   terminal, and says why, when the quest's needs place it on another
   machine, the realm starts an agent other than pi (a personal realm's
   pi-claude), or no host of the kind is there: no realm, no socket, or

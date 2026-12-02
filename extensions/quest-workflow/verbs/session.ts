@@ -2,6 +2,11 @@
  * The `spawn-*` verbs that open a quest a new session, in a terminal
  * tab, pane or window here, on a host, or held on another machine.
  * Which sessions a quest counts as its own is session-membership.ts's.
+ *
+ * Long because one spawn chooses among every road in order (a host's
+ * hold, a held start, a restart settled here, a host, a window), and
+ * each road's choice reads what the ones before it decided; the roads
+ * themselves live in spawn-held.ts and spawn-host.ts.
  */
 
 import { homedir, hostname } from "node:os";
@@ -28,6 +33,7 @@ import {
 } from "../../../lib/internal/quest/reopening/reopen.ts";
 import {
 	SESSION_MARK,
+	type Settled,
 	settleHere,
 } from "../../../lib/internal/quest/reopening/reopen-in-place.ts";
 import {
@@ -75,12 +81,14 @@ import {
 } from "./shared.ts";
 import {
 	carryingModel,
+	namingSession,
 	resolveSpawnCommand,
 	resumeMessage,
 } from "./spawn-command.ts";
 import {
 	agentCommand,
 	askAgents,
+	type HeldSpawnOutcome,
 	isThisMachine,
 	type LeftIdle,
 	machineByDefault,
@@ -96,6 +104,7 @@ import {
 	launcherOpens,
 	launcherSession,
 	resumedBy,
+	sessionResumedBy,
 	spawnedByLauncher,
 } from "./spawn-launcher.ts";
 import { modelWords, spawnModelOf } from "./spawn-model.ts";
@@ -158,6 +167,19 @@ export async function spawn(
 		message: `Budget ${said.budget.name} named, which ${namedBy(said.budget)} says its folder's work draws on. ${result.message}`,
 		details: { ...result.details, budget: said.budget.name },
 	};
+}
+
+/**
+ * A pi host's refusal of a spawn whose held start failed first, saying
+ * that failure after the host's own words.
+ */
+function thenTheHost(result: QuestResult, failed: string): QuestResult {
+	return result.ok
+		? result
+		: {
+				...result,
+				guidance: `${result.guidance} ${failed}, and its pi host couldn't take it either.`,
+			};
 }
 
 /**
@@ -355,10 +377,18 @@ async function spawnNaming(
 	);
 	if (!chosen.ok) return refuse(chosen.refusal);
 	const { needs } = chosen;
-	// Naming neither, it goes where the node places work, unless it
-	// resumes a live session.
+	// Naming neither, it goes where the node places work, held as its cell
+	// even here, unless it resumes a live session or reopens an idle one
+	// here, which is settled first.
+	const placedByNode =
+		chosen.machine === undefined &&
+		needs.length === 0 &&
+		!reopen.holds &&
+		!target.kind?.trim() &&
+		!params.command?.trim();
 	const machine = await machineByDefault(chosen.machine, needs, {
 		resumes: reopen.holds,
+		reopens: reopen.leaves(false) !== undefined,
 		...(target.kind ? { host: target.kind } : {}),
 		...(params.command ? { command: params.command } : {}),
 		...(params.dryRun ? { dryRun: true } : {}),
@@ -389,6 +419,10 @@ async function spawnNaming(
 		return reachedInHost(resuming, hold, {
 			...(params.dryRun ? { dryRun: true } : {}),
 		});
+	// The machine it starts held on, the one named or placed. A restart
+	// landing here is settled first rather than started beside itself
+	// (restartsHere, below), and its claim is none as any reopen's is.
+	const heldOn = machine;
 	// Named before the session starts, so it starts drawing on it, once
 	// where it runs is settled: a reopen runs where its session ran, below.
 	// Only for this machine: its providers know its folders, not another's.
@@ -418,7 +452,7 @@ async function spawnNaming(
 	const started = spawnFenced(fence, {
 		...stage,
 		listed: staged !== undefined,
-		held: machine !== undefined,
+		held: heldOn !== undefined,
 		here: machine === undefined || isThisMachine(machine),
 	});
 	fence = started.claim;
@@ -448,30 +482,63 @@ async function spawnNaming(
 		...(staged ? { [STAGE_VARIABLE]: staged } : {}),
 		...declaredSandbox(sandbox),
 	};
-	// The host the call names, or for a plain spawn the one spawnHost says.
-	const byHost = await spawnByHost({
-		...(target.kind ? { asked: target.kind } : {}),
-		params,
-		...(machine !== undefined && !isThisMachine(machine)
-			? { elsewhere: machine }
-			: {}),
-		agent: () => agentCommand("pi", here, agentsHere),
-		spawn: {
-			questId: questIdForSpawn,
-			cwd,
-			chosenBy,
-			...(params.note !== undefined ? { note: params.note } : {}),
-			...(picked ? { resume: picked } : {}),
-			...(runsOn.model ? { model: runsOn.model } : {}),
-			...(runsOn.thinkingLevel ? { thinkingLevel: runsOn.thinkingLevel } : {}),
-			env: sessionEnv(ctx).snapshot(),
-			...(Object.keys(carried).length > 0 ? { carried } : {}),
-			...(params.dryRun ? { dryRun: true } : {}),
-		},
-	});
+	// The host the call names, or for a plain spawn the one spawnHost says;
+	// asked again, not held here, when a held start falls back (council
+	// 000053, B), so the fallback goes where a spawn with no node would.
+	const askHost = (heldHere: boolean) =>
+		spawnByHost({
+			...(target.kind ? { asked: target.kind } : {}),
+			params,
+			...(machine !== undefined && !isThisMachine(machine)
+				? { elsewhere: machine }
+				: {}),
+			...(heldHere ? { heldHere: true } : {}),
+			agent: () => agentCommand("pi", here, agentsHere),
+			spawn: {
+				questId: questIdForSpawn,
+				cwd,
+				chosenBy,
+				...(params.note !== undefined ? { note: params.note } : {}),
+				...(picked ? { resume: picked } : {}),
+				...(runsOn.model ? { model: runsOn.model } : {}),
+				...(runsOn.thinkingLevel
+					? { thinkingLevel: runsOn.thinkingLevel }
+					: {}),
+				env: sessionEnv(ctx).snapshot(),
+				...(Object.keys(carried).length > 0 ? { carried } : {}),
+				...(params.dryRun ? { dryRun: true } : {}),
+			},
+		});
+	const spawned = resolveSpawnCommand(params.command, resume);
+	// A restart landing here is settled rather than started held, so it
+	// never sets spawnHost aside as a held start does, however its machine
+	// was chosen: a quest's own needs can place a plain spawn's resume
+	// here (council 000083, A, over 000065's C).
+	const restartAsked =
+		spawned.resumedSessionId ??
+		resumedBy(spawned.command)?.id ??
+		sessionResumedBy(spawned.command);
+	// A restart replaces the session's window rather than adding one: one
+	// a holder runs is left, one held parked is woken in its own window,
+	// and a dead one's windows are closed first. It is settled before any
+	// host is asked, since a host that adopted a log a holder still runs
+	// would give it a second writer (council 000096, A). A command of the
+	// caller's own that resumes in another form is a restart too (council
+	// 000024, C). One held on another machine is that machine's to settle.
+	if (
+		restartAsked &&
+		!params.dryRun &&
+		(machine === undefined || isThisMachine(machine))
+	) {
+		const settled = await settleHere([restartAsked]);
+		const held = settledAnswer(settled, restartAsked, cwd, spawned.command);
+		if (held) return held;
+	}
+	const byHost = await askHost(
+		heldOn !== undefined && isThisMachine(heldOn) && restartAsked === undefined,
+	);
 	if ("result" in byHost) return byHost.result;
 	const settingNote = byHost.terminalNote;
-	const spawned = resolveSpawnCommand(params.command, resume);
 	const { resumedSessionId } = spawned;
 	// A reopen starts where its session ran, since pi finds a session by
 	// id only among the logs of the folder it starts in, even over a
@@ -515,7 +582,8 @@ async function spawnNaming(
 		trustPromptWaits(cwd, command);
 	// Every answer ends with what holds it up and, under spawnHost, why it
 	// opened in a terminal rather than the host.
-	const trustNote = `${trustWaits ? trustPromptNote(cwd) : ""}${settingNote}`;
+	const trustPrompt = trustWaits ? trustPromptNote(cwd) : "";
+	let trustNote = `${trustPrompt}${settingNote}`;
 	const trusting = trustWaits ? { trustWaits: cwd } : {};
 
 	// The new pi loads this quest at session_start, which names it; a
@@ -556,26 +624,12 @@ async function spawnNaming(
 		{ questId: questIdForSpawn, cwd },
 	);
 	if (!read.ok) return refuse(read.refusal);
-	if (machine !== undefined) {
-		// Words left on this machine reach only a session held here; one
-		// elsewhere carries them in its start, and opens no window.
-		const local = isThisMachine(machine);
-		const token = local ? leftUnder(uuidv7()) : undefined;
-		const held = await spawnHeld({
-			machine,
-			needs,
-			fence,
-			...(sandbox ? { sandbox } : {}),
-			command,
-			cwd,
-			home: homedir(),
-			questId: questIdForSpawn,
-			...(token ? { firstWords: token } : {}),
-			...(!local && firstWords ? { firstText: firstWords } : {}),
-			...(read.layout ? { layout: read.layout } : {}),
-			options: read.options,
-		});
-		if (!held.ok) return refuse(held.refusal);
+	const heldAnswer = (
+		held: Extract<HeldSpawnOutcome, { ok: true }>,
+		token: string | undefined,
+	) => {
+		const heldCommand = held.named?.command ?? command;
+		const sessionId = held.named?.sessionId;
 		const resumed = held.planned
 			? undefined
 			: params.command?.trim()
@@ -587,36 +641,90 @@ async function spawnNaming(
 			...(token && !held.planned ? { firstWordsKey: token } : {}),
 			...trusting,
 			cwd,
-			command,
+			command: heldCommand,
+			...(sessionId && !held.planned ? { sessionId } : {}),
 			resumedSessionId,
 			autoloadQuestId: questIdForSpawn,
 		});
-	}
-	// A restart replaces the session's window rather than adding one: one
-	// a holder runs is left, one held parked is woken in its own window,
-	// and a dead one's windows are closed first.
-	const restarting = resumedSessionId ?? resumedBy(command)?.id;
-	if (restarting && !params.dryRun) {
-		const settled = await settleHere([restarting]);
-		const hosting = settled.hosted.find((one) => one.session === restarting);
-		if (hosting) return reachedInHost(restarting, hosting.hold);
-		if (settled.running.includes(restarting)) {
-			return ok(
-				`Session ${restarting} is already running under its holder, so nothing was opened.`,
-				{ how: "running", sessionId: restarting, cwd, command },
-			);
-		}
-		if (settled.woken.includes(restarting)) {
-			return ok(
-				`Woke session ${restarting} in its own window, where its holder kept it parked.`,
-				{ how: "woken", sessionId: restarting, cwd, command },
-			);
-		}
-		if (settled.parked.includes(restarting)) {
+	};
+	// A restart, settled above before any host was asked; landing here,
+	// however placed, it is never started held beside itself.
+	const restarting =
+		resumedSessionId ?? resumedBy(command)?.id ?? sessionResumedBy(command);
+	const restartsHere =
+		restarting !== undefined && machine !== undefined && isThisMachine(machine);
+	// The held start's failure, once a window replaces it, so a window that
+	// fails to open says both (council 000065, B).
+	let heldFailed: string | undefined;
+	/** A window's failure, after the held start's it replaced. */
+	const windowFailed = (err: unknown) =>
+		refuse(
+			`Spawn failed: ${(err as Error).message}${heldFailed ? `. ${heldFailed}, and no window could open in its place.` : ""}`,
+		);
+	if (heldOn !== undefined && !restartsHere) {
+		// Words left on this machine reach only a session held here; one
+		// elsewhere carries them in its start, and opens no window.
+		const local = isThisMachine(heldOn);
+		const token = local ? leftUnder(uuidv7()) : undefined;
+		// A fresh pi of the spawn's own starts under its start's own name, so
+		// its holder names the session, a later restart settles it rather
+		// than starting a second pi on its log (council 000126, A), and a
+		// re-ask stays like the start it repeats (council 000052, A). A
+		// command of the caller's own, or another agent, keeps its own.
+		const names =
+			spawnsPi && agents === spawned.command && restarting === undefined;
+		const held = await spawnHeld({
+			machine: heldOn,
+			needs,
+			fence,
+			...(sandbox ? { sandbox } : {}),
+			...(staged && local ? { stage: staged } : {}),
+			command,
+			...(names
+				? { namesSession: (id: string) => namingSession(command, id) }
+				: {}),
+			...(restarting !== undefined ? { resumes: restarting } : {}),
+			cwd,
+			home: homedir(),
+			questId: questIdForSpawn,
+			...(token ? { firstWords: token } : {}),
+			...(!local && firstWords ? { firstText: firstWords } : {}),
+			...(read.layout ? { layout: read.layout } : {}),
+			options: read.options,
+		});
+		if (held.ok) return heldAnswer(held, token);
+		// Only a start placed here that no node was reached to ask, under a
+		// name no earlier start may land as, opens a window in its place:
+		// one that may still land would be a second pi, and a node's own
+		// refusal, such as no seat being free, is its ruling to keep.
+		if (!(held.noNodeAsked && local && placedByNode)) {
+			// Council 000024, D: a start the node placed rests on its node,
+			// so the refusal names the spawns that go as they say instead,
+			// but never while the start may still land, when another way of
+			// starting it would be a second pi (council 000053, A).
 			return refuse(
-				`Session ${restarting} is held parked, and its holder can't be woken from here; a key in its window wakes it. Nothing was opened, since a second pi on one log would split it.`,
+				placedByNode && !held.mayStillStart
+					? `${held.refusal} To start it without the node, name host attended or background, which this machine's pi host holds, or a command of its own, which opens as it says.`
+					: held.refusal,
 			);
 		}
+		// Said either way, so a fallback never reads as the start it
+		// replaced (council 000144, B).
+		const failed = `The node placed it here, but its held start failed (${held.refusal.replace(/\.$/, "")})`;
+		const instead = await askHost(false);
+		if ("result" in instead) {
+			const { result } = instead;
+			return result.ok
+				? {
+						...result,
+						message: `${result.message} ${failed}, so its pi host took it instead.`,
+					}
+				: // A host that refused too says so after the held start's own
+					// failure, which is never lost (council 000017, C).
+					thenTheHost(result, failed);
+		}
+		trustNote = ` ${failed}, so it opened in a window instead.${trustPrompt}${instead.terminalNote}`;
+		heldFailed = failed;
 	}
 	// A kitty window of plain pi is the launcher's to open, so one placer
 	// orders every pi window on the screen; it opens here when it doesn't
@@ -712,7 +820,7 @@ async function spawnNaming(
 		try {
 			where = await openInSessionsKitty({ command, cwd, env });
 		} catch (err) {
-			return refuse(`Spawn failed: ${(err as Error).message}`);
+			return windowFailed(err);
 		}
 		return ok(
 			`Spawned ${where} (${chosenBy}), since the desktop's launcher didn't take it.${resolved.healed ? " A recorded path was missing; healed to this one." : ""}${resumeNote ? ` ${resumeNote}` : ""}${startsPi(command) ? ` The new session will load ${questIdForSpawn}.` : ""}${trustNote}`,
@@ -734,7 +842,7 @@ async function spawnNaming(
 	try {
 		opened = await openTerminal(request, read.options);
 	} catch (err) {
-		return refuse(`Spawn failed: ${(err as Error).message}`);
+		return windowFailed(err);
 	}
 	const { plan } = opened;
 	const layout = plan.layout;
@@ -787,4 +895,34 @@ async function spawnNaming(
 		autoloadQuestId: questIdForSpawn,
 		...(token ? { firstWordsKey: token } : {}),
 	});
+}
+
+/**
+ * The answer for a restart its settling found running or held already,
+ * by a host or a holder, so nothing more is opened on its log; none for
+ * one to reopen, whose dead windows the settling closed.
+ */
+function settledAnswer(
+	settled: Settled,
+	session: string,
+	cwd: string,
+	command: string,
+): QuestResult | undefined {
+	const hosting = settled.hosted.find((one) => one.session === session);
+	if (hosting) return reachedInHost(session, hosting.hold);
+	if (settled.running.includes(session))
+		return ok(
+			`Session ${session} is already running under its holder, so nothing was opened.`,
+			{ how: "running", sessionId: session, cwd, command },
+		);
+	if (settled.woken.includes(session))
+		return ok(
+			`Woke session ${session} in its own window, where its holder kept it parked.`,
+			{ how: "woken", sessionId: session, cwd, command },
+		);
+	if (settled.parked.includes(session))
+		return refuse(
+			`Session ${session} is held parked, and its holder can't be woken from here; a key in its window wakes it. Nothing was opened, since a second pi on one log would split it.`,
+		);
+	return undefined;
 }

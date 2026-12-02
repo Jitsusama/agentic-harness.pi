@@ -37,7 +37,9 @@ function starting(refusal?: string) {
 	const asked: Parameters<StartOnNode>[0][] = [];
 	const start: StartOnNode = async (one) => {
 		asked.push(one);
-		if (refusal !== undefined) return { ok: false, reason: refusal };
+		if (refusal !== undefined) {
+			return { ok: false, reason: refusal, nothingStarted: true };
+		}
 		return {
 			ok: true,
 			started: {
@@ -103,6 +105,7 @@ describe("a spawn needing Aquifer", () => {
 			shareAll,
 		);
 
+		// The node's refusal is its ruling: no window may stand in for it.
 		expect(outcome).toEqual({
 			ok: false,
 			refusal: `Nothing was started on ${AQUIFER}: ${why}.`,

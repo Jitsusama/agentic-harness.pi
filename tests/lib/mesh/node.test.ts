@@ -349,6 +349,7 @@ describe("asking the node to start a session held", () => {
 		).toEqual({
 			ok: false,
 			reason: "nowhere: optimus isn't equilibrius",
+			nothingStarted: true,
 		});
 	});
 
@@ -396,16 +397,30 @@ describe("asking the node to start a session held", () => {
 		expect(await startAt(none, start)).toEqual({
 			ok: false,
 			reason: `no mycelium node answered at ${none}`,
+			nothingStarted: true,
+			unreached: true,
 		});
 		expect(await startAt(undefined, start)).toEqual({
 			ok: false,
 			reason: "no mycelium realm is named here, so there is no node to ask",
+			nothingStarted: true,
+			unreached: true,
 		});
 	});
 
-	it("takes an answer it can't read as not started", () => {
+	// The node's own refusal is its ruling, which nothing here overrules.
+	it("takes the node's own refusal as nothing started, by a node reached", () => {
+		const answer = startedFrom('{"Err":"no seat is free"}');
+		expect(answer).toMatchObject({ ok: false, nothingStarted: true });
+		expect(answer).not.toHaveProperty("unreached");
+	});
+
+	// A newer node's answer may say it started in words this one can't
+	// read, so it is never taken as proof that nothing began.
+	it("takes an answer it can't read as not started, though not as never begun", () => {
 		const answer = startedFrom('{"Ok":{"Started":{"machine":"x"}}}');
 		expect(answer).toMatchObject({ ok: false });
+		expect(answer).not.toHaveProperty("nothingStarted");
 	});
 
 	it("quotes an answer it can't read as it shows", () => {
