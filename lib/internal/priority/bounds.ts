@@ -132,6 +132,39 @@ export function floorsWait(room: Room): boolean {
 export const MOST_MEMORY_PRESSURE = 10;
 
 /**
+ * The MemAvailable, in GiB, under which a walk of World's objects waits:
+ * the line optimus's switch stops on. On 2 December 174 of 422 walks
+ * were held on the machine's pressure, 25.7 hours in all and 26 given
+ * up, while MemAvailable read 16 to 18 GB and the person's programs
+ * stalled not at all (WCJQSG, 85PKB2).
+ */
+export const LEAST_AVAILABLE_FOR_WALKS_GIB = 12;
+
+/**
+ * How long the person's programs may all stall on memory (`full avg10`,
+ * percent) before a walk of World's objects waits, the switch's other
+ * line.
+ */
+export const MOST_FLOORS_FULL_FOR_WALKS = 1;
+
+/**
+ * Whether memory holds a walk of World's objects, as the switch's lines
+ * read: MemAvailable under {@link LEAST_AVAILABLE_FOR_WALKS_GIB}, or the
+ * person's programs all stalling past {@link MOST_FLOORS_FULL_FOR_WALKS},
+ * not the machine's pressure, which every agent's stall at its own limit
+ * fills. Nothing where either isn't read, as on a Mac, which keeps the
+ * rule for every job.
+ */
+export function walkHeldByMemory(room: Room): boolean | undefined {
+	if (room.memAvailableGib === undefined) return undefined;
+	if (room.floorsMemoryFull === undefined) return undefined;
+	return (
+		room.memAvailableGib < LEAST_AVAILABLE_FOR_WALKS_GIB ||
+		room.floorsMemoryFull > MOST_FLOORS_FULL_FOR_WALKS
+	);
+}
+
+/**
  * The share of the last minute every task stalled on memory (`full
  * avg60`, percent) under which one heavy job may still run here while
  * memory pressure is past {@link MOST_MEMORY_PRESSURE}. Pressure counts

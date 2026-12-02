@@ -331,6 +331,14 @@ is a build, never a VM check.
   Pressure counts any task waiting, and on 22 November builds waited
   178.5 hours on memory to run 28.8. Where the minute's stall or the
   person's floors aren't read, as on the Mac, every heavy job waits.
+  A walk of World's objects is held instead by the lines optimus's
+  switch stops on: MemAvailable under 12 GiB, or the person's programs
+  all stalling on memory (`full avg10`) past 1%. On 2 December 174 of
+  422 walks waited on the machine's pressure, 25.7 hours in all, while
+  MemAvailable read 16 to 18 GB. Where those two aren't read, a walk
+  keeps the rule above. A cgroup at or within 1% of its own
+  `memory.high` is set aside from the pressure every job reads, since
+  the kernel holds a group just under its high, not over it.
   A VM waits whatever the stall: a guest keeps every page it has
   touched until it stops. The floors read 0 while the person is away,
   but their `memory.min` keeps app.slice's pages from reclaim. No VM

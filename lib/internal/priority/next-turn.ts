@@ -23,6 +23,7 @@ import {
 	vmSettling,
 	vmsAllowedHere,
 	vmWaits,
+	walkHeldByMemory,
 	warm,
 } from "./bounds.ts";
 import {
@@ -123,12 +124,18 @@ function lightAndQuick(job: Job): boolean {
  * while memory is short (see {@link startsPressed}), but for one heavy
  * job other than a VM while the lane is open (see {@link oneLaneOpen}).
  * A guest keeps every page it has touched until it stops, so a VM is
- * the last thing to let in while memory is short.
+ * the last thing to let in while memory is short. A walk of World's
+ * objects is held by the switch's lines instead, where they are read
+ * (see {@link walkHeldByMemory}).
  */
 function memoryHolder(jobs: readonly Job[], room: Room): (job: Job) => boolean {
-	if (room.memoryPressure < MOST_MEMORY_PRESSURE) return () => false;
-	const lane = oneLaneOpen(jobs, room);
-	return (job) => !startsPressed(job) && !(lane && !isVm(job));
+	const walks = walkHeldByMemory(room);
+	const pressed = room.memoryPressure >= MOST_MEMORY_PRESSURE;
+	const lane = pressed && oneLaneOpen(jobs, room);
+	return (job) => {
+		if (job.kind === "world-walk" && walks !== undefined) return walks;
+		return pressed && !startsPressed(job) && !(lane && !isVm(job));
+	};
 }
 
 /**
@@ -374,8 +381,13 @@ function memoryWaitedMs(job: Job, now: number): number {
  * whose shell's git waits in World's push gate's line while a live
  * ticket holds its turn holds no walk's place, and a turn held there by
  * a process no running walk started counts as a walk (gate-line.ts).
+ * 29: a walk of World's objects waits on memory only by the switch's
+ * lines, MemAvailable under 12 GiB or the person's programs all
+ * stalling past 1%, and a cgroup within 1% of its own memory.high is
+ * set aside from the pressure every other job reads (bounds.ts,
+ * room.ts).
  */
-export const RULES_VERSION = 28;
+export const RULES_VERSION = 29;
 
 /**
  * The job to start now, if any: the first waiting in order that its
