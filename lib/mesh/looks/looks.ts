@@ -876,7 +876,8 @@ export function answerLook(
  * Keep the person's answer on the look `id`, which had left his list
  * some other way before it came, leaving how it left as it was: what
  * {@link answerLook} takes, held to the same choices and words, and
- * only once, so a second pick on it is no news (council 000004, A).
+ * only once, so a pick after the first is kept is no news (council
+ * 000004, A); two landing together are {@link stillAsListed}'s race.
  * Answers the look as it now reads, or nothing when it still stands,
  * was answered already, or takes no such answer.
  */
@@ -1018,9 +1019,9 @@ function resolveEach(
  * the file still holds it as `look` was read: a clock reads the list off
  * the thread and writes after, and the launcher or another session may
  * have opened, answered or cleared it meanwhile, which a write from the
- * old read would undo. A late answer kept meanwhile counts too, so two
- * picks after a look left are kept once (council 000014 of #2645, A).
- * Answers what it wrote, or nothing.
+ * old read would undo. A late answer kept meanwhile counts too, which
+ * narrows the race of two picks after a look left (council 000014 of
+ * #2645, A); see {@link stillAsListed}. Answers what it wrote, or nothing.
  */
 function rewriteLook(
 	dir: string,
