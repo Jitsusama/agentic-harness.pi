@@ -81,9 +81,10 @@ const LOOK_AGAIN_MS = 5;
 const STANDS_AT_MOST_S = 20;
 
 /**
- * How long a stepped case may take: past its longest look, so a case
- * stuck at a step fails saying what it never saw, and its body has ended
- * before the next case's clock and steps exist for it to drive.
+ * How long a stepped case may take: past the one deadline all its looks
+ * share, so a case stuck at a step fails saying what it never saw, and
+ * its body has ended before the next case's clock and steps exist for it
+ * to drive.
  */
 const STEPPED_CASE_MS = (STANDS_AT_MOST_S + 10) * 1000;
 
@@ -115,9 +116,15 @@ interface Stepped {
 	close(): void;
 }
 
-/** Looks again until `done` holds, on the real clock, or throws naming `what`. */
-async function looked(what: string, done: () => boolean): Promise<void> {
-	const deadline = Date.now() + STANDS_AT_MOST_S * 1000;
+/**
+ * Looks again until `done` holds, on the real clock, or throws naming
+ * `what` once `deadline` passes.
+ */
+async function looked(
+	what: string,
+	done: () => boolean,
+	deadline: number,
+): Promise<void> {
 	while (!done()) {
 		if (Date.now() >= deadline) throw new Error(`never saw ${what}`);
 		await new Promise((go) => realSetTimeout(go, LOOK_AGAIN_MS));
@@ -140,11 +147,17 @@ function stepped(): Stepped {
 	execFileSync("mkfifo", [pipe]);
 	const end = openSync(pipe, "r+");
 	const told: string[] = [];
+	// One deadline for every look the case makes, however many it chains.
+	const deadline = Date.now() + STANDS_AT_MOST_S * 1000;
 	const prelude = `exec 3<>"$1"; marks=$2; n=0; step() { n=$((n+1)); : > "$marks/at$n"; read -t ${STANDS_AT_MOST_S} -u 3 _ || exit ${NEVER_LET_ON}; }; `;
 	return {
 		args: (script) => ["-c", `${prelude}${script}`, "bash", pipe, dir],
 		reached: async (n) => {
-			await looked(`step ${n}`, () => existsSync(join(dir, `at${n}`)));
+			await looked(
+				`step ${n}`,
+				() => existsSync(join(dir, `at${n}`)),
+				deadline,
+			);
 			// What the shell wrote before the mark was in its pipe first, so
 			// the loop's next poll reads it; the second turn runs its handler.
 			await aTurn();
@@ -160,6 +173,7 @@ function stepped(): Stepped {
 			looked(
 				`${pattern} said ${times} times`,
 				() => told.filter((words) => pattern.test(words)).length >= times,
+				deadline,
 			),
 		told,
 		close: () => {
@@ -422,12 +436,18 @@ describe("a command whose clock the case moves", {
 		// The wait is said on a line after another, and outlasts the clock
 		// twice over.
 		const result = run(
-			"printf 'gate: another push is running\\ngate: this one waits its turn.\\n' >&2; step; echo 'gate: its turn came after 1 s' >&2; echo sent",
+			"printf 'gate: another push is running\\ngate: this one waits its turn.\\n' >&2; step; echo 'gate: its turn came after 1 s' >&2; step; echo sent",
 			800,
 			{ turn: TURN },
 		);
 		await steps.said(STANDS_STILL);
 		vi.advanceTimersByTime(1_600);
+		steps.goOn();
+		// Past the wait, it runs on for nearly all its clock: none of the
+		// wait was taken from it.
+		await steps.said(CAME);
+		await steps.reached(2);
+		vi.advanceTimersByTime(700);
 		steps.goOn();
 
 		expect((await result).code, "a wait for its turn is not run time").toBe(0);
