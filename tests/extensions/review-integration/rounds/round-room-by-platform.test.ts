@@ -345,21 +345,29 @@ describe("the room a round reads", () => {
 		});
 
 		// Council 000105, D: a floor of none still keeps each young round's
-		// share back, so a reading under the share holds (000128, E).
-		it("keeps a young round's share back at a floor of 0", async () => {
+		// share back, so a reading under the share holds and one just over
+		// it starts, which a floor of 60 would hold (000128, E; 000011, A).
+		it("keeps a young round's share back at a floor of 0, and no more", async () => {
 			const share = roundTakesPercent(totalmem(), 1024 ** 3);
+			expect(share + 1, "room under the default floor").toBeLessThan(60);
 			configHolds({
 				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 0 },
 			});
-			const room = roundRoom(
+			const under = roundRoom(
 				"darwin",
 				() => roomyMacAt(share - 1).room,
 				oneFor(1),
 			);
+			const over = roundRoom(
+				"darwin",
+				() => roomyMacAt(share + 1).room,
+				oneFor(1),
+			);
 
-			expect((await room.short())?.readings).toEqual([
+			expect((await under.short())?.readings, "under its share").toEqual([
 				"another round on this Mac",
 			]);
+			expect(await over.short(), "just over its share").toBeUndefined();
 		});
 
 		it("holds at its own floor where review.mac raises it", async () => {
