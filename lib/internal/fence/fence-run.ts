@@ -31,6 +31,10 @@
  * which strict asks too). A machine without
  * bubblewrap or landrun in the system's own profile refuses too: nothing
  * runs unfenced because the fence couldn't be laid.
+ *
+ * Long because both kinds are laid from one place and refused by one set
+ * of checks on the folder, and a file a kind would copy those checks
+ * between them, where they could drift apart.
  */
 
 import { existsSync, lstatSync } from "node:fs";
