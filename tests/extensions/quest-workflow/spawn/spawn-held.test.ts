@@ -356,34 +356,50 @@ describe("a start asked again after the node answered nothing", () => {
 
 	// Council 000052, A: an id minted on each ask made each start unlike the
 	// last, so a re-ask went under a new name and could start a second pi.
-	// Council 000123, A and B: a re-ask naming the first's session would put
-	// a second pi on its log through an older node, so it names none.
-	it("asks a start naming its session again under its name, naming no session the second time", async () => {
+	// Council 000123, A, and 000157, A and B: asked again, a start naming
+	// its session would put a second pi on its log through an older node,
+	// named or not, so it isn't asked again while it may land.
+	it("never asks again a start naming its session while it may still land", async () => {
 		const kitty = fakeDriver("kitty");
-		const names = startNames();
+		let clock = 0;
+		const names = startNames(() => clock);
 		const { asked: starts, start } = answering(silent, equilibrius);
 		const naming = {
 			namesSession: (id: string) => `pi --session-id ${id}`,
 		};
-		await spawnHeld({ ...asked(kitty), ...naming }, start, shares, names);
+		const first = await spawnHeld(
+			{ ...asked(kitty), ...naming },
+			start,
+			shares,
+			names,
+		);
+		const once = starts[0]?.once ?? "";
+		expect(first.ok || first.refusal).toContain(`as session ${once}`);
+		clock += 60_000;
 		const again = await spawnHeld(
 			{ ...asked(kitty), ...naming },
 			start,
 			shares,
 			names,
 		);
+		expect(starts, "the node isn't asked again").toHaveLength(1);
+		expect(again.ok || again.refusal).toContain("isn't asked again");
+		expect(again.ok ? undefined : again.mayStillStart).toBe(true);
 
-		const once = starts[0]?.once;
-		expect(starts[1]?.once, "asked under the first's name").toBe(once);
-		expect(
-			starts.map((one) => one.command.at(-1)),
-			"the first names its session by the start's name, the re-ask none",
-		).toEqual([`pi --session-id ${once}`, "pi"]);
-		expect(again.ok, "answered as the first start").toBe(true);
-		expect(
-			again.ok && again.named,
-			"claiming no session it can't vouch for",
-		).toBeUndefined();
+		clock += 10 * 60_000;
+		const afresh = await spawnHeld(
+			{ ...asked(kitty), ...naming },
+			start,
+			shares,
+			names,
+		);
+		const fresh = starts[1]?.once ?? "";
+		expect(fresh, "past its time, under a name of its own").not.toBe(once);
+		expect(starts[1]?.command.at(-1)).toBe(`pi --session-id ${fresh}`);
+		expect(afresh).toMatchObject({
+			ok: true,
+			named: { sessionId: fresh, command: `pi --session-id ${fresh}` },
+		});
 	});
 
 	it("names no session for a command that keeps its own", async () => {
