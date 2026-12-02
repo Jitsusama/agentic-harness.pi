@@ -168,6 +168,30 @@ describe("the machine's room", () => {
 			expect(reading.pressure.memory).toBe(82);
 		});
 
+		// 16:50 on 2 December: agents.slice 10 MB under its 31.3 GB high,
+		// which is how the kernel holds a group there (WCJQSG).
+		it("leaves out a cgroup held just under its own high", async () => {
+			const high = 31_301_578_752;
+			stalls(`${user}/agents.slice`, 45, `${high}`, high - 9_891_840);
+			stalls(`${user}/app.slice`, 0);
+
+			expect((await read()).memoryPressure, "the felt pressure").toBe(0);
+		});
+
+		it("never sets aside a memory floor near its own high", async () => {
+			stalls(`${user}/agents.slice`, 45, `${8 * GIB}`, 8 * GIB);
+			stalls(`${user}/app.slice`, 30, `${8 * GIB}`, 8 * GIB);
+			writeFileSync(
+				join(root, "cgroups", user, "app.slice", "memory.min"),
+				`${GIB}\n`,
+			);
+
+			expect(
+				(await read()).memoryPressure,
+				"the person's own stall still counts",
+			).toBe(30);
+		});
+
 		it("still holds the queue when others stall as well", async () => {
 			stalls(`${user}/background.slice`, 86, `${4 * GIB}`, 4.4 * GIB);
 			stalls(`${user}/app.slice`, 30);
@@ -181,6 +205,27 @@ describe("the machine's room", () => {
 
 			expect((await read()).memoryPressure).toBe(82);
 		});
+	});
+
+	it("reads MemAvailable whole and the person's programs' full stall, which walks are held to", async () => {
+		const app = cgroup("app.slice", 8 * GIB, 3 * GIB);
+		const session = cgroup("session.slice", 4 * GIB, 1 * GIB);
+		writeFileSync(
+			join(app, "memory.pressure"),
+			"some avg10=2.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=1.25 avg60=0.00 avg300=0.00 total=1\n",
+		);
+		writeFileSync(
+			join(session, "memory.pressure"),
+			"some avg10=0.00 avg60=0.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1\n",
+		);
+		const reading = await readRoom([app, session], {
+			proc: proc(17, { totalGib: 96, freeGib: 13 }),
+			cgroups: join(root, "cgroups"),
+		});
+
+		expect(reading.memAvailableGib, "MemAvailable, swap aside").toBe(17);
+		expect(reading.floorsMemoryFull, "the most a floor all stalls").toBe(1.25);
+		expect(reading.availableGib, "the floors' keep off").toBeLessThan(17);
 	});
 
 	it("counts no more memory than the swap left", async () => {

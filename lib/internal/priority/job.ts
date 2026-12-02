@@ -226,6 +226,18 @@ export interface Room {
 	 */
 	readonly floorsPressure?: number;
 	/**
+	 * Memory pressure as every task in a floor stalls (`full avg10`), in
+	 * percent, the most any floor's programs feel, which World's walks
+	 * are held to. Nothing where no floor is read.
+	 */
+	readonly floorsMemoryFull?: number;
+	/**
+	 * The kernel's MemAvailable, in GiB, before the floors' keep is taken
+	 * off, which World's walks are held to as optimus's switch is.
+	 * Nothing where it isn't read, as on a Mac.
+	 */
+	readonly memAvailableGib?: number;
+	/**
 	 * CPU pressure, avg10, in percent, the most any memory floor's
 	 * programs feel. Nothing where no floor is read.
 	 */

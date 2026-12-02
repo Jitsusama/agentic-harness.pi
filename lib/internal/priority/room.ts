@@ -1,5 +1,7 @@
 /**
- * How much room the machine has left, read from the kernel.
+ * How much room the machine has left, read from the kernel. Long because
+ * every figure of one reading is read together in one pass off pi's main
+ * thread, and a split would read the kernel's files twice a turn.
  *
  * Memory available is the kernel's own MemAvailable, less what the
  * memory floors core.nix sets keep for the programs under them. A floor
@@ -342,6 +344,7 @@ export async function readRoom(
 		...(offload ? { offload } : {}),
 		...(lending !== undefined ? { lendingSince: lending } : {}),
 		availableGib: Math.max(0, available - kept) / GIB,
+		memAvailableGib: (meminfoField(meminfo, "MemAvailable") ?? 0) / GIB,
 		memoryPressure: felt ?? memory,
 		memoryFullMinute: fullAvg60(memoryFile),
 		vms:
@@ -355,6 +358,7 @@ export async function readRoom(
 		...(floors.length > 0
 			? {
 					floorsPressure: Math.max(...floorsMemory.map(avg10)),
+					floorsMemoryFull: Math.max(...floorsMemory.map(fullAvg10)),
 					// And on CPU, which the machine's figure hides: weights keep
 					// the person's programs first while agents wait on each other.
 					floorsCpuPressure: Math.max(...floorsCpu.map(avg10)),
@@ -521,6 +525,15 @@ function fullAvg60(pressure: string): number {
 	return full ? Number(full[1]) : 0;
 }
 
+/**
+ * The share of time every task stalled, avg10, from a pressure file's
+ * text: its `full` line, which only memory and IO keep.
+ */
+function fullAvg10(pressure: string): number {
+	const full = /^full avg10=([\d.]+)/m.exec(pressure);
+	return full ? Number(full[1]) : 0;
+}
+
 /** How deep a cgroup held at its own limit is looked for, as floors are. */
 const HELD_DEPTH = FLOOR_DEPTH;
 
@@ -550,11 +563,27 @@ async function memoryPressureFelt(
 	return held ? most : undefined;
 }
 
-/** Whether a cgroup holds more than its own memory.high lets it. */
+/**
+ * How near its own memory.high a cgroup is held there. A group the
+ * kernel throttles at its high may stand over it, as background.slice
+ * did on 26 October, or just under it: at 16:50 on 2 December
+ * agents.slice stood 10 MB under its 31.3 GB high, with 8.6 million
+ * high events, so a test of over it never set the slice aside and its
+ * own stall held World's walks all day (WCJQSG).
+ */
+const HELD_WITHIN = 0.01;
+
+/**
+ * Whether a cgroup is held at its own memory.high: at or within 1% of
+ * it. Never a memory floor, which keeps the person's own programs, so
+ * their stall always counts, whatever high is set on them.
+ */
 async function overOwnHigh(cgroup: string): Promise<boolean> {
 	const high = (await read(join(cgroup, "memory.high"))).trim();
 	if (!/^\d+$/.test(high)) return false;
-	return (await numberIn(join(cgroup, "memory.current"))) >= Number(high);
+	if ((await numberIn(join(cgroup, "memory.min"))) > 0) return false;
+	const current = await numberIn(join(cgroup, "memory.current"));
+	return current >= Number(high) * (1 - HELD_WITHIN);
 }
 
 /** A VM's process name, cut to the kernel's 15 characters. */
