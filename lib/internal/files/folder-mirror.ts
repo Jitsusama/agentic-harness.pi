@@ -44,7 +44,7 @@
  * stopped answering sends its mirrors back to the folder.
  */
 
-import { type FSWatcher, readdirSync, watch } from "node:fs";
+import { type FSWatcher, readdirSync, statSync, watch } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readStamped, readStampedOff, type Stamped } from "./stamped-read.ts";
@@ -93,6 +93,13 @@ const IDLE_MS = 60_000;
  * counts.
  */
 const STALE_SPELLS = 2;
+
+/**
+ * How long after a folder last changed its stamp is trusted to say any
+ * later change: a filesystem whose clock is coarser could give a second
+ * change in the same tick the same mtime.
+ */
+const FOLDER_SETTLED_MS = 1000;
 
 /** The files a mirror keeps, and how it parses one. */
 export interface MirroredFiles<T> {
@@ -196,6 +203,13 @@ export function folderMirrors<T>(
  * A folder read as it is asked, each file's parse kept while its stamp
  * holds: for a process with one conversation, whose stalled read holds
  * only itself, and which then spends nothing while nobody asks.
+ *
+ * The folder is listed again only once its own stamp says a file came,
+ * went or was renamed in, or it changed within the last second: a plain
+ * pi lists presence for each message it takes, and on 2 December one
+ * idle pi spent 4.65 s of its 11.7 s busy in two minutes listing those
+ * 580 files. Each file is still stat'd at each ask, so one written in
+ * place is read again.
  */
 export function folderRead<T>(
 	dir: string,
@@ -204,6 +218,19 @@ export function folderRead<T>(
 	const kept = new Map<string, Stamped<T>>();
 	// What the folder last listed, answered as kept while it can't be read.
 	let last: string[] = [];
+	// The folder's stamp at a listing that came once it had settled, while
+	// it still says the names that listing read.
+	let listedAt: string | undefined;
+	const namesNow = (): string[] => {
+		const folder = statSync(dir);
+		// Its ctime too, which a change of its mode moves and its mtime doesn't.
+		const stamp = `${folder.ino}:${folder.mtimeMs}:${folder.ctimeMs}`;
+		if (stamp === listedAt) return last;
+		const names = readdirSync(dir);
+		listedAt =
+			Date.now() - folder.mtimeMs >= FOLDER_SETTLED_MS ? stamp : undefined;
+		return names;
+	};
 	const lastRead = (): Mirrored<T> =>
 		new Map(
 			pathsIn(dir, kind, last).map((path) => [path, kept.get(path)?.value]),
@@ -219,8 +246,9 @@ export function folderRead<T>(
 		files() {
 			let names: string[];
 			try {
-				names = readdirSync(dir);
+				names = namesNow();
 			} catch (error) {
+				listedAt = undefined;
 				// Unreadable now: what it last read stands, never "no files".
 				if (!isMissing(error)) return lastRead();
 				// No folder yet: nothing written there.
@@ -244,6 +272,9 @@ export function folderRead<T>(
 			const values = await Promise.all(
 				paths.map((path) => readStampedOff(kept, path, kind.readOff)),
 			);
+			// This listing may be older than one files() stamped meanwhile, so
+			// no stamp vouches for it and the next ask lists again.
+			listedAt = undefined;
 			return listed(names, values);
 		},
 		// The disk is read at each ask, so a write is seen there.
