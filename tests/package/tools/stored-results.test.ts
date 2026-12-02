@@ -245,6 +245,8 @@ describe("tools that can answer big must bound their answers", () => {
 			"secret-run-workflow",
 			// One line per job the session holds, or one line saying a stop.
 			"job-workflow",
+			// The strip's three lines, each one row.
+			"standing-widget",
 		]);
 		const accounted = new Set<string>([
 			...MUST_BOUND,

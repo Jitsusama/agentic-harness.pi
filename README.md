@@ -131,7 +131,9 @@ driving a real browser.
 says pi's terminal modes again to a terminal that joins a held
 session, `link-click-widget` opens the URL, path, pull request or
 quest a click lands on, `done-chime-widget` rings with a low
-ding and a local voice when a run you typed is done, while
+ding and a local voice when a run you typed is done,
+`standing-widget` pins what a session landed, does now and
+waits on above its input, while
 `panel-lifecycle-workflow`
 closes every panel when its session ends so none is left
 waiting on a key. And `observability-workflow` records
