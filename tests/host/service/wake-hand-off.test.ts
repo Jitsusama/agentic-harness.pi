@@ -422,6 +422,37 @@ describe("a message's wake of a parked background conversation", () => {
 		expect([...notes.keys()], "its record kept").toContain(sessionId);
 	});
 
+	// Council 000188, D: a stop begun while the recheck reads mycelium.
+	it("resumes nothing whose recheck was reading mycelium as the host stopped", async () => {
+		const fake = engine();
+		const { handOff, notes } = handing({ runs: false });
+		let answer: (runs: boolean) => void = () => undefined;
+		let reading = false;
+		const backend = backendWith(fake, handOff, [], 20);
+		const sessionId = await parked(backend);
+		await backend.wake(sessionId, true);
+		vi.spyOn(handOff, "runs").mockImplementation(
+			() =>
+				new Promise((done) => {
+					reading = true;
+					answer = done;
+				}),
+		);
+		await vi.waitFor(() => expect(reading, "the recheck reads").toBe(true), {
+			timeout: 5000,
+		});
+
+		const stopped = backend.settled();
+		answer(false);
+		await stopped;
+
+		expect(fake.resume, "never resumed").not.toHaveBeenCalled();
+		expect(roster.entries().map((one) => one.sessionId)).not.toContain(
+			sessionId,
+		);
+		expect([...notes.keys()], "its record kept").toContain(sessionId);
+	});
+
 	// Council 000162, B: an adopt reading mycelium beside a recheck could
 	// take it back while the recheck resumes it too.
 	it("takes back by an adopt in its turn, after a recheck reading mycelium", async () => {

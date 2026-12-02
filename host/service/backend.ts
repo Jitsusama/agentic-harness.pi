@@ -670,10 +670,10 @@ export function hostBackend(options: {
 				lookAgain(entry);
 				return false;
 			}
-			handedAway.delete(sessionId);
 			const ended = endedAway.get(sessionId);
 			done();
 			if (ended !== undefined) {
+				handedAway.delete(sessionId);
 				handOff.settled(sessionId);
 				options.say?.(
 					endedLine(
@@ -683,7 +683,13 @@ export function hostBackend(options: {
 				);
 				return false;
 			}
-			await roster.hold(entry);
+			// Still handed away till the roster holds it, so an adopt meanwhile
+			// waits on this turn and is then refused as held (council 000188, B).
+			try {
+				await roster.hold(entry);
+			} finally {
+				handedAway.delete(sessionId);
+			}
 			handOff.settled(sessionId);
 			options.say?.(
 				`${named}: mycelium still lists no hold on its log, so it resumes here`,
@@ -1057,7 +1063,7 @@ export function hostBackend(options: {
 		// Council 000162, C: the end its refusal promised is never done now.
 		if (ended !== undefined)
 			options.say?.(
-				`${sessionAddress(sessionId)} (${sessionId}): opened here again, so the end asked of it while it was handed away (${ended}) was not done`,
+				`${sessionAddress(sessionId)} (${sessionId}): taken back here to open, so the end asked of it while it was handed away (${ended}) was not done`,
 			);
 	}
 
