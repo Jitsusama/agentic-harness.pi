@@ -26,6 +26,7 @@ import {
 	refusedIn,
 	treeGit,
 	within,
+	withoutDoor,
 	withoutFolders,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
@@ -360,6 +361,43 @@ describe("git that pi runs outside the sandbox", () => {
 			gitRun(scratchTree, ["status"], rules()),
 			"a cut tree is held to the guard in every session",
 		).toMatchObject({ refused: expect.stringContaining("a worktree of") });
+	});
+
+	// A cloud room starts a session in /world/src/REPO, which the fence
+	// doesn't guard, while ~/src/REPO is its door (WCJQSG, 2 December).
+	it("opens a refusal with the checkout of the same name under ~/src", async () => {
+		const door = repository("src/mycelium");
+		const seat = repository("world/src/mycelium");
+		const seatTree = await tree(seat, "t");
+		const lone = repository("world/src/lone");
+		const fenced = rules({ fenced: true });
+		const opens =
+			"Cut it from ~/src/mycelium: `work tree` with checkout ~/src/mycelium. ";
+
+		const refused = gitRun(seat, ["status"], fenced);
+		expect("refused" in refused && refused.refused, "the seat's refusal").toBe(
+			`${opens}${seat} is a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox. Cut the tree from a checkout under ~/src, or under a repository home the person's settings name in sections.fence.repositoryHomes, whose settings the fence keeps read-only (\`work tree\`).`,
+		);
+		const inTree = gitRun(seatTree, ["status"], fenced);
+		expect(
+			"refused" in inTree &&
+				inTree.refused.startsWith(`${opens}${seatTree} is a worktree of`),
+			"a tree of the seat opens with the door too",
+		).toBe(true);
+		const alone = gitRun(lone, ["status"], fenced);
+		expect(
+			"refused" in alone && alone.refused.startsWith(lone),
+			"no door where ~/src holds no checkout of its name",
+		).toBe(true);
+		expect(gitRun(door, ["status"], fenced), "the door itself runs").toEqual({
+			args: [...NO_MONITOR, "status"],
+		});
+		expect(
+			withoutDoor("refused" in refused ? refused.refused : "").startsWith(
+				`${seat} is a repository`,
+			),
+			"the refusal without its door starts with the folder refused",
+		).toBe(true);
 	});
 
 	it("passes what has no repository, or names its git folder, as it is", () => {
