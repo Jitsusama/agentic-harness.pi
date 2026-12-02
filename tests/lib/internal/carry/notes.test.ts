@@ -1,11 +1,15 @@
 /**
  * A quest's notes, carried: its facts read from one machine's memory
  * store and taken up by another's, each once, and nothing of another
- * quest's.
+ * quest's; and, each way, nothing the drop rule holds.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { notesOf, takeNotes } from "../../../../lib/internal/carry/notes.ts";
+import {
+	keepingHolds,
+	notesOf,
+	takeNotes,
+} from "../../../../lib/internal/carry/notes.ts";
 import type { MemoryStore } from "../../../../lib/memory/index.ts";
 import { openMemoryStore } from "../../../../lib/memory/store.ts";
 
@@ -37,7 +41,7 @@ describe("a quest's carried notes", () => {
 		});
 		await leaving.retain({ scope: { kind: "global" }, text: "everyone's" });
 
-		expect(await notesOf(leaving, QUEST)).toEqual([
+		expect(await notesOf(leaving, QUEST, keepingHolds().judging)).toEqual([
 			{ text: "the gate is host-gate.sh", tags: ["gate"], source: "AGENTS.md" },
 		]);
 	});
@@ -52,8 +56,9 @@ describe("a quest's carried notes", () => {
 			{ text: "carried", tags: ["move"] },
 		];
 
-		const first = await takeNotes(arriving, QUEST, notes);
-		const again = await takeNotes(arriving, QUEST, notes);
+		const { judging } = keepingHolds();
+		const first = await takeNotes(arriving, QUEST, notes, judging);
+		const again = await takeNotes(arriving, QUEST, notes, judging);
 
 		expect(first, "only the note it lacked was added").toBe(1);
 		expect(again, "arriving again adds nothing").toBe(0);
@@ -63,5 +68,73 @@ describe("a quest's carried notes", () => {
 			["carried", ["move"]],
 		]);
 		expect(await arriving.active({ kind: "quest", id: OTHER })).toEqual([]);
+	});
+
+	it("never leave when the drop rule holds them, each hold told by its id and reason", async () => {
+		const scope = { kind: "quest", id: QUEST } as const;
+		await leaving.retain({ scope, text: "the gate is host-gate.sh" });
+		const held = await leaving.retain({
+			scope,
+			text: "the shop in support case #881234 was charged twice",
+		});
+		const { judging, holds } = keepingHolds();
+
+		const notes = await notesOf(leaving, QUEST, judging);
+
+		expect(notes.map((note) => note.text)).toEqual([
+			"the gate is host-gate.sh",
+		]);
+		expect(holds).toEqual([
+			{ quest: QUEST, way: "leaving", reason: "support-case", fact: held.id },
+		]);
+	});
+
+	it("are not taken up when the drop rule holds them, each hold told by its origin", async () => {
+		const holds: unknown[] = [];
+		const judging = {
+			readsOthers: (tool: string) => tool === "slack_search_public",
+			held: (entry: unknown) => holds.push(entry),
+		};
+
+		const added = await takeNotes(
+			arriving,
+			QUEST,
+			[
+				{ text: "kept", tags: [] },
+				{
+					text: "from a channel",
+					tags: [],
+					origin: { tool: "slack_search_public" },
+				},
+				{
+					text: "from a profile",
+					tags: [],
+					origin: { tool: "talent_profile", call: "c9" },
+				},
+			],
+			judging,
+		);
+
+		expect(added).toBe(1);
+		const facts = await arriving.active({ kind: "quest", id: QUEST });
+		expect(facts.map((fact) => fact.text)).toEqual(["kept"]);
+		expect(holds).toEqual([
+			{
+				quest: QUEST,
+				way: "arriving",
+				reason: "reads-others",
+				origin: { tool: "slack_search_public" },
+			},
+			{
+				quest: QUEST,
+				way: "arriving",
+				reason: "talent",
+				origin: { tool: "talent_profile", call: "c9" },
+			},
+		]);
+		expect(
+			JSON.stringify(holds),
+			"no hold carries the note's words",
+		).not.toMatch(/from a /);
 	});
 });

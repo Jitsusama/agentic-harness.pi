@@ -36,7 +36,11 @@ import { carryAway } from "../../lib/internal/carry/carry-away.ts";
 import { behindItsInstall } from "../../lib/internal/carry/current-code.ts";
 import { fenceKindOf } from "../../lib/internal/carry/fence.ts";
 import { handoverOf } from "../../lib/internal/carry/handover.ts";
-import { type CarriedNote, notesOf } from "../../lib/internal/carry/notes.ts";
+import {
+	type CarriedNote,
+	keepingHolds,
+	notesOf,
+} from "../../lib/internal/carry/notes.ts";
 import {
 	type Act,
 	keepTiming,
@@ -55,6 +59,7 @@ import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { treesHeldByNow } from "../../lib/internal/work-records.ts";
+import { logHeld } from "../../lib/memory/held-log.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 
 /** How long an ended run may take to wind down before the carry gives up. */
@@ -252,13 +257,18 @@ async function carryWatched(
 	});
 }
 
-/** The quest's facts in this machine's memory store. */
+/**
+ * The quest's facts in this machine's memory store that may leave it,
+ * each the drop rule holds recorded by its reason.
+ */
 async function questNotes(quest: string): Promise<CarriedNote[]> {
 	const store = await openMemoryStore(await memoryDbPath());
+	const { judging, holds } = keepingHolds();
 	try {
-		return await notesOf(store, quest);
+		return await notesOf(store, quest, judging);
 	} finally {
 		await store.close();
+		await logHeld(holds);
 	}
 }
 
