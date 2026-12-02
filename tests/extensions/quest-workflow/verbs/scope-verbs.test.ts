@@ -133,6 +133,70 @@ describe("reclassify verb", () => {
 		expect(readFileSync(path, "utf8")).toMatch(/^kind: quest$/m);
 	});
 
+	// The mycelium's words (Joel, 1 December 18:16), while the README
+	// keeps the kind every reader of the folders knows.
+	it("takes ramus for a subquest and hypha for a quest, answering in them", async () => {
+		const state = buildState();
+		const parent = await createQuest(state, "Parent");
+		const made = await act(state, {
+			action: "create",
+			title: "Child",
+			parent: parent.id,
+			kind: "ramus",
+		});
+		if (!made.ok) throw new Error(made.guidance);
+		const { id, path } = made.details as { id: string; path: string };
+		expect(made.message).toMatch(/^Created ramus /);
+		expect(readFileSync(path, "utf8")).toMatch(/^kind: subquest$/m);
+
+		await act(state, { action: "load", id });
+		const moved = await act(state, { action: "reclassify", kind: "hypha" });
+		if (!moved.ok) throw new Error(moved.guidance);
+		expect(moved.message).toBe(`Quest ${id} is now a hypha (was ramus).`);
+		expect(readFileSync(path, "utf8")).toMatch(/^kind: quest$/m);
+	});
+
+	it("lists and finds by either word for a kind", async () => {
+		const state = buildState();
+		// A create naming no kind makes a sidequest, so Parent is named a hypha.
+		const parent = await act(state, {
+			action: "create",
+			title: "Parent",
+			kind: "hypha",
+		});
+		if (!parent.ok) throw new Error(parent.guidance);
+		const { id } = parent.details as { id: string };
+		await act(state, {
+			action: "create",
+			title: "Child",
+			parent: id,
+			kind: "ramus",
+		});
+
+		for (const action of ["list", "find"]) {
+			const ramus = await act(state, { action, kind: "ramus" });
+			if (!ramus.ok) throw new Error(ramus.guidance);
+			expect(ramus.message, action).toContain("Child");
+			expect(ramus.message, action).not.toContain("Parent");
+
+			const hypha = await act(state, { action, kind: "hypha" });
+			if (!hypha.ok) throw new Error(hypha.guidance);
+			expect(hypha.message, action).toContain("Parent");
+			expect(hypha.message, action).not.toContain("Child");
+		}
+	});
+
+	it("names the new words when it takes no kind it knows", async () => {
+		const state = buildState();
+		await loadedAsQuest(state);
+
+		const result = await act(state, { action: "reclassify", kind: "spore" });
+		if (result.ok) throw new Error("took a kind it doesn't know");
+		expect(result.guidance).toContain(
+			"hypha (or quest), ramus (or subquest) or sidequest",
+		);
+	});
+
 	it("refuses a subquest with no parent", async () => {
 		const state = buildState();
 		const q = await act(state, {

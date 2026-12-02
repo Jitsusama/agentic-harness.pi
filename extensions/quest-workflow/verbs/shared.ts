@@ -18,7 +18,6 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 export {
 	DOCUMENT_KINDS_SET,
 	ok,
-	QUEST_KINDS_SET,
 	type QuestResult,
 	type QuestToolParams,
 	refuse,

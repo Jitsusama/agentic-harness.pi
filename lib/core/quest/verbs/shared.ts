@@ -68,7 +68,6 @@ export type QuestResult =
 	| { ok: true; message: string; details?: Record<string, unknown> }
 	| { ok: false; guidance: string };
 
-export const QUEST_KINDS_SET = new Set(["quest", "subquest", "sidequest"]);
 export const DOCUMENT_KINDS_SET = new Set([
 	"plan",
 	"research",

@@ -23,7 +23,7 @@ function loaded(documentId?: string) {
 describe("renderQuestContext", () => {
 	it("names the quest, its title and the focused document", () => {
 		expect(renderQuestContext(loaded("PLAN-1"))).toBe(
-			"Quest QEST-1 loaded (quest, active/driving). Title: Spend Less. Focused document: PLAN-1 (plan/build).",
+			"Quest QEST-1 loaded (hypha, active/driving). Title: Spend Less. Focused document: PLAN-1 (plan/build).",
 		);
 	});
 
