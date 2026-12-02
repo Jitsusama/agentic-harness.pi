@@ -257,6 +257,23 @@ describe("the look a look's want carries", () => {
 		expect(JSON.stringify(said), "the secret was said").not.toContain(token);
 	});
 
+	// Council 000043, A: the line was said as given, scrubbed only whole.
+	it("scrubs a secret in the look's title out of the want's line", () => {
+		const { heard, wants, tell } = bound();
+		const token = `ghp_${"Cd4".repeat(12)}`;
+		raiseLook(
+			lookAt("https://example.test/j", { title: `Key ${token}` }),
+			tell,
+			wants,
+		);
+
+		const said = heard.at(-1);
+		expect(said?.said ?? "none said", "the line kept the secret").not.toContain(
+			token,
+		);
+		expect(JSON.stringify(said), "the secret was said").not.toContain(token);
+	});
+
 	it("is not read from outside unless its parts are strings in bounds", () => {
 		const whole = { kind: "page", target: "https://x.test", title: "T" };
 
@@ -265,6 +282,17 @@ describe("the look a look's want carries", () => {
 		expect(lookFrom({ ...whole, thread: 7 }), "a thread not words").toBe(
 			undefined,
 		);
+		expect(lookFrom({ ...whole, kind: "shell" }), "a kind no look opens").toBe(
+			undefined,
+		);
+		expect(
+			lookFrom({ ...whole, target: "https://x.test/\u202egpj.exe" }),
+			"a direction mark in the target",
+		).toBe(undefined);
+		expect(
+			lookFrom({ ...whole, title: "T\u0007" }),
+			"a control character in the title",
+		).toBe(undefined);
 		expect(
 			lookFrom({ ...whole, target: "x".repeat(LOOK_PART_CHARS + 1) }),
 			"a target past its bound",

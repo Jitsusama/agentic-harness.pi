@@ -106,18 +106,39 @@ export interface WantAsk {
 	readonly look?: WantLook;
 }
 
+/** What a look opens, as show_person names it. */
+const LOOK_KINDS: ReadonlySet<string> = new Set([
+	"pr",
+	"page",
+	"file",
+	"diff",
+	"terminal",
+]);
+
 /**
- * A want's look read from outside, or nothing when it is not one: each
- * part a string no longer than {@link LOOK_PART_CHARS}, and kind, target
- * and title not empty.
+ * Control characters, and the marks that turn text's direction, which
+ * could make what a launcher shows of a target differ from what it
+ * opens (council 000043, B).
+ */
+const UNSHOWN = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+
+/**
+ * A want's look read from outside, or nothing when it is not one: a kind
+ * a look opens, and each part a string no longer than
+ * {@link LOOK_PART_CHARS} holding no control or direction marks, with
+ * target and title not empty.
  */
 export function lookFrom(value: unknown): WantLook | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
 	const { kind, target, title, thread } = value as Record<string, unknown>;
 	const part = (one: unknown): one is string =>
-		typeof one === "string" && one.length <= LOOK_PART_CHARS;
+		typeof one === "string" &&
+		one.length <= LOOK_PART_CHARS &&
+		!UNSHOWN.test(one);
 	if (!(part(kind) && part(target) && part(title))) return undefined;
-	if (kind === "" || target === "" || title === "") return undefined;
+	if (!LOOK_KINDS.has(kind) || target === "" || title === "") {
+		return undefined;
+	}
 	if (thread !== undefined && !part(thread)) return undefined;
 	return { kind, target, title, ...(thread === undefined ? {} : { thread }) };
 }
@@ -438,9 +459,12 @@ export function createWants(): Wants {
 		{ kind: WantKind; want: Standing; raising: Raising }
 	>();
 	// A presence is read by every peer and kept a day after its session
-	// ends, so a credential a reply quoted goes no further than its log.
+	// ends, so a credential a reply quoted goes no further than its log:
+	// its line is scrubbed as its whole is, since a look's title or a
+	// gate's call can carry one too (council 000043, A).
 	const wholeOf = (asked: string | undefined, line: string) =>
 		asked === undefined ? undefined : wholeAsk(scrubSecrets(asked).text, line);
+	const lineOf = (said: string) => oneLine(scrubSecrets(said).text);
 	return {
 		resay(lower, said, asked = undefined) {
 			const place = places.get(lower);
@@ -449,7 +473,7 @@ export function createWants(): Wants {
 			}
 			const { kind, want, raising } = place;
 			const was = { ...saidBy(want) };
-			raising.said = oneLine(said);
+			raising.said = lineOf(said);
 			const whole = wholeOf(asked, raising.said);
 			if (whole === undefined) delete raising.asked;
 			else raising.asked = whole;
@@ -460,7 +484,7 @@ export function createWants(): Wants {
 			return true;
 		},
 		raise(kind, said, now = new Date(), ask = undefined, asked = undefined) {
-			const line = oneLine(said);
+			const line = lineOf(said);
 			const whole = wholeOf(asked, line);
 			const current = standing.get(kind);
 			const want: Standing = current ?? {
