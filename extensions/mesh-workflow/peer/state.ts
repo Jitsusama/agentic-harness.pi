@@ -88,7 +88,7 @@ import {
 	refuseInHandover,
 } from "../ordered-carry.ts";
 import { createPausing, NOTHING_WAKES, RESUMED_TEXT } from "../pausing.ts";
-import { createTalks } from "../talks.ts";
+import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
@@ -232,6 +232,14 @@ export function createState(
 				: (m.peer?.addresses ?? []).map((address) =>
 						inboxOf(m.steerRoot ?? "", address),
 					),
+		unwritten: (id, inbox, why) => {
+			try {
+				if (m.ctx?.hasUI)
+					m.ctx.ui.notify(talkUnwritten(id, inbox, why), "warning");
+			} catch {
+				// A stale context's screen is gone; the session answers all the same.
+			}
+		},
 	});
 	// The session's id, or its peer's while its context has gone stale,
 	// whose every read throws: a carry, its refusal and what is said of

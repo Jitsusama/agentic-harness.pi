@@ -2,7 +2,13 @@
  * Talks followed by a session: from the steer it took to its reply,
  * and what came of it after.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -15,6 +21,7 @@ import {
 	followWithheld,
 	READING_MS,
 	type Talks,
+	talkUnwritten,
 	userText,
 } from "../../../extensions/mesh-workflow/talks.ts";
 import { sayReplyWithheld } from "../../../lib/internal/session/withheld.ts";
@@ -39,6 +46,18 @@ afterEach(() => {
 
 const talks = () => createTalks({ session: () => "s1", now: () => clock });
 
+/** Talks whose inbox is a file, so no line of theirs can be written. */
+function unwrittenTalks() {
+	writeFileSync(inbox, "a file where the inbox should be");
+	const unwritten: string[] = [];
+	const following = createTalks({
+		session: () => "s1",
+		now: () => clock,
+		unwritten: (id, at, why) => unwritten.push(`${id} ${at} ${why}`),
+	});
+	return { unwritten, following };
+}
+
 /** The message a steer is delivered as, standing in for steerText. */
 const said = (steer: Steer) => `[Steered]\n\n${steer.text}`;
 
@@ -57,6 +76,64 @@ function stages(id: string): Record<string, unknown>[] {
 }
 
 describe("a talk a session follows", () => {
+	// An inbox the session can't write to left its sender reading
+	// nothing, with no word on the session of why.
+	it("says once, naming the talk and its inbox, when its lines can't be written", () => {
+		const { unwritten, following } = unwrittenTalks();
+
+		take(following, {
+			text: "are you there?",
+			from: "KP0L6A",
+			id: "t9",
+			file: "f",
+		});
+		following.step("bash");
+		following.wrote("Here.");
+		following.settled(false);
+
+		expect(unwritten, "said once, naming the talk and its inbox").toEqual([
+			expect.stringMatching(new RegExp(`^t9 ${inbox} .*ENOTDIR`)),
+		]);
+		expect(talkUnwritten("t9", "/steer/X", "EACCES")).toBe(
+			"Talk: t9 was heard, but a line of it couldn't be written back to /steer/X (EACCES), so whoever sent it may not read how it went.",
+		);
+	});
+
+	// Council 000033, B: once a talk, not once a session.
+	it("says it for each talk whose lines can't be written", () => {
+		const { unwritten, following } = unwrittenTalks();
+
+		take(following, { text: "one?", from: "KP0L6A", id: "t9", file: "f" });
+		take(following, { text: "two?", from: "KP0L6A", id: "t10", file: "g" });
+
+		expect(
+			unwritten.map((line) => line.split(" ")[0]),
+			"a second talk's loss went unsaid",
+		).toEqual(["t9", "t10"]);
+	});
+
+	// Council 000033, A: a line written again ends what was said, so a
+	// later loss is said anew.
+	it("says a loss again after a line of the same talk was written", () => {
+		const { unwritten, following } = unwrittenTalks();
+		take(following, { text: "there?", from: "KP0L6A", id: "t9", file: "f" });
+
+		rmSync(inbox);
+		following.writing("Here");
+		expect(stages("t9"), "the mended inbox took no line").toEqual([
+			{ stage: "replying", text: "Here" },
+		]);
+		rmSync(inbox, { recursive: true });
+		writeFileSync(inbox, "broken again");
+		following.wrote("Here.");
+		following.settled(false);
+
+		expect(
+			unwritten.map((line) => line.split(" ")[0]),
+			"the second loss went unsaid",
+		).toEqual(["t9", "t9"]);
+	});
+
 	it("goes from delivered through reading and replying to replied", () => {
 		const following = talks();
 		following.wrote("said before the steer came");
