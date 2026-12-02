@@ -16,6 +16,7 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	type WatchListener,
 	watch,
 	writeFileSync,
@@ -203,9 +204,13 @@ describe("a folder read as asked", () => {
 	});
 
 	it("lists the folder again only once a file comes, goes or is renamed in", () => {
-		settled();
 		const folder = folderRead(dir, WORDS);
 		put("a.txt", "first");
+		// The folder last changed a minute ago, so its first listing is
+		// vouched for, and any change after gives it a time of its own,
+		// whatever the kernel's tick.
+		const minuteAgo = Date.now() / 1000 - 60;
+		utimesSync(dir, minuteAgo, minuteAgo);
 		const before = listingsHere();
 		expect(wordsOf(folder.files())).toEqual(["first"]);
 		expect(wordsOf(folder.files())).toEqual(["first"]);
@@ -218,10 +223,8 @@ describe("a folder read as asked", () => {
 		]);
 		expect(listingsHere() - before, "which no listing needs").toBe(1);
 
-		// Back to the real clock, so each change below is as fresh as it is
-		// live: two in one kernel tick can share a folder time, and then
-		// only the guard on a just-changed folder lists it, as it should.
-		vi.setSystemTime(vi.getRealSystemTime());
+		// Each change below is listed: the first by its new folder time, the
+		// two after by the guard on a folder changed within the second.
 		put("b.txt", "second");
 		expect(wordsOf(folder.files()).sort(), "a file come").toEqual([
 			"rewritten in place",
