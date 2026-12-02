@@ -105,6 +105,12 @@ export interface HeldSpawn {
 	 * 000123, A; 000157, A and B).
 	 */
 	readonly namesSession?: (id: string) => string;
+	/**
+	 * The session a command of the caller's own resumes, which an earlier
+	 * start of it that may still land holds just as a named one does
+	 * (council 000187, C).
+	 */
+	readonly resumes?: string;
 	/** The folder spawn resolved, on this machine. */
 	readonly cwd: string;
 	/** The person's home here. */
@@ -722,12 +728,15 @@ export async function spawnHeld(
 		namedCommand !== undefined && namedCommand !== asked.command
 			? { sessionId: once, command: namedCommand }
 			: undefined;
+	// The session its log is, once the start names one or resumes one.
+	const onLog = named?.sessionId ?? asked.resumes;
 	// A start that named its session and may still land is never asked
 	// again while its name is kept: an older node, knowing no start names,
 	// would put a second pi on its log under that name, or under none, a
 	// session nothing settles (council 000123, A; 000157, A and B). Its
-	// name is kept, so an ask after its time starts afresh.
-	if (reused && named) {
+	// name is kept, so an ask after its time starts afresh. A resume of the
+	// caller's own is held to the same rule (council 000187, C).
+	if (reused && onLog !== undefined) {
 		names.heard(once, {
 			ok: false,
 			reason: "asked again while it may still land",
@@ -735,7 +744,7 @@ export async function spawnHeld(
 		});
 		return {
 			ok: false,
-			refusal: `An earlier start of this session on ${asked.machine} gave no answer and may still land there, as session ${once}, so it isn't asked again: a second start could put two pis on its log. Look for it there; spawned again more than ten minutes after the first, it starts afresh.${unshared}`,
+			refusal: `An earlier start of this session on ${asked.machine} gave no answer and may still land there, as session ${onLog}, so it isn't asked again: a second start could put two pis on its log. Look for it there; spawned again more than ten minutes after the first, it starts afresh.${unshared}`,
 			mayStillStart: true,
 		};
 	}
@@ -751,8 +760,8 @@ export async function spawnHeld(
 			: "No answer this harness can read came";
 		return {
 			ok: false,
-			refusal: named
-				? `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, as session ${once}, so look for it there. Spawned again within ten minutes of this ask, it is refused rather than asked again, since a second start could put two pis on its log.${unshared}`
+			refusal: onLog
+				? `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, as session ${onLog}, so look for it there. Spawned again within ten minutes of this ask, it is refused rather than asked again, since a second start could put two pis on its log.${unshared}`
 				: `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
 			mayStillStart: true,
 		};

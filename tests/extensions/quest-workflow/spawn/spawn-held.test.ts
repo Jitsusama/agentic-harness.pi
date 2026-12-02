@@ -386,7 +386,19 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(again.ok || again.refusal).toContain("isn't asked again");
 		expect(again.ok ? undefined : again.mayStillStart).toBe(true);
 
-		clock += 10 * 60_000;
+		// Within its ten minutes it stays refused, and a refusal neither
+		// drops the name nor restarts its time.
+		clock = 5 * 60_000;
+		const still = await spawnHeld(
+			{ ...asked(kitty), ...naming },
+			start,
+			shares,
+			names,
+		);
+		expect(starts, "the node isn't asked a third time").toHaveLength(1);
+		expect(still.ok || still.refusal).toContain(`as session ${once}`);
+
+		clock = 10 * 60_000;
 		const afresh = await spawnHeld(
 			{ ...asked(kitty), ...naming },
 			start,
@@ -400,6 +412,32 @@ describe("a start asked again after the node answered nothing", () => {
 			ok: true,
 			named: { sessionId: fresh, command: `pi --session-id ${fresh}` },
 		});
+	});
+
+	it("never asks again a caller's own resume while it may still land", async () => {
+		const kitty = fakeDriver("kitty");
+		let clock = 0;
+		const names = startNames(() => clock);
+		const { asked: starts, start } = answering(silent, equilibrius);
+		const resuming = { command: "pi --session ours", resumes: "ours" };
+		const first = await spawnHeld(
+			{ ...asked(kitty), ...resuming },
+			start,
+			shares,
+			names,
+		);
+		expect(first.ok || first.refusal).toContain("as session ours");
+		clock += 60_000;
+		const again = await spawnHeld(
+			{ ...asked(kitty), ...resuming },
+			start,
+			shares,
+			names,
+		);
+		expect(starts, "the node isn't asked again").toHaveLength(1);
+		expect(again.ok || again.refusal).toContain(
+			"as session ours, so it isn't asked again",
+		);
 	});
 
 	it("names no session for a command that keeps its own", async () => {

@@ -683,6 +683,7 @@ async function spawnNaming(
 			...(names
 				? { namesSession: (id: string) => namingSession(command, id) }
 				: {}),
+			...(restarting !== undefined ? { resumes: restarting } : {}),
 			cwd,
 			home: homedir(),
 			questId: questIdForSpawn,
