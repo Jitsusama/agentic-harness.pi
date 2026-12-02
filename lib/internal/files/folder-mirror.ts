@@ -272,6 +272,9 @@ export function folderRead<T>(
 			const values = await Promise.all(
 				paths.map((path) => readStampedOff(kept, path, kind.readOff)),
 			);
+			// This listing may be older than one files() stamped meanwhile, so
+			// no stamp vouches for it and the next ask lists again.
+			listedAt = undefined;
 			return listed(names, values);
 		},
 		// The disk is read at each ask, so a write is seen there.

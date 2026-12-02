@@ -16,7 +16,6 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
-	utimesSync,
 	type WatchListener,
 	watch,
 	writeFileSync,
@@ -127,6 +126,7 @@ beforeEach(() => {
 	offReads = 0;
 });
 afterEach(() => {
+	vi.useRealTimers();
 	vi.mocked(watch).mockImplementation(realWatch);
 	listing.wait = undefined;
 	rmSync(dir, { recursive: true, force: true });
@@ -178,12 +178,13 @@ function listingsHere(): number {
 }
 
 /**
- * The folder's times set a minute back, as a folder that last changed
- * then: its stamp is trusted once it has settled.
+ * The clock set a minute on, so every change to the folder reads as
+ * settled and its stamp is trusted at once. The clock moves rather
+ * than the folder's times, since setting those moves its stamp itself.
  */
 function settled(): void {
-	const then = new Date(Date.now() - 60_000);
-	utimesSync(dir, then, then);
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.now() + 60_000);
 }
 
 /** The words of a folder's files, in the order it gives them. */
@@ -202,9 +203,9 @@ describe("a folder read as asked", () => {
 	});
 
 	it("lists the folder again only once a file comes, goes or is renamed in", () => {
+		settled();
 		const folder = folderRead(dir, WORDS);
 		put("a.txt", "first");
-		settled();
 		const before = listingsHere();
 		expect(wordsOf(folder.files())).toEqual(["first"]);
 		expect(wordsOf(folder.files())).toEqual(["first"]);
@@ -218,20 +219,30 @@ describe("a folder read as asked", () => {
 		expect(listingsHere() - before, "which no listing needs").toBe(1);
 
 		put("b.txt", "second");
-		settled();
 		expect(wordsOf(folder.files()).sort(), "a file come").toEqual([
 			"rewritten in place",
 			"second",
 		]);
 		rmSync(join(dir, "a.txt"));
-		settled();
 		expect(wordsOf(folder.files()), "a file gone").toEqual(["second"]);
 		put("b.txt", "renamed over");
-		settled();
 		expect(wordsOf(folder.files()), "a file renamed in").toEqual([
 			"renamed over",
 		]);
 		expect(listingsHere() - before, "listed again for each").toBe(4);
+	});
+
+	// The council on #2633: a refresh off the thread can land a listing
+	// older than one files() stamped meanwhile, so none of its is vouched.
+	it("lists again at the next ask once a refresh has listed", async () => {
+		settled();
+		const folder = folderRead(dir, WORDS);
+		put("a.txt", "first");
+		const before = listingsHere();
+		folder.files();
+		await folder.refresh();
+		folder.files();
+		expect(listingsHere() - before).toBe(2);
 	});
 
 	// A coarse clock could give a second change in the same tick the same
