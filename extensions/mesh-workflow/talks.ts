@@ -57,6 +57,12 @@ export interface TalksHost {
 	readonly now?: () => number;
 	/** The inboxes the session answers from, for its talks when it ends. */
 	readonly inboxes?: () => readonly string[];
+	/**
+	 * A talk's line could not be written, said once a talk: whoever sent
+	 * it reads nothing back, and until now nothing on the session said
+	 * so, which left an empty talk on a room with no sign of its cause.
+	 */
+	readonly unwritten?: (id: string, inbox: string, why: string) => void;
 }
 
 /** The talks one session follows. */
@@ -103,6 +109,8 @@ interface Open {
 	/** Taken into a run already working, so its first text replies. */
 	intoWork: boolean;
 	reply: string;
+	/** Its line failed to be written once, which is said once. */
+	unwritten?: boolean;
 	/** The last stage said of it, and the last reply, so none is said twice. */
 	last?: TalkEvent["stage"];
 	replied?: string;
@@ -189,9 +197,16 @@ export function createTalks(host: TalksHost): Talks {
 		}
 		try {
 			sayTalk(talk.inbox, talk.id, event, new Date(now()));
-		} catch {
-			// A talk that can't be written is the desktop's to miss; the
-			// session answers all the same.
+		} catch (error) {
+			// The session answers all the same; only the sender reads nothing,
+			// which is said once a talk rather than at every line.
+			if (talk.unwritten) return;
+			talk.unwritten = true;
+			host.unwritten?.(
+				talk.id,
+				talk.inbox,
+				error instanceof Error ? error.message : String(error),
+			);
 		}
 	};
 
@@ -415,6 +430,11 @@ const KINDS: Record<string, string> = {
 	BRIF: "brief",
 	RPRT: "report",
 };
+
+/** What the session's screen says of a talk whose lines can't be written. */
+export function talkUnwritten(id: string, inbox: string, why: string): string {
+	return `Talk: ${id} was heard, but nothing of it could be written back to ${inbox} (${why}), so whoever sent it reads no reply.`;
+}
 
 /** What ending a quest or document reads as in a talk: "plan concluded". */
 export function ended(id: string, how: string): string {
