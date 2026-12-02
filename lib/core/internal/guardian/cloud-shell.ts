@@ -97,12 +97,12 @@ function scriptsWithin(command: ShellCommand, depth: number): ShellCommand[] {
 			const code = flag < 0 ? undefined : words[at + 1 + flag + 1];
 			if (code) found.push(...shellCommands(code.text, depth + 1));
 		}
+		// `gcloud compute ssh --command '...'` hands its quoted word to the
+		// `ssh` runner below; only the joined `--command=...` needs reading
+		// here, since its script follows the flag in one word.
 		if (name === "gcloud") {
-			for (const [i, flag] of words.slice(at + 1).entries()) {
-				const joined = /^--command=([\s\S]*)$/.exec(flag.text)?.[1];
-				const code =
-					joined ??
-					(flag.text === "--command" ? words[at + 2 + i]?.text : undefined);
+			for (const flag of words.slice(at + 1)) {
+				const code = /^--command=([\s\S]+)$/.exec(flag.text)?.[1];
 				if (code) found.push(...shellCommands(code, depth + 1));
 			}
 		}
