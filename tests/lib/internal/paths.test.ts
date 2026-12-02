@@ -5,6 +5,7 @@ import {
 	cacheDir,
 	configDir,
 	dataDir,
+	questsDir,
 	sessionsDir,
 	stateDir,
 } from "../../../lib/internal/paths.ts";
@@ -120,6 +121,31 @@ describe("XDG kinds do not collide", () => {
 		const paths = new Set<string>();
 		for (const { fn } of CASES) paths.add(fn("quest-workflow"));
 		expect(paths.size).toBe(CASES.length);
+	});
+});
+
+describe("questsDir", () => {
+	let original: string | undefined;
+
+	beforeEach(() => {
+		original = process.env.PI_QUESTS_ROOT;
+	});
+
+	afterEach(() => {
+		if (original === undefined) delete process.env.PI_QUESTS_ROOT;
+		else process.env.PI_QUESTS_ROOT = original;
+	});
+
+	it("keeps quests in the data folder when no store is named", () => {
+		delete process.env.PI_QUESTS_ROOT;
+		expect(questsDir()).toBe(join(dataDir("quest-workflow"), "quests"));
+	});
+
+	it("keeps quests where PI_QUESTS_ROOT names, as a room's shared store", () => {
+		// A cloud room's node and its sessions run as two accounts, so the
+		// room names one folder both reach rather than either's home.
+		process.env.PI_QUESTS_ROOT = "/world/node/share/quests";
+		expect(questsDir()).toBe("/world/node/share/quests");
 	});
 });
 
