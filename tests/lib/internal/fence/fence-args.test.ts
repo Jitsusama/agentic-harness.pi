@@ -23,6 +23,7 @@ import {
 	foldersMadeFirst,
 	READ_ONLY,
 } from "../../../../lib/internal/fence/fence-home.ts";
+import { AGENTS_NIX_DOOR } from "../../../../lib/internal/fence/fence-nix-door.ts";
 import { mountsOf } from "../../../../lib/internal/fence/fence-pins.ts";
 import { plantedCache } from "../../../../lib/internal/fence/fence-temp-caches.ts";
 
@@ -622,9 +623,10 @@ describe("the fence's arguments", () => {
 
 	// The whole fence, with everything it can lay in the runtime folder:
 	// the GitHub door's folder, direnv's settings where `fenceDirenv`
-	// writes them, and the quest locks.
+	// writes them, the quest locks and the agents' Nix door.
 	const laidIn = {
 		...place,
+		nixAgents: AGENTS_NIX_DOOR,
 		githubDoor: githubDoorFolder(place.runtimeDir, "s1"),
 		direnv: join(place.runtimeDir, "pi-fence", "direnv"),
 	};
@@ -645,6 +647,9 @@ describe("the fence's arguments", () => {
 			),
 			"the door's, direnv's or the quest locks' mount isn't laid to be checked",
 		).toEqual([true, true, true]);
+		expect(laidRules, "the agents' Nix door is ruled, to be checked").toContain(
+			AGENTS_NIX_DOOR,
+		);
 		expect(
 			namesReached(laidArgs, laidRules, place.runtimeDir),
 			"names the fence must keep out are let through",
