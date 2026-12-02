@@ -239,8 +239,13 @@ export default defineConfig({
 					],
 					// A held session's variable, set before the setup files so
 					// xdg-sandbox.test.ts proves the setup drops it on any runner,
-					// not only one a node holds.
-					env: { MYCELIUM_HELD: "planted-by-the-config" },
+					// not only one a node holds. A room's quest store, named the same
+					// way, proves the setup keeps a test out of it on any runner.
+					env: {
+						MYCELIUM_HELD: "planted-by-the-config",
+						PI_QUESTS_ROOT: "/planted-by-the-config/quests",
+						PI_QUEST_WORKSPACES: "/planted-by-the-config/workspaces",
+					},
 					maxWorkers: MAX_WORKERS,
 				},
 			},

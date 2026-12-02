@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	parseQuestWorkflowConfig,
 	QUEST_WORKFLOW_SLUG,
@@ -123,6 +123,30 @@ describe("resolveQuestsRoot", () => {
 
 	it("falls back to quests under the data dir", () => {
 		expect(resolveQuestsRoot({}, "/data")).toBe(join("/data", "quests"));
+	});
+
+	describe("with a store named by PI_QUESTS_ROOT", () => {
+		let original: string | undefined;
+
+		beforeEach(() => {
+			original = process.env.PI_QUESTS_ROOT;
+			process.env.PI_QUESTS_ROOT = "/shared/quests";
+		});
+
+		afterEach(() => {
+			if (original === undefined) delete process.env.PI_QUESTS_ROOT;
+			else process.env.PI_QUESTS_ROOT = original;
+		});
+
+		it("uses it over the data dir", () => {
+			expect(resolveQuestsRoot({}, "/data")).toBe("/shared/quests");
+		});
+
+		it("uses it over a configured questsRoot, as the machine it runs on says", () => {
+			expect(resolveQuestsRoot({ questsRoot: "/custom" }, "/data")).toBe(
+				"/shared/quests",
+			);
+		});
 	});
 });
 

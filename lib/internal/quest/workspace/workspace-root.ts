@@ -10,9 +10,14 @@
 
 import { cacheDir } from "../../paths.ts";
 
-/** Where quests' workspaces live, honouring `XDG_CACHE_HOME`. */
+/**
+ * Where quests' workspaces live: the folder `PI_QUEST_WORKSPACES`
+ * names, as a cloud room names the store its node writes a given
+ * quest's scratch in, or the cache folder's, honouring
+ * `XDG_CACHE_HOME`.
+ */
 export function questWorkspacesRoot(): string {
-	return cacheDir("quest-workspace");
+	return process.env.PI_QUEST_WORKSPACES || cacheDir("quest-workspace");
 }
 
 /**

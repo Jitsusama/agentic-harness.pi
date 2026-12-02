@@ -8,8 +8,14 @@
 import { homedir, tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { secretStore } from "../../lib/core/internal/keyring/secrets.ts";
-import { cacheDir, dataDir, stateDir } from "../../lib/internal/paths.ts";
+import {
+	cacheDir,
+	dataDir,
+	questsDir,
+	stateDir,
+} from "../../lib/internal/paths.ts";
 import { machineQueueDir } from "../../lib/internal/priority/folder.ts";
+import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { CHOSEN_FOR_THE_RUN } from "./held-session.ts";
 
 describe("the test suite's XDG sandbox", () => {
@@ -56,6 +62,19 @@ describe("the test suite's XDG sandbox", () => {
 		);
 
 		expect(inherited).toEqual([]);
+	});
+
+	it("keeps a room's shared quest store out of reach", () => {
+		// A room names its node's quest store in PI_QUESTS_ROOT and
+		// PI_QUEST_WORKSPACES, which win over the XDG folders; a suite run
+		// there must not read or write the room's real quests. The unit
+		// project's config plants both before the setup runs.
+		for (const path of [questsDir(), questWorkspacesRoot()]) {
+			expect(
+				path.startsWith(tmpdir()),
+				`${path} lies under the temporary directory, ${tmpdir()}`,
+			).toBe(true);
+		}
 	});
 
 	it("keeps credentials out of the developer's keyring", () => {

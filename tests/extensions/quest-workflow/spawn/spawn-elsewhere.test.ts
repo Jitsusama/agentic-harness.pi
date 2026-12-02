@@ -24,6 +24,7 @@ import {
 import { placementFence } from "../../../../extensions/quest-workflow/verbs/spawn-stage.ts";
 import { launchHints } from "../../../../lib/core/session/index.ts";
 import {
+	type DeclaredFence,
 	type FenceDeclaration,
 	UNFENCED,
 } from "../../../../lib/internal/fence/fence-declaration.ts";
@@ -310,24 +311,34 @@ function node() {
 	return { commands, start };
 }
 
-/** Sharing that answers `answer`, keeping each quest it shared. */
+/** Sharing that answers `answer`, keeping each quest it shared and where to. */
 function sharing(answer: Awaited<ReturnType<ShareQuest>> = { ok: true }) {
 	const shared: string[] = [];
-	const share: ShareQuest = async (questId) => {
+	const to: string[] = [];
+	const share: ShareQuest = async (questId, machine) => {
 		shared.push(questId);
+		to.push(machine);
 		return answer;
 	};
-	return { shared, share };
+	return { shared, to, share };
 }
 
 function spawnOn(
 	machine: string,
 	kitty: ReturnType<typeof fakeDriver>,
-	more: { firstText?: string; dryRun?: boolean } = {},
+	more: {
+		firstText?: string;
+		dryRun?: boolean;
+		needs?: readonly Need[];
+		fence?: FenceDeclaration;
+		sandbox?: DeclaredFence;
+	} = {},
 ) {
 	return {
 		machine,
-		needs: [],
+		needs: more.needs ?? [],
+		...(more.fence ? { fence: more.fence } : {}),
+		...(more.sandbox ? { sandbox: more.sandbox } : {}),
 		command: "pi",
 		cwd: "/home/joel/src/core.nix",
 		home: "/home/joel",
@@ -350,6 +361,51 @@ describe("a spawn on another machine", () => {
 		);
 		expect(shared).toEqual(["QEST-20261013-4UHC5Q"]);
 		expect(outcome.ok, "it started").toBe(true);
+	});
+
+	// A worker room is served only a quest it was given, so a share that
+	// named no machine left a cloud session with no quest (5HJZ8Z's probe,
+	// 2 December).
+	it("gives the quest to the machine it starts on", async () => {
+		const kitty = fakeDriver("kitty");
+		const { to, share } = sharing();
+		await spawnHeld(spawnOn("equilibrius", kitty), node().start, share);
+		expect(to).toEqual(["equilibrius"]);
+	});
+
+	// A cloud room runs a session nobody declared a fence for strict,
+	// where it reaches only the folder it starts in and none of its
+	// repositories (5HJZ8Z's probes 3 and 4, 2 December). Spawn tells
+	// a start held elsewhere it runs unfenced, whatever was declared,
+	// since nothing here is sure the fence holds there; the sandbox it
+	// hands on is what a room keeps.
+	it("says a cloud start nobody declared a fence for runs strict there, and how to declare one", async () => {
+		const kitty = fakeDriver("kitty");
+		const outcome = await spawnHeld(
+			spawnOn("equilibrius", kitty, {
+				needs: [{ kind: "cloud" }],
+				fence: UNFENCED,
+			}),
+			node().start,
+			sharing().share,
+		);
+		expect(outcome.ok && outcome.message).toContain(
+			'A cloud room runs a session nobody declared a fence for strict, where its commands reach no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".',
+		);
+	});
+
+	it("says nothing of strict for a cloud start that declared its fence", async () => {
+		const kitty = fakeDriver("kitty");
+		const outcome = await spawnHeld(
+			spawnOn("equilibrius", kitty, {
+				needs: [{ kind: "cloud" }],
+				fence: UNFENCED,
+				sandbox: "fence",
+			}),
+			node().start,
+			sharing().share,
+		);
+		expect(outcome.ok && outcome.message).not.toContain("A cloud room runs");
 	});
 
 	it("still starts when sharing fails, and says why", async () => {

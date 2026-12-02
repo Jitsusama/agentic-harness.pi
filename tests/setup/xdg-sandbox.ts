@@ -49,6 +49,10 @@ process.env.XDG_RUNTIME_DIR = join(sandbox, "runtime");
 // which is read before XDG_RUNTIME_DIR, so it would take a test back to
 // the developer's own folder.
 delete process.env.AGENTS_RUNTIME_DIR;
+// A room names its node's quest store in these, which win over the XDG
+// folders above, so a run there would reach the room's real quests.
+delete process.env.PI_QUESTS_ROOT;
+delete process.env.PI_QUEST_WORKSPACES;
 
 // The desktop is the developer's too: a test that reaches someone
 // through a notification must not put one on their screen.

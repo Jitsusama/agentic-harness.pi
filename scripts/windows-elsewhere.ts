@@ -15,10 +15,9 @@
 
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { join } from "node:path";
 import { refreshRestoreFile } from "../extensions/quest-workflow/sessions/restore.ts";
 import { currentBootToken } from "../lib/internal/boot-token.ts";
-import { dataDir, stateDir } from "../lib/internal/paths.ts";
+import { questsDir, stateDir } from "../lib/internal/paths.ts";
 import { askJson } from "../lib/internal/quest/reopening/ask-json.ts";
 import { sessionsKittyDoor } from "../lib/internal/quest/reopening/sessions-kitty.ts";
 import {
@@ -60,4 +59,4 @@ if (
 	const windows = windowsElsewhere(kitties, sessions, hostname());
 	writeWindowsNote(path, nextNote(readWindowsNote(path), boot, windows));
 }
-refreshRestoreFile(join(dataDir("quest-workflow"), "quests"));
+refreshRestoreFile(questsDir());

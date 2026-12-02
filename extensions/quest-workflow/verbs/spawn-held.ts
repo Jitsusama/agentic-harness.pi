@@ -36,7 +36,7 @@
  */
 
 import { hostname } from "node:os";
-import { relative } from "node:path";
+import { posix, relative } from "node:path";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { shellQuote } from "../../../lib/core/internal/terminal/drivers/shared.ts";
 import type {
@@ -286,9 +286,14 @@ const askWhere: PlaceOnNode = (needs, fence) =>
 const askToStart: PlaceOnNode = (needs, fence) =>
 	placeToStartAt(nodeSocket(), needs, undefined, fence);
 
-/** How a spawn shares its quest with the machines this one links with. */
+/**
+ * How a spawn shares its quest with the machines this one links with,
+ * giving it to `machine`, the one it starts on: a worker room is served
+ * only a quest it was given.
+ */
 export type ShareQuest = (
 	questId: string,
+	machine: string,
 ) => Promise<{ readonly ok: true } | { readonly ok: false; reason: string }>;
 
 /** The most characters quoted of why a quest couldn't be shared. */
@@ -300,11 +305,50 @@ const MOST_PLACE_SAID = 500;
 /** How long sharing a quest may take before the spawn goes on without. */
 const SHARE_PATIENCE_MS = 60_000;
 
+/**
+ * How many seconds a share waits for the machine to hold the quest: long
+ * enough for its record, which lands first, and short of a scratch's
+ * bundles, which go on landing as the session starts.
+ */
+const SHARE_LANDING_S = 20;
+
+/**
+ * Whether mycelium's answer says the quest was given and is still
+ * landing: its record, which is what the session loads, is there or on
+ * its way, so the spawn counts it as shared.
+ */
+function stillLanding(stdout: string): boolean {
+	for (const line of stdout.split("\n")) {
+		try {
+			const said: unknown = JSON.parse(line);
+			if (
+				typeof said === "object" &&
+				said !== null &&
+				"reason" in said &&
+				said.reason === "behind"
+			) {
+				return true;
+			}
+		} catch {
+			// A line that isn't JSON is words, which the reason quotes instead.
+		}
+	}
+	return false;
+}
+
 /** Shares `questId` through mycelium, saying why when it couldn't. */
 export function shareThrough(exec: Exec): ShareQuest {
-	return async (questId) => {
-		const { code, stdout, stderr } = await exec("mycelium", ["share", questId]);
-		if (code === 0) return { ok: true };
+	return async (questId, machine) => {
+		const { code, stdout, stderr } = await exec("mycelium", [
+			"share",
+			questId,
+			"--to",
+			machine,
+			"--wait",
+			"--within",
+			String(SHARE_LANDING_S),
+		]);
+		if (code === 0 || stillLanding(stdout)) return { ok: true };
 		// Quoted as it shows, since what share relays may be a peer's: its
 		// stderr's lines, cause and hint both, else its stdout's, else that
 		// it said nothing that shows, so withheld words never read as none.
@@ -594,12 +638,16 @@ export function isThisMachine(
 	return machine === name.split(".")[0];
 }
 
+/** Where a room lays what every room holds alike: its repositories. */
+const ROOM_FOLDERS = "/world/";
+
 /**
  * The folder a start names for `machine`: this machine's own folder as
  * it is, or for another the folder's place within home, since that
  * machine's home is elsewhere (/home/joel here is /Users/joel on a
- * Mac). A folder outside home names nothing there, so its node begins
- * the session in its home.
+ * Mac). A room's own folder, under `/world`, is the same on every room,
+ * so it is named as it is. Any other folder outside home names nothing
+ * there, so its node begins the session in its home.
  */
 export function folderFor(
 	cwd: string,
@@ -607,6 +655,8 @@ export function folderFor(
 	here: boolean,
 ): string | undefined {
 	if (here) return cwd;
+	const resolved = posix.normalize(cwd);
+	if (resolved.startsWith(ROOM_FOLDERS)) return resolved;
 	const within = relative(home, cwd);
 	if (within === "" || within.startsWith("..") || within.startsWith("/")) {
 		return undefined;
@@ -664,7 +714,9 @@ export async function spawnHeld(
 	const where = folder ?? "its home";
 	const window = here;
 	if (asked.options.dryRun) {
-		const sharing = here ? "" : `run mycelium share ${asked.questId}, then `;
+		const sharing = here
+			? ""
+			: `run mycelium share ${asked.questId} --to ${asked.machine}, then `;
 		if (!window) {
 			return {
 				ok: true,
@@ -699,10 +751,12 @@ export async function spawnHeld(
 	}
 	// Its record and scratch go first, so the session finds its quest as it
 	// loads; one that can't be shared still starts, and says so.
-	const shared = here ? { ok: true as const } : await share(asked.questId);
+	const shared = here
+		? { ok: true as const }
+		: await share(asked.questId, asked.machine);
 	const unshared = shared.ok
 		? ""
-		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} to give it one.`;
+		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait to give it one.`;
 	const words = (command: string) =>
 		heldWords(
 			command,
@@ -806,7 +860,7 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
 	return {
 		ok: true,
 		planned: false,
-		message: `${chosenFor(asked)}Started a held session on ${started.machine} (${started.machine} holds it as ${started.held}, begun in ${started.folder || "its home"}). No window was opened; join it with: ${line}.`,
+		message: `${chosenFor(asked)}Started a held session on ${started.machine} (${started.machine} holds it as ${started.held}, begun in ${started.folder || "its home"}). No window was opened; join it with: ${line}.${strictOnRoom(asked)}`,
 		details: {
 			machine: started.machine,
 			needs: asked.needs.map(needWords),
@@ -817,6 +871,21 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
 			how: "held",
 		},
 	};
+}
+
+/**
+ * What a cloud start nobody declared a fence for should know: its room
+ * runs it strict, where its commands reach no repository, as the
+ * fence's own guard refuses one whose git folder it can't keep
+ * read-only. Nothing is declared for it, since the fence is a claim
+ * about the work only its spawner can make. It is judged by the sandbox
+ * handed on, which a room keeps, not by the fence told the node, which
+ * a start held elsewhere settles to unfenced whatever was declared.
+ */
+function strictOnRoom(asked: HeldSpawn): string {
+	const cloud = asked.needs.some((need) => need.kind === "cloud");
+	if (!cloud || asked.sandbox !== undefined) return "";
+	return ' A cloud room runs a session nobody declared a fence for strict, where its commands reach no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".';
 }
 
 /** Opens a terminal here on the words that join a session started held. */

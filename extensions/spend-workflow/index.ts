@@ -54,7 +54,7 @@ import {
 import { citeListing } from "../../lib/core/result/listing.ts";
 import { openSessionStore } from "../../lib/core/result/location.ts";
 import { hosted } from "../../lib/core/session/index.ts";
-import { dataDir, stateDir } from "../../lib/internal/paths.ts";
+import { questsDir, stateDir } from "../../lib/internal/paths.ts";
 import { processGlobal } from "../../lib/internal/process/process-global.ts";
 import { duMeasure } from "../../lib/internal/quest/workspace/footprint.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
@@ -571,7 +571,7 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 		): Promise<AgentToolResult<CostDetails>> {
 			if (params.disk) {
 				const holdings = await measureQuests(
-					join(dataDir("quest-workflow"), "quests"),
+					questsDir(),
 					questWorkspacesRoot(),
 					duMeasure(signal ? { signal } : {}),
 				);

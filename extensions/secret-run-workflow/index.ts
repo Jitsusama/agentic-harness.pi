@@ -28,7 +28,7 @@ import {
 	sessionEnv,
 	sessionKeyOf,
 } from "../../lib/core/session/index.ts";
-import { dataDir } from "../../lib/internal/paths.ts";
+import { questsDir } from "../../lib/internal/paths.ts";
 import { extractTitle } from "../../lib/internal/quest/documents/quest-doc.ts";
 import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
 import {
@@ -98,10 +98,7 @@ export function answerText(answer: SecretAnswer): string {
 /** The quest's title from its README, or its id when it can't be read. */
 function questTitle(id: string): string {
 	try {
-		const readme = readFileSync(
-			join(dataDir("quest-workflow"), "quests", id, "README.md"),
-			"utf8",
-		);
+		const readme = readFileSync(join(questsDir(), id, "README.md"), "utf8");
 		return extractTitle(readme) ?? id;
 	} catch {
 		// A quest whose README can't be read is named by its id.

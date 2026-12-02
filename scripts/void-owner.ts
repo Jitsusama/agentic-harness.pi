@@ -17,7 +17,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { dataDir, stateDir } from "../lib/internal/paths.ts";
+import { questsDir, stateDir } from "../lib/internal/paths.ts";
 import { discoverQuests } from "../lib/internal/quest/discovery/discovery.ts";
 import { isRecord } from "../lib/internal/record.ts";
 import {
@@ -178,7 +178,7 @@ if (import.meta.main) {
 	const line = readFileSync(0, "utf8");
 	const messagesDir = join(stateDir("mesh-workflow"), "messages");
 	const placement = placeLine(line, {
-		quests: openQuests(join(dataDir("quest-workflow"), "quests")),
+		quests: openQuests(questsDir()),
 		sendersOf: (needles) => sendersIn(messagesDir, needles),
 		filesOf: (pull) => filesOf(pull),
 		relays: RELAYS,

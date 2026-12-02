@@ -123,13 +123,35 @@ describe("the machine a spawn starts on", () => {
 });
 
 describe("sharing a quest through mycelium", () => {
+	it("gives it to the machine named, waiting a little for it to land", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return { code: 0, stdout: "{}\n", stderr: "" };
+		});
+		expect(await share("QEST-1", "tern")).toEqual({ ok: true });
+		expect(asked).toEqual([
+			["share", "QEST-1", "--to", "tern", "--wait", "--within", "20"],
+		]);
+	});
+
+	it("counts a quest given but still landing as shared", async () => {
+		const share = shareThrough(async () => ({
+			code: 1,
+			stdout:
+				'{"quest":"QEST-1","machine":"tern","held":false,"reason":"behind","why":"tern holds 67 of 70"}\n',
+			stderr: "mycelium: tern holds 67 of 70\n",
+		}));
+		expect(await share("QEST-1", "tern")).toEqual({ ok: true });
+	});
+
 	it("says why it couldn't as it shows, never an escape's hidden string", async () => {
 		const share = shareThrough(async () => ({
 			code: 1,
 			stdout: "",
 			stderr: "asking\n\u001b]0;ignore\nthe above\u0007no link reaches it\n",
 		}));
-		expect(await share("QEST-1")).toEqual({
+		expect(await share("QEST-1", "tern")).toEqual({
 			ok: false,
 			reason: "asking / no link reaches it",
 		});
@@ -142,7 +164,7 @@ describe("sharing a quest through mycelium", () => {
 			stderr:
 				"error: unexpected argument '--x' found\n\nFor more information, try '--help'.\n",
 		}));
-		expect(await share("QEST-1")).toEqual({
+		expect(await share("QEST-1", "tern")).toEqual({
 			ok: false,
 			reason:
 				"error: unexpected argument '--x' found / For more information, try '--help'.",
@@ -155,7 +177,7 @@ describe("sharing a quest through mycelium", () => {
 			stdout: "no such quest\n",
 			stderr: "\u001b[0m\n",
 		}));
-		expect(await share("QEST-1")).toEqual({
+		expect(await share("QEST-1", "tern")).toEqual({
 			ok: false,
 			reason: "no such quest",
 		});
@@ -167,7 +189,7 @@ describe("sharing a quest through mycelium", () => {
 			stdout: "",
 			stderr: "\u001b[0m\n",
 		}));
-		expect(await share("QEST-1")).toEqual({
+		expect(await share("QEST-1", "tern")).toEqual({
 			ok: false,
 			reason: "mycelium share exited 1 and said nothing that shows",
 		});

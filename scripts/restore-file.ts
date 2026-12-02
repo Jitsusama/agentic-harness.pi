@@ -13,8 +13,7 @@
  *   node scripts/restore-file.ts
  */
 
-import { join } from "node:path";
 import { refreshRestoreFile } from "../extensions/quest-workflow/sessions/restore.ts";
-import { dataDir } from "../lib/internal/paths.ts";
+import { questsDir } from "../lib/internal/paths.ts";
 
-refreshRestoreFile(join(dataDir("quest-workflow"), "quests"));
+refreshRestoreFile(questsDir());

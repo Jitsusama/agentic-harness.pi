@@ -42,7 +42,7 @@ import {
 import { hosted, sessionEnv } from "../../lib/core/session/index.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { meshRefusal, sessionRealm } from "../../lib/internal/machine/realm.ts";
-import { dataDir, stateDir } from "../../lib/internal/paths.ts";
+import { questsDir, stateDir } from "../../lib/internal/paths.ts";
 import { doingFolder } from "../../lib/internal/quest/sessions/doing.ts";
 import { carriedTrust } from "../../lib/internal/session/carried-trust.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
@@ -91,7 +91,7 @@ export function machinePaths(env: NodeJS.ProcessEnv = process.env): MeshPaths {
 		waiting: waitingFolder(),
 		looks: stateDir("looks"),
 		sessions: join(stateDir("quest-workflow"), "sessions"),
-		quests: join(dataDir("quest-workflow"), "quests"),
+		quests: questsDir(),
 		doing: doingFolder(),
 		trees: treeRecordDir(),
 	};
