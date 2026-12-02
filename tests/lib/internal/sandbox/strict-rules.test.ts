@@ -361,6 +361,28 @@ describe("the strict profile", () => {
 			`NIX_REMOTE=unix:///run/user/1000/${NIX_DOOR}`,
 		]);
 	});
+
+	// 80ECO2's agents' door, 2 December: an agent's build goes to a lent
+	// builder rather than onto the machine Joel works at.
+	it("reaches Nix through nix-offload's agents' door alone where the machine opens one", () => {
+		const lent = strictRules({
+			home: "/home/someone",
+			env: SESSION,
+			runtimeDir: "/run/user/1000",
+			cwd: "/home/someone/src/thing",
+			nixAgents: "/run/nix-offload-agents.sock",
+		});
+		const of = (kind: string) =>
+			lent.filter(([rule]) => rule === kind).map(([, value]) => value);
+		expect(of("--unix")).toEqual([
+			"/run/nscd/socket",
+			"/run/nix-offload-agents.sock",
+		]);
+		expect(of("--env")).toContain(
+			"NIX_REMOTE=unix:///run/nix-offload-agents.sock",
+		);
+		expect(of("--env").join("\n")).not.toContain(NIX_DOOR);
+	});
 });
 
 describe("the strict profile on a machine that grants more", () => {

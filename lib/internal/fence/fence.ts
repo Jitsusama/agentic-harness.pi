@@ -312,6 +312,12 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly workerSocket?: string;
 	/**
+	 * nix-offload's door for agents' builds, when the machine has one,
+	 * which Nix is reached through in place of the sandboxes' door
+	 * (`fence-nix-door.ts`).
+	 */
+	readonly nixAgents?: string;
+	/**
 	 * bubblewrap's words a caller lays after these, as a nested run's hides
 	 * (`fence-nest.ts`), which a followed link must not seal or empty
 	 * beneath any more than the fence's own.
@@ -1129,6 +1135,7 @@ export function fenceRules(place: FencePlace): string[] {
 			: []),
 		...(place.githubDoor ? [place.githubDoor] : []),
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
+		...(place.nixAgents ? [place.nixAgents] : []),
 	];
 	return [
 		"--rwx",
@@ -1248,8 +1255,16 @@ function frozenRuntimeArgs(roots: readonly string[], disk: Disk): string[] {
 	return [...frozen].flatMap((folder) => ["--ro-bind", folder, folder]);
 }
 
-/** The fence's door to Nix, for `NIX_REMOTE` inside. */
-export function nixDoor(runtimeDir: string | undefined): string | undefined {
+/**
+ * The fence's door to Nix, for `NIX_REMOTE` inside: nix-offload's door
+ * for agents' builds where `nixAgents` names it, else the sandboxes'
+ * door in the runtime folder.
+ */
+export function nixDoor(
+	runtimeDir: string | undefined,
+	nixAgents?: string,
+): string | undefined {
+	if (nixAgents) return `unix://${nixAgents}`;
 	return runtimeDir ? `unix://${join(runtimeDir, LET_THROUGH[0])}` : undefined;
 }
 

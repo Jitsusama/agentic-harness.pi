@@ -72,6 +72,10 @@ would miss what another binds over it.
   folders it covers after the grants (`COVERED_AFTER_GRANTS`: the
   system bus's and X's sockets'). The fence and a machine's grants
   both read it, and the grants may bind over none of them.
+- **`fence-nix-door.ts`**: which door a fenced or strict command
+  reaches Nix through: nix-offload's door for agents' builds where
+  the machine lends builders, so they build on a lent builder, else
+  the Nix daemon's door for sandboxes in the runtime folder.
 - **`fence-gpu.ts`**: the GPU's render nodes, bound into every
   fence's /dev, and never a card node.
 - **`fence-git-root.ts`**: a worktree's shared git folder, read-only

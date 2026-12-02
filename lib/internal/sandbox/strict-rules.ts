@@ -152,6 +152,12 @@ export interface SandboxPlace {
 	readonly served?: boolean;
 	/** The node's worker socket, the one of its sockets a command may reach. */
 	readonly workerSocket?: string;
+	/**
+	 * nix-offload's door for agents' builds, when the machine has one, which
+	 * Nix is reached through in place of the sandboxes' door
+	 * (`../fence/fence-nix-door.ts`).
+	 */
+	readonly nixAgents?: string;
 	/** What the machine's owner adds, from `machine-grants.ts`. */
 	readonly grants?: MachineGrants;
 	/**
@@ -240,7 +246,7 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 	];
 	const sockets = [
 		"/run/nscd/socket",
-		...(place.runtimeDir ? [join(place.runtimeDir, NIX_DOOR)] : []),
+		...nixSockets(place),
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
 	];
 	const granted = [...grantedFolders.written, ...grantedWrite.filter(isDevice)];
@@ -306,15 +312,21 @@ export function strictRules(place: SandboxPlace): Rule[] {
 		["--env", `TMPDIR=${own.temporary}`],
 		["--env", `${STRICT_TMPDIR}=${own.temporary}`],
 		["--env", `XDG_CACHE_HOME=${own.cache}`],
-		...(place.runtimeDir
-			? [
-					[
-						"--env",
-						`NIX_REMOTE=unix://${join(place.runtimeDir, NIX_DOOR)}`,
-					] as Rule,
-				]
-			: []),
+		...nixSockets(place)
+			.slice(0, 1)
+			.map((door): Rule => ["--env", `NIX_REMOTE=unix://${door}`]),
 	];
+}
+
+/**
+ * The doors to Nix a strict command may reach, the one it is pointed at
+ * first: nix-offload's door for agents' builds where the machine has
+ * one, which alone it reaches then, else the sandboxes' door in the
+ * runtime folder.
+ */
+function nixSockets(place: SandboxPlace): string[] {
+	if (place.nixAgents) return [place.nixAgents];
+	return place.runtimeDir ? [join(place.runtimeDir, NIX_DOOR)] : [];
 }
 
 /** What one of pi's own file tools does with the path it names. */

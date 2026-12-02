@@ -106,6 +106,7 @@ import {
 	OWN_HOMES,
 } from "../fence/fence-home.ts";
 import { recordedInShell } from "../fence/fence-log.ts";
+import { agentsNixDoor, type NixDoorDisk } from "../fence/fence-nix-door.ts";
 import { fenceNpmrc } from "../fence/fence-npmrc.ts";
 import { fenceRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import { seedOwnHomes } from "../fence/fence-seed.ts";
@@ -495,6 +496,8 @@ export type Sandbox =
 			readonly served?: boolean;
 			/** The disk the node's worker socket is judged on, unless the real one. */
 			readonly workerSockets?: SocketDisk;
+			/** The disk the agents' Nix door is judged on, unless the real one. */
+			readonly nixDoors?: NixDoorDisk;
 			/** What reads the machine's grants, unless `machineGrants`. */
 			readonly grants?: GrantsReader;
 	  })
@@ -513,6 +516,8 @@ export type Sandbox =
 			readonly served?: boolean;
 			/** The disk the node's worker socket is judged on, unless the real one. */
 			readonly workerSockets?: SocketDisk;
+			/** The disk the agents' Nix door is judged on, unless the real one. */
+			readonly nixDoors?: NixDoorDisk;
 			/** What reads the machine's grants, unless `machineGrants`. */
 			readonly grants?: GrantsReader;
 	  })
@@ -958,6 +963,7 @@ export function wrapFor(
 			const workerSocket = served
 				? undefined
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
+			const nixAgents = agentsNixDoor(sandbox.nixDoors);
 			const naming = (sandbox.grants ?? machineGrants)(
 				grantPlace(home, runtimeDir),
 			);
@@ -967,6 +973,7 @@ export function wrapFor(
 				runtimeDir,
 				...(served ? { served } : {}),
 				...(workerSocket ? { workerSocket } : {}),
+				...(nixAgents ? { nixAgents } : {}),
 				...(direnv ? { direnv } : {}),
 				...(githubFolder ? { githubDoor: githubFolder } : {}),
 				...worktrees,
@@ -1004,7 +1011,7 @@ export function wrapFor(
 				// Linux takes in one string; in it only where no file can be had.
 				args: bwrapArgsFile(fence.runtimeDir, args) ?? args,
 				rules: fenceRules(fence),
-				door: nixDoor(fence.runtimeDir),
+				door: nixDoor(fence.runtimeDir, nixAgents),
 				...(served
 					? {}
 					: {
@@ -1101,6 +1108,7 @@ export function wrapFor(
 				? undefined
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
 			const runtimeDir = fenceRuntimeDir(place.env);
+			const nixAgents = agentsNixDoor(sandbox.nixDoors);
 			const rules = strictRules({
 				home,
 				env: place.env,
@@ -1109,6 +1117,7 @@ export function wrapFor(
 				repository: worktreeRepository(place.cwd, home),
 				...(served ? { served } : {}),
 				...(workerSocket ? { workerSocket } : {}),
+				...(nixAgents ? { nixAgents } : {}),
 				// A language server runs for no one's ask, so the machine
 				// grants it nothing: its grants are for the person's commands.
 				grants: served

@@ -732,7 +732,8 @@ describe("a command in the sandbox", () => {
 		const landrun = join(folder, "landrun");
 		copyFileSync(LANDRUN_STAND_IN, landrun);
 		chmodSync(landrun, 0o755);
-		sandbox = { kind: "strict", landrun };
+		// Whatever doors this machine opens, the sandboxes' door serves.
+		sandbox = { kind: "strict", landrun, nixDoors: { ownSocket: () => false } };
 	});
 
 	afterAll(() => rmSync(folder, { recursive: true, force: true }));

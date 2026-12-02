@@ -275,7 +275,10 @@ with `PI_SANDBOX=strict` and each command runs under Landlock through
   command, and a command naming gcloud with none to hand is told why.
 - **No sockets but two.** Name lookups through nscd, and the Nix
   daemon's door for sandboxes, `$XDG_RUNTIME_DIR/nix-untrusted.sock`,
-  which takes the caller as untrusted; `NIX_REMOTE` points there. No
+  which takes the caller as untrusted; `NIX_REMOTE` points there.
+  Where the machine lends builders, nix-offload's door for agents'
+  builds, `/run/nix-offload-agents.sock`, stands in its place, so a
+  build goes to a lent builder rather than onto your machine. No
   session or system bus, no SSH or signing agent, no terminal remote
   control and no abstract socket. The daemon's own socket trusts your
   account, so passing it would hand over root.
