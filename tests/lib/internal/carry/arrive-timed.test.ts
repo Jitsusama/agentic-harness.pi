@@ -210,6 +210,53 @@ describe("timing an arrival", () => {
 		).toEqual([]);
 	});
 
+	// #2640's round (A): a stop while its trees came was read only after
+	// the notes, so they were taken up anyway and the stop named them.
+	it("names the trees when told to stop while bringing them, and takes up no notes", async () => {
+		const { from } = await carried(undefined, {
+			notes: [{ text: "kept for later", tags: [] }],
+		});
+		const stop = new AbortController();
+		const said: ArrivalLine[] = [];
+		const timings: Timed[] = [];
+		let noted = false;
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: (line) => {
+				said.push(line);
+				if (line.kind === "tree") stop.abort("a person stopped it");
+			},
+			signal: stop.signal,
+			takeNotes: async (_quest, notes) => {
+				noted = true;
+				return notes.length;
+			},
+			timed: (timed) => {
+				timings.push(timed);
+			},
+		});
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(noted, "no notes are taken up").toBe(false);
+		expect(timings).toMatchObject([
+			{ failed: "tree", steps: [{ step: "wait" }, { step: "tree" }] },
+		]);
+		expect(said.at(-1)).toEqual({
+			kind: "failed",
+			why: "Stopped while bringing its trees: a person stopped it.",
+		});
+	});
+
+	// #2640's round (B, C): a stop once the session was placed left the
+	// line naming it as the last said, where every other place failure
+	// says none stands here.
 	it("names the place when told to stop while placing its session", async () => {
 		const { from } = await carried();
 		const stop = new AbortController();
@@ -237,10 +284,13 @@ describe("timing an arrival", () => {
 
 		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
 		expect(timings).toMatchObject([{ failed: "place" }]);
-		expect(said.at(-1)).toEqual({
-			kind: "failed",
-			why: "Stopped while placing its session: a person stopped it.",
-		});
+		expect(said.slice(-2)).toEqual([
+			{
+				kind: "failed",
+				why: "Stopped while placing its session: a person stopped it.",
+			},
+			{ kind: "sessions", sessions: [] },
+		]);
 	});
 
 	it("names the place when its session file can't be read here", async () => {
