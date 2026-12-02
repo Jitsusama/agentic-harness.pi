@@ -94,8 +94,8 @@ async function answerWhenFiled(said: object): Promise<Record<string, unknown>> {
 }
 
 describe("an ask's body from another machine", () => {
-	it("is read as its five fields and nothing more", () => {
-		expect(roomAskOf(body({ tree: "/home/joel", from: "optimus" }))).toEqual({
+	it("is read as its five fields", () => {
+		expect(roomAskOf(body())).toEqual({
 			item: "op://Work/Registry/token",
 			argv: [
 				"curl",
@@ -136,8 +136,41 @@ describe("an ask's body from another machine", () => {
 		["no why", body({ why: null }), "the ask says no why"],
 		["no variable", body({ given: undefined }), "the ask names no variable"],
 		["minutes as words", body({ minutes: "2" }), "the ask says no minutes"],
+		[
+			"one naming a folder to run in",
+			body({ tree: "/home/joel" }),
+			"the ask holds a field no ask has",
+		],
+		[
+			"one naming the machine it's from",
+			body({ from: "optimus" }),
+			"the ask holds a field no ask has",
+		],
 	])("is no ask when it is %s", (_what, sent, why) => {
 		expect(roomAskOf(sent)).toEqual({ refused: why });
+	});
+
+	it.each([
+		["an escape in its why", { why: "To read it.\u001b[2K" }],
+		["a mark that turns the reading order in its why", { why: "a\u202Eb" }],
+		["a line separator in its why", { why: "a\u2028b" }],
+		["a control in its item", { item: "op://Work/Regis\u0007try/token" }],
+		["a mark that isn't shown in its variable", { given: "TO\u200BKEN" }],
+		["an escape in a word of its command", { argv: ["curl", "a\u001b[1Ab"] }],
+		[
+			"a mark that turns the reading order in a word of its command",
+			{ argv: ["sh", "-c", "echo \u202Egnp.exe"] },
+		],
+	])("is no ask when it holds %s", (_what, over) => {
+		expect(roomAskOf(body(over))).toEqual({
+			refused: "the ask holds a character that isn't shown as it is",
+		});
+	});
+
+	it("may break a line or tab in a word of its command, as a script does", () => {
+		const argv = ["sh", "-c", "curl example.com |\n\tsort"];
+
+		expect(roomAskOf(body({ argv }))).toMatchObject({ argv });
 	});
 
 	it("is no ask when its command runs past the longest one, counted in bytes", () => {
@@ -174,17 +207,37 @@ describe("a command that may reach a cloud's production", () => {
 		},
 	);
 
-	it("is refused for an image tool beside a push or a copy, and not for a pull", () => {
-		expect(reachesProduction(["docker", "push", "example/image"], [])).toBe(
-			"its command names docker and push, which send an image",
-		);
-		expect(reachesProduction(["sh", "-c", "skopeo copy a b"], [])).toBe(
-			"its command names skopeo and copy, which send an image",
-		);
-		expect(reachesProduction(["docker", "pull", "example/image"], [])).toBe(
-			undefined,
-		);
-	});
+	it.each([
+		[["sh", "-c", 'gc""loud compute instances list'], "gcloud"],
+		[["sh", "-c", "g\\cloud compute instances list"], "gcloud"],
+		[["sh", "-c", "'kube'ctl get pods"], "kubectl"],
+		[["env", "--chdir=/tmp", "--helm"], "helm"],
+		[["/opt/google/bin/gcloud.real", "version"], "gcloud"],
+		[["sh", "-c", "x=1;TERRAFORM plan"], "terraform"],
+	])(
+		"is refused for the tool %j names behind quotes, a backslash, dashes, a suffix or capitals",
+		(argv, tool) => {
+			expect(reachesProduction(argv, projects)).toBe(
+				`its command names ${tool}, which changes a cloud`,
+			);
+		},
+	);
+
+	it.each([
+		[["docker", "push", "example/image"], "docker"],
+		[["sh", "-c", "skopeo copy a b"], "skopeo"],
+		[["docker", "buildx", "build", "--push", "."], "docker"],
+		[["crane", "cp", "a", "b"], "crane"],
+		[["skopeo", "sync", "--src", "docker", "a", "b"], "skopeo"],
+		[["podman", "pull", "example/image"], "podman"],
+	])(
+		"is refused for the image tool %j names, whatever it is asked to do",
+		(argv, tool) => {
+			expect(reachesProduction(argv, [])).toBe(
+				`its command names ${tool}, which moves images`,
+			);
+		},
+	);
 
 	it("is refused for a production project's id or number anywhere in a word", () => {
 		expect(
@@ -196,6 +249,18 @@ describe("a command that may reach a cloud's production", () => {
 		expect(reachesProduction(["curl", "x?p=123456789012"], projects)).toBe(
 			"its command names a production project",
 		);
+	});
+
+	it("is refused for a production project named in capitals or through quotes", () => {
+		expect(
+			reachesProduction(["curl", "https://example.com/PROD-Project"], projects),
+		).toBe("its command names a production project");
+		expect(
+			reachesProduction(["sh", "-c", "curl x/pro''d-pro\\ject"], projects),
+		).toBe("its command names a production project");
+		expect(
+			reachesProduction(["curl", "https://example.com/shop"], ["Shop"]),
+		).toBe("its command names a production project");
 	});
 
 	it("is let through when its words name none of it, an empty project's name matching nothing", () => {
@@ -221,6 +286,7 @@ describe("the production projects the person's settings list", () => {
 						projects: [
 							{ id: "prod-project", number: "123456789012" },
 							{ id: "other" },
+							{ id: "counted", number: 210987654321 },
 						],
 					},
 				},
@@ -231,18 +297,37 @@ describe("the production projects the person's settings list", () => {
 			"prod-project",
 			"123456789012",
 			"other",
+			"counted",
+			"210987654321",
 		]);
 	});
 
-	it("are none where the file or its section is missing", () => {
-		expect(productionNames(join(runtime, "absent.json"))).toEqual([]);
-		expect(productionNames(settings(JSON.stringify({ sections: {} })))).toEqual(
-			[],
+	it("are none only where the section's list is there and empty", () => {
+		const path = settings(
+			JSON.stringify({ sections: { "production-cloud": { projects: [] } } }),
 		);
+
+		expect(productionNames(path)).toEqual([]);
+	});
+
+	it("can't be read where there is no file, so nothing is judged by no list", () => {
+		expect(productionNames(join(runtime, "absent.json"))).toBeUndefined();
 	});
 
 	it.each([
 		["half-saved", '{"sections": {'],
+		["a list", "[]"],
+		["without sections", "{}"],
+		["without the section", JSON.stringify({ sections: {} })],
+		["holding sections that are no record", JSON.stringify({ sections: 7 })],
+		[
+			"a project whose number is neither digits nor a number",
+			JSON.stringify({
+				sections: {
+					"production-cloud": { projects: [{ id: "a", number: [1] }] },
+				},
+			}),
+		],
 		[
 			"a section that lists no projects",
 			JSON.stringify({ sections: { "production-cloud": { projects: "all" } } }),
@@ -384,9 +469,13 @@ describe("filing an ask from another machine", () => {
 		expect(filed(), "an ask was filed").toEqual([]);
 	});
 
-	it("takes the ask back when it is stopped before Joel answers", async () => {
+	it("takes the ask back when it is stopped before Joel answers, and says no release", async () => {
 		const stop = new AbortController();
-		const ended = fileRoomAsk(body(), filing({ signal: stop.signal }));
+		let released = 0;
+		const ended = fileRoomAsk(
+			body(),
+			filing({ signal: stop.signal, released: () => released++ }),
+		);
 		await until("the ask is filed", () => filed().length === 1);
 		stop.abort();
 
@@ -394,7 +483,60 @@ describe("filing an ask from another machine", () => {
 			state: "stopped",
 			why: "taken back before Joel answered",
 		});
+		expect(released, "a release was said").toBe(0);
 		expect(filed(), "the ask was left behind").toEqual([]);
+	});
+
+	it("says the release once the command ran, and none when Joel refuses", async () => {
+		let released = 0;
+		const ran = fileRoomAsk(body(), filing({ released: () => released++ }));
+		await answerWhenFiled({ state: "ran", exit: 3, output: "", why: "" });
+		await ran;
+		expect(released, "the release wasn't said once").toBe(1);
+
+		const refused = fileRoomAsk(body(), filing({ released: () => released++ }));
+		await answerWhenFiled({ state: "refused", why: "refused by Joel" });
+		await refused;
+		expect(released, "a refusal was said as a release").toBe(1);
+	});
+
+	it("says so, and says the release, when it is stopped once Joel had said yes and its command runs", async () => {
+		const stop = new AbortController();
+		let released = 0;
+		const ended = fileRoomAsk(
+			body(),
+			filing({ signal: stop.signal, released: () => released++ }),
+		);
+		await until("the ask is filed", () => filed().length === 1);
+		// The daemon's mark that the ask is being released.
+		writeFileSync(join(asks(), `${String(filed()[0]?.id)}.releasing`), "");
+		stop.abort();
+
+		expect(await ended).toEqual({
+			state: "stopped",
+			why: "stopped once Joel had said yes, with its command running; how that ended isn't known",
+		});
+		expect(released, "the release wasn't said once").toBe(1);
+	});
+
+	it("says the answer, not a stop, when it is stopped with its answer already written", async () => {
+		const stop = new AbortController();
+		let released = 0;
+		const ended = fileRoomAsk(
+			body(),
+			filing({ signal: stop.signal, released: () => released++ }),
+		);
+		await until("the ask is filed", () => filed().length === 1);
+		const id = String(filed()[0]?.id);
+		// Written and stopped in one turn, so the stop is heard first.
+		writeFileSync(
+			join(asks(), `${id}.answer.json`),
+			JSON.stringify({ version: 1, id, state: "ran", exit: 0, why: "" }),
+		);
+		stop.abort();
+
+		expect(await ended).toEqual({ state: "ran", exit: 0, why: "" });
+		expect(released, "the release wasn't said once").toBe(1);
 	});
 });
 

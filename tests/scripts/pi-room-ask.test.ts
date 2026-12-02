@@ -38,12 +38,26 @@ let runtime: string;
 /** The folder asks are filed in. */
 const asks = (): string => join(runtime, "secret-asks");
 
+/** The folder the person's settings are read from. */
+const settingsFolder = (): string =>
+	join(home, ".config", "pi", "agentic-harness.pi");
+
 beforeEach(() => {
 	home = mkdtempSync(join(tmpdir(), "pi-room-ask-home-"));
 	runtime = mkdtempSync(join(tmpdir(), "pi-room-ask-runtime-"));
 	// A daemon that answers asks is known by its socket being there.
 	mkdirSync(join(runtime, "daemons"));
 	writeFileSync(join(runtime, "daemons", "secret-asks.sock"), "");
+	// The person's settings list the production projects to judge by.
+	mkdirSync(settingsFolder(), { recursive: true });
+	writeFileSync(
+		join(settingsFolder(), "config.json"),
+		JSON.stringify({
+			sections: {
+				"production-cloud": { projects: [{ id: "prod-project" }] },
+			},
+		}),
+	);
 });
 
 afterEach(() => {
@@ -232,9 +246,7 @@ describe("pi-room-ask", () => {
 		"refuses every ask where the person's list of production projects can't be read",
 		RUN_WITHIN,
 		async () => {
-			const config = join(home, ".config", "pi", "agentic-harness.pi");
-			mkdirSync(config, { recursive: true });
-			writeFileSync(join(config, "config.json"), '{"sections": {');
+			writeFileSync(join(settingsFolder(), "config.json"), '{"sections": {');
 
 			const ended = await piRoomAsk(body(), "file", "--from", "room-8").ended;
 
@@ -261,6 +273,89 @@ describe("pi-room-ask", () => {
 				why: "taken back before Joel answered",
 			});
 			expect(filed(), "the ask was left behind").toEqual([]);
+		},
+	);
+
+	it(
+		"refuses every ask where the person's settings are missing, rather than judging by no list",
+		RUN_WITHIN,
+		async () => {
+			rmSync(join(settingsFolder(), "config.json"));
+
+			const ended = await piRoomAsk(body(), "file", "--from", "room-8").ended;
+
+			expect(ended.code, ended.stderr).toBe(1);
+			expect(JSON.parse(ended.stdout).state).toBe("refused");
+			expect(filed(), "an ask was filed").toEqual([]);
+		},
+	);
+
+	it(
+		"tells the card of the release when it is stopped with its command already running",
+		RUN_WITHIN,
+		async () => {
+			const told = toldProgram();
+			const run = piRoomAsk(
+				body(),
+				"file",
+				"--from",
+				"room-8",
+				"--told",
+				told.program,
+			);
+			await until("the ask is filed", () => filed().length === 1, 30_000);
+			// The daemon's mark that the ask is being released.
+			writeFileSync(join(asks(), `${String(filed()[0]?.id)}.releasing`), "");
+			run.child.kill("SIGTERM");
+			const ended = await run.ended;
+
+			expect(ended.code, ended.stderr).toBe(1);
+			expect(JSON.parse(ended.stdout).why).toBe(
+				"stopped once Joel had said yes, with its command running; how that ended isn't known",
+			);
+			expect(told.said()).toBe(
+				"released --room room-8 --name op://Work/Registry/token",
+			);
+		},
+	);
+
+	it(
+		"takes the ask back when the caller that started it dies with no signal sent on",
+		RUN_WITHIN,
+		async () => {
+			// A caller that starts pi-room-ask as its child, hands it the
+			// ask and then waits, as the node does.
+			const caller = spawn(
+				process.execPath,
+				[
+					"-e",
+					[
+						'const { spawn } = require("node:child_process");',
+						"const [script, sent] = process.argv.slice(1);",
+						'const child = spawn(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script, "file", "--from", "room-8"], { stdio: ["pipe", "ignore", "ignore"] });',
+						"child.stdin.end(sent);",
+						"setInterval(() => {}, 60_000);",
+					].join("\n"),
+					SCRIPT,
+					body(),
+				],
+				{
+					stdio: "ignore",
+					env: {
+						PATH: process.env.PATH,
+						HOME: home,
+						XDG_CONFIG_HOME: join(home, ".config"),
+						XDG_RUNTIME_DIR: runtime,
+					},
+				},
+			);
+			try {
+				await until("the ask is filed", () => filed().length === 1, 30_000);
+			} finally {
+				caller.kill("SIGKILL");
+			}
+
+			await until("the ask is taken back", () => filed().length === 0, 30_000);
 		},
 	);
 

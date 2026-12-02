@@ -115,6 +115,7 @@ const PROCESS_TESTS = [
 	"tests/scripts/pi-fence.test.ts",
 	"tests/scripts/pi-fence-nest.test.ts",
 	"tests/scripts/pi-host.test.ts",
+	"tests/scripts/pi-room-ask.test.ts",
 	"tests/scripts/pi-sweep.test.ts",
 	"tests/scripts/spawn-decide.test.ts",
 	"tests/host/service/killed-host.test.ts",

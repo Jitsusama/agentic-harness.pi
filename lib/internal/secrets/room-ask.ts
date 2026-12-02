@@ -7,24 +7,32 @@
  * to the machine that has one. There it is filed as any ask is, marked
  * with the machine it came from, so Joel's line says so first and the
  * daemon runs the command in an empty folder kept from this machine's
- * home. Only how it ended and its masked output go back, so no value
- * leaves this machine either way.
+ * home. Only how it ended and its output go back, the value masked
+ * wherever the output holds it as it is; a command that prints it
+ * changed is Joel's to refuse on the line, as a local ask's is.
  *
  * The session that wrote the ask reads strangers' text, so what it sends
- * is held to more than a local ask is. Anything but the fields above is
- * no ask. Its words may not name a tool that changes a cloud, nor a
- * production project the person's settings list: such an ask is refused
- * here, unseen, rather than put to Joel, since his yes to a line a
- * stranger may have shaped is a weak defence there. That check is a
- * stand-in by words until the production-cloud guard's own judgement can
- * be called from here. And who asked is said only as an address, its
- * quest's title as one short line.
+ * is held to more than a local ask is. A body holding anything but the
+ * fields above is no ask, nor is one whose words hold a character that
+ * isn't shown as it is (a control, a format mark such as one that turns
+ * the reading order, a line or paragraph separator). Its words may not
+ * name a tool that changes a cloud or moves images, nor a production
+ * project the person's settings list: such an ask is refused here,
+ * unseen, rather than put to Joel, since his yes to a line a stranger
+ * may have shaped is a weak defence there. That check is a stand-in by
+ * words until the production-cloud guard's own judgement can be called
+ * from here: it reads through quotes, backslashes, dashes and case, and
+ * not through what a shell would build as it runs. Where the settings
+ * list no production projects to judge by, nothing is asked at all. And
+ * who asked is said only as an address, its quest's title as one short
+ * line.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../record.ts";
 import {
+	answerOf,
 	asksAnswered,
 	namesAMachine,
 	putAsk,
@@ -62,16 +70,40 @@ const CLOUD_TOOLS: ReadonlySet<string> = new Set([
 	"pulumi",
 ]);
 
-/** Tools that move images, refused where the words also say a push or a copy. */
+/**
+ * Tools that move images. Each is refused whatever it is asked to do,
+ * since which of its words send an image somewhere (push, copy, cp,
+ * sync, `build --push`) is more than a list of words can keep up with.
+ */
 const IMAGE_TOOLS: ReadonlySet<string> = new Set([
 	"docker",
 	"podman",
 	"crane",
 	"skopeo",
+	"buildah",
+	"oras",
+	"regctl",
 ]);
 
-/** What an image tool is asked to do that sends an image somewhere. */
-const IMAGE_MOVES: ReadonlySet<string> = new Set(["push", "copy"]);
+/** The fields an ask's body holds, and the only ones it may. */
+const ASK_FIELDS: ReadonlySet<string> = new Set([
+	"kind",
+	"item",
+	"argv",
+	"why",
+	"given",
+	"minutes",
+]);
+
+/**
+ * Characters that aren't shown as they are: controls, format marks (the
+ * ones that turn the reading order among them) and the line and
+ * paragraph separators.
+ */
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** The same, but for a line break and a tab, which a command's word may hold. */
+const UNSHOWN_IN_A_COMMAND = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /** What a session on another machine asks for. */
 export interface RoomAsk {
@@ -108,8 +140,10 @@ function refused(why: string): RoomAnswer {
 
 /**
  * The ask a want's body says, or why it isn't one: JSON of the kind
- * `secret-ask` holding the five fields, each of its own type, the
- * command no longer than `LONGEST_ARGV_BYTES`. What the daemon holds an
+ * `secret-ask` holding the five fields and no other, each of its own
+ * type, the command no longer than `LONGEST_ARGV_BYTES`, and no word of
+ * it holding a character that isn't shown as it is, so the line Joel
+ * reads is the ask that was sent. What the daemon holds an
  * ask to (the reference's form, the variable's name, the minutes) is
  * `putAsk`'s to refuse, as it is a local ask's.
  */
@@ -125,6 +159,9 @@ export function roomAskOf(
 	}
 	if (!isRecord(said) || said.kind !== ROOM_ASK_KIND) {
 		return { refused: `the ask isn't of kind ${ROOM_ASK_KIND}` };
+	}
+	if (Object.keys(said).some((field) => !ASK_FIELDS.has(field))) {
+		return { refused: "the ask holds a field no ask has" };
 	}
 	const { item, argv, why, given, minutes } = said;
 	if (typeof item !== "string") return { refused: "the ask names no item" };
@@ -151,20 +188,36 @@ export function roomAskOf(
 	if (typeof minutes !== "number") {
 		return { refused: "the ask says no minutes" };
 	}
+	if (
+		[item, why, given].some((text) => UNSHOWN.test(text)) ||
+		argv.some((word) => UNSHOWN_IN_A_COMMAND.test(word))
+	) {
+		return {
+			refused: "the ask holds a character that isn't shown as it is",
+		};
+	}
 	return { item, argv, why, given, minutes };
 }
 
+/** A word as a shell would read it past its quotes and backslashes, lower-cased. */
+function unquoted(word: string): string {
+	return word.toLowerCase().replace(/['"\\]/g, "");
+}
+
 /**
- * The names a command's words hold, lower-cased: each run of letters,
- * digits and the marks a program's or a project's name may carry, so a
- * tool is found by its name alone, at the end of a path or inside a
- * shell line.
+ * The names a command's words hold, lower-cased and read past quotes and
+ * backslashes: each run of letters, digits and the marks a program's or
+ * a project's name may carry, with no dash, dot or plus before or after
+ * it, and each part of one between its dots and pluses too. So a tool is
+ * found by its name alone: at the end of a path, inside a shell line,
+ * behind an option's dashes, or before a suffix.
  */
 function namesIn(argv: readonly string[]): string[] {
 	return argv.flatMap((word) =>
-		word
-			.toLowerCase()
+		unquoted(word)
 			.split(/[^a-z0-9_.+-]+/)
+			.flatMap((name) => [name, ...name.split(/[.+]+/)])
+			.map((name) => name.replace(/^[-.+]+|[-.+]+$/g, ""))
 			.filter((name) => name !== ""),
 	);
 }
@@ -172,9 +225,9 @@ function namesIn(argv: readonly string[]): string[] {
 /**
  * Why a command from another machine is refused unseen for what it may
  * do to a cloud, or nothing where its words name none of it: a tool
- * that changes one, an image tool beside a push or a copy, or one of
- * `projects`, the production projects' ids and numbers, anywhere in a
- * word. By words alone, so it refuses reads as well; a session that
+ * that changes one, a tool that moves images, or one of `projects`, the
+ * production projects' ids and numbers, anywhere in a word, in any
+ * case. By words alone, so it refuses reads as well; a session that
  * needs one asks on a machine of its own.
  */
 export function reachesProduction(
@@ -185,12 +238,12 @@ export function reachesProduction(
 	const tool = names.find((name) => CLOUD_TOOLS.has(name));
 	if (tool) return `its command names ${tool}, which changes a cloud`;
 	const image = names.find((name) => IMAGE_TOOLS.has(name));
-	const move = names.find((name) => IMAGE_MOVES.has(name));
-	if (image && move) {
-		return `its command names ${image} and ${move}, which send an image`;
-	}
+	if (image) return `its command names ${image}, which moves images`;
+	const words = argv.map(unquoted);
 	const project = projects.find(
-		(project) => project !== "" && argv.some((word) => word.includes(project)),
+		(project) =>
+			project !== "" &&
+			words.some((word) => word.includes(project.toLowerCase())),
 	);
 	if (project) return "its command names a production project";
 	return undefined;
@@ -199,36 +252,34 @@ export function reachesProduction(
 /**
  * The production projects' ids and numbers the person's settings list,
  * in the section the production-cloud guard reads
- * (`sections["production-cloud"].projects`), or nothing when the file is
- * there and can't be read as that, which refuses every ask rather than
- * judging by no list. A missing file, or one with no such section,
- * lists none.
+ * (`sections["production-cloud"].projects`), or nothing when they can't
+ * be read as that, which refuses every ask rather than judging by no
+ * list: a file that is missing, half-saved or not a record, one with no
+ * such section, and a project with no id or with a number that is
+ * neither digits nor a number. Only a section whose list is there and
+ * empty lists none.
  */
 export function productionNames(path: string): readonly string[] | undefined {
-	let text: string;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch (error) {
-		const missing =
-			error instanceof Error && "code" in error && error.code === "ENOENT";
-		return missing ? [] : undefined;
-	}
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(text);
+		parsed = JSON.parse(readFileSync(path, "utf8"));
 	} catch {
-		// Half-saved or not JSON: no list to judge by.
+		// Missing, unreadable, half-saved or not JSON: no list to judge by.
 		return undefined;
 	}
 	const sections = isRecord(parsed) ? parsed.sections : undefined;
 	const section = isRecord(sections) ? sections["production-cloud"] : undefined;
-	if (section === undefined) return [];
 	if (!isRecord(section) || !Array.isArray(section.projects)) return undefined;
 	const names: string[] = [];
 	for (const project of section.projects) {
 		if (!isRecord(project) || typeof project.id !== "string") return undefined;
 		names.push(project.id);
-		if (typeof project.number === "string") names.push(project.number);
+		const number = project.number;
+		if (number === undefined) continue;
+		if (typeof number !== "string" && typeof number !== "number") {
+			return undefined;
+		}
+		names.push(String(number));
 	}
 	return names;
 }
@@ -246,10 +297,10 @@ export function askerSaid(session: string | undefined): string {
 
 /** A quest's title as one short line, or nothing where none is left. */
 function titleSaid(title: string): string | undefined {
-	// Control characters and line breaks are taken out, so none starts a
-	// line of its own on Joel's screen.
+	// Controls, format marks and line breaks are taken out, so none starts
+	// a line of its own on Joel's screen or turns its reading order.
 	const line = title
-		.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")
+		.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
 		.trim()
 		.slice(0, LONGEST_TITLE);
 	return line === "" ? undefined : line;
@@ -269,6 +320,12 @@ export interface Filing {
 	readonly projects: readonly string[] | undefined;
 	/** Stops the wait and takes the ask back. */
 	readonly signal: AbortSignal;
+	/**
+	 * Told once the item is known to have been released to the command:
+	 * when it ran, however it ended, and when the wait was stopped with
+	 * its command already running.
+	 */
+	readonly released?: () => void;
 	/** How long the daemon waits on Joel, where a test says another. */
 	readonly waitsMs?: number;
 }
@@ -279,7 +336,9 @@ export interface Filing {
  * nothing, where the body is no ask, the machine isn't named as a host
  * is, its command may reach a cloud's production, or nothing answers
  * asks here; each says why. The ask is taken back when the wait ends,
- * however it ends.
+ * however it ends. A wait stopped once Joel had said yes says so, and
+ * says the answer where the command had already ended, since by then
+ * the item was released whatever the caller went on to do.
  */
 export async function fileRoomAsk(
 	body: string,
@@ -331,16 +390,28 @@ export async function fileRoomAsk(
 			at.signal,
 			(at.waitsMs ?? WAITS_MS) + ask.minutes * 60 * 1000 + GRACE_MS,
 		);
-		if (waited.kind === "stopped") {
-			return { state: "stopped", why: "taken back before Joel answered" };
-		}
 		if (waited.kind === "unanswered") {
 			return {
 				state: "unanswered",
 				why: "nobody answered the ask, so it was taken back",
 			};
 		}
-		return answerSaid(waited.answer);
+		// Stopped with its answer written, it ended as the answer says.
+		const answer =
+			waited.kind === "answered" ? waited.answer : answerOf(folder, id);
+		if (answer) {
+			if (answer.state === "ran") at.released?.();
+			return answerSaid(answer);
+		}
+		// The daemon leaves this mark as it starts the command, on Joel's yes.
+		if (existsSync(join(folder, `${id}.releasing`))) {
+			at.released?.();
+			return {
+				state: "stopped",
+				why: "stopped once Joel had said yes, with its command running; how that ended isn't known",
+			};
+		}
+		return { state: "stopped", why: "taken back before Joel answered" };
 	} finally {
 		takeAsk(folder, id);
 	}
@@ -355,14 +426,15 @@ The ask is read from stdin: JSON of kind ${ROOM_ASK_KIND} with item, argv (a
 list of words), why, given and minutes. It is put to Joel marked as from
 MACHINE, and its command runs here in an empty folder, this machine's home
 out of reach. One line of JSON says how it ended: state, exit, output
-(masked), cut and why; never a value.
+(the value masked where it shows as it is), cut and why.
 
   --from MACHINE         the machine the ask came from, as this node knows it
   --session ADDRESS      the asking session's address there
   --quest ID             its quest, said with --quest-title
   --quest-title TITLE    the quest's title, as one line
   --told PROGRAM         run as PROGRAM released --room MACHINE --name ITEM
-                         once the command ran, so the day's card counts it
+                         once the item was released, so the day's card
+                         counts it
 
 It exits 0 when the command ran, 1 when it didn't, and 2 when asked wrongly.
 `;
