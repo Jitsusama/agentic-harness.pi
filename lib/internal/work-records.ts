@@ -18,7 +18,7 @@
  */
 
 import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import type { HeldTree } from "../core/work/broker.ts";
 import {
 	createTreeMemory,
@@ -44,23 +44,9 @@ export function treeRecordDir(): string {
 	return join(stateDir("work"), "cut");
 }
 
-/** The variable a machine names the folder its trees are cut in. */
-export const WORK_TREES_VARIABLE = "PI_WORK_TREES";
-
-/**
- * The folder the work broker cuts its trees in: the one the machine
- * names, where it names an absolute path, else beside the records. A
- * cloud room's home is a few GiB held in memory, where a tree a session
- * cut filled it and a strict session couldn't work in it, so its image
- * names a folder on the room's disk (WCJQSG and ACZWX5, 2 December).
- * The records stay in the state folder either way, so each session's
- * sweep still takes only the trees its own records name.
- */
-export function cutTreeDir(env: NodeJS.ProcessEnv = process.env): string {
-	const named = env[WORK_TREES_VARIABLE];
-	return named && isAbsolute(named)
-		? resolve(named)
-		: join(stateDir("work"), "trees");
+/** The folder the work broker cuts its trees in. */
+export function cutTreeDir(): string {
+	return join(stateDir("work"), "trees");
 }
 
 /** A tree the broker cut, still on disk, and the sessions its record names. */

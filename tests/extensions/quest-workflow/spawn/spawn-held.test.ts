@@ -5,6 +5,7 @@ import {
 	heldWords,
 	isThisMachine,
 	joinLine,
+	roomFolderFor,
 	type ShareQuest,
 	type StartOnNode,
 	spawnHeld,
@@ -97,6 +98,58 @@ describe("the folder a start names", () => {
 			"/world/src/mycelium",
 		);
 		expect(folderFor("/worldly", "/home/joel", false)).toBeUndefined();
+	});
+
+	// A strict room session works only in a tree it is seated in, which
+	// the room's node cuts from the repository's own checkout there
+	// (ACZWX5 and KP0L6A, 2 December).
+	it("names a room the repository's own checkout, from a checkout or a tree of it here", () => {
+		const none = () => undefined;
+		const tree = (path: string) =>
+			path === "/home/joel/.local/state/trees/t1/.git"
+				? "gitdir: /home/joel/src/core.nix/.git/worktrees/t1\n"
+				: undefined;
+
+		expect(roomFolderFor("/home/joel/src/core.nix", "/home/joel", none)).toBe(
+			"/world/src/core.nix",
+		);
+		expect(
+			roomFolderFor("/home/joel/.local/state/trees/t1", "/home/joel", tree),
+		).toBe("/world/src/core.nix");
+		expect(
+			roomFolderFor("/home/joel/src/core.nix/lib", "/home/joel", none),
+			"a folder within a checkout",
+		).toBeUndefined();
+		expect(
+			roomFolderFor(
+				"/tmp/t2",
+				"/home/joel",
+				() => "gitdir: /opt/x/.git/worktrees/t2",
+			),
+			"a tree of a checkout outside ~/src",
+		).toBeUndefined();
+	});
+
+	it("asks a room's node for the checkout, and another machine's for the folder in home", async () => {
+		const kitty = fakeDriver("kitty");
+		const toRoom = node({
+			ok: true,
+			started: { ...equilibrius.started, machine: "room-1" },
+		});
+		await spawnHeld(
+			{
+				...asked(kitty),
+				machine: "room-1",
+				needs: [{ kind: "cloud" }],
+			},
+			toRoom.start,
+			shares,
+		);
+		const toMac = node(equilibrius);
+		await spawnHeld(asked(kitty), toMac.start, shares);
+
+		expect(toRoom.asked[0]?.folder).toBe("/world/src/core.nix");
+		expect(toMac.asked[0]?.folder).toBe("src/core.nix");
 	});
 
 	// A folder that only reads as under /world before its dots are
