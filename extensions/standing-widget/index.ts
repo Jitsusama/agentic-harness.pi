@@ -24,10 +24,10 @@ import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
 import {
+	oneLine,
 	STANDING_ENTRY,
 	type Standing,
 	type StandingSaid,
-	oneLine,
 	saysAnything,
 	standingAfter,
 	standingOf,

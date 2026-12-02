@@ -159,7 +159,9 @@ describe("the standing strip", () => {
 		const row = session.row({ now: "one\u001b[2Jtwo\u0007\u202ethree" }) ?? "";
 
 		expect(row).toContain("one [2Jtwo three");
-		expect(row).not.toMatch(/[\u001b\u0007\u202e]/u);
+		for (const mark of ["\u001b", "\u0007", "\u202e"]) {
+			expect(row, JSON.stringify(mark)).not.toContain(mark);
+		}
 	});
 
 	// Council 000072, A.
