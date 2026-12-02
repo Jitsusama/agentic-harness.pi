@@ -291,6 +291,30 @@ describe("a message's wake of a parked background conversation", () => {
 		).resolves.toBeDefined();
 	});
 
+	// Council 000186, A: a roster that let it go and then couldn't hold it
+	// again lost its note too, so a restart found it nowhere.
+	it("keeps its hand-off noted when the roster let it go and can't hold it again", async () => {
+		const fake = engine();
+		const { handOff, started, notes } = handing();
+		const said: string[] = [];
+		const backend = backendWith(fake, handOff, said);
+		const sessionId = await parked(backend);
+		const drop = roster.drop.bind(roster);
+		vi.spyOn(roster, "drop").mockImplementationOnce(async (id) => {
+			await drop(id);
+			throw new Error("the roster's write failed");
+		});
+		vi.spyOn(roster, "hold").mockRejectedValueOnce(
+			new Error("the disk is full"),
+		);
+
+		await backend.wake(sessionId, true);
+
+		expect(started, "no hold's pi was started").toEqual([]);
+		expect([...notes.keys()], "its note was kept").toEqual([sessionId]);
+		expect(said.join("\n")).toContain("its hand-off still noted");
+	});
+
 	// Council 000097, B: a timeout or a late failure may leave a hold
 	// running it, and resuming here then would put two writers on one log.
 	it("leaves it to the hold that runs it, never resumed here, though its start failed", async () => {
@@ -823,6 +847,51 @@ describe("a message's wake of a parked background conversation", () => {
 			{ timeout: 5000 },
 		);
 		expect(notes.size, "settled").toBe(0);
+	});
+
+	// Council 000186, B: a stopped host's start may have answered just
+	// before the stop, so an adopt after the next start waits as well.
+	it("takes back a killed host's hand-off by an adopt only a recheck's while after this start", async () => {
+		const { handOff } = handing({ runs: false });
+		const file = join(dir, "left-adopt.jsonl");
+		await writeFile(file, "");
+		const adopt = {
+			v: 1,
+			id: "a",
+			op: "adopt",
+			sessionFile: file,
+			attended: false,
+		} as const;
+		const one: RosterEntry = {
+			sessionId: randomUUID(),
+			file,
+			cwd: "/work",
+			attended: false,
+			since: "2026-12-01T00:00:00.000Z",
+		};
+		const fake = engine({
+			prepare: vi.fn(async () => ({
+				sessionId: one.sessionId,
+				file,
+				cwd: "/work",
+			})),
+		});
+		handOff.note(one);
+		let clock = Date.parse("2026-12-02T12:00:00.000Z");
+		const backend = backendWith(
+			fake,
+			handOff,
+			[],
+			60_000,
+			[one],
+			() => new Date(clock),
+		);
+
+		await expect(backend.execute(adopt)).rejects.toThrow(
+			/answered moments ago/,
+		);
+		clock += 60_000;
+		await expect(backend.execute({ ...adopt, id: "b" })).resolves.toBeDefined();
 	});
 
 	// Council 000097, C: a close asked behind the wake takes it here.

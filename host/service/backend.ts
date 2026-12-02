@@ -591,15 +591,26 @@ export function hostBackend(options: {
 		} catch (error) {
 			// Not let go, so no hold's pi is started: the claim and its note
 			// are undone, and it is held here to resume as before (council
-			// 000119, A). A drop that never ran leaves it held already.
-			try {
-				if (!rostered(sessionId)) await roster.hold(entry);
-			} finally {
-				handedAway.delete(sessionId);
-				handOff.settled(sessionId);
+			// 000119, A). A drop that never ran leaves it held already. One
+			// the roster can't hold again keeps its note, so the host's next
+			// start still finds it rather than holding it nowhere (council
+			// 000186, A).
+			let held = rostered(sessionId);
+			let unheld = "";
+			if (!held) {
+				try {
+					await roster.hold(entry);
+					held = true;
+				} catch (holdError) {
+					unheld = messageOf(holdError);
+				}
 			}
+			handedAway.delete(sessionId);
+			if (held) handOff.settled(sessionId);
 			options.say?.(
-				`${named}: it couldn't be let go here (${messageOf(error)}), so it resumes here`,
+				held
+					? `${named}: it couldn't be let go here (${messageOf(error)}), so it resumes here`
+					: `${named}: it couldn't be let go here (${messageOf(error)}) nor held again (${unheld}), so it resumes here with its hand-off still noted, for this host's next start to find`,
 			);
 			return false;
 		}
@@ -1227,8 +1238,12 @@ export function hostBackend(options: {
 		return result;
 	}
 
+	// A hand-off a stopped host left unsettled may have a start that
+	// answered just before the stop, so an adopt waits a recheck's while
+	// from this start as it would after that answer (council 000186, B).
 	for (const entry of options.handOffsUnsettled ?? []) {
 		handedAway.set(entry.sessionId, entry);
+		answeredAt.set(entry.sessionId, now().getTime());
 		lookAgain(entry);
 	}
 
