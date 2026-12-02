@@ -211,10 +211,8 @@ export function heldNames(
 			// A line it can't read may be the hold that runs it.
 			return undefined;
 		}
-		const command =
-			typeof hold === "object" && hold !== null && "command" in hold
-				? hold.command
-				: undefined;
+		if (typeof hold !== "object" || hold === null) continue;
+		const command = "command" in hold ? hold.command : undefined;
 		if (!Array.isArray(command) || gone(hold)) continue;
 		const session = sessionNamed(command);
 		if (
