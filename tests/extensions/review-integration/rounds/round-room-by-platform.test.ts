@@ -325,6 +325,62 @@ describe("the room a round reads", () => {
 			);
 		});
 
+		// Council 000054, A: the share alone, at the default floor.
+		it("starts a second beside a young one where review.mac lowers only the share", async () => {
+			const young = oneFor(1);
+			const small = roundTakesPercent(totalmem(), 1024 ** 3);
+			expect(small, "1 GiB is a smaller share here").toBeLessThan(
+				roundTakesPercent(totalmem(), ROUND_TAKES_BYTES),
+			);
+			expect(60 + small, "room to read over the default floor").toBeLessThan(
+				100,
+			);
+			const free = 60 + small;
+			configHolds({ mac: { roundsAtOnce: 2 } });
+			const held = await roundRoom(
+				"darwin",
+				() => roomyMacAt(free).room,
+				young,
+			).short();
+			expect(held?.readings, "held at the default share").toEqual([
+				"another round on this Mac",
+			]);
+
+			configHolds({ mac: { roundsAtOnce: 2, youngRoundGB: 1 } });
+			const room = roundRoom("darwin", () => roomyMacAt(free).room, young);
+
+			expect(await room.short()).toBeUndefined();
+		});
+
+		// Council 000054, B: quiet reads the floor and share the config
+		// sets, not the defaults.
+		it("reads a Mac quiet against the floor and share review.mac sets", async () => {
+			const share = roundTakesPercent(totalmem(), 1024 ** 3);
+			const free = 80 + share;
+			expect(free, "room to read over an 80% floor").toBeLessThan(100);
+			const quietAt = async (mac: unknown) => {
+				configHolds({ mac });
+				return await roundRoom(
+					"darwin",
+					() => roomyMacAt(free).room,
+					none,
+				).quiet?.();
+			};
+
+			expect(
+				await quietAt({ youngRoundGB: 1, freeFloorPercent: 80 }),
+				"just over the floor its share leaves",
+			).toBe(true);
+			expect(
+				await quietAt({ youngRoundGB: 1, freeFloorPercent: 85 + share }),
+				"under a floor set higher",
+			).toBe(false);
+			expect(
+				await quietAt({ youngRoundGB: 64, freeFloorPercent: 80 }),
+				"under a share set larger",
+			).toBe(false);
+		});
+
 		it("starts a second beside a young one where review.mac lowers the floor", async () => {
 			const young = oneFor(1);
 			const free = 30 + roundTakesPercent(totalmem(), ROUND_TAKES_BYTES);
@@ -510,18 +566,25 @@ describe("what a Mac's config sets of starting rounds beside each other", () => 
 	// tighter setting on a typo or a config caught half-saved.
 	it("keeps the last good read's limits where a read fails or a value is out of bounds", async () => {
 		const reads: unknown[] = [
-			{ youngRoundGB: 8, freeFloorPercent: 75 },
+			{ roundsAtOnce: 3, youngRoundGB: 8, freeFloorPercent: 75 },
 			undefined,
-			{ youngRoundGB: 0, freeFloorPercent: 120 },
+			{ roundsAtOnce: 3, youngRoundGB: 0, freeFloorPercent: 120 },
 			{},
 		];
 		const limits = macLimitsKeptAcrossFailedReads(async () => reads.shift());
-		const tight = { youngRoundBytes: 8 * 1024 ** 3, freeFloorPercent: 75 };
+		// A config that can't be read keeps roundsAtOnce too (council
+		// 000011, B).
+		const tight = {
+			atOnce: 3,
+			youngRoundBytes: 8 * 1024 ** 3,
+			freeFloorPercent: 75,
+		};
 
 		expect(await limits()).toMatchObject(tight);
 		expect(await limits(), "a config that can't be read").toMatchObject(tight);
 		expect(await limits(), "values out of bounds").toMatchObject(tight);
 		expect(await limits(), "a config that sets none").toMatchObject({
+			atOnce: 1,
 			youngRoundBytes: 4 * 1024 ** 3,
 			freeFloorPercent: 60,
 		});
