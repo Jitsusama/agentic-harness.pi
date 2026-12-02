@@ -225,41 +225,51 @@ describe("an ask sent home", () => {
 		expect(heard.at(-1)).toEqual({ kind: HOME_ASK_WANT, said: null });
 	});
 
-	it("takes an id of its own when an ask left standing is still there, so that one's answer is never read as its own", async () => {
-		vi.useFakeTimers();
+	it("is not sent while an ask already stands, which keeps its want and takes its own answer", async () => {
 		const { heard, wants } = bound();
 		const signal = new AbortController().signal;
-		const left = askHome(bodyOf(ask()), wants, signal, 60_000);
+		const out = askHome(bodyOf(ask()), wants, signal, 60_000);
 		const first = standingId(heard);
-		vi.advanceTimersByTime(5);
-		const next = askHome(
+		const said = heard.length;
+
+		const next = await askHome(
 			bodyOf(ask({ why: "To read another list." })),
 			wants,
 			signal,
 			60_000,
 		);
-		const line = JSON.stringify({ state: "ran", exit: 0, why: "" });
 
-		expect(heard[1], "the ask left standing was ended").toEqual({
-			kind: HOME_ASK_WANT,
-			said: null,
+		expect(next, "the second ask").toEqual({ kind: "busy" });
+		expect(heard, "nothing more was said of the want").toHaveLength(said);
+		const took = wants.answer?.(first, {
+			other: JSON.stringify({ state: "ran", exit: 0, why: "" }),
 		});
-		const second = standingId(heard.slice(2));
-		expect(second, "the new ask's id").not.toBe(first);
-		expect(
-			wants.answer?.(first, { other: line }),
-			"an answer to the ask that was left",
-		).toBe(false);
-		expect(
-			wants.answer?.(second, { other: line }),
-			"an answer to this ask",
-		).toBe(true);
-		expect((await next).kind).toBe("answered");
-		vi.advanceTimersByTime(60_000);
-		expect((await left).kind, "the ask left ends on its own time").toBe(
-			"unanswered",
-		);
+		expect(took, "the ask already out took no answer").toBe(true);
+		expect(await out, "the ask already out").toEqual({
+			kind: "answered",
+			answer: { state: "ran", exit: 0, why: "" },
+		});
 	});
+
+	it.each([
+		[
+			"a mark that isn't shown as it is",
+			{ why: "To read it.\u200b" },
+			/isn't shown as it is/,
+		],
+		[
+			"an item longer than a reference runs",
+			{ item: `op://Work/${"x".repeat(200)}/token` },
+			/item runs past/,
+		],
+	])(
+		"is refused here for %s, as the filing at home would refuse it",
+		(_what, over, why) => {
+			const made = homeAskBody(ask(over));
+
+			expect("refused" in made && made.refused).toMatch(why);
+		},
+	);
 
 	it("ends garbled on a line that is no answer, rather than waiting past it", async () => {
 		const asked = ask();

@@ -21,7 +21,8 @@
  * It's refused, before anything reaches Joel's screen: while this
  * session's commands run outside the fence, which is what keeps an
  * agent's command from reaching the asks folder or the daemon's socket
- * itself; inside a script, which can't hand the wait off; while the
+ * itself, unless the ask goes to another machine, where there are no
+ * asks here for a fence to keep; inside a script, which can't hand the wait off; while the
  * session already has an ask waiting; and for the same item and command
  * within an hour of Joel's no.
  */
@@ -266,6 +267,12 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 								owned,
 								WAITS_MS + minutes * 60 * 1000 + GRACE_MS + CROSSING_MS,
 							);
+							if (waited.kind === "busy") {
+								return said(
+									"This session already has an ask waiting on Joel; wait for its answer before asking again.",
+									true,
+								);
+							}
 							if (waited.kind === "stopped") {
 								return said(
 									"The ask was taken back before an answer came from Joel's machine.",

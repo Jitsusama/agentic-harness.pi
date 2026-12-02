@@ -38,7 +38,8 @@
  * so it reads as that node's, never an orchestrator's. One act is taken
  * from the machine: an `answer` in words to a want that is a secret ask
  * sent home (`secret-ask@…`), since how such an ask ended is the home
- * node's to say and never the person's. Anything running
+ * node's to say; an answer to one naming the person or nobody is not
+ * taken. Anything running
  * as the person that reaches the inbox can write either, so the name says
  * whom the steer claims, not who wrote it. The
  * session going by that address takes it by renaming it again, so two
@@ -163,6 +164,17 @@ export function isPersonsTalk(
 /** How the id of a want that is a secret ask sent home opens. */
 const SECRET_ASK_WANT = `${HOME_ASK_WANT}@`;
 
+/** Whether a steer answers a want that is a secret ask sent home. */
+function answersSecretAsk(parsed: object): boolean {
+	return (
+		"act" in parsed &&
+		parsed.act === "answer" &&
+		"want" in parsed &&
+		typeof parsed.want === "string" &&
+		parsed.want.startsWith(SECRET_ASK_WANT)
+	);
+}
+
 /**
  * Whether a steer is the machine's answer, in words, to a want that is
  * a secret ask sent home: the one act taken from other than the person.
@@ -170,11 +182,7 @@ const SECRET_ASK_WANT = `${HOME_ASK_WANT}@`;
 function endsSecretAsk(parsed: object, from: string): boolean {
 	return (
 		from === FROM_MACHINE &&
-		"act" in parsed &&
-		parsed.act === "answer" &&
-		"want" in parsed &&
-		typeof parsed.want === "string" &&
-		parsed.want.startsWith(SECRET_ASK_WANT) &&
+		answersSecretAsk(parsed) &&
 		"other" in parsed &&
 		!("value" in parsed)
 	);
@@ -295,11 +303,13 @@ export function steerFrom(
 		};
 	}
 	// Only the person may pause, resume, stop, park, close, carry or move a
-	// session, and the machine may only say how a secret ask sent home ended.
+	// session, and only the machine may say how a secret ask sent home ended.
 	const asked =
 		"act" in parsed &&
 		isSteerAct(parsed.act) &&
-		(isFromPerson(from) || endsSecretAsk(parsed, from))
+		(answersSecretAsk(parsed)
+			? endsSecretAsk(parsed, from)
+			: isFromPerson(from))
 			? parsed.act
 			: undefined;
 	const goes = "to" in parsed ? parsed.to : undefined;

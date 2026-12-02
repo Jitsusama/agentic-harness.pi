@@ -28,7 +28,12 @@ import {
 	type Wants,
 	wholeAsk,
 } from "../session/wants.ts";
-import { ROOM_ASK_KIND, type RoomAnswer, type RoomAsk } from "./room-ask.ts";
+import {
+	ROOM_ASK_KIND,
+	type RoomAnswer,
+	type RoomAsk,
+	roomAskOf,
+} from "./room-ask.ts";
 import { refusalAtHome } from "./secret-ask.ts";
 import { scrubSecrets } from "./secrets.ts";
 
@@ -94,6 +99,9 @@ export function homeAskBody(
 	if (wholeAsk(body, HOME_ASK_SAID) !== body) {
 		return { refused: "the ask's words wouldn't reach home as they are" };
 	}
+	// What home's filing would refuse of the body itself, said here too.
+	const read = roomAskOf(body);
+	if ("refused" in read) return { refused: read.refused };
 	return { body };
 }
 
@@ -129,7 +137,8 @@ export type HomeWaited =
 	| { readonly kind: "answered"; readonly answer: RoomAnswer }
 	| { readonly kind: "garbled" }
 	| { readonly kind: "stopped" }
-	| { readonly kind: "unanswered" };
+	| { readonly kind: "unanswered" }
+	| { readonly kind: "busy" };
 
 /**
  * Says `body` as a secret-ask want on `wants`, and waits for the line
@@ -137,7 +146,9 @@ export type HomeWaited =
  * `withinMs` passes with none. The want is lowered however the wait
  * ends, which is the sign at home to take the ask back. A line that is
  * no answer ends the wait as garbled rather than being waited past,
- * since the want takes one answer.
+ * since the want takes one answer. Where a secret ask already stands
+ * the wait ends busy at once and nothing is said, so that ask keeps
+ * its want and its answer.
  */
 export function askHome(
 	body: string,
@@ -162,16 +173,19 @@ export function askHome(
 			end({ kind: "stopped" });
 			return;
 		}
+		// A want of a kind still standing is raised again under the id it
+		// has, so an ask already out would lend this one its id, and home's
+		// answer to that ask would be read as this one's. The wants outlive
+		// a reload, which whatever else guards a second ask may not, so the
+		// ask already out keeps its want and this one is not sent.
+		if (wants.stands?.(HOME_ASK_WANT) === true) {
+			end({ kind: "busy" });
+			return;
+		}
 		signal.addEventListener("abort", stopped, { once: true });
 		// Past this nobody at home is answering, so the want is lowered
 		// rather than left standing. The timer is the deadline, not a poll.
 		timer = setTimeout(() => end({ kind: "unanswered" }), withinMs);
-		// A want of a kind still standing is raised again under its own id,
-		// so an ask left by a wait that lost its session would lend this one
-		// its id, and home's answer to that ask would be read as this one's.
-		// Ending it first gives this ask an id of its own, and takes the
-		// other back at home.
-		wants.end(HOME_ASK_WANT);
 		lower = wants.raise(
 			HOME_ASK_WANT,
 			HOME_ASK_SAID,

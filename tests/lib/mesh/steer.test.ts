@@ -430,6 +430,14 @@ describe("the steer inbox", () => {
 			"a peer answers nothing",
 		).toBeUndefined();
 		expect(
+			answer({ from: "joel" }),
+			"how it ended isn't the person's to say",
+		).toBeUndefined();
+		expect(
+			answer({ from: undefined }),
+			"nor a steer's that names nobody",
+		).toBeUndefined();
+		expect(
 			steerFrom(
 				JSON.stringify({ act: "stop", from: "machine", want, other: line }),
 				"f",

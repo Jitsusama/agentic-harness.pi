@@ -62,9 +62,11 @@ as any ask is, and ends saying no answer came back.
 
 ## What It Refuses
 
-- Any ask while the session's commands run outside the agent fence, since
-  the fence is what keeps an agent's command from the asks folder and the
-  daemon's socket.
+- Any ask filed on this machine while the session's commands run outside
+  the agent fence, since the fence is what keeps an agent's command from
+  the asks folder and the daemon's socket. An ask sent home is held to no
+  fence here: this machine has no asks to keep, and home holds what
+  arrives as a stranger's.
 - A call from inside a script, which can't hand the wait off.
 - A second ask while one waits, so a looping agent can't stack lines on
   Joel's screen.

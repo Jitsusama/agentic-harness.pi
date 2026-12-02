@@ -268,6 +268,8 @@ export interface Wants {
 	resay?(lower: () => void, said: string, asked?: string): boolean;
 	/** End every raising of this kind, as the person's answer does. */
 	end(kind: WantKind): void;
+	/** Whether a want of this kind stands. */
+	stands?(kind: WantKind): boolean;
 	/**
 	 * Give the want `id` names an answer from away from its panel,
 	 * answering whether a panel took it. Nothing takes one for a want
@@ -439,6 +441,7 @@ export function createWants(): Wants {
 			return lower;
 		},
 		end,
+		stands: (kind) => standing.has(kind),
 		answer(id, given) {
 			for (const [kind, want] of standing) {
 				if (wantId(kind, want.since) !== id) continue;
