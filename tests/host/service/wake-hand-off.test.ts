@@ -3,7 +3,7 @@
  * Long because every case drives the one fake hand-off and host built above, which a split would copy.
  */
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -135,6 +135,7 @@ function backendWith(
 	said: string[] = [],
 	handOffRecheckMs?: number,
 	handOffsUnsettled?: readonly RosterEntry[],
+	now?: () => Date,
 ) {
 	return hostBackend({
 		identity: { key: host.key, owner: host.owner },
@@ -145,6 +146,7 @@ function backendWith(
 		say: (line) => said.push(line),
 		...(handOffRecheckMs === undefined ? {} : { handOffRecheckMs }),
 		...(handOffsUnsettled === undefined ? {} : { handOffsUnsettled }),
+		...(now === undefined ? {} : { now }),
 	});
 }
 
@@ -257,6 +259,36 @@ describe("a message's wake of a parked background conversation", () => {
 		).toContain(sessionId);
 		expect(notes.size, "its hand-off settled").toBe(0);
 		expect(said.join("\n")).toContain("no node answered");
+	});
+
+	// Council 000119, A: a drop that failed left it claimed and noted,
+	// though this host still held it, so a later close kept a wrong record.
+	it("resumes it here, its claim and note undone, when letting it go fails", async () => {
+		const fake = engine({
+			dropped: vi.fn(() => Promise.reject(new Error("the engine was busy"))),
+		});
+		const { handOff, started, notes } = handing();
+		const said: string[] = [];
+		const backend = backendWith(fake, handOff, said);
+		const sessionId = await parked(backend);
+
+		await backend.wake(sessionId, true);
+
+		expect(started, "no hold's pi was started").toEqual([]);
+		expect(notes.size, "its note was undone").toBe(0);
+		expect(fake.resume).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ sessionId }),
+			true,
+		);
+		expect(
+			roster.entries().map((one) => one.sessionId),
+			"still on the roster",
+		).toContain(sessionId);
+		expect(said.join("\n")).toContain("the engine was busy");
+		await expect(
+			backend.execute({ v: 1, id: "c", op: "close", sessionId }),
+			"an end after is no longer refused as handed away",
+		).resolves.toBeDefined();
 	});
 
 	// Council 000097, B: a timeout or a late failure may leave a hold
@@ -570,7 +602,15 @@ describe("a message's wake of a parked background conversation", () => {
 		const fake = engine({ prepare: vi.fn(async () => conversation) });
 		const { handOff } = handing({ runs: false });
 		const said: string[] = [];
-		const backend = backendWith(fake, handOff, said, 60_000);
+		let clock = Date.now();
+		const backend = backendWith(
+			fake,
+			handOff,
+			said,
+			60_000,
+			undefined,
+			() => new Date(clock),
+		);
 		const { sessionId } = parseOpenResult(
 			await backend.execute({
 				v: 1,
@@ -585,6 +625,7 @@ describe("a message's wake of a parked background conversation", () => {
 		await expect(
 			backend.execute({ v: 1, id: "c", op: "close", sessionId }),
 		).rejects.toThrow("closed as asked");
+		clock += 60_000;
 
 		await backend.execute({
 			v: 1,
@@ -595,6 +636,58 @@ describe("a message's wake of a parked background conversation", () => {
 		});
 
 		expect(said.join("\n")).toContain("was not done");
+	});
+
+	// Council 000119, C: an adopt took it back on one read of an empty list
+	// moments after its hold's start answered, where that hold may yet run it.
+	it("takes back by an adopt only a recheck's while after its hold's start answered", async () => {
+		const conversation = {
+			sessionId: randomUUID(),
+			file: join(dir, "answered.jsonl"),
+			cwd: "/work",
+		};
+		const fake = engine({ prepare: vi.fn(async () => conversation) });
+		const { handOff } = handing({ runs: false });
+		let clock = Date.now();
+		const backend = backendWith(
+			fake,
+			handOff,
+			[],
+			60_000,
+			undefined,
+			() => new Date(clock),
+		);
+		const { sessionId } = parseOpenResult(
+			await backend.execute({
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: "/work",
+				attended: false,
+			}),
+		);
+		await host.stop(sessionId, "parked while idle");
+		await backend.wake(sessionId, true);
+		const adopt = {
+			v: 1,
+			op: "adopt",
+			sessionFile: conversation.file,
+			attended: false,
+		} as const;
+
+		await expect(
+			backend.execute({ ...adopt, id: "a" }),
+			"refused while its hold may yet take it",
+		).rejects.toThrow("answered moments ago");
+		expect(roster.entries().map((one) => one.sessionId)).not.toContain(
+			sessionId,
+		);
+		clock += 60_000;
+		await backend.execute({ ...adopt, id: "a1" });
+		expect(
+			roster.entries().map((one) => one.sessionId),
+			"held here once a recheck's while has passed",
+		).toContain(sessionId);
 	});
 
 	// Council 000037, F: letting it go would close the window under the person.
@@ -659,6 +752,50 @@ describe("a message's wake of a parked background conversation", () => {
 			roster.entries().map((one) => one.sessionId),
 			"held here once its hold is gone",
 		).toContain(sessionId);
+	});
+
+	// Council 000119, B: an adopt naming the log through a link missed the
+	// hand-off's record, so it was judged outside the hand-off's turn.
+	it("knows a handed-off log an adopt names through a link", async () => {
+		const conversation = {
+			sessionId: randomUUID(),
+			file: join(dir, "linked.jsonl"),
+			cwd: "/work",
+		};
+		await writeFile(conversation.file, "");
+		const link = join(dir, "link.jsonl");
+		await symlink(conversation.file, link);
+		const fake = engine({ prepare: vi.fn(async () => conversation) });
+		const { handOff } = handing({ runs: true });
+		const looks = vi.spyOn(handOff, "runs");
+		const backend = backendWith(fake, handOff);
+		const { sessionId } = parseOpenResult(
+			await backend.execute({
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: "/work",
+				attended: false,
+			}),
+		);
+		await host.stop(sessionId, "parked while idle");
+		await backend.wake(sessionId, true);
+		const before = looks.mock.calls.length;
+
+		await expect(
+			backend.execute({
+				v: 1,
+				id: "a",
+				op: "adopt",
+				sessionFile: link,
+				attended: false,
+			}),
+		).rejects.toThrow("still runs it");
+		expect(
+			fake.prepare,
+			"judged before anything is prepared",
+		).toHaveBeenCalledOnce();
+		expect(looks.mock.calls.length - before, "one read, in its turn").toBe(1);
 	});
 
 	// Council 000037, B: a killed host's start may have left a hold that shows yet.

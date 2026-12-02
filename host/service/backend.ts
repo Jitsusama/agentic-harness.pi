@@ -6,6 +6,7 @@
  * hand-off to a hold of its own is noted where the next start reads it, so a
  * crash at any step leaves it held for the next start rather than lost.
  */
+import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { getHeapStatistics } from "node:v8";
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
@@ -459,6 +460,11 @@ export function hostBackend(options: {
 	// hold had, it ends as asked rather than resuming (council 000037, C).
 	const rechecking = new Set<string>();
 	const endedAway = new Map<string, string>();
+	// When each hand-off whose start answered had it, its hold unlisted:
+	// an adopt takes it back only a recheck's while on, as the recheck
+	// itself resumes it (council 000119, C).
+	const answeredAt = new Map<string, number>();
+	const recheckMs = options.handOffRecheckMs ?? HAND_OFF_RECHECK_MS;
 	// Each open or adopt from its roster hold until its start has settled.
 	// The engine lists a conversation as it registers it, seconds before
 	// its screen exists, and a join in place takes a listed conversation as
@@ -579,8 +585,24 @@ export function hostBackend(options: {
 		// (council 000242, B).
 		handedAway.set(sessionId, entry);
 		engine.handsOn?.(sessionId);
-		await engine.dropped?.(sessionId, asked);
-		await roster.drop(sessionId);
+		try {
+			await engine.dropped?.(sessionId, asked);
+			await roster.drop(sessionId);
+		} catch (error) {
+			// Not let go, so no hold's pi is started: the claim and its note
+			// are undone, and it is held here to resume as before (council
+			// 000119, A).
+			try {
+				await roster.hold(entry);
+			} finally {
+				handedAway.delete(sessionId);
+				handOff.settled(sessionId);
+			}
+			options.say?.(
+				`${named}: it couldn't be let go here (${messageOf(error)}), so it resumes here`,
+			);
+			return false;
+		}
 		let failed: string | undefined;
 		try {
 			await handOff.start(entry);
@@ -599,6 +621,7 @@ export function hostBackend(options: {
 			);
 			return true;
 		}
+		if (failed === undefined) answeredAt.set(sessionId, now().getTime());
 		if (runs === undefined) {
 			// Never resumed here beside a hold it may have (council 000097,
 			// B): its record stays, and its list is read again a while on, so an
@@ -655,6 +678,7 @@ export function hostBackend(options: {
 		const done = () => {
 			rechecking.delete(sessionId);
 			endedAway.delete(sessionId);
+			answeredAt.delete(sessionId);
 		};
 		const again = async (): Promise<boolean> => {
 			// Taken back meanwhile, by an adopt here, or the host is stopping,
@@ -713,7 +737,7 @@ export function hostBackend(options: {
 						`${named}: its hand-off couldn't be looked at again or resumed (${messageOf(error)}); a record it kept is settled at the host's next start`,
 					),
 				);
-		}, options.handOffRecheckMs ?? HAND_OFF_RECHECK_MS).unref();
+		}, recheckMs).unref();
 	}
 
 	// A window's attach: answered once its conversation can be shown, the
@@ -886,10 +910,22 @@ export function hostBackend(options: {
 		request: OpenRequest | AdoptRequest,
 	): RosterEntry | undefined {
 		if (request.op !== "adopt") return undefined;
-		const file = resolve(request.sessionFile);
+		// By the file itself, so an adopt naming its log through a link
+		// still waits on the hand-off's turn (council 000119, B).
+		const file = itself(request.sessionFile);
 		for (const entry of handedAway.values())
-			if (resolve(entry.file) === file) return entry;
+			if (itself(entry.file) === file) return entry;
 		return undefined;
+	}
+
+	/** The path a file is at once every link is followed, or as named. */
+	function itself(path: string): string {
+		try {
+			return realpathSync(path);
+		} catch {
+			// A log not on disk yet has no links to follow; its path is its own.
+			return resolve(path);
+		}
 	}
 
 	// The engine refuses an adopt of a file it holds, but only as an
@@ -1057,6 +1093,15 @@ export function hostBackend(options: {
 		const runs = await options.handOff.runs(entry);
 		// Taken back, or resumed by a recheck, while the list was read.
 		if (!handedAway.has(sessionId)) return;
+		const answered = answeredAt.get(sessionId);
+		if (
+			runs === false &&
+			answered !== undefined &&
+			now().getTime() - answered < recheckMs
+		)
+			throw new Error(
+				`Conversation ${sessionId} was handed to a hold of its own whose start answered moments ago, which may run it before mycelium lists it, so it isn't opened here beside it; ask again in a minute`,
+			);
 		if (runs !== false)
 			throw new Error(
 				runs
@@ -1067,6 +1112,7 @@ export function hostBackend(options: {
 		handedAway.delete(sessionId);
 		rechecking.delete(sessionId);
 		endedAway.delete(sessionId);
+		answeredAt.delete(sessionId);
 		options.handOff.settled(sessionId);
 		// Council 000162, C: the end its refusal promised is never done now.
 		if (ended !== undefined)
