@@ -13,7 +13,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { macRoundsAtOnce } from "../../../../extensions/review-integration/roster.ts";
+import {
+	type MacLimits,
+	macLimits,
+	macRoundsAtOnce,
+} from "../../../../extensions/review-integration/roster.ts";
 import {
 	type RunningRound,
 	SETTLED_AFTER_MS,
@@ -45,8 +49,8 @@ function oneFor(minutes: number): () => Promise<readonly RunningRound[]> {
 }
 
 /** A config's `review.mac.roundsAtOnce` of `said`, as a round reads it. */
-function atOnce(said: unknown): () => Promise<number> {
-	return async () => macRoundsAtOnce({ roundsAtOnce: said });
+function atOnce(said: unknown): () => Promise<MacLimits> {
+	return async () => macLimits({ roundsAtOnce: said });
 }
 
 /** A Mac reading `free`% free, whose own bar finds room. */
@@ -285,6 +289,41 @@ describe("the room a round reads", () => {
 			expect(await room.short()).toBeUndefined();
 		});
 
+		// 1OGSE7, 1 December: at 83% free with no swap, the 4 GiB and the
+		// 60% set when the Mac had swapped made its starts come in bursts.
+		it("starts a second beside a young one where review.mac lowers the share and the floor", async () => {
+			const young = oneFor(1);
+			configHolds({ mac: { roundsAtOnce: 2 } });
+			const held = await roundRoom(
+				"darwin",
+				() => roomyMacAt(62).room,
+				young,
+			).short();
+			expect(held?.said, "held at the defaults").toContain(
+				"only at 60% free or more",
+			);
+
+			configHolds({
+				mac: { roundsAtOnce: 2, youngRoundGB: 0, freeFloorPercent: 50 },
+			});
+			const room = roundRoom("darwin", () => roomyMacAt(55).room, young);
+
+			expect(await room.short()).toBeUndefined();
+			expect(await room.quiet?.(), "never quiet beside a young round").toBe(
+				false,
+			);
+		});
+
+		it("holds at its own floor where review.mac raises it", async () => {
+			configHolds({ mac: { roundsAtOnce: 2, freeFloorPercent: 80 } });
+			const room = roundRoom("darwin", () => roomyMacAt(75).room, oneFor(30));
+
+			const held = await room.short();
+
+			expect(held?.readings).toEqual(["the Mac's memory"]);
+			expect(held?.said).toContain("only at 80% free or more");
+		});
+
 		it("holds one at a time where it sits outside review.mac, or the config says nothing", async () => {
 			for (const review of [{ roundsAtOnce: 2 }, { mac: {} }, undefined]) {
 				configHolds(review);
@@ -329,7 +368,7 @@ describe("the room a round reads", () => {
 			settledFive,
 			async () => {
 				capAsked = true;
-				return 1;
+				return macLimits({ roundsAtOnce: 1 });
 			},
 			TAKES,
 			async (keeps) => {
@@ -383,6 +422,42 @@ describe("the room a round reads", () => {
 				for: "2 rounds whose reviewers may not have loaded (council-new, council-young)",
 			},
 		]);
+	});
+});
+
+describe("what a Mac's config sets of starting rounds beside each other", () => {
+	it("is the share and floor it sets, within their bounds", () => {
+		expect(
+			macLimits({ roundsAtOnce: 3, youngRoundGB: 2, freeFloorPercent: 45 }),
+		).toEqual({
+			atOnce: 3,
+			youngRoundBytes: 2 * 1024 ** 3,
+			freeFloorPercent: 45,
+		});
+		expect(macLimits({ youngRoundGB: 0, freeFloorPercent: 0 })).toMatchObject({
+			youngRoundBytes: 0,
+			freeFloorPercent: 0,
+		});
+	});
+
+	it("is 4 GiB and 60% where it sets none, or a value out of bounds", () => {
+		const defaults = { youngRoundBytes: 4 * 1024 ** 3, freeFloorPercent: 60 };
+		expect(macLimits(undefined)).toEqual({ atOnce: 1, ...defaults });
+		for (const bad of [-1, "2", Number.NaN, null, true]) {
+			expect(
+				macLimits({ youngRoundGB: bad, freeFloorPercent: bad }),
+				String(bad),
+			).toMatchObject(defaults);
+		}
+		expect(macLimits({ youngRoundGB: 65 }).youngRoundBytes).toBe(
+			defaults.youngRoundBytes,
+		);
+		expect(macLimits({ freeFloorPercent: 101 }).freeFloorPercent).toBe(60);
+		expect(macLimits({ youngRoundGB: 64, freeFloorPercent: 100 })).toEqual({
+			atOnce: 1,
+			youngRoundBytes: 64 * 1024 ** 3,
+			freeFloorPercent: 100,
+		});
 	});
 });
 

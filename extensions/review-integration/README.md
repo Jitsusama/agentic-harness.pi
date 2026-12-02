@@ -441,6 +441,13 @@ waits its own 10 minutes. The wait starts over after a minute with
 no round looking, as while each waits behind a running round. On 25 November a Mac swapped hard while rounds still
 started on it, and Joel's window froze; on 26 November two rounds
 ran on it at once.
+The 4 GB and the 60% are a Mac's defaults, set when the work Mac
+had swapped: `youngRoundGB` under `mac` sets the GiB kept back for
+each round under 3 minutes in (0 to 64) and `freeFloorPercent` the
+free share another round starts on (0 to 100), read at each look as
+`roundsAtOnce` is, a value out of bounds reading as the default. On
+1 December the Mac read 83% free with no swap at 16 rounds while
+its starts still came in bursts.
 Rounds with the same first ask, as two sessions' rounds on one
 change always have, take their turns by ticket id, so every look
 agrees which is ahead. A

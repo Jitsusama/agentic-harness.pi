@@ -116,9 +116,12 @@ export const ROUND_TAKES_BYTES = 4 * 1024 ** 3;
  * a whole percent rounded up; the whole of it where the machine's
  * memory can't be read, so a young round then holds every start.
  */
-export function roundTakesPercent(totalBytes: number): number {
+export function roundTakesPercent(
+	totalBytes: number,
+	takesBytes: number = ROUND_TAKES_BYTES,
+): number {
 	if (!(totalBytes > 0)) return 100;
-	return Math.ceil((ROUND_TAKES_BYTES / totalBytes) * 100);
+	return Math.ceil((takesBytes / totalBytes) * 100);
 }
 
 /**
@@ -416,10 +419,11 @@ export async function macQuiet(
 	running: readonly RunningRound[],
 	freePercent: () => Promise<number | undefined>,
 	takes: number = roundTakesPercent(totalmem()),
+	floor: number = LEAST_FREE_FOR_ANOTHER_PERCENT,
 ): Promise<boolean> {
 	if (!running.every(settled)) return false;
 	const free = await freePercent();
-	return free !== undefined && free - takes >= LEAST_FREE_FOR_ANOTHER_PERCENT;
+	return free !== undefined && free - takes >= floor;
 }
 
 /**
@@ -431,12 +435,14 @@ export async function macQuiet(
  * leave out; then the same bar on the reading alone,
  * or none to be had. With no round running nothing here holds it, and
  * `freePercent` is asked only once the count lets a start through.
+ * `floor` stands for that bar where a config sets its own.
  */
 export async function roundsHeld(
 	running: readonly RunningRound[],
 	atOnce: number,
 	freePercent: () => Promise<number | undefined>,
 	takes: number = roundTakesPercent(totalmem()),
+	floor: number = LEAST_FREE_FOR_ANOTHER_PERCENT,
 ): Promise<RoundsHeld | undefined> {
 	if (running.length === 0) return undefined;
 	if (running.length >= atOnce) {
@@ -446,21 +452,21 @@ export async function roundsHeld(
 	const young = running.filter((round) => !settled(round));
 	if (free !== undefined && young.length > 0) {
 		const kept = young.length * takes;
-		if (free - kept < LEAST_FREE_FOR_ANOTHER_PERCENT) {
+		if (free - kept < floor) {
 			return {
 				by: "young",
-				said: `${youngSaid(young)}; this Mac reads ${free}% free, ${Math.max(0, free - kept)}% once ${kept}% is kept back for ${young.length === 1 ? "it" : "them"}, and another round starts beside ${running.length} running only at ${LEAST_FREE_FOR_ANOTHER_PERCENT}% free or more`,
+				said: `${youngSaid(young)}; this Mac reads ${free}% free, ${Math.max(0, free - kept)}% once ${kept}% is kept back for ${young.length === 1 ? "it" : "them"}, and another round starts beside ${running.length} running only at ${floor}% free or more`,
 			};
 		}
 	}
-	if (free === undefined || free < LEAST_FREE_FOR_ANOTHER_PERCENT) {
+	if (free === undefined || free < floor) {
 		const reads =
 			free === undefined
 				? "this Mac's free memory can't be read"
 				: `this Mac reads ${free}% free`;
 		return {
 			by: "free",
-			said: `${reads}, and another round starts beside ${running.length} running only at ${LEAST_FREE_FOR_ANOTHER_PERCENT}% free or more`,
+			said: `${reads}, and another round starts beside ${running.length} running only at ${floor}% free or more`,
 		};
 	}
 	return undefined;
