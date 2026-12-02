@@ -418,16 +418,117 @@ describe("merging", () => {
 	});
 });
 
+/** The request's answer, then the pull request's list read back. */
+function reviewerAnswers(listed: unknown) {
+	return [
+		{ when: ["--method", "POST", "requested_reviewers"], stdout: "{}" },
+		{ when: ["requested_reviewers"], stdout: JSON.stringify(listed) },
+	];
+}
+
 describe("requesting reviewers", () => {
-	it("sends the people asked for", async () => {
-		const { exec, calls } = fakeExec([
-			{ when: ["requested_reviewers"], stdout: "{}" },
-		]);
+	it("sends the people asked for, and believes it once they're listed", async () => {
+		const { exec, calls } = fakeExec(
+			reviewerAnswers({
+				users: [{ login: "Wren" }, { login: "finch" }],
+				teams: [],
+			}),
+		);
 
 		await githubAuthoring(exec).requestReviewers?.(ref, ["wren", "finch"]);
 
 		const sent = JSON.parse(calls[0]?.input ?? "{}") as Record<string, unknown>;
-		expect(sent.reviewers).toEqual(["wren", "finch"]);
+		expect(sent).toEqual({ reviewers: ["wren", "finch"] });
+		expect(calls[1]?.args).toEqual([
+			"api",
+			"repos/o/r/pulls/7/requested_reviewers",
+		]);
+	});
+
+	it("sends a team of the repo's organization as a team, by its slug", async () => {
+		// The 1 December miss: `Shopify/acheloians` went as a login, and
+		// GitHub added nobody.
+		const { exec, calls } = fakeExec(
+			reviewerAnswers({
+				users: [{ login: "wren" }],
+				teams: [{ slug: "acheloians" }],
+			}),
+		);
+
+		await githubAuthoring(exec).requestReviewers?.(ref, [
+			"@wren",
+			"O/acheloians",
+		]);
+
+		const sent = JSON.parse(calls[0]?.input ?? "{}") as Record<string, unknown>;
+		expect(sent).toEqual({
+			reviewers: ["wren"],
+			team_reviewers: ["acheloians"],
+		});
+	});
+
+	it("says who wasn't added when the pull request doesn't list them", async () => {
+		const { exec } = fakeExec(
+			reviewerAnswers({ users: [{ login: "wren" }], teams: [] }),
+		);
+
+		const asking = githubAuthoring(exec).requestReviewers?.(ref, [
+			"wren",
+			"o/acheloians",
+		]);
+
+		await expect(asking).rejects.toThrow(
+			/^asked wren; o\/r doesn't list o\/acheloians as requested/,
+		);
+	});
+
+	it("reads an answer of another shape as listing nobody", async () => {
+		const { exec } = fakeExec(reviewerAnswers({ users: "wren" }));
+
+		await expect(
+			githubAuthoring(exec).requestReviewers?.(ref, ["wren"]),
+		).rejects.toThrow(/^asked nobody; o\/r doesn't list wren/);
+	});
+
+	it("asks no team of another organization, and says so", async () => {
+		const { exec, calls } = fakeExec(
+			reviewerAnswers({ users: [{ login: "wren" }], teams: [] }),
+		);
+
+		const asking = githubAuthoring(exec).requestReviewers?.(ref, [
+			"wren",
+			"elsewhere/owls",
+		]);
+
+		await expect(asking).rejects.toThrow(
+			/^asked wren; elsewhere\/owls is a team of another organization/,
+		);
+		const sent = JSON.parse(calls[0]?.input ?? "{}") as Record<string, unknown>;
+		expect(sent).toEqual({ reviewers: ["wren"] });
+	});
+
+	it("sends nothing when every team named is another organization's", async () => {
+		const { exec, calls } = fakeExec(reviewerAnswers({}));
+
+		await expect(
+			githubAuthoring(exec).requestReviewers?.(ref, ["elsewhere/owls"]),
+		).rejects.toThrow(/^asked nobody; elsewhere\/owls is a team/);
+		expect(calls).toEqual([]);
+	});
+
+	it("says what GitHub said when it refuses the request", async () => {
+		const { exec } = fakeExec([
+			{
+				when: ["requested_reviewers"],
+				code: 1,
+				stderr:
+					"gh: Reviews may only be requested from collaborators. (HTTP 422)",
+			},
+		]);
+
+		await expect(
+			githubAuthoring(exec).requestReviewers?.(ref, ["o/acheloians"]),
+		).rejects.toThrow(/Reviews may only be requested from collaborators/);
 	});
 
 	it("asks nobody when the list is empty", async () => {

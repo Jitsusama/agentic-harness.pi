@@ -33,6 +33,11 @@ import type {
 } from "../../provider.ts";
 import { githubChange, ownerRepoFromKey } from "./claims.ts";
 import { labelsAndAssignees } from "./fields.ts";
+import {
+	reviewerRequest,
+	reviewersMissing,
+	reviewersRefused,
+} from "./reviewers.ts";
 
 /** `owner/name`, as every GitHub route wants it. */
 function slugOf(repo: RepoLocator): string {
@@ -491,12 +496,43 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 			// GitHub accepts an empty request and does nothing with it,
 			// which would leave a caller believing it asked somebody.
 			if (actors.length === 0) return;
-			await send(
-				"POST",
-				`repos/${slugOf(ref.repo)}/pulls/${ref.id}/requested_reviewers`,
-				{ reviewers: actors },
-				`requesting reviewers on pull request ${ref.id}`,
-			);
+			const slug = slugOf(ref.repo);
+			const route = `repos/${slug}/pulls/${ref.id}/requested_reviewers`;
+			const request = reviewerRequest(actors, slug.split("/")[0] ?? "");
+			if (request.askedAs.size > 0) {
+				await send(
+					"POST",
+					route,
+					{
+						...(request.users.length > 0 ? { reviewers: request.users } : {}),
+						...(request.teams.length > 0
+							? { team_reviewers: request.teams }
+							: {}),
+					},
+					`requesting reviewers on pull request ${ref.id}`,
+				);
+			}
+			// GitHub has answered a request it didn't carry out as if it had,
+			// so the pull request's own list is what says who was asked.
+			const missing =
+				request.askedAs.size > 0
+					? reviewersMissing(
+							request,
+							JSON.parse(
+								await run(
+									exec,
+									"gh",
+									["api", route],
+									`reading the reviewers requested on pull request ${ref.id}`,
+								),
+							),
+						)
+					: [];
+			if (missing.length > 0 || request.elsewhere.length > 0) {
+				throw new Error(
+					reviewersRefused(actors, missing, request.elsewhere, slug),
+				);
+			}
 		},
 	};
 
