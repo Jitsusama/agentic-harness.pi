@@ -218,6 +218,10 @@ describe("a folder read as asked", () => {
 		]);
 		expect(listingsHere() - before, "which no listing needs").toBe(1);
 
+		// Back to the real clock, so each change below is as fresh as it is
+		// live: two in one kernel tick can share a folder time, and then
+		// only the guard on a just-changed folder lists it, as it should.
+		vi.setSystemTime(vi.getRealSystemTime());
 		put("b.txt", "second");
 		expect(wordsOf(folder.files()).sort(), "a file come").toEqual([
 			"rewritten in place",
