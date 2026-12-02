@@ -16,6 +16,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { FenceKind } from "../../mesh/presence.ts";
+import { steerInboxes } from "../../mesh/worker-socket.ts";
 import { ownFleetRuns } from "../../subagent/fleet-reach.ts";
 import {
 	FENCE,
@@ -233,10 +234,12 @@ function fenceRefusal(
 	makeScratches();
 	const scratch = questScratch(place.env.TMPDIR);
 	const runtimeDir = fenceRuntimeDir(place.env);
+	const inboxes = steerInboxes(place.env);
 	const fence = {
 		home: place.home,
 		runtimeDir,
 		cwd: place.cwd,
+		...(inboxes ? { steerInboxes: inboxes } : {}),
 		ownGitFolder: treeGit(place.cwd, place.home)?.gitDir,
 		heldWorktrees: heldWorktrees(trees.held),
 		scratch,

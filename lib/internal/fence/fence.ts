@@ -138,15 +138,32 @@ function workerFolderArgs(
  * call, which the gate would take as his (council 000010, A). The room's
  * own folder is bound whether or not this session was told of it.
  */
-function steerFolderArgs(
-	folder: string | undefined,
-	exists: (path: string) => boolean,
-): string[] {
-	const folders = new Set([
-		...(folder === undefined ? [] : [folder]),
-		ROOM_STEER_INBOXES,
-	]);
-	return [...folders].filter(exists).flatMap((one) => ["--ro-bind", one, one]);
+function steerFolderArgs(folder: string | undefined, disk: Disk): string[] {
+	return steerFoldersOn(folder, disk).flatMap((one) => ["--ro-bind", one, one]);
+}
+
+/** The steer inboxes the fence keeps read-only: those named, and the room's. */
+function steerFolders(folder: string | undefined): string[] {
+	return [
+		...new Set([...(folder === undefined ? [] : [folder]), ROOM_STEER_INBOXES]),
+	];
+}
+
+/**
+ * The steer inboxes as folders on the disk, each link followed to the
+ * folder it leads to, since bubblewrap refuses to bind over a link and
+ * every fenced start would fail (council 000026, B); one that leads to
+ * no folder, or can't be followed, is bound nowhere.
+ */
+function steerFoldersOn(folder: string | undefined, disk: Disk): string[] {
+	const found = steerFolders(folder).flatMap((one) => {
+		const kind = disk.kind(one);
+		if (kind === "folder") return [one];
+		if (kind !== "link") return [];
+		const real = disk.real?.(one);
+		return real !== undefined && disk.kind(real) === "folder" ? [real] : [];
+	});
+	return [...new Set(found)];
 }
 
 import { type Worktrees, writtenWorktrees } from "./fence-worktrees.ts";
@@ -508,7 +525,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		// First, so the fence's own mounts inside go over it, writable.
 		...frozenRuntimeArgs(unfencedCompileRoots(place), disk),
 		...workerFolderArgs(place.workerSocket, exists),
-		...steerFolderArgs(place.steerInboxes, exists),
+		...steerFolderArgs(place.steerInboxes, disk),
 	];
 	const granted = grantArgs(place.grants, disk);
 	if (place.runtimeDir) {
@@ -1311,7 +1328,8 @@ export function nixDoor(
  * but the trees the session may write (their `.git` files aside), a
  * browsed entry of the home folder but the one the session works in, or
  * the home folder itself, where only an entry already there and bound
- * back writable may be written. A path through the session's own quest's
+ * back writable may be written; and the steer inboxes, which the fence
+ * keeps read-only to commands too. A path through the session's own quest's
  * `TMPDIR` link in the runtime folder is judged where it leads.
  */
 export function fenceRefusesWrite(
@@ -1326,6 +1344,9 @@ export function fenceRefusesWrite(
 		// Written inside, but only to a tmpfs that goes with the command.
 		...(place.tempCaches ?? tempCodeCaches()),
 		...unfencedCompileRoots(place),
+		// As named, and where a link among them leads.
+		...steerFolders(place.steerInboxes),
+		...steerFoldersOn(place.steerInboxes, disk),
 	];
 	const inside = (folder: string) =>
 		path === folder || path.startsWith(`${folder}/`);

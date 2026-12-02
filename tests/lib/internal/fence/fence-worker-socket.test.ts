@@ -20,7 +20,11 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { fenceArgs, fenceRules } from "../../../../lib/internal/fence/fence.ts";
+import {
+	fenceArgs,
+	fenceRefusesWrite,
+	fenceRules,
+} from "../../../../lib/internal/fence/fence.ts";
 import { DISK, type Disk } from "../../../../lib/internal/fence/fence-disk.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
 import {
@@ -720,6 +724,76 @@ describe("the steer inboxes a room's node names", () => {
 		).toHaveLength(2);
 		const bare: Disk = { kind: () => undefined, entries: () => [] };
 		expect(fenceArgs(place, bare)).not.toContain(ROOM_STEER_INBOXES);
+	});
+
+	// Council 000026, B: bubblewrap refuses to bind over a link, which
+	// would fail every fenced start.
+	it("binds where a link among them leads, never the link, and nothing where it leads nowhere", () => {
+		const place = { home: "/home/someone", runtimeDir: RUNTIME };
+		const linked: Disk = {
+			kind: (path) =>
+				path === "/srv/steer"
+					? "link"
+					: path === "/srv/real-steer"
+						? "folder"
+						: undefined,
+			entries: () => [],
+			real: (path) => (path === "/srv/steer" ? "/srv/real-steer" : path),
+		};
+		const args = fenceArgs({ ...place, steerInboxes: "/srv/steer" }, linked);
+		expect(args, "the link itself was bound").not.toContain("/srv/steer");
+		const at = args.indexOf("/srv/real-steer");
+		expect(args[at - 1], "where the link leads was left writable").toBe(
+			"--ro-bind",
+		);
+		expect(
+			fenceRefusesWrite(
+				"/srv/real-steer/AB12CD/1.json",
+				{ ...place, steerInboxes: "/srv/steer" },
+				linked,
+			),
+			"pi's tools could write where the link leads",
+		).toBe(true);
+		const dangling: Disk = {
+			kind: (path) => (path === "/srv/steer" ? "link" : undefined),
+			entries: () => [],
+			real: () => undefined,
+		};
+		expect(
+			fenceArgs({ ...place, steerInboxes: "/srv/steer" }, dangling),
+		).not.toContain("/srv/steer");
+	});
+
+	// Council 000024, A: pi's own write and edit tools are judged apart
+	// from the commands' binds.
+	it("are kept from pi's own file tools, named or the room's", () => {
+		const place = { home: join(base, "home"), runtimeDir: RUNTIME };
+		const answer = join(inboxes, "AB12CD", "1.json");
+		expect(
+			fenceRefusesWrite(answer, { ...place, steerInboxes: inboxes }),
+			"a named inbox was left writable",
+		).toBe(true);
+		expect(fenceRefusesWrite(answer, place)).toBe(false);
+		expect(
+			fenceRefusesWrite(join(ROOM_STEER_INBOXES, "AB12CD", "1.json"), place),
+			"the room's inboxes were left writable",
+		).toBe(true);
+		const refusal = fileToolRefusal(
+			{ toolName: "write", input: { path: answer } },
+			{
+				cwd: join(base, "work"),
+				env: {
+					PI_SANDBOX: "fence",
+					XDG_RUNTIME_DIR: RUNTIME,
+					MYCELIUM_STEER_INBOXES: inboxes,
+				},
+				home: join(base, "home"),
+				grants: GRANTING_NONE,
+			},
+		);
+		expect(refusal, "pi's write tool reached a named inbox").toContain(
+			"didn't run",
+		);
 	});
 
 	it("are read-only in pi-fence's strict run, from the variable the machine sets", () => {
