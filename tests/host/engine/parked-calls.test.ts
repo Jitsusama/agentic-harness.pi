@@ -153,7 +153,9 @@ describe("whether a carried call still runs", () => {
 			writeFileSync(began, "");
 			utimesSync(began, new Date(now), new Date(now));
 			const queued = { ...live.work, turn: { began, leftMs: 60_000 } };
-			const runs = callsRunning(() => now);
+			// The watch's clock reads past the mark, so a turn read afresh once
+			// the mark and job are gone would begin later than the one kept.
+			const runs = callsRunning(() => now + 30_000);
 			expect(
 				await runs(queued, now + 59_000),
 				"within its limit from the turn",
