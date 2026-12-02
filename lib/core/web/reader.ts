@@ -131,9 +131,13 @@ const DYNAMIC_CONTENT_WAIT = 1_500;
 /**
  * The longest a whole read may take, from opening its tab to the last
  * tile. A normal read is a few seconds and a slow one the page load's
- * twenty plus the capture; past this the page is not coming.
+ * twenty plus the capture; past this the page is not coming. It is well
+ * past the minute after which web_read moves a read to a job, so a slow
+ * read is handed off rather than timed out as it would be (council
+ * 000196, A); a read nothing hands off, in a script or a print run,
+ * waits this long at most.
  */
-const READ_WALL_MS = 60_000;
+const READ_WALL_MS = 5 * 60_000;
 
 /** Characters of the best available text used for the inline excerpt. */
 const EXCERPT_LENGTH = 500;

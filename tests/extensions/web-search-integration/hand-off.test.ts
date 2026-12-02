@@ -71,13 +71,16 @@ function readingWithHost() {
 	const bus = createEventBus();
 	const specs: JobSpec[] = [];
 	const outcomes: JobOutcome[] = [];
+	const stops: AbortController[] = [];
 	disposers.push(
 		announceJobHost(bus, {
 			start(spec) {
 				specs.push(spec);
+				const stop = new AbortController();
+				stops.push(stop);
 				return {
 					id: `j${specs.length}`,
-					signal: new AbortController().signal,
+					signal: stop.signal,
 					finish: (outcome) => outcomes.push(outcome),
 					onDelivered: () => {},
 					withdraw: () => false,
@@ -95,7 +98,7 @@ function readingWithHost() {
 		on() {},
 	} as never);
 	if (!tool) throw new Error("web_read was not registered");
-	return { tool, specs, outcomes };
+	return { tool, specs, outcomes, stops };
 }
 
 /** A read that lasts until it is told to end. */
@@ -161,5 +164,60 @@ describe("web_read", () => {
 		await vi.waitFor(() => expect(outcomes).toHaveLength(1));
 		expect(outcomes[0]?.summary).toContain("A Slow Page");
 		expect(outcomes[0]?.failed).toBeUndefined();
+	});
+
+	// Council 000196, E: stopping the job stops the read itself.
+	it("stops the read a stopped background read was doing", async () => {
+		const { tool, stops } = readingWithHost();
+		slowRead();
+
+		const running = tool.execute(
+			"call",
+			{ url: BUNDLE.url },
+			undefined,
+			undefined,
+			CTX,
+		);
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MS);
+		await running;
+		const [, reading] = reads.readPage.mock.calls[0] ?? [];
+		expect(reading, "the read was given a signal").toBeInstanceOf(AbortSignal);
+		expect((reading as AbortSignal).aborted).toBe(false);
+
+		stops[0]?.abort();
+
+		expect((reading as AbortSignal).aborted, "the read was stopped").toBe(true);
+	});
+
+	// Council 000196, C: a script's call waits for its manifest, as a
+	// script's bash does.
+	it("keeps a codemode script's read in the call however long it takes", async () => {
+		const { tool, specs } = readingWithHost();
+		const page = slowRead();
+
+		const running = tool.execute(
+			"script-1/call",
+			{ url: BUNDLE.url },
+			undefined,
+			undefined,
+			CTX,
+		);
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MS * 2);
+		page.end();
+		const answer = await running;
+
+		expect(specs, "no job started").toEqual([]);
+		expect(answer.content[0]?.text).toContain("A Slow Page");
+	});
+
+	// Council 000196, D: the read names its conversation by key, not by
+	// a context a reload may make stale.
+	it("names the conversation to the reader by its key", async () => {
+		const { tool } = readingWithHost();
+		reads.readPage.mockResolvedValue(BUNDLE);
+
+		await tool.execute("call", { url: BUNDLE.url }, undefined, undefined, CTX);
+
+		expect(reads.readPage.mock.calls[0]?.[2]).toBe(`test-${process.pid}`);
 	});
 });

@@ -15,7 +15,6 @@
 import type {
 	AgentToolResult,
 	ExtensionAPI,
-	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import {
@@ -84,15 +83,18 @@ function stopped(cause: unknown): Error {
 /**
  * Read `url` into a bundle and answer with its manifest, or with why it
  * couldn't be read; a read stopped under `signal` fails, as pi's own
- * tools do, rather than reading as an answer.
+ * tools do, rather than reading as an answer. The conversation is named
+ * by its key, read as the call began, since a read handed to a job
+ * may outlive the call's context, which a reload makes stale (council
+ * 000196, D).
  */
 async function readAnswer(
 	url: string,
 	signal: AbortSignal,
-	ctx: ExtensionContext,
+	session: string,
 ): Promise<AgentToolResult<unknown>> {
 	try {
-		const bundle = await readPage(url, signal, ctx);
+		const bundle = await readPage(url, signal, session);
 		return {
 			content: [{ type: "text", text: formatManifest(bundle) }],
 			details: {
@@ -293,6 +295,7 @@ export default function webSearch(pi: ExtensionAPI) {
 			// minutes, and while a call runs it holds the turn, deaf to the
 			// person and the mesh, so one still going after a minute moves to
 			// a job, as a long command does.
+			const session = sessionKeyOf(ctx);
 			return await runOrHandOff<unknown>({
 				kind: "web",
 				label: `read ${params.url}`,
@@ -301,12 +304,14 @@ export default function webSearch(pi: ExtensionAPI) {
 				stopping: (jobId) =>
 					`To stop it, call the jobs tool's stop with ${jobId} (load it with tool_search), which closes the page it was reading. The person can stop it with /jobs.`,
 				toolCallId,
-				session: sessionKeyOf(ctx),
-				nested: endsWithItsPrompts(ctx.mode),
+				session,
+				// A codemode script's call, whose id carries its script's, waits
+				// for the manifest as a script's bash does (council 000196, C).
+				nested: toolCallId.includes("/") || endsWithItsPrompts(ctx.mode),
 				signal,
 				onUpdate,
 				bus: pi.events,
-				run: (owned) => readAnswer(params.url, owned, ctx),
+				run: (owned) => readAnswer(params.url, owned, session),
 			});
 		},
 	});
