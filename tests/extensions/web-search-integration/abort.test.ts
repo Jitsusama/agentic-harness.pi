@@ -1,3 +1,4 @@
+import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -48,14 +49,23 @@ interface Tool {
 	execute(
 		id: string,
 		params: Record<string, unknown>,
-		signal?: AbortSignal,
+		signal: AbortSignal | undefined,
+		onUpdate: undefined,
+		ctx: typeof CTX,
 	): Promise<{ content: { type: string; text: string }[] }>;
 }
 
-/** The two tools, as the extension registered them. */
+/** The calling conversation, as much of it as the tools read. */
+const CTX = {
+	sessionManager: { getSessionId: () => `test-${process.pid}` },
+	mode: "interactive",
+};
+
+/** The two tools, as the extension registered them, on a bus with no job host. */
 function tools(): Map<string, Tool> {
 	const found = new Map<string, Tool>();
 	const pi = {
+		events: createEventBus(),
 		registerTool(definition: Tool) {
 			found.set(definition.name, definition);
 		},
@@ -96,7 +106,13 @@ describe("the web tools when stopped", () => {
 		it(`${name} fails rather than answering when its signal fires`, async () => {
 			const tool = tools().get(name);
 			const stop = new AbortController();
-			const running = tool?.execute("call", params, stop.signal);
+			const running = tool?.execute(
+				"call",
+				params,
+				stop.signal,
+				undefined,
+				CTX,
+			);
 
 			stop.abort();
 
@@ -136,6 +152,8 @@ describe("the web tools when stopped", () => {
 				"call",
 				params,
 				new AbortController().signal,
+				undefined,
+				CTX,
 			);
 
 			expect(answer?.content[0]?.text).toContain("ERR_NAME_NOT_RESOLVED");

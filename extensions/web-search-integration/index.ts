@@ -12,13 +12,17 @@
  * compact.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type {
+	AgentToolResult,
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import {
 	claimArtifactDirectory,
 	prepareArtifactOwnership,
 } from "../../lib/core/internal/artifacts/ownership.ts";
-import { hosted } from "../../lib/core/session/index.ts";
+import { hosted, sessionKeyOf } from "../../lib/core/session/index.ts";
 import { heldSessionStatus } from "../../lib/core/session/roster.ts";
 import { closeBrowser, killBrowserSync } from "../../lib/core/web/browser.ts";
 import {
@@ -35,6 +39,7 @@ import {
 	reapAbandonedBundles,
 } from "../../lib/core/web/reader.ts";
 import { webSearch as doSearch } from "../../lib/core/web/search.ts";
+import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
 import { count } from "../../lib/ui/count.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { formatManifest } from "./manifest.ts";
@@ -74,6 +79,49 @@ function hasErrorDetails(details: unknown): boolean {
  */
 function stopped(cause: unknown): Error {
 	return new Error("Operation aborted", { cause });
+}
+
+/**
+ * Read `url` into a bundle and answer with its manifest, or with why it
+ * couldn't be read; a read stopped under `signal` fails, as pi's own
+ * tools do, rather than reading as an answer.
+ */
+async function readAnswer(
+	url: string,
+	signal: AbortSignal,
+	ctx: ExtensionContext,
+): Promise<AgentToolResult<unknown>> {
+	try {
+		const bundle = await readPage(url, signal, ctx);
+		return {
+			content: [{ type: "text", text: formatManifest(bundle) }],
+			details: {
+				title: bundle.title,
+				url: bundle.url,
+				excerpt: bundle.excerpt,
+				dir: bundle.dir,
+				tiles: bundle.screenshotPaths.length,
+				truncated: bundle.truncated,
+			},
+		};
+	} catch (err: unknown) {
+		if (signal.aborted) throw stopped(err);
+		if (
+			err instanceof AuthSetupNeeded ||
+			err instanceof StaleKeyError ||
+			err instanceof KeyringSetupNeeded
+		) {
+			return {
+				content: [{ type: "text", text: err.message }],
+				details: { error: true, authSetupNeeded: true },
+			};
+		}
+		const msg = err instanceof Error ? err.message : String(err);
+		return {
+			content: [{ type: "text", text: `Failed to read page: ${msg}` }],
+			details: { error: true },
+		};
+	}
 }
 
 export default function webSearch(pi: ExtensionAPI) {
@@ -240,49 +288,26 @@ export default function webSearch(pi: ExtensionAPI) {
 			return drawInto(context?.lastComponent, `${summary}\n${preview}`);
 		},
 
-		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-			try {
-				const bundle = await readPage(params.url, signal, ctx);
-
-				return {
-					content: [{ type: "text", text: formatManifest(bundle) }],
-					details: {
-						title: bundle.title,
-						url: bundle.url,
-						excerpt: bundle.excerpt,
-						dir: bundle.dir,
-						tiles: bundle.screenshotPaths.length,
-						truncated: bundle.truncated,
-					},
-				};
-			} catch (err: unknown) {
-				if (signal?.aborted) throw stopped(err);
-				if (
-					err instanceof AuthSetupNeeded ||
-					err instanceof StaleKeyError ||
-					err instanceof KeyringSetupNeeded
-				) {
-					return {
-						content: [
-							{
-								type: "text",
-								text: err.message,
-							},
-						],
-						details: { error: true, authSetupNeeded: true },
-					};
-				}
-				const msg = err instanceof Error ? err.message : String(err);
-				return {
-					content: [
-						{
-							type: "text",
-							text: `Failed to read page: ${msg}`,
-						},
-					],
-					details: { error: true },
-				};
-			}
+		async execute(toolCallId, params, signal, onUpdate, ctx) {
+			// A slow page, a login wall or a hung browser can hold a read for
+			// minutes, and while a call runs it holds the turn, deaf to the
+			// person and the mesh, so one still going after a minute moves to
+			// a job, as a long command does.
+			return await runOrHandOff<unknown>({
+				kind: "web",
+				label: `read ${params.url}`,
+				noun: "background read",
+				filePrefix: "pi-web",
+				stopping: (jobId) =>
+					`To stop it, call the jobs tool's stop with ${jobId} (load it with tool_search), which closes the page it was reading. The person can stop it with /jobs.`,
+				toolCallId,
+				session: sessionKeyOf(ctx),
+				nested: endsWithItsPrompts(ctx.mode),
+				signal,
+				onUpdate,
+				bus: pi.events,
+				run: (owned) => readAnswer(params.url, owned, ctx),
+			});
 		},
 	});
 
