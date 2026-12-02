@@ -503,6 +503,9 @@ async function spawnNaming(
 				...(params.dryRun ? { dryRun: true } : {}),
 			},
 		});
+	// A restart in a plain spawn never lands here placed (machineByDefault
+	// gives a resume or a reopen here no machine), and spawnHost takes only
+	// plain spawns, so heldHere never sets a restart aside (council 000065, C).
 	const byHost = await askHost(heldOn !== undefined && isThisMachine(heldOn));
 	if ("result" in byHost) return byHost.result;
 	const settingNote = byHost.terminalNote;
@@ -622,6 +625,14 @@ async function spawnNaming(
 		resumedSessionId ?? resumedBy(command)?.id ?? sessionResumedBy(command);
 	const restartsHere =
 		restarting !== undefined && machine !== undefined && isThisMachine(machine);
+	// The held start's failure, once a window replaces it, so a window that
+	// fails to open says both (council 000065, B).
+	let heldFailed: string | undefined;
+	/** A window's failure, after the held start's it replaced. */
+	const windowFailed = (err: unknown) =>
+		refuse(
+			`Spawn failed: ${(err as Error).message}${heldFailed ? `. ${heldFailed}, and no window could open in its place.` : ""}`,
+		);
 	if (heldOn !== undefined && !restartsHere) {
 		// Words left on this machine reach only a session held here; one
 		// elsewhere carries them in its start, and opens no window.
@@ -674,6 +685,7 @@ async function spawnNaming(
 					thenTheHost(result, failed);
 		}
 		trustNote = ` ${failed}, so it opened in a window instead.${trustPrompt}${instead.terminalNote}`;
+		heldFailed = failed;
 	}
 	if (restarting && !params.dryRun) {
 		const settled = await settleHere([restarting]);
@@ -791,7 +803,7 @@ async function spawnNaming(
 		try {
 			where = await openInSessionsKitty({ command, cwd, env });
 		} catch (err) {
-			return refuse(`Spawn failed: ${(err as Error).message}`);
+			return windowFailed(err);
 		}
 		return ok(
 			`Spawned ${where} (${chosenBy}), since the desktop's launcher didn't take it.${resolved.healed ? " A recorded path was missing; healed to this one." : ""}${resumeNote ? ` ${resumeNote}` : ""}${startsPi(command) ? ` The new session will load ${questIdForSpawn}.` : ""}${trustNote}`,
@@ -813,7 +825,7 @@ async function spawnNaming(
 	try {
 		opened = await openTerminal(request, read.options);
 	} catch (err) {
-		return refuse(`Spawn failed: ${(err as Error).message}`);
+		return windowFailed(err);
 	}
 	const { plan } = opened;
 	const layout = plan.layout;

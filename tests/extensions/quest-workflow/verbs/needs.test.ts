@@ -711,6 +711,29 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(result.message).toContain("no mycelium node answered");
 	});
 
+	// Council 000065, B: a window that fails in the held start's place
+	// still says the held start failed.
+	it("says the held start failed when the window in its place fails to open too", async () => {
+		const { id, run } = await quest("Alpha");
+		await nodeHere("gone");
+		clearTerminalDrivers();
+		registerTerminalDriver({
+			id: "fake",
+			available: () => true,
+			spawn() {
+				throw new Error("the terminal is gone");
+			},
+		});
+
+		const result = refused(await run({ action: "spawn-tab", id }));
+
+		expect(result.guidance).toContain("the terminal is gone");
+		expect(result.guidance).toContain(
+			"The node placed it here, but its held start failed",
+		);
+		expect(result.guidance).toContain("no window could open in its place");
+	});
+
 	// The node's own refusal, such as no seat being free, is its ruling:
 	// a window in its place would overrule it, unseen by placement.
 	it("opens no window when the node refuses the start it placed here", async () => {
