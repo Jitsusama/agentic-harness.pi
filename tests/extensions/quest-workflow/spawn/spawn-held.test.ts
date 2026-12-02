@@ -371,6 +371,50 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(starts[1]?.once).toBe(starts[0]?.once);
 	});
 
+	// Council 000017, A: a node that knows no start names may refuse the
+	// re-ask without knowing the earlier start, which may still land.
+	it("keeps the name of a start that may still land past a node's refusal of the re-ask", async () => {
+		const kitty = fakeDriver("kitty");
+		const names = startNames();
+		const refused = {
+			ok: false,
+			reason: "no seat is free",
+			nothingStarted: true,
+		} as const;
+		const { asked: starts, start } = answering(silent, refused, equilibrius);
+		await spawnHeld(asked(kitty), start, shares, names);
+		const again = await spawnHeld(asked(kitty), start, shares, names);
+		expect(again, "no other way round is offered").toMatchObject({
+			ok: false,
+			mayStillStart: true,
+		});
+		expect(again, "nor a window in its place").not.toHaveProperty(
+			"noNodeAsked",
+		);
+		expect(again.ok || again.refusal).toContain(
+			"equilibrius's node started nothing for this ask: no seat is free. An earlier start under the same name may still land there",
+		);
+		await spawnHeld(asked(kitty), start, shares, names);
+		expect(starts[2]?.once, "the next ask keeps the name").toBe(
+			starts[0]?.once,
+		);
+	});
+
+	// Council 000017, B: the stage's token is new each spawn, as the first
+	// words' is, so a staged start asked again is still the same start.
+	it("asks a staged start again under the name of the one that may still land", async () => {
+		const kitty = fakeDriver("kitty");
+		const names = startNames();
+		const { asked: starts, start } = answering(silent, equilibrius);
+		const here = { ...asked(kitty), machine: "optimus" };
+		await spawnHeld({ ...here, stage: "tok-1" }, start, shares, names);
+		await spawnHeld({ ...here, stage: "tok-2" }, start, shares, names);
+		expect(starts[1]?.command, "each carries its own token").toContain(
+			`${STAGE_VARIABLE}=tok-2`,
+		);
+		expect(starts[1]?.once).toBe(starts[0]?.once);
+	});
+
 	// Only where no node was there to ask, under a name no earlier start
 	// may land as, may a window here stand in for the start.
 	it("lets a window stand in only where no node was reached and no earlier start may land", async () => {

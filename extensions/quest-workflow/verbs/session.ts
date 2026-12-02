@@ -163,6 +163,19 @@ export async function spawn(
 }
 
 /**
+ * A pi host's refusal of a spawn whose held start failed first, saying
+ * that failure after the host's own words.
+ */
+function thenTheHost(result: QuestResult, failed: string): QuestResult {
+	return result.ok
+		? result
+		: {
+				...result,
+				guidance: `${result.guidance} ${failed}, and its pi host couldn't take it either.`,
+			};
+}
+
+/**
  * A spawn's answer saying the fence it runs in, which it told the node
  * where it asked one, and the sandbox it was `handed` where that claims
  * more. A host too old for the stage's token or a declared fence's
@@ -656,7 +669,9 @@ async function spawnNaming(
 						...result,
 						message: `${result.message} ${failed}, so its pi host took it instead.`,
 					}
-				: result;
+				: // A host that refused too says so after the held start's own
+					// failure, which is never lost (council 000017, C).
+					thenTheHost(result, failed);
 		}
 		trustNote = ` ${failed}, so it opened in a window instead.${trustPrompt}${instead.terminalNote}`;
 	}

@@ -171,9 +171,10 @@ export interface StartNames {
 }
 
 /**
- * A start as spawn asks it, as a key for one just like it. The key a
- * spawn here leaves its first words under is new each time, so it is left
- * out: a start asked again is told as the first was.
+ * A start as spawn asks it, as a key for one just like it. The keys a
+ * spawn here leaves its first words and its stage's listing under are
+ * new each time, so they are left out: a start asked again is told as
+ * the first was (council 000017, B).
  */
 function likeness(start: Omit<NodeStart, "once">): string {
 	return JSON.stringify([
@@ -182,7 +183,11 @@ function likeness(start: Omit<NodeStart, "once">): string {
 		start.fence ?? null,
 		start.folder ?? null,
 		start.command.filter(
-			(word) => !word.startsWith(`${FIRST_WORDS_VARIABLE}=`),
+			(word) =>
+				!(
+					word.startsWith(`${FIRST_WORDS_VARIABLE}=`) ||
+					word.startsWith(`${STAGE_VARIABLE}=`)
+				),
 		),
 	]);
 }
@@ -224,10 +229,11 @@ export function startNames(now: () => number = Date.now): StartNames {
 			if (one === undefined || answer.ok) return;
 			if (!answer.nothingStarted) {
 				unanswered.set(one.like, { name, at: now() });
-			} else if (answer.unreached && one.reused && one.at !== undefined) {
-				// No node heard this ask, so it says nothing of the earlier
-				// start under its name, which may still land: it is kept, as
-				// long as it was to be kept, for the next ask.
+			} else if (one.reused && one.at !== undefined) {
+				// Unheard, or refused by a node that may know no start names,
+				// this ask says nothing of the earlier start under its name,
+				// which may still land: it is kept, as long as it was to be
+				// kept, for the next ask (council 000017, A).
 				unanswered.set(one.like, { name, at: one.at });
 			}
 		},
@@ -704,15 +710,21 @@ export async function spawnHeld(
 		};
 	}
 	if (!answer.ok) {
-		// A re-ask under a kept name that no node heard says nothing of the
-		// start the name was kept for, which may still land (council 000144, A).
-		const unheard = answer.unreached && reused;
+		// A re-ask under a kept name that no node heard, or that a node
+		// refused, says nothing of the start the name was kept for, which may
+		// still land (council 000144, A, and 000017, A).
+		const earlier = reused
+			? ` An earlier start under the same name may still land there, so look for it there before spawning it again.${unshared}`
+			: undefined;
 		return {
 			ok: false,
-			refusal: unheard
-				? `No node answered ${asked.machine}'s start: ${answer.reason}. An earlier start under the same name may still land there, so look for it there before spawning it again.${unshared}`
-				: `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`,
-			...(unheard ? { mayStillStart: true as const } : {}),
+			refusal:
+				earlier === undefined
+					? `Nothing was started on ${asked.machine}: ${answer.reason}.${unshared}`
+					: answer.unreached
+						? `No node answered ${asked.machine}'s start: ${answer.reason}.${earlier}`
+						: `${asked.machine}'s node started nothing for this ask: ${answer.reason}.${earlier}`,
+			...(reused ? { mayStillStart: true as const } : {}),
 			...(answer.unreached && !reused ? { noNodeAsked: true as const } : {}),
 		};
 	}

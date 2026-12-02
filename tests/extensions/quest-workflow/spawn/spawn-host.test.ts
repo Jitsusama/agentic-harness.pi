@@ -1200,6 +1200,30 @@ describe("spawn into a host", () => {
 		await node.close();
 	});
 
+	// Council 000017, C: a host that refuses the fallback too still says
+	// the held start failed first.
+	it("says the held start failed though the host spawnHost names refuses it too", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		answer = async (request) => {
+			if (request.op === "open")
+				throw hostRefusal("invalid_request", "Invalid host control request");
+			return identityFor(request);
+		};
+		const node = await serveNode(hostname().split(".")[0] ?? "", true);
+		const { state, id } = await questNamed("Alpha");
+		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "spawn",
+			id,
+		});
+		expect(result.ok, "the host refused it").toBe(false);
+		expect(said(result), "it says the held start failed").toContain(
+			"held start failed",
+		);
+		expect(said(result)).toContain("its pi host couldn't take it either");
+		await node.close();
+	});
+
 	// A resume landing here is settled as before, never started held
 	// beside its own log, so spawnHost still adopts it.
 	it("sends a resume the node lands here to the host spawnHost names, not held", async () => {
