@@ -480,8 +480,9 @@ function readAs(command: string, lines: OpenerLines): Reading {
 	const substituted = flattened.supported
 		? [...flatten(plain, lines).substituted, ...heredocRuns(plain, lines)]
 		: [];
-	// A lookahead past its bounds guessed where comments are, so the line
-	// as given is searched by pattern too, a guess hiding nothing it holds.
+	// A lookahead past its bounds guessed where comments are, so what the
+	// line holds can't be told: it is held as unreadable under any stop,
+	// and searched by pattern too, so a refusal names what it found.
 	const guessed = lookaheadSpent(command, lines);
 	const read = (cwd: string | undefined): WriteCall[] => {
 		if (line.supported) return writesOf(line, cwd);
@@ -493,14 +494,20 @@ function readAs(command: string, lines: OpenerLines): Reading {
 	const writes = (cwd: string | undefined): WriteCall[] => {
 		const found = read(cwd);
 		if (!guessed) return found;
-		const seen = new Set(found.map((write) => write.action));
-		return [
-			...found,
-			...patternWrites(command).filter((write) => !seen.has(write.action)),
-		];
+		return [...found, ...patternWrites(command), ...UNREADABLE];
 	};
 	return { plain, source, substituted, writes };
 }
+
+/**
+ * What a line read past its lookahead's bounds is held as: a change to
+ * somewhere that can't be told, which every stop holds, and a start, which
+ * a runner's line hands on.
+ */
+const UNREADABLE: readonly WriteCall[] = [
+	{ action: "line too deep to read", kind: "change" },
+	{ action: "line too deep to read", kind: "start" },
+];
 
 /** Whether two readings of a line find the same heredocs in it. */
 function sameReading(one: Reading, other: Reading): boolean {

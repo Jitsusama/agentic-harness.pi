@@ -1094,9 +1094,6 @@ describe("writesInBash", () => {
 			// An escaped backslash leaves its newline standing, so a `#` past it
 			// is a comment, whose `)` closes nothing.
 			"(( $( : \\\\\n# ) )\n) #$(pi -p go) ))",
-			// A lookahead that runs out of steps inside another guesses, and
-			// the line it guessed in is searched by pattern too.
-			`(( $( : ${"x".repeat(4085)} ; ((: #)\n) ) ) #$(pi -p go) ))`,
 			// An assignment's subscript is arithmetic, blanks and all.
 			"a[ 0 #$(pi -p go) ]=1",
 			"x=1 a[ 0 #$(pi -p go) ]=1",
@@ -1307,12 +1304,37 @@ describe("writesInBash", () => {
 			// word.
 			"(( $( : \\\\\\\n# ) )\n) #$(pi -p go) ))",
 			"(( $( (((1)) ) #$(pi -p go) ) ))",
-			// Every lookahead nested in one shares its bounds, so a chain of them
-			// is read in one pass rather than one each.
-			"$( (( ".repeat(400),
 		]) {
 			expect(actions(command), command).toEqual([]);
 		}
+	});
+
+	it("holds a line read past its lookahead's bounds as unreadable", () => {
+		// A lookahead that runs out of steps guesses where comments are, so
+		// what the line runs can't be told: whatever it is read to hold, it
+		// is held under any stop, and what patterns find is named too.
+		const unreadable = ["line too deep to read", "line too deep to read"];
+		const padding = "x".repeat(5000);
+		for (const [command, found] of [
+			[`(( $( : ${padding} ; ((: #)\n) ) ) #$(pi -p go) ))`, ["pi"]],
+			[`(( $( : ${padding} ; ((: #)\n) ) ) )) ; : $( ((: #)\n) ) )`, []],
+			[`(( $( : ${padding} ) )) ; git push origin a`, ["git push"]],
+		] as const) {
+			const actions = writesInBash(command, "/tmp").map((w) => w.action);
+			expect(actions.slice(-2), command).toEqual(unreadable);
+			for (const action of found) expect(actions, command).toContain(action);
+		}
+		// A chain 70 deep leaves more than the 64 parentheses a lookahead may
+		// hold open, so it too is read past its bounds.
+		for (const chain of ["$( (( ", "(( $( ", "(( $( : ; "])
+			expect(
+				writesInBash(chain.repeat(70), "/tmp").map((w) => w.action),
+				chain,
+			).toEqual(unreadable);
+		expect(
+			writesInBash(`(( $( : ${padding} ) ))`, "/tmp").map((w) => w.kind),
+			"held under a repository's stop and handed on by a runner",
+		).toEqual(["change", "start"]);
 	});
 
 	it("sees past a wrapper's options that take a value", () => {
