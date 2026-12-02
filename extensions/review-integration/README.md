@@ -443,9 +443,11 @@ started on it, and Joel's window froze; on 26 November two rounds
 ran on it at once.
 The 4 GB and the 60% are a Mac's defaults, set when the work Mac
 had swapped: `youngRoundGB` under `mac` sets the GiB kept back for
-each round under 3 minutes in (0 to 64) and `freeFloorPercent` the
+each round under 3 minutes in (1 to 64) and `freeFloorPercent` the
 free share another round starts on (0 to 100), read at each look as
-`roundsAtOnce` is, a value out of bounds reading as the default. On
+`roundsAtOnce` is. A value out of bounds, or a config that can't be
+read, keeps the last good read's, so a typo never loosens a limit
+set tighter; before any good read it is the default. On
 1 December the Mac read 83% free with no swap at 16 rounds while
 its starts still came in bursts.
 Rounds with the same first ask, as two sessions' rounds on one

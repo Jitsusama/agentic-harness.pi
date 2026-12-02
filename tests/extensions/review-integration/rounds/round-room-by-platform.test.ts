@@ -24,6 +24,7 @@ import {
 } from "../../../../extensions/review-integration/round-running.ts";
 import {
 	MAC_SPACING_MS,
+	macLimitsKeptAcrossFailedReads,
 	roundRoom,
 	spacingAtLeast,
 	withUnjudged,
@@ -304,7 +305,7 @@ describe("the room a round reads", () => {
 			);
 
 			configHolds({
-				mac: { roundsAtOnce: 2, youngRoundGB: 0, freeFloorPercent: 50 },
+				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 50 },
 			});
 			const room = roundRoom("darwin", () => roomyMacAt(55).room, young);
 
@@ -434,10 +435,46 @@ describe("what a Mac's config sets of starting rounds beside each other", () => 
 			youngRoundBytes: 2 * 1024 ** 3,
 			freeFloorPercent: 45,
 		});
-		expect(macLimits({ youngRoundGB: 0, freeFloorPercent: 0 })).toMatchObject({
-			youngRoundBytes: 0,
+		expect(macLimits({ youngRoundGB: 1, freeFloorPercent: 0 })).toMatchObject({
+			youngRoundBytes: 1024 ** 3,
 			freeFloorPercent: 0,
 		});
+	});
+
+	// Council 000054, C: a share of none would switch off the keep-back.
+	it("reads a share under 1 GiB as out of bounds", () => {
+		for (const under of [0, 0.5]) {
+			expect(
+				macLimits({ youngRoundGB: under }).youngRoundBytes,
+				String(under),
+			).toBe(4 * 1024 ** 3);
+		}
+	});
+
+	// Council 000054, D: falling back to the defaults would loosen a
+	// tighter setting on a typo or a config caught half-saved.
+	it("keeps the last good read's limits where a read fails or a value is out of bounds", async () => {
+		const reads: unknown[] = [
+			{ youngRoundGB: 8, freeFloorPercent: 75 },
+			undefined,
+			{ youngRoundGB: 0, freeFloorPercent: 120 },
+			{},
+		];
+		const limits = macLimitsKeptAcrossFailedReads(async () => reads.shift());
+		const tight = { youngRoundBytes: 8 * 1024 ** 3, freeFloorPercent: 75 };
+
+		expect(await limits()).toMatchObject(tight);
+		expect(await limits(), "a config that can't be read").toMatchObject(tight);
+		expect(await limits(), "values out of bounds").toMatchObject(tight);
+		expect(await limits(), "a config that sets none").toMatchObject({
+			youngRoundBytes: 4 * 1024 ** 3,
+			freeFloorPercent: 60,
+		});
+	});
+
+	it("is the defaults where the first read fails", async () => {
+		const limits = macLimitsKeptAcrossFailedReads(async () => undefined);
+		expect(await limits()).toEqual(macLimits(undefined));
 	});
 
 	it("is 4 GiB and 60% where it sets none, or a value out of bounds", () => {

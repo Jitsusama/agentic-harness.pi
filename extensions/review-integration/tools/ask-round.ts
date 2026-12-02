@@ -510,15 +510,33 @@ function roundsRunningHere(): Promise<readonly RunningRound[]> {
 
 /**
  * This Mac's limits as its config sets them, read at each look as the
- * spacing is, so a value set while rounds wait reaches them. The
- * defaults when the config can't be read, as for a bad value, since
- * they only wait longer.
+ * spacing is, so a value set while rounds wait reaches them. A config
+ * that can't be read, or a value out of bounds, keeps the last good
+ * read's, so a config caught half-saved never loosens a limit set
+ * tighter (council 000054, D); the defaults before any good read.
  */
-async function configuredMacLimits(): Promise<MacLimits> {
+const configuredMacLimits = macLimitsKeptAcrossFailedReads(async () => {
 	const loaded = await loadPackageConfig();
-	if (!loaded.ok) return macLimits(undefined);
+	if (!loaded.ok) return undefined;
 	const review = loaded.config.sections[REVIEW_SLUG];
-	return macLimits(isRecord(review) ? review.mac : undefined);
+	return isRecord(review) ? review.mac : {};
+});
+
+/**
+ * A reader of the Mac's limits from `read`, which answers the config's
+ * `review.mac` section or undefined when the config can't be read, that
+ * answers the last good read where a read or a value fails.
+ */
+export function macLimitsKeptAcrossFailedReads(
+	read: () => Promise<unknown>,
+): () => Promise<MacLimits> {
+	let kept: MacLimits | undefined;
+	return async () => {
+		const section = await read();
+		if (section === undefined) return kept ?? macLimits(undefined);
+		kept = macLimits(section, kept);
+		return kept;
+	};
 }
 
 /** A config read: what it set, or that it couldn't be read. */
