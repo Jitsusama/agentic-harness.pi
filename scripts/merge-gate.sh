@@ -131,10 +131,10 @@ if [[ -x $biome ]]; then
   fi
 fi
 
-gate_objects merge-gate "$sha"
-
 # GIT_ATTR_SOURCE, which keeps the tree's attributes out of what's judged
-# below, came in git 2.42, and an older git would ignore it unsaid.
+# below, came in git 2.42, and an older git would ignore it unsaid. It is
+# asked before gate_objects, whose own floor is 2.36, so an older git is
+# told the newer git this gate needs, before anything is fetched.
 version=$(git --version)
 if [[ ! $version =~ ^git\ version\ ([0-9]+)\.([0-9]+) ]]; then
   echo "merge-gate: can't read which git this is from \"$version\"." >&2
@@ -145,6 +145,8 @@ if ((10#${BASH_REMATCH[1]} < 2 || (10#${BASH_REMATCH[1]} == 2 && 10#${BASH_REMAT
   echo "Merge from a machine with a newer git." >&2
   exit 1
 fi
+
+gate_objects merge-gate "$sha"
 # What's judged is read and merged in a repository of the gate's own, made
 # from no template and borrowing the gate's hashed objects, so nothing the
 # checkout or the person set can shape it. A merge driver, even one named
