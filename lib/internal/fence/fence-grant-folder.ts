@@ -27,7 +27,13 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, renameSync } from "node:fs";
+import {
+	chmodSync,
+	lstatSync,
+	mkdirSync,
+	renameSync,
+	type Stats,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 /** The grant folder, from the home folder, as the hidden list names it. */
@@ -65,7 +71,7 @@ export function settleGrantFolder(
 ): GrantFolder {
 	const folder = join(home, GRANT_FOLDER);
 	const offload = dirname(folder);
-	let parent: ReturnType<typeof lstatSync>;
+	let parent: Stats | undefined;
 	try {
 		parent = lstatSync(offload, { throwIfNoEntry: false });
 	} catch {
@@ -123,10 +129,7 @@ export function settleGrantFolder(
  * and search where a command took them, never throwing: where it can't
  * be, what is read or moved after it says what stands.
  */
-function giveBackOwnerAll(
-	path: string,
-	seen?: ReturnType<typeof lstatSync>,
-): void {
+function giveBackOwnerAll(path: string, seen?: Stats): void {
 	try {
 		const stat = seen ?? lstatSync(path);
 		if (!stat.isDirectory() || !ownedHere(stat.uid)) return;
