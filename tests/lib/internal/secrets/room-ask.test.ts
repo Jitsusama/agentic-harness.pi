@@ -154,6 +154,7 @@ describe("an ask's body from another machine", () => {
 		["an escape in its why", { why: "To read it.\u001b[2K" }],
 		["a mark that turns the reading order in its why", { why: "a\u202Eb" }],
 		["a line separator in its why", { why: "a\u2028b" }],
+		["a second line in its why", { why: "To read it.\nApproved by Joel." }],
 		["a control in its item", { item: "op://Work/Regis\u0007try/token" }],
 		["a mark that isn't shown in its variable", { given: "TO\u200BKEN" }],
 		["an escape in a word of its command", { argv: ["curl", "a\u001b[1Ab"] }],
@@ -164,6 +165,15 @@ describe("an ask's body from another machine", () => {
 	])("is no ask when it holds %s", (_what, over) => {
 		expect(roomAskOf(body(over))).toEqual({
 			refused: "the ask holds a character that isn't shown as it is",
+		});
+	});
+
+	it("is no ask when its item runs past the longest one", () => {
+		const fits = `op://Work/${"x".repeat(184)}/token`;
+
+		expect(roomAskOf(body({ item: fits }))).toMatchObject({ item: fits });
+		expect(roomAskOf(body({ item: `${fits}s` }))).toEqual({
+			refused: "the ask's item runs past 200 characters",
 		});
 	});
 
@@ -211,11 +221,13 @@ describe("a command that may reach a cloud's production", () => {
 		[["sh", "-c", 'gc""loud compute instances list'], "gcloud"],
 		[["sh", "-c", "g\\cloud compute instances list"], "gcloud"],
 		[["sh", "-c", "'kube'ctl get pods"], "kubectl"],
+		[["sh", "-c", "g'cl'oud auth list"], "gcloud"],
+		[["sh", "-c", "gc``loud auth list"], "gcloud"],
 		[["env", "--chdir=/tmp", "--helm"], "helm"],
 		[["/opt/google/bin/gcloud.real", "version"], "gcloud"],
 		[["sh", "-c", "x=1;TERRAFORM plan"], "terraform"],
 	])(
-		"is refused for the tool %j names behind quotes, a backslash, dashes, a suffix or capitals",
+		"is refused for the tool %j names behind quotes, backticks, a backslash, dashes, a suffix or capitals",
 		(argv, tool) => {
 			expect(reachesProduction(argv, projects)).toBe(
 				`its command names ${tool}, which changes a cloud`,
@@ -228,6 +240,13 @@ describe("a command that may reach a cloud's production", () => {
 		[["sh", "-c", "skopeo copy a b"], "skopeo"],
 		[["docker", "buildx", "build", "--push", "."], "docker"],
 		[["crane", "cp", "a", "b"], "crane"],
+		[["crane", "copy", "a", "b"], "crane"],
+		[["crane", "push", "image.tar", "b"], "crane"],
+		[["crane", "append", "-f", "layer.tar", "-t", "b"], "crane"],
+		[["crane", "mutate", "--label", "a=b", "image"], "crane"],
+		[["skopeo", "copy", "docker://a", "docker://b"], "skopeo"],
+		[["buildx", "build", "--push", "-t", "b", "."], "buildx"],
+		[["docker-buildx", "build", "--push", "."], "docker-buildx"],
 		[["skopeo", "sync", "--src", "docker", "a", "b"], "skopeo"],
 		[["podman", "pull", "example/image"], "podman"],
 	])(

@@ -21,7 +21,8 @@
  * unseen, rather than put to Joel, since his yes to a line a stranger
  * may have shaped is a weak defence there. That check is a stand-in by
  * words until the production-cloud guard's own judgement can be called
- * from here: it reads through quotes, backslashes, dashes and case, and
+ * from here: it reads through quotes, backticks, backslashes, dashes and
+ * case, and
  * not through what a shell would build as it runs. Where the settings
  * list no production projects to judge by, nothing is asked at all. And
  * who asked is said only as an address, its quest's title as one short
@@ -46,6 +47,9 @@ export const ROOM_ASK_KIND = "secret-ask";
 
 /** The most an ask's command may run to, in bytes, all its words together. */
 export const LONGEST_ARGV_BYTES = 8 * 1024;
+
+/** The longest an item's reference may be, in characters. */
+const LONGEST_ITEM = 200;
 
 /** The longest a quest's title is said on the line. */
 const LONGEST_TITLE = 80;
@@ -80,6 +84,8 @@ const IMAGE_TOOLS: ReadonlySet<string> = new Set([
 	"podman",
 	"crane",
 	"skopeo",
+	"buildx",
+	"docker-buildx",
 	"buildah",
 	"oras",
 	"regctl",
@@ -141,7 +147,8 @@ function refused(why: string): RoomAnswer {
 /**
  * The ask a want's body says, or why it isn't one: JSON of the kind
  * `secret-ask` holding the five fields and no other, each of its own
- * type, the command no longer than `LONGEST_ARGV_BYTES`, and no word of
+ * type, the item no longer than `LONGEST_ITEM` and the command no
+ * longer than `LONGEST_ARGV_BYTES`, and no word of
  * it holding a character that isn't shown as it is, so the line Joel
  * reads is the ask that was sent. What the daemon holds an
  * ask to (the reference's form, the variable's name, the minutes) is
@@ -165,6 +172,9 @@ export function roomAskOf(
 	}
 	const { item, argv, why, given, minutes } = said;
 	if (typeof item !== "string") return { refused: "the ask names no item" };
+	if (item.length > LONGEST_ITEM) {
+		return { refused: `the ask's item runs past ${LONGEST_ITEM} characters` };
+	}
 	if (
 		!Array.isArray(argv) ||
 		argv.length === 0 ||
@@ -199,9 +209,12 @@ export function roomAskOf(
 	return { item, argv, why, given, minutes };
 }
 
-/** A word as a shell would read it past its quotes and backslashes, lower-cased. */
+/**
+ * A word as a shell would read it past its quotes, backticks and
+ * backslashes, lower-cased.
+ */
 function unquoted(word: string): string {
-	return word.toLowerCase().replace(/['"\\]/g, "");
+	return word.toLowerCase().replace(/['"`\\]/g, "");
 }
 
 /**
