@@ -102,6 +102,12 @@ degradation discovered from a rejected request is a surprise.
 `publish` keeps whatever failed in the draft, so a retry sends
 the remainder rather than duplicating what already landed.
 
+A review goes out in the person's name, so `publish` refuses one
+carrying our workings (`in-his-name.ts`): a cell's address, a
+council round's id, a fix-after, or a heading about our own open
+changes. When the change's description names other changes the
+review never mentions, the plan tab asks whether they were read.
+
 The gate itself gives every operation a tab and shows each
 payload whole, with the plan leading. Rejecting a tab drops the
 draft items behind it and the plan is compiled again without

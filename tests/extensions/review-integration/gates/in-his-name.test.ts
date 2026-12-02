@@ -1,0 +1,112 @@
+/**
+ * A review in the person's name carries none of our workings.
+ *
+ * One went out on a colleague's change naming a council round's id,
+ * fix-afters with our dates and a section on our own open changes. The
+ * gate refuses each mark by name, and asks at the gate whether changes
+ * the description names were read when the review never mentions them.
+ */
+
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+	cellAddresses,
+	dependenciesAsked,
+	workingsComplaint,
+} from "../../../../extensions/review-integration/in-his-name.ts";
+
+/** A review shaped like the one that went out, its marks kept. */
+const POSTED = [
+	"Reviewed at aa64f3ec, with a full council round behind it (council-20261202T224628413-000076: 8 critical findings, 30 others). I read all 29 patches.",
+	"### Overlap With Our Open Changes\n\n- **#2604683:** touches reader.nix.",
+	"### Not Blocking\n\nFix-afters, Fri 4 Dec 18:00 UTC:\n- **Docs:** stale.",
+].join("\n\n");
+
+/** A quests folder holding the given quests' folders. */
+function questsWith(...ids: string[]): string {
+	const root = mkdtempSync(join(tmpdir(), "in-his-name-"));
+	for (const id of ids) mkdirSync(join(root, id));
+	return root;
+}
+
+describe("refusing our workings in a review in the person's name", () => {
+	it("passes a review written as the person", () => {
+		expect(
+			workingsComplaint(
+				[
+					"The rollout is sound; one change to the reader's secret is still needed.",
+				],
+				new Set(["IKQ63G"]),
+			),
+		).toBeUndefined();
+	});
+
+	it("names each mark the posted review carried", () => {
+		const said = workingsComplaint([POSTED], new Set()) ?? "";
+		expect(said).toContain("a council round's id");
+		expect(said).toContain("a fix-after");
+		expect(said).toContain("a section on our own open changes");
+	});
+
+	it("names a cell by its address, only as a whole word", () => {
+		const addresses = new Set(["IKQ63G"]);
+		expect(
+			workingsComplaint(["As IKQ63G read it, this holds."], addresses),
+		).toContain("a cell's address: IKQ63G");
+		expect(
+			workingsComplaint(["XIKQ63GX is a symbol here."], addresses),
+		).toBeUndefined();
+	});
+
+	it("finds a mark in an anchored remark, not only the body", () => {
+		expect(
+			workingsComplaint(["Looks right.", "A fix-after for Friday."], new Set()),
+		).toContain("a fix-after");
+	});
+});
+
+describe("knowing our cells' addresses", () => {
+	it("reads each quest folder's last six letters", () => {
+		const root = questsWith(
+			"QEST-20261025-85PKB2",
+			"QEST-20261007-WCJQSG",
+			"notes",
+		);
+		expect([...cellAddresses(root)].sort()).toEqual(["85PKB2", "WCJQSG"]);
+	});
+
+	it("knows none when the folder is missing", () => {
+		expect(cellAddresses(join(tmpdir(), "no-such-quests-here")).size).toBe(0);
+	});
+});
+
+describe("asking whether named changes were read", () => {
+	const description =
+		"Depends on #2604683 and https://example.test/shop/world/pull/2605043.";
+
+	it("asks of each named change the review never mentions", () => {
+		const asked =
+			dependenciesAsked(description, ["Reads well."], "shop/world#2605308") ??
+			"";
+		expect(asked).toContain("#2604683");
+		expect(asked).toContain("#2605043");
+	});
+
+	it("asks nothing once the review mentions them", () => {
+		expect(
+			dependenciesAsked(
+				description,
+				["Read beside #2604683 and 2605043."],
+				"shop/world#2605308",
+			),
+		).toBeUndefined();
+	});
+
+	it("never asks of the change's own number", () => {
+		expect(
+			dependenciesAsked("Supersedes #2605308.", [""], "shop/world#2605308"),
+		).toBeUndefined();
+	});
+});
