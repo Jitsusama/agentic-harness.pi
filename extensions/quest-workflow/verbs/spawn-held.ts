@@ -35,7 +35,6 @@
  * by step, each piece would carry the others' state across files.
  */
 
-import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { relative } from "node:path";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
@@ -51,6 +50,7 @@ import {
 	FIRST_WORDS_VARIABLE,
 } from "../../../lib/internal/quest/sessions/first-words.ts";
 import type { SessionView } from "../../../lib/internal/quest/sessions/session-liveness.ts";
+import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import {
 	agentsAt,
 	type NodeStart,
@@ -97,6 +97,13 @@ export interface HeldSpawn {
 	readonly stage?: string;
 	/** The shell command the session runs, as spawn resolved it. */
 	readonly command: string;
+	/**
+	 * The command naming the session it starts as `id`, for a fresh pi of
+	 * the spawn's own: it is given the start's own name, which a re-ask of
+	 * the same start keeps, so the re-ask names the same session rather
+	 * than one the node would take for another start (council 000052, A).
+	 */
+	readonly namesSession?: (id: string) => string;
 	/** The folder spawn resolved, on this machine. */
 	readonly cwd: string;
 	/** The person's home here. */
@@ -139,6 +146,8 @@ export type HeldSpawnOutcome =
 			readonly planned: boolean;
 			readonly message: string;
 			readonly details: Record<string, unknown>;
+			/** The session it started under, and the command naming it, where `namesSession` named one. */
+			readonly named?: { readonly sessionId: string; readonly command: string };
 	  };
 
 /** How a held spawn asks a node to start; the machine's node by default. */
@@ -216,7 +225,8 @@ export function startNames(now: () => number = Date.now): StartNames {
 			}
 			const like = likeness(start);
 			const earlier = unanswered.get(like);
-			const name = earlier?.name ?? randomUUID();
+			// A session's own kind of id, since a start may name its session by it.
+			const name = earlier?.name ?? uuidv7();
 			unanswered.delete(like);
 			asking.set(name, {
 				like,
@@ -686,23 +696,36 @@ export async function spawnHeld(
 	const unshared = shared.ok
 		? ""
 		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} to give it one.`;
-	const starting = {
-		machine: asked.machine,
-		needs: asked.needs,
-		...(asked.fence ? { fence: asked.fence } : {}),
-		...(folder !== undefined ? { folder } : {}),
-		command: heldWords(
-			asked.command,
+	const words = (command: string) =>
+		heldWords(
+			command,
 			asked.questId,
 			asked.firstWords,
 			here ? undefined : asked.firstText,
 			asked.sandbox,
 			here ? asked.stage : undefined,
-		),
+		);
+	// Told apart from an earlier start by its command before the session is
+	// named, since the name it is given is that start's when it is a re-ask.
+	const starting = {
+		machine: asked.machine,
+		needs: asked.needs,
+		...(asked.fence ? { fence: asked.fence } : {}),
+		...(folder !== undefined ? { folder } : {}),
+		command: words(asked.command),
 	};
 	const once = names.nameFor(starting);
 	const reused = names.reused(once);
-	const answer = await start({ ...starting, once });
+	const namedCommand = asked.namesSession?.(once);
+	const named =
+		namedCommand !== undefined && namedCommand !== asked.command
+			? { sessionId: once, command: namedCommand }
+			: undefined;
+	const answer = await start({
+		...starting,
+		...(named ? { command: words(named.command) } : {}),
+		once,
+	});
 	names.heard(once, answer);
 	if (!(answer.ok || answer.nothingStarted)) {
 		const came = answer.mayLand
@@ -737,7 +760,11 @@ export async function spawnHeld(
 		? await joined(asked, answer.started, here)
 		: leftHeld(asked, answer.started);
 	return outcome.ok
-		? { ...outcome, message: `${outcome.message}${unshared}` }
+		? {
+				...outcome,
+				message: `${outcome.message}${unshared}`,
+				...(named ? { named } : {}),
+			}
 		: { ...outcome, refusal: `${outcome.refusal}${unshared}` };
 }
 

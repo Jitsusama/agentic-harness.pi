@@ -687,8 +687,9 @@ describe("the fence a whole spawn tells the realm's node", () => {
 
 	// Council 000126, A: a held start naming no session left a restart's
 	// settle nothing to match its holder by, so it opened a second pi on
-	// its log.
-	it("starts a fresh pi held here under an id it names, so a restart finds its holder", async () => {
+	// its log. What a restart's settle then finds is reopen-in-place's own
+	// test; this pins only that the held start names the session.
+	it("starts a fresh pi held here under the session its answer names", async () => {
 		const { id, run } = await quest("Alpha");
 		joinSpawns("the test lets spawns join");
 		const asked = await nodeHere();

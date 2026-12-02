@@ -627,9 +627,9 @@ async function spawnNaming(
 	const heldAnswer = (
 		held: Extract<HeldSpawnOutcome, { ok: true }>,
 		token: string | undefined,
-		heldCommand: string,
-		sessionId: string | undefined,
 	) => {
+		const heldCommand = held.named?.command ?? command;
+		const sessionId = held.named?.sessionId;
 		const resumed = held.planned
 			? undefined
 			: params.command?.trim()
@@ -666,22 +666,23 @@ async function spawnNaming(
 		// elsewhere carries them in its start, and opens no window.
 		const local = isThisMachine(heldOn);
 		const token = local ? leftUnder(uuidv7()) : undefined;
-		// A fresh pi of the spawn's own starts under an id minted here, so
-		// its holder names the session and a later restart settles it
-		// rather than starting a second pi on its log (council 000126, A).
-		// A command of the caller's own, or another agent, keeps its own.
-		const minted =
-			spawnsPi && agents === spawned.command && restarting === undefined
-				? uuidv7()
-				: undefined;
-		const heldCommand = minted ? namingSession(command, minted) : command;
+		// A fresh pi of the spawn's own starts under its start's own name, so
+		// its holder names the session, a later restart settles it rather
+		// than starting a second pi on its log (council 000126, A), and a
+		// re-ask names the same one (council 000052, A). A command of the
+		// caller's own, or another agent, keeps its own.
+		const names =
+			spawnsPi && agents === spawned.command && restarting === undefined;
 		const held = await spawnHeld({
 			machine: heldOn,
 			needs,
 			fence,
 			...(sandbox ? { sandbox } : {}),
 			...(staged && local ? { stage: staged } : {}),
-			command: heldCommand,
+			command,
+			...(names
+				? { namesSession: (id: string) => namingSession(command, id) }
+				: {}),
 			cwd,
 			home: homedir(),
 			questId: questIdForSpawn,
@@ -690,7 +691,7 @@ async function spawnNaming(
 			...(read.layout ? { layout: read.layout } : {}),
 			options: read.options,
 		});
-		if (held.ok) return heldAnswer(held, token, heldCommand, minted);
+		if (held.ok) return heldAnswer(held, token);
 		// Only a start placed here that no node was reached to ask, under a
 		// name no earlier start may land as, opens a window in its place:
 		// one that may still land would be a second pi, and a node's own

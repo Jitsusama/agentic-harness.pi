@@ -354,6 +354,50 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(starts[1]?.once).toBe(starts[0]?.once);
 	});
 
+	// Council 000052, A: an id minted on each ask made each start unlike the
+	// last, so a re-ask went under a new name and could start a second pi.
+	it("names the same session when a start naming its session is asked again", async () => {
+		const kitty = fakeDriver("kitty");
+		const names = startNames();
+		const { asked: starts, start } = answering(silent, equilibrius);
+		const naming = {
+			namesSession: (id: string) => `pi --session-id ${id}`,
+		};
+		await spawnHeld({ ...asked(kitty), ...naming }, start, shares, names);
+		const again = await spawnHeld(
+			{ ...asked(kitty), ...naming },
+			start,
+			shares,
+			names,
+		);
+
+		const once = starts[0]?.once;
+		expect(starts[1]?.once, "asked under the first's name").toBe(once);
+		expect(
+			starts.map((one) => one.command.at(-1)),
+			"each runs pi on the session the start's name names",
+		).toEqual([`pi --session-id ${once}`, `pi --session-id ${once}`]);
+		expect(again, "its answer names that session").toMatchObject({
+			ok: true,
+			named: { sessionId: once, command: `pi --session-id ${once}` },
+		});
+	});
+
+	it("names no session for a command that keeps its own", async () => {
+		const kitty = fakeDriver("kitty");
+		const { asked: starts, start } = answering(equilibrius);
+
+		const done = await spawnHeld(
+			{ ...asked(kitty), namesSession: () => "pi" },
+			start,
+			shares,
+			startNames(),
+		);
+
+		expect(starts[0]?.command.at(-1)).toBe("pi");
+		expect(done.ok && done.named, "no session claimed").toBeUndefined();
+	});
+
 	// A newer node may have started it and said so in words this harness
 	// can't read, so it may land as a silent start may.
 	it("asks again under the name of a start answered in words it can't read", async () => {
