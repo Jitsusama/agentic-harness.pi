@@ -73,8 +73,9 @@ export function reviewerRequest(
  * documents it as answering with.
  *
  * This is the evidence read first, since it is the request's own result:
- * a team that assigns its reviews to members swaps itself for them only
- * afterwards, so a later read wouldn't list it. An answer of another
+ * a team that assigns its reviews to members may swap itself for them,
+ * before this answer or after it, and a later read is likelier to miss
+ * it (council 000016, A). An answer of another
  * shape, or none, says nothing, and the list is read again instead.
  */
 export function listedByRequest(answer: string): Listed | undefined {
