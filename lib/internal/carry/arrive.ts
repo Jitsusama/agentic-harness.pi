@@ -103,8 +103,9 @@ export interface Arriving extends Placing {
 	 * told to stop still ends, refused at the wait, and is timed. It is
 	 * read before each look, so a stop wins over a done file already
 	 * whole. Once the wait has ended, the steps' own git reads it, and it
-	 * is read again once the notes are taken up and once the session is
-	 * placed, so a stop then fails the arrival rather than ending whole.
+	 * is read again once the trees are brought, once the notes are taken
+	 * up and once the session is placed, so a stop then fails the arrival
+	 * rather than ending whole.
 	 */
 	readonly signal?: AbortSignal;
 }
@@ -145,6 +146,7 @@ async function arriveTimed(
 		if (line.did === "refused") watch.fail("tree");
 		else brought.push(tree);
 	}
+	if (stoppedWhile(arriving, watch, "tree")) return false;
 	const noted = await watch.step("notes", () => notesTaken(arriving, handover));
 	if (!noted) watch.fail("notes");
 	if (stoppedWhile(arriving, watch, "notes")) return false;
@@ -158,12 +160,17 @@ async function arriveTimed(
 		placeArrived(arriving, handover, sessionFile, brought),
 	);
 	if (!placed) watch.fail("place");
-	if (stoppedWhile(arriving, watch, "place")) return false;
+	if (stoppedWhile(arriving, watch, "place")) {
+		// As every place that fails, it says no session stands here.
+		if (placed) say({ kind: "sessions", sessions: [] });
+		return false;
+	}
 	return whole && placed;
 }
 
 /** What arriving was doing at each step a stop is read after. */
 const DOING = {
+	tree: "bringing its trees",
 	notes: "taking up its notes",
 	place: "placing its session",
 } as const;
