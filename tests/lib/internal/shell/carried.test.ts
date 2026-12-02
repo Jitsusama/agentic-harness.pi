@@ -262,6 +262,19 @@ describe("whether a call is still within its watch", () => {
 			turnsRead(() => at).began(join(folder, "j1.other")),
 			"a mark no queue names",
 		).toBeUndefined();
+		// A job that can't be read, here for a plain file where its folder
+		// should be, may still wait: only one the folder says isn't there is gone.
+		const plain = join(folder, "plain");
+		writeFileSync(plain, "");
+		const unreadable = join(plain, "j2.began");
+		expect(
+			turnsRead(() => at).began(unreadable),
+			"its job unreadable",
+		).toBeUndefined();
+		expect(
+			await turnsRead(() => at).beganOff(unreadable),
+			"its job unreadable, off the thread",
+		).toBeUndefined();
 	});
 });
 
@@ -327,15 +340,22 @@ describe("a carried call's watch", () => {
 		// Its job still stands in the queue, so its turn hasn't come.
 		writeFileSync(`${work.keep}.job`, "");
 		const stopped: CarriedShell[] = [];
-		const options = {
+		// Each reading of the clock comes a limit after the last, so a turn
+		// read as begun at any of them would time out at the next.
+		let at = 6000;
+		const moving = {
 			everyMs: QUICK,
 			alive: () => true,
-			now: () => 6000,
+			now: () => {
+				at += 10_000;
+				return at;
+			},
 			stop: (one: CarriedShell) => stopped.push(one),
 		};
-		const waiting = watchCarried(queued, new AbortController().signal, options);
+		const waiting = watchCarried(queued, new AbortController().signal, moving);
 		waiting.handed();
 		expect((await waiting.ended).how, "still waiting its turn").toBe("handed");
+		const options = { ...moving, now: () => 6000 };
 		writeFileSync(began, "");
 		utimesSync(began, new Date(5000), new Date(5000));
 		const running = watchCarried(queued, new AbortController().signal, options);

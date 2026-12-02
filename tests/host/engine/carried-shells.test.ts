@@ -553,6 +553,9 @@ describe("carried shells", () => {
 			now += 120_000;
 			await look();
 			expect(stopped, "still waiting its turn").toEqual([]);
+			now += 120_000;
+			await look();
+			expect(stopped, "still waiting, a limit on from that look").toEqual([]);
 			writeFileSync(began, "");
 			utimesSync(began, new Date(now), new Date(now));
 			now += 60_000;
@@ -638,6 +641,9 @@ describe("carried shells", () => {
 				now += 120_000;
 				await look();
 				expect(stopped, "still waiting its turn").toEqual([]);
+				now += 120_000;
+				await look();
+				expect(stopped, "still waiting, a limit on from that look").toEqual([]);
 				writeFileSync(began, "");
 				utimesSync(began, new Date(now), new Date(now));
 				now += 59_000;

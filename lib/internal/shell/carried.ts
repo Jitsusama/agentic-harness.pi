@@ -24,11 +24,12 @@
  * its limit counts only once the mark is written.
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { CarriedWork } from "../../jobs/index.ts";
 import { callShellNow } from "./darwin-ps.ts";
 import { endOf, outputOf, rollIfFull } from "./kept.ts";
+import { isMissing } from "./kept-removal.ts";
 import { CALL_VARIABLE, reap } from "./reap.ts";
 
 /** What a host needs to take up a bash call another pi started. */
@@ -273,11 +274,19 @@ function jobOf(mark: string): string | undefined {
 /**
  * Whether a turn's job is gone from its queue. Its shell waits only while
  * its `.job` is there (turn.ts), so a job gone has had its turn begin;
- * the queue drops the mark with the job, or sweeps it soon after.
+ * the queue drops the mark with the job, or sweeps it soon after. Only
+ * a job its folder says isn't there is gone: one that can't be read for
+ * any other reason may still wait, and a turn read as begun stays so.
  */
 function jobGone(mark: string): boolean {
 	const job = jobOf(mark);
-	return job !== undefined && !existsSync(job);
+	if (job === undefined) return false;
+	try {
+		statSync(job);
+		return false;
+	} catch (error) {
+		return isMissing(error);
+	}
 }
 
 /** {@link jobGone}, read off the thread. */
@@ -287,9 +296,8 @@ async function jobGoneOff(mark: string): Promise<boolean> {
 	try {
 		await access(job);
 		return false;
-	} catch {
-		// Not there: the queue has dropped the job.
-		return true;
+	} catch (error) {
+		return isMissing(error);
 	}
 }
 

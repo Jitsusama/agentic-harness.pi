@@ -120,19 +120,25 @@ describe("whether a carried call still runs", () => {
 		async () => {
 			const now = Date.now();
 			const began = `${live.work.keep}.began`;
+			// Its job stands in the queue until its turn comes.
+			writeFileSync(`${live.work.keep}.job`, "");
 			const queued = { ...live.work, turn: { began, leftMs: 60_000 } };
+			const runs = callsRunning(() => now);
+			expect(await runs(queued, now + 120_000), "still waiting its turn").toBe(
+				true,
+			);
 			expect(
-				await callRuns(queued, now + 120_000),
-				"still waiting its turn",
+				await runs(queued, now + 240_000),
+				"still waiting, a limit on from that look",
 			).toBe(true);
 			writeFileSync(began, "");
 			utimesSync(began, new Date(now), new Date(now));
 			expect(
-				await callRuns(queued, now + 59_000),
+				await runs(queued, now + 59_000),
 				"within its limit from the turn",
 			).toBe(true);
 			expect(
-				await callRuns(queued, now + 60_000),
+				await runs(queued, now + 60_000),
 				"at its limit from the turn",
 			).toBe(false);
 		},
@@ -147,7 +153,7 @@ describe("whether a carried call still runs", () => {
 			writeFileSync(began, "");
 			utimesSync(began, new Date(now), new Date(now));
 			const queued = { ...live.work, turn: { began, leftMs: 60_000 } };
-			const runs = callsRunning();
+			const runs = callsRunning(() => now);
 			expect(
 				await runs(queued, now + 59_000),
 				"within its limit from the turn",
@@ -385,8 +391,12 @@ describe("watching the calls a park carried", () => {
 				let at = 1_000_000;
 				let asked = 0;
 				let read: () => void = () => {};
-				// The first look asks the time it judges by, then its turn's.
-				const turnRead = new Promise<void>((resolve) => {
+				// The first look asks the time it judges by, then its turn's; its
+				// third reading comes either as it times a wake, once it has said
+				// the call ended, or as the next look starts, since looks never
+				// overlap.
+				let ended = 0;
+				const firstDecided = new Promise<void>((resolve) => {
 					read = resolve;
 				});
 				const stop = watchCarriedCalls({
@@ -394,15 +404,18 @@ describe("watching the calls a park carried", () => {
 					wakeFile,
 					lookEveryMs: LOOK_MS,
 					report: () => {},
+					ended: () => {
+						ended += 1;
+					},
 					now: () => {
 						asked += 1;
-						if (asked === 2) read();
+						if (asked === 3) read();
 						return at;
 					},
 				});
 				try {
-					await turnRead;
-					expect(existsSync(wakeFile), "within its limit").toBe(false);
+					await firstDecided;
+					expect(ended, "within its limit").toBe(0);
 					at += 60_000;
 					await until("the wake at its limit", () => existsSync(wakeFile));
 				} finally {
