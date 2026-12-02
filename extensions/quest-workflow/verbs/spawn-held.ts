@@ -36,7 +36,7 @@
  */
 
 import { hostname } from "node:os";
-import { relative } from "node:path";
+import { posix, relative } from "node:path";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { shellQuote } from "../../../lib/core/internal/terminal/drivers/shared.ts";
 import type {
@@ -655,7 +655,8 @@ export function folderFor(
 	here: boolean,
 ): string | undefined {
 	if (here) return cwd;
-	if (cwd.startsWith(ROOM_FOLDERS)) return cwd;
+	const resolved = posix.normalize(cwd);
+	if (resolved.startsWith(ROOM_FOLDERS)) return resolved;
 	const within = relative(home, cwd);
 	if (within === "" || within.startsWith("..") || within.startsWith("/")) {
 		return undefined;
