@@ -244,6 +244,14 @@ export interface Wants {
 		ask?: AskedWant,
 		asked?: string,
 	): () => void;
+	/**
+	 * Change what the raising `lower` lowers says, where it stands, keeping
+	 * its place among its kind's raisings, so an own want said anew never
+	 * covers a newer raising's choices (council 000014, B). Answers whether
+	 * it still stood to change; a copy from before raisings kept their
+	 * places has no such method.
+	 */
+	resay?(lower: () => void, said: string, asked?: string): boolean;
 	/** End every raising of this kind, as the person's answer does. */
 	end(kind: WantKind): void;
 	/**
@@ -263,12 +271,45 @@ export interface AskedWant extends WantAsk {
 	take(given: GivenAnswer): void;
 }
 
-interface Standing {
-	readonly since: string;
+/** What one raising of a want says. */
+interface Raising {
 	said: string;
 	asked?: string;
-	raised: number;
-	ask?: AskedWant;
+	readonly ask?: AskedWant;
+}
+
+/**
+ * A want standing, with every raising of it still up, oldest first. It
+ * says its newest raising whole, line and choices together, so a pick
+ * always answers what the person read (council 000035, C), and a raising
+ * lowered gives the want back to the one beneath it: a look raised beside
+ * a gate's approval, once answered, leaves the gate's line and choices
+ * (council 000024, B).
+ */
+interface Standing {
+	readonly since: string;
+	readonly raisings: Raising[];
+}
+
+/** What a standing want says now. */
+interface Said {
+	readonly said: string;
+	readonly asked?: string;
+	readonly ask?: AskedWant;
+}
+
+/** What `want` says: its newest raising. */
+function saidBy(want: Standing): Said | undefined {
+	return want.raisings.at(-1);
+}
+
+/** Whether two things a want says say the same. */
+function sameSaid(one: Said | undefined, other: Said | undefined): boolean {
+	return (
+		one?.said === other?.said &&
+		one?.asked === other?.asked &&
+		one?.ask === other?.ask
+	);
 }
 
 /** The ask's choices as said on the bus, without what takes an answer. */
@@ -302,72 +343,94 @@ export function createWants(): Wants {
 	const standing = new Map<WantKind, Standing>();
 	let bus: EventBus | undefined;
 	const say = (event: WantEvent) => bus?.emit(SESSION_WANTS, event);
-	const sayStanding = (kind: WantKind, want: Standing) =>
+	const sayStanding = (kind: WantKind, want: Standing) => {
+		const now = saidBy(want);
+		if (now === undefined) return;
 		say({
 			kind,
 			since: want.since,
-			said: want.said,
-			...(want.asked === undefined ? {} : { asked: want.asked }),
-			...(want.ask ? { ask: choicesOf(want.ask) } : {}),
+			said: now.said,
+			...(now.asked === undefined ? {} : { asked: now.asked }),
+			...(now.ask ? { ask: choicesOf(now.ask) } : {}),
 		});
+	};
 	const end = (kind: WantKind) => {
 		if (standing.delete(kind)) say({ kind, said: null });
 	};
+	// Each standing raising by its lowering, so it can be said anew in place.
+	const places = new WeakMap<
+		() => void,
+		{ kind: WantKind; want: Standing; raising: Raising }
+	>();
+	// A presence is read by every peer and kept a day after its session
+	// ends, so a credential a reply quoted goes no further than its log.
+	const wholeOf = (asked: string | undefined, line: string) =>
+		asked === undefined ? undefined : wholeAsk(scrubSecrets(asked).text, line);
 	return {
+		resay(lower, said, asked = undefined) {
+			const place = places.get(lower);
+			if (place === undefined || standing.get(place.kind) !== place.want) {
+				return false;
+			}
+			const { kind, want, raising } = place;
+			const was = { ...saidBy(want) };
+			raising.said = oneLine(said);
+			const whole = wholeOf(asked, raising.said);
+			if (whole === undefined) delete raising.asked;
+			else raising.asked = whole;
+			const now = saidBy(want);
+			if (was.said !== now?.said || was.asked !== now?.asked) {
+				sayStanding(kind, want);
+			}
+			return true;
+		},
 		raise(kind, said, now = new Date(), ask = undefined, asked = undefined) {
 			const line = oneLine(said);
-			// A presence is read by every peer and kept a day after its session
-			// ends, so a credential a reply quoted goes no further than its log.
-			const whole =
-				asked === undefined
-					? undefined
-					: wholeAsk(scrubSecrets(asked).text, line);
+			const whole = wholeOf(asked, line);
 			const current = standing.get(kind);
 			const want: Standing = current ?? {
 				since: now.toISOString(),
-				said: line,
-				raised: 0,
+				raisings: [],
 			};
-			want.raised += 1;
+			const before = saidBy(want);
 			// The newest ask is the one an answer from away goes to.
-			const asks = ask !== undefined && ask !== want.ask;
-			if (
-				current === undefined ||
-				current.said !== line ||
-				current.asked !== whole ||
-				asks
-			) {
-				want.said = line;
-				if (whole === undefined) delete want.asked;
-				else want.asked = whole;
-				if (ask) want.ask = ask;
-				standing.set(kind, want);
+			const raising: Raising = {
+				said: line,
+				...(whole === undefined ? {} : { asked: whole }),
+				...(ask === undefined ? {} : { ask }),
+			};
+			want.raisings.push(raising);
+			standing.set(kind, want);
+			if (current === undefined || !sameSaid(before, saidBy(want))) {
 				sayStanding(kind, want);
 			}
 			let lowered = false;
-			return () => {
+			const lower = () => {
 				if (lowered) return;
 				lowered = true;
+				places.delete(lower);
 				// A want ended meanwhile, and perhaps raised afresh, is not this one.
 				if (standing.get(kind) !== want) return;
-				want.raised -= 1;
-				if (want.raised <= 0) {
+				const was = saidBy(want);
+				want.raisings.splice(want.raisings.indexOf(raising), 1);
+				if (want.raisings.length === 0) {
 					end(kind);
 					return;
 				}
-				// Its panel is gone, so its choices answer nothing any more.
-				if (ask && want.ask === ask) {
-					delete want.ask;
-					sayStanding(kind, want);
-				}
+				// Its panel is gone, so its choices answer nothing any more, and
+				// the want says what the raisings still up say.
+				if (!sameSaid(was, saidBy(want))) sayStanding(kind, want);
 			};
+			places.set(lower, { kind, want, raising });
+			return lower;
 		},
 		end,
 		answer(id, given) {
 			for (const [kind, want] of standing) {
 				if (wantId(kind, want.since) !== id) continue;
-				if (!(want.ask && offers(want.ask, given))) return false;
-				want.ask.take(given);
+				const ask = saidBy(want)?.ask;
+				if (!(ask && offers(ask, given))) return false;
+				ask.take(given);
 				return true;
 			}
 			return false;
@@ -498,10 +561,13 @@ export function createOwnWants(wants: Wants): OwnWants {
 	const lowers = new Map<WantKind, () => void>();
 	return {
 		say(kind, said, now, asked) {
-			// Raised anew before the old is lowered, so the want never ends
-			// between the two and keeps the time it started.
+			// Said in place where it still stands, so it keeps its place under
+			// any newer raising; else raised anew before the old is lowered,
+			// so the want never ends between the two and keeps its start.
+			const before = lowers.get(kind);
+			if (before && wants.resay?.(before, said, asked)) return;
 			const lower = wants.raise(kind, said, now, undefined, asked);
-			lowers.get(kind)?.();
+			before?.();
 			lowers.set(kind, lower);
 		},
 		settle(kind) {

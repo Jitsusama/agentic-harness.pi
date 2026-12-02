@@ -37,13 +37,13 @@ import {
 import type { RosterEntry } from "../../lib/core/session/roster.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
 import { carryHoldsReload } from "../../lib/internal/carry/under-way.ts";
-import { stateDir } from "../../lib/internal/paths.ts";
 import { moveHoldsReload } from "../../lib/internal/session/move-waiting.ts";
 import {
 	clearParked,
 	readParked,
 	WAKE_ENV,
 } from "../../lib/internal/session/park.ts";
+import { steerRoot } from "../../lib/mesh/steer-root.ts";
 import type {
 	AdoptRequest,
 	ConversationEvents,
@@ -190,7 +190,8 @@ export async function createEngine(
 		parked: (sessionId) => warming.start(sessionId),
 		// The host serves one realm, its conversations' own (service/address.ts).
 		steers: {
-			root: stateDir("steer"),
+			// A room's node names its own, which its sessions read too.
+			root: steerRoot(),
 			addressesOf: (sessionId) => readParked(sessionId)?.addresses ?? [],
 		},
 		// A conversation parked to let the host restart stays parked until

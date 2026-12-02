@@ -1,0 +1,220 @@
+/**
+ * A look said as a want, for a session whose look list no launcher
+ * reads: it stands as the person's approval with the look's choices,
+ * and the person's pick from away is told to the session and lowers it.
+ */
+
+import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	forgetLookTeller,
+	lowerLook,
+	raiseLook,
+	SEEN,
+	tellLooksThrough,
+} from "../../../extensions/mesh-workflow/look-want.ts";
+import {
+	createWants,
+	onWants,
+	type WantEvent,
+	wantId,
+} from "../../../lib/internal/session/wants.ts";
+import type { Look } from "../../../lib/mesh/looks/looks.ts";
+
+/** A look at a page, with what it says set by `over`. */
+function lookAt(target: string, over: Partial<Look> = {}): Look {
+	return {
+		v: 1,
+		id: `look-${target}`,
+		at: "2026-12-02T16:30:00.000Z",
+		session: "s1",
+		kind: "page",
+		target,
+		title: "The room's page",
+		why: "",
+		state: "waiting",
+		happened: "The room drew its page.",
+		matters: "You can see what it found.",
+		...over,
+	};
+}
+
+/** Wants bound to a bus, everything said on it, and what was told. */
+function bound() {
+	const bus = createEventBus();
+	const heard: WantEvent[] = [];
+	onWants(bus, (want) => heard.push(want));
+	const wants = createWants();
+	wants.bind(bus);
+	const told: string[] = [];
+	return { heard, wants, told, tell: (text: string) => told.push(text) };
+}
+
+/** The id of the newest approval said standing. */
+function standingId(heard: readonly WantEvent[]): string {
+	const said = [...heard]
+		.reverse()
+		.find((one) => one.kind === "approval" && one.said !== null);
+	if (!(said && "since" in said)) throw new Error("none stands");
+	return wantId("approval", said.since);
+}
+
+afterEach(() => forgetLookTeller());
+
+describe("a look said as a want", () => {
+	// Council 000014, A: a want outlives a reload, the pi that raised it not.
+	it("tells a pick through the live load, and stands while it can't be told", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/r");
+		raiseLook(look, tell, wants);
+		const id = standingId(heard);
+		tellLooksThrough(() => {
+			throw new Error("no session reached");
+		});
+
+		expect(() => wants.answer?.(id, { value: SEEN })).toThrow();
+		expect(heard.at(-1), "a pick nobody heard lowered the want").toMatchObject({
+			said: "Look: The room's page",
+		});
+
+		const live: string[] = [];
+		tellLooksThrough((text) => live.push(text));
+		expect(wants.answer?.(id, { value: SEEN })).toBe(true);
+		expect(told, "told through the load that raised it").toEqual([]);
+		expect(live).toHaveLength(1);
+		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+	});
+
+	it("stands as an approval offering the look's choices and saying what opens", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/a", {
+			choices: [
+				{ value: "keep", label: "Keep It", follows: "It stays." },
+				{ value: "back", label: "Roll It Back" },
+			],
+		});
+
+		raiseLook(look, tell, wants);
+
+		const said = heard.at(-1);
+		expect(said).toMatchObject({
+			kind: "approval",
+			said: "Look: The room's page",
+			ask: {
+				choices: [
+					{ value: "Keep It", label: "Keep It", description: "It stays." },
+					{ value: "Roll It Back", label: "Roll It Back" },
+				],
+			},
+		});
+		expect(said && "asked" in said ? said.asked : "").toContain(
+			"Open: https://example.test/a",
+		);
+		expect(told).toEqual([]);
+		lowerLook(look.kind, look.target, wants);
+	});
+
+	it("tells the session the person's pick from away, and lowers the want", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/b", {
+			choices: [{ value: "keep", label: "Keep It" }],
+		});
+		raiseLook(look, tell, wants);
+
+		expect(wants.answer?.(standingId(heard), { value: "Keep It" })).toBe(true);
+
+		expect(told).toEqual([
+			'The person picked "Keep It" on the look "The room\'s page" (https://example.test/b).',
+		]);
+		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+	});
+
+	it("offers one choice saying it was seen, for a look that asks nothing back", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/c", { act: "Just See" });
+		raiseLook(look, tell, wants);
+
+		expect(heard.at(-1)).toMatchObject({
+			ask: { choices: [{ value: SEEN, label: "Just See" }] },
+		});
+		expect(wants.answer?.(standingId(heard), { value: SEEN })).toBe(true);
+		expect(told).toEqual([
+			'The person saw the look "The room\'s page" (https://example.test/c) from the launcher.',
+		]);
+	});
+
+	// Council 000024, E: a look that wants his words was told he saw it.
+	it("takes the person's own words for a look that wants them", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/w", { wants: { words: true } });
+		raiseLook(look, tell, wants);
+
+		expect(heard.at(-1)).toMatchObject({ ask: { allowOther: true } });
+		expect(wants.answer?.(standingId(heard), { other: "Shorter" })).toBe(true);
+		expect(told).toEqual([
+			'The person answered the look "The room\'s page" (https://example.test/w) in their own words: Shorter',
+		]);
+	});
+
+	it("is lowered when the look is taken back, and answers nothing after", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/d");
+		raiseLook(look, tell, wants);
+		const id = standingId(heard);
+
+		lowerLook(look.kind, look.target, wants);
+
+		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+		expect(wants.answer?.(id, { value: SEEN })).toBe(false);
+		expect(told).toEqual([]);
+	});
+
+	it("keeps one want standing when the same thing is pointed at again", () => {
+		const { heard, wants, told, tell } = bound();
+		const first = lookAt("https://example.test/e");
+		const again = lookAt("https://example.test/e", { title: "Newer" });
+		raiseLook(first, tell, wants);
+		raiseLook(again, tell, wants);
+
+		expect(heard.filter((one) => one.said === null)).toEqual([]);
+		expect(heard.at(-1)).toMatchObject({ said: "Look: Newer" });
+		expect(wants.answer?.(standingId(heard), { value: SEEN })).toBe(true);
+		expect(told).toEqual([
+			'The person saw the look "Newer" (https://example.test/e) from the launcher.',
+		]);
+		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+	});
+
+	// Council 000035, D: the look list folds a thread whatever it opens.
+	it("replaces the look on the same thread, though it opens something else", () => {
+		const { heard, wants, tell } = bound();
+		raiseLook(lookAt("https://example.test/f1", { thread: "t" }), tell, wants);
+		raiseLook(
+			lookAt("https://example.test/f2", { thread: "t", title: "Second" }),
+			tell,
+			wants,
+		);
+
+		lowerLook("page", "https://example.test/f2", wants);
+
+		expect(heard.at(-1), "the replaced look's want stood").toEqual({
+			kind: "approval",
+			said: null,
+		});
+	});
+
+	it("lowers only the looks raised on its own wants", () => {
+		const one = bound();
+		const other = bound();
+		const look = lookAt("https://example.test/g");
+		raiseLook(look, one.tell, one.wants);
+		raiseLook(look, other.tell, other.wants);
+
+		lowerLook(look.kind, look.target, one.wants);
+
+		expect(one.heard.at(-1)).toEqual({ kind: "approval", said: null });
+		expect(other.heard.at(-1), "another's look was lowered").toMatchObject({
+			said: "Look: The room's page",
+		});
+	});
+});

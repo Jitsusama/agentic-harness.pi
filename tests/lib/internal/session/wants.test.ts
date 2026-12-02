@@ -340,6 +340,28 @@ describe("an owner's wants", () => {
 		]);
 	});
 
+	// Council 000014, B: said anew, an own want jumped above a newer look.
+	it("keep their place under a newer raising when said anew", () => {
+		const { heard, wants } = bound();
+		const own = createOwnWants(wants);
+		const taken: GivenAnswer[] = [];
+		own.say("approval", "Holds a call for you: Open PR #1", AT);
+		wants.raise("approval", "Look: the page", LATER, {
+			choices: [{ value: "seen", label: "Seen" }],
+			take: (given) => taken.push(given),
+		});
+
+		own.say("approval", "Holds 2 calls for you, the latest: Open PR #2", LATER);
+
+		expect(heard.at(-1), "the own want covered the look").toMatchObject({
+			said: "Look: the page",
+			ask: { choices: [{ value: "seen", label: "Seen" }] },
+		});
+		const id = wantId("approval", AT.toISOString());
+		expect(answerWant(id, { value: "seen" }, wants)).toBe(true);
+		expect(taken).toEqual([{ value: "seen" }]);
+	});
+
 	it("are the same ones for a reloaded copy of the extension", () => {
 		const bus = createEventBus();
 		const heard: WantEvent[] = [];
@@ -470,6 +492,56 @@ describe("an ask answered from away", () => {
 			false,
 		);
 		expect(taken, "the panel took nothing").toEqual([]);
+	});
+
+	// Council 000024, B: a look raised beside a gate's approval took the
+	// gate's choices with it when answered.
+	it("gives the want back to the raising beneath once the newer is answered", () => {
+		const { heard, wants } = bound();
+		const gate: GivenAnswer[] = [];
+		wants.raise("approval", "Send the draft?", AT, {
+			choices: [{ value: "allow", label: "Allow" }],
+			take: (given) => gate.push(given),
+		});
+		const lowerLook = wants.raise("approval", "Look: the page", LATER, {
+			choices: [{ value: "seen", label: "Seen" }],
+			take: () => lowerLook(),
+		});
+		const id = wantId("approval", AT.toISOString());
+
+		expect(answerWant(id, { value: "seen" }, wants), "the look").toBe(true);
+
+		expect(heard.at(-1), "the gate's line and choices are back").toEqual({
+			kind: "approval",
+			since: AT.toISOString(),
+			said: "Send the draft?",
+			ask: { choices: [{ value: "allow", label: "Allow" }] },
+		});
+		expect(answerWant(id, { value: "allow" }, wants), "the gate").toBe(true);
+		expect(gate).toEqual([{ value: "allow" }]);
+	});
+
+	// Council 000035, C: a pick must answer what the person read.
+	it("offers no choices under a newer line that has none, and gives them back after", () => {
+		const { heard, wants } = bound();
+		const taken: GivenAnswer[] = [];
+		wants.raise("approval", "Look: the page", AT, {
+			choices: [{ value: "seen", label: "Seen" }],
+			take: (given) => taken.push(given),
+		});
+		const lowerGate = wants.raise("approval", "Send the draft?", LATER);
+		const id = wantId("approval", AT.toISOString());
+
+		expect(heard.at(-1), "the gate's line showed the look's choices").toEqual({
+			kind: "approval",
+			since: AT.toISOString(),
+			said: "Send the draft?",
+		});
+		expect(answerWant(id, { value: "seen" }, wants)).toBe(false);
+		lowerGate();
+		expect(heard.at(-1)).toMatchObject({ said: "Look: the page" });
+		expect(answerWant(id, { value: "seen" }, wants)).toBe(true);
+		expect(taken).toEqual([{ value: "seen" }]);
 	});
 
 	it("drops its choices once its own panel goes while the want stands", () => {

@@ -61,6 +61,7 @@
 import { mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
+import { steerInboxes } from "../../mesh/worker-socket.ts";
 import { ownFleetRuns } from "../../subagent/fleet-reach.ts";
 import {
 	agentProxy,
@@ -968,11 +969,14 @@ export function wrapFor(
 				grantPlace(home, runtimeDir),
 			);
 			const granted = served ? undefined : naming;
+			// Read-only to every command, a language server's too.
+			const inboxes = steerInboxes(place.env);
 			const fence = {
 				home,
 				runtimeDir,
 				...(served ? { served } : {}),
 				...(workerSocket ? { workerSocket } : {}),
+				...(inboxes ? { steerInboxes: inboxes } : {}),
 				...(nixAgents ? { nixAgents } : {}),
 				...(direnv ? { direnv } : {}),
 				...(githubFolder ? { githubDoor: githubFolder } : {}),

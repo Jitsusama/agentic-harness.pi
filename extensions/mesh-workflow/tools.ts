@@ -37,7 +37,14 @@ import {
 	proposedKey,
 } from "../../lib/mesh/looks/own-changes.ts";
 import { INTENTS } from "../../lib/mesh/message.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { leasesText } from "./leases.ts";
+import {
+	LOOK_PICKED,
+	lowerLook,
+	raiseLook,
+	tellLooksThrough,
+} from "./look-want.ts";
 import { refusedSection } from "./refusals.ts";
 import { sendDrawing } from "./send-drawing.ts";
 import { end } from "./tools/end.ts";
@@ -66,6 +73,15 @@ import { waitOnPerson } from "./wait.ts";
 
 export type { Local } from "./tools/local.ts";
 
+/**
+ * Whether a look also goes as a want: on a machine whose node serves its
+ * sessions through a worker socket, as a cloud room's does, no launcher
+ * reads its look list, so the look crosses in presence instead.
+ */
+function looksCross(env: NodeJS.ProcessEnv = process.env): boolean {
+	return workerSocket(env) !== undefined;
+}
+
 /** A target a change's host could claim: a web address, not a file or a session. */
 const WEB_ADDRESS = /^https?:\/\//i;
 
@@ -88,6 +104,15 @@ export function registerTools(
 	// The person's looks folder, which a session keeps on the mesh or off it.
 	looksFolder: () => string | undefined = () => local()?.looks,
 ): void {
+	// A pick on a look raised before a reload is told through this load.
+	const tellPick = (content: string) =>
+		pi.sendMessage(
+			{ customType: LOOK_PICKED, content, display: true },
+			{ triggerTurn: true, deliverAs: "followUp" },
+		);
+	if (looksCross()) {
+		pi.on("session_start", () => tellLooksThrough(tellPick));
+	}
 	const using =
 		<P>(
 			act: (
@@ -451,6 +476,7 @@ export function registerTools(
 					params.kind,
 					params.target,
 				);
+				lowerLook(params.kind, params.target);
 				return answer(
 					took
 						? "Taken back: it's off the person's look list."
@@ -503,6 +529,10 @@ export function registerTools(
 				address: at.peer.signature,
 				...(quest ? { quest } : {}),
 			});
+			if (looksCross()) {
+				tellLooksThrough(tellPick);
+				raiseLook(look, tellPick);
+			}
 			return answer(
 				`On the person's look list: ${look.title}. ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}`,
 				{ look },

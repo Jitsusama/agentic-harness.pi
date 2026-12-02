@@ -47,6 +47,7 @@ import { doingFolder } from "../../lib/internal/quest/sessions/doing.ts";
 import { carriedTrust } from "../../lib/internal/session/carried-trust.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
+import { steerRoot } from "../../lib/mesh/steer-root.ts";
 import { waitingFolder } from "../../lib/mesh/waiting.ts";
 import {
 	SUBAGENT_READY,
@@ -79,11 +80,14 @@ export {
 	WAIT_CHECK_MS,
 } from "./peer/mesh.ts";
 
-/** The machine's mesh and the quest records it reads. */
-export function machinePaths(): MeshPaths {
+/**
+ * The machine's mesh and the quest records it reads: the steer inboxes
+ * where the machine's node names them, as a room's does, else our own.
+ */
+export function machinePaths(env: NodeJS.ProcessEnv = process.env): MeshPaths {
 	return {
 		mesh: stateDir("mesh-workflow"),
-		steer: stateDir("steer"),
+		steer: steerRoot(env),
 		waiting: waitingFolder(),
 		looks: stateDir("looks"),
 		sessions: join(stateDir("quest-workflow"), "sessions"),

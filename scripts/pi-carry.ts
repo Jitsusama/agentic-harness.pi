@@ -110,7 +110,7 @@ import {
 	loadPackageConfig,
 } from "../lib/internal/config/loader.ts";
 import { isMachineName, thisMachine } from "../lib/internal/machine/machine.ts";
-import { dataDir, sessionsDir, stateDir } from "../lib/internal/paths.ts";
+import { dataDir, sessionsDir } from "../lib/internal/paths.ts";
 import { isId } from "../lib/internal/quest/creation/id.ts";
 import { sessionRegistryDir } from "../lib/internal/quest/sessions/loaded.ts";
 import { parseSessionRecord } from "../lib/internal/quest/sessions/session-registry.ts";
@@ -119,6 +119,7 @@ import { isParked } from "../lib/internal/session/park.ts";
 import { treeRecordDir } from "../lib/internal/work-records.ts";
 import { logHeld } from "../lib/memory/held-log.ts";
 import { memoryDbPath, openMemoryStore } from "../lib/memory/index.ts";
+import { steerRoot } from "../lib/mesh/steer-root.ts";
 import { nodeMachine } from "../lib/mesh/steer-who.ts";
 
 /** A session's id as a done file's name may hold it. */
@@ -337,7 +338,7 @@ if (arriving) {
 		);
 	}
 	if (whole && carrier !== undefined && why !== undefined) {
-		tellCarried(stateDir("steer"), {
+		tellCarried(steerRoot(), {
 			session,
 			from,
 			by: carrier,

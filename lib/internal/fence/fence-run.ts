@@ -39,6 +39,7 @@
 
 import { existsSync, lstatSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { steerInboxes } from "../../mesh/worker-socket.ts";
 import { grantPlace, machineGrants } from "../sandbox/machine-grants.ts";
 import {
 	makeScratches,
@@ -400,6 +401,8 @@ export function fenceRunText(
 	const runtimeDir = fenceRuntimeDir(env);
 	const workerSocket = fencedWorkerSocket(env, sandbox.workerSockets);
 	const worker = workerSocket ? { workerSocket } : {};
+	const inboxes = steerInboxes(env);
+	const steer = inboxes ? { steerInboxes: inboxes } : {};
 	// Nix by the agents' door, as a shell's strict command reaches it
 	// (council 000193, B).
 	const nixAgents = agentsNixDoor(sandbox.nixDoors);
@@ -445,6 +448,7 @@ export function fenceRunText(
 				docker: dockerHoldsCredentials(home),
 				grants,
 				...worker,
+				...steer,
 				...(nest ? { laidAfter: nest.hidden } : {}),
 			},
 			place.disk,

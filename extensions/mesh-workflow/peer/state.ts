@@ -74,7 +74,7 @@ import {
 	relayedTransport,
 	type WorkerLink,
 } from "../../../lib/mesh/worker-link.ts";
-import { workerSocket } from "../../../lib/mesh/worker-socket.ts";
+import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import type { Settling } from "../acts.ts";
 import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
 import { WORKER_REFUSED } from "../delivery.ts";
@@ -136,12 +136,19 @@ export function createState(
 	};
 	// Lets go of what is past its time, at most hourly on the machine,
 	// off the turn: every conversation a host starts makes one of these.
+	// Inboxes the machine's node names are the node's to tidy, never a
+	// session's: a wrong name, such as a home, would have each folder in
+	// it untouched a week removed as an inbox nobody answers.
+	const swept =
+		paths.steer !== undefined && paths.steer !== steerInboxes()
+			? paths.steer
+			: undefined;
 	const tidy = sweeper(
 		{
 			transport,
 			presences,
 			board,
-			...(paths.steer !== undefined ? { inboxes: paths.steer } : {}),
+			...(swept !== undefined ? { inboxes: swept } : {}),
 			needs: paths.mesh,
 		},
 		SWEEP_EVERY_MS,

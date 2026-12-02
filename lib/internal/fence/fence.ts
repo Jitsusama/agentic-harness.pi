@@ -71,6 +71,7 @@
  */
 
 import { basename, dirname, join, relative, sep } from "node:path";
+import { ROOM_STEER_INBOXES } from "../../mesh/worker-socket.ts";
 import { gitFolderAt, keptUnder, namedBare } from "../sandbox/git-under.ts";
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
 import { loginCompileRoots } from "./compile-cache-place.ts";
@@ -127,6 +128,43 @@ function workerFolderArgs(
 	if (socket === undefined) return [];
 	const folder = workerSocketRule(socket);
 	return exists(folder) ? ["--ro-bind", folder, folder] : [];
+}
+
+/**
+ * The steer inboxes a room's node names bound read-only over themselves,
+ * where it names them: they lie outside pi's state folder, in a folder
+ * the lanes' account shares to read them, so bound writable, as `/` is,
+ * a command could write the person's answer to its own session's gated
+ * call, which the gate would take as his (council 000010, A). The room's
+ * own folder is bound whether or not this session was told of it.
+ */
+function steerFolderArgs(folder: string | undefined, disk: Disk): string[] {
+	return steerFoldersOn(folder, disk).flatMap((one) => ["--ro-bind", one, one]);
+}
+
+/** The steer inboxes the fence keeps read-only: those named, and the room's. */
+function steerFolders(folder: string | undefined): string[] {
+	return [
+		...new Set([...(folder === undefined ? [] : [folder]), ROOM_STEER_INBOXES]),
+	];
+}
+
+/**
+ * The steer inboxes as folders on the disk, each at its real path, a
+ * link at its own name or above it followed to where it leads, since
+ * bubblewrap refuses to bind over a link and every fenced start would
+ * fail (council 000026, B), and pi's tools could reach the inboxes by
+ * their real path (000035, A); one that leads to no folder, or can't be
+ * followed, is bound nowhere.
+ */
+function steerFoldersOn(folder: string | undefined, disk: Disk): string[] {
+	const found = steerFolders(folder).flatMap((one) => {
+		const kind = disk.kind(one);
+		if (kind !== "folder" && kind !== "link") return [];
+		const real = disk.real ? disk.real(one) : one;
+		return real !== undefined && disk.kind(real) === "folder" ? [real] : [];
+	});
+	return [...new Set(found)];
 }
 
 import { type Worktrees, writtenWorktrees } from "./fence-worktrees.ts";
@@ -312,6 +350,11 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly workerSocket?: string;
 	/**
+	 * The steer inboxes the machine's node names, kept read-only
+	 * (`lib/mesh/worker-socket.ts`).
+	 */
+	readonly steerInboxes?: string;
+	/**
 	 * nix-offload's door for agents' builds, when the machine has one,
 	 * which Nix is reached through in place of the sandboxes' door
 	 * (`fence-nix-door.ts`).
@@ -483,6 +526,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		// First, so the fence's own mounts inside go over it, writable.
 		...frozenRuntimeArgs(unfencedCompileRoots(place), disk),
 		...workerFolderArgs(place.workerSocket, exists),
+		...steerFolderArgs(place.steerInboxes, disk),
 	];
 	const granted = grantArgs(place.grants, disk);
 	if (place.runtimeDir) {
@@ -1285,7 +1329,8 @@ export function nixDoor(
  * but the trees the session may write (their `.git` files aside), a
  * browsed entry of the home folder but the one the session works in, or
  * the home folder itself, where only an entry already there and bound
- * back writable may be written. A path through the session's own quest's
+ * back writable may be written; and the steer inboxes, which the fence
+ * keeps read-only to commands too. A path through the session's own quest's
  * `TMPDIR` link in the runtime folder is judged where it leads.
  */
 export function fenceRefusesWrite(
@@ -1300,6 +1345,9 @@ export function fenceRefusesWrite(
 		// Written inside, but only to a tmpfs that goes with the command.
 		...(place.tempCaches ?? tempCodeCaches()),
 		...unfencedCompileRoots(place),
+		// As named, and where a link among them leads.
+		...steerFolders(place.steerInboxes),
+		...steerFoldersOn(place.steerInboxes, disk),
 	];
 	const inside = (folder: string) =>
 		path === folder || path.startsWith(`${folder}/`);
