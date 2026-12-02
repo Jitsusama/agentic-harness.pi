@@ -41,10 +41,13 @@ A session that is a worker of a node elsewhere, on a machine where
 nothing answers asks, sends its ask home rather than refusing it
 (`lib/internal/secrets/ask-home.ts`). The ask stands as a want of kind
 `secret-ask` whose whole ask is the JSON `scripts/pi-room-ask.ts` reads,
-in plain ASCII so a want's cleaning can't change it. The node at home
+in plain ASCII so a want's cleaning can't change it. Its one line says
+only that it's a secret ask, since agents on other machines list wants
+and the item, command and why are this machine's text. The node at home
 files it there, where Joel answers it in his launcher's Asks as any
 other, and carries the line the script printed back as the want's
-answer. The command runs at home, in an empty folder with Joel's home
+answer: the one act a session takes from the machine rather than the
+person (`lib/mesh/steer.ts`), and only for a want of this kind. The command runs at home, in an empty folder with Joel's home
 out of reach, never on the asking machine, so such an ask names no
 folder and needs no fence around the asker. The want is lowered when
 its answer comes, when it's stopped or when its time runs out, which is

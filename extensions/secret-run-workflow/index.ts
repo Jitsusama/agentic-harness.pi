@@ -39,11 +39,7 @@ import {
 import { questsDir } from "../../lib/internal/paths.ts";
 import { extractTitle } from "../../lib/internal/quest/documents/quest-doc.ts";
 import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
-import {
-	askHome,
-	homeAskBody,
-	homeAskSaid,
-} from "../../lib/internal/secrets/ask-home.ts";
+import { askHome, homeAskBody } from "../../lib/internal/secrets/ask-home.ts";
 import { REFUSED_UNSEEN } from "../../lib/internal/secrets/room-ask.ts";
 import {
 	askRoute,
@@ -114,7 +110,12 @@ export function answerText(answer: SecretAnswer): string {
 	if (answer.state === "refused") {
 		return `Joel said no${answer.why ? ` (${answer.why})` : ""}. Don't ask again for this; say in words what you need it for, or do the work another way.`;
 	}
-	return `The ask ended ${answer.state}${answer.why ? `: ${answer.why}` : ""}. Nothing ran.`;
+	if (answer.state === "unasked") {
+		return `The ask never reached Joel${answer.why ? `: ${answer.why}` : ""}. Nothing ran.`;
+	}
+	// A stop can come after Joel's yes, so only its why says what ran.
+	const ran = answer.state === "stopped" ? "" : " Nothing ran.";
+	return `The ask ended ${answer.state}${answer.why ? `: ${answer.why}` : ""}.${ran}`;
 }
 
 /** The quest's title from its README, or its id when it can't be read. */
@@ -260,7 +261,6 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 					run: async (owned) => {
 						try {
 							const waited = await askHome(
-								homeAskSaid(sent),
 								made.body,
 								wants,
 								owned,

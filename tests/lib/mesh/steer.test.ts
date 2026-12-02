@@ -392,6 +392,52 @@ describe("the steer inbox", () => {
 		).toBeUndefined();
 	});
 
+	it("takes from the machine only how a secret ask sent home ended, in words", () => {
+		const want = "secret-ask@2026-12-02T19:00:00.000Z";
+		const line = '{"state":"refused","why":"refused by Joel"}';
+		const answer = (over: Record<string, unknown>) =>
+			steerFrom(
+				JSON.stringify({
+					act: "answer",
+					from: "machine",
+					by: "mycelium",
+					want,
+					other: line,
+					...over,
+				}),
+				"f",
+			);
+
+		expect(answer({}), "the home node's line for the ask").toEqual({
+			text: "",
+			act: "answer",
+			from: "machine",
+			by: "mycelium",
+			want,
+			given: { other: line },
+			file: "f",
+		});
+		expect(
+			answer({ want: "question@2026-12-02T19:00:00.000Z" }),
+			"a question stays the person's to answer",
+		).toBeUndefined();
+		expect(
+			answer({ value: "keep" }),
+			"a choice is never the machine's to pick",
+		).toBeUndefined();
+		expect(
+			answer({ from: "P9R1KI" }),
+			"a peer answers nothing",
+		).toBeUndefined();
+		expect(
+			steerFrom(
+				JSON.stringify({ act: "stop", from: "machine", want, other: line }),
+				"f",
+			),
+			"no other act rides on the ask's id",
+		).toBeUndefined();
+	});
+
 	it("reads an answer to a look by its id, with a choice or his words", () => {
 		expect(
 			steerFrom(

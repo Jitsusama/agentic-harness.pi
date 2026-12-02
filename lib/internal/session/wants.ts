@@ -135,11 +135,14 @@ export function wantId(kind: WantKind, since: string): string {
 	return `${kind}@${since}`;
 }
 
+/** The kind of want a secret ask sent home is said as. */
+export const HOME_ASK_WANT = "secret-ask" satisfies WantKind;
+
 const KINDS: ReadonlySet<string> = new Set([
 	"question",
 	"approval",
 	"blocked",
-	"secret-ask",
+	HOME_ASK_WANT,
 ]);
 
 /** Whether a payload is a want, as this version says one. */

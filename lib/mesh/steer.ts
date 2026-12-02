@@ -35,7 +35,10 @@
  * extensions/mesh-workflow/ordered-carry.ts). A carry mycelium's node
  * chose itself, to ease a machine whose kernel says it is stalling, comes
  * the same way with `node@<machine>` as `by` and `from`, kept as written,
- * so it reads as that node's, never an orchestrator's. Anything running
+ * so it reads as that node's, never an orchestrator's. One act is taken
+ * from the machine: an `answer` in words to a want that is a secret ask
+ * sent home (`secret-ask@…`), since how such an ask ended is the home
+ * node's to say and never the person's. Anything running
  * as the person that reaches the inbox can write either, so the name says
  * whom the steer claims, not who wrote it. The
  * session going by that address takes it by renaming it again, so two
@@ -58,7 +61,11 @@ import { join } from "node:path";
 import { removeTree } from "../internal/files/remove-tree.ts";
 import { isMachineName } from "../internal/machine/machine.ts";
 import { isMoveTarget } from "../internal/session/move.ts";
-import { type GivenAnswer, givenFrom } from "../internal/session/wants.ts";
+import {
+	type GivenAnswer,
+	givenFrom,
+	HOME_ASK_WANT,
+} from "../internal/session/wants.ts";
 import { writeWhole } from "../internal/write-whole.ts";
 import {
 	FROM_MACHINE,
@@ -151,6 +158,26 @@ export function isPersonsTalk(
 	if (steer.act !== undefined && steer.act !== "resume") return false;
 	const who = steer.from?.toLowerCase();
 	return who === "joel" || who === FROM_PERSON;
+}
+
+/** How the id of a want that is a secret ask sent home opens. */
+const SECRET_ASK_WANT = `${HOME_ASK_WANT}@`;
+
+/**
+ * Whether a steer is the machine's answer, in words, to a want that is
+ * a secret ask sent home: the one act taken from other than the person.
+ */
+function endsSecretAsk(parsed: object, from: string): boolean {
+	return (
+		from === FROM_MACHINE &&
+		"act" in parsed &&
+		parsed.act === "answer" &&
+		"want" in parsed &&
+		typeof parsed.want === "string" &&
+		parsed.want.startsWith(SECRET_ASK_WANT) &&
+		"other" in parsed &&
+		!("value" in parsed)
+	);
 }
 
 /** One thing the person said, as the inbox carries it. */
@@ -268,9 +295,11 @@ export function steerFrom(
 		};
 	}
 	// Only the person may pause, resume, stop, park, close, carry or move a
-	// session.
+	// session, and the machine may only say how a secret ask sent home ended.
 	const asked =
-		"act" in parsed && isSteerAct(parsed.act) && isFromPerson(from)
+		"act" in parsed &&
+		isSteerAct(parsed.act) &&
+		(isFromPerson(from) || endsSecretAsk(parsed, from))
 			? parsed.act
 			: undefined;
 	const goes = "to" in parsed ? parsed.to : undefined;

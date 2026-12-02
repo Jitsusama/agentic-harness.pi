@@ -24,17 +24,25 @@ import { isRecord } from "../record.ts";
 import {
 	ASKED_CHARS,
 	type GivenAnswer,
-	oneLine,
+	HOME_ASK_WANT,
 	type Wants,
 	wholeAsk,
 } from "../session/wants.ts";
 import { ROOM_ASK_KIND, type RoomAnswer, type RoomAsk } from "./room-ask.ts";
 import { scrubSecrets } from "./secrets.ts";
 
-/** The kind of want a secret ask sent home is said as. */
-export const HOME_ASK_WANT = "secret-ask";
+/**
+ * The line a want carrying an ask says to anyone listing wants: the
+ * kind alone, since a listing on another machine is read by agents
+ * there, and the ask's item, command and why are this machine's text.
+ */
+export const HOME_ASK_SAID = "A secret ask sent to Joel's own machine";
 
-/** The states an answer from home may say, as the daemon and the filing name them. */
+/**
+ * The states an answer from home may say, as the daemon and the filing
+ * name them, and `unasked`, which the node at home says when it couldn't
+ * start the filing or the filing printed nothing.
+ */
 const STATES: ReadonlySet<string> = new Set([
 	"ran",
 	"refused",
@@ -42,12 +50,8 @@ const STATES: ReadonlySet<string> = new Set([
 	"failed",
 	"stopped",
 	"unanswered",
+	"unasked",
 ]);
-
-/** The line a want carrying this ask says to anyone listing wants. */
-export function homeAskSaid(ask: RoomAsk): string {
-	return oneLine(`Secret ask: ${ask.item} for ${ask.argv.join(" ")}`);
-}
 
 /**
  * The body a want carries home for `ask`, or why it can't: JSON of the
@@ -80,7 +84,7 @@ export function homeAskBody(
 				"the ask's words hold what reads as a credential, which never goes in an ask; name the secret by its item and let the command read it from its variable",
 		};
 	}
-	if (wholeAsk(body, homeAskSaid(ask)) !== body) {
+	if (wholeAsk(body, HOME_ASK_SAID) !== body) {
 		return { refused: "the ask's words wouldn't reach home as they are" };
 	}
 	return { body };
@@ -129,7 +133,6 @@ export type HomeWaited =
  * since the want takes one answer.
  */
 export function askHome(
-	said: string,
 	body: string,
 	wants: Wants,
 	signal: AbortSignal,
@@ -158,7 +161,7 @@ export function askHome(
 		timer = setTimeout(() => end({ kind: "unanswered" }), withinMs);
 		lower = wants.raise(
 			HOME_ASK_WANT,
-			said,
+			HOME_ASK_SAID,
 			new Date(),
 			{
 				// No choice answers it: only the line from home does, taken

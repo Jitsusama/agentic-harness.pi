@@ -8,10 +8,9 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	askHome,
-	HOME_ASK_WANT,
+	HOME_ASK_SAID,
 	homeAnswerOf,
 	homeAskBody,
-	homeAskSaid,
 } from "../../../../lib/internal/secrets/ask-home.ts";
 import {
 	type RoomAsk,
@@ -20,6 +19,7 @@ import {
 import {
 	ASKED_CHARS,
 	createWants,
+	HOME_ASK_WANT,
 	onWants,
 	type WantEvent,
 	wantId,
@@ -89,18 +89,16 @@ describe("the body an ask sent home carries", () => {
 		const asked = ask();
 		const body = bodyOf(asked);
 		const { heard, wants } = bound();
-		void askHome(
-			homeAskSaid(asked),
-			body,
-			wants,
-			new AbortController().signal,
-			60_000,
-		);
+		void askHome(body, wants, new AbortController().signal, 60_000);
 
 		const read = wantFrom(JSON.parse(JSON.stringify(heard[0])));
 
 		expect(read?.kind).toBe(HOME_ASK_WANT);
 		expect(read?.asked).toBe(body);
+		expect(
+			read?.said,
+			"its line, which agents elsewhere list, says the kind alone",
+		).toBe("A secret ask sent to Joel's own machine");
 	});
 
 	it("is refused when it runs past what a want's whole ask may hold", () => {
@@ -149,6 +147,14 @@ describe("the line that comes back from home", () => {
 		).toEqual({ state: "ran", exit: null, why: "" });
 	});
 
+	it("reads the node's word that it couldn't file the ask", () => {
+		expect(
+			homeAnswerOf(
+				JSON.stringify({ state: "unasked", why: "the command didn't start" }),
+			),
+		).toEqual({ state: "unasked", why: "the command didn't start" });
+	});
+
 	it.each([
 		["words that aren't JSON", "Joel said yes"],
 		["a list", "[]"],
@@ -164,7 +170,6 @@ describe("an ask sent home", () => {
 		const asked = ask();
 		const { heard, wants } = bound();
 		const waited = askHome(
-			homeAskSaid(asked),
 			bodyOf(asked),
 			wants,
 			new AbortController().signal,
@@ -173,7 +178,7 @@ describe("an ask sent home", () => {
 
 		expect(heard[0]).toMatchObject({
 			kind: HOME_ASK_WANT,
-			said: "Secret ask: op://Work/Registry/token for curl -H Authorization: Bearer $TOKEN https://example.com",
+			said: HOME_ASK_SAID,
 			ask: { choices: [], allowOther: true },
 		});
 		const took = wants.answer?.(standingId(heard), {
@@ -192,7 +197,6 @@ describe("an ask sent home", () => {
 		const asked = ask();
 		const { heard, wants } = bound();
 		const waited = askHome(
-			homeAskSaid(asked),
 			bodyOf(asked),
 			wants,
 			new AbortController().signal,
@@ -208,13 +212,7 @@ describe("an ask sent home", () => {
 		const asked = ask();
 		const { heard, wants } = bound();
 		const stop = new AbortController();
-		const waited = askHome(
-			homeAskSaid(asked),
-			bodyOf(asked),
-			wants,
-			stop.signal,
-			60_000,
-		);
+		const waited = askHome(bodyOf(asked), wants, stop.signal, 60_000);
 		stop.abort();
 
 		expect(await waited).toEqual({ kind: "stopped" });
@@ -226,13 +224,7 @@ describe("an ask sent home", () => {
 		const stop = new AbortController();
 		stop.abort();
 
-		const waited = await askHome(
-			"Secret ask",
-			"{}",
-			wants,
-			stop.signal,
-			60_000,
-		);
+		const waited = await askHome("{}", wants, stop.signal, 60_000);
 
 		expect(waited).toEqual({ kind: "stopped" });
 		expect(heard, "a want was said").toEqual([]);
@@ -243,7 +235,6 @@ describe("an ask sent home", () => {
 		const asked = ask();
 		const { heard, wants } = bound();
 		const waited = askHome(
-			homeAskSaid(asked),
 			bodyOf(asked),
 			wants,
 			new AbortController().signal,

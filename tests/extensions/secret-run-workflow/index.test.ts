@@ -51,4 +51,23 @@ describe("what the agent hears of an answer", () => {
 			"The ask ended expired: nobody answered in 10 minutes. Nothing ran.",
 		);
 	});
+
+	it("says an ask home never filed as one Joel never saw", () => {
+		expect(
+			answerText({ state: "unasked", why: "the filing printed nothing" }),
+		).toBe(
+			"The ask never reached Joel: the filing printed nothing. Nothing ran.",
+		);
+	});
+
+	it("doesn't say nothing ran of a stop, which can come after Joel's yes", () => {
+		const text = answerText({
+			state: "stopped",
+			why: "stopped once Joel had said yes, with its command running; how that ended isn't known",
+		});
+
+		expect(text).toBe(
+			"The ask ended stopped: stopped once Joel had said yes, with its command running; how that ended isn't known.",
+		);
+	});
 });
