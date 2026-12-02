@@ -28,6 +28,11 @@
  * (fence-declaration.ts), which the node judges where it may go by; a
  * fresh session whose fence was declared starts with `PI_SANDBOX` set
  * to it.
+ *
+ * Long because a held start's whole road is one decision read in one
+ * place: which machine, what the node is asked, which names a re-ask
+ * keeps, and every refusal's words with the way round it names. Split
+ * by step, each piece would carry the others' state across files.
  */
 
 import { randomUUID } from "node:crypto";

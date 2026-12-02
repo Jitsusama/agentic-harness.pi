@@ -2,6 +2,11 @@
  * The `spawn-*` verbs that open a quest a new session, in a terminal
  * tab, pane or window here, on a host, or held on another machine.
  * Which sessions a quest counts as its own is session-membership.ts's.
+ *
+ * Long because one spawn chooses among every road in order (a host's
+ * hold, a held start, a restart settled here, a host, a window), and
+ * each road's choice reads what the ones before it decided; the roads
+ * themselves live in spawn-held.ts and spawn-host.ts.
  */
 
 import { homedir, hostname } from "node:os";
@@ -414,8 +419,7 @@ async function spawnNaming(
 		});
 	// The machine it starts held on, the one named or placed. A restart
 	// landing here is settled first rather than started beside itself
-	// (restartsHere, below), its claim is none as any reopen's is, and a
-	// named machine never meets spawnHost, so nothing here sets it aside.
+	// (restartsHere, below), and its claim is none as any reopen's is.
 	const heldOn = machine;
 	// Named before the session starts, so it starts drawing on it, once
 	// where it runs is settled: a reopen runs where its session ran, below.
@@ -503,13 +507,22 @@ async function spawnNaming(
 				...(params.dryRun ? { dryRun: true } : {}),
 			},
 		});
-	// A restart in a plain spawn never lands here placed (machineByDefault
-	// gives a resume or a reopen here no machine), and spawnHost takes only
-	// plain spawns, so heldHere never sets a restart aside (council 000065, C).
-	const byHost = await askHost(heldOn !== undefined && isThisMachine(heldOn));
+	const spawned = resolveSpawnCommand(params.command, resume);
+	// A restart landing here is settled rather than started held, so it
+	// never sets spawnHost aside as a held start does, however its machine
+	// was chosen: a quest's own needs can place a plain spawn's resume
+	// here (council 000083, A, over 000065's C).
+	const restartAsked =
+		spawned.resumedSessionId ??
+		resumedBy(spawned.command)?.id ??
+		sessionResumedBy(spawned.command);
+	const byHost = await askHost(
+		heldOn !== undefined &&
+			isThisMachine(heldOn) &&
+			restartAsked === undefined,
+	);
 	if ("result" in byHost) return byHost.result;
 	const settingNote = byHost.terminalNote;
-	const spawned = resolveSpawnCommand(params.command, resume);
 	const { resumedSessionId } = spawned;
 	// A reopen starts where its session ran, since pi finds a session by
 	// id only among the logs of the folder it starts in, even over a

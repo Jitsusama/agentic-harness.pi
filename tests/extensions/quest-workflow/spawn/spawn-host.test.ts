@@ -1257,6 +1257,40 @@ describe("spawn into a host", () => {
 		}
 	});
 
+	// Council 000083, A: a quest's own needs choose its machine without the
+	// node placing it, and a resume landing here is still no held start.
+	it("sends a resume its quest's needs land here to the host spawnHost names, not held", async () => {
+		setSpawnHost("background");
+		await serveHost("home", "background");
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const resumed = randomUUID();
+		const { state, id, log } = await questWithSession(resumed, 60 * 60 * 1000);
+		const needed = await handle(state, fakePi(), fakeCtx("spawner"), {
+			action: "need-add",
+			id,
+			ref: "reach=home",
+		});
+		expect(needed).toMatchObject({ ok: true });
+		answer = async () => ({
+			...identityFor(received[0] as ControlRequest),
+			sessionId: resumed,
+		});
+		try {
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+			});
+			expect(result).toMatchObject({
+				ok: true,
+				details: { how: "host", resumedSessionId: resumed },
+			});
+			expect(received[1]).toMatchObject({ op: "adopt", sessionFile: log });
+			expect(said(result)).not.toContain("starts held as its cell");
+		} finally {
+			await node.close();
+		}
+	});
+
 	it("leaves a spawn to its terminal when spawnHost is off or unset", async () => {
 		await serveHost("home", "background");
 		const { state, id } = await questNamed("Alpha");

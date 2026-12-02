@@ -1,3 +1,12 @@
+/**
+ * A spawn's needs and where the node places it, driven through the quest
+ * tool against a node and a terminal stood in for.
+ *
+ * Long because every case shares one stood-in node, terminal and quest
+ * store, and the held start's roads (placed, named, refused, gone,
+ * restarted) each need several cases to pin what they say.
+ */
+
 import {
 	existsSync,
 	mkdirSync,
