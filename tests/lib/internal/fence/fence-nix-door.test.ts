@@ -21,6 +21,7 @@ import {
 	AGENTS_NIX_DOOR,
 	agentsNixDoor,
 	NIX_DOOR_DISK,
+	type NixDoorDisk,
 	nixDoorDisk,
 } from "../../../../lib/internal/fence/fence-nix-door.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
@@ -64,8 +65,10 @@ describe("the agents' Nix door", () => {
 	describe("a strict command", () => {
 		let home: string;
 		let cwd: string;
-		const agents = { ownSocket: (path: string) => path === AGENTS_NIX_DOOR };
-		const none = { ownSocket: () => false };
+		const agents: NixDoorDisk = {
+			ownSocket: (path) => path === AGENTS_NIX_DOOR,
+		};
+		const none: NixDoorDisk = { ownSocket: () => false };
 		const granting = () => ({ read: [], write: [] });
 
 		beforeAll(() => {
@@ -75,13 +78,13 @@ describe("the agents' Nix door", () => {
 		});
 		afterAll(() => rmSync(home, { recursive: true, force: true }));
 
-		const shell = (nixDoors: typeof agents) =>
+		const shell = (nixDoors: NixDoorDisk) =>
 			wrapFor(
 				{ kind: "strict", landrun: "/fenced/landrun", nixDoors },
 				{ cwd, env: { XDG_RUNTIME_DIR: join(home, "run") } },
 				home,
 			)?.("nix build") ?? "";
-		const fenceRun = (nixDoors: typeof agents) => {
+		const fenceRun = (nixDoors: NixDoorDisk) => {
 			const made = fenceRunText(
 				{ kind: "strict", folder: cwd, words: ["nix", "build"] },
 				{
