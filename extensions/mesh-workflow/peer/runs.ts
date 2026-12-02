@@ -189,6 +189,7 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 		m.own?.releaseAll(RUN_KINDS);
 		// A move waiting may find the session free now.
 		m.moving.look();
+		for (const heard of m.atRunEnd) heard();
 	});
 	// A prompt open for the person holds a move until it closes.
 	m.pi.on("ui_prompt_start", async () => {

@@ -46,6 +46,12 @@ import type { WakeHandOff } from "./wake-hand-off.ts";
 /** How long a started hold mycelium doesn't list yet is given to show. */
 const HAND_OFF_RECHECK_MS = 60_000;
 
+/**
+ * How many times a hand-off's list of holds is read again while it can't
+ * be read, a recheck apart, before it is left to the host's next start.
+ */
+const HAND_OFF_LOOKS = 30;
+
 /** An open request as the wire validated it. */
 export type OpenRequest = Extract<ControlRequest, { op: "open" }>;
 /** An adopt request as the wire validated it. */
@@ -287,6 +293,8 @@ export interface LiveHost {
 	}[];
 	holds(id: string): SessionIdentity["state"] | undefined;
 	close(id: string, why?: string, handedOn?: boolean): Promise<void>;
+	/** Whether a window views this conversation now, live, starting or parked. */
+	viewed?(id: string): boolean;
 }
 
 /** A held conversation the engine could not resume, and why. */
@@ -381,6 +389,13 @@ export function hostBackend(options: {
 	 * list yet, its list is read again, unless a minute.
 	 */
 	handOffRecheckMs?: number;
+	/**
+	 * Hand-offs a host killed mid-way left whose hold mycelium didn't list
+	 * as this one started: looked at again a recheck on, as a fresh one is,
+	 * since the hold a killed start asked for may show yet (council 000037,
+	 * B).
+	 */
+	handOffsUnsettled?: readonly RosterEntry[];
 }): HostBackend {
 	const { host, roster, engine, children } = options;
 	const now = options.now ?? (() => new Date());
@@ -441,6 +456,11 @@ export function hostBackend(options: {
 	// Each conversation a wake handed to a hold of its own, so an end asked
 	// of it after says where it went rather than that it was never here.
 	const handedAway = new Set<string>();
+	// Each of those whose hold isn't listed yet, looked at again a recheck
+	// apart, and the end asked of one meanwhile, kept for that look: no
+	// hold had, it ends as asked rather than resuming (council 000037, C).
+	const rechecking = new Set<string>();
+	const endedAway = new Map<string, string>();
 	// Each open or adopt from its roster hold until its start has settled.
 	// The engine lists a conversation as it registers it, seconds before
 	// its screen exists, and a join in place takes a listed conversation as
@@ -537,6 +557,10 @@ export function hostBackend(options: {
 		// child path leaves it to an end (council 000097, C).
 		if (ending.has(sessionId)) return false;
 		if (handOff.staysBecause(entry) !== undefined) return false;
+		// A window still joined to it would close under the person as the
+		// host lets it go, so one a window views wakes here for it (council
+		// 000037, F).
+		if (host.viewed?.(sessionId) === true) return false;
 		const named = `${sessionAddress(sessionId)} (${sessionId})`;
 		const asked = "handed to a hold of its own as a message woke it";
 		// Noted before anything lets it go, so a host killed from here on
@@ -575,10 +599,12 @@ export function hostBackend(options: {
 		}
 		if (runs === undefined) {
 			// Never resumed here beside a hold it may have (council 000097,
-			// B): its record stays for the next start to settle.
+			// B): its record stays, and its list is read again a while on, so an
+			// unreadable list strands nothing until the host's next start.
 			handedAway.add(sessionId);
+			lookAgain(entry);
 			options.say?.(
-				`${named}: ${asked}, but mycelium's holds can't be read to say it runs there${failed === undefined ? "" : ` (its start said: ${failed})`}, so it is left to that hold and noted for the host's next start`,
+				`${named}: ${asked}, but mycelium's holds can't be read to say it runs there${failed === undefined ? "" : ` (its start said: ${failed})`}, so it is left to that hold and looked at again in a minute`,
 			);
 			return true;
 		}
@@ -605,20 +631,55 @@ export function hostBackend(options: {
 
 	/**
 	 * Read mycelium's list again for a hand-off whose start answered but
-	 * whose hold wasn't listed: listed now, it is the hold's; still none,
-	 * its pi never took the log, so it is held here again and resumed, in
-	 * its own turn; unreadable, it stays noted for the host's next start.
+	 * whose hold wasn't listed, or couldn't be read: listed now, it is the
+	 * hold's; still none, its pi never took the log, so it is held here
+	 * again and resumed in its own turn, unless an end was asked of it
+	 * meanwhile, which it takes instead; unreadable, it is read again a
+	 * recheck on, up to `HAND_OFF_LOOKS` times, then left noted for the
+	 * host's next start.
 	 */
-	function lookAgain(entry: RosterEntry): void {
+	function lookAgain(entry: RosterEntry, looks = 1): void {
 		const handOff = options.handOff;
 		if (!handOff) return;
 		const { sessionId } = entry;
 		const named = `${sessionAddress(sessionId)} (${sessionId})`;
+		rechecking.add(sessionId);
+		const done = () => {
+			rechecking.delete(sessionId);
+			endedAway.delete(sessionId);
+		};
 		const again = async (): Promise<boolean> => {
+			// Taken back meanwhile, by an adopt here: nothing is left to look at.
+			if (!rechecking.has(sessionId)) return false;
 			const runs = await handOff.runs(entry);
-			if (runs === true) handOff.settled(sessionId);
-			if (runs !== false) return false;
+			if (runs === true) {
+				handOff.settled(sessionId);
+				done();
+				return false;
+			}
+			if (runs === undefined) {
+				if (looks < HAND_OFF_LOOKS) lookAgain(entry, looks + 1);
+				else {
+					done();
+					options.say?.(
+						`${named}: mycelium's holds still can't be read, so its hand-off is left noted for the host's next start`,
+					);
+				}
+				return false;
+			}
 			handedAway.delete(sessionId);
+			const ended = endedAway.get(sessionId);
+			done();
+			if (ended !== undefined) {
+				handOff.settled(sessionId);
+				options.say?.(
+					endedLine(
+						sessionId,
+						`${ended} while handed to a hold that never took it`,
+					),
+				);
+				return false;
+			}
 			await roster.hold(entry);
 			handOff.settled(sessionId);
 			options.say?.(
@@ -901,18 +962,18 @@ export function hostBackend(options: {
 		prepared: Prepared,
 		mark: (phase: StartPhase) => void,
 	): Promise<SessionIdentity> {
+		const entry: RosterEntry = {
+			sessionId: prepared.sessionId,
+			file: prepared.file,
+			cwd: prepared.cwd,
+			attended: request.attended,
+			...(request.quest ? { quest: request.quest } : {}),
+			since: now().toISOString(),
+			...(prepared.launch ? { launch: prepared.launch } : {}),
+		};
 		try {
-			await roster.hold({
-				sessionId: prepared.sessionId,
-				file: prepared.file,
-				cwd: prepared.cwd,
-				attended: request.attended,
-				...(request.quest ? { quest: request.quest } : {}),
-				since: now().toISOString(),
-				...(prepared.launch ? { launch: prepared.launch } : {}),
-			});
-			// Held here again, as an adopt takes back one it handed away.
-			handedAway.delete(prepared.sessionId);
+			await takenBack(entry);
+			await roster.hold(entry);
 		} catch (error) {
 			await undoing(prepared, "discarding what it prepared", () =>
 				engine.discard(prepared),
@@ -940,6 +1001,28 @@ export function hostBackend(options: {
 			throw error;
 		}
 		return live(prepared.sessionId);
+	}
+
+	/**
+	 * Take back a conversation this host handed to a hold of its own, as
+	 * an adopt or open of it asks, only once mycelium lists no hold on its
+	 * log: one that runs it, or a list that can't be read, refuses, since
+	 * two pis would write the one log (council 000037, F).
+	 */
+	async function takenBack(entry: RosterEntry): Promise<void> {
+		const { sessionId } = entry;
+		if (!(handedAway.has(sessionId) && options.handOff)) return;
+		const runs = await options.handOff.runs(entry);
+		if (runs !== false)
+			throw new Error(
+				runs
+					? `Conversation ${sessionId} was handed to a hold of its own, which still runs it; end it there before opening it here`
+					: `Conversation ${sessionId} was handed to a hold of its own, and mycelium's holds can't be read to say it no longer runs there, so it isn't opened here beside it`,
+			);
+		handedAway.delete(sessionId);
+		rechecking.delete(sessionId);
+		endedAway.delete(sessionId);
+		options.handOff.settled(sessionId);
 	}
 
 	// Undoing a failed start that fails too is said, and the start's own
@@ -990,6 +1073,12 @@ export function hostBackend(options: {
 			// Moved into a child while this waited: the child ends it.
 			if (!running && children?.running(sessionId))
 				return children.ask(sessionId, request);
+			if (!running && !rostered(sessionId) && rechecking.has(sessionId)) {
+				endedAway.set(sessionId, why);
+				throw new Error(
+					`Conversation ${sessionId} was handed to a hold of its own as a message woke it, which mycelium doesn't list yet: a hold that has it takes its end itself, and if none takes it by the host's next look it is ${why} as asked rather than resumed here`,
+				);
+			}
 			if (!running && !rostered(sessionId) && handedAway.has(sessionId))
 				throw new Error(
 					`Conversation ${sessionId} was handed to a hold of its own as a message woke it, so this host no longer holds it; its own pi takes its end`,
@@ -1040,6 +1129,11 @@ export function hostBackend(options: {
 			`${on ? "Draining for a restart" : "Drain lifted"}, asked by ${askedBy(by)}: ${result.busy} busy, ${result.idle} idle, ${result.parked} parked${apart}; heavy runs: ${heavy.length > 0 ? heavy.join("; ") : "none"}`,
 		);
 		return result;
+	}
+
+	for (const entry of options.handOffsUnsettled ?? []) {
+		handedAway.add(entry.sessionId);
+		lookAgain(entry);
 	}
 
 	return {

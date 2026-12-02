@@ -103,6 +103,9 @@ export function registerTools(
 	quiet: () => boolean = () => false,
 	// The person's looks folder, which a session keeps on the mesh or off it.
 	looksFolder: () => string | undefined = () => local()?.looks,
+	// How something waits for this run's end: pi's own event, unless the
+	// session's mesh hears that end already and takes it there.
+	atRunEnd: (run: () => void) => void = (run) => pi.on("agent_end", run),
 ): void {
 	// A pick on a look raised before a reload is told through this load.
 	const tellPick = (content: string) =>
@@ -291,7 +294,7 @@ export function registerTools(
 	// A close of this session's own conversation waits for its turn to end;
 	// run detached, so no handler of the run it ends waits on it.
 	let atTurnEnd: (() => Promise<unknown>) | undefined;
-	pi.on("agent_end", () => {
+	atRunEnd(() => {
 		const run = atTurnEnd;
 		atTurnEnd = undefined;
 		if (!run) return;

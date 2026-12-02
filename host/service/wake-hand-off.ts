@@ -189,11 +189,14 @@ export function wakeHandOff(options: {
 
 /**
  * Whether mycelium's list of holds, a JSON line a hold, names a hold
- * running `entry`'s log: one whose `--session` is its path or its
- * session's id, never a word that merely holds the id, such as a note or
- * a fork's source (council 000085, A). Undefined where a line can't be
- * parsed, which may be the one; a line that parses with no command
- * starts no pi, so it is passed over (council 000085, E).
+ * running `entry`'s log: one whose `--session` or `--session-id` is its
+ * path or its session's id, as a word or inside a shell's line, never a
+ * word that merely holds the id, such as a note or a fork's source
+ * (council 000085, A). A hold that is gone, running no pi and not
+ * parked, owns nothing, so it is passed over (council 000037, A).
+ * Undefined where a line can't be parsed, which may be the one; a line
+ * that parses with no command starts no pi, so it is passed over
+ * (council 000085, E).
  */
 export function heldNames(
 	listed: string,
@@ -212,7 +215,7 @@ export function heldNames(
 			typeof hold === "object" && hold !== null && "command" in hold
 				? hold.command
 				: undefined;
-		if (!Array.isArray(command)) continue;
+		if (!Array.isArray(command) || gone(hold)) continue;
 		const session = sessionNamed(command);
 		if (
 			session === entry.file ||
@@ -225,20 +228,38 @@ export function heldNames(
 	return false;
 }
 
-const SESSION_EQUALS = "--session=";
+/** A `--session` or `--session-id` and its value, as one word or two. */
+const SESSION_FLAG = /^--session(?:-id)?(?:=(.*))?$/;
 
-/** What a held command names as its `--session`, in either form, if any. */
+/** The same inside a shell's line, as a held `sh -c` start carries it. */
+const SESSION_IN_LINE = /(?:^|\s)--session(?:-id)?(?:=|\s+)(\S+)/;
+
+/** Whether a listed hold is gone: no pi runs under it, and it isn't parked. */
+function gone(hold: object): boolean {
+	const pid = "pid" in hold ? hold.pid : undefined;
+	const parked = "parked" in hold ? hold.parked : undefined;
+	return pid === 0 && parked !== true;
+}
+
+/** What a held command names as its session, in any of its forms, if any. */
 function sessionNamed(command: readonly unknown[]): string | undefined {
-	const at = command.indexOf("--session");
-	if (at >= 0) {
-		const value = command[at + 1];
-		return typeof value === "string" ? value : undefined;
+	for (const [at, word] of command.entries()) {
+		if (typeof word !== "string") continue;
+		const flag = SESSION_FLAG.exec(word);
+		if (flag) {
+			if (flag[1] !== undefined) return flag[1];
+			const value = command[at + 1];
+			return typeof value === "string" ? value : undefined;
+		}
+		const inLine = word.includes(" ") ? SESSION_IN_LINE.exec(word) : null;
+		if (inLine?.[1] !== undefined) return unquoted(inLine[1]);
 	}
-	const joined = command.find(
-		(word): word is string =>
-			typeof word === "string" && word.startsWith(SESSION_EQUALS),
-	);
-	return joined?.slice(SESSION_EQUALS.length);
+	return undefined;
+}
+
+/** A shell word with the quotes around it taken off. */
+function unquoted(word: string): string {
+	return word.replace(/^(['"])(.*)\1$/, "$2");
 }
 
 /** Every record in `folder` that reads as a roster entry; a torn one is skipped. */
@@ -281,18 +302,22 @@ function isEntry(value: unknown): value is RosterEntry {
 
 /**
  * Settle what a host killed mid-hand-off left, as the next one starts and
- * before it resumes its roster: one a hold runs is that hold's; one no
- * hold runs is held here again, to resume as the rest do; one it can't
- * tell is left noted and named, never resumed beside a hold it may have.
- * It never fails the host's start: a record it can't settle is said and
- * left for the next, and once mycelium's holds can't be read no other
- * record waits on asking again (council 000085, G).
+ * before it resumes its roster: one a hold runs is that hold's; one the
+ * roster holds again is settled; one no hold is listed for yet is
+ * answered, still noted, for the host to look at again a recheck on,
+ * since the hold its killed start asked for may show yet (council
+ * 000037, B); one it can't tell is left noted and named, never resumed
+ * beside a hold it may have. It never fails the host's start: a record
+ * it can't settle is said and left for the next, and once mycelium's
+ * holds can't be read no other record waits on asking again (council
+ * 000085, G).
  */
 export async function settleHandOffs(
 	handOff: WakeHandOff,
 	roster: HostRoster,
 	say?: (line: string) => void,
-): Promise<void> {
+): Promise<RosterEntry[]> {
+	const lookAgain: RosterEntry[] = [];
 	let unread = false;
 	for (const entry of handOff.unsettled()) {
 		try {
@@ -308,10 +333,11 @@ export async function settleHandOffs(
 				!runs &&
 				!roster.entries().some((held) => held.sessionId === entry.sessionId)
 			) {
-				await roster.hold(entry);
+				lookAgain.push(entry);
 				say?.(
-					`${entry.sessionId}: no hold ran it after a hand-off this host never settled, so it is held here again`,
+					`${entry.sessionId}: no hold is listed on its log after a hand-off this host never settled, so it is looked at again in a minute before it is held here again`,
 				);
+				continue;
 			}
 			handOff.settled(entry.sessionId);
 		} catch (error) {
@@ -320,6 +346,7 @@ export async function settleHandOffs(
 			);
 		}
 	}
+	return lookAgain;
 }
 
 /** Whether the switch's first line says `on`; a missing or unreadable one is off. */

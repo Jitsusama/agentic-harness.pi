@@ -154,5 +154,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 		local,
 		() => m.quiet,
 		() => m.paths.looks,
+		// Heard in the run's one end handler, beside the rest it settles.
+		(run) => m.atRunEnd.push(run),
 	);
 }

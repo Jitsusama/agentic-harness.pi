@@ -30,10 +30,18 @@ const KEPT = "01a1f737-9ce2-7041-a457-090c7dad4cd8";
 let dir: string;
 let host: SessionHost;
 let roster: HostRoster;
+/** The conversations a window views, as the host's screens say. */
+const viewing = new Set<string>();
 
 beforeEach(async () => {
 	dir = await mkdtemp(join(tmpdir(), "wake-hand-off-"));
-	host = new SessionHost({ key: KEY, owner, registryDir: dir });
+	viewing.clear();
+	host = new SessionHost({
+		key: KEY,
+		owner,
+		registryDir: dir,
+		viewed: (id) => viewing.has(id),
+	});
 	roster = await openRoster({
 		key: KEY,
 		dir: join(dir, "rosters"),
@@ -129,6 +137,7 @@ function backendWith(
 	handOff: WakeHandOff,
 	said: string[] = [],
 	handOffRecheckMs?: number,
+	handOffsUnsettled?: readonly RosterEntry[],
 ) {
 	return hostBackend({
 		identity: { key: host.key, owner: host.owner },
@@ -138,6 +147,7 @@ function backendWith(
 		handOff,
 		say: (line) => said.push(line),
 		...(handOffRecheckMs === undefined ? {} : { handOffRecheckMs }),
+		...(handOffsUnsettled === undefined ? {} : { handOffsUnsettled }),
 	});
 }
 
@@ -323,7 +333,7 @@ describe("a message's wake of a parked background conversation", () => {
 		);
 	});
 
-	it("leaves it noted for the next start, never resumed here, where mycelium's holds can't be read", async () => {
+	it("leaves it noted, never resumed here, where mycelium's holds can't be read", async () => {
 		const fake = engine();
 		const { handOff, notes } = handing({
 			start: () => Promise.reject(new Error("timed out")),
@@ -338,6 +348,141 @@ describe("a message's wake of a parked background conversation", () => {
 		expect(fake.resume, "never resumed here").not.toHaveBeenCalled();
 		expect([...notes.keys()], "its hand-off still noted").toEqual([sessionId]);
 		expect(said.join("\n")).toContain("can't be read");
+	});
+
+	// Council 000037, C: an unreadable list strands nothing until a restart.
+	it("reads the list again while it can't be read, resuming here once it names no hold", async () => {
+		const fake = engine();
+		const answers: (boolean | undefined)[] = [undefined, undefined, false];
+		const { handOff, notes } = handing({
+			start: () => Promise.reject(new Error("timed out")),
+			runs: "unread",
+		});
+		handOff.runs = async () => (answers.length > 1 ? answers.shift() : false);
+		const backend = backendWith(fake, handOff, [], 20);
+		const sessionId = await parked(backend);
+
+		await backend.wake(sessionId, true);
+		await vi.waitFor(
+			() =>
+				expect(
+					fake.resume,
+					"resumed once it names none",
+				).toHaveBeenCalledOnce(),
+			{ timeout: 5000 },
+		);
+
+		expect(notes.size, "its hand-off settled").toBe(0);
+	});
+
+	// Council 000037, C: a close asked while its hold isn't listed is kept.
+	it("closes it as asked, rather than resuming it, when a close came while no hold was listed", async () => {
+		const fake = engine();
+		const { handOff, notes } = handing({ runs: false });
+		const said: string[] = [];
+		const backend = backendWith(fake, handOff, said, 50);
+		const sessionId = await parked(backend);
+
+		await backend.wake(sessionId, true);
+		await expect(
+			backend.execute({ v: 1, id: "c", op: "close", sessionId }),
+			"its hold may have it yet, so the close says what follows",
+		).rejects.toThrow("closed as asked rather than resumed here");
+		await vi.waitFor(() => expect(notes.size, "settled").toBe(0), {
+			timeout: 5000,
+		});
+
+		expect(fake.resume, "never resumed").not.toHaveBeenCalled();
+		expect(roster.entries().map((one) => one.sessionId)).not.toContain(
+			sessionId,
+		);
+		expect(said.join("\n")).toContain("hold that never took it");
+	});
+
+	// Council 000037, F: letting it go would close the window under the person.
+	it("resumes it here, handing nothing off, while a window views it", async () => {
+		const fake = engine();
+		const { handOff, started } = handing();
+		const backend = backendWith(fake, handOff);
+		const sessionId = await parked(backend);
+		viewing.add(sessionId);
+
+		await backend.wake(sessionId, true);
+
+		expect(started, "no hold started under a window").toEqual([]);
+		expect(fake.dropped, "its window kept").not.toHaveBeenCalled();
+		expect(fake.resume).toHaveBeenCalledOnce();
+	});
+
+	// Council 000037, F: an adopt here would put a second pi on its log.
+	it("takes it back by an adopt only once no hold runs it", async () => {
+		let held = true;
+		const conversation = {
+			sessionId: randomUUID(),
+			file: join(dir, "handed.jsonl"),
+			cwd: "/work",
+		};
+		const fake = engine({ prepare: vi.fn(async () => conversation) });
+		const { handOff } = handing({ runs: () => held });
+		const backend = backendWith(fake, handOff);
+		const { sessionId } = parseOpenResult(
+			await backend.execute({
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: "/work",
+				attended: false,
+			}),
+		);
+		await host.stop(sessionId, "parked while idle");
+		await backend.wake(sessionId, true);
+		const adopt = {
+			v: 1,
+			op: "adopt",
+			sessionFile: conversation.file,
+			attended: false,
+		} as const;
+
+		await expect(
+			backend.execute({ ...adopt, id: "a" }),
+			"refused while its hold runs it",
+		).rejects.toThrow("still runs it");
+		expect(roster.entries().map((one) => one.sessionId)).not.toContain(
+			sessionId,
+		);
+		held = false;
+		await backend.execute({ ...adopt, id: "a2" });
+		expect(
+			roster.entries().map((one) => one.sessionId),
+			"held here once its hold is gone",
+		).toContain(sessionId);
+	});
+
+	// Council 000037, B: a killed host's start may have left a hold that shows yet.
+	it("looks again a while on at a killed host's hand-off no hold was listed for, then resumes it", async () => {
+		const fake = engine();
+		const { handOff, notes } = handing({ runs: false });
+		const one: RosterEntry = {
+			sessionId: randomUUID(),
+			file: join(dir, "left.jsonl"),
+			cwd: "/work",
+			attended: false,
+			since: "2026-12-01T00:00:00.000Z",
+		};
+		handOff.note(one);
+
+		backendWith(fake, handOff, [], 20, [one]);
+
+		expect(fake.resume, "not at once").not.toHaveBeenCalled();
+		await vi.waitFor(
+			() =>
+				expect(fake.resume).toHaveBeenCalledExactlyOnceWith(
+					expect.objectContaining({ sessionId: one.sessionId }),
+					true,
+				),
+			{ timeout: 5000 },
+		);
+		expect(notes.size, "settled").toBe(0);
 	});
 
 	// Council 000097, C: a close asked behind the wake takes it here.
@@ -550,6 +695,14 @@ describe("the wake-to-hold hand-off", () => {
 				holds(["pi", "--fork", file, "--session", "/l/x.jsonl"]),
 			],
 			["a longer id", holds(["pi", "--session", `${sessionId}-2`])],
+			[
+				"a hold that is gone",
+				JSON.stringify({
+					command: ["pi", "--session", file],
+					pid: 0,
+					parked: false,
+				}),
+			],
 		] as const)
 			expect(heldNames(listed, entry()), said).toBe(false);
 		for (const [said, listed] of [
@@ -558,6 +711,20 @@ describe("the wake-to-hold hand-off", () => {
 			[
 				"by another path",
 				holds(["pi", "--session", `/x/1_${sessionId}.jsonl`]),
+			],
+			["by --session-id", holds(["pi", "--session-id", sessionId])],
+			["by --session-id joined", holds(["pi", `--session-id=${sessionId}`])],
+			[
+				"in a shell's line",
+				holds(["sh", "-c", `exec pi --session-id ${sessionId} --model x`]),
+			],
+			[
+				"parked",
+				JSON.stringify({
+					command: ["pi", "--session", file],
+					pid: 0,
+					parked: true,
+				}),
 			],
 			[
 				"past a hold with no command",
@@ -591,22 +758,34 @@ describe("settling what a killed host was handing off", () => {
 		since: "2026-12-01T00:00:00.000Z",
 	});
 
+	// Council 000037, B: a first "none listed" waits a recheck, never resumes.
 	it.each([
-		["holds it here again where no hold runs it", false, true, false],
+		[
+			"answers it, still noted, to look at again where no hold is listed",
+			false,
+			true,
+			true,
+		],
 		["leaves it to the hold that runs it", true, false, false],
-		["leaves it noted where mycelium can't say", "unread", false, true],
-	] as const)("%s", async (_, runs, heldHere, stillNoted) => {
+		["leaves it noted where mycelium can't say", "unread", true, false],
+	] as const)("%s", async (_, runs, stillNoted, looksAgain) => {
 		const { handOff, notes } = handing({ runs });
 		const one = entry(randomUUID());
 		handOff.note(one);
 		const said: string[] = [];
 
-		await settleHandOffs(handOff, roster, (line) => said.push(line));
+		const again = await settleHandOffs(handOff, roster, (line) =>
+			said.push(line),
+		);
 
 		expect(
 			roster.entries().some((held) => held.sessionId === one.sessionId),
-		).toBe(heldHere);
+			"never held here at once",
+		).toBe(false);
 		expect(notes.has(one.sessionId)).toBe(stillNoted);
+		expect(again.map((left) => left.sessionId)).toEqual(
+			looksAgain ? [one.sessionId] : [],
+		);
 	});
 
 	// Council 000085, G: settling runs before the host serves anything.

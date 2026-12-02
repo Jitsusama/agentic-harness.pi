@@ -319,9 +319,11 @@ export async function serveHost(options: {
 						switchFile: join(stateDir("host-service"), WAKE_TO_HOLD_SWITCH),
 						records: join(stateDir("host-service"), host.key, "handed-off"),
 					});
-		// Before the order is read, so one a killed host was handing off and
-		// no hold runs resumes with the rest.
-		if (handOff) await settleHandOffs(handOff, roster, options.say);
+		// Before the order is read; one a killed host was handing off whose
+		// hold isn't listed is looked at again once the backend runs.
+		const handOffsUnsettled = handOff
+			? await settleHandOffs(handOff, roster, options.say)
+			: [];
 		const order = heldOrder(roster);
 		const identity = { key: host.key, owner: host.owner };
 		const slowAfter =
@@ -335,7 +337,7 @@ export async function serveHost(options: {
 			engine,
 			admitAnother,
 			held: order,
-			...(handOff ? { handOff } : { ownProcess: true }),
+			...(handOff ? { handOff, handOffsUnsettled } : { ownProcess: true }),
 			...(children ? { children: children.backend } : {}),
 			...(options.say ? { say: options.say } : {}),
 			...(options.changes ? { changes: options.changes } : {}),
