@@ -137,7 +137,7 @@ const DYNAMIC_CONTENT_WAIT = 1_500;
  * 000196, A); a read nothing hands off, in a script or a print run,
  * waits this long at most.
  */
-const READ_WALL_MS = 5 * 60_000;
+export const READ_WALL_MS = 5 * 60_000;
 
 /** Characters of the best available text used for the inline excerpt. */
 const EXCERPT_LENGTH = 500;

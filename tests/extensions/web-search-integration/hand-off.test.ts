@@ -22,8 +22,10 @@ vi.mock("../../../lib/core/web/reader.ts", () => ({
 	reapAbandonedBundles: vi.fn(),
 }));
 vi.mock("../../../lib/core/web/search.ts", () => ({ webSearch: vi.fn() }));
+const browser = vi.hoisted(() => ({ closeBrowser: vi.fn(async () => {}) }));
+
 vi.mock("../../../lib/core/web/browser.ts", () => ({
-	closeBrowser: vi.fn(),
+	closeBrowser: browser.closeBrowser,
 	killBrowserSync: vi.fn(),
 }));
 vi.mock("../../../lib/core/web/cookies/index.ts", () => ({
@@ -38,6 +40,12 @@ const { default: webSearchIntegration } = await import(
 );
 
 interface ReadTool {
+	renderResult(
+		result: { content: { type: string; text: string }[]; details?: unknown },
+		options: { expanded: boolean },
+		theme: { fg(colour: string, text: string): string },
+		context: undefined,
+	): unknown;
 	execute(
 		id: string,
 		params: { url: string },
@@ -72,6 +80,7 @@ function readingWithHost() {
 	const specs: JobSpec[] = [];
 	const outcomes: JobOutcome[] = [];
 	const stops: AbortController[] = [];
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 	disposers.push(
 		announceJobHost(bus, {
 			start(spec) {
@@ -95,19 +104,27 @@ function readingWithHost() {
 			if (definition.name === "web_read") tool = definition;
 		},
 		registerCommand() {},
-		on() {},
+		on(name: string, handler: (event: unknown, ctx: unknown) => unknown) {
+			handlers.set(name, handler);
+		},
 	} as never);
 	if (!tool) throw new Error("web_read was not registered");
-	return { tool, specs, outcomes, stops };
+	return { tool, specs, outcomes, stops, handlers };
 }
 
-/** A read that lasts until it is told to end. */
+/**
+ * A read that lasts until it is told to end or is stopped, so none is
+ * left under way for the next case to count.
+ */
 function slowRead() {
 	let end: (bundle: typeof BUNDLE) => void = () => {};
 	reads.readPage.mockImplementation(
-		() =>
-			new Promise((resolve) => {
+		(_url: string, signal?: AbortSignal) =>
+			new Promise((resolve, reject) => {
 				end = resolve;
+				signal?.addEventListener("abort", () => reject(signal.reason), {
+					once: true,
+				});
 			}),
 	);
 	return { end: () => end(BUNDLE) };
@@ -120,6 +137,7 @@ afterEach(() => {
 	for (const dispose of disposers.splice(0)) dispose();
 	vi.useRealTimers();
 	reads.readPage.mockReset();
+	browser.closeBrowser.mockClear();
 });
 
 describe("web_read", () => {
@@ -164,6 +182,65 @@ describe("web_read", () => {
 		await vi.waitFor(() => expect(outcomes).toHaveLength(1));
 		expect(outcomes[0]?.summary).toContain("A Slow Page");
 		expect(outcomes[0]?.failed).toBeUndefined();
+	});
+
+	// Council 000020, B: a moved read's notice carries no page, and read
+	// as a failure for it.
+	it("draws a moved read's notice as no failure", () => {
+		const { tool } = readingWithHost();
+		const colours: string[] = [];
+		const theme = {
+			fg(colour: string, text: string) {
+				colours.push(colour);
+				return text;
+			},
+		};
+
+		tool.renderResult(
+			{
+				content: [{ type: "text", text: "Still running after 1 minute" }],
+				details: undefined,
+			},
+			{ expanded: false },
+			theme,
+			undefined,
+		);
+		tool.renderResult(
+			{
+				content: [{ type: "text", text: "Failed to read page: gone" }],
+				details: { error: true },
+			},
+			{ expanded: false },
+			theme,
+			undefined,
+		);
+
+		expect(colours).toEqual(["muted", "error"]);
+	});
+
+	// Council 000020, C: a reload hands a background read on, so its
+	// browser waits for it to end.
+	it("closes the browser at a reload only once a background read ends", async () => {
+		const { tool, handlers } = readingWithHost();
+		const page = slowRead();
+		const running = tool.execute(
+			"call",
+			{ url: BUNDLE.url },
+			undefined,
+			undefined,
+			CTX,
+		);
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MS);
+		await running;
+
+		await handlers.get("session_shutdown")?.({ reason: "reload" }, CTX);
+		expect(
+			browser.closeBrowser,
+			"closed under the read",
+		).not.toHaveBeenCalled();
+
+		page.end();
+		await vi.waitFor(() => expect(browser.closeBrowser).toHaveBeenCalledOnce());
 	});
 
 	// Council 000196, B: a failed read was said as a finished job.

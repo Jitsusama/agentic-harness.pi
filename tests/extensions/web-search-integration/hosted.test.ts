@@ -86,9 +86,10 @@ describe("web-search in a host", () => {
 		await b.start();
 		await read(a);
 		await read(b);
+		// Each read names its own runner's conversation, by its key.
 		expect(vi.mocked(readPage).mock.calls.map((call) => call[2])).toEqual([
-			expect.objectContaining({ sessionManager: expect.anything() }),
-			expect.objectContaining({ sessionManager: expect.anything() }),
+			a.id,
+			b.id,
 		]);
 		expect(sessionDir(a.id)).not.toBe(sessionDir(b.id));
 		await a.stop();

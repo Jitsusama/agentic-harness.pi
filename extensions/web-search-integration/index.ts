@@ -71,6 +71,15 @@ function hasErrorDetails(details: unknown): boolean {
 }
 
 /**
+ * The reads under way in this load, and what a reload left to do once
+ * the last of them ends: close the browser they read with and take away
+ * the session's bundles.
+ */
+const reads: { running: number; afterLast?: () => Promise<void> } = {
+	running: 0,
+};
+
+/**
  * The error a stopped call ends with. Pi marks a result as an error only
  * when execute throws, and its own tools throw on abort, so a stop is
  * thrown rather than answered: an answer would tell the model it has a
@@ -94,6 +103,7 @@ async function readAnswer(
 	signal: AbortSignal,
 	session: string,
 ): Promise<AgentToolResult<unknown>> {
+	reads.running += 1;
 	try {
 		const bundle = await readPage(url, signal, session);
 		return {
@@ -126,6 +136,15 @@ async function readAnswer(
 			details: { error: true },
 			isError: true,
 		};
+	} finally {
+		reads.running -= 1;
+		if (reads.running === 0) {
+			const close = reads.afterLast;
+			reads.afterLast = undefined;
+			close?.().catch(() => {
+				// The browser was going anyway; the next read starts its own.
+			});
+		}
 	}
 }
 
@@ -262,10 +281,15 @@ export default function webSearch(pi: ExtensionAPI) {
 			const text = first?.type === "text" ? first.text : "";
 			if (
 				context?.isError ||
-				!isReaderDetails(result.details) ||
+				hasErrorDetails(result.details) ||
 				text.startsWith("Failed to read page")
 			) {
 				return drawInto(context?.lastComponent, theme.fg("error", text));
+			}
+			// A read moved to a job answers with its notice, no page yet, which
+			// is no failure (council 000020, B).
+			if (!isReaderDetails(result.details)) {
+				return drawInto(context?.lastComponent, theme.fg("muted", text));
 			}
 
 			const { title, excerpt, dir, tiles, truncated } = result.details;
@@ -381,12 +405,22 @@ export default function webSearch(pi: ExtensionAPI) {
 	});
 
 	// We clean up the browser and this session's page bundles when the
-	// session ends gracefully.
-	pi.on("session_shutdown", async (_event, ctx) => {
+	// session ends gracefully. A reload hands background reads on still
+	// running, so while one reads its browser and bundles wait for the
+	// last to end (council 000020, C).
+	pi.on("session_shutdown", async (event, ctx) => {
 		if (hosted()) return;
 		process.removeListener("exit", killBrowserSync);
-		cleanupSessionBundles(ctx);
-		await closeBrowser();
+		const session = sessionKeyOf(ctx);
+		const close = async () => {
+			cleanupSessionBundles(session);
+			await closeBrowser();
+		};
+		if (event.reason === "reload" && reads.running > 0) {
+			reads.afterLast = close;
+			return;
+		}
+		await close();
 	});
 
 	// If the process dies without a clean session_end (e.g., crash,
