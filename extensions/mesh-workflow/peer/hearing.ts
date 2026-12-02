@@ -12,7 +12,11 @@ import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
 import { lastRun, restingLine } from "../../../lib/internal/session/ending.ts";
 import { firstPromptPending } from "../../../lib/internal/session/first-prompt.ts";
 import { namesLanding } from "../../../lib/internal/session/landings.ts";
-import { askWake, isParked } from "../../../lib/internal/session/park.ts";
+import {
+	askWake,
+	askWakeForMessage,
+	isParked,
+} from "../../../lib/internal/session/park.ts";
 import { settledWithin } from "../../../lib/internal/settled.ts";
 import {
 	attend,
@@ -99,7 +103,7 @@ const askedWakes = new Set<string>();
 function askWakeOnce(session: string, messageId: string): void {
 	const asked = `${session} ${messageId}`;
 	if (askedWakes.has(asked)) return;
-	askWake(session, messageId);
+	askWakeForMessage(session, messageId);
 	if (askedWakes.size >= MOST_ASKED) askedWakes.clear();
 	askedWakes.add(asked);
 }

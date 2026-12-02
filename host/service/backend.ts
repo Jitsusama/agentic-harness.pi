@@ -43,6 +43,9 @@ import {
 } from "./unsettled-open.ts";
 import type { WakeHandOff } from "./wake-hand-off.ts";
 
+/** How long a started hold mycelium doesn't list yet is given to show. */
+const HAND_OFF_RECHECK_MS = 60_000;
+
 /** An open request as the wire validated it. */
 export type OpenRequest = Extract<ControlRequest, { op: "open" }>;
 /** An adopt request as the wire validated it. */
@@ -373,6 +376,11 @@ export function hostBackend(options: {
 	 * own rather than resuming it here; without it, every wake resumes here.
 	 */
 	handOff?: WakeHandOff;
+	/**
+	 * How long after a hold's start that answered, but that mycelium didn't
+	 * list yet, its list is read again, unless a minute.
+	 */
+	handOffRecheckMs?: number;
 }): HostBackend {
 	const { host, roster, engine, children } = options;
 	const now = options.now ?? (() => new Date());
@@ -515,9 +523,10 @@ export function hostBackend(options: {
 	 * engine's hold on its log, then the roster), since a pi refuses a log
 	 * its host still names (lib/internal/session/writer-hold.ts). Whatever
 	 * the start answers, mycelium's list of holds says what came of it: a
-	 * hold running its log has it; none, and it goes back on the roster to
-	 * resume here as before; a list that can't be read leaves it to the
-	 * hold it may have, noted for the next start, never resumed beside it.
+	 * hold running its log has it; none after a start that failed, and it
+	 * goes back on the roster to resume here as before; none after a start
+	 * that answered, or a list that can't be read, leaves it to the hold it
+	 * may have, never resumed beside it, and looked at again later.
 	 */
 	async function handedOff(entry: RosterEntry): Promise<boolean> {
 		const handOff = options.handOff;
@@ -573,13 +582,59 @@ export function hostBackend(options: {
 			);
 			return true;
 		}
-		// No hold runs it: held here again, to resume as before.
+		if (failed === undefined) {
+			// Its start answered, so its hold may run it yet, unlisted: never
+			// resumed here beside it (council 000085, B). Its list is read
+			// again a while on, and only one that still names none resumes it.
+			handedAway.add(sessionId);
+			lookAgain(entry);
+			options.say?.(
+				`${named}: ${asked}, but mycelium lists no hold on its log yet, so it is left to that hold and looked at again in a minute`,
+			);
+			return true;
+		}
+		// No hold runs it and its start failed: held here again, to resume
+		// as before.
 		await roster.hold(entry);
 		handOff.settled(sessionId);
 		options.say?.(
-			`${named}: no hold of its own was had as it woke (${failed ?? "mycelium lists none on its log"}), so it resumes here`,
+			`${named}: no hold of its own was had as it woke (${failed}), so it resumes here`,
 		);
 		return false;
+	}
+
+	/**
+	 * Read mycelium's list again for a hand-off whose start answered but
+	 * whose hold wasn't listed: listed now, it is the hold's; still none,
+	 * its pi never took the log, so it is held here again and resumed, in
+	 * its own turn; unreadable, it stays noted for the host's next start.
+	 */
+	function lookAgain(entry: RosterEntry): void {
+		const handOff = options.handOff;
+		if (!handOff) return;
+		const { sessionId } = entry;
+		const named = `${sessionAddress(sessionId)} (${sessionId})`;
+		const again = async (): Promise<boolean> => {
+			const runs = await handOff.runs(entry);
+			if (runs === true) handOff.settled(sessionId);
+			if (runs !== false) return false;
+			handedAway.delete(sessionId);
+			await roster.hold(entry);
+			handOff.settled(sessionId);
+			options.say?.(
+				`${named}: mycelium still lists no hold on its log, so it resumes here`,
+			);
+			return true;
+		};
+		setTimeout(() => {
+			inTurn(sessionId, again)
+				.then((resumes) => (resumes ? wake(sessionId) : undefined))
+				.catch((error: unknown) =>
+					options.say?.(
+						`${named}: its hand-off couldn't be looked at again or resumed (${messageOf(error)}); a record it kept is settled at the host's next start`,
+					),
+				);
+		}, options.handOffRecheckMs ?? HAND_OFF_RECHECK_MS).unref();
 	}
 
 	// A window's attach: answered once its conversation can be shown, the

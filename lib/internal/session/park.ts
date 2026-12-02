@@ -1384,6 +1384,27 @@ export function askWake(
 	return true;
 }
 
+/**
+ * Ask a parked session's holder to wake it for the mesh message
+ * `messageId`, saying so, so a host that hands a message's wake to a
+ * hold of its own (host/service/wake-hand-off.ts) tells it from a wake
+ * asked to act on it here, such as a reopen, a move or an end.
+ */
+export function askWakeForMessage(
+	session: string,
+	messageId: string,
+	folder: string = parkFolder(),
+	now: Date = new Date(),
+): boolean {
+	const parked = readParked(session, folder, machineBooted);
+	if (!parked) return false;
+	writeWhole(
+		parked.wake,
+		`${JSON.stringify({ session, messageId, byMessage: true, at: now.toISOString() })}\n`,
+	);
+	return true;
+}
+
 /** What a session is doing, as far as parking asks. */
 export interface Stillness extends Holding {
 	/** How long since anything happened in it, in milliseconds. */

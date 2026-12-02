@@ -3,7 +3,10 @@
  * and what follows a message it sends.
  */
 
-import { askWake, isParked } from "../../../lib/internal/session/park.ts";
+import {
+	askWakeForMessage,
+	isParked,
+} from "../../../lib/internal/session/park.ts";
 import { cross } from "../../../lib/mesh/crossing.ts";
 import { crossAt } from "../../../lib/mesh/flow.ts";
 import { isCurrent, ownerOf } from "../../../lib/mesh/lease.ts";
@@ -106,7 +109,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 							(id) => m.transport.read(id),
 							(session) => isParked(session),
 							(session, id) => {
-								askWake(session, id);
+								askWakeForMessage(session, id);
 							},
 						);
 						// A machine hold reaches the machine's other realms too.

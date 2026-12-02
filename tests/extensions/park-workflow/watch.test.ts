@@ -1318,7 +1318,9 @@ describe("why a session stays awake", () => {
 		clock = 2000;
 		watched.look();
 
-		expect(first, "signed by its process, for a sweep to judge").toEqual({
+		// Matched, since Linux signs it with its pid namespace too (council
+		// 000085, D).
+		expect(first, "signed by its process, for a sweep to judge").toMatchObject({
 			session: SESSION,
 			why: "not idle long enough",
 			since: new Date(1000).toISOString(),
@@ -2681,7 +2683,8 @@ describe("why a session stays awake", () => {
 		);
 
 		expect({ said, subagent }).toEqual({ said: true, subagent: false });
-		expect(awake()).toEqual({
+		// Matched, since Linux signs it with its pid namespace too.
+		expect(awake()).toMatchObject({
 			session: SESSION,
 			why: "no holder would wake it",
 			since: new Date(5000).toISOString(),

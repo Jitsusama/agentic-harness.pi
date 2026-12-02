@@ -189,8 +189,11 @@ export function wakeHandOff(options: {
 
 /**
  * Whether mycelium's list of holds, a JSON line a hold, names a hold
- * running `entry`'s log, by its path or its session's id; undefined where
- * a line can't be read, which may be the one.
+ * running `entry`'s log: one whose `--session` is its path or its
+ * session's id, never a word that merely holds the id, such as a note or
+ * a fork's source (council 000085, A). Undefined where a line can't be
+ * parsed, which may be the one; a line that parses with no command
+ * starts no pi, so it is passed over (council 000085, E).
  */
 export function heldNames(
 	listed: string,
@@ -209,17 +212,33 @@ export function heldNames(
 			typeof hold === "object" && hold !== null && "command" in hold
 				? hold.command
 				: undefined;
-		if (!Array.isArray(command)) return undefined;
+		if (!Array.isArray(command)) continue;
+		const session = sessionNamed(command);
 		if (
-			command.some(
-				(word) =>
-					typeof word === "string" &&
-					(word === entry.file || word.includes(entry.sessionId)),
-			)
+			session === entry.file ||
+			session === entry.sessionId ||
+			// Its log by another path, as pi names a log for its session.
+			session?.endsWith(`_${entry.sessionId}.jsonl`) === true
 		)
 			return true;
 	}
 	return false;
+}
+
+const SESSION_EQUALS = "--session=";
+
+/** What a held command names as its `--session`, in either form, if any. */
+function sessionNamed(command: readonly unknown[]): string | undefined {
+	const at = command.indexOf("--session");
+	if (at >= 0) {
+		const value = command[at + 1];
+		return typeof value === "string" ? value : undefined;
+	}
+	const joined = command.find(
+		(word): word is string =>
+			typeof word === "string" && word.startsWith(SESSION_EQUALS),
+	);
+	return joined?.slice(SESSION_EQUALS.length);
 }
 
 /** Every record in `folder` that reads as a roster entry; a torn one is skipped. */
@@ -265,30 +284,41 @@ function isEntry(value: unknown): value is RosterEntry {
  * before it resumes its roster: one a hold runs is that hold's; one no
  * hold runs is held here again, to resume as the rest do; one it can't
  * tell is left noted and named, never resumed beside a hold it may have.
+ * It never fails the host's start: a record it can't settle is said and
+ * left for the next, and once mycelium's holds can't be read no other
+ * record waits on asking again (council 000085, G).
  */
 export async function settleHandOffs(
 	handOff: WakeHandOff,
 	roster: HostRoster,
 	say?: (line: string) => void,
 ): Promise<void> {
+	let unread = false;
 	for (const entry of handOff.unsettled()) {
-		const runs = await handOff.runs(entry);
-		if (runs === undefined) {
+		try {
+			const runs = unread ? undefined : await handOff.runs(entry);
+			if (runs === undefined) {
+				unread = true;
+				say?.(
+					`${entry.sessionId}: its hand-off to a hold of its own was never settled, and mycelium's holds can't be read, so it is left noted for the next start`,
+				);
+				continue;
+			}
+			if (
+				!runs &&
+				!roster.entries().some((held) => held.sessionId === entry.sessionId)
+			) {
+				await roster.hold(entry);
+				say?.(
+					`${entry.sessionId}: no hold ran it after a hand-off this host never settled, so it is held here again`,
+				);
+			}
+			handOff.settled(entry.sessionId);
+		} catch (error) {
 			say?.(
-				`${entry.sessionId}: its hand-off to a hold of its own was never settled, and mycelium's holds can't be read, so it is left noted for the next start`,
-			);
-			continue;
-		}
-		if (
-			!runs &&
-			!roster.entries().some((held) => held.sessionId === entry.sessionId)
-		) {
-			await roster.hold(entry);
-			say?.(
-				`${entry.sessionId}: no hold ran it after a hand-off this host never settled, so it is held here again`,
+				`${entry.sessionId}: its unsettled hand-off couldn't be settled (${error instanceof Error ? error.message : String(error)}), so it is left noted for the next start`,
 			);
 		}
-		handOff.settled(entry.sessionId);
 	}
 }
 

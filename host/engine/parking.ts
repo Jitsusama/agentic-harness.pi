@@ -63,6 +63,7 @@ import {
 	type RefusedWake,
 	takeBackRefusedWakeOff,
 	wakeAskedBy,
+	wakeIsByMessage,
 	writeRefusedWakeOff,
 } from "../../lib/internal/session/refused-wake.ts";
 import type { CarriedShell } from "../../lib/internal/shell/carried.ts";
@@ -394,13 +395,17 @@ export function parking(options: {
 		mkdirSync(folderOf(sessionId), { recursive: true });
 		// Woken for `messageId`, or for nothing named; a refusal is kept
 		// beside its file. `settled` is told as the wake is answered, before
-		// any refusal is kept, since keeping one waits on the disk.
+		// any refusal is kept, since keeping one waits on the disk. Only a
+		// wake a mesh message asked for is `byMessage`: a reopen, a move, a
+		// release, an end or a steer wakes it to act on it here (council
+		// 000085, C).
 		const ask = (
 			watching: Sleeper,
 			messageId: string | undefined,
 			settled?: () => void,
+			byMessage = false,
 		) =>
-			wake(sessionId, true).then(settled, async (error: unknown) => {
+			wake(sessionId, byMessage).then(settled, async (error: unknown) => {
 				settled?.();
 				// Reported as it failed; kept for the mesh to say, until the next
 				// message writes the file again or the conversation runs. One
@@ -441,7 +446,12 @@ export function parking(options: {
 			// Resumed or closed meanwhile, it needs no wake.
 			if (sleepers.get(sessionId) !== watching) return false;
 			watching.heldSteer = undefined;
-			void ask(watching, wakeAskedBy(written));
+			void ask(
+				watching,
+				wakeAskedBy(written),
+				undefined,
+				wakeIsByMessage(written),
+			);
 			return true;
 		};
 		// One look at a time, so a wake's several events ask it once; one
