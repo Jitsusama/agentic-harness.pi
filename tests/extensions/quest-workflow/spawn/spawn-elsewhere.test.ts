@@ -325,11 +325,17 @@ function sharing(answer: Awaited<ReturnType<ShareQuest>> = { ok: true }) {
 function spawnOn(
 	machine: string,
 	kitty: ReturnType<typeof fakeDriver>,
-	more: { firstText?: string; dryRun?: boolean } = {},
+	more: {
+		firstText?: string;
+		dryRun?: boolean;
+		needs?: readonly Need[];
+		fence?: FenceDeclaration;
+	} = {},
 ) {
 	return {
 		machine,
-		needs: [],
+		needs: more.needs ?? [],
+		...(more.fence ? { fence: more.fence } : {}),
 		command: "pi",
 		cwd: "/home/joel/src/core.nix",
 		home: "/home/joel",
@@ -362,6 +368,34 @@ describe("a spawn on another machine", () => {
 		const { to, share } = sharing();
 		await spawnHeld(spawnOn("equilibrius", kitty), node().start, share);
 		expect(to).toEqual(["equilibrius"]);
+	});
+
+	// A cloud room runs a session nobody declared a fence for strict,
+	// where it reaches only the folder it starts in and none of its
+	// repositories (5HJZ8Z's probes 3 and 4, 2 December).
+	it("says a cloud start nobody declared a fence for runs strict there, and how to declare one", async () => {
+		const kitty = fakeDriver("kitty");
+		const outcome = await spawnHeld(
+			spawnOn("equilibrius", kitty, { needs: [{ kind: "cloud" }] }),
+			node().start,
+			sharing().share,
+		);
+		expect(outcome.ok && outcome.message).toContain(
+			'A cloud room runs a session nobody declared a fence for strict, where its commands reach no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".',
+		);
+	});
+
+	it("says nothing of strict for a cloud start that declared its fence", async () => {
+		const kitty = fakeDriver("kitty");
+		const outcome = await spawnHeld(
+			spawnOn("equilibrius", kitty, {
+				needs: [{ kind: "cloud" }],
+				fence: { kind: "fence", from: "spawn" },
+			}),
+			node().start,
+			sharing().share,
+		);
+		expect(outcome.ok && outcome.message).not.toContain("A cloud room runs");
 	});
 
 	it("still starts when sharing fails, and says why", async () => {
