@@ -27,6 +27,14 @@ export function workerSocket(
 export const STEER_INBOXES_VARIABLE = "MYCELIUM_STEER_INBOXES";
 
 /**
+ * Where a room's image lays its node's steer inboxes, which the fence
+ * keeps read-only wherever it is, named or not: every lane on a room
+ * runs as one account, so a lane started without the variable could
+ * otherwise write another session's inbox (ISXEG8, 2 December).
+ */
+export const ROOM_STEER_INBOXES = "/var/lib/mycelium-steer";
+
+/**
  * The folder of steer inboxes this machine's node writes into, where it
  * names one: a room's node runs as an account of its own, and by default
  * writes each steer under that account's home, which a lane running as

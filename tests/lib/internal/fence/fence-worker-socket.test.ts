@@ -38,6 +38,7 @@ import {
 } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { fileToolRefusal } from "../../../../lib/internal/sandbox/sandbox-files.ts";
 import { strictRules } from "../../../../lib/internal/sandbox/strict-rules.ts";
+import { ROOM_STEER_INBOXES } from "../../../../lib/mesh/worker-socket.ts";
 import { SOCKET_ROOT } from "../../../setup/temp-root.ts";
 
 const RUNTIME = "/run/user/1000";
@@ -698,6 +699,27 @@ describe("the steer inboxes a room's node names", () => {
 		expect(args[at - 1], "the inboxes were bound writable").toBe("--ro-bind");
 		expect(args[at + 1]).toBe("/var/lib/steer");
 		expect(fenceArgs(place, disk)).not.toContain("/var/lib/steer");
+	});
+
+	it("binds a room's own inboxes read-only though this session wasn't told of them", () => {
+		const place = { home: "/home/someone", runtimeDir: RUNTIME };
+		const room: Disk = {
+			kind: (path) => (path === ROOM_STEER_INBOXES ? "folder" : undefined),
+			entries: () => [],
+		};
+		const args = fenceArgs(place, room);
+		const at = args.indexOf(ROOM_STEER_INBOXES);
+		expect(args[at - 1], "the room's inboxes were left writable").toBe(
+			"--ro-bind",
+		);
+		expect(
+			fenceArgs({ ...place, steerInboxes: ROOM_STEER_INBOXES }, room).filter(
+				(arg) => arg === ROOM_STEER_INBOXES,
+			),
+			"the room's inboxes were bound twice",
+		).toHaveLength(2);
+		const bare: Disk = { kind: () => undefined, entries: () => [] };
+		expect(fenceArgs(place, bare)).not.toContain(ROOM_STEER_INBOXES);
 	});
 
 	it("are read-only in pi-fence's strict run, from the variable the machine sets", () => {

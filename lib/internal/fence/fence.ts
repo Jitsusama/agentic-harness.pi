@@ -71,6 +71,7 @@
  */
 
 import { basename, dirname, join, relative, sep } from "node:path";
+import { ROOM_STEER_INBOXES } from "../../mesh/worker-socket.ts";
 import { gitFolderAt, keptUnder, namedBare } from "../sandbox/git-under.ts";
 import type { MachineGrants } from "../sandbox/machine-grants.ts";
 import { loginCompileRoots } from "./compile-cache-place.ts";
@@ -134,15 +135,18 @@ function workerFolderArgs(
  * where it names them: they lie outside pi's state folder, in a folder
  * the lanes' account shares to read them, so bound writable, as `/` is,
  * a command could write the person's answer to its own session's gated
- * call, which the gate would take as his (council 000010, A).
+ * call, which the gate would take as his (council 000010, A). The room's
+ * own folder is bound whether or not this session was told of it.
  */
 function steerFolderArgs(
 	folder: string | undefined,
 	exists: (path: string) => boolean,
 ): string[] {
-	return folder !== undefined && exists(folder)
-		? ["--ro-bind", folder, folder]
-		: [];
+	const folders = new Set([
+		...(folder === undefined ? [] : [folder]),
+		ROOM_STEER_INBOXES,
+	]);
+	return [...folders].filter(exists).flatMap((one) => ["--ro-bind", one, one]);
 }
 
 import { type Worktrees, writtenWorktrees } from "./fence-worktrees.ts";
