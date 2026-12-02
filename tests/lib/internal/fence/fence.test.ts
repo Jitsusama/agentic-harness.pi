@@ -21,6 +21,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FENCE } from "../../../../lib/internal/fence/fence.ts";
+import { AGENTS_NIX_DOOR } from "../../../../lib/internal/fence/fence-nix-door.ts";
 import {
 	inStore,
 	OFFLOAD_EXEMPTION_ENDS,
@@ -365,6 +366,8 @@ describe("a command in the fence, through stand-ins", () => {
 			bwrap,
 			landrun,
 			offload: { program: offload, env },
+			// Whatever doors this machine opens, the sandboxes' door serves.
+			nixDoors: { ownSocket: () => false },
 		};
 	});
 
@@ -472,6 +475,17 @@ describe("a command in the fence, through stand-ins", () => {
 		}
 		expect(env).toContain(
 			`NIX_REMOTE=unix://${join(runtimeDir, "nix-untrusted.sock")}`,
+		);
+		const lent = run(
+			"env",
+			{ NIX_REMOTE: "daemon" },
+			{
+				...sandbox,
+				nixDoors: { ownSocket: (path) => path === AGENTS_NIX_DOOR },
+			},
+		);
+		expect(lent.stdout, "where builders are lent").toContain(
+			`NIX_REMOTE=unix://${AGENTS_NIX_DOOR}`,
 		);
 		for (const name of [
 			"WAYLAND_DISPLAY",

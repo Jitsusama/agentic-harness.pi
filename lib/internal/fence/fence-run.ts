@@ -31,6 +31,10 @@
  * which strict asks too). A machine without
  * bubblewrap or landrun in the system's own profile refuses too: nothing
  * runs unfenced because the fence couldn't be laid.
+ *
+ * Long because both kinds are laid from one place and refused by one set
+ * of checks on the folder, and a file a kind would copy those checks
+ * between them, where they could drift apart.
  */
 
 import { existsSync, lstatSync } from "node:fs";
@@ -72,6 +76,7 @@ import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { offloadHidden } from "./fence-grant-folder.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { layNest, NEST_JOURNAL_FD } from "./fence-nest.ts";
+import { agentsNixDoor } from "./fence-nix-door.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
 import type { OwnFolders } from "./fence-own.ts";
 import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
@@ -395,6 +400,9 @@ export function fenceRunText(
 	const runtimeDir = fenceRuntimeDir(env);
 	const workerSocket = fencedWorkerSocket(env, sandbox.workerSockets);
 	const worker = workerSocket ? { workerSocket } : {};
+	// Nix by the agents' door, as a shell's strict command reaches it
+	// (council 000193, B).
+	const nixAgents = agentsNixDoor(sandbox.nixDoors);
 	// Read here, outside the fence, where root's file shows as root's;
 	// the same grants go to Landlock and to the root bubblewrap lays.
 	const grants = (sandbox.grants ?? machineGrants)(
@@ -413,6 +421,7 @@ export function fenceRunText(
 				repository: worktreeRepository(folder, home),
 				grants,
 				...worker,
+				...(nixAgents ? { nixAgents } : {}),
 			}),
 			...(nest ? [nest.rule] : []),
 		],

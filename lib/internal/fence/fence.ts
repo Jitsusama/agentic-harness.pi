@@ -312,6 +312,12 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly workerSocket?: string;
 	/**
+	 * nix-offload's door for agents' builds, when the machine has one,
+	 * which Nix is reached through in place of the sandboxes' door
+	 * (`fence-nix-door.ts`).
+	 */
+	readonly nixAgents?: string;
+	/**
 	 * bubblewrap's words a caller lays after these, as a nested run's hides
 	 * (`fence-nest.ts`), which a followed link must not seal or empty
 	 * beneath any more than the fence's own.
@@ -1120,15 +1126,25 @@ function grantedInside(git: string, place: FencePlace): string[] {
 	});
 }
 
-/** landrun's arguments for the fence: every path, and only the listed sockets. */
+/**
+ * landrun's arguments for the fence: every path, and only the listed
+ * sockets. Where the agents' Nix door serves, it stands in for the
+ * sandboxes' door rather than beside it, so a command naming the
+ * sandboxes' door builds nothing on this machine either (council
+ * 000193, A); its socket is still laid, and Landlock refuses it.
+ */
 export function fenceRules(place: FencePlace): string[] {
+	const laid = letThrough(place).filter(
+		(name) => !(place.nixAgents && name === LET_THROUGH[0]),
+	);
 	const sockets = [
 		...SOCKETS_ELSEWHERE,
 		...(place.runtimeDir
-			? letThrough(place).map((name) => join(place.runtimeDir as string, name))
+			? laid.map((name) => join(place.runtimeDir as string, name))
 			: []),
 		...(place.githubDoor ? [place.githubDoor] : []),
 		...(place.workerSocket ? [workerSocketRule(place.workerSocket)] : []),
+		...(place.nixAgents ? [place.nixAgents] : []),
 	];
 	return [
 		"--rwx",
@@ -1248,8 +1264,16 @@ function frozenRuntimeArgs(roots: readonly string[], disk: Disk): string[] {
 	return [...frozen].flatMap((folder) => ["--ro-bind", folder, folder]);
 }
 
-/** The fence's door to Nix, for `NIX_REMOTE` inside. */
-export function nixDoor(runtimeDir: string | undefined): string | undefined {
+/**
+ * The fence's door to Nix, for `NIX_REMOTE` inside: nix-offload's door
+ * for agents' builds where `nixAgents` names it, else the sandboxes'
+ * door in the runtime folder.
+ */
+export function nixDoor(
+	runtimeDir: string | undefined,
+	nixAgents?: string,
+): string | undefined {
+	if (nixAgents) return `unix://${nixAgents}`;
 	return runtimeDir ? `unix://${join(runtimeDir, LET_THROUGH[0])}` : undefined;
 }
 
