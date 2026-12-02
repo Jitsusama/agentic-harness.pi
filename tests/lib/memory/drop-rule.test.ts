@@ -73,6 +73,7 @@ describe("the drop rule", () => {
 			`the bot signs in with ghp_${"Ab3".repeat(12)}`,
 			`its admin token is shpat_${"0a".repeat(16)}`,
 			"sign in at https://shop.app/login?token=Zm9vYmFyYmF6cXV4MTIzNDU2",
+			"it landed on https://app.example/cb#access_token=Zm9vYmFyYmF6cXV4MTIzNDU2",
 		];
 		for (const text of held) {
 			expect(heldFact({ text, tags: [] }, none), text).toEqual({
@@ -86,6 +87,17 @@ describe("the drop rule", () => {
 			),
 			"a credential named, with none given",
 		).toBeUndefined();
+	});
+
+	// The council on #2634 (000142 A): a token of no known shape is held
+	// once the machine says it holds that value.
+	it("holds a fact giving a value this machine holds as a credential", () => {
+		const value = `pk${"9qZ".repeat(8)}`;
+		const fact = { text: `the proxy takes ${value} as its key`, tags: [] };
+		expect(heldFact(fact, none), "no shape of its own").toBeUndefined();
+		expect(heldFact(fact, none, [{ name: "PROXY_KEY", value }])).toEqual({
+			reason: "credential",
+		});
 	});
 
 	it("holds a fact naming a support case, in its text, tags or source", () => {
@@ -112,6 +124,8 @@ describe("the drop rule", () => {
 			'its payload was {"customer_id": 77120}',
 			"customer #55120 saw it",
 			"the token's sub: 9910442",
+			"the row's shop_user_id=88412",
+			"its ownerUserId: 48213",
 		];
 		for (const text of held) {
 			expect(heldFact({ text, tags: [] }, none), text).toEqual({
@@ -124,6 +138,13 @@ describe("the drop rule", () => {
 				none,
 			),
 			"a field named, with no id given",
+		).toBeUndefined();
+		expect(
+			heldFact(
+				{ text: "the fence runs it as uid=1000(jitsusama)", tags: [] },
+				none,
+			),
+			"a system account's number",
 		).toBeUndefined();
 	});
 

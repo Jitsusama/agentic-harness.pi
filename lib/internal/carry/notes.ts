@@ -23,6 +23,7 @@ import {
 } from "../../memory/drop-rule.ts";
 import type { HeldEntry } from "../../memory/held-log.ts";
 import type { MemoryStore } from "../../memory/index.ts";
+import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
 
 /** One fact as a done file carries it. */
 export interface CarriedNote {
@@ -40,6 +41,8 @@ export interface CarriedNote {
 export interface NoteJudging {
 	readonly tools: ToolClasses;
 	readonly held: (entry: HeldEntry) => void;
+	/** Credentials this machine holds by value, held wherever a note says one. */
+	readonly known?: readonly KnownSecret[];
 }
 
 /**
@@ -54,8 +57,9 @@ export const noToolListed: ToolClasses = {
 };
 
 /**
- * Judging with no list of tools, keeping each hold in `holds` so the
- * caller can record them once the notes are read.
+ * Judging with no list of tools, but this machine's credentials by
+ * value, keeping each hold in `holds` so the caller can record them
+ * once the notes are read.
  */
 export function keepingHolds(): {
 	readonly judging: NoteJudging;
@@ -63,7 +67,11 @@ export function keepingHolds(): {
 } {
 	const holds: HeldEntry[] = [];
 	return {
-		judging: { tools: noToolListed, held: (entry) => holds.push(entry) },
+		judging: {
+			tools: noToolListed,
+			held: (entry) => holds.push(entry),
+			known: knownSecrets(),
+		},
 		holds,
 	};
 }
@@ -80,7 +88,7 @@ export async function notesOf(
 	const facts = await store.active({ kind: "quest", id: quest });
 	const notes: CarriedNote[] = [];
 	for (const fact of facts) {
-		const held = heldFact(fact, judging.tools);
+		const held = heldFact(fact, judging.tools, judging.known);
 		if (held !== undefined) {
 			judging.held({
 				quest,
@@ -115,13 +123,13 @@ export async function takeNotes(
 	let added = 0;
 	for (const note of notes) {
 		if (known.has(note.text)) continue;
-		const held = arrivingHeld(note, judging.tools);
+		const held = arrivingHeld(note, judging);
 		if (held !== undefined) {
 			judging.held({
 				quest,
 				way: "arriving",
 				reason: held.reason,
-				...(isOrigin(note.origin) ? { origin: note.origin } : {}),
+				...(isOrigin(note.origin) ? { origin: originOnly(note.origin) } : {}),
 			});
 			continue;
 		}
@@ -142,11 +150,25 @@ export async function takeNotes(
  * says nothing of where it came from, so it is held rather than judged
  * by its words alone, and any other note is judged by the drop rule.
  */
-function arrivingHeld(note: CarriedNote, tools: ToolClasses): Held | undefined {
+function arrivingHeld(
+	note: CarriedNote,
+	{ tools, known }: NoteJudging,
+): Held | undefined {
 	const said = { text: note.text, tags: note.tags, source: note.source };
-	if (note.origin === undefined) return heldFact(said, tools);
+	if (note.origin === undefined) return heldFact(said, tools, known);
 	if (!isOrigin(note.origin)) return { reason: "unreadable-origin" };
-	return heldFact({ ...said, origin: note.origin }, tools);
+	return heldFact({ ...said, origin: originOnly(note.origin) }, tools, known);
+}
+
+/**
+ * An origin's tool and call alone, so what else a peer's done file put
+ * beside them is never written to the held log.
+ */
+function originOnly(origin: FactOrigin): FactOrigin {
+	return {
+		tool: origin.tool,
+		...(origin.call === undefined ? {} : { call: origin.call }),
+	};
 }
 
 /**

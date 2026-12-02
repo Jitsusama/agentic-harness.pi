@@ -34,10 +34,14 @@ A quest's facts go with a session that moves, but the drop rule
 (`lib/memory/drop-rule.ts`) judges each first, leaving and
 arriving: a fact from a tool that reads other people's data,
 from one that answers a credential, or from Talent, or one whose
-words carry a credential, a support case or a person's id, stays
-where it is. So does an arriving fact whose origin can't be read.
-Each hold is written to `held.jsonl` beside the database, with
-its reason and origin and never its text.
+words carry a credential, a support case or a person's id, is
+kept out: leaving, it isn't written to the done file; arriving,
+it isn't taken into the store, though a machine without the rule
+may have sent its words, which then sit in the done file it came
+in. So is an arriving fact whose origin can't be read. A
+credential is read by its shape, or by a value this machine
+holds. Each hold is written to `held.jsonl` beside the database,
+with its reason and its origin's tool and call, never its text.
 
 The rule covers the quest's notes, not the session's own log,
 which a move carries whole: a tool's answer, and any fact said in

@@ -13,7 +13,7 @@
  * a hold can log the reason and the fact's origin and nothing it said.
  */
 
-import { scrubSecrets } from "../internal/secrets/secrets.ts";
+import { type KnownSecret, scrubSecrets } from "../internal/secrets/secrets.ts";
 
 /** Where a fact was drawn from: the tool whose answer it came from. */
 export interface FactOrigin {
@@ -59,10 +59,11 @@ const TALENT_TOOL = /^talent_/;
 
 /**
  * A link that signs its holder in: a token, code or signature in its
- * query, long enough to be one.
+ * query or its fragment, long enough to be one. One under a name not
+ * listed here is read only by its shape.
  */
 const SIGN_IN_LINK =
-	/[?&](?:token|access_token|refresh_token|code|sig|signature|key|auth|otp)=[\w.~%-]{16,}/i;
+	/[?&#](?:token|access_token|refresh_token|code|sig|signature|key|auth|otp)=[\w.~%-]{16,}/i;
 
 /** A support case or ticket, named as one or by its number. */
 const SUPPORT_CASE = [
@@ -73,13 +74,16 @@ const SUPPORT_CASE = [
 
 /**
  * A person's id given: a user, subject, employee, customer or staff id
- * in any spelling (user_id, userId, "user-id": or user #), a uid or
- * subject claim, or a person's global id.
+ * in any spelling (user_id, userId, "user-id": or user #), within a
+ * longer name too (shop_user_id, ownerUserId; an account id only as
+ * itself, since gsa_account_id names a service), a uid or subject claim
+ * but for a system account's short number (uid=1000), or a person's
+ * global id.
  */
 const PERSON_ID = [
-	/\b(?:user|subject|employee|customer|staff|buyer|merchant|account)[ _-]?id\b["']?\s*[:=#]?\s*["']?[\w-]*\d[\w-]*/i,
+	/(?:user|subject|employee|customer|staff|buyer|merchant|\baccount)[ _-]?id\b["']?\s*[:=#]?\s*["']?[\w-]*\d[\w-]*/i,
 	/\b(?:user|employee|customer|staff|buyer|merchant)\s*(?:#|no\.?|number)\s*\d{3,}/i,
-	/\b(?:uid|sub)["']?\s*[:=]\s*["']?[\w-]*\d[\w-]*/i,
+	/\b(?:uid|sub)["']?\s*[:=]\s*["']?(?!\d{1,5}\b)[\w-]*\d[\w-]*/i,
 	/\bgid:\/\/shopify\/(?:Customer|StaffMember|User|Employee|CompanyContact)\/\d+/i,
 ];
 
@@ -88,12 +92,14 @@ const PERSON_ID = [
  * is judged first (a tool `tools` says reads others' data or answers a
  * credential, then Talent's), then its words, which every fact passes
  * through, since most facts carry no origin: a credential (any shape
- * the harness's scrubber knows, or a sign-in link), then a support case,
- * then a person's id.
+ * the harness's scrubber knows, a value in `known`, or a sign-in link),
+ * then a support case, then a person's id. The caller gives `known`, so
+ * the rule reads no environment itself.
  */
 export function heldFact(
 	fact: JudgedFact,
 	tools: ToolClasses,
+	known: readonly KnownSecret[] = [],
 ): Held | undefined {
 	const tool = fact.origin?.tool;
 	if (tool !== undefined && tools.readsOthers(tool)) {
@@ -104,7 +110,9 @@ export function heldFact(
 	}
 	if (tool !== undefined && TALENT_TOOL.test(tool)) return { reason: "talent" };
 	const words = [fact.text, ...fact.tags, fact.source ?? ""];
-	if (words.some(carriesCredential)) return { reason: "credential" };
+	if (words.some((said) => carriesCredential(said, known))) {
+		return { reason: "credential" };
+	}
 	if (anyMatch(words, SUPPORT_CASE)) return { reason: "support-case" };
 	if (anyMatch(words, PERSON_ID)) return { reason: "person-id" };
 	return undefined;
@@ -112,11 +120,13 @@ export function heldFact(
 
 /**
  * Whether `said` holds a credential: a shape the scrubber knows (a key,
- * a token, a password set), judged by shape alone so the rule reads no
- * environment, or a sign-in link.
+ * a token, a password set), one of the `known` values, or a sign-in link.
  */
-function carriesCredential(said: string): boolean {
-	return SIGN_IN_LINK.test(said) || scrubSecrets(said, []).kinds.length > 0;
+function carriesCredential(
+	said: string,
+	known: readonly KnownSecret[],
+): boolean {
+	return SIGN_IN_LINK.test(said) || scrubSecrets(said, known).kinds.length > 0;
 }
 
 /** Whether any of `words` matches any of `patterns`. */
