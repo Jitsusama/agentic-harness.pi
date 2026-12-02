@@ -10,7 +10,7 @@
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -19,7 +19,9 @@ import {
 	macRoundsAtOnce,
 } from "../../../../extensions/review-integration/roster.ts";
 import {
+	ROUND_TAKES_BYTES,
 	type RunningRound,
+	roundTakesPercent,
 	SETTLED_AFTER_MS,
 } from "../../../../extensions/review-integration/round-running.ts";
 import {
@@ -292,29 +294,54 @@ describe("the room a round reads", () => {
 
 		// 1OGSE7, 1 December: at 83% free with no swap, the 4 GiB and the
 		// 60% set when the Mac had swapped made its starts come in bursts.
-		it("starts a second beside a young one where review.mac lowers the share and the floor", async () => {
+		// Each reading is just enough free for the lowered value and too
+		// little for the default, on whatever memory this machine has, so
+		// each value is pinned to the start it decides (council 000105, B).
+		it("starts a second beside a young one where review.mac lowers the share", async () => {
 			const young = oneFor(1);
-			configHolds({ mac: { roundsAtOnce: 2 } });
+			const small = roundTakesPercent(totalmem(), 1024 ** 3);
+			expect(small, "1 GiB is a smaller share here").toBeLessThan(
+				roundTakesPercent(totalmem(), ROUND_TAKES_BYTES),
+			);
+			const free = 50 + small;
+			configHolds({ mac: { roundsAtOnce: 2, freeFloorPercent: 50 } });
 			const held = await roundRoom(
 				"darwin",
-				() => roomyMacAt(62).room,
+				() => roomyMacAt(free).room,
 				young,
 			).short();
-			expect(held?.said, "held at the defaults").toContain(
-				"only at 60% free or more",
-			);
+			expect(held?.readings, "held at the default share").toEqual([
+				"another round on this Mac",
+			]);
 
 			configHolds({
-				// A floor of none, so 1 GiB kept back starts it on any machine of
-				// 2 GiB or more, whatever this one's memory (council 000054, A).
-				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 0 },
+				mac: { roundsAtOnce: 2, youngRoundGB: 1, freeFloorPercent: 50 },
 			});
-			const room = roundRoom("darwin", () => roomyMacAt(55).room, young);
+			const room = roundRoom("darwin", () => roomyMacAt(free).room, young);
 
 			expect(await room.short()).toBeUndefined();
 			expect(await room.quiet?.(), "never quiet beside a young round").toBe(
 				false,
 			);
+		});
+
+		it("starts a second beside a young one where review.mac lowers the floor", async () => {
+			const young = oneFor(1);
+			const free = 30 + roundTakesPercent(totalmem(), ROUND_TAKES_BYTES);
+			configHolds({ mac: { roundsAtOnce: 2 } });
+			const held = await roundRoom(
+				"darwin",
+				() => roomyMacAt(free).room,
+				young,
+			).short();
+			expect(held?.said, "held at the default floor").toContain(
+				"only at 60% free or more",
+			);
+
+			configHolds({ mac: { roundsAtOnce: 2, freeFloorPercent: 30 } });
+			const room = roundRoom("darwin", () => roomyMacAt(free).room, young);
+
+			expect(await room.short()).toBeUndefined();
 		});
 
 		it("holds at its own floor where review.mac raises it", async () => {
