@@ -93,6 +93,33 @@ describe("a command's clock", () => {
 		]);
 	});
 
+	it("names the command it times in everything it says", () => {
+		// Every other case times git, so a clock that wrote git's name
+		// rather than its command's would pass them.
+		const ended: string[] = [];
+		const told: string[] = [];
+		const clock = startClock(
+			1_000,
+			TURN,
+			(why) => ended.push(why),
+			"npm",
+			(words) => told.push(words),
+		);
+		const waited = "gate: this one waits its turn.\n";
+		clock.heard(waited);
+		vi.advanceTimersByTime(3_000);
+		clock.heard(`${waited}gate: its turn came after 3 s\n`);
+		vi.advanceTimersByTime(1_000);
+
+		expect(told).toEqual([
+			"npm waits its turn at the gate, its clock standing still",
+			"npm's turn at the gate came after 3 s",
+		]);
+		expect(ended).toEqual([
+			"npm timed out after running 1 s, besides waiting its turn at the gate for 3 s",
+		]);
+	});
+
 	it("says how long it waited and ran once its waits run out", () => {
 		const { clock, ended } = clocked();
 		vi.advanceTimersByTime(400);

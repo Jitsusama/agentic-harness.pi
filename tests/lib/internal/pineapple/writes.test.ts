@@ -1362,6 +1362,20 @@ describe("writesInBash", () => {
 		).toEqual(["git push"]);
 	});
 
+	it("holds a line whose inlined text alone spends the lookahead as unreadable", () => {
+		// Raw, a body's apostrophes pair into quotes, each one step of the
+		// lookahead from the `((`, but inlined each is closed, double-quoted
+		// and reopened, four steps, so only the inlined text runs past the
+		// bounds.
+		const unreadable = (body: string) =>
+			writesInBash(
+				`((cat <<EOF\n${body}\nEOF\n) ); git push origin a`,
+				"/tmp",
+			).filter((w) => w.action === "line too deep to read");
+		expect(unreadable("'".repeat(2000)), "a long body").toHaveLength(2);
+		expect(unreadable("''"), "a short body").toHaveLength(0);
+	});
+
 	it("sees past a wrapper's options that take a value", () => {
 		const actions = (command: string) =>
 			writesInBash(command, HERE).map((write) => write.action);
