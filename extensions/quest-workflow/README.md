@@ -290,11 +290,14 @@ shipped and tested.
   split it. A fresh pi it starts held runs under an id minted for it
   (`pi --session-id`), named in the answer, so a later restart finds
   that holder. A start that names or resumes a session and gave no
-  answer may still land, so for ten minutes from its first ask the
-  same start is refused rather than asked again, even when the node
-  hung up before reading it: a second start could put two pis on its
-  log. A start that differs, by machine, folder or command, is asked
-  as usual. A start placed here opens in a window in its place only
+  answer may still land, so for ten minutes from that answer the
+  same start from the same session is refused rather than asked
+  again, even when the node hung up before reading it: a second start
+  could put two pis on its log. Past them, a fresh pi starts under a
+  new name, and a resume is asked again on the same log. Only this
+  session's memory keeps the refusal, so another session, a reload,
+  or a start that differs from it, as by machine, folder or command,
+  is asked as usual. A start placed here opens in a window in its place only
   when no node was reached to ask and no earlier start under its name
   may still land; a start the node refuses in its own words, such as
   no seat being free, is refused, naming `host` and `command` as the

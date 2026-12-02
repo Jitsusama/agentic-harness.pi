@@ -744,7 +744,7 @@ export async function spawnHeld(
 		});
 		return {
 			ok: false,
-			refusal: `An earlier start of this session on ${asked.machine} gave no answer and may still land there, as session ${onLog}, so it isn't asked again: a second start could put two pis on its log. Look for it there; spawned again more than ten minutes after the first, it starts afresh.${unshared}`,
+			refusal: `An earlier start of this session on ${asked.machine} gave no answer and may still land there, as session ${onLog}, so it isn't asked again: a second start could put two pis on its log. Look for it there; spawned again more than ten minutes after that start's answer, it ${named ? "starts afresh under a new name" : "is asked again, resuming the same log, so look for it there first"}.${unshared}`,
 			mayStillStart: true,
 		};
 	}
@@ -761,7 +761,7 @@ export async function spawnHeld(
 		return {
 			ok: false,
 			refusal: onLog
-				? `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, as session ${onLog}, so look for it there. Spawned again within ten minutes of this ask, it is refused rather than asked again, since a second start could put two pis on its log.${unshared}`
+				? `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, as session ${onLog}, so look for it there. Spawned again from this session within ten minutes of this answer, it is refused rather than asked again, since a second start could put two pis on its log.${unshared}`
 				: `${came} from ${asked.machine}'s start: ${answer.reason}. It may still start there, so look for it there before spawning it again. Spawned again within ten minutes, it is asked under the same name, which a node that knows start names answers with that start rather than starting another; an older node starts another.${unshared}`,
 			mayStillStart: true,
 		};

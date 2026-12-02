@@ -435,6 +435,10 @@ describe("a start asked again after the node answered nothing", () => {
 		expect(again.ok || again.refusal).toContain(
 			"as session ours, so it isn't asked again",
 		);
+		expect(
+			again.ok || again.refusal,
+			"past its time a resume isn't fresh",
+		).toContain("is asked again, resuming the same log");
 	});
 
 	it("names no session for a command that keeps its own", async () => {
