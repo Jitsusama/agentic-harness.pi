@@ -363,6 +363,40 @@ describe("git that pi runs outside the sandbox", () => {
 		).toMatchObject({ refused: expect.stringContaining("a worktree of") });
 	});
 
+	// Joel, 17:46 on 2 December: a room is held to optimus's bar, so pi's
+	// git accepts its checkouts and World trees under any fence.
+	it("accepts a room's checkouts and trees under a fence, and nothing else there", async () => {
+		const room = join(home, "room");
+		const checkout = repository("room/src/core.nix");
+		const worldTree = repository("room/trees/lane-a/src");
+		const cut = await tree(checkout, "c");
+		const beside = repository("room/runs/other");
+		const fenced = rules({ fenced: true, room });
+
+		expect(
+			gitRun(checkout, ["status"], fenced),
+			"not a room until World's store stands",
+		).toMatchObject({ refused: expect.stringContaining("doesn't keep") });
+
+		mkdirSync(join(room, "world.git", "objects"), { recursive: true });
+		for (const [path, what] of [
+			[checkout, "a room's checkout"],
+			[worldTree, "a World tree in the room's trees"],
+		] as const) {
+			expect(gitRun(path, ["status"], fenced), what).toEqual({
+				args: [...NO_MONITOR, "status"],
+			});
+		}
+		expect(
+			gitRun(cut, ["status"], fenced),
+			"a tree cut from a room's checkout",
+		).toMatchObject({ args: expect.arrayContaining(["status"]) });
+		expect(
+			gitRun(beside, ["status"], fenced),
+			"a repository elsewhere on the room",
+		).toMatchObject({ refused: expect.stringContaining("doesn't keep") });
+	});
+
 	// A cloud room starts a session in /world/src/REPO, which the fence
 	// doesn't guard, while ~/src/REPO is its door (WCJQSG, 2 December).
 	it("opens a refusal with the checkout of the same name under ~/src", async () => {

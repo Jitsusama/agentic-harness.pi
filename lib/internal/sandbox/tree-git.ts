@@ -184,6 +184,8 @@ export interface GitRules {
 	/** Where the work tool cuts trees, each of which must be a worktree. */
 	readonly trees: string;
 	readonly disk?: Disk;
+	/** A cloud room's root, `/world` unless a test names another. */
+	readonly room?: string;
 }
 
 /**
@@ -284,6 +286,28 @@ function redirected(top: string, git: string): GitRun | undefined {
 const CUT_ELSEWHERE =
 	"Cut the tree from a checkout under ~/src, or under a repository home the person's settings name in sections.fence.repositoryHomes, whose settings the fence keeps read-only (`work tree`).";
 
+/**
+ * Where a cloud room keeps World's shared objects (`world.git/objects`,
+ * which marks a room), its checkouts (`src`) and the trees its sessions
+ * cut (`trees`).
+ */
+export const ROOM_ROOT = "/world";
+
+/**
+ * Whether pi's git accepts a repository at `top` on a cloud room as it
+ * accepts one under ~/src on optimus: one under the room's checkouts or
+ * trees. Joel's ruling of 2 December, 17:46: a room is held to
+ * optimus's own bar, no higher, so World trees there are ones pi's git
+ * accepts; review rounds, the ready gate and the work tool's record and
+ * push need it. A sandboxed command on the room can write such a tree's
+ * `.git`, as one on optimus can write a checkout's working files; the
+ * risk is ISXEG8's register's.
+ */
+function roomAccepts(top: string, root: string): boolean {
+	if (kindOf(join(root, "world.git", "objects")) !== "folder") return false;
+	return ["src", "trees"].some((folder) => within(top, join(root, folder)));
+}
+
 /** A repository's folder name the door may name as it is. */
 const PLAIN_NAME = /^[\w.-]+$/;
 
@@ -377,7 +401,8 @@ export function gitRun(
 		}
 		if (
 			rules.fenced &&
-			!guardsGitFolder(real(found.git), rules.home, rules.disk)
+			!guardsGitFolder(real(found.git), rules.home, rules.disk) &&
+			!roomAccepts(found.top, rules.room ?? ROOM_ROOT)
 		) {
 			return {
 				top: found.top,
@@ -402,7 +427,8 @@ export function gitRun(
 	const cut = within(found.top, rules.trees);
 	if (
 		(rules.fenced || cut) &&
-		!guardsGitFolder(real(tree.common), rules.home, rules.disk)
+		!guardsGitFolder(real(tree.common), rules.home, rules.disk) &&
+		!roomAccepts(repositoryOf(tree.common), rules.room ?? ROOM_ROOT)
 	) {
 		return {
 			top: found.top,
