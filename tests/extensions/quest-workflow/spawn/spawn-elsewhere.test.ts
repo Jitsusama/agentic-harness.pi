@@ -310,14 +310,16 @@ function node() {
 	return { commands, start };
 }
 
-/** Sharing that answers `answer`, keeping each quest it shared. */
+/** Sharing that answers `answer`, keeping each quest it shared and where to. */
 function sharing(answer: Awaited<ReturnType<ShareQuest>> = { ok: true }) {
 	const shared: string[] = [];
-	const share: ShareQuest = async (questId) => {
+	const to: string[] = [];
+	const share: ShareQuest = async (questId, machine) => {
 		shared.push(questId);
+		to.push(machine);
 		return answer;
 	};
-	return { shared, share };
+	return { shared, to, share };
 }
 
 function spawnOn(
@@ -350,6 +352,16 @@ describe("a spawn on another machine", () => {
 		);
 		expect(shared).toEqual(["QEST-20261013-4UHC5Q"]);
 		expect(outcome.ok, "it started").toBe(true);
+	});
+
+	// A worker room is served only a quest it was given, so a share that
+	// named no machine left a cloud session with no quest (5HJZ8Z's probe,
+	// 2 December).
+	it("gives the quest to the machine it starts on", async () => {
+		const kitty = fakeDriver("kitty");
+		const { to, share } = sharing();
+		await spawnHeld(spawnOn("equilibrius", kitty), node().start, share);
+		expect(to).toEqual(["equilibrius"]);
 	});
 
 	it("still starts when sharing fails, and says why", async () => {
