@@ -150,17 +150,18 @@ function steerFolders(folder: string | undefined): string[] {
 }
 
 /**
- * The steer inboxes as folders on the disk, each link followed to the
- * folder it leads to, since bubblewrap refuses to bind over a link and
- * every fenced start would fail (council 000026, B); one that leads to
- * no folder, or can't be followed, is bound nowhere.
+ * The steer inboxes as folders on the disk, each at its real path, a
+ * link at its own name or above it followed to where it leads, since
+ * bubblewrap refuses to bind over a link and every fenced start would
+ * fail (council 000026, B), and pi's tools could reach the inboxes by
+ * their real path (000035, A); one that leads to no folder, or can't be
+ * followed, is bound nowhere.
  */
 function steerFoldersOn(folder: string | undefined, disk: Disk): string[] {
 	const found = steerFolders(folder).flatMap((one) => {
 		const kind = disk.kind(one);
-		if (kind === "folder") return [one];
-		if (kind !== "link") return [];
-		const real = disk.real?.(one);
+		if (kind !== "folder" && kind !== "link") return [];
+		const real = disk.real ? disk.real(one) : one;
 		return real !== undefined && disk.kind(real) === "folder" ? [real] : [];
 	});
 	return [...new Set(found)];
