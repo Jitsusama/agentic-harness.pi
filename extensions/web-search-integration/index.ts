@@ -38,6 +38,7 @@ import {
 	reapAbandonedBundles,
 } from "../../lib/core/web/reader.ts";
 import { webSearch as doSearch } from "../../lib/core/web/search.ts";
+import { processGlobal } from "../../lib/internal/process/process-global.ts";
 import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
 import { count } from "../../lib/ui/count.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
@@ -71,10 +72,14 @@ function hasErrorDetails(details: unknown): boolean {
 }
 
 /**
- * How many reads this load has under way, so a session ending under one
- * leaves it its browser and its bundle.
+ * How many reads are under way, so a session ending under one leaves it
+ * its browser and its bundles. The count is the process's, not this
+ * load's, since the job host carries a read through a reload into the
+ * next load, which must still see it (council 000019, A).
  */
-const reads = { running: 0 };
+function readsUnderWay(): { running: number } {
+	return processGlobal("pi:web-reads-under-way", () => ({ running: 0 }));
+}
 
 /**
  * The error a stopped call ends with. Pi marks a result as an error only
@@ -100,6 +105,7 @@ async function readAnswer(
 	signal: AbortSignal,
 	session: string,
 ): Promise<AgentToolResult<unknown>> {
+	const reads = readsUnderWay();
 	reads.running += 1;
 	try {
 		const bundle = await readPage(url, signal, session);
@@ -394,18 +400,18 @@ export default function webSearch(pi: ExtensionAPI) {
 		}
 	});
 
-	// We clean up the browser and this session's page bundles when the
-	// session ends gracefully, with two exceptions. A reload carries the
-	// conversation on, and the manifests it was given name these bundles,
-	// so they stay; the browser is the process's, shared with the next
-	// load, and closes itself when idle or at exit. And a read still under
-	// way, which the job host hands on through a reload or a resume, keeps
-	// both: the reaper takes its bundles once this process is gone
-	// (council 000020, C; 000017, A to C).
+	// We clean up the browser and this session's page bundles only when
+	// pi quits with none of its reads under way. A reload, a switch, a
+	// fork or a rollover carries a conversation on in this process, or
+	// one that may come back, and the manifests it was given name these
+	// bundles; the job host may carry a read on into it too. So the
+	// bundles stay, for the reaper to take once this process is gone,
+	// and the browser, the process's own, closes itself when idle or at
+	// exit (council 000020, C; 000017, A to C; 000019, A and B).
 	pi.on("session_shutdown", async (event, ctx) => {
 		if (hosted()) return;
 		process.removeListener("exit", killBrowserSync);
-		if (event.reason === "reload" || reads.running > 0) return;
+		if (event.reason !== "quit" || readsUnderWay().running > 0) return;
 		cleanupSessionBundles(sessionKeyOf(ctx));
 		await closeBrowser();
 	});

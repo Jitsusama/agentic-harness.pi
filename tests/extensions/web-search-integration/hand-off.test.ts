@@ -78,7 +78,7 @@ const BUNDLE = {
 const disposers: (() => void)[] = [];
 
 /** web_read on a bus whose job host records what it was asked to hold. */
-function readingWithHost() {
+function readingWithHost(integration = webSearchIntegration) {
 	const bus = createEventBus();
 	const specs: JobSpec[] = [];
 	const outcomes: JobOutcome[] = [];
@@ -101,7 +101,7 @@ function readingWithHost() {
 		}),
 	);
 	let tool: ReadTool | undefined;
-	webSearchIntegration({
+	integration({
 		events: bus,
 		registerTool(definition: ReadTool & { name: string }) {
 			if (definition.name === "web_read") tool = definition;
@@ -248,6 +248,49 @@ describe("web_read", () => {
 			reads.cleanupSessionBundles,
 			"the bundles its manifests name",
 		).not.toHaveBeenCalled();
+	});
+
+	// Council 000017, C and 000019, A and B: the job host hands a read on
+	// through a reload into the next load, and to a resumed session's
+	// successor, and a rollover carries the conversation on, so only a
+	// quit with no read under way, in whichever load, takes anything.
+	it("takes the bundles and the browser only at a quit no load's read is under", async () => {
+		const first = readingWithHost();
+		const page = slowRead();
+		const running = first.tool.execute(
+			"call",
+			{ url: BUNDLE.url },
+			undefined,
+			undefined,
+			CTX,
+		);
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MS);
+		await running;
+		await first.handlers.get("session_shutdown")?.({ reason: "reload" }, CTX);
+		vi.resetModules();
+		const { default: reloaded } = await import(
+			"../../../extensions/web-search-integration/index.ts"
+		);
+		const { handlers } = readingWithHost(reloaded);
+
+		for (const reason of ["new", "resume", "fork", "quit"]) {
+			await handlers.get("session_shutdown")?.({ reason }, CTX);
+		}
+		expect(browser.closeBrowser, "under the read").not.toHaveBeenCalled();
+		expect(reads.cleanupSessionBundles).not.toHaveBeenCalled();
+
+		page.end();
+		await vi.advanceTimersByTimeAsync(0);
+		await handlers.get("session_shutdown")?.({ reason: "new" }, CTX);
+		expect(
+			reads.cleanupSessionBundles,
+			"the bundles a rollover's manifests name",
+		).not.toHaveBeenCalled();
+		await handlers.get("session_shutdown")?.({ reason: "quit" }, CTX);
+		expect(browser.closeBrowser).toHaveBeenCalledOnce();
+		expect(reads.cleanupSessionBundles).toHaveBeenCalledWith(
+			CTX.sessionManager.getSessionId(),
+		);
 	});
 
 	// Council 000017, C: the job host hands a read on to a resumed
