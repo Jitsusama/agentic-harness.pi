@@ -41,8 +41,13 @@ vi.mock("node:fs", async (original) => {
 // Loaded afresh, so they read node:fs through the mock above rather
 // than a copy a setup file loaded first.
 vi.resetModules();
-const { GRANT_FOLDER, OFFLOAD_FOLDER, offloadHidden, settleGrantFolder } =
-	await import("../../../../lib/internal/fence/fence-grant-folder.ts");
+const {
+	GRANT_FOLDER,
+	OFFLOAD_FOLDER,
+	giveBackOwnerAll,
+	offloadHidden,
+	settleGrantFolder,
+} = await import("../../../../lib/internal/fence/fence-grant-folder.ts");
 const { fenceRunText } = await import(
 	"../../../../lib/internal/fence/fence-run.ts"
 );
@@ -363,5 +368,43 @@ describe("nix-offload's grant folder, before the fence", () => {
 		expect(lstatSync(dirname(folder), { throwIfNoEntry: false })).toBe(
 			undefined,
 		);
+	});
+});
+
+// Council 000084, A: a mode set by path follows a link swapped in.
+describe("giving a folder back its owner's read, write and search", () => {
+	let home: string;
+
+	beforeEach(() => {
+		home = mkdtempSync(join(tmpdir(), "owner-all-"));
+	});
+	afterEach(() => {
+		for (const name of ["stripped", "elsewhere"]) {
+			const path = join(home, name);
+			if (lstatSync(path, { throwIfNoEntry: false })) chmodSync(path, 0o700);
+		}
+		rmSync(home, { recursive: true, force: true });
+	});
+
+	it("gives a folder of this account's its owner's bits back, keeping the rest", () => {
+		const stripped = join(home, "stripped");
+		mkdirSync(stripped, { mode: 0o700 });
+		chmodSync(stripped, 0o055);
+
+		giveBackOwnerAll(stripped);
+
+		expect(lstatSync(stripped).mode & 0o777).toBe(0o755);
+	});
+
+	it("leaves the mode of what a link at the folder leads to", () => {
+		const elsewhere = join(home, "elsewhere");
+		mkdirSync(elsewhere, { mode: 0o700 });
+		chmodSync(elsewhere, 0o500);
+		const link = join(home, "link");
+		symlinkSync(elsewhere, link);
+
+		giveBackOwnerAll(link);
+
+		expect(lstatSync(elsewhere).mode & 0o777).toBe(0o500);
 	});
 });
