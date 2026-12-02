@@ -38,6 +38,7 @@ export const WANT_KINDS: readonly WantKind[] = [
 	"question",
 	"approval",
 	"blocked",
+	"secret-ask",
 ];
 
 /** One thing a peer is waiting on its person for. */
@@ -76,12 +77,16 @@ export interface Want {
  * and stays out of the launcher. An approval still shows, since only the
  * person can answer a gate held open in its window. A session with the
  * person's steward above it sends him its questions there the same way,
- * so `carriedBy` is its steward, else its orchestrator.
+ * so `carriedBy` is its steward, else its orchestrator. A secret ask
+ * sent home is never the person's to see as a want, whoever carries the
+ * session: his own machine answers it, and what he sees is the ask it
+ * files there, so showing the want too would ask him twice.
  */
 export function wantsThePerson(
 	kind: WantKind,
 	carriedBy: string | undefined,
 ): boolean {
+	if (kind === "secret-ask") return false;
 	return kind !== "question" || carriedBy === undefined;
 }
 

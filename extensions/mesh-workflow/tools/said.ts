@@ -23,4 +23,5 @@ export const WANTING: Record<WantKind, string> = {
 	question: "asked",
 	approval: "held at an approval",
 	blocked: "blocked",
+	"secret-ask": "waiting on a secret ask sent home",
 };
