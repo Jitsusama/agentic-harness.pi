@@ -42,20 +42,29 @@ export function standingAfter(
 ): Standing {
 	const after: Partial<Record<StandingPart, StandingLine>> = {};
 	for (const part of STANDING_PARTS) {
-		const words = said[part]?.trim();
+		const words = said[part];
 		if (words === undefined) {
 			const kept = before[part];
 			if (kept) after[part] = kept;
-		} else if (words !== "") {
-			after[part] = { text: oneLine(words), at: now };
+			continue;
 		}
+		const text = oneLine(words);
+		if (text !== "") after[part] = { text, at: now };
 	}
 	return after;
 }
 
-/** Words on one line, since the strip shows each part on one row. */
+/**
+ * Words on one line, since the strip shows each part on one row, with
+ * every control and format character (an escape, a bell, a bidi or
+ * zero-width mark) read as a space, so nothing a call says drives the
+ * terminal or reorders the row (council 000072, E).
+ */
 function oneLine(words: string): string {
-	return words.replace(/\s+/g, " ");
+	return words
+		.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+		.replace(/\s+/g, " ")
+		.trim();
 }
 
 /**
@@ -87,7 +96,12 @@ function readStanding(data: unknown): Standing | undefined {
 	const read: Partial<Record<StandingPart, StandingLine>> = {};
 	for (const part of STANDING_PARTS) {
 		const line: unknown = Reflect.get(data, part);
-		if (isLine(line)) read[part] = { text: line.text, at: line.at };
+		if (isLine(line)) {
+			// Kept by an earlier install, or written by hand: held to one row
+			// as a call's words are, since it is drawn the same way.
+			const text = oneLine(line.text);
+			if (text !== "") read[part] = { text, at: line.at };
+		}
 	}
 	return read;
 }

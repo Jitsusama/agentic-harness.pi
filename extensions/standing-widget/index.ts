@@ -41,16 +41,20 @@ export default function standingWidget(pi: ExtensionAPI) {
 	let standing: Standing = {};
 	let docked: Docked | undefined;
 
-	/** Show the standing as it now is, or take the strip down when it says nothing. */
-	const show = (ctx: ExtensionContext) => {
+	/**
+	 * Show the standing as it now is, or take the strip down when it says
+	 * nothing; whether a strip now shows, which a session with no terminal
+	 * to draw on never has.
+	 */
+	const show = (ctx: ExtensionContext): boolean => {
 		if (!saysAnything(standing)) {
 			docked?.close();
 			docked = undefined;
-			return;
+			return false;
 		}
 		if (docked && !docked.gone) {
 			docked.refresh();
-			return;
+			return true;
 		}
 		docked = dock(
 			ctx,
@@ -63,13 +67,22 @@ export default function standingWidget(pi: ExtensionAPI) {
 				},
 			},
 		);
+		return !docked.gone;
+	};
+
+	/** The standing the session's branch keeps, shown. */
+	const restore = (ctx: ExtensionContext) => {
+		standing = standingOf(ctx.sessionManager.getBranch()) ?? {};
+		show(ctx);
 	};
 
 	pi.on("session_start", async (_event, ctx) => {
-		standing = standingOf(ctx.sessionManager.getBranch()) ?? {};
 		docked = undefined;
-		show(ctx);
+		restore(ctx);
 	});
+	// A move in the session's tree leaves the branch the standing was
+	// kept on, so the strip shows the new branch's (council 000072, A).
+	pi.on("session_tree", async (_event, ctx) => restore(ctx));
 
 	pi.registerTool({
 		name: "standing",
@@ -78,9 +91,9 @@ export default function standingWidget(pi: ExtensionAPI) {
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			standing = standingAfter(standing, saidIn(params), Date.now());
 			pi.appendEntry<Standing>(STANDING_ENTRY, standing);
-			show(ctx);
+			const shown = show(ctx);
 			return {
-				content: [{ type: "text", text: answerFor(standing) }],
+				content: [{ type: "text", text: answerFor(standing, shown) }],
 				details: { standing },
 			};
 		},
@@ -109,8 +122,11 @@ function saidIn(params: StandingSaid): StandingSaid {
 	};
 }
 
-/** The tool's answer: the strip as it now reads, or that it is down. */
-function answerFor(standing: Standing): string {
+/**
+ * The tool's answer: the strip as it now reads, that it is down, or that
+ * it is kept but `shown` nowhere, as in a session with no terminal.
+ */
+function answerFor(standing: Standing, shown: boolean): string {
 	if (!saysAnything(standing)) {
 		return "The standing says nothing now, so no strip shows.";
 	}
@@ -119,7 +135,9 @@ function answerFor(standing: Standing): string {
 		standing.now && `Now: ${standing.now.text}`,
 		standing.waitingOn && `Waiting on: ${standing.waitingOn.text}`,
 	].filter((line): line is string => typeof line === "string");
-	return `The strip above the input now reads:\n${said.join("\n")}`;
+	return shown
+		? `The strip above the input now reads:\n${said.join("\n")}`
+		: `The standing is kept, but this session has no terminal to show a strip on. It reads:\n${said.join("\n")}`;
 }
 
 /** The call's row: the newest line it says, as the person reads it. */

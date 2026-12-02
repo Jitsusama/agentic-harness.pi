@@ -24,8 +24,14 @@ const tui = {
 	setFocus() {},
 } as unknown as TUI;
 
-/** A session with the extension loaded, on `branch`'s entries. */
-function loaded(branch: unknown[] = []) {
+/** The entries a session kept, as its branch reads them back. */
+function asBranch(entries: readonly object[]): unknown[] {
+	return entries.map((entry) => ({ type: "custom", ...entry }));
+}
+
+/** A session with the extension loaded, on `branch`'s entries, in `mode`. */
+function loaded(start: unknown[] = [], mode = "tui") {
+	let branch = start;
 	const handlers = new Map<string, Handler>();
 	const entries: { customType: string; data: unknown }[] = [];
 	let tool:
@@ -47,7 +53,7 @@ function loaded(branch: unknown[] = []) {
 	standingWidget(pi as unknown as ExtensionAPI);
 	const ctx = {
 		hasUI: true,
-		mode: "tui",
+		mode,
 		sessionManager: { getBranch: () => branch },
 		ui: {
 			theme: plainTheme(),
@@ -64,6 +70,11 @@ function loaded(branch: unknown[] = []) {
 	return {
 		entries,
 		start: () => handlers.get("session_start")?.({ reason: "startup" }, ctx),
+		/** Moves the session to `to` in its tree, as /tree does. */
+		move: (to: unknown[]) => {
+			branch = to;
+			return handlers.get("session_tree")?.({}, ctx);
+		},
 		call: async (params: object) =>
 			(await tool?.execute("call-1", params, undefined, undefined, ctx))
 				?.content[0]?.text,
@@ -109,17 +120,49 @@ describe("the standing strip", () => {
 		).toEqual(["the fence fix", "the strip", "a review"]);
 	});
 
+	// Council 000072, B: two calls, so an entry holding only what the last
+	// call said, or a left-out line's time lost, is caught.
 	it("shows the kept standing again when the session starts again, as after a park", async () => {
 		const first = loaded();
 		await first.start();
+		await first.call({ landed: "the fence fix" });
+		const before = first.strip()?.[0];
 		await first.call({ now: "the strip" });
 
-		const again = loaded(
-			first.entries.map((entry) => ({ type: "custom", ...entry })),
-		);
+		const again = loaded(asBranch(first.entries));
 		await again.start();
 
-		expect(again.strip()?.[0]).toMatch(/the strip$/);
+		const rows = again.strip() ?? [];
+		expect(rows).toHaveLength(2);
+		expect(rows[0], "the left-out line, time and all").toBe(before);
+		expect(rows[1]).toMatch(/the strip$/);
+	});
+
+	// Council 000072, A.
+	it("shows the branch's own standing after a move in the session's tree", async () => {
+		const session = loaded();
+		await session.start();
+		await session.call({ now: "the first branch's work" });
+		const first = asBranch(session.entries);
+
+		await session.move([]);
+		expect(session.strip(), "a branch that never set it").toBeUndefined();
+
+		await session.move(first);
+		expect(session.strip()?.[0]).toMatch(/the first branch's work$/);
+	});
+
+	// Council 000072, C.
+	it("says the standing is kept but shown nowhere in a session with no terminal", async () => {
+		const session = loaded([], "rpc");
+		await session.start();
+
+		const said = await session.call({ now: "the strip" });
+
+		expect(session.strip()).toBeUndefined();
+		expect(said).toContain("no terminal to show a strip on");
+		expect(said).not.toContain("above the input now reads");
+		expect(session.entries).toHaveLength(1);
 	});
 
 	it("takes the strip down once every line is cleared", async () => {

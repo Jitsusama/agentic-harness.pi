@@ -48,6 +48,24 @@ describe("the standing after a call", () => {
 		expect(saysAnything(after)).toBe(true);
 		expect(saysAnything({})).toBe(false);
 	});
+
+	// Council 000072, E: the words are drawn on Joel's screen.
+	it("reads an escape, a bell, or a bidi or zero-width mark as a space", () => {
+		const after = standingAfter(
+			{},
+			{
+				landed: "red\u001b[31m here\u0007",
+				now: "a\u202ebc\u200bd",
+				waitingOn: "\u001b\u200b",
+			},
+			7,
+		);
+
+		expect(after).toEqual({
+			landed: { text: "red [31m here", at: 7 },
+			now: { text: "a bc d", at: 7 },
+		});
+	});
 });
 
 describe("the standing a session keeps", () => {
@@ -74,6 +92,10 @@ describe("the standing a session keeps", () => {
 				}),
 			]),
 		).toEqual({ landed: { text: "ok", at: 3 } });
+		expect(
+			standingOf([kept({ now: { text: "one\u001b]0;two\u0007", at: 3 } })]),
+			"an escape kept by hand, held to one row",
+		).toEqual({ now: { text: "one ]0;two", at: 3 } });
 		expect(standingOf([kept(null)])).toBeUndefined();
 		expect(standingOf([{ type: "message" }])).toBeUndefined();
 	});
