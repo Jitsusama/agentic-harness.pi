@@ -24,6 +24,7 @@ import {
 import { placementFence } from "../../../../extensions/quest-workflow/verbs/spawn-stage.ts";
 import { launchHints } from "../../../../lib/core/session/index.ts";
 import {
+	type DeclaredFence,
 	type FenceDeclaration,
 	UNFENCED,
 } from "../../../../lib/internal/fence/fence-declaration.ts";
@@ -330,12 +331,14 @@ function spawnOn(
 		dryRun?: boolean;
 		needs?: readonly Need[];
 		fence?: FenceDeclaration;
+		sandbox?: DeclaredFence;
 	} = {},
 ) {
 	return {
 		machine,
 		needs: more.needs ?? [],
 		...(more.fence ? { fence: more.fence } : {}),
+		...(more.sandbox ? { sandbox: more.sandbox } : {}),
 		command: "pi",
 		cwd: "/home/joel/src/core.nix",
 		home: "/home/joel",
@@ -372,11 +375,17 @@ describe("a spawn on another machine", () => {
 
 	// A cloud room runs a session nobody declared a fence for strict,
 	// where it reaches only the folder it starts in and none of its
-	// repositories (5HJZ8Z's probes 3 and 4, 2 December).
+	// repositories (5HJZ8Z's probes 3 and 4, 2 December). Spawn tells
+	// a start held elsewhere it runs unfenced, whatever was declared,
+	// since nothing here is sure the fence holds there; the sandbox it
+	// hands on is what a room keeps.
 	it("says a cloud start nobody declared a fence for runs strict there, and how to declare one", async () => {
 		const kitty = fakeDriver("kitty");
 		const outcome = await spawnHeld(
-			spawnOn("equilibrius", kitty, { needs: [{ kind: "cloud" }] }),
+			spawnOn("equilibrius", kitty, {
+				needs: [{ kind: "cloud" }],
+				fence: UNFENCED,
+			}),
 			node().start,
 			sharing().share,
 		);
@@ -390,7 +399,8 @@ describe("a spawn on another machine", () => {
 		const outcome = await spawnHeld(
 			spawnOn("equilibrius", kitty, {
 				needs: [{ kind: "cloud" }],
-				fence: { kind: "fence", from: "spawn" },
+				fence: UNFENCED,
+				sandbox: "fence",
 			}),
 			node().start,
 			sharing().share,
