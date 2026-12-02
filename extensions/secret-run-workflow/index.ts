@@ -98,10 +98,7 @@ export function answerText(answer: SecretAnswer): string {
 /** The quest's title from its README, or its id when it can't be read. */
 function questTitle(id: string): string {
 	try {
-		const readme = readFileSync(
-			join(questsDir(), id, "README.md"),
-			"utf8",
-		);
+		const readme = readFileSync(join(questsDir(), id, "README.md"), "utf8");
 		return extractTitle(readme) ?? id;
 	} catch {
 		// A quest whose README can't be read is named by its id.
