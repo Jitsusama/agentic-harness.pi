@@ -70,6 +70,6 @@ the shell runs a command, so a script that names the project
 inside a file it reads, a program it doesn't know, or an agent
 set on getting round it gets past. An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
-asks when a production project is named too. The lasting fix is
-a narrower account for agents. A login it records is a door: what
-runs on the far side isn't seen.
+asks when a production project is named too. It is a guard, not
+a boundary: the sign-in it watches can still do all it could. A
+login it records is a door: what runs on the far side isn't seen.
