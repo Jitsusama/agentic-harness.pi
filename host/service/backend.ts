@@ -591,9 +591,9 @@ export function hostBackend(options: {
 		} catch (error) {
 			// Not let go, so no hold's pi is started: the claim and its note
 			// are undone, and it is held here to resume as before (council
-			// 000119, A).
+			// 000119, A). A drop that never ran leaves it held already.
 			try {
-				await roster.hold(entry);
+				if (!rostered(sessionId)) await roster.hold(entry);
 			} finally {
 				handedAway.delete(sessionId);
 				handOff.settled(sessionId);
