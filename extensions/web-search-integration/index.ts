@@ -12,13 +12,16 @@
  * compact.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type {
+	AgentToolResult,
+	ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import {
 	claimArtifactDirectory,
 	prepareArtifactOwnership,
 } from "../../lib/core/internal/artifacts/ownership.ts";
-import { hosted } from "../../lib/core/session/index.ts";
+import { hosted, sessionKeyOf } from "../../lib/core/session/index.ts";
 import { heldSessionStatus } from "../../lib/core/session/roster.ts";
 import { closeBrowser, killBrowserSync } from "../../lib/core/web/browser.ts";
 import {
@@ -35,6 +38,8 @@ import {
 	reapAbandonedBundles,
 } from "../../lib/core/web/reader.ts";
 import { webSearch as doSearch } from "../../lib/core/web/search.ts";
+import { processGlobal } from "../../lib/internal/process/process-global.ts";
+import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
 import { count } from "../../lib/ui/count.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { formatManifest } from "./manifest.ts";
@@ -56,6 +61,21 @@ function isReaderDetails(details: unknown): details is ReaderDetails {
 	);
 }
 
+/** The most a background read's label holds, as a command's does. */
+const LABEL_CHARS = 60;
+
+/**
+ * A background read named in one line of at most LABEL_CHARS, as a
+ * job's label is (council 000029, E): a URL carries no line break but
+ * may run to thousands of characters.
+ */
+function readLabel(url: string): string {
+	const line = `read ${url.replace(/\s+/g, " ").trim()}`;
+	return line.length <= LABEL_CHARS
+		? line
+		: `${line.slice(0, LABEL_CHARS - 3)}...`;
+}
+
 /** Check whether tool details indicate an error. */
 function hasErrorDetails(details: unknown): boolean {
 	return (
@@ -67,6 +87,29 @@ function hasErrorDetails(details: unknown): boolean {
 }
 
 /**
+ * How many reads are under way, so a session ending under one leaves it
+ * its browser and its bundles. The count is the process's, not this
+ * load's, since the job host carries a read through a reload into the
+ * next load, which must still see it (council 000019, A).
+ */
+function readsUnderWay(): { running: number } {
+	return processGlobal("pi:web-reads-under-way", () => ({ running: 0 }));
+}
+
+/**
+ * Kill Chrome when the process exits, if a crash or a signal ends it
+ * before a quit closes it. The guard is the process's, laid once by
+ * the first plain-pi load and never taken back, since a session's end
+ * leaves the browser to the loads after it (council 000041, A).
+ */
+function guardExit(): void {
+	const guard = processGlobal("pi:web-exit-guard", () => ({ laid: false }));
+	if (guard.laid) return;
+	guard.laid = true;
+	process.on("exit", killBrowserSync);
+}
+
+/**
  * The error a stopped call ends with. Pi marks a result as an error only
  * when execute throws, and its own tools throw on abort, so a stop is
  * thrown rather than answered: an answer would tell the model it has a
@@ -74,6 +117,59 @@ function hasErrorDetails(details: unknown): boolean {
  */
 function stopped(cause: unknown): Error {
 	return new Error("Operation aborted", { cause });
+}
+
+/**
+ * Read `url` into a bundle and answer with its manifest, or with why it
+ * couldn't be read; a read stopped under `signal` fails, as pi's own
+ * tools do, rather than reading as an answer. The conversation is named
+ * by its key, read as the call began, since a read handed to a job
+ * may outlive the call's context, which a reload makes stale (council
+ * 000196, D). A read that failed says so as an error, so a background
+ * read's job is told it failed rather than finished (council 000196, B).
+ */
+async function readAnswer(
+	url: string,
+	signal: AbortSignal,
+	session: string,
+): Promise<AgentToolResult<unknown>> {
+	const reads = readsUnderWay();
+	reads.running += 1;
+	try {
+		const bundle = await readPage(url, signal, session);
+		return {
+			content: [{ type: "text", text: formatManifest(bundle) }],
+			details: {
+				title: bundle.title,
+				url: bundle.url,
+				excerpt: bundle.excerpt,
+				dir: bundle.dir,
+				tiles: bundle.screenshotPaths.length,
+				truncated: bundle.truncated,
+			},
+		};
+	} catch (err: unknown) {
+		if (signal.aborted) throw stopped(err);
+		if (
+			err instanceof AuthSetupNeeded ||
+			err instanceof StaleKeyError ||
+			err instanceof KeyringSetupNeeded
+		) {
+			return {
+				content: [{ type: "text", text: err.message }],
+				details: { error: true, authSetupNeeded: true },
+				isError: true,
+			};
+		}
+		const msg = err instanceof Error ? err.message : String(err);
+		return {
+			content: [{ type: "text", text: `Failed to read page: ${msg}` }],
+			details: { error: true },
+			isError: true,
+		};
+	} finally {
+		reads.running -= 1;
+	}
 }
 
 export default function webSearch(pi: ExtensionAPI) {
@@ -209,10 +305,15 @@ export default function webSearch(pi: ExtensionAPI) {
 			const text = first?.type === "text" ? first.text : "";
 			if (
 				context?.isError ||
-				!isReaderDetails(result.details) ||
+				hasErrorDetails(result.details) ||
 				text.startsWith("Failed to read page")
 			) {
 				return drawInto(context?.lastComponent, theme.fg("error", text));
+			}
+			// A read moved to a job answers with its notice, no page yet, which
+			// is no failure (council 000020, B).
+			if (!isReaderDetails(result.details)) {
+				return drawInto(context?.lastComponent, theme.fg("muted", text));
 			}
 
 			const { title, excerpt, dir, tiles, truncated } = result.details;
@@ -240,49 +341,29 @@ export default function webSearch(pi: ExtensionAPI) {
 			return drawInto(context?.lastComponent, `${summary}\n${preview}`);
 		},
 
-		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-			try {
-				const bundle = await readPage(params.url, signal, ctx);
-
-				return {
-					content: [{ type: "text", text: formatManifest(bundle) }],
-					details: {
-						title: bundle.title,
-						url: bundle.url,
-						excerpt: bundle.excerpt,
-						dir: bundle.dir,
-						tiles: bundle.screenshotPaths.length,
-						truncated: bundle.truncated,
-					},
-				};
-			} catch (err: unknown) {
-				if (signal?.aborted) throw stopped(err);
-				if (
-					err instanceof AuthSetupNeeded ||
-					err instanceof StaleKeyError ||
-					err instanceof KeyringSetupNeeded
-				) {
-					return {
-						content: [
-							{
-								type: "text",
-								text: err.message,
-							},
-						],
-						details: { error: true, authSetupNeeded: true },
-					};
-				}
-				const msg = err instanceof Error ? err.message : String(err);
-				return {
-					content: [
-						{
-							type: "text",
-							text: `Failed to read page: ${msg}`,
-						},
-					],
-					details: { error: true },
-				};
-			}
+		async execute(toolCallId, params, signal, onUpdate, ctx) {
+			// A slow page, a login wall or a hung browser can hold a read for
+			// minutes, and while a call runs it holds the turn, deaf to the
+			// person and the mesh, so one still going after a minute moves to
+			// a job, as a long command does.
+			const session = sessionKeyOf(ctx);
+			return await runOrHandOff<unknown>({
+				kind: "web",
+				label: readLabel(params.url),
+				noun: "background read",
+				filePrefix: "pi-web",
+				stopping: (jobId) =>
+					`To stop it, call the jobs tool's stop with ${jobId} (load it with tool_search), which closes the page it was reading. The person can stop it with /jobs.`,
+				toolCallId,
+				session,
+				// A codemode script's call, whose id carries its script's, waits
+				// for the manifest as a script's bash does (council 000196, C).
+				nested: toolCallId.includes("/") || endsWithItsPrompts(ctx.mode),
+				signal,
+				onUpdate,
+				bus: pi.events,
+				run: (owned) => readAnswer(params.url, owned, session),
+			});
 		},
 	});
 
@@ -347,16 +428,20 @@ export default function webSearch(pi: ExtensionAPI) {
 		}
 	});
 
-	// We clean up the browser and this session's page bundles when the
-	// session ends gracefully.
-	pi.on("session_shutdown", async (_event, ctx) => {
+	// We clean up the browser and this session's page bundles only when
+	// pi quits with none of its reads under way. A reload, a switch, a
+	// fork or a rollover carries a conversation on in this process, or
+	// one that may come back, and the manifests it was given name these
+	// bundles; the job host may carry a read on into it too. So the
+	// bundles stay, for the reaper to take once this process is gone,
+	// and the browser, the process's own, closes itself when idle or at
+	// exit (council 000020, C; 000017, A to C; 000019, A and B).
+	pi.on("session_shutdown", async (event, ctx) => {
 		if (hosted()) return;
-		process.removeListener("exit", killBrowserSync);
-		cleanupSessionBundles(ctx);
+		if (event.reason !== "quit" || readsUnderWay().running > 0) return;
+		cleanupSessionBundles(sessionKeyOf(ctx));
 		await closeBrowser();
 	});
 
-	// If the process dies without a clean session_end (e.g., crash,
-	// SIGTERM), kill Chrome synchronously so it doesn't orphan.
-	if (!hosted()) process.on("exit", killBrowserSync);
+	if (!hosted()) guardExit();
 }

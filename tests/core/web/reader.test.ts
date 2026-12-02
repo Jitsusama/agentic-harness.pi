@@ -10,8 +10,10 @@ import {
 	capturePage,
 	diskSink,
 	isAuthRedirect,
+	READ_WALL_MS,
 	reapBundles,
 } from "../../../lib/core/web/reader.ts";
+import { HAND_OFF_MS } from "../../../lib/jobs/hand-off.ts";
 
 /** A sink that records every write instead of touching disk. */
 function fakeSink(): BundleSink & {
@@ -48,6 +50,14 @@ const captured: Captured = {
 	tiles: ["QUJD", "REVG", "R0hJ"],
 	truncated: false,
 };
+
+// Council 000196, A, and 000020, A: a wall no longer than the hand-off's
+// minute times a slow read out just as it would move to a job.
+describe("a read's wall", () => {
+	it("lasts well past the minute after which web_read moves a read to a job", () => {
+		expect(READ_WALL_MS).toBeGreaterThanOrEqual(HAND_OFF_MS * 2);
+	});
+});
 
 describe("assembleBundle", () => {
 	it("always writes the DOM and returns a required domPath", () => {

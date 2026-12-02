@@ -86,9 +86,10 @@ describe("web-search in a host", () => {
 		await b.start();
 		await read(a);
 		await read(b);
+		// Each read names its own runner's conversation, by its key.
 		expect(vi.mocked(readPage).mock.calls.map((call) => call[2])).toEqual([
-			expect.objectContaining({ sessionManager: expect.anything() }),
-			expect.objectContaining({ sessionManager: expect.anything() }),
+			a.id,
+			b.id,
 		]);
 		expect(sessionDir(a.id)).not.toBe(sessionDir(b.id));
 		await a.stop();
@@ -110,14 +111,15 @@ describe("web-search on plain pi", () => {
 		const a = runner();
 		const b = runner();
 		cleanups.push(() => {
-			// Each plain-pi load adds the orphan guard; take back only those.
+			// The first plain-pi load lays the process's orphan guard; take
+			// back only that.
 			for (const listener of process.listeners("exit"))
 				if (!before.has(listener)) process.removeListener("exit", listener);
 		});
 		expect(
 			process.listenerCount("exit"),
-			"plain pi keeps its orphaned-Chrome guard",
-		).toBe(before.size + 2);
+			"plain pi lays one orphaned-Chrome guard for the process",
+		).toBe(before.size + 1);
 		await a.start();
 		await b.start();
 		await read(a);
@@ -130,5 +132,11 @@ describe("web-search on plain pi", () => {
 			true,
 		);
 		expect(closeBrowser).toHaveBeenCalledTimes(1);
+		// Council 000041, A: a session's end leaves the guard to the loads
+		// after it, so Chrome still dies with the process.
+		expect(
+			process.listenerCount("exit"),
+			"a quit leaves the process's orphaned-Chrome guard",
+		).toBe(before.size + 1);
 	});
 });
