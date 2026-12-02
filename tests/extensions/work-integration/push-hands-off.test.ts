@@ -271,12 +271,16 @@ describe("a push waited on", () => {
 				"world-push-gate: another push to World is running; this one waits its turn.",
 			);
 			const { work, outcomes } = workOnTheClone();
+			const rows: string[] = [];
+			const onUpdate = (update: { content: { text: string }[] }): void => {
+				rows.push(update.content.map((part) => part.text).join("\n"));
+			};
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 			const returned = work.execute(
 				"call-3",
 				{ action: "push", tree: clone },
 				undefined,
-				undefined,
+				onUpdate,
 				HEADLESS,
 			) as Promise<{ content: { text: string }[] }>;
 			await turnsUntil(() => existsSync(started));
@@ -286,6 +290,11 @@ describe("a push waited on", () => {
 			for (let turn = 0; turn < 50; turn++) {
 				await new Promise((resolve) => setImmediate(resolve));
 			}
+			// The call's row says the wait in the clock's words, the command
+			// named once: the tool drops its own "git " before the clock's.
+			expect(rows).toContain(
+				"git waits its turn at World's push gate, its clock standing still",
+			);
 			// Eleven minutes, past the unattended clock's ten.
 			await vi.advanceTimersByTimeAsync(11 * 60_000);
 			await returned;
