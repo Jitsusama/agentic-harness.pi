@@ -11,10 +11,12 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	type PathLike,
+	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	type WatchListener,
 	watch,
 	writeFileSync,
@@ -52,10 +54,15 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 	return { ...real, readdir, stat };
 });
 
-// Wrapped, so a test can fail a mirror's watch, or have none be made.
+// Wrapped, so a test can fail a mirror's watch, or have none be made,
+// and count a folder read's listings on the thread.
 vi.mock("node:fs", async (importOriginal) => {
 	const real = await importOriginal<typeof import("node:fs")>();
-	return { ...real, watch: vi.fn(real.watch) };
+	return {
+		...real,
+		readdirSync: vi.fn(real.readdirSync),
+		watch: vi.fn(real.watch),
+	};
 });
 const realWatch = (await vi.importActual<typeof import("node:fs")>("node:fs"))
 	.watch;
@@ -164,6 +171,21 @@ function stalling() {
 	};
 }
 
+/** How often this test's folder was listed on the thread. */
+function listingsHere(): number {
+	return vi.mocked(readdirSync).mock.calls.filter(([path]) => path === dir)
+		.length;
+}
+
+/**
+ * The folder's times set a minute back, as a folder that last changed
+ * then: its stamp is trusted once it has settled.
+ */
+function settled(): void {
+	const then = new Date(Date.now() - 60_000);
+	utimesSync(dir, then, then);
+}
+
 /** The words of a folder's files, in the order it gives them. */
 function wordsOf(files: ReadonlyMap<string, string | undefined>): string[] {
 	return [...files.values()].filter((one) => one !== undefined);
@@ -177,6 +199,50 @@ describe("a folder read as asked", () => {
 		put("b.json", "not ours");
 		expect(wordsOf(folder.files()), "seen at once").toEqual(["first"]);
 		expect(folder.file(join(dir, "a.txt")), "one file").toBe("first");
+	});
+
+	it("lists the folder again only once a file comes, goes or is renamed in", () => {
+		const folder = folderRead(dir, WORDS);
+		put("a.txt", "first");
+		settled();
+		const before = listingsHere();
+		expect(wordsOf(folder.files())).toEqual(["first"]);
+		expect(wordsOf(folder.files())).toEqual(["first"]);
+		expect(listingsHere() - before, "listed once while it holds").toBe(1);
+
+		// In place, the folder's own times stay as they are.
+		writeFileSync(join(dir, "a.txt"), "rewritten in place");
+		expect(wordsOf(folder.files()), "a file written in place").toEqual([
+			"rewritten in place",
+		]);
+		expect(listingsHere() - before, "which no listing needs").toBe(1);
+
+		put("b.txt", "second");
+		settled();
+		expect(wordsOf(folder.files()).sort(), "a file come").toEqual([
+			"rewritten in place",
+			"second",
+		]);
+		rmSync(join(dir, "a.txt"));
+		settled();
+		expect(wordsOf(folder.files()), "a file gone").toEqual(["second"]);
+		put("b.txt", "renamed over");
+		settled();
+		expect(wordsOf(folder.files()), "a file renamed in").toEqual([
+			"renamed over",
+		]);
+		expect(listingsHere() - before, "listed again for each").toBe(4);
+	});
+
+	// A coarse clock could give a second change in the same tick the same
+	// mtime, so a folder that has just changed says nothing by its stamp.
+	it("lists a folder at each ask while it changed within the last second", () => {
+		const folder = folderRead(dir, WORDS);
+		put("a.txt", "first");
+		const before = listingsHere();
+		folder.files();
+		folder.files();
+		expect(listingsHere() - before).toBe(2);
 	});
 
 	// The council on #1721: a failed listing read as an empty folder, so a
