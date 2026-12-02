@@ -11,7 +11,9 @@
  * lowers it too.
  *
  * One want stands per kind (wants.ts), so a look raised while a gate's
- * approval waits says the newer of the two until one is answered.
+ * approval waits says the newer of the two until one is answered, then
+ * the other again. A look that takes the person's own words takes them
+ * here too.
  */
 
 import {
@@ -61,7 +63,10 @@ function askedOf(look: Look): string {
 
 /** What the session is told of the person's pick. */
 export function pickedText(look: Look, given: GivenAnswer): string {
-	const picked = "value" in given ? given.value : given.other;
+	if ("other" in given) {
+		return `The person answered the look "${look.title}" (${look.target}) in their own words: ${given.other}`;
+	}
+	const picked = given.value;
 	return picked === SEEN
 		? `The person saw the look "${look.title}" (${look.target}) from the launcher.`
 		: `The person picked "${picked}" on the look "${look.title}" (${look.target}).`;
@@ -86,6 +91,7 @@ export function raiseLook(
 		new Date(),
 		{
 			choices: choicesOf(look),
+			...(look.wants?.words === true ? { allowOther: true } : {}),
 			take(given) {
 				if (raised.get(key) === lower) raised.delete(key);
 				lower();

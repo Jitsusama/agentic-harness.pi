@@ -472,6 +472,33 @@ describe("an ask answered from away", () => {
 		expect(taken, "the panel took nothing").toEqual([]);
 	});
 
+	// Council 000024, B: a look raised beside a gate's approval took the
+	// gate's choices with it when answered.
+	it("gives the want back to the raising beneath once the newer is answered", () => {
+		const { heard, wants } = bound();
+		const gate: GivenAnswer[] = [];
+		wants.raise("approval", "Send the draft?", AT, {
+			choices: [{ value: "allow", label: "Allow" }],
+			take: (given) => gate.push(given),
+		});
+		const lowerLook = wants.raise("approval", "Look: the page", LATER, {
+			choices: [{ value: "seen", label: "Seen" }],
+			take: () => lowerLook(),
+		});
+		const id = wantId("approval", AT.toISOString());
+
+		expect(answerWant(id, { value: "seen" }, wants), "the look").toBe(true);
+
+		expect(heard.at(-1), "the gate's line and choices are back").toEqual({
+			kind: "approval",
+			since: AT.toISOString(),
+			said: "Send the draft?",
+			ask: { choices: [{ value: "allow", label: "Allow" }] },
+		});
+		expect(answerWant(id, { value: "allow" }, wants), "the gate").toBe(true);
+		expect(gate).toEqual([{ value: "allow" }]);
+	});
+
 	it("drops its choices once its own panel goes while the want stands", () => {
 		const { heard, wants } = bound();
 		const plain = wants.raise("question", "Keep the bar?", AT);

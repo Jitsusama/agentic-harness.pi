@@ -116,6 +116,19 @@ describe("a look said as a want", () => {
 		]);
 	});
 
+	// Council 000024, E: a look that wants his words was told he saw it.
+	it("takes the person's own words for a look that wants them", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/w", { wants: { words: true } });
+		raiseLook(look, tell, wants);
+
+		expect(heard.at(-1)).toMatchObject({ ask: { allowOther: true } });
+		expect(wants.answer?.(standingId(heard), { other: "Shorter" })).toBe(true);
+		expect(told).toEqual([
+			'The person answered the look "The room\'s page" (https://example.test/w) in their own words: Shorter',
+		]);
+	});
+
 	it("is lowered when the look is taken back, and answers nothing after", () => {
 		const { heard, wants, told, tell } = bound();
 		const look = lookAt("https://example.test/d");

@@ -427,7 +427,8 @@ and can answer a question or a gate left open on screen.
   back as a steer answering the want, which is lowered, and the
   session is told what he picked; taking the look back lowers it.
   One want stands per kind, so such a look and a gate's approval
-  waiting beside it say the newer of the two.
+  waiting beside it say the newer of the two; once that is answered
+  or lowered, the want says the other again, its choices with it.
 - `person_needs`: read what waits on the person across the machine,
   so every window he is in shows what the launcher shows (Joel, 24
   November: "any interface i'm in should be directly engagable to a

@@ -263,12 +263,51 @@ export interface AskedWant extends WantAsk {
 	take(given: GivenAnswer): void;
 }
 
+/** What one raising of a want says. */
+interface Raising {
+	readonly said: string;
+	readonly asked?: string;
+	readonly ask?: AskedWant;
+}
+
+/**
+ * A want standing, with every raising of it still up, oldest first. It
+ * says its newest raising's line, and the choices of the newest that
+ * offers any, so a raising lowered gives the want back to the one
+ * beneath it: a look raised beside a gate's approval, once answered,
+ * leaves the gate's line and choices (council 000024, B).
+ */
 interface Standing {
 	readonly since: string;
-	said: string;
-	asked?: string;
-	raised: number;
-	ask?: AskedWant;
+	readonly raisings: Raising[];
+}
+
+/** What a standing want says now. */
+interface Said {
+	readonly said: string;
+	readonly asked?: string;
+	readonly ask?: AskedWant;
+}
+
+/** What `want` says: its newest raising's line, and the newest choices. */
+function saidBy(want: Standing): Said | undefined {
+	const newest = want.raisings.at(-1);
+	if (newest === undefined) return undefined;
+	const ask = [...want.raisings].reverse().find((one) => one.ask)?.ask;
+	return {
+		said: newest.said,
+		...(newest.asked === undefined ? {} : { asked: newest.asked }),
+		...(ask === undefined ? {} : { ask }),
+	};
+}
+
+/** Whether two things a want says say the same. */
+function sameSaid(one: Said | undefined, other: Said | undefined): boolean {
+	return (
+		one?.said === other?.said &&
+		one?.asked === other?.asked &&
+		one?.ask === other?.ask
+	);
 }
 
 /** The ask's choices as said on the bus, without what takes an answer. */
@@ -302,14 +341,17 @@ export function createWants(): Wants {
 	const standing = new Map<WantKind, Standing>();
 	let bus: EventBus | undefined;
 	const say = (event: WantEvent) => bus?.emit(SESSION_WANTS, event);
-	const sayStanding = (kind: WantKind, want: Standing) =>
+	const sayStanding = (kind: WantKind, want: Standing) => {
+		const now = saidBy(want);
+		if (now === undefined) return;
 		say({
 			kind,
 			since: want.since,
-			said: want.said,
-			...(want.asked === undefined ? {} : { asked: want.asked }),
-			...(want.ask ? { ask: choicesOf(want.ask) } : {}),
+			said: now.said,
+			...(now.asked === undefined ? {} : { asked: now.asked }),
+			...(now.ask ? { ask: choicesOf(now.ask) } : {}),
 		});
+	};
 	const end = (kind: WantKind) => {
 		if (standing.delete(kind)) say({ kind, said: null });
 	};
@@ -325,23 +367,18 @@ export function createWants(): Wants {
 			const current = standing.get(kind);
 			const want: Standing = current ?? {
 				since: now.toISOString(),
-				said: line,
-				raised: 0,
+				raisings: [],
 			};
-			want.raised += 1;
+			const before = saidBy(want);
 			// The newest ask is the one an answer from away goes to.
-			const asks = ask !== undefined && ask !== want.ask;
-			if (
-				current === undefined ||
-				current.said !== line ||
-				current.asked !== whole ||
-				asks
-			) {
-				want.said = line;
-				if (whole === undefined) delete want.asked;
-				else want.asked = whole;
-				if (ask) want.ask = ask;
-				standing.set(kind, want);
+			const raising: Raising = {
+				said: line,
+				...(whole === undefined ? {} : { asked: whole }),
+				...(ask === undefined ? {} : { ask }),
+			};
+			want.raisings.push(raising);
+			standing.set(kind, want);
+			if (current === undefined || !sameSaid(before, saidBy(want))) {
 				sayStanding(kind, want);
 			}
 			let lowered = false;
@@ -350,24 +387,24 @@ export function createWants(): Wants {
 				lowered = true;
 				// A want ended meanwhile, and perhaps raised afresh, is not this one.
 				if (standing.get(kind) !== want) return;
-				want.raised -= 1;
-				if (want.raised <= 0) {
+				const was = saidBy(want);
+				want.raisings.splice(want.raisings.indexOf(raising), 1);
+				if (want.raisings.length === 0) {
 					end(kind);
 					return;
 				}
-				// Its panel is gone, so its choices answer nothing any more.
-				if (ask && want.ask === ask) {
-					delete want.ask;
-					sayStanding(kind, want);
-				}
+				// Its panel is gone, so its choices answer nothing any more, and
+				// the want says what the raisings still up say.
+				if (!sameSaid(was, saidBy(want))) sayStanding(kind, want);
 			};
 		},
 		end,
 		answer(id, given) {
 			for (const [kind, want] of standing) {
 				if (wantId(kind, want.since) !== id) continue;
-				if (!(want.ask && offers(want.ask, given))) return false;
-				want.ask.take(given);
+				const ask = saidBy(want)?.ask;
+				if (!(ask && offers(ask, given))) return false;
+				ask.take(given);
 				return true;
 			}
 			return false;
