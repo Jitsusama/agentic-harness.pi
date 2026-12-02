@@ -1,7 +1,8 @@
 /**
  * Which remembered facts never leave the machine that holds them, or
  * reach this one from another: a fact drawn from a tool that reads
- * other people's data, or from Talent, and a fact whose words carry a
+ * other people's data, from one that answers a credential, or from
+ * Talent, and a fact whose words carry a
  * support case or a person's id, whatever tool it came from (ISXEG8's
  * memory term, 2 December). Rooms read other people's data under the
  * parity grant, so their facts are judged before Joel's machines keep
@@ -29,6 +30,7 @@ export interface JudgedFact {
 /** Why a fact is held back. */
 export type HeldReason =
 	| "reads-others"
+	| "credential"
 	| "talent"
 	| "support-case"
 	| "person-id";
@@ -38,8 +40,15 @@ export interface Held {
 	readonly reason: HeldReason;
 }
 
-/** Whether a tool reads other people's data, as its owner's list says. */
-export type ReadsOthers = (tool: string) => boolean;
+/**
+ * What the gateway's owner says of a tool by its name: whether it reads
+ * other people's data, and whether its answer is a credential (a token
+ * or a sign-in link), each from that owner's own list.
+ */
+export interface ToolClasses {
+	readonly readsOthers: (tool: string) => boolean;
+	readonly answersCredential: (tool: string) => boolean;
+}
 
 /** Talent's tools, each named for it. */
 const TALENT_TOOL = /^talent_/;
@@ -58,17 +67,21 @@ const PERSON_ID = [
 
 /**
  * Why `fact` is held back, or undefined when it may be kept: its origin
- * is judged first (a tool `readsOthers` names, then Talent's), then its
- * words, which every fact passes through, since most facts carry no
- * origin.
+ * is judged first (a tool `tools` says reads others' data or answers a
+ * credential, then Talent's), then its words, which every fact passes
+ * through, since most facts carry no origin.
  */
 export function heldFact(
 	fact: JudgedFact,
-	readsOthers: ReadsOthers,
+	tools: ToolClasses,
 ): Held | undefined {
 	const tool = fact.origin?.tool;
-	if (tool !== undefined && readsOthers(tool))
+	if (tool !== undefined && tools.readsOthers(tool)) {
 		return { reason: "reads-others" };
+	}
+	if (tool !== undefined && tools.answersCredential(tool)) {
+		return { reason: "credential" };
+	}
 	if (tool !== undefined && TALENT_TOOL.test(tool)) return { reason: "talent" };
 	const words = [fact.text, ...fact.tags, fact.source ?? ""];
 	if (anyMatch(words, SUPPORT_CASE)) return { reason: "support-case" };

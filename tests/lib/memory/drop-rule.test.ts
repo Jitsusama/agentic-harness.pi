@@ -1,14 +1,18 @@
 /**
- * The drop rule: a fact from a tool that reads other people's data,
- * from Talent, or whose words carry a support case or a person's id is
+ * The drop rule: a fact from a tool that reads other people's data or
+ * answers a credential, from Talent, or whose words carry a support case or a person's id is
  * held, and every other fact is kept, the hold saying its reason alone.
  */
 
 import { describe, expect, it } from "vitest";
 import { heldFact } from "../../../lib/memory/drop-rule.ts";
 
-const listed = (tool: string) => tool === "slack_search_public";
-const none = () => false;
+const listed = {
+	readsOthers: (tool: string) => tool === "slack_search_public",
+	answersCredential: (tool: string) =>
+		tool === "shop_server_create_app_test_user",
+};
+const none = { readsOthers: () => false, answersCredential: () => false };
 
 describe("the drop rule", () => {
 	it("keeps a fact about the work, whatever tool it came from", () => {
@@ -36,6 +40,19 @@ describe("the drop rule", () => {
 				listed,
 			),
 		).toEqual({ reason: "reads-others" });
+	});
+
+	it("holds a fact from a tool its owner lists as answering a credential", () => {
+		expect(
+			heldFact(
+				{
+					text: "the test user signs in with these",
+					tags: [],
+					origin: { tool: "shop_server_create_app_test_user" },
+				},
+				listed,
+			),
+		).toEqual({ reason: "credential" });
 	});
 
 	it("holds a fact from any of Talent's tools, listed or not", () => {

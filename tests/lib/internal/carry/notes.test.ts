@@ -92,7 +92,10 @@ describe("a quest's carried notes", () => {
 	it("are not taken up when the drop rule holds them, each hold told by its origin", async () => {
 		const holds: unknown[] = [];
 		const judging = {
-			readsOthers: (tool: string) => tool === "slack_search_public",
+			tools: {
+				readsOthers: (tool: string) => tool === "slack_search_public",
+				answersCredential: () => false,
+			},
 			held: (entry: unknown) => holds.push(entry),
 		};
 

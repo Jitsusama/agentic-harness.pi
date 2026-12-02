@@ -18,7 +18,7 @@
 import {
 	type FactOrigin,
 	heldFact,
-	type ReadsOthers,
+	type ToolClasses,
 } from "../../memory/drop-rule.ts";
 import type { HeldEntry } from "../../memory/held-log.ts";
 import type { MemoryStore } from "../../memory/index.ts";
@@ -34,16 +34,20 @@ export interface CarriedNote {
 
 /** How notes are judged on their way, and where each hold is told. */
 export interface NoteJudging {
-	readonly readsOthers: ReadsOthers;
+	readonly tools: ToolClasses;
 	readonly held: (entry: HeldEntry) => void;
 }
 
 /**
- * No tool is known here to read other people's data: that list is the
- * gateway's owner's, in a package this one can't import, so until it
- * is handed over only Talent's tools and a note's words decide.
+ * No tool is known here to read other people's data or answer a
+ * credential: those lists are the gateway's owner's, in a package this
+ * one can't import, so until they are handed over only Talent's tools
+ * and a note's words decide.
  */
-export const noToolListed: ReadsOthers = () => false;
+export const noToolListed: ToolClasses = {
+	readsOthers: () => false,
+	answersCredential: () => false,
+};
 
 /**
  * Judging with no list of tools, keeping each hold in `holds` so the
@@ -55,7 +59,7 @@ export function keepingHolds(): {
 } {
 	const holds: HeldEntry[] = [];
 	return {
-		judging: { readsOthers: noToolListed, held: (entry) => holds.push(entry) },
+		judging: { tools: noToolListed, held: (entry) => holds.push(entry) },
 		holds,
 	};
 }
@@ -72,7 +76,7 @@ export async function notesOf(
 	const facts = await store.active({ kind: "quest", id: quest });
 	const notes: CarriedNote[] = [];
 	for (const fact of facts) {
-		const held = heldFact(fact, judging.readsOthers);
+		const held = heldFact(fact, judging.tools);
 		if (held !== undefined) {
 			judging.held({
 				quest,
@@ -107,7 +111,7 @@ export async function takeNotes(
 	let added = 0;
 	for (const note of notes) {
 		if (known.has(note.text)) continue;
-		const held = heldFact(note, judging.readsOthers);
+		const held = heldFact(note, judging.tools);
 		if (held !== undefined) {
 			judging.held({
 				quest,
