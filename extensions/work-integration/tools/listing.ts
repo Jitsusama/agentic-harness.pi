@@ -48,6 +48,7 @@ import {
 	namedGitFolder,
 	real,
 	within,
+	withoutDoor,
 } from "../../../lib/internal/sandbox/tree-git.ts";
 import { displayPath } from "../../../lib/ui/path.ts";
 import { treeDir } from "../broker.ts";
@@ -276,7 +277,8 @@ const REFUSALS: readonly (readonly [RegExp, string])[] = [
  * kind alone, or the guard's general words for one that doesn't start
  * with that folder.
  */
-function refusalWords(refused: string, top: string): string {
+function refusalWords(whole: string, top: string): string {
+	const refused = withoutDoor(whole);
 	if (!refused.startsWith(top)) return GUARD_WORDS;
 	const said = refused.slice(top.length);
 	const kind = REFUSALS.find(([shape]) => shape.test(said));
