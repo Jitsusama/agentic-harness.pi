@@ -100,7 +100,9 @@ no caller reads by.
   hour-long cloud and GitHub tokens for the strict sandbox.
 - **`secrets/`**: credentials kept from what the model and the disk
   see: the shapes one takes in a tool's output and the mark that
-  replaces it, and an agent's ask for one work secret.
+  replaces it, an agent's ask for one work secret and the wait on
+  its answer, and such an ask sent from a session on another
+  machine, held to more before it is filed here.
 - **`session-ending/`**: what reads as asking the person to log
   out, reboot, restart, shut down or switch users on a machine,
   whether the node's sessions there let it be asked, and what on this

@@ -38,9 +38,9 @@ import {
 	type SecretAnswer,
 	takeAsk,
 } from "../../lib/internal/secrets/secret-ask.ts";
+import { waitForAnswer } from "../../lib/internal/secrets/secret-wait.ts";
 import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
 import { questAddress, sessionAddress } from "../../lib/mesh/address.ts";
-import { waitForAnswer } from "./wait.ts";
 
 /** The tool's name. */
 export const SECRET_RUN_TOOL = "secret_run";

@@ -64,6 +64,7 @@ const SCRIPT_MODULES: Record<string, () => Promise<unknown>> = {
 	"scripts/pi-carry.ts": () => import("../../../scripts/pi-carry.ts"),
 	"scripts/pi-fence.ts": () => import("../../../scripts/pi-fence.ts"),
 	"scripts/pi-host.mjs": () => import("../../../scripts/pi-host.mjs"),
+	"scripts/pi-room-ask.ts": () => import("../../../scripts/pi-room-ask.ts"),
 	"scripts/pi-sweep.ts": () => import("../../../scripts/pi-sweep.ts"),
 	"scripts/pi-verbs.ts": () => import("../../../scripts/pi-verbs.ts"),
 	"scripts/redraw-tally.ts": () => import("../../../scripts/redraw-tally.ts"),

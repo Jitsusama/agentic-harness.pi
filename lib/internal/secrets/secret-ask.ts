@@ -15,6 +15,12 @@
  * `daemon.rs`), and either daemon runs what an ask in its folder names,
  * so the fence keeps every fenced command from that socket and the asks,
  * and one naming the daemon's program is told to use secret_run instead.
+ *
+ * An ask filed here for a session on another machine says that
+ * machine's name and no folder: the daemon runs its command in an empty
+ * folder of its own, kept from this machine's home, and a daemon from
+ * before it knew such asks refuses one for naming no folder, which is
+ * the safe way for it to be wrong.
  */
 
 import { randomBytes } from "node:crypto";
@@ -67,12 +73,26 @@ export interface SecretAsk {
 	readonly why: string;
 	/** The command, as words: what Joel reads is what runs. */
 	readonly argv: readonly string[];
-	/** The folder it runs in, absolute. */
-	readonly tree: string;
+	/** The folder it runs in, absolute; none for an ask from another machine. */
+	readonly tree?: string;
 	/** The variable the value goes in. */
 	readonly given: string;
 	/** How long it may run. */
 	readonly minutes: number;
+	/** The machine it was asked on, where that isn't this one. */
+	readonly from?: string;
+}
+
+/**
+ * Whether a name can stand for a machine on the line Joel reads, as the
+ * daemon holds it: a host's label, its letters, digits, hyphens and dots
+ * alone, opening and closing on a letter or digit, at most 63 long, so
+ * no name reads as more words of the line.
+ */
+export function namesAMachine(name: string): boolean {
+	return (
+		name.length <= 63 && /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(name)
+	);
 }
 
 /** How an ask ended, as its answer says it. */
@@ -108,6 +128,12 @@ function refusal(ask: SecretAsk): string | undefined {
 		return `${ask.item} isn't an op://<vault>/<item>/<field> reference`;
 	}
 	if (ask.argv.length === 0) return "an ask needs a command";
+	if (ask.from === undefined && !ask.tree) {
+		return "an ask needs the folder it runs in";
+	}
+	if (ask.from !== undefined && !namesAMachine(ask.from)) {
+		return "the machine it's from isn't named as a host is";
+	}
 	if (!mayBeGiven(ask.given)) return `${ask.given} can't carry a value`;
 	if (
 		!Number.isInteger(ask.minutes) ||
@@ -273,9 +299,11 @@ export function putAsk(
 		item: ask.item,
 		why: ask.why,
 		argv: [...ask.argv],
-		tree: ask.tree,
+		// An ask from another machine has no folder here, so it names none.
+		...(ask.from === undefined ? { tree: ask.tree } : {}),
 		given: ask.given,
 		minutes: ask.minutes,
+		...(ask.from === undefined ? {} : { from: ask.from }),
 	};
 	writeWhole(file, JSON.stringify(said));
 	return { id, file };

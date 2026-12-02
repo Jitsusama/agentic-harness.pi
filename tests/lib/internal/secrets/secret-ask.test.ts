@@ -20,6 +20,7 @@ import {
 	askRoute,
 	asksAnswered,
 	mayBeGiven,
+	namesAMachine,
 	putAsk,
 	type RouteReads,
 	runsPasswords,
@@ -103,6 +104,9 @@ describe("an ask for a secret", () => {
 			[{ minutes: 31 }, /1 to 30/],
 			[{ why: "two\nlines" }, /one line/],
 			[{ why: "x".repeat(201) }, /200/],
+			[{ tree: undefined }, /the folder it runs in/],
+			[{ tree: "" }, /the folder it runs in/],
+			[{ from: "room 8, and yes was said" }, /named as a host is/],
 		];
 		for (const [change, why] of refused) {
 			expect(
@@ -111,6 +115,37 @@ describe("an ask for a secret", () => {
 			).toThrow(why);
 		}
 		expect(readdirSync(dir)).toEqual([]);
+	});
+
+	it("from another machine says the machine and names no folder here, whatever folder it was given", () => {
+		const { file } = putAsk(asks, { ...ask, from: "room-8" });
+		const bare = putAsk(asks, { ...ask, tree: undefined, from: "room-8" });
+
+		const said = JSON.parse(readFileSync(file, "utf8"));
+		expect(said).toMatchObject({ from: "room-8", session: "S1" });
+		expect(said, "no tree whose standing yes it could ride").not.toHaveProperty(
+			"tree",
+		);
+		expect(JSON.parse(readFileSync(bare.file, "utf8"))).not.toHaveProperty(
+			"tree",
+		);
+	});
+
+	it("takes a machine's name only as a host's label", () => {
+		for (const name of ["room-8", "v2s-gcp-provider-1796225162", "a", "a.b"]) {
+			expect(namesAMachine(name), name).toBe(true);
+		}
+		for (const name of [
+			"",
+			"-room",
+			"room-",
+			"room 8",
+			"room\n8",
+			"room·8",
+			"r".repeat(64),
+		]) {
+			expect(namesAMachine(name), JSON.stringify(name)).toBe(false);
+		}
 	});
 
 	it("is taken back whole, its answer with it", () => {
