@@ -29,8 +29,13 @@
 import { randomBytes } from "node:crypto";
 import {
 	chmodSync,
+	closeSync,
+	constants,
+	fstatSync,
+	lchmodSync,
 	lstatSync,
 	mkdirSync,
+	openSync,
 	renameSync,
 	type Stats,
 } from "node:fs";
@@ -100,8 +105,8 @@ export function settleGrantFolder(
 	}
 	// Its mode may stay: what stands at the grant folder, read below,
 	// still says whether a link leads grants away (council 000054, A).
-	giveBackOwnerAll(offload, parent);
-	let stat: ReturnType<typeof lstatSync>;
+	giveBackOwnerAll(offload);
+	let stat: Stats | undefined;
 	try {
 		stat = lstatSync(folder, { throwIfNoEntry: false });
 	} catch {
@@ -125,18 +130,48 @@ export function settleGrantFolder(
 }
 
 /**
+ * Linux's O_PATH, which node's constants leave out: a descriptor naming
+ * a file without reading it, so a folder with no read for its owner can
+ * still be opened.
+ */
+const LINUX_O_PATH = 0o10000000;
+
+/**
  * Give a folder of this account's at `path` back the owner's read, write
  * and search where a command took them, never throwing: where it can't
- * be, what is read or moved after it says what stands.
+ * be, what is read or moved after it says what stands. A fenced command
+ * may swap the folder for a link at any moment, and a mode set by path
+ * would follow it to any file of the account's (council 000084, A), so
+ * the mode is set on the folder itself: on Linux through a descriptor
+ * opened without following a link, and on a Mac with lchmod, which sets
+ * a link's own mode rather than its target's.
  */
-function giveBackOwnerAll(path: string, seen?: Stats): void {
+export function giveBackOwnerAll(path: string): void {
 	try {
-		const stat = seen ?? lstatSync(path);
-		if (!stat.isDirectory() || !ownedHere(stat.uid)) return;
-		if ((stat.mode & OWNER_ALL) === OWNER_ALL) return;
-		chmodSync(path, (stat.mode & 0o7777) | OWNER_ALL);
+		if (process.platform === "darwin") {
+			const stat = lstatSync(path);
+			if (!stat.isDirectory() || !ownedHere(stat.uid)) return;
+			if ((stat.mode & OWNER_ALL) === OWNER_ALL) return;
+			lchmodSync(path, (stat.mode & 0o7777) | OWNER_ALL);
+			return;
+		}
+		const fd = openSync(
+			path,
+			LINUX_O_PATH | constants.O_NOFOLLOW | constants.O_DIRECTORY,
+		);
+		try {
+			const stat = fstatSync(fd);
+			if (!stat.isDirectory() || !ownedHere(stat.uid)) return;
+			if ((stat.mode & OWNER_ALL) === OWNER_ALL) return;
+			// The descriptor's own entry names the folder it opened, never a
+			// link put in its place since.
+			chmodSync(`/proc/self/fd/${fd}`, (stat.mode & 0o7777) | OWNER_ALL);
+		} finally {
+			closeSync(fd);
+		}
 	} catch {
-		// Its mode stays, and the move or read after it answers.
+		// A link, nothing there, or no way to open it: its mode stays, and
+		// the move or read after it answers.
 	}
 }
 
