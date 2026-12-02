@@ -621,9 +621,10 @@ describe("the fence's arguments", () => {
 		expect(readOnly).not.toContain("/home/someone/.local/bin");
 	});
 
-	// The whole fence, with everything it can lay in the runtime folder:
-	// the GitHub door's folder, direnv's settings where `fenceDirenv`
-	// writes them, the quest locks and the agents' Nix door.
+	// The whole fence, with everything it can lay in the runtime folder
+	// (the GitHub door's folder, direnv's settings where `fenceDirenv`
+	// writes them, the quest locks), and the agents' Nix door, which lies
+	// outside it in /run.
 	const laidIn = {
 		...place,
 		nixAgents: AGENTS_NIX_DOOR,
