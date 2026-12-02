@@ -1,13 +1,17 @@
 /**
  * What the production cloud guard judges: whether a shell command
- * reaches a production cloud project with anything but a read.
+ * reaches a production cloud project with anything but a read, and
+ * whether what it does there is grave: a delete, or a change to who may
+ * reach the project or to its keys.
  *
  * Agents that run outside the fence hold the person's own cloud sign-in,
- * which may be able to change or delete production projects. Until
- * agents get a narrower account, this catches the mistake: a command
- * that names one of the person's production projects, or runs a cloud
- * program that the active gcloud configuration or kubectl context points
- * at one, and isn't a read, asks them first.
+ * which may be able to change or delete production projects. This
+ * catches the mistake: a command that names one of the person's
+ * production projects, or runs a cloud program that the active gcloud
+ * configuration or kubectl context points at one. A grave call asks
+ * them first; any other change, a login or an update, is recorded and
+ * goes ahead, since the person said agents shouldn't wait on them to do
+ * their work.
  *
  * The projects come from the person's own config, never from this code,
  * since which projects are production is theirs to say. A project is
@@ -96,6 +100,22 @@ const GCLOUD_READ =
 const GCLOUD_WRITE =
 	/^(set|set-.+|create|delete|update|add|add-.+|remove|remove-.+|replace|ssh|scp|connect|proxy|start-iap-tunnel|tunnel|deploy|apply|start|stop|reset|resume|suspend|import|export|cp|mv|rm|rsync|patch|enable|disable|undelete|restore|resize|attach-.+|detach-.+|move|rollback|execute|submit|run|call|invoke|publish|ack|pull|seek|purge|send|sign-.+|reboot|access|clone|copy|promote|failover|upgrade|rotate|revoke|grant|approve|cancel|retry|trigger|login|init|install|get-credentials)$/;
 
+/**
+ * gcloud's verbs that delete, or change who may reach a project:
+ * `instances delete`, `projects add-iam-policy-binding`,
+ * `service-accounts sign-blob`.
+ */
+const GCLOUD_GRAVE =
+	/^(delete|remove|remove-.+|destroy|purge|rm|set-iam-policy|add-iam-policy-binding|grant|revoke|sign-.+)$/;
+
+/**
+ * gcloud's words that put a change among identities and keys, where any
+ * change is an access change: `iam service-accounts create`, `kms keys
+ * versions disable`, `compute os-login ssh-keys add`.
+ */
+const GCLOUD_ACCESS =
+	/^(iam|keys|ssh-keys|keyrings|kms|service-accounts|roles|os-login)$/;
+
 /** gcloud's release tracks, which come before a product's name. */
 const GCLOUD_TRACK = /^(alpha|beta|preview)$/;
 
@@ -172,6 +192,11 @@ export interface ProductionFindings {
 	readonly pointed: readonly string[];
 	/** Each cloud call in it that isn't a read, as its words read. */
 	readonly writes: readonly string[];
+	/**
+	 * Those of the writes that delete, or change who may reach the project
+	 * or its keys, which the person is asked about; the rest are recorded.
+	 */
+	readonly grave: readonly string[];
 }
 
 /** The production projects `text` names, by id, each once. */
@@ -224,9 +249,11 @@ export function judgeProductionCloud(
 	).filter((id) => !named.includes(id));
 	const projects = [...named, ...pointed];
 	if (projects.length === 0) return null;
-	const writes = calls.filter((call) => !isRead(call)).map((call) => call.text);
-	if (writes.length === 0) return null;
-	return { command, projects, pointed, writes };
+	const changes = calls.filter((call) => !isRead(call));
+	if (changes.length === 0) return null;
+	const writes = changes.map((call) => call.text);
+	const grave = changes.filter(isGrave).map((call) => call.text);
+	return { command, projects, pointed, writes, grave };
 }
 
 /** One cloud program's call: its program, its words after, as written. */
@@ -345,6 +372,109 @@ function isRead(call: CloudCall): boolean {
 		default:
 			return isToolRead(call.program, call.words, path);
 	}
+}
+
+/**
+ * Whether a call that isn't a read deletes, or changes who may reach a
+ * project or its keys. Where a tool can't say what a change holds, as
+ * `terraform apply` or `pulumi up`, it counts, since either may delete
+ * or grant; what a file or a login's own commands do isn't seen.
+ */
+function isGrave(call: CloudCall): boolean {
+	const path = positionals(call.words, BARE_FLAGS[call.program]);
+	const verb = path[0] ?? "";
+	switch (call.program) {
+		case "gcloud":
+			return isGcloudGrave(path, call.words);
+		case "gsutil":
+			return (
+				/^(rm|rb)$/.test(verb) ||
+				(/^(iam|acl|defacl)$/.test(verb) && path[1] !== "get")
+			);
+		case "bq":
+			return /^(rm|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding)$/.test(
+				verb,
+			);
+		case "terraform":
+		case "tofu":
+			return /^(apply|destroy)$/.test(verb);
+		case "pulumi":
+			return /^(up|update|destroy)$/.test(verb);
+		case "kubectl":
+			return isKubeGrave(path, call.words);
+		case "helm":
+			return /^(uninstall|delete|del|un)$/.test(verb);
+		case "crane":
+		case "skopeo":
+			return verb === "delete";
+		case "curl":
+		case "wget":
+		case "xh":
+		case "http":
+		case "https":
+			return isHttpGrave(call);
+		case "gcp-provider":
+			return path.some((w) => /^(delete|destroy|rm|remove)$/.test(w));
+		default:
+			return false;
+	}
+}
+
+/**
+ * A grave gcloud call: a delete or an IAM change anywhere past the
+ * product, any change among identities and keys, or metadata that sets
+ * the SSH keys that may log in.
+ */
+function isGcloudGrave(
+	path: readonly string[],
+	words: readonly string[],
+): boolean {
+	const verbs = path.filter((w) => !GCLOUD_TRACK.test(w));
+	return (
+		verbs.some((w) => GCLOUD_GRAVE.test(w)) ||
+		verbs.some((w) => GCLOUD_ACCESS.test(w)) ||
+		words.some((w) => /ssh-keys|block-project-ssh-keys|enable-oslogin/.test(w))
+	);
+}
+
+/**
+ * A grave kubectl call: a delete, a drain, a prune, or a change to roles,
+ * bindings, service accounts or secrets.
+ */
+function isKubeGrave(
+	path: readonly string[],
+	words: readonly string[],
+): boolean {
+	if (/^(delete|drain)$/.test(path[0] ?? "")) return true;
+	if (words.some((w) => /^--prune\b/.test(w))) return true;
+	return path
+		.slice(1)
+		.some((w) =>
+			/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/.test(
+				w,
+			),
+		);
+}
+
+/** Google's RPCs that change who may reach a resource, or use its keys. */
+const HTTP_GRAVE_RPC = /(:setIamPolicy|:signBlob|:signJwt|\/keys\b)/;
+
+/** A grave HTTP call: a DELETE, or an IAM or key RPC. */
+function isHttpGrave(call: CloudCall): boolean {
+	const said = call.words.some(
+		(w, i) =>
+			/^(-XDELETE|--request=DELETE|--method=DELETE)$/i.test(w) ||
+			(/^(-X|--request|--method)$/.test(w) &&
+				/^DELETE$/i.test(call.words[i + 1] ?? "")) ||
+			/^DELETE$/.test(w),
+	);
+	return (
+		said ||
+		call.words.some(
+			(w) =>
+				/^https?:\/\//.test(w) && HTTP_GRAVE_RPC.test(w.split(/[?#]/)[0] ?? ""),
+		)
+	);
 }
 
 /**

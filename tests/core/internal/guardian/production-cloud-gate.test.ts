@@ -19,6 +19,8 @@ const judge = (command: string, ambient?: CloudAmbient) =>
 	});
 const writes = (command: string, ambient?: CloudAmbient) =>
 	judge(command, ambient)?.writes;
+const grave = (command: string, ambient?: CloudAmbient) =>
+	judge(command, ambient)?.grave;
 
 describe("naming a production project", () => {
 	it("finds a project by its id or its number", () => {
@@ -159,6 +161,76 @@ describe("judging a command that names production", () => {
 		expect(
 			judge("gcloud compute instances delete r1 --project acme-experiments"),
 		).toBeNull();
+	});
+});
+
+describe("which changes are grave", () => {
+	const base = "https://compute.googleapis.com/compute/v1/projects/acme-prod";
+
+	it("asks for a delete, an access change and a key change", () => {
+		for (const command of [
+			"gcloud compute instances delete cp-1 --project acme-prod",
+			"gcloud beta run services delete api --project acme-prod",
+			"gcloud projects add-iam-policy-binding acme-prod --member user:a --role roles/owner",
+			"gcloud projects remove-iam-policy-binding acme-prod --member user:a --role roles/owner",
+			"gcloud secrets set-iam-policy tok p.json --project acme-prod",
+			"gcloud iam service-accounts keys create k.json --iam-account a@acme-prod.iam.gserviceaccount.com",
+			"gcloud iam service-accounts create bot --project acme-prod",
+			"gcloud kms keys versions disable 1 --key k --keyring r --location global --project acme-prod",
+			"gcloud compute os-login ssh-keys add --key-file k.pub --project acme-prod",
+			"gcloud compute instances add-metadata vm --project acme-prod --metadata ssh-keys=a:b",
+			"gcloud secrets versions destroy 3 --secret tok --project acme-prod",
+			"gsutil rm gs://acme-prod-data/a",
+			"gsutil iam ch user:a:admin gs://acme-prod-data",
+			"bq rm -f acme-prod:ds.t",
+			"terraform apply -var project=acme-prod",
+			"terraform destroy -var project=acme-prod",
+			"kubectl --context gke_acme-prod_us_c delete pod a",
+			"kubectl --context gke_acme-prod_us_c create rolebinding a --clusterrole admin --user b",
+			"kubectl --context gke_acme-prod_us_c apply --prune -l app=a -f k8s/",
+			"helm --kube-context gke_acme-prod_us_c uninstall app",
+			`curl -XDELETE ${base}/zones/z/instances/a`,
+			`http DELETE ${base}/zones/z/instances/a`,
+			"curl -X POST -d @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy",
+			"GCP_PROVIDER_PROJECT=acme-prod gcp-provider delete node-1",
+		]) {
+			expect(grave(command), command).toEqual([command]);
+		}
+	});
+
+	it("records a login, an update, a deploy and a push without asking", () => {
+		const image = "us-docker.pkg.dev/acme-prod/app/api:1";
+		for (const command of [
+			"gcloud compute ssh vm-1 --project=acme-prod --tunnel-through-iap",
+			"gcloud compute start-iap-tunnel vm-1 22 --project acme-prod",
+			"gcloud run services update api --project acme-payments --image x",
+			"gcloud beta run worker-pools update w --project acme-payments --image x",
+			"gcloud compute instances add-metadata vm --project acme-payments --metadata a=b",
+			"gcloud secrets versions access latest --secret tok --project acme-payments",
+			"gcloud container clusters get-credentials main --project acme-prod",
+			"gcloud config set project acme-prod",
+			"kubectl --context gke_acme-prod_us_c apply -f k8s/",
+			"kubectl --context gke_acme-prod_us_c rollout restart deploy/api",
+			`docker push ${image}`,
+			`curl -sSX POST ${base}/zones/z/instances/a/reset`,
+		]) {
+			expect(writes(command), command).toEqual([command]);
+			expect(grave(command), command).toEqual([]);
+		}
+	});
+
+	it("finds a grave call beside a recorded one", () => {
+		const ssh = "gcloud compute ssh vm-1 --project acme-prod";
+		const del = "gcloud compute instances delete vm-1 --project acme-prod";
+		expect(grave(`${ssh}; ${del}`)).toEqual([del]);
+	});
+
+	it("asks for a bare delete where the active project is production", () => {
+		expect(
+			grave("gcloud compute instances delete a", {
+				gcloudProject: "acme-prod",
+			}),
+		).toEqual(["gcloud compute instances delete a"]);
 	});
 });
 

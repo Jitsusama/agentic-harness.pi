@@ -2,9 +2,10 @@
  * Production Cloud Guardian Extension
  *
  * One pinned guard, `production-cloud`: a shell command that reaches
- * a production cloud project, one the person's settings name, and does
- * more than read it asks the person first, is held while they are away,
- * and is refused with no screen.
+ * a production cloud project, one the person's settings name, and
+ * deletes there or changes access or keys asks the person first, is held
+ * while they are away, and is refused with no screen. Any other change
+ * there goes ahead, shown in the session and recorded.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

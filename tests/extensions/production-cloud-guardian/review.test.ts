@@ -4,12 +4,17 @@ import {
 	explain,
 	refusalLine,
 } from "../../../extensions/production-cloud-guardian/review.ts";
+import type { ProductionFindings } from "../../../lib/core/internal/guardian/production-cloud-gate.ts";
 import { registerGuardian } from "../../../lib/guardian/index.ts";
 import {
 	guardMode,
 	restoreSessionModes,
 	setSessionMode,
 } from "../../../lib/guardian/policy.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../lib/guardian/report.ts";
 import {
 	goAway,
 	heldCalls,
@@ -22,9 +27,11 @@ import {
 import { clear } from "../../../lib/internal/guardian/registry.ts";
 
 // A made-up production project, as the person's settings would name one.
-const guardian = createProductionCloudGuardian(() => ({
-	projects: [{ id: "acme-prod", number: "111122223333" }],
-}));
+const recorded: ProductionFindings[] = [];
+const guardian = createProductionCloudGuardian(
+	() => ({ projects: [{ id: "acme-prod", number: "111122223333" }] }),
+	(findings) => recorded.push(findings),
+);
 
 type Ctx = Parameters<typeof guardian.review>[1];
 const headless = { hasUI: false } as unknown as Ctx;
@@ -46,6 +53,8 @@ function parsed(command: string) {
 }
 
 afterEach(() => {
+	recorded.length = 0;
+	setGuardReportSink(undefined);
 	resetAway();
 	restoreSessionModes({});
 	clear();
@@ -80,6 +89,44 @@ describe("the production cloud guardian", () => {
 
 		expect(result).toMatchObject({ block: true });
 		expect(heldCalls().map((h) => h.guard)).toEqual(["production-cloud"]);
+	});
+
+	it("lets a login or an update through, shown and recorded, with no screen", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+		const update =
+			"gcloud run services update api --project acme-prod --image x";
+		const ssh =
+			"gcloud compute ssh vm-1 --project acme-prod --tunnel-through-iap";
+
+		expect(await guardian.review(parsed(update), headless)).toBeUndefined();
+		expect(await guardian.review(parsed(ssh), headless)).toBeUndefined();
+		expect(recorded.map((f) => f.command)).toEqual([update, ssh]);
+		expect(reports.map((r) => [r.guard, r.kind])).toEqual([
+			["production-cloud", "shown"],
+			["production-cloud", "shown"],
+		]);
+		expect(reports[0]?.body).toContain("recorded");
+	});
+
+	it("lets a recorded change through while the person is away", async () => {
+		declareGuards(GUARDS.productionCloud);
+		goAway("finish the plan");
+		const ssh = "gcloud compute ssh vm-1 --project acme-prod";
+
+		expect(await guardian.review(parsed(ssh), headless)).toBeUndefined();
+		expect(heldCalls()).toEqual([]);
+	});
+
+	it("asks for a grave call even beside a recorded one", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const both = `gcloud compute ssh vm-1 --project acme-prod && ${DELETE}`;
+
+		expect(await guardian.review(parsed(both), headless)).toMatchObject({
+			block: true,
+		});
+		expect(recorded).toEqual([]);
 	});
 
 	it("stays blocking whatever the session sets", () => {

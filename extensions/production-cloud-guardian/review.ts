@@ -1,7 +1,9 @@
 /**
- * The production cloud guardian: a shell command that reaches a
- * production cloud project with anything but a read asks the person
- * first.
+ * The production cloud guardian: a shell command that deletes in a
+ * production cloud project, or changes who may reach it or its keys,
+ * asks the person first. Any other change there, a login or an update,
+ * goes ahead, shown to the person in the session and kept in the record
+ * (`record.ts`), since they said agents shouldn't wait on them to work.
  *
  * Its guard is pinned to block, so no setting lowers it. While the
  * person is away the command is held for their return, and with no
@@ -20,6 +22,7 @@ import {
 } from "../../lib/core/internal/guardian/production-cloud-gate.ts";
 import { approvalUnder } from "../../lib/guardian/apply.ts";
 import { formatRedirectBlock } from "../../lib/guardian/redirect.ts";
+import { reportGuard } from "../../lib/guardian/report.ts";
 import {
 	ALLOW,
 	type CommandGuardian,
@@ -29,14 +32,17 @@ import { GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { promptSingle } from "../../lib/ui/panel.ts";
 import { ENTER_ACTION } from "../../lib/ui/prompt/prompt-single.ts";
+import { recordChange } from "./record.ts";
 
 const REJECT = [{ key: "r", label: "Reject" }];
 
 const TITLE = "Production Cloud Change";
 
+const RECORDED = "Production Cloud Change, Recorded";
+
 /** The one line an agent is told when the change isn't made. */
 export function refusalLine(findings: ProductionFindings): string {
-	return `Not run: this changes or logs in to production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
+	return `Not run: this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
 }
 
 /**
@@ -59,9 +65,13 @@ export function explain(findings: ProductionFindings): string {
 		`Reaches production: ${findings.projects.join(", ")}`,
 		"",
 		...pointed,
-		"Not a read:",
+		...(findings.grave.length === 0
+			? ["Not a read, recorded:"]
+			: ["Deletes, or changes access or keys:"]),
 		"",
-		...findings.writes.flatMap((w) => [...fenced(w.slice(0, 200), ""), ""]),
+		...(findings.grave.length === 0 ? findings.writes : findings.grave).flatMap(
+			(w) => [...fenced(w.slice(0, 200), ""), ""],
+		),
 		"The whole command:",
 		"",
 		...fenced(findings.command, "bash"),
@@ -80,10 +90,12 @@ function fenced(text: string, language: string): string[] {
 
 /**
  * A guardian judging against what `judgement` says at each command: the
- * person's production projects and where gcloud and kubectl point.
+ * person's production projects and where gcloud and kubectl point. A
+ * change that goes ahead unasked is kept through `record`.
  */
 export function createProductionCloudGuardian(
 	judgement: () => CloudJudgement,
+	record: (findings: ProductionFindings) => void = recordChange,
 ): CommandGuardian<ProductionFindings> {
 	return {
 		detect(command) {
@@ -98,6 +110,16 @@ export function createProductionCloudGuardian(
 			parsed: ProductionFindings,
 			ctx: ExtensionContext,
 		): Promise<GuardianResult> {
+			if (parsed.grave.length === 0) {
+				record(parsed);
+				reportGuard({
+					guard: GUARDS.productionCloud.name,
+					kind: "shown",
+					title: RECORDED,
+					body: explain(parsed),
+				});
+				return ALLOW;
+			}
 			const approval = approvalUnder(GUARDS.productionCloud.name, TITLE, () =>
 				explain(parsed),
 			);

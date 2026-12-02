@@ -1,0 +1,65 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	changeName,
+	recordChange,
+	recordLine,
+} from "../../../extensions/production-cloud-guardian/record.ts";
+
+const dirs: string[] = [];
+
+afterEach(() => {
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true });
+});
+
+// A made-up production project, as the person's settings would name one.
+const FINDINGS = {
+	command:
+		"gcloud run services update api --project acme-prod --update-env-vars TOKEN=s3cret",
+	projects: ["acme-prod"],
+	pointed: [],
+	writes: [
+		"gcloud run services update api --project acme-prod --update-env-vars TOKEN=s3cret",
+	],
+	grave: [],
+};
+
+describe("the record of changes let through", () => {
+	it("names a change by its words before any flag or value", () => {
+		expect(changeName(FINDINGS.writes[0] ?? "")).toBe(
+			"gcloud run services update api",
+		);
+		expect(changeName("curl -sSX POST https://x/a?key=s3cret")).toBe("curl");
+		expect(changeName("TOKEN=s3cret gcloud compute ssh vm")).toBe(
+			"gcloud compute ssh vm",
+		);
+	});
+
+	it("keeps when, which projects and each change, never the command", () => {
+		const line = recordLine(FINDINGS, new Date("2026-12-02T16:00:00Z"));
+		expect(JSON.parse(line)).toEqual({
+			at: "2026-12-02T16:00:00.000Z",
+			projects: ["acme-prod"],
+			pointed: [],
+			changes: ["gcloud run services update api"],
+		});
+		expect(line).not.toContain("s3cret");
+	});
+
+	it("adds a line each, making the folder it needs", () => {
+		const dir = mkdtempSync(join(tmpdir(), "cloud-record-"));
+		dirs.push(dir);
+		const path = join(dir, "state", "changes.jsonl");
+		recordChange(FINDINGS, path);
+		recordChange(FINDINGS, path);
+		expect(readFileSync(path, "utf8").trim().split("\n")).toHaveLength(2);
+	});
+
+	it("stops nothing when the record can't be written", () => {
+		expect(() =>
+			recordChange(FINDINGS, "/proc/no/such/changes.jsonl"),
+		).not.toThrow();
+	});
+});
