@@ -5,15 +5,19 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	alive,
+	beganAt,
+	beganAtOff,
 	CALLS_WATCHED_MS,
 	type CarriedShell,
 	carriesMark,
+	deadlineOf,
+	deadlineOff,
 	isCarriedShell,
 	type MacReading,
 	provedCall,
@@ -150,6 +154,55 @@ describe("whether a call is still within its watch", () => {
 			"a day old",
 		).toBe(false);
 	});
+
+	it("spends none of a queued call's limit until its turn's mark is written", () => {
+		const now = 10 * CALLS_WATCHED_MS;
+		const work = {
+			startedAt: now,
+			turn: { began: "/queue/j1.began", leftMs: 60_000 },
+		};
+		const marks = new Map<string, number>();
+		const began = (path: string) => marks.get(path);
+		expect(
+			withinWatch(work, now + 120_000, began),
+			"waiting its turn past its limit",
+		).toBe(true);
+		expect(deadlineOf(work, began), "no limit counting yet").toBeUndefined();
+		marks.set("/queue/j1.began", now + 120_000);
+		expect(deadlineOf(work, began), "its limit from the turn").toBe(
+			now + 180_000,
+		);
+		expect(
+			withinWatch(work, now + 179_999, began),
+			"within its limit from the turn",
+		).toBe(true);
+		expect(
+			withinWatch(work, now + 180_000, began),
+			"at its limit from the turn",
+		).toBe(false);
+		expect(
+			deadlineOf({ deadline: now, turn: work.turn }, began),
+			"a deadline already fixed stands",
+		).toBe(now);
+	});
+
+	it("reads a turn's mark from the disk, none while it isn't written", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "carried-turn-"));
+		made.push(folder);
+		const mark = join(folder, "j1.began");
+		expect(beganAt(mark), "not written").toBeUndefined();
+		expect(
+			await beganAtOff(mark),
+			"not written, off the thread",
+		).toBeUndefined();
+		writeFileSync(mark, "");
+		utimesSync(mark, new Date(5_000), new Date(5_000));
+		expect(beganAt(mark), "written").toBe(5_000);
+		expect(
+			await deadlineOff({ turn: { began: mark, leftMs: 1_000 } }),
+			"its limit from the mark, off the thread",
+		).toBe(6_000);
+	});
 });
 
 describe("a carried call's watch", () => {
@@ -205,6 +258,31 @@ describe("a carried call's watch", () => {
 		expect(stopped, "its work was killed").toEqual([work]);
 	});
 
+	// Its first look runs as the watch starts, so a hand-off straight after
+	// says whether that look stopped it.
+	it("spends none of its limit while it waits its turn", async () => {
+		const work = await carried();
+		const began = `${work.keep}.began`;
+		const queued = { ...work, turn: { began, leftMs: 1000 } };
+		const stopped: CarriedShell[] = [];
+		const options = {
+			everyMs: QUICK,
+			alive: () => true,
+			now: () => 6000,
+			stop: (one: CarriedShell) => stopped.push(one),
+		};
+		const waiting = watchCarried(queued, new AbortController().signal, options);
+		waiting.handed();
+		expect((await waiting.ended).how, "still waiting its turn").toBe("handed");
+		writeFileSync(began, "");
+		utimesSync(began, new Date(5000), new Date(5000));
+		const running = watchCarried(queued, new AbortController().signal, options);
+		expect((await running.ended).how, "at its limit from the turn").toBe(
+			"timed-out",
+		);
+		expect(stopped, "its work was killed once").toEqual([queued]);
+	});
+
 	it("lets it run on when it moves again", async () => {
 		const work = await carried();
 		const stopped: CarriedShell[] = [];
@@ -237,6 +315,22 @@ describe("carried work", () => {
 		expect(
 			isCarriedShell({ ...(await carried()), dumps: "yes" }),
 			"one that says it otherwise",
+		).toBe(false);
+	});
+
+	it("carries a turn only as its mark and the limit it has left", async () => {
+		const turn = { began: "/queue/j1.began", leftMs: 60_000 };
+		expect(
+			isCarriedShell({ ...(await carried()), turn }),
+			"one waiting its turn",
+		).toBe(true);
+		expect(
+			isCarriedShell({ ...(await carried()), turn: { began: turn.began } }),
+			"a turn with no limit",
+		).toBe(false);
+		expect(
+			isCarriedShell({ ...(await carried()), turn: "soon" }),
+			"a turn said otherwise",
 		).toBe(false);
 	});
 });

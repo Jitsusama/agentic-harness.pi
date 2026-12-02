@@ -7,6 +7,7 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -106,6 +107,32 @@ describe("whether a carried call still runs", () => {
 			expect(await callRuns(old, now + CALLS_WATCHED_MS), "a day on").toBe(
 				false,
 			);
+		},
+	);
+
+	// On 1 December two World pushes still in the machine's queue were
+	// read as ended here at their limit, their conversation woken, and the
+	// calls stopped having never run.
+	it.runIf(linux)(
+		"runs past its limit while it waits its turn, its limit counted from the turn",
+		async () => {
+			const now = Date.now();
+			const began = `${live.work.keep}.began`;
+			const queued = { ...live.work, turn: { began, leftMs: 60_000 } };
+			expect(
+				await callRuns(queued, now + 120_000),
+				"still waiting its turn",
+			).toBe(true);
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			expect(
+				await callRuns(queued, now + 59_000),
+				"within its limit from the turn",
+			).toBe(true);
+			expect(
+				await callRuns(queued, now + 60_000),
+				"at its limit from the turn",
+			).toBe(false);
 		},
 	);
 

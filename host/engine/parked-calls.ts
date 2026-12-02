@@ -43,6 +43,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	alive,
+	beganAtOff,
 	CALLS_WATCHED_MS,
 	type CarriedShell,
 	isCarriedShell,
@@ -83,14 +84,16 @@ export { CALLS_WATCHED_MS };
 
 /**
  * Whether a carried call's shell still runs, as the call it was, within
- * its time limit and `CALLS_WATCHED_MS` of its start, its end read off
- * the thread.
+ * its time limit and `CALLS_WATCHED_MS` of its start, its end and any
+ * turn's mark read off the thread. A call still waiting its turn spends
+ * none of its limit.
  */
 export async function callRuns(
 	work: CarriedShell,
 	now: number = Date.now(),
 ): Promise<boolean> {
-	if (!withinWatch(work, now)) return false;
+	const began = work.turn ? await beganAtOff(work.turn.began) : undefined;
+	if (!withinWatch(work, now, () => began)) return false;
 	return (await endRead(work.keep)) === undefined && alive(work.pid, work.mark);
 }
 

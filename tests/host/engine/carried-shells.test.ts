@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -543,6 +544,21 @@ describe("carried shells", () => {
 			expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
 		});
 
+		it("leaves one waiting its turn past its limit", async () => {
+			const began = join(stateDir, "j1.began");
+			keptEarlier(call(shell("m1", { turn: { began, leftMs: 60_000 } })));
+			const look = watched(() => false);
+			now += 120_000;
+			await look();
+			expect(stopped, "still waiting its turn").toEqual([]);
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			now += 60_000;
+			await look();
+			expect(stopped, "at its limit from the turn").toHaveLength(1);
+			expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
+		});
+
 		describe("a call recorded as it ran, whose pi has gone", () => {
 			const stray = (work: CarriedShell, session = "s1"): KeptJob => ({
 				session,
@@ -577,6 +593,29 @@ describe("carried shells", () => {
 				now += 60_000;
 				await look();
 				expect(stopped).toEqual([work]);
+				expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
+			});
+
+			// On 1 December two World pushes, 11th and 16th in the machine's
+			// queue, were stopped here at their 1600 s having never run.
+			it("spends none of its limit while it waits its turn, and counts it from the turn", async () => {
+				const began = join(stateDir, "j1.began");
+				const work = shell("m1", {
+					startedAt: now,
+					turn: { began, leftMs: 60_000 },
+				});
+				const look = watched(() => false, { recorded: () => [stray(work)] });
+				now += 120_000;
+				await look();
+				expect(stopped, "still waiting its turn").toEqual([]);
+				writeFileSync(began, "");
+				utimesSync(began, new Date(now), new Date(now));
+				now += 59_000;
+				await look();
+				expect(stopped, "within its limit from the turn").toEqual([]);
+				now += 1000;
+				await look();
+				expect(stopped, "at its limit from the turn").toEqual([work]);
 				expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
 			});
 

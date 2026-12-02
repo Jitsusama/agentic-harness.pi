@@ -93,6 +93,11 @@ export interface TimedCall {
 	readonly inner: AbortSignal;
 	/** When the limit runs out if the call runs on unfrozen from now. */
 	deadline(): number;
+	/**
+	 * While the call waits its turn, the mark its shell writes as the run
+	 * begins and the limit it has then; nothing once that mark is written.
+	 */
+	waiting(): { readonly began: string; readonly leftMs: number } | undefined;
 	disarm(): void;
 }
 
@@ -160,6 +165,10 @@ export function timedFromTurn(
 					outer: signal,
 					inner: stop.signal,
 					deadline: () => Date.now() + timeout * 1000 - ranMs,
+					waiting: () =>
+						last === undefined && !existsSync(mark)
+							? { began: mark, leftMs: timeout * 1000 - ranMs }
+							: undefined,
 					disarm: () => clearInterval(watch),
 				});
 			try {

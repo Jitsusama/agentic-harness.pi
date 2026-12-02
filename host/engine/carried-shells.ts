@@ -57,6 +57,7 @@ import { jobsProcs } from "../../lib/internal/priority/place.ts";
 import {
 	type CarriedShell,
 	carriesMark,
+	deadlineOff,
 	isCarriedShell,
 	stopCarried,
 } from "../../lib/internal/shell/carried.ts";
@@ -391,14 +392,16 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 	): Promise<void> {
 		for (const job of await recorded()) {
 			if ((await runs(job.work)) !== true || holds(job.session)) continue;
+			// A call still waiting its turn has spent none of its limit.
+			const deadline = await deadlineOff(job.work);
 			const due = Math.min(
-				job.work.deadline ?? Number.POSITIVE_INFINITY,
+				deadline ?? Number.POSITIVE_INFINITY,
 				job.work.startedAt + RECORD_SPARED_FOR_MS,
 			);
 			if (now() < due) continue;
 			stop(job.work);
 			const why =
-				job.work.deadline !== undefined && job.work.deadline <= due
+				deadline !== undefined && deadline <= due
 					? "its time limit passed"
 					: "a day passed";
 			options.say(
@@ -426,15 +429,16 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 				settled.add(keptAs(call));
 				continue;
 			}
+			const deadline = await deadlineOff(call.work);
 			const due = Math.min(
-				call.work.deadline ?? Number.POSITIVE_INFINITY,
+				deadline ?? Number.POSITIVE_INFINITY,
 				call.at + STRAY_FOR_MS,
 			);
 			if (now() < due) continue;
 			settled.add(keptAs(call));
 			stop(call.work);
 			const why =
-				call.work.deadline !== undefined && call.work.deadline <= due
+				deadline !== undefined && deadline <= due
 					? "its time limit passed"
 					: "a day passed";
 			options.say(
