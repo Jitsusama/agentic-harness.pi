@@ -149,7 +149,9 @@ const MAC_CHMOD_MS = 5000;
  * opened without following a link, and on a Mac with `chmod -h`, whose
  * call sets a link's own mode rather than its target's. Node's lchmod
  * opens what it sets for writing, which a Mac refuses for a folder
- * (council 000097, A).
+ * (council 000097, A). A Mac's path is still read twice, so a hard link
+ * to a file of the account's swapped in between takes the mode (council
+ * 000127, B, a fix-after with the fence's risks).
  */
 export function giveBackOwnerAll(path: string): void {
 	try {

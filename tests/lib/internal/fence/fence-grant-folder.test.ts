@@ -25,6 +25,22 @@ import { linuxFence } from "./support/fence-stand-ins.ts";
  * here can take back, which a test can't otherwise make without root.
  */
 const moves = vi.hoisted(() => ({ stuck: false }));
+/** The chmods a Mac would run, kept rather than run while `faked`. */
+const chmods = vi.hoisted(() => ({
+	faked: false,
+	calls: [] as unknown[],
+}));
+vi.mock("node:child_process", async (original) => {
+	const real = await original<typeof import("node:child_process")>();
+	return {
+		...real,
+		execFileSync: (...args: unknown[]): unknown => {
+			if (!chmods.faked) return Reflect.apply(real.execFileSync, real, args);
+			chmods.calls.push([args[0], args[1]]);
+			return Buffer.alloc(0);
+		},
+	};
+});
 vi.mock("node:fs", async (original) => {
 	const real = await original<typeof import("node:fs")>();
 	return {
@@ -396,8 +412,34 @@ describe("giving a folder back its owner's read, write and search", () => {
 		expect(lstatSync(stripped).mode & 0o777).toBe(0o755);
 	});
 
-	// A link planted before the call; one swapped in after its check, the
-	// race the descriptor closes, has no seam to plant it (council 000097, B).
+	// On a Mac the mode goes through chmod -h, which sets a link's own
+	// mode, never its target's, and Node's lchmod refuses a folder there
+	// (council 000097, A). The call is pinned here; the Mac's chmod was run
+	// on a Mac by hand (council 000127, A).
+	it("sets a Mac folder's mode with chmod -h, by the path it read", () => {
+		const stripped = join(home, "stripped");
+		mkdirSync(stripped, { mode: 0o700 });
+		chmodSync(stripped, 0o055);
+		const platform = Object.getOwnPropertyDescriptor(process, "platform");
+		Object.defineProperty(process, "platform", { value: "darwin" });
+		chmods.calls = [];
+		chmods.faked = true;
+		try {
+			giveBackOwnerAll(stripped);
+		} finally {
+			chmods.faked = false;
+			if (platform) Object.defineProperty(process, "platform", platform);
+		}
+
+		expect(chmods.calls, "chmod -h, never one that follows a link").toEqual([
+			["/bin/chmod", ["-h", "755", stripped]],
+		]);
+	});
+
+	// A link planted before the call. One swapped in after the check is a
+	// race with no seam to plant it: Linux's descriptor closes it, and a
+	// Mac's chmod -h sets a link's own mode, though a hard link swapped in
+	// takes it (councils 000097, B, and 000127, B).
 	it("leaves the mode of what a link planted at the folder leads to", () => {
 		const elsewhere = join(home, "elsewhere");
 		mkdirSync(elsewhere, { mode: 0o700 });
