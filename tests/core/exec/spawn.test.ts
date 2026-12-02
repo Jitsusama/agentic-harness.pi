@@ -643,6 +643,11 @@ describe("a command whose clock the case moves", {
 				? "timed out after 400 ms doing nothing, 800 ms in"
 				: "timed out after 400 ms",
 		);
+		if (process.platform !== "linux") {
+			expect((await result).stderr, "never read as working").not.toContain(
+				"doing nothing",
+			);
+		}
 		expect((await result).stdout, "stopped before it went on").toBe("");
 	});
 });
