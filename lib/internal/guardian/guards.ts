@@ -239,6 +239,21 @@ export const GUARDS = {
 		defaultMode: "block",
 		groups: ["send"],
 	}),
+	// Agents outside the fence hold the person's own cloud sign-in, which
+	// may change or delete production projects, so a delete or an access
+	// or key change that reaches one asks them at their screen, waits
+	// while they are away, and is refused with no screen. Other changes
+	// go ahead, shown and recorded. No setting turns it off: only their
+	// yes lets a grave one through.
+	productionCloud: declare({
+		name: "production-cloud",
+		class: "safety",
+		description:
+			"Asks before a shell command deletes, or changes access or keys, in a production cloud project",
+		defaultMode: "block",
+		groups: ["shell"],
+		pinned: true,
+	}),
 	// Only a hold's sender may otherwise end it, so this one asks: the
 	// agent says it has the person's word, and only the person can say so.
 	meshEndHold: declare({

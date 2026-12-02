@@ -1,0 +1,154 @@
+/**
+ * The production cloud guardian: a shell command that deletes in a
+ * production cloud project, or changes who may reach it or its keys,
+ * asks the person first. Any other change there, a login or an update,
+ * goes ahead, shown to the person in the session and kept in the record
+ * (`record.ts`), since they said agents shouldn't wait on them to work.
+ *
+ * Its guard is pinned to block, so no setting lowers it. While the
+ * person is away the command is held for their return, and with no
+ * screen to ask on it is refused; either way the agent is told in one
+ * line why, and what a read would look like, so work that only needed
+ * to look carries on. Only Enter runs it: anything else the panel
+ * hands back, Escape and a note included, leaves it unrun.
+ */
+
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+	type CloudJudgement,
+	judgeProductionCloud,
+	type ProductionFindings,
+	READ_EXAMPLE,
+} from "../../lib/core/internal/guardian/production-cloud-gate.ts";
+import { approvalUnder } from "../../lib/guardian/apply.ts";
+import { formatRedirectBlock } from "../../lib/guardian/redirect.ts";
+import { reportGuard } from "../../lib/guardian/report.ts";
+import {
+	ALLOW,
+	type CommandGuardian,
+	type GuardianResult,
+} from "../../lib/guardian/types.ts";
+import { GUARDS } from "../../lib/internal/guardian/guards.ts";
+import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
+import { promptSingle } from "../../lib/ui/panel.ts";
+import { ENTER_ACTION } from "../../lib/ui/prompt/prompt-single.ts";
+import { recordChange } from "./record.ts";
+
+const REJECT = [{ key: "r", label: "Reject" }];
+
+const TITLE = "Production Cloud Change";
+
+const RECORDED = "Production Cloud Change, Recorded";
+
+/** The one line an agent is told when the change isn't made. */
+export function refusalLine(findings: ProductionFindings): string {
+	return `Not run: this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
+}
+
+/**
+ * What the person is shown: the projects, the calls that write, the
+ * command. The command's own text goes in fences longer than any run of
+ * backticks in it, so a command can't close a fence and draw its own
+ * panel.
+ */
+export function explain(findings: ProductionFindings): string {
+	const pointed =
+		findings.pointed.length === 0
+			? []
+			: [
+					`Reached through the active gcloud configuration or kubectl context: ${findings.pointed.join(", ")}`,
+					"",
+				];
+	return [
+		`**${TITLE}**`,
+		"",
+		`Reaches production: ${findings.projects.join(", ")}`,
+		"",
+		...pointed,
+		...(findings.grave.length === 0
+			? ["Not a read, recorded:"]
+			: ["Deletes, or changes access or keys:"]),
+		"",
+		...(findings.grave.length === 0 ? findings.writes : findings.grave).flatMap(
+			(w) => [...fenced(w.slice(0, 200), ""), ""],
+		),
+		"The whole command:",
+		"",
+		...fenced(findings.command, "bash"),
+	].join("\n");
+}
+
+/** `text` in a fence no backtick run in it can close. */
+function fenced(text: string, language: string): string[] {
+	const longest = Math.max(
+		0,
+		...Array.from(text.matchAll(/`+/g), (run) => run[0].length),
+	);
+	const fence = "`".repeat(Math.max(3, longest + 1));
+	return [`${fence}${language}`, text, fence];
+}
+
+/**
+ * A guardian judging against what `judgement` says at each command: the
+ * person's production projects and where gcloud and kubectl point. A
+ * change that goes ahead unasked is kept through `record`.
+ */
+export function createProductionCloudGuardian(
+	judgement: () => CloudJudgement,
+	record: (findings: ProductionFindings) => void = recordChange,
+): CommandGuardian<ProductionFindings> {
+	return {
+		detect(command) {
+			return judgeProductionCloud(command, judgement()) !== null;
+		},
+
+		parse(command) {
+			return judgeProductionCloud(command, judgement());
+		},
+
+		async review(
+			parsed: ProductionFindings,
+			ctx: ExtensionContext,
+		): Promise<GuardianResult> {
+			if (parsed.grave.length === 0) {
+				record(parsed);
+				reportGuard({
+					guard: GUARDS.productionCloud.name,
+					kind: "shown",
+					title: RECORDED,
+					body: explain(parsed),
+				});
+				return ALLOW;
+			}
+			const approval = approvalUnder(GUARDS.productionCloud.name, TITLE, () =>
+				explain(parsed),
+			);
+			if (approval.kind === "go") return ALLOW;
+			const refused: GuardianResult = {
+				block: true,
+				reason: refusalLine(parsed),
+			};
+			if (approval.kind === "held")
+				return {
+					block: true,
+					reason: `${refusalLine(parsed)}\n${approval.reason}`,
+				};
+			if (!ctx.hasUI) return refused;
+
+			const result = await promptSingle(ctx, {
+				title: TITLE,
+				content: (theme, width) =>
+					renderMarkdown(`⚠ ${explain(parsed)}`, theme, width),
+				actions: REJECT,
+			});
+			const context = `Original command:\n${parsed.command}`;
+			if (result?.type === "redirect")
+				return formatRedirectBlock(result.note, context);
+			if (result?.type === "action" && result.note)
+				return formatRedirectBlock(result.note, context);
+			if (result?.type === "action" && result.key === ENTER_ACTION)
+				return ALLOW;
+			return refused;
+		},
+	};
+}

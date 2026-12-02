@@ -65,7 +65,10 @@ refusal tells the agent exactly what to do instead:
   the provider with it.
 - Safety blocks only the irrecoverable: `history` redirects,
   `history-destructive` blocks with the safe form, and leases a
-  bare force push rather than refusing it.
+  bare force push rather than refusing it. `production-cloud`
+  blocks a shell command that deletes, or changes access or keys,
+  in a production cloud project your settings name, records its
+  other changes, and is pinned like `slack`.
 
 Two guards are exceptions. `git-cli` splits chained commands so
 each panel sees one command, so it follows `commit`, `pr` and

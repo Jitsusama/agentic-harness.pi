@@ -1,0 +1,398 @@
+import { describe, expect, it } from "vitest";
+import {
+	type CloudAmbient,
+	judgeProductionCloud,
+	namedProjects,
+} from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
+
+// Made-up projects: which projects are production is the person's to
+// say, in their own settings, never in this package.
+const PROJECTS = [
+	{ id: "acme-prod", number: "111122223333" },
+	{ id: "acme-payments", number: "444455556666" },
+];
+
+const judge = (command: string, ambient?: CloudAmbient) =>
+	judgeProductionCloud(command, {
+		projects: PROJECTS,
+		...(ambient ? { ambient } : {}),
+	});
+const writes = (command: string, ambient?: CloudAmbient) =>
+	judge(command, ambient)?.writes;
+const grave = (command: string, ambient?: CloudAmbient) =>
+	judge(command, ambient)?.grave;
+
+describe("naming a production project", () => {
+	it("finds a project by its id or its number", () => {
+		expect(namedProjects("--project acme-prod", PROJECTS)).toEqual([
+			"acme-prod",
+		]);
+		expect(namedProjects("projects/111122223333/zones", PROJECTS)).toEqual([
+			"acme-prod",
+		]);
+	});
+
+	it("doesn't take a longer name for a production one", () => {
+		expect(namedProjects("--project acme-prod-staging", PROJECTS)).toEqual([]);
+		expect(namedProjects("--project=acme-prod2", PROJECTS)).toEqual([]);
+	});
+
+	it("finds one in an address, a quoted flag or a GKE context", () => {
+		expect(
+			namedProjects("x@acme-prod.iam.gserviceaccount.com", PROJECTS),
+		).toEqual(["acme-prod"]);
+		expect(namedProjects('--project="acme-payments"', PROJECTS)).toEqual([
+			"acme-payments",
+		]);
+		expect(namedProjects("gke_acme-prod_us-east1_main", PROJECTS)).toEqual([
+			"acme-prod",
+		]);
+	});
+});
+
+describe("judging a command that names production", () => {
+	it("judges nothing with no projects named in the settings", () => {
+		expect(
+			judgeProductionCloud(
+				"gcloud compute instances delete a --project acme-prod",
+				{ projects: [] },
+			),
+		).toBeNull();
+	});
+
+	it("finds a change in a delete, an ssh, a tunnel, metadata and a secret", () => {
+		for (const command of [
+			"gcloud compute instances delete cp-1 --project acme-prod",
+			"gcloud compute ssh vm-1 --project=acme-prod --tunnel-through-iap",
+			"gcloud compute start-iap-tunnel vm-1 22 --project acme-prod",
+			"gcloud compute instances add-metadata vm --project acme-payments --metadata a=b",
+			"gcloud run services update api --project acme-payments --image x",
+			"gcloud secrets versions add tok --project acme-payments --data-file=-",
+			"gcloud secrets versions access latest --secret tok --project acme-payments",
+			"gcloud container clusters get-credentials main --project acme-prod",
+			"gcloud auth login --project acme-prod",
+		]) {
+			expect(writes(command), command).toEqual([command]);
+		}
+	});
+
+	it("lets a read through", () => {
+		for (const command of [
+			"gcloud compute instances list --project acme-prod",
+			"gcloud compute instances describe cp-1 --project acme-prod --zone us-east1-b",
+			"gcloud projects get-iam-policy acme-prod --format=json",
+			"gcloud logging read 'resource.type=gce_instance' --project acme-prod --limit 10",
+			"gcloud compute instances get-serial-port-output cp-1 --project acme-prod",
+			"gcloud run services describe api --project acme-payments",
+			"gcloud beta run worker-pools list --project acme-payments",
+			"gcloud deploy releases list --project acme-payments",
+			"gcloud asset analyze-iam-policy --project acme-payments",
+			"gcloud -q compute instances list --project acme-prod",
+			"gsutil ls gs://bucket --project acme-prod",
+			"kubectl --context gke_acme-prod_us_c get pods",
+			"kubectl --context gke_acme-prod_us_c -A get pods",
+			"kubectl --context gke_acme-prod_us_c auth can-i delete pods",
+			"kubectl --context gke_acme-prod_us_c cluster-info",
+			"helm --kube-context gke_acme-prod_us_c get notes app",
+			"terraform plan -var project=acme-prod",
+			"terraform init -var project=acme-prod",
+			"terraform workspace select acme-prod",
+			"gcloud compute instances list --project acme-prod 2>&1 > run",
+		]) {
+			expect(judge(command), command).toBeNull();
+		}
+	});
+
+	it("judges a flag's value as no verb of the command", () => {
+		expect(
+			writes(
+				"gcloud pubsub topics publish t --message read --project acme-prod",
+			),
+		).toHaveLength(1);
+	});
+
+	it("asks for a kubectl secret, an auth change and a helm values read", () => {
+		for (const command of [
+			"kubectl --context gke_acme-prod_us_c get secret db -o yaml",
+			"kubectl --context gke_acme-prod_us_c auth reconcile -f rbac.yaml",
+			"kubectl --context gke_acme-prod_us_c delete pod a",
+			"helm --kube-context gke_acme-prod_us_c get values app",
+			"terraform init -migrate-state -var project=acme-prod",
+		]) {
+			expect(writes(command), command).toHaveLength(1);
+		}
+	});
+
+	it("asks for a terraform apply and a state rm, not a state list", () => {
+		expect(writes("terraform apply -var project=acme-prod")).toHaveLength(1);
+		expect(writes("terraform state rm x -var project=acme-prod")).toHaveLength(
+			1,
+		);
+		expect(judge("terraform state list -var project=acme-prod")).toBeNull();
+	});
+
+	it("asks for an image push to a production registry, not a build", () => {
+		const image = "us-docker.pkg.dev/acme-prod/app/api:1";
+		expect(writes(`docker push ${image}`)).toHaveLength(1);
+		expect(writes(`docker buildx build --push -t ${image} .`)).toHaveLength(1);
+		expect(judge(`docker build -t ${image} .`)).toBeNull();
+		expect(writes(`crane copy a ${image}`)).toHaveLength(1);
+		expect(judge(`crane manifest ${image}`)).toBeNull();
+	});
+
+	it("counts every call once a project is named", () => {
+		expect(
+			writes(
+				"gcloud config set project acme-prod && gcloud compute instances delete cp-1",
+			),
+		).toEqual([
+			"gcloud config set project acme-prod",
+			"gcloud compute instances delete cp-1",
+		]);
+	});
+
+	it("asks for the mycelium's door to the cloud named at production", () => {
+		expect(
+			writes("GCP_PROVIDER_PROJECT=acme-prod gcp-provider run node -- bash -s"),
+		).toHaveLength(1);
+	});
+
+	it("leaves alone a write to a project not named production", () => {
+		expect(
+			judge("gcloud compute instances delete r1 --project acme-experiments"),
+		).toBeNull();
+	});
+});
+
+describe("which changes are grave", () => {
+	const base = "https://compute.googleapis.com/compute/v1/projects/acme-prod";
+
+	it("asks for a delete, an access change and a key change", () => {
+		for (const command of [
+			"gcloud compute instances delete cp-1 --project acme-prod",
+			"gcloud beta run services delete api --project acme-prod",
+			"gcloud projects add-iam-policy-binding acme-prod --member user:a --role roles/owner",
+			"gcloud projects remove-iam-policy-binding acme-prod --member user:a --role roles/owner",
+			"gcloud secrets set-iam-policy tok p.json --project acme-prod",
+			"gcloud iam service-accounts keys create k.json --iam-account a@acme-prod.iam.gserviceaccount.com",
+			"gcloud iam service-accounts create bot --project acme-prod",
+			"gcloud kms keys versions disable 1 --key k --keyring r --location global --project acme-prod",
+			"gcloud compute os-login ssh-keys add --key-file k.pub --project acme-prod",
+			"gcloud compute instances add-metadata vm --project acme-prod --metadata ssh-keys=a:b",
+			"gcloud secrets versions destroy 3 --secret tok --project acme-prod",
+			"gsutil rm gs://acme-prod/a",
+			"gsutil iam ch user:a:admin gs://acme-prod",
+			"bq rm -f acme-prod:ds.t",
+			"terraform apply -var project=acme-prod",
+			"terraform destroy -var project=acme-prod",
+			"kubectl --context gke_acme-prod_us_c delete pod a",
+			"kubectl --context gke_acme-prod_us_c create rolebinding a --clusterrole admin --user b",
+			"kubectl --context gke_acme-prod_us_c apply --prune -l app=a -f k8s/",
+			"helm --kube-context gke_acme-prod_us_c uninstall app",
+			`curl -XDELETE ${base}/zones/z/instances/a`,
+			`http DELETE ${base}/zones/z/instances/a`,
+			"curl -X POST -d @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy",
+			"GCP_PROVIDER_PROJECT=acme-prod gcp-provider delete node-1",
+			`curl -sSXDELETE ${base}/zones/z/instances/a`,
+			"kubectl --context gke_acme-prod_us_c auth reconcile -f rbac.yaml",
+			"gsutil -m rsync -r -d . gs://acme-prod",
+			"gcloud storage rsync . gs://acme-prod --delete-unmatched-destination-objects",
+			"bq query --project_id acme-prod 'DROP TABLE ds.t'",
+			"gcloud secrets versions add tok --project acme-prod --data-file=-",
+			"gcloud compute instances set-service-account vm --project acme-prod --scopes cloud-platform",
+			"gcloud compute instances delete-access-config vm --project acme-prod",
+			"gcloud services api-keys create --project acme-prod",
+			"gcloud storage hmac create a@acme-prod.iam.gserviceaccount.com",
+			"gcloud sql users set-password u --instance i --project acme-prod",
+			"gcloud run deploy api --allow-unauthenticated --project acme-prod",
+			`http delete ${base}/zones/z/instances/a`,
+			"bq -q rm -f acme-prod:ds.t",
+			"kubectl --insecure-skip-tls-verify --context gke_acme-prod_us_c delete pod a",
+			"bq query --project_id acme-prod 'DELETE ds.t WHERE true'",
+			"bq query --project_id acme-prod 'ALTER TABLE ds.t DROP COLUMN c'",
+			"bq query --project_id acme-prod 'CREATE OR REPLACE TABLE ds.t AS SELECT 1'",
+		]) {
+			// One call each: the gate names a call without a leading
+			// NAME=value, so the count is what's judged.
+			expect(grave(command), command).toHaveLength(1);
+		}
+	});
+
+	it("records a login, an update, a deploy and a push without asking", () => {
+		const image = "us-docker.pkg.dev/acme-prod/app/api:1";
+		for (const command of [
+			"gcloud compute ssh vm-1 --project=acme-prod --tunnel-through-iap",
+			"gcloud compute start-iap-tunnel vm-1 22 --project acme-prod",
+			"gcloud run services update api --project acme-payments --image x",
+			"gcloud beta run worker-pools update w --project acme-payments --image x",
+			"gcloud compute instances add-metadata vm --project acme-payments --metadata a=b",
+			"gcloud secrets versions access latest --secret tok --project acme-payments",
+			"gcloud container clusters get-credentials main --project acme-prod",
+			"gcloud config set project acme-prod",
+			"kubectl --context gke_acme-prod_us_c apply -f k8s/",
+			"kubectl --context gke_acme-prod_us_c rollout restart deploy/api",
+			`docker push ${image}`,
+			`curl -sSX POST ${base}/zones/z/instances/a/reset`,
+			"gsutil -m rsync -r . gs://acme-prod",
+			"bq query --project_id acme-prod 'INSERT INTO ds.t VALUES (1)'",
+		]) {
+			expect(writes(command), command).toHaveLength(1);
+			expect(grave(command), command).toEqual([]);
+		}
+	});
+
+	it("finds a grave call beside a recorded one", () => {
+		const ssh = "gcloud compute ssh vm-1 --project acme-prod";
+		const del = "gcloud compute instances delete vm-1 --project acme-prod";
+		expect(grave(`${ssh}; ${del}`)).toEqual([del]);
+	});
+
+	it("asks for a bare delete where the active project is production", () => {
+		expect(
+			grave("gcloud compute instances delete a", {
+				gcloudProject: "acme-prod",
+			}),
+		).toEqual(["gcloud compute instances delete a"]);
+	});
+});
+
+describe("calls over HTTP", () => {
+	const base = "https://compute.googleapis.com/compute/v1/projects/acme-prod";
+
+	it("lets a GET, a HEAD and a read RPC through", () => {
+		for (const command of [
+			`curl -sS ${base}/zones`,
+			`curl -I ${base}/zones`,
+			`curl -G -d filter=x ${base}/zones`,
+			"curl -sS -X POST --data @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
+			`wget -qO- ${base}/zones`,
+			`http ${base}/zones`,
+			`xh GET ${base}/zones name==a`,
+		]) {
+			expect(judge(command), command).toBeNull();
+		}
+	});
+
+	it("asks for any other method or a body", () => {
+		for (const command of [
+			`curl -XDELETE ${base}/zones/z/instances/a`,
+			`curl -sSX POST ${base}/zones/z/instances`,
+			`curl -d@body.json ${base}/zones/z/instances`,
+			`curl --json '{}' ${base}/zones/z/instances`,
+			"curl -X POST --data @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy",
+			`wget --post-data=x ${base}/zones/z/instances`,
+			`wget --method=DELETE ${base}/zones/z/instances/a`,
+			`http DELETE ${base}/zones/z/instances/a`,
+			`http ${base}/zones/z/instances name=a`,
+			`xh ${base}/zones/z/instances config:='{}'`,
+			`echo '{}' | http ${base}/zones/z/instances`,
+		]) {
+			expect(writes(command), command).toHaveLength(1);
+		}
+	});
+});
+
+describe("finding where a command runs", () => {
+	const DELETE = "gcloud compute instances delete a --project acme-prod";
+
+	it("finds a write however the shell runs it", () => {
+		for (const command of [
+			`echo $(${DELETE})`,
+			`echo \`${DELETE}\``,
+			`(${DELETE})`,
+			`sleep 1 & ${DELETE}`,
+			"gcloud compute instances \\\n  delete a --project acme-prod",
+			`bash -c '${DELETE}'`,
+			`eval "${DELETE}"`,
+			`watch -n 5 '${DELETE}'`,
+			`ssh host '${DELETE}'`,
+			`timeout 40 /nix/store/x-sdk/bin/${DELETE}`,
+			`"gcloud" compute instances delete a --project acme-prod`,
+			`bash <<< '${DELETE}'`,
+		]) {
+			expect(writes(command), command).toHaveLength(1);
+		}
+	});
+
+	it("asks for a cloud call run inside another program's words", () => {
+		for (const command of [
+			`kubectl --context kind-local exec pod -- ${DELETE}`,
+			`docker run --rm sdk-image ${DELETE}`,
+		]) {
+			expect(grave(command), command).toEqual([DELETE]);
+		}
+	});
+
+	it("asks for a script piped into a shell or sent by gcloud ssh", () => {
+		for (const command of [
+			`cat <<'EOF' | bash\n${DELETE}\nEOF`,
+			`echo '${DELETE}' | sh`,
+			`cat <<< '${DELETE}' | bash -s`,
+			`gcloud compute ssh vm --project acme-experiments --command '${DELETE}'`,
+			`gcloud compute ssh vm --project acme-experiments --command="${DELETE}"`,
+		]) {
+			expect(grave(command), command).toEqual([DELETE]);
+		}
+	});
+
+	it("takes a folder named for a cloud program as no call", () => {
+		expect(
+			judge(
+				"cd infra/terraform && gcloud compute instances list --project acme-prod",
+			),
+		).toBeNull();
+	});
+
+	it("finds a write in a script fed to bash -s, not in one fed to cat", () => {
+		const script = `<<'EOF'\n${DELETE}\nEOF`;
+		expect(writes(`bash -s ${script}`)).toEqual([DELETE]);
+		expect(judge(`cat > notes.md ${script}`)).toBeNull();
+	});
+
+	it("leaves alone a command that only mentions a cloud program", () => {
+		for (const command of [
+			"rg acme-prod docs/",
+			"echo 'delete acme-prod' >> notes.txt",
+			`git commit -m "${DELETE}"`,
+			`gh pr create --body '${DELETE}'`,
+			`# ${DELETE}`,
+		]) {
+			expect(judge(command), command).toBeNull();
+		}
+	});
+});
+
+describe("where gcloud and kubectl point unsaid", () => {
+	it("asks for a bare write when the active project is production", () => {
+		const found = judge("gcloud compute instances delete a", {
+			gcloudProject: "acme-prod",
+		});
+		expect(found?.projects).toEqual(["acme-prod"]);
+		expect(found?.pointed).toEqual(["acme-prod"]);
+	});
+
+	it("asks for a bare kubectl write when the context is production", () => {
+		expect(
+			writes("kubectl delete pod a", { kubeContext: "gke_acme-prod_us_c" }),
+		).toHaveLength(1);
+	});
+
+	it("judges by a project or context the command names over the ambient one", () => {
+		expect(
+			judge("gcloud compute instances delete a --project acme-experiments", {
+				gcloudProject: "acme-prod",
+			}),
+		).toBeNull();
+		expect(
+			judge("kubectl --context kind-local delete pod a", {
+				kubeContext: "gke_acme-prod_us_c",
+			}),
+		).toBeNull();
+	});
+
+	it("lets a bare read through", () => {
+		expect(
+			judge("gcloud compute instances list", { gcloudProject: "acme-prod" }),
+		).toBeNull();
+	});
+});
