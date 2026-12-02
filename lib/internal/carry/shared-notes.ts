@@ -28,7 +28,15 @@
  * for a credential is no less one where the next session's doesn't.
  */
 
-import { constants, existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+	closeSync,
+	constants,
+	existsSync,
+	fstatSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+} from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -39,6 +47,7 @@ import {
 import type { MemoryStore } from "../../memory/index.ts";
 import { isMachineName } from "../machine/machine.ts";
 import { atomicWriteFile, withQuestLock } from "../quest/io.ts";
+import { isRecord } from "../record.ts";
 import {
 	type KnownSecret,
 	knownSecrets,
@@ -63,6 +72,17 @@ export const SHARED_FILES_MOST = 16;
 
 /** How often a write starts over when another session wrote meanwhile. */
 const WRITE_TRIES = 3;
+
+/**
+ * The one shape a file's time may have, as `toISOString` writes it. The
+ * time is said in a reader's resident prompt and the quest's log, so a
+ * file may put nothing there but a time.
+ */
+const WRITTEN_AT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/;
+
+/** How a file is opened to be read: no link followed, no pipe waited on. */
+const READ_AS_FILE =
+	constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 /** A machine's notes for a quest, as its file holds them. */
 export interface SharedNotes {
@@ -174,9 +194,7 @@ async function readShared(
 async function regularFileText(
 	path: string,
 ): Promise<{ text: string } | { why: string }> {
-	const flags =
-		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-	const file = await open(path, flags);
+	const file = await open(path, READ_AS_FILE);
 	try {
 		const stats = await file.stat();
 		if (!stats.isFile()) return { why: "it isn't a regular file" };
@@ -220,7 +238,13 @@ function sharedNotesIn(
 		return "it names another machine than its name does, or none";
 	}
 	const { written, notes, held } = parsed;
-	if (typeof written !== "string") return "it doesn't say when";
+	if (
+		typeof written !== "string" ||
+		!WRITTEN_AT.test(written) ||
+		Number.isNaN(Date.parse(written))
+	) {
+		return "it doesn't say when";
+	}
 	if (!Array.isArray(notes)) return "it holds no list of notes";
 	if (notes.length > SHARED_NOTES_MOST) {
 		return `it holds ${notes.length} notes, past the ${SHARED_NOTES_MOST} a file may`;
@@ -233,10 +257,6 @@ function sharedNotesIn(
 		return "it doesn't say which facts are held";
 	}
 	return { quest, machine, written, notes, held };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isFactId(value: unknown): value is number {
@@ -390,13 +410,31 @@ function writeUnlessChanged(
 	});
 }
 
-/** What the file at `path` holds now, or undefined where none can be read. */
+/**
+ * What the regular file at `path` holds now, or undefined where there is
+ * none to read: gone, a link, a pipe or anything else, which is opened
+ * as `regularFileText` opens it, so a pipe planted there can't hold the
+ * quest's lock waiting for a writer.
+ */
 function textNow(path: string): string | undefined {
+	let file: number;
 	try {
-		return readFileSync(path, "utf8");
+		file = openSync(path, READ_AS_FILE);
 	} catch {
-		// Gone, or unreadable: there is no text to compare.
+		// Gone, or a link: there is no text to compare.
 		return undefined;
+	}
+	try {
+		const stats = fstatSync(file);
+		if (!stats.isFile() || stats.size > ATTACHMENT_LIMITS.textBytes) {
+			return undefined;
+		}
+		return readFileSync(file, "utf8");
+	} catch {
+		// Unreadable: there is no text to compare.
+		return undefined;
+	} finally {
+		closeSync(file);
 	}
 }
 
