@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../../lib/core/exec/index.ts";
 import {
 	ARRIVAL_WAIT_MS,
+	type ArrivalLine,
 	arrive,
 } from "../../../../lib/internal/carry/arrive.ts";
 import {
@@ -160,6 +161,86 @@ describe("timing an arrival", () => {
 				why: `Stopped while waiting for ${doneFileOf(from, SESSION)}: a person stopped it.`,
 			},
 		]);
+	});
+
+	// #2538's round (F1): a stop after the wait went unread, so an arrival
+	// stopped while taking up its notes or placing its session still ended
+	// whole, and pi started.
+	it("names the notes when told to stop while taking them up, and places nothing", async () => {
+		const { from } = await carried(undefined, {
+			notes: [{ text: "kept for later", tags: [] }],
+		});
+		const stop = new AbortController();
+		const said: ArrivalLine[] = [];
+		const timings: Timed[] = [];
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: (line) => said.push(line),
+			signal: stop.signal,
+			takeNotes: async (_quest, notes) => {
+				stop.abort("a person stopped it");
+				return notes.length;
+			},
+			timed: (timed) => {
+				timings.push(timed);
+			},
+		});
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(timings).toMatchObject([
+			{
+				failed: "notes",
+				steps: [{ step: "wait" }, { step: "tree" }, { step: "notes" }],
+			},
+		]);
+		expect(said.at(-1)).toEqual({
+			kind: "failed",
+			why: "Stopped while taking up its notes: a person stopped it.",
+		});
+		expect(
+			said.filter((line) => line.kind === "sessions"),
+			"no session is said to stand here",
+		).toEqual([]);
+	});
+
+	it("names the place when told to stop while placing its session", async () => {
+		const { from } = await carried();
+		const stop = new AbortController();
+		const said: ArrivalLine[] = [];
+		const timings: Timed[] = [];
+
+		const whole = await arrive({
+			exec,
+			from,
+			session: SESSION,
+			home: folder(made, "arriving"),
+			scratch: scratchOf(from),
+			sessions: folder(made, "store"),
+			clock: fakeClock(),
+			say: (line) => {
+				said.push(line);
+				if (line.kind === "sessions") stop.abort("a person stopped it");
+			},
+			signal: stop.signal,
+			takeNotes: async (_quest, notes) => notes.length,
+			timed: (timed) => {
+				timings.push(timed);
+			},
+		});
+
+		expect(whole, "a stopped arrival hasn't arrived").toBe(false);
+		expect(timings).toMatchObject([{ failed: "place" }]);
+		expect(said.at(-1)).toEqual({
+			kind: "failed",
+			why: "Stopped while placing its session: a person stopped it.",
+		});
 	});
 
 	it("names the place when its session file can't be read here", async () => {
