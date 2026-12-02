@@ -1038,7 +1038,9 @@ function rewriteLook(
  * Whether `still`, a look as its file holds it now, is the look `listed`
  * was read as: not opened, resolved or answered since. Two late picks
  * racing from two sessions of a quest both pass answerLateLook's own
- * check, so only this re-read keeps the second from being kept too.
+ * check, and this re-read refuses the second once the first is on
+ * disk. The read and the write aren't one step, so two picks landing
+ * between them can still both be kept: it narrows the race, no more.
  */
 export function stillAsListed(still: Look, listed: Look): boolean {
 	return (

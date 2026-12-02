@@ -1,8 +1,8 @@
 /**
  * The re-read a look's every rewrite makes before it writes: a look
- * changed since it was listed is left as it is now, so two late picks
- * racing from two sessions of a quest are kept once (council 000014 of
- * harness #2645, A; 000023, F2: nothing pinned it).
+ * changed since it was listed is left as it is now, which narrows the
+ * race of two late picks from two sessions of a quest (council 000014
+ * of harness #2645, A; 000023, F2: nothing pinned it).
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -43,7 +43,7 @@ describe("a look still as listed", () => {
 	it("is the look as its file holds it, unchanged", () => {
 		const look = listed();
 
-		expect(stillAsListed({ ...look }, look)).toBe(true);
+		expect(stillAsListed({ ...look }, look), "a look read anew").toBe(true);
 	});
 
 	it("is not a look answered since, however else it stands", () => {

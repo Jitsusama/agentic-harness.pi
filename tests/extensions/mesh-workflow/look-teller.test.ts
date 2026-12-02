@@ -79,7 +79,7 @@ function raised(stale: string[]): () => boolean | undefined {
 	return () => wants.answer?.(wantId("approval", said.since), { value: SEEN });
 }
 
-it("tells a pick through the load that started last, as a turn", () => {
+it("tells a pick through a load started after the one that raised it, as a turn", () => {
 	vi.stubEnv(WORKER_SOCKET_VARIABLE, "/run/mycelium/worker.sock");
 	const stale: string[] = [];
 	const pick = raised(stale);
@@ -87,7 +87,7 @@ it("tells a pick through the load that started last, as a turn", () => {
 	const load = aLoad();
 	load.start();
 
-	expect(pick()).toBe(true);
+	expect(pick(), "the pick taken").toBe(true);
 	expect(stale, "not through the load that raised it").toEqual([]);
 	expect(load.sent).toEqual([
 		{
@@ -105,7 +105,7 @@ it("sets no teller where looks stay on the list", () => {
 	const load = aLoad();
 	load.start();
 
-	expect(pick()).toBe(true);
+	expect(pick(), "the pick taken").toBe(true);
 	expect(load.sent, "no load took the telling over").toEqual([]);
-	expect(stale).toHaveLength(1);
+	expect(stale, "told through the load that raised it").toHaveLength(1);
 });
