@@ -13,13 +13,15 @@
  * the lines that changed. Each change is kept as an entry on the session,
  * so a park, a rejoin or a reload, each of which starts the session
  * again, shows the latest again. A session that never set it shows
- * nothing.
+ * nothing. A fleet's subagent is never given the tool: nobody watches
+ * its screen, and its standing is its parent's to say.
  */
 
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
@@ -38,7 +40,13 @@ import { STANDING_TOOL } from "./tool-words.ts";
 /** The dock's key for the strip. */
 const KEY = "standing";
 
-export default function standingWidget(pi: ExtensionAPI) {
+export default function standingWidget(
+	pi: ExtensionAPI,
+	env: NodeJS.ProcessEnv = process.env,
+) {
+	// Council 000072, D: a subagent's tool would cost every one of its
+	// requests the tool's words for a strip nobody sees.
+	if (isSubagent(env)) return;
 	let standing: Standing = {};
 	let docked: Docked | undefined;
 

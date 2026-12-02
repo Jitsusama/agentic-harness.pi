@@ -51,7 +51,7 @@ function loaded(start: unknown[] = [], mode = "tui") {
 		appendEntry: (customType: string, data: unknown) =>
 			entries.push({ customType, data }),
 	};
-	standingWidget(pi as unknown as ExtensionAPI);
+	standingWidget(pi as unknown as ExtensionAPI, {});
 	const ctx = {
 		hasUI: true,
 		mode,
@@ -91,6 +91,20 @@ afterEach(() => {
 });
 
 describe("the standing strip", () => {
+	// Council 000072, D.
+	it("gives a fleet's subagent no tool and listens for nothing", () => {
+		const registered: unknown[] = [];
+		const pi = {
+			on: (event: string) => registered.push(event),
+			registerTool: (tool: unknown) => registered.push(tool),
+			appendEntry: () => undefined,
+		};
+
+		standingWidget(pi as unknown as ExtensionAPI, { SUBAGENT_RUN_ID: "r1" });
+
+		expect(registered, "a subagent was given the strip").toEqual([]);
+	});
+
 	it("shows nothing in a session that never set it", async () => {
 		const session = loaded();
 
