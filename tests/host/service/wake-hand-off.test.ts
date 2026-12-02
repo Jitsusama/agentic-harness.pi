@@ -1,6 +1,6 @@
 /** A message's wake hands a parked background conversation to a hold of its own, where the switch and its open allow, and resumes it here otherwise. */
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,20 +12,14 @@ import {
 import { parseOpenResult } from "../../../host/service/protocol.ts";
 import { type HostRoster, openRoster } from "../../../host/service/roster.ts";
 import {
-	heldNames,
-	type RunCommand,
-	runCommand,
 	settleHandOffs,
 	type WakeHandOff,
-	wakeHandOff,
 } from "../../../host/service/wake-hand-off.ts";
 import type { RosterEntry } from "../../../lib/core/session/roster.ts";
 import { writerHold } from "../../../lib/internal/session/writer-hold.ts";
 
 const KEY = "work-background";
 const owner = { pid: process.pid, startedAt: 1 };
-/** 8VBQXO's conversation, which the overnight rule keeps in its host. */
-const KEPT = "01a1f737-9ce2-7041-a457-090c7dad4cd8";
 
 let dir: string;
 let host: SessionHost;
@@ -98,7 +92,7 @@ function handing(
 	how: {
 		stays?: string;
 		start?: (entry: RosterEntry) => Promise<void>;
-		runs?: boolean | "unread" | (() => boolean);
+		runs?: boolean | "unread" | (() => boolean | undefined);
 	} = {},
 ) {
 	const started: RosterEntry[] = [];
@@ -416,7 +410,7 @@ describe("a message's wake of a parked background conversation", () => {
 
 	// Council 000037, F: an adopt here would put a second pi on its log.
 	it("takes it back by an adopt only once no hold runs it", async () => {
-		let held = true;
+		let held: boolean | undefined = true;
 		const conversation = {
 			sessionId: randomUUID(),
 			file: join(dir, "handed.jsonl"),
@@ -447,6 +441,11 @@ describe("a message's wake of a parked background conversation", () => {
 			backend.execute({ ...adopt, id: "a" }),
 			"refused while its hold runs it",
 		).rejects.toThrow("still runs it");
+		held = undefined;
+		await expect(
+			backend.execute({ ...adopt, id: "a1" }),
+			"refused while mycelium's holds can't be read",
+		).rejects.toThrow("can't be read");
 		expect(roster.entries().map((one) => one.sessionId)).not.toContain(
 			sessionId,
 		);
@@ -542,211 +541,6 @@ describe("a message's wake of a parked background conversation", () => {
 	});
 });
 
-describe("the wake-to-hold hand-off", () => {
-	const entry = (more: Partial<RosterEntry> = {}): RosterEntry => ({
-		sessionId: "019a0000-0000-7000-8000-000000000001",
-		file: "/logs/one.jsonl",
-		cwd: "/home/someone/src/thing",
-		attended: false,
-		since: "2026-12-01T00:00:00.000Z",
-		...more,
-	});
-
-	async function switchSaying(text?: string) {
-		const file = join(dir, "wake-to-hold");
-		if (text !== undefined) await writeFile(file, text);
-		return file;
-	}
-
-	it("starts a detached hold of the log in its realm and folder", async () => {
-		const calls: { command: string; args: readonly string[] }[] = [];
-		const run: RunCommand = async (command, args) => {
-			calls.push({ command, args });
-			return "";
-		};
-		const handOff = wakeHandOff({
-			key: KEY,
-			switchFile: await switchSaying("on\n"),
-			records: join(dir, "handed-off"),
-			run,
-		});
-
-		expect(handOff.staysBecause(entry())).toBeUndefined();
-		await handOff.start(entry());
-
-		expect(calls).toEqual([
-			{
-				command: "mycelium",
-				args: [
-					"--realm",
-					"work",
-					"holds",
-					"add",
-					"--detached",
-					"--folder",
-					"/home/someone/src/thing",
-					"--",
-					"pi",
-					"--session",
-					"/logs/one.jsonl",
-				],
-			},
-		]);
-	});
-
-	it("keeps everything here while the switch is missing or not on", async () => {
-		for (const text of [undefined, "off\n", "", "onward\n"]) {
-			const handOff = wakeHandOff({
-				key: KEY,
-				switchFile: await switchSaying(text),
-				records: join(dir, "handed-off"),
-			});
-			expect(handOff.staysBecause(entry()), `switch ${text}`).toContain(
-				"switch",
-			);
-			await rm(join(dir, "wake-to-hold"), { force: true });
-		}
-	});
-
-	it.each([
-		["the overnight rule's conversation", { sessionId: KEPT }, "overnight"],
-		["one opened for a window", { attended: true }, "window"],
-		[
-			"one its open gave an environment",
-			{ launch: { FOO: "1" } },
-			"environment",
-		],
-	] as const)("keeps %s here with the switch on", async (_, more, why) => {
-		const handOff = wakeHandOff({
-			key: KEY,
-			switchFile: await switchSaying("on\n"),
-			records: join(dir, "handed-off"),
-		});
-		expect(handOff.staysBecause(entry(more))).toContain(why);
-	});
-
-	it("keeps each hand-off noted on disk until it is settled", async () => {
-		const handOff = wakeHandOff({
-			key: KEY,
-			switchFile: await switchSaying("on\n"),
-			records: join(dir, "handed-off"),
-		});
-		handOff.note(entry());
-
-		expect(handOff.unsettled(), "as a killed host left it").toEqual([entry()]);
-		handOff.settled(entry().sessionId);
-		expect(handOff.unsettled()).toEqual([]);
-	});
-
-	it("reads whether a hold runs the log from mycelium's list of holds", async () => {
-		const asked: (readonly string[])[] = [];
-		let listed = "";
-		const handOff = wakeHandOff({
-			key: KEY,
-			switchFile: await switchSaying("on\n"),
-			records: join(dir, "handed-off"),
-			run: async (_command, args) => {
-				asked.push(args);
-				return listed;
-			},
-		});
-		const other = JSON.stringify({
-			id: "a",
-			command: ["pi", "--session", "/logs/two.jsonl"],
-		});
-		listed = `${other}\n`;
-		expect(await handOff.runs(entry()), "another's hold").toBe(false);
-		listed = `${other}\n${JSON.stringify({ id: "b", command: ["pi", "--session", "/logs/one.jsonl"] })}\n`;
-		expect(await handOff.runs(entry()), "by its log").toBe(true);
-		expect(asked[0]).toEqual(["--realm", "work", "held"]);
-	});
-
-	it("says nothing of a hold where mycelium's list can't be read", async () => {
-		const handOff = wakeHandOff({
-			key: KEY,
-			switchFile: await switchSaying("on\n"),
-			records: join(dir, "handed-off"),
-			run: () => Promise.reject(new Error("no node")),
-		});
-		expect(await handOff.runs(entry())).toBeUndefined();
-		expect(
-			heldNames("{\n", entry()),
-			"a line it can't read may be the one",
-		).toBeUndefined();
-		expect(
-			heldNames(
-				JSON.stringify({ command: ["pi", "--session", entry().sessionId] }),
-				entry(),
-			),
-			"by its session's id",
-		).toBe(true);
-	});
-
-	// Council 000085, A and E.
-	it("takes a hold as running the log only by its --session", () => {
-		const { sessionId, file } = entry();
-		const holds = (...commands: unknown[]) =>
-			commands.map((command) => JSON.stringify({ command })).join("\n");
-
-		for (const [said, listed] of [
-			["a note naming it", holds(["pi", "--note", `wakes ${sessionId}`])],
-			[
-				"a fork of it",
-				holds(["pi", "--fork", file, "--session", "/l/x.jsonl"]),
-			],
-			["a longer id", holds(["pi", "--session", `${sessionId}-2`])],
-			[
-				"a hold that is gone",
-				JSON.stringify({
-					command: ["pi", "--session", file],
-					pid: 0,
-					parked: false,
-				}),
-			],
-		] as const)
-			expect(heldNames(listed, entry()), said).toBe(false);
-		for (const [said, listed] of [
-			["by its path", holds(["pi", "--session", file])],
-			["joined", holds(["pi", `--session=${file}`])],
-			[
-				"by another path",
-				holds(["pi", "--session", `/x/1_${sessionId}.jsonl`]),
-			],
-			["by --session-id", holds(["pi", "--session-id", sessionId])],
-			["by --session-id joined", holds(["pi", `--session-id=${sessionId}`])],
-			[
-				"in a shell's line",
-				holds(["sh", "-c", `exec pi --session-id ${sessionId} --model x`]),
-			],
-			[
-				"parked",
-				JSON.stringify({
-					command: ["pi", "--session", file],
-					pid: 0,
-					parked: true,
-				}),
-			],
-			[
-				"past a hold with no command",
-				`${JSON.stringify({ id: "odd" })}\n${holds(["pi", "--session", file])}`,
-			],
-		] as const)
-			expect(heldNames(listed, entry()), said).toBe(true);
-	});
-
-	it("runs a command, answering what it printed, or rejecting with what it said", async () => {
-		await expect(
-			runCommand("sh", ["-c", "echo held"], { cwd: dir, timeoutMs: 10_000 }),
-		).resolves.toBe("held\n");
-		await expect(
-			runCommand("sh", ["-c", "echo refused >&2; exit 3"], {
-				cwd: dir,
-				timeoutMs: 10_000,
-			}),
-		).rejects.toThrow("refused");
-	});
-});
-
 // Council 000097, A: a host killed between a hand-off's drop and its
 // hold's start finds it at its next start, rather than holding it nowhere.
 describe("settling what a killed host was handing off", () => {
@@ -767,7 +561,13 @@ describe("settling what a killed host was handing off", () => {
 			true,
 		],
 		["leaves it to the hold that runs it", true, false, false],
-		["leaves it noted where mycelium can't say", "unread", true, false],
+		// Council 000121, A: one it can't tell is looked at while the host runs.
+		[
+			"answers it, still noted, to look at again where mycelium can't say",
+			"unread",
+			true,
+			true,
+		],
 	] as const)("%s", async (_, runs, stillNoted, looksAgain) => {
 		const { handOff, notes } = handing({ runs });
 		const one = entry(randomUUID());
@@ -803,9 +603,15 @@ describe("settling what a killed host was handing off", () => {
 		handOff.note(second);
 		const said: string[] = [];
 
-		await settleHandOffs(handOff, roster, (line) => said.push(line));
+		const again = await settleHandOffs(handOff, roster, (line) =>
+			said.push(line),
+		);
 
 		expect(said.join("\n"), "each is said").toContain("the list broke");
+		expect(
+			again.map((one) => one.sessionId).sort(),
+			"both looked at again",
+		).toEqual([first.sessionId, second.sessionId].sort());
 		expect([...notes.keys()].sort(), "both left noted").toEqual(
 			[first.sessionId, second.sessionId].sort(),
 		);

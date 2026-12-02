@@ -305,7 +305,8 @@ function isEntry(value: unknown): value is RosterEntry {
  * answered, still noted, for the host to look at again a recheck on,
  * since the hold its killed start asked for may show yet (council
  * 000037, B); one it can't tell is left noted and named, never resumed
- * beside a hold it may have. It never fails the host's start: a record
+ * beside a hold it may have, and answered too, so the host keeps looking
+ * while it runs (council 000121, A). It never fails the host's start: a record
  * it can't settle is said and left for the next, and once mycelium's
  * holds can't be read no other record waits on asking again (council
  * 000085, G).
@@ -323,8 +324,9 @@ export async function settleHandOffs(
 			if (runs === undefined) {
 				unread = true;
 				say?.(
-					`${entry.sessionId}: its hand-off to a hold of its own was never settled, and mycelium's holds can't be read, so it is left noted for the next start`,
+					`${entry.sessionId}: its hand-off to a hold of its own was never settled, and mycelium's holds can't be read, so it is left noted and looked at again in a minute`,
 				);
+				lookAgain.push(entry);
 				continue;
 			}
 			if (
@@ -340,8 +342,9 @@ export async function settleHandOffs(
 			handOff.settled(entry.sessionId);
 		} catch (error) {
 			say?.(
-				`${entry.sessionId}: its unsettled hand-off couldn't be settled (${error instanceof Error ? error.message : String(error)}), so it is left noted for the next start`,
+				`${entry.sessionId}: its unsettled hand-off couldn't be settled (${error instanceof Error ? error.message : String(error)}), so it is left noted and looked at again in a minute`,
 			);
+			lookAgain.push(entry);
 		}
 	}
 	return lookAgain;
