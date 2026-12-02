@@ -45,6 +45,24 @@ interface Raised {
 /** The session cell keeping the looks each session's wants hold. */
 const RAISED = "agentic-harness.mesh-look-wants";
 
+/** The session cell keeping how the live load tells the session a pick. */
+const TELLER = "agentic-harness.mesh-look-teller";
+
+/**
+ * Tell the session's picks through `tell` from now on, as each load does
+ * when its session starts: a want raised before a reload outlives the
+ * load that raised it, whose pi no longer reaches the session, so a pick
+ * told through it was lost (council 000014, A).
+ */
+export function tellLooksThrough(tell: (text: string) => void): void {
+	sessionCell<(text: string) => void>(TELLER).set(tell);
+}
+
+/** Forget how the live load tells picks. For tests. */
+export function forgetLookTeller(): void {
+	sessionCell(TELLER).clear();
+}
+
 /**
  * The looks raised on `wants`, kept in the session's cell rather than
  * the module, so a reload still lowers what an earlier load raised, and
@@ -127,9 +145,12 @@ export function raiseLook(
 			choices: choicesOf(look),
 			...(look.wants?.words === true ? { allowOther: true } : {}),
 			take(given) {
+				// Told before it is lowered, so a pick that can't be told leaves
+				// the want standing to be answered again.
+				const live = sessionCell<(text: string) => void>(TELLER).get() ?? tell;
+				live(pickedText(look, given));
 				lowerWhere(wants, (one) => one.lower === lower);
 				lower();
-				tell(pickedText(look, given));
 			},
 		},
 		askedOf(look),

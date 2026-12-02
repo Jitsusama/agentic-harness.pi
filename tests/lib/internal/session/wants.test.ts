@@ -340,6 +340,28 @@ describe("an owner's wants", () => {
 		]);
 	});
 
+	// Council 000014, B: said anew, an own want jumped above a newer look.
+	it("keep their place under a newer raising when said anew", () => {
+		const { heard, wants } = bound();
+		const own = createOwnWants(wants);
+		const taken: GivenAnswer[] = [];
+		own.say("approval", "Holds a call for you: Open PR #1", AT);
+		wants.raise("approval", "Look: the page", LATER, {
+			choices: [{ value: "seen", label: "Seen" }],
+			take: (given) => taken.push(given),
+		});
+
+		own.say("approval", "Holds 2 calls for you, the latest: Open PR #2", LATER);
+
+		expect(heard.at(-1), "the own want covered the look").toMatchObject({
+			said: "Look: the page",
+			ask: { choices: [{ value: "seen", label: "Seen" }] },
+		});
+		const id = wantId("approval", AT.toISOString());
+		expect(answerWant(id, { value: "seen" }, wants)).toBe(true);
+		expect(taken).toEqual([{ value: "seen" }]);
+	});
+
 	it("are the same ones for a reloaded copy of the extension", () => {
 		const bus = createEventBus();
 		const heard: WantEvent[] = [];

@@ -5,11 +5,13 @@
  */
 
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
+	forgetLookTeller,
 	lowerLook,
 	raiseLook,
 	SEEN,
+	tellLooksThrough,
 } from "../../../extensions/mesh-workflow/look-want.ts";
 import {
 	createWants,
@@ -57,7 +59,32 @@ function standingId(heard: readonly WantEvent[]): string {
 	return wantId("approval", said.since);
 }
 
+afterEach(() => forgetLookTeller());
+
 describe("a look said as a want", () => {
+	// Council 000014, A: a want outlives a reload, the pi that raised it not.
+	it("tells a pick through the live load, and stands while it can't be told", () => {
+		const { heard, wants, told, tell } = bound();
+		const look = lookAt("https://example.test/r");
+		raiseLook(look, tell, wants);
+		const id = standingId(heard);
+		tellLooksThrough(() => {
+			throw new Error("no session reached");
+		});
+
+		expect(() => wants.answer?.(id, { value: SEEN })).toThrow();
+		expect(heard.at(-1), "a pick nobody heard lowered the want").toMatchObject({
+			said: "Look: The room's page",
+		});
+
+		const live: string[] = [];
+		tellLooksThrough((text) => live.push(text));
+		expect(wants.answer?.(id, { value: SEEN })).toBe(true);
+		expect(told, "told through the load that raised it").toEqual([]);
+		expect(live).toHaveLength(1);
+		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
+	});
+
 	it("stands as an approval offering the look's choices and saying what opens", () => {
 		const { heard, wants, told, tell } = bound();
 		const look = lookAt("https://example.test/a", {
