@@ -45,9 +45,10 @@ with its reason and its origin's tool and call, never its text.
 
 The rule covers the quest's notes, not the session's own log,
 which a move carries whole: a tool's answer, and any fact said in
-the conversation, travel there as they were. The lists of tools
-are the gateway owner's, not yet handed to the harness, so today
-only Talent's tools and a fact's words decide.
+the conversation, travel there as they were. A fact doesn't yet
+record the tool it came from, and the lists of tools are the
+gateway owner's, not yet handed to the harness, so today only a
+fact's words decide; the tool holds wait on both.
 
 ## Design
 

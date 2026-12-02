@@ -126,6 +126,8 @@ describe("the drop rule", () => {
 			"the token's sub: 9910442",
 			"the row's shop_user_id=88412",
 			"its ownerUserId: 48213",
+			"the account_id: 55120 was locked",
+			"its uid=123456 signed in",
 		];
 		for (const text of held) {
 			expect(heldFact({ text, tags: [] }, none), text).toEqual({
@@ -145,6 +147,21 @@ describe("the drop rule", () => {
 				none,
 			),
 			"a system account's number",
+		).toBeUndefined();
+		// Council 000185, C: the two boundaries 000142 B set.
+		expect(
+			heldFact({ text: "it runs as uid=12345", tags: [] }, none),
+			"five digits, a system account's",
+		).toBeUndefined();
+		expect(
+			heldFact(
+				{
+					text: "it deploys as gsa_account_id sbwi-aquifer-v2-deploy",
+					tags: [],
+				},
+				none,
+			),
+			"an account id inside a service's name",
 		).toBeUndefined();
 	});
 

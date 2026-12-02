@@ -4,7 +4,7 @@
  * quest's; and, each way, nothing the drop rule holds.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	isCarriedNote,
 	keepingHolds,
@@ -24,6 +24,7 @@ beforeEach(async () => {
 	arriving = await openMemoryStore(":memory:");
 });
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await leaving.close();
 	await arriving.close();
 });
@@ -140,6 +141,56 @@ describe("a quest's carried notes", () => {
 			JSON.stringify(holds),
 			"no hold carries the note's words",
 		).not.toMatch(/from a /);
+	});
+
+	// Council 000185, B: a carry judges with what this machine holds.
+	it("never leave when they give a credential this machine holds, by its value alone", async () => {
+		const value = `pk${"9qZ".repeat(8)}`;
+		vi.stubEnv("NOTES_TEST_TOKEN", value);
+		const scope = { kind: "quest", id: QUEST } as const;
+		await leaving.retain({ scope, text: "the gate is host-gate.sh" });
+		const held = await leaving.retain({
+			scope,
+			text: `the proxy answers to ${value}`,
+		});
+		const { judging, holds } = keepingHolds();
+
+		const notes = await notesOf(leaving, QUEST, judging);
+
+		expect(notes.map((note) => note.text)).toEqual([
+			"the gate is host-gate.sh",
+		]);
+		expect(holds).toEqual([
+			{ quest: QUEST, way: "leaving", reason: "credential", fact: held.id },
+		]);
+	});
+
+	// Council 000185, D: a hold keeps the origin's tool and call, never
+	// what else a sender put beside them.
+	it("tell a hold by its origin's tool and call alone", async () => {
+		const { judging, holds } = keepingHolds();
+
+		await takeNotes(
+			arriving,
+			QUEST,
+			[
+				{
+					text: "from a profile",
+					tags: [],
+					origin: { tool: "talent_profile", call: "c9", asked: "Jane Roe" },
+				},
+			],
+			judging,
+		);
+
+		expect(holds).toEqual([
+			{
+				quest: QUEST,
+				way: "arriving",
+				reason: "talent",
+				origin: { tool: "talent_profile", call: "c9" },
+			},
+		]);
 	});
 
 	// The council on #2634: an origin of the wrong shape turned the whole
