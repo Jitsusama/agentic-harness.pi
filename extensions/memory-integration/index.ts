@@ -13,10 +13,11 @@
  * A quest's facts are also written beside its record, for the
  * machines the quest is shared with, and what those machines
  * keep is shown beside this one's facts, never taken in among
- * them (`shared.ts`): written when the scope's facts change and
- * where a session's prompt is first built, read there and at
- * each recall. The prompt says only which machines keep notes
- * and how many; a recall's answer holds their text.
+ * them (`shared.ts`): written when the scope's facts change,
+ * when a session starts and where its prompt is first built,
+ * and read there and at each recall. The prompt says only how
+ * many machines keep notes and how many notes; a recall's
+ * answer holds their text, stored whole where it is cut.
  *
  * The domain logic lives in lib/memory; this extension is the
  * thin wiring plus the store handle cached for the session.
@@ -31,6 +32,7 @@ import type {
 import { Type } from "@sinclair/typebox";
 import { citeListing } from "../../lib/core/result/listing.ts";
 import { openSessionStore } from "../../lib/core/result/location.ts";
+import type { ResultStore } from "../../lib/core/result/store.ts";
 import {
 	type Fact,
 	type MemoryStore,
@@ -39,7 +41,12 @@ import {
 	resolveScope,
 } from "../../lib/memory/index.ts";
 import { registerPromptContributor } from "../../lib/prompt/index.ts";
-import { createSharing, recalledNotes, residentNotes } from "./shared.ts";
+import {
+	createSharing,
+	type Recalled,
+	recalledNotes,
+	residentNotes,
+} from "./shared.ts";
 
 /** Memory recall sits just below the conventions in the resident block. */
 const MEMORY_ORDER = 10;
@@ -57,9 +64,16 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 	let store: MemoryStore | null = null;
 	const sharing = createSharing();
 
-	pi.on("session_start", async () => {
-		if (store) return;
-		store = await openMemoryStore(await memoryDbPath());
+	pi.on("session_start", async (_event, ctx) => {
+		store ??= await openMemoryStore(await memoryDbPath());
+		// A session resumed or reloaded builds no prompt again, so what
+		// this machine keeps is written here too. Nothing it says reaches
+		// an agent, and a start never fails for it.
+		try {
+			await sharing.share(store, ctx, false);
+		} catch {
+			// The next write of a fact says what went wrong.
+		}
 	});
 
 	pi.on("session_shutdown", async () => {
@@ -76,8 +90,9 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 			if (!store) return undefined;
 			// Where the session's quest is known first: what this machine
 			// keeps is written for the others, and what they keep is read
-			// to be named, not shown, after this one's own.
-			await sharing.share(store, ctx);
+			// to be counted, not shown, after this one's own. What the
+			// write says reaches no agent from here, so it isn't spent.
+			await sharing.share(store, ctx, false);
 			const view = await sharing.read(store, ctx);
 			const facts = await store.recall({
 				scope: resolveScope(ctx),
@@ -105,6 +120,10 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 		if (!store) return;
 		for (const id of concludedQuestIds(event.input, ctx)) {
 			await store.concludeScope({ kind: "quest", id }, "archive");
+			// Its facts are no longer recalled here, so the quest's other
+			// machines stop reading them now, not whenever a session next
+			// opens the quest.
+			await sharing.shareQuest(store, id);
 		}
 	});
 
@@ -188,31 +207,36 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 			ctx,
 		): Promise<AgentToolResult<MemoryDetails>> {
 			if (!store) return notReady();
+			// One reading of the limit for both halves of the answer.
+			const limit = wholeLimit(params.limit);
 			const view = await sharing.read(store, ctx);
 			const theirs =
 				view === undefined
 					? undefined
 					: recalledNotes(view, {
 							...(params.query ? { query: params.query } : {}),
-							limit: params.limit ?? SHARED_RECALL_LIMIT,
+							limit: limit ?? SHARED_RECALL_LIMIT,
 						});
 			const facts = await store.recall({
 				scope: resolveScope(ctx),
 				...(params.query ? { text: params.query } : {}),
-				...(params.limit ? { limit: params.limit } : {}),
+				...(limit === undefined ? {} : { limit }),
+			});
+			const results = openSessionStore(ctx);
+			const ours = citeListing(results, {
+				view: formatFacts(facts),
+				records: facts,
+				unit: "facts",
+				narrowing: "Narrow with 'query' to a keyword or tag, or lower 'limit'.",
 			});
 			return {
 				content: [
 					{
 						type: "text",
-						text: citeListing(openSessionStore(ctx), {
-							view: withNote(formatFacts(facts), theirs),
-							records: facts,
-							unit: "facts",
-							narrowing:
-								"Narrow with 'query' to a keyword or tag, or lower " +
-								"'limit'.",
-						}),
+						text: withNote(
+							ours,
+							theirs === undefined ? undefined : citedNotes(results, theirs),
+						),
 					},
 				],
 				details: { ok: true, count: facts.length },
@@ -278,7 +302,11 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 		): Promise<AgentToolResult<MemoryDetails>> {
 			if (!store) return notReady();
 			if (params.invalidate) {
+				// An edit that changes nothing answers the fact as it stands,
+				// which says whose it is before it goes.
+				const going = await store.edit(params.id, {});
 				await store.invalidate(params.id);
+				await shareElsewhere(store, going, ctx);
 				const shared = await sharing.share(store, ctx);
 				return {
 					content: [
@@ -294,6 +322,7 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 				...(params.text !== undefined ? { text: params.text } : {}),
 				...(params.tags !== undefined ? { tags: params.tags } : {}),
 			});
+			await shareElsewhere(store, fact, ctx);
 			const shared = fact ? await sharing.share(store, ctx) : undefined;
 			return {
 				content: [
@@ -307,6 +336,62 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 				details: { ok: fact !== null },
 			};
 		},
+	});
+
+	/**
+	 * Writes the notes of the quest `fact` belongs to, where that isn't
+	 * the session's own: a fact is amended or forgotten by its id, which
+	 * may be another quest's, and that quest's other machines read it.
+	 */
+	async function shareElsewhere(
+		kept: MemoryStore,
+		fact: Fact | null,
+		ctx: ExtensionContext,
+	): Promise<void> {
+		const quest = fact?.scope.startsWith(QUEST_SCOPE)
+			? fact.scope.slice(QUEST_SCOPE.length)
+			: undefined;
+		const here = resolveScope(ctx);
+		if (quest === undefined) return;
+		if (here.kind === "quest" && here.id === quest) return;
+		await sharing.shareQuest(kept, quest);
+	}
+}
+
+/** How a quest's scope opens, as `serializeScope` writes it. */
+const QUEST_SCOPE = "quest:";
+
+/**
+ * A recall's limit as a whole number of at least one, or undefined
+ * where none was given or what was given is no count, so the store's
+ * facts and the other machines' notes are limited alike.
+ */
+function wholeLimit(limit: number | undefined): number | undefined {
+	if (limit === undefined || !Number.isFinite(limit) || limit < 1) {
+		return undefined;
+	}
+	return Math.floor(limit);
+}
+
+/**
+ * What a recall says of the other machines' notes: their lines cut to
+ * a listing's budget of their own, with every matching note stored
+ * under a handle where any is cut or left out, and what was not read
+ * said after the cut.
+ */
+function citedNotes(results: ResultStore, theirs: Recalled): string {
+	if (theirs.records.length === 0) {
+		return [theirs.view, theirs.trailer]
+			.filter((said) => said !== undefined && said !== "")
+			.join("\n\n");
+	}
+	return citeListing(results, {
+		view: theirs.view,
+		records: theirs.records,
+		unit: "notes from other machines",
+		narrowing: "Narrow with 'query' to a keyword or tag, or lower 'limit'.",
+		...(theirs.trailer === undefined ? {} : { trailer: theirs.trailer }),
+		...(theirs.elided ? { elided: true } : {}),
 	});
 }
 

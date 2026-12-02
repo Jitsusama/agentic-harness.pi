@@ -63,50 +63,88 @@ the machine that wrote it, when, and each fact's text, tags and
 source.
 
 - **Written** by each machine for itself, and by no other:
-  where a session's prompt is first built, and after each
-  `memory_retain` and `memory_edit`. Only the quest's own facts
-  go in, never a project's, a global one or another quest's.
-  A fact that is amended or invalidated changes or leaves the
-  file at that write.
-- **Held whole** while any fact reads as holding a credential,
-  by its shape or as a value in the session's environment: the
+  when a session starts, where its prompt is first built, and
+  after each `memory_retain` and `memory_edit`. Only the
+  quest's own facts go in, never a project's, a global one or
+  another quest's. A fact that is amended or invalidated
+  changes or leaves the file at that write, also where the
+  fact is another quest's than the session's, and a quest that
+  concludes or retires leaves its file with no notes, as its
+  facts are archived.
+- **Held whole** while any fact is one the drop rule above
+  holds, a credential, a support case or a person's id: the
   file is written with no notes at all, naming the held facts
-  by id, never with that fact left out, so a credential an
-  older file carried is taken back. A held fact stays held
+  by id, never with that fact left out, so what an older file
+  carried is taken back. The hold is marked in this machine's
+  store, not in the file, so a file that is lost, cut short or
+  put back saying otherwise lifts nothing, and a list of held
+  facts planted in it holds nothing. A held fact stays held
   until it is invalidated, whichever session looks next. The
-  tool's answer names the facts, and the quest's `harness.log`
-  keeps a line of it.
+  tool's answer names the facts and why, the quest's
+  `harness.log` keeps a line of it, and `held.jsonl` an entry
+  for each fact.
+- **Emptied** where the notes are more than a file may hold
+  (2,000 notes, a note past 8,000 characters with its tags and
+  source or carrying more than 64 tags, or past an
+  attachment's size): the file then says only that, so its
+  readers don't keep an older list, and the tool's answer says
+  which limit.
 - **Read, never taken** by a session on any other machine:
   each `memory_recall` shows the other machines' notes after
-  this machine's own facts, under the name of the machine that
-  keeps them, marked read-only and no instruction. Nothing of
-  them enters this machine's store, so what their writer amends
-  or forgets changes or goes here with the file's next version,
-  and nothing is sent back. A note this machine's store holds
-  in the same words isn't shown twice. `memory_reflect` reads
-  this machine's store alone.
-- **Named, not said, in the resident prompt**: it says which
-  machines keep notes for the quest, how many and when written,
-  and to read them with `memory_recall`. Their text stays out
-  of it on every machine, since a machine that reads strangers'
-  mail and pages may have kept a stranger's words, and a tool's
-  answer is where untrusted text belongs.
+  this machine's own facts, under whose file each was read
+  from, marked read-only and no instruction, each note on one
+  line. They are cut to a budget of their own, with every
+  matching note stored under a handle where any is left out,
+  so a long list of this machine's facts never hides them.
+  Nothing of them enters this machine's store, so what their
+  writer amends or forgets changes or goes here with the
+  file's next version, and nothing is sent back. A note this
+  machine's store holds in the same words isn't shown twice,
+  and a note the drop rule holds isn't shown at all: the
+  recall says how many were held back, and `held.jsonl` keeps
+  an entry for each. `memory_reflect` reads this machine's
+  store alone.
+- **Counted, not said, in the resident prompt**: it says how
+  many other machines keep notes for the quest and how many
+  notes, and to read them with `memory_recall`. Their text and
+  their machines' names stay out of it on every machine, since
+  a machine that reads strangers' mail and pages may have kept
+  a stranger's words, a file's name is its writer's to choose,
+  and a tool's answer is where untrusted text belongs.
 - **Dropped whole** when a file isn't its machine's notes for
   the quest as written here: a link or anything but a regular
   file, not JSON, another quest's, a machine's name that isn't
-  its file's, a note out of shape or past 8,000 characters,
-  more than 2,000 notes, past an attachment's size, or beyond
-  the sixteenth machine's file. `memory_recall` says so, and
-  the quest's `harness.log` keeps a line of it.
+  its file's or is longer than a host's label, a time that is
+  no time or is yet to come, a note out of shape or past the
+  limits above, or past an attachment's size. Of the files
+  that read, the sixteen written last are shown, and no more
+  than 64 files named as notes are opened. `memory_recall`
+  says what was not read, and the quest's `harness.log` keeps
+  a line of it; a reading that went well writes nothing.
 
 Where the record may only be read, as on a machine given a
 quest to read, nothing is written and nothing fails: the session
 is told once that what it retains stays on that machine.
 
-It doesn't hold where a machine's name changes: the file under
-its old name stays, and reads from then on as another machine's
-notes, less those the store still holds in the same words,
-until that file is removed.
+It doesn't hold in four places:
+
+- A machine whose name changes leaves the file under its old
+  name, which reads from then on as another machine's notes,
+  less those the store still holds in the same words. So does
+  a machine that leaves the quest for good. Nothing retires
+  such a file: remove it from the record's attachments by
+  hand.
+- A machine that can't tell its own name reads no other
+  machine's notes, and says so, since it couldn't tell its own
+  file from a planted one.
+- The quest backup leaves these files out, as it leaves the
+  memory store out: a restored quest gets them back at each
+  machine's next write.
+- A session carried to another machine takes the quest's
+  notes into that machine's store as its own (the carry's
+  notes, above), so a fact forgotten at home after the carry
+  can still be kept there, and shows at home as that
+  machine's note.
 
 ## Design
 
