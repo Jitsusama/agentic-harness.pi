@@ -405,8 +405,7 @@ describe("git that pi runs outside the sandbox", () => {
 		const seatTree = await tree(seat, "t");
 		const lone = repository("world/src/lone");
 		const fenced = rules({ fenced: true });
-		const opens =
-			"Cut it from ~/src/mycelium: `work tree` with checkout ~/src/mycelium. ";
+		const opens = `Cut it from ~/src/mycelium, if it's the same repository: \`work tree\` with checkout ${door}. `;
 
 		const refused = gitRun(seat, ["status"], fenced);
 		expect("refused" in refused && refused.refused, "the seat's refusal").toBe(

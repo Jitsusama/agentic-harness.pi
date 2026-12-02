@@ -318,7 +318,9 @@ const PLAIN_NAME = /^[\w.-]+$/;
  * ~/src/REPO is the same repository by a door it does, so a session
  * asking for a tree there is told where to cut it before why
  * (WCJQSG, 2 December). Nothing when no such checkout stands, or `top`
- * is that checkout.
+ * is that checkout. The door goes by folder name alone, so it says
+ * it holds only if the two are the same repository, and names the
+ * checkout by its whole path, since the work tool takes no `~`.
  */
 function doorFor(top: string, home: string): string {
 	const name = basename(top);
@@ -326,7 +328,7 @@ function doorFor(top: string, home: string): string {
 	const checkout = join(home, "src", name);
 	if (resolve(top) === checkout) return "";
 	if (kindOf(join(checkout, ".git")) === undefined) return "";
-	return `${DOOR_OPENS}${name}: \`work tree\` with checkout ~/src/${name}. `;
+	return `${DOOR_OPENS}${name}, if it's the same repository: \`work tree\` with checkout ${checkout}. `;
 }
 
 /** How {@link doorFor}'s door opens. */
