@@ -97,6 +97,19 @@ function readsUnderWay(): { running: number } {
 }
 
 /**
+ * Kill Chrome when the process exits, if a crash or a signal ends it
+ * before a quit closes it. The guard is the process's, laid once by
+ * the first plain-pi load and never taken back, since a session's end
+ * leaves the browser to the loads after it (council 000041, A).
+ */
+function guardExit(): void {
+	const guard = processGlobal("pi:web-exit-guard", () => ({ laid: false }));
+	if (guard.laid) return;
+	guard.laid = true;
+	process.on("exit", killBrowserSync);
+}
+
+/**
  * The error a stopped call ends with. Pi marks a result as an error only
  * when execute throws, and its own tools throw on abort, so a stop is
  * thrown rather than answered: an answer would tell the model it has a
@@ -425,13 +438,10 @@ export default function webSearch(pi: ExtensionAPI) {
 	// exit (council 000020, C; 000017, A to C; 000019, A and B).
 	pi.on("session_shutdown", async (event, ctx) => {
 		if (hosted()) return;
-		process.removeListener("exit", killBrowserSync);
 		if (event.reason !== "quit" || readsUnderWay().running > 0) return;
 		cleanupSessionBundles(sessionKeyOf(ctx));
 		await closeBrowser();
 	});
 
-	// If the process dies without a clean session_end (e.g., crash,
-	// SIGTERM), kill Chrome synchronously so it doesn't orphan.
-	if (!hosted()) process.on("exit", killBrowserSync);
+	if (!hosted()) guardExit();
 }
