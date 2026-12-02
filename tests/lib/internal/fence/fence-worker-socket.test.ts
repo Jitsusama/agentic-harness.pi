@@ -663,3 +663,77 @@ describe("the disk a worker socket is judged on, as it is", () => {
 		expect(SOCKET_DISK.real(join(base, "kept", "gone"))).toBeUndefined();
 	});
 });
+
+// Council 000010, A: the steer inboxes a room's node names lie outside
+// pi's state folder, so a command that could write them could answer its
+// own session's gated call as the person.
+describe("the steer inboxes a room's node names", () => {
+	let base: string;
+	let inboxes: string;
+	beforeAll(() => {
+		base = realpathSync(mkdtempSync(join(tmpdir(), "si-")));
+		mkdirSync(join(base, "home"));
+		mkdirSync(join(base, "work"));
+		inboxes = join(base, "steer");
+		mkdirSync(inboxes);
+	});
+	afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+	/** The root's arguments bubblewrap reads, from a file or the text. */
+	const rootOf = (text: string) => {
+		const file = /--args 3 3<'([^']+)'/.exec(text)?.[1];
+		return file
+			? readFileSync(file, "utf8").split("\0").join(" ")
+			: text.replaceAll("'", "");
+	};
+
+	it("are bound read-only over themselves where named, and nothing where not", () => {
+		const place = { home: "/home/someone", runtimeDir: RUNTIME };
+		const disk: Disk = {
+			kind: (path) => (path === "/var/lib/steer" ? "folder" : undefined),
+			entries: () => [],
+		};
+		const args = fenceArgs({ ...place, steerInboxes: "/var/lib/steer" }, disk);
+		const at = args.indexOf("/var/lib/steer");
+		expect(args[at - 1], "the inboxes were bound writable").toBe("--ro-bind");
+		expect(args[at + 1]).toBe("/var/lib/steer");
+		expect(fenceArgs(place, disk)).not.toContain("/var/lib/steer");
+	});
+
+	it("are read-only in pi-fence's strict run, from the variable the machine sets", () => {
+		const made = fenceRunText(
+			{ kind: "strict", folder: join(base, "work"), words: ["true"] },
+			{
+				env: { PATH: "/bin", MYCELIUM_STEER_INBOXES: inboxes },
+				home: join(base, "home"),
+				platform: "linux",
+				sandbox: {
+					kind: "fence",
+					bwrap: "/bin/bwrap",
+					landrun: "/bin/landrun",
+					grants: GRANTING_NONE,
+				},
+			},
+		);
+		if (!("text" in made)) throw new Error(JSON.stringify(made));
+		expect(rootOf(made.text)).toContain(`--ro-bind ${inboxes} ${inboxes}`);
+	});
+
+	it("are read-only in the bubblewrap fence, from the variable the machine sets", () => {
+		const wrap = wrapFor(
+			{
+				kind: "fence",
+				bwrap: "/bin/bwrap",
+				landrun: "/bin/landrun",
+				grants: GRANTING_NONE,
+			},
+			{
+				cwd: join(base, "work"),
+				env: { PATH: "/bin", MYCELIUM_STEER_INBOXES: inboxes },
+			},
+			join(base, "home"),
+		);
+		const made = wrap ? wrap("true") : "";
+		expect(rootOf(made)).toContain(`--ro-bind ${inboxes} ${inboxes}`);
+	});
+});

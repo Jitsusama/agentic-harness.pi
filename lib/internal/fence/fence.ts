@@ -129,6 +129,22 @@ function workerFolderArgs(
 	return exists(folder) ? ["--ro-bind", folder, folder] : [];
 }
 
+/**
+ * The steer inboxes a room's node names bound read-only over themselves,
+ * where it names them: they lie outside pi's state folder, in a folder
+ * the lanes' account shares to read them, so bound writable, as `/` is,
+ * a command could write the person's answer to its own session's gated
+ * call, which the gate would take as his (council 000010, A).
+ */
+function steerFolderArgs(
+	folder: string | undefined,
+	exists: (path: string) => boolean,
+): string[] {
+	return folder !== undefined && exists(folder)
+		? ["--ro-bind", folder, folder]
+		: [];
+}
+
 import { type Worktrees, writtenWorktrees } from "./fence-worktrees.ts";
 
 /** The value of `PI_SANDBOX` that asks for the fence. */
@@ -312,6 +328,11 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly workerSocket?: string;
 	/**
+	 * The steer inboxes the machine's node names, kept read-only
+	 * (`lib/mesh/worker-socket.ts`).
+	 */
+	readonly steerInboxes?: string;
+	/**
 	 * nix-offload's door for agents' builds, when the machine has one,
 	 * which Nix is reached through in place of the sandboxes' door
 	 * (`fence-nix-door.ts`).
@@ -483,6 +504,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		// First, so the fence's own mounts inside go over it, writable.
 		...frozenRuntimeArgs(unfencedCompileRoots(place), disk),
 		...workerFolderArgs(place.workerSocket, exists),
+		...steerFolderArgs(place.steerInboxes, exists),
 	];
 	const granted = grantArgs(place.grants, disk);
 	if (place.runtimeDir) {
