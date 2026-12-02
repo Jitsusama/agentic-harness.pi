@@ -12,6 +12,7 @@ import {
 	readlinkSync,
 	rmSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -35,7 +36,11 @@ describe("nix-offload's grant folder, before the fence", () => {
 		home = mkdtempSync(join(tmpdir(), "grant-folder-"));
 		folder = join(home, GRANT_FOLDER);
 	});
-	afterEach(() => rmSync(home, { recursive: true, force: true }));
+	afterEach(() => {
+		const state = dirname(dirname(folder));
+		if (lstatSync(state, { throwIfNoEntry: false })) chmodSync(state, 0o700);
+		rmSync(home, { recursive: true, force: true });
+	});
 
 	/** A link where nix-offload's own folder goes, leading into the cache. */
 	function plantOffloadLink() {
@@ -44,6 +49,19 @@ describe("nix-offload's grant folder, before the fence", () => {
 		mkdirSync(dirname(dirname(folder)), { recursive: true });
 		symlinkSync(cache, dirname(folder));
 	}
+
+	/**
+	 * That link, in a folder made read-only, so it can't be set aside: only
+	 * nix-offload's own folder is given its mode back. afterEach gives this
+	 * one back, so the home folder can be removed.
+	 */
+	function plantStuckOffloadLink() {
+		plantOffloadLink();
+		chmodSync(dirname(dirname(folder)), 0o500);
+	}
+
+	/** Root moves past a read-only folder, so it never meets a stuck link. */
+	const asRoot = process.getuid?.() === 0;
 
 	it("is the folder the hidden list empties whole", () => {
 		expect(FENCE_HIDDEN.home).toContain(`${GRANT_FOLDER}/`);
@@ -140,28 +158,66 @@ describe("nix-offload's grant folder, before the fence", () => {
 	});
 
 	// Council 000054, B: every grant nix-offload writes outside goes
-	// through a link at its own folder, which hiding inside never stops.
-	it("refuses, rather than hides, while a link stands at nix-offload's own folder", () => {
-		plantOffloadLink();
+	// through a link at its own folder, which hiding inside never stops;
+	// refusing at once let one fenced command stop every one after it
+	// (council 000151, B), so it is set aside.
+	it.each([
+		["a link", plantOffloadLink],
+		[
+			"a file",
+			() => {
+				mkdirSync(dirname(dirname(folder)), { recursive: true });
+				writeFileSync(dirname(folder), "planted");
+			},
+		],
+	])("sets %s at nix-offload's own folder aside, and settles", (_, plant) => {
+		plant();
 
-		expect(settleGrantFolder(home)).toBe("planted");
-		const said = offloadHidden(home);
-		expect(said).toHaveProperty("refused");
-		expect("refused" in said && said.refused).toContain(
-			"~/.local/state/nix-offload/ holding it",
-		);
+		expect(settleGrantFolder(home, () => 42)).toBe("settled");
+
 		expect(
-			lstatSync(dirname(folder)).isSymbolicLink(),
-			"the link is left for its owner",
-		).toBe(true);
+			lstatSync(dirname(folder), { throwIfNoEntry: false }),
+			"left for nix-offload's home module to make again",
+		).toBe(undefined);
+		expect(
+			readdirSync(dirname(dirname(folder))).filter((name) =>
+				name.startsWith("nix-offload.set-aside-42-"),
+			),
+			"kept aside, unguessably named",
+		).toHaveLength(1);
 	});
+
+	it("refuses, rather than hides, while a link at nix-offload's own folder can't be set aside", () => {
+		plantOffloadLink();
+		const stuck = () => {
+			throw Object.assign(new Error("kept"), { code: "EPERM" });
+		};
+
+		expect(settleGrantFolder(home, Date.now, stuck)).toBe("planted");
+		expect(lstatSync(dirname(folder)).isSymbolicLink(), "the link stands").toBe(
+			true,
+		);
+	});
+
+	it.skipIf(asRoot)(
+		"says nix-offload's own folder in its refusal while a link there can't be set aside",
+		() => {
+			plantStuckOffloadLink();
+
+			const said = offloadHidden(home);
+			expect(said).toHaveProperty("refused");
+			expect("refused" in said && said.refused).toContain(
+				"~/.local/state/nix-offload/ holding it",
+			);
+		},
+	);
 
 	// Council 000054, C: each place a fence is laid refuses before any
 	// text is made, so nothing runs past the link.
-	it.each(["linux", "darwin"] as const)(
+	it.skipIf(asRoot).each(["linux", "darwin"] as const)(
 		"refuses the %s strict fence's text while a link stands where grants go",
 		(platform) => {
-			plantOffloadLink();
+			plantStuckOffloadLink();
 			const work = join(home, "work");
 			mkdirSync(work, { recursive: true });
 
@@ -194,26 +250,30 @@ describe("nix-offload's grant folder, before the fence", () => {
 		},
 	);
 
-	it("refuses every command a session's fence wraps while a link stands where grants go", () => {
-		plantOffloadLink();
-		const run = join(home, "run");
-		mkdirSync(run);
-		const fence = linuxFence(
-			(program) => ({ bwrap: "/bin/bwrap", landrun: "/bin/landrun" })[program],
-		);
+	it.skipIf(asRoot)(
+		"refuses every command a session's fence wraps while a link stands where grants go",
+		() => {
+			plantStuckOffloadLink();
+			const run = join(home, "run");
+			mkdirSync(run);
+			const fence = linuxFence(
+				(program) =>
+					({ bwrap: "/bin/bwrap", landrun: "/bin/landrun" })[program],
+			);
 
-		const text =
-			wrapFor(
-				fence,
-				{ cwd: home, env: { XDG_RUNTIME_DIR: run } },
-				home,
-			)?.("true") ?? "";
+			const text =
+				wrapFor(
+					fence,
+					{ cwd: home, env: { XDG_RUNTIME_DIR: run } },
+					home,
+				)?.("true") ?? "";
 
-		// Quoted for the shell, whose quoting splits each apostrophe.
-		expect(text).toContain("next grant would be written through it");
-		expect(text, "it ends refused").toMatch(/exit 126$/);
-		expect(text, "no fence is laid").not.toContain("/bin/bwrap");
-	});
+			// Quoted for the shell, whose quoting splits each apostrophe.
+			expect(text).toContain("next grant would be written through it");
+			expect(text, "it ends refused").toMatch(/exit 126$/);
+			expect(text, "no fence is laid").not.toContain("/bin/bwrap");
+		},
+	);
 
 	it("hides nix-offload's whole folder where a folder was made meanwhile", () => {
 		mkdirSync(dirname(folder), { recursive: true });

@@ -19,8 +19,11 @@
  * first, and a link that still stands where the grants go refuses the
  * command: hiding the folder inside hides nothing of where nix-offload,
  * outside, would write its next grant through it (council 000106, A).
- * A link or file at nix-offload's own folder refuses too, since every
- * grant would be written through it (council 000054, B).
+ * A link or file of this account's at nix-offload's own folder is set
+ * aside too, since every grant would be written through it (council
+ * 000054, B), and refuses only where it can't be: refusing at once let
+ * one fenced command stop every fenced command after it (council
+ * 000151, B). nix-offload's home module makes its folder again.
  */
 
 import { randomBytes } from "node:crypto";
@@ -48,11 +51,12 @@ const OWNER_ALL = 0o700;
  * Set aside a link of this account's at `home`'s grant folder and make
  * the folder where it is missing and nix-offload's folder stands, first
  * giving that folder back the owner's write and search where it is this
- * account's. Another account's link is left, since only its owner may
- * move it, and so is a link or file at nix-offload's own folder, which
- * holds its key, so either refuses rather than hides. It never throws, so an unreadable folder hides rather than
- * refuses every command after. `move` is `renameSync` unless a test
- * stands in a move that fails.
+ * account's. A link or file of this account's at nix-offload's own
+ * folder is set aside the same way. Another account's is left, since
+ * only its owner may move it, so it refuses rather than hides. It never
+ * throws, so an unreadable folder hides rather than refuses every
+ * command after. `move` is `renameSync` unless a test stands in a move
+ * that fails.
  */
 export function settleGrantFolder(
 	home: string,
@@ -72,8 +76,18 @@ export function settleGrantFolder(
 	if (parent === undefined) return "settled";
 	// A link or file at nix-offload's own folder leads every grant written
 	// outside through it, which hiding the folder inside never stops, so
-	// it refuses as a link at the grant folder does (council 000054, B).
-	if (!parent.isDirectory()) return "planted";
+	// it is set aside, or refuses where it can't be (council 000054, B).
+	if (!parent.isDirectory()) {
+		if (!ownedHere(parent.uid)) return "planted";
+		try {
+			move(offload, setAside(offload, now));
+			return "settled";
+		} catch {
+			// Kept from moving, or moved meanwhile: whatever stands there now
+			// says which, and a folder made meanwhile is unproved.
+			return standing(offload, "settled");
+		}
+	}
 	if (ownedHere(parent.uid) && (parent.mode & OWNER_ALL) !== OWNER_ALL) {
 		try {
 			chmodSync(offload, (parent.mode & 0o7777) | OWNER_ALL);
@@ -94,10 +108,7 @@ export function settleGrantFolder(
 	try {
 		if (stat) {
 			if (!ownedHere(stat.uid)) return "planted";
-			move(
-				folder,
-				`${folder}.set-aside-${now()}-${randomBytes(4).toString("hex")}`,
-			);
+			move(folder, setAside(folder, now));
 		}
 		mkdirSync(folder, { mode: OWNER_ALL });
 		return "settled";
@@ -108,11 +119,20 @@ export function settleGrantFolder(
 	}
 }
 
-/** What a failed settling leaves at `folder`: a link or file still there is planted. */
-function standing(folder: string): GrantFolder {
+/** A name nobody can guess beside `path`, to set what stands there aside under. */
+function setAside(path: string, now: () => number): string {
+	return `${path}.set-aside-${now()}-${randomBytes(4).toString("hex")}`;
+}
+
+/**
+ * What a failed settling leaves at `folder`: a link or file still there
+ * is planted, a folder hides, and nothing at all is `gone`.
+ */
+function standing(folder: string, gone: GrantFolder = "hide"): GrantFolder {
 	try {
 		const left = lstatSync(folder, { throwIfNoEntry: false });
-		return left === undefined || left.isDirectory() ? "hide" : "planted";
+		if (left === undefined) return gone;
+		return left.isDirectory() ? "hide" : "planted";
 	} catch {
 		// Unreadable now: nothing is proved standing, so it hides whole.
 		return "hide";
@@ -134,7 +154,7 @@ export function offloadHidden(
 			return { alsoHidden: [OFFLOAD_FOLDER] };
 		case "planted":
 			return {
-				refused: `something not a folder stands at ~/${GRANT_FOLDER}, or at ~/${OFFLOAD_FOLDER} holding it, and can't be moved aside, so nix-offload's next grant would be written through it; nothing fenced runs until it is removed`,
+				refused: `something not a folder stands at ~/${GRANT_FOLDER}, or at ~/${OFFLOAD_FOLDER} holding it, and can't be set aside, so nix-offload's next grant would be written through it; nothing fenced runs until it is removed`,
 			};
 	}
 }
