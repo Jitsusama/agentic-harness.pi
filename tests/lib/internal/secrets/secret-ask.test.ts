@@ -325,6 +325,34 @@ describe("askRoute", () => {
 		);
 		expect("refused" in route, "no folder to file in").toBe(true);
 	});
+
+	it("sends the ask home from a worker of a node elsewhere where nothing answers asks, fenced or not", () => {
+		for (const fenced of [true, false]) {
+			expect(
+				askRoute({ fenced, runtimeDir, worker: true }, machine({})),
+				`fenced: ${fenced}`,
+			).toEqual({ home: true });
+		}
+		expect(
+			askRoute({ fenced: false, runtimeDir: undefined, worker: true }),
+			"with no runtime folder",
+		).toEqual({ home: true });
+	});
+
+	it("files here on a worker where something answers asks, held to the fence as anywhere", () => {
+		const answering = machine({ [socket]: "" });
+
+		expect(
+			askRoute({ fenced: true, runtimeDir, worker: true }, answering),
+		).toEqual({ folder: "/run/user/1000/secret-asks" });
+		const unfenced = askRoute(
+			{ fenced: false, runtimeDir, worker: true },
+			answering,
+		);
+		expect("refused" in unfenced && unfenced.refused).toMatch(
+			/outside the agent fence/,
+		);
+	});
 });
 
 describe("runsPasswords", () => {

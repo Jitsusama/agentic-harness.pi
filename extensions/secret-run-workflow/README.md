@@ -35,6 +35,22 @@ The wait is handed off after a minute, as a long command is
 The ask is taken back the moment its call is stopped, its job is stopped
 or its session ends, and once its answer is read.
 
+## From Another Machine
+
+A session that is a worker of a node elsewhere, on a machine where
+nothing answers asks, sends its ask home rather than refusing it
+(`lib/internal/secrets/ask-home.ts`). The ask stands as a want of kind
+`secret-ask` whose whole ask is the JSON `scripts/pi-room-ask.ts` reads,
+in plain ASCII so a want's cleaning can't change it. The node at home
+files it there, where Joel answers it in his launcher's Asks as any
+other, and carries the line the script printed back as the want's
+answer. The command runs at home, in an empty folder with Joel's home
+out of reach, never on the asking machine, so such an ask names no
+folder and needs no fence around the asker. The want is lowered when
+its answer comes, when it's stopped or when its time runs out, which is
+home's sign to take the ask back. It's never shown among what waits on
+Joel, since the ask itself is.
+
 ## What It Refuses
 
 - Any ask while the session's commands run outside the agent fence, since
@@ -47,4 +63,7 @@ or its session ends, and once its answer is read.
 - Anything the daemon would refuse, before it's written: a variable a
   command's start reads, an empty command, more than 30 minutes, a why
   longer than one line.
-- Any ask on a machine where neither daemon answers asks.
+- Any ask on a machine where neither daemon answers asks, unless the
+  session is a worker of a node elsewhere, whose ask goes home.
+- An ask sent home that names a folder, runs past what a want's whole
+  ask may hold, or holds words that read as a credential.

@@ -33,6 +33,17 @@ describe("what the agent hears of an answer", () => {
 		expect(text).toContain("Don't ask again");
 	});
 
+	it("says a refusal at home before Joel saw a line as that, not as his no", () => {
+		const text = answerText({
+			state: "refused",
+			why: "refused before it reached Joel: its command names gcloud, which changes a cloud",
+		});
+
+		expect(text).toBe(
+			"The ask was refused before it reached Joel: its command names gcloud, which changes a cloud. Joel saw nothing of it.",
+		);
+	});
+
 	it("says any other end and that nothing ran", () => {
 		expect(
 			answerText({ state: "expired", why: "nobody answered in 10 minutes" }),
