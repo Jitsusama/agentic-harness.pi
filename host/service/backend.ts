@@ -591,19 +591,21 @@ export function hostBackend(options: {
 		} catch (error) {
 			// Not let go, so no hold's pi is started: the claim and its note
 			// are undone, and it is held here to resume as before (council
-			// 000119, A). A drop that never ran leaves it held already. One
-			// the roster can't hold again keeps its note, so the host's next
-			// start still finds it rather than holding it nowhere (council
-			// 000186, A).
-			let held = rostered(sessionId);
+			// 000119, A). Its note is settled only once the roster's disk holds
+			// it again: the roster's memory changes only after a write and its
+			// sync both succeed, so a drop whose write landed and whose sync
+			// threw leaves memory naming it and the disk not, and it is
+			// written again in its place (council 000013, A). One the roster
+			// can't write keeps its note, so the host's next start still finds
+			// it rather than holding it nowhere (council 000186, A).
+			let held = false;
 			let unheld = "";
-			if (!held) {
-				try {
-					await roster.hold(entry);
-					held = true;
-				} catch (holdError) {
-					unheld = messageOf(holdError);
-				}
+			try {
+				if (rostered(sessionId)) await roster.replace(sessionId, entry);
+				else await roster.hold(entry);
+				held = true;
+			} catch (holdError) {
+				unheld = messageOf(holdError);
 			}
 			handedAway.delete(sessionId);
 			if (held) handOff.settled(sessionId);
@@ -1196,6 +1198,16 @@ export function hostBackend(options: {
 			if (why === "released") engine.handsOn?.(sessionId);
 			if (running) await host.close(sessionId, asked, why === "released");
 			await roster.drop(sessionId);
+			// A hand-off it came back from and couldn't be held again from
+			// keeps its note, which would bring it back at the next start: an
+			// end settles it (council 000013, B).
+			try {
+				options.handOff?.settled(sessionId);
+			} catch (error) {
+				options.say?.(
+					`${sessionAddress(sessionId)} (${sessionId}): its hand-off's note couldn't be taken away (${messageOf(error)}), so this host's next start may bring it back`,
+				);
+			}
 			if (!running) {
 				// Said first: the roster has let it go, whatever its screen does.
 				options.say?.(endedLine(sessionId, `${asked}, held but not running`));

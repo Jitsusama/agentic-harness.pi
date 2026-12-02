@@ -3,6 +3,7 @@
  * Long because every case drives the one fake hand-off and host built above, which a split would copy.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +20,7 @@ import {
 	type WakeHandOff,
 } from "../../../host/service/wake-hand-off.ts";
 import type { RosterEntry } from "../../../lib/core/session/roster.ts";
+import { rosterPath } from "../../../lib/core/session/roster.ts";
 import { writerHold } from "../../../lib/internal/session/writer-hold.ts";
 
 const KEY = "work-background";
@@ -293,18 +295,16 @@ describe("a message's wake of a parked background conversation", () => {
 
 	// Council 000186, A: a roster that let it go and then couldn't hold it
 	// again lost its note too, so a restart found it nowhere.
-	it("keeps its hand-off noted when the roster let it go and can't hold it again", async () => {
+	it("keeps its hand-off noted when the roster can't be written again", async () => {
 		const fake = engine();
 		const { handOff, started, notes } = handing();
 		const said: string[] = [];
 		const backend = backendWith(fake, handOff, said);
 		const sessionId = await parked(backend);
-		const drop = roster.drop.bind(roster);
-		vi.spyOn(roster, "drop").mockImplementationOnce(async (id) => {
-			await drop(id);
-			throw new Error("the roster's write failed");
-		});
-		vi.spyOn(roster, "hold").mockRejectedValueOnce(
+		vi.spyOn(roster, "drop").mockRejectedValueOnce(
+			new Error("the roster's write failed"),
+		);
+		vi.spyOn(roster, "replace").mockRejectedValueOnce(
 			new Error("the disk is full"),
 		);
 
@@ -313,6 +313,58 @@ describe("a message's wake of a parked background conversation", () => {
 		expect(started, "no hold's pi was started").toEqual([]);
 		expect([...notes.keys()], "its note was kept").toEqual([sessionId]);
 		expect(said.join("\n")).toContain("its hand-off still noted");
+	});
+
+	// Council 000013, A: the roster's memory changes only once its write
+	// and sync both succeed, so a drop whose write landed and whose sync
+	// threw leaves memory naming it and the disk not.
+	it("writes it back to the roster's disk when a drop's write landed and its sync threw", async () => {
+		const fake = engine();
+		const { handOff, started, notes } = handing();
+		const backend = backendWith(fake, handOff);
+		const sessionId = await parked(backend);
+		const path = rosterPath(KEY, join(dir, "rosters"));
+		const onDisk = () =>
+			(
+				JSON.parse(readFileSync(path, "utf8")) as {
+					sessions: { sessionId: string }[];
+				}
+			).sessions.map((one) => one.sessionId);
+		vi.spyOn(roster, "drop").mockImplementationOnce(async (id) => {
+			const written = JSON.parse(readFileSync(path, "utf8")) as {
+				sessions: { sessionId: string }[];
+			};
+			written.sessions = written.sessions.filter((one) => one.sessionId !== id);
+			writeFileSync(path, JSON.stringify(written));
+			throw new Error("the roster's sync failed");
+		});
+
+		await backend.wake(sessionId, true);
+
+		expect(started, "no hold's pi was started").toEqual([]);
+		expect(onDisk(), "the disk names it again").toContain(sessionId);
+		expect([...notes.keys()], "its note settled once held").toEqual([]);
+	});
+
+	// Council 000013, B: a note kept for the next start would bring back
+	// a conversation the person closed meanwhile.
+	it("settles a kept hand-off's note when it is closed", async () => {
+		const fake = engine();
+		const { handOff, notes } = handing();
+		const backend = backendWith(fake, handOff);
+		const sessionId = await parked(backend);
+		vi.spyOn(roster, "drop").mockRejectedValueOnce(
+			new Error("the roster's write failed"),
+		);
+		vi.spyOn(roster, "replace").mockRejectedValueOnce(
+			new Error("the disk is full"),
+		);
+		await backend.wake(sessionId, true);
+		expect([...notes.keys()]).toEqual([sessionId]);
+
+		await backend.execute({ v: 1, id: "c", op: "close", sessionId });
+
+		expect([...notes.keys()], "its note settled by the close").toEqual([]);
 	});
 
 	// Council 000097, B: a timeout or a late failure may leave a hold
