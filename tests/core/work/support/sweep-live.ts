@@ -156,16 +156,19 @@ export async function setUp() {
 	const sweep = (
 		claims: SweepClaims = [],
 		wentWithFinishedWork?: (gitDir: string) => boolean,
-		signs: Pick<
-			SweepDeps,
-			| "sessionFolders"
-			| "busyAmong"
-			| "mergedHeads"
-			| "lockWaitMs"
-			| "lockWaitEveryMs"
-			| "betweenIdleTakes"
-			| "awake"
-			| "stopsJudgingAt"
+		signs: Partial<
+			Pick<
+				SweepDeps,
+				| "sessionFolders"
+				| "busyAmong"
+				| "mergedHeads"
+				| "lockWaitMs"
+				| "lockWaitEveryMs"
+				| "betweenIdleTakes"
+				| "awake"
+				| "stopsJudgingAt"
+				| "exec"
+			>
 		> = {},
 	) =>
 		sweepEndedTrees({

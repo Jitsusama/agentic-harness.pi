@@ -807,6 +807,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleStood === undefined
 			? {}
 			: { idleStood: outcome.idleStood }),
+		...(outcome.endedStood === undefined
+			? {}
+			: { endedStood: outcome.endedStood }),
 		...(outcome.endedLeft === undefined
 			? {}
 			: { endedLeft: outcome.endedLeft }),
