@@ -33,6 +33,7 @@ import {
 } from "../../../lib/internal/quest/reopening/reopen.ts";
 import {
 	SESSION_MARK,
+	type Settled,
 	settleHere,
 } from "../../../lib/internal/quest/reopening/reopen-in-place.ts";
 import {
@@ -516,10 +517,24 @@ async function spawnNaming(
 		spawned.resumedSessionId ??
 		resumedBy(spawned.command)?.id ??
 		sessionResumedBy(spawned.command);
+	// A restart replaces the session's window rather than adding one: one
+	// a holder runs is left, one held parked is woken in its own window,
+	// and a dead one's windows are closed first. It is settled before any
+	// host is asked, since a host that adopted a log a holder still runs
+	// would give it a second writer (council 000096, A). A command of the
+	// caller's own that resumes in another form is a restart too (council
+	// 000024, C). One held on another machine is that machine's to settle.
+	if (
+		restartAsked &&
+		!params.dryRun &&
+		(machine === undefined || isThisMachine(machine))
+	) {
+		const settled = await settleHere([restartAsked]);
+		const held = settledAnswer(settled, restartAsked, cwd, spawned.command);
+		if (held) return held;
+	}
 	const byHost = await askHost(
-		heldOn !== undefined &&
-			isThisMachine(heldOn) &&
-			restartAsked === undefined,
+		heldOn !== undefined && isThisMachine(heldOn) && restartAsked === undefined,
 	);
 	if ("result" in byHost) return byHost.result;
 	const settingNote = byHost.terminalNote;
@@ -628,12 +643,8 @@ async function spawnNaming(
 			autoloadQuestId: questIdForSpawn,
 		});
 	};
-	// A restart replaces the session's window rather than adding one: one
-	// a holder runs is left, one held parked is woken in its own window,
-	// and a dead one's windows are closed first. Landing here, however
-	// placed, it is settled before anything starts, since a second pi on
-	// one log would split it. A command of the caller's own that resumes in
-	// another form is a restart too (council 000024, C).
+	// A restart, settled above before any host was asked; landing here,
+	// however placed, it is never started held beside itself.
 	const restarting =
 		resumedSessionId ?? resumedBy(command)?.id ?? sessionResumedBy(command);
 	const restartsHere =
@@ -699,28 +710,6 @@ async function spawnNaming(
 		}
 		trustNote = ` ${failed}, so it opened in a window instead.${trustPrompt}${instead.terminalNote}`;
 		heldFailed = failed;
-	}
-	if (restarting && !params.dryRun) {
-		const settled = await settleHere([restarting]);
-		const hosting = settled.hosted.find((one) => one.session === restarting);
-		if (hosting) return reachedInHost(restarting, hosting.hold);
-		if (settled.running.includes(restarting)) {
-			return ok(
-				`Session ${restarting} is already running under its holder, so nothing was opened.`,
-				{ how: "running", sessionId: restarting, cwd, command },
-			);
-		}
-		if (settled.woken.includes(restarting)) {
-			return ok(
-				`Woke session ${restarting} in its own window, where its holder kept it parked.`,
-				{ how: "woken", sessionId: restarting, cwd, command },
-			);
-		}
-		if (settled.parked.includes(restarting)) {
-			return refuse(
-				`Session ${restarting} is held parked, and its holder can't be woken from here; a key in its window wakes it. Nothing was opened, since a second pi on one log would split it.`,
-			);
-		}
 	}
 	// A kitty window of plain pi is the launcher's to open, so one placer
 	// orders every pi window on the screen; it opens here when it doesn't
@@ -891,4 +880,34 @@ async function spawnNaming(
 		autoloadQuestId: questIdForSpawn,
 		...(token ? { firstWordsKey: token } : {}),
 	});
+}
+
+/**
+ * The answer for a restart its settling found running or held already,
+ * by a host or a holder, so nothing more is opened on its log; none for
+ * one to reopen, whose dead windows the settling closed.
+ */
+function settledAnswer(
+	settled: Settled,
+	session: string,
+	cwd: string,
+	command: string,
+): QuestResult | undefined {
+	const hosting = settled.hosted.find((one) => one.session === session);
+	if (hosting) return reachedInHost(session, hosting.hold);
+	if (settled.running.includes(session))
+		return ok(
+			`Session ${session} is already running under its holder, so nothing was opened.`,
+			{ how: "running", sessionId: session, cwd, command },
+		);
+	if (settled.woken.includes(session))
+		return ok(
+			`Woke session ${session} in its own window, where its holder kept it parked.`,
+			{ how: "woken", sessionId: session, cwd, command },
+		);
+	if (settled.parked.includes(session))
+		return refuse(
+			`Session ${session} is held parked, and its holder can't be woken from here; a key in its window wakes it. Nothing was opened, since a second pi on one log would split it.`,
+		);
+	return undefined;
 }

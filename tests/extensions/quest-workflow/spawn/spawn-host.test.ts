@@ -1286,6 +1286,12 @@ describe("spawn into a host", () => {
 			});
 			expect(received[1]).toMatchObject({ op: "adopt", sessionFile: log });
 			expect(said(result)).not.toContain("starts held as its cell");
+			// The machine it landed on was the one the quest's needs asked for,
+			// not the plain spawn's of the case before (council 000096, B).
+			expect(
+				JSON.stringify(node.asked),
+				"the quest's needs went to the node",
+			).toMatch(/reach.{0,6}home/);
 		} finally {
 			await node.close();
 		}
