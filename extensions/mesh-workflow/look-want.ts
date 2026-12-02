@@ -32,6 +32,9 @@ export const SEEN = "seen";
 /** The customType of the message telling a session the person's pick. */
 export const LOOK_PICKED = "mesh-look-picked";
 
+/** What a look's want says opens with, before the look's title. */
+export const LOOK_SAID = "Look: ";
+
 /** The parts of a look said in the want's whole ask, before what opens. */
 const LOOK_LINES = ["happened", "matters"] as const;
 
@@ -140,7 +143,7 @@ export function raiseLook(
 	// Taken only once the person answers, long after the raise returned.
 	const lower: () => void = wants.raise(
 		"approval",
-		`Look: ${look.title}`,
+		`${LOOK_SAID}${look.title}`,
 		new Date(),
 		{
 			choices: choicesOf(look),

@@ -28,7 +28,7 @@ import {
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
 import { type Answer, answer, type Local, peers } from "./local.ts";
 import { reach } from "./reach.ts";
-import { lastedText, WANTING } from "./said.ts";
+import { lastedText, wantingOf } from "./said.ts";
 import { stopsText } from "./stop.ts";
 
 export async function join(
@@ -509,7 +509,7 @@ function wantsText(present: readonly Presence[]): string {
 	const lines = present.flatMap((one) =>
 		one.wants && one.addresses[0]
 			? [
-					`${one.addresses[0]}: ${WANTING[one.wants.kind]} since ${clock({ at: one.wants.since })}: ${one.wants.said}`,
+					`${one.addresses[0]}: ${wantingOf(one.wants)} since ${clock({ at: one.wants.since })}: ${one.wants.said}`,
 				]
 			: [],
 	);

@@ -26,6 +26,7 @@ import {
 	saidFrom,
 	unreadSaid,
 } from "../../../lib/mesh/said-to.ts";
+import { LOOK_SAID } from "../look-want.ts";
 import { lastedText } from "./said.ts";
 
 /** How long the node's listing of cells may take to answer. */
@@ -247,7 +248,12 @@ export function needLine(need: Need, now: number): string {
 			? ""
 			: `, waiting ${lastedText(now - Date.parse(need.since))}`;
 	const about = need.title ? ` (${need.title})` : "";
-	return `${need.name}${where}${waited}: ${need.asks || "needs you"}${about}`;
+	// A room's look comes as a want, said as the look it is (WCJQSG, 2
+	// December); the cells listing carries only its line.
+	const asks = need.asks.startsWith(LOOK_SAID)
+		? `shows you a look, ${need.asks.slice(LOOK_SAID.length)}`
+		: need.asks || "needs you";
+	return `${need.name}${where}${waited}: ${asks}${about}`;
 }
 
 /** One look on the person's list, on a line. */
