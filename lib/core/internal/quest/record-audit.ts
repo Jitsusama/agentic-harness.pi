@@ -27,6 +27,7 @@ import {
 	attachmentCitations,
 	attachmentProblem,
 	questRecordPath,
+	SHARED_NOTES_ATTACHMENT,
 } from "./record.ts";
 
 /** What a quest folder holds that its record should not. */
@@ -37,7 +38,10 @@ export interface RecordAudit {
 	readonly attachments: { rel: string; problem: AttachmentProblem }[];
 	/** Links into `attachments/` that name no attachment. */
 	readonly broken: { document: string; target: string }[];
-	/** Attachments no document cites, which the backup leaves out. */
+	/**
+	 * Attachments no document cites, which the backup leaves out, apart
+	 * from each machine's notes for the others, which none need cite.
+	 */
 	readonly uncited: string[];
 }
 
@@ -113,7 +117,9 @@ export function auditQuestRecord(questDir: string): RecordAudit {
 		strays: strays.sort(),
 		attachments: problems.sort((a, b) => compare(a.rel, b.rel)),
 		broken,
-		uncited: attachments.filter((rel) => !cited.has(rel)).sort(),
+		uncited: attachments
+			.filter((rel) => !cited.has(rel) && !SHARED_NOTES_ATTACHMENT.test(rel))
+			.sort(),
 	};
 }
 

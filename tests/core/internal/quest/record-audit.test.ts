@@ -100,6 +100,19 @@ describe("auditQuestRecord", () => {
 		]);
 	});
 
+	it("asks no document to cite a machine's notes for the others", () => {
+		put("attachments/notes-from-optimus.json", "{}\n");
+		put("attachments/notes-from-optimus.md");
+		put("attachments/kept/notes-from-optimus.json", "{}\n");
+		put("attachments/notes-from-.json", "{}\n");
+
+		expect(auditQuestRecord(questDir).uncited).toEqual([
+			"attachments/kept/notes-from-optimus.json",
+			"attachments/notes-from-.json",
+			"attachments/notes-from-optimus.md",
+		]);
+	});
+
 	it("keeps the Journey and counts what it cites", () => {
 		put("attachments/notes.md");
 		put(
