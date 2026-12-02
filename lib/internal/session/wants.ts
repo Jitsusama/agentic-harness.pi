@@ -78,6 +78,23 @@ export interface WantChoice {
 	readonly description?: string;
 }
 
+/**
+ * The look an ask stands for, when a session on a machine no launcher
+ * reads raised its look as a want (look-want.ts): what it opens, as a
+ * look on the list has it, so the launcher can draw it as a look rather
+ * than read it out of the want's words (Y2YBTS, 2 December).
+ */
+export interface WantLook {
+	/** What opens it: pr, page, file, diff or terminal. */
+	readonly kind: string;
+	readonly target: string;
+	readonly title: string;
+	readonly thread?: string;
+}
+
+/** The longest any part of a want's look may be and still be read. */
+export const LOOK_PART_CHARS = 2000;
+
 /** The choices an ask offers, as the ask tool has them. */
 export interface WantAsk {
 	readonly choices: readonly WantChoice[];
@@ -85,6 +102,24 @@ export interface WantAsk {
 	readonly recommended?: string;
 	/** Whether an answer in the person's own words is taken. */
 	readonly allowOther?: boolean;
+	/** The look this ask answers, when it was raised for one. */
+	readonly look?: WantLook;
+}
+
+/**
+ * A want's look read from outside, or nothing when it is not one: each
+ * part a string no longer than {@link LOOK_PART_CHARS}, and kind, target
+ * and title not empty.
+ */
+export function lookFrom(value: unknown): WantLook | undefined {
+	if (typeof value !== "object" || value === null) return undefined;
+	const { kind, target, title, thread } = value as Record<string, unknown>;
+	const part = (one: unknown): one is string =>
+		typeof one === "string" && one.length <= LOOK_PART_CHARS;
+	if (!(part(kind) && part(target) && part(title))) return undefined;
+	if (kind === "" || target === "" || title === "") return undefined;
+	if (thread !== undefined && !part(thread)) return undefined;
+	return { kind, target, title, ...(thread === undefined ? {} : { thread }) };
 }
 
 /** An answer given away from the panel: one of its choices, or words. */
@@ -95,7 +130,10 @@ export type GivenAnswer =
 /** An ask's choices read from outside, or nothing when they are not. */
 export function askFrom(value: unknown): WantAsk | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { choices, recommended, allowOther } = value as Record<string, unknown>;
+	const { choices, recommended, allowOther, look } = value as Record<
+		string,
+		unknown
+	>;
 	if (!Array.isArray(choices)) return undefined;
 	const read: WantChoice[] = [];
 	for (const one of choices) {
@@ -118,7 +156,12 @@ export function askFrom(value: unknown): WantAsk | undefined {
 		choices: read,
 		...(typeof recommended === "string" ? { recommended } : {}),
 		...(typeof allowOther === "boolean" ? { allowOther } : {}),
+		...lookPart(lookFrom(look)),
 	};
+}
+
+function lookPart(look: WantLook | undefined): { look?: WantLook } {
+	return look === undefined ? {} : { look };
 }
 
 /** An answer given away from a panel, read from outside. */
@@ -340,7 +383,23 @@ function choicesOf(ask: AskedWant): WantAsk {
 		})),
 		...(ask.recommended === undefined ? {} : { recommended: ask.recommended }),
 		...(ask.allowOther === undefined ? {} : { allowOther: ask.allowOther }),
+		...lookPart(unscrubbed(ask.look)),
 	};
+}
+
+/**
+ * The look as said on the bus, or none when a part of it holds what the
+ * scrub would cut: a presence is read by every peer, and a target cut
+ * would open nothing, so such a look is said only in the want's words,
+ * which are scrubbed.
+ */
+function unscrubbed(look: WantLook | undefined): WantLook | undefined {
+	const read = lookFrom(look);
+	if (read === undefined) return undefined;
+	const parts = [read.kind, read.target, read.title, read.thread ?? ""];
+	return parts.every((part) => scrubSecrets(part).text === part)
+		? read
+		: undefined;
 }
 
 /** Whether `ask` takes `given`: a choice it offers, or words it allows. */

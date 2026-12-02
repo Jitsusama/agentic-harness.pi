@@ -13,7 +13,8 @@
  * One want stands per kind (wants.ts), so a look raised while a gate's
  * approval waits says the newer of the two until one is answered, then
  * the other again. A look that takes the person's own words takes them
- * here too.
+ * here too. The want's ask carries the look itself, what it opens and
+ * its title, so a launcher can draw it as a look.
  */
 
 import { sessionCell } from "../../lib/core/session/index.ts";
@@ -144,6 +145,13 @@ export function raiseLook(
 		{
 			choices: choicesOf(look),
 			...(look.wants?.words === true ? { allowOther: true } : {}),
+			// The look itself, so a launcher draws it as one (Y2YBTS).
+			look: {
+				kind: look.kind,
+				target: look.target,
+				title: look.title,
+				...(thread === undefined ? {} : { thread }),
+			},
 			take(given) {
 				// Told before it is lowered, so a pick that can't be told leaves
 				// the want standing to be answered again.
