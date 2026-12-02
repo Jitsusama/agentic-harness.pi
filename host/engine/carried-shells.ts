@@ -60,6 +60,7 @@ import {
 	deadlineOff,
 	isCarriedShell,
 	stopCarried,
+	turnsRead,
 } from "../../lib/internal/shell/carried.ts";
 import { namesCall } from "../../lib/internal/shell/darwin-ps.ts";
 import {
@@ -338,6 +339,8 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 		options.stop ?? ((work: CarriedShell) => stopCarried(work, { platform }));
 	const recorded = options.recorded ?? (() => strayKeptJobs());
 	const carried: KeptCall[] = [];
+	// Each call's turn, kept once read, since its mark goes with its job.
+	const turns = turnsRead();
 
 	/**
 	 * Drop from `carried` each call of `calls` that ended, keeping one not
@@ -393,7 +396,7 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 		for (const job of await recorded()) {
 			if ((await runs(job.work)) !== true || holds(job.session)) continue;
 			// A call still waiting its turn has spent none of its limit.
-			const deadline = await deadlineOff(job.work);
+			const deadline = await deadlineOff(job.work, turns.beganOff);
 			const due = Math.min(
 				deadline ?? Number.POSITIVE_INFINITY,
 				job.work.startedAt + RECORD_SPARED_FOR_MS,
@@ -429,7 +432,7 @@ export function carriedShells(options: CarriedShellsOptions): CarriedShells {
 				settled.add(keptAs(call));
 				continue;
 			}
-			const deadline = await deadlineOff(call.work);
+			const deadline = await deadlineOff(call.work, turns.beganOff);
 			const due = Math.min(
 				deadline ?? Number.POSITIVE_INFINITY,
 				call.at + STRAY_FOR_MS,

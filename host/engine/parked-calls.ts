@@ -49,6 +49,7 @@ import {
 	isCarriedShell,
 	provedCall,
 	stopCarried,
+	turnsRead,
 	withinWatch,
 } from "../../lib/internal/shell/carried.ts";
 import { endRead, rollIfFullOff } from "../../lib/internal/shell/kept.ts";
@@ -91,10 +92,23 @@ export { CALLS_WATCHED_MS };
 export async function callRuns(
 	work: CarriedShell,
 	now: number = Date.now(),
+	read: (path: string) => Promise<number | undefined> = beganAtOff,
 ): Promise<boolean> {
-	const began = work.turn ? await beganAtOff(work.turn.began) : undefined;
+	const began = work.turn ? await read(work.turn.began) : undefined;
 	if (!withinWatch(work, now, () => began)) return false;
 	return (await endRead(work.keep)) === undefined && alive(work.pid, work.mark);
+}
+
+/**
+ * {@link callRuns} for one watch, each turn's mark kept once read, since
+ * the queue deletes it with its job while the call may run on.
+ */
+export function callsRunning(): (
+	work: CarriedShell,
+	now?: number,
+) => Promise<boolean> {
+	const turns = turnsRead();
+	return (work, now = Date.now()) => callRuns(work, now, turns.beganOff);
 }
 
 /**
@@ -225,7 +239,7 @@ export function watchCarriedCalls(watch: CallsWatch): () => void {
 	const runs =
 		watch.unrecorded !== undefined
 			? () => false
-			: (watch.runs ?? ((work: CarriedShell) => callRuns(work)));
+			: (watch.runs ?? callsRunning());
 	const now = watch.now ?? Date.now;
 	let wait = watch.wakeAgainMs ?? CALLS_WAKE_AGAIN_MS;
 	let nextAt = Number.NEGATIVE_INFINITY;

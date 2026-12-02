@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	unlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -559,6 +560,21 @@ describe("carried shells", () => {
 			expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
 		});
 
+		// The queue deletes a job's mark with the job, while its call may run on.
+		it("keeps one's limit from the turn once its mark is gone", async () => {
+			const began = join(stateDir, "j1.began");
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			keptEarlier(call(shell("m1", { turn: { began, leftMs: 60_000 } })));
+			const look = watched(() => false);
+			await look();
+			expect(stopped, "within its limit from the turn").toEqual([]);
+			unlinkSync(began);
+			now += 60_000;
+			await look();
+			expect(stopped, "at its limit from the turn").toHaveLength(1);
+		});
+
 		describe("a call recorded as it ran, whose pi has gone", () => {
 			const stray = (work: CarriedShell, session = "s1"): KeptJob => ({
 				session,
@@ -617,6 +633,23 @@ describe("carried shells", () => {
 				await look();
 				expect(stopped, "at its limit from the turn").toEqual([work]);
 				expect(said).toEqual([expect.stringMatching(/its time limit passed/)]);
+			});
+
+			it("keeps its limit from the turn once its mark is gone", async () => {
+				const began = join(stateDir, "j1.began");
+				writeFileSync(began, "");
+				utimesSync(began, new Date(now), new Date(now));
+				const work = shell("m1", {
+					startedAt: now,
+					turn: { began, leftMs: 60_000 },
+				});
+				const look = watched(() => false, { recorded: () => [stray(work)] });
+				await look();
+				expect(stopped, "within its limit from the turn").toEqual([]);
+				unlinkSync(began);
+				now += 60_000;
+				await look();
+				expect(stopped, "at its limit from the turn").toEqual([work]);
 			});
 
 			// The kept folder is read off the thread the host's conversations

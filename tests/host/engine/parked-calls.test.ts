@@ -7,6 +7,7 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	unlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -17,6 +18,7 @@ import {
 	CALLS_WAKE_AGAIN_MOST_MS,
 	CALLS_WATCHED_MS,
 	callRuns,
+	callsRunning,
 	carriedCalls,
 	keepCarriedCalls,
 	watchCarriedCalls,
@@ -131,6 +133,28 @@ describe("whether a carried call still runs", () => {
 			).toBe(true);
 			expect(
 				await callRuns(queued, now + 60_000),
+				"at its limit from the turn",
+			).toBe(false);
+		},
+	);
+
+	// The queue deletes a job's mark with the job, while its call may run on.
+	it.runIf(linux)(
+		"keeps its limit from the turn once its mark is gone, as a watch reads it",
+		async () => {
+			const now = Date.now();
+			const began = `${live.work.keep}.began`;
+			writeFileSync(began, "");
+			utimesSync(began, new Date(now), new Date(now));
+			const queued = { ...live.work, turn: { began, leftMs: 60_000 } };
+			const runs = callsRunning();
+			expect(
+				await runs(queued, now + 59_000),
+				"within its limit from the turn",
+			).toBe(true);
+			unlinkSync(began);
+			expect(
+				await runs(queued, now + 60_000),
 				"at its limit from the turn",
 			).toBe(false);
 		},

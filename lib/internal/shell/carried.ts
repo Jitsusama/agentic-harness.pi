@@ -249,6 +249,32 @@ export async function beganAtOff(path: string): Promise<number | undefined> {
 	}
 }
 
+/** The turns' marks a watch has read, each kept once read. */
+export interface TurnsRead {
+	/** When the mark at `path` was written, as {@link beganAt}, kept once read. */
+	began(path: string): number | undefined;
+	/** {@link TurnsRead.began}, read off the thread. */
+	beganOff(path: string): Promise<number | undefined>;
+}
+
+/**
+ * A watch's reading of the turns' marks, which keeps each once read:
+ * the queue deletes a job's mark with the job, and a call that runs on
+ * after that keeps its limit rather than losing it.
+ */
+export function turnsRead(): TurnsRead {
+	const seen = new Map<string, number>();
+	const kept = (path: string, at: number | undefined): number | undefined => {
+		if (at !== undefined) seen.set(path, at);
+		return at;
+	};
+	return {
+		began: (path) => seen.get(path) ?? kept(path, beganAt(path)),
+		beganOff: async (path) =>
+			seen.get(path) ?? kept(path, await beganAtOff(path)),
+	};
+}
+
 /**
  * When a call's time limit runs out: its deadline, or for one carried
  * before its turn, the time it had left from its turn's mark, and none
@@ -264,13 +290,14 @@ export function deadlineOf(
 	return at === undefined ? undefined : at + work.turn.leftMs;
 }
 
-/** {@link deadlineOf}, its mark read off the thread. */
+/** {@link deadlineOf}, its mark read off the thread by `began`. */
 export async function deadlineOff(
 	work: Pick<CarriedShell, "deadline" | "turn">,
+	began: (path: string) => Promise<number | undefined> = beganAtOff,
 ): Promise<number | undefined> {
 	if (work.deadline !== undefined || work.turn === undefined)
 		return work.deadline;
-	const at = await beganAtOff(work.turn.began);
+	const at = await began(work.turn.began);
 	return deadlineOf(work, () => at);
 }
 
@@ -334,6 +361,7 @@ export function watchCarried(
 	const now = options.now ?? Date.now;
 	const isAlive = options.alive ?? alive;
 	const stop = options.stop ?? stopCarried;
+	const turns = turnsRead();
 	let settle: (end: CarriedEnd) => void = () => {};
 	const ended = new Promise<CarriedEnd>((resolve) => {
 		settle = resolve;
@@ -365,7 +393,7 @@ export function watchCarried(
 			);
 			return;
 		}
-		const deadline = deadlineOf(work);
+		const deadline = deadlineOf(work, turns.began);
 		if (deadline !== undefined && now() >= deadline) {
 			stop(work);
 			done({ how: "timed-out", output: outputOf(work.keep) });

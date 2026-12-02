@@ -5,7 +5,13 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	mkdtempSync,
+	rmSync,
+	unlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,6 +28,7 @@ import {
 	type MacReading,
 	provedCall,
 	stopCarried,
+	turnsRead,
 	watchCarried,
 	withinWatch,
 } from "../../../../lib/internal/shell/carried.ts";
@@ -203,6 +210,27 @@ describe("whether a call is still within its watch", () => {
 			"its limit from the mark, off the thread",
 		).toBe(6_000);
 	});
+
+	// The queue deletes a job's mark with the job, while its call may run on.
+	it("keeps a turn's mark once read, after the mark is gone", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "carried-turn-"));
+		made.push(folder);
+		const mark = join(folder, "j1.began");
+		const turns = turnsRead();
+		expect(turns.began(mark), "not written").toBeUndefined();
+		writeFileSync(mark, "");
+		utimesSync(mark, new Date(5_000), new Date(5_000));
+		expect(turns.began(mark), "written").toBe(5_000);
+		unlinkSync(mark);
+		expect(turns.began(mark), "kept once gone").toBe(5_000);
+		expect(await turns.beganOff(mark), "kept, off the thread").toBe(5_000);
+		const other = join(folder, "j2.began");
+		writeFileSync(other, "");
+		utimesSync(other, new Date(7_000), new Date(7_000));
+		expect(await turns.beganOff(other), "read off the thread").toBe(7_000);
+		unlinkSync(other);
+		expect(turns.began(other), "kept once gone, read off it").toBe(7_000);
+	});
 });
 
 describe("a carried call's watch", () => {
@@ -281,6 +309,39 @@ describe("a carried call's watch", () => {
 			"timed-out",
 		);
 		expect(stopped, "its work was killed once").toEqual([queued]);
+	});
+
+	it("keeps its limit from the turn once its mark is gone", async () => {
+		const work = await carried();
+		const began = `${work.keep}.began`;
+		writeFileSync(began, "");
+		utimesSync(began, new Date(5000), new Date(5000));
+		const queued = { ...work, turn: { began, leftMs: 1000 } };
+		let at = 5500;
+		let looks = 0;
+		let looked: () => void = () => {};
+		const aLookOn = new Promise<void>((resolve) => {
+			looked = resolve;
+		});
+		const watch = watchCarried(queued, new AbortController().signal, {
+			everyMs: QUICK,
+			alive: () => {
+				looks += 1;
+				// The look after the mark went, whose limit is read just after.
+				if (looks === 2) looked();
+				return true;
+			},
+			now: () => at,
+			stop: () => {},
+		});
+		// Its first look, as the watch started, read the mark.
+		unlinkSync(began);
+		at = 6000;
+		await aLookOn;
+		watch.handed();
+		expect((await watch.ended).how, "at its limit from the turn").toBe(
+			"timed-out",
+		);
 	});
 
 	it("lets it run on when it moves again", async () => {
