@@ -344,16 +344,22 @@ describe("a message's wake of a parked background conversation", () => {
 		expect(said.join("\n")).toContain("can't be read");
 	});
 
-	// Council 000037, C: an unreadable list strands nothing until a restart.
-	it("reads the list again while it can't be read, resuming here once it names no hold", async () => {
+	// Council 000037, C: an unreadable list strands nothing until a restart;
+	// council 000121, A, and 000162, D: nor is it given up on while the host
+	// runs, so more looks than the cap there was still resume it.
+	it("reads the list again for as long as it can't be read, resuming here once it names no hold", async () => {
 		const fake = engine();
-		const answers: (boolean | undefined)[] = [undefined, undefined, false];
+		const UNREADABLE_LOOKS = 35;
+		const answers: (boolean | undefined)[] = [
+			...Array.from({ length: UNREADABLE_LOOKS }, () => undefined),
+			false,
+		];
 		const { handOff, notes } = handing({
 			start: () => Promise.reject(new Error("timed out")),
 			runs: "unread",
 		});
 		handOff.runs = async () => (answers.length > 1 ? answers.shift() : false);
-		const backend = backendWith(fake, handOff, [], 20);
+		const backend = backendWith(fake, handOff, [], 1);
 		const sessionId = await parked(backend);
 
 		await backend.wake(sessionId, true);
@@ -391,6 +397,120 @@ describe("a message's wake of a parked background conversation", () => {
 			sessionId,
 		);
 		expect(said.join("\n")).toContain("hold that never took it");
+	});
+
+	// Council 000162, A: a recheck due during a stop would resume it into
+	// the host being disposed.
+	it("looks at nothing once the host stops, leaving its record for the next start", async () => {
+		const fake = engine();
+		const { handOff, notes } = handing({ runs: false });
+		const looks = vi.spyOn(handOff, "runs");
+		const backend = backendWith(fake, handOff, [], 20);
+		const sessionId = await parked(backend);
+
+		await backend.wake(sessionId, true);
+		const before = looks.mock.calls.length;
+		await backend.settled();
+		// A span in which its recheck, due after 20 ms, must look at nothing.
+		await new Promise((done) => setTimeout(done, 150));
+
+		expect(looks.mock.calls.length, "no look after the stop").toBe(before);
+		expect(
+			fake.resume,
+			"never resumed into the stopping host",
+		).not.toHaveBeenCalled();
+		expect([...notes.keys()], "its record kept").toContain(sessionId);
+	});
+
+	// Council 000162, B: an adopt reading mycelium beside a recheck could
+	// take it back while the recheck resumes it too.
+	it("takes back by an adopt in its turn, after a recheck reading mycelium", async () => {
+		const conversation = {
+			sessionId: randomUUID(),
+			file: join(dir, "raced.jsonl"),
+			cwd: "/work",
+		};
+		const fake = engine({ prepare: vi.fn(async () => conversation) });
+		const { handOff } = handing({ runs: false });
+		let answer: (runs: boolean) => void = () => undefined;
+		let reading = false;
+		const looks = vi.spyOn(handOff, "runs");
+		const backend = backendWith(fake, handOff, [], 20);
+		const { sessionId } = parseOpenResult(
+			await backend.execute({
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: "/work",
+				attended: false,
+			}),
+		);
+		await host.stop(sessionId, "parked while idle");
+		await backend.wake(sessionId, true);
+		looks.mockImplementation(
+			() =>
+				new Promise((done) => {
+					reading = true;
+					answer = done;
+				}),
+		);
+		await vi.waitFor(() => expect(reading, "the recheck reads").toBe(true), {
+			timeout: 5000,
+		});
+
+		const adopting = backend.execute({
+			v: 1,
+			id: "a",
+			op: "adopt",
+			sessionFile: conversation.file,
+			attended: false,
+		});
+		answer(false);
+
+		await expect(adopting, "the recheck took it first").rejects.toThrow(
+			"already held",
+		);
+		await vi.waitFor(() => expect(fake.resume).toHaveBeenCalledOnce(), {
+			timeout: 5000,
+		});
+		expect(looks, "one read, the recheck's").toHaveBeenCalledTimes(2);
+	});
+
+	// Council 000162, C: an adopt that takes it back ends nothing it kept.
+	it("says an end asked while it was handed away wasn't done once it is adopted", async () => {
+		const conversation = {
+			sessionId: randomUUID(),
+			file: join(dir, "ended.jsonl"),
+			cwd: "/work",
+		};
+		const fake = engine({ prepare: vi.fn(async () => conversation) });
+		const { handOff } = handing({ runs: false });
+		const said: string[] = [];
+		const backend = backendWith(fake, handOff, said, 60_000);
+		const { sessionId } = parseOpenResult(
+			await backend.execute({
+				v: 1,
+				id: "o",
+				op: "open",
+				cwd: "/work",
+				attended: false,
+			}),
+		);
+		await host.stop(sessionId, "parked while idle");
+		await backend.wake(sessionId, true);
+		await expect(
+			backend.execute({ v: 1, id: "c", op: "close", sessionId }),
+		).rejects.toThrow("closed as asked");
+
+		await backend.execute({
+			v: 1,
+			id: "a",
+			op: "adopt",
+			sessionFile: conversation.file,
+			attended: false,
+		});
+
+		expect(said.join("\n")).toContain("was not done");
 	});
 
 	// Council 000037, F: letting it go would close the window under the person.

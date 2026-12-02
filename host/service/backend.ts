@@ -312,7 +312,9 @@ export interface HostBackend extends ControlBackend {
 	wake(sessionId: string, byMessage?: boolean): Promise<void>;
 	/**
 	 * Once every wake and end under way has finished, so a stop parks what
-	 * they leave rather than racing a resume into a host it disposes.
+	 * they leave rather than racing a resume into a host it disposes. Only
+	 * a stop asks it: a hand-off's recheck due after it looks at nothing,
+	 * leaving its record for the next start.
 	 */
 	settled(): Promise<void>;
 	/**
@@ -450,6 +452,8 @@ export function hostBackend(options: {
 	// Each conversation a wake handed to a hold of its own, so an end asked
 	// of it after says where it went rather than that it was never here.
 	const handedAway = new Map<string, RosterEntry>();
+	// Set once a stop waits for the backend to settle.
+	let stopping = false;
 	// Each of those whose hold isn't listed yet, looked at again a recheck
 	// apart, and the end asked of one meanwhile, kept for that look: no
 	// hold had, it ends as asked rather than resuming (council 000037, C).
@@ -645,9 +649,13 @@ export function hostBackend(options: {
 			endedAway.delete(sessionId);
 		};
 		const again = async (): Promise<boolean> => {
-			// Taken back meanwhile, by an adopt here: nothing is left to look at.
-			if (!rechecking.has(sessionId)) return false;
+			// Taken back meanwhile, by an adopt here, or the host is stopping,
+			// which leaves its record for the next start (council 000162, A):
+			// nothing is left to look at.
+			if (!rechecking.has(sessionId) || stopping) return false;
 			const runs = await handOff.runs(entry);
+			// Read again after the wait, which a stop may have begun during.
+			if (!rechecking.has(sessionId) || stopping) return false;
 			if (runs === true) {
 				const ended = endedAway.get(sessionId);
 				handOff.settled(sessionId);
@@ -683,6 +691,7 @@ export function hostBackend(options: {
 			return true;
 		};
 		setTimeout(() => {
+			if (stopping) return;
 			inTurn(sessionId, again)
 				.then((resumes) => (resumes ? wake(sessionId) : undefined))
 				.catch((error: unknown) =>
@@ -837,13 +846,18 @@ export function hostBackend(options: {
 		beginning += 1;
 		try {
 			if (another) await options.admitAnother?.();
-			heldElsewhere(request);
 			// Before a child's adopt too, which this host's start never sees
 			// (council 000121, C).
 			const handed = handedBack(request);
 			// Awaited only when there is one, so a begin with none starts in the
 			// same turn it was asked, as its repeats rely on.
-			if (handed !== undefined) await takenBack(handed);
+			if (handed !== undefined)
+				// In its turn, so a recheck of it never reads mycelium beside
+				// this and resumes it too (council 000162, B).
+				await inTurn(handed.sessionId, () => takenBack(handed));
+			// After the take-back, so one a recheck resumed meanwhile is refused
+			// as held here.
+			heldElsewhere(request);
 			if (children?.opens()) return await inChild(children, request, taken);
 			return await started(request);
 		} finally {
@@ -1027,16 +1041,24 @@ export function hostBackend(options: {
 		const { sessionId } = entry;
 		if (!(handedAway.has(sessionId) && options.handOff)) return;
 		const runs = await options.handOff.runs(entry);
+		// Taken back, or resumed by a recheck, while the list was read.
+		if (!handedAway.has(sessionId)) return;
 		if (runs !== false)
 			throw new Error(
 				runs
 					? `Conversation ${sessionId} was handed to a hold of its own, which still runs it; end it there before opening it here`
 					: `Conversation ${sessionId} was handed to a hold of its own, and mycelium's holds can't be read to say it no longer runs there, so it isn't opened here beside it`,
 			);
+		const ended = endedAway.get(sessionId);
 		handedAway.delete(sessionId);
 		rechecking.delete(sessionId);
 		endedAway.delete(sessionId);
 		options.handOff.settled(sessionId);
+		// Council 000162, C: the end its refusal promised is never done now.
+		if (ended !== undefined)
+			options.say?.(
+				`${sessionAddress(sessionId)} (${sessionId}): opened here again, so the end asked of it while it was handed away (${ended}) was not done`,
+			);
 	}
 
 	// Undoing a failed start that fails too is said, and the start's own
@@ -1161,6 +1183,9 @@ export function hostBackend(options: {
 			became.set(previousId, { next: nextId, at });
 		},
 		async settled() {
+			// Asked by a stop: a recheck due after it looks at nothing, so no
+			// resume races the host's dispose (council 000162, A).
+			stopping = true;
 			while (turns.size > 0) await Promise.all(turns.values());
 		},
 		async execute(request) {
