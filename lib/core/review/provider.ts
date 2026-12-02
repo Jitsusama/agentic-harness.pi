@@ -300,6 +300,11 @@ export interface AuthoringFacet {
 	close(ref: ChangeRef, comment?: string): Promise<void>;
 	reopen?(ref: ChangeRef): Promise<void>;
 	merge(ref: ChangeRef, request: MergeRequest): Promise<MergeOutcome>;
+	/**
+	 * Ask these people or teams to review. It throws, naming who was
+	 * asked and who wasn't, unless the change lists every one of them
+	 * afterwards, since a backend can accept a request it didn't carry out.
+	 */
 	requestReviewers?(ref: ChangeRef, actors: string[]): Promise<void>;
 	/**
 	 * Ask CI to run again, optionally naming one pipeline.
