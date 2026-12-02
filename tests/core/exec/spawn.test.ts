@@ -80,6 +80,13 @@ const LOOK_AGAIN_MS = 5;
  */
 const STANDS_AT_MOST_S = 20;
 
+/**
+ * How long a stepped case may take: past its longest look, so a case
+ * stuck at a step fails saying what it never saw, and its body has ended
+ * before the next case's clock and steps exist for it to drive.
+ */
+const STEPPED_CASE_MS = (STANDS_AT_MOST_S + 10) * 1000;
+
 /** The exit of a stepped shell nobody let on. */
 const NEVER_LET_ON = 99;
 
@@ -384,7 +391,9 @@ describe("a command that will not finish", () => {
 	});
 });
 
-describe("a command whose clock the case moves", () => {
+describe("a command whose clock the case moves", {
+	timeout: STEPPED_CASE_MS,
+}, () => {
 	// The child is real, so what the clock hears is what a pipe carries;
 	// its timers and its reading of the time are fake, so each span it
 	// counts is the one the case sets, and a loaded machine only slows it.
@@ -512,6 +521,8 @@ describe("a command whose clock the case moves", () => {
 		vi.advanceTimersByTime(800);
 		steps.goOn();
 		await steps.said(CAME);
+		// Its `back` is written before the next step, so it is read by now.
+		await steps.reached(2);
 		vi.advanceTimersByTime(400);
 		steps.goOn();
 
