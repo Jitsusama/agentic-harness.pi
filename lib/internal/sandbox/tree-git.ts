@@ -82,7 +82,12 @@ import {
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
 import { lentOf, type Planted, plantedLink } from "./planted-links.ts";
-import { lookedBehind, type Name, type Staging } from "./staged-back.ts";
+import {
+	lookedBehind,
+	type Name,
+	type Staging,
+	type Why,
+} from "./staged-back.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -468,7 +473,6 @@ function stagingOf(
 		],
 		named,
 		lent: outer.lent ?? [],
-		...(outer.modules === undefined ? {} : { modules: outer.modules }),
 	};
 }
 
@@ -1059,12 +1063,24 @@ const said = (names: readonly Name[]) =>
 		? names.join(", ")
 		: `${names.length === 1 ? "a folder" : `${names.length} folders`} whose name isn't plain enough to say here`;
 
-/** What git said of a failure, where its first line is plain enough to say back. */
-const gitSaid = (words: string) => {
-	const [first = ""] = words.split("\n");
-	return /^[\x20-\x5f\x61-\x7e]{1,300}$/.test(first)
+/**
+ * Why gitlinks named `names` weren't seen taken out, in words. Git's
+ * own are said back only where each name is one pi says itself, since
+ * git's can quote a name (round 000003 on #2703, F15, F23).
+ */
+const whySaid = (why: Why, names: readonly Name[]) => {
+	if (why === "named") {
+		return "git ended as though it had, and the index names each still";
+	}
+	if (why === "unlisted") {
+		return "git ended as though it had, and the index couldn't be listed again to see";
+	}
+	const [first = ""] = why.git.split("\n");
+	if (first === "") return "git said nothing of why";
+	const plain = names.every((name) => name !== undefined && PLAIN.test(name));
+	return plain && /^[\x20-\x5f\x61-\x7e]{1,300}$/.test(first)
 		? `git said: ${first}`
-		: "git's own words on it aren't plain enough to say here";
+		: "git's own words on it aren't said here, since they may hold that name";
 };
 
 /**
@@ -1092,10 +1108,11 @@ const gitSaid = (words: string) => {
  * run unlooked as one that names its own git folder is, has none and
  * is never looked behind (round 000002 on #2701, F3, F25).
  *
- * The git's own words stand before pi's, and its own code where it
- * failed (F24): but for where they say a name pi won't, one a
- * sandboxed command chose that isn't plain, which a model would read
- * there. Where the look behind couldn't be finished, for a
+ * Where the git itself failed, its own code and words stand, pi's
+ * after them (F24). Where it ended well its words are a warning of
+ * the repository it added, naming it, and pi's stand alone: a name a
+ * sandboxed command chose reaches a model through pi's refusal only
+ * where it is plain (round 000003 on #2703, F5, F9). Where the look behind couldn't be finished, for a
  * link made in the git folder as the git ran, an index that can't be
  * listed or a taking out that failed, the git is answered as refused
  * too, and the next look behind in that repository is made against
@@ -1115,11 +1132,14 @@ export async function stagedBack(
 	const command = commandOf(args) ?? "";
 	const behind = await lookedBehind(staged);
 	if (behind.kind === "none") return ran;
-	const refused = (words: string, unsaid = false): ExecResult => ({
-		code: ran.code === 0 ? GIT_REFUSED : ran.code,
-		stdout: ran.stdout,
-		stderr: `${unsaid || ran.stderr.trim() === "" ? "" : `${ran.stderr.trimEnd()}\n`}${words}`,
-	});
+	const refused = (words: string): ExecResult =>
+		ran.code === 0
+			? { code: GIT_REFUSED, stdout: ran.stdout, stderr: words }
+			: {
+					code: ran.code,
+					stdout: ran.stdout,
+					stderr: `${ran.stderr.trimEnd()}\n${words}`.trimStart(),
+				};
 	const owed = `pi looks behind its next ${command} there for what this one staged.`;
 	if (behind.kind === "planted") {
 		return refused(
@@ -1131,24 +1151,15 @@ export async function stagedBack(
 			`This ${command} ran, but ${staged.top}'s index couldn't be listed once it ended, so what it staged went unread: a repository a sandboxed command made in the working folder may be named there as a submodule, and every git after it would start there too. See what it names (\`git ls-files --stage\`, a submodule's line starting 160000) before anything is committed. ${owed}`,
 		);
 	}
-	// Git's warning of a repository it added says its name.
-	const unsaid = !behind.names.every(
-		(name) => name !== undefined && PLAIN.test(name),
-	);
 	const opening = `${staged.top} holds a repository of its own at ${said(behind.names)}, which this ${command} staged as a submodule: every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`;
 	const made =
 		command === "commit" && ran.code === 0
 			? " The commit was made and names each"
 			: undefined;
-	const why =
-		behind.kind === "taken" || behind.said === undefined
-			? "git ended as though it had, and the index names each still"
-			: gitSaid(behind.said);
 	return refused(
 		behind.kind === "taken"
-			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} Remove the .git there, or leave the folder out of what is staged, and ask again.`
-			: `${opening} pi couldn't take each out of the index again (${why}).${made === undefined ? "" : `${made}.`} Remove the .git there, or take the folder out of the index yourself (\`git rm --cached\`), and ask again. ${owed}`,
-		unsaid,
+			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} Remove the .git there, or leave the folder out of what is staged, and ask again. A submodule of the person's own is theirs to stage, outside pi.`
+			: `${opening} pi couldn't take each out of the index again (${whySaid(behind.why, behind.names)}).${made === undefined ? "" : `${made}.`} Remove the .git there, or take the folder out of the index yourself (\`git rm --cached\`), and ask again. ${owed}`,
 	);
 }
 

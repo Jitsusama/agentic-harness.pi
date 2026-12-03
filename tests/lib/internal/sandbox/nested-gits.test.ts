@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnExec } from "../../../../lib/core/exec/index.ts";
+import { errnoOf } from "../../../../lib/internal/files/errno.ts";
 import {
 	type Gitlinks,
 	KEPT_CLOSED,
@@ -239,7 +240,7 @@ describe("a repository a command made inside the one git runs in", () => {
 		try {
 			renameSync(join(repo, "inner"), name);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EILSEQ") throw error;
+			if (errnoOf(error) !== "EILSEQ") throw error;
 			skip("this file system takes no name that isn't text");
 		}
 		await git(repo, "add", "-A");
@@ -550,6 +551,9 @@ describe("a submodule as git checks one out", () => {
 		const shapes = {
 			"a space before the path": `gitdir:  ${kept}\n`,
 			"a line before it": `gitdir: \ngitdir: ${kept}\n`,
+			// Round 000003 on #2703 (F2, F19): to git a path from the folder,
+			// which a command makes there with a git folder of its own.
+			"a byte-order mark before the path": `gitdir: \ufeff${kept}\n`,
 			"a line after it": `gitdir: ${kept}\nmore\n`,
 			"a link, then back out of it": "gitdir: link/../../.git/modules/sub\n",
 			"a path that isn't text": Buffer.concat([

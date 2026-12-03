@@ -124,10 +124,19 @@ const INSIDE = `${PART}(/${PART})*`;
  */
 const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; git "$@" ls-files --sparse --stage --full-name -z -- :/ || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -E '^(100644|100755|120000) [0-9a-f]+ [0-3]\t${INSIDE}$'`;
 
-/** Bytes as the text they spell, or nothing where they spell none. */
+/**
+ * Bytes as the text they spell, or nothing where they spell none.
+ * Byte for byte: a byte-order mark at the front is part of the text,
+ * as git takes it. Left out, a `.git` file naming a path behind one
+ * read as a submodule the fence keeps, and an index name behind one
+ * as the name without it (round 000003 on #2703, F1, F2, F8, F19,
+ * F20).
+ */
 export function textOf(bytes: Uint8Array): string | undefined {
 	try {
-		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+			bytes,
+		);
 	} catch {
 		return undefined;
 	}

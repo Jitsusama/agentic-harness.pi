@@ -123,13 +123,6 @@ function standsAt(
 	return gitDir !== undefined && inside(gitDir, modules) ? { gitDir } : "other";
 }
 
-/**
- * Whether a submodule the fence keeps stands at `folder`: one whose
- * git folder lies in `modules`, which no sandboxed command makes.
- */
-export const keptAt = (folder: string, modules: string | undefined) =>
-	typeof standsAt(folder, modules) === "object";
-
 /** How many submodules are read before git is refused rather than read on. */
 const MOST = 256;
 

@@ -4,7 +4,7 @@
  * names a path outside the tree. Real git throughout: what is judged
  * is whether a file outside the tree is written or read.
  */
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	cpSync,
@@ -517,9 +517,16 @@ describe("a git that waits its turn where a sandboxed command writes", () => {
 			const run = gitRun(cut, ["commit", "-q", "-m", "words"], fenced());
 			const bin = join(home, "bin");
 			mkdirSync(bin);
+			// The real one's place is read from a file, whatever it holds.
+			writeFileSync(
+				join(bin, "real"),
+				execFileSync("sh", ["-c", "command -v find"], {
+					encoding: "utf8",
+				}).trim(),
+			);
 			writeFileSync(
 				join(bin, "find"),
-				`#!/bin/sh\nPATH=${process.env.PATH} find "$@"\nexit 0\n`,
+				'#!/bin/sh\n"$(cat "$(dirname "$0")/real")" "$@"\nexit 0\n',
 				{ mode: 0o755 },
 			);
 
