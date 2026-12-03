@@ -37,7 +37,7 @@
  * responsible for `mkdir -p` when they first write.
  */
 import { execFileSync } from "node:child_process";
-import { lstatSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { realmSegments } from "./machine/realm.ts";
@@ -301,16 +301,39 @@ export function dataDir(slug: string): string {
 }
 
 /**
- * Where this machine's quests live by default: the folder
- * `PI_QUESTS_ROOT` names, or quests under the quest workflow's
- * data folder. A cloud room names a store its node and its
- * sessions both reach, since they run as two accounts and a
- * quest given to the room lands where the node writes.
+ * Where a cloud room's node keeps the quests a spawn shares to it. The
+ * node and the room's sessions run as two accounts, so a quest given to
+ * the room lands here rather than in the session's own home.
+ */
+const ROOM_QUESTS_ROOT =
+	"/world/node/share/pi/agentic-harness.pi/quest-workflow/quests";
+
+/**
+ * The quest store this machine shares with its node, when it has one:
+ * the folder `PI_QUESTS_ROOT` names, else a cloud room's node store
+ * where it exists, so a room whose image names none still finds the
+ * quests spawned onto it (9R6RA6, 2 December). The room's store is
+ * taken only by a session keeping its data in its own home's folder,
+ * in its machine's home realm: a test, a load check or another realm
+ * names a data folder of its own and keeps its quests apart.
+ */
+export function sharedQuestsRoot(
+	exists: (path: string) => boolean = existsSync,
+): string | undefined {
+	const named = process.env.PI_QUESTS_ROOT;
+	if (named) return named;
+	const ownData = xdgRoot("data") === join(homedir(), ".local", "share");
+	if (!ownData || realmSegments().length > 0) return undefined;
+	return exists(ROOM_QUESTS_ROOT) ? ROOM_QUESTS_ROOT : undefined;
+}
+
+/**
+ * Where this machine's quests live by default: the store it shares
+ * with its node (see {@link sharedQuestsRoot}), or quests under the
+ * quest workflow's data folder.
  */
 export function questsDir(): string {
-	return (
-		process.env.PI_QUESTS_ROOT || join(dataDir("quest-workflow"), "quests")
-	);
+	return sharedQuestsRoot() ?? join(dataDir("quest-workflow"), "quests");
 }
 
 /**
