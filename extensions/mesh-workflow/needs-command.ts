@@ -19,6 +19,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { cellLink } from "../../lib/mesh/cell-link.ts";
 import { clearLook, type Look, openLook } from "../../lib/mesh/looks/looks.ts";
+import { outsideTargetRefusal } from "../../lib/mesh/looks/target.ts";
 import type { Need } from "../../lib/mesh/needs.ts";
 import { oneLine } from "../../lib/mesh/one-line.ts";
 import type { SaidTo } from "../../lib/mesh/said-to.ts";
@@ -146,19 +147,16 @@ async function actOnLook(deps: NeedsDeps, look: Look): Promise<void> {
 /**
  * Why a look can't be opened from here, or nothing when it can. A look
  * file is read back as any process left it, so its target is checked
- * again: a pull request, page or diff opens only by a web address, and a
- * file only by an absolute path.
+ * again, by the rule a look read from another machine is held to (see
+ * outsideTargetRefusal), but for a terminal, which is gone to by its
+ * cell and never opened.
  */
 function unopenable(look: Look): string | undefined {
 	if (look.kind === "terminal") return undefined;
-	if (look.kind === "file") {
-		return look.target.startsWith("/")
-			? undefined
-			: `It wasn't opened: a file look opens only by an absolute path, not ${oneLine(look.target)}.`;
-	}
-	return /^https?:\/\//u.test(look.target)
-		? undefined
-		: `It wasn't opened: a ${look.kind} look opens only by a web address, not ${oneLine(look.target)}.`;
+	const refused = outsideTargetRefusal(look.kind, look.target);
+	return refused
+		? `It wasn't opened, not by ${oneLine(look.target)}: ${refused}`
+		: undefined;
 }
 
 /**
