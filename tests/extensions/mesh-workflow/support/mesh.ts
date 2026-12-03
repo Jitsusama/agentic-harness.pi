@@ -111,6 +111,28 @@ export function noNode(): NodeJS.ProcessEnv {
 	};
 }
 
+/** How a standing context's ledger entry is named, after its context. */
+const LEDGER = "-ledger";
+
+/** The event each prompt opens with, which every handler of it hears. */
+const PROMPT = "before_agent_start";
+
+/**
+ * A prompt's handlers each run, as pi runs them, on one event that
+ * carries the prompt's sections; the answer is the last one given, as
+ * the mesh's own handler comes after the advisory's standing context.
+ */
+function everyPrompt(before: Handler | undefined, handler: Handler): Handler {
+	return async (payload, ctx) => {
+		const event = {
+			systemPromptOptions: { sections: {} },
+			...(payload as object),
+		};
+		const earlier = await before?.(event, ctx);
+		return (await handler(event, ctx)) ?? earlier;
+	};
+}
+
 /** Start a session on the extension, with just enough of pi to run it. */
 export async function startSession(
 	env: NodeJS.ProcessEnv = {},
@@ -135,6 +157,8 @@ export async function startSession(
 	const emitted: [string, unknown][] = [];
 	const bus = new Map<string, ((data: unknown) => void)[]>();
 	const entries: { type: string; data: unknown }[] = [];
+	// A standing context's ledger, kept apart from the entries tests count.
+	const ledgers: { type: "custom"; customType: string; data: unknown }[] = [];
 	const lifecycle = new Map<string, Handler>();
 	const commands = new Map<string, Command>();
 	const renderers = new Map<string, Renderer>();
@@ -146,12 +170,20 @@ export async function startSession(
 	>();
 	const pi = {
 		on: (event: string, handler: Handler) =>
-			lifecycle.set(event, alongside(lifecycle, event, handler)),
+			lifecycle.set(
+				event,
+				event === PROMPT
+					? everyPrompt(lifecycle.get(event), handler)
+					: alongside(lifecycle, event, handler),
+			),
 		registerTool: (tool: { name: string }) =>
 			tools.set(tool.name, tool as never),
 		sendMessage: (message: Sent["message"], options?: unknown) =>
 			sent.push({ message, options }),
-		appendEntry: (type: string, data: unknown) => entries.push({ type, data }),
+		appendEntry: (type: string, data: unknown) =>
+			type.endsWith(LEDGER)
+				? ledgers.push({ type: "custom", customType: type, data })
+				: entries.push({ type, data }),
 		exec: (command: string, args: readonly string[]) =>
 			fixture.exec
 				? fixture.exec(command, args)
@@ -190,6 +222,7 @@ export async function startSession(
 			getSessionId: () => session,
 			getSessionFile: () => join(fixture.root, `${session}.jsonl`),
 			getBranch: () => branch,
+			getEntries: () => [...branch, ...ledgers],
 			// The branch read back from its last entry, as pi's walk reads it.
 			getLeafId: () => idOf(branch.at(-1)),
 			getEntry: (id: string) => branch.find((entry) => idOf(entry) === id),

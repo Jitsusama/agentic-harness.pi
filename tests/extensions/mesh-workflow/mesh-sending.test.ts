@@ -732,16 +732,17 @@ describe("sending", () => {
 		).toContain("Not sent: this asks for the person's hands");
 	});
 
-	// The note reaches the steward only through the peer's roles, so it is
-	// read off a message as delivered rather than off the note alone.
-	it("names the person's steward in the note a delivered message carries", async () => {
+	// The advisory reaches the steward only through the peer's roles, so
+	// it is read off the prompt once a message is delivered, rather than
+	// off the advisory alone.
+	it("names the person's steward in the advisory beside a delivered message", async () => {
 		onQuest();
 		writeFileSync(
 			join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
 			"---\nid: QEST-20261021-5GV2AH\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-10-21\nupdated: 2026-10-21\nsteward: true\n---\n# QEST-20261021-5GV2AH\n",
 		);
 		peer("session-s", ["5GV2AH"], []);
-		const { sent } = await startSession();
+		const { sent, fire } = await startSession();
 
 		fromElsewhere({ intent: "hold", text: "hold heavy builds" });
 
@@ -750,10 +751,10 @@ describe("sending", () => {
 				expect.stringContaining("hold heavy builds"),
 			),
 		);
-		expect(sent.map(({ message }) => message.content)).toContainEqual(
-			expect.stringContaining(
-				"otherwise to the person's steward, 5GV2AH, as a question (mesh_send to: person)",
-			),
+		const sections: Record<string, string> = {};
+		await fire("before_agent_start", { systemPromptOptions: { sections } });
+		expect(sections["mesh-advisory"]).toContain(
+			"otherwise to the person's steward, 5GV2AH, as a question (mesh_send to: person)",
 		);
 	});
 

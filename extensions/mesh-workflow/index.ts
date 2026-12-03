@@ -49,12 +49,14 @@ import { treeRecordDir } from "../../lib/internal/work-records.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { steerRoot } from "../../lib/mesh/steer-root.ts";
 import { waitingFolder } from "../../lib/mesh/waiting.ts";
+import { registerStandingContext } from "../../lib/prompt/standing.ts";
 import {
 	SUBAGENT_READY,
 	SUBAGENT_REGISTER_DEFAULT_EXTENSION,
 } from "../../lib/subagent/events.ts";
 import { dropEmptyMessages } from "../../lib/ui/no-empty-messages.ts";
 import { SETTLING, type Settling } from "./acts.ts";
+import { advisory, MESH_ADVISORY, personsPath } from "./delivery.ts";
 import { holdSessionLog } from "./held-log.ts";
 import { onBus } from "./peer/bus.ts";
 import { registerCommands } from "./peer/commands.ts";
@@ -68,7 +70,7 @@ import { onSessionStart } from "./peer/start.ts";
 import { createState } from "./peer/state.ts";
 import { createSteerer } from "./peer/steerer.ts";
 import { createWaits } from "./peer/waits.ts";
-import type { HubTiming } from "./tools/above.ts";
+import { type HubTiming, keptAbove } from "./tools/above.ts";
 
 export {
 	isEphemeral,
@@ -161,6 +163,10 @@ export function meshWorkflow(
 			waitCheckMs,
 			lookAgainMs,
 			hubTiming,
+		);
+		// What to do with a delivery, said once rather than after each.
+		registerStandingContext(pi, MESH_ADVISORY, () =>
+			advisory(keptAbove(m.peer?.orchestratedBy, m.hub), personsPath(m.peer)),
 		);
 		const handing = createHanding(m);
 		const waits = createWaits(m);

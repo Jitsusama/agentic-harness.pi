@@ -179,7 +179,7 @@ export function registerStandingContext(
 	let ledger: StandingContextLedger = {};
 
 	pi.on("session_start", async (_event, ctx: ExtensionContext) => {
-		ledger = getLastEntry<StandingContextLedger>(ctx, entry) ?? {};
+		ledger = getLastEntry<StandingContextLedger>(ctx, entry) ?? untold(ctx);
 	});
 
 	const section = sectionName(wording.customType);
@@ -225,6 +225,19 @@ export function registerStandingContext(
 		ledger = next;
 		pi.appendEntry(entry, ledger);
 	});
+}
+
+/**
+ * The ledger of a standing context a session has never been told: none
+ * for a session not yet talking, which freezes it into its prompt; for
+ * one under way, as a context a later install adds is, frozen on
+ * nothing, so its state is said as a message after the conversation
+ * rather than as a new section ahead of all of it, which would write
+ * the whole conversation into the cache again.
+ */
+function untold(ctx: ExtensionContext): StandingContextLedger {
+	const branch = ctx.sessionManager.getBranch() as readonly BranchEntry[];
+	return branch.some((e) => e.type === "message") ? { frozen: null } : {};
 }
 
 /**
