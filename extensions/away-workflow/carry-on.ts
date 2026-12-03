@@ -24,7 +24,12 @@
 import type { Notice } from "../../lib/internal/away/notify.ts";
 import type { PlanProgress } from "../../lib/internal/away/state.ts";
 import { endingOf } from "../../lib/internal/session/ending.ts";
+import {
+	type OwnWants,
+	sessionWants,
+} from "../../lib/internal/session/wants.ts";
 import { MAX_NUDGES, type RunSummary } from "./keep-going.ts";
+import { withdrawNotices } from "./notices.ts";
 
 /**
  * How long a run's end goes unanswered before the session carries on.
@@ -78,6 +83,24 @@ export function saysNothingLeft(text: string): boolean {
 }
 
 /**
+ * Take back this owner's question, and the desktop notice that reached
+ * the person with it, when a reply says nothing is left for them.
+ */
+export function takeBackOnNothingLeft(text: string, wanting: OwnWants): void {
+	if (!saysNothingLeft(text)) return;
+	wanting.settle("question");
+	void withdrawNotices(["asked"]);
+}
+
+/**
+ * Whether a question to the person still stands, however long ago it was
+ * asked: each carry-on while it does is told how to keep it standing.
+ */
+export function questionStands(): boolean {
+	return sessionWants().stands?.("question") ?? false;
+}
+
+/**
  * Whether to wait out a quiet stretch after this run, and carry on at
  * its end.
  */
@@ -103,7 +126,7 @@ export function carryOnText(
 	return [
 		`Nobody has answered for ${minutes} minutes, and ${progress.document} has ${open} open ${open === 1 ? "item" : "items"}.${next}`,
 		asked
-			? "Your question stands for the user, who has been reached at their desktop. Carry on with what does not need the answer, and make reversible choices yourself, saying what you chose. While it still needs their answer, end with `Blocked:` naming it, since a `Done:` or `Waiting:` line takes the question back."
+			? "Your question stands for the user, who has been reached at their desktop. Carry on with what does not need the answer, and make reversible choices yourself, saying what you chose. When nothing else within reach is left and it still needs their answer, end with `Blocked:` naming it, since a `Done:` or `Waiting:` line takes the question back."
 			: "Carry on with it. Make reversible choices yourself and say what you chose.",
 		"If the user asked you to stop or wait, do nothing and end with a last line starting `Blocked:` that says so. When nothing within your reach is left, end with `Done:`, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time it waits on.",
 	].join("\n");

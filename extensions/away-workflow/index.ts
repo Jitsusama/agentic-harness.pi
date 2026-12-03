@@ -113,8 +113,9 @@ import {
 	freshCarryOn,
 	lastLine,
 	QUIET_MS,
-	saysNothingLeft,
+	questionStands,
 	shouldWait,
+	takeBackOnNothingLeft,
 } from "./carry-on.ts";
 import {
 	HELD_BACK_ENTRY,
@@ -359,7 +360,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// A Waiting: line says nothing left needs the person, so a Blocked:
 		// ask before it is taken back however the run goes on: sent back,
 		// resting or past the nudging. Its notice may then come again.
-		if (saysNothingLeft(finished.lastText)) wanting.settle("question");
+		takeBackOnNothingLeft(finished.lastText, wanting);
 		if (ending === "waiting") {
 			wanting.settle("blocked");
 			void withdrawNotices(["blocked"]);
@@ -505,7 +506,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		job.onDelivered(() => {
 			if (pendingCarry === job) pendingCarry = undefined;
 		});
-		job.finish({ summary: carryOnText(progress, asked) });
+		job.finish({ summary: carryOnText(progress, asked || questionStands()) });
 	};
 
 	/**
@@ -684,8 +685,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			const finished = answerJobWait(ctx, ran);
 			if (!finished) return;
 			const asked = lastLine(finished.lastText);
-			// A Done: or Waiting: line takes back an earlier question (carry-on.ts).
-			if (saysNothingLeft(finished.lastText)) wanting.settle("question");
+			takeBackOnNothingLeft(finished.lastText, wanting);
 			if ((ctx.hasUI || hosted()) && asked && endsAsking(asked)) {
 				// Its line is the last of the reply; the launcher shows the whole.
 				wanting.say("question", asked, undefined, finished.lastText);

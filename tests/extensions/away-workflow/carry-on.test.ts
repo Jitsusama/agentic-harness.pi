@@ -92,7 +92,7 @@ describe("what the session is told", () => {
 		expect(
 			carryOnText(open, true),
 			"a Waiting: line would take a standing question back",
-		).toContain("While it still needs their answer, end with `Blocked:`");
+		).toContain("it still needs their answer, end with `Blocked:`");
 	});
 });
 

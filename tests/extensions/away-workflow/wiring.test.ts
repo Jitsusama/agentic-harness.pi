@@ -1387,6 +1387,20 @@ describe("carrying on when nobody answers", () => {
 		expect(pi.jobs[0]?.summary).toContain("Your question stands");
 	});
 
+	it("tells each carry-on the question stands, not only the first", async () => {
+		// Round 000007, A: a later carry-on ending Waiting: took back a
+		// question still open, never told how to keep it.
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Built it.\n\nShall I merge it?");
+		vi.advanceTimersByTime(QUIET_MS);
+		await pi.runEnds("Took the next item.");
+		vi.advanceTimersByTime(QUIET_MS);
+
+		expect(pi.jobs[1]?.summary).toContain("Your question stands");
+	});
+
 	it("does not carry on while a run is under way", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
