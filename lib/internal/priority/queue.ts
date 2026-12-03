@@ -324,13 +324,15 @@ function programsRun(step: string): string[] {
 
 /**
  * A shell given its commands as one quoted word after `-c`, as `bash -c
- * 'tec build //a:b'` and `sh -ec "nix build"` are, or any other quoted
- * string or escape, read past whole, so a shell named inside one, as
- * `echo "bash -c 'x y'"` names it, is never taken for one run. Each
- * option reads one way only.
+ * 'tec build //a:b'`, `sh -ec "nix build"`, `sh -ce 'make'`, `bash -O
+ * globstar -c 'x'` and `bash -c $'x'` are, or any other quoted string or
+ * escape, read past whole, so a shell named inside one, as `echo "bash
+ * -c 'x y'"` names it, is never taken for one run. An option read one way
+ * that the next word refutes ends there, so no reading backtracks far
+ * (lean 000004 on #2715, C).
  */
 const SHELL_BODIES =
-	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:ba|da|z|k)?sh(?:\s+-o\s+\w+|\s+--[\w-]+|\s+-[a-zA-Z]+)*?\s+-[a-zA-Z]*c\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*")|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
+	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+[\w-]+|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
 
 /** What stands for a shell's quoted word, to ask whether the shell runs it. */
 const BODY_MARK = "PI_SHELL_BODY";
@@ -346,6 +348,19 @@ const RUNS_BODY = new RegExp(
  */
 const MOST_BODIES = 8;
 const MOST_SHELLS_DEEP = 3;
+
+/** The escapes `$'...'` reads that the queue cares for; any other stands for itself. */
+const ANSI_ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t" };
+
+/** A shell's quoted word as the shell reads it. */
+function unquoted(body: string): string {
+	if (body.startsWith("'")) return body.slice(1, -1);
+	if (body.startsWith("$'"))
+		return body
+			.slice(2, -1)
+			.replace(/\\([\s\S])/g, (_, one: string) => ANSI_ESCAPES[one] ?? one);
+	return body.slice(1, -1).replace(/\\([\\"$`\n])/g, "$1");
+}
 
 /**
  * The commands `command` runs through a shell given them as one quoted
@@ -369,10 +384,7 @@ function shellBodies(command: string): string[] {
 		const before = text.slice(0, found.index + found[0].length - body.length);
 		const step = runSteps(`${before}${BODY_MARK}`).at(-1);
 		if (step === undefined || !RUNS_BODY.test(programRun(step))) continue;
-		const inner = body.slice(1, -1);
-		bodies.push(
-			body.startsWith("'") ? inner : inner.replace(/\\([\\"$`\n])/g, "$1"),
-		);
+		bodies.push(unquoted(body));
 	}
 	return bodies;
 }
@@ -387,7 +399,7 @@ function shellBodies(command: string): string[] {
  * and asking a check for its help runs none.
  */
 const GATE_CHECKS =
-	/^\s*(?:(?:\S*\/)?(?:ba|da|z)?sh(?:\s+-[a-zA-Z]+)*\s+)?(?:\S*\/)?(?:[\w.]*[_-])?gate(?:[_-][\w.-]*)?\.sh\s+check(?![\w-])(?![^\n|;&]*\s(?:--help|-h)(?![\w-]))/;
+	/^\s*(?:(?:\S*\/)?(?:ba|da|z)?sh(?:\s+-[a-zA-Z]+)*\s+)?(?:\S*\/)?(?:[\w.-]*[_-])?gate(?:[_-][\w.-]*)?\.sh\s+check(?![\w-])(?![^\n|;&]*\s(?:--help|-h)(?![\w-]))/;
 
 /** Whether any step of `runs` runs a merge gate's check ({@link GATE_CHECKS}). */
 const GATE_CHECK: ReadsRuns = {

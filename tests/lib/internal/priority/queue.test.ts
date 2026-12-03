@@ -429,6 +429,15 @@ describe("the kind of heavy work a command runs", () => {
 			"sh merge-gate-main.sh check --there ce785801 > log 2>&1",
 			"timeout 3600 merge-gate.sh check",
 			"gate.sh check //home/joel-gerber",
+			// Lean 000013 on #2715: a name of more words before gate.
+			"./pre-merge-gate.sh check",
+			"harness-merge-gate.sh check --there x",
+			// Lean 000004 on #2715, C: options after c, shopt's, and $'...'.
+			"sh -ce 'make -j8'",
+			"bash -O globstar -c 'tec build //a:b'",
+			"bash +o history -c 'cargo build'",
+			"bash -c $'cd x\\ntec build //a:b'",
+			"bash -c $'tec build \\'//a:b\\''",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -505,6 +514,8 @@ describe("the kind of heavy work a command runs", () => {
 			"./navigate.sh check",
 			"bash ~/x/gateway-health.sh check",
 			"merge-gate.sh check --help",
+			"bash -O globstar -c 'ls **/x'",
+			"bash -c $'echo tec build'",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
