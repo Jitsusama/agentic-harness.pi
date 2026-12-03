@@ -25,9 +25,12 @@ refuse() {
 	exit 126
 }
 # A count that is no number would end the looks before the first, and
-# git would run unlooked (council 000020 on #2693, F70).
+# git would run unlooked (council 000020 on #2693, F70). Only a count
+# the shell reads one way is taken: none with a leading zero, which
+# its sums read as octal, or longer than pi ever gives.
 case $count in
-'' | *[!0-9]*)
+0 | [1-9] | [1-9][0-9]) ;;
+*)
 	printf '%s\n' "This git was queued to run only where no link stands in the git folders sandboxed commands write, but with no count of them ($count), so none was looked through and it won't run outside the sandbox. Nothing ran. That is a fault of pi's own: ask again, and say so if it repeats." >&2
 	exit 126
 	;;
@@ -55,6 +58,11 @@ while [ "$count" -gt 0 ]; do
 		else
 			what="a link or a named pipe"
 		fi
+		# Its name is a sandboxed command's to choose, and a model reads
+		# this: one that isn't plain isn't said.
+		case $first in
+		*[!A-Za-z0-9_.@+/-]*) first="Something in $folder whose name isn't plain enough to say" ;;
+		esac
 		refuse "$first is $what" "Remove it"
 	fi
 done

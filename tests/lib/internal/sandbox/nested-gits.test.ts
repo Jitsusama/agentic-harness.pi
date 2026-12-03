@@ -164,6 +164,17 @@ describe("a repository a command made inside the one git runs in", () => {
 			refused: expect.stringContaining(
 				`${repo} holds a repository of its own at inner,`,
 			),
+			// What takes it out again, for a git of pi's that staged it
+			// (`staged-back.test.ts`).
+			made: {
+				paths: ["inner"],
+				takenOut: expect.arrayContaining([
+					// Named, so no setting of the repository's says where it is.
+					`--work-tree=${repo}`,
+					"update-index",
+					"--force-remove",
+				]),
+			},
 		});
 		expect("refused" in run && run.refused).toContain("git rm --cached");
 		expect(status.code).toBe(126);

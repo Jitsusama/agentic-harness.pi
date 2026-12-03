@@ -26,11 +26,11 @@ import {
 	treeExec,
 	treeExecOver,
 } from "../../../extensions/work-integration/broker.ts";
-import type { Exec } from "../../../lib/core/exec/index.ts";
+import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { queueFolder } from "../../../lib/internal/priority/folder.ts";
 import { whatOf } from "../../../lib/internal/priority/queue.ts";
 import { queueHeavyWork } from "../../../lib/internal/priority/turn.ts";
-import { disposeRepo, freshRepo } from "../../support/git-fixture.ts";
+import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import {
 	loopHeld,
 	slowListing,
@@ -179,6 +179,43 @@ describe("the work tool's git, when the queue takes it", () => {
 			expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
 		} finally {
 			slow.restore();
+			if (sandbox === undefined) delete process.env.PI_SANDBOX;
+			else process.env.PI_SANDBOX = sandbox;
+		}
+	});
+
+	// ISXEG8's run on optimus, 3 December: `work` record's add staged a
+	// repository a strict session had put in its tree.
+	it("takes a repository its add staged out of the index again, but none the guard refused the add over", async () => {
+		const template = await freshRepo("tree-git-staged");
+		mkdirSync(join(root, "src"));
+		const kept = join(realpathSync(join(root, "src")), "r");
+		cpSync(template, kept, { recursive: true });
+		cpSync(template, join(kept, "inner"), { recursive: true });
+		disposeRepo(template);
+		const sandbox = process.env.PI_SANDBOX;
+		process.env.PI_SANDBOX = "fence";
+		const add = () =>
+			treeExecOver(spawnExec(), spawnExec())("git", [
+				"-C",
+				kept,
+				"add",
+				"--all",
+			]);
+		try {
+			const ran = await add();
+			const after = await git(kept, "ls-files", "--stage");
+			await git(kept, "add", "inner");
+			const refused = await add();
+			const kept160000 = await git(kept, "ls-files", "--stage");
+
+			expect(ran.code, ran.stderr).toBe(126);
+			expect(ran.stderr).toContain("at inner, which this add staged");
+			expect(after, "the index names no submodule").not.toMatch(/^160000 /m);
+			expect(refused.code, refused.stderr).toBe(126);
+			expect(refused.stderr).toContain("its index names as a submodule");
+			expect(kept160000, "one staged by hand stays").toMatch(/^160000 /m);
+		} finally {
 			if (sandbox === undefined) delete process.env.PI_SANDBOX;
 			else process.env.PI_SANDBOX = sandbox;
 		}

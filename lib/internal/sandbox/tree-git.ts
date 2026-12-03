@@ -78,6 +78,7 @@ import {
 	nestedGits,
 	type Outer,
 	optionsBefore,
+	PLAIN,
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
 import { lentOf, type Planted, plantedLink } from "./planted-links.ts";
@@ -257,6 +258,17 @@ export type GitRun =
 			 * release leave it be.
 			 */
 			readonly curable?: true;
+			/**
+			 * Set where the refusal is over a repository a command could have
+			 * made in folders the repository's own index names: those
+			 * folders, from the top, and git's words that take them out of
+			 * the index again, for a git of pi's that staged them
+			 * (`stagedBack`).
+			 */
+			readonly made?: {
+				readonly paths: readonly string[];
+				readonly takenOut: readonly string[];
+			};
 	  };
 
 /** The git `folder` answers to, as git would find it walking up. */
@@ -382,20 +394,56 @@ export const NOT_MOVED = ["-c", "rebase.updateRefs=false"] as const;
  * is made one that can.
  */
 function besidePlanted(top: string, planted: Planted): GitRun {
+	// Its name is a sandboxed command's to choose, and a model reads the
+	// refusal: one that isn't plain isn't said (F18).
+	const at = (path: string) =>
+		PLAIN.test(path) ? path : "Something whose name isn't plain enough to say";
 	const [what, cure] =
 		"link" in planted
-			? [`${planted.link} is a link`, "Remove it"]
+			? [`${at(planted.link)} is a link`, "Remove it"]
 			: "pipe" in planted
-				? [`${planted.pipe} is a named pipe`, "Remove it"]
+				? [`${at(planted.pipe)} is a named pipe`, "Remove it"]
 				: [
-						`${planted.unread} couldn't be looked through for a link`,
-						"Let it be listed, or keep fewer files there,",
+						`${at(planted.unread)} couldn't be looked through for a link`,
+						"Let each folder there be listed, or keep fewer files in them,",
 					];
 	return {
 		top,
 		curable: true,
 		refused: `${what}, in a part of ${top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. A pipe holds git at its read until a command lets it go, past this look. So git won't run there for pi outside the sandbox. ${cure} and ask again.`,
 	};
+}
+
+/**
+ * Git's words that take `paths`, folders from the top of `outer`, out
+ * of its index and nothing else: run from its top with the git folder
+ * and the working folder named, given what any git held there is, and
+ * told to enter and open nothing. It reads no file in the working
+ * folder and starts no program.
+ */
+function takenOut(
+	outer: Outer,
+	given: readonly string[],
+	paths: readonly string[],
+): readonly string[] {
+	return [
+		...given,
+		...NOT_REPLAYED,
+		...NOT_TIDIED,
+		...NOT_ENTERED,
+		...KEPT_CLOSED,
+		"-C",
+		outer.top,
+		...outer.naming,
+		// A checkout the fence keeps is named by its git folder alone.
+		...(outer.naming.some((word) => word.startsWith("--work-tree="))
+			? []
+			: [`--work-tree=${outer.top}`]),
+		"update-index",
+		"--force-remove",
+		"--",
+		...paths,
+	];
 }
 
 /** `args` as git runs them outside the fence. */
@@ -420,13 +468,15 @@ function outside(args: readonly string[]): GitRun {
  * (`NOT_MOVED`). Where a link or a named pipe stands in the parts of
  * the git folders sandboxed commands write, git doesn't run, since it
  * writes to wherever a link leads (`planted-links.ts`). They are
- * looked through before anything else: the git that lists the index
- * reads the tree's `HEAD` too, and would wait at a pipe there on
- * pi's one loop, to be read as an index nobody could read. And they
- * are looked through again once a listing has run, which takes a
- * large index seconds a command could make its link in (council
- * 000021 on #2695, F21, F24). `given` is what that git is given
- * first.
+ * looked through once the index's gitlinks are read, as near git's
+ * start as this comes. Where that reading has git list the index,
+ * they are looked through before it too: the listing git reads the
+ * tree's `HEAD`, and would wait at a pipe there on pi's one loop, to
+ * be read as an index nobody could read (council 000021 on #2695,
+ * F21, F24). A reading that failed all the same is looked behind
+ * before it is said to be that (round 000001 on #2697, F1, F8, F15,
+ * F21). So a kept listing costs one look, as it always did, and a
+ * listing made costs two. `given` is what that git is given first.
  */
 function alone(
 	outer: Outer,
@@ -435,19 +485,34 @@ function alone(
 	given: readonly string[] = OUTSIDE_SETTINGS,
 ): GitRun {
 	const lent = outer.lent ?? [];
-	const planted = plantedLink(lent);
-	if (planted !== undefined) return besidePlanted(outer.top, planted);
 	let listings = 0;
+	let planted: Planted | undefined;
 	const nested = nestedGits(outer, (naming, gitDir) => {
-		listings++;
-		return (list ?? listed)(naming, gitDir);
+		if (listings++ === 0) planted = plantedLink(lent);
+		return planted === undefined ? (list ?? listed)(naming, gitDir) : undefined;
 	});
+	if (planted !== undefined) return besidePlanted(outer.top, planted);
 	if ("refused" in nested) {
-		return nested.curable
-			? { top: outer.top, refused: nested.refused, curable: true }
-			: { top: outer.top, refused: nested.refused };
+		// An index that couldn't be read may be a link itself, and a
+		// listing that failed may have met what was made since the look
+		// before it: said as that, which the tree's session can end.
+		const met = plantedLink(lent);
+		if (met !== undefined) return besidePlanted(outer.top, met);
+		return {
+			top: outer.top,
+			refused: nested.refused,
+			...(nested.curable ? { curable: true as const } : {}),
+			...(nested.made === undefined
+				? {}
+				: {
+						made: {
+							paths: nested.made,
+							takenOut: takenOut(outer, given, nested.made),
+						},
+					}),
+		};
 	}
-	const since = listings === 0 ? undefined : plantedLink(lent);
+	const since = plantedLink(lent);
 	if (since !== undefined) return besidePlanted(outer.top, since);
 	if (nested.unfilled && entersRegardless(args)) {
 		return {
@@ -519,6 +584,11 @@ function unguarded(
 			refused: `${top} is a repository whose hooks a sandboxed command on this cloud room can write, so pi's git runs there with them off, and a push would go without what its pre-push hook checks: pi won't push from there outside the sandbox. Run the push as a command of your own, where the hook runs under the sandbox.`,
 		};
 	}
+	// Those settings are read with git, which waits at a pipe put at the
+	// git folder's `HEAD` as the listing does, so the look comes before
+	// it here too (round 000001 on #2697, F16, F22).
+	const planted = plantedLink(outer?.lent ?? []);
+	if (planted !== undefined) return besidePlanted(top, planted);
 	const aside = ownSettingsAside(top, [`--git-dir=${git}`], {
 		written: (path) => roomWrites(path, root),
 	});
@@ -832,17 +902,45 @@ async function readAhead(
 ): Promise<void> {
 	try {
 		for (let read = 0; read < READ_AHEAD; read++) {
-			const wanted: { gitDir: string; naming: readonly string[] }[] = [];
-			gitRun(folder, args, rules, (naming, gitDir) => {
-				wanted.push({ gitDir, naming });
-				return undefined;
-			});
-			const [next] = wanted;
+			const next = wantedListing(folder, args, rules);
 			if (next === undefined) return;
 			if (!(await keptAhead(next.gitDir, next.naming))) return;
 		}
 	} catch {
 		// The look that follows reads for itself.
+	}
+}
+
+/** The first index `gitRun` would have git list, which ends its look there. */
+class Wanted extends Error {
+	readonly gitDir: string;
+	readonly naming: readonly string[];
+	constructor(gitDir: string, naming: readonly string[]) {
+		super("an index to list");
+		this.gitDir = gitDir;
+		this.naming = naming;
+	}
+}
+
+/**
+ * The first index `gitRun` would have git list for this git, or
+ * nothing where it lists none: one it keeps, or a git it refuses
+ * first. The look ends where it asks, so nothing is looked through
+ * behind a listing that never ran.
+ */
+function wantedListing(
+	folder: string,
+	args: readonly string[],
+	rules: GitRules,
+): Wanted | undefined {
+	try {
+		gitRun(folder, args, rules, (naming, gitDir) => {
+			throw new Wanted(gitDir, naming);
+		});
+		return undefined;
+	} catch (error) {
+		if (error instanceof Wanted) return error;
+		throw error;
 	}
 }
 
@@ -917,8 +1015,88 @@ export function guardedExec(
 		await ahead(command, args);
 		const hold = held(command, args);
 		if ("refused" in hold) return hold.refused;
-		return exec(command, [...hold.args]);
+		const ran = await exec(command, [...hold.args]);
+		return command === "git" ? stagedBack(args, ran, rules(), exec, cwd) : ran;
 	};
+}
+
+/** The commands of git's that put names in the index from the working folder. */
+const STAGES = new Set(["add", "commit"]);
+
+/** A folder's name as a sentence may say it back: one a sandboxed command chose isn't said unless plain. */
+const said = (paths: readonly string[]) =>
+	paths.every((path) => PLAIN.test(path))
+		? paths.join(", ")
+		: `${paths.length === 1 ? "a folder" : `${paths.length} folders`} whose name isn't plain enough to say here`;
+
+/**
+ * What a git of pi's that stages answers, once it ran as `args` asked
+ * from `cwd` and ended as `ran`: that, or a refusal where it staged a
+ * repository a sandboxed command made in the working folder.
+ *
+ * An add names such a repository in the index as a submodule, and so
+ * does a commit that stages, and every git after it would start
+ * there, with the settings and hooks of a command's own. A sandboxed
+ * command can't stage one where the fence keeps the index from it, as
+ * a strict session's does, so pi's own add did it for one: `work`
+ * record staged a repository a strict session had put in its tree,
+ * the commit was refused, and a `git status` typed there afterwards
+ * ran the filter planted in it (ISXEG8's run on optimus, 3 December).
+ *
+ * Nothing read before the add says what it will stage: a repository
+ * put where the index names a file is listed by no reading of what
+ * stands untracked, and `add -u` stages it all the same (lab 26 on
+ * git 2.56.1; council 000015 on #2686, F23, F30). So the index is
+ * read once the git ends, as before every git, and each folder it now
+ * names that holds such a repository is taken out of it again through
+ * `exec`, which runs git unheld, and the git is answered as refused,
+ * naming them. None stood there when the git was let run, so each is
+ * one it staged. A git the guard refused is never given to this.
+ * Where the index can't be read once the git ends, for a link made
+ * in the git folder as it ran, the git is answered as refused too.
+ *
+ * What is left open is the moment between the add's end and the
+ * taking out, in which the index names it.
+ */
+export async function stagedBack(
+	args: readonly string[],
+	ran: ExecResult,
+	rules: GitRules,
+	exec: Exec,
+	cwd?: string,
+): Promise<ExecResult> {
+	const command = commandOf(args) ?? "";
+	if (!STAGES.has(command)) return ran;
+	const folder = standsIn(cwd, args);
+	const looked = async () => {
+		await readAhead(folder, ["status"], rules);
+		const look = gitRun(folder, ["status"], rules);
+		return "refused" in look ? look : undefined;
+	};
+	const staged = await looked();
+	if (staged === undefined) return ran;
+	// Let run a moment ago and refused now, by what was made as it ran:
+	// what it staged went unread, so it isn't answered as done.
+	if (staged.made === undefined) {
+		return {
+			code: GIT_REFUSED,
+			stdout: ran.stdout,
+			stderr: `This ${command} ran, but what it staged couldn't be looked at once it ended. ${staged.refused}`,
+		};
+	}
+	const out = await exec("git", [...staged.made.takenOut]);
+	const left = out.code === 0 ? await looked() : staged;
+	const names = said(staged.made.paths);
+	const opening = `${staged.top} holds a repository of its own at ${names}, which this ${command} staged as a submodule: every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`;
+	const kept =
+		command === "commit" && ran.code === 0
+			? " The commit was made and names each: the next one drops it."
+			: "";
+	const stderr =
+		left === undefined
+			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${kept} Remove the .git there, or leave the folder out of what is staged, and ask again.`
+			: `${opening} pi couldn't take each out of the index again, so no git runs there for pi until it is gone.${kept} Remove the .git there and ask again.`;
+	return { code: GIT_REFUSED, stdout: ran.stdout, stderr };
 }
 
 /** A command's arguments as they may run, or the answer it gets instead. */

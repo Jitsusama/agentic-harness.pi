@@ -601,12 +601,14 @@ describe("a rebase started where the person's settings move a stack's other bran
 		});
 	});
 
-	it("moves them as the settings say where the fence lets no command write", async () => {
+	it("is left to those settings where the fence lets no command write", async () => {
 		await git(cut, "rebase", "--abort");
+		await git(repo, "config", "rebase.updateRefs", "true");
 
 		const run = gitRun(repo, ["rebase", "main"], fenced());
 
-		expect("args" in run ? run.args : run).not.toContain(
+		expect(run, "the guard's answer").toHaveProperty("args");
+		expect("args" in run ? run.args : []).not.toContain(
 			"rebase.updateRefs=false",
 		);
 	});

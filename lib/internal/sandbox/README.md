@@ -88,7 +88,9 @@ sandbox its hour-long tokens.
 - **`nested-gits.ts`**: keeps that git out of a repository a command
   made inside the one it runs in, which git enters once the index
   names its folder: only a submodule whose git folder the fence keeps
-  is entered.
+  is entered. An add or a commit of pi's that staged such a repository
+  has it taken out of the index again and is answered as refused
+  (`stagedBack` in `tree-git.ts`).
 - **`index-gitlinks.ts`**: reads the gitlinks an index names for
   that guard, with git itself, and keeps them while the index file
   stands unchanged; an index naming a path outside the tree is one it

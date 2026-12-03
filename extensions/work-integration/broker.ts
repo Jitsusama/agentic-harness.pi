@@ -51,7 +51,11 @@ import {
 	WORLD_PUSH_TURN,
 } from "../../lib/internal/priority/queued-exec.ts";
 import { gitRules } from "../../lib/internal/sandbox/sandbox.ts";
-import { aheadOfGit, heldGit } from "../../lib/internal/sandbox/tree-git.ts";
+import {
+	aheadOfGit,
+	heldGit,
+	stagedBack,
+} from "../../lib/internal/sandbox/tree-git.ts";
 import { UNATTENDED_LIMIT_MS } from "../../lib/internal/sandbox/unattended-exec.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { createFleetLedger } from "../../lib/subagent/fleet.ts";
@@ -180,11 +184,28 @@ export function treeExecOver(
 	// The guard's look lists a repository's index, which takes seconds
 	// for a large one, so it is read ahead, off pi's loop.
 	const ahead = aheadOfGit(gitRules);
+	// A git that staged a repository a sandboxed command made has it
+	// taken out of the index again (`stagedBack`), but never one the
+	// guard refused, which staged nothing.
 	const guarded =
 		(through?: string): Exec =>
 		async (command, args) => {
 			await ahead(command, args);
-			return queuedExec(direct, queued, held, through)(command, args);
+			let refused = false;
+			const noting: typeof held = (...asked) => {
+				const hold = held(...asked);
+				refused = "refused" in hold;
+				return hold;
+			};
+			const ran = await queuedExec(
+				direct,
+				queued,
+				noting,
+				through,
+			)(command, args);
+			return command === "git" && !refused
+				? stagedBack(args, ran, gitRules(), direct)
+				: ran;
 		};
 	return fetchingBy(guarded(), rules, (rule, args) =>
 		guarded(rule.through)("git", [...args]),

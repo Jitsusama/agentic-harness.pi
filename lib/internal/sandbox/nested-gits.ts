@@ -127,7 +127,7 @@ function standsAt(
 const MOST = 256;
 
 /** A path that reads the same in a sentence as on disk. */
-const PLAIN = /^[A-Za-z0-9_.@+/-]+$/;
+export const PLAIN = /^[A-Za-z0-9_.@+/-]+$/;
 
 /** What git is told where it enters no repository inside this one. */
 export const NOT_ENTERED = [
@@ -402,7 +402,17 @@ export function nestedGits(
 			 */
 			readonly closed?: true;
 	  }
-	| { readonly refused: string; readonly curable?: true } {
+	| {
+			readonly refused: string;
+			readonly curable?: true;
+			/**
+			 * Where the refusal is over a repository a command could have
+			 * made in a folder the repository's own index names: each such
+			 * folder that index names, from the top, which an add that
+			 * staged them is taken back from (`tree-git.ts`).
+			 */
+			readonly made?: readonly string[];
+	  } {
 	const { top, modules } = outer;
 	const unread = {
 		refused: `${top}'s index couldn't be read for the repositories inside it: it isn't one plain file pi could open and write out, git failed to list it, it names a folder in a way that isn't text, or it names a path that leads out of the tree or into a git folder. So git won't run there for pi outside the sandbox: git would start in each, with settings a sandboxed command can write.`,
@@ -452,9 +462,16 @@ export function nestedGits(
 				const absorb = outer.absorbs
 					? " A submodule of your own is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)."
 					: " A submodule of your own isn't taken here, where the git folder it would lie in is a sandboxed command's to write: work on it in a checkout whose git folder the sandbox keeps read-only.";
+				const made =
+					next.within === undefined
+						? links.links.filter(
+								(each) => standsAt(join(next.at, each), modules) === "other",
+							)
+						: undefined;
 				return {
 					curable: true,
 					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. Remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).${absorb}`,
+					...(made === undefined ? {} : { made }),
 				};
 			}
 			waiting.push({
