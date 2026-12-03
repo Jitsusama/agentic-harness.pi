@@ -58,21 +58,45 @@ tests() {
     --reporter=default --reporter=json --outputFile.json="$report" "$@"
 }
 
-# The test files REPORT names as failing, into `failed`; a report that
-# isn't there ends the check, as lent-check-failed.ts's exit says.
+# Runs at the head the test files `failed` names, after WORDS, its
+# report to REPORT, keeping what it was asked for in $reports/asked.
+rerun() {
+  local report=$1
+  shift
+  printf '%s\n' "${failed[@]}" > "$reports/asked"
+  tests "$report" "$@" "${failed[@]}" || true
+}
+
+# Runs at BASE the test files `failed` names, after WORDS; a base that
+# can't install or run excuses nothing, which a report it never wrote
+# says.
+rerun_at_base() {
+  rm -f "$reports/base.json"
+  (
+    cd "$at_base" &&
+      pnpm install --frozen-lockfile > /dev/null 2>&1 &&
+      tests "$reports/base.json" "$@" "${failed[@]}"
+  ) > /dev/null 2>&1 || true
+}
+
+# The test files REPORT names as failing, into `failed`, with each file
+# the run was asked for that it doesn't hold as ended; a report that
+# isn't there, or a reader that fails, ends the check.
 failed_in() {
-  node scripts/lent-check-failed.ts files "$1" > "$reports/failed"
+  node scripts/lent-check-failed.ts files "$@" > "$reports/failed"
   mapfile -t failed < "$reports/failed"
 }
 
 # The test files of the failures REPORT holds that BASE's report doesn't,
-# into `failed`; a REPORT that isn't there ends the check, as it would
-# otherwise read as holding none.
+# into `failed`. The reader answers 0 for none and 3 for some; any other
+# exit, as a REPORT that isn't there or a crash's 1 gives, ends the
+# check, as it would otherwise read as holding none.
 new_in() {
   local said=0
   node scripts/lent-check-failed.ts new "$1" "$reports/base.json" \
-    "$at_base" > "$reports/new" || said=$?
-  if ((said > 1)); then
+    "$at_base" "$reports/asked" > "$reports/new" || said=$?
+  if ((said != 0 && said != 3)); then
+    echo "lent-check-run: the failures' reader ended $said" >&2
     exit 1
   fi
   mapfile -t failed < <(sed 's/ > .*//' "$reports/new" | sort -u)
@@ -86,28 +110,20 @@ if ! tests "$reports/head.json" --changed "$base"; then
     exit 1
   fi
   echo "lent-check-run: running again the ${#failed[@]} test files that failed" >&2
-  tests "$reports/again.json" "${failed[@]}" || true
-  failed_in "$reports/again.json"
+  rerun "$reports/again.json"
+  failed_in "$reports/again.json" "$reports/asked"
   if ((${#failed[@]} > 0)); then
     echo "lent-check-run: running the ${#failed[@]} that failed again at $base" >&2
-    mkdir "$at_base"
-    git archive "$base" | tar -x -C "$at_base"
-    # A base that can't install or run excuses nothing, which a report
-    # it never wrote says.
-    (
-      cd "$at_base" &&
-        pnpm install --frozen-lockfile > /dev/null 2>&1 &&
-        tests "$reports/base.json" "${failed[@]}"
-    ) > /dev/null 2>&1 || true
+    # A clone, not an archive, so a test that reads the checkout's git
+    # fails at the base only as it would at the head.
+    git clone -q --no-checkout . "$at_base"
+    git -C "$at_base" checkout -q --detach "$base"
+    rerun_at_base
     new_in "$reports/again.json"
     if ((${#failed[@]} > 0)); then
       echo "lent-check-run: running alone the ${#failed[@]} that fail here and not at $base" >&2
-      tests "$reports/alone.json" --no-file-parallelism "${failed[@]}" || true
-      rm -f "$reports/base.json"
-      (
-        cd "$at_base" &&
-          tests "$reports/base.json" --no-file-parallelism "${failed[@]}"
-      ) > /dev/null 2>&1 || true
+      rerun "$reports/alone.json" --no-file-parallelism
+      rerun_at_base --no-file-parallelism
       new_in "$reports/alone.json"
       if ((${#failed[@]} > 0)); then
         cat "$reports/new" >&2

@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	FRESH,
 	failuresOf,
 	main,
 	newFailures,
@@ -164,12 +165,43 @@ describe("lent-check-failed.ts", () => {
 		});
 		expect(run(root, ["new", head, fixedAtBase, "/base"])).toEqual({
 			out: "tests/a.test.ts > two\n",
-			code: 1,
+			code: FRESH,
 		});
+		expect(FRESH, "apart from node's exit for a crash").not.toBe(1);
 		expect(
 			run(root, ["new", head, join(root, "none.json"), "/base"]).code,
 			"a base that left no report",
-		).toBe(1);
+		).toBe(FRESH);
 		expect(run(root, ["files", join(root, "none.json")]).code).toBe(2);
+	});
+
+	it("counts a file it was asked for that the report doesn't hold as ended as failed", () => {
+		const root = mkdtempSync(join(tmpdir(), "lent-check-failed-root-"));
+		made.push(root);
+		const head = report(root, {
+			"tests/ran.test.ts": { status: "passed", cases: [["r", "passed"]] },
+			"tests/pending.test.ts": {
+				status: "pending",
+				cases: [["p", "skipped"]],
+			},
+		});
+		const asked = join(root, "asked");
+		writeFileSync(
+			asked,
+			"tests/ran.test.ts\ntests/pending.test.ts\ntests/left-out.test.ts\n",
+		);
+		expect(run(root, ["files", head, asked])).toEqual({
+			out: "tests/pending.test.ts\ntests/left-out.test.ts\n",
+			code: 0,
+		});
+		expect(run(root, ["files", head]), "asked for nothing").toEqual({
+			out: "",
+			code: 0,
+		});
+		const base = report("/base", {});
+		expect(run(root, ["new", head, base, "/base", asked])).toEqual({
+			out: "tests/pending.test.ts > (the file itself)\ntests/left-out.test.ts > (the file itself)\n",
+			code: FRESH,
+		});
 	});
 });

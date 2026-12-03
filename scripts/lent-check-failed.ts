@@ -7,13 +7,17 @@
  * nothing main already faults, the check refuses only what fails at the
  * head and not at the commit the change was cut from.
  *
- *   node scripts/lent-check-failed.ts files REPORT
- *   node scripts/lent-check-failed.ts new HEAD_REPORT BASE_REPORT BASE_ROOT
+ *   node scripts/lent-check-failed.ts files REPORT [ASKED]
+ *   node scripts/lent-check-failed.ts new HEAD_REPORT BASE_REPORT BASE_ROOT [ASKED]
  *
  * `files` prints each test file that failed, from the root, one a line.
  * `new` prints each failure HEAD_REPORT holds that BASE_REPORT, run in
- * the checkout at BASE_ROOT, doesn't, exiting 1 when there is one; a base
- * report that can't be read excuses nothing.
+ * the checkout at BASE_ROOT, doesn't, exiting 3 when there is one; a base
+ * report that can't be read excuses nothing. ASKED names, a line each,
+ * the files the head's run was asked for, and one its report doesn't
+ * say passed or failed, as a run cut short leaves it, counts as failed.
+ * Any other exit than 0, or 3 from `new`, is the script's own failure,
+ * node's 1 for a crash included, which the run script reads as a fail.
  */
 
 import { readFileSync, realpathSync } from "node:fs";
@@ -29,15 +33,24 @@ export interface Failure {
 /** What a file that failed with no case failing is named by: its own load. */
 const WHOLE_FILE = "(the file itself)";
 
+/** How `new` ends when the head holds a failure the base doesn't. */
+export const FRESH = 3;
+
+/** How a file's run ends in a report, where it ran to an end. */
+const ENDED = new Set(["passed", "failed"]);
+
 /**
  * Each failure in a vitest JSON report, its file read from `root`: every
  * case that failed, and a file that failed with none, as one that
- * couldn't load does. A report that can't be read or isn't in vitest's
- * shape answers undefined.
+ * couldn't load does. Each of `asked`, files from `root` the run was
+ * asked for, that the report doesn't hold as passed or failed counts as
+ * failed whole. A report that can't be read or isn't in vitest's shape
+ * answers undefined.
  */
 export function failuresOf(
 	report: string,
 	root: string,
+	asked: readonly string[] = [],
 ): Failure[] | undefined {
 	let parsed: unknown;
 	try {
@@ -49,9 +62,12 @@ export function failuresOf(
 	}
 	if (!(isRecord(parsed) && Array.isArray(parsed.testResults))) return;
 	const failures: Failure[] = [];
+	const ended = new Set<string>();
 	for (const result of parsed.testResults) {
 		if (!(isRecord(result) && typeof result.name === "string")) continue;
 		const file = fromRoot(root, result.name);
+		if (typeof result.status === "string" && ENDED.has(result.status))
+			ended.add(file);
 		const cases = Array.isArray(result.assertionResults)
 			? result.assertionResults
 			: [];
@@ -65,6 +81,8 @@ export function failuresOf(
 		if (!named && result.status === "failed")
 			failures.push({ file, name: WHOLE_FILE });
 	}
+	for (const file of asked)
+		if (!ended.has(file)) failures.push({ file, name: WHOLE_FILE });
 	return failures;
 }
 
@@ -123,9 +141,9 @@ export function main(
 	root: string,
 	said: Said = CONSOLE,
 ): number {
-	const [command, head, base, baseRoot] = words;
-	if (command === "files" && head) {
-		const failures = failuresOf(head, root);
+	const [command, head, ...rest] = words;
+	if (command === "files" && head && rest.length <= 1) {
+		const failures = failuresOf(head, root, askedIn(rest[0]));
 		if (!failures) {
 			said.err(`lent-check-failed: ${head} holds no report of vitest's`);
 			return 2;
@@ -134,20 +152,27 @@ export function main(
 			said.out(file);
 		return 0;
 	}
-	if (command === "new" && head && base && baseRoot) {
-		const failures = failuresOf(head, root);
+	const [base, baseRoot, asked] = rest;
+	if (command === "new" && head && base && baseRoot && rest.length <= 3) {
+		const failures = failuresOf(head, root, askedIn(asked));
 		if (!failures) {
 			said.err(`lent-check-failed: ${head} holds no report of vitest's`);
 			return 2;
 		}
 		const fresh = newFailures(failures, failuresOf(base, baseRoot));
 		for (const failure of fresh) said.out(`${failure.file} > ${failure.name}`);
-		return fresh.length > 0 ? 1 : 0;
+		return fresh.length > 0 ? FRESH : 0;
 	}
 	said.err(
-		"lent-check-failed: files REPORT, or new HEAD_REPORT BASE_REPORT BASE_ROOT",
+		"lent-check-failed: files REPORT [ASKED], or new HEAD_REPORT BASE_REPORT BASE_ROOT [ASKED]",
 	);
 	return 2;
+}
+
+/** The files the file at `path` names, a line each, or none without one. */
+function askedIn(path: string | undefined): string[] {
+	if (path === undefined) return [];
+	return readFileSync(path, "utf8").split("\n").filter(Boolean);
 }
 
 if (import.meta.main) {
