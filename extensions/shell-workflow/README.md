@@ -131,7 +131,9 @@ through landrun:
   its own settings name: each is the machine's or git's own, and where
   git has no way to put one aside (a filter, a diff or merge driver, a
   remote's pack program), git is refused there until it is unset
-  (`lib/internal/sandbox/own-settings.ts`).
+  (`lib/internal/sandbox/own-settings.ts`). A push from there is
+  refused too, since its pre-push hook wouldn't run: push as a
+  command of your own, inside the sandbox.
 - **No desktop.** The runtime folder is an empty one of its own, with
   three doors bound back: the Nix daemon's door for sandboxes, which
   `NIX_REMOTE` points at; the SSH agent's proxy, which signs only
