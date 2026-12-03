@@ -89,6 +89,10 @@ describe("what the session is told", () => {
 		expect(carryOnText(open, true)).toContain(
 			"Your question stands for the user, who has been reached at their desktop.",
 		);
+		expect(
+			carryOnText(open, true),
+			"a Waiting: line would take a standing question back",
+		).toContain("While it still needs their answer, end with `Blocked:`");
 	});
 });
 

@@ -359,8 +359,8 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// A Waiting: line says nothing left needs the person, so a Blocked:
 		// ask before it is taken back however the run goes on: sent back,
 		// resting or past the nudging. Its notice may then come again.
+		if (saysNothingLeft(finished.lastText)) wanting.settle("question");
 		if (ending === "waiting") {
-			wanting.settle("question");
 			wanting.settle("blocked");
 			void withdrawNotices(["blocked"]);
 			reached.blockedSaid.clear();

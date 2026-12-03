@@ -618,16 +618,18 @@ describe("saying what it wants of the person", () => {
 		]);
 	});
 
-	it("takes back a question when a run away ends Waiting:", async () => {
-		const pi = activate();
-		await pi.fire("session_start");
+	for (const ending of ["Waiting: #12 merging.", "Done: merged it."]) {
+		it(`takes back a question when a run away ends "${ending}"`, async () => {
+			const pi = activate();
+			await pi.fire("session_start");
 
-		await pi.runEnds("Shall I take the first?");
-		await pi.goAway();
-		await pi.runEnds("Asked nobody.\n\nWaiting: #12 merging.");
+			await pi.runEnds("Shall I take the first?");
+			await pi.goAway();
+			await pi.runEnds(`Asked nobody.\n\n${ending}`);
 
-		expect(saidOf(pi.wants)).toContainEqual(["question", null]);
-	});
+			expect(saidOf(pi.wants)).toContainEqual(["question", null]);
+		});
+	}
 
 	it("says nothing from a session nobody is at", async () => {
 		const pi = activate({ hasUI: false });
