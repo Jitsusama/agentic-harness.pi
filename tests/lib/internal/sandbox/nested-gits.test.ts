@@ -40,7 +40,7 @@ import {
 } from "../../../../lib/internal/sandbox/nested-gits.ts";
 import {
 	type GitRules,
-	gitRun,
+	gitRun as guarded,
 	guardedExec,
 	NOT_REPLAYED,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
@@ -73,6 +73,18 @@ afterEach(() => {
 });
 
 const fenced = (): GitRules => ({ home, fenced: true, trees });
+
+/**
+ * The guard's answer without the folders it holds a git to finding no
+ * link in, which `planted-links.test.ts` judges: these cases are about
+ * the words git is given.
+ */
+const gitRun: typeof guarded = (...asked) => {
+	const run = guarded(...asked);
+	if (!("linkless" in run)) return run;
+	const { linkless: _linkless, ...words } = run;
+	return words;
+};
 
 /** What every held git is given first (`replayed-git.test.ts`). */
 const GIVEN = ["-c", "core.fsmonitor=false", ...NOT_REPLAYED];

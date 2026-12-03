@@ -351,6 +351,12 @@ export interface Outer {
 	 */
 	readonly written?: true;
 	/**
+	 * The parts of its git folders sandboxed commands write, where git
+	 * follows a link as it writes: git runs only where none stands in
+	 * them (`planted-links.ts`).
+	 */
+	readonly lent?: readonly string[];
+	/**
 	 * The `modules` folder the fence keeps read-only, as it really is,
 	 * where a submodule's git folder may lie; nothing where the fence
 	 * keeps none for this repository.
@@ -399,7 +405,7 @@ export function nestedGits(
 	| { readonly refused: string; readonly curable?: true } {
 	const { top, modules } = outer;
 	const unread = {
-		refused: `${top}'s index couldn't be read for the repositories inside it: it isn't one plain file pi could open and write out, git failed to list it, or it names a folder in a way that isn't text. So git won't run there for pi outside the sandbox: git would start in each, with settings a sandboxed command can write.`,
+		refused: `${top}'s index couldn't be read for the repositories inside it: it isn't one plain file pi could open and write out, git failed to list it, it names a folder in a way that isn't text, or it names a path that leads out of the tree or into a git folder. So git won't run there for pi outside the sandbox: git would start in each, with settings a sandboxed command can write.`,
 	};
 	const waiting: {
 		at: string;

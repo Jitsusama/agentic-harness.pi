@@ -41,10 +41,11 @@ fi
 if there "$kept/gpg_sign_opt"; then
 	signs=
 	if [ -f "$kept/gpg_sign_opt" ] && [ ! -L "$kept/gpg_sign_opt" ]; then
-		signs=$(head -c 8 -- "$kept/gpg_sign_opt" | od -An -c | tr -d ' \n') || signs=
+		# As bytes: read as characters, a space would go with od's own.
+		signs=$(head -c 8 -- "$kept/gpg_sign_opt" | od -An -tx1 | tr -d ' \n') || signs=
 	fi
 	case $signs in
-	'-S\n' | -S) ;;
+	2d530a | 2d53) ;;
 	*) refuse "it names a key of its own to sign with" ;;
 	esac
 fi

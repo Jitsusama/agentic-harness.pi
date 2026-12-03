@@ -130,6 +130,20 @@ const HALTED_GIT = readFileSync(
 /** The name the halted guard's shell runs as, which its refusals don't say. */
 const HALTED_NAME = "pi-halted-git";
 
+/**
+ * What a git held to git folders with no link in the parts sandboxed
+ * commands write runs behind once the queue takes it: those looked
+ * through again as its turn comes, since a command can make one while
+ * it waits (`linkless-git.sh`).
+ */
+const LINKLESS_GIT = readFileSync(
+	new URL("./linkless-git.sh", import.meta.url),
+	"utf8",
+);
+
+/** The name the linkless guard's shell runs as, which its refusals don't say. */
+const LINKLESS_NAME = "pi-linkless-git";
+
 /** A word the shell reads as it stands. */
 const PLAIN = /^[\w@%+=:,./-]+$/;
 
@@ -160,8 +174,9 @@ function shellWord(word: string): string {
  * (`UNROOTED_GIT`), and one held to a reading of its repository's
  * settings behind that reading made again (`SETTLED_GIT`), and one
  * held to what a halted rebase kept behind a reading of that
- * (`HALTED_GIT`); one that runs at once runs as it was, since it
- * starts as it was read.
+ * (`HALTED_GIT`), and one held to git folders with no link behind a
+ * look through them (`LINKLESS_GIT`); one that runs at once runs as
+ * it was, since it starts as it was read.
  */
 export function queuedExec(
 	direct: Exec,
@@ -206,30 +221,29 @@ function lookingAgain(
 			...hold.unrooted.args,
 		];
 	}
-	// The look at a halted rebase is the last made, nearest git's own.
-	const halted =
-		hold.halted === undefined
-			? undefined
-			: [
-					"-c",
-					HALTED_GIT,
-					HALTED_NAME,
-					hold.halted.git,
-					hold.halted.print,
-					command,
-					...hold.args,
-				];
+	// Each look runs the next, and the last runs git: the settings
+	// first, then the links, then a halted rebase, nearest git's own.
+	const looks: string[][] = [];
 	if (hold.settled !== undefined) {
-		return [
-			"-c",
+		looks.push([
 			SETTLED_GIT,
 			SETTLED_NAME,
 			hold.settled.git,
 			hold.settled.print,
-			...(halted === undefined ? [command, ...hold.args] : ["bash", ...halted]),
-		];
+		]);
 	}
-	return halted;
+	if (hold.linkless !== undefined) {
+		const folders = hold.linkless;
+		looks.push([LINKLESS_GIT, LINKLESS_NAME, `${folders.length}`, ...folders]);
+	}
+	if (hold.halted !== undefined) {
+		looks.push([HALTED_GIT, HALTED_NAME, hold.halted.git, hold.halted.print]);
+	}
+	const last = looks.pop();
+	if (last === undefined) return undefined;
+	let runs = ["-c", ...last, command, ...hold.args];
+	for (const look of looks.reverse()) runs = ["-c", ...look, "bash", ...runs];
+	return runs;
 }
 
 /** `command` and `args` as they run behind `through`, when there is one. */

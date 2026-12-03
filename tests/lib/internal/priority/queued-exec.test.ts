@@ -179,6 +179,43 @@ describe("a tool's git put through the machine's queue", () => {
 		expect(direct.asked, "one that runs at once").toEqual([["git", held]]);
 	});
 
+	// Council 000017 on #2690 (F3, F15): a command can make a link in a
+	// git folder it writes while a queued git waits.
+	it("runs a git held to git folders with no link behind a look through them, between the other two", async () => {
+		keepQueue();
+		const queued = recording();
+		const held = ["-C", world, "rebase", "--continue"];
+		const linkless = ["/tree/git", "/repo/git/logs"];
+		const exec = queuedExec(recording().exec, queued.exec, (_, args) =>
+			args.includes("push")
+				? {
+						args: held,
+						settled: { git: "/room/git", print: "abc123" },
+						halted: { git: "/tree/git", print: "def456" },
+						linkless,
+					}
+				: { args: held, linkless },
+		);
+
+		await exec("git", ["-C", world, "fetch", "origin", "x"]);
+		await exec("git", ["-C", world, "push", "origin", "x"]);
+
+		const look = "pi-linkless-git 2 /tree/git /repo/git/logs";
+		expect(at(queued.asked, 0)[1][1], "held to the links alone").toContain(
+			`${look} git ${held.join(" ")}`,
+		);
+		const all = at(queued.asked, 1)[1][1] ?? "";
+		const order = [
+			"pi-settled-git /room/git abc123 bash -c ",
+			`${look} bash -c `,
+			`pi-halted-git /tree/git def456 git ${held.join(" ")}`,
+		].map((words) => all.indexOf(words));
+		expect(order, "each look found").not.toContain(-1);
+		expect(order, "settings, links, then the rebase").toEqual(
+			[...order].sort((a, b) => a - b),
+		);
+	});
+
 	it("answers with what git said once its turn comes", async () => {
 		keepQueue();
 		// The sandbox's runtime folder has no user bus, so the walk runs

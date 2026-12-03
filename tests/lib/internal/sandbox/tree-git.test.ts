@@ -21,7 +21,7 @@ import { spawnExec } from "../../../../lib/core/exec/index.ts";
 import { NOT_ENTERED } from "../../../../lib/internal/sandbox/nested-gits.ts";
 import {
 	type GitRules,
-	gitRun,
+	gitRun as guarded,
 	guardedExec,
 	heldGit,
 	NOT_REPLAYED,
@@ -171,6 +171,18 @@ describe("a path within a folder", () => {
 		).toBe(true);
 	});
 });
+
+/**
+ * The guard's answer without the folders it holds a git to finding no
+ * link in, which `planted-links.test.ts` judges: these cases are about
+ * the words git is given.
+ */
+const gitRun: typeof guarded = (...asked) => {
+	const run = guarded(...asked);
+	if (!("linkless" in run)) return run;
+	const { linkless: _linkless, ...words } = run;
+	return words;
+};
 
 /** What every git pi runs outside the fence is given first. */
 const NO_MONITOR = ["-c", "core.fsmonitor=false"];

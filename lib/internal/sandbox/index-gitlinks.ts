@@ -82,6 +82,16 @@ export const CLOSES = "/";
 const LISTING_MS = 60_000;
 
 /**
+ * One part of a name git would put in an index, as grep reads it: not
+ * empty, and none of `.`, `..` and `.git` in any case.
+ */
+const PART =
+	"([^/.][^/]*|\\.[^/.gG][^/]*|\\.\\.[^/]+|\\.[gG]([^/iI][^/]*)?|\\.[gG][iI]([^/tT][^/]*)?|\\.[gG][iI][tT][^/]+)";
+
+/** A name that stays inside the tree: such parts, with a slash between. */
+const INSIDE = `${PART}(/${PART})*`;
+
+/**
  * Git's listing of an index, cut before it reaches pi to what isn't a
  * file or a link as git writes one: an index of millions of entries
  * is hundreds of megabytes otherwise. What is left is its gitlinks,
@@ -102,8 +112,17 @@ const LISTING_MS = 60_000;
  * a World tree on optimus, whose trees aren't all on disk, hadn't
  * ended after two minutes where this takes a twentieth of a second
  * (85PKB2's measure, 3 December).
+ *
+ * A file or a link is cut only where its name is one git itself would
+ * put in an index ({@link INSIDE}). Git takes the names of an index it
+ * reads as written, and a sandboxed command writes a tree's index: an
+ * entry named `../out/s` had `add --all`, `add -u` and `commit -a`
+ * copy a file outside the tree into the objects the command reads,
+ * `diff` print it, and `checkout -- .` write over it (lab 29 on git
+ * 2.56.1; council 000017 on #2690, F16). Such an entry reaches pi,
+ * which reads an index holding one as an index it can't read.
  */
-const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; git "$@" ls-files --sparse --stage --full-name -z -- :/ || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -e '^100644 ' -e '^100755 ' -e '^120000 '`;
+const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; git "$@" ls-files --sparse --stage --full-name -z -- :/ || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -E '^(100644|100755|120000) [0-9a-f]+ [0-3]\t${INSIDE}$'`;
 
 /** Bytes as the text they spell, or nothing where they spell none. */
 export function textOf(bytes: Uint8Array): string | undefined {
@@ -189,14 +208,21 @@ function listedAhead(
 
 /**
  * Whether `path`, as an index names it, has a part that leads out of
- * the folder it is in or names none, which git puts in no index: pi
- * would look for it somewhere else than git does (F44).
+ * the folder it is in, into a git folder, or names none, which git
+ * puts in no index: pi would look for it somewhere else than git does
+ * (F44).
  */
 const leaves = (path: string) =>
 	path
 		.replace(/\/$/, "")
 		.split("/")
-		.some((part) => part === "" || part === "." || part === "..");
+		.some(
+			(part) =>
+				part === "" ||
+				part === "." ||
+				part === ".." ||
+				part.toLowerCase() === ".git",
+		);
 
 /** The gitlinks a listing that ended with `status` wrote as `stdout`. */
 function linksOf(
