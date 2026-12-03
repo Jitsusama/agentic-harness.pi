@@ -9,6 +9,7 @@
 import { stat } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isRecord } from "../../../lib/internal/record.ts";
+import { questAddress } from "../../../lib/mesh/address.ts";
 import {
 	type Look,
 	standingLooksListed,
@@ -26,6 +27,13 @@ import {
 	saidFrom,
 	unreadSaid,
 } from "../../../lib/mesh/said-to.ts";
+import {
+	everyWaitingOff,
+	verdictsFile,
+	verdictsOff,
+	type WaitingItem,
+	withVerdicts,
+} from "../../../lib/mesh/waiting.ts";
 import { LOOK_SAID } from "../look-want.ts";
 import { lastedText } from "./said.ts";
 
@@ -60,16 +68,62 @@ export type SaidRead = Read<{ readonly said: readonly SaidTo[] }>;
 /** The looks standing on the person's list, or why they couldn't be read. */
 export type LooksRead = Read<{ readonly looks: readonly Look[] }>;
 
-/** What waits on the person: the cells' wants, his look list, and what he said. */
+/**
+ * What the quests have waiting on the person, as Needs You shows it,
+ * ready first, or why it couldn't be read.
+ */
+export type AsksRead = Read<{ readonly asks: readonly WaitingItem[] }>;
+
+/**
+ * What waits on the person: the cells' wants, his look list, what he
+ * said, and, where it was asked for, what the quests have waiting.
+ */
 export interface WhatWaits {
 	readonly needs: NeedsRead;
 	readonly looks: LooksRead;
 	readonly said: SaidRead;
+	readonly asks?: AsksRead;
+}
+
+/** Where the quests keep what waits on the person, and which have ended. */
+export interface AsksFrom {
+	readonly folder: string;
+	ended(quest: string): boolean;
 }
 
 /** Whether every part of what waits was read. */
 export function whollyRead(waits: WhatWaits): boolean {
-	return waits.needs.ok && waits.looks.ok && waits.said.ok;
+	return (
+		waits.needs.ok &&
+		waits.looks.ok &&
+		waits.said.ok &&
+		(waits.asks?.ok ?? true)
+	);
+}
+
+/**
+ * Read what every quest has waiting on the person, as the launcher's
+ * Needs You shows it once swept: what the daemon found done and what
+ * an ended quest left are left out, ready first, then oldest first.
+ */
+export async function asksRead(from: AsksFrom): Promise<AsksRead> {
+	try {
+		const [every, verdicts] = await Promise.all([
+			everyWaitingOff(from.folder),
+			verdictsOff(verdictsFile(from.folder)),
+		]);
+		const asks = every
+			.filter(({ quest }) => !from.ended(quest))
+			.flatMap(({ quest, items }) => withVerdicts(quest, items, verdicts).items)
+			.sort(
+				(a, b) =>
+					Number(b.ready) - Number(a.ready) ||
+					(a.raisedAt ?? "").localeCompare(b.raisedAt ?? ""),
+			);
+		return { ok: true, asks };
+	} catch (error) {
+		return { ok: false, reason: oneLine(String(error)) };
+	}
 }
 
 /** Run `mycelium` with `args`, answering its output or why it gave none. */
@@ -172,19 +226,30 @@ export async function looksRead(
 	return { ok: true, looks: await standingLooksListed(folder) };
 }
 
-/** Read what waits on the person: the cells' wants, and the looks in `looks`. */
+/**
+ * Read what waits on the person: the cells' wants, the looks in
+ * `looks`, what he said, and, given `asks`, what the quests have
+ * waiting.
+ */
 export async function whatWaits(
 	exec: ExtensionAPI["exec"],
 	looks: string | undefined,
 	now: number = Date.now(),
 	signal?: AbortSignal,
+	asks?: AsksFrom,
 ): Promise<WhatWaits> {
-	const [needs, said, standing] = await Promise.all([
+	const [needs, said, standing, asked] = await Promise.all([
 		needsRead(exec, signal),
 		saidRead(exec, now, signal),
 		looksRead(looks),
+		asks ? asksRead(asks) : undefined,
 	]);
-	return { needs, looks: standing, said };
+	return {
+		needs,
+		looks: standing,
+		said,
+		...(asked ? { asks: asked } : {}),
+	};
 }
 
 /**
@@ -227,7 +292,18 @@ export function waitingRecords(waits: WhatWaits): readonly unknown[] {
 			type: "said",
 			...said,
 		})),
+		...(waits.asks?.ok ? waits.asks.asks : []).map((ask) => ({
+			type: "ask",
+			...ask,
+		})),
 	];
+}
+
+/** One thing a quest has waiting on the person, on a line. */
+export function askLine(ask: WaitingItem): string {
+	const when = ask.ready ? "now" : ask.when ? oneLine(ask.when) : "later";
+	const ended = ask.owner?.state === "ended" ? ", its session ended" : "";
+	return `${oneLine(ask.title)} for ${questAddress(ask.quest)} (${when}, ${ask.minutes} min${ended})`;
 }
 
 /** The line a cut view keeps last: who acts on these. */
@@ -281,6 +357,20 @@ export function whatWaitsText(waits: WhatWaits, now: number): string {
 			? ["Nothing in the last day."]
 			: waits.said.said.map((one) => `- ${saidLine(one, now)}`)
 		: [`What the person said couldn't be read: ${waits.said.reason}.`];
+	const asks =
+		waits.asks === undefined
+			? []
+			: [
+					"",
+					"What the quests have waiting on the person (Needs You), ready first:",
+					...(waits.asks.ok
+						? waits.asks.asks.length === 0
+							? ["Nothing."]
+							: waits.asks.asks.map((one) => `- ${askLine(one)}`)
+						: [
+								`What the quests have waiting couldn't be read: ${waits.asks.reason}.`,
+							]),
+				];
 	return [
 		"Cells needing the person, longest waiting first:",
 		...needs,
@@ -290,5 +380,6 @@ export function whatWaitsText(waits: WhatWaits, now: number): string {
 		"",
 		"What the person said to sessions from outside their windows, newest first, and how each stands:",
 		...said,
+		...asks,
 	].join("\n");
 }

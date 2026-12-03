@@ -13,6 +13,7 @@ import {
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { appendHarnessLog } from "../../../lib/internal/quest/documents/harness-log.ts";
 import { reapQuestScratchDir } from "../../../lib/internal/quest/workspace/scratch.ts";
+import { clearWaiting, waitingFolder } from "../../../lib/mesh/waiting.ts";
 import { count } from "../../../lib/ui/count.ts";
 import { displayPath } from "../../../lib/ui/path.ts";
 import { wakeSealedQuestParks } from "../ends-with-quest.ts";
@@ -114,6 +115,9 @@ export async function sweepQuests(
 	const left: string[] = [];
 	const woken: string[] = [];
 	for (const { id } of changes) {
+		// What it had waiting on the person goes with it, as a single
+		// conclude's does, so Needs You never shows a sealed quest's item.
+		clearWaiting(waitingFolder(), id);
 		const entry = index.quests.get(id);
 		if (!entry) continue;
 		const older = entry.doc.frontMatter.scratchDir ?? null;
