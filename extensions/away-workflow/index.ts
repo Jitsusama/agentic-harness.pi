@@ -360,7 +360,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// A Waiting: line says nothing left needs the person, so a Blocked:
 		// ask before it is taken back however the run goes on: sent back,
 		// resting or past the nudging. Its notice may then come again.
-		takeBackOnNothingLeft(finished.lastText, wanting);
+		takeBackOnNothingLeft(finished.lastText, wanting, carrying);
 		if (ending === "waiting") {
 			wanting.settle("blocked");
 			void withdrawNotices(["blocked"]);
@@ -685,7 +685,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			const finished = answerJobWait(ctx, ran);
 			if (!finished) return;
 			const asked = lastLine(finished.lastText);
-			takeBackOnNothingLeft(finished.lastText, wanting);
+			takeBackOnNothingLeft(finished.lastText, wanting, carrying);
 			if ((ctx.hasUI || hosted()) && asked && endsAsking(asked)) {
 				// Its line is the last of the reply; the launcher shows the whole.
 				wanting.say("question", asked, undefined, finished.lastText);

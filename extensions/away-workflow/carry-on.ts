@@ -84,11 +84,17 @@ export function saysNothingLeft(text: string): boolean {
 
 /**
  * Take back this owner's question, and the desktop notice that reached
- * the person with it, when a reply says nothing is left for them.
+ * the person with it, when a reply says nothing is left for them; a
+ * later question in the same stretch reaches them afresh.
  */
-export function takeBackOnNothingLeft(text: string, wanting: OwnWants): void {
+export function takeBackOnNothingLeft(
+	text: string,
+	wanting: OwnWants,
+	memory: CarryOnMemory,
+): void {
 	if (!saysNothingLeft(text)) return;
 	wanting.settle("question");
+	memory.askedSaid = false;
 	void withdrawNotices(["asked"]);
 }
 

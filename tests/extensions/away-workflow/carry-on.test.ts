@@ -5,6 +5,7 @@ import {
 	endsAsking,
 	freshCarryOn,
 	shouldWait,
+	takeBackOnNothingLeft,
 } from "../../../extensions/away-workflow/carry-on.ts";
 import {
 	MAX_NUDGES,
@@ -83,6 +84,23 @@ describe("what the session is told", () => {
 		expect(text).toContain(
 			"`Done:`, `Blocked:` naming what needs the user, or `Waiting:`",
 		);
+	});
+
+	it("lets a later question reach the person once one is taken back", () => {
+		// Round 000012, A: the latch stayed set, so a new question in the
+		// same stretch never reached the desktop.
+		const memory = freshCarryOn();
+		const settled: string[] = [];
+		const wanting = {
+			say: () => {},
+			settle: (kind: string) => settled.push(kind),
+		};
+		askedNotice("PLAN-9", "Shall I merge?", memory);
+
+		takeBackOnNothingLeft("Took it.\n\nWaiting: #12.", wanting, memory);
+
+		expect(settled).toEqual(["question"]);
+		expect(askedNotice("PLAN-9", "Shall I deploy?", memory)).toBeDefined();
 	});
 
 	it("keeps a question standing and carries on with the rest", () => {
