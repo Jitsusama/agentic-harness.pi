@@ -478,13 +478,19 @@ export function nestedGits(
 				// Whether it is theirs is the person's to say: absorbing a
 				// command's would put its settings where pi trusts them, and
 				// a submodule the session filled is in the index by right
-				// (round 000006 on #2708, F3, F12, F17).
+				// (round 000006 on #2708, F3, F12, F17). What they are asked
+				// is whether they put the repository there: a folder can be
+				// a submodule of theirs and hold a command's repository
+				// (round 000007 on #2710, F16). And pi's git takes the folder
+				// out of the index only once nothing stands there (F5, F11), and
+				// by force, the index then matching neither the folder nor
+				// the last commit.
 				const theirs = outer.absorbs
-					? "it is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)"
+					? "it is taken once its git folder lies in the repository's (`git submodule absorbgitdirs` of it, outside the sandbox), and pi's git then runs by that repository's settings"
 					: "it isn't taken here, where the git folder it would lie in is a sandboxed command's to write, and is worked on in a checkout whose git folder the sandbox keeps read-only";
 				return {
 					curable: true,
-					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. If this session didn't make that repository, leave it as it is and tell the person, who alone can say whether it is a submodule of theirs: where it is, ${theirs}. If a command of this session's made it, remove that folder's .git; or, where the index shouldn't name the folder at all, take it out (\`git rm --cached\`).`,
+					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. If this session didn't make that repository, leave it as it is and tell the person, who alone can say whether they put that repository there: where they did, as a submodule of theirs, ${theirs}. If a command of this session's made it, remove that folder's .git; where the index shouldn't name the folder at all, pi's \`git rm --cached -f\` of it takes it out once that .git has gone.`,
 				};
 			}
 			waiting.push({

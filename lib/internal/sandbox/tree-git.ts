@@ -1144,7 +1144,11 @@ const whySaid = (why: Why, names: readonly Name[]) => {
  * failed the index names the repository still, and the guard's look
  * refuses pi's every git there while it does and the repository
  * stands, so no later add of pi's takes it out: the words say what
- * does (round 000006 on #2708, F1, F4, F10, F15).
+ * does (round 000006 on #2708, F1, F4, F10, F15). They hold where the
+ * sandbox keeps the repository's git folder, where pi's git runs, and
+ * where pi was loaded again and owes no look; and an add that takes
+ * out what one before it staged says so, since the repository may be
+ * gone by then (round 000007 on #2710, F2, F4, F9, F15, F17).
  *
  * Left open: the time between the add's end and the taking out, in
  * which the index names it; a look behind owed when pi ends; a git
@@ -1182,7 +1186,12 @@ export async function stagedBack(
 			`This ${command} ran, but ${staged.top}'s index couldn't be listed once it ended, so what it staged went unread: a repository a sandboxed command made in the working folder may be named there as a submodule, and every git after it would start there too. See what it names (\`git ls-files --stage\`, a submodule's line starting 160000) before anything is committed. ${owed}`,
 		);
 	}
-	const opening = `${staged.top} holds a repository of its own at ${said(behind.names)}, which this ${command} staged as a submodule: every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`;
+	const opening = behind.late
+		? `${staged.top}'s index named a submodule at ${said(behind.names)} that this ${command}, or one of pi's before it that pi couldn't look behind to the end, staged there: where a repository of its own stands there, every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`
+		: `${staged.top} holds a repository of its own at ${said(behind.names)}, which this ${command} staged as a submodule: every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`;
+	const gone = behind.late
+		? " Where no repository stands there any more, ask again to stage what the folder holds. Where one does:"
+		: "";
 	const made =
 		command === "commit" && ran.code === 0
 			? " The commit was made and names each"
@@ -1192,8 +1201,8 @@ export async function stagedBack(
 	const own = "If a command of this session's made it, remove the .git there";
 	return refused(
 		behind.kind === "taken"
-			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} ${theirs} and staged none of it: whether it is staged is theirs to decide. pi's git stages no submodule, and runs where one is staged only if the sandbox keeps that submodule's git folder. Meanwhile name what to add, without that folder. ${own}, or leave the folder out of what is staged, and ask again.`
-			: `${opening} pi couldn't take each out of the index again (${whySaid(behind.why, behind.names)}).${made === undefined ? "" : `${made}.`} While the index names each and the repository stands, pi's git is refused there. ${theirs} and what the index names: taking the folder out of the index (\`git rm --cached\`) leaves the folder itself as it is, and is this session's to do where its own git can. ${own} and ask again: pi's next ${command} there takes it out of the index. ${owed}`,
+			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`}${gone} ${theirs} and staged none of it: whether it is staged is theirs to decide. pi's git stages no submodule, and runs where one is staged only if the sandbox keeps that submodule's git folder. Meanwhile name what to add, without that folder. ${own}, or leave the folder out of what is staged, and ask again.`
+			: `${opening} pi couldn't take each out of the index again (${whySaid(behind.why, behind.names)}).${made === undefined ? "" : `${made}.`} While the index names each and a repository stands there whose git folder the sandbox doesn't keep, pi's git is refused there. ${theirs} and what the index names: taking the folder out of the index (\`git rm --cached\`) leaves the folder itself as it is, and is this session's to do where its own git can write the index. ${own} and ask again: pi takes it out of the index behind its next ${command} there or, where pi has been loaded again since, at \`git rm --cached -f\` of it. ${owed}`,
 	);
 }
 
