@@ -39,13 +39,17 @@ describe("what can be a peer's address", () => {
 
 describe("the node's word that a session elsewhere holds an address", () => {
 	const said =
-		"Your message 1796286610003-5UTLKM-1-93f450e9 wasn't taken: signed as 5UTLKM, which a session on another machine answers to.";
+		"Your words 1796286610003-5UTLKM-1-93f450e9 were signed as 5UTLKM, which a session on another machine answers to, so optimus took them no further than v2s-gcp-provider. You are still heard as DC1DC38C.";
 
 	it("names the address, from the node, in any of its names", () => {
 		expect(heldElsewhereIn({ from: "mycelium@optimus", text: said })).toBe(
 			"5UTLKM",
 		);
 		expect(heldElsewhereIn({ from: "machine", text: said })).toBe("5UTLKM");
+		expect(
+			heldElsewhereIn({ from: "mycelium@v2s_gcp_provider", text: said }),
+			"a room's name, its dashes written as underscores",
+		).toBe("5UTLKM");
 		expect(
 			heldElsewhereIn({
 				from: "Mycelium@optimus",

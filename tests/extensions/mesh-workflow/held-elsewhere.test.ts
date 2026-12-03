@@ -23,7 +23,7 @@ function published(): readonly string[] | undefined {
 }
 
 const refused =
-	"Your message 1796286610003-7M6JKG-1-93f450e9 wasn't taken: signed as 7M6JKG, which a session on another machine answers to.";
+	"Your words 1796286610003-7M6JKG-1-93f450e9 were signed as 7M6JKG, which a session on another machine answers to, so optimus took them no further than v2s-gcp-provider. You are still heard as 24B025FE.";
 
 describe("the node's word that a session elsewhere holds this one's address", () => {
 	it("leaves it signing as its session", async () => {

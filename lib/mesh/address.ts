@@ -116,9 +116,10 @@ export function isAddress(by: string): boolean {
 
 /**
  * How the node names itself when it says what it refused a lane on a
- * room, as `mycelium@optimus`, or as `machine` (FROM_MACHINE).
+ * room, as `mycelium@optimus` (a dash in the machine's name written as
+ * an underscore), or as `machine` (FROM_MACHINE).
  */
-const NODE_SPEAKS = /^(?:mycelium@[A-Za-z0-9.-]+|machine)$/i;
+const NODE_SPEAKS = /^(?:mycelium@[A-Za-z0-9._-]+|machine)$/i;
 
 /** What the node says of a message it refused for signing as another's. */
 const HELD_ELSEWHERE =
