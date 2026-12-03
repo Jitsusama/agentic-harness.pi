@@ -601,8 +601,10 @@ describe("the strict profile on a room", () => {
 			grants: { read: [], write: [join(bare, "objects"), worktrees] },
 		};
 		mkdirSync(place.cwd);
+		const work = join(top, "trees", ".pi-work");
+		mkdirSync(join(work, "lane-b", "trees", "x"), { recursive: true });
 
-		const written = writesOnRoom(place, [bare], () => true);
+		const written = writesOnRoom(place, [bare], work);
 
 		expect(written).toContain(join(bare, "objects"));
 		expect(written, "its own tree's").toContain(join(worktrees, "mine"));
@@ -611,8 +613,53 @@ describe("the strict profile on a room", () => {
 			join(worktrees, "theirs"),
 		);
 		expect(
-			writesOnRoom(place, [bare], () => false),
+			writesOnRoom(place, [bare], undefined),
 			"off a room, as the machine grants it",
 		).toEqual(place.grants.write);
+
+		// Landlock can't take back what a grant of the repository gives, so
+		// it is given in parts (ISXEG8 [969c4691]).
+		const wholly = { ...place, grants: { read: [], write: [bare] } };
+		const parts = writesOnRoom(wholly, [bare], work);
+		expect(parts, "what a commit writes").toEqual(
+			expect.arrayContaining([join(bare, "objects"), join(bare, "refs")]),
+		);
+		expect(parts, "its own tree's").toContain(join(worktrees, "mine"));
+		for (const never of [bare, worktrees, join(bare, "hooks")]) {
+			expect(parts, never.slice(top.length)).not.toContain(never);
+		}
+
+		// A room grants its trees folder, where the fence's lanes keep
+		// their trees in the work folder (48BD93D0 [ec775acd]).
+		const trees = join(top, "trees");
+		const folder = { ...place, grants: { read: [], write: [trees] } };
+		const beside = writesOnRoom(folder, [bare], work);
+		expect(beside, "the trees beside the work folder").toEqual(
+			expect.arrayContaining([join(trees, "mine"), join(trees, "theirs")]),
+		);
+		for (const never of [
+			trees,
+			work,
+			join(work, "lane-b"),
+			join(worktrees, "mine"),
+		]) {
+			expect(beside, never.slice(top.length)).not.toContain(never);
+		}
+	});
+
+	it("writes no tree in the room's work folder, which only the fence's lanes cut in", () => {
+		const work = join(top, "trees");
+		const place = {
+			home: join(top, "home"),
+			env: SESSION,
+			runtimeDir: "/run/user/1001",
+			cwd: tree,
+			grants: { read: [], write: [join(bare, "worktrees")] },
+		};
+
+		expect(
+			writesOnRoom(place, [bare], work),
+			"no git folder of a tree there",
+		).not.toContain(join(bare, "worktrees", "mine"));
 	});
 });

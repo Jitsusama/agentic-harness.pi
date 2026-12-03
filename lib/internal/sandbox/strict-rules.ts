@@ -15,7 +15,7 @@
  * there is no program another runs. The cache, gcloud's settings and
  * the devices stay only writable, since nothing is built there.
  */
-import { existsSync, lstatSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
 import { roomWorkFolder } from "../paths.ts";
@@ -197,7 +197,9 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 	const home = (path: string) => join(place.home, path);
 	const scratch = questScratch(place.env.TMPDIR).own;
 	const named = namedBare(place.grants);
-	const work = aroundGits([place.cwd], scratch, named);
+	// Another lane's tree, on a room, is written by no strict command.
+	const standing = inWork(place.cwd, roomWorkFolder()) ? [] : [place.cwd];
+	const work = aroundGits(standing, scratch, named);
 	const grantedWrite = writesOnRoom(place, named);
 	const grantedFolders = aroundGits(
 		grantedWrite.filter((at) => !isDevice(at)),
@@ -262,30 +264,99 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 
 /**
  * What the machine grants a strict command write to, but on a room for
- * a named repository's `worktrees` whole, which every lane's trees share:
- * there only the git folder of the tree the command stands in is
- * granted, since another lane's is that lane's tree too (round 000008
- * on #2660, B; ISXEG8). Everywhere else, as the machine grants it.
+ * a named repository's `worktrees`, which every lane's trees share,
+ * granted whole or with the repository: there only what a commit writes
+ * (`COMMIT_WRITES`) and the git folder of the tree the command stands
+ * in are granted, since another lane's is that lane's tree too (round
+ * 000008 on #2660, B; ISXEG8). Landlock only grants, so the repository
+ * is given in its parts rather than whole and taken back. A tree in the
+ * room's work folder is never a strict lane's own, since only the fence
+ * cuts there, so none there is granted (48BD93D0); and a grant of the
+ * folder holding it is given as all of that folder but the way to it
+ * (48BD93D0 [ec775acd]: rooms grant their trees folder). `work` is the
+ * room's work folder, nothing off a room. Everywhere else, as the
+ * machine grants it.
  */
 export function writesOnRoom(
 	place: SandboxPlace,
 	named: readonly string[],
-	onRoom: () => boolean = () => roomWorkFolder() !== undefined,
+	work: string | undefined = roomWorkFolder(),
 ): readonly string[] {
 	const granted = place.grants?.write ?? [];
+	if (work === undefined) return granted;
 	const shared = named.map((git) => join(git, WORKTREES));
-	const whole = (path: string) => shared.includes(path);
-	if (!granted.some(whole) || !onRoom()) return granted;
-	const own = standingGitFolder(place.cwd, place.home);
+	const holdsWork = (path: string) =>
+		path === work || work.startsWith(`${path}/`);
+	const whole = (path: string) =>
+		named.includes(path) || shared.includes(path) || holdsWork(path);
+	const beside = granted
+		.filter(holdsWork)
+		.flatMap((top) => besideWay(top, work));
+	const parts = granted
+		.filter((path) => named.includes(path))
+		.flatMap((git) => COMMIT_WRITES.map((part) => join(git, part)));
+	const own = inWork(place.cwd, work)
+		? undefined
+		: standingGitFolder(place.cwd, place.home);
 	const ours =
 		own !== undefined && shared.some((folder) => within(own, folder))
 			? [own]
 			: [];
-	return [...granted.filter((path) => !whole(path)), ...ours];
+	return [
+		...granted.filter((path) => !whole(path)),
+		...beside,
+		...parts,
+		// Only where the machine gave it, with the repository or its worktrees.
+		...(granted.some((path) => named.includes(path) || shared.includes(path))
+			? ours
+			: []),
+	];
+}
+
+/**
+ * Everything in `top`, and in each folder down to `kept`, but the way to
+ * `kept` itself: a grant of `top` less `kept`, which Landlock can't take
+ * back once given, as `top` stands when the command is wrapped. Nothing
+ * of a folder that can't be listed.
+ */
+function besideWay(top: string, kept: string): string[] {
+	if (top === kept) return [];
+	const next = join(top, kept.slice(top.length + 1).split("/")[0] ?? "");
+	let names: string[];
+	try {
+		names = readdirSync(top);
+	} catch {
+		// Unlisted: granted nothing in it, so nothing of the work folder.
+		return [];
+	}
+	return [
+		...names.map((name) => join(top, name)).filter((path) => path !== next),
+		...besideWay(next, kept),
+	];
 }
 
 /** Where a repository keeps its worktrees' own git folders. */
 const WORKTREES = "worktrees";
+
+/**
+ * What a commit in a worktree writes in its repository, as the fence
+ * binds back in one it keeps (`fence.ts`): never its settings, hooks or
+ * worktrees.
+ */
+const COMMIT_WRITES = [
+	"objects",
+	"refs",
+	"reftable",
+	"logs",
+	"lfs",
+	"rr-cache",
+] as const;
+
+/** Whether `path` lies in `work`, as written or as it really is. */
+function inWork(path: string, work: string | undefined): boolean {
+	if (work === undefined) return false;
+	return path === work || path.startsWith(`${work}/`) || within(path, work);
+}
 
 /**
  * The own git folder of the worktree `cwd` lies in: the nearest folder
