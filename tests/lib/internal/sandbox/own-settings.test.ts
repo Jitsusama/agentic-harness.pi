@@ -616,6 +616,15 @@ describe("git in a room's repository", () => {
 			refused: expect.stringContaining(
 				"holds a repository of its own at inner,",
 			),
+			// Taken out again with the room's own settings put aside too.
+			made: {
+				paths: ["inner"],
+				takenOut: expect.arrayContaining([
+					"core.hookspath=/dev/null",
+					`--work-tree=${repo}`,
+					"update-index",
+				]),
+			},
 		});
 	});
 

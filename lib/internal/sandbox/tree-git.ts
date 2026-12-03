@@ -78,6 +78,7 @@ import {
 	nestedGits,
 	type Outer,
 	optionsBefore,
+	PLAIN,
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
 import { lentOf, type Planted, plantedLink } from "./planted-links.ts";
@@ -257,6 +258,17 @@ export type GitRun =
 			 * release leave it be.
 			 */
 			readonly curable?: true;
+			/**
+			 * Set where the refusal is over a repository a command could have
+			 * made in folders the repository's own index names: those
+			 * folders, from the top, and git's words that take them out of
+			 * the index again, for a git of pi's that staged them
+			 * (`stagedBack`).
+			 */
+			readonly made?: {
+				readonly paths: readonly string[];
+				readonly takenOut: readonly string[];
+			};
 	  };
 
 /** The git `folder` answers to, as git would find it walking up. */
@@ -398,6 +410,38 @@ function besidePlanted(top: string, planted: Planted): GitRun {
 	};
 }
 
+/**
+ * Git's words that take `paths`, folders from the top of `outer`, out
+ * of its index and nothing else: run from its top with the git folder
+ * and the working folder named, given what any git held there is, and
+ * told to enter and open nothing. It reads no file in the working
+ * folder and starts no program.
+ */
+function takenOut(
+	outer: Outer,
+	given: readonly string[],
+	paths: readonly string[],
+): readonly string[] {
+	return [
+		...given,
+		...NOT_REPLAYED,
+		...NOT_TIDIED,
+		...NOT_ENTERED,
+		...KEPT_CLOSED,
+		"-C",
+		outer.top,
+		...outer.naming,
+		// A checkout the fence keeps is named by its git folder alone.
+		...(outer.naming.some((word) => word.startsWith("--work-tree="))
+			? []
+			: [`--work-tree=${outer.top}`]),
+		"update-index",
+		"--force-remove",
+		"--",
+		...paths,
+	];
+}
+
 /** `args` as git runs them outside the fence. */
 function outside(args: readonly string[]): GitRun {
 	return { args: [...OUTSIDE_SETTINGS, ...args] };
@@ -443,9 +487,19 @@ function alone(
 		return (list ?? listed)(naming, gitDir);
 	});
 	if ("refused" in nested) {
-		return nested.curable
-			? { top: outer.top, refused: nested.refused, curable: true }
-			: { top: outer.top, refused: nested.refused };
+		return {
+			top: outer.top,
+			refused: nested.refused,
+			...(nested.curable ? { curable: true as const } : {}),
+			...(nested.made === undefined
+				? {}
+				: {
+						made: {
+							paths: nested.made,
+							takenOut: takenOut(outer, given, nested.made),
+						},
+					}),
+		};
 	}
 	const since = listings === 0 ? undefined : plantedLink(lent);
 	if (since !== undefined) return besidePlanted(outer.top, since);
@@ -917,8 +971,77 @@ export function guardedExec(
 		await ahead(command, args);
 		const hold = held(command, args);
 		if ("refused" in hold) return hold.refused;
-		return exec(command, [...hold.args]);
+		const ran = await exec(command, [...hold.args]);
+		return command === "git" ? stagedBack(args, ran, rules(), exec, cwd) : ran;
 	};
+}
+
+/** The commands of git's that put names in the index from the working folder. */
+const STAGES = new Set(["add", "commit"]);
+
+/** A folder's name as a sentence may say it back: one a sandboxed command chose isn't said unless plain. */
+const said = (paths: readonly string[]) =>
+	paths.every((path) => PLAIN.test(path))
+		? paths.join(", ")
+		: `${paths.length === 1 ? "a folder" : `${paths.length} folders`} whose name isn't plain enough to say here`;
+
+/**
+ * What a git of pi's that stages answers, once it ran as `args` asked
+ * from `cwd` and ended as `ran`: that, or a refusal where it staged a
+ * repository a sandboxed command made in the working folder.
+ *
+ * An add names such a repository in the index as a submodule, and so
+ * does a commit that stages, and every git after it would start
+ * there, with the settings and hooks of a command's own. A sandboxed
+ * command can't stage one where the fence keeps the index from it, as
+ * a strict session's does, so pi's own add did it for one: `work`
+ * record staged a repository a strict session had put in its tree,
+ * the commit was refused, and a `git status` typed there afterwards
+ * ran the filter planted in it (ISXEG8's run on optimus, 3 December).
+ *
+ * Nothing read before the add says what it will stage: a repository
+ * put where the index names a file is listed by no reading of what
+ * stands untracked, and `add -u` stages it all the same (lab 26 on
+ * git 2.56.1; council 000015 on #2686, F23, F30). So the index is
+ * read once the git ends, as before every git, and each folder it now
+ * names that holds such a repository is taken out of it again through
+ * `exec`, which runs git unheld, and the git is answered as refused,
+ * naming them. None stood there when the git was let run, so each is
+ * one it staged. A git the guard refused is never given to this.
+ *
+ * What is left open is the moment between the add's end and the
+ * taking out, in which the index names it.
+ */
+export async function stagedBack(
+	args: readonly string[],
+	ran: ExecResult,
+	rules: GitRules,
+	exec: Exec,
+	cwd?: string,
+): Promise<ExecResult> {
+	const command = commandOf(args) ?? "";
+	if (!STAGES.has(command)) return ran;
+	const folder = standsIn(cwd, args);
+	const looked = async () => {
+		await readAhead(folder, ["status"], rules);
+		const look = gitRun(folder, ["status"], rules);
+		return "refused" in look && look.made !== undefined ? look : undefined;
+	};
+	const staged = await looked();
+	if (staged?.made === undefined) return ran;
+	const out = await exec("git", [...staged.made.takenOut]);
+	const left = out.code === 0 ? await looked() : staged;
+	const names = said(staged.made.paths);
+	const opening = `${staged.top} holds a repository of its own at ${names}, which this ${command} staged as a submodule: every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`;
+	const kept =
+		command === "commit" && ran.code === 0
+			? " The commit was made and names each: the next one drops it."
+			: "";
+	const stderr =
+		left === undefined
+			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${kept} Remove the .git there, or leave the folder out of what is staged, and ask again.`
+			: `${opening} pi couldn't take each out of the index again, so no git runs there for pi until it is gone.${kept} Remove the .git there and ask again.`;
+	return { code: GIT_REFUSED, stdout: ran.stdout, stderr };
 }
 
 /** A command's arguments as they may run, or the answer it gets instead. */
