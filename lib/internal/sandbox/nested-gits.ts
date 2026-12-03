@@ -100,8 +100,14 @@ export const KEPT_CLOSED = [
 const LISTING_MS = 60_000;
 
 /**
- * Git's listing of an index, cut to its gitlinks before it reaches pi:
- * an index of millions of entries is hundreds of megabytes otherwise.
+ * Git's listing of an index, cut before it reaches pi to what isn't a
+ * file or a link as git writes one: an index of millions of entries
+ * is hundreds of megabytes otherwise. What is left is its gitlinks,
+ * its closed folders, and any entry whose mode git doesn't write.
+ * Git tells a gitlink by its mode's type bits alone, so one a command
+ * wrote as 160755 is entered like any other (lab 16 on git 2.56.1:
+ * `status --ignore-submodules=none` ran a planted filter there), and a
+ * listing cut to `160000` named none (council 000010 on #2679, F41).
  * Git ends each entry with a NUL and spells its name as it is, so the
  * two are swapped for grep to read an entry as a line, a newline in a
  * name arriving as a NUL, which grep is told to take as text. A git
@@ -114,7 +120,7 @@ const LISTING_MS = 60_000;
  * ended after two minutes where this takes a twentieth of a second
  * (85PKB2's measure, 3 December).
  */
-const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -e '^160000 ' -e '^040000 ' -e '^FAILED$'`;
+const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -e '^100644 ' -e '^100755 ' -e '^120000 '`;
 
 /** Bytes as the text they spell, or nothing where they spell none. */
 function textOf(bytes: Uint8Array): string | undefined {
@@ -174,6 +180,17 @@ function listedAhead(
 	});
 }
 
+/**
+ * Whether `path`, as an index names it, has a part that leads out of
+ * the folder it is in or names none, which git puts in no index: pi
+ * would look for it somewhere else than git does (F44).
+ */
+const leaves = (path: string) =>
+	path
+		.replace(/\/$/, "")
+		.split("/")
+		.some((part) => part === "" || part === "." || part === "..");
+
 /** The gitlinks a listing that ended with `status` wrote as `stdout`. */
 function linksOf(
 	status: number | null,
@@ -192,8 +209,11 @@ function linksOf(
 		if (tab < 0) return undefined;
 		const path = line.slice(tab + 1).replaceAll("\0", "\n");
 		// The mode says which it is, and the slash says it on: an index a
-		// command wrote can name a gitlink with one, which git never does.
-		if (line.startsWith("040000 ") !== closed(path)) return undefined;
+		// command wrote can name a gitlink with one, which git never does,
+		// or give an entry a mode git never writes.
+		const shut = line.startsWith("040000 ");
+		if (!shut && !line.startsWith("160000 ")) return undefined;
+		if (shut !== closed(path) || leaves(path)) return undefined;
 		paths.push(path);
 	}
 	return paths;
@@ -705,7 +725,10 @@ export function nestedGits(
 		}
 	}
 	return {
-		entered: read > 0 && !unfilled,
+		// A closed folder's tree may name a gitlink no listing shows, and a
+		// git that walks every gitlink, as a fetch does, would enter what
+		// stands there by then (lab 17; F23).
+		entered: read > 0 && !unfilled && !keepsClosed,
 		empty,
 		unfilled,
 		...(keepsClosed ? { closed: true as const } : {}),
