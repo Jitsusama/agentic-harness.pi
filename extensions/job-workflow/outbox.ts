@@ -1,10 +1,11 @@
 /**
  * The outbox a finished background job's result waits in.
  *
- * A result is said as a user message, since pi starts a run from a
- * custom message without `before_agent_start` and that run would go out
- * on the base system prompt, rewriting the whole cache twice. So the
- * outbox sends through pi's prompt path, and only when nothing else is
+ * A result is said as a user message, since pi 0.87.1 started a run
+ * from a custom message without `before_agent_start`, and that run went
+ * out on the base system prompt, rewriting the whole cache twice (pi
+ * 1.4.0 and 1.6.1 run the hook for it too). So the outbox sends through
+ * pi's prompt path, and only when nothing else is
  * under way, because each other moment was measured or read to go wrong:
  *
  * - While a run streams, a queued user message is put into the

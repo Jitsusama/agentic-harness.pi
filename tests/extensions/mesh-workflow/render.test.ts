@@ -244,7 +244,8 @@ describe("the mesh on screen", () => {
 	it.each(["fyi", "finding"] as const)(
 		"says nothing of whether the %s waited for a turn",
 		(intent) => {
-			expect(ASKS[intent]).not.toMatch(/waited|this turn|starting one/i);
+			// Any word about waiting or turns would be a claim about which.
+			expect(ASKS[intent]).not.toMatch(/wait|turn|between|arriv/i);
 		},
 	);
 });

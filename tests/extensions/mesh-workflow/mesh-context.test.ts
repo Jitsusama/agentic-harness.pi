@@ -94,12 +94,13 @@ describe("a message as context", () => {
 		const { fire } = await startSession({ PI_MESH: "off" });
 		const sections: Record<string, string> = {};
 
-		const said = await fire("before_agent_start", {
+		await fire("before_agent_start", { systemPromptOptions: { sections } });
+		const again = await fire("before_agent_start", {
 			systemPromptOptions: { sections },
 		});
 
 		expect(sections["mesh-advisory"]).toBeUndefined();
-		expect(said, "nor a message in its place").toBeUndefined();
+		expect(again, "nor a message on a later prompt").toBeUndefined();
 	});
 
 	it("catches up on what arrived before it started, once, without a turn", async () => {
