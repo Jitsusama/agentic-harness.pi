@@ -96,9 +96,10 @@ sandbox its hour-long tokens.
 - **`halted-git.ts`**: judges what a halted rebase keeps in a git
   folder a sandboxed command writes, so pi's git carries on only from
   steps that run nothing.
-- **`planted-links.ts`**: looks for a link in the parts of a git
-  folder sandboxed commands write, where git writes to whatever one
-  leads to, so pi's git runs only where none stands.
+- **`planted-links.ts`**: looks for a link or a named pipe in the
+  parts of a git folder sandboxed commands write, where git writes to
+  whatever a link leads to and waits at a pipe, so pi's git runs only
+  where neither stands.
 - **`system-program.ts`**: finding a program that runs outside the
   sandbox (bwrap, landrun, nix-offload, env, pi-spawner) only in the
   system's own profile, through steps root alone can change.

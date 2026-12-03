@@ -7,8 +7,10 @@
 # its turn in the machine's queue, and a command can make one in
 # between.
 #
-# So those parts are looked through again here, and git runs only
-# where no link stands in them and each could be looked through: git
+# So those parts are looked through again here, in the order given,
+# the tree's own last, and git runs only where no link or named pipe
+# stands in them (a pipe holds git at its read until a command lets it
+# go, long past this look) and each could be looked through: git
 # opens a file by its name, which a folder nobody can list still
 # allows (85PKB2's lab on #2693). Only a link made in the instant
 # between this look and git's own opening of the file is left open.
@@ -30,10 +32,10 @@ while [ "$count" -gt 0 ]; do
 	if ! [ -e "$folder" ] && ! [ -L "$folder" ]; then continue; fi
 	# Tried twice: a file that goes while find walks, as a lock does,
 	# fails one walk and not the next.
-	found=$(find "$folder" -type l 2>/dev/null) ||
-		found=$(find "$folder" -type l 2>/dev/null) ||
+	found=$(find "$folder" \( -type l -o -type p \) 2>/dev/null) ||
+		found=$(find "$folder" \( -type l -o -type p \) 2>/dev/null) ||
 		refuse "$folder couldn't be looked through for a link"
 	if [ -n "$found" ]; then refuse "${found%%
-*} is a link"; fi
+*} is a link or a named pipe"; fi
 done
 exec "$@"

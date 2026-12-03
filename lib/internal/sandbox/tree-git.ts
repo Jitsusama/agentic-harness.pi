@@ -334,6 +334,23 @@ const OUTSIDE_SETTINGS = ["-c", "core.fsmonitor=false"] as const;
  */
 export const NOT_REPLAYED = ["-c", "rerere.enabled=false"] as const;
 
+/**
+ * What every git held to the guard is given beside it: no tidying of
+ * the repository once it ends. A commit, a rebase or a fetch that
+ * finds enough loose objects, which a sandboxed command can make,
+ * starts `gc --auto` behind it, and that runs on after pi's git ends,
+ * long after the guard's look: it rewrites each record under `logs`
+ * and the files under `objects/info` through a lock that follows a
+ * link made by then (council 000019 on #2693, F19, F26). The person's
+ * own git, and a session with no sandbox, tidy as before.
+ */
+export const NOT_TIDIED = [
+	"-c",
+	"gc.auto=0",
+	"-c",
+	"maintenance.auto=false",
+] as const;
+
 /** `args` as git runs them outside the fence. */
 function outside(args: readonly string[]): GitRun {
 	return { args: [...OUTSIDE_SETTINGS, ...args] };
@@ -351,9 +368,10 @@ function outside(args: readonly string[]): GitRun {
  * folder is a sandboxed command's to write, a halted rebase is carried
  * on only from what git itself keeps for steps that run nothing
  * (`halted-git.ts`), and git replays no recorded resolution
- * (`NOT_REPLAYED`). Where a link stands in the parts of the git
- * folders sandboxed commands write, git doesn't run, since it writes
- * to wherever one leads (`planted-links.ts`). `given` is what that git
+ * (`NOT_REPLAYED`) and tidies nothing behind it (`NOT_TIDIED`). Where
+ * a link or a named pipe stands in the parts of the git folders
+ * sandboxed commands write, git doesn't run, since it writes to
+ * wherever a link leads (`planted-links.ts`). `given` is what that git
  * is given first.
  */
 function alone(
@@ -380,11 +398,13 @@ function alone(
 		const what =
 			"link" in planted
 				? `${planted.link} is a link`
-				: `${planted.unread} couldn't be looked through for a link`;
+				: "pipe" in planted
+					? `${planted.pipe} is a named pipe`
+					: `${planted.unread} couldn't be looked through for a link`;
 		return {
 			top: outer.top,
 			curable: true,
-			refused: `${what}, in a part of ${outer.top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. So git won't run there for pi outside the sandbox. Remove the link and ask again.`,
+			refused: `${what}, in a part of ${outer.top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. A pipe holds git at its read until a command lets it go, past this look. So git won't run there for pi outside the sandbox. Remove it and ask again.`,
 		};
 	}
 	const finishes = outer.written
@@ -402,7 +422,7 @@ function alone(
 		...shut,
 		...keptOut(args, nested.empty, nested.entered, nested.holding),
 	];
-	const opening = [...given, ...NOT_REPLAYED];
+	const opening = [...given, ...NOT_REPLAYED, ...NOT_TIDIED];
 	if (nested.entered) return { args: [...opening, ...told], ...halted };
 	const first = nested.unfilled
 		? [...NOT_ENTERED, ...NOT_STASHED]
@@ -720,7 +740,9 @@ export function gitRun(
 		naming: named,
 		modules: guarded ? join(real(tree.common), "modules") : undefined,
 		written: true as const,
-		lent: [tree.gitDir, ...lentOf(tree.common)],
+		// The tree's own last: it holds the names git writes, so it is
+		// looked through nearest git's start (F21).
+		lent: [...lentOf(tree.common), tree.gitDir],
 	};
 	// A session with no sandbox has no command its git must be kept from
 	// here, so its tree is read and pushed from as before: today's room

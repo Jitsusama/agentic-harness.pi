@@ -43,6 +43,7 @@ import {
 	gitRun as guarded,
 	guardedExec,
 	NOT_REPLAYED,
+	NOT_TIDIED,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 import {
@@ -87,7 +88,7 @@ const gitRun: typeof guarded = (...asked) => {
 };
 
 /** What every held git is given first (`replayed-git.test.ts`). */
-const GIVEN = ["-c", "core.fsmonitor=false", ...NOT_REPLAYED];
+const GIVEN = ["-c", "core.fsmonitor=false", ...NOT_REPLAYED, ...NOT_TIDIED];
 
 /** And where it enters no repository. */
 const ALONE = [...GIVEN, ...NOT_ENTERED];

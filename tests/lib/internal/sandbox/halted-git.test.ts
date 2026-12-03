@@ -377,6 +377,8 @@ describe("a halted rebase kept in a room's repository, which every lane there wr
 		).toMatchObject({
 			settled: { git: join(world, ".git") },
 			halted: { git: join(world, ".git"), print: "-" },
+			// Council 000019 on #2693 (F16): and to its records holding no link.
+			linkless: expect.arrayContaining([join(world, ".git", "logs")]),
 		});
 		expect(gitRun(world, ["rebase", "--continue"], onARoom)).toEqual({
 			top: world,
