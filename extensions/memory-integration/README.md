@@ -45,6 +45,14 @@ with its quest, its way and its reason, and the fact's id when it
 was leaving, or its origin's tool and call when it arrived marked
 with one; never its text.
 
+A fact held leaving is marked held in the store too, the mark the
+shared notes below make, and a fact so marked stays home on every
+later move, whatever the rule says of it then: the credential that
+held it may be one this machine no longer knows, and its words may
+have been amended since. A fact kept back by its mark alone has
+no hold written for that move, the one that marked it having
+written it.
+
 The rule covers the quest's notes, not the session's own log,
 which a move carries whole: a tool's answer, and any fact said in
 the conversation, travel there as they were. A fact doesn't yet
@@ -104,6 +112,16 @@ source.
   recall says how many were held back, and `held.jsonl` keeps
   an entry for each. `memory_reflect` reads this machine's
   store alone.
+- **Judged once, and for a quarter of a second a recall**: a
+  session keeps what the rule said of each note, by a digest
+  of its words, source and tags, so only notes new to it or
+  changed since are judged, and all are judged again when the
+  credentials this machine knows change. The files are any
+  machine's to write, and words written to make the rule slow
+  could otherwise hold every recall for seconds, so a recall
+  judges new notes for 250 ms; a note it doesn't reach is left
+  out, the recall says how many were not read, and the next
+  recall goes on from there.
 - **Counted, not said, in the resident prompt**: it says how
   many other machines keep notes for the quest and how many
   notes, and to read them with `memory_recall`. Their text and
@@ -153,5 +171,6 @@ The store, scope resolution and lifecycle logic live in
 file, separate from the observability table. This extension
 caches the store handle for the session and wires the tools,
 the recall contributor and the conclude hook. The shared notes'
-file is `lib/internal/carry/shared-notes.ts`, and what a session
-says and logs of it is `shared.ts` here.
+file is `lib/internal/carry/shared-notes.ts`, what a reader has
+judged of it `lib/internal/carry/judged-notes.ts`, and what a
+session says and logs of it is `shared.ts` here.

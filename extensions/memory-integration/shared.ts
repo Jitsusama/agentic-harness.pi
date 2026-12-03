@@ -33,6 +33,10 @@ import {
 	QUEST_WORKFLOW_SLUG,
 	resolveQuestsRoot,
 } from "../../lib/core/quest/config.ts";
+import {
+	type Judged,
+	nothingJudged,
+} from "../../lib/internal/carry/judged-notes.ts";
 import type { CarriedNote } from "../../lib/internal/carry/notes.ts";
 import {
 	type MachineNotes,
@@ -291,6 +295,11 @@ export interface SharingDeps {
 	readonly log?: (questDir: string, line: string) => void;
 	/** Records what the drop rule held; the held log unless given. */
 	readonly held?: (entries: readonly HeldEntry[]) => Promise<unknown>;
+	/**
+	 * The clock a reading's judging is timed by, in milliseconds; the
+	 * process's own unless given.
+	 */
+	readonly elapsed?: () => number;
 }
 
 /** A session's writes and readings of its quest's shared notes. */
@@ -326,8 +335,8 @@ export interface Sharing {
 /**
  * One session's sharing: each write and each reading, with what went
  * wrong logged to the quest once per change rather than at every call,
- * a record that may only be read said once, and each hold of the drop
- * rule recorded once.
+ * a record that may only be read said once, each hold of the drop
+ * rule recorded once, and each note another machine keeps judged once.
  */
 export function createSharing(deps: SharingDeps = {}): Sharing {
 	const record = deps.record ?? questRecordOf;
@@ -343,6 +352,18 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 	const logged = new Map<string, string>();
 	/** Each reading whose held notes this session has recorded. */
 	const recorded = new Set<string>();
+	/**
+	 * What the drop rule said of each quest's notes this session has
+	 * read, so a recall judges a note once and not at every call: the
+	 * files are any machine's to write, and the rule is slow on words
+	 * written to make it so.
+	 */
+	const judged = new Map<string, Judged>();
+	const judgedFor = (quest: string): Judged => {
+		const before = judged.get(quest) ?? nothingJudged();
+		judged.set(quest, before);
+		return before;
+	};
 	/** The quests whose read-only record this session has said. */
 	const saidReadOnly = new Set<string>();
 
@@ -440,6 +461,8 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 					quest: at.quest,
 					questDir: at.dir,
 					machine: ours,
+					judged: judgedFor(at.quest),
+					...(deps.elapsed === undefined ? {} : { elapsed: deps.elapsed }),
 				});
 			} catch (error) {
 				view = none(`no other machine's notes were read: ${failureOf(error)}`);
