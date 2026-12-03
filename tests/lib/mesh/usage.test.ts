@@ -157,6 +157,78 @@ describe("a session's usage", () => {
 		expect(next.since).toBe(new Date("2026-11-08T00:00:00").toISOString());
 	});
 
+	it("counts on under the day a clock ahead began, for a session carried west onto the date before", () => {
+		// Its count for the 7th, begun where the 7th had come. Said in
+		// UTC, so wherever this runs it is the 6th or the 7th at each of
+		// the first three moments: on a clock behind UTC it is still the
+		// 6th at the carry, which the session counted before.
+		const carriedAt = new Date("2026-11-06T22:00:00.000Z");
+		const everywhereLater = new Date("2026-11-08T12:00:00.000Z");
+		const ahead = {
+			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
+			day: "2026-11-07",
+			since: "2026-11-06T12:00:00.000Z",
+		};
+
+		const carried = carriedUsage(ahead, carriedAt);
+		if (carried === undefined) throw new Error("nothing was carried in");
+		const sameEvening = withCall(carried, call(), {
+			at: new Date("2026-11-06T23:00:00.000Z"),
+		});
+		const nextDayHere = withCall(sameEvening, call(), {
+			at: new Date("2026-11-07T09:00:00.000Z"),
+		});
+		const dayAfter = withCall(nextDayHere, call(), { at: everywhereLater });
+
+		expect(carried).toEqual(ahead);
+		expect(sameEvening).toMatchObject({
+			day: "2026-11-07",
+			since: "2026-11-06T12:00:00.000Z",
+			turns: { today: 2 },
+		});
+		expect(nextDayHere).toMatchObject({
+			day: "2026-11-07",
+			since: "2026-11-06T12:00:00.000Z",
+			turns: { today: 3 },
+		});
+		expect(dayAfter).toMatchObject({
+			day: localDay(everywhereLater),
+			turns: { today: 1 },
+		});
+	});
+
+	it("takes a day for one a clock ahead began from the moment the earliest clock reaches it", () => {
+		const ahead = {
+			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
+			day: "2026-11-07",
+		};
+		// The 7th begins fourteen hours ahead of UTC first, at 10:00Z.
+		const reached = new Date("2026-11-06T10:00:00.000Z");
+		const notYet = new Date("2026-11-06T09:59:00.000Z");
+
+		expect(carriedUsage(ahead, reached)).toEqual(ahead);
+		expect(carriedUsage(ahead, notYet)).toMatchObject({
+			day: localDay(notYet),
+			turns: { today: 0 },
+		});
+	});
+
+	it("begins afresh from a count for a day no clock has reached, which is a slip", () => {
+		const slipped = {
+			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
+			day: "2026-11-09",
+		};
+
+		expect(carriedUsage(slipped, evening)).toMatchObject({
+			day: "2026-11-06",
+			turns: { today: 0 },
+		});
+		expect(withCall(slipped, call(), { at: evening })).toMatchObject({
+			day: "2026-11-06",
+			turns: { today: 1 },
+		});
+	});
+
 	it("counts nothing for a message that is not a model call's", () => {
 		const usage = noUsage(localDay(evening));
 
