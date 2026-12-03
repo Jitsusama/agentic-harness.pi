@@ -324,6 +324,13 @@ export interface Presence {
 	 */
 	readonly fence?: FenceKind;
 	/**
+	 * The hold its holder runs it under, as `MYCELIUM_HELD` names it, so a
+	 * node can match a running session to its hold where no pid will do:
+	 * a fenced room pi sits in a pid namespace of its own (KP0L6A, 2
+	 * December). Missing where nothing holds it.
+	 */
+	readonly held?: string;
+	/**
 	 * What its harness leases: `background` when each command it hands
 	 * to the background holds a heavy lease until it ends, so a node
 	 * moving only idle sessions can judge it; missing from a peer whose
@@ -1146,6 +1153,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
 		...(isFenceKind(one.fence) ? { fence: one.fence } : {}),
+		...(isHoldId(one.held) ? { held: one.held } : {}),
 		...(isPresenceLeases(one.leases)
 			? { leases: { background: one.leases.background } }
 			: {}),
@@ -1158,6 +1166,14 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...sharesSaid(one.shares),
 		at: typeof one.at === "string" ? one.at : "",
 	};
+}
+
+/** A hold's id as a holder names it: a short word of letters and digits. */
+const HOLD_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+/** Whether a value is a hold's id, never a path or anything longer. */
+export function isHoldId(value: unknown): value is string {
+	return typeof value === "string" && HOLD_ID.test(value);
 }
 
 /** Whether a value is one of the fence kinds a presence says. */

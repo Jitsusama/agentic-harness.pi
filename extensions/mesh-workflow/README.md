@@ -1356,7 +1356,10 @@ as the person, and a node's carry as that node's, never an
 orchestrator's: `--by` takes only the node of the machine it
 left. Presence says `fence` (`none`, `fence` or
 `strict`, as `PI_SANDBOX` asks), which the node matches against
-the machine it carries to.
+the machine it carries to. It says `held`, the hold's id from
+`MYCELIUM_HELD`, so the node matches a running session to its
+hold where its pid can't: a fenced room pi runs in a pid
+namespace of its own.
 
 A quest's shared folder sits beside its scratch, never in it:
 `quest-shares/<id>` in pi's cache, made with its root before a

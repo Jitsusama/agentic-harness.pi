@@ -111,6 +111,21 @@ describe("this session's peer", () => {
 		).not.toHaveProperty("fence");
 	});
 
+	// KP0L6A, 2 December: a fenced room pi sits in its own pid namespace,
+	// so a node can match it to its hold only by the hold's id.
+	it("says the hold it runs under, and only an id", () => {
+		const at = { ...surroundings(), held: "6a350c67" };
+		localPeer(at);
+		expect(at.presences.of(session)?.held).toBe("6a350c67");
+		for (const held of [undefined, "/run/user/1000/wake"]) {
+			const other = { ...surroundings(), ...(held ? { held } : {}) };
+			localPeer(other);
+			expect(other.presences.of(session), String(held)).not.toHaveProperty(
+				"held",
+			);
+		}
+	});
+
 	// 5HJZ8Z, 16 November: a node tells a harness that leases its
 	// background commands from an older one, which it can't judge idle.
 	it("says it leases its background commands, where its harness does", () => {

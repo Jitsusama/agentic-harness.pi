@@ -58,6 +58,7 @@ import type { MoveOff, Moving } from "./moving.ts";
 import { hubTakesNone } from "./need-route.ts";
 import {
 	type FenceKind,
+	isHoldId,
 	joinedWithin,
 	joinRefused,
 	type Lineage,
@@ -275,6 +276,8 @@ export interface Surroundings {
 	readonly history?: LandingKeeper;
 	/** How its commands are fenced, when the harness says. */
 	readonly fence?: FenceKind;
+	/** The hold it runs under, when its holder names one (Presence's `held`). */
+	readonly held?: string;
 	/** What its harness leases, when it says (see Presence's `leases`). */
 	readonly leases?: PresenceLeases;
 	/**
@@ -718,6 +721,7 @@ export function localPeer(at: Surroundings): Peer {
 			...(moveOff ? { moveOff } : {}),
 			driven,
 			...(at.fence ? { fence: at.fence } : {}),
+			...(isHoldId(at.held) ? { held: at.held } : {}),
 			...(at.leases ? { leases: at.leases } : {}),
 		};
 		const text = JSON.stringify(said);

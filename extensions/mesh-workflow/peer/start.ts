@@ -222,6 +222,9 @@ export function onSessionStart(
 			}),
 			// Which mycelium matches against the machine it carries to.
 			fence: fenceKindOf(m.env),
+			// The hold it runs under, so a node matches it to its hold where a
+			// fenced room pi's own pid namespace hides its pid.
+			...(m.env.MYCELIUM_HELD ? { held: m.env.MYCELIUM_HELD } : {}),
 			// Its background commands hold heavy leases (leases/heavy-calls.ts),
 			// so a node can tell an idle session from one an older harness runs.
 			leases: { background: true },
