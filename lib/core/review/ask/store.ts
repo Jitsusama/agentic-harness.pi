@@ -171,8 +171,14 @@ interface Ledger {
 	storedKey?: string;
 }
 
-/** Runs on disk, one file per change. */
-export function createRunStore(root: string): RunStore {
+/**
+ * Runs on disk, one file per change, judged by the clock `now` where a
+ * round still asking counts only for a while.
+ */
+export function createRunStore(
+	root: string,
+	now: () => number = Date.now,
+): RunStore {
 	async function read(change: ChangeRef): Promise<Ledger> {
 		let raw: string;
 		const path = join(root, fileFor(change));
@@ -276,7 +282,9 @@ export function createRunStore(root: string): RunStore {
 			const ledger = await read(change);
 			// A file another change's key folds onto holds that change's rounds.
 			if (ledger.storedKey !== changeKey(change)) return [];
-			return ledger.runs.filter(readSomething);
+			return ledger.runs
+				.filter(readSomething)
+				.filter((run) => countsAt(run, now()));
 		},
 
 		async openRunIds() {
@@ -417,8 +425,10 @@ export function createRunStore(root: string): RunStore {
 					kept.keep(path, seen, held);
 				}
 				if (held === undefined || held.repo !== repo) continue;
+				const at = now();
 				for (const run of held.rounds) {
 					if (!readOneOf(run, commits)) continue;
+					if (!countsAt(run, at)) continue;
 					if (newest === undefined || run.startedAt > newest.startedAt) {
 						newest = run;
 					}
@@ -570,8 +580,10 @@ async function witnessingIn(path: string): Promise<Witnessing | undefined> {
 
 /**
  * Whether `run` is a council or stack round, pinned to what it read,
- * that is still asking or that at least one reviewer answered. One
- * still asking counts: WCJQSG's order of 2 December, 19:42, on Joel's
+ * that is still asking or that at least one reviewer answered. Only a
+ * council is written open while it asks; a stack round is written once
+ * done. One still asking counts, for {@link ASKING_COUNTS_MS} (see
+ * countsAt): WCJQSG's order of 2 December, 19:42, on Joel's
  * "we need to prove less and deliver and fix forward more", has a
  * change merge at its green gate with its round beside it, its
  * findings landing as the next change, so a round asked need not have
@@ -593,6 +605,27 @@ function readSomething(run: unknown): run is AskRun {
 		Array.isArray(run.outcomes) &&
 		(asking || run.outcomes.some(answeredOutcome))
 	);
+}
+
+/**
+ * How long a round still asking counts after it started. A round is
+ * written open the moment it starts, and stays open when its session
+ * dies before closing it, so without a bound one that never asked
+ * anybody would pass the gate at its commit for good (1OGSE7's round
+ * 000025 on #2661). A council's reviewers answer within the hour, so
+ * past two its being open says only that nobody closed it.
+ */
+const ASKING_COUNTS_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Whether `run` still counts at `now`: a finished one always, one still
+ * asking only within {@link ASKING_COUNTS_MS} of its start, and never
+ * one whose start can't be read.
+ */
+function countsAt(run: AskRun, now: number): boolean {
+	if (run.open !== true) return true;
+	const started = Date.parse(run.startedAt);
+	return Number.isFinite(started) && now - started < ASKING_COUNTS_MS;
 }
 
 /** Whether `run`'s reviewers read one of `commits`. */

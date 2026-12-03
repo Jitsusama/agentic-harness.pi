@@ -343,12 +343,28 @@ describe("finding a council that read a change's commits", () => {
 
 	// WCJQSG, 2 December, 19:42: a change merges at its green gate with
 	// its round beside it, so a round asked counts before it has ended.
-	it("counts a round still asking at the commit", async () => {
-		const store = createRunStore(root);
+	it("counts a round still asking at the commit, for two hours from its start", async () => {
+		// run()'s rounds start at 2026-07-30T00:00:00.000Z.
+		let clock = Date.parse("2026-07-30T01:59:59.000Z");
+		const store = createRunStore(root, () => clock);
 		await store.record(range, read("a2", { open: true, outcomes: [] }));
 		expect(
 			(await store.witnessed("github:Shopify/world", new Set(["a2"])))?.id,
 		).toBe("council-a2");
+		clock = Date.parse("2026-07-30T02:00:00.000Z");
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a2"])),
+			"open past two hours says only that nobody closed it",
+		).toBeUndefined();
+		await store.record(
+			range,
+			read("a8", { open: true, outcomes: [], startedAt: "not a time" }),
+		);
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a8"])),
+			"one still asking whose start can't be read",
+		).toBeUndefined();
+		clock = Date.parse("2026-07-30T00:30:00.000Z");
 		await store.record(
 			range,
 			read("a7", { open: true, outcomes: [], unpinned: "read the checkout" }),
@@ -485,7 +501,9 @@ describe("the rounds held on one change that read it", () => {
 	});
 
 	it("gives councils and stack rounds finished or still asking, and no closed or unanswered one", async () => {
-		const store = createRunStore(root);
+		const store = createRunStore(root, () =>
+			Date.parse("2026-07-30T00:30:00.000Z"),
+		);
 		await store.record(change, run({ id: "council-done" }));
 		await store.record(change, run({ id: "stack-done", round: "stack" }));
 		await store.record(change, run({ id: "council-open", open: true }));
@@ -498,6 +516,13 @@ describe("the rounds held on one change that read it", () => {
 			"stack-done",
 			"council-open",
 		]);
+		const later = createRunStore(root, () =>
+			Date.parse("2026-07-30T03:00:00.000Z"),
+		);
+		expect(
+			(await later.readOn(change)).map((one) => one.id),
+			"one left open three hours on counts no more",
+		).toEqual(["council-done", "stack-done"]);
 	});
 
 	it("gives none from a file another change's key folds onto", async () => {
