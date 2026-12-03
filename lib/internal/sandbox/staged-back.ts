@@ -11,8 +11,11 @@
  * the add was answered as done, and a submodule the index already
  * named over an empty folder was taken out when its folder was
  * filled as pi's git ran (round 000002 on #2701, F1, F2, F9, F10,
- * F17, F18, F23). Only a submodule the fence keeps, which no
- * sandboxed command makes, is left where the index gained it.
+ * F17, F18, F23). Nor is one left for reading as a submodule the
+ * fence keeps: a command writes a `.git` file that names one's git
+ * folder, and swaps its own repository in once pi has looked (round
+ * 000003 on #2703, F10, F21). So pi's git stages no new submodule,
+ * and a person stages their own.
  *
  * The names are read and given back to git as the bytes the index
  * spells them with, so one that isn't text is taken out like any
@@ -21,10 +24,8 @@
  */
 
 import { spawn } from "node:child_process";
-import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { gitlinksNow, textOf } from "./index-gitlinks.ts";
-import { keptAt } from "./nested-gits.ts";
 import { type Planted, plantedLink } from "./planted-links.ts";
 
 /** What the guard's look read of a repository a git that stages is let run in. */
@@ -41,13 +42,11 @@ export interface Staging {
 	readonly named: readonly string[];
 	/** The parts of its git folders sandboxed commands write. */
 	readonly lent: readonly string[];
-	/** The `modules` folder the fence keeps, where it keeps one. */
-	readonly modules?: string;
 }
 
 /** How the look behind a git that staged ended. */
 export type Behind =
-	/** The index gained no gitlink but a submodule the fence keeps. */
+	/** The index gained no gitlink. */
 	| { readonly kind: "none" }
 	/** A link or a pipe stands where git would write, so none was run. */
 	| { readonly kind: "planted"; readonly planted: Planted }
@@ -55,15 +54,19 @@ export type Behind =
 	| { readonly kind: "unread" }
 	/** Each gained gitlink was taken out: its name, where that is text. */
 	| { readonly kind: "taken"; readonly names: readonly Name[] }
-	/**
-	 * They couldn't be: `said` is what git said of it, or nothing where
-	 * git ended as though it had and the index names them still.
-	 */
+	/** They couldn't be, or couldn't be seen to be. */
 	| {
 			readonly kind: "left";
 			readonly names: readonly Name[];
-			readonly said?: string;
+			readonly why: Why;
 	  };
+
+/**
+ * Why a gitlink wasn't seen taken out: what git said as it failed;
+ * that git ended well and the index names it still; or that the index
+ * couldn't be listed again to see.
+ */
+export type Why = { readonly git: string } | "named" | "unlisted";
 
 /** A gitlink's name as text, or nothing where its bytes spell none. */
 export type Name = string | undefined;
@@ -74,13 +77,22 @@ const OWED = 256;
 /**
  * The gitlinks each index named before a git whose look behind didn't
  * finish, by its git folder: the next look behind there is made
- * against these, so what that git staged is taken out then. Kept for
- * this process only.
+ * against these, so what that git staged is taken out then, and
+ * with it whatever else the index gained since by any hand, which
+ * the index can't tell apart (F3, F11, F22, F26). Kept for this
+ * process only: another's git, or this one once pi is loaded again,
+ * looks behind from its own look (F25).
  */
 const owed = new Map<string, readonly string[]>();
 
+/** The look behind running in each git folder, which the next there waits for. */
+const looking = new Map<string, Promise<unknown>>();
+
 /** How long the taking out may take. */
 const TAKING_MS = 60_000;
+
+/** How long git has to end, and take its lock on the index with it, once told to. */
+const ENDING_MS = 5_000;
 
 /**
  * How long a second try waits for a lock on the index to go: another
@@ -93,7 +105,19 @@ const LOCKED_MS = 250;
  * Looks behind a git that staged in the repository `staging` was read
  * from, and takes out of its index each gitlink it gained.
  */
-export async function lookedBehind(staging: Staging): Promise<Behind> {
+export function lookedBehind(staging: Staging): Promise<Behind> {
+	// One at a time in a repository: two at once would each read and
+	// write what is owed there around the other (F27).
+	const earlier = looking.get(staging.gitDir) ?? Promise.resolve();
+	const mine = earlier.then(() => lookedBehindAlone(staging));
+	looking.set(staging.gitDir, mine);
+	return mine.finally(() => {
+		if (looking.get(staging.gitDir) === mine) looking.delete(staging.gitDir);
+	});
+}
+
+/** That look, once no other runs in the repository. */
+async function lookedBehindAlone(staging: Staging): Promise<Behind> {
 	const before = owed.get(staging.gitDir) ?? staging.named;
 	const owing = <T extends Behind>(behind: T): T => {
 		owed.delete(staging.gitDir);
@@ -110,33 +134,30 @@ export async function lookedBehind(staging: Staging): Promise<Behind> {
 		return { kind: "none" };
 	}
 	const names = gained.names.map((name) => textOf(name));
-	let said: string | undefined;
+	let why: Why = "named";
 	for (const waits of [0, LOCKED_MS]) {
 		if (waits > 0) await wait(waits);
 		const planted = plantedLink(staging.lent);
 		if (planted !== undefined) return owing({ kind: "planted", planted });
 		const out = await takenOut(staging, gained.names);
-		said = out.said;
+		why = { git: out.said };
 		if (out.code !== 0) continue;
 		const left = await gainedSince(staging, before);
-		if (left !== undefined && "names" in left && left.names.length === 0) {
+		if (left === undefined) why = "unlisted";
+		else if ("planted" in left) return owing({ kind: "planted", ...left });
+		else if (left.names.length > 0) why = "named";
+		else {
 			owed.delete(staging.gitDir);
 			return { kind: "taken", names };
 		}
-		said = undefined;
 	}
-	return owing({
-		kind: "left",
-		names,
-		...(said === undefined ? {} : { said }),
-	});
+	return owing({ kind: "left", names, why });
 }
 
 /**
- * The gitlinks the index names now that aren't among `before` and
- * hold no submodule the fence keeps; what stands where git would
- * write, where something does; or nothing where the index couldn't be
- * listed.
+ * The gitlinks the index names now that aren't among `before`; what
+ * stands where git would write, where something does; or nothing
+ * where the index couldn't be listed.
  */
 async function gainedSince(
 	staging: Staging,
@@ -153,10 +174,7 @@ async function gainedSince(
 	return {
 		names: now.filter((name) => {
 			const text = textOf(name);
-			if (text === undefined) return true;
-			return (
-				!named.has(text) && !keptAt(join(staging.top, text), staging.modules)
-			);
+			return text === undefined || !named.has(text);
 		}),
 	};
 }
@@ -165,7 +183,9 @@ async function gainedSince(
  * Has git take `names` out of the index and nothing else, each given
  * on its input as the index spells it: no name is an option there,
  * and none needs to be text. Git reads no file in the working folder
- * for it and starts no program.
+ * for it and starts no program. It says what it says in its own
+ * words, untranslated, and is told to end before it is made to: git
+ * told to end takes its lock on the index with it (F28, F29).
  */
 function takenOut(
 	staging: Staging,
@@ -175,17 +195,25 @@ function takenOut(
 		const child = spawn(
 			"git",
 			[...staging.takes, "update-index", "-z", "--force-remove", "--stdin"],
-			{ stdio: ["pipe", "ignore", "pipe"] },
+			{
+				stdio: ["pipe", "ignore", "pipe"],
+				env: { ...process.env, LC_ALL: "C" },
+			},
 		);
 		const said: Buffer[] = [];
+		let made: NodeJS.Timeout | undefined;
 		const end = (code: number | null, more = "") => {
 			clearTimeout(clock);
+			clearTimeout(made);
 			resolve({
 				code,
 				said: `${Buffer.concat(said).toString("utf8").trim()}${more}`,
 			});
 		};
-		const clock = setTimeout(() => child.kill("SIGKILL"), TAKING_MS);
+		const clock = setTimeout(() => {
+			child.kill("SIGTERM");
+			made = setTimeout(() => child.kill("SIGKILL"), ENDING_MS);
+		}, TAKING_MS);
 		child.stderr?.on("data", (chunk: Buffer) => said.push(chunk));
 		// A git that ended before it read all of its input says why itself.
 		child.stdin?.on("error", () => undefined);

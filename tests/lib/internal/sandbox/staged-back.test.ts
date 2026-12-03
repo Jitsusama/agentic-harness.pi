@@ -10,6 +10,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	renameSync,
 	rmSync,
@@ -20,6 +21,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Exec, spawnExec } from "../../../../lib/core/exec/index.ts";
+import { errnoOf } from "../../../../lib/internal/files/errno.ts";
+import { lookedBehind } from "../../../../lib/internal/sandbox/staged-back.ts";
 import {
 	GIT_REFUSED,
 	type GitRules,
@@ -49,6 +52,8 @@ beforeEach(async () => {
 	cut = join(trees, "t");
 	await git(repo, "worktree", "add", "-q", "-b", "side", cut);
 	own = join(repo, ".git", "worktrees", "t");
+	// What git says is matched below, so it says it untranslated.
+	vi.stubEnv("LC_ALL", "C");
 });
 
 afterEach(() => {
@@ -82,6 +87,37 @@ function pisThen(then: () => void, ...words: string[]) {
 	return guardedExec(exec, fenced)("git", ["-C", cut, ...words]);
 }
 
+/**
+ * Puts a stand-in for git first on the path: a shell script that runs
+ * `first` and then the real git with the words it was given. Answers
+ * the folder it stands in, which `first` reads as `$here`.
+ */
+function standIn(first: string): string {
+	const bin = join(home, "bin");
+	mkdirSync(bin);
+	writeFileSync(
+		join(bin, "real"),
+		execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
+	);
+	writeFileSync(
+		join(bin, "git"),
+		`#!/bin/sh\nhere=$(dirname "$0")\n${first}\nexec "$(cat "$here/real")" "$@"\n`,
+		{ mode: 0o755 },
+	);
+	vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+	return bin;
+}
+
+/** Stages a submodule at `path` by hand, over a folder standing empty. */
+async function namedBefore(path: string): Promise<void> {
+	mkdirSync(join(cut, path));
+	const head = await git(template, "rev-parse", "HEAD");
+	await git(
+		cut,
+		...["update-index", "--add", "--cacheinfo", `160000,${head},${path}`],
+	);
+}
+
 /** Puts a repository with a commit at `path` in the tree, as a command can. */
 function made(path: string): void {
 	mkdirSync(join(cut, path), { recursive: true });
@@ -110,10 +146,9 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			`${cut} holds a repository of its own at inner, which this add staged as a submodule`,
 		);
 		expect(ran.stderr).toContain("pi took each out of the index again");
-		// Git's own words stand before pi's (round 000002 on #2701, F24).
-		expect(ran.stderr).toMatch(
-			/^warning: adding embedded git repository: inner\n/,
-		);
+		// Git ended well, and its warning names the repository: pi's words
+		// stand alone (round 000003 on #2703, F5, F9).
+		expect(ran.stderr).toMatch(new RegExp(`^${cut} holds a repository`));
 		expect(index, "the index names no submodule").not.toMatch(SUBMODULE);
 		expect(index, "what else was staged stands").toContain("plain.txt");
 		expect(
@@ -216,7 +251,7 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 		try {
 			renameSync(join(cut, "inner"), name);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EILSEQ") throw error;
+			if (errnoOf(error) !== "EILSEQ") throw error;
 			skip("this file system takes no name that isn't text");
 		}
 
@@ -227,6 +262,39 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			"at a folder whose name isn't plain enough to say here, which this add",
 		);
 		expect(await staged()).not.toMatch(SUBMODULE);
+	});
+
+	// Round 000003 on #2703 (F14): a newline in a name reaches pi as a
+	// NUL, and given back so git would take out the names either side.
+	it("is taken out where its name holds a newline, and nothing beside it", async () => {
+		made("new\nline");
+		writeFileSync(join(cut, "new"), "a file\n");
+		writeFileSync(join(cut, "line"), "a file\n");
+
+		const ran = await pis("add", "--all");
+		const index = await git(cut, "ls-files", "--stage", "-z");
+
+		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
+		expect(index).not.toMatch(/(^|\0)160000 /);
+		expect(index, "the file named as its first line").toMatch(/\tnew\0/);
+		expect(index, "the file named as its second").toMatch(/\tline(\0|$)/);
+	});
+
+	// F1, F8, F20: read with the mark left out, it was the name of a
+	// submodule the index named already, and stayed.
+	it("is taken out where its name is one the index named, behind a byte-order mark", async () => {
+		await namedBefore("sub");
+		made("\ufeffsub");
+
+		const ran = await pis("add", "--all");
+		const index = await staged();
+
+		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
+		expect(ran.stderr).toContain("whose name isn't plain enough to say here");
+		expect(index.match(/^160000 /gm), "submodules the index names").toEqual([
+			"160000 ",
+		]);
+		expect(index, "the one named before").toMatch(/^160000 .*\tsub$/m);
 	});
 
 	// F12: its name reaches git as a name, whatever it reads as.
@@ -310,6 +378,10 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 	it("isn't taken out past a link made while pi waited to try again", async () => {
 		made("inner");
 		const link = join(own, "planted");
+		// Each git that would take it out leaves a line (F13).
+		const bin = standIn(
+			'for word; do [ "$word" = update-index ] && echo tried >> "$here/tries"; done',
+		);
 
 		const ran = await pisThen(
 			() => {
@@ -325,31 +397,113 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 		expect(ran.stderr).toContain(
 			`what it staged couldn't be looked at once it ended. ${link} is a link`,
 		);
+		expect(
+			readFileSync(join(bin, "tries"), "utf8"),
+			"gits started to take it out",
+		).toBe("tried\n");
 	});
 
-	it("is said to stand where git ended as though it took it out and didn't", async () => {
-		made("inner");
-		// A git that takes nothing out of an index and says it did.
-		const real = execFileSync("sh", ["-c", "command -v git"], {
-			encoding: "utf8",
-		}).trim();
-		const bin = join(home, "bin");
-		mkdirSync(bin);
-		writeFileSync(
-			join(bin, "git"),
-			`#!/bin/sh\nfor word; do [ "$word" = update-index ] && exit 0; done\nexec ${real} "$@"\n`,
-			{ mode: 0o755 },
-		);
-		vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+	// Round 000003 on #2703 (F4, F15, F30): each said as what it was.
+	it.each([
+		[
+			"takes nothing out and ends well",
+			'for word; do [ "$word" = update-index ] && exit 0; done',
+			"git ended as though it had, and the index names each still",
+		],
+		[
+			"fails and says nothing",
+			'for word; do [ "$word" = update-index ] && exit 1; done',
+			"git said nothing of why",
+		],
+		[
+			"takes it out, where no git lists the index after it",
+			'[ -e "$here/taken" ] && for word; do [ "$word" = ls-files ] && exit 2; done; for word; do [ "$word" = update-index ] && : > "$here/taken"; done',
+			"git ended as though it had, and the index couldn't be listed again to see",
+		],
+	])(
+		"isn't said to be taken out by a git that %s",
+		async (_does, first, why) => {
+			made("inner");
+			standIn(first);
 
-		const ran = await pis("add", "--all");
-		vi.unstubAllEnvs();
+			const ran = await pis("add", "--all");
+
+			expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
+			expect(ran.stderr).toContain(
+				`pi couldn't take each out of the index again (${why})`,
+			);
+			expect(ran.stderr).toContain("pi looks behind its next add there");
+		},
+	);
+
+	// F27: two at once each read what the other was about to write.
+	it("is looked behind by one git at a time", async () => {
+		const run = gitRun(cut, ["add", "--all"], fenced());
+		const staging = "refused" in run ? undefined : run.staged;
+		if (staging === undefined) throw new Error("the add wasn't let run");
+		made("inner");
+		await git(cut, "add", "inner");
+
+		const behind = await Promise.all([
+			lookedBehind(staging),
+			lookedBehind(staging),
+		]);
+
+		expect(behind.map((each) => each.kind)).toEqual(["taken", "none"]);
+	});
+
+	// F23: git's words can quote the name pi won't say.
+	it("says none of git's own words where the name isn't one pi says", async () => {
+		made("run `this`; now");
+
+		const ran = await pisThen(
+			() => writeFileSync(join(own, "index.lock"), ""),
+			"add",
+			"--all",
+		);
 
 		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
 		expect(ran.stderr).toContain(
-			"pi couldn't take each out of the index again (git ended as though it had, and the index names each still)",
+			"(git's own words on it aren't said here, since they may hold that name)",
 		);
-		expect(await staged()).toMatch(SUBMODULE);
+		expect(ran.stderr).not.toContain("Unable to create");
+	});
+
+	// F6, F12: an index nobody could list behind the add, and the names
+	// kept for it spent once a look behind finishes.
+	it("is taken out behind pi's next add where the index couldn't be listed, and nothing after that", async () => {
+		made("inner");
+		const bin = standIn(
+			'[ -e "$here/unlisted" ] && for word; do [ "$word" = ls-files ] && exit 2; done',
+		);
+
+		const ran = await pisThen(
+			() => writeFileSync(join(bin, "unlisted"), ""),
+			"add",
+			"--all",
+		);
+		rmSync(join(bin, "unlisted"));
+		const left = await staged();
+		// Hidden, so the guard lets the next add run.
+		renameSync(join(cut, "inner", ".git"), join(cut, "inner", "aside"));
+		const next = await pis("add", "--all");
+		await namedBefore("sub");
+		const last = await pis("add", "--all");
+		const index = await staged();
+
+		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
+		expect(ran.stderr).toContain(
+			`This add ran, but ${cut}'s index couldn't be listed once it ended`,
+		);
+		expect(left, "the index behind the add nobody looked behind").toMatch(
+			SUBMODULE,
+		);
+		expect(next.code, next.stderr).toBe(GIT_REFUSED);
+		expect(next.stderr).toContain("at inner, which this add staged");
+		expect(last.code, last.stderr).toBe(0);
+		expect(index.match(/^160000 .*$/gm), "submodules the index names").toEqual([
+			expect.stringMatching(/\tsub$/),
+		]);
 	});
 
 	it("has an add that staged none answered as refused too, where pi couldn't look behind it", async () => {
@@ -414,15 +568,7 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 	// ended, a submodule the index named already was taken out when a
 	// command filled its empty folder as pi's git ran.
 	it("stays where the index named it before pi's git, whatever fills its folder as that runs", async () => {
-		mkdirSync(join(cut, "sub"));
-		const head = await git(template, "rev-parse", "HEAD");
-		await git(
-			cut,
-			"update-index",
-			"--add",
-			"--cacheinfo",
-			`160000,${head},sub`,
-		);
+		await namedBefore("sub");
 		writeFileSync(join(cut, "plain.txt"), "plain\n");
 
 		const ran = await pisThen(
@@ -457,9 +603,11 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 		expect(index, "what the add staged").toContain("plain.txt");
 	});
 
-	// No sandboxed command makes one: its git folder lies where the
-	// fence keeps, as a person's own `git submodule add` leaves it.
-	it("stays where it is a submodule the fence keeps, staged as pi's git ran", async () => {
+	// Round 000003 on #2703 (F10, F21): a command writes a .git file
+	// that names a git folder the fence keeps, and swaps its own
+	// repository in once pi has looked. So pi's git stages no submodule,
+	// and one the person staged stays.
+	it("is taken out where it reads as a submodule the fence keeps, which only the person stages", async () => {
 		const kept = join(repo, ".git", "modules", "kept");
 		mkdirSync(join(repo, ".git", "modules"));
 		await git(cut, "init", "-q", `--separate-git-dir=${kept}`, "kept");
@@ -470,21 +618,17 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 		);
 
 		const ran = await pis("add", "--all");
+		const taken = await staged();
+		await git(cut, "add", "kept");
 		// What the index names is read from its own, not from the one of
 		// a submodule the guard's look reads after it.
-		mkdirSync(join(cut, "sub"));
-		const head = await git(template, "rev-parse", "HEAD");
-		await git(
-			cut,
-			"update-index",
-			"--add",
-			"--cacheinfo",
-			`160000,${head},sub`,
-		);
+		await namedBefore("sub");
 		const next = await pis("add", "--all");
 		const index = await staged();
 
-		expect(ran.code, ran.stderr).toBe(0);
+		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
+		expect(ran.stderr).toContain("at kept, which this add staged");
+		expect(taken, "the index behind pi's add").not.toMatch(SUBMODULE);
 		expect(next.code, next.stderr).toBe(0);
 		expect(index, "the submodule").toMatch(/^160000 .*\tkept$/m);
 		expect(index, "one named over an empty folder").toMatch(
