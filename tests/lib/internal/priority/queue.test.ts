@@ -359,6 +359,14 @@ describe("the kind of heavy work a command runs", () => {
 			"tec build //a:b && du -h out",
 			"for t in a b; do tec build //x:$t; done",
 			"if tec build //a:b; then echo built; fi",
+			// Lean 000027 on #2702: the two kinds of prefix in either order.
+			"for t in a b; do timeout 3000 tec build //x:$t; done",
+			"while true; do TEC_LOG=x tec build //a:b; done",
+			"nice timeout 600 tec build //a:b",
+			"time timeout 600 tec build //a:b",
+			"timeout 60 env FOO=1 nice tec build //a:b",
+			"sudo tec install //a:cli",
+			"command tec build //a:b",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -403,6 +411,8 @@ describe("the kind of heavy work a command runs", () => {
 			"mkdir -p tec build",
 			"rm -rf tec build/",
 			"cp ~/bin/tec install/",
+			"nice timeout 60 tec build --help",
+			"do mv tec build",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
@@ -411,6 +421,8 @@ describe("the kind of heavy work a command runs", () => {
 		const words = Array.from({ length: 20_000 }, () => "tech").join(" ");
 		const started = performance.now();
 		expect(kindOf(`mkdir ${words}`)).toBeUndefined();
+		const dos = Array.from({ length: 20_000 }, () => "do").join(" ");
+		expect(kindOf(`${dos} tec build //a:b`)).toBeUndefined();
 		expect(performance.now() - started).toBeLessThan(1000);
 		// 1OGSE7's read of #2696: with an option read two ways, each one
 		// more doubled the time, so forty would never finish.

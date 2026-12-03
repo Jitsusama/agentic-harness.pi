@@ -234,17 +234,47 @@ const TYPE_CHECK_SCRIPT = new RegExp(
  * scanned again from each (lean 000004, B).
  */
 const TEC_BUILDS =
-	/^\s*(?:(?:do|then|else|if|elif|while|until|!|\{|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|nohup|time(?:\s+-p)?|exec)\s+)*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install)(?![\w-])/;
+	/^\s*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install)(?![\w-])/;
 
 /** A test of what runs, one step a line, as `kindOf` joins them. */
 interface ReadsRuns {
 	readonly test: (runs: string) => boolean;
 }
 
+/**
+ * A word a step's program comes after that {@link programPart} doesn't
+ * take off: the shell's words opening a part of a compound command, and
+ * the programs that run the next word as theirs.
+ */
+const RUNS_NEXT =
+	/^\s*(?:do|then|else|if|elif|while|until|!|\{|sudo|command|nohup|exec|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?)\s+/;
+
+/**
+ * The most prefixes read off one step: more than anyone writes, and few
+ * enough that a step of thousands of `do` words is read in a moment.
+ */
+const MOST_PREFIXES = 32;
+
+/**
+ * The program a step runs, past every prefix in whatever order they
+ * come: `do timeout 3000 tec build` and `nice timeout 60 tec build`
+ * mix the two kinds, and reading each kind once left both light (lean
+ * 000027 on #2702).
+ */
+function programRun(step: string): string {
+	let bare = step;
+	for (let read = 0; read < MOST_PREFIXES; read += 1) {
+		const next = programPart(bare).replace(RUNS_NEXT, "");
+		if (next === bare) break;
+		bare = next;
+	}
+	return bare;
+}
+
 /** Whether any step of `runs` builds or installs with Tectonix. */
 const TEC_BUILD: ReadsRuns = {
 	test: (runs) =>
-		runs.split("\n").some((step) => TEC_BUILDS.test(programPart(step))),
+		runs.split("\n").some((step) => TEC_BUILDS.test(programRun(step))),
 };
 
 /**
