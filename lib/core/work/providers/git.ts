@@ -23,6 +23,7 @@ import { type Exec, run } from "../../exec/index.ts";
 import { withoutCredentials } from "../../remote/index.ts";
 import { fullRefRefusal } from "../author.ts";
 import type { TreeProvider } from "../broker.ts";
+import { madeElsewhere, wayRefused } from "../confined.ts";
 import { FETCHED_LATELY_MS, refreshStart } from "../fresh-start.ts";
 import { dropMergedBranch } from "../merged-branch.ts";
 import { oddCheckoutIn, pathsGitReadsFor } from "../odd-checkout.ts";
@@ -308,23 +309,14 @@ const BTRFS_MAGIC = 0x9123683e;
 const FULL_COMMIT = /^[0-9a-f]{40}$/i;
 
 /**
- * Where the state directory really leads, kept from the provider's start
- * or its first cut, so a cut refuses once it leads elsewhere: on a cloud
- * room the trees sit in a folder fenced commands can write, where one
- * could swap a link in to aim pi's next cut anywhere the worker can
- * write (ISXEG8 on #2660, 2 December).
+ * Where the state directory really leads, kept from when the provider
+ * was made, at registration, so a cut refuses once it leads elsewhere.
+ * A confined one is held to more (`lib/core/work/confined.ts`).
  */
-function rootKeeper(
-	stateDir: string,
-	confined: boolean,
-): {
+function rootKeeper(stateDir: string): {
 	moved: () => string | undefined;
 } {
-	// A confined state directory must lead to itself, every level a real
-	// folder; any other is held to where it led as the provider was
-	// made, at registration, so no cut trusts what it finds at its own
-	// first sight.
-	const kept = confined ? stateDir : leadsTo(stateDir);
+	const kept = leadsTo(stateDir);
 	return {
 		moved: () => {
 			const now = leadsTo(stateDir);
@@ -437,11 +429,12 @@ export function createGitTreeProvider(deps: {
 	execFor?: (signal: AbortSignal) => Exec;
 	stateDir: string;
 	/**
-	 * Whether the state directory must really lead to itself, through no
-	 * link, at every cut: where fenced commands can write its folders, as
-	 * on a cloud room, so none can swap one in to aim a cut elsewhere.
+	 * The folder from which every level down to a tree must be a real
+	 * folder, never a link, at each cut and hand-over: where fenced
+	 * commands can write the folders trees go in, as on a cloud room, so
+	 * none can swap a link in to aim a cut elsewhere.
 	 */
-	confined?: boolean;
+	confined?: string;
 	/**
 	 * Whether each tree under the state directory is a subvolume of its
 	 * own. On btrfs, every file under one subvolume shares its tree lock
@@ -452,7 +445,11 @@ export function createGitTreeProvider(deps: {
 	subvolumes?: (stateDir: string) => Promise<boolean>;
 }): TreeProvider {
 	const subvolumes = deps.subvolumes ?? onBtrfs;
-	const root = rootKeeper(deps.stateDir, deps.confined === true);
+	const root = rootKeeper(deps.stateDir);
+	const top = deps.confined;
+	/** Why nothing may be cut or handed over at `path` now, if anything. */
+	const wayTo = (path: string): string | undefined =>
+		top === undefined ? root.moved() : wayRefused(top, path);
 	const execOf = (signal: AbortSignal | undefined): Exec =>
 		signal !== undefined && deps.execFor !== undefined
 			? deps.execFor(signal)
@@ -485,6 +482,8 @@ export function createGitTreeProvider(deps: {
 			// session to review a commit found the tree its predecessor cut and
 			// died on `fatal: already exists`, then fell back to letting
 			// reviewers read the working checkout.
+			const before = wayTo(path);
+			if (before !== undefined) throw new Error(before);
 			const standing = await exec("git", ["-C", path, "rev-parse", "HEAD"]);
 			if (standing.code === 0) {
 				const head = standing.stdout.trim();
@@ -528,6 +527,10 @@ export function createGitTreeProvider(deps: {
 						);
 					}
 				}
+				// Read again as it is handed over: the way could have changed
+				// while git read the tree.
+				const handing = wayTo(path);
+				if (handing !== undefined) throw new Error(handing);
 				return { path };
 			}
 
@@ -622,7 +625,7 @@ export function createGitTreeProvider(deps: {
 			// Checked just before anything is made there, since a folder a
 			// lane can write may have been swapped for a link since the last
 			// cut.
-			const moved = root.moved();
+			const moved = wayTo(path);
 			if (moved !== undefined) throw new Error(moved);
 			const apart =
 				(await subvolumes(deps.stateDir)) &&
@@ -640,8 +643,16 @@ export function createGitTreeProvider(deps: {
 					`${displayPath(path)} can't be cut: ${oddLockWords(odd)}.`,
 				);
 			}
-			const add = () =>
-				exec("git", ["-C", source.path, "worktree", "add", ...at]);
+			// Checked once more right before git cuts, since each await
+			// since the last check gave a lane time to swap a level.
+			const add = async () => {
+				const refused = wayTo(path);
+				if (refused !== undefined) {
+					if (apart) await exec("rmdir", [path]);
+					throw new Error(refused);
+				}
+				return exec("git", ["-C", source.path, "worktree", "add", ...at]);
+			};
 			let cut = await add();
 			// A tree set aside from under this checkout leaves git's entry for
 			// it naming a folder that is no longer there, locked too when a
@@ -661,6 +672,19 @@ export function createGitTreeProvider(deps: {
 				// An empty subvolume goes with rmdir, as its owner.
 				if (apart) await exec("rmdir", [path]);
 				throw new Error(cutFailure(cut.stderr || cut.stdout, request));
+			}
+			const elsewhere =
+				top === undefined ? undefined : madeElsewhere(top, path);
+			if (elsewhere !== undefined) {
+				await exec("git", [
+					"-C",
+					source.path,
+					"worktree",
+					"remove",
+					"--force",
+					path,
+				]);
+				throw new Error(elsewhere);
 			}
 			return { path };
 		},

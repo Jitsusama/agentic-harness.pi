@@ -480,11 +480,15 @@ function roomWorkRoot(
 }
 
 /**
- * Whether `path` lies in a room's work folder, where fenced commands can
- * write, so a cut through it must lead through no link.
+ * The folder from which every level down to a tree must be a real
+ * folder, when `path` lies in a room's work folder, where fenced
+ * commands can write: the room's trees folder, which only the node
+ * makes. Nothing for any other path.
  */
-export function inRoomWork(path: string): boolean {
-	return path.startsWith(`${ROOM_WORK}/`);
+export function roomConfinement(path: string): string | undefined {
+	return path.startsWith(`${ROOM_WORK}/`)
+		? join(ROOM_ROOT, "trees")
+		: undefined;
 }
 
 /**

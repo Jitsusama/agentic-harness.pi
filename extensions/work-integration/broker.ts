@@ -43,7 +43,7 @@ import {
 	listTreeProviders,
 	registerTreeProvider,
 } from "../../lib/core/work/register.ts";
-import { inRoomWork, stateDir } from "../../lib/internal/paths.ts";
+import { roomConfinement, stateDir } from "../../lib/internal/paths.ts";
 import {
 	inWorldTree,
 	QUEUED_LIMIT_MS,
@@ -81,7 +81,7 @@ export function registerBuiltinTreeProviders(_pi: ExtensionAPI): void {
 			exec: treeExec(),
 			execFor: treeExec,
 			stateDir,
-			confined: inRoomWork(stateDir),
+			confined: roomConfinement(stateDir),
 		}),
 	);
 }
