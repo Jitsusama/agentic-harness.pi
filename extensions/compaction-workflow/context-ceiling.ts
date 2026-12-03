@@ -20,18 +20,27 @@ import { stateDir } from "../../lib/internal/paths.ts";
  */
 const DEFAULT_CEILING_TOKENS = 0;
 
+/**
+ * A ceiling as it may be written: digits alone, around blank space.
+ * Anything else ("120k", "1.2e5", "120,000") is no ceiling rather
+ * than its leading digits, which would shrink every session on the
+ * machine to a few tokens at once.
+ */
+const DIGITS = /^\d+$/;
+
 /** The switch file holding a ceiling in tokens, as digits. */
 export function ceilingSwitch(): string {
 	return join(stateDir("compaction-workflow"), "ceiling");
 }
 
 /**
- * The ceiling in tokens, 0 for none: the environment's when it names a
- * number, else the switch file's when it holds one.
+ * The ceiling in tokens, 0 for none: the environment's when it names
+ * one above zero, else the switch file's when it holds one, so a zero
+ * a session started with leaves the switch able to lower it.
  */
 export function ceilingTokens(): number {
 	const named = asTokens(process.env.PI_COMPACTION_CEILING_TOKENS);
-	if (named !== undefined) return named;
+	if (named !== undefined && named > 0) return named;
 	return asTokens(switchText()) ?? DEFAULT_CEILING_TOKENS;
 }
 
@@ -46,9 +55,10 @@ function switchText(): string | undefined {
 	}
 }
 
-/** A count of tokens from `text`, 0 for one at or below zero, nothing for none. */
+/** A count of tokens from `text` written as digits alone, nothing for anything else. */
 function asTokens(text: string | undefined): number | undefined {
-	const raw = Number.parseInt((text ?? "").trim(), 10);
-	if (!Number.isFinite(raw)) return undefined;
-	return raw > 0 ? raw : 0;
+	const written = (text ?? "").trim();
+	if (!DIGITS.test(written)) return undefined;
+	const tokens = Number(written);
+	return Number.isSafeInteger(tokens) ? tokens : undefined;
 }
