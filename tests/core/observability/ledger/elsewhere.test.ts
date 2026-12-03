@@ -379,17 +379,22 @@ describe("spend on other machines", () => {
 		]);
 	});
 
+	const LAST = "2026-12-04T01:00:00.000Z";
+
 	it.each([
-		["that no clock has for that date", "2026-12-03T09:59:59.000Z"],
-		["later than any clock's", "2026-12-04T12:00:01.000Z"],
-		["after its last turn", "2026-12-04T01:00:01.000Z"],
-		["that isn't a time", "midnight"],
-	])("reads a beginning %s as none said", async (_what, since) => {
+		["earlier than any clock's for it", "2026-12-03T09:59:59.000Z", LAST],
+		["later than any clock's for it", "2026-12-04T12:00:01.000Z", null],
+		["after its last turn", "2026-12-04T01:00:01.000Z", LAST],
+		["that isn't a time", "midnight", LAST],
+	])("reads a beginning %s as none said", async (_what, since, lastAt) => {
 		const store = await openTurnStore(":memory:");
 		// Inside the guess, which reaches back to 10:00Z on the 3rd.
 		await store.recordTurns([turn("far-1", "2026-12-03T15:00:00.000Z")]);
 
-		await store.hearElsewhere([nextDay({ since })], "2026-12-04T01:05:00.000Z");
+		await store.hearElsewhere(
+			[nextDay({ since, lastAt })],
+			"2026-12-04T01:05:00.000Z",
+		);
 
 		expect((await store.elsewhereTotal()).turns).toBe(4);
 	});
@@ -470,6 +475,27 @@ describe("spend on other machines", () => {
 		);
 
 		expect(await store.elsewhereTotal()).toMatchObject({ turns: 7 });
+	});
+
+	it("never narrows a start past one a count of that day once said", async () => {
+		const store = await openTurnStore(":memory:");
+		// Before the beginning said, inside the second hearing's guess
+		// (from 19:00Z on the 3rd) and before the third's (from 22:00Z).
+		await store.recordTurns([turn("far-1", "2026-12-03T20:00:00.000Z")]);
+
+		await store.hearElsewhere([nextDay()], "2026-12-04T01:05:00.000Z");
+		const said = await store.elsewhereTotal();
+		await store.hearElsewhere(
+			[nextDay({ turns: 8, since: null, lastAt: "2026-12-04T20:00:00.000Z" })],
+			"2026-12-04T20:05:00.000Z",
+		);
+		await store.hearElsewhere(
+			[nextDay({ turns: 9, since: null, lastAt: "2026-12-04T23:00:00.000Z" })],
+			"2026-12-04T23:05:00.000Z",
+		);
+
+		expect(said.turns).toBe(5);
+		expect((await store.elsewhereTotal()).turns).toBe(8);
 	});
 
 	it("takes when a day began into a ledger written before it was said", async () => {
