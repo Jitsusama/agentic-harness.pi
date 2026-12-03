@@ -339,6 +339,45 @@ describe("a machine's setting that leads into the working tree", () => {
 		expect(refusal()).toContain("a program for filter.tidy.clean,");
 	});
 
+	/** What git is told for ssh where the machine's settings name `command`. */
+	function sshFor(command: string): string[] {
+		writeFileSync(machine, `[core]\n\tsshCommand = ${command}\n`);
+		const run = gitRun(repo, ["status"], fenced());
+		return "args" in run
+			? run.args.filter((arg) => arg.startsWith("core.sshcommand="))
+			: [];
+	}
+
+	// A path named whole once counted as the machine's wherever it led,
+	// and a tree on the room is a sandboxed command's to write (F6).
+	it("starts no program its setting names whole in a folder the room's lanes write", () => {
+		const inTrees = join(room, "trees", "lane", "bin", "ssh");
+		mkdirSync(dirname(inTrees), { recursive: true });
+		const beside = join(room, "tools", "ssh");
+
+		expect(
+			[`${inTrees} -F none`, `'${inTrees}'`, `${beside} -F none`].map(sshFor),
+		).toEqual([
+			["core.sshcommand=ssh"],
+			["core.sshcommand=ssh"],
+			[`core.sshcommand=${beside} -F none`],
+		]);
+	});
+
+	it("takes a path a shell builds as leading there, unless from the account's home", () => {
+		// The home in braces, as a shell also reads it.
+		const braced = `${["$", "{HOME}"].join("")}/bin/ssh`;
+
+		expect(
+			["$HOME/bin/ssh", braced, "$PWD/bin/ssh", "$(pwd)/ssh"].map(sshFor),
+		).toEqual([
+			["core.sshcommand=$HOME/bin/ssh"],
+			[`core.sshcommand=${braced}`],
+			["core.sshcommand=ssh"],
+			["core.sshcommand=ssh"],
+		]);
+	});
+
 	it("keeps a hooks folder named whole, or from the account's home", () => {
 		const told = (hooksPath: string) => {
 			writeFileSync(machine, `[core]\n\thooksPath = ${hooksPath}\n`);
@@ -349,10 +388,17 @@ describe("a machine's setting that leads into the working tree", () => {
 		};
 
 		expect(
-			["/machine/hooks", "~/hooks", "hooks", "../hooks"].map(told),
+			[
+				"/machine/hooks",
+				"~/hooks",
+				"hooks",
+				"../hooks",
+				join(room, "src", "hooks"),
+			].map(told),
 		).toEqual([
 			["core.hookspath=/machine/hooks"],
 			["core.hookspath=~/hooks"],
+			["core.hookspath=/dev/null"],
 			["core.hookspath=/dev/null"],
 			["core.hookspath=/dev/null"],
 		]);
@@ -508,7 +554,9 @@ describe("a program named by a name of the repository's choosing", () => {
 describe("git in a room's repository", () => {
 	it("won't run where its settings can't be read", () => {
 		expect(
-			ownSettingsAside(repo, [`--git-dir=${repo}/.git`], () => undefined),
+			ownSettingsAside(repo, [`--git-dir=${repo}/.git`], {
+				read: () => undefined,
+			}),
 		).toEqual({
 			refused: expect.stringContaining("settings couldn't be read"),
 		});

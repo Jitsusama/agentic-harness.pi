@@ -274,17 +274,48 @@ export function answersFor(key: string): boolean {
 /** A path git reads as it stands, wherever it runs: whole, or from a home. */
 const STANDS_ALONE = /^(\/|~|%\(prefix\)\/)/;
 
+/** A program's path a shell reads from the account's home, wherever it runs. */
+const FROM_HOME = /^\$(HOME|\{HOME\})\//;
+
 /**
  * Whether `value`, what a setting this module answers for holds, leads
- * into the working tree, where git runs what it starts: a hooks folder
- * not named whole, or a program whose first word is a path that isn't.
- * Judged by that word alone: what a shell makes of the rest isn't read.
+ * to what a sandboxed command wrote: into the working tree, where git
+ * runs what it starts, as a hooks folder not named whole does, or a
+ * program whose first word is a path that isn't; or, named whole, into
+ * a folder such a command writes (`written`), as a program in a tree
+ * on the room is. A path a shell builds from anything but the
+ * account's home (`$PWD/tool`) may lead there too, so it counts as
+ * leading there. Judged by that word alone: what a shell makes of the
+ * rest isn't read.
  */
-function leadsIntoTree(key: string, value: string): boolean {
-	if (key === "core.hookspath") return !STANDS_ALONE.test(value);
+function leadsIntoTree(
+	key: string,
+	value: string,
+	written: (path: string) => boolean,
+): boolean {
+	if (key === "core.hookspath") {
+		return !STANDS_ALONE.test(value) || written(value);
+	}
 	if (!setEveryRun(key) && !namesByName(key)) return false;
 	const [word = ""] = value.replace(/^[!\s'"]+/, "").split(/\s/);
-	return word.includes("/") && !STANDS_ALONE.test(word) && !/^\$/.test(word);
+	if (!word.includes("/")) return false;
+	// Quotes a shell would take out, taken out before the path is placed.
+	return STANDS_ALONE.test(word)
+		? written(word.replace(/['"\\]/g, ""))
+		: !FROM_HOME.test(word);
+}
+
+/** How a repository's settings are read, where it isn't as pi's git runs. */
+export interface Reading {
+	/** Git's answer to the listing; git's own by default. */
+	readonly read?: GitRead;
+	/** The environment git runs in; this process's by default. */
+	readonly env?: NodeJS.ProcessEnv;
+	/**
+	 * Whether a path named whole is one a sandboxed command can write:
+	 * none by default.
+	 */
+	readonly written?: (path: string) => boolean;
 }
 
 /** Whether `key` names a program by a name a repository chooses. */
@@ -313,8 +344,7 @@ const quoted = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 export function ownSettingsAside(
 	top: string,
 	repository: readonly string[],
-	read: GitRead = gitReads,
-	env: NodeJS.ProcessEnv = process.env,
+	{ read = gitReads, env = process.env, written = () => false }: Reading = {},
 ):
 	| { readonly args: readonly string[]; readonly print: string }
 	| { readonly refused: string } {
@@ -335,7 +365,7 @@ export function ownSettingsAside(
 	}
 	const settings = settingsOf(listing);
 	const theirs = ({ scope, key, value }: Setting) =>
-		OWN_SCOPES.has(scope) || leadsIntoTree(key, value);
+		OWN_SCOPES.has(scope) || leadsIntoTree(key, value, written);
 	const own = settings.filter(theirs);
 	const machine = settings.filter((setting) => !theirs(setting));
 	const machines = (key: string) =>

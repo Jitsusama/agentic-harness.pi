@@ -353,6 +353,7 @@ function unguarded(
 	git: string,
 	args: readonly string[],
 	named: readonly string[],
+	root: string,
 	outer?: Outer,
 ): GitRun {
 	if (commandOf(args) === "push") {
@@ -361,7 +362,9 @@ function unguarded(
 			refused: `${top} is a repository whose hooks a sandboxed command on this cloud room can write, so pi's git runs there with them off, and a push would go without what its pre-push hook checks: pi won't push from there outside the sandbox. Run the push as a command of your own, where the hook runs under the sandbox.`,
 		};
 	}
-	const aside = ownSettingsAside(top, [`--git-dir=${git}`]);
+	const aside = ownSettingsAside(top, [`--git-dir=${git}`], {
+		written: (path) => roomWrites(path, root),
+	});
 	if ("refused" in aside) {
 		return { top, refused: aside.refused, curable: true };
 	}
@@ -432,6 +435,19 @@ function roomAccepts(top: string, root: string): boolean {
 			parts.every(
 				(_, at) => kindOf(join(root, ...parts.slice(0, at + 1))) === "folder",
 			) && within(top, join(root, ...parts)),
+	);
+}
+
+/**
+ * Whether `path`, named whole, lies in a folder of the room at `root`
+ * whose repositories pi's git accepts: one a sandboxed command there
+ * writes, so a program a machine's setting names in it is such a
+ * command's to write (council 000001, F6).
+ */
+function roomWrites(path: string, root: string): boolean {
+	return (
+		isAbsolute(path) &&
+		ROOM_ACCEPTS.some((parts) => within(path, join(root, ...parts)))
 	);
 }
 
@@ -563,6 +579,7 @@ export function gitRun(
 			found.git,
 			args,
 			named,
+			rules.room ?? ROOM_ROOT,
 			bare ? undefined : { top: found.top, gitDir: found.git, naming: named },
 		);
 	}
@@ -602,7 +619,14 @@ export function gitRun(
 	};
 	return guarded
 		? alone(outer, [...named, ...args])
-		: unguarded(found.top, tree.gitDir, args, named, outer);
+		: unguarded(
+				found.top,
+				tree.gitDir,
+				args,
+				named,
+				rules.room ?? ROOM_ROOT,
+				outer,
+			);
 }
 
 /**
