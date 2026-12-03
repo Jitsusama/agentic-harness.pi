@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -20,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../../../../lib/internal/priority/linkless-git.sh";
+import { listed } from "../../../../lib/internal/sandbox/index-gitlinks.ts";
 import { plantedLink } from "../../../../lib/internal/sandbox/planted-links.ts";
 import {
 	type GitRules,
@@ -171,8 +173,8 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 			expect(run).toEqual({
 				top: cut,
 				curable: true,
-				refused: expect.stringContaining(
-					`${heads} couldn't be looked through for a link`,
+				refused: expect.stringMatching(
+					/\/heads couldn't be looked through for a link.* Let it be listed/,
 				),
 			});
 		},
@@ -202,6 +204,23 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 		).toMatchObject({ linkless: [...shared, own] });
 	});
 
+	// Council 000021 on #2695 (F21, F24): the listing takes a large
+	// index seconds, which the look before it would leave a command.
+	it("stops a git where a link was made while its index was listed", () => {
+		const path = join(own, "COMMIT_EDITMSG");
+		const run = gitRun(
+			cut,
+			["commit", "-m", "words"],
+			fenced(),
+			(naming, gitDir) => {
+				symlinkSync(outside, path);
+				return listed(naming, gitDir);
+			},
+		);
+
+		expect(run).toEqual(refusedOver(cut, path));
+	});
+
 	it("reads a folder that isn't there as holding none", () => {
 		expect(plantedLink([join(home, "nowhere"), own])).toBeUndefined();
 	});
@@ -216,25 +235,30 @@ const LINKLESS = readFileSync(
 	"utf8",
 );
 
+/** How `LINKLESS` ends when given `words`: a count, its folders and a command. */
+function looked(words: readonly string[]): {
+	status: number | null;
+	said: string;
+} {
+	const ended = spawnSync(
+		"bash",
+		["-c", LINKLESS, "pi-linkless-git", ...words],
+		{ cwd: cut, encoding: "utf8", timeout: 20_000, env: bare() },
+	);
+	return { status: ended.status, said: ended.stderr };
+}
+
 /** How `LINKLESS` ends for a git held as `run` was, once its turn comes. */
 function later(run: GitRun): { status: number | null; said: string } {
 	if (!("args" in run) || run.linkless === undefined) {
 		return { status: null, said: "held to nothing" };
 	}
-	const ended = spawnSync(
-		"bash",
-		[
-			"-c",
-			LINKLESS,
-			"pi-linkless-git",
-			`${run.linkless.length}`,
-			...run.linkless,
-			"git",
-			...run.args,
-		],
-		{ cwd: cut, encoding: "utf8", timeout: 20_000, env: bare() },
-	);
-	return { status: ended.status, said: ended.stderr };
+	return looked([
+		`${run.linkless.length}`,
+		...run.linkless,
+		"git",
+		...run.args,
+	]);
 }
 
 // Council 000019 on #2693 (F20): git waits at a pipe it reads until a
@@ -255,7 +279,30 @@ describe("a named pipe in the parts of a git folder a sandboxed command writes",
 			refused: expect.stringContaining(`${pipe} is a named pipe`),
 		});
 		expect(ended.status, ended.said).toBe(126);
-		expect(ended.said).toContain(`${pipe} is a link or a named pipe`);
+		expect(ended.said).toContain(`${pipe} is a named pipe`);
+		expect(ended.said).toContain("Remove it and ask again");
+	});
+
+	// Council 000021 on #2695 (F21, F24, F10): the git that lists the
+	// index reads the tree's `HEAD`, and waited at a pipe there for a
+	// minute on pi's loop, to be read as an index nobody could read.
+	it("stops a git before its index is listed, at the name the listing would wait on", () => {
+		const pipe = join(own, "HEAD");
+		rmSync(pipe);
+		const made = spawnSync("mkfifo", [pipe]).status;
+		let listings = 0;
+		const run = gitRun(cut, ["status"], fenced(), () => {
+			listings++;
+			return [];
+		});
+
+		expect(made, "mkfifo").toBe(0);
+		expect(run).toEqual({
+			top: cut,
+			curable: true,
+			refused: expect.stringContaining(`${pipe} is a named pipe`),
+		});
+		expect(listings, "listings of the index").toBe(0);
 	});
 });
 
@@ -269,25 +316,31 @@ describe("a repository git tidies after a commit", () => {
 		await git(repo, "config", "maintenance.auto", "true");
 		await git(repo, "config", "maintenance.autoDetach", "false");
 		const run = gitRun(cut, ["commit", "-q", "-m", "pi's"], fenced());
-		/** What git says it started as it ran `args`. */
+		/** How git ended as it ran `args`, and what it says it started. */
 		const started = (args: readonly string[]) => {
 			const trace = join(home, `trace-${args.length}`);
-			spawnSync("git", args, {
+			const { status } = spawnSync("git", args, {
 				cwd: cut,
 				env: { ...bare(), GIT_TRACE: trace },
 			});
-			return readFileSync(trace, "utf8");
+			return { status, trace: readFileSync(trace, "utf8") };
 		};
 
 		const pis = started("args" in run ? run.args : ["refused"]);
 		writeFileSync(join(cut, "f"), "again\n");
 		const plain = started(["commit", "-q", "-a", "-m", "git's own"]);
 
-		expect(plain, "git's own, which the case rests on").toContain(
+		expect(plain.trace, "git's own, which the case rests on").toContain(
 			"git maintenance run --auto",
 		);
-		expect(pis, "pi's ran as a commit").toContain("commit -q -m");
-		expect(pis).not.toContain("maintenance");
+		expect(pis.status, "pi's commit").toBe(0);
+		expect(pis.trace, "pi's ran as a commit").toContain("commit -q -m");
+		expect(pis.trace).not.toContain("maintenance");
+		// Git before 2.29 starts `gc --auto` itself, which reads only the
+		// first: no git here is that old, so it is held as given.
+		expect("args" in run ? run.args : []).toEqual(
+			expect.arrayContaining(["gc.auto=0", "maintenance.auto=false"]),
+		);
 	});
 });
 
@@ -308,7 +361,25 @@ describe("a git that waits its turn where a sandboxed command writes", () => {
 			expect(ended.said).toContain(
 				`${join(repo, ".git", "logs")} couldn't be looked through`,
 			);
+			expect(ended.said, "no link was found to remove").not.toContain(
+				"Remove it",
+			);
 			expect(readFileSync(outside, "utf8")).toBe("the person's own\n");
+		},
+	);
+
+	// Council 000020 on #2693 (F70): a count the shell can't compare
+	// ended its looks before the first, and the command ran.
+	it.each(["", "x", "1x", "-1"])(
+		"won't run where its folders weren't counted: %j",
+		(count) => {
+			const ran = join(home, "ran");
+
+			const ended = looked([count, own, "touch", ran]);
+
+			expect(ended.status, ended.said).toBe(126);
+			expect(ended.said).toContain("Nothing ran");
+			expect(existsSync(ran), "the command ran").toBe(false);
 		},
 	);
 

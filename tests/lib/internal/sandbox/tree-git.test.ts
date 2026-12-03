@@ -24,6 +24,7 @@ import {
 	gitRun as guarded,
 	guardedExec,
 	heldGit,
+	NOT_MOVED,
 	NOT_REPLAYED,
 	NOT_TIDIED,
 	refusedIn,
@@ -194,6 +195,15 @@ const NO_MONITOR = ["-c", "core.fsmonitor=false"];
  */
 const ALONE = [...NO_MONITOR, ...NOT_REPLAYED, ...NOT_TIDIED, ...NOT_ENTERED];
 
+/** The same where the git folder is a sandboxed command's to write, as a tree's own is. */
+const IN_A_TREE = [
+	...NO_MONITOR,
+	...NOT_REPLAYED,
+	...NOT_TIDIED,
+	...NOT_MOVED,
+	...NOT_ENTERED,
+];
+
 /** A status as such a git is given it. */
 const STATUS = ["status", "--ignore-submodules=dirty"];
 
@@ -244,7 +254,7 @@ describe("git that pi runs outside the sandbox", () => {
 
 		expect(gitRun(cut, ["status"], rules())).toEqual({
 			args: [
-				...ALONE,
+				...IN_A_TREE,
 				`--git-dir=${join(repo, ".git/worktrees/t")}`,
 				`--work-tree=${cut}`,
 				...STATUS,
@@ -268,7 +278,7 @@ describe("git that pi runs outside the sandbox", () => {
 
 		expect(gitRun(cut, add, rules())).toEqual({
 			args: [
-				...ALONE,
+				...IN_A_TREE,
 				`--git-dir=${join(repo, ".git/worktrees/t")}`,
 				`--work-tree=${cut}`,
 				...add,

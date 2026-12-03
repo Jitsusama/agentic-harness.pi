@@ -62,7 +62,12 @@ import {
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
 import { finishesWritten, type Halted } from "./halted-git.ts";
-import { type Gitlinks, KEPT_CLOSED, keptAhead } from "./index-gitlinks.ts";
+import {
+	type Gitlinks,
+	KEPT_CLOSED,
+	keptAhead,
+	listed,
+} from "./index-gitlinks.ts";
 import { landsAt } from "./leads-to.ts";
 import {
 	commandOf,
@@ -75,7 +80,7 @@ import {
 	optionsBefore,
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
-import { lentOf, plantedLink } from "./planted-links.ts";
+import { lentOf, type Planted, plantedLink } from "./planted-links.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -341,8 +346,13 @@ export const NOT_REPLAYED = ["-c", "rerere.enabled=false"] as const;
  * starts `gc --auto` behind it, and that runs on after pi's git ends,
  * long after the guard's look: it rewrites each record under `logs`
  * and the files under `objects/info` through a lock that follows a
- * link made by then (council 000019 on #2693, F19, F26). The person's
- * own git, and a session with no sandbox, tidy as before.
+ * link made by then (council 000019 on #2693, F19, F26). Both are
+ * given: git since 2.29 starts `maintenance run --auto`, which the
+ * second stops, and an older one `gc --auto`, which reads only the
+ * first. The person's own git tidies as before, and so does a
+ * session's with no sandbox, but in a tree the work tool cut, which
+ * any session's sandboxed commands write, so the guard holds there
+ * for every session (council 000021 on #2695, F3, F17, F22).
  */
 export const NOT_TIDIED = [
 	"-c",
@@ -350,6 +360,43 @@ export const NOT_TIDIED = [
 	"-c",
 	"maintenance.auto=false",
 ] as const;
+
+/**
+ * What a git is given besides, where its git folder is a sandboxed
+ * command's to write: a rebase it starts moves no branch but the one
+ * rebased, whatever the person's own settings say. Where
+ * `rebase.updateRefs` is set, git keeps the other branches to move in
+ * `rebase-merge/update-refs` and as steps of their own, and pi
+ * carries no halted rebase on from either, since a command could
+ * have written them (`halted-git.ts`): pi's own rebase of a stack
+ * halted where nothing pi runs would resume it (council 000018 on
+ * #2691, F4, F12, F17, F22). The work tool moves a stack's branches
+ * itself, one rebase each.
+ */
+export const NOT_MOVED = ["-c", "rebase.updateRefs=false"] as const;
+
+/**
+ * Why git won't run in the working folder `top` beside what the look
+ * found in its git folders (`planted-links.ts`), and what ends it: a
+ * link or a pipe is removed, a folder that couldn't be looked through
+ * is made one that can.
+ */
+function besidePlanted(top: string, planted: Planted): GitRun {
+	const [what, cure] =
+		"link" in planted
+			? [`${planted.link} is a link`, "Remove it"]
+			: "pipe" in planted
+				? [`${planted.pipe} is a named pipe`, "Remove it"]
+				: [
+						`${planted.unread} couldn't be looked through for a link`,
+						"Let it be listed, or keep fewer files there,",
+					];
+	return {
+		top,
+		curable: true,
+		refused: `${what}, in a part of ${top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. A pipe holds git at its read until a command lets it go, past this look. So git won't run there for pi outside the sandbox. ${cure} and ask again.`,
+	};
+}
 
 /** `args` as git runs them outside the fence. */
 function outside(args: readonly string[]): GitRun {
@@ -368,11 +415,18 @@ function outside(args: readonly string[]): GitRun {
  * folder is a sandboxed command's to write, a halted rebase is carried
  * on only from what git itself keeps for steps that run nothing
  * (`halted-git.ts`), and git replays no recorded resolution
- * (`NOT_REPLAYED`) and tidies nothing behind it (`NOT_TIDIED`). Where
- * a link or a named pipe stands in the parts of the git folders
- * sandboxed commands write, git doesn't run, since it writes to
- * wherever a link leads (`planted-links.ts`). `given` is what that git
- * is given first.
+ * (`NOT_REPLAYED`) and tidies nothing behind it (`NOT_TIDIED`), and
+ * a rebase it starts moves no branch but the one rebased
+ * (`NOT_MOVED`). Where a link or a named pipe stands in the parts of
+ * the git folders sandboxed commands write, git doesn't run, since it
+ * writes to wherever a link leads (`planted-links.ts`). They are
+ * looked through before anything else: the git that lists the index
+ * reads the tree's `HEAD` too, and would wait at a pipe there on
+ * pi's one loop, to be read as an index nobody could read. And they
+ * are looked through again once a listing has run, which takes a
+ * large index seconds a command could make its link in (council
+ * 000021 on #2695, F21, F24). `given` is what that git is given
+ * first.
  */
 function alone(
 	outer: Outer,
@@ -380,31 +434,25 @@ function alone(
 	list: Gitlinks | undefined,
 	given: readonly string[] = OUTSIDE_SETTINGS,
 ): GitRun {
-	const nested = nestedGits(outer, list);
+	const lent = outer.lent ?? [];
+	const planted = plantedLink(lent);
+	if (planted !== undefined) return besidePlanted(outer.top, planted);
+	let listings = 0;
+	const nested = nestedGits(outer, (naming, gitDir) => {
+		listings++;
+		return (list ?? listed)(naming, gitDir);
+	});
 	if ("refused" in nested) {
 		return nested.curable
 			? { top: outer.top, refused: nested.refused, curable: true }
 			: { top: outer.top, refused: nested.refused };
 	}
+	const since = listings === 0 ? undefined : plantedLink(lent);
+	if (since !== undefined) return besidePlanted(outer.top, since);
 	if (nested.unfilled && entersRegardless(args)) {
 		return {
 			top: outer.top,
 			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
-		};
-	}
-	const lent = outer.lent ?? [];
-	const planted = plantedLink(lent);
-	if (planted !== undefined) {
-		const what =
-			"link" in planted
-				? `${planted.link} is a link`
-				: "pipe" in planted
-					? `${planted.pipe} is a named pipe`
-					: `${planted.unread} couldn't be looked through for a link`;
-		return {
-			top: outer.top,
-			curable: true,
-			refused: `${what}, in a part of ${outer.top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. A pipe holds git at its read until a command lets it go, past this look. So git won't run there for pi outside the sandbox. Remove it and ask again.`,
 		};
 	}
 	const finishes = outer.written
@@ -422,7 +470,12 @@ function alone(
 		...shut,
 		...keptOut(args, nested.empty, nested.entered, nested.holding),
 	];
-	const opening = [...given, ...NOT_REPLAYED, ...NOT_TIDIED];
+	const opening = [
+		...given,
+		...NOT_REPLAYED,
+		...NOT_TIDIED,
+		...(outer.written ? NOT_MOVED : []),
+	];
 	if (nested.entered) return { args: [...opening, ...told], ...halted };
 	const first = nested.unfilled
 		? [...NOT_ENTERED, ...NOT_STASHED]
@@ -741,7 +794,7 @@ export function gitRun(
 		modules: guarded ? join(real(tree.common), "modules") : undefined,
 		written: true as const,
 		// The tree's own last: it holds the names git writes, so it is
-		// looked through nearest git's start (F21).
+		// the last of them looked through before git starts (F21).
 		lent: [...lentOf(tree.common), tree.gitDir],
 	};
 	// A session with no sandbox has no command its git must be kept from

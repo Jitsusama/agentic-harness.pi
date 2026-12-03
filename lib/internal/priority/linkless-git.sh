@@ -19,10 +19,19 @@
 set -u
 count=$1
 shift
+# $1 is what was found, $2 what ends it.
 refuse() {
-	printf '%s\n' "$1, in a git folder sandboxed commands write, which wasn't so when this git was queued. Git follows a link there as it writes, so it won't run outside the sandbox. Nothing ran. Remove the link, or let the folder be read, and ask again." >&2
+	printf '%s\n' "$1, in a git folder sandboxed commands write, which wasn't so when this git was queued. Git follows a link there as it writes, and waits at a pipe it reads, so it won't run outside the sandbox. Nothing ran. $2 and ask again." >&2
 	exit 126
 }
+# A count that is no number would end the looks before the first, and
+# git would run unlooked (council 000020 on #2693, F70).
+case $count in
+'' | *[!0-9]*)
+	printf '%s\n' "This git was queued to run only where no link stands in the git folders sandboxed commands write, but with no count of them ($count), so none was looked through and it won't run outside the sandbox. Nothing ran. That is a fault of pi's own: ask again, and say so if it repeats." >&2
+	exit 126
+	;;
+esac
 while [ "$count" -gt 0 ]; do
 	folder=$1
 	shift
@@ -34,8 +43,19 @@ while [ "$count" -gt 0 ]; do
 	# fails one walk and not the next.
 	found=$(find "$folder" \( -type l -o -type p \) 2>/dev/null) ||
 		found=$(find "$folder" \( -type l -o -type p \) 2>/dev/null) ||
-		refuse "$folder couldn't be looked through for a link"
-	if [ -n "$found" ]; then refuse "${found%%
-*} is a link or a named pipe"; fi
+		refuse "$folder couldn't be looked through for a link" "Let it and each folder in it be listed"
+	if [ -n "$found" ]; then
+		first=${found%%
+*}
+		# A name holding a line's end is cut short, and is then neither.
+		if [ -L "$first" ]; then
+			what="a link"
+		elif [ -p "$first" ]; then
+			what="a named pipe"
+		else
+			what="a link or a named pipe"
+		fi
+		refuse "$first is $what" "Remove it"
+	fi
 done
 exec "$@"
