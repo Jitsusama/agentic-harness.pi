@@ -3,7 +3,7 @@
  * made inside the one it runs in. Real git throughout: what is judged is
  * whether a planted program starts.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	chmodSync,
@@ -572,6 +572,78 @@ describe("the reading of an index's gitlinks", () => {
 	/** A clock past the tick the fixture's index was written in. */
 	const later = () => Date.now() + 1_000;
 
+	/**
+	 * A program that changes a file's last byte twice through one shared
+	 * mapping: once at its start, saying `dirtied`, and again when a line
+	 * comes in, a twentieth of a second on so the clock has ticked, saying
+	 * `written`. The second write lands on a page the first left dirty.
+	 */
+	const MAPPED_WRITER = `
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+	struct stat s;
+	struct timespec tick = { 0, 50000000L };
+	int fd = open(argv[1], O_RDWR);
+	if (fd < 0 || fstat(fd, &s) != 0) return 1;
+	volatile char *map = mmap(NULL, s.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	if (map == MAP_FAILED) return 2;
+	map[s.st_size - 1] ^= 1;
+	puts("dirtied");
+	fflush(stdout);
+	if (getchar() == EOF) return 3;
+	nanosleep(&tick, NULL);
+	map[s.st_size - 1] ^= 1;
+	puts("written");
+	fflush(stdout);
+	return 0;
+}
+`;
+
+	const compiles = spawnSync("cc", ["--version"]).status === 0;
+
+	// Lab on ext4, 3 December, and council 000006 on #2675 (F17): a write
+	// through a shared mapping changes a file's times only when it first
+	// dirties a page, so a command that dirtied the index before the look
+	// could change it afterwards under the stamp the look had read.
+	it.skipIf(!compiles)(
+		"isn't trusted past a write through a shared mapping, which changes no time by itself",
+		async () => {
+			const program = join(home, "mapped-writer");
+			writeFileSync(`${program}.c`, MAPPED_WRITER);
+			const built = spawnSync("cc", ["-o", program, `${program}.c`]);
+			expect(built.status, String(built.stderr)).toBe(0);
+			const writer = spawn(program, [join(repo, ".git", "index")], {
+				stdio: ["pipe", "pipe", "inherit"],
+			});
+			const says = (word: string) =>
+				new Promise<void>((resolve, reject) => {
+					writer.stdout.on("data", (chunk: Buffer) => {
+						if (String(chunk).includes(word)) resolve();
+					});
+					writer.on("close", (code) =>
+						reject(new Error(`the writer ended with ${code} before ${word}`)),
+					);
+				});
+			const { list, asked } = counted([]);
+
+			await says("dirtied");
+			nestedGits(outer(), list, later);
+			nestedGits(outer(), list, later);
+			expect(asked(), "an index left alone").toBe(1);
+			const written = says("written");
+			writer.stdin.end("\n");
+			await written;
+			nestedGits(outer(), list, later);
+
+			expect(asked(), "an index written through the mapping").toBe(2);
+		},
+	);
+
 	it("is made again only once the index has changed", async () => {
 		const { list, asked } = counted([]);
 
@@ -644,7 +716,7 @@ describe("the reading of an index's gitlinks", () => {
 		writeFileSync(join(repo, ".git", "sharedindex.0000"), "");
 		const { gitDir, naming } = outer();
 
-		expect(await keptAhead(gitDir, naming)).toBe(false);
+		expect(await keptAhead(gitDir, naming), "kept ahead").toBe(false);
 	});
 
 	it("leaves each folder to be looked at every time", async () => {

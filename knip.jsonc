@@ -49,6 +49,7 @@
 	"ignoreBinaries": [
 		"btrfs",
 		"bwrap",
+		"cc",
 		"devx",
 		"kitty",
 		"mkfifo",
