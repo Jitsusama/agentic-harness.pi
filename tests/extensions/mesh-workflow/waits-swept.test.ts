@@ -193,11 +193,23 @@ describe("a sweep of what waits on the person", () => {
 			unswept: [{ quest: IDLE, why: "held" }],
 		});
 
-		await sweepWaits(sweep(elsewhere), NOW + SWEEP_EVERY_MS);
+		// 1OGSE7's round on #2694, A: a sweep that hears nobody tries no
+		// quest, so it says nothing of the one the last couldn't sweep.
+		await sweepWaits(sweep([]), NOW + SWEEP_EVERY_MS);
+		expect(
+			JSON.parse(readFileSync(join(folder, ".swept"), "utf8")),
+			"a sweep that tries nothing keeps the list",
+		).toEqual({
+			at: NOW + SWEEP_EVERY_MS,
+			session: "ME",
+			unswept: [{ quest: IDLE, why: "held" }],
+		});
+
+		await sweepWaits(sweep(elsewhere), NOW + 2 * SWEEP_EVERY_MS);
 		expect(
 			JSON.parse(readFileSync(join(folder, ".swept"), "utf8")),
 			"a sweep that sweeps it names none",
-		).toEqual({ at: NOW + SWEEP_EVERY_MS, session: "ME" });
+		).toEqual({ at: NOW + 2 * SWEEP_EVERY_MS, session: "ME" });
 		expect(waitingOf(folder, IDLE)[0]?.ready).toBe(false);
 	});
 

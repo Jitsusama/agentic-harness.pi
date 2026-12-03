@@ -117,29 +117,43 @@ export async function sweepWaits(
 			});
 		}
 	}
-	if (unswept.length > 0) {
-		markSwept(sweep.folder, sweep.session, now, unswept);
-	}
+	markSwept(sweep.folder, sweep.session, now, unswept);
 	return changed;
 }
 
 /**
  * Take the turn to sweep, unless another session took it within
- * {@link SWEEP_EVERY_MS}.
+ * {@link SWEEP_EVERY_MS}. The mark taking it keeps what the last sweep
+ * couldn't sweep, so a sweep that stops before it tries any quest (no
+ * peers heard, a read refused) reads as no sweep at all, not a clean one.
  */
 function takeTurn(folder: string, session: string, now: number): boolean {
 	const mark = join(folder, SWEPT);
+	let kept: Unswept[] = [];
 	try {
 		const read: unknown = JSON.parse(readFileSync(mark, "utf8"));
 		const at = isRecord(read) ? read.at : undefined;
 		if (typeof at === "number" && now - at < SWEEP_EVERY_MS && at <= now) {
 			return false;
 		}
+		kept = unsweptIn(isRecord(read) ? read.unswept : undefined);
 	} catch {
 		// Never swept, or a mark being replaced: this session may sweep.
 	}
-	markSwept(folder, session, now);
+	markSwept(folder, session, now, kept);
 	return true;
+}
+
+/** The quests a mark names as unswept, each with a reason. */
+function unsweptIn(listed: unknown): Unswept[] {
+	if (!Array.isArray(listed)) return [];
+	return listed.flatMap((one: unknown) =>
+		isRecord(one) &&
+		typeof one.quest === "string" &&
+		typeof one.why === "string"
+			? [{ quest: one.quest, why: one.why }]
+			: [],
+	);
 }
 
 /** Mark a sweep by `session` at `now`, naming what it couldn't sweep. */

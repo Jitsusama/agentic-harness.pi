@@ -2,15 +2,18 @@
  * A rollover hands a session's background jobs to the fresh session
  * that carries its conversation on, as a reload hands them to the
  * runtime it starts. pi plays the rollover as a resume into the fresh
- * log, whose header names the old log as its parent; a resume into any
- * other log still stops them.
+ * log, whose header names the old log as its parent, and the running
+ * note moves with them, still since each began; a resume into any other
+ * log still stops them.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus, type EventBus } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runningFolder } from "../../../extensions/job-workflow/running.ts";
+import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	findJobHost,
 	type JobHost,
@@ -32,9 +35,26 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	forgetParkedJobs();
 	rmSync(dir, { recursive: true, force: true });
 });
+
+/** `ms` as a note writes it. */
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** The running note session `id` has on disk, if any. */
+function noteOf(id: string): Record<string, unknown> | undefined {
+	try {
+		const read: unknown = JSON.parse(
+			readFileSync(join(runningFolder(), `${id}.json`), "utf8"),
+		);
+		return isRecord(read) ? read : undefined;
+	} catch {
+		// No note: nothing runs under that session.
+		return undefined;
+	}
+}
 
 /** A log on disk for session `id`, naming `parent` as its parent. */
 function logOf(id: string, parent?: string): string {
@@ -89,6 +109,26 @@ describe("a rollover", () => {
 		expect(fresh.said).toHaveLength(1);
 		expect(fresh.said[0]).toContain(`[${job.id}]`);
 		expect(fresh.said[0]).toContain("exited 0 after 50 minutes");
+	});
+
+	// 1OGSE7's round on #2687: the recorder's first sight began again at
+	// each rollover, and the only rollover test switched one recorder.
+	it("moves the running note to the fresh session, still since the job began", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(1000);
+		const events = createEventBus();
+		const { first, host } = await startedOn(events);
+		host.start({ kind: "fleet", label: "three reviewers" });
+		expect(noteOf("s1")?.jobs, "noted under the first").toEqual([
+			{ id: "j1", label: "three reviewers", since: iso(1000) },
+		]);
+
+		vi.setSystemTime(50_000);
+		await switchInto(events, first, logOf("s2", oldLog), "s2");
+		expect(noteOf("s1"), "taken back from the first").toBeUndefined();
+		expect(noteOf("s2")?.jobs, "since it began, not the switch").toEqual([
+			{ id: "j1", label: "three reviewers", since: iso(1000) },
+		]);
 	});
 });
 
