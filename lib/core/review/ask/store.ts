@@ -31,9 +31,9 @@ export interface RunStore {
 	/** Every round on a change, in the order they ran. */
 	list(change: ChangeRef): Promise<AskRun[]>;
 	/**
-	 * The finished council and stack rounds on a change whose reviewers
-	 * read what they name, as `witnessed` counts them, in the order they
-	 * ran.
+	 * The council and stack rounds on a change whose reviewers read what
+	 * they name, or are still asked to, as `witnessed` counts them, in
+	 * the order they ran.
 	 */
 	readOn(change: ChangeRef): Promise<AskRun[]>;
 	/** The most recent finished round of one kind, if there was one. */
@@ -110,14 +110,15 @@ export interface RunStore {
 	 */
 	openRunIds(): Promise<OpenRuns>;
 	/**
-	 * The newest finished council or stack round, held against any
-	 * change in `repo`, whose reviewers read one of `commits`.
+	 * The newest council or stack round, finished or still asking, held
+	 * against any change in `repo`, whose reviewers read one of
+	 * `commits`.
 	 *
 	 * Asked across changes because a change is reviewed before it has a
 	 * number: a council on a local range is held under that range, and
 	 * the change proposed from it is another key. A round that fell back
 	 * to the caller's checkout never read the commit it names, so it
-	 * doesn't count; nor does one still open or given up on. A ledger
+	 * doesn't count; nor does one given up on. A ledger
 	 * that won't read is passed over, which can only find less.
 	 */
 	witnessed(
@@ -568,23 +569,29 @@ async function witnessingIn(path: string): Promise<Witnessing | undefined> {
 }
 
 /**
- * Whether `run` is a finished council or stack round, pinned to what
- * it read, that at least one reviewer answered. A round that fell back
- * to the caller's checkout read nothing it names.
+ * Whether `run` is a council or stack round, pinned to what it read,
+ * that is still asking or that at least one reviewer answered. One
+ * still asking counts: WCJQSG's order of 2 December, 19:42, on Joel's
+ * "we need to prove less and deliver and fix forward more", has a
+ * change merge at its green gate with its round beside it, its
+ * findings landing as the next change, so a round asked need not have
+ * ended. A round that fell back to the caller's checkout read nothing
+ * it names, and one given up on, or finished with no answer, read
+ * nothing either.
  */
 function readSomething(run: unknown): run is AskRun {
 	if (typeof run !== "object" || run === null) return false;
 	const round = "round" in run ? run.round : undefined;
+	const asking = "open" in run && run.open === true;
 	return (
 		(round === "council" || round === "stack") &&
-		!("open" in run && run.open === true) &&
 		!("closed" in run && run.closed === true) &&
 		!("unpinned" in run && run.unpinned !== undefined) &&
 		"startedAt" in run &&
 		typeof run.startedAt === "string" &&
 		"outcomes" in run &&
 		Array.isArray(run.outcomes) &&
-		run.outcomes.some(answeredOutcome)
+		(asking || run.outcomes.some(answeredOutcome))
 	);
 }
 

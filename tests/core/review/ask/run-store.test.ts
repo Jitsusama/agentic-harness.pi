@@ -341,10 +341,27 @@ describe("finding a council that read a change's commits", () => {
 		).toBeUndefined();
 	});
 
-	it("counts no round that never read the commit, or never finished", async () => {
+	// WCJQSG, 2 December, 19:42: a change merges at its green gate with
+	// its round beside it, so a round asked counts before it has ended.
+	it("counts a round still asking at the commit", async () => {
+		const store = createRunStore(root);
+		await store.record(range, read("a2", { open: true, outcomes: [] }));
+		expect(
+			(await store.witnessed("github:Shopify/world", new Set(["a2"])))?.id,
+		).toBe("council-a2");
+		await store.record(
+			range,
+			read("a7", { open: true, outcomes: [], unpinned: "read the checkout" }),
+		);
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a7"])),
+			"one still asking that read the checkout, not the commit",
+		).toBeUndefined();
+	});
+
+	it("counts no round that never read the commit, was given up on, or finished unanswered", async () => {
 		const store = createRunStore(root);
 		await store.record(range, read("a1", { unpinned: "read the checkout" }));
-		await store.record(range, read("a2", { open: true }));
 		await store.record(range, read("a3", { closed: true }));
 		await store.record(range, read("a4", { round: "judge" }));
 		await store.record(
@@ -372,7 +389,7 @@ describe("finding a council that read a change's commits", () => {
 		expect(
 			await store.witnessed(
 				"github:Shopify/world",
-				new Set(["a1", "a2", "a3", "a4", "a5", "a6"]),
+				new Set(["a1", "a3", "a4", "a5", "a6"]),
 			),
 		).toBeUndefined();
 	});
@@ -467,7 +484,7 @@ describe("the rounds held on one change that read it", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	it("gives finished councils and stack rounds, and no open, closed or unanswered one", async () => {
+	it("gives councils and stack rounds finished or still asking, and no closed or unanswered one", async () => {
 		const store = createRunStore(root);
 		await store.record(change, run({ id: "council-done" }));
 		await store.record(change, run({ id: "stack-done", round: "stack" }));
@@ -479,6 +496,7 @@ describe("the rounds held on one change that read it", () => {
 		expect((await store.readOn(change)).map((one) => one.id)).toEqual([
 			"council-done",
 			"stack-done",
+			"council-open",
 		]);
 	});
 

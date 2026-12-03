@@ -3,9 +3,12 @@
  *
  * Joel, 17 November: "we must run our own reviews on everything before
  * asking for reviews from others". So a change opened for review, moved
- * to ready, or put to reviewers needs a finished council whose reviewers
- * read one of its commits; one read before a last fix still counts,
- * since what it found was fixed on top of it. A draft goes up without
+ * to ready, or put to reviewers needs a council whose reviewers read
+ * one of its commits; one read before a last fix still counts, since
+ * what it found was fixed on top of it. A council still asking counts
+ * as well (WCJQSG, 2 December 19:42: merge at a green gate, the round
+ * beside it, its findings as the next change), so nobody waits on a
+ * round to end. A draft goes up without
  * one, since nobody is asked to look at a draft, unless reviewers are
  * named with it.
  *
@@ -175,7 +178,7 @@ const REMOTE_BRANCH = /^(?:refs\/remotes\/)?([^/\s]+)\/(\S+)$/;
 /** A full commit id, as git prints one a line. */
 const COMMIT_ID = /^[0-9a-f]{40}$/;
 
-/** Whether a finished council in `repo` read one of `commits`. */
+/** Whether a council in `repo`, finished or still asking, read one of `commits`. */
 export type Witnesses = (
 	repo: string,
 	commits: ReadonlySet<string>,
@@ -184,7 +187,7 @@ export type Witnesses = (
 /** The ledgers one judgement asks, and what to say of them on a refusal. */
 interface Ledgers {
 	readonly witnessed: Witnesses;
-	/** The finished councils held on `change`, in every ledger asked. */
+	/** The councils held on `change`, finished or still asking, in every ledger asked. */
 	readonly readOn: (change: ChangeRef) => Promise<AskRun[]>;
 	/** Which mirrors were asked, or why they couldn't be, as a sentence. */
 	readonly said: () => Promise<string>;
