@@ -12,6 +12,7 @@
 
 import { join } from "node:path";
 import { isBudgetName } from "../../budget/provider.ts";
+import { sharedQuestsRoot } from "../../internal/paths.ts";
 
 /** An extension's parser for its own config section. */
 export type SectionParse<T> = (
@@ -158,15 +159,18 @@ export const parseQuestWorkflowConfig: SectionParse<QuestWorkflowConfig> = (
 };
 
 /**
- * Resolve the on-disk quests root: the configured questsRoot when
- * set, otherwise a `quests` directory under the extension's data dir.
+ * Resolve the on-disk quests root: the store shared with the node
+ * when `PI_QUESTS_ROOT` names one, the configured questsRoot when
+ * set, a cloud room's node store where it exists, otherwise a
+ * `quests` directory under the extension's data dir.
  */
 export function resolveQuestsRoot(
 	config: QuestWorkflowConfig,
 	dataDir: string,
 ): string {
 	return (
-		process.env.PI_QUESTS_ROOT || (config.questsRoot ?? join(dataDir, "quests"))
+		process.env.PI_QUESTS_ROOT ||
+		(config.questsRoot ?? sharedQuestsRoot() ?? join(dataDir, "quests"))
 	);
 }
 

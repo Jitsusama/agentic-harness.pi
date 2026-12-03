@@ -7,6 +7,7 @@ import {
 	dataDir,
 	questsDir,
 	sessionsDir,
+	sharedQuestsRoot,
 	stateDir,
 } from "../../../lib/internal/paths.ts";
 
@@ -146,6 +147,39 @@ describe("questsDir", () => {
 		// room names one folder both reach rather than either's home.
 		process.env.PI_QUESTS_ROOT = "/world/node/share/quests";
 		expect(questsDir()).toBe("/world/node/share/quests");
+	});
+
+	// 9R6RA6, 2 December: a room whose image names no store still finds
+	// the quests a spawn shared to it, where its node keeps them.
+	it("finds a room's node store where its image names none", () => {
+		delete process.env.PI_QUESTS_ROOT;
+		const sandbox = process.env.XDG_DATA_HOME;
+		process.env.XDG_DATA_HOME = join(homedir(), ".local", "share");
+		const room =
+			"/world/node/share/pi/agentic-harness.pi/quest-workflow/quests";
+		const asked: string[] = [];
+		const onRoom = (path: string) => {
+			asked.push(path);
+			return path === room;
+		};
+		expect(sharedQuestsRoot(onRoom)).toBe(room);
+		expect(asked).toEqual([room]);
+		expect(
+			sharedQuestsRoot(() => false),
+			"off a room",
+		).toBeUndefined();
+		process.env.PI_QUESTS_ROOT = "/named/quests";
+		expect(sharedQuestsRoot(onRoom), "a named store first").toBe(
+			"/named/quests",
+		);
+		delete process.env.PI_QUESTS_ROOT;
+		process.env.XDG_DATA_HOME = "/a/test/of/its/own";
+		expect(
+			sharedQuestsRoot(onRoom),
+			"a data folder of its own keeps its quests apart",
+		).toBeUndefined();
+		if (sandbox === undefined) delete process.env.XDG_DATA_HOME;
+		else process.env.XDG_DATA_HOME = sandbox;
 	});
 });
 
