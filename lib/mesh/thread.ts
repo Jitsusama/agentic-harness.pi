@@ -11,7 +11,7 @@
  * the fix reached only those who went looking for it.
  */
 
-import type { Message } from "./message.ts";
+import { fromOwnProcess, type Message } from "./message.ts";
 
 /** Reads a message by id, as a transport does. */
 export type Reader = (id: string) => Message | undefined;
@@ -118,12 +118,12 @@ export function answersQuestion(
 	return asked?.intent === "question" && sentBy(asked, self);
 }
 
-/** Whether this peer sent it; pid is a fallback only for plain peers. */
+/**
+ * Whether this peer sent it: by address, or by process for a plain peer
+ * whose pid names one, as `reaches` asks (see `fromOwnProcess`).
+ */
 export function sentBy(message: Message, self: Self): boolean {
-	return (
-		(!self.hosted && !message.hosted && message.pid === self.pid) ||
-		self.addresses.includes(message.from)
-	);
+	return fromOwnProcess(message, self) || self.addresses.includes(message.from);
 }
 
 /**

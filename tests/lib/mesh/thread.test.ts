@@ -223,6 +223,21 @@ describe("an answer", () => {
 		).toBe(false);
 	});
 
+	it("takes no other pid 1 lane's question for this lane's own, as fenced lanes on a room are", () => {
+		const asked = message("1-LUQ49E-1-aaaaaaaa", { from: "LUQ49E", pid: 1 });
+		const answer = message("2-WCJQSG-7-bbbbbbbb", { re: asked.id });
+		const read = holding(asked, answer);
+
+		expect(
+			answers(answer, read, { addresses: ["P9R1KI"], pid: 1 }),
+			"another lane's pid 1 is no one process",
+		).toBe(false);
+		expect(
+			answers(answer, read, { addresses: ["LUQ49E"], pid: 1 }),
+			"the lane that asked still knows its own by address",
+		).toBe(true);
+	});
+
 	it("answers this peer's question only when what it answers asked one", () => {
 		const self = { addresses: ["LUQ49E"], pid: 1 };
 		const asked = message("1-LUQ49E-8-aaaaaaaa", { from: "LUQ49E", pid: 8 });
