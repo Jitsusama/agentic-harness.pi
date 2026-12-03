@@ -28,7 +28,7 @@ export function conversationEvents(options: {
 	roster: HostRoster;
 	report: (error: unknown) => void;
 	/** How a parked conversation is woken: the backend's wake, once it exists. */
-	wake?: (sessionId: string) => Promise<void>;
+	wake?: (sessionId: string, byMessage?: boolean) => Promise<void>;
 	now?: () => Date;
 	/** Writes a line to the host's journal: one for each conversation that ends, and why. */
 	say?: (line: string) => void;

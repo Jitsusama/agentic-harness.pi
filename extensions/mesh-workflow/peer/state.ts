@@ -564,6 +564,7 @@ export function createState(
 		steerRoot: undefined,
 		restartAsked: undefined,
 		prompts: 0,
+		atRunEnd: [],
 		keyedAt: Number.NEGATIVE_INFINITY,
 		unhearKeys: undefined,
 		hostKey: undefined,

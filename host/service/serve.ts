@@ -54,6 +54,11 @@ import {
 	type ViewerBridge,
 	type WatchBridge,
 } from "./server.ts";
+import {
+	settleHandOffs,
+	WAKE_TO_HOLD_SWITCH,
+	wakeHandOff,
+} from "./wake-hand-off.ts";
 
 /**
  * A step a starting host has reached: waiting on a last host that still
@@ -237,8 +242,10 @@ export async function serveHost(options: {
 		const listened = new Promise<HostBackend["wake"]>((resolve) => {
 			listening = resolve;
 		});
-		const wake: HostBackend["wake"] = (sessionId) =>
-			wakes ? wakes(sessionId) : listened.then((woken) => woken(sessionId));
+		const wake: HostBackend["wake"] = (sessionId, byMessage) =>
+			wakes
+				? wakes(sessionId, byMessage)
+				: listened.then((woken) => woken(sessionId, byMessage));
 		// Before anything resumes, so a conversation that ends or becomes
 		// another inside pi is never missed.
 		const events = conversationEvents({
@@ -303,6 +310,20 @@ export async function serveHost(options: {
 				);
 			}
 		}
+		// A host of one conversation's own has no other holder to hand to.
+		const handOff =
+			options.ownProcess === true
+				? undefined
+				: wakeHandOff({
+						key: host.key,
+						switchFile: join(stateDir("host-service"), WAKE_TO_HOLD_SWITCH),
+						records: join(stateDir("host-service"), host.key, "handed-off"),
+					});
+		// Before the order is read; one a killed host was handing off whose
+		// hold isn't listed is looked at again once the backend runs.
+		const handOffsUnsettled = handOff
+			? await settleHandOffs(handOff, roster, options.say)
+			: [];
 		const order = heldOrder(roster);
 		const identity = { key: host.key, owner: host.owner };
 		const slowAfter =
@@ -316,7 +337,7 @@ export async function serveHost(options: {
 			engine,
 			admitAnother,
 			held: order,
-			...(options.ownProcess === true ? { ownProcess: true } : {}),
+			...(handOff ? { handOff, handOffsUnsettled } : { ownProcess: true }),
 			...(children ? { children: children.backend } : {}),
 			...(options.say ? { say: options.say } : {}),
 			...(options.changes ? { changes: options.changes } : {}),

@@ -255,6 +255,8 @@ export interface MeshState {
 	restartAsked: RestartAsk | undefined;
 	// Prompts open for the person, which a move waits out.
 	prompts: number;
+	// What waits for this run's end, heard with the rest of it (runs.ts).
+	readonly atRunEnd: (() => void)[];
 	// When a key was last pressed in this window, which a move in place
 	// waits to go quiet.
 	keyedAt: number;

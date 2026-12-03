@@ -27,20 +27,29 @@ import {
 import { indexSessionFiles } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import { askWake } from "../../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
-import { endTarget } from "../../../lib/mesh/end.ts";
+import { endTarget, selfEndTarget } from "../../../lib/mesh/end.ts";
 import { groupNamed, homeOf } from "../../../lib/mesh/group.ts";
 import { closeThroughHost, hostedHere } from "../../../lib/mesh/host-close.ts";
 import { heldOnce } from "../../../lib/mesh/liveness.ts";
 import { senderIdentity } from "../../../lib/mesh/message.ts";
 import { type Answer, answer, type EndProcess, type Local } from "./local.ts";
 
+/**
+ * Runs what is given once this session's turn has ended, never inside
+ * it: a conversation closed from its own tool call would have its host
+ * wait on a turn that waits on the close.
+ */
+export type AfterTurn = (run: () => Promise<unknown>) => void;
+
 export async function end(
 	at: Local,
 	params: { peer: string },
 	signal?: AbortSignal,
+	afterTurn?: AfterTurn,
 ): Promise<Answer> {
 	const home = groupNamed(params.peer);
 	const address = home?.startsWith("@") ? home.slice(1) : params.peer.trim();
+	if (afterTurn && isSelf(at, address)) return endSelf(at, address, afterTurn);
 	const targetNow = () =>
 		endTarget(
 			at.peer.orchestrates,
@@ -103,6 +112,31 @@ export async function end(
 		);
 	return answer(
 		`Asked ${address}'s pi (pid ${target.owner.pid}) to quit; its window closes with it.${OWN_WORDS_SAID[own]}`,
+	);
+}
+
+/** Whether `address` names the session calling. */
+function isSelf(at: Local, address: string): boolean {
+	return at.presences
+		.all()
+		.some(
+			(one) =>
+				one.session === at.peer.session && one.addresses.includes(address),
+		);
+}
+
+/**
+ * End this session's own conversation in its host, through the close
+ * mesh_end sends any session, once this turn is over. It asks itself for
+ * no necromass line: the turn it is in writes one, as the answer says.
+ */
+function endSelf(at: Local, address: string, afterTurn: AfterTurn): Answer {
+	const target = selfEndTarget(at.peer.session, address, at.presences.all());
+	if ("refused" in target) return answer(`Nothing ended: ${target.refused}.`);
+	const by = `mesh_end from ${at.peer.signature}, of itself`;
+	afterTurn(() => (at.endProcess ?? endByOwner)(target.owner, by));
+	return answer(
+		"This conversation closes in its host once this turn ends, as a close mesh_end sends would close it; nothing is signalled. Nothing asks it for its necromass line, so write one in this turn if its quest goes on, then end the turn.",
 	);
 }
 

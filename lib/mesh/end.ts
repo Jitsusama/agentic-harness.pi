@@ -26,6 +26,46 @@ export type EndTarget =
 	| { readonly refused: string };
 
 /**
+ * The conversation the session running as `self`, by `address`, may
+ * end of its own, among those `present`: only one a pi host holds, so
+ * the host closes it and nothing is signalled. WCJQSG, 1 December
+ * [babe4600]: the missing door for a session with no orchestrator, and
+ * a hub may tell a copy forked from it, in words, to end itself. A pi of
+ * its own is left to its window or its holder, as it is today.
+ */
+export function selfEndTarget(
+	self: string,
+	address: string,
+	present: readonly Pick<
+		Presence,
+		"addresses" | "session" | "owner" | "machine" | "hosted"
+	>[],
+): EndTarget {
+	const one = present.find((each) => each.session === self);
+	if (!one?.hosted) {
+		return {
+			refused:
+				"that is this session, and it runs as a pi of its own rather than in a pi host, so its window or its holder ends it, or it ends itself once its quest is concluded or retired",
+		};
+	}
+	if (!one.owner) {
+		return {
+			refused:
+				"this session's presence names no host process, so there is nothing to close",
+		};
+	}
+	return {
+		address,
+		session: one.session,
+		owner: {
+			...one.owner,
+			host: one.hosted.host,
+			session: one.hosted.conversation,
+		},
+	};
+}
+
+/**
  * The session the orchestrator heading `orchestrates`, running as
  * `self`, may end by `address`, among those `present`.
  */

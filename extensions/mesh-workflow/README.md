@@ -324,7 +324,10 @@ and can answer a question or a gate left open on screen.
   gets SIGTERM, which pi takes as a closed window, and the window
   closes with it; the pid is signalled only while its start still
   matches the presence's. Anyone else is refused, as is a session
-  on another machine. Loaded on demand.
+  on another machine. A conversation a pi host holds may also end
+  itself by its own address, orchestrator or not: the host closes
+  it once the turn that asked ends (`selfEndTarget`). Loaded on
+  demand.
 - `mesh_sprout`: start new work as a cell of its own, in one
   step, from words or a link (`lib/mesh/sprout.ts`). It runs
   `mycelium sprout` from the session's folder, as the launcher's
@@ -1623,6 +1626,11 @@ identity as expectedHost, so a successor on the same socket refuses it,
 and says who asked (`by`, as `mesh_end from <address>`), which the
 host's journal writes as it lets the conversation go; a move's release
 says the move the same way.
+A conversation ending itself goes the same way, its `by` saying `of
+itself`, but only after its turn's `agent_end`, run detached. The host's
+close runs in the conversation's own control turn and waits for it, so
+a close sent from inside the tool call could wait on itself. A plain pi
+is refused its own end, which would be its own SIGTERM.
 An unreachable socket, a refusal or a lost reply leaves the conversation
 alone and is never retried; the shared pid is never signalled. Plain pi
 still receives SIGTERM after its process identity is checked. The steer

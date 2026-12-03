@@ -65,6 +65,7 @@ import {
 	SESSION_WOKEN,
 	takeBackRestartPark,
 	WAKES_KEPT_MS,
+	writeAwake,
 	writeParked,
 } from "../../../lib/internal/session/park.ts";
 import { CALLS_WATCHED_MS } from "../../../lib/internal/shell/carried.ts";
@@ -1317,10 +1318,13 @@ describe("why a session stays awake", () => {
 		clock = 2000;
 		watched.look();
 
-		expect(first).toEqual({
+		// Matched, since Linux signs it with its pid namespace too (council
+		// 000085, D).
+		expect(first, "signed by its process, for a sweep to judge").toMatchObject({
 			session: SESSION,
 			why: "not idle long enough",
 			since: new Date(1000).toISOString(),
+			pid: HELD_PID,
 		});
 		expect(awake(), "a reason unchanged is not written again").toEqual(first);
 
@@ -1335,6 +1339,23 @@ describe("why a session stays awake", () => {
 			awake(),
 			"a session that parked keeps nothing awake",
 		).toBeUndefined();
+	});
+
+	it("clears, as a session starts, a note another session's dead process left", () => {
+		// Past any pid_max, so no process here can hold it.
+		const gone = 99_999_999;
+		writeAwake(
+			{
+				session: "killed",
+				why: "not idle long enough",
+				since: new Date().toISOString(),
+				pid: gone,
+			},
+			folder,
+		);
+		watching();
+
+		expect(existsSync(awakePath("killed", folder))).toBe(false);
 	});
 
 	it("is cleared as the session ends", () => {
@@ -2662,10 +2683,13 @@ describe("why a session stays awake", () => {
 		);
 
 		expect({ said, subagent }).toEqual({ said: true, subagent: false });
-		expect(awake()).toEqual({
+		// Matched, since Linux signs it with its pid namespace too.
+		expect(awake()).toMatchObject({
 			session: SESSION,
 			why: "no holder would wake it",
 			since: new Date(5000).toISOString(),
+			// Its own process, so a sweep clears the note once that has gone.
+			pid: process.pid,
 		});
 	});
 });

@@ -7,13 +7,15 @@ import { clearAwake, writeAwake } from "../../lib/internal/session/park.ts";
 
 /**
  * A note of why `session` stays awake, kept in `folder` (the usual one
- * where undefined), dated as `now` reads the time. Nothing, or a park
- * already under way, clears it.
+ * where undefined), dated as `now` reads the time and signed with the
+ * process `pid` that keeps it, so a sweep can tell a note its process
+ * died holding. Nothing, or a park already under way, clears it.
  */
 export function awakeNote(
 	session: string,
 	folder: string | undefined,
 	now: () => number,
+	pid: number = process.pid,
 ): (why: string | undefined) => void {
 	let said: string | undefined;
 	return (why) => {
@@ -24,7 +26,7 @@ export function awakeNote(
 				clearAwake(session, folder);
 			} else {
 				writeAwake(
-					{ session, why, since: new Date(now()).toISOString() },
+					{ session, why, since: new Date(now()).toISOString(), pid },
 					folder,
 				);
 			}

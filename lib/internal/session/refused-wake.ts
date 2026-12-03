@@ -122,3 +122,19 @@ export function wakeAskedBy(written: string): string | undefined {
 		? value.messageId
 		: undefined;
 }
+
+/**
+ * Whether a wake file's content says a mesh message asked for it, as
+ * askWakeForMessage writes, rather than a reopen, a move, a release, an
+ * end or anything else that wakes a conversation to act on it here.
+ */
+export function wakeIsByMessage(written: string): boolean {
+	let value: unknown;
+	try {
+		value = JSON.parse(written);
+	} catch {
+		// Not a sender's record: no message says it asked.
+		return false;
+	}
+	return isRecord(value) && value.byMessage === true;
+}

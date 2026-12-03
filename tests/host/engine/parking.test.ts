@@ -21,7 +21,11 @@ import {
 	WATCH_STARTS_MS,
 } from "../../../host/engine/parking.ts";
 import { recordedCallsOf } from "../../../host/engine/recorded-calls.ts";
-import { askWake, writeParked } from "../../../lib/internal/session/park.ts";
+import {
+	askWake,
+	askWakeForMessage,
+	writeParked,
+} from "../../../lib/internal/session/park.ts";
 import { readRefusedWake } from "../../../lib/internal/session/refused-wake.ts";
 import type { CarriedShell } from "../../../lib/internal/shell/carried.ts";
 import { recordKeptJob } from "../../../lib/internal/shell/kept-jobs.ts";
@@ -207,6 +211,44 @@ describe("parking a conversation", () => {
 		await until("the wake file to wake it", () => asking.mock.calls.length > 0);
 		expect(asking, "it was woken").toHaveBeenCalledWith("a");
 		parked.unwatch("a");
+	});
+
+	// Only a mesh message's wake may go to a hold of its own; any other
+	// wakes it to act on it here (council 000085, C).
+	it("says a wake a mesh message asked for is by message, and none other", async () => {
+		const asking = vi.fn((_sessionId: string, _byMessage?: boolean) =>
+			Promise.resolve(),
+		);
+		const { parked } = await parkedWith(asking);
+		const parks = join(dir, "parks");
+		writeParked(
+			{
+				session: "a",
+				sessionFile: join(dir, "a.jsonl"),
+				cwd: dir,
+				addresses: [ADDRESS],
+				parkedAt: new Date().toISOString(),
+				pid: process.pid,
+				wake: parked.wakeFile("a"),
+			},
+			parks,
+		);
+
+		expect(askWakeForMessage("a", "2f95756a", parks), "asked").toBe(true);
+		await until("the message's wake", () => asking.mock.calls.length > 0);
+		expect(asking.mock.calls, "by message").toEqual([["a", true]]);
+		parked.unwatch("a");
+		// Gone, so the next parking wakes only for what it is sent.
+		rmSync(parked.wakeFile("a"), { force: true });
+
+		const other = vi.fn((_sessionId: string, _byMessage?: boolean) =>
+			Promise.resolve(),
+		);
+		const again = await parkedWith(other);
+		await writeFile(again.parked.wakeFile("a"), "message");
+		await until("the plain wake", () => other.mock.calls.length > 0);
+		expect(other.mock.calls, "to act on it here").toEqual([["a"]]);
+		again.parked.unwatch("a");
 	});
 
 	// On 24 November a Mac's watch never heard 3 of 500 writes made in
