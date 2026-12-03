@@ -19,7 +19,9 @@
  * session's own commands run fenced. A repository's git folder that
  * holds a `commondir` of its own is refused, since git would read its
  * settings from wherever that names, and every git that runs has
- * `core.fsmonitor` off.
+ * `core.fsmonitor` off. On a cloud room, whose checkouts and trees no
+ * fence guards, git runs with every program the repository's own
+ * settings could name put aside (`own-settings.ts`).
  *
  * A folder with no git at or above it gets git as asked, since git
  * finds nothing there to run, but only as it stands now: a command can
@@ -52,6 +54,7 @@ import {
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
 import { landsAt } from "./leads-to.ts";
+import { ownSettingsAside } from "./own-settings.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -268,6 +271,25 @@ function outside(args: readonly string[]): GitRun {
 }
 
 /**
+ * `args` as git runs them outside the fence in a repository only a
+ * room accepts, whose own settings a sandboxed command can write: with
+ * each program those could name put aside, or not at all where one
+ * can't be (`own-settings.ts`). `git` is the git folder those settings
+ * are read from, and `named` what names the repository to git, if the
+ * folder it runs in doesn't.
+ */
+function unguarded(
+	top: string,
+	git: string,
+	args: readonly string[],
+	named: readonly string[] = [],
+): GitRun {
+	const aside = ownSettingsAside(top, [`--git-dir=${git}`]);
+	if ("refused" in aside) return { top, refused: aside.refused };
+	return { args: [...aside.args, ...named, ...args] };
+}
+
+/**
  * Why git won't run with `git` as a repository's git folder, when it
  * holds a `commondir`: git would read the settings of the folder that
  * names, which needn't be one the fence guards. Only a worktree's own
@@ -313,8 +335,9 @@ const ROOM_ACCEPTS = [
  * Each folder from the room's root down to an accepted one must be a
  * folder, never a link: a sandboxed command that can write the room's
  * home could otherwise point one at any repository on the machine. A sandboxed command on the room can write such a tree's
- * `.git`, as one on optimus can write a checkout's working files; the
- * risk is ISXEG8's register's.
+ * `.git`, as one on optimus can write a checkout's working files, and
+ * the repository's settings and hooks besides, so git runs there only
+ * as `unguarded` has it.
  */
 function roomAccepts(top: string, root: string): boolean {
 	if (kindOf(join(root, "world.git", "objects")) !== "folder") return false;
@@ -420,16 +443,18 @@ export function gitRun(
 			};
 		}
 		if (
-			rules.fenced &&
-			!guardsGitFolder(real(found.git), rules.home, rules.disk) &&
-			!roomAccepts(found.top, rules.room ?? ROOM_ROOT)
+			!rules.fenced ||
+			guardsGitFolder(real(found.git), rules.home, rules.disk)
 		) {
+			return outside(args);
+		}
+		if (!roomAccepts(found.top, rules.room ?? ROOM_ROOT)) {
 			return {
 				top: found.top,
 				refused: `${doorFor(found.top, rules.home)}${found.top} is a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox. ${whatToDo(real(found.git), rules.home)}`,
 			};
 		}
-		return outside(args);
+		return unguarded(found.top, found.git, args);
 	}
 	const tree = treeGit(found.top, rules.home);
 	if (!tree) {
@@ -445,21 +470,20 @@ export function gitRun(
 	const elsewhere = redirected(found.top, tree.common);
 	if (elsewhere) return elsewhere;
 	const cut = within(found.top, rules.trees);
+	const named = [`--git-dir=${tree.gitDir}`, `--work-tree=${found.top}`];
 	if (
-		(rules.fenced || cut) &&
-		!guardsGitFolder(real(tree.common), rules.home, rules.disk) &&
-		!roomAccepts(repositoryOf(tree.common), rules.room ?? ROOM_ROOT)
+		!(rules.fenced || cut) ||
+		guardsGitFolder(real(tree.common), rules.home, rules.disk)
 	) {
+		return outside([...named, ...args]);
+	}
+	if (!roomAccepts(repositoryOf(tree.common), rules.room ?? ROOM_ROOT)) {
 		return {
 			top: found.top,
 			refused: `${doorFor(repositoryOf(tree.common), rules.home)}${found.top} is a worktree of ${tree.common}, which the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox. ${whatToDo(real(tree.common), rules.home)}`,
 		};
 	}
-	return outside([
-		`--git-dir=${tree.gitDir}`,
-		`--work-tree=${found.top}`,
-		...args,
-	]);
+	return unguarded(found.top, tree.gitDir, args, named);
 }
 
 /**

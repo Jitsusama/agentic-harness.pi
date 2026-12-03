@@ -173,11 +173,23 @@ describe("a path within a folder", () => {
 /** What every git pi runs outside the fence is given first. */
 const NO_MONITOR = ["-c", "core.fsmonitor=false"];
 
+// No room unless a test makes one: the machine running the tests may be
+// a room itself, with this home under the trees its git accepts.
 const rules = (over: Partial<GitRules> = {}): GitRules => ({
 	home,
 	fenced: false,
 	trees,
+	room: join(home, "no-room"),
 	...over,
+});
+
+/** A room's repository gets more than the monitor off (`own-settings.test.ts`). */
+const asOnARoom = (...last: string[]) => ({
+	args: expect.arrayContaining([
+		...NO_MONITOR,
+		"core.hookspath=/dev/null",
+		...last,
+	]),
 });
 
 /** A copy of the template repository at `where` under the home folder. */
@@ -383,14 +395,14 @@ describe("git that pi runs outside the sandbox", () => {
 			[checkout, "a room's checkout"],
 			[worldTree, "a World tree in the room's trees"],
 		] as const) {
-			expect(gitRun(path, ["status"], fenced), what).toEqual({
-				args: [...NO_MONITOR, "status"],
-			});
+			expect(gitRun(path, ["status"], fenced), what).toEqual(
+				asOnARoom("status"),
+			);
 		}
 		expect(
 			gitRun(cut, ["status"], fenced),
 			"a tree cut from a room's checkout",
-		).toMatchObject({ args: expect.arrayContaining(["status"]) });
+		).toEqual(asOnARoom(`--work-tree=${cut}`, "status"));
 		expect(
 			gitRun(beside, ["status"], fenced),
 			"a repository elsewhere on the room",
@@ -407,17 +419,16 @@ describe("git that pi runs outside the sandbox", () => {
 		mkdirSync(dirname(lane), { recursive: true });
 		await git(world, "worktree", "add", "-q", "--detach", lane);
 		const fenced = rules({ fenced: true, room });
-		expect(gitRun(world, ["status"], fenced), "World's repository").toEqual({
-			args: [...NO_MONITOR, "status"],
-		});
-		expect(gitRun(lane, ["status"], fenced), "a tree of it").toEqual({
-			args: [
-				...NO_MONITOR,
+		expect(gitRun(world, ["status"], fenced), "World's repository").toEqual(
+			asOnARoom("status"),
+		);
+		expect(gitRun(lane, ["status"], fenced), "a tree of it").toEqual(
+			asOnARoom(
 				`--git-dir=${join(world, ".git", "worktrees", "src")}`,
 				`--work-tree=${lane}`,
 				"status",
-			],
-		});
+			),
+		);
 		for (const [where, what] of [
 			["room/home/other", "another folder of the room's home"],
 			["room/home/world/scratch", "another folder of World's own"],
