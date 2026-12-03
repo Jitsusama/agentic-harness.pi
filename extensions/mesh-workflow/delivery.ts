@@ -33,6 +33,15 @@ export const GLANCE = "mesh-glance";
 export const UNVOUCHED = "mesh-unvouched";
 
 /**
+ * The customType of the log entry for the node's word that a session on
+ * another machine answers to an address this one answered to, after
+ * which it answers to it no longer until it starts or reloads again:
+ * written only when the word took the address away, so a lane that
+ * stops answering to a quest says why in its own log.
+ */
+export const HELD_ELSEWHERE = "mesh-held-elsewhere";
+
+/**
  * The customType of the log entry for what a start's catch-up couldn't
  * take or route, and why: held, the marker stays behind it, so the next
  * start has it. Written whatever the screen, since a session with none

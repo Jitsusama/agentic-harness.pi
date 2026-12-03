@@ -384,11 +384,15 @@ describe("this session's peer", () => {
 		const peer = localPeer(at);
 		expect(peer.signature, "its quest's, while nobody holds it").toBe("LUQ49E");
 
-		peer.heldElsewhere("HARN01");
+		expect(
+			peer.heldElsewhere("HARN01"),
+			"another address isn't news of its own",
+		).toBe(false);
 		expect(peer.signature, "another address changes nothing").toBe("LUQ49E");
 
-		peer.heldElsewhere("luq49e");
+		expect(peer.heldElsewhere("luq49e"), "its signature moved").toBe(true);
 		expect(peer.signature, "its own, in any letters").toBe("24B025FE");
+		expect(peer.heldElsewhere("LUQ49E"), "said once").toBe(false);
 		peer.refresh();
 		expect(at.presences.of(session), "and so it stays").toMatchObject({
 			addresses: ["24B025FE"],
@@ -397,6 +401,51 @@ describe("this session's peer", () => {
 			at.presences.of(session)?.signsSince,
 			"holding nothing, it says no time",
 		).toBeUndefined();
+	});
+
+	it("answers to no address the node says a session elsewhere holds, older quests' included", () => {
+		const onto = (id: string) =>
+			writeFileSync(
+				join(root, "sessions", `${session}.json`),
+				JSON.stringify({ quest: id }),
+			);
+		mkdirSync(join(root, "sessions"), { recursive: true });
+		onto("QEST-20261021-LUQ49E");
+		const older = questAddress("QEST-20261122-BEFORE");
+		const at = surroundings();
+		// Its last presence answered to an older quest, as a restarted one's does.
+		at.presences.publish(
+			presence({
+				session,
+				addresses: [older],
+				at: new Date().toISOString(),
+			}),
+		);
+		const peer = localPeer(at);
+		expect(peer.addresses, "its quest's, an older one's, its own").toEqual([
+			"LUQ49E",
+			older,
+			"24B025FE",
+		]);
+
+		expect(peer.heldElsewhere("LUQ49E"), "it answered to it").toBe(true);
+		expect(peer.signature, "the older quest's, next in line").toBe(older);
+
+		expect(peer.heldElsewhere(older), "it answered to that too").toBe(true);
+		expect(peer.addresses, "only its own is left").toEqual(["24B025FE"]);
+
+		expect(
+			peer.heldElsewhere("HARN01"),
+			"an address it doesn't answer to",
+		).toBe(false);
+		onto("QEST-20261021-HARN01");
+		peer.refresh();
+		expect(
+			peer.signature,
+			"a quest it moves to is judged afresh, not parked by a word that moved nothing",
+		).toBe("HARN01");
+		expect(peer.heldElsewhere("harn01"), "and yields once told").toBe(true);
+		expect(peer.signature).toBe("24B025FE");
 	});
 
 	it("says its folder and the repository it is a checkout of, on no quest", () => {
