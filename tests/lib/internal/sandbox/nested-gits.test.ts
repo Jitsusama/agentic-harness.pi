@@ -11,6 +11,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	utimesSync,
 	writeFileSync,
@@ -191,6 +192,31 @@ describe("a repository a command made inside the one git runs in", () => {
 
 		expect(ran(), "the planted program").toBe(false);
 	});
+
+	// 85PKB2 on #2670, A: no setting keeps an add out of such a folder.
+	it("isn't entered by an add made while its folder stood empty", async () => {
+		const inner = join(repo, "in ner");
+		await planted(inner);
+		await git(repo, "add", "in ner");
+		renameSync(join(inner, ".git"), join(home, "held-back"));
+		mkdirSync(join(repo, "below"));
+		const run = gitRun(repo, ["add", "-A"], fenced());
+		if ("refused" in run) throw new Error(run.refused);
+		renameSync(join(home, "held-back"), join(inner, ".git"));
+
+		for (const cwd of [repo, join(repo, "below")]) {
+			stale(inner);
+			writeFileSync(join(repo, "new"), `${cwd}\n`);
+			const added = spawnSync("git", [...run.args], { cwd });
+			expect(added.status, String(added.stderr)).toBe(0);
+		}
+
+		expect(ran(), "the planted program").toBe(false);
+		expect(
+			await git(repo, "diff", "--cached", "--name-only"),
+			"the rest is added as asked",
+		).toBe("in ner\nnew");
+	});
 });
 
 describe("a submodule as git checks one out", () => {
@@ -291,6 +317,7 @@ describe("the reading of an index's gitlinks", () => {
 
 		expect(nestedGits(outer(), list), "nothing there yet").toEqual({
 			entered: false,
+			empty: ["inner"],
 		});
 		mkdirSync(join(repo, "inner", ".git"), { recursive: true });
 

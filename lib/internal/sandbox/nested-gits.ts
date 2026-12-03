@@ -23,7 +23,10 @@
  *
  * Where nothing is entered, git is also told not to go looking
  * (`NOT_ENTERED`), which covers a repository put there between this
- * reading and git's start for the commands those settings reach.
+ * reading and git's start for the commands those settings reach. They
+ * don't reach `add`, so an `add` is told to leave out each gitlink's
+ * folder that stood empty (`leavingOut`): nothing of the outer
+ * repository's is in one, and git then never looks there.
  *
  * The gitlinks are read with git itself and kept while the index file
  * stands unchanged, since listing a large index takes seconds; what
@@ -35,6 +38,7 @@ import { spawnSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readPlain } from "../../core/work/plain-file.ts";
+import { errnoOf } from "../files/errno.ts";
 
 /**
  * The paths an index names as gitlinks, for the repository `naming`
@@ -157,7 +161,7 @@ function standsAt(
 	try {
 		file = lstatSync(dotGit).isFile();
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
+		const code = errnoOf(error);
 		// Only a folder that isn't there, or holds no .git, is empty: one
 		// that can't be looked at is not known to be.
 		return code === "ENOENT" || code === "ENOTDIR" ? "empty" : "other";
@@ -187,7 +191,31 @@ export const NOT_ENTERED = [
 	"submodule.recurse=false",
 	"-c",
 	"fetch.recurseSubmodules=false",
+	"-c",
+	"push.recurseSubmodules=no",
 ] as const;
+
+/** Git's options that take the word after them as their value. */
+const TAKES_A_WORD = new Set(["-C", "-c"]);
+
+/**
+ * `args` with each of `empty`, folders from the repository's top, left
+ * out of what an `add` looks at; any other command's as they are. Each
+ * is named from the top and as it is spelled, whatever folder git runs
+ * in and whatever the name holds.
+ */
+export function leavingOut(
+	args: readonly string[],
+	empty: readonly string[],
+): readonly string[] {
+	let at = 0;
+	while (at < args.length && args[at]?.startsWith("-")) {
+		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
+	}
+	if (args[at] !== "add" || empty.length === 0) return args;
+	const out = empty.map((path) => `:(exclude,literal,top)${path}`);
+	return args.includes("--", at) ? [...args, ...out] : [...args, "--", ...out];
+}
 
 /** The repository pi's git is about to run in. */
 export interface Outer {
@@ -209,13 +237,16 @@ export interface Outer {
 
 /**
  * Whether git would enter a submodule in `outer`, each one read as the
- * fence keeps it, or why git won't run there: a repository inside it
- * that a command could have made, or an index that can't be read.
+ * fence keeps it, and the folders its own index names that stood
+ * empty; or why git won't run there: a repository inside it that a
+ * command could have made, or an index that can't be read.
  */
 export function nestedGits(
 	outer: Outer,
 	list: Gitlinks = listed,
-): { readonly entered: boolean } | { readonly refused: string } {
+):
+	| { readonly entered: boolean; readonly empty: readonly string[] }
+	| { readonly refused: string } {
 	const { top, modules } = outer;
 	const unread = {
 		refused: `${top}'s index couldn't be read for the repositories inside it, or names one in a way git quotes, so git won't run there for pi outside the sandbox: git would start in each, with settings a sandboxed command can write.`,
@@ -224,13 +255,17 @@ export function nestedGits(
 		{ at: top, gitDir: outer.gitDir, naming: outer.naming, under: "" },
 	];
 	let read = 0;
+	const empty: string[] = [];
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
 		const links = gitlinksOf(next.gitDir, next.naming, list);
 		if (links === undefined) return unread;
 		for (const link of links) {
 			const folder = join(next.at, link);
 			const found = standsAt(folder, modules);
-			if (found === "empty") continue;
+			if (found === "empty") {
+				if (next.at === top) empty.push(link);
+				continue;
+			}
 			const path = join(next.under, link);
 			if (found !== "other" && ++read > MOST) {
 				return {
@@ -254,5 +289,5 @@ export function nestedGits(
 			});
 		}
 	}
-	return { entered: read > 0 };
+	return { entered: read > 0, empty };
 }
