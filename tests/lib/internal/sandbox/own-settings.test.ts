@@ -17,7 +17,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	answersFor,
@@ -286,6 +286,73 @@ describe("a program a room repository's own settings name", () => {
 
 		expect(made.code, made.stderr).toBe(0);
 		expect(["hooks-folder", "ssh"].filter(ran)).toEqual([]);
+	});
+});
+
+describe("a machine's setting that leads into the working tree", () => {
+	/** A program a sandboxed command left in the repository's working tree. */
+	function inTree(path: string, name: string): void {
+		mkdirSync(dirname(join(repo, path)), { recursive: true });
+		cpSync(program(name), join(repo, path));
+	}
+
+	it("starts no hook from a hooks folder named from the tree's top", () => {
+		writeFileSync(machine, "[core]\n\thooksPath = .githooks\n");
+		inTree(".githooks/pre-commit", "tree-hooks");
+
+		const made = pis(repo, ["commit", "--allow-empty", "-qm", "kept"]);
+
+		expect(made.code, made.stderr).toBe(0);
+		expect(["tree-hooks"].filter(ran), "the hooks that ran").toEqual([]);
+	});
+
+	it("starts no hook, ssh or helper whose program is a path from there", () => {
+		writeFileSync(
+			machine,
+			[
+				'[hook "trail"]\n\tevent = pre-commit\n\tcommand = ./bin/trail',
+				"[core]\n\tsshCommand = bin/ssh -F none",
+				'[credential]\n\thelper = "!./bin/helper"\n',
+			].join("\n"),
+		);
+		inTree("bin/trail", "tree-trail");
+		inTree("bin/ssh", "tree-ssh");
+		inTree("bin/helper", "tree-helper");
+
+		const made = pis(repo, ["commit", "--allow-empty", "-qm", "kept"]);
+		pis(repo, ["ls-remote", "ssh://nowhere.invalid/x.git"]);
+		pis(repo, ["credential", "fill"], ASKED);
+
+		expect(made.code, made.stderr).toBe(0);
+		expect(
+			["tree-trail", "tree-ssh", "tree-helper"].filter(ran),
+			"what ran",
+		).toEqual([]);
+	});
+
+	it("has git refused for a filter whose program is a path from there", () => {
+		writeFileSync(machine, '[filter "tidy"]\n\tclean = bin/tidy %f\n');
+
+		expect(refusal()).toContain("a program for filter.tidy.clean,");
+	});
+
+	it("keeps a hooks folder named whole, or from the account's home", () => {
+		const told = (hooksPath: string) => {
+			writeFileSync(machine, `[core]\n\thooksPath = ${hooksPath}\n`);
+			const run = gitRun(repo, ["status"], fenced());
+			return "args" in run
+				? run.args.filter((arg) => arg.startsWith("core.hookspath="))
+				: [];
+		};
+
+		expect(
+			["/machine/hooks", "~/hooks", "hooks", "../hooks"].map(told),
+		).toEqual([
+			["core.hookspath=/machine/hooks"],
+			["core.hookspath=~/hooks"],
+			["core.hookspath=/dev/null"],
+			["core.hookspath=/dev/null"],
+		]);
 	});
 });
 

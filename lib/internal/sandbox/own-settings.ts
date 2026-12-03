@@ -15,8 +15,11 @@
  * program git starts is one the machine's own settings name (the
  * system's and the account's, which no sandbox writes), one git ships,
  * or one of a few known to do nothing, never one the repository's own
- * settings name. Git gives no way to read a repository without its
- * settings, so the rule is kept two ways.
+ * settings name. A machine's setting that leads into the working tree,
+ * as a `core.hooksPath` of `.githooks` does, names what a sandboxed
+ * command wrote there, so it counts as the repository's (85PKB2 on
+ * #2667). Git gives no way to read a repository without its settings,
+ * so the rule is kept two ways.
  *
  * What can be set from the command line, which outranks the
  * repository's settings whatever they come to say, is set there on
@@ -227,6 +230,31 @@ export function answersFor(key: string): boolean {
 	);
 }
 
+/** A path git reads as it stands, wherever it runs: whole, or from a home. */
+const STANDS_ALONE = /^(\/|~|%\(prefix\)\/)/;
+
+/**
+ * Whether `value`, what a setting this module answers for holds, leads
+ * into the working tree, where git runs what it starts: a hooks folder
+ * not named whole, or a program whose first word is a path that isn't.
+ * Judged by that word alone: what a shell makes of the rest isn't read.
+ */
+function leadsIntoTree(key: string, value: string): boolean {
+	if (key === "core.hookspath") return !STANDS_ALONE.test(value);
+	if (!setEveryRun(key) && !namesByName(key)) return false;
+	const [word = ""] = value.replace(/^[!\s'"]+/, "").split(/\s/);
+	return word.includes("/") && !STANDS_ALONE.test(word) && !/^\$/.test(word);
+}
+
+/** Whether `key` names a program by a name a repository chooses. */
+function namesByName(key: string): boolean {
+	return (
+		HOOK_COMMAND.test(key) ||
+		TURNED_OFF.some(([off]) => off === key) ||
+		NAMED.some(([named]) => named.test(key))
+	);
+}
+
 /** `value` as one word of a shell command. */
 const quoted = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -258,8 +286,10 @@ export function ownSettingsAside(
 		};
 	}
 	const settings = settingsOf(listing);
-	const own = settings.filter(({ scope }) => OWN_SCOPES.has(scope));
-	const machine = settings.filter(({ scope }) => !OWN_SCOPES.has(scope));
+	const theirs = ({ scope, key, value }: Setting) =>
+		OWN_SCOPES.has(scope) || leadsIntoTree(key, value);
+	const own = settings.filter(theirs);
+	const machine = settings.filter((setting) => !theirs(setting));
 	const machines = (key: string) =>
 		machine.filter((setting) => setting.key === key).at(-1)?.value;
 
@@ -333,7 +363,7 @@ export function ownSettingsAside(
 	if (keys.length > 0) {
 		const them = keys.length === 1 ? "it" : "them";
 		return {
-			refused: `${top}'s settings name a program for ${keys.join(", ")}, and on a cloud room a sandboxed command can write a repository's own settings, so git won't run there for pi outside the sandbox: nothing on git's command line puts ${them} aside. Unset ${them} in the repository (\`git config --unset-all ${keys[0]}\`), or have the machine's own settings name the same program.`,
+			refused: `The settings git reads in ${top} name a program for ${keys.join(", ")}, and on a cloud room a sandboxed command can write a repository's own settings and its working tree, so git won't run there for pi outside the sandbox: nothing on git's command line puts ${them} aside. Unset ${them} (\`git config --unset-all ${keys[0]}\`), or have the machine's own settings name the same program by its whole path.`,
 		};
 	}
 	return {
