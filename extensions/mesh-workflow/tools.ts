@@ -59,6 +59,7 @@ import {
 import { type Answer, answer, type Local, peers } from "./tools/local.ts";
 import { NEED_GRANTS_NOTHING } from "./tools/need.ts";
 import {
+	type AsksFrom,
 	forAModel,
 	ONLY_THE_PERSON_ACTS,
 	waitingRecords,
@@ -106,6 +107,8 @@ export function registerTools(
 	// How something waits for this run's end: pi's own event, unless the
 	// session's mesh hears that end already and takes it there.
 	atRunEnd: (run: () => void) => void = (run) => pi.on("agent_end", run),
+	// Where the quests keep what waits on the person, for person_needs.
+	asksFrom: () => AsksFrom | undefined = () => undefined,
 ): void {
 	// A pick on a look raised before a reload is told through this load.
 	const tellPick = (content: string) =>
@@ -618,7 +621,7 @@ export function registerTools(
 		exposure: "deferred",
 		label: "Mesh",
 		description:
-			"Read what waits on the person across the machine: every cell that needs them (asked, held at an approval or blocked), longest waiting first, with what it asks; their look list, newest first; and what they said to sessions from outside their windows in the last day, with whether each was taken up, is being worked on or was answered. It only reads: the person acts on these with /needs or in the launcher, and no tool answers, opens or clears anything in their name. Use it when asked what needs them, what is waiting or what is on their list.",
+			"Read what waits on the person across the machine: every cell that needs them (asked, held at an approval or blocked), longest waiting first, with what it asks; their look list, newest first; what they said to sessions from outside their windows in the last day, with whether each was taken up, is being worked on or was answered; and what the quests have waiting on them in Needs You, ready first. It only reads: the person acts on these with /needs or in the launcher, and no tool answers, opens or clears anything in their name. Use it when asked what needs them, what is waiting or what is on their list.",
 		parameters: Type.Object({}),
 		execute: async (_id, _params, signal, _onUpdate, ctx) => {
 			const now = Date.now();
@@ -628,6 +631,7 @@ export function registerTools(
 					looksFolder(),
 					now,
 					signal,
+					asksFrom(),
 				),
 			);
 			return answer(
@@ -635,14 +639,15 @@ export function registerTools(
 					view: whatWaitsText(waits, now),
 					trailer: ONLY_THE_PERSON_ACTS,
 					records: waitingRecords(waits),
-					unit: "cells needing the person, their looks, then what they said",
+					unit: "cells needing the person, their looks, what they said, then what the quests have waiting",
 					narrowing:
-						"Query the cited records by type (need, look or said), then a need by name or machine, a look by kind or state, and a said row by address or standing.",
+						"Query the cited records by type (need, look, said or ask), then a need by name or machine, a look by kind or state, a said row by address or standing, and an ask by quest or ready.",
 				}),
 				{
 					needs: waits.needs.ok ? waits.needs.needs.length : undefined,
 					looks: waits.looks.ok ? waits.looks.looks.length : undefined,
 					said: waits.said.ok ? waits.said.said.length : undefined,
+					asks: waits.asks?.ok ? waits.asks.asks.length : undefined,
 				},
 			);
 		},
