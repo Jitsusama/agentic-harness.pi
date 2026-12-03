@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Runs a change's check where `nix-offload there --run` checked its commit
+# out, on a lent builder, as scripts/lent-check-words.sh's words start it:
+# the type check, knip, the tests the change reaches since BASE, as
+# `pnpm check`'s `vitest run --changed` picks them, and the load check.
+# The merge gate (scripts/lent-check-gate.sh) lets the commit merge only
+# once nix-offload's keeper holds a pass of exactly this at it.
+#
+#   scripts/lent-check-run.sh BASE
+#
+# BASE is the commit the change was cut from, which the lender fetches
+# with the commit's history. node and pnpm come from nixpkgs, gcc for the
+# sandbox tests' native helper, git too, since a lender's own can be too
+# old for the merge gate's tests (2.39.5 on 3 December, which has no
+# `merge-tree --write-tree`), and the dependencies from the network,
+# there. Biome is the merge gate's own to run, and the browser lane wants
+# a Chrome no lender has, so neither runs here.
+#
+# A change that reaches every test, as one to package.json or
+# tests/setup/ does, runs the whole suite, where main itself fails a few
+# cases on a lender, and a few timing cases lose races under its load.
+# So a test file that fails runs once more, which passes what only lost a
+# race, and what still fails runs again in BASE's own checkout: only a
+# failure BASE doesn't share counts, as the merge gate's Biome faults
+# nothing main already holds. What counts runs a last time a file at a
+# time, at the head and at BASE alike, since a case BASE fails only now
+# and then can pass beside others there and fail alone; it fails the
+# check only where it fails alone at the head and not at BASE. Past the
+# first run, the reports judge rather than vitest's exit, which a
+# teardown's error can fail with every test passed
+# (scripts/lent-check-failed.ts reads them).
+set -euo pipefail
+
+base=${1:?lent-check-run.sh BASE}
+
+if [[ -z ${LENT_CHECK_INSIDE:-} ]]; then
+  LENT_CHECK_INSIDE=1 exec nix shell --option tarball-ttl 86400 \
+    nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c bash "$0" "$base"
+fi
+
+# A base the lender can't read would choose no tests, so it ends the run.
+if ! git cat-file -e "$base^{commit}" 2> /dev/null; then
+  echo "lent-check-run: the lender holds no commit $base to choose the tests by" >&2
+  exit 2
+fi
+echo "lent-check-run: checking $(git rev-parse HEAD) against $base" >&2
+pnpm install --frozen-lockfile > /dev/null 2>&1 || pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm knip
+reports=$(mktemp -d)
+trap 'rm -rf "$reports"' EXIT
+
+# Runs vitest's unit and process lanes on WORDS, its report to REPORT.
+tests() {
+  local report=$1
+  shift
+  pnpm exec vitest run --project unit --project process --passWithNoTests \
+    --reporter=default --reporter=json --outputFile.json="$report" "$@"
+}
+
+# Runs at the head the test files `failed` names, after WORDS, its
+# report to REPORT, keeping what it was asked for in $reports/asked.
+rerun() {
+  local report=$1
+  shift
+  printf '%s\n' "${failed[@]}" > "$reports/asked"
+  tests "$report" "$@" "${failed[@]}" || true
+}
+
+# Runs at BASE the test files `failed` names, after WORDS; a base that
+# can't install or run excuses nothing, which a report it never wrote
+# says.
+rerun_at_base() {
+  rm -f "$reports/base.json"
+  (
+    cd "$at_base" &&
+      pnpm install --frozen-lockfile > /dev/null 2>&1 &&
+      tests "$reports/base.json" "$@" "${failed[@]}"
+  ) > /dev/null 2>&1 || true
+}
+
+# The test files REPORT names as failing, into `failed`, with each file
+# the run was asked for that it doesn't hold as ended; a report that
+# isn't there, or a reader that fails, ends the check.
+failed_in() {
+  node scripts/lent-check-failed.ts files "$@" > "$reports/failed"
+  mapfile -t failed < "$reports/failed"
+}
+
+# The test files of the failures REPORT holds that BASE's report doesn't,
+# into `failed`. The reader answers 0 for none and 3 for some; any other
+# exit, as a REPORT that isn't there or a crash's 1 gives, ends the
+# check, as it would otherwise read as holding none.
+new_in() {
+  local said=0
+  node scripts/lent-check-failed.ts new "$1" "$reports/base.json" \
+    "$at_base" "$reports/asked" > "$reports/new" || said=$?
+  if ((said != 0 && said != 3)); then
+    echo "lent-check-run: the failures' reader ended $said" >&2
+    exit 1
+  fi
+  mapfile -t failed < <(sed 's/ > .*//' "$reports/new" | sort -u)
+}
+
+at_base="$reports/base"
+if ! tests "$reports/head.json" --changed "$base"; then
+  failed_in "$reports/head.json"
+  if ((${#failed[@]} == 0)); then
+    echo "lent-check-run: vitest failed with no test file failing" >&2
+    exit 1
+  fi
+  echo "lent-check-run: running again the ${#failed[@]} test files that failed" >&2
+  rerun "$reports/again.json"
+  failed_in "$reports/again.json" "$reports/asked"
+  if ((${#failed[@]} > 0)); then
+    echo "lent-check-run: running the ${#failed[@]} that failed again at $base" >&2
+    # A clone, not an archive, so a test that reads the checkout's git
+    # fails at the base only as it would at the head.
+    git clone -q --no-checkout . "$at_base"
+    git -C "$at_base" checkout -q --detach "$base"
+    rerun_at_base
+    new_in "$reports/again.json"
+    if ((${#failed[@]} > 0)); then
+      echo "lent-check-run: running alone the ${#failed[@]} that fail here and not at $base" >&2
+      rerun "$reports/alone.json" --no-file-parallelism
+      rerun_at_base --no-file-parallelism
+      new_in "$reports/alone.json"
+      if ((${#failed[@]} > 0)); then
+        cat "$reports/new" >&2
+        echo "lent-check-run: those fail here, alone, and not at $base" >&2
+        exit 1
+      fi
+    fi
+    echo "lent-check-run: every test that still fails here fails at $base too" >&2
+  fi
+fi
+pnpm load-check
+echo "lent-check-run: passed" >&2

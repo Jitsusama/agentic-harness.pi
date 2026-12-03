@@ -5,9 +5,10 @@
  * commits a change on a branch off a main that holds a Biome config, the
  * package.json pinning Biome, and the package's two count rules with
  * one script waiting on its suppression, so only the change's own files
- * are judged. A change that passes goes on to host-gate.sh,
- * which lets a change that touches nothing hosts run through without a
- * test:host run.
+ * are judged. A change that passes goes on to lent-check-gate.sh, whose
+ * stand-in keeper here holds a passing check of every commit, and on to
+ * host-gate.sh, which lets a change that touches nothing hosts run
+ * through without a test:host run.
  *
  * Long because every case drives the one gate through the same harness,
  * change and gate helpers, which hold main's rules, lists and settings,
@@ -17,6 +18,7 @@
 import { execFile } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -43,9 +45,13 @@ import { plantParentByGraph } from "./support/commit-graph.ts";
 import { forgeAsMerged } from "./support/forged-object.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone: merge-gate.sh, from its path below, and the
-// host-gate.sh it runs in turn, and the gate-objects.sh both source.
+// lent-check-gate.sh and host-gate.sh it runs in turn, the words the
+// first works out, and the gate-objects.sh each sources.
 import "../../scripts/gate-objects.sh";
 import "../../scripts/host-gate.sh";
+import "../../scripts/lent-check-gate.sh";
+import "../../scripts/lent-check-words.sh";
+import "./merge-gate-nix-offload.sh";
 import "../../scripts/merge-gate.sh";
 
 const run = promisify(execFile);
@@ -366,19 +372,55 @@ function controlsIn(text: string): string[] {
 }
 
 /**
+ * A stand-in nix-offload whose keeper holds a passing lent check of every
+ * commit against each of its forebears, beside this file.
+ */
+const KEEPS_EVERY_CHECK = join(
+	import.meta.dirname,
+	"merge-gate-nix-offload.sh",
+);
+
+/**
+ * The folders a gate's run reads a keeper that passed every check from,
+ * and a profile whose bash the check's words name.
+ */
+function everyCheckKept(): { keeper: string; profile: string } {
+	const keeper = folder(made, "keeper");
+	copyFileSync(KEEPS_EVERY_CHECK, join(keeper, "nix-offload"));
+	chmodSync(join(keeper, "nix-offload"), 0o755);
+	const shell = join(folder(made, "store"), "0000-bash", "bin");
+	mkdirSync(shell, { recursive: true });
+	writeFileSync(join(shell, "bash"), "");
+	chmodSync(join(shell, "bash"), 0o755);
+	const profile = folder(made, "profile");
+	symlinkSync(join(shell, "bash"), join(profile, "bash"));
+	return { keeper, profile };
+}
+
+/**
  * What the gate answers for `sha` in `checkout`, with a proven runtime
- * host-gate.sh can resolve, as on a machine that runs hosts.
+ * host-gate.sh can resolve, as on a machine that runs hosts, and a keeper
+ * holding a passing lent check of the commit.
  */
 async function gate(
 	checkout: string,
 	sha: string,
 	given: NodeJS.ProcessEnv = {},
 ): Promise<{ code: number; said: string }> {
+	const { keeper, profile } = everyCheckKept();
+	// A stand-in git given first takes the rest of PATH as the real one, so
+	// the keeper goes second there, where git isn't found in it.
+	const path = given.PATH
+		? given.PATH.replace(":", `:${keeper}:`)
+		: `${keeper}:${process.env.PATH ?? ""}`;
 	const env = {
 		...process.env,
 		PI_HOST_RUNTIME: folder(made, "runtime"),
 		XDG_STATE_HOME: stateHome(),
+		HOST_TEST_PROFILES: profile,
+		LENT_CHECK_WORDS: join(ROOT, "scripts", "lent-check-words.sh"),
 		...given,
+		PATH: path,
 	};
 	try {
 		const { stdout, stderr } = await run("bash", [GATE, sha], {
@@ -460,6 +502,24 @@ describe("merge-gate.sh", { timeout: GATE_TIMEOUT_MS }, () => {
 			code: 0,
 			said: expect.stringContaining("touches nothing pi hosts run"),
 		});
+	});
+
+	it("hands a tidy change to lent-check-gate, which wants its check", async () => {
+		const checkout = await harness();
+		const sha = await change(checkout, {
+			"lib/tidy.ts": "export const tidy = 1;\n",
+		});
+		const none = folder(made, "none");
+		writeFileSync(join(none, "nix-offload"), "#!/bin/sh\nexit 0\n");
+		chmodSync(join(none, "nix-offload"), 0o755);
+
+		const answered = await gate(checkout, sha, {
+			PATH: `${none}:${process.env.PATH ?? ""}`,
+		});
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain(`nothing checked it at ${sha}`);
+		expect(answered.said).not.toContain("host-gate:");
 	});
 
 	it("refuses a change Biome would format, naming the file and the fix", async () => {
