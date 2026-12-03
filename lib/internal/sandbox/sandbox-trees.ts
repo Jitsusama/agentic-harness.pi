@@ -11,7 +11,7 @@ import { guardsGitFolder } from "../fence/fence.ts";
 import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
 import type { HeldGit } from "../fence/offload-exemption.ts";
-import { onRoom, roomConfinement, roomWorkKept } from "../paths.ts";
+import { roomWorkFolder } from "../paths.ts";
 import { cutTreeDir, treeRecordDir, treesHeldBy } from "../work-records.ts";
 import { ownWorktreeFolder, real, treeGit } from "./tree-git.ts";
 
@@ -139,30 +139,40 @@ export function folderGit(
  * trees the records hold for this session, as they really are. The
  * records are kept for the process by `recordedTrees`
  * (lib/internal/work-records.ts), so they aren't read for every command.
- * On a room it names the shared work folder too, which the fence keeps
- * read-only whole (`fence-broker-trees.ts`).
+ * On a room, `work`, it names the shared work folder too, whatever this
+ * session's own trees or state folder, which the fence keeps read-only
+ * whole (`fence-broker-trees.ts`); it and the lane's trees folder are
+ * made before the first fenced command, so none is ever left for a lane
+ * to make its own.
  */
 export function brokerTrees(
 	session: string | undefined,
 	namedRoot: string = cutTreeDir(),
 	namedRecords: string = treeRecordDir(),
-	room: boolean = onRoom(),
+	work: string | undefined = roomWorkFolder(),
 ): BrokerTrees {
+	if (work !== undefined) {
+		madeBeforeAnyCommand(work);
+		if (inside(work, namedRoot)) madeBeforeAnyCommand(namedRoot);
+	}
 	// As they really are, as the held trees are, so a tree is found in
 	// its folder whatever links lead there.
 	const root = real(namedRoot);
 	const records = real(namedRecords);
-	const kept = roomWorkKept(namedRoot);
-	if (kept !== undefined && room) madeBeforeAnyCommand(kept);
 	const where =
-		kept === undefined ? { root, records } : { root, records, kept };
+		work === undefined ? { root, records } : { root, records, kept: work };
 	if (!session) return { ...where, held: [] };
 	return {
 		...where,
 		held: treesHeldBy(session, records)
 			.map(real)
-			.filter((tree) => laneHolds(tree, namedRoot, room)),
+			.filter((tree) => laneHolds(tree, namedRoot, work)),
 	};
+}
+
+/** Whether `path` lies below `folder`. */
+function inside(folder: string, path: string): boolean {
+	return resolve(path).startsWith(`${resolve(folder)}${sep}`);
 }
 
 /**
@@ -187,16 +197,15 @@ function madeBeforeAnyCommand(folder: string): void {
  * whose trees aren't in its work folder, as when a link there sent them
  * home, is granted none, unless the machine named the folder itself
  * (`PI_WORK_ROOT`): it fails closed (ISXEG8, rounds 000007 and 000012
- * on #2660).
+ * on #2660). `work` is the room's work folder, nothing off a room.
  */
 function laneHolds(
 	tree: string,
 	namedRoot: string = cutTreeDir(),
-	room: boolean = onRoom(),
+	work: string | undefined = roomWorkFolder(),
 ): boolean {
-	if (roomConfinement(namedRoot) === undefined) {
-		return !room || process.env.PI_WORK_ROOT !== undefined;
-	}
+	if (work === undefined) return true;
+	if (!inside(work, namedRoot)) return process.env.PI_WORK_ROOT !== undefined;
 	const root = resolve(namedRoot);
-	return real(root) === root && tree.startsWith(`${root}${sep}`);
+	return real(root) === root && inside(root, tree);
 }

@@ -23,21 +23,29 @@ export interface BrokerTrees {
 	readonly root: string;
 	readonly records: string;
 	readonly held: readonly string[];
-	/** On a room, the shared work folder the trees lie in, kept read-only whole. */
+	/**
+	 * On a room, its shared work folder, kept read-only whole whatever
+	 * the session's own trees; and only held trees are granted there.
+	 */
 	readonly kept?: string;
 }
 
 /**
  * The trees in the broker's folder a command standing in `cwd` may
- * write: those the session holds and the one it stands in, each a
- * folder directly in it.
+ * write: those the session holds and, off a room, the one it stands in,
+ * each a folder directly in it. On a room only what the session holds,
+ * each of which passed the lane's own check (`sandbox-trees.ts`), so a
+ * tree is never granted for where a command happens to stand.
  */
 function writableTrees(
 	trees: BrokerTrees,
 	cwd: string | undefined,
 	disk: Disk,
 ): string[] {
-	const standing = cwd ? relative(trees.root, cwd).split(sep)[0] : undefined;
+	const standing =
+		cwd && trees.kept === undefined
+			? relative(trees.root, cwd).split(sep)[0]
+			: undefined;
 	const named =
 		standing && standing !== ".." && !standing.startsWith("/")
 			? [...trees.held, join(trees.root, standing)]
@@ -57,11 +65,14 @@ export function brokerTreeArgs(
 	cwd: string | undefined,
 	disk: Disk,
 ): string[] {
-	if (!trees || disk.kind(trees.root) !== "folder") return [];
+	if (!trees) return [];
+	// The room's work folder first, before anything else is asked, so no
+	// fence on a room is left writing it, whatever its own trees are.
 	const kept =
 		trees.kept !== undefined && disk.kind(trees.kept) === "folder"
 			? ["--ro-bind", trees.kept, trees.kept]
 			: [];
+	if (disk.kind(trees.root) !== "folder") return kept;
 	const args = [...kept, "--ro-bind", trees.root, trees.root];
 	if (disk.kind(trees.records) === "folder") {
 		args.push("--ro-bind", trees.records, trees.records);

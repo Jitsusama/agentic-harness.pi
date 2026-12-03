@@ -478,27 +478,32 @@ function roomWorkRoot(
  * not, the fence grants it none of them rather than its home's
  * (ISXEG8, round 000012 on #2660: fail closed).
  */
-export function onRoom(
+function onRoom(
 	disk: RoomDisk = MACHINE_DISK,
 	uid: number | undefined = process.getuid?.(),
 ): boolean {
 	if (!roomsOwn("state", uid)) return false;
-	if (!disk.isFolder(join(ROOM_ROOT, "world.git", "objects"))) return false;
-	if (!disk.isFolder(join(ROOM_ROOT, "trees"))) return false;
+	if (roomWorkFolder(disk) === undefined) return false;
 	const home = disk.deviceOf(homedir());
 	const room = disk.deviceOf(ROOM_ROOT);
 	return home !== undefined && room !== undefined && home !== room;
 }
 
 /**
- * The folder every lane's fence keeps read-only whole when `path`, the
- * trees folder, lies in a room's work folder: the work folder itself,
- * so no fenced command writes any level above a tree pi acts on, and
- * each lane is granted write to its own trees alone (ISXEG8, round
- * 000012 on #2660). Nothing for any other path.
+ * The room's shared work folder, on a machine whose disk is a room's
+ * (World's shared store and the node's trees folder both there),
+ * whatever this session's own state folder or trees: every fence on a
+ * room keeps it read-only whole, so no fenced command writes any level
+ * above a tree pi acts on, and each lane is granted write to its own
+ * trees alone (ISXEG8, rounds 000012 and 000002 on #2660). Nothing on
+ * any other machine.
  */
-export function roomWorkKept(path: string): string | undefined {
-	return path.startsWith(`${ROOM_WORK}/`) ? ROOM_WORK : undefined;
+export function roomWorkFolder(
+	disk: Pick<RoomDisk, "isFolder"> = MACHINE_DISK,
+): string | undefined {
+	if (!disk.isFolder(join(ROOM_ROOT, "world.git", "objects"))) return undefined;
+	if (!disk.isFolder(join(ROOM_ROOT, "trees"))) return undefined;
+	return ROOM_WORK;
 }
 
 /**

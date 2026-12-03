@@ -5,11 +5,13 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -127,12 +129,39 @@ describe("a cloud room's shared work folder in the fence", () => {
 		const readOnly = boundWith(args, "--ro-bind");
 		const writable = boundWith(args, "--bind");
 		expect(readOnly, "the shared work folder kept").toContain(WORK);
+		// bubblewrap lays its binds in order, a later one over an earlier:
+		// the tree bound back must come after the folder kept over it.
+		const at = (flag: string, path: string) =>
+			args.findIndex((arg, index) => arg === flag && args[index + 1] === path);
 		expect(
-			readOnly.indexOf(WORK),
-			"kept before its own trees are bound back",
-		).toBeLessThan(readOnly.indexOf(LANE));
+			at("--ro-bind", WORK),
+			"kept before its own tree is bound back over it",
+		).toBeLessThan(at("--bind", OWN));
 		expect(writable, "its own tree bound back").toContain(OWN);
 		expect(writable, "another lane's tree").not.toContain(OTHER);
+	});
+
+	it("keeps the work folder read-only before the lane's trees folder is made", () => {
+		const bare: Disk = {
+			kind: (path) =>
+				path === WORK || path.startsWith(HOME) ? "folder" : undefined,
+			entries: disk.entries,
+		};
+		const readOnly = boundWith(fenceArgs(place, bare), "--ro-bind");
+		expect(readOnly, "the work folder left writable").toContain(WORK);
+	});
+
+	it("grants no tree for where a command stands, only those the lane holds", () => {
+		const unheld = `${LANE}/worktree-unheld`;
+		const standing = { ...place, cwd: join(unheld, "lib") };
+		const writable = boundWith(fenceArgs(standing, disk), "--bind");
+		expect(writable, "an unheld tree granted for its cwd").not.toContain(
+			unheld,
+		);
+		expect(
+			fenceRefusesWrite(`${unheld}/a.ts`, standing, disk),
+			"pi's own tools write an unheld tree",
+		).toBe(true);
 	});
 
 	it("refuses pi's own tools another lane's tree and every level above its own", () => {
@@ -253,15 +282,39 @@ describe("the trees a session holds, from the broker's records", () => {
 		const another = join(scratch, "another-lane", "a");
 		record(records, "a", another, ["s1"]);
 
+		const work = join(scratch, "work");
+
 		expect(
-			brokerTrees("s1", "/world/trees/.pi-work/lane/trees", records, false)
-				.held,
+			brokerTrees("s1", join(work, "lane", "trees"), records, work).held,
 			"a room lane is granted nothing outside its own folder",
 		).toEqual([]);
 		expect(
-			brokerTrees("s1", join(scratch, "trees"), records, false).held,
+			brokerTrees("s1", join(scratch, "trees"), records, undefined).held,
 			"off a room the record's tree is held, as before",
 		).toEqual([another]);
+	});
+
+	it("grants a room lane nothing through a real link at its own folder", () => {
+		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
+		const records = join(scratch, "cut");
+		mkdirSync(records, { recursive: true });
+		const work = join(scratch, "work");
+		// Another lane's trees, and a link standing for this lane's folder
+		// that leads there.
+		const theirs = join(work, "lane-b", "trees");
+		mkdirSync(join(theirs, "a"), { recursive: true });
+		symlinkSync(join(work, "lane-b"), join(work, "lane-a"));
+		const mine = join(work, "lane-a", "trees");
+		record(records, "a", join(mine, "a"), ["s1"]);
+
+		expect(
+			brokerTrees("s1", mine, records, work).held,
+			"another lane's tree granted through the link",
+		).toEqual([]);
+		expect(
+			brokerTrees("s1", theirs, records, work).held,
+			"the same tree, named as it really is, is granted",
+		).toEqual([join(theirs, "a")]);
 	});
 
 	it("grants nothing on a room whose trees fell back out of its work folder", () => {
@@ -272,29 +325,36 @@ describe("the trees a session holds, from the broker's records", () => {
 		mkdirSync(records, { recursive: true });
 		record(records, "a", join(root, "a"), ["s1"]);
 
+		const work = join(scratch, "work");
+
 		expect(
-			brokerTrees("s1", root, records, true).held,
+			brokerTrees("s1", root, records, work).held,
 			"a room with its trees at home fails closed",
 		).toEqual([]);
 		vi.stubEnv("PI_WORK_ROOT", scratch);
 		expect(
-			brokerTrees("s1", root, records, true).held,
+			brokerTrees("s1", root, records, work).held,
 			"a folder the machine named is trusted",
 		).toEqual([join(root, "a")]);
 		vi.unstubAllEnvs();
 	});
 
-	it("names the room's work folder, to be kept read-only whole", () => {
+	it("names a room's work folder whatever the session's own trees, making it and the lane's trees first", () => {
 		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
 		const records = join(scratch, "cut");
 		mkdirSync(records, { recursive: true });
+		const work = join(scratch, "work");
+		const lane = join(work, "lane", "trees");
+
+		expect(brokerTrees("s1", lane, records, work).kept).toBe(work);
+		expect(existsSync(lane), "the lane's trees folder made").toBe(true);
 		expect(
-			brokerTrees("s1", "/world/trees/.pi-work/lane/trees", records, false)
-				.kept,
-		).toBe("/world/trees/.pi-work");
-		expect(brokerTrees("s1", join(scratch, "trees"), records, false).kept).toBe(
-			undefined,
-		);
+			brokerTrees("s1", join(scratch, "home-trees"), records, work).kept,
+			"trees fallen home still keep the work folder",
+		).toBe(work);
+		expect(
+			brokerTrees("s1", join(scratch, "trees"), records, undefined).kept,
+		).toBe(undefined);
 	});
 
 	it("holds nothing for a session with no name or no records", () => {

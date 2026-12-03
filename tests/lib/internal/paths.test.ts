@@ -326,8 +326,10 @@ describe("workDir", () => {
 	});
 
 	it("keeps the lane's id in its home, the same at every ask", () => {
-		const state = mkdtempSync(join(tmpdir(), "lane-id-"));
-		process.env.XDG_STATE_HOME = state;
+		// The state folder stays where it is: naming another turns the room
+		// off, as it should, since a room's own sessions keep their own.
+		const kept = join(stateDir("work"), "lane-id");
+		rmSync(kept, { force: true });
 		try {
 			const disk = { ...room(2050), laneId: MACHINE_DISK.laneId };
 			const first = workDir(disk, 1001);
@@ -339,7 +341,7 @@ describe("workDir", () => {
 				"kept beside the records",
 			).toBe(first.split("/").at(-1));
 		} finally {
-			rmSync(state, { recursive: true, force: true });
+			rmSync(kept, { force: true });
 		}
 	});
 
