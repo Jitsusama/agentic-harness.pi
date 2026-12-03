@@ -85,6 +85,18 @@ describe("refusing our workings in a review in the person's name", () => {
 			"Two of our other open PRs touch it.",
 			"**Touching our changes:** #2604683.",
 			"- __Beside our PRs__ it reads well.",
+			// Round 000014 A to C on #2659: a label inside other marks, an
+			// underscore's label opening on our words, and spaces GitHub
+			// shows as one.
+			"***Touching our changes:*** #2604683.",
+			"_**Our PRs**_ touch it.",
+			"> **Overlap with our PRs:** none.",
+			"|**Our changes**| #2604683 |",
+			'"**Our changes**" touch it.',
+			"__Our open PRs:__ #2604683",
+			"It overlaps  with our  PRs.",
+			"It overlaps with our\u00a0PRs.",
+			"It overlaps with our\nPRs on the reader.",
 		]) {
 			expect(workingsComplaint([said], new Set()), said).toContain(
 				"our own open changes",
@@ -102,6 +114,7 @@ describe("refusing our workings in a review in the person's name", () => {
 		for (const said of [
 			"**Reader:** this undoes our change to it. **Writer:** fine.",
 			"__init__ keeps our change as __main__ does.",
+			"A snake__case name keeps our change x__y as it was.",
 		]) {
 			expect(workingsComplaint([said], new Set()), said).toBeUndefined();
 		}

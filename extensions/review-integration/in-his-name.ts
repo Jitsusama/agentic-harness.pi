@@ -37,28 +37,43 @@ const ROUND_ID =
 const FIX_AFTER = /\bfix-?afters?\b|\bfix afters\b/i;
 
 /**
- * Our changes, one or many, by any of the words we use for them, ending
- * where a letter or digit doesn't follow (a word boundary would miss
- * the underscore closing a bold label).
+ * Where a word starts: no letter or digit before it. A word boundary
+ * would miss one just inside an underscore's bold label, since an
+ * underscore counts as a word's letter.
  */
-const OURS = String.raw`our (?:own |other )?(?:open )?(?:changes?|PRs?|pull requests?)(?![A-Za-z0-9])`;
+const STARTS = "(?<![A-Za-z0-9])";
+
+/** Where a word ends: no letter or digit after it. */
+const ENDS = "(?![A-Za-z0-9])";
+
+/**
+ * Our changes, one or many, by any of the words we use for them, with
+ * any space between the words, a wrapped line's or a no-break one's, as
+ * GitHub shows them all alike.
+ */
+const OURS = String.raw`${STARTS}our\s+(?:own\s+|other\s+)?(?:open\s+)?(?:changes?|PRs?|pull\s+requests?)${ENDS}`;
 
 /**
  * Our own open changes, or the overlap with ours, said anywhere; or a
  * heading or a bold label, in a list or not, about our changes. A plain
  * "our change" in prose passes, since the person may well say it. A bold
- * label opens where a word may start and closes on a word's end, so the
- * plain words between two bold spans are never read as one.
+ * label opens on a mark a word follows and closes on a mark a word's end
+ * comes before, so the plain words between two bold spans are never
+ * read as one; an underscore's opens only where no letter comes before
+ * it, as GitHub reads one inside a word as a letter.
  */
 const OUR_CHANGES = [
-	/\bour (?:own |other )?open (?:changes?|PRs?|pull requests?)\b/i,
-	new RegExp(String.raw`\boverlap(?:s|ped|ping)?(?: with)? ${OURS}`, "i"),
 	new RegExp(
-		String.raw`^\s*(?:[-*+]\s+|\d+[.)]\s+)?#{1,6}\s[^\n]*\b${OURS}`,
+		String.raw`${STARTS}our\s+(?:own\s+|other\s+)?open\s+(?:changes?|PRs?|pull\s+requests?)${ENDS}`,
+		"i",
+	),
+	new RegExp(String.raw`\boverlap(?:s|ped|ping)?(?:\s+with)?\s+${OURS}`, "i"),
+	new RegExp(
+		String.raw`^\s*(?:[-*+]\s+|\d+[.)]\s+)?#{1,6}\s[^\n]*${OURS}`,
 		"im",
 	),
 	new RegExp(
-		String.raw`(?:^|[\s(\[])(?:\*\*|__)(?=\S)[^*_\n]*\b${OURS}[^*_\n]*?(?<=\S)(?:\*\*|__)`,
+		String.raw`(?:\*\*|${STARTS}__)(?=\S)[^*_\n]*${OURS}[^*_\n]*?(?<=\S)(?:\*\*|__)`,
 		"im",
 	),
 ];
