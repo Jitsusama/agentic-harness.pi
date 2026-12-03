@@ -83,6 +83,32 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		]);
 	});
 
+	it("says nothing in its log when the word names an address it never signed with", async () => {
+		const { entries } = await startSession(noNode(), { isIdle: () => true });
+		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
+
+		const word = fromElsewhere({
+			from: "mycelium@optimus",
+			to: ["@24B025FE"],
+			intent: "finding",
+			text: refused.replaceAll("7M6JKG", "QUEST1"),
+		});
+		await vi.waitFor(() =>
+			expect(
+				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+					"7M6JKG",
+				]),
+				"the word was read",
+			).toBe(word.id),
+		);
+
+		expect(published()?.[0], "still its quest's").toBe("7M6JKG");
+		expect(
+			entries.filter((one) => one.type === HELD_ELSEWHERE),
+			"a yield was said that never moved its signature",
+		).toEqual([]);
+	});
+
 	it.each([
 		["a peer says it", "WCJQSG", "@24B025FE"],
 		["the node says it to the quest", "mycelium@optimus", "@7M6JKG"],

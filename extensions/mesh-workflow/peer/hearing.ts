@@ -332,8 +332,10 @@ export function createHearing(m: MeshState, f: Handing) {
 		if (messages.length === 0 || !m.ctx) return;
 		// The node's word that another machine's session holds an address
 		// this peer signed with: it signs as itself before it says more, and
-		// says so in its log the first time, since nothing else would show
-		// why it no longer answers to that address.
+		// says so in its log when that moved its signature, since nothing
+		// else would show why it no longer answers to that address. The
+		// word is known by its sender's name alone (NODE_SPEAKS), so the
+		// entry names who signed it rather than saying the node spoke.
 		const own = sessionAddress(m.peer.session);
 		for (const message of messages) {
 			const held = heldElsewhereIn(message, own);
@@ -342,7 +344,7 @@ export function createHearing(m: MeshState, f: Handing) {
 				address: held,
 				id: message.id,
 				from: message.from,
-				why: `the node says a session on another machine answers to ${held}, so this session signs as ${own} until its process ends`,
+				why: `a word signed ${message.from} says a session on another machine answers to ${held}, so this session signs as ${own} until it starts or reloads again`,
 			});
 		}
 		m.peer.refresh();

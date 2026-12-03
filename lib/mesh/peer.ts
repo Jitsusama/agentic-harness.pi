@@ -184,8 +184,10 @@ export interface Peer {
 	/**
 	 * The node says a session on another machine answers to `address`:
 	 * sign as this session from now on, rather than with that address,
-	 * for the rest of this process (heldElsewhereIn, address.ts). True
-	 * when this is news, false when it already signed so for `address`.
+	 * for as long as this peer lasts: a start or reload makes another
+	 * (heldElsewhereIn, address.ts). True only when that moved its
+	 * signature off `address`, false when it never signed with it or
+	 * had already stopped.
 	 */
 	heldElsewhere(address: string): boolean;
 	/** Say whether it is in the middle of a run. */
@@ -984,8 +986,9 @@ export function localPeer(at: Surroundings): Peer {
 			const held = address.toUpperCase();
 			if (heldAway.has(held)) return false;
 			heldAway.add(held);
+			const before = addresses[0]?.toUpperCase();
 			refresh();
-			return true;
+			return before === held && addresses[0]?.toUpperCase() !== held;
 		},
 		setBusy(running) {
 			if (running && !busy) since = new Date(now()).toISOString();

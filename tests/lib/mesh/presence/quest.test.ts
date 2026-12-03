@@ -384,11 +384,15 @@ describe("this session's peer", () => {
 		const peer = localPeer(at);
 		expect(peer.signature, "its quest's, while nobody holds it").toBe("LUQ49E");
 
-		peer.heldElsewhere("HARN01");
+		expect(
+			peer.heldElsewhere("HARN01"),
+			"another address isn't news of its own",
+		).toBe(false);
 		expect(peer.signature, "another address changes nothing").toBe("LUQ49E");
 
-		peer.heldElsewhere("luq49e");
+		expect(peer.heldElsewhere("luq49e"), "its signature moved").toBe(true);
 		expect(peer.signature, "its own, in any letters").toBe("24B025FE");
+		expect(peer.heldElsewhere("LUQ49E"), "said once").toBe(false);
 		peer.refresh();
 		expect(at.presences.of(session), "and so it stays").toMatchObject({
 			addresses: ["24B025FE"],
