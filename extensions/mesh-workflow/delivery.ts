@@ -195,8 +195,11 @@ export const ASKS: Readonly<Record<Intent, string>> = {
 	question:
 		"A question: answer it now, before anything else, with mesh_send to its sender, briefly, re set to the question's id. If you can't answer yet, say so and when you will. Then carry on with what you were doing, or stop there if you were doing nothing.",
 	finding:
-		"A finding: it waited for this turn rather than starting one. If you own what it is about, check it against the source before you act on it, then note it in your plan or journal and act on it as your work allows; if you do not own it, let it go. No reply.",
-	fyi: "An fyi: context only, which waited for this turn rather than starting one. No reply and no action.",
+		"A finding: if you own what it is about, check it against the source before you act on it, then note it in your plan or journal and act on it as your work allows; if you do not own it, let it go. No reply.",
+	// Neither says whether it started the turn: an answer to this peer's
+	// question does, an fyi or finding to an idle one doesn't (PUR3W9
+	// [670de779] saw the claim under an answer that started one).
+	fyi: "An fyi: context only. No reply and no action.",
 	pivot: `A pivot: your orchestrator changes what you are doing. Put down what it names and take up what it says. Send no answer: on its machine your orchestrator sees that you have it, and on another it reads you as unknown, which asks nothing of you. Only when you can't take it up, ask your orchestrator with mesh_send (to: orchestrator, intent: question, re set to its id), saying why and what you need. Anything waiting on the person goes to your orchestrator as a question. Anything stuck goes to the owner of what it waits on, by address, or to ${NEED_CALL}.`,
 };
 
