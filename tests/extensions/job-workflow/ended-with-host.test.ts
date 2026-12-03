@@ -22,6 +22,7 @@ import {
 	takeEndedNote,
 } from "../../../extensions/job-workflow/running.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
+import { writeWhole } from "../../../lib/internal/write-whole.ts";
 import { findJobHost, type JobHost } from "../../../lib/jobs/index.ts";
 import { forgetParkedJobs, jobRuntime } from "../../support/job-runtime.ts";
 import { installTestHost } from "../../support/session-host.ts";
@@ -210,6 +211,25 @@ describe("judging the pi a note names", () => {
 			takeEndedNote(SESSION, undefined, runs(undefined)),
 			"a process group is no pi",
 		).toEqual({ owner: 0, jobs: [JOB] });
+	});
+
+	it("reads a job's times only where the note gives them as text", () => {
+		const at = "2026-12-03T10:00:00.000Z";
+		writeWhole(
+			noteFile(),
+			JSON.stringify({
+				owner: 0,
+				jobs: [
+					{ ...JOB, since: at, until: 5 },
+					{ id: "j105", label: "watch", since: {}, until: at, extra: 1 },
+					{ id: 7, label: "no id" },
+				],
+			}),
+		);
+		expect(takeEndedNote(SESSION, undefined, runs(undefined))?.jobs).toEqual([
+			{ ...JOB, since: at },
+			{ id: "j105", label: "watch", until: at },
+		]);
 	});
 
 	it("names only the jobs nothing took up again", () => {

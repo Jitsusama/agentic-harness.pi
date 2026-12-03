@@ -22,12 +22,21 @@
  * fleet or a review round, is told they ended with it. A hand-off to
  * another runtime, as at a reload or a rollover, takes the note back
  * (`handOff`), since the runtime taking the jobs notes them again.
- * Each is noted with since when it runs, from its command's own start
- * where it is one, or else from when this recorder first saw it, and a
- * command with a time limit with when that limit ends it.
+ * Each is noted with since when it runs, from its work's own start
+ * where it carries one (a command, a fleet), or else from when this
+ * recorder first saw it, and a command with a time limit with when that
+ * limit ends it. A command waiting its turn in the machine's queue has
+ * no end until its turn begins, so while one waits its note is written
+ * again every {@link QUEUED_AGAIN_MS}, which gives it its end within
+ * that of its turn's start: noted only as the registry changed, it
+ * never had one (1OGSE7's round on #2680, 3 December).
  */
 
-import { isCarriedShell } from "../../lib/internal/shell/carried.ts";
+import {
+	beganAt,
+	deadlineOf,
+	isCarriedShell,
+} from "../../lib/internal/shell/carried.ts";
 import {
 	forgetKeptJob,
 	type KeptJob,
@@ -45,10 +54,13 @@ import {
 } from "./running.ts";
 
 /** How long to wait before asking a job not yet recordable again. */
-const RECORD_AGAIN_MS = 1000;
+export const RECORD_AGAIN_MS = 1000;
 
 /** How long a job not yet recordable is asked for, from its first ask. */
 export const RECORD_FOR_MS = 60_000;
+
+/** How often the note is written again while a command waits its turn. */
+export const QUEUED_AGAIN_MS = 15_000;
 
 /** What records a session's jobs. */
 export interface JobRecorder {
@@ -79,6 +91,8 @@ interface RecorderOptions {
 	readonly note?: (session: string, note: RunningNote) => void;
 	/** Take a session's note back. */
 	readonly unnote?: (session: string) => void;
+	/** When a queued command's turn began, by its mark; none while it waits. */
+	readonly began?: (path: string) => number | undefined;
 }
 
 /**
@@ -93,21 +107,38 @@ function timeOf(ms: number | undefined): string | undefined {
 	return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+/** A running job as its note names it, and whether it waits its turn. */
+interface Noted {
+	readonly job: NotedJob;
+	readonly queued: boolean;
+}
+
 /**
- * A running job as its note names it: since its command started, where
- * it is one, else since `seen`, and until its command's time limit, each
- * left out when no date can say it.
+ * A running job as its note names it: since its work started, where it
+ * says, else since `seen`, and until its command's time limit, each left
+ * out when no date can say it. A command still waiting its turn, whose
+ * limit hasn't begun, is `queued`.
  */
-function notedJob(job: JobEntry, seen: number): NotedJob {
+function notedJob(
+	job: JobEntry,
+	seen: number,
+	began: (path: string) => number | undefined,
+): Noted {
 	const work = job.spec.carry?.what();
 	const shell = isCarriedShell(work) ? work : undefined;
-	const since = timeOf(shell?.startedAt) ?? timeOf(seen);
-	const until = timeOf(shell?.deadline);
+	const started = work?.startedAt;
+	const since =
+		timeOf(typeof started === "number" ? started : undefined) ?? timeOf(seen);
+	const deadline = shell === undefined ? undefined : deadlineOf(shell, began);
+	const until = timeOf(deadline);
 	return {
-		id: job.id,
-		label: job.spec.label,
-		...(since !== undefined ? { since } : {}),
-		...(until !== undefined ? { until } : {}),
+		job: {
+			id: job.id,
+			label: job.spec.label,
+			...(since !== undefined ? { since } : {}),
+			...(until !== undefined ? { until } : {}),
+		},
+		queued: shell?.turn !== undefined && deadline === undefined,
 	};
 }
 
@@ -160,6 +191,7 @@ export function recordJobs(
 	const started = pi.started;
 	const note = options.note ?? noteRunning;
 	const unnote = options.unnote ?? forgetRunning;
+	const began = options.began ?? beganAt;
 	// Each job's kept path, by its session and id, once recorded there.
 	const recorded = new Map<string, string>();
 	const firstAsked = new Map<string, number>();
@@ -201,13 +233,14 @@ export function recordJobs(
 		for (const seen of firstSeen.keys()) {
 			if (!running.some((job) => job.id === seen)) firstSeen.delete(seen);
 		}
+		const listed = running.map((job) => {
+			const seen = firstSeen.get(job.id) ?? now();
+			firstSeen.set(job.id, seen);
+			return notedJob(job, seen, began);
+		});
 		noteNow(
 			id,
-			running.map((job) => {
-				const seen = firstSeen.get(job.id) ?? now();
-				firstSeen.set(job.id, seen);
-				return notedJob(job, seen);
-			}),
+			listed.map((each) => each.job),
 		);
 		let waiting = false;
 		for (const job of held.list()) {
@@ -236,6 +269,8 @@ export function recordJobs(
 			if (now() - first < RECORD_FOR_MS) waiting = true;
 		}
 		if (waiting) cancel = later(RECORD_AGAIN_MS, record);
+		else if (listed.some((each) => each.queued))
+			cancel = later(QUEUED_AGAIN_MS, record);
 	};
 
 	return {

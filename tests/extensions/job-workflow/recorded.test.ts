@@ -7,13 +7,16 @@
  * took up again. Every running job, of any kind, is noted by session,
  * moved with a rollover and taken back as nothing runs or at a close,
  * each with since when it runs and, for a command with a time limit,
- * until when.
+ * until when, written again while a command waits its turn so its end
+ * is noted once that turn begins.
  */
 
 import { describe, expect, it } from "vitest";
 import { leftDead } from "../../../extensions/job-workflow/cut-off.ts";
 import type { JobEntry } from "../../../extensions/job-workflow/jobs.ts";
 import {
+	QUEUED_AGAIN_MS,
+	RECORD_AGAIN_MS,
 	RECORD_FOR_MS,
 	recordedCarry,
 	recordJobs,
@@ -62,8 +65,9 @@ const OWNER = 77;
 
 /**
  * A recorder over `entries` writing into `written` and taking back into
- * `forgotten`, for the session `at.session`, its asks run by hand and
- * its clock at `at.now`.
+ * `forgotten`, for the session `at.session`, its asks run by hand (each
+ * one's wait in `waits`), its clock at `at.now`, and each queued turn's
+ * start read from `began` by its mark.
  */
 function recorder(
 	entries: JobEntry[],
@@ -71,15 +75,18 @@ function recorder(
 	at: { session: string; now: number } = { session: "s1", now: 0 },
 	forgotten: string[] = [],
 	notes: Map<string, RunningNote> = new Map(),
+	began: Map<string, number> = new Map(),
 ) {
 	const again: (() => void)[] = [];
+	const waits: number[] = [];
 	const recording = recordJobs(
 		() => ({ list: () => entries }),
 		() => at.session,
 		{
 			write: (kept) => written.push(kept),
 			forget: (keep) => forgotten.push(keep),
-			later: (_ms, run) => {
+			later: (ms, run) => {
+				waits.push(ms);
 				again.push(run);
 				return () => {
 					again.splice(again.indexOf(run), 1);
@@ -89,9 +96,10 @@ function recorder(
 			owner: OWNER,
 			note: (session, note) => notes.set(session, note),
 			unnote: (session) => notes.delete(session),
+			began: (path) => began.get(path),
 		},
 	);
-	return { recording, again };
+	return { recording, again, waits };
 }
 
 describe("recording a session's jobs", () => {
@@ -264,6 +272,69 @@ describe("noting a session's running jobs", () => {
 			{ id: "j1", label: "run j1", since: iso(1000) },
 			{ id: "j2", label: "run j2", since: iso(2000) },
 		]);
+	});
+
+	it("notes a queued command's end once its turn begins, asking again while it waits", () => {
+		const notes = new Map<string, RunningNote>();
+		const began = new Map<string, number>();
+		const queued = {
+			...shell("m1"),
+			startedAt: 1000,
+			turn: { began: "/jobs/q1.began", leftMs: 60_000 },
+		};
+		const { recording, again, waits } = recorder(
+			[job("j1", () => queued)],
+			[],
+			undefined,
+			[],
+			notes,
+			began,
+		);
+		recording.changed();
+		expect(notes.get("s1")?.jobs, "no end while it waits").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000) },
+		]);
+		expect(waits, "asked again while it waits").toEqual([QUEUED_AGAIN_MS]);
+
+		again.shift()?.();
+		expect(waits, "still waiting, so asked again").toHaveLength(2);
+
+		began.set("/jobs/q1.began", 30_000);
+		again.shift()?.();
+		expect(notes.get("s1")?.jobs, "its end, from its turn").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000), until: iso(90_000) },
+		]);
+		expect(again, "nothing waits, so nothing is asked").toEqual([]);
+	});
+
+	it("asks again sooner for a call not yet recordable than for one queued", () => {
+		const queued = job("j2", () => ({
+			...shell("m2"),
+			turn: { began: "/jobs/q2.began", leftMs: 1000 },
+		}));
+		const { recording, waits } = recorder(
+			[job("j1", () => undefined), queued],
+			[],
+		);
+		recording.changed();
+		expect(waits, "one ask, a second on").toEqual([RECORD_AGAIN_MS]);
+	});
+
+	it("notes work that carries its own start since then, across a reload", () => {
+		const notes = new Map<string, RunningNote>();
+		const at = { session: "s1", now: 50_000 };
+		const { recording, again } = recorder(
+			[job("j1", () => ({ kind: "fleet", startedAt: 2000 }), "fleet")],
+			[],
+			at,
+			[],
+			notes,
+		);
+		recording.changed();
+		expect(notes.get("s1")?.jobs, "since the fleet began").toEqual([
+			{ id: "j1", label: "run j1", since: iso(2000) },
+		]);
+		expect(again, "a fleet waits no turn").toEqual([]);
 	});
 
 	it("leaves out a job once it has finished", () => {

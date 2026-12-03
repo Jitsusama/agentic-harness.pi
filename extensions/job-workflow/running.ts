@@ -38,15 +38,17 @@ const FILE_MODE = 0o600;
 /** One job noted running, and its times as ISO strings. */
 export interface NotedJob extends CutJob {
 	/**
-	 * When its command's shell started; for other work, as a fleet or a
-	 * round, when this pi first saw it run, so a reload starts it afresh.
+	 * When its work started, where the work carries its start, as a
+	 * command's shell and a fleet do; for other work, as a review round,
+	 * when this pi first saw it run, so a reload starts that afresh.
 	 */
 	readonly since?: string;
 	/**
 	 * When its time limit ends it, as its clock reckoned when the note was
 	 * written: a limit counts only time run, so a freeze of its group moves
 	 * the end later than this says. Absent for work with none, and for a
-	 * command still waiting its turn in the machine's queue.
+	 * command still waiting its turn in the machine's queue, whose note is
+	 * written again within 15 seconds of its turn's start to say it.
 	 */
 	readonly until?: string;
 }
@@ -111,12 +113,24 @@ function removeNote(file: string): void {
 	}
 }
 
-function isCutJob(value: unknown): value is CutJob {
-	return (
-		isRecord(value) &&
-		typeof value.id === "string" &&
-		typeof value.label === "string"
-	);
+/**
+ * A job as a note on disk names it, with only the times it gives as
+ * text; nothing when it names no job.
+ */
+function notedJobOf(value: unknown): NotedJob | undefined {
+	if (
+		!isRecord(value) ||
+		typeof value.id !== "string" ||
+		typeof value.label !== "string"
+	)
+		return undefined;
+	const { id, label, since, until } = value;
+	return {
+		id,
+		label,
+		...(typeof since === "string" ? { since } : {}),
+		...(typeof until === "string" ? { until } : {}),
+	};
 }
 
 function noteAt(file: string): RunningNote | undefined {
@@ -133,7 +147,7 @@ function noteAt(file: string): RunningNote | undefined {
 	return {
 		owner,
 		...(typeof started === "number" ? { started } : {}),
-		jobs: jobs.filter(isCutJob),
+		jobs: jobs.flatMap((job) => notedJobOf(job) ?? []),
 	};
 }
 
