@@ -317,8 +317,18 @@ function notedMoves(directory: string | undefined): Move[] {
 }
 
 /**
+ * The halt whose commit the noted moves were last applied to, by its
+ * commit. A resume at that same halt applies none of them again: a line
+ * rewritten once may read as another of the commit's own lines, as a
+ * citation moved from 2 to 3 reads as one that moves from 3 to 4 (lean
+ * 000010 on #2713, A).
+ */
+const APPLIED_AT_NOTE = "agentic-harness-moves-applied-at";
+
+/**
  * Note the moves beside the replay while git's directory still exists, so a
- * later resume knows them. Unnoted, a later resume only names fewer stale
+ * later resume knows them, and the halt they were applied at
+ * ({@link APPLIED_AT_NOTE}). Unnoted, a later resume only names fewer stale
  * citations.
  */
 async function noteMoves(
@@ -328,27 +338,60 @@ async function noteMoves(
 ): Promise<void> {
 	if (moves.length === 0) return;
 	const directory = await replayDirectory(exec, treePath);
-	if (directory !== undefined)
-		writePlain(join(directory, MOVES_NOTE), JSON.stringify(moves));
+	if (directory === undefined) return;
+	writePlain(join(directory, MOVES_NOTE), JSON.stringify(moves));
+	const at = await haltedAt(exec, treePath);
+	if (at !== undefined) writePlain(join(directory, APPLIED_AT_NOTE), at);
+}
+
+/** The commit a replay halted at, or nothing where none is halted. */
+function haltedAt(exec: Exec, treePath: string): Promise<string | undefined> {
+	return ask(exec, treePath, ["rev-parse", "-q", "--verify", "REBASE_HEAD"]);
+}
+
+/**
+ * The moves a halt's settling must apply: none at the halt they were
+ * already applied to ({@link APPLIED_AT_NOTE}), else every one noted.
+ */
+async function movesToApply(
+	exec: Exec,
+	treePath: string,
+	directory: string | undefined,
+	moves: readonly Move[],
+): Promise<readonly Move[]> {
+	if (directory === undefined || moves.length === 0) return moves;
+	const applied = readPlain(join(directory, APPLIED_AT_NOTE))?.trim();
+	if (!applied) return moves;
+	return applied === (await haltedAt(exec, treePath)) ? [] : moves;
 }
 
 /** What a refused stage of settled files says, and what to do about it. */
 function unstagedLine(unstaged: {
-	conflicted: readonly string[];
+	joined: readonly string[];
+	reconciled: readonly string[];
 	cited: readonly string[];
 	said: string;
 }): string {
-	const wrote =
-		unstaged.conflicted.length > 0
-			? `Settled ${unstaged.conflicted.join(", ")} as additions on both sides and wrote them without their markers, but git wouldn't stage them, so git still holds them conflicted`
-			: "Rewrote citations of moved numbers, but git wouldn't stage them";
-	const cited =
-		unstaged.conflicted.length > 0 && unstaged.cited.length > 0
-			? `. The moved numbers' citations in ${unstaged.cited.join(", ")} are rewritten and unstaged too`
-			: unstaged.cited.length > 0
-				? ` in ${unstaged.cited.join(", ")}`
-				: "";
-	return `${wrote}${cited}: ${unstaged.said}. Once that's cleared, stage them and resume.`;
+	const wrote = [
+		...(unstaged.joined.length > 0
+			? [`settled ${unstaged.joined.join(", ")} as additions on both sides`]
+			: []),
+		...(unstaged.reconciled.length > 0
+			? [
+					`settled ${unstaged.reconciled.join(", ")}, whose conflicts only an earlier halt's renumbering made`,
+				]
+			: []),
+		...(unstaged.cited.length > 0
+			? [`rewrote the moved numbers' citations in ${unstaged.cited.join(", ")}`]
+			: []),
+	];
+	const conflicted = [...unstaged.joined, ...unstaged.reconciled];
+	const held =
+		conflicted.length > 0
+			? `, so git still holds ${conflicted.join(", ")} conflicted though their markers are gone`
+			: "";
+	const said = wrote.join(", and ");
+	return `${said.charAt(0).toUpperCase()}${said.slice(1)}, but git wouldn't stage them${held}: ${unstaged.said}. Once that's cleared, stage them and resume.`;
 }
 
 /** Whether a noted value is a move as `appends.ts` writes it. */
@@ -399,6 +442,8 @@ export async function carryOn(
 ): Promise<CarriedOn> {
 	const first = await replayDirectory(exec, treePath);
 	const moves = notedMoves(first);
+	// Read before anything is settled or noted at this halt.
+	const toApply = await movesToApply(exec, treePath, first, moves);
 	const onto =
 		first === undefined
 			? undefined
@@ -431,7 +476,11 @@ export async function carryOn(
 				);
 			landed.push(here);
 		}
-		const now = await settleAdditions(exec, treePath, moves);
+		const now = await settleAdditions(
+			exec,
+			treePath,
+			round === 0 ? toApply : moves,
+		);
 		moves.push(...now.moves);
 		// Written but not staged, they would read as a halt nothing touched,
 		// their markers gone without a word. The moves are noted first, since

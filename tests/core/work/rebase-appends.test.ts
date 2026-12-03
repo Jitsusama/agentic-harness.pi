@@ -404,7 +404,7 @@ describe("what is left for someone to settle", () => {
 		expect(outcome).toMatchObject({ kind: "refused" });
 		const reason = "reason" in outcome ? outcome.reason : "";
 		expect(reason).toMatch(
-			/^Settled docs\/HISTORY\.md as additions[^.]*git wouldn't stage them[^.]*\. The moved numbers' citations in AGENTS\.md are rewritten and unstaged too: fatal: Unable to create '\.git\/index\.lock': File exists\./,
+			/^Settled docs\/HISTORY\.md as additions on both sides, and rewrote the moved numbers' citations in AGENTS\.md, but git wouldn't stage them, so git still holds docs\/HISTORY\.md conflicted though their markers are gone: fatal: Unable to create '\.git\/index\.lock': File exists\./,
 		);
 		// Still halted where git left it, the file rewritten but conflicted.
 		expect(read("docs/HISTORY.md")).not.toContain("<<<<<<<");
@@ -423,6 +423,41 @@ describe("what is left for someone to settle", () => {
 			"agentic-harness-moves.json",
 		);
 		expect(readFileSync(note, "utf8")).toContain('"from":2');
+	});
+
+	it("moves each citation once when resumed at the halt that moved it", async () => {
+		await diverged(
+			{ "docs/HISTORY.md": HISTORY, "AGENTS.md": "# Agents\n" },
+			{ "docs/HISTORY.md": `${HISTORY}\n## 2. Landed\n` },
+			[
+				{
+					"docs/HISTORY.md": `${HISTORY}\n## 2. Mine\n\n## 3. Also mine\n`,
+					"AGENTS.md":
+						"# Agents\n\nSee HISTORY \u00a72.\nSee HISTORY \u00a73.\n",
+				},
+			],
+		);
+		const real = spawnExec();
+		const refusing: Exec = (command, args) =>
+			args.includes("add")
+				? Promise.resolve({ code: 128, stdout: "", stderr: "fatal: locked\n" })
+				: real(command, args);
+		expect(
+			await createGitRebaser({ exec: refusing }).rebase(repo, "main"),
+		).toMatchObject({ kind: "refused" });
+		// As the refusal says: stage them, then resume.
+		await git(repo, "add", "docs/HISTORY.md", "AGENTS.md");
+
+		expect(await rebaser().resume(repo)).toMatchObject({ kind: "replayed" });
+
+		// Applied again, the line moved from 2 to 3 reads as the one that
+		// moves from 3 to 4, and moves a second time.
+		expect(read("AGENTS.md")).toBe(
+			"# Agents\n\nSee HISTORY \u00a73.\nSee HISTORY \u00a74.\n",
+		);
+		expect(read("docs/HISTORY.md")).toBe(
+			`${HISTORY}\n## 2. Landed\n\n## 3. Mine\n\n## 4. Also mine\n`,
+		);
 	});
 
 	it("keeps a hand-settled file as it was settled when resuming", async () => {
