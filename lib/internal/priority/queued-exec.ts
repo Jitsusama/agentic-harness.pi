@@ -116,6 +116,20 @@ const SETTLED_GIT = readFileSync(
 /** The name the settled guard's shell runs as, which its refusals don't say. */
 const SETTLED_NAME = "pi-settled-git";
 
+/**
+ * What a git held to what a halted rebase kept runs behind once the
+ * queue takes it: that read again as its turn comes, since a
+ * sandboxed command can write a step or a strategy there while it
+ * waits (`halted-git.sh`).
+ */
+const HALTED_GIT = readFileSync(
+	new URL("./halted-git.sh", import.meta.url),
+	"utf8",
+);
+
+/** The name the halted guard's shell runs as, which its refusals don't say. */
+const HALTED_NAME = "pi-halted-git";
+
 /** A word the shell reads as it stands. */
 const PLAIN = /^[\w@%+=:,./-]+$/;
 
@@ -144,8 +158,10 @@ function shellWord(word: string): string {
  * A git `held` found no git for runs, once the queue takes it, in the
  * folder the guard read, behind a look at it again as its turn comes
  * (`UNROOTED_GIT`), and one held to a reading of its repository's
- * settings behind that reading made again (`SETTLED_GIT`); one that
- * runs at once runs as it was, since it starts as it was read.
+ * settings behind that reading made again (`SETTLED_GIT`), and one
+ * held to what a halted rebase kept behind a reading of that
+ * (`HALTED_GIT`); one that runs at once runs as it was, since it
+ * starts as it was read.
  */
 export function queuedExec(
 	direct: Exec,
@@ -190,6 +206,19 @@ function lookingAgain(
 			...hold.unrooted.args,
 		];
 	}
+	// The look at a halted rebase is the last made, nearest git's own.
+	const halted =
+		hold.halted === undefined
+			? undefined
+			: [
+					"-c",
+					HALTED_GIT,
+					HALTED_NAME,
+					hold.halted.git,
+					hold.halted.print,
+					command,
+					...hold.args,
+				];
 	if (hold.settled !== undefined) {
 		return [
 			"-c",
@@ -197,11 +226,10 @@ function lookingAgain(
 			SETTLED_NAME,
 			hold.settled.git,
 			hold.settled.print,
-			command,
-			...hold.args,
+			...(halted === undefined ? [command, ...hold.args] : ["bash", ...halted]),
 		];
 	}
-	return undefined;
+	return halted;
 }
 
 /** `command` and `args` as they run behind `through`, when there is one. */

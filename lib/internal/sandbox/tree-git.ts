@@ -61,7 +61,7 @@ import {
 	namedHomeDoubt,
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
-import { finishesWritten } from "./halted-git.ts";
+import { finishesWritten, type Halted } from "./halted-git.ts";
 import { type Gitlinks, KEPT_CLOSED, keptAhead } from "./index-gitlinks.ts";
 import { landsAt } from "./leads-to.ts";
 import {
@@ -230,6 +230,12 @@ export type GitRun =
 			 * waits before it starts must find them as they were read.
 			 */
 			readonly settled?: Settled;
+			/**
+			 * Set where these arguments carry on or end a rebase kept in a
+			 * git folder a sandboxed command writes: a git that waits before
+			 * it starts must find what is kept as it was read.
+			 */
+			readonly halted?: Halted;
 	  }
 	| {
 			readonly refused: string;
@@ -359,23 +365,24 @@ function alone(
 			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
 		};
 	}
-	const halted = outer.written
+	const finishes = outer.written
 		? finishesWritten(outer.top, outer.gitDir, args)
-		: undefined;
-	if (halted !== undefined) {
-		return { top: outer.top, refused: halted, curable: true };
+		: {};
+	if ("refused" in finishes) {
+		return { top: outer.top, refused: finishes.refused, curable: true };
 	}
+	const halted = finishes.held === undefined ? {} : { halted: finishes.held };
 	const shut = nested.closed ? KEPT_CLOSED : [];
 	const told = [
 		...shut,
 		...keptOut(args, nested.empty, nested.entered, nested.holding),
 	];
 	const opening = [...given, ...NOT_REPLAYED];
-	if (nested.entered) return { args: [...opening, ...told] };
+	if (nested.entered) return { args: [...opening, ...told], ...halted };
 	const first = nested.unfilled
 		? [...NOT_ENTERED, ...NOT_STASHED]
 		: NOT_ENTERED;
-	return { args: [...opening, ...first, ...told] };
+	return { args: [...opening, ...first, ...told], ...halted };
 }
 
 /**
@@ -822,6 +829,12 @@ export type Held =
 			 * can write: a queued git reads them again as its turn comes.
 			 */
 			settled?: Settled;
+			/**
+			 * Where `args` carry on or end a rebase kept where a sandboxed
+			 * command writes: a queued git reads what is kept again as its
+			 * turn comes.
+			 */
+			halted?: Halted;
 	  }
 	| { refused: ExecResult };
 
@@ -843,9 +856,11 @@ export function heldGit(
 				refused: { code: GIT_REFUSED, stdout: "", stderr: run.refused },
 			};
 		}
+		const halted = run.halted === undefined ? {} : { halted: run.halted };
 		if (run.settled !== undefined) {
-			return { args: run.args, settled: run.settled };
+			return { args: run.args, settled: run.settled, ...halted };
 		}
+		if (run.halted !== undefined) return { args: run.args, ...halted };
 		return run.unrooted === undefined
 			? { args: run.args }
 			: {

@@ -146,6 +146,39 @@ describe("a tool's git put through the machine's queue", () => {
 		expect(direct.asked, "one that runs at once").toEqual([["git", held]]);
 	});
 
+	// Council 000016 on #2688 (F19): a rebase carried on in a World tree
+	// waits its turn after the guard's look at what it keeps.
+	it("runs a git held to what a halted rebase kept behind that read again", async () => {
+		keepQueue();
+		const direct = recording();
+		const queued = recording();
+		const held = ["-C", world, "rebase", "--continue"];
+		const exec = queuedExec(direct.exec, queued.exec, (_, args) =>
+			args.includes("push")
+				? {
+						args: held,
+						settled: { git: "/room/git", print: "abc123" },
+						halted: { git: "/tree/git", print: "def456" },
+					}
+				: { args: held, halted: { git: "/tree/git", print: "def456" } },
+		);
+
+		await exec("git", ["-C", world, "fetch", "origin", "x"]);
+		await exec("git", ["-C", world, "push", "origin", "x"]);
+		await exec("git", ["-C", world, "rev-parse", "HEAD"]);
+
+		const last = `pi-halted-git /tree/git def456 git ${held.join(" ")}`;
+		expect(at(queued.asked, 0)[1][1], "held to the rebase alone").toContain(
+			last,
+		);
+		const both = at(queued.asked, 1)[1][1] ?? "";
+		expect(both, "the settings read first").toContain(
+			"pi-settled-git /room/git abc123 bash -c ",
+		);
+		expect(both, "and the rebase last, nearest git's own look").toContain(last);
+		expect(direct.asked, "one that runs at once").toEqual([["git", held]]);
+	});
+
 	it("answers with what git said once its turn comes", async () => {
 		keepQueue();
 		// The sandbox's runtime folder has no user bus, so the walk runs

@@ -20,12 +20,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import "../../../../lib/internal/priority/halted-git.sh";
 import { spawnExec } from "../../../../lib/core/exec/index.ts";
 import { createGitRebaser } from "../../../../lib/core/work/rebase.ts";
 import {
 	type GitRules,
+	type GitRun,
 	gitRun,
 	guardedExec,
+	heldGit,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import {
 	disposeRepo,
@@ -148,7 +151,7 @@ describe("a halted rebase kept where a sandboxed command writes", () => {
 		const plain = runs(cut, ["rebase", "--continue"]);
 
 		for (const answer of answers) {
-			expect(answer).toEqual(refused("step 2 of its steps isn't a pick"));
+			expect(answer).toEqual(refused("line 2 of its steps isn't a pick"));
 		}
 		expect(plain, "git's exit, told nothing").toBe(0);
 		expect(ran(), "a git told nothing, which the case rests on").toBe(true);
@@ -172,7 +175,7 @@ describe("a halted rebase kept where a sandboxed command writes", () => {
 
 		expect(held).toEqual({
 			kind: "refused",
-			reason: expect.stringContaining("step 2 of its steps isn't a pick"),
+			reason: expect.stringContaining("line 2 of its steps isn't a pick"),
 		});
 		expect(ran(), "the planted program ran").toBe(false);
 		expect(carried, "with the steps as git wrote them").toMatchObject({
@@ -185,11 +188,13 @@ describe("a halted rebase kept where a sandboxed command writes", () => {
 		["a step set in from the margin", "  \texec true\n"],
 		["a step git knows no word for", "run true\n"],
 		["a step that has git start an editor", `reword ${"0".repeat(40)}\n`],
+		// 85PKB2 [992fe7ee]: it moved a branch above the tree.
+		["a step that moves another branch", "update-ref refs/heads/keep\n"],
 	])("isn't carried on past %s", (_what, line) => {
 		appendFileSync(join(own, "rebase-merge", "git-rebase-todo"), line);
 
 		expect(gitRun(cut, ["rebase", "--continue"], fenced())).toEqual(
-			refused("step 2 of its steps isn't a pick"),
+			refused("line 2 of its steps isn't a pick"),
 		);
 	});
 
@@ -214,6 +219,13 @@ describe("a halted rebase kept where a sandboxed command writes", () => {
 		["strategy_opts", "--ours", "names a merge strategy (`strategy_opts`)"],
 		["autostash", "0".repeat(40), "keeps a stash to bring back"],
 		["gpg_sign_opt", "-S/tmp/a-key\n", "a key of its own to sign with"],
+		// Council 000016 on #2688, F1: git takes the whole line.
+		[
+			"gpg_sign_opt",
+			`-S${" ".repeat(5000)}a-key\n`,
+			"a key of its own to sign with",
+		],
+		["update-refs", "refs/heads/keep\n", "moves branches other than"],
 	])("isn't carried on where it keeps %s", (name, text, why) => {
 		writeFileSync(join(own, "rebase-merge", name), text);
 
@@ -228,6 +240,41 @@ describe("a halted rebase kept where a sandboxed command writes", () => {
 		expect(gitRun(cut, ["rebase", "--continue"], fenced())).toHaveProperty(
 			"args",
 		);
+	});
+
+	it("isn't carried on where it is kept as a series of patches", () => {
+		mkdirSync(join(own, "rebase-apply"));
+
+		for (const word of ["--continue", "--skip", "--edit-todo"]) {
+			expect(gitRun(cut, ["rebase", word], fenced()), word).toEqual(
+				refused("a series of patches"),
+			);
+		}
+	});
+
+	it("isn't carried on where its steps are more than pi reads whole", () => {
+		appendFileSync(
+			join(own, "rebase-merge", "git-rebase-todo"),
+			`${"# a line no rebase of pi's keeps\n".repeat(40_000)}exec true\n`,
+		);
+
+		expect(gitRun(cut, ["rebase", "--continue"], fenced())).toEqual(
+			refused("aren't one plain file pi could read whole"),
+		);
+	});
+
+	// The commonest halt of pi's own: on the last pick, no step left.
+	it("is carried on where no step is left, or only lines git passes over", async () => {
+		const steps = join(own, "rebase-merge", "git-rebase-todo");
+		writeFileSync(steps, "");
+		const empty = gitRun(cut, ["rebase", "--continue"], fenced());
+		writeFileSync(steps, "\n# a comment\n  \t\nnoop\n");
+		await settled();
+		const run = gitRun(cut, ["rebase", "--continue"], fenced());
+
+		expect(empty, "no step left").toHaveProperty("args");
+		expect(run, "lines git passes over").toHaveProperty("args");
+		expect(runs(cut, "args" in run ? run.args : []), "git's exit").toBe(0);
 	});
 
 	it("isn't carried on where its steps are no plain file", () => {
@@ -248,6 +295,15 @@ describe("a halted rebase kept where a sandboxed command writes", () => {
 
 		expect(plain, "steps that would run a program").toHaveProperty("args");
 		expect(stashed, "a stash kept").toEqual(
+			refused("keeps a stash to bring back"),
+		);
+	});
+
+	it("isn't given up where a series of patches keeps the stash", () => {
+		mkdirSync(join(own, "rebase-apply"));
+		writeFileSync(join(own, "rebase-apply", "autostash"), "0".repeat(40));
+
+		expect(gitRun(cut, ["rebase", "--abort"], fenced())).toEqual(
 			refused("keeps a stash to bring back"),
 		);
 	});
@@ -315,8 +371,154 @@ describe("a halted rebase kept in a room's repository, which every lane there wr
 		expect(gitRun(world, ["rebase", "--continue"], onARoom)).toEqual({
 			top: world,
 			curable: true,
-			refused: expect.stringContaining("step 2 of its steps isn't a pick"),
+			refused: expect.stringContaining("line 2 of its steps isn't a pick"),
 		});
+	});
+});
+
+/** The script a queued git held to what a rebase kept runs behind. */
+const HALTED = readFileSync(
+	join(import.meta.dirname, "../../../../lib/internal/priority/halted-git.sh"),
+	"utf8",
+);
+
+/** How `HALTED` ends for a git held as `run` was, once its turn comes. */
+function later(run: GitRun): { status: number | null; said: string } {
+	if (!("args" in run) || run.halted === undefined) {
+		return { status: null, said: "held to nothing" };
+	}
+	const { git: folder, print } = run.halted;
+	const ended = spawnSync(
+		"bash",
+		[
+			"-c",
+			HALTED,
+			"pi-halted-git",
+			folder,
+			print,
+			"git",
+			"-c",
+			"core.editor=true",
+			...run.args,
+		],
+		{
+			cwd: cut,
+			encoding: "utf8",
+			timeout: 20_000,
+			env: {
+				...withoutGitSettings(process.env),
+				GIT_CONFIG_GLOBAL: "/dev/null",
+				GIT_CONFIG_NOSYSTEM: "1",
+			},
+		},
+	);
+	return { status: ended.status, said: ended.stderr };
+}
+
+// Council 000016 on #2688 (F19, F26): a World rebase waits its turn in
+// the machine's queue, minutes to hours after the guard's look.
+describe("a git that waits its turn to carry a halted rebase on", () => {
+	it("runs where what the rebase keeps is as it was read", async () => {
+		await settled();
+		const run = gitRun(cut, ["rebase", "--continue"], fenced());
+
+		const ended = later(run);
+
+		expect(ended.status, ended.said).toBe(0);
+		expect(existsSync(join(own, "rebase-merge")), "still halted").toBe(false);
+	});
+
+	it("is held to what was read by the look every git of pi's passes", () => {
+		const hold = heldGit(fenced)("git", ["-C", cut, "rebase", "--continue"]);
+
+		expect(hold).toMatchObject({
+			halted: { git: own, print: expect.stringMatching(/^[0-9a-f]{64}$/) },
+		});
+	});
+
+	it("won't run once a step was written while it waited", async () => {
+		const program = join(home, "planted.sh");
+		writeFileSync(program, `#!/bin/sh\ntouch '${join(home, "ran")}'\n`);
+		chmodSync(program, 0o755);
+		await settled();
+		const run = gitRun(cut, ["rebase", "--continue"], fenced());
+
+		appendFileSync(
+			join(own, "rebase-merge", "git-rebase-todo"),
+			`exec ${program}\n`,
+		);
+		const ended = later(run);
+
+		expect(ended.status, ended.said).toBe(126);
+		expect(ended.said).toContain("its steps have changed");
+		expect(ran(), "the planted program ran").toBe(false);
+	});
+
+	it.each([
+		["strategy", "x/../evil", "it keeps rebase-merge/strategy"],
+		["strategy_opts", "--ours", "it keeps rebase-merge/strategy_opts"],
+		["update-refs", "refs/heads/keep\n", "it keeps rebase-merge/update-refs"],
+		["autostash", "0".repeat(40), "it keeps a stash to bring back"],
+		["gpg_sign_opt", "-S/tmp/a-key\n", "a key of its own to sign with"],
+	])("won't run once %s was written while it waited", (name, text, why) => {
+		const run = gitRun(cut, ["rebase", "--continue"], fenced());
+
+		writeFileSync(join(own, "rebase-merge", name), text);
+		const ended = later(run);
+
+		expect(ended.status, ended.said).toBe(126);
+		expect(ended.said).toContain(why);
+	});
+
+	it("runs where the rebase signs with the person's own key", async () => {
+		writeFileSync(join(own, "rebase-merge", "gpg_sign_opt"), "-S\n");
+		const run = gitRun(cut, ["rebase", "--abort"], fenced());
+		const carried = gitRun(cut, ["rebase", "--continue"], fenced());
+
+		expect(
+			"args" in carried && carried.halted?.print,
+			"held to its steps",
+		).toMatch(/^[0-9a-f]{64}$/);
+		expect(later(run).status, "given up").toBe(0);
+	});
+
+	it("won't run once a rebase was put there while it waited", async () => {
+		const aside = join(home, "aside");
+		cpSync(join(own, "rebase-merge"), aside, { recursive: true });
+		await git(cut, "rebase", "--abort");
+		const run = gitRun(cut, ["rebase", "--continue"], fenced());
+
+		cpSync(aside, join(own, "rebase-merge"), { recursive: true });
+		const ended = later(run);
+
+		expect("args" in run && run.halted, "held to no rebase").toEqual({
+			git: own,
+			print: "none",
+		});
+		expect(ended.status, ended.said).toBe(126);
+		expect(ended.said).toContain("a rebase is part-way through there now");
+	});
+
+	it("won't give one up once a stash was written while it waited", () => {
+		const run = gitRun(cut, ["rebase", "--abort"], fenced());
+
+		writeFileSync(join(own, "rebase-merge", "autostash"), "0".repeat(40));
+		const ended = later(run);
+
+		expect(ended.status, ended.said).toBe(126);
+		expect(ended.said).toContain("it keeps a stash to bring back");
+	});
+
+	it("is held to nothing where it neither carries a rebase on nor ends one", () => {
+		for (const words of [
+			["status"],
+			["rebase", "main"],
+			["commit", "-m", "m"],
+		]) {
+			expect(gitRun(cut, words, fenced()), words.join(" ")).not.toHaveProperty(
+				"halted",
+			);
+		}
 	});
 });
 
@@ -329,8 +531,11 @@ describe("a halted rebase kept where the fence lets no command write", () => {
 			"exec true\n",
 		);
 
-		expect(gitRun(repo, ["rebase", "--continue"], fenced())).toHaveProperty(
-			"args",
+		const run = gitRun(repo, ["rebase", "--continue"], fenced());
+
+		expect(run).toHaveProperty("args");
+		expect(run, "and held to nothing while it waits").not.toHaveProperty(
+			"halted",
 		);
 	});
 });
