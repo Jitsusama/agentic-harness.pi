@@ -79,11 +79,13 @@ trigger at the window's edge is certain. Replayed over that day's 104,350
 turns, a 200k ceiling sent 11.7 percent fewer tokens for about 5
 percent more in dollars, some $130 a day, which was judged too dear to
 be the default; at 180k, 16.9 percent fewer for 16 percent more.
-Where the environment names none, the ceiling is read at each turn
-from `~/.local/state/pi/agentic-harness.pi/compaction-workflow/ceiling`,
-a number of tokens, so a machine whose uplink is full can lower it for
-every running session without restarting one; removing the file
-takes it away again.
+Where the environment names none above zero, the ceiling is read at
+each turn from
+`~/.local/state/pi/agentic-harness.pi/compaction-workflow/ceiling`, a
+number of tokens written as digits alone, so a machine whose uplink is
+full can lower it for every running session without restarting one;
+removing the file takes it away again. Anything but digits, such as
+120k or 120,000, is no ceiling, never its leading digits.
 
 ## Writing Ahead
 
@@ -663,6 +665,9 @@ and keeps sessions its own way:
 - `PI_COMPACTION_POLICY=off` turns it off.
 - `PI_COMPACTION_FLOOR_TOKENS` sets a size it never compacts at or
   below; there is none by default.
+- `PI_COMPACTION_CEILING_TOKENS` sets a size past which it compacts
+  whatever rent has been paid; unset or zero, the switch file named in
+  The Decision is read at each turn instead.
 - `PI_COMPACTION_PROVIDERS` names the chain, as comma-separated
   provider ids asked in that order; an id nothing registered is
   recorded in `attempts`. Unset, every registered provider is asked,
@@ -701,6 +706,8 @@ and keeps sessions its own way:
   from the cached conversation.
 - `ceiling.ts`: which sessions hold their summary to a ceiling, while
   it is on trial.
+- `context-ceiling.ts`: the context ceiling, from the environment or
+  its switch file.
 - `kept-request.ts`: the last request, kept on disk across a restart.
 - `trim.ts`: leaving ended turns' thinking out of the switched
   sessions' requests, with what the cut is in
