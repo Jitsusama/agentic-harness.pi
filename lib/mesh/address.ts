@@ -116,7 +116,7 @@ export function isAddress(by: string): boolean {
 
 /**
  * How the node names itself when it says what it refused a lane on a
- * room, as `mycelium@optimus`, or the machine's own name.
+ * room, as `mycelium@optimus`, or as `machine` (FROM_MACHINE).
  */
 const NODE_SPEAKS = /^(?:mycelium@[A-Za-z0-9.-]+|machine)$/i;
 
