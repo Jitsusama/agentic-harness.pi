@@ -316,7 +316,18 @@ describe("this session's peer", () => {
 		// A shell job's label is its command as typed, which every peer and
 		// node reads from the presence for as long as the job runs.
 		const token = `ghp_${"a1B2".repeat(9)}`;
-		const at = surroundings();
+		const kept = surroundings().presences;
+		const written: Presence[] = [];
+		const at = {
+			...surroundings(),
+			presences: {
+				...kept,
+				publish: (one: Presence) => {
+					written.push(one);
+					kept.publish(one);
+				},
+			},
+		};
 		const peer = localPeer(at);
 		peer.refresh();
 		peer.setWaits([
@@ -328,7 +339,8 @@ describe("this session's peer", () => {
 			{ job: "j2", label: "y".repeat(200) },
 			...Array.from({ length: 20 }, (_, n) => ({ job: `k${n}`, label: "z" })),
 		]);
-		const said = at.presences.of(session)?.waits ?? [];
+		// As written, since a node reads the file raw, not through our reader.
+		const said = written.at(-1)?.waits ?? [];
 		expect(said[0]?.label).not.toContain(token);
 		expect(said[0]?.label).not.toContain("\n");
 		expect(said[0]?.since, "its times are kept").toBe(
