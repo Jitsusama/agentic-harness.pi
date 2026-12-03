@@ -37,7 +37,7 @@
  * responsible for `mkdir -p` when they first write.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { lstatSync, readdirSync, statSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { realmSegments } from "./machine/realm.ts";
@@ -315,16 +315,34 @@ const ROOM_QUESTS_ROOT =
  * quests spawned onto it (9R6RA6, 2 December). The room's store is
  * taken only by a session keeping its data in its own home's folder,
  * in its machine's home realm: a test, a load check or another realm
- * names a data folder of its own and keeps its quests apart.
+ * names a data folder of its own and keeps its quests apart. Root
+ * never takes it, so a pi run as root leaves no file there the node
+ * and the room's sessions can't own.
  */
 export function sharedQuestsRoot(
-	exists: (path: string) => boolean = existsSync,
+	exists: (path: string) => boolean = standsThere,
+	uid: number | undefined = process.getuid?.(),
 ): string | undefined {
 	const named = process.env.PI_QUESTS_ROOT;
 	if (named) return named;
 	const ownData = xdgRoot("data") === join(homedir(), ".local", "share");
-	if (!ownData || realmSegments().length > 0) return undefined;
+	if (!ownData || realmSegments().length > 0 || uid === 0) return undefined;
 	return exists(ROOM_QUESTS_ROOT) ? ROOM_QUESTS_ROOT : undefined;
+}
+
+/**
+ * Whether anything stands at `path`: only a path that isn't there says
+ * no. One that can't be read (refused, or an I/O error) stands, so a
+ * room whose store can't be read fails where its quests are used,
+ * saying why, rather than quietly keeping them in the session's home.
+ */
+export function standsThere(path: string): boolean {
+	try {
+		return statSync(path, { throwIfNoEntry: false }) !== undefined;
+	} catch {
+		// Not a missing path: something is there that can't be read.
+		return true;
+	}
 }
 
 /**
