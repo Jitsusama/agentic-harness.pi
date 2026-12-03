@@ -438,8 +438,12 @@ function plantedSaid(
 	return `${what}, in a part of ${top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. A pipe holds git at its read until a command lets it go, past this look. So git won't run there for pi outside the sandbox. ${cure} and ask again.`;
 }
 
-/** The commands of git's that put names in the index from the working folder. */
-const STAGES = new Set(["add", "commit"]);
+/**
+ * The commands of git's that put names in the index from the working
+ * folder: `stage` is git's other name for `add` (round 000004 on
+ * #2705, F30).
+ */
+const STAGES = new Set(["add", "stage", "commit"]);
 
 /**
  * What the look behind a git that stages in `outer` needs of it:
@@ -1066,7 +1070,9 @@ const said = (names: readonly Name[]) =>
 /**
  * Why gitlinks named `names` weren't seen taken out, in words. Git's
  * own are said back only where each name is one pi says itself, since
- * git's can quote a name (round 000003 on #2703, F15, F23).
+ * git's can quote a name (round 000003 on #2703, F15, F23). A git pi
+ * ended, or couldn't start, said nothing of its own and is said as
+ * that (round 000004 on #2705, F6, F10, F25).
  */
 const whySaid = (why: Why, names: readonly Name[]) => {
 	if (why === "named") {
@@ -1075,12 +1081,18 @@ const whySaid = (why: Why, names: readonly Name[]) => {
 	if (why === "unlisted") {
 		return "git ended as though it had, and the index couldn't be listed again to see";
 	}
+	if (why === "ended") {
+		return "the git that would have ran too long, and pi ended it";
+	}
+	if (why === "unstarted") return "no git could be started to";
 	const [first = ""] = why.git.split("\n");
 	if (first === "") return "git said nothing of why";
-	const plain = names.every((name) => name !== undefined && PLAIN.test(name));
-	return plain && /^[\x20-\x5f\x61-\x7e]{1,300}$/.test(first)
+	if (!names.every((name) => name !== undefined && PLAIN.test(name))) {
+		return "git's own words on it aren't said here, since they may hold that name";
+	}
+	return /^[\x20-\x5f\x61-\x7e]{1,300}$/.test(first)
 		? `git said: ${first}`
-		: "git's own words on it aren't said here, since they may hold that name";
+		: "git's own words on it aren't plain enough to say here";
 };
 
 /**
@@ -1118,10 +1130,20 @@ const whySaid = (why: Why, names: readonly Name[]) => {
  * too, and the next look behind in that repository is made against
  * what its index named before this git.
  *
+ * pi can't tell a repository a command made from a submodule the
+ * person set up and hasn't staged, so the words do: the person's case
+ * comes first, and removing the `.git` there only after it. A model
+ * that removed a submodule's would have the next add stage its every
+ * file as the outer repository's own (round 000004 on #2705, F1, F18,
+ * F29).
+ *
  * Left open: the time between the add's end and the taking out, in
- * which the index names it; a look behind owed when pi ends; and a
- * git that fills the index from a commit, as a checkout or a merge of
- * one a sandboxed command wrote does (F8, F19).
+ * which the index names it; a look behind owed when pi ends; a git
+ * that fills the index from a commit, as a checkout or a merge of
+ * one a sandboxed command wrote does (F8, F19); and an add that
+ * stages more repositories than a listing of 16 MiB names, which is
+ * left unread, and pi's every later git there refused over an index
+ * it can't list (round 000004 on #2705, F17).
  */
 export async function stagedBack(
 	args: readonly string[],
@@ -1156,10 +1178,12 @@ export async function stagedBack(
 		command === "commit" && ran.code === 0
 			? " The commit was made and names each"
 			: undefined;
+	const theirs =
+		"If the person set that folder up as a submodule, leave it as it is and ask them to stage it themselves (`git add` of it, outside pi): pi's git stages none.";
 	return refused(
 		behind.kind === "taken"
-			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} Remove the .git there, or leave the folder out of what is staged, and ask again. A submodule of the person's own is theirs to stage, outside pi.`
-			: `${opening} pi couldn't take each out of the index again (${whySaid(behind.why, behind.names)}).${made === undefined ? "" : `${made}.`} Remove the .git there, or take the folder out of the index yourself (\`git rm --cached\`), and ask again. ${owed}`,
+			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} ${theirs} Otherwise remove the .git there, or leave the folder out of what is staged, and ask again.`
+			: `${opening} pi couldn't take each out of the index again (${whySaid(behind.why, behind.names)}).${made === undefined ? "" : `${made}.`} ${theirs} Otherwise remove the .git there, or take the folder out of the index yourself (\`git rm --cached\`), and ask again. ${owed}`,
 	);
 }
 

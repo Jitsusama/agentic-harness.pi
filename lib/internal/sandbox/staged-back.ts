@@ -63,10 +63,16 @@ export type Behind =
 
 /**
  * Why a gitlink wasn't seen taken out: what git said as it failed;
- * that git ended well and the index names it still; or that the index
- * couldn't be listed again to see.
+ * that git ended well and the index names it still; that the index
+ * couldn't be listed again to see; that pi ended the git, which ran
+ * too long; or that none could be started.
  */
-export type Why = { readonly git: string } | "named" | "unlisted";
+export type Why =
+	| { readonly git: string }
+	| "named"
+	| "unlisted"
+	| "ended"
+	| "unstarted";
 
 /** A gitlink's name as text, or nothing where its bytes spell none. */
 export type Name = string | undefined;
@@ -88,11 +94,11 @@ const owed = new Map<string, readonly string[]>();
 /** The look behind running in each git folder, which the next there waits for. */
 const looking = new Map<string, Promise<unknown>>();
 
-/** How long the taking out may take. */
-const TAKING_MS = 60_000;
-
-/** How long git has to end, and take its lock on the index with it, once told to. */
-const ENDING_MS = 5_000;
+/**
+ * How long the taking out may take, and how long git then has to
+ * end, and take its lock on the index with it, once told to.
+ */
+const WAITS = { taking: 60_000, ending: 5_000 };
 
 /**
  * How long a second try waits for a lock on the index to go: another
@@ -103,21 +109,29 @@ const LOCKED_MS = 250;
 
 /**
  * Looks behind a git that staged in the repository `staging` was read
- * from, and takes out of its index each gitlink it gained.
+ * from, and takes out of its index each gitlink it gained. `waits`
+ * is how long a taking out may run before it is ended.
  */
-export function lookedBehind(staging: Staging): Promise<Behind> {
+export function lookedBehind(staging: Staging, waits = WAITS): Promise<Behind> {
 	// One at a time in a repository: two at once would each read and
 	// write what is owed there around the other (F27).
 	const earlier = looking.get(staging.gitDir) ?? Promise.resolve();
-	const mine = earlier.then(() => lookedBehindAlone(staging));
+	const mine = earlier.then(() => lookedBehindAlone(staging, waits));
 	looking.set(staging.gitDir, mine);
 	return mine.finally(() => {
 		if (looking.get(staging.gitDir) === mine) looking.delete(staging.gitDir);
 	});
 }
 
-/** That look, once no other runs in the repository. */
-async function lookedBehindAlone(staging: Staging): Promise<Behind> {
+/**
+ * That look, once no other runs in the repository. It ends as a look
+ * whatever becomes of it: one that threw would end, unrun, every look
+ * that waits behind it (round 000004 on #2705, F3, F19, F24).
+ */
+async function lookedBehindAlone(
+	staging: Staging,
+	waits: typeof WAITS,
+): Promise<Behind> {
 	const before = owed.get(staging.gitDir) ?? staging.named;
 	const owing = <T extends Behind>(behind: T): T => {
 		owed.delete(staging.gitDir);
@@ -126,6 +140,21 @@ async function lookedBehindAlone(staging: Staging): Promise<Behind> {
 		if (owed.size > OWED && !oldest.done) owed.delete(oldest.value);
 		return behind;
 	};
+	try {
+		return await lookedThrough(staging, waits, before, owing);
+	} catch {
+		// No git could be started, as where the machine is out of memory.
+		return owing({ kind: "unread" });
+	}
+}
+
+/** What that look finds and does, `owing` what it couldn't finish. */
+async function lookedThrough(
+	staging: Staging,
+	waits: typeof WAITS,
+	before: readonly string[],
+	owing: <T extends Behind>(behind: T) => T,
+): Promise<Behind> {
 	const gained = await gainedSince(staging, before);
 	if (gained === undefined) return owing({ kind: "unread" });
 	if ("planted" in gained) return owing({ kind: "planted", ...gained });
@@ -135,12 +164,12 @@ async function lookedBehindAlone(staging: Staging): Promise<Behind> {
 	}
 	const names = gained.names.map((name) => textOf(name));
 	let why: Why = "named";
-	for (const waits of [0, LOCKED_MS]) {
-		if (waits > 0) await wait(waits);
+	for (const locked of [0, LOCKED_MS]) {
+		if (locked > 0) await wait(locked);
 		const planted = plantedLink(staging.lent);
 		if (planted !== undefined) return owing({ kind: "planted", planted });
-		const out = await takenOut(staging, gained.names);
-		why = { git: out.said };
+		const out = await takenOut(staging, gained.names, waits);
+		why = out.how ?? { git: out.said };
 		if (out.code !== 0) continue;
 		const left = await gainedSince(staging, before);
 		if (left === undefined) why = "unlisted";
@@ -186,38 +215,63 @@ async function gainedSince(
  * for it and starts no program. It says what it says in its own
  * words, untranslated, and is told to end before it is made to: git
  * told to end takes its lock on the index with it (F28, F29).
+ *
+ * It runs in a process group of its own, which is told and then made
+ * to end whole, and the wait ends with that: where the `git` first on
+ * the path is a script that runs git, the script's own end would
+ * leave git running and holding the pipe this reads, and every later
+ * look behind in the repository waiting on it (round 000004 on #2705,
+ * F23). `how` says it was ended so, or never started.
  */
 function takenOut(
 	staging: Staging,
 	names: readonly Buffer[],
-): Promise<{ code: number | null; said: string }> {
+	waits: typeof WAITS,
+): Promise<{ code: number | null; said: string; how?: "ended" | "unstarted" }> {
 	return new Promise((resolve) => {
 		const child = spawn(
 			"git",
 			[...staging.takes, "update-index", "-z", "--force-remove", "--stdin"],
 			{
+				detached: true,
 				stdio: ["pipe", "ignore", "pipe"],
 				env: { ...process.env, LC_ALL: "C" },
 			},
 		);
 		const said: Buffer[] = [];
 		let made: NodeJS.Timeout | undefined;
-		const end = (code: number | null, more = "") => {
+		let how: "ended" | "unstarted" | undefined;
+		const end = (code: number | null) => {
 			clearTimeout(clock);
 			clearTimeout(made);
 			resolve({
 				code,
-				said: `${Buffer.concat(said).toString("utf8").trim()}${more}`,
+				said: Buffer.concat(said).toString("utf8").trim(),
+				...(how === undefined ? {} : { how }),
 			});
 		};
+		const told = (signal: NodeJS.Signals) => {
+			how = "ended";
+			try {
+				if (child.pid !== undefined) process.kill(-child.pid, signal);
+			} catch {
+				// Gone already.
+			}
+		};
 		const clock = setTimeout(() => {
-			child.kill("SIGTERM");
-			made = setTimeout(() => child.kill("SIGKILL"), ENDING_MS);
-		}, TAKING_MS);
+			told("SIGTERM");
+			made = setTimeout(() => {
+				told("SIGKILL");
+				end(null);
+			}, waits.ending);
+		}, waits.taking);
 		child.stderr?.on("data", (chunk: Buffer) => said.push(chunk));
 		// A git that ended before it read all of its input says why itself.
 		child.stdin?.on("error", () => undefined);
-		child.on("error", (error) => end(null, error.message));
+		child.on("error", () => {
+			how = "unstarted";
+			end(null);
+		});
 		child.on("close", (code) => end(code));
 		child.stdin?.end(
 			Buffer.concat(names.flatMap((name) => [name, Buffer.from([0])])),
