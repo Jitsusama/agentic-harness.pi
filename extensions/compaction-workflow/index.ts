@@ -158,6 +158,7 @@ import {
 } from "./notice.ts";
 import { piSummaryProvider } from "./pi-summary.ts";
 import { registerCompactionStatus } from "./status.ts";
+import { registerThinkingTrim } from "./trim.ts";
 import { registerIdleWarming } from "./warm.ts";
 
 /** Modes whose runs continue after a compaction and can be resumed. */
@@ -445,6 +446,9 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	/** The failure the wait under way began on, for the try that ends it. */
 	let waitedOn: string | undefined;
 
+	// First of all, so the summary written from the cached conversation
+	// and a warm both send the request as it went.
+	registerThinkingTrim(pi);
 	const conversation = conversationProvider(pi);
 	const host = registerCompactionHost(pi, {
 		providers: [conversation, piSummaryProvider(pi)],

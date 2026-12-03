@@ -221,6 +221,26 @@ of Opus 5.5.
 Interactive and RPC sessions only, since a subagent ends with its run.
 `/compaction-status` says what warming is doing.
 
+## Leaving Out Ended Thinking
+
+On trial, and off unless switched on. Each past assistant message
+carries its thinking with a signature, an encrypted copy that barely
+compresses: on 2 December they were 42 to 54 percent of a request's
+bytes on optimus, whose uplink was full. Anthropic allows leaving out
+the thinking of turns that have ended, and keeps the turn under way's
+as the model wrote it. A session whose id is on a line of
+`~/.local/state/pi/agentic-harness.pi/compaction-workflow/trim-thinking`,
+or every session when a line says `all`, sends its requests without
+the thinking of any assistant message before the last user words that
+carry no tool result. The switch is read at every request.
+
+What it does to the cached prefix: the cut falls at the same place on
+every request, so switching it on writes the cache whole once, and each
+new turn then writes again only the turn that has just ended. Each
+trimmed request, and each reply while it is on, adds a line to
+`trim-thinking.jsonl` beside the switch with the bytes cut and the
+cache reads and writes, which say whether it holds to that.
+
 ## Keeping the Head
 
 pi sends a session's prompt and tools in the system message that leads
@@ -682,6 +702,9 @@ and keeps sessions its own way:
 - `ceiling.ts`: which sessions hold their summary to a ceiling, while
   it is on trial.
 - `kept-request.ts`: the last request, kept on disk across a restart.
+- `trim.ts`: leaving ended turns' thinking out of the switched
+  sessions' requests, with what the cut is in
+  `lib/compaction/trim-thinking.ts`.
 - `head.ts`: the session's first head, put back ahead of each request,
   with what changed in `lib/internal/session/first-head.ts`.
 - `pi-summary.ts`: the `pi` provider, pi's own summariser.
