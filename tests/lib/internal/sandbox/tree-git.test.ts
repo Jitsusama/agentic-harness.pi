@@ -15,7 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnExec } from "../../../../lib/core/exec/index.ts";
 import {
@@ -394,6 +394,25 @@ describe("git that pi runs outside the sandbox", () => {
 		expect(
 			gitRun(beside, ["status"], fenced),
 			"a repository elsewhere on the room",
+		).toMatchObject({ refused: expect.stringContaining("doesn't keep") });
+	});
+
+	// WCJQSG, 2 December: a room lane's review round refused World's tree
+	// at /world/home/world/trees, where World's own layout keeps them.
+	it("accepts World's own layout on a room, its repository and trees", async () => {
+		const room = join(home, "room");
+		mkdirSync(join(room, "world.git", "objects"), { recursive: true });
+		const world = repository("room/home/world/git");
+		const lane = join(room, "home", "world", "trees", "round", "src");
+		mkdirSync(dirname(lane), { recursive: true });
+		await git(world, "worktree", "add", "-q", "--detach", lane);
+		const fenced = rules({ fenced: true, room });
+		expect(gitRun(lane, ["status"], fenced)).toMatchObject({
+			args: expect.arrayContaining(["status"]),
+		});
+		expect(
+			gitRun(repository("room/home/other"), ["status"], fenced),
+			"another folder of the room's home",
 		).toMatchObject({ refused: expect.stringContaining("doesn't keep") });
 	});
 
