@@ -25,8 +25,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type Gitlinks,
 	KEPT_CLOSED,
-	nestedGits,
-} from "../../../../lib/internal/sandbox/nested-gits.ts";
+} from "../../../../lib/internal/sandbox/index-gitlinks.ts";
+import { nestedGits } from "../../../../lib/internal/sandbox/nested-gits.ts";
 import { gitRun } from "../../../../lib/internal/sandbox/tree-git.ts";
 import {
 	disposeRepo,

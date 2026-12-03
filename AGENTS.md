@@ -250,7 +250,8 @@ rules, and where it doesn't yet.
   sets, under which a killed host can't be given 1 (`givesNoCore`),
   a git built without its fsmonitor daemon (`gitHasTheDaemon`), a
   `/tmp` the run may write (the sandbox grants only `TMPDIR`), a
-  git that doesn't translate what it says (`gitTranslates`), or a
+  git that doesn't translate what it says (`gitTranslates`), a C
+  compiler (`compiles`), a tmpfs the run may write (`tmpfs`), or a
   platform. The browser lane fails without
   a Chrome rather than skipping.
 - **Sleeps:** a fixed sleep in a test says why in a comment. The

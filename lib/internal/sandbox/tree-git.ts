@@ -53,12 +53,10 @@ import {
 	namedHomeDoubt,
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
+import { type Gitlinks, KEPT_CLOSED, keptAhead } from "./index-gitlinks.ts";
 import { landsAt } from "./leads-to.ts";
 import {
 	entersRegardless,
-	type Gitlinks,
-	KEPT_CLOSED,
-	keptAhead,
 	keptOut,
 	NOT_ENTERED,
 	NOT_STASHED,

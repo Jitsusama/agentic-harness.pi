@@ -1,0 +1,510 @@
+/**
+ * Reads the gitlinks an index names, for the guard that keeps pi's git
+ * out of a repository a command made inside the one it runs in
+ * (`nested-gits.ts`).
+ *
+ * They are read with git itself, so that nothing here reads an index
+ * otherwise than git will, and a sparse index is listed as it stands:
+ * a folder it keeps closed is one entry, and git is told to open none
+ * (`KEPT_CLOSED`).
+ *
+ * A listing is kept while the index file stands unchanged and its
+ * stamp is past its clock's tick. The stamp is read only once the file
+ * is written out, so that no write can pass under it, or names the
+ * file's bytes where writing it out isn't known to help (`stampOf`).
+ * Listing a large index takes seconds, and pi has one loop: a git pi
+ * runs and waits for has them read ahead, off that loop
+ * (`keptAhead`), so the look that follows finds them kept.
+ */
+
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+	closeSync,
+	constants,
+	fstatSync,
+	fsyncSync,
+	lstatSync,
+	openSync,
+	readdirSync,
+	readSync,
+	statfsSync,
+} from "node:fs";
+import { open } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { errnoOf } from "../files/errno.ts";
+
+/**
+ * The paths an index names as gitlinks, for the repository `naming`
+ * names to git, or nothing when they couldn't be read. With them, each
+ * ending in a slash as no gitlink's path does, come the folders a
+ * sparse index keeps closed.
+ */
+export type Gitlinks = (
+	naming: readonly string[],
+	gitDir: string,
+) => readonly string[] | undefined;
+
+/**
+ * What git is told where an index keeps folders closed: to leave each
+ * closed whatever stands at it in the working tree. Git otherwise
+ * opens a closed folder that stands there, reading every tree under
+ * every closed folder, and enters a repository a tree names inside it:
+ * one put there after the look, where an index a command wrote keeps
+ * a folder closed whose tree names a gitlink (lab 15 on git 2.56.1;
+ * council 000009 on #2679, F1, F10, F15, F18). The listing is told it
+ * too, so what stands in the folder git takes for its working tree,
+ * pi's own for a checkout, opens nothing (F7, F17).
+ */
+export const KEPT_CLOSED = [
+	"-c",
+	"sparse.expectFilesOutsideOfPatterns=true",
+] as const;
+
+/** How long the reading of an index may take. */
+const LISTING_MS = 60_000;
+
+/**
+ * Git's listing of an index, cut to its gitlinks before it reaches pi:
+ * an index of millions of entries is hundreds of megabytes otherwise.
+ * Git ends each entry with a NUL and spells its name as it is, so the
+ * two are swapped for grep to read an entry as a line, a newline in a
+ * name arriving as a NUL, which grep is told to take as text. A git
+ * that fails says so on a line no entry can be, since each starts with
+ * its mode.
+ *
+ * A sparse index is listed as it stands, a folder it keeps closed as
+ * one entry. Opening them has git read every tree under each, which in
+ * a World tree on optimus, whose trees aren't all on disk, hadn't
+ * ended after two minutes where this takes a twentieth of a second
+ * (85PKB2's measure, 3 December).
+ */
+const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -e '^160000 ' -e '^040000 ' -e '^FAILED$'`;
+
+/** Bytes as the text they spell, or nothing where they spell none. */
+export function textOf(bytes: Uint8Array): string | undefined {
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Git's own listing, with this process's environment: the whole index
+ * by names from the top, whatever folder pi stands in.
+ */
+export const listed: Gitlinks = (naming) => {
+	const ran = spawnSync("sh", listing(naming), {
+		timeout: LISTING_MS,
+		stdio: ["ignore", "pipe", "ignore"],
+	});
+	return linksOf(ran.status, ran.stdout);
+};
+
+/** The shell's words for the listing of the repository `naming` names. */
+const listing = (naming: readonly string[]) => [
+	"-c",
+	LISTING,
+	"pi-gitlinks",
+	"--no-pager",
+	"-c",
+	"core.fsmonitor=false",
+	...KEPT_CLOSED,
+	...naming,
+	"ls-files",
+	"--sparse",
+	"--stage",
+	"--full-name",
+	"-z",
+	"--",
+	":/",
+];
+
+/**
+ * The most a listing made ahead may write: what the synchronous one's
+ * buffer holds, so an index naming more gitlinks than that gets the
+ * one answer from both, none.
+ */
+const LISTING_BYTES = 1024 * 1024;
+
+/**
+ * The same listing made off pi's loop, or nothing when it couldn't be:
+ * it failed, wrote more than {@link LISTING_BYTES}, or ran past
+ * {@link LISTING_MS}. The shell runs in a process group of its own,
+ * which is ended whole: its own end would leave git and the filters
+ * running and holding the pipe this waits on (council 000006 on #2675,
+ * F1, F14, F15, F21).
+ */
+function listedAhead(
+	naming: readonly string[],
+): Promise<readonly string[] | undefined> {
+	return new Promise((resolve) => {
+		const chunks: Buffer[] = [];
+		let size = 0;
+		const child = spawn("sh", listing(naming), {
+			detached: true,
+			stdio: ["ignore", "pipe", "ignore"],
+		});
+		const end = (links: readonly string[] | undefined) => {
+			clearTimeout(clock);
+			resolve(links);
+		};
+		const stop = () => {
+			try {
+				if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+			} catch {
+				// Gone already.
+			}
+			end(undefined);
+		};
+		const clock = setTimeout(stop, LISTING_MS);
+		// No pipe where the shell couldn't start: `error` says so.
+		child.stdout?.on("data", (chunk: Buffer) => {
+			size += chunk.length;
+			if (size > LISTING_BYTES) stop();
+			else chunks.push(chunk);
+		});
+		child.on("error", () => end(undefined));
+		child.on("close", (status) => end(linksOf(status, Buffer.concat(chunks))));
+	});
+}
+
+/** The gitlinks a listing that ended with `status` wrote as `stdout`. */
+function linksOf(
+	status: number | null,
+	stdout: Uint8Array,
+): readonly string[] | undefined {
+	// grep answers 1 when no line matched: git ran and named none.
+	if (status === 1) return [];
+	if (status !== 0) return undefined;
+	// A name that isn't text can't be looked for as git will look for it.
+	const text = textOf(stdout);
+	if (text === undefined) return undefined;
+	const paths: string[] = [];
+	for (const line of text.split("\n")) {
+		if (line === "") continue;
+		const tab = line.indexOf("\t");
+		if (tab < 0) return undefined;
+		const path = line.slice(tab + 1).replaceAll("\0", "\n");
+		// The mode says which it is, and the slash says it on: an index a
+		// command wrote can name a gitlink with one, which git never does.
+		if (line.startsWith("040000 ") !== closed(path)) return undefined;
+		paths.push(path);
+	}
+	return paths;
+}
+
+/** How many indexes' gitlinks are kept, the oldest read going first. */
+const KEPT = 256;
+
+/** The gitlinks last read from each index, with the index file as it stood. */
+const kept = new Map<string, { stamp: string; links: readonly string[] }>();
+
+/**
+ * How an index is opened to be stamped: itself, never what a link
+ * leads to, never waited for, as a pipe put in its place would be,
+ * and never taken as pi's terminal, as a terminal put there would be.
+ */
+const STAMPED =
+	constants.O_RDONLY |
+	constants.O_NOFOLLOW |
+	constants.O_NONBLOCK |
+	constants.O_NOCTTY;
+
+/**
+ * The filesystems, by the type `statfs` gives, on which a file written
+ * out has its next write through a mapping change its times: ext4
+ * (lab on a cloud room, 3 December) and btrfs, optimus's. On tmpfs no
+ * write-out helps, since nothing is written anywhere: a mapped write
+ * there changed no time before or after one (the same lab; council
+ * 000007 on #2678, F1, F17). Any other counts as tmpfs does until a
+ * lab says otherwise.
+ */
+const WRITTEN_OUT = new Set([0xef53, 0x9123683e]);
+
+/** Whether writing out the file at `index` has its next write change its times. */
+function writeOutTells(index: string): boolean {
+	try {
+		return WRITTEN_OUT.has(statfsSync(index).type);
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The bytes of the plain file open at `file`, `size` long, as a hash,
+ * or nothing where it holds more or fewer by now.
+ */
+function bytesOf(file: number, size: number): string | undefined {
+	const bytes = Buffer.alloc(size + 1);
+	let read = 0;
+	while (read < bytes.length) {
+		const more = readSync(file, bytes, read, bytes.length - read, read);
+		if (more === 0) break;
+		read += more;
+	}
+	if (read !== size) return undefined;
+	return createHash("sha256").update(bytes.subarray(0, size)).digest("hex");
+}
+
+/**
+ * The index file as it stands, which a write of any kind changes;
+ * `absent` where there is none, and nothing where what stands there
+ * isn't a plain file or can't be looked at: git reads an index through
+ * a link, and a link's own stamp says nothing of what it leads to.
+ *
+ * The file is written out to disk first. A write through a shared
+ * mapping changes a file's times only when it first dirties a page: a
+ * command that dirtied the index's pages before a look could change
+ * what they hold afterwards, for as long as the kernel left them
+ * unwritten, under the stamp the look had read (lab on ext4, 3
+ * December; council 000006 on #2675, F17). Writing the file out has
+ * the next write to any page change the times again, so a stamp read
+ * after it, whose change time lies before `now`, taken before the
+ * call, stands for what the file holds until it changes.
+ *
+ * That holds only where a write-out is known to tell
+ * ({@link WRITTEN_OUT}). Anywhere else the stamp of an index too small
+ * to read ahead names its bytes as well, which no write of any kind
+ * passes under, and a large one's is `never` kept: its bytes would
+ * take as long to read as its listing.
+ */
+function stampOf(index: string, now: number): Stamp | undefined {
+	let file: number;
+	try {
+		file = openSync(index, STAMPED);
+	} catch (error) {
+		const code = errnoOf(error);
+		return code === "ENOENT" || code === "ENOTDIR"
+			? { says: "absent", settled: false }
+			: undefined;
+	}
+	try {
+		// Only a plain file is written out or read: what else a command
+		// put there is no index, and needn't be asked to do anything.
+		if (!fstatSync(file).isFile()) return undefined;
+		const tells = writeOutTells(index);
+		if (tells) fsyncSync(file);
+		const found = fstatSync(file, { bigint: true });
+		const times = `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`;
+		const settled =
+			BigInt(Math.floor(now)) * 1_000_000n - found.ctimeNs > SETTLED_NS;
+		if (tells) return { says: times, settled };
+		if (found.size >= LARGE)
+			return { says: times, settled: false, never: true };
+		const bytes = bytesOf(file, Number(found.size));
+		return bytes === undefined
+			? { says: times, settled: false }
+			: { says: `${times}:${bytes}`, settled };
+	} catch {
+		return undefined;
+	} finally {
+		closeSync(file);
+	}
+}
+
+/**
+ * Has the index file written out off pi's loop, which for a large one
+ * just written takes as long as the write, so the look's own stamp
+ * finds nothing left to write. What stands there is the look's to say.
+ */
+async function writtenOut(index: string): Promise<void> {
+	try {
+		const file = await open(index, STAMPED);
+		try {
+			if ((await file.stat()).isFile()) await file.sync();
+		} finally {
+			await file.close();
+		}
+	} catch {
+		// Absent, a link or no plain file: `stampOf` says which.
+	}
+}
+
+/**
+ * An index file's stamp, and whether it is old enough to stand for
+ * what the file holds: a file written twice inside one tick of its
+ * filesystem's clock, in place and to the same size, keeps its stamp.
+ * Once the clock has passed the tick a stamp was made in, any later
+ * write makes another, so only a stamp older than {@link SETTLED_NS}
+ * at the look names one reading (council 000002 on #2670, F9). The
+ * change time is the one read, which a command can't set.
+ */
+interface Stamp {
+	readonly says: string;
+	readonly settled: boolean;
+	/** Set where no stamp of this index is ever kept under. */
+	readonly never?: true;
+}
+
+/**
+ * How old a stamp must be before a reading is kept under it: a tenth
+ * of a second. The filesystems pi's repositories live on (ext4, xfs,
+ * btrfs, zfs, apfs) tick every hundredth or finer, and a longer wait
+ * would have a large index listed twice after each write.
+ */
+const SETTLED_NS = 100_000_000n;
+
+/**
+ * Whether the index in `gitDir` may keep its entries in a file beside
+ * it (a split index), which the index file's stamp says nothing of.
+ */
+function split(gitDir: string): boolean {
+	try {
+		return readdirSync(gitDir).some((name) => name.startsWith("sharedindex."));
+	} catch {
+		return true;
+	}
+}
+
+/** Whether anything stands at `path`, read as nothing only where nothing can. */
+function stands(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch (error) {
+		const code = errnoOf(error);
+		return code !== "ENOENT" && code !== "ENOTDIR";
+	}
+}
+
+/** Whether `path` is a folder a sparse index keeps closed, as a listing names one. */
+const closed = (path: string) => path.endsWith("/");
+
+/**
+ * The gitlinks of the index in `gitDir`, whose working folder is
+ * `top`, or nothing when they can't be read.
+ *
+ * A sparse index keeps a folder closed as one entry, and what git
+ * wrote that way holds no gitlink. A command can write an index of its
+ * own, though, whose closed folder's tree names one, and git opens a
+ * closed folder once it stands in the working tree. So the first
+ * closed folder that stands there is answered as `shut`, at each look:
+ * what git would find inside can't be read without opening every
+ * closed folder, and a git told to leave it closed would pass over
+ * what the person changed there. Where none stands, the answer says
+ * whether any is `closed`, for git to be told to open none
+ * ({@link KEPT_CLOSED}).
+ */
+export function gitlinksOf(
+	top: string,
+	gitDir: string,
+	naming: readonly string[],
+	list: Gitlinks,
+	now: number,
+):
+	| { readonly links: readonly string[]; readonly closed: boolean }
+	| { readonly shut: string }
+	| undefined {
+	const listed = asStands(gitDir, naming, list, now);
+	if (listed === undefined) return undefined;
+	if (!listed.some(closed)) return { links: listed, closed: false };
+	const shut = listed.find((path) => closed(path) && stands(join(top, path)));
+	if (shut !== undefined) return { shut: shut.slice(0, -1) };
+	return { links: listed.filter((path) => !closed(path)), closed: true };
+}
+
+/**
+ * What the index in `gitDir` lists as it stands, read again only when
+ * the index file has changed, or nothing when it can't be read.
+ */
+function asStands(
+	gitDir: string,
+	naming: readonly string[],
+	list: Gitlinks,
+	now: number,
+): readonly string[] | undefined {
+	const index = join(gitDir, "index");
+	const stamp = stampOf(index, now);
+	if (stamp === undefined) return undefined;
+	// No index holds no entry, and git would make one to list it.
+	if (stamp.says === "absent") return [];
+	if (split(gitDir)) return list(naming, gitDir);
+	const last = kept.get(index);
+	if (last?.stamp === stamp.says) return last.links;
+	const links = list(naming, gitDir);
+	if (links === undefined) return undefined;
+	kept.delete(index);
+	if (stamp.settled) keep(index, stamp.says, links);
+	return links;
+}
+
+/** Keeps `links` as what the index file at `index` held under `stamp`. */
+function keep(index: string, stamp: string, links: readonly string[]): void {
+	kept.delete(index);
+	kept.set(index, { stamp, links });
+	const oldest = kept.keys().next().value;
+	if (kept.size > KEPT && oldest !== undefined) kept.delete(oldest);
+}
+
+/**
+ * The size an index is read ahead from, 4 MiB: the look lists a
+ * smaller one in a few milliseconds, less than a reading ahead costs
+ * the git that waits for it. World's index on a cloud room is hundreds
+ * of megabytes and took over a second; on optimus it is 1.5 MB
+ * (council 000006 on #2675, F4, F13, F19, F23).
+ */
+const LARGE = 4 * 1024 * 1024;
+
+/** Whether the index file at `index` is large enough to read ahead. */
+function large(index: string): boolean {
+	try {
+		const found = lstatSync(index);
+		return found.isFile() && found.size >= LARGE;
+	} catch {
+		return false;
+	}
+}
+
+/** The readings ahead under way, by index file, which gits asked together share. */
+const reading = new Map<string, Promise<boolean>>();
+
+/**
+ * Reads the gitlinks of the index in `gitDir` off pi's loop and keeps
+ * them, so a look that follows while the index stands unchanged lists
+ * nothing itself. Whether they were kept: where they weren't, since
+ * the index is small, split, isn't a plain file or couldn't be listed,
+ * the look reads it as it always did. A stamp its clock hasn't ticked
+ * past is waited out first, as one is just after pi's own git wrote
+ * the index. Gits asked together wait on one reading (F2, F22).
+ */
+export function keptAhead(
+	gitDir: string,
+	naming: readonly string[],
+): Promise<boolean> {
+	const index = join(gitDir, "index");
+	if (!large(index)) return Promise.resolve(false);
+	const under = reading.get(index);
+	if (under !== undefined) return under;
+	const made = readAhead(index, gitDir, naming).finally(() =>
+		reading.delete(index),
+	);
+	reading.set(index, made);
+	return made;
+}
+
+/** The reading {@link keptAhead} makes of one large index. */
+async function readAhead(
+	index: string,
+	gitDir: string,
+	naming: readonly string[],
+): Promise<boolean> {
+	await writtenOut(index);
+	let stamp = stampOf(index, Date.now());
+	if (stamp?.never) return false;
+	if (stamp !== undefined && stamp.says !== "absent" && !stamp.settled) {
+		await wait(Number(SETTLED_NS / 1_000_000n) + 20);
+		stamp = stampOf(index, Date.now());
+	}
+	if (stamp === undefined || !stamp.settled || split(gitDir)) return false;
+	if (kept.get(index)?.stamp === stamp.says) return true;
+	const links = await listedAhead(naming);
+	if (links === undefined) return false;
+	// Kept only where the index still stands as it was stamped: the look
+	// would pass over any other, and it would push out one worth keeping.
+	if (stampOf(index, Date.now())?.says !== stamp.says) return false;
+	keep(index, stamp.says, links);
+	return true;
+}
