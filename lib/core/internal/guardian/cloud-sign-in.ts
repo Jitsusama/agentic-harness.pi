@@ -7,24 +7,24 @@
  * kubectl run as that account for callers who can't read it, a caller
  * gets the token back by asking the tool for it (`gcloud auth
  * print-access-token`), by pointing the tool somewhere that receives it
- * (a proxy or an endpoint set with `gcloud config set`), or by having
- * the tool start something local (an editor, an interactive shell, a
- * component's installer, git). These are the ways known here. It is a
- * list, so it holds only what it names: a way it misses passes, and
- * what closes those is a door that puts the token on each request
- * itself and never runs the tool with it.
+ * (a proxy or an endpoint set with `gcloud config set`, a `--server`),
+ * by having the tool start something local (an editor, an interactive
+ * shell, a component's installer, git, ssh with a flag of the caller's),
+ * or by having it serve the account's reach on a local port (`kubectl
+ * proxy`). These are the ways known here. It is a list, so it holds
+ * only what it names: a way it misses passes, and what closes those is
+ * a door that puts the token on each request itself and never runs the
+ * tool with it.
  *
- * A group is looked for among a call's first words: every word that
- * may be a flag's value, and the first that can't be. So `gcloud
- * --project x auth print-access-token` is found, and `gcloud compute
- * instances describe auth` isn't. A value that reads as a group is
- * refused in its place; written `--flag=value` it reads as itself.
+ * It judges one reading of a call (cloud-readings.ts): words with
+ * nothing left to choose, where no word that isn't a flag is a flag's
+ * value. A door asks it of every reading, so `gcloud auth --project
+ * list print-access-token` is refused for the reading the program
+ * takes, and `gcloud compute instances describe auth` isn't.
  */
 
-import { programName } from "./cloud-shell.ts";
-
-/** gcloud's release tracks, which come before a group's name. */
-const TRACK = /^(alpha|beta|preview)$/;
+import { hasFlag, type ReadingParts, readingParts } from "./cloud-readings.ts";
+import { GCLOUD_TRACK } from "./production-cloud-gate.ts";
 
 /** What `gcloud config set` and `unset` may change: where calls point. */
 const POINTING = new Set([
@@ -60,79 +60,43 @@ const LOCAL_GROUPS = new Set([
 	"docker",
 ]);
 
+/** gcloud's commands that run this machine's ssh or scp. */
+const SSH = /^(ssh|scp|copy-files)$/;
+
 /**
- * Why a program run with `argv`, its own name first, isn't run where
- * the sign-in is kept from its caller, or nothing where no way known
- * here hands it over.
+ * `kubectl config` subcommands that read, or that point kubectl at a
+ * context it already holds. The rest write the settings every later
+ * call is read by: a renamed context hides its cluster from a judge
+ * that knows production by a context's name, `set-cluster` sends the
+ * token to another server, and `set-credentials` names a program to
+ * run for a token.
  */
-export function handsOverSignIn(argv: readonly string[]): string | undefined {
-	const program = programName(argv[0] ?? "");
-	const words = argv.slice(1);
-	if (program === "gcloud") return gcloudHandsOver(words);
-	if (program === "kubectl") return kubectlHandsOver(words);
+const KUBE_CONFIG_PASSES = new Set([
+	"view",
+	"get-contexts",
+	"get-clusters",
+	"get-users",
+	"current-context",
+	"use-context",
+]);
+
+/**
+ * Why a program run with the words of `reading`, its own name first,
+ * isn't run where the sign-in is kept from its caller, or nothing where
+ * no way known here hands it over.
+ */
+export function handsOverSignIn(
+	reading: readonly string[],
+): string | undefined {
+	const parts = readingParts(reading);
+	if (parts.program === "gcloud") return gcloudHandsOver(parts);
+	if (parts.program === "kubectl") return kubectlHandsOver(parts);
 	return undefined;
 }
 
-/**
- * A call's words that aren't flags, each with whether it may be a
- * flag's value: the word straight after a flag written with no `=`.
- * Past a `--` every word is the command's own, so a group named
- * there is still found; gcloud 594 refuses a `--` before its command,
- * and a tool that took one would be read the same way.
- */
-function bareWords(
-	words: readonly string[],
-): { word: string; at: number; maybeValue: boolean }[] {
-	const bare: { word: string; at: number; maybeValue: boolean }[] = [];
-	let after = false;
-	let own = false;
-	for (const word of words) {
-		if (word === "--" && !own) {
-			own = true;
-			after = false;
-			continue;
-		}
-		if (!own && word.startsWith("-") && word !== "-") {
-			after = !word.includes("=");
-			continue;
-		}
-		bare.push({ word, at: bare.length, maybeValue: after });
-		after = false;
-	}
-	return bare;
-}
-
-/**
- * Where a call's command may start: each word that may be a flag's
- * value, and the first that can't be.
- */
-function starts(
-	bare: readonly { word: string; at: number; maybeValue: boolean }[],
-): number[] {
-	const found: number[] = [];
-	for (const { at, maybeValue } of bare) {
-		found.push(at);
-		if (!maybeValue) break;
-	}
-	return found;
-}
-
-/** A gcloud call's group is read past any track that comes before it. */
-function gcloudHandsOver(words: readonly string[]): string | undefined {
-	const bare = bareWords(words);
-	for (const at of starts(bare)) {
-		const rest = bare
-			.slice(at)
-			.map((entry) => entry.word)
-			.filter((word) => !TRACK.test(word));
-		const why = gcloudGroupHandsOver(rest);
-		if (why) return why;
-	}
-	return undefined;
-}
-
-/** Why a gcloud command, its group first, hands the sign-in over. */
-function gcloudGroupHandsOver(path: readonly string[]): string | undefined {
+/** Why a gcloud command, read past any track, hands the sign-in over. */
+function gcloudHandsOver(parts: ReadingParts): string | undefined {
+	const path = parts.path.filter((word) => !GCLOUD_TRACK.test(word));
 	const [group, verb, third] = path;
 	if (group === undefined) return undefined;
 	if (group === "auth") {
@@ -144,15 +108,39 @@ function gcloudGroupHandsOver(path: readonly string[]): string | undefined {
 	if (LOCAL_GROUPS.has(group)) {
 		return group === "components" && verb === "list"
 			? undefined
-			: `\`gcloud ${group}\` starts a program on this machine or rewrites the tool`;
+			: "this group of gcloud's starts a program on this machine or rewrites the tool";
 	}
-	if (group === "source" && path.includes("clone")) {
+	if (group === "source" && verb === "repos" && third === "clone") {
 		return "`gcloud source repos clone` runs git with the sign-in as its credential";
 	}
-	if (group === "sql" && path.includes("connect")) {
+	if (group === "sql" && verb === "connect") {
 		return "`gcloud sql connect` starts a database client on this machine, which can run a shell";
 	}
-	return undefined;
+	if (group === "sql" && verb === "generate-login-token") {
+		return "`gcloud sql generate-login-token` prints a token of the sign-in's";
+	}
+	const command = path.slice(1, 4);
+	if (command.includes("config-ssh")) {
+		return "`gcloud compute config-ssh` rewrites the ssh settings of the account that keeps the sign-in";
+	}
+	return command.some((word) => SSH.test(word))
+		? gcloudSshHandsOver(parts)
+		: undefined;
+}
+
+/**
+ * gcloud's ssh and scp run this machine's own, as the account that
+ * keeps the sign-in. A plain login or a `--command` runs on the far
+ * machine; a flag handed to ssh itself (`-oProxyCommand=...`) runs a
+ * program on this one.
+ */
+function gcloudSshHandsOver(parts: ReadingParts): string | undefined {
+	const handed =
+		parts.flags.some((flag) => /^--(ssh|scp)-flag(=|$)/.test(flag)) ||
+		(parts.after[0] ?? "").startsWith("-");
+	return handed
+		? "a flag handed to this machine's ssh or scp (`--ssh-flag`, or one straight after `--`) can start a program here; a login or a `--command` takes none"
+		: undefined;
 }
 
 function gcloudConfigHandsOver(
@@ -166,20 +154,40 @@ function gcloudConfigHandsOver(
 	if (verb === "set" || verb === "unset") {
 		return third !== undefined && POINTING.has(third)
 			? undefined
-			: "`gcloud config set` of anything but a project, zone or region can send the token through a proxy or to another endpoint";
+			: "`gcloud config set` and `unset` of anything but a project, zone, region or cluster can send the token through a proxy or to another endpoint";
 	}
 	if (verb === "configurations") {
 		return third === undefined || CONFIGURATION_READS.has(third)
 			? undefined
 			: "`gcloud config configurations` swaps the settings every later call is read by";
 	}
-	return `\`gcloud config ${verb}\` isn't a read of the settings`;
+	return "`gcloud config` is asked for something other than a read of the settings";
 }
 
-function kubectlHandsOver(words: readonly string[]): string | undefined {
-	const bare = bareWords(words);
-	const edits = starts(bare).some((at) => bare[at]?.word === "edit");
-	return edits
-		? "`kubectl edit` opens an editor on this machine, which can run a shell"
+function kubectlHandsOver(parts: ReadingParts): string | undefined {
+	const [verb, second] = parts.path;
+	// `-s` is kubectl's one short flag with an s: alone, with `=`, with
+	// its value run on, or in a cluster of short flags.
+	const serves =
+		hasFlag(parts.flags, "--server") ||
+		parts.flags.some((flag) => /^-[A-Za-z]*s/.test(flag));
+	if (serves) {
+		return "`kubectl --server` sends the sign-in's token to a server of the caller's choosing";
+	}
+	if (verb === "edit" || second === "edit-last-applied") {
+		return "`kubectl edit` opens an editor on this machine, which can run a shell";
+	}
+	if (hasFlag(parts.flags, "--edit")) {
+		return "`kubectl --edit` opens an editor on this machine, which can run a shell";
+	}
+	if (verb === "proxy") {
+		return "`kubectl proxy` serves the account's reach on a port of this machine, past this door";
+	}
+	if (verb !== "config") return undefined;
+	if (second !== undefined && !KUBE_CONFIG_PASSES.has(second)) {
+		return "`kubectl config` writes other than `use-context` change the settings every later call is read by, or name a server or a program for the token";
+	}
+	return second === "view" && hasFlag(parts.flags, "--raw")
+		? "`kubectl config view --raw` prints the credentials kubectl keeps"
 		: undefined;
 }

@@ -124,7 +124,7 @@ const GCLOUD_ACCESS =
 	/^(iam|keys|ssh-keys|keyrings|kms|service-accounts|roles|os-login|api-keys|hmac|users)$/;
 
 /** gcloud's release tracks, which come before a product's name. */
-const GCLOUD_TRACK = /^(alpha|beta|preview)$/;
+export const GCLOUD_TRACK = /^(alpha|beta|preview)$/;
 
 /**
  * How many words past the product a gcloud command's own verb may be:
@@ -169,7 +169,7 @@ const SECOND_READS: Readonly<Record<string, Readonly<Record<string, RegExp>>>> =
  * the command's own. Any other flag written without `=` is taken to hold
  * the next word, which errs toward asking.
  */
-const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
+export const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
 	gcloud: new Set([
 		"-q",
 		"--quiet",
@@ -323,6 +323,21 @@ export function cloudCallsFound(command: string): CloudCallFound[] {
 	}));
 }
 
+/**
+ * Each call this gate finds in `command`, in the order found, by its
+ * program and whether it only reads, whatever project it reaches. A
+ * door that judges a change by what it names asks this first, since a
+ * read needs to name nothing.
+ */
+export function cloudCallReads(
+	command: string,
+): { program: string; read: boolean }[] {
+	return cloudCalls(command).map((call) => ({
+		program: call.program,
+		read: isRead(call),
+	}));
+}
+
 /** One cloud program's call: its program, its words after, as written. */
 interface CloudCall {
 	readonly program: string;
@@ -385,24 +400,38 @@ function isCloudProgram(word: ShellWord): boolean {
 	return !word.text.includes("/") || /(^|\/)bin\/[^/]+$/.test(word.text);
 }
 
-/** Where a call points without naming it, from the ambient config. */
+/**
+ * Where a call points without naming it, from the ambient config. A
+ * call names where it goes only by a flag that holds something: one
+ * with an empty value, or standing past a `--` where it is a word of
+ * the command's own, leaves the tool on what it points at, so the call
+ * is judged by that as well.
+ */
 function pointedAt(
 	call: CloudCall,
 	ambient: CloudAmbient | undefined,
 ): string[] {
 	const pointed: string[] = [];
-	const has = (flag: RegExp) => call.words.some((w) => flag.test(w));
+	const end = call.words.indexOf("--");
+	const own = end < 0 ? call.words : call.words.slice(0, end);
+	const names = (flag: RegExp) =>
+		own.some((word, at) => {
+			const [name, ...value] = word.split("=");
+			if (!flag.test(name ?? "")) return false;
+			const held = value.length > 0 ? value.join("=") : (own[at + 1] ?? "");
+			return held !== "" && !held.startsWith("-");
+		});
 	if (
 		GCLOUD_PROJECT_PROGRAMS.has(call.program) &&
 		ambient?.gcloudProject &&
-		!has(/^(--project|--project_id|-p)(=|$)/)
+		!names(/^(--project|--project_id|-p)$/)
 	) {
 		pointed.push(ambient.gcloudProject);
 	}
 	if (
 		KUBE_PROGRAMS.has(call.program) &&
 		ambient?.kubeContext &&
-		!has(/^(--context|--kube-context)(=|$)/)
+		!names(/^(--context|--kube-context)$/)
 	) {
 		pointed.push(ambient.kubeContext);
 	}

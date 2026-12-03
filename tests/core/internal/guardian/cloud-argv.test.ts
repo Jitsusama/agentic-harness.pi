@@ -140,20 +140,30 @@ describe("a program's arguments judged as the gate judges a command", () => {
 		).toHaveLength(1);
 	});
 
-	it("answers as the gate does for the same call typed at a shell", () => {
-		for (const typed of [
-			"gcloud compute instances delete x --project acme-prod --quiet",
-			"gcloud compute ssh h --project acme-prod",
-			"kubectl --context gke_acme-prod_us-east1_main delete ns x",
+	it.each([
+		["gcloud compute instances delete x --project acme-prod --quiet", 1, 1],
+		["gcloud compute ssh h --project acme-prod", 1, 0],
+		["kubectl --context gke_acme-prod_us-east1_main delete ns x", 1, 1],
+		[
 			"gcloud projects add-iam-policy-binding acme-prod --member user:a@b.c --role roles/owner",
-			"gcloud compute instances list --project acme-prod",
-			"kubectl exec pod -- gcloud projects delete acme-prod",
-		]) {
-			const typedFound = judgeProductionCloud(typed, JUDGEMENT);
-			const argvFound = judgeCloudArgv(typed.split(" "), JUDGEMENT);
-			expect(argvFound?.writes).toEqual(typedFound?.writes);
-			expect(argvFound?.grave).toEqual(typedFound?.grave);
-			expect(argvFound?.projects).toEqual(typedFound?.projects);
-		}
+			1,
+			1,
+		],
+		["kubectl exec pod -- gcloud projects delete acme-prod", 2, 1],
+	])(
+		"finds in %s what the gate finds in it typed at a shell",
+		(typed, writes, grave) => {
+			const found = judgeCloudArgv(typed.split(" "), JUDGEMENT);
+			expect(found?.projects).toEqual(["acme-prod"]);
+			expect(found?.writes).toHaveLength(writes);
+			expect(found?.grave).toHaveLength(grave);
+			expect(found).toEqual(judgeProductionCloud(typed, JUDGEMENT));
+		},
+	);
+
+	it("finds nothing in a read, as the gate finds nothing in it typed", () => {
+		const typed = "gcloud compute instances list --project acme-prod";
+		expect(judgeCloudArgv(typed.split(" "), JUDGEMENT)).toBeNull();
+		expect(judgeProductionCloud(typed, JUDGEMENT)).toBeNull();
 	});
 });

@@ -4,34 +4,35 @@
  * the arguments the program is about to get
  * (extensions/production-cloud-guardian/door.ts says the whole of it):
  *
- *   node scripts/pi-cloud-judge.ts [--list FILE] [--record FILE]
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+ *     scripts/pi-cloud-judge.ts --list FILE --record FILE [--caller NAME]
  *     -- PROGRAM [ARGUMENT...]
  *
  * It exits 0 when the program may run, 1 when the call deletes, or
  * changes access or keys, in a production project, or would hand the
- * sign-in itself to its caller, and 2 when it can't judge: asked wrongly, or a list of production projects it can't read
- * whole. A caller runs the program only on 0. One line on stderr says
- * why not, or that a production change was recorded; stdout stays
- * empty but for `--help`. A change that can't be recorded still runs,
- * and stderr says the record failed. A record the caller names is
- * written in a folder that is already there; only the guard's own
- * record has its folder made.
+ * sign-in itself to its caller, and 2 when it can't judge. A caller
+ * runs the program only on 0: node's own failure to start the script
+ * is none of these and is no leave to run either. One line on stderr
+ * says why not, or that a production change was recorded; stdout stays
+ * empty but for `--help`.
+ *
+ * The record is the one thing the person it is for sees, since the
+ * line on stderr goes to the caller. So a change that can't be
+ * recorded isn't run, and a call that is refused or can't be judged
+ * is recorded too. The record's folder is never made here: a folder
+ * made wherever a word points never returns under /proc, where node's
+ * recursive mkdir retries without end.
  */
 
-import { appendFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync } from "node:fs";
 import {
 	DOOR_HELP,
 	doorAsked,
+	doorRecordLine,
 	doorVerdict,
 	recordedLine,
 } from "../extensions/production-cloud-guardian/door.ts";
-import {
-	recordLine,
-	recordPath,
-} from "../extensions/production-cloud-guardian/record.ts";
 import { readCloudAmbient } from "../lib/core/internal/guardian/cloud-ambient.ts";
-import { packageConfigPath } from "../lib/internal/paths.ts";
 
 /** The status of a call that mustn't run for what it does. */
 const REFUSED = 1;
@@ -39,42 +40,53 @@ const REFUSED = 1;
 /** The status of a call that couldn't be judged. */
 const UNJUDGED = 2;
 
-const asked = doorAsked(process.argv.slice(2));
-if ("help" in asked) {
-	process.stdout.write(DOOR_HELP);
-	process.exit(0);
+/** The judge's answer: its status, and what it says on each stream. */
+interface Answer {
+	readonly status: number;
+	readonly stdout?: string;
+	readonly stderr?: string;
 }
-if ("wrong" in asked) {
-	process.stderr.write(`pi-cloud-judge: ${asked.wrong}\n`);
-	process.exit(UNJUDGED);
-}
-const verdict = doorVerdict(
-	asked.argv,
-	asked.list ?? packageConfigPath(),
-	readCloudAmbient(),
-);
-if (!verdict.run) {
-	process.stderr.write(`${verdict.why}\n`);
-	process.exit(verdict.refused ? REFUSED : UNJUDGED);
-}
-if (verdict.recorded !== undefined) {
-	const record = asked.record ?? recordPath();
-	let kept = true;
-	try {
-		// A folder is made only for the guard's own record, under pi's
-		// state: making one wherever a caller points never returns under
-		// /proc, where node's recursive mkdir retries without end.
-		if (asked.record === undefined) {
-			mkdirSync(dirname(record), { recursive: true });
-		}
-		appendFileSync(record, `${recordLine(verdict.recorded, new Date())}\n`);
-	} catch {
-		// The change still runs, as it does past the guard in a session;
-		// the line below says the record is short of it.
-		kept = false;
+
+function judged(words: readonly string[]): Answer {
+	const asked = doorAsked(words);
+	if ("help" in asked) return { status: 0, stdout: DOOR_HELP };
+	if ("wrong" in asked) {
+		return { status: UNJUDGED, stderr: `pi-cloud-judge: ${asked.wrong}` };
 	}
-	process.stderr.write(
-		`${recordedLine(verdict.recorded)}${kept ? "" : ` It couldn't be written to ${record}.`}\n`,
-	);
+	const verdict = doorVerdict(asked.argv, asked.list, readCloudAmbient());
+	const line = doorRecordLine(verdict, asked.argv, new Date(), asked.caller);
+	let kept = true;
+	if (line !== undefined) {
+		try {
+			appendFileSync(asked.record, `${line}\n`);
+		} catch {
+			// Said below: what was to be recorded decides what that costs.
+			kept = false;
+		}
+	}
+	if (!verdict.run) {
+		return {
+			status: verdict.refused ? REFUSED : UNJUDGED,
+			stderr: `${verdict.why}${kept ? "" : " It couldn't be recorded."}`,
+		};
+	}
+	if (verdict.recorded === undefined) return { status: 0 };
+	return kept
+		? { status: 0, stderr: recordedLine(verdict.recorded) }
+		: {
+				status: UNJUDGED,
+				stderr: `Not run: this changes production cloud project ${verdict.recorded.projects.join(", ")}, and the record of it at ${asked.record} can't be written.`,
+			};
 }
-process.exit(0);
+
+let answer: Answer;
+try {
+	answer = judged(process.argv.slice(2));
+} catch {
+	// Whatever broke, the call wasn't judged, and that is all a caller
+	// is told: the error's own words may hold the call's.
+	answer = { status: UNJUDGED, stderr: "pi-cloud-judge: it failed to judge" };
+}
+if (answer.stdout !== undefined) process.stdout.write(answer.stdout);
+if (answer.stderr !== undefined) process.stderr.write(`${answer.stderr}\n`);
+process.exit(answer.status);

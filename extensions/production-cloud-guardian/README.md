@@ -73,48 +73,91 @@ last list read well.
 The guard reads the shell text of a session's command, so a call
 made by a script, an interpreter or a second pi never meets it.
 Where a machine keeps the cloud sign-in under an account of its
-own, and gcloud, bq and kubectl run as that account through one
-wrapper, the wrapper asks the same judgement of the words the
+own, and gcloud, gsutil, bq and kubectl run as that account through
+one wrapper, the wrapper asks the same judgement of the words the
 program is about to get, whatever started it:
 
 ```sh
-node scripts/pi-cloud-judge.ts --list FILE --record FILE -- gcloud compute instances delete x
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/pi-cloud-judge.ts \
+  --list FILE --record FILE --caller NAME -- gcloud compute instances delete x
 ```
 
 It exits 0 when the program may run, 1 when it mustn't and 2 when
 it can't judge, with one line on stderr; the wrapper runs the
-program only on 0. `door.ts` holds the judgement and
-`lib/core/internal/guardian/cloud-argv.ts` how the words are read.
+program only on 0. `door.ts` holds the judgement,
+`lib/core/internal/guardian/cloud-readings.ts` how the words are
+read and `cloud-sign-in.ts` the calls that hand the sign-in over.
 
-- **Runs:** a read, a call that reaches no production project, and
-  any other change in production, which it records in the file
-  `--record` names, or the guard's own record with none named.
-- **Refuses:** a delete or a change to access or keys in
-  production. A door has no screen, so it never asks, and no word
-  from a caller turns the refusal into a yes: the person runs such
-  a call themselves.
-- **Refuses, whatever the project:** a call that hands the kept
-  sign-in back to its caller or starts a local program as the
-  account that keeps it (`cloud-sign-in.ts`): gcloud's `auth`
-  group but `auth list`, `config config-helper`, a `config set` of
-  anything but a project, zone or region, a `config configurations`
-  write, `meta`, `interactive`, `components`, `init`, `feedback`,
-  `survey`, `emulators`, `docker`, `source repos clone` and
-  `sql connect`, and `kubectl edit`.
-- **Passes nothing** when the list at `--list` is missing,
-  half-saved, short an entry or empty, a read included: a session's
-  guard tells a person what it dropped, and a door has nobody to
-  tell.
-- **Reads where the tools point** from the environment it is run
-  in, so the wrapper runs it with the environment the program gets.
+A session's guard stops mistakes and asks a person when unsure. A
+door's caller chooses its words and nobody is there to ask, so it
+runs only what it can judge:
+
+- **Runs:** a read, a change that names a project or context
+  outside production, and any other change in production, which it
+  records in the file `--record` names.
+- **Refuses (1):** a delete or a change to access or keys in
+  production. No word from a caller turns the refusal into a yes:
+  the person runs such a call themselves.
+- **Refuses (1), whatever the project:** a call that hands the kept
+  sign-in back to its caller, sends it elsewhere, or starts a local
+  program as the account that keeps it. For gcloud: the `auth`
+  group but `auth list`, `config config-helper`, a `config set` or
+  `unset` of anything but a project, zone, region or cluster, a
+  `config configurations` write, `meta`, `interactive`,
+  `components`, `init`, `feedback`, `survey`, `emulators`,
+  `docker`, `source repos clone`, `sql connect`,
+  `sql generate-login-token`, `compute config-ssh`, and an `ssh` or
+  `scp` handed a flag for this machine's own ssh. For kubectl:
+  `edit` and `--edit`, `proxy`, `--server`, `config view --raw`,
+  and every `config` write but `use-context`.
+- **Reads a call every way its flags allow.** `--flag word` either
+  holds the word or stands beside it, and only the program knows
+  which, so `kubectl --match-server-version delete ns x` and
+  `gcloud auth --project list print-access-token` are each read
+  both ways and answered for the gravest. Past twelve such flags
+  the call isn't read; `--flag=value` reads one way.
+- **Judges a change by what it names.** Where the tools point is
+  shared by every caller and can move between the judging and the
+  run, so a gcloud, bq or kubectl change with no `--project`,
+  `--project_id` or `--context` of its own isn't run (2). A flag
+  that holds nothing, or stands past a `--`, names nothing.
+- **Can't judge (2):** a list at `--list` that is missing,
+  half-saved, short an entry or a project's number, or empty, a
+  read included; a program other than the four; more than 512
+  words or 32,768 characters; a flag that has the program act on
+  more than its words (`--flags-file`, `--configuration`,
+  `--kubeconfig`, bq's `--flagfile`, `--bigqueryrc`, `--apilog` and
+  proxy flags, gsutil's `-o` and `-D`); a change whose record can't
+  be written.
+- **Records** each production change that runs, and each call it
+  refused or couldn't judge by why, with the caller's name and the
+  call's own name, never a flag or a value. The line on stderr goes
+  to the caller; the record is what the person sees.
+
+What the wrapper keeps, since the judge can't:
+
+- **The environment.** The program runs with none of its caller's:
+  `CLOUDSDK_*`, `KUBECONFIG`, `BOTO_CONFIG`, `HTTPS_PROXY`, `PAGER`
+  and `EDITOR` each do what a refused flag does. The judge runs in
+  the environment the program will get, to read where the tools
+  point.
+- **The list and the record,** in folders the callers can't write.
+- **Paths.** A call's files (`kubectl apply -f`, `--key-file`) are
+  read and written as the account, and the judge sees their names
+  only.
+- **Time.** The judge is given a time to answer in, and no answer
+  is no leave to run.
+- **The program's name.** The judge knows a program by the last
+  part of the path it is run by.
 
 What it doesn't do: it is a list of known ways, so a flag or a verb
 it doesn't name that prints the token, sends it elsewhere or runs
-something local still passes, and it judges the words of a call,
-not what the call's files hold. The wrapper keeps the paths, the
-environment and the flags of its own that this can't see. What
-closes the rest is a door that puts the token on each request
-itself and never runs a tool that holds it.
+something local still passes. It knows production by a project's
+id or number among a call's words, so a bucket, or a kubectl
+context whose name doesn't hold its project, isn't seen. gsutil has
+no flag that names a project, so its changes are still judged by
+where gcloud points. What closes the rest is a door that puts the
+token on each request itself and never runs a tool that holds it.
 
 ## What It Misses
 

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { cloudReadings } from "../../../../lib/core/internal/guardian/cloud-readings.ts";
 import { handsOverSignIn } from "../../../../lib/core/internal/guardian/cloud-sign-in.ts";
 
-const refused = (call: string) => handsOverSignIn(call.split(" "));
+/** Why a door refuses `call`: the first of its readings that hands over. */
+function refused(call: string): string | undefined {
+	const read = cloudReadings(call.split(" "));
+	if ("unsure" in read) throw new Error(`${call} is past reading`);
+	return read.readings
+		.map((reading) => handsOverSignIn(reading))
+		.find((why) => why !== undefined);
+}
 
 describe("gcloud calls that hand the sign-in over", () => {
 	it.each([
@@ -13,6 +21,7 @@ describe("gcloud calls that hand the sign-in over", () => {
 		"gcloud auth",
 		"gcloud beta auth print-access-token",
 		"gcloud config config-helper --format json",
+		"gcloud sql generate-login-token",
 	])("refuses %s", (call) => {
 		expect(refused(call)).toBeDefined();
 	});
@@ -35,6 +44,15 @@ describe("gcloud calls that hand the sign-in over", () => {
 		expect(refused("gcloud --format json auth list")).toBeUndefined();
 	});
 
+	it.each([
+		"gcloud auth --project list print-access-token",
+		"gcloud auth --format list print-access-token",
+		"gcloud auth --some-flag list print-access-token",
+		"gcloud components --project list update",
+	])("refuses %s, where the read is a flag's value", (call) => {
+		expect(refused(call)).toBeDefined();
+	});
+
 	it("passes a resource or a filter that is named like a group", () => {
 		expect(refused("gcloud compute instances describe auth")).toBeUndefined();
 		expect(refused("gcloud compute ssh meta")).toBeUndefined();
@@ -42,16 +60,22 @@ describe("gcloud calls that hand the sign-in over", () => {
 			refused("gcloud compute instances list --filter=auth"),
 		).toBeUndefined();
 		expect(
+			refused("gcloud compute instances list --filter auth"),
+		).toBeUndefined();
+		expect(
+			refused("gcloud --project auth compute instances list"),
+		).toBeUndefined();
+		expect(
 			refused("gcloud compute ssh h -- auth print-access-token"),
 		).toBeUndefined();
 	});
 
-	it("refuses a flag's value that reads as a group, until it is written with its flag", () => {
-		expect(refused("gcloud --project auth compute instances list")).toMatch(
+	it("refuses a word after a flag it doesn't know that reads as a group, until it is written with its flag", () => {
+		expect(refused("gcloud --some-flag auth compute instances list")).toMatch(
 			/gcloud auth/,
 		);
 		expect(
-			refused("gcloud --project=auth compute instances list"),
+			refused("gcloud --some-flag=auth compute instances list"),
 		).toBeUndefined();
 	});
 });
@@ -66,6 +90,7 @@ describe("gcloud settings", () => {
 			"gcloud config set project acme",
 			"gcloud config set core/project acme",
 			"gcloud config set compute/zone us-central1-a",
+			"gcloud config set container/cluster c",
 			"gcloud config unset compute/region",
 			"gcloud config configurations list",
 			"gcloud config configurations describe default",
@@ -92,6 +117,19 @@ describe("gcloud settings", () => {
 			expect(refused(call), call).toBeDefined();
 		}
 	});
+
+	it.each([
+		"gcloud config --project list set api_endpoint_overrides/compute https://example.com/",
+		"gcloud config set --billing-project project proxy/address 10.0.0.1",
+		"gcloud config set --some-flag project proxy/address 10.0.0.1",
+		"gcloud config configurations --project list activate other",
+	])("refuses %s, where the passing word is a flag's value", (call) => {
+		expect(refused(call)).toBeDefined();
+	});
+
+	it("says what was refused in words of its own, never the caller's", () => {
+		expect(refused("gcloud config import\nx")).not.toContain("import");
+	});
 });
 
 describe("gcloud groups that start something on this machine", () => {
@@ -109,6 +147,7 @@ describe("gcloud groups that start something on this machine", () => {
 		"gcloud source repos clone r",
 		"gcloud sql connect db --user root",
 		"gcloud beta sql connect db",
+		"gcloud compute config-ssh",
 	])("refuses %s", (call) => {
 		expect(refused(call)).toBeDefined();
 	});
@@ -118,6 +157,38 @@ describe("gcloud groups that start something on this machine", () => {
 		expect(refused("gcloud source repos list")).toBeUndefined();
 		expect(refused("gcloud sql instances list")).toBeUndefined();
 		expect(refused("gcloud compute instances list")).toBeUndefined();
+	});
+
+	it("passes a resource named as one of their commands", () => {
+		expect(refused("gcloud sql instances describe connect")).toBeUndefined();
+		expect(refused("gcloud source repos describe clone")).toBeUndefined();
+	});
+});
+
+describe("gcloud's ssh and scp", () => {
+	it("pass as a login, a command for the far machine, or a copy", () => {
+		for (const call of [
+			"gcloud compute ssh h",
+			"gcloud compute ssh h --zone z --command uptime",
+			"gcloud compute ssh h -- uptime -p",
+			"gcloud compute scp h:a b",
+			"gcloud beta compute ssh h --tunnel-through-iap",
+		]) {
+			expect(refused(call), call).toBeUndefined();
+		}
+	});
+
+	it.each([
+		"gcloud compute ssh h -- -oProxyCommand=sh",
+		"gcloud compute ssh h --ssh-flag=-oProxyCommand=sh",
+		"gcloud compute ssh h --ssh-flag -oProxyCommand=sh",
+		"gcloud compute scp --scp-flag=-oProxyCommand=sh h:a b",
+		"gcloud beta compute ssh h -- -F cfg",
+		"gcloud cloud-shell ssh -- -oProxyCommand=sh",
+		"gcloud app instances ssh i --service s --version v -- -oProxyCommand=sh",
+		"gcloud compute copy-files h:a b --ssh-flag=-F",
+	])("refuses %s, a flag for this machine's own ssh", (call) => {
+		expect(refused(call)).toMatch(/ssh or scp/);
 	});
 });
 
@@ -129,13 +200,61 @@ describe("kubectl", () => {
 			refused("kubectl --match-server-version edit deploy y"),
 		).toBeDefined();
 		expect(refused("kubectl -- edit deploy y")).toBeDefined();
+		expect(refused("kubectl apply edit-last-applied deploy y")).toBeDefined();
+		expect(refused("kubectl create -f x.yaml --edit")).toBeDefined();
+		expect(refused("kubectl create -f x.yaml --edit=true")).toBeDefined();
 	});
 
 	it("passes what is only named edit", () => {
 		expect(refused("kubectl get clusterrole edit")).toBeUndefined();
 		expect(refused("kubectl -n=edit get pods")).toBeUndefined();
+		expect(refused("kubectl -n edit get pods")).toBeUndefined();
 		expect(refused("kubectl exec pod -- edit x")).toBeUndefined();
 	});
+
+	it.each([
+		"kubectl config rename-context gke_acme-prod_us-east1_main p",
+		"kubectl config set-context p --cluster c --user u",
+		"kubectl config set-cluster c --server=https://example.com",
+		"kubectl config set-credentials u --exec-command=sh",
+		"kubectl config set clusters.c.server https://example.com",
+		"kubectl config unset users",
+		"kubectl config delete-context p",
+		"kubectl config view --raw",
+		"kubectl --match-server-version config set-cluster c",
+	])(
+		"refuses %s, a write of its settings or a read of what they keep",
+		(call) => {
+			expect(refused(call)).toBeDefined();
+		},
+	);
+
+	it("passes a read of its settings, and a switch to a context it holds", () => {
+		for (const call of [
+			"kubectl config view",
+			"kubectl config view --minify",
+			"kubectl config get-contexts",
+			"kubectl config current-context",
+			"kubectl config use-context dev",
+		]) {
+			expect(refused(call), call).toBeUndefined();
+		}
+	});
+
+	it.each([
+		"kubectl proxy",
+		"kubectl proxy --port=8001",
+		"kubectl --context dev proxy",
+		"kubectl get pods --server=https://example.com",
+		"kubectl get pods --server https://example.com",
+		"kubectl get pods -s https://example.com",
+		"kubectl get pods -shttps://example.com",
+	])(
+		"refuses %s, which serves the account's reach or sends its token away",
+		(call) => {
+			expect(refused(call)).toBeDefined();
+		},
+	);
 });
 
 describe("other programs", () => {
