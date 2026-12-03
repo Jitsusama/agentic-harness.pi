@@ -24,6 +24,7 @@ import {
 	gitRun,
 	guardedExec,
 	heldGit,
+	NOT_REPLAYED,
 	refusedIn,
 	treeGit,
 	within,
@@ -178,7 +179,7 @@ const NO_MONITOR = ["-c", "core.fsmonitor=false"];
  * What a git held to the guard is given first where the repository
  * holds no other inside it (`nested-gits.test.ts`).
  */
-const ALONE = [...NO_MONITOR, ...NOT_ENTERED];
+const ALONE = [...NO_MONITOR, ...NOT_REPLAYED, ...NOT_ENTERED];
 
 /** A status as such a git is given it. */
 const STATUS = ["status", "--ignore-submodules=dirty"];

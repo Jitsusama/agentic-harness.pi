@@ -308,6 +308,20 @@ function kindOf(path: string): "file" | "folder" | "link" | undefined {
  */
 const OUTSIDE_SETTINGS = ["-c", "core.fsmonitor=false"] as const;
 
+/**
+ * What every git held to the guard is given: no replaying of recorded
+ * resolutions. Git keeps the paths it replays in `MERGE_RR`, in a
+ * tree's own git folder, which a sandboxed command writes, and takes
+ * them as written, so a commit copied a file outside the tree, named
+ * by its whole path, into `rr-cache` for the command to read, and
+ * rewrote one whose text the command knew (lab 27 on git 2.56.1;
+ * council 000016 on #2688, F22). Told so on its command line, which
+ * outranks the repository's own settings, git reads no `MERGE_RR` at
+ * all. Given wherever the guard holds rather than only where it knows
+ * the git folder written, so it rests on no reading of the fence.
+ */
+export const NOT_REPLAYED = ["-c", "rerere.enabled=false"] as const;
+
 /** `args` as git runs them outside the fence. */
 function outside(args: readonly string[]): GitRun {
 	return { args: [...OUTSIDE_SETTINGS, ...args] };
@@ -324,7 +338,8 @@ function outside(args: readonly string[]): GitRun {
  * keeps folders closed, git is told to open none. Where the git
  * folder is a sandboxed command's to write, a halted rebase is carried
  * on only from what git itself keeps for steps that run nothing
- * (`halted-git.ts`). `given` is what that git is given first.
+ * (`halted-git.ts`), and git replays no recorded resolution
+ * (`NOT_REPLAYED`). `given` is what that git is given first.
  */
 function alone(
 	outer: Outer,
@@ -355,11 +370,12 @@ function alone(
 		...shut,
 		...keptOut(args, nested.empty, nested.entered, nested.holding),
 	];
-	if (nested.entered) return { args: [...given, ...told] };
+	const opening = [...given, ...NOT_REPLAYED];
+	if (nested.entered) return { args: [...opening, ...told] };
 	const first = nested.unfilled
 		? [...NOT_ENTERED, ...NOT_STASHED]
 		: NOT_ENTERED;
-	return { args: [...given, ...first, ...told] };
+	return { args: [...opening, ...first, ...told] };
 }
 
 /**
