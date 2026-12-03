@@ -306,16 +306,26 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 			Buffer.from(`${join(own, "logs")}/`),
 			Buffer.from([0xff]),
 		]);
+		// The last part is made alone: made with its parents, APFS
+		// answers that nothing stands there (67FEB45D's run on the Mac).
+		mkdirSync(join(own, "logs"), { recursive: true });
 		try {
-			mkdirSync(folder, { recursive: true });
+			mkdirSync(folder);
 		} catch (error) {
 			if (errnoOf(error) !== "EILSEQ") throw error;
 			skip("this file system takes no name that isn't text");
 		}
 		symlinkSync(outside, Buffer.concat([folder, Buffer.from("/planted")]));
 
+		const run = gitRun(cut, ["status"], fenced());
+
 		expect(plantedLink([own])).toHaveProperty("link");
-		expect(gitRun(cut, ["status"], fenced())).toHaveProperty("refused");
+		// Its name isn't said back, as text it isn't (round 000005 on
+		// #2706, F7, F15, F21).
+		expect(run).toMatchObject({
+			refused: expect.stringContaining("whose name isn't plain enough to say"),
+		});
+		expect("refused" in run && run.refused).not.toContain("\ufffd");
 	});
 
 	it("reads a folder that isn't there as holding none", () => {

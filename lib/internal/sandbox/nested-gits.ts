@@ -212,6 +212,19 @@ export function optionsBefore(args: readonly string[]): readonly string[] {
 	return options;
 }
 
+/**
+ * `args` with git's command said by the name the guard reads it by:
+ * `stage` is git's other name for `add`, and went as some other
+ * command past everything an `add` is held to before it runs (round
+ * 000005 on #2706, F3, F11, F17, F25).
+ */
+export function byOneName(args: readonly string[]): readonly string[] {
+	const at = commandAt(args);
+	return args[at] === "stage"
+		? [...args.slice(0, at), "add", ...args.slice(at + 1)]
+		: args;
+}
+
 /** The command `args` asks git for, or nothing where they name none. */
 export function commandOf(args: readonly string[]): string | undefined {
 	return args[commandAt(args)];
@@ -460,12 +473,14 @@ export function nestedGits(
 			}
 			if (found === "other") {
 				const where = PLAIN.test(path) ? ` at ${path}` : "";
-				const absorb = outer.absorbs
-					? " A submodule of your own is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)."
-					: " A submodule of your own isn't taken here, where the git folder it would lie in is a sandboxed command's to write: work on it in a checkout whose git folder the sandbox keeps read-only.";
+				// The person's case first: a model that removed their
+				// submodule's .git undid it (round 000005 on #2706, F1, F19).
+				const theirs = outer.absorbs
+					? "it is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)"
+					: "it isn't taken here, where the git folder it would lie in is a sandboxed command's to write, and is worked on in a checkout whose git folder the sandbox keeps read-only";
 				return {
 					curable: true,
-					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. Remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).${absorb}`,
+					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. If this session didn't make that repository, leave it as it is and tell the person: where it is a submodule of theirs, ${theirs}. If a command of this session's made it, remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).`,
 				};
 			}
 			waiting.push({

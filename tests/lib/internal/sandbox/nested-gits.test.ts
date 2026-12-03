@@ -168,6 +168,10 @@ describe("a repository a command made inside the one git runs in", () => {
 			),
 		});
 		expect("refused" in run && run.refused).toContain("git rm --cached");
+		// The person's case first (round 000005 on #2706, F1, F19).
+		expect("refused" in run && run.refused).toMatch(
+			/If this session didn't make that repository, leave it as it is and tell the person[\s\S]*If a command of this session's made it, remove that folder's \.git/,
+		);
 		expect(status.code).toBe(126);
 		expect(ran(), "the planted program").toBe(false);
 	});

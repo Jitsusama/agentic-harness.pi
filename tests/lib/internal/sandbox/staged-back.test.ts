@@ -18,11 +18,13 @@ import {
 	realpathSync,
 	renameSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Exec, spawnExec } from "../../../../lib/core/exec/index.ts";
 import { errnoOf } from "../../../../lib/internal/files/errno.ts";
@@ -454,6 +456,11 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 				`pi couldn't take each out of the index again (${why})`,
 			);
 			expect(ran.stderr).toContain("pi looks behind its next add there");
+			// Nothing asks for a staging pi's next add would undo (round
+			// 000005 on #2706, F2, F13, F22).
+			expect(ran.stderr).toMatch(
+				/If this session didn't make that repository, leave it as it is and tell the person pi found it there, that the index names it, and that pi takes it out at its next add there\. If a command of this session's made it, remove the \.git there/,
+			);
 		},
 	);
 
@@ -490,6 +497,9 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 	// Round 000004 on #2705 (F23, F25) and 85PKB2's gate on it: a git
 	// told to end takes its lock with it, and one that won't is ended
 	// with all it started, so no later look there waits on it.
+	// It is tried once, and what it started has ended with it (round
+	// 000005 on #2706, F4, F10, F12, F23, F24): the stand-in has a
+	// second and a half to set its trap, which any time long enough does.
 	it.each([
 		["ends when told", `trap ': > "$here/told"; exit 143' TERM`, true],
 		["doesn't end when told", "trap '' TERM", false],
@@ -499,16 +509,28 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			const staging = readForAdd();
 			made("inner");
 			await git(cut, "add", "inner");
+			// What it starts leaves a mark every tenth of a second it lives.
 			const bin = standIn(
-				`for word; do [ "$word" = update-index ] && { ${trap}; sleep 30 & wait; }; done`,
+				`for word; do [ "$word" = update-index ] && { echo tried >> "$here/tries"; ${trap}; while :; do echo . >> "$here/alive"; sleep 0.1; done & wait; }; done`,
 			);
+			const marks = () => statSync(join(bin, "alive")).size;
 
-			const behind = await lookedBehind(staging, { taking: 200, ending: 200 });
+			const behind = await lookedBehind(staging, { taking: 1500, ending: 200 });
+			// Made to end, it has gone a moment after the look says so.
+			await wait(300);
+			const left = marks();
+			// Any time longer than it takes to leave a mark.
+			await wait(500);
 
 			expect(behind).toMatchObject({ kind: "left", why: "ended" });
 			expect(existsSync(join(bin, "told")), "git heard it was to end").toBe(
 				told,
 			);
+			expect(
+				readFileSync(join(bin, "tries"), "utf8"),
+				"gits started to take it out",
+			).toBe("tried\n");
+			expect(marks(), "marks once what it started was ended").toBe(left);
 		},
 	);
 
@@ -526,14 +548,18 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 		expect(readFileSync(join(bin, "locale"), "utf8")).toBe("C\n");
 	});
 
-	// Round 000004 on #2705 (F30): git's other name for add.
+	// Round 000004 on #2705 (F30) and 000005 on #2706 (F3, F11, F17,
+	// F25): git's other name for add, held to all an add is.
 	it("is taken out behind a git asked to stage by add's other name", async () => {
+		const asAdd = gitRun(cut, ["add", "--all"], fenced());
+		const asStage = gitRun(cut, ["stage", "--all"], fenced());
 		made("inner");
 
 		const ran = await pis("stage", "--all");
 
+		expect(asStage, "what the guard makes of it").toEqual(asAdd);
 		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
-		expect(ran.stderr).toContain("at inner, which this stage staged");
+		expect(ran.stderr).toContain("at inner, which this add staged");
 		expect(await staged(), "the index").not.toMatch(SUBMODULE);
 	});
 
@@ -713,11 +739,14 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 
 		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
 		expect(ran.stderr).toContain("at kept, which this add staged");
-		// The person's case comes before the cure that would undo their
-		// submodule (round 000004 on #2705, F1, F18, F29).
+		// A repository the session didn't make is left and told to the
+		// person, before the cure that would undo a submodule of theirs,
+		// and nobody is asked to stage it (round 000004 on #2705, F1, F18,
+		// F29; round 000005 on #2706, F18).
 		expect(ran.stderr).toMatch(
-			/If the person set that folder up as a submodule, leave it as it is[\s\S]*Otherwise remove the \.git there/,
+			/If this session didn't make that repository, leave it as it is and tell the person[\s\S]*If a command of this session's made it, remove the \.git there/,
 		);
+		expect(ran.stderr).not.toContain("git add");
 		expect(taken, "the index behind pi's add").not.toMatch(SUBMODULE);
 		expect(next.code, next.stderr).toBe(0);
 		expect(index, "the submodule").toMatch(/^160000 .*\tkept$/m);

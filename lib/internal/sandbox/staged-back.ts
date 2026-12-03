@@ -170,6 +170,10 @@ async function lookedThrough(
 		if (planted !== undefined) return owing({ kind: "planted", planted });
 		const out = await takenOut(staging, gained.names, waits);
 		why = out.how ?? { git: out.said };
+		// One pi ended isn't tried again: a second would hold the
+		// repository's looks as long once more (round 000005 on #2706,
+		// F4, F23).
+		if (out.how === "ended") break;
 		if (out.code !== 0) continue;
 		const left = await gainedSince(staging, before);
 		if (left === undefined) why = "unlisted";
