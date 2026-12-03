@@ -34,10 +34,10 @@ export const UNVOUCHED = "mesh-unvouched";
 
 /**
  * The customType of the log entry for the node's word that a session on
- * another machine answers to the address this one signed with, after
- * which it signs as its session alone until it starts or reloads again:
- * written only when the word moved its signature, so a lane that stops
- * answering to its quest says why in its own log.
+ * another machine answers to an address this one answered to, after
+ * which it answers to it no longer until it starts or reloads again:
+ * written only when the word took the address away, so a lane that
+ * stops answering to a quest says why in its own log.
  */
 export const HELD_ELSEWHERE = "mesh-held-elsewhere";
 

@@ -403,6 +403,51 @@ describe("this session's peer", () => {
 		).toBeUndefined();
 	});
 
+	it("answers to no address the node says a session elsewhere holds, older quests' included", () => {
+		const onto = (id: string) =>
+			writeFileSync(
+				join(root, "sessions", `${session}.json`),
+				JSON.stringify({ quest: id }),
+			);
+		mkdirSync(join(root, "sessions"), { recursive: true });
+		onto("QEST-20261021-LUQ49E");
+		const older = questAddress("QEST-20261122-BEFORE");
+		const at = surroundings();
+		// Its last presence answered to an older quest, as a restarted one's does.
+		at.presences.publish(
+			presence({
+				session,
+				addresses: [older],
+				at: new Date().toISOString(),
+			}),
+		);
+		const peer = localPeer(at);
+		expect(peer.addresses, "its quest's, an older one's, its own").toEqual([
+			"LUQ49E",
+			older,
+			"24B025FE",
+		]);
+
+		expect(peer.heldElsewhere("LUQ49E"), "it answered to it").toBe(true);
+		expect(peer.signature, "the older quest's, next in line").toBe(older);
+
+		expect(peer.heldElsewhere(older), "it answered to that too").toBe(true);
+		expect(peer.addresses, "only its own is left").toEqual(["24B025FE"]);
+
+		expect(
+			peer.heldElsewhere("HARN01"),
+			"an address it doesn't answer to",
+		).toBe(false);
+		onto("QEST-20261021-HARN01");
+		peer.refresh();
+		expect(
+			peer.signature,
+			"a quest it moves to is judged afresh, not parked by a word that moved nothing",
+		).toBe("HARN01");
+		expect(peer.heldElsewhere("harn01"), "and yields once told").toBe(true);
+		expect(peer.signature).toBe("24B025FE");
+	});
+
 	it("says its folder and the repository it is a checkout of, on no quest", () => {
 		const main = join(root, "core.nix");
 		mkdirSync(join(main, ".git"), { recursive: true });

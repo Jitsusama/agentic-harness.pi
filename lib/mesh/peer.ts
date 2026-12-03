@@ -185,9 +185,9 @@ export interface Peer {
 	 * The node says a session on another machine answers to `address`:
 	 * sign as this session from now on, rather than with that address,
 	 * for as long as this peer lasts: a start or reload makes another
-	 * (heldElsewhereIn, address.ts). True only when that moved its
-	 * signature off `address`, false when it never signed with it or
-	 * had already stopped.
+	 * (heldElsewhereIn, address.ts). True only when it answered to
+	 * `address` and now doesn't; an address it doesn't answer to is
+	 * left alone, so a later quest of that name is judged afresh.
 	 */
 	heldElsewhere(address: string): boolean;
 	/** Say whether it is in the middle of a run. */
@@ -779,7 +779,9 @@ export function localPeer(at: Surroundings): Peer {
 			at.session,
 			at.records,
 			older,
-			signaturesOfOthers(at.session, everyone),
+			// An address the node says a session elsewhere answers to is as
+			// taken as a local peer's, whichever quest of its it was.
+			new Set([...signaturesOfOthers(at.session, everyone), ...heldAway]),
 			yieldedTo !== undefined ||
 				(signing !== undefined && heldAway.has(signing.toUpperCase())),
 		);
@@ -984,11 +986,11 @@ export function localPeer(at: Surroundings): Peer {
 		refresh,
 		heldElsewhere(address) {
 			const held = address.toUpperCase();
-			if (heldAway.has(held)) return false;
+			const answers = () => addresses.some((one) => one.toUpperCase() === held);
+			if (heldAway.has(held) || !answers()) return false;
 			heldAway.add(held);
-			const before = addresses[0]?.toUpperCase();
 			refresh();
-			return before === held && addresses[0]?.toUpperCase() !== held;
+			return !answers();
 		},
 		setBusy(running) {
 			if (running && !busy) since = new Date(now()).toISOString();

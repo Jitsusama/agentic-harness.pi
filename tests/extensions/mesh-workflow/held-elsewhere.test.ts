@@ -78,6 +78,9 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 					address: "7M6JKG",
 					id: word.id,
 					from: "mycelium@optimus",
+					why: expect.stringContaining(
+						"a word signed mycelium@optimus says a session on another machine answers to 7M6JKG, so this session no longer answers to it and signs as 24B025FE until",
+					),
 				}),
 			},
 		]);
