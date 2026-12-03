@@ -256,8 +256,9 @@ async function strandedBeside(
 		kept: new Set(kept),
 		refusal: (path) => {
 			const run = gitRun(path, ["rev-parse", "HEAD"], rules);
-			// The guard's words name a path a fenced command can choose.
-			return "refused" in run ? GUARD_WORDS : undefined;
+			// The guard's words name a path a fenced command can choose. One
+			// the tree's own session can end from inside leaves it usable.
+			return "refused" in run && !run.curable ? GUARD_WORDS : undefined;
 		},
 	});
 	const split = await splitStranded(found, strandedSigns());

@@ -19,7 +19,9 @@
  * session's own commands run fenced. A repository's git folder that
  * holds a `commondir` of its own is refused, since git would read its
  * settings from wherever that names, and every git that runs has
- * `core.fsmonitor` off.
+ * `core.fsmonitor` off. Git also starts in a repository inside the one
+ * it runs in, where the index names it, so a held git runs only where
+ * each such one is a submodule the fence keeps (`nested-gits.ts`).
  *
  * A folder with no git at or above it gets git as asked, since git
  * finds nothing there to run, but only as it stands now: a command can
@@ -52,6 +54,7 @@ import {
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
 import { landsAt } from "./leads-to.ts";
+import { keptOut, NOT_ENTERED, nestedGits, type Outer } from "./nested-gits.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -202,7 +205,16 @@ export type GitRun =
 			 */
 			readonly unrooted?: string;
 	  }
-	| { readonly refused: string; readonly top: string };
+	| {
+			readonly refused: string;
+			readonly top: string;
+			/**
+			 * Set where the tree's own session can end the refusal from
+			 * inside it, so the tree isn't one nothing can read: reclaim and
+			 * release leave it be.
+			 */
+			readonly curable?: true;
+	  };
 
 /** The git `folder` answers to, as git would find it walking up. */
 type FoundGit =
@@ -265,6 +277,25 @@ const OUTSIDE_SETTINGS = ["-c", "core.fsmonitor=false"] as const;
 /** `args` as git runs them outside the fence. */
 function outside(args: readonly string[]): GitRun {
 	return { args: [...OUTSIDE_SETTINGS, ...args] };
+}
+
+/**
+ * `args` as git runs them outside the fence in `outer`, a repository
+ * sandboxed commands write in: only where git would start in no
+ * repository inside it but a submodule the fence keeps
+ * (`nested-gits.ts`), and told to enter none where it holds none.
+ */
+function alone(outer: Outer, args: readonly string[]): GitRun {
+	const nested = nestedGits(outer);
+	if ("refused" in nested) {
+		return nested.curable
+			? { top: outer.top, refused: nested.refused, curable: true }
+			: { top: outer.top, refused: nested.refused };
+	}
+	const told = keptOut(args, nested.empty, nested.entered);
+	return nested.entered
+		? outside(told)
+		: { args: [...OUTSIDE_SETTINGS, ...NOT_ENTERED, ...told] };
 }
 
 /**
@@ -419,17 +450,26 @@ export function gitRun(
 				refused: `${found.top} lies where the work tool cuts trees but holds a repository of its own rather than a worktree, so git won't run there. Release it and cut it again.`,
 			};
 		}
-		if (
-			rules.fenced &&
-			!guardsGitFolder(real(found.git), rules.home, rules.disk) &&
-			!roomAccepts(found.top, rules.room ?? ROOM_ROOT)
-		) {
+		if (!rules.fenced) return outside(args);
+		const guarded = guardsGitFolder(real(found.git), rules.home, rules.disk);
+		if (!guarded && !roomAccepts(found.top, rules.room ?? ROOM_ROOT)) {
 			return {
 				top: found.top,
 				refused: `${doorFor(found.top, rules.home)}${found.top} is a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox. ${whatToDo(real(found.git), rules.home)}`,
 			};
 		}
-		return outside(args);
+		// A bare repository has no working folder to hold another.
+		if (found.git === found.top) return outside(args);
+		return alone(
+			{
+				top: found.top,
+				gitDir: found.git,
+				naming: [`--git-dir=${found.git}`],
+				modules: guarded ? join(real(found.git), "modules") : undefined,
+				absorbs: guarded,
+			},
+			args,
+		);
 	}
 	const tree = treeGit(found.top, rules.home);
 	if (!tree) {
@@ -445,9 +485,11 @@ export function gitRun(
 	const elsewhere = redirected(found.top, tree.common);
 	if (elsewhere) return elsewhere;
 	const cut = within(found.top, rules.trees);
+	const named = [`--git-dir=${tree.gitDir}`, `--work-tree=${found.top}`];
+	if (!(rules.fenced || cut)) return outside([...named, ...args]);
+	const guarded = guardsGitFolder(real(tree.common), rules.home, rules.disk);
 	if (
-		(rules.fenced || cut) &&
-		!guardsGitFolder(real(tree.common), rules.home, rules.disk) &&
+		!guarded &&
 		!roomAccepts(repositoryOf(tree.common), rules.room ?? ROOM_ROOT)
 	) {
 		return {
@@ -455,11 +497,17 @@ export function gitRun(
 			refused: `${doorFor(repositoryOf(tree.common), rules.home)}${found.top} is a worktree of ${tree.common}, which the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox. ${whatToDo(real(tree.common), rules.home)}`,
 		};
 	}
-	return outside([
-		`--git-dir=${tree.gitDir}`,
-		`--work-tree=${found.top}`,
-		...args,
-	]);
+	// A tree's own submodules lie in its own git folder, which its
+	// session writes, so only the repository's `modules` counts as kept.
+	return alone(
+		{
+			top: found.top,
+			gitDir: tree.gitDir,
+			naming: named,
+			modules: guarded ? join(real(tree.common), "modules") : undefined,
+		},
+		[...named, ...args],
+	);
 }
 
 /**
