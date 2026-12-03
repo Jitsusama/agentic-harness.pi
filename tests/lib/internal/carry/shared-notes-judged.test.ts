@@ -121,6 +121,54 @@ describe("a look at what a quest's other machines keep", () => {
 		expect(third.more).toEqual([]);
 	});
 
+	// The round on #2723: a machine read first that wrote its file anew
+	// before each look took every look's time, for good.
+	it("judges last the machine whose notes took the last look's time, so one that rewrites its file doesn't keep the others unread", async () => {
+		// Written at the same moment, "busy" is read before "optimus".
+		plant("busy", ["b1", "b2", "b3"]);
+		plant("optimus", ["one", "two"]);
+		const judged = nothingJudged();
+
+		const first = await look(judged, ticking(100));
+		plant("busy", ["c1", "c2", "c3"]);
+		const second = await look(judged, ticking(100));
+		plant("busy", ["d1", "d2", "d3"]);
+		const third = await look(judged, ticking(100));
+
+		expect(first.shown).toEqual(["b1", "b2"]);
+		expect(first.more).toEqual([UNREAD(3)]);
+		expect(second.shown, "the rewritten file took the look again").toEqual([
+			"one",
+			"two",
+		]);
+		expect(second.more).toEqual([UNREAD(3)]);
+		expect(third.shown).toEqual(["d1", "d2", "one", "two"]);
+		expect(third.more).toEqual([UNREAD(1)]);
+	});
+
+	it("keeps what a machine's notes took where a look reached none of them, and forgets it once they cost nothing", async () => {
+		plant("busy", ["b1", "b2", "b3"]);
+		plant("optimus", ["one", "two"]);
+		const judged = nothingJudged();
+
+		await look(judged, ticking(100));
+		const afterFirst = new Map(judged.took);
+		plant("busy", ["c1", "c2", "c3"]);
+		await look(judged, ticking(100));
+		const afterSecond = new Map(judged.took);
+		plant("busy", ["b1", "b2"]);
+		await look(judged, ticking(1));
+
+		expect(afterFirst).toEqual(new Map([["busy", 200]]));
+		expect(afterSecond).toEqual(
+			new Map([
+				["optimus", 200],
+				["busy", 200],
+			]),
+		);
+		expect(judged.took).toEqual(new Map([["busy", 2]]));
+	});
+
 	it("judges no note twice, so a look at files it has judged takes none of its time", async () => {
 		plant("optimus", ["one", "two"]);
 		plant("penelope", ["three"]);

@@ -66,7 +66,7 @@ import { isMachineName } from "../machine/machine.ts";
 import { atomicWriteFile, withQuestLock } from "../quest/io.ts";
 import { isRecord } from "../record.ts";
 import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
-import { type Judged, lookWith } from "./judged-notes.ts";
+import { type Judged, judgedFirst, lookWith } from "./judged-notes.ts";
 import { type CarriedNote, isCarriedNote, noToolListed } from "./notes.ts";
 
 /**
@@ -646,8 +646,10 @@ function textNow(path: string): string | undefined {
  * quest is dropped whole.
  *
  * A note `judged` holds is not judged again, and one the look has no
- * time left for is left out and counted in what was not read
- * (judged-notes.ts).
+ * time left for is left out and counted in what was not read. The
+ * machines whose notes took least to judge on the last look are judged
+ * first, so one that writes its file anew before each look doesn't
+ * keep the others' notes unread (judged-notes.ts).
  */
 export async function readSharedNotes(opts: {
 	readonly store: MemoryStore;
@@ -721,12 +723,14 @@ export async function readSharedNotes(opts: {
 	const known = opts.known ?? knownSecrets();
 	const holds: HeldEntry[] = [];
 	const look = lookWith(known, opts.judged, opts.elapsed);
-	const from = read.slice(0, SHARED_FILES_MOST).map((notes): MachineNotes => {
+	const files = read.slice(0, SHARED_FILES_MOST);
+	const judgedOf = new Map<SharedNotes, MachineNotes>();
+	for (const notes of judgedFirst(files, opts.judged)) {
 		const shown: CarriedNote[] = [];
 		let heldHere = 0;
 		for (const note of notes.notes) {
 			if (kept.has(note.text)) continue;
-			const why = look.judge(noteOnly(note));
+			const why = look.judge(noteOnly(note), notes.machine);
 			if (why === undefined) continue;
 			if (why === null) {
 				shown.push(note);
@@ -735,8 +739,10 @@ export async function readSharedNotes(opts: {
 			heldHere += 1;
 			holds.push({ quest, way: "arriving", reason: why });
 		}
-		return { ...notes, notes: shown, heldHere };
-	});
+		judgedOf.set(notes, { ...notes, notes: shown, heldHere });
+	}
+	// Shown as they were read, the machines written last first.
+	const from = files.flatMap((notes) => judgedOf.get(notes) ?? []);
 	more.push(...look.end());
 	return { from, dropped: dropped.slice(0, DROPPED_NAMED), more, holds };
 }

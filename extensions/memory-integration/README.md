@@ -121,7 +121,10 @@ source.
   could otherwise hold every recall for seconds, so a recall
   judges new notes for 250 ms; a note it doesn't reach is left
   out, the recall says how many were not read, and the next
-  recall goes on from there.
+  recall goes on from there. The machines whose notes took
+  least to judge last time are judged first, so one that
+  writes its file anew before each recall waits behind the
+  others and doesn't keep their notes unread.
 - **Counted, not said, in the resident prompt**: it says how
   many other machines keep notes for the quest and how many
   notes, and to read them with `memory_recall`. Their text and
