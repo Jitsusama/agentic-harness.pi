@@ -79,6 +79,12 @@ sandbox its hour-long tokens.
 - **`tree-git.ts`**: where pi may run git outside the sandbox, and
   with which git folder: a tree only as its own files agree, and in a
   sandboxed session only in repositories the fence guards.
+- **`own-settings.ts`**: what that git is told in a cloud room's
+  repository, whose own settings a sandboxed command can write, so
+  none of them names a program git starts: the machine's or git's own
+  in its place, or no git there at all. A git that waits its turn is
+  held to that reading until it starts, and a push isn't run there,
+  since the repository's pre-push hook wouldn't be.
 - **`nested-gits.ts`**: keeps that git out of a repository a command
   made inside the one it runs in, which git enters once the index
   names its folder: only a submodule whose git folder the fence keeps

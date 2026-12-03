@@ -371,6 +371,34 @@ describe("this session's peer", () => {
 		expect(peer.quest, "not from the file").toBe("QEST-20261021-HARN01");
 	});
 
+	// On 3 December a room's second lane of 5UTLKM signed with its address,
+	// unable to see the room whose session held it, and optimus's node
+	// refused its every word.
+	it("signs as itself once the node says a session elsewhere holds its quest's address", () => {
+		mkdirSync(join(root, "sessions"), { recursive: true });
+		writeFileSync(
+			join(root, "sessions", `${session}.json`),
+			JSON.stringify({ quest: "QEST-20261021-LUQ49E" }),
+		);
+		const at = surroundings();
+		const peer = localPeer(at);
+		expect(peer.signature, "its quest's, while nobody holds it").toBe("LUQ49E");
+
+		peer.heldElsewhere("HARN01");
+		expect(peer.signature, "another address changes nothing").toBe("LUQ49E");
+
+		peer.heldElsewhere("luq49e");
+		expect(peer.signature, "its own, in any letters").toBe("24B025FE");
+		peer.refresh();
+		expect(at.presences.of(session), "and so it stays").toMatchObject({
+			addresses: ["24B025FE"],
+		});
+		expect(
+			at.presences.of(session)?.signsSince,
+			"holding nothing, it says no time",
+		).toBeUndefined();
+	});
+
 	it("says its folder and the repository it is a checkout of, on no quest", () => {
 		const main = join(root, "core.nix");
 		mkdirSync(join(main, ".git"), { recursive: true });

@@ -183,11 +183,29 @@ const ALONE = [...NO_MONITOR, ...NOT_ENTERED];
 /** A status as such a git is given it. */
 const STATUS = ["status", "--ignore-submodules=dirty"];
 
+// No room unless a test makes one: the machine running the tests may be
+// a room itself, with this home under the trees its git accepts.
 const rules = (over: Partial<GitRules> = {}): GitRules => ({
 	home,
 	fenced: false,
 	trees,
+	room: join(home, "no-room"),
 	...over,
+});
+
+/** A room's repository gets more than the monitor off (`own-settings.test.ts`). */
+const asOnARoom = (...last: string[]) => ({
+	args: expect.arrayContaining([
+		...NO_MONITOR,
+		"core.hookspath=/dev/null",
+		...NOT_ENTERED,
+		...last,
+	]),
+	// And is held to the reading of its own settings that answered it.
+	settled: {
+		git: expect.any(String),
+		print: expect.stringMatching(/^[0-9a-f]{64}$/),
+	},
 });
 
 /** A copy of the template repository at `where` under the home folder. */
@@ -393,14 +411,28 @@ describe("git that pi runs outside the sandbox", () => {
 			[checkout, "a room's checkout"],
 			[worldTree, "a World tree in the room's trees"],
 		] as const) {
-			expect(gitRun(path, ["status"], fenced), what).toEqual({
-				args: [...ALONE, ...STATUS],
-			});
+			expect(gitRun(path, ["status"], fenced), what).toEqual(
+				asOnARoom(...STATUS),
+			);
 		}
 		expect(
 			gitRun(cut, ["status"], fenced),
 			"a tree cut from a room's checkout",
-		).toMatchObject({ args: expect.arrayContaining(["status"]) });
+		).toEqual(asOnARoom(`--work-tree=${cut}`, "status"));
+		// Today's room lanes run no sandbox, and push with the work tool.
+		const unsandboxed = rules({ room });
+		for (const command of ["status", "push"]) {
+			expect(
+				gitRun(cut, [command], unsandboxed),
+				`a ${command} in an unsandboxed lane's tree runs as it did`,
+			).toEqual({
+				args: expect.not.arrayContaining(["core.hookspath=/dev/null"]),
+			});
+		}
+		expect(
+			gitRun(cut, ["push"], fenced),
+			"a push where a sandboxed command writes the hooks",
+		).toMatchObject({ refused: expect.stringContaining("won't push") });
 		expect(
 			gitRun(beside, ["status"], fenced),
 			"a repository elsewhere on the room",
@@ -417,17 +449,16 @@ describe("git that pi runs outside the sandbox", () => {
 		mkdirSync(dirname(lane), { recursive: true });
 		await git(world, "worktree", "add", "-q", "--detach", lane);
 		const fenced = rules({ fenced: true, room });
-		expect(gitRun(world, ["status"], fenced), "World's repository").toEqual({
-			args: [...ALONE, ...STATUS],
-		});
-		expect(gitRun(lane, ["status"], fenced), "a tree of it").toEqual({
-			args: [
-				...ALONE,
+		expect(gitRun(world, ["status"], fenced), "World's repository").toEqual(
+			asOnARoom(...STATUS),
+		);
+		expect(gitRun(lane, ["status"], fenced), "a tree of it").toEqual(
+			asOnARoom(
 				`--git-dir=${join(world, ".git", "worktrees", "src")}`,
 				`--work-tree=${lane}`,
 				...STATUS,
-			],
-		});
+			),
+		);
 		for (const [where, what] of [
 			["room/home/other", "another folder of the room's home"],
 			["room/home/world/scratch", "another folder of World's own"],

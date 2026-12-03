@@ -19,9 +19,12 @@
  * session's own commands run fenced. A repository's git folder that
  * holds a `commondir` of its own is refused, since git would read its
  * settings from wherever that names, and every git that runs has
- * `core.fsmonitor` off. Git also starts in a repository inside the one
- * it runs in, where the index names it, so a held git runs only where
- * each such one is a submodule the fence keeps (`nested-gits.ts`).
+ * `core.fsmonitor` off. On a cloud room, whose checkouts and trees no
+ * fence guards, git runs with every program the repository's own
+ * settings could name put aside (`own-settings.ts`). Git also starts in
+ * a repository inside the one it runs in, where the index names it, so
+ * a held git runs only where each such one is a submodule the fence
+ * keeps (`nested-gits.ts`).
  *
  * A folder with no git at or above it gets git as asked, since git
  * finds nothing there to run, but only as it stands now: a command can
@@ -33,6 +36,11 @@
  * Each of git's files is read only when plain and without waiting,
  * since a fenced command chooses what stands at a tree's `.git`, and a
  * fifo there would hold every git pi runs and reclaim's survey.
+ *
+ * Long because it makes one decision, where pi's git may run and as
+ * what, from one reading of the folder: a checkout, a tree and a
+ * room's repository are told apart by the same facts, and the reading
+ * ahead and the held run are that decision asked two more ways.
  */
 
 import { lstatSync, realpathSync, statSync } from "node:fs";
@@ -56,6 +64,7 @@ import {
 import { type Gitlinks, KEPT_CLOSED, keptAhead } from "./index-gitlinks.ts";
 import { landsAt } from "./leads-to.ts";
 import {
+	commandOf,
 	entersRegardless,
 	keptOut,
 	NOT_ENTERED,
@@ -63,6 +72,7 @@ import {
 	nestedGits,
 	type Outer,
 } from "./nested-gits.ts";
+import { ownSettingsAside } from "./own-settings.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -212,6 +222,12 @@ export type GitRun =
 			 * starts.
 			 */
 			readonly unrooted?: string;
+			/**
+			 * Set where these arguments answer a reading of the repository's
+			 * own settings, which a sandboxed command can write: a git that
+			 * waits before it starts must find them as they were read.
+			 */
+			readonly settled?: Settled;
 	  }
 	| {
 			readonly refused: string;
@@ -225,6 +241,14 @@ export type GitRun =
 	  };
 
 /** The git `folder` answers to, as git would find it walking up. */
+/** A reading of a repository's own settings a waiting git looks at again. */
+export interface Settled {
+	/** The git folder the settings were read from. */
+	readonly git: string;
+	/** The print of what a sandboxed command can write of them. */
+	readonly print: string;
+}
+
 type FoundGit =
 	| { readonly kind: "none"; readonly at: string }
 	| { readonly kind: "tree"; readonly top: string }
@@ -295,12 +319,14 @@ function outside(args: readonly string[]): GitRun {
  * one's folder stands empty. A command that enters every submodule
  * whatever it is told isn't run where a folder stands empty, which a
  * sandboxed command could fill before git starts. Where the index
- * keeps folders closed, git is told to open none.
+ * keeps folders closed, git is told to open none. `given` is what
+ * that git is given first.
  */
 function alone(
 	outer: Outer,
 	args: readonly string[],
 	list: Gitlinks | undefined,
+	given: readonly string[] = OUTSIDE_SETTINGS,
 ): GitRun {
 	const nested = nestedGits(outer, list);
 	if ("refused" in nested) {
@@ -319,11 +345,63 @@ function alone(
 		...shut,
 		...keptOut(args, nested.empty, nested.entered, nested.holding),
 	];
-	if (nested.entered) return outside(told);
+	if (nested.entered) return { args: [...given, ...told] };
 	const first = nested.unfilled
 		? [...NOT_ENTERED, ...NOT_STASHED]
 		: NOT_ENTERED;
-	return { args: [...OUTSIDE_SETTINGS, ...first, ...told] };
+	return { args: [...given, ...first, ...told] };
+}
+
+/**
+ * `args` as git runs them outside the fence in a repository only a
+ * room accepts, whose own settings a sandboxed command can write: with
+ * each program those could name put aside, or not at all where one
+ * can't be (`own-settings.ts`). `git` is the git folder those settings
+ * are read from, and `named` what names the repository to git. Where
+ * it has a working folder, `outer`, git is held out of any repository
+ * inside it too (`alone`).
+ *
+ * A refusal over the settings is one the tree's own session can end,
+ * so it is said as curable: a sandboxed command that writes a setting
+ * mustn't have reclaim read the tree as one nothing can read and move
+ * it aside (council 000001, F2).
+ *
+ * A push isn't run at all. The repository's hooks are off here, since
+ * a sandboxed command can write them, and its pre-push hook is what
+ * checks a push: World's takes pushes one at a time and keeps large
+ * files out. A push without it is worse than none, so it is refused,
+ * and runs where the hook is under the sandbox with it (85PKB2 on
+ * #2667).
+ */
+function unguarded(
+	top: string,
+	git: string,
+	args: readonly string[],
+	named: readonly string[],
+	root: string,
+	list: Gitlinks | undefined,
+	outer?: Outer,
+): GitRun {
+	if (commandOf(args) === "push") {
+		return {
+			top,
+			refused: `${top} is a repository whose hooks a sandboxed command on this cloud room can write, so pi's git runs there with them off, and a push would go without what its pre-push hook checks: pi won't push from there outside the sandbox. Run the push as a command of your own, where the hook runs under the sandbox.`,
+		};
+	}
+	const aside = ownSettingsAside(top, [`--git-dir=${git}`], {
+		written: (path) => roomWrites(path, root),
+	});
+	if ("refused" in aside) {
+		return { top, refused: aside.refused, curable: true };
+	}
+	const all = [...named, ...args];
+	const run =
+		outer === undefined
+			? { args: [...aside.args, ...all] }
+			: alone(outer, all, list, aside.args);
+	return "refused" in run
+		? run
+		: { ...run, settled: { git, print: aside.print } };
 }
 
 /**
@@ -372,8 +450,9 @@ const ROOM_ACCEPTS = [
  * Each folder from the room's root down to an accepted one must be a
  * folder, never a link: a sandboxed command that can write the room's
  * home could otherwise point one at any repository on the machine. A sandboxed command on the room can write such a tree's
- * `.git`, as one on optimus can write a checkout's working files; the
- * risk is ISXEG8's register's.
+ * `.git`, as one on optimus can write a checkout's working files, and
+ * the repository's settings and hooks besides, so git runs there only
+ * as `unguarded` has it.
  */
 function roomAccepts(top: string, root: string): boolean {
 	if (kindOf(join(root, "world.git", "objects")) !== "folder") return false;
@@ -382,6 +461,19 @@ function roomAccepts(top: string, root: string): boolean {
 			parts.every(
 				(_, at) => kindOf(join(root, ...parts.slice(0, at + 1))) === "folder",
 			) && within(top, join(root, ...parts)),
+	);
+}
+
+/**
+ * Whether `path`, named whole, lies in a folder of the room at `root`
+ * whose repositories pi's git accepts: one a sandboxed command there
+ * writes, so a program a machine's setting names in it is such a
+ * command's to write (council 000001, F6).
+ */
+function roomWrites(path: string, root: string): boolean {
+	return (
+		isAbsolute(path) &&
+		ROOM_ACCEPTS.some((parts) => within(path, join(root, ...parts)))
 	);
 }
 
@@ -489,17 +581,36 @@ export function gitRun(
 			};
 		}
 		// A bare repository has no working folder to hold another.
-		if (found.git === found.top) return outside(args);
-		return alone(
-			{
-				top: found.top,
-				gitDir: found.git,
-				naming: [`--git-dir=${found.git}`],
-				modules: guarded ? join(real(found.git), "modules") : undefined,
-				absorbs: guarded,
-			},
+		const bare = found.git === found.top;
+		if (guarded) {
+			if (bare) return outside(args);
+			return alone(
+				{
+					top: found.top,
+					gitDir: found.git,
+					naming: [`--git-dir=${found.git}`],
+					modules: join(real(found.git), "modules"),
+					absorbs: true,
+				},
+				args,
+				list,
+			);
+		}
+		// Named outright, as a tree's is: left to find a repository for
+		// itself, git passes over a `.git` folder it won't take and reads
+		// the one above, whose settings nobody read (council 000001 on
+		// #2667, F24). Named, it runs in the folder read or not at all.
+		const named = bare
+			? [`--git-dir=${found.git}`]
+			: [`--git-dir=${found.git}`, `--work-tree=${found.top}`];
+		return unguarded(
+			found.top,
+			found.git,
 			args,
+			named,
+			rules.room ?? ROOM_ROOT,
 			list,
+			bare ? undefined : { top: found.top, gitDir: found.git, naming: named },
 		);
 	}
 	const tree = treeGit(found.top, rules.home);
@@ -530,16 +641,27 @@ export function gitRun(
 	}
 	// A tree's own submodules lie in its own git folder, which its
 	// session writes, so only the repository's `modules` counts as kept.
-	return alone(
-		{
-			top: found.top,
-			gitDir: tree.gitDir,
-			naming: named,
-			modules: guarded ? join(real(tree.common), "modules") : undefined,
-		},
-		[...named, ...args],
-		list,
-	);
+	const outer = {
+		top: found.top,
+		gitDir: tree.gitDir,
+		naming: named,
+		modules: guarded ? join(real(tree.common), "modules") : undefined,
+	};
+	// A session with no sandbox has no command its git must be kept from
+	// here, so its tree is read and pushed from as before: today's room
+	// lanes run none, and the work tool's push is theirs (council 000004,
+	// F75).
+	return guarded || !rules.fenced
+		? alone(outer, [...named, ...args], list)
+		: unguarded(
+				found.top,
+				tree.gitDir,
+				args,
+				named,
+				rules.room ?? ROOM_ROOT,
+				list,
+				outer,
+			);
 }
 
 /** How many indexes are read ahead for one git: the repository's and its submodules', one inside another. */
@@ -660,6 +782,11 @@ export type Held =
 			 * command could repoint while it waits.
 			 */
 			unrooted?: { folder: string; args: readonly string[] };
+			/**
+			 * Where `args` answer a reading of settings a sandboxed command
+			 * can write: a queued git reads them again as its turn comes.
+			 */
+			settled?: Settled;
 	  }
 	| { refused: ExecResult };
 
@@ -680,6 +807,9 @@ export function heldGit(
 			return {
 				refused: { code: GIT_REFUSED, stdout: "", stderr: run.refused },
 			};
+		}
+		if (run.settled !== undefined) {
+			return { args: run.args, settled: run.settled };
 		}
 		return run.unrooted === undefined
 			? { args: run.args }

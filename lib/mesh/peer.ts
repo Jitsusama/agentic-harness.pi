@@ -181,6 +181,12 @@ export interface Peer {
 	 * and otherwise from a listing of its own.
 	 */
 	refresh(everyone?: readonly Presence[]): void;
+	/**
+	 * The node says a session on another machine answers to `address`:
+	 * sign as this session from now on, rather than with that address,
+	 * for the rest of this process (heldElsewhereIn, address.ts).
+	 */
+	heldElsewhere(address: string): void;
 	/** Say whether it is in the middle of a run. */
 	setBusy(busy: boolean): void;
 	/** Say whether its person paused it. */
@@ -507,6 +513,9 @@ export function localPeer(at: Surroundings): Peer {
 	let wakeFile: string | undefined;
 	let scopes: string[] = [];
 	let addresses: string[] = [];
+	// The addresses the node said a session elsewhere answers to, which
+	// this peer can't see: a room hears only the machines it links to.
+	const heldAway = new Set<string>();
 	// Since when it signs with its quest's address, which a restart keeps,
 	// so a holder reloaded, parked, restarted in place or rolled over still
 	// holds it longer than one that took it meanwhile (address.ts); a
@@ -768,7 +777,8 @@ export function localPeer(at: Surroundings): Peer {
 			at.records,
 			older,
 			signaturesOfOthers(at.session, everyone),
-			yieldedTo !== undefined,
+			yieldedTo !== undefined ||
+				(signing !== undefined && heldAway.has(signing.toUpperCase())),
 		);
 		signsSince = signingSince(signing, addresses, heldSince, now());
 		const work = workOf(at.session, at.cwd, at.records);
@@ -969,6 +979,12 @@ export function localPeer(at: Surroundings): Peer {
 			return true;
 		},
 		refresh,
+		heldElsewhere(address) {
+			const held = address.toUpperCase();
+			if (heldAway.has(held)) return;
+			heldAway.add(held);
+			refresh();
+		},
 		setBusy(running) {
 			if (running && !busy) since = new Date(now()).toISOString();
 			if (!running) since = undefined;

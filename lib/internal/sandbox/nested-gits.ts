@@ -186,6 +186,11 @@ function commandAt(args: readonly string[]): number {
 	return at;
 }
 
+/** The command `args` asks git for, or nothing where they name none. */
+export function commandOf(args: readonly string[]): string | undefined {
+	return args[commandAt(args)];
+}
+
 /**
  * Whether `word` says the long option `option` as git reads one: in
  * full or cut short, with or without a value. Git takes any start of
