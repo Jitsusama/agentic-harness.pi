@@ -557,7 +557,7 @@ describe("a git run in a World tree", () => {
 		["a tree under it", ["-C", "/home/someone/world/trees/a", "push"]],
 		["a path that walks into it", ["-C", "/home/someone/x/../world/trees/a"]],
 	])("is read as World's for %s", (_, args) => {
-		expect(inWorldTree(args, home)).toBe(true);
+		expect(inWorldTree(args, home), "read as in World's tree").toBe(true);
 	});
 
 	it.each([
@@ -566,6 +566,6 @@ describe("a git run in a World tree", () => {
 		["no folder", ["push", "origin"]],
 		["World's path given to something else", ["push", "/home/someone/world"]],
 	])("is not read as World's for %s", (_, args) => {
-		expect(inWorldTree(args, home)).toBe(false);
+		expect(inWorldTree(args, home), "read as outside World's tree").toBe(false);
 	});
 });

@@ -530,9 +530,15 @@ describe("whether a pid is still the call it was, on a Mac", () => {
 	});
 
 	it("is proved only where ps shows the mark, never for pid 1 or below", () => {
-		expect(provedCall(4242, "m1", unreadable, marked())).toBe(true);
-		expect(provedCall(4242, "m1", unreadable, another())).toBe(false);
-		expect(provedCall(4242, "m1", unreadable, none())).toBe(false);
+		expect(provedCall(4242, "m1", unreadable, marked()), "shown marked").toBe(
+			true,
+		);
+		expect(provedCall(4242, "m1", unreadable, another()), "another's").toBe(
+			false,
+		);
+		expect(provedCall(4242, "m1", unreadable, none()), "ps can't say").toBe(
+			false,
+		);
 		expect(provedCall(1, "m1", unreadable, marked()), "pid 1").toBe(false);
 	});
 

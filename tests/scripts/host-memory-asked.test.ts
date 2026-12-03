@@ -345,7 +345,7 @@ describe("a heap snapshot, asked", () => {
 			...describeSummary(FIGURES),
 			`  the host removes the raw snapshot at ${raw} once summed, as its answer says, and its journal says if it couldn't; --keep-raw keeps one for a retainers read`,
 		]);
-		expect(said.done).toBe(true);
+		expect(said.done, "the snapshot read as done").toBe(true);
 		// The fence hides the raw file from this script, so the host removes it.
 		expect(await readFile(raw, "utf8"), "this left it to the host").toBe("raw");
 		expect(host.asked[0], "no keeping asked").not.toHaveProperty("keepRaw");
@@ -367,7 +367,7 @@ describe("a heap snapshot, asked", () => {
 		expect(said.lines).toEqual(
 			expect.arrayContaining(describeSummary(FIGURES)),
 		);
-		expect(said.done).toBe(true);
+		expect(said.done, "the snapshot read as done").toBe(true);
 		expect(host.asked).toEqual([
 			expect.objectContaining({ by: SNAPSHOT_ASKER, keepRaw: true }),
 		]);
@@ -403,7 +403,7 @@ describe("a heap snapshot, asked", () => {
 		expect(said.lines.at(-1)).toBe(
 			`  the process that wrote it runs host code from before the host removed raw files itself, so the raw snapshot stays at ${raw}: the fence hides its folder, so only a reader outside the agent fence can open or remove it, or that host's next snapshot removes it once 2 hours old`,
 		);
-		expect(said.done).toBe(true);
+		expect(said.done, "the snapshot read as done").toBe(true);
 		expect(
 			host.asked.map((request) => ["by" in request, "keepRaw" in request]),
 		).toEqual([
@@ -425,7 +425,7 @@ describe("a heap snapshot, asked", () => {
 		expect(said.lines.at(-1)).toBe(
 			`  the host removes the raw snapshot at ${raw} once summed, as its answer says, though --keep-raw asked to keep it`,
 		);
-		expect(said.done).toBe(false);
+		expect(said.done, "the snapshot read as not done").toBe(false);
 	});
 
 	it("asks a host older than who asks without keeping, then without who asks", async () => {
@@ -467,7 +467,7 @@ describe("a heap snapshot, asked", () => {
 		expect(said.lines.at(-1)).toBe(
 			`  the process that wrote it runs host code from before the host removed raw files itself, so the raw snapshot stays at ${raw}: the fence hides its folder, so only a reader outside the agent fence can open or remove it, or that host's next snapshot removes it once 2 hours old`,
 		);
-		expect(said.done).toBe(true);
+		expect(said.done, "the snapshot read as done").toBe(true);
 		expect(await readFile(raw, "utf8")).toBe("raw");
 	});
 
@@ -489,7 +489,7 @@ describe("a heap snapshot, asked", () => {
 		expect(said.lines.at(-1)).toBe(
 			`  no summary: the host could not sum it, so the raw snapshot stays at ${raw} until the host removes it once 2 hours old: the summing process ended with status 1: ?[2Jout of memory`,
 		);
-		expect(said.done).toBe(false);
+		expect(said.done, "the snapshot read as not done").toBe(false);
 		expect(await readFile(raw, "utf8")).toBe("raw");
 	});
 
@@ -507,7 +507,7 @@ describe("a heap snapshot, asked", () => {
 		expect(said.lines.at(-1)).toBe(
 			`  no summary came to ${summary} in time: the host removes the raw snapshot once it is summed, or keeps it until 2 hours old where its sum fails, and its journal says which`,
 		);
-		expect(said.done).toBe(false);
+		expect(said.done, "the snapshot read as not done").toBe(false);
 		expect(await readFile(raw, "utf8")).toBe("raw");
 	});
 
@@ -524,7 +524,7 @@ describe("a heap snapshot, asked", () => {
 		expect(said.lines.at(-1)).toBe(
 			`  no summary came to ${summary} in time: the raw snapshot stays at ${raw} until a sweep removes it once 2 hours old, and the host's journal says whether its sum failed`,
 		);
-		expect(said.done).toBe(false);
+		expect(said.done, "the snapshot read as not done").toBe(false);
 	});
 });
 

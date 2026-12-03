@@ -101,7 +101,7 @@ describe("a session attached by hand beside the quest it has loaded", () => {
 			action: "session-attach",
 			id: beside.id,
 		});
-		expect(attached.ok).toBe(true);
+		expect(attached).toMatchObject({ ok: true });
 		leaveStraggler(straggler.dir);
 
 		// The restart: a fresh pi loads its quest again and settles on it.
@@ -110,14 +110,14 @@ describe("a session attached by hand beside the quest it has loaded", () => {
 			action: "load",
 			id: loaded.id,
 		});
-		expect(load.ok).toBe(true);
+		expect(load).toMatchObject({ ok: true });
 		leaveStraggler(straggler.dir);
 		settleOnLoadedQuest(restarted, fakePi(), ctx);
 
 		expect(
 			[loaded, beside, straggler].map((q) => recordOn(q.dir)?.status),
 		).toEqual(["active", "active", "detached"]);
-		expect(recordOn(beside.dir)?.deliberate).toBe(true);
+		expect(recordOn(beside.dir)).toMatchObject({ deliberate: true });
 	});
 
 	it("is reconciled as any once detached by hand", async () => {
@@ -135,7 +135,7 @@ describe("a session attached by hand beside the quest it has loaded", () => {
 			action: "session-detach",
 			id: beside.id,
 		});
-		expect(detached.ok).toBe(true);
+		expect(detached).toMatchObject({ ok: true });
 		expect(recordOn(beside.dir)).toMatchObject({ status: "detached" });
 		expect(recordOn(beside.dir)?.deliberate).toBeUndefined();
 

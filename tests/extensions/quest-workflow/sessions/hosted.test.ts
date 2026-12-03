@@ -350,9 +350,12 @@ it("stamps a park as a stop marked parked, which a reader of only stops and clos
 	const stamp = sessionStamp("a", "parked");
 
 	expect(stamp).toEqual({ session: "a", how: "signalled", parked: true });
-	expect(isSessionStamp(stamp)).toBe(true);
+	expect(isSessionStamp(stamp), "a parked stop read as a stamp").toBe(true);
 	expect(sessionStamp("a", "closed")).toEqual({ session: "a", how: "closed" });
-	expect(isSessionStamp({ session: "a", how: "parked" })).toBe(false);
+	expect(
+		isSessionStamp({ session: "a", how: "parked" }),
+		"a how of parked read as no stamp",
+	).toBe(false);
 });
 
 it("records a host's stop after a park that was taken back as the stop it is", () => {

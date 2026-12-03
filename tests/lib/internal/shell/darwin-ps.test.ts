@@ -159,7 +159,10 @@ describe("a call's shell on a Mac", () => {
 
 	it("is named by its line's last two words alone", () => {
 		const comment = callComment(MARK) ?? "";
-		expect(namesCall(`/bin/bash -c x ${comment}`, MARK)).toBe(true);
+		expect(
+			namesCall(`/bin/bash -c x ${comment}`, MARK),
+			"the mark as the line's last two words",
+		).toBe(true);
 		expect(
 			namesCall(`/bin/bash -c x ${comment} more`, MARK),
 			"the mark elsewhere in the line",

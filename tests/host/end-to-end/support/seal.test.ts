@@ -100,7 +100,10 @@ describe("what a seal's hosts transpile", () => {
 		).toBe(true);
 		const one = await seal();
 		made.push(one);
-		expect(lstatSync(cacheOf(one)).isSymbolicLink()).toBe(true);
+		expect(
+			lstatSync(cacheOf(one)).isSymbolicLink(),
+			"a seal's cache is a link to the shared one",
+		).toBe(true);
 		expect(realpathSync(cacheOf(one))).toBe(realpathSync(shared ?? ""));
 	});
 
@@ -115,6 +118,9 @@ describe("what a seal's hosts transpile", () => {
 		delete process.env[TRANSPILED_ROOT];
 		const one = await seal();
 		made.push(one);
-		expect(standsAt(cacheOf(one))).toBe(false);
+		expect(
+			standsAt(cacheOf(one)),
+			"nothing stands at its cache before jiti makes it",
+		).toBe(false);
 	});
 });

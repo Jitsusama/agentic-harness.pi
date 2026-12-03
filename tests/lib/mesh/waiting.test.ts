@@ -233,7 +233,10 @@ describe("what waits on the person", () => {
 			at,
 		);
 
-		expect(claimEnded(folder, QUEST, taker, at)).toBe(true);
+		expect(
+			claimEnded(folder, QUEST, taker, at),
+			"the ended session's item was claimed",
+		).toBe(true);
 		const [taken] = waitingOf(folder, QUEST);
 		expect(taken?.ready, "ready again").toBe(true);
 		expect(taken && "wasReady" in taken, "no longer put off").toBe(false);
@@ -396,10 +399,14 @@ describe("a sweep of what waits", () => {
 	it("takes away all an ended quest left", () => {
 		addWaiting(folder, item(), at);
 
-		expect(sweepWaiting(folder, QUEST, none, judge({ ended: true }), at)).toBe(
-			true,
-		);
-		expect(existsSync(waitingFile(folder, QUEST))).toBe(false);
+		expect(
+			sweepWaiting(folder, QUEST, none, judge({ ended: true }), at),
+			"the sweep changed the ended quest's file",
+		).toBe(true);
+		expect(
+			existsSync(waitingFile(folder, QUEST)),
+			"the ended quest's file is gone",
+		).toBe(false);
 	});
 
 	it("applies the daemon's verdicts to a quest no session runs on", () => {
@@ -410,6 +417,7 @@ describe("a sweep of what waits", () => {
 
 		expect(
 			sweepWaiting(folder, QUEST, done, judge({ carried: false }), at),
+			"the sweep applied the daemon's verdicts",
 		).toBe(true);
 		expect(waitingOf(folder, QUEST)).toEqual([]);
 	});
@@ -429,7 +437,7 @@ describe("a sweep of what waits", () => {
 			}),
 		);
 
-		expect(found.changed).toBe(true);
+		expect(found).toMatchObject({ changed: true });
 		expect(found.items[0]?.owner).toEqual({ ...owner, state: "ended" });
 		expect(seen, "asked with the item's own raising").toEqual(["S1 r"]);
 	});
@@ -477,14 +485,17 @@ describe("a sweep of what waits", () => {
 
 		const found = sweptItems(QUEST, [putOff], none, judge());
 		expect(found.items).toEqual([asked]);
-		expect(found.changed).toBe(true);
+		expect(found).toMatchObject({ changed: true });
 	});
 
 	it("changes nothing, and writes nothing, where all stands", () => {
 		addWaiting(folder, asked, at);
 		const before = readFileSync(waitingFile(folder, QUEST), "utf8");
 
-		expect(sweepWaiting(folder, QUEST, none, judge(), at)).toBe(false);
+		expect(
+			sweepWaiting(folder, QUEST, none, judge(), at),
+			"the sweep changed nothing",
+		).toBe(false);
 		expect(readFileSync(waitingFile(folder, QUEST), "utf8")).toBe(before);
 	});
 
@@ -498,7 +509,10 @@ describe("a sweep of what waits", () => {
 
 		const every = await everyWaitingOff(folder);
 		expect(every.map((one) => one.quest).sort()).toEqual([QUEST, other].sort());
-		expect(every.every((one) => one.items.length === 1)).toBe(true);
+		expect(
+			every.every((one) => one.items.length === 1),
+			"every quest's file holds its one item",
+		).toBe(true);
 	});
 
 	it("reads no file at all where there is no folder", async () => {

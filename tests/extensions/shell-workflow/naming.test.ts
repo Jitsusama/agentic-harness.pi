@@ -35,8 +35,14 @@ describe("how a command and a span are named", () => {
 	// A scrub's mark is no wait, so a label it took steps from reads as work.
 	it("never reads as only a wait once a credential is put out of sight", () => {
 		const token = `ghp_${"a1B2".repeat(9)}`;
-		expect(wholeWait(labelOf(`sleep 5; TOKEN=${token}; make all`))).toBe(false);
-		expect(wholeWait(labelOf(`sleep 5 ${token}`))).toBe(false);
+		expect(
+			wholeWait(labelOf(`sleep 5; TOKEN=${token}; make all`)),
+			"a wait followed by work is not only a wait",
+		).toBe(false);
+		expect(
+			wholeWait(labelOf(`sleep 5 ${token}`)),
+			"a wait with a scrubbed credential is not only a wait",
+		).toBe(false);
 		expect(wholeWait(labelOf("sleep 5")), "a plain wait still is one").toBe(
 			true,
 		);

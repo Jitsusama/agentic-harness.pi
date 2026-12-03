@@ -111,7 +111,10 @@ describe("the room a round reads", () => {
 			TAKES,
 		);
 
-		expect(await room.quiet?.()).toBe(true);
+		expect(
+			await room.quiet?.(),
+			"a roomy Mac with every round settled reads as quiet",
+		).toBe(true);
 	});
 
 	it("reads a Mac with none running and room as quiet", async () => {
@@ -123,7 +126,10 @@ describe("the room a round reads", () => {
 			TAKES,
 		);
 
-		expect(await room.quiet?.()).toBe(true);
+		expect(
+			await room.quiet?.(),
+			"a Mac with none running and room reads as quiet",
+		).toBe(true);
 	});
 
 	it("never reads a Mac quiet while a round is young, however much is free", async () => {
@@ -135,7 +141,10 @@ describe("the room a round reads", () => {
 			TAKES,
 		);
 
-		expect(await room.quiet?.()).toBe(false);
+		expect(
+			await room.quiet?.(),
+			"a Mac with a young round never reads as quiet",
+		).toBe(false);
 	});
 
 	it("never reads a Mac quiet where one more round's share would take it under the bar", async () => {
@@ -149,7 +158,10 @@ describe("the room a round reads", () => {
 			TAKES,
 		);
 
-		expect(await room.quiet?.()).toBe(false);
+		expect(
+			await room.quiet?.(),
+			"a Mac one round's share from under the bar never reads as quiet",
+		).toBe(false);
 	});
 
 	it("never reads a Mac quiet when its free memory can't be read", async () => {
@@ -161,7 +173,10 @@ describe("the room a round reads", () => {
 			TAKES,
 		);
 
-		expect(await room.quiet?.()).toBe(false);
+		expect(
+			await room.quiet?.(),
+			"a Mac whose free memory can't be read never reads as quiet",
+		).toBe(false);
 	});
 
 	// Cadence's miss of 27 November 12:43 ("why the fuck does a review
@@ -235,7 +250,7 @@ describe("the room a round reads", () => {
 
 		expect(held?.readings).toEqual(["another round on this Mac"]);
 		expect(held?.said).toContain("council-x has run 1 minute on this Mac");
-		expect(mac.looked()).toBe(false);
+		expect(mac.looked(), "the Mac's memory was not looked at").toBe(false);
 	});
 
 	it("holds a second round at two at once with 50% free, on the Mac's memory", async () => {
@@ -246,7 +261,7 @@ describe("the room a round reads", () => {
 
 		expect(held?.readings).toEqual(["the Mac's memory"]);
 		expect(held?.said).toContain("this Mac reads 50% free");
-		expect(held?.passable).toBe(false);
+		expect(held).toMatchObject({ passable: false });
 	});
 
 	it("holds a third round at two at once while two run", async () => {

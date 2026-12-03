@@ -196,7 +196,7 @@ describe("registerGuardian under the policy", () => {
 		);
 
 		expect(result).toBeUndefined();
-		expect(parsed).toBe(true);
+		expect(parsed, "the guardian parsed the command").toBe(true);
 	});
 });
 

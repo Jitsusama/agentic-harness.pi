@@ -191,7 +191,9 @@ describe("the agents' Nix door", () => {
 		it("takes no socket another account owns", () => {
 			const uid = process.getuid?.() ?? 0;
 			expect(nixDoorDisk(uid).ownSocket(socket), "this account's").toBe(true);
-			expect(nixDoorDisk(uid + 1).ownSocket(socket)).toBe(false);
+			expect(nixDoorDisk(uid + 1).ownSocket(socket), "another account's").toBe(
+				false,
+			);
 		});
 	});
 });

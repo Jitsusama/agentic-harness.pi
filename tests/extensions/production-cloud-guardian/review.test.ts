@@ -62,9 +62,10 @@ afterEach(() => {
 
 describe("the production cloud guardian", () => {
 	it("detects a write and passes a read", () => {
-		expect(guardian.detect(DELETE)).toBe(true);
+		expect(guardian.detect(DELETE), "a delete is seen as a write").toBe(true);
 		expect(
 			guardian.detect("gcloud compute instances list --project acme-prod"),
+			"a list is passed as a read",
 		).toBe(false);
 	});
 

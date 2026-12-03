@@ -247,7 +247,10 @@ describe("questsDir", () => {
 						"a store that can't be read still stands",
 					).toBe(true);
 				}
-				expect(standsThere(join(tmpdir(), "no-such-store-here"))).toBe(false);
+				expect(
+					standsThere(join(tmpdir(), "no-such-store-here")),
+					"a store that is not there does not stand",
+				).toBe(false);
 			} finally {
 				chmodSync(refused, 0o700);
 				rmSync(refused, { recursive: true, force: true });
@@ -415,7 +418,10 @@ describe("workDir", () => {
 			mkdirSync(join(shut, "inside"), { recursive: true });
 			chmodSync(shut, 0o000);
 			try {
-				expect(MACHINE_DISK.isFolder(join(shut, "inside"))).toBe(true);
+				expect(
+					MACHINE_DISK.isFolder(join(shut, "inside")),
+					"a folder inside a shut one still reads as a folder",
+				).toBe(true);
 			} finally {
 				chmodSync(shut, 0o700);
 			}
