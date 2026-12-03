@@ -41,11 +41,19 @@ export function trimLog(): string {
  * warming, so a warm resends the request as it went.
  */
 export function registerThinkingTrim(pi: ExtensionAPI): void {
+	// A trimmed request the API refused (a 400) ends the try for this
+	// runtime: a session left away can't turn the switch off itself, and
+	// every turn after would be refused the same way.
+	let trimmedLast = false;
+	let refused = false;
 	pi.on("before_provider_request", (event, ctx) => {
+		trimmedLast = false;
+		if (refused) return undefined;
 		const session = ctx.sessionManager.getSessionId();
 		if (!switchedOn(session)) return undefined;
 		const trimmed = trimEndedThinking(event.payload);
 		if (trimmed === undefined) return undefined;
+		trimmedLast = true;
 		note({
 			session,
 			at: new Date().toISOString(),
@@ -54,6 +62,15 @@ export function registerThinkingTrim(pi: ExtensionAPI): void {
 			after: JSON.stringify(trimmed.payload).length,
 		});
 		return trimmed.payload;
+	});
+	pi.on("after_provider_response", (event, ctx) => {
+		if (!trimmedLast || event.status !== BAD_REQUEST) return;
+		refused = true;
+		note({
+			session: ctx.sessionManager.getSessionId(),
+			at: new Date().toISOString(),
+			refused: event.status,
+		});
 	});
 	pi.on("message_end", (event, ctx) => {
 		if (event.message.role !== "assistant") return;
@@ -70,6 +87,9 @@ export function registerThinkingTrim(pi: ExtensionAPI): void {
 		});
 	});
 }
+
+/** The status the API answers a request it won't take with. */
+const BAD_REQUEST = 400;
 
 /** Whether the switch names `session`, or all of them. */
 function switchedOn(session: string): boolean {
