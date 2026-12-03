@@ -71,11 +71,15 @@ import { errnoOf } from "../files/errno.ts";
 
 /**
  * The paths an index names as gitlinks, for the repository `naming`
- * names to git, or nothing when they couldn't be read.
+ * names to git, or nothing when they couldn't be read. With them, each
+ * ending in a slash as no gitlink's path does, come the folders a
+ * sparse index keeps closed, unless the index is asked for `whole`:
+ * then git opens each and lists what it holds.
  */
 export type Gitlinks = (
 	naming: readonly string[],
 	gitDir: string,
+	whole?: boolean,
 ) => readonly string[] | undefined;
 
 /** How long the reading of an index may take. */
@@ -89,8 +93,14 @@ const LISTING_MS = 60_000;
  * name arriving as a NUL, which grep is told to take as text. A git
  * that fails says so on a line no entry can be, since each starts with
  * its mode.
+ *
+ * A sparse index is listed as it stands, a folder it keeps closed as
+ * one entry. Opening them has git read every tree under each, which in
+ * a World tree on optimus, whose trees aren't all on disk, hadn't
+ * ended after two minutes where this takes a twentieth of a second
+ * (85PKB2's measure, 3 December).
  */
-const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -e '^160000 ' -e '^FAILED$'`;
+const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -e '^160000 ' -e '^040000 ' -e '^FAILED$'`;
 
 /** Bytes as the text they spell, or nothing where they spell none. */
 function textOf(bytes: Uint8Array): string | undefined {
@@ -105,16 +115,19 @@ function textOf(bytes: Uint8Array): string | undefined {
  * Git's own listing, with this process's environment: the whole index
  * by names from the top, whatever folder pi stands in.
  */
-const listed: Gitlinks = (naming) => {
-	const ran = spawnSync("sh", listing(naming), {
+const listed: Gitlinks = (naming, _gitDir, whole) => {
+	const ran = spawnSync("sh", listing(naming, whole), {
 		timeout: LISTING_MS,
 		stdio: ["ignore", "pipe", "ignore"],
 	});
 	return linksOf(ran.status, ran.stdout);
 };
 
-/** The shell's words for the listing of the repository `naming` names. */
-const listing = (naming: readonly string[]) => [
+/**
+ * The shell's words for the listing of the repository `naming` names,
+ * a sparse index as it stands unless it is asked for `whole`.
+ */
+const listing = (naming: readonly string[], whole = false) => [
 	"-c",
 	LISTING,
 	"pi-gitlinks",
@@ -123,6 +136,7 @@ const listing = (naming: readonly string[]) => [
 	"core.fsmonitor=false",
 	...naming,
 	"ls-files",
+	...(whole ? [] : ["--sparse"]),
 	"--stage",
 	"--full-name",
 	"-z",
@@ -307,11 +321,52 @@ function split(gitDir: string): boolean {
 	}
 }
 
+/** Whether anything stands at `path`, read as nothing only where nothing can. */
+function stands(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch (error) {
+		const code = errnoOf(error);
+		return code !== "ENOENT" && code !== "ENOTDIR";
+	}
+}
+
+/** Whether `path` is a folder a sparse index keeps closed, as a listing names one. */
+const closed = (path: string) => path.endsWith("/");
+
 /**
- * The gitlinks of the index in `gitDir`, read again only when the index
- * file has changed, or nothing when they can't be read.
+ * The gitlinks of the index in `gitDir`, whose working folder is
+ * `top`, or nothing when they can't be read.
+ *
+ * A sparse index keeps a folder closed as one entry, and what git
+ * wrote that way holds no gitlink. A command can write an index of its
+ * own, though, whose closed folder's tree names one, and git opens a
+ * closed folder once it stands in the working tree. So where one
+ * stands, the whole index is listed, each time, as git would read it;
+ * where none does, git opens none and enters nothing inside.
  */
 function gitlinksOf(
+	top: string,
+	gitDir: string,
+	naming: readonly string[],
+	list: Gitlinks,
+	now: number,
+): readonly string[] | undefined {
+	const listed = asStands(gitDir, naming, list, now);
+	if (listed === undefined || !listed.some(closed)) return listed;
+	if (!listed.some((path) => closed(path) && stands(join(top, path)))) {
+		return listed.filter((path) => !closed(path));
+	}
+	const whole = list(naming, gitDir, true);
+	return whole?.some(closed) ? undefined : whole;
+}
+
+/**
+ * What the index in `gitDir` lists as it stands, read again only when
+ * the index file has changed, or nothing when it can't be read.
+ */
+function asStands(
 	gitDir: string,
 	naming: readonly string[],
 	list: Gitlinks,
@@ -715,7 +770,7 @@ export function nestedGits(
 	const empty: string[] = [];
 	const holding = new Set<string>();
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
-		const links = gitlinksOf(next.gitDir, next.naming, list, now());
+		const links = gitlinksOf(next.at, next.gitDir, next.naming, list, now());
 		if (links === undefined) return unread;
 		for (const link of links) {
 			const folder = join(next.at, link);
