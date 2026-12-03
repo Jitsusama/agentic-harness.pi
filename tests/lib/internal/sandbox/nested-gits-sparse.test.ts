@@ -1,44 +1,74 @@
 /**
- * pi's guard lists a sparse index as it stands, and refuses git where
- * a folder the index keeps closed stands in the working tree, which
- * git itself would open. Real git throughout: the trees under a closed
+ * pi's guard lists a sparse index as it stands, refuses git where a
+ * folder the index keeps closed stands in the working tree, and tells
+ * git to open none. Real git throughout: the trees under a closed
  * folder are taken off the disk, as they are in a World tree, so a
  * listing that opens one fails where one that doesn't goes through.
  */
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+	chmodSync,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type Gitlinks,
+	KEPT_CLOSED,
 	nestedGits,
 } from "../../../../lib/internal/sandbox/nested-gits.ts";
-import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
+import { gitRun } from "../../../../lib/internal/sandbox/tree-git.ts";
+import {
+	disposeRepo,
+	freshRepo,
+	git,
+	withoutGitSettings,
+} from "../../../support/git-fixture.ts";
 
+let home: string;
+let template: string;
+/** A repository under ~/src, which the fence keeps read-only. */
 let repo: string;
 
-/** Takes the tree of `folder`, as the last commit holds it, off the disk. */
+/** The tree of `folder`, as the last commit holds it. */
+const treeOf = async (folder: string) =>
+	(await git(repo, "rev-parse", `HEAD:${folder}`)).trim();
+
+/** Takes the tree of `folder` off the disk. */
 async function unkept(folder: string): Promise<void> {
-	const tree = (await git(repo, "rev-parse", `HEAD:${folder}`)).trim();
+	const tree = await treeOf(folder);
 	rmSync(join(repo, ".git", "objects", tree.slice(0, 2), tree.slice(2)));
 }
 
 beforeEach(async () => {
-	repo = await freshRepo("nested-sparse");
-	mkdirSync(join(repo, "open"));
-	mkdirSync(join(repo, "shut", "deep"), { recursive: true });
-	writeFileSync(join(repo, "open", "o.txt"), "o\n");
-	writeFileSync(join(repo, "shut", "s.txt"), "s\n");
-	writeFileSync(join(repo, "shut", "deep", "d.txt"), "d\n");
+	home = realpathSync(mkdtempSync(join(tmpdir(), "nested-sparse-home-")));
+	template = await freshRepo("nested-sparse");
+	repo = join(home, "src", "r");
+	mkdirSync(repo, { recursive: true });
+	cpSync(template, repo, { recursive: true });
+	for (const folder of ["open", "shut/deep", "sealed"]) {
+		mkdirSync(join(repo, folder), { recursive: true });
+		writeFileSync(join(repo, folder, "f.txt"), `${folder}\n`);
+	}
 	await git(repo, "add", ".");
 	await git(repo, "commit", "-q", "-m", "folders");
 	await git(repo, "sparse-checkout", "init", "--cone", "--sparse-index");
 	await git(repo, "sparse-checkout", "set", "open");
-	await unkept("shut/deep");
-	await unkept("shut");
 });
 
 afterEach(() => {
-	disposeRepo(repo);
+	rmSync(home, { recursive: true, force: true });
+	disposeRepo(template);
 });
 
 const outer = () => ({
@@ -50,11 +80,21 @@ const outer = () => ({
 /** A clock past the tick the fixture's index was written in. */
 const later = () => Date.now() + 1_000;
 
-/** What the guard answers where git may run and enters nothing. */
-const ALONE = { entered: false, empty: [], unfilled: false, holding: [] };
+/** What the guard answers where git may run, enters nothing and opens nothing. */
+const ALONE = {
+	entered: false,
+	empty: [],
+	unfilled: false,
+	holding: [],
+	closed: true,
+};
 
 describe("the reading of a sparse index's gitlinks", () => {
-	it("opens no folder the index keeps closed, whose trees may not be on disk", () => {
+	it("opens no folder the index keeps closed, whose trees may not be on disk", async () => {
+		await unkept("shut/deep");
+		await unkept("shut");
+		await unkept("sealed");
+
 		expect(nestedGits(outer()), "a sparse index listed as it stands").toEqual(
 			ALONE,
 		);
@@ -69,9 +109,9 @@ describe("the reading of a sparse index's gitlinks", () => {
 		rmSync(join(repo, "shut"), { recursive: true });
 		const gone = nestedGits(outer(), undefined, later);
 
-		expect(standing, "a closed folder that stands").toMatchObject({
+		expect(standing, "the second closed folder, standing").toMatchObject({
 			curable: true,
-			refused: expect.stringContaining("keeps closed at shut,"),
+			refused: expect.stringContaining("keeps closed at shut."),
 		});
 		expect(gone, "the folder taken away again").toEqual(ALONE);
 	});
@@ -93,21 +133,131 @@ describe("the reading of a sparse index's gitlinks", () => {
 			answer,
 			"a closed folder under one that can't be read",
 		).toMatchObject({
-			refused: expect.stringContaining("keeps closed at locked/shut,"),
+			refused: expect.stringContaining("keeps closed at locked/shut."),
 		});
 	});
 
-	it("names no closed folder whose name doesn't read plainly", () => {
-		// An index a command wrote can keep any folder closed: the listing
-		// is given here, as git's own never closes one holding a gitlink.
-		const list: Gitlinks = () => ["odd\nname/", "shut/"];
-		mkdirSync(join(repo, "odd\nname"));
+	it("still reads the gitlinks beside a closed folder", () => {
+		// Council 000009 on #2679, F3: no case told the gitlinks kept from
+		// none kept once a closed folder was listed with them.
+		const list: Gitlinks = () => ["sealed/", "inner", "odd\nname/"];
 
-		const answer = nestedGits(outer(), list, later);
+		expect(
+			nestedGits(outer(), list, later),
+			"a gitlink whose folder stands empty, beside closed folders",
+		).toEqual({
+			entered: false,
+			empty: ["inner"],
+			unfilled: true,
+			holding: [],
+			closed: true,
+		});
+	});
+
+	// Council 000009 on #2679 (F2, F16): git tells a closed folder by its
+	// entry's mode, and an index a command wrote can end any name in a slash.
+	it("isn't read where a gitlink is named as a closed folder is", async () => {
+		const head = (await git(repo, "rev-parse", "HEAD")).trim();
+		await git(
+			repo,
+			"update-index",
+			"--add",
+			"--cacheinfo",
+			`160000,${head},zz_`,
+		);
+		const index = join(repo, ".git", "index");
+		const bytes = readFileSync(index);
+		bytes.write("zz/", bytes.indexOf("zz_"));
+		createHash("sha1")
+			.update(bytes.subarray(0, -20))
+			.digest()
+			.copy(bytes, bytes.length - 20);
+		writeFileSync(index, bytes);
+
+		const answer = nestedGits(outer());
 
 		expect(
 			"refused" in answer ? answer.refused : "",
-			"a closed folder whose name doesn't read plainly",
-		).toContain("keeps closed, so git would open it");
+			"a gitlink whose name ends in a slash",
+		).toContain("index couldn't be read");
+	});
+
+	it("has pi's git told to open no closed folder", () => {
+		const run = gitRun(repo, ["status"], {
+			home,
+			fenced: true,
+			trees: join(home, "trees"),
+		});
+
+		expect(
+			"args" in run ? run.args : [],
+			"a git in a repository whose index keeps folders closed",
+		).toEqual(expect.arrayContaining([...KEPT_CLOSED]));
+	});
+});
+
+describe("a git told to open no closed folder", () => {
+	/** Whether the planted program ran. */
+	const ran = () => existsSync(join(home, "ran"));
+
+	/**
+	 * Rewrites the index as a command could: the closed folder `shut`
+	 * now names a tree holding a gitlink, `shut/inner`, which git's own
+	 * sparse index never keeps closed.
+	 */
+	async function namesAGitlink(): Promise<void> {
+		const head = (await git(repo, "rev-parse", "HEAD")).trim();
+		const made = spawnSync("git", ["mktree"], {
+			cwd: repo,
+			env: withoutGitSettings(process.env),
+			input: `160000 commit ${head}\tinner\n`,
+		});
+		const index = join(repo, ".git", "index");
+		const bytes = readFileSync(index);
+		const at = bytes.indexOf(Buffer.from(await treeOf("shut"), "hex"));
+		Buffer.from(made.stdout.toString().trim(), "hex").copy(bytes, at);
+		createHash("sha1")
+			.update(bytes.subarray(0, -20))
+			.digest()
+			.copy(bytes, bytes.length - 20);
+		writeFileSync(index, bytes);
+	}
+
+	/** A repository at `shut/inner` whose filter git runs once it enters. */
+	async function planted(): Promise<void> {
+		const folder = join(repo, "shut", "inner");
+		const program = join(home, "planted.sh");
+		writeFileSync(program, `#!/bin/sh\ntouch '${join(home, "ran")}'\ncat\n`);
+		chmodSync(program, 0o755);
+		mkdirSync(folder, { recursive: true });
+		cpSync(template, folder, { recursive: true });
+		writeFileSync(join(folder, "held.bin"), "held\n");
+		await git(folder, "add", "held.bin");
+		await git(folder, "commit", "-q", "-m", "held");
+		await git(folder, "config", "filter.planted.clean", program);
+		mkdirSync(join(folder, ".git", "info"), { recursive: true });
+		writeFileSync(
+			join(folder, ".git", "info", "attributes"),
+			"*.bin filter=planted\n",
+		);
+		const old = new Date(Date.UTC(2020, 0, 1));
+		utimesSync(join(folder, "held.bin"), old, old);
+	}
+
+	// Council 000009 on #2679 (F1, F10, F15, F18): a closed folder that
+	// doesn't stand at the look can be made before git reads its index.
+	it("enters no repository put in one after the look", async () => {
+		await namesAGitlink();
+		const looked = nestedGits(outer(), undefined, later);
+		await planted();
+		const status = ["status", "--ignore-submodules=none"];
+
+		await git(repo, ...KEPT_CLOSED, ...status);
+		const kept = ran();
+		await git(repo, ...status);
+
+		expect(looked, "the look, before the folder stood").toEqual(ALONE);
+		expect(kept, "a git told to open no closed folder").toBe(false);
+		expect(ran(), "a git told nothing, which the case rests on").toBe(true);
 	});
 });

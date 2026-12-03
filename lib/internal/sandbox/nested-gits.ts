@@ -80,6 +80,22 @@ export type Gitlinks = (
 	gitDir: string,
 ) => readonly string[] | undefined;
 
+/**
+ * What git is told where an index keeps folders closed: to leave each
+ * closed whatever stands at it in the working tree. Git otherwise
+ * opens a closed folder that stands there, reading every tree under
+ * every closed folder, and enters a repository a tree names inside it:
+ * one put there after the look, where an index a command wrote keeps
+ * a folder closed whose tree names a gitlink (lab 15 on git 2.56.1;
+ * council 000009 on #2679, F1, F10, F15, F18). The listing is told it
+ * too, so what stands in the folder git takes for its working tree,
+ * pi's own for a checkout, opens nothing (F7, F17).
+ */
+export const KEPT_CLOSED = [
+	"-c",
+	"sparse.expectFilesOutsideOfPatterns=true",
+] as const;
+
 /** How long the reading of an index may take. */
 const LISTING_MS = 60_000;
 
@@ -129,6 +145,7 @@ const listing = (naming: readonly string[]) => [
 	"--no-pager",
 	"-c",
 	"core.fsmonitor=false",
+	...KEPT_CLOSED,
 	...naming,
 	"ls-files",
 	"--sparse",
@@ -204,7 +221,11 @@ function linksOf(
 		if (line === "") continue;
 		const tab = line.indexOf("\t");
 		if (tab < 0) return undefined;
-		paths.push(line.slice(tab + 1).replaceAll("\0", "\n"));
+		const path = line.slice(tab + 1).replaceAll("\0", "\n");
+		// The mode says which it is, and the slash says it on: an index a
+		// command wrote can name a gitlink with one, which git never does.
+		if (line.startsWith("040000 ") !== closed(path)) return undefined;
+		paths.push(path);
 	}
 	return paths;
 }
@@ -340,8 +361,10 @@ const closed = (path: string) => path.endsWith("/");
  * closed folder once it stands in the working tree. So the first
  * closed folder that stands there is answered as `shut`, at each look:
  * what git would find inside can't be read without opening every
- * closed folder. Where none stands, git opens none and enters nothing
- * inside.
+ * closed folder, and a git told to leave it closed would pass over
+ * what the person changed there. Where none stands, the answer says
+ * whether any is `closed`, for git to be told to open none
+ * ({@link KEPT_CLOSED}).
  */
 function gitlinksOf(
 	top: string,
@@ -349,12 +372,16 @@ function gitlinksOf(
 	naming: readonly string[],
 	list: Gitlinks,
 	now: number,
-): readonly string[] | { readonly shut: string } | undefined {
+):
+	| { readonly links: readonly string[]; readonly closed: boolean }
+	| { readonly shut: string }
+	| undefined {
 	const listed = asStands(gitDir, naming, list, now);
-	if (listed === undefined || !listed.some(closed)) return listed;
+	if (listed === undefined) return undefined;
+	if (!listed.some(closed)) return { links: listed, closed: false };
 	const shut = listed.find((path) => closed(path) && stands(join(top, path)));
 	if (shut !== undefined) return { shut: shut.slice(0, -1) };
-	return listed.filter((path) => !closed(path));
+	return { links: listed.filter((path) => !closed(path)), closed: true };
 }
 
 /**
@@ -746,6 +773,8 @@ export function nestedGits(
 			 * that one enters what is put in the folder after this look.
 			 */
 			readonly holding: readonly string[];
+			/** Whether an index read keeps a folder closed. */
+			readonly closed?: true;
 	  }
 	| { readonly refused: string; readonly curable?: true } {
 	const { top, modules } = outer;
@@ -762,6 +791,7 @@ export function nestedGits(
 	}[] = [{ at: top, gitDir: outer.gitDir, naming: outer.naming, under: "" }];
 	let read = 0;
 	let unfilled = false;
+	let keepsClosed = false;
 	const empty: string[] = [];
 	const holding = new Set<string>();
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
@@ -772,10 +802,11 @@ export function nestedGits(
 			const where = PLAIN.test(path) ? ` at ${path}` : "";
 			return {
 				curable: true,
-				refused: `${top} holds a folder its sparse index keeps closed${where}, so git would open it and enter any repository its tree names inside, and what that tree names can't be read without opening every closed folder. So git won't run there for pi outside the sandbox. Remove that folder, or open it (\`git sparse-checkout add\`).`,
+				refused: `${top} holds a folder its sparse index keeps closed${where}. Git left to open it reads every closed folder's trees and enters any repository one names inside, and git told to leave it closed passes over what changed there. So git won't run there for pi outside the sandbox. Remove that folder, or open it (\`git sparse-checkout add\`).`,
 			};
 		}
-		for (const link of links) {
+		if (links.closed) keepsClosed = true;
+		for (const link of links.links) {
 			const folder = join(next.at, link);
 			const found = standsAt(folder, modules);
 			if (found === "empty") {
@@ -814,5 +845,6 @@ export function nestedGits(
 		empty,
 		unfilled,
 		holding: [...holding],
+		...(keepsClosed ? { closed: true as const } : {}),
 	};
 }

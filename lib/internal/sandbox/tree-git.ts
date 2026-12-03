@@ -57,6 +57,7 @@ import { landsAt } from "./leads-to.ts";
 import {
 	entersRegardless,
 	type Gitlinks,
+	KEPT_CLOSED,
 	keptAhead,
 	keptOut,
 	NOT_ENTERED,
@@ -295,7 +296,8 @@ function outside(args: readonly string[]): GitRun {
  * (`nested-gits.ts`), and told to enter none where it holds none or
  * one's folder stands empty. A command that enters every submodule
  * whatever it is told isn't run where a folder stands empty, which a
- * sandboxed command could fill before git starts.
+ * sandboxed command could fill before git starts. Where the index
+ * keeps folders closed, git is told to open none.
  */
 function alone(
 	outer: Outer,
@@ -314,7 +316,11 @@ function alone(
 			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
 		};
 	}
-	const told = keptOut(args, nested.empty, nested.entered, nested.holding);
+	const shut = nested.closed ? KEPT_CLOSED : [];
+	const told = [
+		...shut,
+		...keptOut(args, nested.empty, nested.entered, nested.holding),
+	];
 	if (nested.entered) return outside(told);
 	const first = nested.unfilled
 		? [...NOT_ENTERED, ...NOT_STASHED]
