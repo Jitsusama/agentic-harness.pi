@@ -1,0 +1,52 @@
+/**
+ * The lent check's reporter of errors outside any test: it writes their
+ * count where LENT_CHECK_ERRORS names, and nothing where it names none.
+ */
+
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import UnhandledErrors from "../../scripts/lent-check-errors.ts";
+
+const made: string[] = [];
+afterEach(() => {
+	vi.unstubAllEnvs();
+	for (const folder of made.splice(0)) rmSync(folder, { recursive: true });
+});
+
+/** A fresh folder, removed after the test. */
+function place(): string {
+	const folder = mkdtempSync(join(tmpdir(), "lent-check-errors-"));
+	made.push(folder);
+	return folder;
+}
+
+describe("lent-check-errors.ts", () => {
+	it("writes how many errors the run raised outside its tests", () => {
+		const file = join(place(), "errors");
+		vi.stubEnv("LENT_CHECK_ERRORS", file);
+
+		new UnhandledErrors().onTestRunEnd([], [new Error("a"), new Error("b")]);
+
+		expect(readFileSync(file, "utf8")).toBe("2\n");
+	});
+
+	it("writes a run with none as none, so the check can tell it from one cut short", () => {
+		const file = join(place(), "errors");
+		vi.stubEnv("LENT_CHECK_ERRORS", file);
+
+		new UnhandledErrors().onTestRunEnd([], []);
+
+		expect(readFileSync(file, "utf8")).toBe("0\n");
+	});
+
+	it("writes nothing for a run outside the check", () => {
+		const folder = place();
+		vi.stubEnv("LENT_CHECK_ERRORS", "");
+
+		new UnhandledErrors().onTestRunEnd([], [new Error("a")]);
+
+		expect(existsSync(join(folder, "errors")), "no file written").toBe(false);
+	});
+});

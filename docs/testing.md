@@ -208,8 +208,8 @@ file holding its target, and a head tracking a `node_modules` folder is
 refused. Nothing imports those rules, so before the
 gate held them only a whole `pnpm test` ran them, and by 23 November
 35 long files and 5 crowded folders sat past an empty list unrefused. Then it runs
-`scripts/lent-check-gate.sh`: a change of markdown alone merges as
-before; any other merges only once the keeper kept a pass at that very
+`scripts/lent-check-gate.sh`: a change merges only once the keeper
+kept a pass at that very
 commit of what `bash scripts/lent-check.sh` runs on a lent builder, the
 type check, knip, the tests `vitest run --changed` picks against the
 commit the change was cut from, every test under `tests/package`, which
@@ -224,7 +224,12 @@ fails the check, since a change that reaches every test runs main's own
 few failures on a lender. What the base doesn't share runs a file at a
 time at both, twice, and fails the check only where it failed alone at
 the head both times, since a lender other runs share can starve a
-timing test even alone. Then it runs `scripts/host-gate.sh`: a change that touches nothing a host runs
+timing test even alone. A rule under `tests/package` is the base's only
+where it fails the same way, since one case reads every file, and a
+change of markdown alone is checked too, since those rules read it.
+Errors outside any test, which vitest's report doesn't hold, are
+counted in the first run, and one that raised any runs every test
+again and fails if they come again. Then it runs `scripts/host-gate.sh`: a change that touches nothing a host runs
 (`host/`, `lib/ui/`, `lib/core/session/`, `lib/core/viewer/`,
 `tests/host/`, the host scripts, `package.json`, the lockfile and the
 vitest config, and the extensions and libraries whose tools the host

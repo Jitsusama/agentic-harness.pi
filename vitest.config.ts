@@ -110,6 +110,7 @@ const PROCESS_TESTS = [
 	"tests/core/lsp/standalone/own-scope.test.ts",
 	"tests/extensions/session-ending-interceptor/remembered.test.ts",
 	"tests/scripts/host-join.test.ts",
+	"tests/scripts/lent-check-run.test.ts",
 	"tests/scripts/merge-gate.test.ts",
 	"tests/scripts/pi-carry.test.ts",
 	"tests/scripts/pi-fence.test.ts",

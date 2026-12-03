@@ -35,6 +35,10 @@
 # alone at the head both times and not at BASE. Past the first run, the
 # reports judge rather than vitest's exit, which a teardown's error can
 # fail with every test passed (scripts/lent-check-failed.ts reads them).
+# Errors outside any test, which the reports don't hold, are counted in
+# the first run (scripts/lent-check-errors.ts), and a run that raised any
+# runs every test once more, failing the check if it raises one again,
+# since running again only the files that failed would never meet them.
 set -euo pipefail
 
 base=${1:?lent-check-run.sh BASE}
@@ -110,18 +114,53 @@ new_in() {
 
 at_base="$reports/base"
 
+# Runs WORDS' tests at the head, its report to REPORT and the count of
+# its errors outside any test to ERRORS.
+everything() {
+  local report=$1 errors=$2
+  shift 2
+  rm -f "$errors"
+  LENT_CHECK_ERRORS=$errors tests "$report" \
+    --reporter=./scripts/lent-check-errors.ts "$@"
+}
+
+# The count of errors outside any test that ERRORS holds; a run that
+# wrote none, as one cut short does, counts as one.
+unhandled() {
+  if [[ -s $1 ]]; then cat "$1"; else echo 1; fi
+}
+
 # Runs WORDS' tests at the head, its reports named for NAME, and ends the
 # check on a failure that runs again, at BASE and alone as the opening
-# says, and still fails only here.
+# says, and still fails only here, or on errors outside any test that a
+# run of every test raises again.
 judge() {
-  local name=$1
+  local name=$1 errors
   shift
-  tests "$reports/$name.json" "$@" && return
+  everything "$reports/$name.json" "$reports/$name.errors" "$@" && return
+  errors=$(unhandled "$reports/$name.errors")
   failed_in "$reports/$name.json"
-  if ((${#failed[@]} == 0)); then
+  if ((${#failed[@]} == 0 && errors == 0)); then
     echo "lent-check-run: vitest failed with no test file failing" >&2
     exit 1
   fi
+  if ((${#failed[@]} > 0)); then judge_files "$name"; fi
+  if ((errors > 0)); then
+    echo "lent-check-run: $errors errors came outside any test, so every test runs again" >&2
+    everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "$@" || true
+    errors=$(unhandled "$reports/$name-errors.errors")
+    if ((errors > 0)); then
+      echo "lent-check-run: $errors errors came outside any test again" >&2
+      exit 1
+    fi
+  fi
+  echo "lent-check-run: nothing fails here that passes at $base" >&2
+}
+
+# Judges the test files `failed` names after NAME's first run, as the
+# opening says, ending the check on a failure only this commit has.
+judge_files() {
+  local name=$1
   echo "lent-check-run: running again the ${#failed[@]} test files that failed" >&2
   rerun "$reports/$name-again.json"
   failed_in "$reports/$name-again.json" "$reports/asked"
@@ -152,7 +191,6 @@ judge() {
       exit 1
     fi
   fi
-  echo "lent-check-run: nothing fails here that passes at $base" >&2
 }
 
 judge head --changed "$base"

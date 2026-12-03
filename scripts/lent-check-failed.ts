@@ -18,17 +18,33 @@
  * say passed or failed, as a run cut short leaves it, counts as failed.
  * Any other exit than 0, or 3 from `new`, is the script's own failure,
  * node's 1 for a crash included, which the run script reads as a fail.
+ *
+ * A failure is the base's too where it has the same file and name, but
+ * a rule under tests/package reads every file in one case, so one main
+ * already fails would excuse any new break of it: those are the base's
+ * only where they fail the same way, their message the same, read from
+ * each checkout (1OGSE7's council on #2728, C).
  */
 
 import { readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { isRecord } from "../lib/internal/record.ts";
 
-/** A test that failed: its file from the root, and its full name. */
+/**
+ * A test that failed: its file from the root, its full name, and what
+ * its first error said, its stack left out and the root read as `.`.
+ */
 export interface Failure {
 	readonly file: string;
 	readonly name: string;
+	readonly message?: string;
 }
+
+/** The files whose failures are the base's only where they say the same. */
+const SAID_ALIKE = /^tests\/package\//;
+
+/** Where a stack's frames begin, below what an error said. */
+const FRAMES = /\n\s+at /;
 
 /** What a file that failed with no case failing is named by: its own load. */
 const WHOLE_FILE = "(the file itself)";
@@ -75,7 +91,8 @@ export function failuresOf(
 		for (const each of cases) {
 			if (!(isRecord(each) && each.status === "failed")) continue;
 			const name = typeof each.fullName === "string" ? each.fullName : "";
-			failures.push({ file, name });
+			const message = saidBy(each, root);
+			failures.push(message ? { file, name, message } : { file, name });
 			named = true;
 		}
 		if (!named && result.status === "failed")
@@ -84,6 +101,22 @@ export function failuresOf(
 	for (const file of asked)
 		if (!ended.has(file)) failures.push({ file, name: WHOLE_FILE });
 	return failures;
+}
+
+/**
+ * What a case's first error said, without its stack, each mention of
+ * `root` read as `.`, so a checkout at the base says it alike.
+ */
+function saidBy(each: Record<string, unknown>, root: string): string {
+	const [first] = Array.isArray(each.failureMessages)
+		? each.failureMessages
+		: [];
+	if (typeof first !== "string") return "";
+	const [said = ""] = first.split(FRAMES);
+	return [root, real(root)].reduce(
+		(text, place) => text.replaceAll(place, "."),
+		said,
+	);
 }
 
 /**
@@ -118,7 +151,9 @@ export function newFailures(
 }
 
 function keyOf(failure: Failure): string {
-	return `${failure.file}\n${failure.name}`;
+	const named = `${failure.file}\n${failure.name}`;
+	if (!SAID_ALIKE.test(failure.file)) return named;
+	return `${named}\n${failure.message ?? ""}`;
 }
 
 /** Where a run of the script writes: its answer, and what went wrong. */
