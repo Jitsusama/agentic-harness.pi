@@ -515,12 +515,20 @@ export async function markedMarkdown(
  * nothing when no file qualifies, and never fails the halt: a file it cannot
  * read or write is left conflicted, as git left it, and a file still
  * conflicted is never rewritten, nor one that reads as the base has it.
+ * Where git won't stage what it wrote, it says so in `unstaged`: those
+ * files are written, their markers gone, though git still holds them
+ * conflicted.
  */
 export async function settleAdditions(
 	exec: Exec,
 	treePath: string,
 	earlier: readonly Move[] = [],
-): Promise<{ settled: SettledFile[]; moves: Move[]; recited: string[] }> {
+): Promise<{
+	settled: SettledFile[];
+	moves: Move[];
+	recited: string[];
+	unstaged?: { paths: string[]; said: string };
+}> {
 	const settled: SettledFile[] = [];
 	const moves: Move[] = [];
 	const recited: string[] = [];
@@ -674,7 +682,17 @@ export async function settleAdditions(
 		"--",
 		...staged.map((path) => `:(top,literal)${path}`),
 	]);
-	if (add.code !== 0) return { settled, moves: [], recited };
+	if (add.code !== 0) {
+		return {
+			settled,
+			moves: [],
+			recited,
+			unstaged: {
+				paths: staged,
+				said: add.stderr.trim() || `git add exited ${add.code}`,
+			},
+		};
+	}
 
 	for (const file of joined.filter((one) => written.includes(one.path))) {
 		settled.push({

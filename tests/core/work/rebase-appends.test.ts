@@ -13,7 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { spawnExec } from "../../../lib/core/exec/index.ts";
+import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { createGitRebaser } from "../../../lib/core/work/rebase.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 
@@ -371,6 +371,36 @@ describe("what is left for someone to settle", () => {
 		});
 		expect(read("src/lib.rs")).toContain("<<<<<<<");
 		expect(read("src/lib.rs")).toContain("// HISTORY \u00a72");
+	});
+
+	it("says what it wrote where git won't stage it", async () => {
+		await diverged(
+			{ "docs/HISTORY.md": HISTORY },
+			{ "docs/HISTORY.md": `${HISTORY}\n## 2. Landed\n` },
+			[{ "docs/HISTORY.md": `${HISTORY}\n## 2. Mine\n` }],
+		);
+		const real = spawnExec();
+		const refusing: Exec = (command, args) =>
+			args.includes("add")
+				? Promise.resolve({
+						code: 128,
+						stdout: "",
+						stderr: "fatal: Unable to create '.git/index.lock': File exists.\n",
+					})
+				: real(command, args);
+
+		const outcome = await createGitRebaser({ exec: refusing }).rebase(
+			repo,
+			"main",
+		);
+
+		// Said as nothing touched, it would leave a file without its markers
+		// unexplained (the work tool's appends.ts, dated 4 December).
+		expect(outcome).toMatchObject({ kind: "refused" });
+		expect("reason" in outcome && outcome.reason).toMatch(
+			/Settled docs\/HISTORY\.md as additions[\s\S]*git wouldn't stage them[\s\S]*index\.lock': File exists/,
+		);
+		expect(read("docs/HISTORY.md")).not.toContain("<<<<<<<");
 	});
 
 	it("keeps a hand-settled file as it was settled when resuming", async () => {

@@ -397,6 +397,12 @@ export async function carryOn(
 			landed.push(here);
 		}
 		const now = await settleAdditions(exec, treePath, moves);
+		// Written but not staged, they would read as a halt nothing touched,
+		// their markers gone without a word.
+		if (now.unstaged !== undefined)
+			return refused(
+				`Settled ${now.unstaged.paths.join(", ")} as additions on both sides and wrote them, but git wouldn't stage them, so git still holds them conflicted though their markers are gone: ${now.unstaged.said}. Once that's cleared, stage them and resume.`,
+			);
 		settled.push(...now.settled);
 		moves.push(...now.moves);
 		for (const path of now.recited) recited.add(path);
