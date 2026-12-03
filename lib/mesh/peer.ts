@@ -30,6 +30,7 @@ import type { TickedOwner } from "../internal/process-ticks.ts";
 import type { Orchestration } from "../internal/quest/fields/orchestration.ts";
 import type { Served } from "../internal/quest/fields/serves.ts";
 import { type Doing, readDoing } from "../internal/quest/sessions/doing.ts";
+import { scrubSecrets } from "../internal/secrets/secrets.ts";
 import { recentEvents, type SessionEvent } from "../internal/session/events.ts";
 import {
 	type Landing,
@@ -57,6 +58,7 @@ import type { LandingKeeper } from "./landing-history.ts";
 import type { Listener } from "./message.ts";
 import type { MoveOff, Moving } from "./moving.ts";
 import { hubTakesNone } from "./need-route.ts";
+import { cutWhole, oneLine } from "./one-line.ts";
 import {
 	type FenceKind,
 	joinedWithin,
@@ -73,7 +75,7 @@ import {
 } from "./presence.ts";
 import type { Share } from "./presence-shares.ts";
 import { heldTreesOf } from "./scope.ts";
-import { type StepDetail, stepName } from "./step.ts";
+import { DETAIL_CHARS, type StepDetail, stepName } from "./step.ts";
 import type { Stop } from "./stop.ts";
 import { ownedPrefixes, subjectsOf } from "./subjects.ts";
 import { carriedUsage, type SessionUsage } from "./usage.ts";
@@ -394,6 +396,22 @@ function doingOf(
 	return doing ? { doing } : {};
 }
 
+/** The most jobs a presence says its session waits on. */
+const MOST_WAITS = 12;
+
+/**
+ * The jobs a session waits on as its presence says them, which every
+ * peer and node reads: the first MOST_WAITS, each label with its
+ * credentials put out of sight, on one line and no longer than a
+ * step's detail, since a shell job's label is its command as typed.
+ */
+function waitsToSay(waits: readonly JobWait[]): readonly JobWait[] {
+	return waits.slice(0, MOST_WAITS).map((wait) => ({
+		...wait,
+		label: cutWhole(oneLine(scrubSecrets(wait.label).text), DETAIL_CHARS),
+	}));
+}
+
 /** A presence's title field, when there is a title to say. */
 function titled(title: string | undefined): { title?: string } {
 	return title ? { title } : {};
@@ -710,7 +728,8 @@ export function localPeer(at: Surroundings): Peer {
 					}
 				: {}),
 			...(usage ? { usage } : {}),
-			...(waits.length > 0 ? { waits } : {}),
+			// An ended session runs nothing, whatever its job host last said.
+			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(landings.length > 0 ? { landings } : {}),
 			...(events.length > 0 ? { events } : {}),
 			...held(),
@@ -952,7 +971,7 @@ export function localPeer(at: Surroundings): Peer {
 			usage = next;
 		},
 		setWaits(next) {
-			waits = next;
+			waits = waitsToSay(next);
 			publish();
 		},
 		get yieldedTo() {

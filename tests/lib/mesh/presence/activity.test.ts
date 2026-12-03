@@ -312,6 +312,42 @@ describe("this session's peer", () => {
 		).toEqual([waits, waits]);
 	});
 
+	it("says each job's label without its credentials, on one line and cut short, and at most twelve jobs", () => {
+		// A shell job's label is its command as typed, which every peer and
+		// node reads from the presence for as long as the job runs.
+		const token = `ghp_${"a1B2".repeat(9)}`;
+		const at = surroundings();
+		const peer = localPeer(at);
+		peer.refresh();
+		peer.setWaits([
+			{
+				job: "j1",
+				label: `curl -H "token ${token}"\nx`,
+				since: "2026-12-03T11:00:00.000Z",
+			},
+			{ job: "j2", label: "y".repeat(200) },
+			...Array.from({ length: 20 }, (_, n) => ({ job: `k${n}`, label: "z" })),
+		]);
+		const said = at.presences.of(session)?.waits ?? [];
+		expect(said[0]?.label).not.toContain(token);
+		expect(said[0]?.label).not.toContain("\n");
+		expect(said[0]?.since, "its times are kept").toBe(
+			"2026-12-03T11:00:00.000Z",
+		);
+		expect([...(said[1]?.label ?? "")].length).toBeLessThanOrEqual(83);
+		expect(said.map((one) => one.job)).toHaveLength(12);
+	});
+
+	it("says no jobs once its session has ended, whatever its job host said last", () => {
+		const at = surroundings();
+		const peer = localPeer(at);
+		peer.refresh();
+		peer.setWaits([{ job: "j3", label: "pnpm check" }]);
+		peer.end();
+		expect(at.presences.of(session)?.ended).toBeDefined();
+		expect(at.presences.of(session)).not.toHaveProperty("waits");
+	});
+
 	it("reads only well-formed waits from a presence, each label on one line", () => {
 		const dir = join(root, "presence");
 		mkdirSync(dir, { recursive: true });

@@ -1074,7 +1074,10 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   command with a time limit, `until`, as job-workflow's running
   note names them; it is said as soon as the note changes, and
   left out while none runs, so a node judging whether a lane is
-  idle sees what it waits on, across a link too.
+  idle sees what it waits on, across a link too. At most 12 are
+  said, each label with its credentials scrubbed, on one line
+  and cut to 80 characters, since a command's label is the
+  command as typed; an ended session says none.
 - `leases/`: one file per peer, by session id, holding its
   current leases, so each peer writes only its own. It is
   rewritten when a lease is taken, given up, or renewed by a
