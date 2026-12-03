@@ -345,9 +345,9 @@ function roomsOwn(kind: XdgKind, uid: number | undefined): boolean {
 const ROOM_ROOT = "/world";
 
 /**
- * Where a room's sessions keep the work tool's trees and its records of
- * them when their home is not on the room's disk: beside the trees the
- * node seats sessions in, under a name no repository's tree takes.
+ * Where a room's sessions cut the work tool's trees when their home is
+ * not on the room's disk: beside the trees the node seats sessions in,
+ * under a name no repository's tree takes.
  */
 const ROOM_WORK = join(ROOM_ROOT, "trees", ".pi-work");
 
@@ -355,8 +355,10 @@ const ROOM_WORK = join(ROOM_ROOT, "trees", ".pi-work");
 export interface RoomDisk {
 	/** The device `path` lies on, or undefined when nothing is there. */
 	readonly deviceOf: (path: string) => number | undefined;
-	/** Whether `path` is a folder. */
+	/** Whether `path` is a folder, not a link to one. */
 	readonly isFolder: (path: string) => boolean;
+	/** Whether anything, a link to nothing included, stands at `path`. */
+	readonly stands: (path: string) => boolean;
 }
 
 /** The machine's own disk, read as {@link RoomDisk} says. */
@@ -377,16 +379,32 @@ const MACHINE_DISK: RoomDisk = {
 			return false;
 		}
 	},
+	stands: (path) => {
+		try {
+			return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+		} catch {
+			// Unreadable: something stands there this can't vouch for.
+			return true;
+		}
+	},
 };
 
 /**
- * Where the work tool keeps its trees and its records of them: the
- * folder `PI_WORK_ROOT` names; else, on a cloud room whose home lies
- * off the room's disk (in memory, on rooms before c60k), the room's
+ * The folder the work tool cuts its trees under: the folder
+ * `PI_WORK_ROOT` names; else, on a cloud room whose home lies off the
+ * room's disk (in memory, on rooms before c60k), the room's
  * {@link ROOM_WORK}, so a lane's trees and unpushed commits outlive it
  * and its memory (PUR3W9, 2 December: 5B95A0DA's two commits went with
- * its home at 00:32Z); else the work tool's own state folder. Trees and
- * records move together, so a sweep never reads trees as unrecorded.
+ * its home at 00:32Z); else the work tool's own state folder.
+ *
+ * Only the trees move. The records of them, the sweep's lock, status and
+ * log stay in the state folder, which the fence lays read-only: in
+ * {@link ROOM_WORK} every fenced command on the room could write them,
+ * forging which tree is whose or holding the lock, and every lane's
+ * sweep would judge every lane's trees by its own signs of life (1OGSE7's
+ * round 000021 and ISXEG8, 2 December). A sweep takes only trees its
+ * records name, and finishes only removals with no `.git` left, so one
+ * lane's trees beside another's are never taken.
  */
 export function workDir(
 	disk: RoomDisk = MACHINE_DISK,
@@ -405,6 +423,12 @@ function roomWorkRoot(
 	if (!roomsOwn("state", uid)) return undefined;
 	if (!disk.isFolder(join(ROOM_ROOT, "world.git", "objects"))) return undefined;
 	if (!disk.isFolder(join(ROOM_ROOT, "trees"))) return undefined;
+	// A link where the work folder or its trees go could aim pi's writes
+	// anywhere the fence lets a lane plant one, so only plain folders, or
+	// none yet, are taken.
+	for (const path of [ROOM_WORK, join(ROOM_WORK, "trees")]) {
+		if (disk.stands(path) && !disk.isFolder(path)) return undefined;
+	}
 	const home = disk.deviceOf(homedir());
 	const room = disk.deviceOf(ROOM_ROOT);
 	if (home === undefined || room === undefined || home === room) {

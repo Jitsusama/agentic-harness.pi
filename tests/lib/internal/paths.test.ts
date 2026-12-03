@@ -14,6 +14,10 @@ import {
 	stateDir,
 	workDir,
 } from "../../../lib/internal/paths.ts";
+import {
+	cutTreeDir,
+	treeRecordDir,
+} from "../../../lib/internal/work-records.ts";
 
 interface XdgCase {
 	name: string;
@@ -277,12 +281,20 @@ describe("workDir", () => {
 		}
 	});
 
-	/** A room whose folders all stand, its home on device `home`. */
-	const room = (home: number, folders = true): RoomDisk => ({
+	/**
+	 * A room whose folders all stand, its home on device `home`, with
+	 * links at `links`.
+	 */
+	const room = (
+		home: number,
+		folders = true,
+		links: readonly string[] = [],
+	): RoomDisk => ({
 		deviceOf: (path) =>
 			path === "/world" ? 2064 : path === homedir() ? home : undefined,
 		isFolder: (path) =>
 			folders && ["/world/world.git/objects", "/world/trees"].includes(path),
+		stands: (path) => links.includes(path),
 	});
 	const own = join(
 		homedir(),
@@ -295,6 +307,21 @@ describe("workDir", () => {
 
 	it("keeps the work tool's own on a room's disk when the home lies off it", () => {
 		expect(workDir(room(2050), 1001)).toBe("/world/trees/.pi-work");
+	});
+
+	it("keeps it at home where a link stands for the work folder or its trees", () => {
+		for (const link of [
+			"/world/trees/.pi-work",
+			"/world/trees/.pi-work/trees",
+		]) {
+			expect(workDir(room(2050, true, [link]), 1001), link).toBe(own);
+		}
+	});
+
+	it("moves only the trees, leaving their records where the fence lays them read-only", () => {
+		process.env.PI_WORK_ROOT = "/named/work";
+		expect(cutTreeDir()).toBe(join("/named/work", "trees"));
+		expect(treeRecordDir()).toBe(join(own, "cut"));
 	});
 
 	it("keeps it at home where the home is on the room's disk, or off a room", () => {

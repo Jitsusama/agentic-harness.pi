@@ -36,12 +36,12 @@ import {
 	standingOff,
 } from "../core/work/memory.ts";
 import { isGone, isPassingFault } from "./files/errno.ts";
-import { workDir } from "./paths.ts";
+import { stateDir, workDir } from "./paths.ts";
 import { processGlobal } from "./process/process-global.ts";
 
 /** The folder of the work broker's records of the trees it cut. */
 export function treeRecordDir(): string {
-	return join(workDir(), "cut");
+	return join(stateDir("work"), "cut");
 }
 
 /** The folder the work broker cuts its trees in. */
