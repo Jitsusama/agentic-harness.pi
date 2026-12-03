@@ -29,6 +29,7 @@ import { MESH_SESSION_ENV } from "../../../lib/mesh/hand.ts";
 import { landingKeeper } from "../../../lib/mesh/landing-history.ts";
 import { carryLeases, ownLeases } from "../../../lib/mesh/lease.ts";
 import { ledAreasAt } from "../../../lib/mesh/led-areas.ts";
+import { census } from "../../../lib/mesh/liveness.ts";
 import {
 	ownChangesBeside,
 	proposingQuest,
@@ -67,6 +68,7 @@ import {
 } from "./mesh.ts";
 import type { Steerer } from "./steerer.ts";
 import type { Waits } from "./waits.ts";
+import { sweepWaits } from "./waits-swept.ts";
 
 /**
  * How far back a peer that has never read anything catches up.
@@ -390,7 +392,22 @@ export function onSessionStart(
 				});
 				// Asks a session of this quest left as it ended come here, so
 				// Needs You sends the person to one that runs.
-				if (m.waiting) markOwnerRunning(m.waiting, true);
+				if (m.waiting) {
+					markOwnerRunning(m.waiting, true);
+					const { folder, locked } = m.waiting;
+					// What every quest has waiting, once in a while by one session.
+					sweepWaits({
+						folder,
+						session: asking,
+						presences: m.presences,
+						judge: census,
+						ended,
+						locked: (quest, change) =>
+							locked ? locked(quest, change) : change(),
+					}).catch(() => {
+						// Unreadable or unwritable now: swept again at a later turn.
+					});
+				}
 			}, LOOKS_CHECK_MS);
 			m.looksClock.unref?.();
 		}

@@ -37,7 +37,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { isRecord } from "../internal/record.ts";
@@ -136,6 +136,13 @@ export interface WaitingItem {
 	 * found ready by the desktop's daemon.
 	 */
 	readonly checkedAt?: string;
+	/**
+	 * Set while an item only the person settles was ready but no session
+	 * runs on its quest, so it waits later rather than now (see
+	 * {@link sweptItems}); a session that takes the quest up makes it
+	 * ready again.
+	 */
+	readonly wasReady?: true;
 }
 
 /** What the desktop's daemon found of one item. */
@@ -293,12 +300,138 @@ export function claimEnded(
 	const held = waitingOf(folder, quest);
 	let changed = false;
 	const items = held.map((one): WaitingItem => {
-		if (one.owner && one.owner.state !== "ended") return one;
-		changed = true;
-		return { ...one, owner };
+		const taken =
+			one.owner && one.owner.state !== "ended"
+				? one
+				: { ...one, owner: fencedAsEver(one.owner, owner) };
+		const readied = readyAgain(taken);
+		if (readied !== one) changed = true;
+		return readied;
 	});
 	if (changed) write(folder, quest, items, now);
 	return changed;
+}
+
+/**
+ * `taker` as an item's owner, fenced if the session that raised it was:
+ * its check was written inside the fence, and the daemon runs an
+ * unfenced owner's check as the person (council 000016, A).
+ */
+function fencedAsEver(raiser: Owner | undefined, taker: Owner): Owner {
+	return raiser?.sandbox === "strict" ? { ...taker, sandbox: "strict" } : taker;
+}
+
+/** `one` made ready again, if a sweep put it off for want of a session. */
+function readyAgain(one: WaitingItem): WaitingItem {
+	if (!one.wasReady) return one;
+	const { wasReady: _was, ...rest } = one;
+	return { ...rest, ready: true };
+}
+
+/** What a sweep knows of a quest's file, beyond the daemon's verdicts. */
+export interface SweepJudge {
+	/** Whether the quest has concluded or been retired. */
+	readonly ended: boolean;
+	/** Whether a session that raised an item is gone from the mesh. */
+	gone(owner: Owner, raisedAt: string | undefined): boolean;
+	/** Whether any session runs on the quest now. */
+	readonly carried: boolean;
+}
+
+/**
+ * What `held`, a quest's items, becomes once swept, writing nothing: an
+ * ended quest's go, as do what the daemon found done; what it found
+ * ready is marked so; an item whose session is gone says so; and one
+ * only the person settles waits later rather than now while no session
+ * runs on its quest, since his doing it would reach nobody (Joel, 2
+ * December: "we can't have things waiting on me that i can't interact
+ * with"). A session on the quest again makes it ready again.
+ */
+export function sweptItems(
+	quest: string,
+	held: readonly WaitingItem[],
+	verdicts: ReadonlyMap<string, Verdict>,
+	judge: SweepJudge,
+): { items: WaitingItem[]; changed: boolean } {
+	if (judge.ended) return { items: [], changed: held.length > 0 };
+	const items = withVerdicts(quest, held, verdicts).items.map((one) =>
+		sweptItem(one, judge),
+	);
+	// Judged by what is left rather than by each step, since a verdict
+	// may ready an item the sweep then puts off again as it was stored
+	// (council 000016, B): a file nothing changes is never written.
+	return { items, changed: JSON.stringify(items) !== JSON.stringify(held) };
+}
+
+/** One item as {@link sweptItems} leaves it. */
+function sweptItem(one: WaitingItem, judge: SweepJudge): WaitingItem {
+	let swept = one;
+	const owner = one.owner;
+	if (owner && owner.state !== "ended" && judge.gone(owner, one.raisedAt)) {
+		swept = { ...swept, owner: { ...owner, state: "ended" } };
+	}
+	if (judge.carried) return readyAgain(swept);
+	if (swept.ready && "by" in swept.doneWhen) {
+		swept = { ...swept, ready: false, wasReady: true };
+	}
+	return swept;
+}
+
+/**
+ * Sweep `quest`'s file as {@link sweptItems} says, writing it only when
+ * that changes it. Answers whether anything changed.
+ */
+export function sweepWaiting(
+	folder: string,
+	quest: string,
+	verdicts: ReadonlyMap<string, Verdict>,
+	judge: SweepJudge,
+	now = new Date(),
+): boolean {
+	const found = sweptItems(quest, waitingOf(folder, quest), verdicts, judge);
+	if (found.changed) write(folder, quest, found.items, now);
+	return found.changed;
+}
+
+/** One quest's file, as {@link everyWaitingOff} reads it. */
+interface QuestWaiting {
+	readonly quest: string;
+	readonly items: readonly WaitingItem[];
+}
+
+/**
+ * Every quest's file in `folder`, read off the thread, each quest's
+ * items oldest first. A file being written, or one torn, is passed
+ * over, as are those beginning with a dot, which are a writer's own.
+ */
+export async function everyWaitingOff(folder: string): Promise<QuestWaiting[]> {
+	const names = await readdir(folder).catch((error: unknown) => {
+		if (isRecord(error) && error.code === "ENOENT") return [];
+		throw error;
+	});
+	const read = await Promise.all(
+		names
+			.filter((name) => name.endsWith(".json") && !name.startsWith("."))
+			.map(async (name): Promise<QuestWaiting | undefined> => {
+				try {
+					const text = await readFile(join(folder, name), "utf8");
+					const quest = questOf(text);
+					return quest ? { quest, items: itemsOf(text) } : undefined;
+				} catch {
+					// Being replaced, or torn: read again at the next sweep.
+					return undefined;
+				}
+			}),
+	);
+	return read.filter((one) => one !== undefined);
+}
+
+/** The quest a file's text names, if it names one. */
+function questOf(text: string): string | undefined {
+	const read: unknown = JSON.parse(text);
+	return isRecord(read) && typeof read.quest === "string" && read.quest !== ""
+		? read.quest
+		: undefined;
 }
 
 /** Remove what `quest` has waiting, as the quest ends. */

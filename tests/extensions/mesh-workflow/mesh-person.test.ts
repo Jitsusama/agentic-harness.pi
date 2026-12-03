@@ -17,6 +17,7 @@ import {
 	OWN_CHANGE_REFUSED,
 	ownChangesBeside,
 } from "../../../lib/mesh/looks/own-changes.ts";
+import { WORKER_SOCKET_VARIABLE } from "../../../lib/mesh/worker-socket.ts";
 import { fixture, onQuest, session, startSession } from "./support/mesh.ts";
 
 describe("what waits on the person", () => {
@@ -170,6 +171,35 @@ describe("the person's look list, from show_person", () => {
 		choices: ["Keep It", "Roll It Back"],
 		follows: ["It stays as it is.", "I put the old bar back tonight."],
 	};
+
+	// Council 000001 on #2677, A: a room kept a look its launcher then
+	// dropped as it read it back, and told the session it was listed.
+	it("refuses on a room a look its launcher would not read back, and says why", async () => {
+		onQuest();
+		fixture.paths = {
+			...fixture.paths,
+			looks: join(fixture.root, "looks"),
+		};
+		// The peer starts on this machine's mesh first: a room's peer reaches
+		// the node through its socket, which no test stands up. Only the
+		// look's crossing reads the socket's name, as each look is said.
+		const { tools } = await startSession();
+		vi.stubEnv(WORKER_SOCKET_VARIABLE, "/run/mycelium/worker.sock");
+		try {
+			const show = (params: Record<string, unknown>) =>
+				tools.get("show_person")?.execute("call-s", params);
+
+			const terminal = await show({ ...pr, kind: "terminal", target: "S9" });
+			expect(terminal?.content[0]?.text).toContain(
+				"A terminal opens by its session's id.",
+			);
+			const marked = await show({ ...pr, title: "The bar \u200d narrowed" });
+			expect(marked?.content[0]?.text).toContain("no control or format marks");
+			expect(looksIn(join(fixture.root, "looks")), "none was kept").toEqual([]);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
 
 	it("keeps what he is asked, and refuses a look written in the agents' talk", async () => {
 		onQuest();

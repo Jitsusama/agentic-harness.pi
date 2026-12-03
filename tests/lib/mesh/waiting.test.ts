@@ -19,9 +19,13 @@ import {
 	applyVerdicts,
 	claimEnded,
 	clearWaiting,
+	everyWaitingOff,
 	isKnowing,
 	markOwner,
+	type SweepJudge,
 	settleWaiting,
+	sweepWaiting,
+	sweptItems,
 	type Verdict,
 	verdictsFile,
 	verdictsIn,
@@ -188,6 +192,53 @@ describe("what waits on the person", () => {
 		).toBe(false);
 	});
 
+	// Council 000016, A: the daemon runs an unfenced owner's check as the
+	// person, so a check written inside the fence must stay fenced.
+	it("keeps an item fenced that a fenced session raised, whoever takes it up", () => {
+		const taker = {
+			session: "S3",
+			address: "85PKB2",
+			sandbox: "none" as const,
+		};
+		addWaiting(
+			folder,
+			item({
+				owner: {
+					session: "S1",
+					address: "X",
+					sandbox: "strict",
+					state: "ended",
+				},
+			}),
+			at,
+		);
+
+		claimEnded(folder, QUEST, taker, at);
+		expect(waitingOf(folder, QUEST)[0]?.owner).toEqual({
+			...taker,
+			sandbox: "strict",
+		});
+	});
+
+	it("makes ready again what a sweep put off, for the session taking its quest up", () => {
+		const taker = { session: "S3", address: "85PKB2" };
+		addWaiting(
+			folder,
+			item({
+				ready: false,
+				wasReady: true,
+				doneWhen: { by: "person" },
+				owner: { session: "S1", address: "X", state: "ended" },
+			}),
+			at,
+		);
+
+		expect(claimEnded(folder, QUEST, taker, at)).toBe(true);
+		const [taken] = waitingOf(folder, QUEST);
+		expect(taken?.ready, "ready again").toBe(true);
+		expect(taken && "wasReady" in taken, "no longer put off").toBe(false);
+	});
+
 	it("goes with its quest", () => {
 		addWaiting(folder, item(), at);
 		clearWaiting(folder, QUEST);
@@ -329,5 +380,128 @@ describe("the desktop's verdicts", () => {
 
 	it("sit beside the folder of quests' files", () => {
 		expect(verdictsFile("/s/mission/waiting")).toBe("/s/mission/verdicts.json");
+	});
+});
+
+describe("a sweep of what waits", () => {
+	const none = new Map<string, Verdict>();
+	const judge = (over: Partial<SweepJudge> = {}): SweepJudge => ({
+		ended: false,
+		gone: () => false,
+		carried: true,
+		...over,
+	});
+	const asked = item({ id: "ask", ready: true, doneWhen: { by: "person" } });
+
+	it("takes away all an ended quest left", () => {
+		addWaiting(folder, item(), at);
+
+		expect(sweepWaiting(folder, QUEST, none, judge({ ended: true }), at)).toBe(
+			true,
+		);
+		expect(existsSync(waitingFile(folder, QUEST))).toBe(false);
+	});
+
+	it("applies the daemon's verdicts to a quest no session runs on", () => {
+		addWaiting(folder, item(), at);
+		const done = new Map<string, Verdict>([
+			[`${QUEST}:eero-login`, { state: "done", at: "t" }],
+		]);
+
+		expect(
+			sweepWaiting(folder, QUEST, done, judge({ carried: false }), at),
+		).toBe(true);
+		expect(waitingOf(folder, QUEST)).toEqual([]);
+	});
+
+	it("says an item's session ended once it is gone", () => {
+		const owner = { session: "S1", address: "X" };
+		const seen: string[] = [];
+		const found = sweptItems(
+			QUEST,
+			[item({ owner, raisedAt: "r" })],
+			none,
+			judge({
+				gone: (one, raisedAt) => {
+					seen.push(`${one.session} ${raisedAt}`);
+					return true;
+				},
+			}),
+		);
+
+		expect(found.changed).toBe(true);
+		expect(found.items[0]?.owner).toEqual({ ...owner, state: "ended" });
+		expect(seen, "asked with the item's own raising").toEqual(["S1 r"]);
+	});
+
+	it("puts off what only the person settles while no session runs on its quest", () => {
+		const checked = item({ id: "checked", ready: true });
+		const found = sweptItems(
+			QUEST,
+			[asked, checked],
+			none,
+			judge({ carried: false }),
+		);
+
+		expect(found.items[0]).toMatchObject({ ready: false, wasReady: true });
+		expect(
+			found.items[1],
+			"one the daemon settles stays, since his doing it is heard",
+		).toEqual(checked);
+		expect(
+			sweptItems(QUEST, found.items, none, judge({ carried: false })).changed,
+			"swept again, nothing changes",
+		).toBe(false);
+	});
+
+	// Council 000016, B: a verdict readied it, the sweep put it off again
+	// as stored, and the file was written every sweep.
+	it("changes nothing where a verdict readies what the sweep puts off again", () => {
+		const putOff = {
+			...asked,
+			ready: false,
+			wasReady: true,
+			checkedAt: "2026-12-03T08:00:00.000Z",
+		} as const;
+		const ready = new Map<string, Verdict>([
+			[`${QUEST}:ask`, { state: "ready", at: "2026-12-03T08:00:00.000Z" }],
+		]);
+
+		expect(
+			sweptItems(QUEST, [putOff], ready, judge({ carried: false })),
+		).toEqual({ items: [putOff], changed: false });
+	});
+
+	it("makes it ready again once a session runs on its quest", () => {
+		const putOff = { ...asked, ready: false, wasReady: true } as const;
+
+		const found = sweptItems(QUEST, [putOff], none, judge());
+		expect(found.items).toEqual([asked]);
+		expect(found.changed).toBe(true);
+	});
+
+	it("changes nothing, and writes nothing, where all stands", () => {
+		addWaiting(folder, asked, at);
+		const before = readFileSync(waitingFile(folder, QUEST), "utf8");
+
+		expect(sweepWaiting(folder, QUEST, none, judge(), at)).toBe(false);
+		expect(readFileSync(waitingFile(folder, QUEST), "utf8")).toBe(before);
+	});
+
+	it("reads every quest's file, passing over a writer's own and a torn one", async () => {
+		addWaiting(folder, item(), at);
+		const other = "QEST-20261102-EY17AD";
+		addWaiting(folder, item({ quest: other }), at);
+		writeFileSync(join(folder, ".swept"), "{}");
+		writeFileSync(join(folder, ".QCXZEB.1.2.tmp"), "{");
+		writeFileSync(join(folder, "TORN00.json"), "{");
+
+		const every = await everyWaitingOff(folder);
+		expect(every.map((one) => one.quest).sort()).toEqual([QUEST, other].sort());
+		expect(every.every((one) => one.items.length === 1)).toBe(true);
+	});
+
+	it("reads no file at all where there is no folder", async () => {
+		expect(await everyWaitingOff(join(folder, "none"))).toEqual([]);
 	});
 });

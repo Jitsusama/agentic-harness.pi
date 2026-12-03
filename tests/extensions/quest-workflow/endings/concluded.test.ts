@@ -102,6 +102,50 @@ describe("an ending", () => {
 		}
 	});
 
+	// On 3 December Needs You still held an item of a quest another
+	// session had concluded by id the day before.
+	it("takes what a quest not loaded here had waiting with it, concluded by id", async () => {
+		const savedState = process.env.XDG_STATE_HOME;
+		process.env.XDG_STATE_HOME = join(tmpRoot, "state");
+		try {
+			const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+			const run = (params: Parameters<typeof handle>[3]) =>
+				handle(state, pi, fakeCtx(), params);
+			succeeded(await run({ action: "create", title: "Loaded Quest" }));
+			const loaded = state.questId ?? "";
+			const made = succeeded(
+				await run({ action: "create", title: "Other Quest" }),
+			);
+			const other = /QEST-\d{8}-[0-9A-Z]{6}/.exec(
+				made.message.replaceAll(loaded, ""),
+			)?.[0];
+			expect(other, "the second quest's id is said").toBeDefined();
+			const quest = other ?? "";
+			const folder = waitingFolder();
+			addWaiting(folder, {
+				id: "look",
+				title: "Look",
+				why: "His taste",
+				minutes: 1,
+				window: null,
+				quest,
+				ready: true,
+				doneWhen: { by: "person" },
+			});
+
+			succeeded(await run({ action: "conclude", id: quest }));
+
+			expect(state.questId, "the loaded quest stays loaded").toBe(loaded);
+			expect(
+				existsSync(waitingFile(folder, quest)),
+				`${waitingFile(folder, quest)} is removed`,
+			).toBe(false);
+		} finally {
+			if (savedState === undefined) delete process.env.XDG_STATE_HOME;
+			else process.env.XDG_STATE_HOME = savedState;
+		}
+	});
+
 	it("is not said for a refusal", async () => {
 		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
 		const run = (params: Parameters<typeof handle>[3]) =>

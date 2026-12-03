@@ -22,6 +22,9 @@
  * fleet or a review round, is told they ended with it. A hand-off to
  * another runtime, as at a reload or a rollover, takes the note back
  * (`handOff`), since the runtime taking the jobs notes them again.
+ * Each is noted with since when it runs, from its command's own start
+ * where it is one, or else from when this recorder first saw it, and a
+ * command with a time limit with when that limit ends it.
  */
 
 import { isCarriedShell } from "../../lib/internal/shell/carried.ts";
@@ -31,10 +34,11 @@ import {
 	keptJobsOf,
 	recordKeptJob,
 } from "../../lib/internal/shell/kept-jobs.ts";
-import type { Jobs } from "./jobs.ts";
+import type { JobEntry, Jobs } from "./jobs.ts";
 import type { Carried } from "./moved.ts";
 import {
 	forgetRunning,
+	type NotedJob,
 	noteRunning,
 	type RunningNote,
 	thisPi,
@@ -75,6 +79,36 @@ interface RecorderOptions {
 	readonly note?: (session: string, note: RunningNote) => void;
 	/** Take a session's note back. */
 	readonly unnote?: (session: string) => void;
+}
+
+/**
+ * `ms` as an ISO time, or nothing when no date can say it: a model may
+ * give a timeout so large its deadline lies past the last date there
+ * is, and the throw that would make, inside the registry's change,
+ * would stop a job's start.
+ */
+function timeOf(ms: number | undefined): string | undefined {
+	if (ms === undefined) return undefined;
+	const date = new Date(ms);
+	return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+/**
+ * A running job as its note names it: since its command started, where
+ * it is one, else since `seen`, and until its command's time limit, each
+ * left out when no date can say it.
+ */
+function notedJob(job: JobEntry, seen: number): NotedJob {
+	const work = job.spec.carry?.what();
+	const shell = isCarriedShell(work) ? work : undefined;
+	const since = timeOf(shell?.startedAt) ?? timeOf(seen);
+	const until = timeOf(shell?.deadline);
+	return {
+		id: job.id,
+		label: job.spec.label,
+		...(since !== undefined ? { since } : {}),
+		...(until !== undefined ? { until } : {}),
+	};
 }
 
 /**
@@ -129,6 +163,8 @@ export function recordJobs(
 	// Each job's kept path, by its session and id, once recorded there.
 	const recorded = new Map<string, string>();
 	const firstAsked = new Map<string, number>();
+	// When this recorder first saw each job running, by its id.
+	const firstSeen = new Map<string, number>();
 	let cancel: (() => void) | undefined;
 	let forgotten = false;
 	// The note this recorder wrote last, by session, and what it said.
@@ -161,12 +197,17 @@ export function recordJobs(
 		const id = session();
 		const held = jobs();
 		if (forgotten || id === undefined || held === undefined) return;
+		const running = held.list().filter((job) => job.state === "running");
+		for (const seen of firstSeen.keys()) {
+			if (!running.some((job) => job.id === seen)) firstSeen.delete(seen);
+		}
 		noteNow(
 			id,
-			held
-				.list()
-				.filter((job) => job.state === "running")
-				.map((job) => ({ id: job.id, label: job.spec.label })),
+			running.map((job) => {
+				const seen = firstSeen.get(job.id) ?? now();
+				firstSeen.set(job.id, seen);
+				return notedJob(job, seen);
+			}),
 		);
 		let waiting = false;
 		for (const job of held.list()) {

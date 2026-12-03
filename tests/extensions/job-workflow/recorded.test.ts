@@ -5,7 +5,9 @@
  * close for good; taken up again as a carry of what the session doesn't
  * already hold; and a cut-off notice that calls no job dead the session
  * took up again. Every running job, of any kind, is noted by session,
- * moved with a rollover and taken back as nothing runs or at a close.
+ * moved with a rollover and taken back as nothing runs or at a close,
+ * each with since when it runs and, for a command with a time limit,
+ * until when.
  */
 
 import { describe, expect, it } from "vitest";
@@ -30,6 +32,9 @@ function shell(mark: string): CarriedShell {
 		startedAt: 1,
 	};
 }
+
+/** `ms` as the note writes it. */
+const iso = (ms: number) => new Date(ms).toISOString();
 
 /** A running job whose carry answers what `work()` gives. */
 function job(
@@ -200,10 +205,65 @@ describe("noting a session's running jobs", () => {
 		expect(notes.get("s1"), "both jobs, under this pi").toEqual({
 			owner: OWNER,
 			jobs: [
-				{ id: "j1", label: "run j1" },
-				{ id: "j2", label: "run j2" },
+				{ id: "j1", label: "run j1", since: iso(1) },
+				{ id: "j2", label: "run j2", since: iso(0) },
 			],
 		});
+	});
+
+	it("notes a command since it started and until its time limit, other work since first seen", () => {
+		const notes = new Map<string, RunningNote>();
+		const at = { session: "s1", now: 5000 };
+		const entries = [
+			job("j1", () => ({ ...shell("m1"), startedAt: 1000, deadline: 61_000 })),
+			job("j2", () => undefined, "fleet"),
+		];
+		const { recording } = recorder(entries, [], at, [], notes);
+		recording.changed();
+		at.now = 9000;
+		entries.push(job("j3", () => undefined, "review"));
+		recording.changed();
+		expect(notes.get("s1")?.jobs, "each since its own start").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000), until: iso(61_000) },
+			{ id: "j2", label: "run j2", since: iso(5000) },
+			{ id: "j3", label: "run j3", since: iso(9000) },
+		]);
+	});
+
+	it("leaves out a time no date can say, and notes the rest", () => {
+		const notes = new Map<string, RunningNote>();
+		const entries = [
+			job("j1", () => ({ ...shell("m1"), startedAt: 1000, deadline: 1e20 })),
+			job("j2", () => shell("m2")),
+			job("j3", () => ({ ...shell("m3"), startedAt: 1e20 })),
+		];
+		const { recording } = recorder(entries, [], undefined, [], notes);
+		expect(() => recording.changed(), "a job's start goes on").not.toThrow();
+		expect(notes.get("s1")?.jobs, "no until past the last date").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000) },
+			{ id: "j2", label: "run j2", since: iso(1) },
+			{ id: "j3", label: "run j3", since: iso(0) },
+		]);
+	});
+
+	it("notes a job again since a new first sight once it has stopped running", () => {
+		const notes = new Map<string, RunningNote>();
+		const at = { session: "s1", now: 1000 };
+		const entries = [
+			job("j1", () => undefined, "fleet"),
+			job("j2", () => undefined, "fleet"),
+		];
+		const { recording } = recorder(entries, [], at, [], notes);
+		recording.changed();
+		entries[1] = { ...job("j2", () => undefined, "fleet"), state: "finished" };
+		recording.changed();
+		at.now = 2000;
+		entries[1] = job("j2", () => undefined, "fleet");
+		recording.changed();
+		expect(notes.get("s1")?.jobs, "j2 seen afresh").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000) },
+			{ id: "j2", label: "run j2", since: iso(2000) },
+		]);
 	});
 
 	it("leaves out a job once it has finished", () => {
@@ -217,7 +277,7 @@ describe("noting a session's running jobs", () => {
 		entries[1] = { ...job("j2", () => undefined, "fleet"), state: "finished" };
 		recording.changed();
 		expect(notes.get("s1")?.jobs, "only the one still running").toEqual([
-			{ id: "j1", label: "run j1" },
+			{ id: "j1", label: "run j1", since: iso(1) },
 		]);
 	});
 
