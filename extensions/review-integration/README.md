@@ -103,10 +103,12 @@ degradation discovered from a rejected request is a surprise.
 the remainder rather than duplicating what already landed.
 
 A review goes out in the person's name, so `publish` refuses one
-carrying our workings (`in-his-name.ts`): a cell's address, a
-council round's id, a fix-after, or a heading about our own open
-changes. When the change's description names other changes the
-review never mentions, the plan tab asks whether they were read.
+carrying our workings (`in-his-name.ts`): a cell's or a
+session's address, any review round's id, a fix-after, or talk
+of our own open changes. `review_say` refuses a remark carrying
+them the same way, before its gate. When the change's
+description names other changes the review never mentions, the
+plan tab asks whether they were read.
 
 The gate itself gives every operation a tab and shows each
 payload whole, with the plan leading. Rejecting a tab drops the

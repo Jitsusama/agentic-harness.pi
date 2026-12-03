@@ -24,6 +24,7 @@ import type {
 import { isReactableRefusal } from "../../../lib/core/review/index.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { confirmBatch, type GateItem, REDIRECT_QUOTE_WIDTH } from "../gate.ts";
+import { cellAddresses, workingsComplaint } from "../in-his-name.ts";
 import {
 	anchorLabel,
 	count,
@@ -188,6 +189,13 @@ export async function runBatch(
 	threads: Thread[],
 	items: SayItem[],
 ): Promise<Answer> {
+	// A remark goes out in the person's name as a review does, so it is
+	// held to the same: none of our workings, before anything resolves.
+	const workings = workingsComplaint(
+		items.flatMap((item) => (item.body ? [item.body] : [])),
+		cellAddresses(),
+	);
+	if (workings) return refuse(workings);
 	const resolved: Resolved[] = [];
 	for (const [at, item] of items.entries()) {
 		const one = await resolveOne(

@@ -45,9 +45,53 @@ describe("refusing our workings in a review in the person's name", () => {
 
 	it("names each mark the posted review carried", () => {
 		const said = workingsComplaint([POSTED], new Set()) ?? "";
-		expect(said).toContain("a council round's id");
+		expect(said).toContain("a review round's id");
 		expect(said).toContain("a fix-after");
-		expect(said).toContain("a section on our own open changes");
+		expect(said).toContain("our own open changes");
+	});
+
+	it("knows every pass's round, not only a council's", () => {
+		for (const pass of ["judge", "critique", "audit", "stack"]) {
+			expect(
+				workingsComplaint(
+					[`See ${pass}-20261202T224628413-000004.`],
+					new Set(),
+				),
+				pass,
+			).toContain("a review round's id");
+		}
+	});
+
+	it("knows a fix-after however it is spelt, but not plain English", () => {
+		for (const said of ["Fix afters, Friday:", "Two fixafters."]) {
+			expect(workingsComplaint([said], new Set()), said).toContain(
+				"a fix-after",
+			);
+		}
+		expect(
+			workingsComplaint(["We can fix after the deploy."], new Set()),
+		).toBeUndefined();
+	});
+
+	it("knows our open changes in prose or a bold label, not only a heading", () => {
+		for (const said of [
+			"It overlaps with our open changes on the reader.",
+			"**Overlap with our PRs:** #2604683.",
+		]) {
+			expect(workingsComplaint([said], new Set()), said).toContain(
+				"our own open changes",
+			);
+		}
+	});
+
+	it("names a session by its address, in capitals only", () => {
+		expect(workingsComplaint(["5B95A0DA read it."], new Set())).toContain(
+			"a cell's address: 5B95A0DA",
+		);
+		expect(
+			workingsComplaint(["Reviewed at 6484d2f2."], new Set()),
+			"a commit in small letters",
+		).toBeUndefined();
 	});
 
 	it("names a cell by its address, only as a whole word", () => {
@@ -58,6 +102,10 @@ describe("refusing our workings in a review in the person's name", () => {
 		expect(
 			workingsComplaint(["XIKQ63GX is a symbol here."], addresses),
 		).toBeUndefined();
+		expect(
+			workingsComplaint(["ikq63g agreed."], addresses),
+			"in small letters",
+		).toContain("a cell's address: ikq63g");
 	});
 
 	it("finds a mark in an anchored remark, not only the body", () => {
@@ -72,6 +120,7 @@ describe("knowing our cells' addresses", () => {
 		const root = questsWith(
 			"QEST-20261025-85PKB2",
 			"QEST-20261007-WCJQSG",
+			"QEST-20261007-123456",
 			"notes",
 		);
 		expect([...cellAddresses(root)].sort()).toEqual(["85PKB2", "WCJQSG"]);

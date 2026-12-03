@@ -126,6 +126,20 @@ describe("what a batch reports", () => {
 		expect(text).toContain("upstream said no");
 	});
 
+	it("posts nothing carrying our workings, even with the guard off", async () => {
+		// 2 December: a review in Joel's name carried a round's id and a
+		// cell's address; a remark goes out in his name the same way.
+		const { facet, replied } = conversation();
+
+		const answer = await runBatch(HEADLESS, BOUND, facet, CHANGE, THREADS, [
+			...REPLIES.slice(0, 2),
+			{ action: "reply", thread: 3, body: "5B95A0DA checked this." },
+		]);
+
+		expect(replied).toEqual([]);
+		expect(said(answer as never)).toContain("a cell's address: 5B95A0DA");
+	});
+
 	it("posts nothing with no screen to ask on while the guard asks", async () => {
 		// 9 November: Slack's and Google's gates approved every send with no
 		// screen (OSPHT4); a remark in the person's name is held the same way.

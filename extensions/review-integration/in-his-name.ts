@@ -20,15 +20,35 @@ import { readdirSync } from "node:fs";
 import { questsDir } from "../../lib/internal/paths.ts";
 import { questAddress } from "../../lib/mesh/address.ts";
 
-/** A council round's id, as `council-20261202T224628413-000076`. */
-const ROUND_ID = /\bcouncil-\d{8}T\d{6,9}-\d{6}\b/;
+/**
+ * A review round's id, of any pass (lib/core/review/ask/run.ts names
+ * them), as `council-20261202T224628413-000076`.
+ */
+const ROUND_ID =
+	/\b(?:council|judge|critique|audit|stack)-\d{8}T\d{6,9}-\d{6}\b/i;
 
-/** Our word for a finding put off to a date, in any letters. */
-const FIX_AFTER = /\bfix-afters?\b/i;
+/**
+ * Our word for a finding put off to a date, in any letters: hyphened,
+ * run together, or plural with a space, but not the plain English "fix
+ * after".
+ */
+const FIX_AFTER = /\bfix-?afters?\b|\bfix afters\b/i;
 
-/** A heading that gives a section to our own open changes. */
-const OUR_CHANGES =
-	/^#{1,6}[^\n]*\bour (?:own )?(?:open )?(?:changes|PRs|pull requests)\b/im;
+/**
+ * Our own open changes, said anywhere, or a heading giving a section to
+ * our changes or the overlap with them.
+ */
+const OUR_CHANGES = [
+	/\bour (?:own )?open (?:changes|PRs|pull requests)\b/i,
+	/^(?:#{1,6}|\*\*)[^\n]*\b(?:overlap with )?our (?:own )?(?:changes|PRs|pull requests)\b/im,
+];
+
+/**
+ * A session's address, the last eight of its id in capitals, which is
+ * hex: a letter and a digit both, so a word or a year never reads as one.
+ * Held to capitals, since a commit is written in small letters.
+ */
+const SESSION_ADDRESS = /^(?=[0-9A-F]*[A-F])(?=[0-9A-F]*\d)[0-9A-F]{8}$/;
 
 /** A quest's folder, whose last six letters are its cell's address. */
 const QUEST_FOLDER = /^QEST-\d{8}-[A-Z0-9]{6}$/;
@@ -47,7 +67,9 @@ export function cellAddresses(root: string = questsDir()): Set<string> {
 		return new Set(
 			readdirSync(root)
 				.filter((name) => QUEST_FOLDER.test(name))
-				.map(questAddress),
+				.map(questAddress)
+				// One of digits alone would refuse any six-digit number.
+				.filter((address) => /[A-Z]/.test(address)),
 		);
 	} catch {
 		// No quests folder means no cells to name: the other three marks
@@ -66,19 +88,28 @@ export function workingsComplaint(
 ): string | undefined {
 	const text = bodies.join("\n\n");
 	const named = [
-		...new Set(text.split(/[^A-Za-z0-9]+/).filter((w) => addresses.has(w))),
+		...new Set(
+			text
+				.split(/[^A-Za-z0-9]+/)
+				.filter(
+					(word) =>
+						addresses.has(word.toUpperCase()) || SESSION_ADDRESS.test(word),
+				),
+		),
 	];
 	const marks = [
 		...(named.length > 0 ? [`a cell's address: ${named.join(", ")}`] : []),
-		...(ROUND_ID.test(text) ? ["a council round's id"] : []),
+		...(ROUND_ID.test(text) ? ["a review round's id"] : []),
 		...(FIX_AFTER.test(text) ? ["a fix-after"] : []),
-		...(OUR_CHANGES.test(text) ? ["a section on our own open changes"] : []),
+		...(OUR_CHANGES.some((said) => said.test(text))
+			? ["our own open changes"]
+			: []),
 	];
 	if (marks.length === 0) return undefined;
 	return [
-		"This review goes out in the person's name, and it carries our workings, which its reader doesn't know:",
+		"This goes out in the person's name, and it carries our workings, which its reader doesn't know:",
 		...marks.map((mark) => `   ${mark}`),
-		"Say what you found as the person would, with no cells, rounds or dates of ours, and leave our own changes out; then publish.",
+		"Say what you found as the person would, with no cells, rounds or dates of ours, and leave our own changes out; then send it again.",
 	].join("\n");
 }
 
