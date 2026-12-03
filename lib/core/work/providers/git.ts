@@ -15,7 +15,7 @@
  * without asking.
  */
 
-import { readdirSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import { statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { displayPath } from "../../../ui/path.ts";
@@ -308,6 +308,43 @@ const BTRFS_MAGIC = 0x9123683e;
 const FULL_COMMIT = /^[0-9a-f]{40}$/i;
 
 /**
+ * Where the state directory really leads, kept from the provider's start
+ * or its first cut, so a cut refuses once it leads elsewhere: on a cloud
+ * room the trees sit in a folder fenced commands can write, where one
+ * could swap a link in to aim pi's next cut anywhere the worker can
+ * write (ISXEG8 on #2660, 2 December).
+ */
+function rootKeeper(stateDir: string): {
+	moved: () => string | undefined;
+	saw: () => void;
+} {
+	let seen = realOf(stateDir);
+	return {
+		moved: () => {
+			const now = realOf(stateDir);
+			if (now === undefined) return undefined;
+			seen ??= now;
+			return now === seen
+				? undefined
+				: `${displayPath(stateDir)} now leads to ${now}, not to ${seen} where its trees were cut, so nothing is cut through it. Put the folder back as it was, or start the session again.`;
+		},
+		saw: () => {
+			seen ??= realOf(stateDir);
+		},
+	};
+}
+
+/** Where `path` really leads, or nothing while it isn't there. */
+function realOf(path: string): string | undefined {
+	try {
+		return realpathSync(path);
+	} catch {
+		// Not there yet: git makes it with the first tree.
+		return undefined;
+	}
+}
+
+/**
  * Whether trees under `dir` sit on btrfs, asked of the nearest folder
  * that exists, since the state directory is made with the first tree.
  */
@@ -390,6 +427,7 @@ export function createGitTreeProvider(deps: {
 	subvolumes?: (stateDir: string) => Promise<boolean>;
 }): TreeProvider {
 	const subvolumes = deps.subvolumes ?? onBtrfs;
+	const root = rootKeeper(deps.stateDir);
 	const execOf = (signal: AbortSignal | undefined): Exec =>
 		signal !== undefined && deps.execFor !== undefined
 			? deps.execFor(signal)
@@ -556,6 +594,11 @@ export function createGitTreeProvider(deps: {
 			// git fills an empty directory as readily as it makes one. A
 			// subvolume that can't be made, `btrfs` missing say, leaves git
 			// to make a plain one, as it always did.
+			// Checked just before anything is made there, since a folder a
+			// lane can write may have been swapped for a link since the last
+			// cut.
+			const moved = root.moved();
+			if (moved !== undefined) throw new Error(moved);
 			const apart =
 				(await subvolumes(deps.stateDir)) &&
 				(await exec("btrfs", ["subvolume", "create", path])).code === 0;
@@ -575,6 +618,7 @@ export function createGitTreeProvider(deps: {
 			const add = () =>
 				exec("git", ["-C", source.path, "worktree", "add", ...at]);
 			let cut = await add();
+			root.saw();
 			// A tree set aside from under this checkout leaves git's entry for
 			// it naming a folder that is no longer there, locked too when a
 			// killed cut left it, and git then refuses the name. That one

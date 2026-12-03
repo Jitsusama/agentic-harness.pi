@@ -359,6 +359,8 @@ export interface RoomDisk {
 	readonly isFolder: (path: string) => boolean;
 	/** Whether anything, a link to nothing included, stands at `path`. */
 	readonly stands: (path: string) => boolean;
+	/** What names the folder at `path` while it stands, as its device and inode. */
+	readonly keyOf: (path: string) => string | undefined;
 }
 
 /** The machine's own disk, read as {@link RoomDisk} says. */
@@ -387,15 +389,29 @@ const MACHINE_DISK: RoomDisk = {
 			return true;
 		}
 	},
+	keyOf: (path) => {
+		try {
+			const found = statSync(path, { throwIfNoEntry: false });
+			return found === undefined ? undefined : `${found.dev}-${found.ino}`;
+		} catch {
+			// Unreadable: nothing to name the lane's own folder by.
+			return undefined;
+		}
+	},
 };
 
 /**
  * The folder the work tool cuts its trees under: the folder
  * `PI_WORK_ROOT` names; else, on a cloud room whose home lies off the
  * room's disk (in memory, on rooms before c60k), the room's
- * {@link ROOM_WORK}, so a lane's trees and unpushed commits outlive it
- * and its memory (PUR3W9, 2 December: 5B95A0DA's two commits went with
- * its home at 00:32Z); else the work tool's own state folder.
+ * {@link ROOM_WORK}, in a folder of the lane's own named for its home,
+ * so a lane's trees and unpushed commits outlive it and its memory
+ * (PUR3W9, 2 December: 5B95A0DA's two commits went with its home at
+ * 00:32Z); else the work tool's own state folder. A tree's name says
+ * only what it is, so lanes sharing one folder would be handed each
+ * other's trees; named for the home that holds its records, a lane's
+ * folder holds only the trees those records name (1OGSE7's round 000027,
+ * 2 December).
  *
  * Only the trees move. The records of them, the sweep's lock, status and
  * log stay in the state folder, which the fence lays read-only: in
@@ -423,18 +439,21 @@ function roomWorkRoot(
 	if (!roomsOwn("state", uid)) return undefined;
 	if (!disk.isFolder(join(ROOM_ROOT, "world.git", "objects"))) return undefined;
 	if (!disk.isFolder(join(ROOM_ROOT, "trees"))) return undefined;
-	// A link where the work folder or its trees go could aim pi's writes
-	// anywhere the fence lets a lane plant one, so only plain folders, or
-	// none yet, are taken.
-	for (const path of [ROOM_WORK, join(ROOM_WORK, "trees")]) {
-		if (disk.stands(path) && !disk.isFolder(path)) return undefined;
-	}
 	const home = disk.deviceOf(homedir());
 	const room = disk.deviceOf(ROOM_ROOT);
 	if (home === undefined || room === undefined || home === room) {
 		return undefined;
 	}
-	return ROOM_WORK;
+	const key = disk.keyOf(homedir());
+	if (key === undefined) return undefined;
+	const lane = join(ROOM_WORK, key);
+	// A link where the work folder or its trees go could aim pi's writes
+	// anywhere the fence lets a lane plant one, so only plain folders, or
+	// none yet, are taken.
+	for (const path of [ROOM_WORK, lane, join(lane, "trees")]) {
+		if (disk.stands(path) && !disk.isFolder(path)) return undefined;
+	}
+	return lane;
 }
 
 /**

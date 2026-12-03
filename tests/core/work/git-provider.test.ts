@@ -15,6 +15,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -428,6 +429,40 @@ describe("createGitTreeProvider", () => {
 		const { path } = await provider.ensure(snapshot());
 
 		expect(path).toBe(`/state/${treeIdentity(snapshot()).key}`);
+	});
+
+	// ISXEG8 on #2660: on a room the trees sit where fenced commands
+	// write, so a link swapped in after the first cut could aim the next
+	// one anywhere the worker can write.
+	it("refuses a cut once its state directory leads somewhere else", async () => {
+		const top = mkdtempSync(join(tmpdir(), "git-provider-root-"));
+		try {
+			mkdirSync(join(top, "first"));
+			mkdirSync(join(top, "swapped"));
+			const stateDir = join(top, "trees");
+			symlinkSync(join(top, "first"), stateDir);
+			const { exec, calls } = fakeExec(ok);
+			const provider = createGitTreeProvider({
+				exec,
+				stateDir,
+				subvolumes: async () => false,
+			});
+			await provider.ensure(snapshot());
+			const cuts = calls.filter((call) => call.args.includes("add")).length;
+
+			rmSync(stateDir);
+			symlinkSync(join(top, "swapped"), stateDir);
+
+			await expect(provider.ensure(worktree())).rejects.toThrow(
+				/now leads to .*swapped.*, not to .*first.* where its trees were cut/,
+			);
+			expect(
+				calls.filter((call) => call.args.includes("add")),
+				"nothing more was cut",
+			).toHaveLength(cuts);
+		} finally {
+			rmSync(top, { recursive: true, force: true });
+		}
 	});
 
 	it("runs against the checkout the substrate already found", async () => {

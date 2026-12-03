@@ -282,20 +282,23 @@ describe("workDir", () => {
 	});
 
 	/**
-	 * A room whose folders all stand, its home on device `home`, with
-	 * links at `links`.
+	 * A room whose folders all stand, its home on device `home` at inode
+	 * `inode`, with links at `links`.
 	 */
 	const room = (
 		home: number,
 		folders = true,
 		links: readonly string[] = [],
+		inode = 7,
 	): RoomDisk => ({
 		deviceOf: (path) =>
 			path === "/world" ? 2064 : path === homedir() ? home : undefined,
 		isFolder: (path) =>
 			folders && ["/world/world.git/objects", "/world/trees"].includes(path),
 		stands: (path) => links.includes(path),
+		keyOf: (path) => (path === homedir() ? `${home}-${inode}` : undefined),
 	});
+	const lane = "/world/trees/.pi-work/2050-7";
 	const own = join(
 		homedir(),
 		".local",
@@ -306,14 +309,18 @@ describe("workDir", () => {
 	);
 
 	it("keeps the work tool's own on a room's disk when the home lies off it", () => {
-		expect(workDir(room(2050), 1001)).toBe("/world/trees/.pi-work");
+		expect(workDir(room(2050), 1001)).toBe(lane);
 	});
 
-	it("keeps it at home where a link stands for the work folder or its trees", () => {
-		for (const link of [
-			"/world/trees/.pi-work",
-			"/world/trees/.pi-work/trees",
-		]) {
+	it("gives each lane's home a folder of its own, so no lane is handed another's tree", () => {
+		expect(workDir(room(2050, true, [], 8), 1001)).toBe(
+			"/world/trees/.pi-work/2050-8",
+		);
+		expect(workDir(room(2051), 1001)).toBe("/world/trees/.pi-work/2051-7");
+	});
+
+	it("keeps it at home where a link stands for the work folder, the lane's or its trees", () => {
+		for (const link of ["/world/trees/.pi-work", lane, join(lane, "trees")]) {
 			expect(workDir(room(2050, true, [link]), 1001), link).toBe(own);
 		}
 	});
