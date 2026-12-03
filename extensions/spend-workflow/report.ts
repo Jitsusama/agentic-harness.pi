@@ -28,6 +28,8 @@ export interface IndexOutcome {
 	/** Why each grown log that had carried something was read whole. */
 	readonly refused: readonly string[];
 	readonly seconds: number;
+	/** Why other machines weren't heard as it ended, where they weren't. */
+	readonly unheard?: string;
 }
 
 /** Widest a slice key is printed before it is elided. */
@@ -149,7 +151,7 @@ export function formatSlices(
 /** Say that the last pass couldn't hear other machines, and why. */
 export function formatUnheard(why: string): string {
 	return (
-		`Other machines weren't heard this pass (${why}): ` +
+		`Other machines weren't heard on the last pass (${why}): ` +
 		"what is said of them is as last heard"
 	);
 }

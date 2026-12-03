@@ -87,6 +87,14 @@ interface PassStamp {
 	readonly refused?: readonly string[];
 	/** Why it failed, when it did. */
 	readonly error?: string;
+	/**
+	 * Why it couldn't hear other machines, when it read this machine's
+	 * logs and couldn't. Kept here, not by the process that ran the
+	 * pass, so a report built on another process's pass says it too,
+	 * and none goes on saying a failure a later pass didn't have (round
+	 * 000037 on #2719, C).
+	 */
+	readonly unheard?: string;
 }
 
 function isStamp(value: unknown): value is PassStamp {
@@ -152,6 +160,7 @@ export async function stampedPass(
 		inserted: outcome.inserted,
 		resumed: outcome.resumed,
 		...(outcome.refused.length > 0 ? { refused: outcome.refused } : {}),
+		...(outcome.unheard === undefined ? {} : { unheard: outcome.unheard }),
 	});
 	return outcome;
 }

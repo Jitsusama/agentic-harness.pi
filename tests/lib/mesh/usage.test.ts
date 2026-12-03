@@ -28,6 +28,8 @@ const call = (over: Partial<CallMessage> = {}): CallMessage => ({
 
 describe("a session's usage", () => {
 	const evening = new Date("2026-11-06T22:00:00");
+	/** When that evening's day began, on this machine's clock. */
+	const midnight = new Date("2026-11-06T00:00:00");
 
 	it("counts a call under gen_ai's names, as its last and into today", () => {
 		const usage = withCall(noUsage(localDay(evening)), call(), {
@@ -44,6 +46,7 @@ describe("a session's usage", () => {
 
 		expect(usage).toEqual({
 			day: "2026-11-06",
+			since: midnight.toISOString(),
 			"gen_ai.request.model": "claude-opus-5-5",
 			"gen_ai.response.model": "claude-opus-5-5",
 			"gen_ai.provider.name": "anthropic",
@@ -93,6 +96,39 @@ describe("a session's usage", () => {
 		});
 	});
 
+	it("says when the day it counts began, for as long as it counts that day", () => {
+		const first = withCall(noUsage(localDay(evening)), call(), {
+			at: new Date("2026-11-06T09:00:00"),
+		});
+		const later = withCall(first, call(), { at: evening });
+		const next = withCall(later, call(), {
+			at: new Date("2026-11-07T00:00:05"),
+		});
+
+		expect(first.since).toBe(midnight.toISOString());
+		expect(later.since).toBe(midnight.toISOString());
+		expect(next.since).toBe(new Date("2026-11-07T00:00:00").toISOString());
+	});
+
+	it("says no beginning for a count under way that said none", () => {
+		// Begun by a version before `since`, or on another machine's clock:
+		// this one's midnight may be hours from when its count began.
+		const { since: _since, ...before } = withCall(
+			noUsage(localDay(evening)),
+			call(),
+			{ at: new Date("2026-11-06T09:00:00") },
+		);
+
+		const later = withCall(before, call(), { at: evening });
+		const next = withCall(later, call(), {
+			at: new Date("2026-11-07T00:00:05"),
+		});
+
+		expect(later.turns.today).toBe(2);
+		expect(later.since).toBeUndefined();
+		expect(next.since).toBe(new Date("2026-11-07T00:00:00").toISOString());
+	});
+
 	it("counts nothing for a message that is not a model call's", () => {
 		const usage = noUsage(localDay(evening));
 
@@ -121,6 +157,7 @@ describe("a session's usage", () => {
 
 		expect(usageFromLog(entries, evening)).toMatchObject({
 			day: "2026-11-06",
+			since: midnight.toISOString(),
 			turns: { today: 2 },
 			"pi.cost.usd": { today: 0.5 },
 			today: { "gen_ai.usage.cache_read.input_tokens": 180_000 },

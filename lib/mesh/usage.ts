@@ -15,6 +15,13 @@
  * rollover in the presence the peer takes over; one from an earlier day
  * gives only its last call, and a session that takes over none counts
  * its own log since midnight.
+ *
+ * A reader on another machine can't tell when that day began: a
+ * presence names no time zone, and a day begins up to 26 hours apart
+ * across the clocks there are. A spend ledger that takes a session's
+ * turns here off the day it says elsewhere guessed, and took a carried
+ * session's evening here off its next day there (round 000037 on
+ * #2719, B). So a count says the moment it began beside its day.
  */
 
 /** Tokens, in gen_ai's names. */
@@ -37,6 +44,13 @@ export interface LastTurn {
 export interface SessionUsage {
 	/** The local day `today` counts, as YYYY-MM-DD. */
 	readonly day: string;
+	/**
+	 * When that day began on the clock that counts it, as an ISO time,
+	 * so no call counted today was made before it. Missing while nothing
+	 * is counted, from a count begun by a version before this one, and
+	 * from one carried in from such a count.
+	 */
+	readonly since?: string;
 	readonly "gen_ai.request.model"?: string;
 	readonly "gen_ai.response.model"?: string;
 	readonly "gen_ai.provider.name"?: string;
@@ -75,6 +89,13 @@ export function localDay(at: Date): string {
 	const month = String(at.getMonth() + 1).padStart(2, "0");
 	const day = String(at.getDate()).padStart(2, "0");
 	return `${at.getFullYear()}-${month}-${day}`;
+}
+
+/** When the local day a time falls on began, as an ISO time. */
+function dayBegan(at: Date): string {
+	const midnight = new Date(at);
+	midnight.setHours(0, 0, 0, 0);
+	return midnight.toISOString();
 }
 
 /** Usage with nothing counted, for a day. */
@@ -138,12 +159,17 @@ export function withCall(
 	if (message.role !== "assistant" || !message.usage) return usage;
 	const day = localDay(timing.at);
 	const base = usage.day === day ? usage : noUsage(day);
+	// A count this call opens began with its day; one already under way
+	// keeps what it said, which is nothing where an earlier version, or
+	// another machine's clock, began it.
+	const since = base.turns.today === 0 ? dayBegan(timing.at) : base.since;
 	const last = tokensOf(message.usage);
 	const cost = message.usage.cost?.total ?? 0;
 	const end = timing.at.getTime();
 	const started = timing.startedAt;
 	return {
 		day,
+		...(since ? { since } : {}),
 		...(message.model ? { "gen_ai.request.model": message.model } : {}),
 		"gen_ai.response.model": message.responseModel ?? message.model ?? "",
 		...(message.provider ? { "gen_ai.provider.name": message.provider } : {}),

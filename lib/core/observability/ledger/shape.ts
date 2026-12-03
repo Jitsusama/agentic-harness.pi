@@ -172,6 +172,13 @@ const FIVE_MINUTES_MS = 300_000;
 const FULL_MISS_READ_TOKENS = 1000;
 
 /** The views a query is written against, made again on every open. */
+/**
+ * Columns added to `days_said_elsewhere` after its first shape. A row
+ * written before one was added holds none, which reads as the session
+ * not having said it.
+ */
+const ELSEWHERE_COLUMNS = [{ column: "began", type: "TEXT" }] as const;
+
 const VIEWS = sqlFile(new URL("./views.sql", import.meta.url), {
 	miss_slack_tokens: MISS_SLACK_TOKENS,
 	miss_threshold_tokens: MISS_THRESHOLD_TOKENS,
@@ -198,14 +205,24 @@ export async function shapeLedger(db: Db): Promise<void> {
  * opening it.
  */
 async function migrate(db: Db): Promise<void> {
-	const columns = new Set(
-		(await db.all<{ name: string }>("PRAGMA table_info(turns)")).map(
+	await addColumns(db, "turns", FACT_COLUMNS);
+	await addColumns(db, "days_said_elsewhere", ELSEWHERE_COLUMNS);
+}
+
+/** Add to a table each of these columns it lacks. */
+async function addColumns(
+	db: Db,
+	table: "turns" | "days_said_elsewhere",
+	added: ReadonlyArray<{ readonly column: string; readonly type: string }>,
+): Promise<void> {
+	const held = new Set(
+		(await db.all<{ name: string }>(`PRAGMA table_info(${table})`)).map(
 			(column) => column.name,
 		),
 	);
-	for (const { column, type } of FACT_COLUMNS) {
-		if (!columns.has(column)) {
-			await db.exec(`ALTER TABLE turns ADD COLUMN ${column} ${type}`);
+	for (const { column, type } of added) {
+		if (!held.has(column)) {
+			await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 		}
 	}
 }

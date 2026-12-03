@@ -76,12 +76,18 @@ import {
 	type BillPeriod,
 	isBillCut,
 } from "../../lib/internal/spend/spend-watch.ts";
+import { oneLine } from "../../lib/mesh/one-line.ts";
 import { budgetAsks, registerBudgetItem } from "./budget-item.ts";
 import { formatHoldings, measureQuests } from "./disk.ts";
 import { elsewhereCut, whyUnheard } from "./elsewhere.ts";
 import { fanOutView, summarizeFanOut } from "./fanout.ts";
 import { indexSessionLogs } from "./indexer.ts";
-import { claimLease, registerKeeper, stampedPass } from "./keeper.ts";
+import {
+	claimLease,
+	readStamp,
+	registerKeeper,
+	stampedPass,
+} from "./keeper.ts";
 import {
 	formatBill,
 	formatElsewhere,
@@ -289,8 +295,6 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 	// where the second's BEGIN lands inside the first's transaction and
 	// SQLite refuses it.
 	let indexing: ReturnType<typeof indexSessionLogs> | null = null;
-	// Why the last pass couldn't hear other machines, where it couldn't.
-	let unheard: string | undefined;
 	const indexOnce = (
 		opened: TurnStore,
 		lost: AbortSignal,
@@ -304,10 +308,12 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 			.then(async (outcome) => {
 				// Other machines' sessions write no log here, so each pass
 				// takes what they say of themselves, unless this load is
-				// ending and has closed the ledger. A hearing that fails is
-				// said in the report and leaves the pass as it went.
-				if (!ending.signal.aborted) unheard = await whyUnheard(opened);
-				return outcome;
+				// ending and has closed the ledger. A hearing that fails
+				// leaves the pass as it went and goes in its stamp, where
+				// every load's report reads it.
+				if (ending.signal.aborted) return outcome;
+				const unheard = await whyUnheard(opened);
+				return unheard === undefined ? outcome : { ...outcome, unheard };
 			})
 			.finally(() => {
 				indexing = null;
@@ -662,7 +668,11 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 				params.limit ?? 12,
 			);
 			if (elsewhere) sections.push(elsewhere);
-			if (unheard !== undefined) sections.push(formatUnheard(unheard));
+			// The last pass's word, whichever load ran it.
+			const unheard = readStamp(stateDir("observability"))?.unheard;
+			if (typeof unheard === "string") {
+				sections.push(formatUnheard(oneLine(unheard)));
+			}
 			const bill = await quoteBill(
 				params.period ?? BILL_PERIOD,
 				params.by,
