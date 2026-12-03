@@ -523,7 +523,7 @@ const COMMENT =
  * November a `# cargo check` comment beside two systemd-run starts held
  * the whole command as a build (48UZ44).
  */
-function withoutComments(command: string): string {
+export function withoutComments(command: string): string {
 	return command
 		.replace(HEREDOC, "\n")
 		.replace(COMMENT, (match, before: string | undefined) =>

@@ -75,6 +75,7 @@ import {
 	type RunStep,
 	runSteps,
 	stepsOf,
+	withoutComments,
 } from "./steps.ts";
 import {
 	GIT_WALK,
@@ -321,6 +322,83 @@ function programsRun(step: string): string[] {
 	return programs;
 }
 
+/**
+ * A shell given its commands as one quoted word after `-c`, as `bash -c
+ * 'tec build //a:b'` and `sh -ec "nix build"` are, or any other quoted
+ * string or escape, read past whole, so a shell named inside one, as
+ * `echo "bash -c 'x y'"` names it, is never taken for one run. Each
+ * option reads one way only.
+ */
+const SHELL_BODIES =
+	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:ba|da|z|k)?sh(?:\s+-o\s+\w+|\s+--[\w-]+|\s+-[a-zA-Z]+)*?\s+-[a-zA-Z]*c\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*")|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
+
+/** What stands for a shell's quoted word, to ask whether the shell runs it. */
+const BODY_MARK = "PI_SHELL_BODY";
+
+/** A step that runs a shell on {@link BODY_MARK}. */
+const RUNS_BODY = new RegExp(
+	String.raw`^\s*(?:\S*\/)?(?:ba|da|z|k)?sh\s(?:[^\n]*\s)?${BODY_MARK}\s*$`,
+);
+
+/**
+ * The most shells' words asked about in one command, each costing a read
+ * of the command up to it, and the most shells deep.
+ */
+const MOST_BODIES = 8;
+const MOST_SHELLS_DEEP = 3;
+
+/**
+ * The commands `command` runs through a shell given them as one quoted
+ * word, as `timeout 600 bash -c 'tec build //a:b'` does, unquoted as the
+ * shell reads them. A shell counts only where it is the program its
+ * step runs, as the shell reads the command up to it: one under
+ * `nix-offload there` or `ssh` runs elsewhere, one after `echo` is
+ * printed, and one in a comment or a heredoc runs nowhere. A quoted
+ * word is otherwise prose ({@link kindOf}), so `bash -c 'tec build'`
+ * waited for no turn at all (lean 000039 on #2709).
+ */
+function shellBodies(command: string): string[] {
+	const text = withoutComments(command);
+	const bodies: string[] = [];
+	let asked = 0;
+	for (const found of text.matchAll(SHELL_BODIES)) {
+		const body = found.groups?.body;
+		if (body === undefined) continue;
+		if (asked >= MOST_BODIES) break;
+		asked += 1;
+		const before = text.slice(0, found.index + found[0].length - body.length);
+		const step = runSteps(`${before}${BODY_MARK}`).at(-1);
+		if (step === undefined || !RUNS_BODY.test(programRun(step))) continue;
+		const inner = body.slice(1, -1);
+		bodies.push(
+			body.startsWith("'") ? inner : inner.replace(/\\([\\"$`\n])/g, "$1"),
+		);
+	}
+	return bodies;
+}
+
+/**
+ * A merge gate's check, by a script named for a gate, run as its program
+ * or by a shell: `merge-gate.sh check`, `./main-gate.sh check --there x`.
+ * It evaluates here even where it sends the build elsewhere: at 12:32 on
+ * 3 December three began within 96 seconds and each evaluated for two
+ * minutes at once, while nothing held a turn (76BFA599). Gate stands as
+ * a word of the name, so `navigate.sh` and `gateway.sh` are not gates,
+ * and asking a check for its help runs none.
+ */
+const GATE_CHECKS =
+	/^\s*(?:(?:\S*\/)?(?:ba|da|z)?sh(?:\s+-[a-zA-Z]+)*\s+)?(?:\S*\/)?(?:[\w.]*[_-])?gate(?:[_-][\w.-]*)?\.sh\s+check(?![\w-])(?![^\n|;&]*\s(?:--help|-h)(?![\w-]))/;
+
+/** Whether any step of `runs` runs a merge gate's check ({@link GATE_CHECKS}). */
+const GATE_CHECK: ReadsRuns = {
+	test: (runs) =>
+		runs
+			.split("\n")
+			.some((step) =>
+				programsRun(step).some((program) => GATE_CHECKS.test(program)),
+			),
+};
+
 /** Whether any step of `runs` builds or installs with Tectonix. */
 const TEC_BUILD: ReadsRuns = {
 	test: (runs) =>
@@ -394,6 +472,7 @@ const KINDS: readonly (readonly [ReadsRuns, Kind])[] = [
 		"build",
 	],
 	[TEC_BUILD, "build"],
+	[GATE_CHECK, "build"],
 	[CHANGED_CHECKS, "build"],
 	[new RegExp(THERE_HERE), "build"],
 	[EVERY_CHECK, "build"],
@@ -413,6 +492,18 @@ export function kindOf(
 	command: string,
 	where: Where = { home: homedir() },
 ): Kind | undefined {
+	return kindWithin(command, where, 0);
+}
+
+/**
+ * {@link kindOf}, read `depth` shells in: what a shell runs from its one
+ * quoted word ({@link shellBodies}) is read as a command of its own.
+ */
+function kindWithin(
+	command: string,
+	where: Where,
+	depth: number,
+): Kind | undefined {
 	const marked = markedRunSteps(command).filter(
 		({ step }) => !testsOneFile(step),
 	);
@@ -430,6 +521,12 @@ export function kindOf(
 	if (EVALUATES.test(runs) && SYSTEM_EVALUATION.test(command)) return "build";
 	const kind = KINDS.find(([pattern]) => pattern.test(runs))?.[1];
 	if (kind !== undefined) return kind;
+	if (depth < MOST_SHELLS_DEEP) {
+		for (const body of shellBodies(command)) {
+			const within = kindWithin(body, where, depth + 1);
+			if (within !== undefined) return within;
+		}
+	}
 	// A dry push with its hooks off walks nothing, so it waits behind none.
 	if (onlyPushesDry(command)) return undefined;
 	return worldWalks(marked, where).length > 0 ? "world-walk" : undefined;
