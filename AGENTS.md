@@ -36,6 +36,8 @@ a rule covers.
   launcher's restore file, `pi-carry`, which mycelium runs to
   carry a quest to another machine, `pi-room-ask`, which it
   runs to file a secret ask a session on another machine sent,
+  `pi-cloud-judge`, which a wrapper that keeps a cloud sign-in
+  from its callers runs on each call before the program,
   `pi-host`, the shared pi host a user unit starts, and
   `pi-verbs`, the verbs server the launcher keeps a connection
   to. A one-shot migrator goes once

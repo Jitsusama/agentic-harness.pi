@@ -68,6 +68,54 @@ The file is read again whenever it changes, so a project added
 holds from the next command. A file that won't parse keeps the
 last list read well.
 
+## At a Door
+
+The guard reads the shell text of a session's command, so a call
+made by a script, an interpreter or a second pi never meets it.
+Where a machine keeps the cloud sign-in under an account of its
+own, and gcloud, bq and kubectl run as that account through one
+wrapper, the wrapper asks the same judgement of the words the
+program is about to get, whatever started it:
+
+```sh
+node scripts/pi-cloud-judge.ts --list FILE --record FILE -- gcloud compute instances delete x
+```
+
+It exits 0 when the program may run, 1 when it mustn't and 2 when
+it can't judge, with one line on stderr; the wrapper runs the
+program only on 0. `door.ts` holds the judgement and
+`lib/core/internal/guardian/cloud-argv.ts` how the words are read.
+
+- **Runs:** a read, a call that reaches no production project, and
+  any other change in production, which it records in the file
+  `--record` names, or the guard's own record with none named.
+- **Refuses:** a delete or a change to access or keys in
+  production. A door has no screen, so it never asks, and no word
+  from a caller turns the refusal into a yes: the person runs such
+  a call themselves.
+- **Refuses, whatever the project:** a call that hands the kept
+  sign-in back to its caller or starts a local program as the
+  account that keeps it (`cloud-sign-in.ts`): gcloud's `auth`
+  group but `auth list`, `config config-helper`, a `config set` of
+  anything but a project, zone or region, a `config configurations`
+  write, `meta`, `interactive`, `components`, `init`, `feedback`,
+  `survey`, `emulators`, `docker`, `source repos clone` and
+  `sql connect`, and `kubectl edit`.
+- **Passes nothing** when the list at `--list` is missing,
+  half-saved, short an entry or empty, a read included: a session's
+  guard tells a person what it dropped, and a door has nobody to
+  tell.
+- **Reads where the tools point** from the environment it is run
+  in, so the wrapper runs it with the environment the program gets.
+
+What it doesn't do: it is a list of known ways, so a flag or a verb
+it doesn't name that prints the token, sends it elsewhere or runs
+something local still passes, and it judges the words of a call,
+not what the call's files hold. The wrapper keeps the paths, the
+environment and the flags of its own that this can't see. What
+closes the rest is a door that puts the token on each request
+itself and never runs a tool that holds it.
+
 ## What It Misses
 
 It stops mistakes, not intent. A cloud call is found only where
