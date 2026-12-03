@@ -42,7 +42,9 @@
  * own in that instant, where every submodule is filled and so entered.
  *
  * The gitlinks are read with git itself and kept while the index file
- * stands unchanged and its stamp is past its clock's tick, since
+ * stands unchanged and its stamp is past its clock's tick, and the
+ * stamp is read only once the file is written out, so that no write
+ * can pass under it (`stampOf`), since
  * listing a large index takes seconds, and pi has one loop: a git pi
  * runs and waits for has them read ahead, off that loop (`keptAhead`),
  * so the look that follows finds them kept. What
@@ -51,7 +53,17 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import {
+	closeSync,
+	constants,
+	fstatSync,
+	fsyncSync,
+	lstatSync,
+	openSync,
+	readdirSync,
+	realpathSync,
+} from "node:fs";
+import { open } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { readPlainSaying } from "../../core/work/plain-file.ts";
@@ -164,25 +176,69 @@ const KEPT = 256;
 const kept = new Map<string, { stamp: string; links: readonly string[] }>();
 
 /**
+ * How an index is opened to be stamped: itself, never what a link
+ * leads to, and never waited for, as a pipe put in its place would be.
+ */
+const STAMPED =
+	constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
+/**
  * The index file as it stands, which a write of any kind changes;
  * `absent` where there is none, and nothing where what stands there
  * isn't a plain file or can't be looked at: git reads an index through
  * a link, and a link's own stamp says nothing of what it leads to.
+ *
+ * The file is written out to disk first. A write through a shared
+ * mapping changes a file's times only when it first dirties a page: a
+ * command that dirtied the index's pages before a look could change
+ * what they hold afterwards, for as long as the kernel left them
+ * unwritten, under the stamp the look had read (lab on ext4, 3
+ * December; council 000006 on #2675, F17). Writing the file out has
+ * the next write to any page change the times again, so a stamp read
+ * after it, whose change time lies before `now`, taken before the
+ * call, stands for what the file holds until it changes.
  */
 function stampOf(index: string, now: number): Stamp | undefined {
+	let file: number;
 	try {
-		const found = lstatSync(index, { bigint: true });
+		file = openSync(index, STAMPED);
+	} catch (error) {
+		const code = errnoOf(error);
+		return code === "ENOENT" || code === "ENOTDIR"
+			? { says: "absent", settled: false }
+			: undefined;
+	}
+	try {
+		fsyncSync(file);
+		const found = fstatSync(file, { bigint: true });
 		if (!found.isFile()) return undefined;
 		return {
 			says: `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`,
 			settled:
 				BigInt(Math.floor(now)) * 1_000_000n - found.ctimeNs > SETTLED_NS,
 		};
-	} catch (error) {
-		const code = errnoOf(error);
-		return code === "ENOENT" || code === "ENOTDIR"
-			? { says: "absent", settled: false }
-			: undefined;
+	} catch {
+		return undefined;
+	} finally {
+		closeSync(file);
+	}
+}
+
+/**
+ * Has the index file written out off pi's loop, which for a large one
+ * just written takes as long as the write, so the look's own stamp
+ * finds nothing left to write. What stands there is the look's to say.
+ */
+async function writtenOut(index: string): Promise<void> {
+	try {
+		const file = await open(index, STAMPED);
+		try {
+			await file.sync();
+		} finally {
+			await file.close();
+		}
+	} catch {
+		// Absent, a link or no plain file: `stampOf` says which.
 	}
 }
 
@@ -267,6 +323,7 @@ export async function keptAhead(
 	naming: readonly string[],
 ): Promise<boolean> {
 	const index = join(gitDir, "index");
+	await writtenOut(index);
 	let stamp = stampOf(index, Date.now());
 	if (stamp !== undefined && stamp.says !== "absent" && !stamp.settled) {
 		await wait(Number(SETTLED_NS / 1_000_000n) + 20);
