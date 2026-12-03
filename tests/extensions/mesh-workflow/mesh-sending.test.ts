@@ -417,7 +417,9 @@ describe("sending", () => {
 			.get("mesh_send")
 			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
 
-		expect(sent?.content[0]?.text).toContain("It goes to ZQ7K2M;");
+		expect(sent?.content[0]?.text).toContain(
+			"It is written to ZQ7K2M, which sent what this answers",
+		);
 	});
 
 	it("still answers a message whose sender has no presence here", async () => {
