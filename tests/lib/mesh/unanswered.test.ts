@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
+	aliasesIn,
 	UNANSWERED_WITHIN_MS,
 	unanswered,
 	withinOrchestration,
@@ -109,6 +110,44 @@ describe("questions still unanswered", () => {
 		const asked = message({ from: "5FWIUS", to: ["@P9R1KI"] });
 		const answer = message({ from: "WCJQSG", intent: "fyi", re: asked.id });
 		expect(unanswered([asked, answer], aliases, now)).toEqual([]);
+	});
+
+	it("counts an answer from a quest's address, whichever of its sessions first held it", () => {
+		// 3 December: the quest's ended session of the night before came
+		// first, naming another session's address than the lane asked.
+		const held = aliasesIn([
+			{ addresses: ["AK8X1X", "5C2203ED"], ended: "2026-12-02T23:51:00Z" },
+			{ addresses: ["AK8X1X", "1195239F"] },
+			{ addresses: ["0OQCZD", "66E160DE"] },
+		]);
+		const asked = message({ from: "5HJZ8Z", to: ["@1195239F", "@66E160DE"] });
+		const answer = message({ from: "AK8X1X", intent: "fyi", re: asked.id });
+		expect(unanswered([asked, answer], held, now)).toEqual([
+			{ message: asked, waitingOn: ["66E160DE"] },
+		]);
+		expect(held("NOBODY")).toEqual(["NOBODY"]);
+	});
+
+	it("keeps a question to one quest open when a session that once listed it answers for another", () => {
+		// A session keeps the address of every quest whose README lists
+		// it, between the one it signs with and its own.
+		const held = aliasesIn([
+			{ addresses: ["AAAAAA", "BBBBBB", "1160B060"] },
+			{ addresses: ["BBBBBB", "22222222"] },
+		]);
+		const asked = message({ from: "5HJZ8Z", to: ["@BBBBBB"] });
+		const answer = message({ from: "AAAAAA", intent: "fyi", re: asked.id });
+		expect(unanswered([asked, answer], held, now)).toEqual([
+			{ message: asked, waitingOn: ["BBBBBB"] },
+		]);
+		expect(held("1160B060")).toEqual(["1160B060", "AAAAAA"]);
+	});
+
+	it("takes no address from a session that has ended", () => {
+		const held = aliasesIn([
+			{ addresses: ["AK8X1X", "5C2203ED"], ended: "2026-12-02T23:51:00Z" },
+		]);
+		expect(held("AK8X1X")).toEqual(["AK8X1X"]);
 	});
 
 	it("counts an answer anywhere in the question's thread", () => {
