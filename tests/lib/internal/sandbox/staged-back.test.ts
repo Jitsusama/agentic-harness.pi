@@ -6,16 +6,18 @@
  */
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { spawnExec } from "../../../../lib/core/exec/index.ts";
+import { type Exec, spawnExec } from "../../../../lib/core/exec/index.ts";
 import {
 	GIT_REFUSED,
 	type GitRules,
@@ -159,6 +161,31 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 		);
 		expect(ran.stderr).not.toContain("`this`");
 		expect(await staged()).not.toMatch(SUBMODULE);
+	});
+
+	// A link made in the tree's git folder as the add ran had the look
+	// behind it refused, and the add answered as done.
+	it("has the add answered as refused where the index couldn't be read behind it", async () => {
+		made("inner");
+		const link = join(repo, ".git", "worktrees", "t", "planted");
+		const real = spawnExec();
+		const planting: Exec = async (command, args) => {
+			const ran = await real(command, args);
+			if (!existsSync(link)) symlinkSync(home, link);
+			return ran;
+		};
+
+		const ran = await guardedExec(planting, fenced)("git", [
+			"-C",
+			cut,
+			"add",
+			"--all",
+		]);
+
+		expect(ran.code, ran.stderr).toBe(GIT_REFUSED);
+		expect(ran.stderr).toContain(
+			`This add ran, but what it staged couldn't be looked at once it ended. ${link} is a link`,
+		);
 	});
 
 	it("stays where the index named it before pi's git, which the guard refuses", async () => {

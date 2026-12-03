@@ -13,6 +13,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -174,7 +175,7 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 				top: cut,
 				curable: true,
 				refused: expect.stringMatching(
-					/\/heads couldn't be looked through for a link.* Let it be listed/,
+					/\/heads couldn't be looked through for a link.* Let each folder there be listed/,
 				),
 			});
 		},
@@ -219,6 +220,39 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 		);
 
 		expect(run).toEqual(refusedOver(cut, path));
+	});
+
+	// Round 000001 on #2697 (F6, F11): read before #2697 as an index
+	// nobody could read, which release takes as a tree to set aside.
+	it("stops a git where the tree's own index is a link, by its name", () => {
+		const index = join(own, "index");
+		renameSync(index, join(home, "moved-index"));
+		symlinkSync(join(home, "moved-index"), index);
+
+		expect(gitRun(cut, ["status"], fenced())).toEqual(refusedOver(cut, index));
+	});
+
+	// Round 000001 on #2697 (F18): the name is a sandboxed command's to
+	// choose, and a model reads the refusal.
+	it("doesn't say back a name that is more than a plain path, asked for or waited for", () => {
+		const run = gitRun(cut, ["status"], fenced());
+
+		symlinkSync(outside, join(own, "run `this`; now"));
+		const asked = gitRun(cut, ["status"], fenced());
+		const ended = later(run);
+
+		expect(asked).toEqual({
+			top: cut,
+			curable: true,
+			refused: expect.stringMatching(
+				/^Something whose name isn't plain enough to say is a link, .* Remove it and ask again\.$/,
+			),
+		});
+		expect(ended.status, ended.said).toBe(126);
+		expect(ended.said).toContain(
+			`Something in ${own} whose name isn't plain enough to say is a link`,
+		);
+		expect(ended.said).not.toContain("`this`");
 	});
 
 	it("reads a folder that isn't there as holding none", () => {
@@ -304,6 +338,56 @@ describe("a named pipe in the parts of a git folder a sandboxed command writes",
 		});
 		expect(listings, "listings of the index").toBe(0);
 	});
+
+	// Round 000001 on #2697 (F1, F8, F15, F21): made after the look, it
+	// holds the listing, which then fails as an index nobody could read.
+	it("is what a failed listing is said to have met, which the tree's session can end", () => {
+		const pipe = join(own, "HEAD");
+		const run = gitRun(cut, ["status"], fenced(), () => {
+			rmSync(pipe);
+			spawnSync("mkfifo", [pipe]);
+			return undefined;
+		});
+
+		expect(run).toEqual({
+			top: cut,
+			curable: true,
+			refused: expect.stringMatching(
+				/\/HEAD is a named pipe, .* Remove it and ask again\.$/,
+			),
+		});
+	});
+
+	// Round 000001 on #2697 (F16, F22): a room repository's settings are
+	// read with git, which waited at the pipe for its ten seconds before
+	// any look.
+	it("stops a git on a room before the repository's settings are read", async () => {
+		const room = join(home, "room");
+		const lent = join(room, "src", "r");
+		mkdirSync(join(room, "trees"), { recursive: true });
+		mkdirSync(join(room, "world.git", "objects"), { recursive: true });
+		mkdirSync(lent, { recursive: true });
+		cpSync(template, lent, { recursive: true });
+		const cut = join(room, "trees", "r");
+		await git(lent, "worktree", "add", "-q", "--detach", cut);
+		const pipe = join(lent, ".git", "worktrees", "r", "HEAD");
+		rmSync(pipe);
+		const made = spawnSync("mkfifo", [pipe]).status;
+
+		const began = Date.now();
+		const run = gitRun(cut, ["status"], { ...fenced(), room });
+		const took = Date.now() - began;
+
+		expect(made, "mkfifo").toBe(0);
+		expect(took, "milliseconds, of the ten seconds git waits").toBeLessThan(
+			5_000,
+		);
+		expect(run).toEqual({
+			top: cut,
+			curable: true,
+			refused: expect.stringContaining(`${pipe} is a named pipe`),
+		});
+	});
 });
 
 // Council 000019 on #2693 (F19, F26): git starts its own tidying
@@ -370,18 +454,31 @@ describe("a git that waits its turn where a sandboxed command writes", () => {
 
 	// Council 000020 on #2693 (F70): a count the shell can't compare
 	// ended its looks before the first, and the command ran.
-	it.each(["", "x", "1x", "-1"])(
+	// No folder follows the count here, so a shell that looked through
+	// none runs the command: with one, it would try to run the folder
+	// (round 000001 on #2697, F2, F9). A leading zero is octal to the
+	// shell's sums, and a count past its integers is none (F3, F17).
+	it.each(["", "x", "1x", "-1", "08", "99999999999999999999"])(
 		"won't run where its folders weren't counted: %j",
 		(count) => {
 			const ran = join(home, "ran");
 
-			const ended = looked([count, own, "touch", ran]);
+			const ended = looked([count, "touch", ran]);
 
 			expect(ended.status, ended.said).toBe(126);
 			expect(ended.said).toContain("Nothing ran");
 			expect(existsSync(ran), "the command ran").toBe(false);
 		},
 	);
+
+	it("runs its command where it was given no folder to look through", () => {
+		const ran = join(home, "ran");
+
+		const ended = looked(["0", "touch", ran]);
+
+		expect(ended.status, ended.said).toBe(0);
+		expect(existsSync(ran), "the command ran").toBe(true);
+	});
 
 	it("runs where no link was made while it waited", () => {
 		const run = gitRun(cut, ["commit", "-q", "-m", "words"], fenced());

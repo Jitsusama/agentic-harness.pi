@@ -394,14 +394,18 @@ export const NOT_MOVED = ["-c", "rebase.updateRefs=false"] as const;
  * is made one that can.
  */
 function besidePlanted(top: string, planted: Planted): GitRun {
+	// Its name is a sandboxed command's to choose, and a model reads the
+	// refusal: one that isn't plain isn't said (F18).
+	const at = (path: string) =>
+		PLAIN.test(path) ? path : "Something whose name isn't plain enough to say";
 	const [what, cure] =
 		"link" in planted
-			? [`${planted.link} is a link`, "Remove it"]
+			? [`${at(planted.link)} is a link`, "Remove it"]
 			: "pipe" in planted
-				? [`${planted.pipe} is a named pipe`, "Remove it"]
+				? [`${at(planted.pipe)} is a named pipe`, "Remove it"]
 				: [
-						`${planted.unread} couldn't be looked through for a link`,
-						"Let it be listed, or keep fewer files there,",
+						`${at(planted.unread)} couldn't be looked through for a link`,
+						"Let each folder there be listed, or keep fewer files in them,",
 					];
 	return {
 		top,
@@ -464,13 +468,15 @@ function outside(args: readonly string[]): GitRun {
  * (`NOT_MOVED`). Where a link or a named pipe stands in the parts of
  * the git folders sandboxed commands write, git doesn't run, since it
  * writes to wherever a link leads (`planted-links.ts`). They are
- * looked through before anything else: the git that lists the index
- * reads the tree's `HEAD` too, and would wait at a pipe there on
- * pi's one loop, to be read as an index nobody could read. And they
- * are looked through again once a listing has run, which takes a
- * large index seconds a command could make its link in (council
- * 000021 on #2695, F21, F24). `given` is what that git is given
- * first.
+ * looked through once the index's gitlinks are read, as near git's
+ * start as this comes. Where that reading has git list the index,
+ * they are looked through before it too: the listing git reads the
+ * tree's `HEAD`, and would wait at a pipe there on pi's one loop, to
+ * be read as an index nobody could read (council 000021 on #2695,
+ * F21, F24). A reading that failed all the same is looked behind
+ * before it is said to be that (round 000001 on #2697, F1, F8, F15,
+ * F21). So a kept listing costs one look, as it always did, and a
+ * listing made costs two. `given` is what that git is given first.
  */
 function alone(
 	outer: Outer,
@@ -479,14 +485,19 @@ function alone(
 	given: readonly string[] = OUTSIDE_SETTINGS,
 ): GitRun {
 	const lent = outer.lent ?? [];
-	const planted = plantedLink(lent);
-	if (planted !== undefined) return besidePlanted(outer.top, planted);
 	let listings = 0;
+	let planted: Planted | undefined;
 	const nested = nestedGits(outer, (naming, gitDir) => {
-		listings++;
-		return (list ?? listed)(naming, gitDir);
+		if (listings++ === 0) planted = plantedLink(lent);
+		return planted === undefined ? (list ?? listed)(naming, gitDir) : undefined;
 	});
+	if (planted !== undefined) return besidePlanted(outer.top, planted);
 	if ("refused" in nested) {
+		// An index that couldn't be read may be a link itself, and a
+		// listing that failed may have met what was made since the look
+		// before it: said as that, which the tree's session can end.
+		const met = plantedLink(lent);
+		if (met !== undefined) return besidePlanted(outer.top, met);
 		return {
 			top: outer.top,
 			refused: nested.refused,
@@ -501,7 +512,7 @@ function alone(
 					}),
 		};
 	}
-	const since = listings === 0 ? undefined : plantedLink(lent);
+	const since = plantedLink(lent);
 	if (since !== undefined) return besidePlanted(outer.top, since);
 	if (nested.unfilled && entersRegardless(args)) {
 		return {
@@ -573,6 +584,11 @@ function unguarded(
 			refused: `${top} is a repository whose hooks a sandboxed command on this cloud room can write, so pi's git runs there with them off, and a push would go without what its pre-push hook checks: pi won't push from there outside the sandbox. Run the push as a command of your own, where the hook runs under the sandbox.`,
 		};
 	}
+	// Those settings are read with git, which waits at a pipe put at the
+	// git folder's `HEAD` as the listing does, so the look comes before
+	// it here too (round 000001 on #2697, F16, F22).
+	const planted = plantedLink(outer?.lent ?? []);
+	if (planted !== undefined) return besidePlanted(top, planted);
 	const aside = ownSettingsAside(top, [`--git-dir=${git}`], {
 		written: (path) => roomWrites(path, root),
 	});
@@ -886,17 +902,45 @@ async function readAhead(
 ): Promise<void> {
 	try {
 		for (let read = 0; read < READ_AHEAD; read++) {
-			const wanted: { gitDir: string; naming: readonly string[] }[] = [];
-			gitRun(folder, args, rules, (naming, gitDir) => {
-				wanted.push({ gitDir, naming });
-				return undefined;
-			});
-			const [next] = wanted;
+			const next = wantedListing(folder, args, rules);
 			if (next === undefined) return;
 			if (!(await keptAhead(next.gitDir, next.naming))) return;
 		}
 	} catch {
 		// The look that follows reads for itself.
+	}
+}
+
+/** The first index `gitRun` would have git list, which ends its look there. */
+class Wanted extends Error {
+	readonly gitDir: string;
+	readonly naming: readonly string[];
+	constructor(gitDir: string, naming: readonly string[]) {
+		super("an index to list");
+		this.gitDir = gitDir;
+		this.naming = naming;
+	}
+}
+
+/**
+ * The first index `gitRun` would have git list for this git, or
+ * nothing where it lists none: one it keeps, or a git it refuses
+ * first. The look ends where it asks, so nothing is looked through
+ * behind a listing that never ran.
+ */
+function wantedListing(
+	folder: string,
+	args: readonly string[],
+	rules: GitRules,
+): Wanted | undefined {
+	try {
+		gitRun(folder, args, rules, (naming, gitDir) => {
+			throw new Wanted(gitDir, naming);
+		});
+		return undefined;
+	} catch (error) {
+		if (error instanceof Wanted) return error;
+		throw error;
 	}
 }
 
@@ -1008,6 +1052,8 @@ const said = (paths: readonly string[]) =>
  * `exec`, which runs git unheld, and the git is answered as refused,
  * naming them. None stood there when the git was let run, so each is
  * one it staged. A git the guard refused is never given to this.
+ * Where the index can't be read once the git ends, for a link made
+ * in the git folder as it ran, the git is answered as refused too.
  *
  * What is left open is the moment between the add's end and the
  * taking out, in which the index names it.
@@ -1025,10 +1071,19 @@ export async function stagedBack(
 	const looked = async () => {
 		await readAhead(folder, ["status"], rules);
 		const look = gitRun(folder, ["status"], rules);
-		return "refused" in look && look.made !== undefined ? look : undefined;
+		return "refused" in look ? look : undefined;
 	};
 	const staged = await looked();
-	if (staged?.made === undefined) return ran;
+	if (staged === undefined) return ran;
+	// Let run a moment ago and refused now, by what was made as it ran:
+	// what it staged went unread, so it isn't answered as done.
+	if (staged.made === undefined) {
+		return {
+			code: GIT_REFUSED,
+			stdout: ran.stdout,
+			stderr: `This ${command} ran, but what it staged couldn't be looked at once it ended. ${staged.refused}`,
+		};
+	}
 	const out = await exec("git", [...staged.made.takenOut]);
 	const left = out.code === 0 ? await looked() : staged;
 	const names = said(staged.made.paths);
