@@ -29,6 +29,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnExec } from "../../../../lib/core/exec/index.ts";
 import {
 	type Gitlinks,
+	KEPT_CLOSED,
 	keptAhead,
 } from "../../../../lib/internal/sandbox/index-gitlinks.ts";
 import {
@@ -381,6 +382,24 @@ describe("a submodule as git checks one out", () => {
 
 		expect(gitRun(repo, ["status"], fenced())).toEqual({
 			args: ["-c", "core.fsmonitor=false", "status"],
+		});
+	});
+
+	// Council 000010 on #2679 (F23): a closed folder's tree may name a
+	// gitlink no listing shows, and a fetch walks every gitlink (lab 17).
+	it("isn't entered where the index keeps a folder closed", async () => {
+		await submodule(repo, "sub");
+		const list: Gitlinks = (_naming, gitDir) =>
+			gitDir === join(repo, ".git") ? ["sub", "shut/"] : [];
+
+		expect(gitRun(repo, ["fetch"], fenced(), list)).toEqual({
+			args: [
+				"-c",
+				"core.fsmonitor=false",
+				...NOT_ENTERED,
+				...KEPT_CLOSED,
+				"fetch",
+			],
 		});
 	});
 

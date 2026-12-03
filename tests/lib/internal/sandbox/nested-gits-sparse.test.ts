@@ -116,26 +116,30 @@ describe("the reading of a sparse index's gitlinks", () => {
 		expect(gone, "the folder taken away again").toEqual(ALONE);
 	});
 
-	it("counts a closed folder it can't look at as standing", () => {
-		// 85PKB2's break on #2679: an lstat that fails for any reason but
-		// the path's absence says nothing of what git would find there.
-		const list: Gitlinks = () => ["locked/shut/"];
-		mkdirSync(join(repo, "locked", "shut"), { recursive: true });
-		chmodSync(join(repo, "locked"), 0o000);
-		let answer: ReturnType<typeof nestedGits>;
-		try {
-			answer = nestedGits(outer(), list, later);
-		} finally {
-			chmodSync(join(repo, "locked"), 0o755);
-		}
+	// Root looks through any folder, so the case would show nothing.
+	it.skipIf(process.getuid?.() === 0)(
+		"counts a closed folder it can't look at as standing",
+		() => {
+			// 85PKB2's break on #2679: an lstat that fails for any reason but
+			// the path's absence says nothing of what git would find there.
+			const list: Gitlinks = () => ["locked/shut/"];
+			mkdirSync(join(repo, "locked", "shut"), { recursive: true });
+			chmodSync(join(repo, "locked"), 0o000);
+			let answer: ReturnType<typeof nestedGits>;
+			try {
+				answer = nestedGits(outer(), list, later);
+			} finally {
+				chmodSync(join(repo, "locked"), 0o755);
+			}
 
-		expect(
-			answer,
-			"a closed folder under one that can't be read",
-		).toMatchObject({
-			refused: expect.stringContaining("keeps closed at locked/shut."),
-		});
-	});
+			expect(
+				answer,
+				"a closed folder under one that can't be read",
+			).toMatchObject({
+				refused: expect.stringContaining("keeps closed at locked/shut."),
+			});
+		},
+	);
 
 	it("still reads the gitlinks beside a closed folder", () => {
 		// Council 000009 on #2679, F3: no case told the gitlinks kept from
@@ -156,7 +160,15 @@ describe("the reading of a sparse index's gitlinks", () => {
 
 	// Council 000009 on #2679 (F2, F16): git tells a closed folder by its
 	// entry's mode, and an index a command wrote can end any name in a slash.
-	it("isn't read where a gitlink is named as a closed folder is", async () => {
+	// Council 000010 (F35, F41, F44): nor a closed folder named as a
+	// gitlink is, a gitlink whose mode holds more than its type, which git
+	// enters like any other (lab 16), or a name that leads out of the top.
+	it.each([
+		["a gitlink named as a closed folder is", "zz_", "zz/", 0o160000],
+		["a closed folder named as a gitlink is", "sealed/", "sealedx", 0o040000],
+		["a gitlink whose mode git doesn't write", "zz_", "zz_", 0o160755],
+		["a gitlink named out of the top", "zz_", "/..", 0o160000],
+	] as const)("isn't read where it holds %s", async (_what, name, as, mode) => {
 		const head = (await git(repo, "rev-parse", "HEAD")).trim();
 		await git(
 			repo,
@@ -165,9 +177,13 @@ describe("the reading of a sparse index's gitlinks", () => {
 			"--cacheinfo",
 			`160000,${head},zz_`,
 		);
+		const before = nestedGits(outer());
 		const index = join(repo, ".git", "index");
 		const bytes = readFileSync(index);
-		bytes.write("zz/", bytes.indexOf("zz_"));
+		const at = bytes.indexOf(name);
+		// An entry's mode lies 38 bytes before its name.
+		bytes.writeUInt32BE(mode, at - 38);
+		bytes.write(as, at);
 		createHash("sha1")
 			.update(bytes.subarray(0, -20))
 			.digest()
@@ -176,9 +192,10 @@ describe("the reading of a sparse index's gitlinks", () => {
 
 		const answer = nestedGits(outer());
 
+		expect(before, "the index as git wrote it").toMatchObject({ closed: true });
 		expect(
 			"refused" in answer ? answer.refused : "",
-			"a gitlink whose name ends in a slash",
+			"the index as a command rewrote it",
 		).toContain("index couldn't be read");
 	});
 
@@ -251,13 +268,22 @@ describe("a git told to open no closed folder", () => {
 		const looked = nestedGits(outer(), undefined, later);
 		await planted();
 		const status = ["status", "--ignore-submodules=none"];
+		const kept: string[] = [];
 
-		await git(repo, ...KEPT_CLOSED, ...status);
-		const kept = ran();
+		for (const words of [
+			status,
+			["diff", "--ignore-submodules=none"],
+			["diff-index", "--ignore-submodules=none", "HEAD"],
+			["describe", "--always", "--dirty"],
+			["add", "--all"],
+		]) {
+			await git(repo, ...KEPT_CLOSED, ...words);
+			if (ran()) kept.push(words.join(" "));
+		}
 		await git(repo, ...status);
 
 		expect(looked, "the look, before the folder stood").toEqual(ALONE);
-		expect(kept, "a git told to open no closed folder").toBe(false);
+		expect(kept, "the gits told to open no closed folder that did").toEqual([]);
 		expect(ran(), "a git told nothing, which the case rests on").toBe(true);
 	});
 });

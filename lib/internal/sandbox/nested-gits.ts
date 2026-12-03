@@ -408,7 +408,10 @@ export function nestedGits(
 		}
 	}
 	return {
-		entered: read > 0 && !unfilled,
+		// A closed folder's tree may name a gitlink no listing shows, and a
+		// git that walks every gitlink, as a fetch does, would enter what
+		// stands there by then (lab 17; F23).
+		entered: read > 0 && !unfilled && !keepsClosed,
 		empty,
 		unfilled,
 		holding: [...holding],
