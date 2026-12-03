@@ -536,7 +536,9 @@ describe("the kind of heavy work a command runs", () => {
 		for (const wrapper of ["taskset", "chrt", "flock", "systemd-run"]) {
 			expect(kindOf(`${wrapper} ${many("--x")}`)).toBeUndefined();
 		}
-		expect(performance.now() - started).toBeLessThan(1000);
+		// About 0.6 s alone; 1.1 s beside 47 other files on a lent builder on
+		// 3 December. A reading that backtracks takes far longer.
+		expect(performance.now() - started).toBeLessThan(3000);
 		// 1OGSE7's read of #2696: with an option read two ways, each one
 		// more doubled the time, so forty would never finish.
 		// Lean 000026 on #2707, E: 32 commands within are read, and no more.
