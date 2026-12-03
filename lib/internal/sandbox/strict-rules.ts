@@ -316,8 +316,8 @@ export function writesOnRoom(
 /**
  * Everything in `top`, and in each folder down to `kept`, but the way to
  * `kept` itself: a grant of `top` less `kept`, which Landlock can't take
- * back once given, as `top` stands when the command is wrapped. Nothing
- * of a folder that can't be listed.
+ * back once given, as `top` stands when the command is wrapped, links
+ * left out. Nothing of a folder that can't be listed.
  */
 function besideWay(top: string, kept: string): string[] {
 	if (top === kept) return [];
@@ -330,9 +330,23 @@ function besideWay(top: string, kept: string): string[] {
 		return [];
 	}
 	return [
-		...names.map((name) => join(top, name)).filter((path) => path !== next),
+		...names
+			.map((name) => join(top, name))
+			// A link there, which any fence lane may plant, could lead back
+			// into the work folder, and Landlock follows it (48BD93D0).
+			.filter((path) => path !== next && !isLink(path)),
 		...besideWay(next, kept),
 	];
+}
+
+/** Whether `path` is a link, or can't be told not to be one. */
+function isLink(path: string): boolean {
+	try {
+		return lstatSync(path).isSymbolicLink();
+	} catch {
+		// Gone or unreadable since it was listed: granted nothing.
+		return true;
+	}
 }
 
 /** Where a repository keeps its worktrees' own git folders. */

@@ -632,6 +632,8 @@ describe("the strict profile on a room", () => {
 		// A room grants its trees folder, where the fence's lanes keep
 		// their trees in the work folder (48BD93D0 [ec775acd]).
 		const trees = join(top, "trees");
+		// A link a fence lane planted, leading back into the work folder.
+		symlinkSync(work, join(trees, "planted"));
 		const folder = { ...place, grants: { read: [], write: [trees] } };
 		const beside = writesOnRoom(folder, [bare], work);
 		expect(beside, "the trees beside the work folder").toEqual(
@@ -640,6 +642,7 @@ describe("the strict profile on a room", () => {
 		for (const never of [
 			trees,
 			work,
+			join(trees, "planted"),
 			join(work, "lane-b"),
 			join(worktrees, "mine"),
 		]) {
