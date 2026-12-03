@@ -104,6 +104,82 @@ describe("trimEndedThinking", () => {
 		expect(sent(trimmed)[3]).toEqual(answered(thinking(2), toolUse("x")));
 	});
 
+	it("reads the system markers pi-ai puts among a turn's messages as part of it", () => {
+		const marker = { role: "system", content: [] };
+		const trimmed = trimEndedThinking({
+			messages: [
+				said("a"),
+				marker,
+				answered(thinking(1), text("one")),
+				said("b"),
+				marker,
+				answered(thinking(2), toolUse("x")),
+				toolResult("x"),
+				marker,
+				said("a peer's delivery"),
+			],
+		});
+
+		expect(trimmed?.blocks, "only the first turn's").toBe(1);
+		expect(sent(trimmed)[5]).toEqual(answered(thinking(2), toolUse("x")));
+	});
+
+	// Anthropic looks for a cached prefix only at a breakpoint and 20
+	// blocks before it, which a long turn of tool calls outruns.
+	it("marks where the turn before the one under way opened, as pi marked it then", () => {
+		const mark = { type: "ephemeral", ttl: "1h" };
+		const last = {
+			role: "user",
+			content: [
+				{
+					type: "tool_result",
+					tool_use_id: "b",
+					content: "ok",
+					cache_control: mark,
+				},
+			],
+		};
+		const trimmed = trimEndedThinking({
+			messages: [...conversation.slice(0, -1), last],
+		});
+
+		expect(sent(trimmed)[2], "the second turn's opening words").toEqual({
+			role: "user",
+			content: [{ ...text("second"), cache_control: mark }],
+		});
+		expect(sent(trimmed)[6], "the turn under way's own words").toEqual(
+			said("third"),
+		);
+	});
+
+	it("adds no breakpoint where pi put none, or where four are already set", () => {
+		const mark = { type: "ephemeral" };
+		const marked = (n: number) =>
+			Array.from({ length: n }, () => ({
+				type: "text",
+				text: "s",
+				cache_control: mark,
+			}));
+		const last = {
+			role: "user",
+			content: [{ ...text("fourth"), cache_control: mark }],
+		};
+
+		expect(
+			sent(trimEndedThinking({ messages: conversation }))[2],
+			"no breakpoint of pi's to copy",
+		).toEqual(said("second"));
+		expect(
+			sent(
+				trimEndedThinking({
+					system: marked(3),
+					messages: [...conversation.slice(0, 6), last],
+				}),
+			)[2],
+			"four already",
+		).toEqual(said("second"));
+	});
+
 	it("leaves out redacted thinking as well", () => {
 		const trimmed = trimEndedThinking({
 			messages: [

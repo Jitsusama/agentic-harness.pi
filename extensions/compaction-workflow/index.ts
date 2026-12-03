@@ -461,14 +461,15 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	/** The failure the wait under way began on, for the try that ends it. */
 	let waitedOn: string | undefined;
 
+	// First of all, so the summary written from the cached conversation
+	// and a warm both send the request as it went.
+	registerThinkingTrim(pi);
 	const conversation = conversationProvider(pi);
 	const host = registerCompactionHost(pi, {
 		providers: [conversation, piSummaryProvider(pi)],
 		expectedOutputTokens: () => summaryOutput ?? DEFAULT_SUMMARY_OUTPUT_TOKENS,
 	});
 	registerFirstHead(pi);
-	// Before warming, so a warm resends a request as it went.
-	registerThinkingTrim(pi);
 	// The turn that paid the first prompt stays in the parent log.
 	pi.events.on(ROLLOVER_CARRY, (data) =>
 		carryFirstPrompt(data, firstTurnTokens),
