@@ -1,3 +1,10 @@
+/**
+ * GitHub's authoring, every write it makes to a change, each read back
+ * from what a fake gh was asked. Long because each write (propose, edit,
+ * close, merge, reviewers, rerun) answers to the same pull and the same
+ * fake, and a merge alone has as many message settings as cases.
+ */
+
 import { describe, expect, it } from "vitest";
 import type { Exec } from "../../../../../lib/core/exec/index.ts";
 import type {
