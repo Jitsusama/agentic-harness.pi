@@ -384,6 +384,7 @@ describe("the kind of heavy work a command runs", () => {
 			"du -sh ~/.local/state/tec build",
 			"touch foo.tec build",
 			"mkdir -p ~/.local/state/tec && install -m 0755 x ~/bin/x",
+			"mkdir -p tec && install -m 0755 x ~/bin/x",
 			"tec --help build",
 			"tec build --help",
 			"tec build -h",
