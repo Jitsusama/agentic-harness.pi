@@ -123,6 +123,13 @@ function standsAt(
 	return gitDir !== undefined && inside(gitDir, modules) ? { gitDir } : "other";
 }
 
+/**
+ * Whether a submodule the fence keeps stands at `folder`: one whose
+ * git folder lies in `modules`, which no sandboxed command makes.
+ */
+export const keptAt = (folder: string, modules: string | undefined) =>
+	typeof standsAt(folder, modules) === "object";
+
 /** How many submodules are read before git is refused rather than read on. */
 const MOST = 256;
 
@@ -379,12 +386,15 @@ export interface Outer {
  * submodule that holds it, where no pathspec of the outer one reaches
  * (council 000002 on #2670, F14, F25, F32). Where one stands empty
  * git is told to enter none, so what a kept submodule's folder holds
- * goes unread there.
+ * goes unread there. `seen` is told the gitlinks the repository's own
+ * index names, for a git that stages to be looked behind
+ * (`staged-back.ts`).
  */
 export function nestedGits(
 	outer: Outer,
 	list: Gitlinks = listed,
 	now: () => number = Date.now,
+	seen?: (named: readonly string[]) => void,
 ):
 	| {
 			readonly entered: boolean;
@@ -405,13 +415,6 @@ export function nestedGits(
 	| {
 			readonly refused: string;
 			readonly curable?: true;
-			/**
-			 * Where the refusal is over a repository a command could have
-			 * made in a folder the repository's own index names: each such
-			 * folder that index names, from the top, which an add that
-			 * staged them is taken back from (`tree-git.ts`).
-			 */
-			readonly made?: readonly string[];
 	  } {
 	const { top, modules } = outer;
 	const unread = {
@@ -442,6 +445,7 @@ export function nestedGits(
 			};
 		}
 		if (links.closed) keepsClosed = true;
+		if (next.at === top) seen?.(links.links);
 		for (const link of links.links) {
 			const folder = join(next.at, link);
 			const found = standsAt(folder, modules);
@@ -462,16 +466,9 @@ export function nestedGits(
 				const absorb = outer.absorbs
 					? " A submodule of your own is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)."
 					: " A submodule of your own isn't taken here, where the git folder it would lie in is a sandboxed command's to write: work on it in a checkout whose git folder the sandbox keeps read-only.";
-				const made =
-					next.within === undefined
-						? links.links.filter(
-								(each) => standsAt(join(next.at, each), modules) === "other",
-							)
-						: undefined;
 				return {
 					curable: true,
 					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. Remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).${absorb}`,
-					...(made === undefined ? {} : { made }),
 				};
 			}
 			waiting.push({

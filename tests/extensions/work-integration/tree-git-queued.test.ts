@@ -195,8 +195,11 @@ describe("the work tool's git, when the queue takes it", () => {
 		disposeRepo(template);
 		const sandbox = process.env.PI_SANDBOX;
 		process.env.PI_SANDBOX = "fence";
+		// The queue takes no add, so each runs at once (round 000002 on
+		// #2701, F15).
+		const queued = recording();
 		const add = () =>
-			treeExecOver(spawnExec(), spawnExec())("git", [
+			treeExecOver(spawnExec(), queued.exec)("git", [
 				"-C",
 				kept,
 				"add",
@@ -215,6 +218,7 @@ describe("the work tool's git, when the queue takes it", () => {
 			expect(refused.code, refused.stderr).toBe(126);
 			expect(refused.stderr).toContain("its index names as a submodule");
 			expect(kept160000, "one staged by hand stays").toMatch(/^160000 /m);
+			expect(queued.asked, "what the queue was asked").toEqual([]);
 		} finally {
 			if (sandbox === undefined) delete process.env.PI_SANDBOX;
 			else process.env.PI_SANDBOX = sandbox;

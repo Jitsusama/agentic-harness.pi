@@ -176,13 +176,14 @@ describe("a path within a folder", () => {
 
 /**
  * The guard's answer without the folders it holds a git to finding no
- * link in, which `planted-links.test.ts` judges: these cases are about
- * the words git is given.
+ * link in, which `planted-links.test.ts` judges, and without what a
+ * git that stages is looked behind by, which `staged-back.test.ts`
+ * does: these cases are about the words git is given.
  */
 const gitRun: typeof guarded = (...asked) => {
 	const run = guarded(...asked);
-	if (!("linkless" in run)) return run;
-	const { linkless: _linkless, ...words } = run;
+	if ("refused" in run) return run;
+	const { linkless: _linkless, staged: _staged, ...words } = run;
 	return words;
 };
 

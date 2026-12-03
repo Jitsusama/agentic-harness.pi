@@ -43,9 +43,12 @@ while [ "$count" -gt 0 ]; do
 	# as one.
 	if ! [ -e "$folder" ] && ! [ -L "$folder" ]; then continue; fi
 	# Tried twice: a file that goes while find walks, as a lock does,
-	# fails one walk and not the next.
-	found=$(find "$folder" \( -type l -o -type p \) 2>/dev/null) ||
-		found=$(find "$folder" \( -type l -o -type p \) 2>/dev/null) ||
+	# fails one walk and not the next. A folder its owner can't both
+	# list and enter is found too: GNU find fails on one, and BSD find,
+	# as on a Mac, passes over what it holds and ends well (67FEB45D's
+	# run on a Mac, 3 December).
+	found=$(find "$folder" \( -type l -o -type p -o \( -type d ! -perm -500 \) \) 2>/dev/null) ||
+		found=$(find "$folder" \( -type l -o -type p -o \( -type d ! -perm -500 \) \) 2>/dev/null) ||
 		refuse "$folder couldn't be looked through for a link" "Let it and each folder in it be listed"
 	if [ -n "$found" ]; then
 		first=${found%%
@@ -55,6 +58,8 @@ while [ "$count" -gt 0 ]; do
 			what="a link"
 		elif [ -p "$first" ]; then
 			what="a named pipe"
+		elif [ -d "$first" ]; then
+			refuse "$folder couldn't be looked through for a link" "Let it and each folder in it be listed"
 		else
 			what="a link or a named pipe"
 		fi

@@ -51,6 +51,7 @@ import {
 	WORLD_PUSH_TURN,
 } from "../../lib/internal/priority/queued-exec.ts";
 import { gitRules } from "../../lib/internal/sandbox/sandbox.ts";
+import type { Staging } from "../../lib/internal/sandbox/staged-back.ts";
 import {
 	aheadOfGit,
 	heldGit,
@@ -185,16 +186,16 @@ export function treeExecOver(
 	// for a large one, so it is read ahead, off pi's loop.
 	const ahead = aheadOfGit(gitRules);
 	// A git that staged a repository a sandboxed command made has it
-	// taken out of the index again (`stagedBack`), but never one the
-	// guard refused, which staged nothing.
+	// taken out of the index again (`stagedBack`), by what the guard's
+	// look read before it ran: one the guard refused has none.
 	const guarded =
 		(through?: string): Exec =>
 		async (command, args) => {
 			await ahead(command, args);
-			let refused = false;
+			let staged: Staging | undefined;
 			const noting: typeof held = (...asked) => {
 				const hold = held(...asked);
-				refused = "refused" in hold;
+				staged = "refused" in hold ? undefined : hold.staged;
 				return hold;
 			};
 			const ran = await queuedExec(
@@ -203,9 +204,7 @@ export function treeExecOver(
 				noting,
 				through,
 			)(command, args);
-			return command === "git" && !refused
-				? stagedBack(args, ran, gitRules(), direct)
-				: ran;
+			return command === "git" ? stagedBack(args, ran, staged) : ran;
 		};
 	return fetchingBy(guarded(), rules, (rule, args) =>
 		guarded(rule.through)("git", [...args]),
