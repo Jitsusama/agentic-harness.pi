@@ -7,6 +7,7 @@ import { refusalUnder } from "../../../lib/guardian/apply.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { namedAtStart } from "../../../lib/mesh/address.ts";
 import type { Crossed } from "../../../lib/mesh/flow.ts";
+import type { GoneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
 import {
 	ALL,
 	groupNamed,
@@ -25,6 +26,7 @@ import {
 } from "../../../lib/mesh/group.ts";
 import { lists, onQuestAbove } from "../../../lib/mesh/hub-from-use.ts";
 import { isCurrent } from "../../../lib/mesh/lease.ts";
+import type { Census } from "../../../lib/mesh/liveness.ts";
 import {
 	heading,
 	type Message,
@@ -717,11 +719,30 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// in the work realm sat unread while it waited on them.
 	// Whoever wrote what this answers goes by its address here, presence
 	// or none, as the machine's crossing holds do.
+	// An asker that lived on a linked machine and has gone leaves no
+	// presence behind, so it isn't known by its asking: what is written
+	// to it is read by nobody (KP0L6A, 3 December).
+	const askerGone = asker ? goneAsker(at, asker, unbarred, standing) : [];
 	const known = [
-		...(asker ? [homeOf(asker.from)] : []),
+		...(asker && askerGone.length === 0 ? [homeOf(asker.from)] : []),
 		...(proposalAsker ? [proposalAsker] : []),
 	];
-	const unheard = unheardOf(unbarred, standing, known);
+	if (askerGone.length > 0 && askerGone.length === unbarred.length) {
+		return answer(`Not sent: ${goneText(askerGone)}`, {
+			sent: false,
+			refused: askerGone.map(({ to }) => to),
+		} satisfies SendDetails);
+	}
+	if (askerGone.length > 0) {
+		notes.push(
+			`Not written to ${askerGone.map(({ to }) => to).join(", ")}: ${goneText(askerGone)}`,
+		);
+	}
+	const unheard = unheardOf(
+		unbarred.filter((group) => !askerGone.some(({ to }) => to === group)),
+		standing,
+		known,
+	);
 	// No peer can join a group longer than one may run, nor any part of
 	// it, so what is written there would be read by nobody, ever.
 	const tooLong = unbarred.filter(
@@ -738,14 +759,21 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		notes.push(`Not written to ${tooLong.join(", ")}: ${tooLongText}`);
 	}
 	const to = unbarred.filter(
-		(group) => !unheard.includes(group) && !tooLong.includes(group),
+		(group) =>
+			!unheard.includes(group) &&
+			!tooLong.includes(group) &&
+			!askerGone.some(({ to: gone }) => gone === group),
 	);
 	const flows = unheard.length > 0 ? ((await at.flows?.()) ?? []) : [];
 	if (to.length === 0) {
-		const also = tooLong.length > 0 ? ` And ${tooLongText}` : "";
-		return answer(`Not sent: ${unheardText(unheard, flows)}${also}`, {
+		const why = [
+			...(unheard.length > 0 ? [unheardText(unheard, flows)] : []),
+			...(tooLong.length > 0 ? [tooLongText] : []),
+			...(askerGone.length > 0 ? [goneText(askerGone)] : []),
+		];
+		return answer(`Not sent: ${why.join(" And ")}`, {
 			sent: false,
-			refused: [...unheard, ...tooLong],
+			refused: [...unheard, ...tooLong, ...askerGone.map(({ to }) => to)],
 		} satisfies SendDetails);
 	}
 	if (unheard.length > 0) {
@@ -918,6 +946,42 @@ function questionTaken(at: Local, to: readonly string[]): Message | undefined {
  */
 function unreadNote(unread: readonly string[], setAside: readonly string[]) {
 	return `This peer couldn't join every group it sent to, so it won't hear the answers there (${unread.join(", ")}: this peer is in ${MOST_GROUPS} groups, the most a peer may be in, so ${roomToJoin(setAside)}).`;
+}
+
+/** An asker's address a send names, and the session there that has gone. */
+interface AskerGone {
+	readonly to: string;
+	readonly gone: GoneElsewhere;
+}
+
+/**
+ * The asker's address, when the send names it and it went by a session
+ * on a linked machine that has gone: no presence here holds it, live or
+ * ended, and the node let it go after the asker spoke. An asker that
+ * spoke since is another session on the address, its presence not yet
+ * here, so it is answered as before, as one whose time can't be read is.
+ */
+function goneAsker(
+	at: Local,
+	asker: Message,
+	unbarred: readonly string[],
+	standing: Census,
+): AskerGone[] {
+	const to = homeOf(asker.from);
+	if (!unbarred.includes(to)) return [];
+	if (unheardOf([to], standing).length === 0) return [];
+	const gone = at.goneElsewhere?.(asker.from);
+	return gone && gone.at > Date.parse(asker.at) ? [{ to, gone }] : [];
+}
+
+/** Why a send leaves out an asker that has gone from a linked machine. */
+function goneText(gone: readonly AskerGone[]): string {
+	return gone
+		.map(
+			({ to, gone: { machine } }) =>
+				`no session answers to ${to.slice(1)} now: it was told from ${machine}, which no longer tells of it, so what is written to it is read by nobody. Send what matters to a live peer.`,
+		)
+		.join(" ");
 }
 
 /** Why a send leaves out the addresses no session here goes by. */

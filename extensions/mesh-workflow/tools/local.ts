@@ -7,6 +7,7 @@ import type { QueueRecord } from "../../../lib/internal/priority/folder.ts";
 import type { TickedOwner } from "../../../lib/internal/process-ticks.ts";
 import { answeringTo } from "../../../lib/mesh/address.ts";
 import type { CrossAnswer, Crossing } from "../../../lib/mesh/flow.ts";
+import type { GoneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
 import { homeOf } from "../../../lib/mesh/group.ts";
 import type { Board } from "../../../lib/mesh/lease.ts";
 import {
@@ -90,6 +91,12 @@ export interface Local {
 	readonly waiting?: Waiting;
 	/** Where what sessions point the person at is kept (lib/mesh/looks/looks.ts). */
 	readonly looks?: string;
+	/**
+	 * The session on a linked machine that went by an address and has
+	 * gone, as the node keeps it (lib/mesh/gone-elsewhere.ts); without it,
+	 * none is known to have gone.
+	 */
+	readonly goneElsewhere?: (address: string) => GoneElsewhere | undefined;
 	/** Ask a session's process to end; pi's own SIGTERM by default. */
 	readonly endProcess?: EndProcess;
 	/** Ask a parked session's holder to wake it; whether it was parked. */

@@ -46,6 +46,7 @@ import { questsDir, stateDir } from "../../lib/internal/paths.ts";
 import { doingFolder } from "../../lib/internal/quest/sessions/doing.ts";
 import { carriedTrust } from "../../lib/internal/session/carried-trust.ts";
 import { treeRecordDir } from "../../lib/internal/work-records.ts";
+import { nodeClaims } from "../../lib/mesh/gone-elsewhere.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { steerRoot } from "../../lib/mesh/steer-root.ts";
 import { waitingFolder } from "../../lib/mesh/waiting.ts";
@@ -92,6 +93,7 @@ export function machinePaths(env: NodeJS.ProcessEnv = process.env): MeshPaths {
 		steer: steerRoot(env),
 		waiting: waitingFolder(),
 		looks: stateDir("looks"),
+		claims: nodeClaims(env),
 		sessions: join(stateDir("quest-workflow"), "sessions"),
 		quests: questsDir(),
 		doing: doingFolder(),
