@@ -19,7 +19,9 @@
  * (`../priority/linkless-git.sh`). What is left open is a link made
  * between the last look and git's own opening of the file. Objects
  * aren't looked through: git writes each under a name of its own
- * choosing, through a file it makes beside it.
+ * choosing, through a file it makes beside it. A folder that can't be
+ * listed is refused like a link, since git opens a file in it by name
+ * all the same.
  */
 
 import { type Dirent, lstatSync, readdirSync } from "node:fs";
@@ -33,9 +35,14 @@ import { errnoOf } from "../files/errno.ts";
  */
 const MOST = 200_000;
 
-/** The parts of the repository's own git folder `git` a sandboxed command writes. */
+/**
+ * The parts of the repository's own git folder `git` a sandboxed
+ * command writes, but for its objects and the resolutions git records,
+ * which no git of pi's replays: what the fence lends there
+ * (`GIT_WRITTEN` in `fence.ts`).
+ */
 export const lentOf = (git: string): readonly string[] =>
-	["logs", "refs", "reftable"].map((name) => join(git, name));
+	["logs", "refs", "reftable", "lfs"].map((name) => join(git, name));
 
 /** Whether `error` says nothing stands there. */
 const gone = (error: unknown) => {

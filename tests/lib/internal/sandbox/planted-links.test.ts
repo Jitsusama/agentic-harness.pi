@@ -6,6 +6,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
@@ -153,8 +154,28 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 		expect(gitRun(cut, ["status"], fenced())).toEqual(refusedOver(cut, logs));
 	});
 
+	// 85PKB2's lab on #2693: git opens a file by its name in a folder
+	// nobody can list. Root lists any folder.
+	it.skipIf(process.getuid?.() === 0)(
+		"stops a git where a folder there can't be listed",
+		() => {
+			const heads = join(repo, ".git", "logs", "refs", "heads");
+			chmodSync(heads, 0o300);
+			const run = gitRun(cut, ["status"], fenced());
+			chmodSync(heads, 0o700);
+
+			expect(run).toEqual({
+				top: cut,
+				curable: true,
+				refused: expect.stringContaining(
+					`${heads} couldn't be looked through for a link`,
+				),
+			});
+		},
+	);
+
 	it("leaves a git to run where none stands, held to the parts it looked through", () => {
-		const shared = ["logs", "refs", "reftable"].map((name) =>
+		const shared = ["logs", "refs", "reftable", "lfs"].map((name) =>
 			join(repo, ".git", name),
 		);
 
@@ -207,6 +228,26 @@ function later(run: GitRun): { status: number | null; said: string } {
 }
 
 describe("a git that waits its turn where a sandboxed command writes", () => {
+	it.skipIf(process.getuid?.() === 0)(
+		"won't run once a folder there can't be listed, whatever it holds",
+		() => {
+			const run = gitRun(cut, ["commit", "-q", "-m", "words"], fenced());
+
+			const heads = join(repo, ".git", "logs", "refs", "heads");
+			rmSync(join(heads, "side"));
+			symlinkSync(outside, join(heads, "side"));
+			chmodSync(heads, 0o300);
+			const ended = later(run);
+			chmodSync(heads, 0o700);
+
+			expect(ended.status, ended.said).toBe(126);
+			expect(ended.said).toContain(
+				`${join(repo, ".git", "logs")} couldn't be looked through`,
+			);
+			expect(readFileSync(outside, "utf8")).toBe("the person's own\n");
+		},
+	);
+
 	it("runs where no link was made while it waited", () => {
 		const run = gitRun(cut, ["commit", "-q", "-m", "words"], fenced());
 
@@ -307,6 +348,18 @@ describe("an index that names a path outside the tree", () => {
 			}
 		},
 	);
+
+	// 85PKB2's gate on #2693: a gitlink reaches pi whatever its name.
+	it("stops every git of pi's where a gitlink is named into a git folder", async () => {
+		const entry = `160000,${"1".repeat(40)},A0/out_s`;
+		await git(cut, "update-index", "--add", "--cacheinfo", entry);
+		renamed(join(own, "index"), "A0/out_s", ".git/aaa");
+
+		expect(gitRun(cut, ["status"], fenced())).toEqual({
+			top: cut,
+			refused: expect.stringContaining("leads out of the tree"),
+		});
+	});
 
 	it.each(["..a/outs", ".gitx/ab", ".g/out_s", "AA/.gi/s", "AA/...zz"])(
 		"leaves a git to run where a name only looks like one: %s",
