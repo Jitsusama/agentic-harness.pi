@@ -170,6 +170,21 @@ describe("clearing what a writer left", () => {
 	it("does nothing in a folder with no writing", () => {
 		expect(() => clearWriting(dir, Date.now())).not.toThrow();
 	});
+
+	it("takes nothing from where a linked writing leads", () => {
+		const elsewhere = join(dir, "elsewhere");
+		mkdirSync(elsewhere);
+		writeFileSync(join(elsewhere, "theirs"), "");
+		const hourAgo = new Date(Date.now() - 3_600_000);
+		utimesSync(join(elsewhere, "theirs"), hourAgo, hourAgo);
+		const inner = join(dir, "inner");
+		mkdirSync(inner);
+		symlinkSync(elsewhere, join(inner, WRITING));
+
+		clearWriting(inner, Date.now() - 60_000);
+
+		expect(readdirSync(elsewhere)).toEqual(["theirs"]);
+	});
 });
 
 describe("writing a file whole off the thread", () => {

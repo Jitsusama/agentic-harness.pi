@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rememberMachines } from "../../../extensions/session-ending-interceptor/remembered.ts";
+import { WRITING } from "../../../lib/internal/write-whole.ts";
 
 const MODULE = pathToFileURL(
 	join(
@@ -33,9 +34,12 @@ const EACH_ADDS = 150;
 
 let scratch: string;
 let file: string;
+/** Where the list is written before it is renamed into place. */
+let staging: string;
 beforeEach(() => {
 	scratch = mkdtempSync(join(tmpdir(), "remembered-"));
 	file = join(scratch, "session-ending", "machines.json");
+	staging = join(scratch, "session-ending", WRITING);
 });
 afterEach(() => {
 	rmSync(scratch, { recursive: true, force: true });
@@ -133,27 +137,22 @@ describe("the machines kept", () => {
 		expect(kept()).toEqual(["optimus", "equilibrius"]);
 	});
 
-	it("leaves no temporary file behind when the write can't land", async () => {
+	it("leaves no staged file behind when the write can't land", async () => {
 		mkdirSync(file, { recursive: true });
 
 		expect(await rememberMachines(file, ["optimus"])).toEqual(["optimus"]);
-		expect(
-			readdirSync(join(scratch, "session-ending")).filter((name) =>
-				name.endsWith(".tmp"),
-			),
-			"temporary files left beside the list",
-		).toEqual([]);
+		expect(readdirSync(staging), "staged files left beside the list").toEqual(
+			[],
+		);
 	});
 
 	it("sweeps what a writer killed mid-write left, and only once it is old", async () => {
-		mkdirSync(join(scratch, "session-ending"), { recursive: true });
-		const killed = `${file}.dead.tmp`;
-		const writing = `${file}.live.tmp`;
-		const other = join(scratch, "session-ending", "other.json.old.tmp");
-		for (const path of [killed, writing, other]) writeFileSync(path, "[]");
+		mkdirSync(staging, { recursive: true });
+		const killed = join(staging, "machines.json.1.dead");
+		const writing = join(staging, "machines.json.2.live");
+		for (const path of [killed, writing]) writeFileSync(path, "[]");
 		const longAgo = new Date(Date.now() - 10 * 60_000);
 		utimesSync(killed, longAgo, longAgo);
-		utimesSync(other, longAgo, longAgo);
 
 		await rememberMachines(file, ["optimus"]);
 
@@ -161,20 +160,19 @@ describe("the machines kept", () => {
 		expect(existsSync(writing), "a fresh one may be another's write").toBe(
 			true,
 		);
-		expect(existsSync(other), "another file's is left alone").toBe(true);
+		expect(kept()).toEqual(["optimus"]);
 	});
 
 	// Root lists any folder, whatever its mode, so there it tests nothing.
 	it.skipIf(process.getuid?.() === 0)(
 		"still writes where its folder can't be listed for the sweep",
 		async () => {
-			const folder = join(scratch, "session-ending");
-			mkdirSync(folder, { recursive: true });
-			chmodSync(folder, 0o300);
+			mkdirSync(staging, { recursive: true });
+			chmodSync(staging, 0o300);
 			try {
 				await rememberMachines(file, ["optimus"]);
 			} finally {
-				chmodSync(folder, 0o700);
+				chmodSync(staging, 0o700);
 			}
 
 			expect(kept()).toEqual(["optimus"]);

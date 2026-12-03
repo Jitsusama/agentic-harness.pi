@@ -28,7 +28,10 @@ import {
 import { ALL } from "../../../../lib/mesh/group.ts";
 import { createBoard, type Lease } from "../../../../lib/mesh/lease.ts";
 import type { Draft, Message } from "../../../../lib/mesh/message.ts";
-import { createPresences } from "../../../../lib/mesh/presence.ts";
+import {
+	createPresences,
+	type Presence,
+} from "../../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../../lib/mesh/transport.ts";
 import { alongside } from "../../../support/turn-end.ts";
 
@@ -385,6 +388,18 @@ export function ownBoard(): readonly Lease[] {
 	return (
 		createBoard(join(fixture.paths.mesh, "leases")).of(session)?.leases ?? []
 	);
+}
+
+/** What this test's session publishes of itself on the mesh. */
+export function ownPresence(): Presence | undefined {
+	return createPresences(join(fixture.paths.mesh, "presence")).of(session);
+}
+
+/** The newest message this test's session has marked read as `address`. */
+export function markedRead(address: string): string | undefined {
+	return folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+		address,
+	]);
 }
 
 /** What the mesh sent other peers, as they would read it. */

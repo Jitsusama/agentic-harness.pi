@@ -5,23 +5,19 @@
  * same words moves nothing.
  */
 
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { HELD_ELSEWHERE } from "../../../extensions/mesh-workflow/delivery.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
-import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
-	fixture,
 	fromElsewhere,
+	markedRead,
 	noNode,
-	session,
+	ownPresence,
 	startSession,
 } from "./support/mesh.ts";
 
 /** The addresses this test's session publishes, its signature first. */
 function published(): readonly string[] | undefined {
-	return createPresences(join(fixture.paths.mesh, "presence")).of(session)
-		?.addresses;
+	return ownPresence()?.addresses;
 }
 
 const refused =
@@ -60,12 +56,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 			text: refused,
 		});
 		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"24B025FE",
-				]),
-				"the second word was read",
-			).toBe(again.id),
+			expect(markedRead("24B025FE"), "the second word was read").toBe(again.id),
 		);
 
 		expect(
@@ -97,12 +88,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 			text: refused.replaceAll("7M6JKG", "QUEST1"),
 		});
 		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-				"the word was read",
-			).toBe(word.id),
+			expect(markedRead("7M6JKG"), "the word was read").toBe(word.id),
 		);
 
 		expect(published()?.[0], "still its quest's").toBe("7M6JKG");
@@ -131,13 +117,7 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 			text: "heard after",
 		});
 
-		await vi.waitFor(() =>
-			expect(
-				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-					"7M6JKG",
-				]),
-			).toBe(after.id),
-		);
+		await vi.waitFor(() => expect(markedRead("7M6JKG")).toBe(after.id));
 		expect(published()?.[0], "still its quest's").toBe("7M6JKG");
 		expect(
 			entries.filter((one) => one.type === HELD_ELSEWHERE),
