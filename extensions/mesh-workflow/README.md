@@ -598,7 +598,9 @@ a reload starts them again ([`lib/mesh/owed.ts`](../../lib/mesh/owed.ts)).
 `mesh_read` with `unanswered` lists every question on the mesh,
 from any peer, still waiting on a peer it named in the last two
 hours, oldest first with its age, and says which of those peers
-have gone. An answer anywhere in a question's thread counts, and an
+have gone. A question waiting only on peers gone from the mesh is
+counted in one line naming the oldest rather than listed, so a night
+of moves leaves the oldest waits on live peers in view. An answer anywhere in a question's thread counts, and an
 asker's own follow-up question closes the one it answers. An answer
 that names no group goes back to whoever asked ([`lib/mesh/unanswered.ts`](../../lib/mesh/unanswered.ts)).
 

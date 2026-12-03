@@ -237,7 +237,18 @@ async function openText(at: Local, now = Date.now()): Promise<string> {
 	if (open.length === 0) {
 		return `No question ${members ? "in this orchestration" : "on the mesh"} is waiting on an answer.${elsewhere}`;
 	}
-	const lines = open.slice(-MOST_READ).map(({ message, waitingOn }) => {
+	// What waits only on peers gone from the mesh is counted, not listed:
+	// after a night of moves it filled the list and pushed out the oldest
+	// waits on live peers, the ones a watch looks for (76BFA599, 3 Dec).
+	const live = open.filter(({ waitingOn }) =>
+		waitingOn.some((address) => present.has(address)),
+	);
+	const goneOnly = open.filter((one) => !live.includes(one));
+	const gone = goneSaid(goneOnly, now);
+	if (live.length === 0) {
+		return `No question ${members ? "in this orchestration" : "on the mesh"} is waiting on a peer still on the mesh.${gone}${elsewhere}`;
+	}
+	const lines = live.slice(0, MOST_READ).map(({ message, waitingOn }) => {
 		const minutes = Math.round((now - Date.parse(message.at)) / 60_000);
 		const who = waitingOn
 			.map((address) => {
@@ -252,10 +263,26 @@ async function openText(at: Local, now = Date.now()): Promise<string> {
 		return `${clock(message)} [${shortId(message)}] from ${message.from}, ${minutes} min, waiting on ${who}: ${cut}`;
 	});
 	const more =
-		open.length > MOST_READ
-			? ` (the newest ${MOST_READ} of ${open.length} shown)`
+		live.length > MOST_READ
+			? ` (the oldest ${MOST_READ} of ${live.length} shown)`
 			: "";
-	return `${open.length} ${open.length === 1 ? "question is" : "questions are"}${where} waiting on an answer, oldest first${more}:${elsewhere}\n${lines.join("\n")}`;
+	return `${live.length} ${live.length === 1 ? "question is" : "questions are"}${where} waiting on an answer from a peer on the mesh, oldest first${more}:${gone}${elsewhere}\n${lines.join("\n")}`;
+}
+
+/**
+ * The line counting questions that wait only on peers gone from the
+ * mesh, naming the oldest, or nothing when there are none.
+ */
+function goneSaid(
+	goneOnly: readonly { readonly message: Message }[],
+	now: number,
+): string {
+	const oldest = goneOnly[0]?.message;
+	if (oldest === undefined) return "";
+	const minutes = Math.round((now - Date.parse(oldest.at)) / 60_000);
+	const them =
+		goneOnly.length === 1 ? "One more waits" : `${goneOnly.length} more wait`;
+	return ` ${them} only on peers gone from the mesh, the oldest [${shortId(oldest)}] from ${oldest.from}, ${minutes} min.`;
 }
 
 /** How much of an open question's text its line shows. */

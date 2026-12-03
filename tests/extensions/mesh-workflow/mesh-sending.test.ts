@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
+import { MOST_READ } from "../../../extensions/mesh-workflow/tools/read.ts";
 import { ALL } from "../../../lib/mesh/group.ts";
 import { shortId } from "../../../lib/mesh/message.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
@@ -556,19 +557,91 @@ describe("sending", () => {
 			text: "ready?",
 		});
 		fromElsewhere({ from: "Y2YBTS", to: ["@WCJQSG"], re: settled.id });
+		const live = fromElsewhere({
+			intent: "question",
+			to: ["@5FWIUS", "@Y2YBTS"],
+			text: "which window?",
+		});
+		fromElsewhere({
+			from: "Y2YBTS",
+			intent: "question",
+			to: ["@5FWIUS"],
+			text: "is the guard back?",
+		});
 
 		const read = await tools
 			.get("mesh_read")
 			?.execute("call-1", { unanswered: true });
 		const text = read?.content[0]?.text ?? "";
 
-		expect(text).toMatch(
-			/^1 question is waiting on an answer, oldest first:\n/,
+		// Those waiting only on a peer gone from the mesh are counted, the
+		// oldest named, so they can't push the oldest waits on live peers
+		// out of the list.
+		expect(text).toBe(
+			`1 question is waiting on an answer from a peer on the mesh, oldest first: 2 more wait only on peers gone from the mesh, the oldest [${stuck.id.slice(-8)}] from WCJQSG, 0 min.\n${text.split("\n")[1]}`,
 		);
-		expect(text).toContain(
-			`[${stuck.id.slice(-8)}] from WCJQSG, 0 min, waiting on 5FWIUS (gone): what does the disk guard say?`,
+		// One waiting on a live peer still says which others are gone.
+		expect(text.split("\n")[1]).toContain(
+			`[${live.id.slice(-8)}] from WCJQSG, 0 min, waiting on 5FWIUS (gone), Y2YBTS: which window?`,
 		);
+		expect(text).not.toContain("what does the disk guard say?");
+		expect(text).not.toContain("is the guard back?");
 		expect(text).not.toContain("ready?");
+	});
+
+	it("says when no question waits on a peer still on the mesh, and counts the rest", async () => {
+		const { tools } = await startSession();
+		const stuck = fromElsewhere({
+			intent: "question",
+			to: ["@5FWIUS"],
+			text: "what does the disk guard say?",
+		});
+
+		const text =
+			(await tools.get("mesh_read")?.execute("call-1", { unanswered: true }))
+				?.content[0]?.text ?? "";
+
+		expect(text).toBe(
+			`No question on the mesh is waiting on a peer still on the mesh. One more waits only on peers gone from the mesh, the oldest [${stuck.id.slice(-8)}] from WCJQSG, 0 min.`,
+		);
+	});
+
+	it("lists the oldest waits on live peers first when there are more than it shows", async () => {
+		const { tools } = await startSession();
+		peer("session-y", ["Y2YBTS"], []);
+		const gone = Array.from({ length: 3 }, (_, one) =>
+			fromElsewhere({
+				intent: "question",
+				to: ["@5FWIUS"],
+				text: `gone ${one}`,
+			}),
+		);
+		const asked = Array.from({ length: MOST_READ + 2 }, (_, one) =>
+			fromElsewhere({
+				intent: "question",
+				to: ["@Y2YBTS"],
+				text: `question ${one}`,
+			}),
+		);
+
+		const text =
+			(await tools.get("mesh_read")?.execute("call-1", { unanswered: true }))
+				?.content[0]?.text ?? "";
+
+		expect(text).toContain(
+			`(the oldest ${MOST_READ} of ${MOST_READ + 2} shown): 3 more wait only on peers gone from the mesh, the oldest [${gone[0]?.id.slice(-8)}]`,
+		);
+		// Sent within a millisecond or two of each other, so of two sent
+		// in the same one the list keeps the order of their ids.
+		const listed = text
+			.split("\n")
+			.slice(1)
+			.map((line) => /\[([0-9a-z]{8})\]/.exec(line)?.[1]);
+		const oldest = [...asked]
+			.sort((a, b) => (a.id < b.id ? -1 : 1))
+			.slice(0, MOST_READ)
+			.map((one) => one.id.slice(-8));
+		expect(listed).toEqual(oldest);
 	});
 
 	it("reads back who has a message it sent, and who not yet", async () => {
