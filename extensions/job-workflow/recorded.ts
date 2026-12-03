@@ -33,9 +33,9 @@
  */
 
 import {
-	beganAt,
 	deadlineOf,
 	isCarriedShell,
+	turnsRead,
 } from "../../lib/internal/shell/carried.ts";
 import {
 	forgetKeptJob,
@@ -191,7 +191,9 @@ export function recordJobs(
 	const started = pi.started;
 	const note = options.note ?? noteRunning;
 	const unnote = options.unnote ?? forgetRunning;
-	const began = options.began ?? beganAt;
+	// Read as a watch reads them, so a mark the queue has since deleted
+	// with its job still gives the call its end (turnsRead, carried.ts).
+	const began = options.began ?? turnsRead(now).began;
 	// Each job's kept path, by its session and id, once recorded there.
 	const recorded = new Map<string, string>();
 	const firstAsked = new Map<string, number>();
@@ -292,6 +294,10 @@ export function recordJobs(
 			noted = undefined;
 		},
 		handOff() {
+			// The taking runtime keeps the note now, so no ask of this one's
+			// may write it again under this pi.
+			cancel?.();
+			cancel = undefined;
 			if (noted !== undefined) unnote(noted.session);
 			noted = undefined;
 		},
