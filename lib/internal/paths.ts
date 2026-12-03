@@ -325,9 +325,92 @@ export function sharedQuestsRoot(
 ): string | undefined {
 	const named = process.env.PI_QUESTS_ROOT;
 	if (named) return named;
-	const ownData = xdgRoot("data") === join(homedir(), ".local", "share");
-	if (!ownData || realmSegments().length > 0 || uid === 0) return undefined;
+	if (!roomsOwn("data", uid)) return undefined;
 	return exists(ROOM_QUESTS_ROOT) ? ROOM_QUESTS_ROOT : undefined;
+}
+
+/**
+ * Whether a session may take a cloud room's own folders in place of its
+ * home's for `kind`: it keeps that kind in its own home's folder, in its
+ * machine's home realm, and isn't root. A test, a load check or another
+ * realm names a folder of its own and keeps apart from the room's.
+ */
+function roomsOwn(kind: XdgKind, uid: number | undefined): boolean {
+	const own =
+		xdgRoot(kind) === join(homedir(), ...XDG_TABLE[kind].defaultSuffix);
+	return own && realmSegments().length === 0 && uid !== 0;
+}
+
+/** A cloud room's root, which World's shared store in it marks. */
+const ROOM_ROOT = "/world";
+
+/**
+ * Where a room's sessions keep the work tool's trees and its records of
+ * them when their home is not on the room's disk: beside the trees the
+ * node seats sessions in, under a name no repository's tree takes.
+ */
+const ROOM_WORK = join(ROOM_ROOT, "trees", ".pi-work");
+
+/** What a room's folders are, as far as where the work tool keeps its own. */
+export interface RoomDisk {
+	/** The device `path` lies on, or undefined when nothing is there. */
+	readonly deviceOf: (path: string) => number | undefined;
+	/** Whether `path` is a folder. */
+	readonly isFolder: (path: string) => boolean;
+}
+
+/** The machine's own disk, read as {@link RoomDisk} says. */
+const MACHINE_DISK: RoomDisk = {
+	deviceOf: (path) => {
+		try {
+			return statSync(path, { throwIfNoEntry: false })?.dev;
+		} catch {
+			// Unreadable: no device to compare, so the home's folders stand.
+			return undefined;
+		}
+	},
+	isFolder: (path) => {
+		try {
+			return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+		} catch {
+			// Unreadable: not a folder this can say is a room's.
+			return false;
+		}
+	},
+};
+
+/**
+ * Where the work tool keeps its trees and its records of them: the
+ * folder `PI_WORK_ROOT` names; else, on a cloud room whose home lies
+ * off the room's disk (in memory, on rooms before c60k), the room's
+ * {@link ROOM_WORK}, so a lane's trees and unpushed commits outlive it
+ * and its memory (PUR3W9, 2 December: 5B95A0DA's two commits went with
+ * its home at 00:32Z); else the work tool's own state folder. Trees and
+ * records move together, so a sweep never reads trees as unrecorded.
+ */
+export function workDir(
+	disk: RoomDisk = MACHINE_DISK,
+	uid: number | undefined = process.getuid?.(),
+): string {
+	const named = process.env.PI_WORK_ROOT;
+	if (named) return named;
+	return roomWorkRoot(disk, uid) ?? stateDir("work");
+}
+
+/** The room's work folder, when this session is a room's own and its home lies off the room's disk. */
+function roomWorkRoot(
+	disk: RoomDisk,
+	uid: number | undefined,
+): string | undefined {
+	if (!roomsOwn("state", uid)) return undefined;
+	if (!disk.isFolder(join(ROOM_ROOT, "world.git", "objects"))) return undefined;
+	if (!disk.isFolder(join(ROOM_ROOT, "trees"))) return undefined;
+	const home = disk.deviceOf(homedir());
+	const room = disk.deviceOf(ROOM_ROOT);
+	if (home === undefined || room === undefined || home === room) {
+		return undefined;
+	}
+	return ROOM_WORK;
 }
 
 /**

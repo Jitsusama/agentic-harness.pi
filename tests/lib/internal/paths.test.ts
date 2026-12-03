@@ -7,10 +7,12 @@ import {
 	configDir,
 	dataDir,
 	questsDir,
+	type RoomDisk,
 	sessionsDir,
 	sharedQuestsRoot,
 	standsThere,
 	stateDir,
+	workDir,
 } from "../../../lib/internal/paths.ts";
 
 interface XdgCase {
@@ -246,6 +248,69 @@ describe("questsDir", () => {
 				else process.env[name] = value;
 			}
 		}
+	});
+});
+
+// PUR3W9, 2 December: on rooms before c60k a lane's home is memory,
+// and the trees and unpushed commits it kept there went with it.
+describe("workDir", () => {
+	const kept = {
+		state: process.env.XDG_STATE_HOME,
+		named: process.env.PI_WORK_ROOT,
+		realm: process.env.MYCELIUM_REALM,
+	};
+
+	beforeEach(() => {
+		process.env.XDG_STATE_HOME = join(homedir(), ".local", "state");
+		delete process.env.PI_WORK_ROOT;
+		delete process.env.MYCELIUM_REALM;
+	});
+
+	afterEach(() => {
+		for (const [name, value] of [
+			["XDG_STATE_HOME", kept.state],
+			["PI_WORK_ROOT", kept.named],
+			["MYCELIUM_REALM", kept.realm],
+		] as const) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+	});
+
+	/** A room whose folders all stand, its home on device `home`. */
+	const room = (home: number, folders = true): RoomDisk => ({
+		deviceOf: (path) =>
+			path === "/world" ? 2064 : path === homedir() ? home : undefined,
+		isFolder: (path) =>
+			folders && ["/world/world.git/objects", "/world/trees"].includes(path),
+	});
+	const own = join(
+		homedir(),
+		".local",
+		"state",
+		"pi",
+		"agentic-harness.pi",
+		"work",
+	);
+
+	it("keeps the work tool's own on a room's disk when the home lies off it", () => {
+		expect(workDir(room(2050), 1001)).toBe("/world/trees/.pi-work");
+	});
+
+	it("keeps it at home where the home is on the room's disk, or off a room", () => {
+		expect(workDir(room(2064), 1001), "c60k's home on World's disk").toBe(own);
+		expect(workDir(room(2050, false), 1001), "no room").toBe(own);
+		expect(workDir(room(2050), 0), "root").toBe(own);
+	});
+
+	it("keeps apart where a folder of its own is named", () => {
+		process.env.PI_WORK_ROOT = "/named/work";
+		expect(workDir(room(2050), 1001), "named first").toBe("/named/work");
+		delete process.env.PI_WORK_ROOT;
+		process.env.XDG_STATE_HOME = "/a/test/of/its/own";
+		expect(workDir(room(2050), 1001), "a state folder of its own").toBe(
+			join("/a/test/of/its/own", "pi", "agentic-harness.pi", "work"),
+		);
 	});
 });
 

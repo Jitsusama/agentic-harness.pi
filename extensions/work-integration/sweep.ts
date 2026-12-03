@@ -43,7 +43,7 @@ import {
 } from "../../lib/core/work/sweep.ts";
 import { sweptOutsideSince } from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
-import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
+import { everyRealmsDir, workDir } from "../../lib/internal/paths.ts";
 import { discoverQuests } from "../../lib/internal/quest/discovery/discovery.ts";
 import {
 	foldersOfSessionsNobodyClosed,
@@ -200,7 +200,7 @@ async function sweepOnce(pi: ExtensionAPI): Promise<void> {
 
 /** Where every sweep on the machine takes its turn. */
 export function sweepLockPath(): string {
-	return join(stateDir("work"), "sweep.lock");
+	return join(workDir(), "sweep.lock");
 }
 
 /**
@@ -321,7 +321,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		const exec = unattendedExec(undefined, { fenced: asks.fencedGit === true });
 		const statuses = rememberStatuses(
 			exec,
-			join(stateDir("work"), "sweep-status.json"),
+			join(workDir(), "sweep-status.json"),
 		);
 		const outcome = await sweepEndedTrees({
 			exec,
@@ -435,7 +435,7 @@ function messageOf(error: unknown): string {
  * the epoch: a sweep's outcome, or a tree a sweep took being cut afresh.
  */
 export function logSweep(line: Record<string, unknown>, at = Date.now()): void {
-	const dir = stateDir("work");
+	const dir = workDir();
 	try {
 		mkdirSync(dir, { recursive: true });
 		appendFileSync(
