@@ -15,6 +15,14 @@
 # `merge-tree --write-tree`), and the dependencies from the network,
 # there. Biome is the merge gate's own to run, and the browser lane wants
 # a Chrome no lender has, so neither runs here.
+#
+# A change that reaches every test, as one to package.json or
+# tests/setup/ does, runs the whole suite, where main itself fails a few
+# cases on a lender. So a test file that fails runs once more, which
+# passes what only lost a race, and what still fails runs again in BASE's
+# own checkout: only a failure BASE doesn't share fails the check, as the
+# merge gate's Biome faults nothing main already holds
+# (scripts/lent-check-failed.ts reads the reports).
 set -euo pipefail
 
 base=${1:?lent-check-run.sh BASE}
@@ -33,6 +41,51 @@ echo "lent-check-run: checking $(git rev-parse HEAD) against $base" >&2
 pnpm install --frozen-lockfile > /dev/null 2>&1 || pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm knip
-pnpm exec vitest run --changed "$base" --project unit --project process --passWithNoTests
+reports=$(mktemp -d)
+trap 'rm -rf "$reports"' EXIT
+
+# Runs vitest's unit and process lanes on WORDS, its report to REPORT.
+tests() {
+  local report=$1
+  shift
+  pnpm exec vitest run --project unit --project process --passWithNoTests \
+    --reporter=default --reporter=json --outputFile.json="$report" "$@"
+}
+
+# The test files REPORT names as failing, into `failed`; a run that left
+# no report, or failed with no file failing, ends the check.
+failed_in() {
+  node scripts/lent-check-failed.ts files "$1" > "$reports/failed"
+  mapfile -t failed < "$reports/failed"
+  if ((${#failed[@]} == 0)); then
+    echo "lent-check-run: vitest failed with no test file failing" >&2
+    exit 1
+  fi
+}
+
+if ! tests "$reports/head.json" --changed "$base"; then
+  failed_in "$reports/head.json"
+  echo "lent-check-run: running again the ${#failed[@]} test files that failed" >&2
+  if ! tests "$reports/again.json" "${failed[@]}"; then
+    failed_in "$reports/again.json"
+    echo "lent-check-run: running the ${#failed[@]} that failed again at $base" >&2
+    at_base="$reports/base"
+    mkdir "$at_base"
+    git archive "$base" | tar -x -C "$at_base"
+    # A base that can't install or run excuses nothing, which a report
+    # it never wrote says.
+    (
+      cd "$at_base" &&
+        pnpm install --frozen-lockfile > /dev/null 2>&1 &&
+        tests "$reports/base.json" "${failed[@]}"
+    ) > /dev/null 2>&1 || true
+    if ! node scripts/lent-check-failed.ts new "$reports/again.json" \
+      "$reports/base.json" "$at_base"; then
+      echo "lent-check-run: those fail here and not at $base" >&2
+      exit 1
+    fi
+    echo "lent-check-run: every test that fails here fails at $base too" >&2
+  fi
+fi
 pnpm load-check
 echo "lent-check-run: passed" >&2
