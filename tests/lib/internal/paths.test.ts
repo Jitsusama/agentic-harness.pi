@@ -2,8 +2,10 @@ import {
 	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -271,6 +273,7 @@ describe("workDir", () => {
 		state: process.env.XDG_STATE_HOME,
 		named: process.env.PI_WORK_ROOT,
 		realm: process.env.MYCELIUM_REALM,
+		sandbox: process.env.PI_SANDBOX,
 	};
 	let home = "";
 
@@ -283,11 +286,14 @@ describe("workDir", () => {
 		process.env.XDG_STATE_HOME = join(home, ".local", "state");
 		delete process.env.PI_WORK_ROOT;
 		delete process.env.MYCELIUM_REALM;
+		// A room's own sessions run in the fence, which covers the work folder.
+		process.env.PI_SANDBOX = "fence";
 	});
 
 	afterEach(() => {
 		rmSync(home, { recursive: true, force: true });
 		for (const [name, value] of [
+			["PI_SANDBOX", kept.sandbox],
 			["HOME", kept.home],
 			["XDG_STATE_HOME", kept.state],
 			["PI_WORK_ROOT", kept.named],
@@ -370,6 +376,54 @@ describe("workDir", () => {
 		expect(workDir(room(2050, false), 1001), "no room").toBe(own());
 		expect(workDir(room(2050), 0), "root").toBe(own());
 	});
+
+	it("keeps them at home for a session no fence of bubblewrap's covers", () => {
+		// Landlock only grants, so a machine's grant of the trees folder
+		// would reach every lane's trees (round 000008 on #2660, A).
+		for (const sandbox of ["strict", "off"]) {
+			process.env.PI_SANDBOX = sandbox;
+			expect(workDir(room(2050), 1001), sandbox).toBe(own());
+			expect(
+				treesFellHome({ ...room(2050), laneId: () => undefined }, 1001),
+				`${sandbox}: kept home by design`,
+			).toBe(false);
+		}
+		delete process.env.PI_SANDBOX;
+		expect(workDir(room(2050), 1001), "none asked").toBe(own());
+	});
+
+	it("replaces a torn lane id with a whole one", () => {
+		// A full memory home once left an empty id, which named no folder
+		// for good (round 000008 on #2660, F10).
+		mkdirSync(stateDir("work"), { recursive: true });
+		writeFileSync(join(stateDir("work"), "lane-id"), "");
+		const id = MACHINE_DISK.laneId();
+
+		expect(id).toMatch(/^[0-9a-f-]{36}$/);
+		expect(MACHINE_DISK.laneId(), "kept").toBe(id);
+		expect(readdirSync(stateDir("work")), "nothing left beside it").toEqual([
+			"lane-id",
+		]);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"judges a room marker it can't read a folder, so the room stays one",
+		() => {
+			// Read as no room, every fence would leave the work folder
+			// writable (round 000008 on #2660, C).
+			const shut = join(home, "shut");
+			mkdirSync(join(shut, "inside"), { recursive: true });
+			chmodSync(shut, 0o000);
+			try {
+				expect(MACHINE_DISK.isFolder(join(shut, "inside"))).toBe(true);
+			} finally {
+				chmodSync(shut, 0o700);
+			}
+			expect(MACHINE_DISK.isFolder(join(home, "none")), "not there").toBe(
+				false,
+			);
+		},
+	);
 
 	it("says the trees fell home only where they belong in the work folder", () => {
 		const noId = { ...room(2050), laneId: () => undefined };

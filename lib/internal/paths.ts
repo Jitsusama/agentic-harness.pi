@@ -39,10 +39,13 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+	linkSync,
 	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
+	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -377,6 +380,42 @@ export interface RoomDisk {
 /** A lane id as {@link RoomDisk.laneId} makes it. */
 const LANE_ID = /^[0-9a-f-]{36}$/;
 
+/** The lane id kept in `file`, when it holds a whole one. */
+function keptLaneId(file: string): string | undefined {
+	try {
+		const id = readFileSync(file, "utf8").trim();
+		return LANE_ID.test(id) ? id : undefined;
+	} catch {
+		// Not there yet, or unreadable: nothing to name the lane's folder by.
+		return undefined;
+	}
+}
+
+/** Whether anything stands at `path`, as a file read for its id would. */
+function existsAt(path: string): boolean {
+	try {
+		return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+	} catch {
+		// Unreadable: taken as there, so it is replaced rather than linked.
+		return true;
+	}
+}
+
+/**
+ * The sandbox whose fence lays a room's work folder read-only before
+ * any command, and grants each lane its own trees alone: bubblewrap's.
+ * The strict profile's Landlock can only grant, never take back what a
+ * machine's grant gives, and an unfenced session keeps nothing, so a
+ * session under either keeps its trees at home, as before (round
+ * 000008 on #2660, A; ISXEG8).
+ */
+const COVERING_SANDBOX = "fence";
+
+/** Whether this session's commands run in the fence that covers a room's work folder. */
+function fenceCoversWork(): boolean {
+	return process.env.PI_SANDBOX?.trim() === COVERING_SANDBOX;
+}
+
 /** The machine's own disk, read as {@link RoomDisk} says. */
 export const MACHINE_DISK: RoomDisk = {
 	deviceOf: (path) => {
@@ -391,8 +430,11 @@ export const MACHINE_DISK: RoomDisk = {
 		try {
 			return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 		} catch {
-			// Unreadable: not a folder this can say is a room's.
-			return false;
+			// Unreadable: judged a folder, so a room whose markers can't be
+			// read is still a room, and every fence keeps its work folder
+			// (round 000008 on #2660, C: fail closed). A level of a tree's
+			// way that can't be read is refused at the cut (`confined.ts`).
+			return true;
 		}
 	},
 	stands: (path) => {
@@ -405,20 +447,28 @@ export const MACHINE_DISK: RoomDisk = {
 	},
 	laneId: () => {
 		const file = join(stateDir("work"), "lane-id");
+		const found = keptLaneId(file);
+		if (found !== undefined) return found;
 		try {
 			mkdirSync(stateDir("work"), { recursive: true });
-			writeFileSync(file, `${randomUUID()}\n`, { flag: "wx" });
+			const made = `${file}.${process.pid}.${randomUUID()}`;
+			writeFileSync(made, `${randomUUID()}\n`, { flag: "wx" });
+			try {
+				// Whole or not at all: a full disk leaves no half-written id
+				// to lock the lane out for good (round 000008 on #2660, F10).
+				// One torn by an earlier write is replaced; a whole one made
+				// meanwhile by this lane's own other ask is kept.
+				if (!existsAt(file)) linkSync(made, file);
+				else if (keptLaneId(file) === undefined) renameSync(made, file);
+			} finally {
+				rmSync(made, { force: true });
+			}
 		} catch {
-			// Already made, by this lane's own earlier ask; or it can't be,
-			// and the read below finds no id, so the home keeps the trees.
+			// Made meanwhile by this lane's own other ask, or it can't be
+			// made, and the read below finds no id, so the home keeps the
+			// trees.
 		}
-		try {
-			const id = readFileSync(file, "utf8").trim();
-			return LANE_ID.test(id) ? id : undefined;
-		} catch {
-			// Unreadable: nothing to name the lane's own folder by.
-			return undefined;
-		}
+		return keptLaneId(file);
 	},
 };
 
@@ -473,16 +523,18 @@ function roomWorkRoot(
 }
 
 /**
- * Whether this session is a room's own, with its home off the room's
- * disk: where its trees go in {@link ROOM_WORK}, and where, should they
- * not, the fence grants it none of them rather than its home's
- * (ISXEG8, round 000012 on #2660: fail closed).
+ * Whether this session is a room's own, in the fence that covers its
+ * work folder, with its home off the room's disk: where its trees go in
+ * {@link ROOM_WORK}, and where, should they not, the fence grants it
+ * none of them rather than its home's (ISXEG8, round 000012 on #2660:
+ * fail closed).
  */
 function onRoom(
 	disk: RoomDisk = MACHINE_DISK,
 	uid: number | undefined = process.getuid?.(),
 ): boolean {
 	if (!roomsOwn("state", uid)) return false;
+	if (!fenceCoversWork()) return false;
 	if (roomWorkFolder(disk) === undefined) return false;
 	const home = disk.deviceOf(homedir());
 	const room = disk.deviceOf(ROOM_ROOT);
