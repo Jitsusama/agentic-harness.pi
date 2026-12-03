@@ -22,6 +22,7 @@ import {
 	gitFolders,
 	guardsGitFolder,
 } from "../../../../lib/internal/fence/fence.ts";
+import { mountsOf } from "../../../../lib/internal/fence/fence-pins.ts";
 import {
 	type NamedHomeDisk,
 	namedHomeDoubt,
@@ -431,6 +432,37 @@ describe.skipIf(process.platform !== "linux")(
 			const git = repository(join(runs, "a", "b", "c", "d"));
 			naming(home, [runs]);
 			expect(guardsGitFolder(git, home), "a clone four deep").toBe(true);
+		});
+
+		// 85PKB2 on #2670, B and C: pi's git enters a submodule whose git
+		// folder lies in `modules` (`nested-gits.ts`) because no command
+		// writes there, which holds only while the guard and the mounts agree.
+		it("lets no command write modules in a git folder it guards, a grant naming it or not", () => {
+			const gits = [
+				repository(join(runs, "github.com", "o", "r")),
+				repository(join(home, "src", "r")),
+			];
+			naming(home, [runs]);
+			const inside = gits.map((git) => join(git, "modules", "sub"));
+			for (const folder of inside) mkdirSync(folder, { recursive: true });
+			const grants = { read: [], write: [dirname(inside[0] ?? ""), ...inside] };
+
+			const mounts = mountsOf(
+				fenceArgs({ home, runtimeDir: undefined, grants, naming: grants }),
+			);
+
+			for (const [at, git] of gits.entries()) {
+				expect(guardsGitFolder(git, home), `${git} is guarded`).toBe(true);
+				const folder = inside[at] ?? "";
+				const last = mounts
+					.filter(
+						({ to }) =>
+							to !== undefined &&
+							(folder === to || folder.startsWith(`${to}/`)),
+					)
+					.at(-1);
+				expect(last?.option, `what ${folder} is under`).toBe("--ro-bind");
+			}
 		});
 
 		it("guards nothing deeper than ~/src's own depth", () => {

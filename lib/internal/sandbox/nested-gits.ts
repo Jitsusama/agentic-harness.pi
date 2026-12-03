@@ -281,14 +281,32 @@ const TAKES_THE_OPTION = new Set([
 	"diff-files",
 ]);
 
+/** An `add`'s options that have it take the whole tree with no pathspec. */
+const ADDS_ALL =
+	/^(--all|--update|--no-ignore-removal|-[a-zA-Z]*[Au][a-zA-Z]*)$/;
+
+/**
+ * Whether an `add`'s words after it, `rest`, say what to add. One that
+ * says nothing adds nothing, and a pathspec leaving folders out would
+ * turn it into one adding everything else (85PKB2 on #2670).
+ */
+function saysWhat(rest: readonly string[]): boolean {
+	const end = rest.indexOf("--");
+	const options = end < 0 ? rest : rest.slice(0, end);
+	return (
+		(end >= 0 && end < rest.length - 1) ||
+		options.some((word) => !word.startsWith("-") || ADDS_ALL.test(word))
+	);
+}
+
 /**
  * `args` as git is given them so it stays out of what stood empty at
- * the look: an `add` or a `status` leaves out each of `empty`, folders
- * from the repository's top, named from the top and as spelled,
- * whatever folder git runs in; and where git enters no submodule at
- * all (`entered` false), the commands that take the option are told to
- * pass by what a submodule's folder holds. Any other command's are as
- * they were.
+ * the look: a `status`, or an `add` that says what to add, leaves out
+ * each of `empty`, folders from the repository's top, named from the
+ * top and as spelled, whatever folder git runs in; and where git
+ * enters no submodule at all (`entered` false), the commands that take
+ * the option are told to pass by what a submodule's folder holds. Any
+ * other command's are as they were.
  */
 export function keptOut(
 	args: readonly string[],
@@ -309,6 +327,7 @@ export function keptOut(
 				]
 			: args;
 	if (!TAKES_ONLY_PATHS.has(command) || empty.length === 0) return told;
+	if (command === "add" && !saysWhat(args.slice(at + 1))) return told;
 	const out = empty.map((path) => `:(exclude,literal,top)${path}`);
 	return told.includes("--", at) ? [...told, ...out] : [...told, "--", ...out];
 }

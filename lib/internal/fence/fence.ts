@@ -528,7 +528,10 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...workerFolderArgs(place.workerSocket, exists),
 		...steerFolderArgs(place.steerInboxes, disk),
 	];
-	const granted = grantArgs(place.grants, disk);
+	const granted = [
+		...grantArgs(place.grants, disk),
+		...keptOverGrants(named, place.grants),
+	];
 	if (place.runtimeDir) {
 		args.push("--perms", "0700", "--tmpfs", place.runtimeDir);
 		// Straight after the emptying, so every door laid below goes over
@@ -592,6 +595,31 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...afterHidden,
 	];
 	return pinnedAbove(laid, place.home, disk, named);
+}
+
+/**
+ * bubblewrap's arguments laying a named repository home read-only
+ * again where the machine grants write at, in or above it. A grant is
+ * bound after the named homes, so one reaching into a home would leave
+ * a command writing a git folder there that pi's git takes as kept
+ * (`guardsGitFolder`): its settings, its hooks, and the `modules` a
+ * submodule's git folder lies in (`../sandbox/nested-gits.ts`; 85PKB2
+ * on #2670, B). `~/src` is laid after the grants as it is (`gitArgs`),
+ * and what a commit writes is bound back there for both.
+ */
+function keptOverGrants(
+	named: readonly string[],
+	grants: MachineGrants | undefined,
+): string[] {
+	const written = grants?.write ?? [];
+	const meets = (top: string) =>
+		written.some(
+			(path) =>
+				path === top ||
+				path.startsWith(`${top}/`) ||
+				top.startsWith(`${path}/`),
+		);
+	return named.filter(meets).flatMap((top) => ["--ro-bind", top, top]);
 }
 
 /**
