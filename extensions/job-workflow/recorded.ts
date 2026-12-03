@@ -23,8 +23,10 @@
  * another runtime, as at a reload or a rollover, takes the note back
  * (`handOff`), since the runtime taking the jobs notes them again.
  * Each is noted with since when it runs, from its work's own start
- * where it carries one (a command, a fleet), or else from when this
- * recorder first saw it, and a command with a time limit with when that
+ * where it carries one (a command, a fleet), or else from when its
+ * registry opened it, which a reload or a rollover hands on with the
+ * registry: a recorder's own first sight began again at each (1OGSE7's
+ * round on #2687), and a command with a time limit with when that
  * limit ends it. A command waiting its turn in the machine's queue has
  * no end until its turn begins, so while one waits its note is written
  * again every {@link QUEUED_AGAIN_MS}, which gives it its end within
@@ -130,20 +132,20 @@ interface Noted {
 
 /**
  * A running job as its note names it: since its work started, where it
- * says, else since `seen`, and until its command's time limit, each left
+ * says, else since its registry opened it, and until its command's time limit, each left
  * out when no date can say it. A command still waiting its turn, whose
  * limit hasn't begun, is `queued`.
  */
 function notedJob(
 	job: JobEntry,
-	seen: number,
 	began: (path: string) => number | undefined,
 ): Noted {
 	const work = job.spec.carry?.what();
 	const shell = isCarriedShell(work) ? work : undefined;
 	const started = work?.startedAt;
 	const since =
-		timeOf(typeof started === "number" ? started : undefined) ?? timeOf(seen);
+		timeOf(typeof started === "number" ? started : undefined) ??
+		timeOf(job.startedAt);
 	const deadline = shell === undefined ? undefined : deadlineOf(shell, began);
 	const until = timeOf(deadline);
 	return {
@@ -223,8 +225,6 @@ export function recordJobs(
 	// Each job's kept path, by its session and id, once recorded there.
 	const recorded = new Map<string, string>();
 	const firstAsked = new Map<string, number>();
-	// When this recorder first saw each job running, by its id.
-	const firstSeen = new Map<string, number>();
 	let cancel: (() => void) | undefined;
 	let forgotten = false;
 	// The note this recorder wrote last, by session, and what it said.
@@ -258,14 +258,7 @@ export function recordJobs(
 		const held = jobs();
 		if (forgotten || id === undefined || held === undefined) return;
 		const running = held.list().filter((job) => job.state === "running");
-		for (const seen of firstSeen.keys()) {
-			if (!running.some((job) => job.id === seen)) firstSeen.delete(seen);
-		}
-		const listed = running.map((job) => {
-			const seen = firstSeen.get(job.id) ?? now();
-			firstSeen.set(job.id, seen);
-			return notedJob(job, seen, began);
-		});
+		const listed = running.map((job) => notedJob(job, began));
 		noteNow(
 			id,
 			listed.map((each) => each.job),

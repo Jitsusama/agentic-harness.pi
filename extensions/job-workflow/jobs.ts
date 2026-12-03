@@ -33,6 +33,11 @@ export interface JobEntry {
 	readonly id: string;
 	readonly spec: JobSpec;
 	readonly state: "running" | "finished";
+	/**
+	 * When this registry opened it, in ms: kept as the registry is handed
+	 * on at a reload or a rollover, so its work's start survives both.
+	 */
+	readonly startedAt: number;
 }
 
 /** A running job handed to another process, as that process takes it up. */
@@ -83,6 +88,7 @@ interface Held {
 	readonly spec: JobSpec;
 	readonly controller: AbortController;
 	readonly listeners: (() => void)[];
+	readonly startedAt: number;
 	finished: boolean;
 }
 
@@ -97,13 +103,15 @@ function bounded(outcome: JobOutcome): string {
  * A registry whose finished jobs go to `post`, telling `changed` each
  * time. `retract` takes a posted result back if it has not gone out.
  * `ended` hears each job's work end, once, including the jobs a closing
- * session stops, whose results nobody will say.
+ * session stops, whose results nobody will say. `now` stamps each
+ * job's start as it opens.
  */
 export function createJobs(
 	post: (result: JobResult) => void,
 	changed: () => void,
 	retract: (jobId: string) => boolean = () => false,
 	ended: (finished: JobFinished) => void = () => {},
+	now: () => number = Date.now,
 ): Jobs {
 	const held = new Map<string, Held>();
 	let next = 1;
@@ -136,7 +144,13 @@ export function createJobs(
 
 	const open = (id: string, spec: JobSpec): Job => {
 		const controller = new AbortController();
-		const job: Held = { spec, controller, listeners: [], finished: false };
+		const job: Held = {
+			spec,
+			controller,
+			listeners: [],
+			startedAt: now(),
+			finished: false,
+		};
 		if (closed) controller.abort(jobStopReason("session"));
 		else held.set(id, job);
 		changed();
@@ -213,6 +227,7 @@ export function createJobs(
 				id,
 				spec: job.spec,
 				state: job.finished ? "finished" : "running",
+				startedAt: job.startedAt,
 			})),
 		stop(id) {
 			const job = held.get(id);

@@ -13,7 +13,7 @@
  * written or taken back is said as the session's waits.
  */
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -45,15 +45,17 @@ function shell(mark: string): CarriedShell {
 /** `ms` as the note writes it. */
 const iso = (ms: number) => new Date(ms).toISOString();
 
-/** A running job whose carry answers what `work()` gives. */
+/** A running job, opened at `startedAt`, whose carry answers what `work()` gives. */
 function job(
 	id: string,
 	work: () => CarriedWork | undefined,
 	kind = "bash",
+	startedAt = 0,
 ): JobEntry {
 	return {
 		id,
 		state: "running",
+		startedAt,
 		spec: {
 			kind,
 			label: `run ${id}`,
@@ -230,17 +232,17 @@ describe("noting a session's running jobs", () => {
 		});
 	});
 
-	it("notes a command since it started and until its time limit, other work since first seen", () => {
+	it("notes a command since it started and until its time limit, other work since its registry opened it", () => {
 		const notes = new Map<string, RunningNote>();
-		const at = { session: "s1", now: 5000 };
+		const at = { session: "s1", now: 20_000 };
 		const entries = [
 			job("j1", () => ({ ...shell("m1"), startedAt: 1000, deadline: 61_000 })),
-			job("j2", () => undefined, "fleet"),
+			job("j2", () => undefined, "fleet", 5000),
 		];
 		const { recording } = recorder(entries, [], at, [], notes);
 		recording.changed();
-		at.now = 9000;
-		entries.push(job("j3", () => undefined, "review"));
+		at.now = 30_000;
+		entries.push(job("j3", () => undefined, "review", 9000));
 		recording.changed();
 		expect(notes.get("s1")?.jobs, "each since its own start").toEqual([
 			{ id: "j1", label: "run j1", since: iso(1000), until: iso(61_000) },
@@ -265,23 +267,16 @@ describe("noting a session's running jobs", () => {
 		]);
 	});
 
-	it("notes a job again since a new first sight once it has stopped running", () => {
+	it("notes a job since its registry opened it, however late a recorder first sees it", () => {
 		const notes = new Map<string, RunningNote>();
 		const at = { session: "s1", now: 1000 };
-		const entries = [
-			job("j1", () => undefined, "fleet"),
-			job("j2", () => undefined, "fleet"),
-		];
-		const { recording } = recorder(entries, [], at, [], notes);
-		recording.changed();
-		entries[1] = { ...job("j2", () => undefined, "fleet"), state: "finished" };
-		recording.changed();
-		at.now = 2000;
-		entries[1] = job("j2", () => undefined, "fleet");
-		recording.changed();
-		expect(notes.get("s1")?.jobs, "j2 seen afresh").toEqual([
+		const entries = [job("j1", () => undefined, "fleet", 1000)];
+		recorder(entries, [], at, [], notes).recording.changed();
+		// A reload or a rollover: another recorder over the same registry.
+		at.now = 50_000;
+		recorder(entries, [], at, [], notes).recording.changed();
+		expect(notes.get("s1")?.jobs, "its start, not the new sight").toEqual([
 			{ id: "j1", label: "run j1", since: iso(1000) },
-			{ id: "j2", label: "run j2", since: iso(2000) },
 		]);
 	});
 
@@ -338,6 +333,51 @@ describe("noting a session's running jobs", () => {
 			{ id: "j1", label: "run j1", since: iso(1000), until: iso(90_000) },
 		]);
 		expect(again, "its turn began, so nothing is asked").toEqual([]);
+	});
+
+	// Council 000017 on #2684, F1: the case above passes as well for a
+	// reader that never reads the queue, or one that forgets a mark.
+	it("notes no end while its job waits in the queue, and keeps the end its mark gave once the queue deletes both", () => {
+		const notes = new Map<string, RunningNote>();
+		const queue = mkdtempSync(join(tmpdir(), "turns-"));
+		const mark = join(queue, "q1.began");
+		writeFileSync(join(queue, "q1.job"), "");
+		const at = { session: "s1", now: 30_000 };
+		const queued = {
+			...shell("m1"),
+			startedAt: 1000,
+			turn: { began: mark, leftMs: 60_000 },
+		};
+		const { recording, again } = recorder(
+			[job("j1", () => queued)],
+			[],
+			at,
+			[],
+			notes,
+		);
+		recording.changed();
+		expect(notes.get("s1")?.jobs, "no end while its job waits").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000) },
+		]);
+		expect(again, "asked again while it waits").toHaveLength(1);
+
+		writeFileSync(mark, "");
+		utimesSync(mark, 40, 40);
+		at.now = 45_000;
+		again.shift()?.();
+		expect(notes.get("s1")?.jobs, "its end, from its mark").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000), until: iso(100_000) },
+		]);
+
+		rmSync(queue, { recursive: true });
+		at.now = 70_000;
+		recording.changed();
+		expect(
+			notes.get("s1")?.jobs,
+			"the mark it read, not a look after the queue deleted it",
+		).toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000), until: iso(100_000) },
+		]);
 	});
 
 	it("asks nothing more once it hands its jobs off", () => {
