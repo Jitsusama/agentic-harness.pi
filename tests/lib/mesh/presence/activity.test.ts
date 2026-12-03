@@ -268,7 +268,18 @@ describe("this session's peer", () => {
 	it("says the jobs it waits on at once, leaves them out while none runs, and carries none into its next start", () => {
 		// 3 December: the node's idle notice read only this machine's running
 		// notes, so a lane on another machine waiting on a job read as idle.
-		const at = surroundings();
+		const kept = surroundings().presences;
+		const written: Presence[] = [];
+		const at = {
+			...surroundings(),
+			presences: {
+				...kept,
+				publish: (one: Presence) => {
+					written.push(one);
+					kept.publish(one);
+				},
+			},
+		};
 		const peer = localPeer(at);
 		peer.refresh();
 		expect(at.presences.of(session)).not.toHaveProperty("waits");
@@ -295,6 +306,10 @@ describe("this session's peer", () => {
 		started.setWaits(waits);
 		started.setWaits([]);
 		expect(at.presences.of(session)).not.toHaveProperty("waits");
+		expect(
+			written.filter((one) => "waits" in one).map((one) => one.waits),
+			"never written as an empty list, which a node counts as a wait",
+		).toEqual([waits, waits]);
 	});
 
 	it("reads only well-formed waits from a presence, each label on one line", () => {
