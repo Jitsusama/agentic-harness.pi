@@ -80,6 +80,23 @@ describe("refusing our workings in a review in the person's name", () => {
 			"**Overlap with our PRs:** #2604683.",
 			"- **Overlap with our change:** #2604683 touches it too.",
 			"1. ## Our Changes Here",
+			"It overlaps our PRs on the reader.",
+			"It overlapped with our changes last week.",
+			"Two of our other open PRs touch it.",
+			"**Touching our changes:** #2604683.",
+			"- __Beside our PRs__ it reads well.",
+			// Round 000014 A to C on #2659: a label inside other marks, an
+			// underscore's label opening on our words, and spaces GitHub
+			// shows as one.
+			"***Touching our changes:*** #2604683.",
+			"_**Our PRs**_ touch it.",
+			"> **Overlap with our PRs:** none.",
+			"|**Our changes**| #2604683 |",
+			'"**Our changes**" touch it.',
+			"__Our open PRs:__ #2604683",
+			"It overlaps  with our  PRs.",
+			"It overlaps with our\u00a0PRs.",
+			"It overlaps with our\nPRs on the reader.",
 		]) {
 			expect(workingsComplaint([said], new Set()), said).toContain(
 				"our own open changes",
@@ -89,6 +106,18 @@ describe("refusing our workings in a review in the person's name", () => {
 			workingsComplaint(["This undoes our change to the reader."], new Set()),
 			"the person's own plain words",
 		).toBeUndefined();
+	});
+
+	// 1OGSE7's round 000007 A: plain words between two bold spans, or two
+	// dunder names, are never one bold label.
+	it("reads the words between two bold spans as plain", () => {
+		for (const said of [
+			"**Reader:** this undoes our change to it. **Writer:** fine.",
+			"__init__ keeps our change as __main__ does.",
+			"A snake__case name keeps our change x__y as it was.",
+		]) {
+			expect(workingsComplaint([said], new Set()), said).toBeUndefined();
+		}
 	});
 
 	it("names only the sessions it knows, so other hex goes out", () => {
@@ -144,9 +173,23 @@ describe("knowing our cells' addresses", () => {
 		expect([...cellAddresses(questsWith(), presence)]).toEqual(["5B95A0DA"]);
 	});
 
+	// 1OGSE7's round 000007 B: an ended session leaves its presence, but
+	// the quest workflow keeps its record.
+	it("knows an ended session by the record the quest workflow keeps", () => {
+		const none = join(tmpdir(), "no-such-presence-here");
+		const records = mkdtempSync(join(tmpdir(), "in-his-name-records-"));
+		writeFileSync(
+			join(records, "01a1ecc0-0ce5-76e8-8e98-0c2d25243c75.json"),
+			"{}",
+		);
+		expect([...cellAddresses(questsWith(), none, records)]).toEqual([
+			"25243C75",
+		]);
+	});
+
 	it("knows none when the folders are missing", () => {
 		const none = join(tmpdir(), "no-such-quests-here");
-		expect(cellAddresses(none, none).size).toBe(0);
+		expect(cellAddresses(none, none, none).size).toBe(0);
 	});
 });
 

@@ -19,6 +19,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { questsDir, stateDir } from "../../lib/internal/paths.ts";
+import { sessionRegistryDir } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questAddress, sessionAddress } from "../../lib/mesh/address.ts";
 
 /**
@@ -35,22 +36,46 @@ const ROUND_ID =
  */
 const FIX_AFTER = /\bfix-?afters?\b|\bfix afters\b/i;
 
-/** Our changes, one or many, by any of the words we use for them. */
-const OURS = String.raw`our (?:own )?(?:open )?(?:changes?|PRs?|pull requests?)\b`;
+/**
+ * Where a word starts: no letter or digit before it. A word boundary
+ * would miss one just inside an underscore's bold label, since an
+ * underscore counts as a word's letter.
+ */
+const STARTS = "(?<![A-Za-z0-9])";
+
+/** Where a word ends: no letter or digit after it. */
+const ENDS = "(?![A-Za-z0-9])";
+
+/**
+ * Our changes, one or many, by any of the words we use for them, with
+ * any space between the words, a wrapped line's or a no-break one's, as
+ * GitHub shows them all alike.
+ */
+const OURS = String.raw`${STARTS}our\s+(?:own\s+|other\s+)?(?:open\s+)?(?:changes?|PRs?|pull\s+requests?)${ENDS}`;
 
 /**
  * Our own open changes, or the overlap with ours, said anywhere; or a
  * heading or a bold label, in a list or not, about our changes. A plain
- * "our change" in prose passes, since the person may well say it.
+ * "our change" in prose passes, since the person may well say it. A bold
+ * label opens on a mark a word follows and closes on a mark a word's end
+ * comes before, so the plain words between two bold spans are never
+ * read as one; an underscore's opens only where no letter comes before
+ * it, as GitHub reads one inside a word as a letter.
  */
 const OUR_CHANGES = [
-	/\bour (?:own )?open (?:changes?|PRs?|pull requests?)\b/i,
-	new RegExp(String.raw`\boverlap(?:s|ping)? with ${OURS}`, "i"),
 	new RegExp(
-		String.raw`^\s*(?:[-*+]\s+|\d+[.)]\s+)?#{1,6}\s[^\n]*\b${OURS}`,
+		String.raw`${STARTS}our\s+(?:own\s+|other\s+)?open\s+(?:changes?|PRs?|pull\s+requests?)${ENDS}`,
+		"i",
+	),
+	new RegExp(String.raw`\boverlap(?:s|ped|ping)?(?:\s+with)?\s+${OURS}`, "i"),
+	new RegExp(
+		String.raw`^\s*(?:[-*+]\s+|\d+[.)]\s+)?#{1,6}\s[^\n]*${OURS}`,
 		"im",
 	),
-	new RegExp(String.raw`(?:\*\*|__)[^*_\n]*\b${OURS}[^*_\n]*(?:\*\*|__)`, "i"),
+	new RegExp(
+		String.raw`(?:\*\*|${STARTS}__)(?=\S)[^*_\n]*${OURS}[^*_\n]*?(?<=\S)(?:\*\*|__)`,
+		"im",
+	),
 ];
 
 /** The folder of the mesh's presence files, one a session it knows. */
@@ -66,20 +91,22 @@ const NAMED_CHANGE = /(?:#|\/pull\/)(\d{3,})\b/g;
 
 /**
  * Every cell's address this machine knows: each quest's, from its
- * folder's name, and each session's the mesh knows, from its presence
- * file's name. Only known ones, so an eight-letter hex word in a review
- * that names no session of ours still goes out.
+ * folder's name, and each session's, from the mesh's presence files and
+ * the quest workflow's session records, which keep ended ones too. Only
+ * known ones, so an eight-letter hex word in a review that names no
+ * session of ours still goes out.
  */
 export function cellAddresses(
 	root: string = questsDir(),
 	presence: string = presenceFolder(),
+	records: string = sessionRegistryDir(),
 ): Set<string> {
 	const quests = namesIn(root)
 		.filter((name) => QUEST_FOLDER.test(name))
 		.map(questAddress)
 		// One of digits alone would refuse any six-digit number.
 		.filter((address) => /[A-Z]/.test(address));
-	const sessions = namesIn(presence)
+	const sessions = [...namesIn(presence), ...namesIn(records)]
 		.filter((name) => name.endsWith(".json"))
 		.map((name) => sessionAddress(name.slice(0, -".json".length)))
 		.filter((address) => /[A-Z]/.test(address) && /\d/.test(address));
