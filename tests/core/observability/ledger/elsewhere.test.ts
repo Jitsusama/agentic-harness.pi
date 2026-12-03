@@ -382,7 +382,6 @@ describe("spend on other machines", () => {
 	const LAST = "2026-12-04T01:00:00.000Z";
 
 	it.each([
-		["earlier than any clock's for it", "2026-12-03T09:59:59.000Z", LAST],
 		["later than any clock's for it", "2026-12-04T12:00:01.000Z", null],
 		["after its last turn", "2026-12-04T01:00:01.000Z", LAST],
 		["that isn't a time", "midnight", LAST],
@@ -397,6 +396,20 @@ describe("spend on other machines", () => {
 		);
 
 		expect((await store.elsewhereTotal()).turns).toBe(4);
+	});
+
+	it("reads a beginning earlier than any clock's for it as none said", async () => {
+		const store = await openTurnStore(":memory:");
+		// After the beginning said, before the guess, which starts at
+		// 10:00Z on the 3rd: a slip can't reach further back than a guess.
+		await store.recordTurns([turn("far-1", "2026-12-03T09:30:00.000Z")]);
+
+		await store.hearElsewhere(
+			[nextDay({ since: "2026-12-03T09:00:00.000Z" })],
+			"2026-12-04T01:05:00.000Z",
+		);
+
+		expect((await store.elsewhereTotal()).turns).toBe(5);
 	});
 
 	it.each([
