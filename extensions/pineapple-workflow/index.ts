@@ -55,7 +55,7 @@ import {
 } from "../../lib/internal/pineapple/writes.ts";
 import { isPersonText } from "../../lib/internal/session/driven.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
-import { treeRecordDir } from "../../lib/internal/work-records.ts";
+import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { senderIdentity } from "../../lib/mesh/message.ts";
 import { folderTransport } from "../../lib/mesh/transport.ts";
 import { type Judging, judge, questChain, questsOf } from "./enforce.ts";
@@ -205,7 +205,7 @@ function judging(session: string, heads: HeadOf): Judging {
 				questsDir(),
 			),
 		}),
-		trees: join(stateDir("work"), "trees"),
+		trees: cutTreeDir(),
 		shadowLog: join(dirname(folder), "would-refuse.jsonl"),
 		records: dirname(folder),
 		now: () => new Date(),

@@ -14,7 +14,9 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -428,6 +430,225 @@ describe("createGitTreeProvider", () => {
 		const { path } = await provider.ensure(snapshot());
 
 		expect(path).toBe(`/state/${treeIdentity(snapshot()).key}`);
+	});
+
+	// ISXEG8 on #2660: on a room the trees sit where fenced commands
+	// write, so a link swapped in after the first cut could aim the next
+	// one anywhere the worker can write.
+	it("refuses a cut once its state directory leads somewhere else", async () => {
+		const top = mkdtempSync(join(tmpdir(), "git-provider-root-"));
+		try {
+			mkdirSync(join(top, "first"));
+			mkdirSync(join(top, "swapped"));
+			const stateDir = join(top, "trees");
+			symlinkSync(join(top, "first"), stateDir);
+			const { exec, calls } = fakeExec(ok);
+			const provider = createGitTreeProvider({
+				exec,
+				stateDir,
+				subvolumes: async () => false,
+			});
+			await provider.ensure(snapshot());
+			const cuts = calls.filter((call) => call.args.includes("add")).length;
+
+			rmSync(stateDir);
+			symlinkSync(join(top, "swapped"), stateDir);
+
+			await expect(provider.ensure(worktree())).rejects.toThrow(
+				/now leads to .*swapped.*, not to .*first.* where its trees go/,
+			);
+			expect(
+				calls.filter((call) => call.args.includes("add")),
+				"nothing more was cut",
+			).toHaveLength(cuts);
+		} finally {
+			rmSync(top, { recursive: true, force: true });
+		}
+	});
+
+	describe("confined, as on a cloud room", () => {
+		let top: string;
+		let stateDir: string;
+		beforeEach(() => {
+			top = realpathSync(mkdtempSync(join(tmpdir(), "git-provider-lane-")));
+			mkdirSync(join(top, "lane"));
+			mkdirSync(join(top, "elsewhere"));
+			stateDir = join(top, "lane", "trees");
+		});
+		afterEach(() => rmSync(top, { recursive: true, force: true }));
+
+		/** A provider confined to `top`, whose git makes the tree it cuts. */
+		const confinedProvider = (answers = ok) => {
+			const fake = fakeExec(answers);
+			const exec: typeof fake.exec = (command, args) => {
+				const at = args.indexOf("add");
+				if (command === "git" && at >= 0) {
+					const made = args.find((arg) => arg.startsWith(stateDir));
+					if (made !== undefined) mkdirSync(made, { recursive: true });
+				}
+				return fake.exec(command, args);
+			};
+			const provider = createGitTreeProvider({
+				exec,
+				stateDir,
+				confined: top,
+				subvolumes: async () => false,
+			});
+			return { provider, calls: fake.calls };
+		};
+
+		it("refuses a cut through a link planted before its first, and cuts once none stands", async () => {
+			symlinkSync(join(top, "elsewhere"), stateDir);
+			const { provider, calls } = confinedProvider();
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(/is a link/);
+			expect(addition(calls), "nothing cut").toBeUndefined();
+
+			rmSync(stateDir);
+			const { path } = await provider.ensure(snapshot());
+			expect(addition(calls), "cut where nothing stands yet").toBeDefined();
+			expect(path).toBe(join(stateDir, treeIdentity(snapshot()).key));
+		});
+
+		it.each([
+			["the lane's folder", () => join(top, "lane")],
+			["the lane's trees folder", () => stateDir],
+		])("refuses a cut through a link at %s", async (_level, at) => {
+			rmSync(at(), { recursive: true, force: true });
+			mkdirSync(join(top, "elsewhere", "trees"), { recursive: true });
+			symlinkSync(join(top, "elsewhere"), at());
+			const { provider, calls } = confinedProvider();
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(/is a link/);
+			expect(addition(calls), "nothing cut").toBeUndefined();
+		});
+
+		it("refuses a cut when the confinement's top is itself a link", async () => {
+			const linked = `${top}-linked`;
+			symlinkSync(top, linked);
+			try {
+				const fake = fakeExec(ok);
+				const provider = createGitTreeProvider({
+					exec: fake.exec,
+					stateDir: join(linked, "lane", "trees"),
+					confined: linked,
+					subvolumes: async () => false,
+				});
+
+				await expect(provider.ensure(snapshot())).rejects.toThrow(/is a link/);
+				expect(addition(fake.calls), "nothing cut").toBeUndefined();
+			} finally {
+				rmSync(linked, { force: true });
+			}
+		});
+
+		it("refuses a link leading nowhere at the tree's own name", async () => {
+			mkdirSync(stateDir);
+			symlinkSync(
+				join(top, "elsewhere", "not-yet"),
+				join(stateDir, treeIdentity(snapshot()).key),
+			);
+			const { provider, calls } = confinedProvider();
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(/is a link/);
+			expect(addition(calls), "nothing cut").toBeUndefined();
+		});
+
+		it("hands over no standing tree reached through a link", async () => {
+			symlinkSync(join(top, "elsewhere"), stateDir);
+			const { provider, calls } = confinedProvider([
+				{ when: ["rev-parse", "HEAD"], stdout: "abc123\n" },
+			]);
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(/is a link/);
+			expect(
+				calls.some((call) => call.args.includes("rev-parse")),
+				"the tree wasn't even read",
+			).toBe(false);
+		});
+
+		it("takes out a tree git made outside the lane, where it really is, unforced", async () => {
+			const { provider, calls } = createGitTreeProviderMakingElsewhere();
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(
+				/was made at .*elsewhere.*taken out again/,
+			);
+			const removal = calls.find((call) => call.args.includes("remove"));
+			expect(removal?.args, "removed by its real path, not forced").toEqual([
+				"-C",
+				"/src/world",
+				"worktree",
+				"remove",
+				join(top, "elsewhere", treeIdentity(snapshot()).key),
+			]);
+		});
+
+		it("says so when the tree git made outside the lane won't come out", async () => {
+			const { provider } = createGitTreeProviderMakingElsewhere([
+				{ when: ["remove"], code: 128, stderr: "fatal: has changes" },
+				...ok,
+			]);
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(
+				/couldn't be taken out \(fatal: has changes\); remove it by hand/,
+			);
+		});
+
+		it("releases a lane's tree where it really is", async () => {
+			const tree = join(stateDir, treeIdentity(snapshot()).key);
+			mkdirSync(tree, { recursive: true });
+			const { provider, calls } = confinedProvider();
+
+			await provider.release({
+				identity: treeIdentity(snapshot()),
+				path: tree,
+				providerId: provider.id,
+			});
+
+			const removal = calls.find((call) => call.args.includes("remove"));
+			expect(removal?.args).toEqual(["-C", tree, "worktree", "remove", tree]);
+		});
+
+		it("releases nothing a link at the tree's name leads to", async () => {
+			const other = join(top, "elsewhere", "another-lanes-tree");
+			mkdirSync(other, { recursive: true });
+			mkdirSync(stateDir);
+			const tree = join(stateDir, treeIdentity(snapshot()).key);
+			symlinkSync(other, tree);
+			const { provider, calls } = confinedProvider();
+
+			await expect(
+				provider.release({
+					identity: treeIdentity(snapshot()),
+					path: tree,
+					providerId: provider.id,
+				}),
+			).rejects.toThrow(/outside this session's own trees/);
+			expect(calls, "git never asked").toHaveLength(0);
+		});
+
+		/**
+		 * A provider whose git swaps the lane's trees folder for a link
+		 * just as it cuts, as a lane racing the last check could.
+		 */
+		function createGitTreeProviderMakingElsewhere(answers = ok) {
+			const fake = fakeExec(answers);
+			const exec: typeof fake.exec = (command, args) => {
+				if (command === "git" && args.includes("add")) {
+					rmSync(stateDir, { recursive: true, force: true });
+					symlinkSync(join(top, "elsewhere"), stateDir);
+					mkdirSync(join(stateDir, treeIdentity(snapshot()).key));
+				}
+				return fake.exec(command, args);
+			};
+			const provider = createGitTreeProvider({
+				exec,
+				stateDir,
+				confined: top,
+				subvolumes: async () => false,
+			});
+			return { provider, calls: fake.calls };
+		}
 	});
 
 	it("runs against the checkout the substrate already found", async () => {

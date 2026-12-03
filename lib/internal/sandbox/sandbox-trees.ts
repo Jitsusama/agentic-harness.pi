@@ -5,12 +5,13 @@
  * fence guards.
  */
 
-import { lstatSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { lstatSync, mkdirSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { guardsGitFolder } from "../fence/fence.ts";
 import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
 import type { HeldGit } from "../fence/offload-exemption.ts";
+import { roomWorkFolder, treesFellHome } from "../paths.ts";
 import { cutTreeDir, treeRecordDir, treesHeldBy } from "../work-records.ts";
 import { ownWorktreeFolder, real, treeGit } from "./tree-git.ts";
 
@@ -24,13 +25,36 @@ export function sessionWorktrees(
 	treesRoot: string = cutTreeDir(),
 ): Worktrees & { readonly trees: BrokerTrees } {
 	const trees = brokerTrees(session, treesRoot);
+	const standing = worktreeFolder(cwd);
 	const above = worktreeAbove(cwd);
 	return {
 		cwd,
-		ownGitFolder: worktreeFolder(cwd),
-		heldWorktrees: [...(above ? [above] : []), ...heldWorktrees(trees.held)],
+		ownGitFolder: standing && lanesOwn(trees, cwd) ? standing : undefined,
+		heldWorktrees: [
+			...(above && lanesOwn(trees, above.tree) ? [above] : []),
+			...heldWorktrees(trees.held),
+		],
 		trees,
 	};
+}
+
+/**
+ * Whether a command standing at `path` may write the git folder of the
+ * worktree there: off a room, or outside its shared work folder, as
+ * before; inside it, only in a tree the lane holds, since another
+ * lane's git folder runs that lane's hooks and so is its tree too
+ * (1OGSE7's round 000005 on #2660, C; ISXEG8).
+ */
+export function lanesOwn(trees: BrokerTrees, path: string): boolean {
+	if (trees.kept === undefined) return true;
+	const named = resolve(path);
+	const really = real(named);
+	const inWork =
+		inside(trees.kept, named) ||
+		named === trees.kept ||
+		inside(real(trees.kept), really);
+	if (!inWork) return true;
+	return trees.held.some((tree) => really === tree || inside(tree, really));
 }
 
 /**
@@ -103,7 +127,7 @@ export function heldTree(
 	const named = resolve(folder);
 	if (real(named) !== named) return undefined;
 	const held = treesHeldBy(session, records).some(
-		(tree) => real(tree) === named,
+		(tree) => real(tree) === named && laneHolds(named),
 	);
 	if (!held) return undefined;
 	const git = treeGit(named, home);
@@ -138,16 +162,83 @@ export function folderGit(
  * trees the records hold for this session, as they really are. The
  * records are kept for the process by `recordedTrees`
  * (lib/internal/work-records.ts), so they aren't read for every command.
+ * On a room, `work`, it names the shared work folder too, whatever this
+ * session's own trees or state folder, which the fence keeps read-only
+ * whole (`fence-broker-trees.ts`); it and the lane's trees folder are
+ * made before the first fenced command, so none is ever left for a lane
+ * to make its own.
  */
 export function brokerTrees(
 	session: string | undefined,
 	namedRoot: string = cutTreeDir(),
 	namedRecords: string = treeRecordDir(),
+	work: string | undefined = roomWorkFolder(),
+	fellHome: () => boolean = treesFellHome,
 ): BrokerTrees {
+	// Root's would be a folder no worker could cut in (round 000005, E).
+	if (work !== undefined && process.getuid?.() !== 0) {
+		madeBeforeAnyCommand(work);
+		if (inside(work, namedRoot)) madeBeforeAnyCommand(namedRoot);
+	}
 	// As they really are, as the held trees are, so a tree is found in
 	// its folder whatever links lead there.
 	const root = real(namedRoot);
 	const records = real(namedRecords);
-	if (!session) return { root, records, held: [] };
-	return { root, records, held: treesHeldBy(session, records).map(real) };
+	const where =
+		work === undefined ? { root, records } : { root, records, kept: work };
+	if (!session) return { ...where, held: [] };
+	return {
+		...where,
+		held: treesHeldBy(session, records)
+			.map(real)
+			.filter((tree) => laneHolds(tree, namedRoot, work, fellHome)),
+	};
+}
+
+/** Whether `path` lies below `folder`. */
+function inside(folder: string, path: string): boolean {
+	return resolve(path).startsWith(`${resolve(folder)}${sep}`);
+}
+
+/**
+ * Make the room's work folder, if it isn't there yet, before the first
+ * fenced command runs, so the fence keeps it read-only from that first
+ * command on and no lane can plant one of its own making there first.
+ */
+function madeBeforeAnyCommand(folder: string): void {
+	try {
+		mkdirSync(folder, { recursive: true });
+	} catch {
+		// A folder that can't be made, or a link already standing there:
+		// the cut refuses it (`confined.ts`), and nothing is bound from it.
+	}
+}
+
+/**
+ * Whether the fence may grant `tree`, a held tree as it really is: off a
+ * room, always; on one, only inside the lane's own trees folder in the
+ * room's work folder, so a lane that swaps a link in at its tree's name
+ * or above is granted nothing of another lane's. A tree named as it
+ * really is lies below that folder, as written, only when every level
+ * down to it is a real folder, so no link at any level leads there. A
+ * room whose trees fell home when they belong in its work folder, as
+ * when a link there sent them, is granted none: it fails closed (ISXEG8,
+ * rounds 000007 and 000012 on #2660). One whose trees stay home by
+ * design, as c60k's do, or in a folder the machine named, is judged as
+ * off a room. `work` is the room's work folder, nothing off a room.
+ * Above the work folder a link may stand, as where the machine mounts
+ * its trees folder elsewhere, since no fence can write there: the
+ * folders above it are read as they really are, and only the levels
+ * from it down must be real folders (round 000008 on #2660, F18).
+ */
+function laneHolds(
+	tree: string,
+	namedRoot: string = cutTreeDir(),
+	work: string | undefined = roomWorkFolder(),
+	fellHome: () => boolean = treesFellHome,
+): boolean {
+	if (work === undefined) return true;
+	if (!inside(work, namedRoot)) return !fellHome();
+	const above = dirname(resolve(work));
+	return inside(join(real(above), relative(above, resolve(namedRoot))), tree);
 }

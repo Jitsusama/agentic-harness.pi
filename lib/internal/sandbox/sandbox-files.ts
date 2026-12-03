@@ -42,7 +42,7 @@ import {
 } from "./machine-grants.ts";
 import { makeScratches, makeShares, questScratch } from "./quest-folders.ts";
 import { SANDBOX_NAMES, SANDBOX_VARIABLE, STRICT } from "./sandbox.ts";
-import { brokerTrees, heldWorktrees } from "./sandbox-trees.ts";
+import { brokerTrees, heldWorktrees, lanesOwn } from "./sandbox-trees.ts";
 import { type FileUse, fileReach } from "./strict-rules.ts";
 import {
 	real as pastLinks,
@@ -240,7 +240,9 @@ function fenceRefusal(
 		runtimeDir,
 		cwd: place.cwd,
 		...(inboxes ? { steerInboxes: inboxes } : {}),
-		ownGitFolder: treeGit(place.cwd, place.home)?.gitDir,
+		ownGitFolder: lanesOwn(trees, place.cwd)
+			? treeGit(place.cwd, place.home)?.gitDir
+			: undefined,
 		heldWorktrees: heldWorktrees(trees.held),
 		scratch,
 		// Made as a command's wrap makes them, so a first write before any

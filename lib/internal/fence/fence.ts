@@ -1159,16 +1159,24 @@ function gitArgs(place: FencePlace, disk: Disk): string[] {
  * the fence keeps, but for what runs code (`GIT_CODE`): a World node
  * grants its lanes `world.git`'s `worktrees`, which they cut trees in,
  * and keeping the repository must not take back what the machine gave.
- * A language server runs no one's ask, so takes none.
+ * A language server runs no one's ask, so takes none. On a room, whose
+ * lanes share one `worktrees`, none of it is granted whole: each git
+ * folder a lane writes is its own tree's, bound back one by one
+ * (`gitArgs`), since another lane's is that lane's tree too (round
+ * 000008 on #2660, B; ISXEG8).
  */
 function grantedInside(git: string, place: FencePlace): string[] {
 	if (place.served) return [];
+	const shared = place.trees?.kept === undefined ? [] : [WORKTREES];
 	return (place.naming?.write ?? []).filter((path) => {
 		if (!path.startsWith(`${git}/`)) return false;
 		const part = path.slice(git.length + 1).split("/")[0] ?? "";
-		return !(GIT_CODE as readonly string[]).includes(part);
+		return !([...GIT_CODE, ...shared] as readonly string[]).includes(part);
 	});
 }
+
+/** Where a repository keeps its worktrees' own git folders. */
+const WORKTREES = "worktrees";
 
 /**
  * landrun's arguments for the fence: every path, and only the listed
