@@ -5,6 +5,7 @@ import {
 	endsAsking,
 	freshCarryOn,
 	shouldWait,
+	takeBackOnNothingLeft,
 } from "../../../extensions/away-workflow/carry-on.ts";
 import {
 	MAX_NUDGES,
@@ -85,10 +86,31 @@ describe("what the session is told", () => {
 		);
 	});
 
+	it("lets a later question reach the person once one is taken back", () => {
+		// Round 000012, A: the latch stayed set, so a new question in the
+		// same stretch never reached the desktop.
+		const memory = freshCarryOn();
+		const settled: string[] = [];
+		const wanting = {
+			say: () => {},
+			settle: (kind: string) => settled.push(kind),
+		};
+		askedNotice("PLAN-9", "Shall I merge?", memory);
+
+		takeBackOnNothingLeft("Took it.\n\nWaiting: #12.", wanting, memory);
+
+		expect(settled).toEqual(["question"]);
+		expect(askedNotice("PLAN-9", "Shall I deploy?", memory)).toBeDefined();
+	});
+
 	it("keeps a question standing and carries on with the rest", () => {
 		expect(carryOnText(open, true)).toContain(
 			"Your question stands for the user, who has been reached at their desktop.",
 		);
+		expect(
+			carryOnText(open, true),
+			"a Waiting: line would take a standing question back",
+		).toContain("it still needs their answer, end with `Blocked:`");
 	});
 });
 
@@ -103,6 +125,20 @@ describe("a question left unanswered", () => {
 			"a question mark on an earlier line",
 		).toBe(false);
 		expect(endsAsking(""), "an empty reply").toBe(false);
+	});
+
+	it("is never a Waiting: or Done: line, which leave nothing for the person", () => {
+		expect(
+			endsAsking("Waiting: Thu 09:00, then ask whether B opens now or waits?"),
+			"a Waiting: line ending in a question mark",
+		).toBe(false);
+		expect(endsAsking("Done: merged; anything else?"), "a Done: line").toBe(
+			false,
+		);
+		expect(
+			endsAsking("Blocked: may I push to your branch?"),
+			"a Blocked: line still asks",
+		).toBe(true);
 	});
 
 	it("reaches the person once a stretch", () => {

@@ -24,7 +24,12 @@
 import type { Notice } from "../../lib/internal/away/notify.ts";
 import type { PlanProgress } from "../../lib/internal/away/state.ts";
 import { endingOf } from "../../lib/internal/session/ending.ts";
+import {
+	type OwnWants,
+	sessionWants,
+} from "../../lib/internal/session/wants.ts";
 import { MAX_NUDGES, type RunSummary } from "./keep-going.ts";
+import { withdrawNotices } from "./notices.ts";
 
 /**
  * How long a run's end goes unanswered before the session carries on.
@@ -56,9 +61,49 @@ export function lastLine(text: string): string | undefined {
 		.at(-1);
 }
 
-/** Whether a reply ends by asking the person something. */
+/**
+ * Whether a reply ends by asking the person something: its last line
+ * ends in a question mark and isn't a `Done:` or `Waiting:` line, which
+ * say nothing is left for the person. On 2 December a room session's
+ * "Waiting: Thu 09:00 ... or wait behind A, B and C?" sat on Joel's Needs
+ * You as a question to him, from a session he had no window on.
+ */
 export function endsAsking(text: string): boolean {
-	return lastLine(text)?.endsWith("?") ?? false;
+	return !saysNothingLeft(text) && (lastLine(text)?.endsWith("?") ?? false);
+}
+
+/**
+ * Whether a reply ends saying nothing is left for the person, which takes
+ * back a question an earlier run asked: a session he has no window on
+ * never hears him type, and its ask would otherwise stand for good.
+ */
+export function saysNothingLeft(text: string): boolean {
+	const ending = endingOf(text);
+	return ending === "done" || ending === "waiting";
+}
+
+/**
+ * Take back this owner's question, and the desktop notice that reached
+ * the person with it, when a reply says nothing is left for them; a
+ * later question in the same stretch reaches them afresh.
+ */
+export function takeBackOnNothingLeft(
+	text: string,
+	wanting: OwnWants,
+	memory: CarryOnMemory,
+): void {
+	if (!saysNothingLeft(text)) return;
+	wanting.settle("question");
+	memory.askedSaid = false;
+	void withdrawNotices(["asked"]);
+}
+
+/**
+ * Whether a question to the person still stands, however long ago it was
+ * asked: each carry-on while it does is told how to keep it standing.
+ */
+export function questionStands(): boolean {
+	return sessionWants().stands?.("question") ?? false;
 }
 
 /**
@@ -87,7 +132,7 @@ export function carryOnText(
 	return [
 		`Nobody has answered for ${minutes} minutes, and ${progress.document} has ${open} open ${open === 1 ? "item" : "items"}.${next}`,
 		asked
-			? "Your question stands for the user, who has been reached at their desktop. Carry on with what does not need the answer, and make reversible choices yourself, saying what you chose."
+			? "Your question stands for the user, who has been reached at their desktop. Carry on with what does not need the answer, and make reversible choices yourself, saying what you chose. When nothing else within reach is left and it still needs their answer, end with `Blocked:` naming it, since a `Done:` or `Waiting:` line takes the question back."
 			: "Carry on with it. Make reversible choices yourself and say what you chose.",
 		"If the user asked you to stop or wait, do nothing and end with a last line starting `Blocked:` that says so. When nothing within your reach is left, end with `Done:`, `Blocked:` naming what needs the user, or `Waiting:` naming the peer, job or time it waits on.",
 	].join("\n");
