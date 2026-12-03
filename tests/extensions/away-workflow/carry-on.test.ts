@@ -105,6 +105,20 @@ describe("a question left unanswered", () => {
 		expect(endsAsking(""), "an empty reply").toBe(false);
 	});
 
+	it("is never a Waiting: or Done: line, which leave nothing for the person", () => {
+		expect(
+			endsAsking("Waiting: Thu 09:00, then ask whether B opens now or waits?"),
+			"a Waiting: line ending in a question mark",
+		).toBe(false);
+		expect(endsAsking("Done: merged; anything else?"), "a Done: line").toBe(
+			false,
+		);
+		expect(
+			endsAsking("Blocked: may I push to your branch?"),
+			"a Blocked: line still asks",
+		).toBe(true);
+	});
+
 	it("reaches the person once a stretch", () => {
 		const memory = freshCarryOn();
 		const notice = askedNotice("PLAN-9", "Built.\nShall I merge it?", memory);

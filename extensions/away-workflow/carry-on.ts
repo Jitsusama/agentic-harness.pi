@@ -56,9 +56,21 @@ export function lastLine(text: string): string | undefined {
 		.at(-1);
 }
 
-/** Whether a reply ends by asking the person something. */
+/**
+ * Whether a reply ends by asking the person something: its last line
+ * ends in a question mark and isn't a `Done:` or `Waiting:` line, which
+ * say nothing is left for the person. On 2 December a room session's
+ * "Waiting: Thu 09:00 ... or wait behind A, B and C?" sat on Joel's Needs
+ * You as a question to him, from a session he had no window on.
+ */
 export function endsAsking(text: string): boolean {
-	return lastLine(text)?.endsWith("?") ?? false;
+	return !saysNothingLeft(text) && (lastLine(text)?.endsWith("?") ?? false);
+}
+
+/** Whether a reply ends saying nothing is left for the person. */
+export function saysNothingLeft(text: string): boolean {
+	const ending = endingOf(text);
+	return ending === "done" || ending === "waiting";
 }
 
 /**

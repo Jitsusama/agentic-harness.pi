@@ -111,7 +111,10 @@ asking you something, or a panel left unanswered for five seconds.
 They are said on the bus as `session:wants:v1`
 (`lib/internal/session/wants.ts`), and the mesh writes the one
 waiting longest into the session's presence file. Each ends when you
-answer, type or come back.
+answer, type or come back. A run that ends `Done:` or `Waiting:` asks
+you nothing, even when its line ends in a question mark, and takes
+back a question an earlier run asked, since a session you have no
+window on would otherwise hold it for good.
 
 ## When You Just Stop Answering
 

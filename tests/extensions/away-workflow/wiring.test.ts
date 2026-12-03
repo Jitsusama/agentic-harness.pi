@@ -603,6 +603,32 @@ describe("saying what it wants of the person", () => {
 		expect(saidOf(pi.wants).at(-1)).toEqual(["question", null]);
 	});
 
+	it("says no question from a Waiting: line, and takes back an earlier one", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Two ways on.\n\nShall I take the first?");
+		await pi.runEnds(
+			"Waiting: 09:00, then ask WCJQSG whether B opens or waits?",
+		);
+
+		expect(saidOf(pi.wants)).toEqual([
+			["question", "Shall I take the first?"],
+			["question", null],
+		]);
+	});
+
+	it("takes back a question when a run away ends Waiting:", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Shall I take the first?");
+		await pi.goAway();
+		await pi.runEnds("Asked nobody.\n\nWaiting: #12 merging.");
+
+		expect(saidOf(pi.wants)).toContainEqual(["question", null]);
+	});
+
 	it("says nothing from a session nobody is at", async () => {
 		const pi = activate({ hasUI: false });
 		await pi.fire("session_start");

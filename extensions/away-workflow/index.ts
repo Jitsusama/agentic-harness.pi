@@ -113,6 +113,7 @@ import {
 	freshCarryOn,
 	lastLine,
 	QUIET_MS,
+	saysNothingLeft,
 	shouldWait,
 } from "./carry-on.ts";
 import {
@@ -359,6 +360,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// ask before it is taken back however the run goes on: sent back,
 		// resting or past the nudging. Its notice may then come again.
 		if (ending === "waiting") {
+			wanting.settle("question");
 			wanting.settle("blocked");
 			void withdrawNotices(["blocked"]);
 			reached.blockedSaid.clear();
@@ -685,6 +687,11 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			if ((ctx.hasUI || hosted()) && asked && endsAsking(asked)) {
 				// Its line is the last of the reply; the launcher shows the whole.
 				wanting.say("question", asked, undefined, finished.lastText);
+			} else if (saysNothingLeft(finished.lastText)) {
+				// A Done: or Waiting: line says nothing waits on the person, so
+				// an earlier question goes: a session he has no window on never
+				// hears him type, and its ask would stand for good.
+				wanting.settle("question");
 			}
 			waitForAnswer(ctx, finished);
 			return;
