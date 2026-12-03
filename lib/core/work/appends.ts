@@ -519,16 +519,20 @@ export async function markedMarkdown(
  * conflicted files it names, joined as additions or reconciled with an
  * earlier halt's moves, are written, their markers gone, though git still
  * holds them conflicted, and the cited ones are rewritten unstaged.
- * Its `moves` are still those the files on disk now carry.
+ * Its `moves` are still those the files on disk now carry. A file in `done`
+ * already has `earlier` applied, at this same halt, so only this halt's own
+ * moves are applied to it; `wrote` names every file it rewrote.
  */
 export async function settleAdditions(
 	exec: Exec,
 	treePath: string,
 	earlier: readonly Move[] = [],
+	done: ReadonlySet<string> = new Set(),
 ): Promise<{
 	settled: SettledFile[];
 	moves: Move[];
 	recited: string[];
+	wrote: string[];
 	unstaged?: {
 		joined: string[];
 		reconciled: string[];
@@ -542,9 +546,9 @@ export async function settleAdditions(
 	const top = (
 		await git(exec, treePath, ["rev-parse", "--show-toplevel"])
 	)?.trim();
-	if (!top) return { settled, moves, recited };
+	if (!top) return { settled, moves, recited, wrote: [] };
 	const open = await unmerged(exec, treePath, top);
-	if (open === undefined) return { settled, moves, recited };
+	if (open === undefined) return { settled, moves, recited, wrote: [] };
 
 	// In a replay, stage 2 is what has landed and stage 3 the commit replayed.
 	const merge = async (path: string, style: "--zdiff3" | "--diff3") => {
@@ -582,6 +586,7 @@ export async function settleAdditions(
 		moves.push(...both.moves);
 	}
 	const every = [...earlier, ...moves];
+	const movesFor = (path: string) => (done.has(path) ? moves : every);
 
 	// Conflicts an earlier halt's rewriting made, in any file. Read as plain
 	// diff3, so each conflict's base is exactly the lines the landed side
@@ -589,6 +594,7 @@ export async function settleAdditions(
 	const reconciled: { path: string; lines: string[] }[] = [];
 	if (earlier.length > 0) {
 		for (const path of open.marked) {
+			if (done.has(path)) continue;
 			if (joined.some((one) => one.path === path)) continue;
 			const pieces = await merge(path, "--diff3");
 			const lines = pieces && reciteConflicts(pieces, earlier, path);
@@ -600,7 +606,7 @@ export async function settleAdditions(
 		}
 	}
 	if (joined.length === 0 && reconciled.length === 0 && every.length === 0)
-		return { settled, moves, recited };
+		return { settled, moves, recited, wrote: [] };
 
 	// What the halted commit added, so only its own citations are rewritten.
 	const added =
@@ -629,7 +635,7 @@ export async function settleAdditions(
 			if (every.length === 0) return line;
 			const bare = line.replace(/\r?\n$/, "");
 			if (!file.theirs.has(index) && !mine.has(bare)) return line;
-			return recite(line, every, file.path);
+			return recite(line, movesFor(file.path), file.path);
 		});
 		if (!writeInTree(top, file.path, lines.join(""))) continue;
 		written.push(file.path);
@@ -646,6 +652,8 @@ export async function settleAdditions(
 	if (every.length > 0) {
 		for (const [file, lines] of added) {
 			if (open.every.has(file)) continue;
+			const these = movesFor(file);
+			if (these.length === 0) continue;
 			// A file as the base has it holds none of the commit's text, only the
 			// base's, as one a landing kept the base's side of does, in this halt
 			// or the one a resume carries on from.
@@ -669,7 +677,7 @@ export async function settleAdditions(
 				const rewritten = linesOf(content)
 					.map((line) =>
 						mine.has(line.replace(/\r?\n$/, ""))
-							? recite(line, every, file)
+							? recite(line, these, file)
 							: line,
 					)
 					.join("");
@@ -681,7 +689,7 @@ export async function settleAdditions(
 	}
 
 	const staged = [...written, ...fixed, ...cited];
-	if (staged.length === 0) return { settled, moves: [], recited };
+	if (staged.length === 0) return { settled, moves: [], recited, wrote: [] };
 	const add = await exec("git", [
 		"-C",
 		treePath,
@@ -694,6 +702,7 @@ export async function settleAdditions(
 			settled,
 			moves: moves.filter((move) => written.includes(move.path)),
 			recited,
+			wrote: staged,
 			unstaged: {
 				joined: written,
 				reconciled: fixed,
@@ -722,5 +731,6 @@ export async function settleAdditions(
 		settled,
 		moves: moves.filter((move) => written.includes(move.path)),
 		recited,
+		wrote: staged,
 	};
 }

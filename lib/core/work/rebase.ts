@@ -30,6 +30,7 @@
 
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { isRecord } from "../../internal/record.ts";
 import type { Exec } from "../exec/index.ts";
 import {
 	type Move,
@@ -317,13 +318,18 @@ function notedMoves(directory: string | undefined): Move[] {
 }
 
 /**
- * The halt whose commit the noted moves were last applied to, by its
- * commit. A resume at that same halt applies none of them again: a line
- * rewritten once may read as another of the commit's own lines, as a
- * citation moved from 2 to 3 reads as one that moves from 3 to 4 (lean
- * 000010 on #2713, A).
+ * The halt the noted moves were last applied at, by its commit, and the
+ * files the settler rewrote there. A resume at that same halt applies none
+ * of them to those files again: a line rewritten once may read as another
+ * of the commit's own lines, as a citation moved from 2 to 3 reads as one
+ * that moves from 3 to 4 (lean 000010 on #2713, A). Every other file, as
+ * one left conflicted and settled by hand, still has them applied (lean
+ * 000013 on #2714, A).
  */
-const APPLIED_AT_NOTE = "agentic-harness-moves-applied-at";
+const APPLIED_AT_NOTE = "agentic-harness-moves-applied-at.json";
+
+/** The most of the applied-at note read: far past any halt's files. */
+const APPLIED_LIMIT = 1024 * 1024;
 
 /**
  * Note the moves beside the replay while git's directory still exists, so a
@@ -335,13 +341,18 @@ async function noteMoves(
 	exec: Exec,
 	treePath: string,
 	moves: readonly Move[],
+	rewrote: ReadonlySet<string>,
 ): Promise<void> {
 	if (moves.length === 0) return;
 	const directory = await replayDirectory(exec, treePath);
 	if (directory === undefined) return;
 	writePlain(join(directory, MOVES_NOTE), JSON.stringify(moves));
 	const at = await haltedAt(exec, treePath);
-	if (at !== undefined) writePlain(join(directory, APPLIED_AT_NOTE), at);
+	if (at !== undefined)
+		writePlain(
+			join(directory, APPLIED_AT_NOTE),
+			JSON.stringify({ at, paths: [...rewrote] }),
+		);
 }
 
 /** The commit a replay halted at, or nothing where none is halted. */
@@ -350,19 +361,30 @@ function haltedAt(exec: Exec, treePath: string): Promise<string | undefined> {
 }
 
 /**
- * The moves a halt's settling must apply: none at the halt they were
- * already applied to ({@link APPLIED_AT_NOTE}), else every one noted.
+ * The files the noted moves were already applied to at this halt
+ * ({@link APPLIED_AT_NOTE}), or none where they were noted at another or
+ * the note won't read.
  */
-async function movesToApply(
+async function appliedHere(
 	exec: Exec,
 	treePath: string,
 	directory: string | undefined,
-	moves: readonly Move[],
-): Promise<readonly Move[]> {
-	if (directory === undefined || moves.length === 0) return moves;
-	const applied = readPlain(join(directory, APPLIED_AT_NOTE))?.trim();
-	if (!applied) return moves;
-	return applied === (await haltedAt(exec, treePath)) ? [] : moves;
+): Promise<Set<string>> {
+	if (directory === undefined) return new Set();
+	let noted: unknown;
+	try {
+		noted = JSON.parse(
+			readPlain(join(directory, APPLIED_AT_NOTE), APPLIED_LIMIT) ?? "null",
+		);
+	} catch {
+		// Unreadable, it names no halt, so every move is applied as before.
+		return new Set();
+	}
+	if (!isRecord(noted) || typeof noted.at !== "string") return new Set();
+	const { paths } = noted;
+	if (!Array.isArray(paths)) return new Set();
+	if (noted.at !== (await haltedAt(exec, treePath))) return new Set();
+	return new Set(paths.filter((path) => typeof path === "string"));
 }
 
 /** What a refused stage of settled files says, and what to do about it. */
@@ -443,7 +465,7 @@ export async function carryOn(
 	const first = await replayDirectory(exec, treePath);
 	const moves = notedMoves(first);
 	// Read before anything is settled or noted at this halt.
-	const toApply = await movesToApply(exec, treePath, first, moves);
+	let rewrote = await appliedHere(exec, treePath, first);
 	const onto =
 		first === undefined
 			? undefined
@@ -476,19 +498,15 @@ export async function carryOn(
 				);
 			landed.push(here);
 		}
-		const now = await settleAdditions(
-			exec,
-			treePath,
-			round === 0 ? toApply : moves,
-		);
+		const now = await settleAdditions(exec, treePath, moves, rewrote);
 		moves.push(...now.moves);
+		for (const path of now.wrote) rewrote.add(path);
+		// Noted at once, on every way out of this halt, since the files on
+		// disk already carry the new numbers.
+		await noteMoves(exec, treePath, moves, rewrote);
 		// Written but not staged, they would read as a halt nothing touched,
-		// their markers gone without a word. The moves are noted first, since
-		// the files on disk already carry the new numbers.
-		if (now.unstaged !== undefined) {
-			await noteMoves(exec, treePath, moves);
-			return refused(unstagedLine(now.unstaged));
-		}
+		// their markers gone without a word.
+		if (now.unstaged !== undefined) return refused(unstagedLine(now.unstaged));
 		settled.push(...now.settled);
 		for (const path of now.recited) recited.add(path);
 		if (
@@ -516,7 +534,6 @@ export async function carryOn(
 		const left =
 			plain.length > 0 ? await conflictedIn(exec, treePath) : conflicted;
 
-		await noteMoves(exec, treePath, moves);
 		if (left.length > 0) return { kind: "halted", conflicted: left, ...some() };
 
 		// Continuing a conflicted pick commits with `-e`, so without this git
@@ -554,7 +571,9 @@ export async function carryOn(
 			return refused(
 				result.stderr.trim() || `git rebase --continue exited ${result.code}`,
 			);
-		// The next commit halted too; see whether it only added as well.
+		// The next commit halted too; see whether it only added as well. None
+		// of its files has had any move applied yet.
+		rewrote = new Set();
 	}
 	return {
 		kind: "halted",

@@ -460,6 +460,38 @@ describe("what is left for someone to settle", () => {
 		);
 	});
 
+	it("moves the citations of a file settled by hand at the halt that moved them", async () => {
+		await diverged(
+			{ "docs/HISTORY.md": HISTORY, "src/lib.rs": "fn a() {}\n" },
+			{
+				"docs/HISTORY.md": `${HISTORY}\n## 2. Landed\n`,
+				"src/lib.rs": "fn a() { landed() }\n",
+			},
+			[
+				{
+					"docs/HISTORY.md": `${HISTORY}\n## 2. Mine\n`,
+					"src/lib.rs": "fn a() { mine() }\n// HISTORY \u00a72\n",
+				},
+			],
+		);
+		expect(await rebaser().rebase(repo, "main")).toMatchObject({
+			kind: "halted",
+			conflicted: ["src/lib.rs"],
+		});
+		// The settler left it alone, conflicted, so the move is still owed it.
+		writeFileSync(
+			join(repo, "src/lib.rs"),
+			"fn a() { landed(); mine() }\n// HISTORY \u00a72\n",
+		);
+		await git(repo, "add", "src/lib.rs");
+
+		expect(await rebaser().resume(repo)).toMatchObject({ kind: "replayed" });
+		expect(read("src/lib.rs")).toBe(
+			"fn a() { landed(); mine() }\n// HISTORY \u00a73\n",
+		);
+		expect(read("docs/HISTORY.md")).toContain("## 3. Mine");
+	});
+
 	it("keeps a hand-settled file as it was settled when resuming", async () => {
 		await diverged(
 			{ "docs/HISTORY.md": HISTORY },
