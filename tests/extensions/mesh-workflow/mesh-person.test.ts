@@ -175,14 +175,17 @@ describe("the person's look list, from show_person", () => {
 	// Council 000001 on #2677, A: a room kept a look its launcher then
 	// dropped as it read it back, and told the session it was listed.
 	it("refuses on a room a look its launcher would not read back, and says why", async () => {
+		onQuest();
+		fixture.paths = {
+			...fixture.paths,
+			looks: join(fixture.root, "looks"),
+		};
+		// The peer starts on this machine's mesh first: a room's peer reaches
+		// the node through its socket, which no test stands up. Only the
+		// look's crossing reads the socket's name, as each look is said.
+		const { tools } = await startSession();
 		vi.stubEnv(WORKER_SOCKET_VARIABLE, "/run/mycelium/worker.sock");
 		try {
-			onQuest();
-			fixture.paths = {
-				...fixture.paths,
-				looks: join(fixture.root, "looks"),
-			};
-			const { tools } = await startSession();
 			const show = (params: Record<string, unknown>) =>
 				tools.get("show_person")?.execute("call-s", params);
 
