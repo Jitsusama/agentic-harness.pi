@@ -45,7 +45,7 @@ import { sayClosed } from "../../../lib/internal/session/landings.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
 import { gateRunner } from "../merge-gate.ts";
 import { GLYPH } from "../render.ts";
-import { councilFirst } from "../reviewed-first.ts";
+import { councilFirst, OWN_REVIEW_FIRST } from "../reviewed-first.ts";
 import { hostedSize } from "./change-size.ts";
 import {
 	proposalSize,
@@ -548,7 +548,7 @@ async function heldForCouncil(
 	// which isn't the change.
 	const changes = bound.provider.changes;
 	if (changes === undefined) {
-		return `${change.label} isn't ${doing}: ${bound.provider.id} can't say what its commits are, so whether our own council read it can't be told (Joel's rule: our own review before anyone else's).`;
+		return `${change.label} isn't ${doing}: ${bound.provider.id} can't say what its commits are, so whether our own council read it can't be told (${OWN_REVIEW_FIRST}).`;
 	}
 	const hosted = await changes.fetch(change);
 	return councilFirst(

@@ -195,6 +195,11 @@ describe("waiting for our own council", () => {
 
 		expect(did).toEqual([]);
 		expect(text).toContain("No council of ours has read main..topic");
+		// Quoted on, the rule carries its words and when he said them
+		// (5HJZ8Z's finding, 3 December).
+		expect(text).toContain(
+			'Joel, 17 November: "we must run our own reviews on everything before asking for reviews from others"',
+		);
 	});
 
 	it("holds a stack proposed for review", async () => {
