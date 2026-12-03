@@ -163,6 +163,52 @@ describe("a sweep of what waits on the person", () => {
 		);
 	});
 
+	// Council 000016, D: one quest's lock failing stopped every quest after it.
+	it("sweeps the other quests when one quest's lock fails", async () => {
+		addWaiting(folder, item({ quest: IDLE }));
+		addWaiting(folder, item({ quest: "QEST-20261126-OTHER1" }));
+		const elsewhere = [presence({ session: "ME", quest: LIVE })];
+
+		const changed = await sweepWaits(
+			sweep(elsewhere, [], {
+				locked: (quest, change) => {
+					if (quest === IDLE) throw new Error("held");
+					return change();
+				},
+			}),
+			NOW,
+		);
+
+		expect(changed).toBe(1);
+		expect(waitingOf(folder, IDLE)[0]?.ready, "left for the next").toBe(true);
+		expect(waitingOf(folder, "QEST-20261126-OTHER1")[0]?.ready).toBe(false);
+	});
+
+	// Council 000016, E: what is written under the lock is read under it,
+	// so an item added since the unlocked read is kept.
+	it("reads a quest's file again under its lock before writing it", async () => {
+		addWaiting(folder, item({ quest: IDLE }));
+		const elsewhere = [presence({ session: "ME", quest: LIVE })];
+
+		await sweepWaits(
+			sweep(elsewhere, [], {
+				locked: (_quest, change) => {
+					addWaiting(
+						folder,
+						item({ quest: IDLE, id: "meanwhile", doneWhen: { check: "true" } }),
+					);
+					return change();
+				},
+			}),
+			NOW,
+		);
+
+		expect(waitingOf(folder, IDLE).map((one) => one.id)).toEqual([
+			"approve",
+			"meanwhile",
+		]);
+	});
+
 	it("changes nothing, and takes no lock, where all stands", async () => {
 		addWaiting(folder, item({ owner: { session: "ME", address: "ME" } }));
 		const locked: string[] = [];

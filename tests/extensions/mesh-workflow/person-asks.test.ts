@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	askLine,
 	asksRead,
 	whatWaitsText,
 	whollyRead,
@@ -86,6 +87,17 @@ describe("what the quests have waiting on the person", () => {
 		expect(text).toContain("- Approve the proofs for M6HZ8T (now, 2 min)");
 		expect(text).toContain(
 			"- Restart the session for M6HZ8T (after 09:00, 2 min, its session ended)",
+		);
+	});
+
+	// Council 000016, C: one not ready still read "now" where its author
+	// wrote so, and one put off never said why.
+	it("says one not ready as later, and one put off as for want of a session", () => {
+		expect(askLine(item({ when: "now" }))).toBe(
+			"Approve the proofs for M6HZ8T (later, 2 min)",
+		);
+		expect(askLine(item({ when: "now", wasReady: true }))).toBe(
+			"Approve the proofs for M6HZ8T (later, as no session runs on its quest, 2 min)",
 		);
 	});
 

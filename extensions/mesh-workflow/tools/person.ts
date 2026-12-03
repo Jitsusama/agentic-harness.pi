@@ -301,7 +301,15 @@ export function waitingRecords(waits: WhatWaits): readonly unknown[] {
 
 /** One thing a quest has waiting on the person, on a line. */
 export function askLine(ask: WaitingItem): string {
-	const when = ask.ready ? "now" : ask.when ? oneLine(ask.when) : "later";
+	// One not ready reads later whatever its author wrote of when, and
+	// one put off says why (council 000016, C).
+	const when = ask.ready
+		? "now"
+		: ask.wasReady
+			? "later, as no session runs on its quest"
+			: ask.when && ask.when.trim().toLowerCase() !== "now"
+				? oneLine(ask.when)
+				: "later";
 	const ended = ask.owner?.state === "ended" ? ", its session ended" : "";
 	return `${oneLine(ask.title)} for ${questAddress(ask.quest)} (${when}, ${ask.minutes} min${ended})`;
 }

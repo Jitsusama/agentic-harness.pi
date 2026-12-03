@@ -301,13 +301,24 @@ export function claimEnded(
 	let changed = false;
 	const items = held.map((one): WaitingItem => {
 		const taken =
-			one.owner && one.owner.state !== "ended" ? one : { ...one, owner };
+			one.owner && one.owner.state !== "ended"
+				? one
+				: { ...one, owner: fencedAsEver(one.owner, owner) };
 		const readied = readyAgain(taken);
 		if (readied !== one) changed = true;
 		return readied;
 	});
 	if (changed) write(folder, quest, items, now);
 	return changed;
+}
+
+/**
+ * `taker` as an item's owner, fenced if the session that raised it was:
+ * its check was written inside the fence, and the daemon runs an
+ * unfenced owner's check as the person (council 000016, A).
+ */
+function fencedAsEver(raiser: Owner | undefined, taker: Owner): Owner {
+	return raiser?.sandbox === "strict" ? { ...taker, sandbox: "strict" } : taker;
 }
 
 /** `one` made ready again, if a sweep put it off for want of a session. */
@@ -343,14 +354,13 @@ export function sweptItems(
 	judge: SweepJudge,
 ): { items: WaitingItem[]; changed: boolean } {
 	if (judge.ended) return { items: [], changed: held.length > 0 };
-	const found = withVerdicts(quest, held, verdicts);
-	let changed = found.changed;
-	const items = found.items.map((one): WaitingItem => {
-		const swept = sweptItem(one, judge);
-		if (swept !== one) changed = true;
-		return swept;
-	});
-	return { items, changed };
+	const items = withVerdicts(quest, held, verdicts).items.map((one) =>
+		sweptItem(one, judge),
+	);
+	// Judged by what is left rather than by each step, since a verdict
+	// may ready an item the sweep then puts off again as it was stored
+	// (council 000016, B): a file nothing changes is never written.
+	return { items, changed: JSON.stringify(items) !== JSON.stringify(held) };
 }
 
 /** One item as {@link sweptItems} leaves it. */

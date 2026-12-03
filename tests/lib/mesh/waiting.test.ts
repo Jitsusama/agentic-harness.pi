@@ -192,6 +192,34 @@ describe("what waits on the person", () => {
 		).toBe(false);
 	});
 
+	// Council 000016, A: the daemon runs an unfenced owner's check as the
+	// person, so a check written inside the fence must stay fenced.
+	it("keeps an item fenced that a fenced session raised, whoever takes it up", () => {
+		const taker = {
+			session: "S3",
+			address: "85PKB2",
+			sandbox: "none" as const,
+		};
+		addWaiting(
+			folder,
+			item({
+				owner: {
+					session: "S1",
+					address: "X",
+					sandbox: "strict",
+					state: "ended",
+				},
+			}),
+			at,
+		);
+
+		claimEnded(folder, QUEST, taker, at);
+		expect(waitingOf(folder, QUEST)[0]?.owner).toEqual({
+			...taker,
+			sandbox: "strict",
+		});
+	});
+
 	it("makes ready again what a sweep put off, for the session taking its quest up", () => {
 		const taker = { session: "S3", address: "85PKB2" };
 		addWaiting(
@@ -424,6 +452,24 @@ describe("a sweep of what waits", () => {
 			sweptItems(QUEST, found.items, none, judge({ carried: false })).changed,
 			"swept again, nothing changes",
 		).toBe(false);
+	});
+
+	// Council 000016, B: a verdict readied it, the sweep put it off again
+	// as stored, and the file was written every sweep.
+	it("changes nothing where a verdict readies what the sweep puts off again", () => {
+		const putOff = {
+			...asked,
+			ready: false,
+			wasReady: true,
+			checkedAt: "2026-12-03T08:00:00.000Z",
+		} as const;
+		const ready = new Map<string, Verdict>([
+			[`${QUEST}:ask`, { state: "ready", at: "2026-12-03T08:00:00.000Z" }],
+		]);
+
+		expect(
+			sweptItems(QUEST, [putOff], ready, judge({ carried: false })),
+		).toEqual({ items: [putOff], changed: false });
 	});
 
 	it("makes it ready again once a session runs on its quest", () => {

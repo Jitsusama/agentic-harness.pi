@@ -93,10 +93,15 @@ export async function sweepWaits(
 		};
 		// Read whole first, so a file nothing changes is never locked.
 		if (!sweptItems(quest, items, verdicts, judge).changed) continue;
-		const wrote = sweep.locked(quest, () =>
-			sweepWaiting(sweep.folder, quest, verdicts, judge, new Date(now)),
-		);
-		if (wrote) changed += 1;
+		try {
+			const wrote = sweep.locked(quest, () =>
+				sweepWaiting(sweep.folder, quest, verdicts, judge, new Date(now)),
+			);
+			if (wrote) changed += 1;
+		} catch {
+			// One quest's lock or write failing leaves it for the next
+			// sweep, and stops none of the others (council 000016, D).
+		}
 	}
 	return changed;
 }
