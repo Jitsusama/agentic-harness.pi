@@ -8,7 +8,8 @@
  * found done a week before, two of quests concluded since, and five
  * whose sessions had long gone without saying so. Once in a while, one
  * session on the machine sweeps them all, as the looks clock asks hosts
- * about looks.
+ * about looks. A quest it couldn't sweep is named in the mark it leaves,
+ * with why, so one whose lock always fails doesn't go unswept unseen.
  */
 
 import { readFileSync } from "node:fs";
@@ -39,6 +40,12 @@ export const UNHEARD_OWNER_MS = 10 * 60_000;
 /** The mark of the last sweep, beside the files; a dot keeps the launcher off it. */
 const SWEPT = ".swept";
 
+/** A quest a sweep couldn't sweep, and why, as its mark says it. */
+interface Unswept {
+	readonly quest: string;
+	readonly why: string;
+}
+
 /** What a sweep asks of the machine. */
 export interface WaitsSweep {
 	/** The folder of every quest's file. */
@@ -59,8 +66,10 @@ export interface WaitsSweep {
  * ended quest left goes, the daemon's verdicts apply, an item whose
  * session is gone says so, and one only the person settles waits later
  * while no session runs on its quest. Each file changed is read again
- * and written under its quest's lock. Answers how many files changed;
- * none when it isn't this session's turn or nothing could be read.
+ * and written under its quest's lock; one whose lock or write fails is
+ * left for the next sweep and named in this one's mark. Answers how many
+ * files changed; none when it isn't this session's turn or nothing could
+ * be read.
  */
 export async function sweepWaits(
 	sweep: WaitsSweep,
@@ -85,6 +94,7 @@ export async function sweepWaits(
 			raisedAt !== undefined &&
 			Date.parse(raisedAt) <= now - UNHEARD_OWNER_MS);
 	let changed = 0;
+	const unswept: Unswept[] = [];
 	for (const { quest, items } of every) {
 		const judge = {
 			ended: sweep.ended(quest),
@@ -98,10 +108,17 @@ export async function sweepWaits(
 				sweepWaiting(sweep.folder, quest, verdicts, judge, new Date(now)),
 			);
 			if (wrote) changed += 1;
-		} catch {
+		} catch (error) {
 			// One quest's lock or write failing leaves it for the next
 			// sweep, and stops none of the others (council 000016, D).
+			unswept.push({
+				quest,
+				why: error instanceof Error ? error.message : String(error),
+			});
 		}
+	}
+	if (unswept.length > 0) {
+		markSwept(sweep.folder, sweep.session, now, unswept);
 	}
 	return changed;
 }
@@ -121,6 +138,21 @@ function takeTurn(folder: string, session: string, now: number): boolean {
 	} catch {
 		// Never swept, or a mark being replaced: this session may sweep.
 	}
-	writeWhole(mark, `${JSON.stringify({ at: now, session })}\n`);
+	markSwept(folder, session, now);
 	return true;
+}
+
+/** Mark a sweep by `session` at `now`, naming what it couldn't sweep. */
+function markSwept(
+	folder: string,
+	session: string,
+	now: number,
+	unswept: readonly Unswept[] = [],
+): void {
+	const mark = {
+		at: now,
+		session,
+		...(unswept.length > 0 ? { unswept } : {}),
+	};
+	writeWhole(join(folder, SWEPT), `${JSON.stringify(mark)}\n`);
 }

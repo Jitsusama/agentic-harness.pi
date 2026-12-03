@@ -13,7 +13,7 @@
  * written or taken back is said as the session's waits.
  */
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -338,6 +338,51 @@ describe("noting a session's running jobs", () => {
 			{ id: "j1", label: "run j1", since: iso(1000), until: iso(90_000) },
 		]);
 		expect(again, "its turn began, so nothing is asked").toEqual([]);
+	});
+
+	// Council 000017 on #2684, F1: the case above passes as well for a
+	// reader that never reads the queue, or one that forgets a mark.
+	it("notes no end while its job waits in the queue, and keeps the end its mark gave once the queue deletes both", () => {
+		const notes = new Map<string, RunningNote>();
+		const queue = mkdtempSync(join(tmpdir(), "turns-"));
+		const mark = join(queue, "q1.began");
+		writeFileSync(join(queue, "q1.job"), "");
+		const at = { session: "s1", now: 30_000 };
+		const queued = {
+			...shell("m1"),
+			startedAt: 1000,
+			turn: { began: mark, leftMs: 60_000 },
+		};
+		const { recording, again } = recorder(
+			[job("j1", () => queued)],
+			[],
+			at,
+			[],
+			notes,
+		);
+		recording.changed();
+		expect(notes.get("s1")?.jobs, "no end while its job waits").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000) },
+		]);
+		expect(again, "asked again while it waits").toHaveLength(1);
+
+		writeFileSync(mark, "");
+		utimesSync(mark, 40, 40);
+		at.now = 45_000;
+		again.shift()?.();
+		expect(notes.get("s1")?.jobs, "its end, from its mark").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000), until: iso(100_000) },
+		]);
+
+		rmSync(queue, { recursive: true });
+		at.now = 70_000;
+		recording.changed();
+		expect(
+			notes.get("s1")?.jobs,
+			"the mark it read, not a look after the queue deleted it",
+		).toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000), until: iso(100_000) },
+		]);
 	});
 
 	it("asks nothing more once it hands its jobs off", () => {
