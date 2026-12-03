@@ -21,20 +21,11 @@
  * since his yes to a line a stranger may have shaped is a weak defence
  * there.
  *
- * What a command does to production is the production-cloud guard's
- * to judge (`judgeProductionCloud`), as it judges a command on this
- * machine: a read, or a call that reaches no production project, is put
- * to Joel as any ask is. Until 3 December a list of words stood in for
- * the guard and refused every ask naming a cloud tool, reads and other
- * projects' work alike. The guard says nothing of what it can't read,
- * which is right for a mistake and too little for a stranger, so two
- * things the words alone show are still refused: a cloud tool named
- * where the guard reads no call of it (in capitals, before a suffix,
- * behind a dash, or inside another program's text), and a production project
- * named only past quotes, backslashes or capitals. Neither reads
- * through what a shell would build as it runs. Where the settings list
- * can't be read, nothing is asked at all. And who asked is said only as
- * an address, its quest's title as one short line.
+ * What a command does to production is judged in
+ * room-ask-production.ts, by the production-cloud guard and by what
+ * the words alone show past it. Where the settings list can't be read,
+ * nothing is asked at all. And who asked is said only as an address,
+ * its quest's title as one short line.
  *
  * A machine has one ask waiting at a time, and none for an item and
  * command Joel said no to from it within the hour: the bounds a session
@@ -42,15 +33,11 @@
  * can be relied on to keep them (room-ask-bounds.ts).
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-	type CloudAmbient,
-	type CloudJudgement,
-	cloudProgramsRun,
-	judgeProductionCloud,
-	namedProjects,
-	type ProductionProject,
+import type {
+	CloudAmbient,
+	ProductionProject,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import {
@@ -59,6 +46,7 @@ import {
 	keepNo,
 	whatAsked,
 } from "./room-ask-bounds.ts";
+import { reachesProduction } from "./room-ask-production.ts";
 import {
 	answerOf,
 	asksAnswered,
@@ -87,43 +75,6 @@ const WAITS_MS = 10 * 60 * 1000;
 
 /** Past the ask's wait and its run, how long before nobody is taken to be answering. */
 const GRACE_MS = 60 * 1000;
-
-/**
- * Tools that change a cloud or move images. An ask from another machine
- * may name one only where the guard reads a call of it, and so judges
- * what that call does. Four the guard doesn't know (`buildx`,
- * `docker-buildx`, `oras`, `regctl`) are never read as calls, so an
- * ask naming one is refused whatever it asks of it.
- */
-const CLOUD_TOOLS: ReadonlySet<string> = new Set([
-	"gcloud",
-	"gsutil",
-	"bq",
-	"kubectl",
-	"helm",
-	"terraform",
-	"tofu",
-	"gcp-provider",
-	"cloud-sql-proxy",
-	"cloud_sql_proxy",
-	"pulumi",
-	"docker",
-	"podman",
-	"nerdctl",
-	"crane",
-	"skopeo",
-	"buildx",
-	"docker-buildx",
-	"buildah",
-	"oras",
-	"regctl",
-]);
-
-/** The most namings of a cloud tool one command is tried for. */
-const MOST_NAMINGS = 32;
-
-/** A word a shell reads as it is written, with no quoting. */
-const BARE_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
 
 /** The fields an ask's body holds, and the only ones it may. */
 const ASK_FIELDS: ReadonlySet<string> = new Set([
@@ -244,214 +195,6 @@ export function roomAskOf(
 		};
 	}
 	return { item, argv, why, given, minutes };
-}
-
-/**
- * A word as a shell would read it past its quotes, backticks and
- * backslashes, lower-cased.
- */
-function unquoted(word: string): string {
-	return word.toLowerCase().replace(/['"`\\]/g, "");
-}
-
-/** Where a word names a cloud tool: the tool, and its letters' places. */
-interface Naming {
-	readonly tool: string;
-	/** Which of the command's words holds it. */
-	readonly word: number;
-	/** Where in that word each of the name's characters stands. */
-	readonly at: readonly number[];
-}
-
-/** A quote, backtick or backslash, which a shell reads past. */
-const READ_PAST = /['"`\\]/;
-
-/**
- * Every naming of a cloud tool in a command's words, read past quotes,
- * backticks and backslashes and in any case. A name is a run of
- * letters, digits and the marks a program's name may carry, with no
- * dash, dot or plus before or after it, or a part of one between its
- * dots and pluses. So a tool is found by its name alone: at the end of
- * a path, inside a shell line or another program's text, behind an
- * option's dashes, or before a suffix.
- */
-function namingsIn(argv: readonly string[]): Naming[] {
-	const namings: Naming[] = [];
-	for (const [word, text] of argv.entries()) {
-		// The word as read past quotes, each character with where it stood.
-		const read: { char: string; from: number }[] = [];
-		for (const [from, char] of [...text].entries()) {
-			if (READ_PAST.test(char)) continue;
-			// One character each, so a place in the text read is a place
-			// here; what isn't plain ASCII is part of no tool's name.
-			const plain = char.length === 1 && char < "\u0080";
-			read.push({ char: plain ? char.toLowerCase() : " ", from });
-		}
-		const plain = read.map((each) => each.char).join("");
-		const seen = new Set<string>();
-		for (const run of plain.matchAll(/[a-z0-9_.+-]+/g)) {
-			for (const part of [run, ...run[0].matchAll(/[^.+]+/g)]) {
-				const name = part[0].replace(/^[-.+]+/, "").replace(/[-.+]+$/, "");
-				if (!CLOUD_TOOLS.has(name)) continue;
-				const lead = part[0].length - part[0].replace(/^[-.+]+/, "").length;
-				// A part's place is counted within its run; the run's is its own.
-				const start = (part === run ? 0 : run.index) + part.index + lead;
-				if (seen.has(`${start}`)) continue;
-				seen.add(`${start}`);
-				namings.push({
-					tool: name,
-					word,
-					at: read.slice(start, start + name.length).map((each) => each.from),
-				});
-			}
-		}
-	}
-	return namings;
-}
-
-/**
- * The command a shell would run as `argv`: each word as it is, or
- * inside single quotes where a shell would read it as anything else.
- * So the guard reads the words the daemon will run, and a word that is
- * a script for `sh -c` is still read as one.
- */
-function commandOf(argv: readonly string[]): string {
-	return argv
-		.map((word) =>
-			BARE_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`,
-		)
-		.join(" ");
-}
-
-/** The words with one naming's letters written over, all else as it was. */
-function without(argv: readonly string[], naming: Naming): string[] {
-	const over = new Set(naming.at);
-	return argv.map((word, at) =>
-		at === naming.word
-			? [...word].map((char, place) => (over.has(place) ? "x" : char)).join("")
-			: word,
-	);
-}
-
-/** How many calls of `tool` the guard finds in the command of `argv`. */
-function callsOf(tool: string, argv: readonly string[]): number {
-	return cloudProgramsRun(commandOf(argv)).filter((run) => run === tool).length;
-}
-
-/**
- * A cloud tool the words name where the guard reads no call of it, so
- * nothing judges what it would do. Each naming is tried in turn: its
- * letters are written over, its quotes and the rest of the command left
- * as they were, and the guard is asked again. A naming the guard read
- * as a call leaves it one call fewer; one it didn't leaves it the same.
- * Counting calls against namings wouldn't do: the guard reads a script
- * piped into a shell twice, and the second reading would stand in for a
- * naming it never read. A command naming more than `MOST_NAMINGS` is
- * taken as unread rather than tried that many times.
- */
-function toolUnread(argv: readonly string[]): string | undefined {
-	const namings = namingsIn(argv);
-	if (namings.length > MOST_NAMINGS) return namings[0]?.tool;
-	const found = new Map<string, number>();
-	for (const naming of namings) {
-		const before = found.get(naming.tool) ?? callsOf(naming.tool, argv);
-		found.set(naming.tool, before);
-		if (callsOf(naming.tool, without(argv, naming)) >= before) {
-			return naming.tool;
-		}
-	}
-	return undefined;
-}
-
-/**
- * Whether the words name a production project that the command as
- * written doesn't: one spelled past quotes, backslashes or capitals,
- * which the guard's own reading of the command misses.
- */
-function projectDisguised(
-	argv: readonly string[],
-	command: string,
-	projects: readonly ProductionProject[],
-): boolean {
-	const plain = namedProjects(command, projects);
-	const words = argv.map(unquoted).join(" ");
-	return projects.some(
-		(project) =>
-			!plain.includes(project.id) &&
-			namedProjects(words, [
-				project.number === undefined
-					? { id: project.id.toLowerCase() }
-					: { id: project.id.toLowerCase(), number: project.number },
-			]).length > 0,
-	);
-}
-
-/**
- * Why a command from another machine is refused unseen for what it may
- * do to a cloud's production, or nothing where it may be put to Joel.
- * The production-cloud guard judges the command as it would one run
- * here, and any change it finds to a production project refuses the
- * ask, grave or not. Two things it would let by are refused as well,
- * since the guard is silent on what it can't read: a cloud tool named
- * where it found no call of it, and a production project named only
- * past quotes, backslashes or capitals. A read, and a call that reaches
- * no production project, are let through.
- */
-export function reachesProduction(
-	argv: readonly string[],
-	judged: CloudJudgement,
-): string | undefined {
-	const command = commandOf(argv);
-	const tool = toolUnread(argv);
-	if (tool) {
-		return `its command names ${tool} where what it would do can't be read`;
-	}
-	if (projectDisguised(argv, command, judged.projects)) {
-		return "its command names a production project past quotes or capitals";
-	}
-	const found = judgeProductionCloud(command, judged);
-	if (found) return "its command would change a production project";
-	return undefined;
-}
-
-/**
- * The production projects the person's settings list, in the section
- * the production-cloud guard reads
- * (`sections["production-cloud"].projects`), or nothing when they can't
- * be read as that, which refuses every ask rather than judging by no
- * list: a file that is missing, half-saved or not a record, one with no
- * such section, and a project with no id or with a number that is
- * neither digits nor a number. Only a section whose list is there and
- * empty lists none. The guard itself drops a bad entry and judges by
- * the rest; an ask from another machine is held to the whole list.
- */
-export function productionProjects(
-	path: string,
-): readonly ProductionProject[] | undefined {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(readFileSync(path, "utf8"));
-	} catch {
-		// Missing, unreadable, half-saved or not JSON: no list to judge by.
-		return undefined;
-	}
-	const sections = isRecord(parsed) ? parsed.sections : undefined;
-	const section = isRecord(sections) ? sections["production-cloud"] : undefined;
-	if (!isRecord(section) || !Array.isArray(section.projects)) return undefined;
-	const projects: ProductionProject[] = [];
-	for (const project of section.projects) {
-		if (!isRecord(project) || typeof project.id !== "string") return undefined;
-		const number = project.number;
-		if (number === undefined) {
-			projects.push({ id: project.id });
-			continue;
-		}
-		if (typeof number !== "string" && typeof number !== "number") {
-			return undefined;
-		}
-		projects.push({ id: project.id, number: String(number) });
-	}
-	return projects;
 }
 
 /**

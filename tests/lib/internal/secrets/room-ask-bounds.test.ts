@@ -149,8 +149,10 @@ describe("one ask waiting for a machine at a time", () => {
 		expect(ended.find((one) => one.state === "refused")?.why).toBe(ONE_WAITS);
 	});
 
-	it("files nothing while another filing for the machine is being judged, and says so when that doesn't end", // The lock's wait on one live holder, which nothing here shortens.
-	{ timeout: 30_000 }, async () => {
+	it("files nothing while another filing for the machine is being judged, and says so when that doesn't end", {
+		// The lock's wait on one live holder, which nothing here shortens.
+		timeout: 30_000,
+	}, async () => {
 		mkdirSync(kept());
 		// Held by a process that lives: this one's parent.
 		writeFileSync(join(kept(), "room-8.lock"), String(process.ppid));
