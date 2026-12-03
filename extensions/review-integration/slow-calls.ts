@@ -14,6 +14,7 @@
 import { appendFile, mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { stateDir } from "../../lib/internal/paths.ts";
+import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 
 /** How long a command or read may take before its line is written. */
 export const SLOW_MS = 5000;
@@ -82,11 +83,19 @@ export async function timedRead<T>(
 	}
 }
 
-/** The first arguments of a command, each cut short, for its line. */
+/**
+ * The first arguments of a command, each cut short, with what could be
+ * a credential taken out, for its line: a URL's user and password, as a
+ * remote with a token in it carries, and anything the secret scrubber
+ * knows by its shape or the environment's values. A line is plain text
+ * on disk, so nothing secret reaches it.
+ */
 export function keptArgs(args: readonly string[]): string[] {
-	return args
-		.slice(0, ARGS_KEPT)
-		.map((arg) =>
-			arg.length > ARG_CHARS ? `${arg.slice(0, ARG_CHARS)}...` : arg,
-		);
+	return args.slice(0, ARGS_KEPT).map((arg) => {
+		const bare = scrubSecrets(arg.replace(URL_USER, "$1***@")).text;
+		return bare.length > ARG_CHARS ? `${bare.slice(0, ARG_CHARS)}...` : bare;
+	});
 }
+
+/** A URL's scheme, then the user and password it names before its host. */
+const URL_USER = /\b([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;

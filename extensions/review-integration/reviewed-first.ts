@@ -419,9 +419,22 @@ type Read =
 
 /**
  * Why `doing` must wait for a council of ours, or nothing when one has
- * read a commit of the change.
+ * read a commit of the change; its whole time written down when slow,
+ * as each of its calls is, since many short calls can make it slow too.
  */
-export async function councilFirst(
+export function councilFirst(
+	exec: Exec,
+	change: ChangeCommits,
+	doing: string,
+): Promise<string | undefined> {
+	return timedRead(
+		`the own-council gate on ${change.base}..${change.head} in ${change.checkout}`,
+		() => judged(exec, change, doing),
+	);
+}
+
+/** {@link councilFirst}'s judgement, untimed. */
+async function judged(
 	exec: Exec,
 	change: ChangeCommits,
 	doing: string,

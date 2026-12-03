@@ -307,12 +307,15 @@ trusted as this machine's own ledger is.
 
 ### Slow Calls Written Down
 
-Every git and gh command the review tools run, and every read of
-the ledgers above, that takes five seconds or more leaves one line
-in the review state's `slow-calls.jsonl`: when it began, what ran
-and where (its first eight arguments), how long it took and its
-exit code. A gate that takes minutes to refuse then names the call
-that took them. Nothing fast is written, and nothing is added once
+Every git and gh command the review tools run, every read of the
+ledgers above, and the own-council gate as a whole, that takes five
+seconds or more leaves one line in the review state's
+`slow-calls.jsonl`: when it began, what ran and where (its first
+eight arguments), how long it took and its exit code. A gate that
+takes minutes to refuse then names the call that took them, or
+shows its own time where many short calls did. A URL's user and
+password, and anything shaped like a token, are taken out of the
+arguments first. Nothing fast is written, and nothing is added once
 the file passes 4 MB.
 
 ### When a Queued Change Lands

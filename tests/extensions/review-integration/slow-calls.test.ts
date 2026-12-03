@@ -20,6 +20,10 @@ import {
 	runCommandsWith,
 } from "../../../extensions/review-integration/commands.ts";
 import {
+	councilFirst,
+	witnessCouncilsWith,
+} from "../../../extensions/review-integration/reviewed-first.ts";
+import {
 	logSlowCallsTo,
 	noteIfSlow,
 	SLOW_MS,
@@ -54,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	witnessCouncilsWith(undefined);
 	runCommandsWith(undefined);
 	logSlowCallsTo(undefined);
 	vi.restoreAllMocks();
@@ -92,6 +97,43 @@ describe("the review commands' slow-call log", () => {
 		const args = line?.args;
 		expect(Array.isArray(args) && args.length, "arguments kept").toBe(8);
 		expect(Array.isArray(args) && String(args[0]).length).toBe(203);
+	});
+
+	it("writes no credential a command carries", async () => {
+		clockReads(0, SLOW_MS);
+		const token = `ghs_${"a1B2".repeat(9)}`;
+		await reviewExec("git", [
+			"fetch",
+			`https://x-access-token:${token}@github.com/o/r.git`,
+			"https://someone:hunter2pass@example.com/r.git",
+		]);
+
+		const written = readFileSync(log, "utf8");
+		expect(written, "a token in a remote").not.toContain(token);
+		expect(written, "a password in a remote").not.toContain("hunter2pass");
+		expect(written, "where it went is kept").toContain("github.com/o/r.git");
+	});
+
+	it("times the own-council gate whole, however short its calls", async () => {
+		witnessCouncilsWith(async () => true);
+		vi.spyOn(Date, "now")
+			.mockReturnValueOnce(0)
+			.mockReturnValue(SLOW_MS * 3);
+		const exec = async () => ({ code: 0, stdout: "", stderr: "" });
+
+		await councilFirst(
+			exec,
+			{ repo: "github:o/r", checkout: "/c", base: "main", head: "topic" },
+			"proposed for review",
+		);
+
+		expect(lines()).toEqual([
+			{
+				at: new Date(0).toISOString(),
+				what: "the own-council gate on main..topic in /c",
+				ms: SLOW_MS * 3,
+			},
+		]);
 	});
 
 	it("times a ledger read, even one that throws", async () => {
