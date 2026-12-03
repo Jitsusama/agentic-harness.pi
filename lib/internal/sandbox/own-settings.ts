@@ -37,9 +37,12 @@
  * put back to the machine's, kept when it is one known to do nothing,
  * turned off when git has an off for it, and otherwise refused, since
  * dropping a filter silently would commit what it was there to change.
- * That reading is of the settings as they stand when git is asked for:
- * a command that adds a name between the reading and git's start is the
- * same race the room check has, and is closed where that is.
+ * That reading is of the settings as they stand when git is asked for.
+ * A git that starts at once starts as it was read. One that waits its
+ * turn in the machine's queue may start hours later, so the reading
+ * comes with a print of what a sandboxed command can write of it
+ * (`print`), and that git reads the settings again as its turn comes
+ * and runs only where the print is the same (`settled-git.sh`).
  *
  * `git help --config` lists every setting git knows; the test beside
  * this holds each one that reads as naming a program to be either set
@@ -48,6 +51,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 /** One setting as `git config --list --show-scope` gives it. */
 interface Setting {
@@ -65,18 +69,45 @@ export type GitRead = (args: readonly string[]) => string | undefined;
 /** How long the reading of a repository's settings may take. */
 const READ_MS = 10_000;
 
-/** Git's own answer, with this process's environment, as the run after it has. */
+/**
+ * Git's own answer, with this process's environment, as the run after
+ * it has. One that isn't text counts as unread: decoded loosely, two
+ * settings git tells apart would read as one here.
+ */
 const gitReads: GitRead = (args) => {
 	const ran = spawnSync("git", [...args], {
-		encoding: "utf8",
 		timeout: READ_MS,
 		stdio: ["ignore", "pipe", "ignore"],
 	});
-	return ran.status === 0 ? ran.stdout : undefined;
+	if (ran.status !== 0) return undefined;
+	try {
+		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+			ran.stdout,
+		);
+	} catch {
+		return undefined;
+	}
 };
 
 /** The scopes a sandboxed command on a room can write: the repository's and a tree's. */
 const OWN_SCOPES = new Set(["local", "worktree"]);
+
+/**
+ * The print of what a sandboxed command on a room can write of
+ * `listing`: each setting of the repository's and a tree's scopes, as
+ * git listed it, and no other, so the machine's settings and the
+ * environment a later reading runs in don't change it. `settled-git.sh`
+ * makes the same print in a shell.
+ */
+function printOf(listing: string): string {
+	const parts = listing.split("\0");
+	const print = createHash("sha256");
+	for (let at = 0; at + 1 < parts.length; at += 2) {
+		const scope = parts[at] ?? "";
+		if (OWN_SCOPES.has(scope)) print.update(`${scope}\0${parts[at + 1]}\0`);
+	}
+	return print.digest("hex");
+}
 
 /**
  * The settings of `listing`, the output of `git config --list
@@ -276,14 +307,17 @@ const quoted = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
  * Git's arguments for a repository whose own settings a sandboxed
  * command can write, or why git won't run there. `repository` is what
  * names it to git (`--git-dir=…`, with `--work-tree=…` for a tree), and
- * `top` what a refusal calls it.
+ * `top` what a refusal calls it. `print` is what a git that waits
+ * before it starts must find unchanged ({@link printOf}).
  */
 export function ownSettingsAside(
 	top: string,
 	repository: readonly string[],
 	read: GitRead = gitReads,
 	env: NodeJS.ProcessEnv = process.env,
-): { readonly args: readonly string[] } | { readonly refused: string } {
+):
+	| { readonly args: readonly string[]; readonly print: string }
+	| { readonly refused: string } {
 	const listing = read([
 		"--no-pager",
 		"-c",
@@ -403,5 +437,6 @@ export function ownSettingsAside(
 			"--no-pager",
 			...set.flatMap(([key, value]) => ["-c", `${key}=${value}`]),
 		],
+		print: printOf(listing),
 	};
 }

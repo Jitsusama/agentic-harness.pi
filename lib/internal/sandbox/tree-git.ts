@@ -57,7 +57,13 @@ import {
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
 import { landsAt } from "./leads-to.ts";
-import { keptOut, NOT_ENTERED, nestedGits, type Outer } from "./nested-gits.ts";
+import {
+	commandOf,
+	keptOut,
+	NOT_ENTERED,
+	nestedGits,
+	type Outer,
+} from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
@@ -208,6 +214,12 @@ export type GitRun =
 			 * starts.
 			 */
 			readonly unrooted?: string;
+			/**
+			 * Set where these arguments answer a reading of the repository's
+			 * own settings, which a sandboxed command can write: a git that
+			 * waits before it starts must find them as they were read.
+			 */
+			readonly settled?: Settled;
 	  }
 	| {
 			readonly refused: string;
@@ -221,6 +233,14 @@ export type GitRun =
 	  };
 
 /** The git `folder` answers to, as git would find it walking up. */
+/** A reading of a repository's own settings a waiting git looks at again. */
+export interface Settled {
+	/** The git folder the settings were read from. */
+	readonly git: string;
+	/** The print of what a sandboxed command can write of them. */
+	readonly print: string;
+}
+
 type FoundGit =
 	| { readonly kind: "none"; readonly at: string }
 	| { readonly kind: "tree"; readonly top: string }
@@ -315,6 +335,18 @@ function alone(
  * are read from, and `named` what names the repository to git. Where
  * it has a working folder, `outer`, git is held out of any repository
  * inside it too (`alone`).
+ *
+ * A refusal over the settings is one the tree's own session can end,
+ * so it is said as curable: a sandboxed command that writes a setting
+ * mustn't have reclaim read the tree as one nothing can read and move
+ * it aside (council 000001, F2).
+ *
+ * A push isn't run at all. The repository's hooks are off here, since
+ * a sandboxed command can write them, and its pre-push hook is what
+ * checks a push: World's takes pushes one at a time and keeps large
+ * files out. A push without it is worse than none, so it is refused,
+ * and runs where the hook is under the sandbox with it (85PKB2 on
+ * #2667).
  */
 function unguarded(
 	top: string,
@@ -323,12 +355,24 @@ function unguarded(
 	named: readonly string[],
 	outer?: Outer,
 ): GitRun {
+	if (commandOf(args) === "push") {
+		return {
+			top,
+			refused: `${top} is a repository whose hooks a sandboxed command on this cloud room can write, so pi's git runs there with them off, and a push would go without what its pre-push hook checks: pi won't push from there outside the sandbox. Run the push as a command of your own, where the hook runs under the sandbox.`,
+		};
+	}
 	const aside = ownSettingsAside(top, [`--git-dir=${git}`]);
-	if ("refused" in aside) return { top, refused: aside.refused };
+	if ("refused" in aside) {
+		return { top, refused: aside.refused, curable: true };
+	}
 	const all = [...named, ...args];
-	return outer === undefined
-		? { args: [...aside.args, ...all] }
-		: alone(outer, all, aside.args);
+	const run =
+		outer === undefined
+			? { args: [...aside.args, ...all] }
+			: alone(outer, all, aside.args);
+	return "refused" in run
+		? run
+		: { ...run, settled: { git, print: aside.print } };
 }
 
 /**
@@ -621,6 +665,11 @@ export type Held =
 			 * command could repoint while it waits.
 			 */
 			unrooted?: { folder: string; args: readonly string[] };
+			/**
+			 * Where `args` answer a reading of settings a sandboxed command
+			 * can write: a queued git reads them again as its turn comes.
+			 */
+			settled?: Settled;
 	  }
 	| { refused: ExecResult };
 
@@ -641,6 +690,9 @@ export function heldGit(
 			return {
 				refused: { code: GIT_REFUSED, stdout: "", stderr: run.refused },
 			};
+		}
+		if (run.settled !== undefined) {
+			return { args: run.args, settled: run.settled };
 		}
 		return run.unrooted === undefined
 			? { args: run.args }

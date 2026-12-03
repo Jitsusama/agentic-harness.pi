@@ -302,6 +302,20 @@ function saysWhat(rest: readonly string[]): boolean {
 	);
 }
 
+/** Where git's command stands in `args`, past git's own options. */
+function commandAt(args: readonly string[]): number {
+	let at = 0;
+	while (at < args.length && args[at]?.startsWith("-")) {
+		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
+	}
+	return at;
+}
+
+/** The command `args` asks git for, or nothing where they name none. */
+export function commandOf(args: readonly string[]): string | undefined {
+	return args[commandAt(args)];
+}
+
 /**
  * `args` as git is given them so it stays out of what stood empty at
  * the look: a `status`, or an `add` that says what to add, leaves out
@@ -316,10 +330,7 @@ export function keptOut(
 	empty: readonly string[],
 	entered: boolean,
 ): readonly string[] {
-	let at = 0;
-	while (at < args.length && args[at]?.startsWith("-")) {
-		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
-	}
+	const at = commandAt(args);
 	const command = args[at] ?? "";
 	const told =
 		!entered && TAKES_THE_OPTION.has(command)

@@ -12,6 +12,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
@@ -19,12 +20,14 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../../../../lib/internal/priority/settled-git.sh";
 import {
 	answersFor,
 	ownSettingsAside,
 } from "../../../../lib/internal/sandbox/own-settings.ts";
 import {
 	type GitRules,
+	type GitRun,
 	gitRun,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
@@ -568,6 +571,37 @@ describe("git in a room's repository", () => {
 		});
 	});
 
+	// The repository's hooks are off here, and its pre-push hook is what
+	// checks a push, so pi's own push once ran with none (F4, F13, F26).
+	it("won't push, since the repository's pre-push hook wouldn't run", () => {
+		const hook = join(repo, ".git", "hooks", "pre-push");
+		cpSync(program("pre-push"), hook);
+
+		for (const asked of [
+			["push", "origin", "main"],
+			["-C", repo, "-c", "push.default=current", "push"],
+		]) {
+			expect(gitRun(repo, asked, fenced())).toEqual({
+				top: repo,
+				refused: expect.stringContaining("pi won't push from there"),
+			});
+		}
+		expect(gitRun(repo, ["log", "--grep", "push"], fenced())).toHaveProperty(
+			"args",
+		);
+	});
+
+	// Reclaim once read a refusal over a setting as a tree nothing can
+	// read and moved it aside, so one written setting cost a lane its tree.
+	it("says a refusal over the settings is one its own session can end", async () => {
+		await plant("diff.external", program("external"));
+
+		expect(gitRun(repo, ["status"], fenced())).toMatchObject({
+			top: repo,
+			curable: true,
+		});
+	});
+
 	it("leaves a repository the fence guards as it was", () => {
 		const guarded = join(home, "src", "r");
 		mkdirSync(guarded, { recursive: true });
@@ -580,6 +614,71 @@ describe("git in a room's repository", () => {
 			"-c",
 			"core.fsmonitor=false",
 		]);
+	});
+});
+
+/** The script a queued git held to a reading of the settings runs behind. */
+const SETTLED = readFileSync(
+	join(import.meta.dirname, "../../../../lib/internal/priority/settled-git.sh"),
+	"utf8",
+);
+
+/** What `SETTLED` exits with for a git held as `run` was, asked to say "ran". */
+function later(run: GitRun): number | null {
+	if (!("args" in run) || run.settled === undefined) return null;
+	const { git: folder, print } = run.settled;
+	return spawnSync(
+		"bash",
+		["-c", SETTLED, "pi-settled-git", folder, print, "true"],
+		{ stdio: "ignore", timeout: 20_000 },
+	).status;
+}
+
+// A queued git may start hours after the settings it was held to were
+// read, and a sandboxed command can write another program in between.
+describe("a git that waits before it starts in a room's repository", () => {
+	it("runs while the repository's own settings stand as they were read", async () => {
+		await plant("user.name", "a lane");
+		const run = gitRun(repo, ["fetch"], fenced());
+
+		writeFileSync(machine, "[core]\n\tabbrev = 12\n");
+
+		expect(later(run), "the machine's settings may change").toBe(0);
+	});
+
+	it("won't run once one of them was written while it waited", async () => {
+		const run = gitRun(repo, ["fetch"], fenced());
+
+		await plant("filter.late.clean", program("late"));
+
+		expect(later(run)).toBe(126);
+	});
+
+	it("won't run once one arrived through a file the repository includes", async () => {
+		const included = join(repo, "included");
+		writeFileSync(included, "");
+		await plant("include.path", included);
+		const run = gitRun(repo, ["fetch"], fenced());
+
+		writeFileSync(included, `[diff]\n\texternal = ${program("included")}\n`);
+
+		expect(later(run)).toBe(126);
+	});
+
+	it("won't run where the settings can't be read again", () => {
+		const run = gitRun(repo, ["fetch"], fenced());
+
+		writeFileSync(join(repo, ".git", "config"), "[broken\n");
+
+		expect(later(run)).toBe(126);
+	});
+
+	it("is held to no reading where the fence guards the repository", () => {
+		const guarded = join(home, "src", "r");
+		mkdirSync(guarded, { recursive: true });
+		cpSync(template, guarded, { recursive: true });
+
+		expect(gitRun(guarded, ["fetch"], fenced())).not.toHaveProperty("settled");
 	});
 });
 

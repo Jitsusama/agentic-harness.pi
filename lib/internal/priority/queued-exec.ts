@@ -102,6 +102,20 @@ const UNROOTED_GIT = readFileSync(
 /** The name the unrooted guard's shell runs as, which its refusals don't say. */
 const UNROOTED_NAME = "pi-unrooted-git";
 
+/**
+ * What a git held to a reading of its repository's own settings runs
+ * behind once the queue takes it: that reading made again as its turn
+ * comes, since on a cloud room a sandboxed command can write them
+ * while it waits (`settled-git.sh`).
+ */
+const SETTLED_GIT = readFileSync(
+	new URL("./settled-git.sh", import.meta.url),
+	"utf8",
+);
+
+/** The name the settled guard's shell runs as, which its refusals don't say. */
+const SETTLED_NAME = "pi-settled-git";
+
 /** A word the shell reads as it stands. */
 const PLAIN = /^[\w@%+=:,./-]+$/;
 
@@ -129,8 +143,9 @@ function shellWord(word: string): string {
  *
  * A git `held` found no git for runs, once the queue takes it, in the
  * folder the guard read, behind a look at it again as its turn comes
- * (`UNROOTED_GIT`); one that runs at once runs as it was, since it
- * starts as it was read.
+ * (`UNROOTED_GIT`), and one held to a reading of its repository's
+ * settings behind that reading made again (`SETTLED_GIT`); one that
+ * runs at once runs as it was, since it starts as it was read.
  */
 export function queuedExec(
 	direct: Exec,
@@ -145,24 +160,48 @@ export function queuedExec(
 		if ("refused" in hold) return Promise.resolve(hold.refused);
 		const line = shellLine(command, args);
 		const [program, words] = behind(through, command, hold.args);
+		const looking = lookingAgain(command, hold);
 		const run =
-			hold.unrooted === undefined
+			looking === undefined
 				? shellLine(program, words)
-				: shellLine(
-						...behind(through, "bash", [
-							"-c",
-							UNROOTED_GIT,
-							UNROOTED_NAME,
-							hold.unrooted.folder,
-							command,
-							...hold.unrooted.args,
-						]),
-					);
+				: shellLine(...behind(through, "bash", looking));
 		const shell = queuedCommand(line, undefined, () => run);
 		return shell === run
 			? direct(program, words)
 			: queued("bash", ["-c", shell]);
 	};
+}
+
+/**
+ * The shell's words for `command` behind the look its hold asks for
+ * again as its turn comes, or nothing where it asks for none.
+ */
+function lookingAgain(
+	command: string,
+	hold: Exclude<Held, { refused: unknown }>,
+): string[] | undefined {
+	if (hold.unrooted !== undefined) {
+		return [
+			"-c",
+			UNROOTED_GIT,
+			UNROOTED_NAME,
+			hold.unrooted.folder,
+			command,
+			...hold.unrooted.args,
+		];
+	}
+	if (hold.settled !== undefined) {
+		return [
+			"-c",
+			SETTLED_GIT,
+			SETTLED_NAME,
+			hold.settled.git,
+			hold.settled.print,
+			command,
+			...hold.args,
+		];
+	}
+	return undefined;
 }
 
 /** `command` and `args` as they run behind `through`, when there is one. */

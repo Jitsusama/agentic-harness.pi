@@ -201,6 +201,11 @@ const asOnARoom = (...last: string[]) => ({
 		...NOT_ENTERED,
 		...last,
 	]),
+	// And is held to the reading of its own settings that answered it.
+	settled: {
+		git: expect.any(String),
+		print: expect.stringMatching(/^[0-9a-f]{64}$/),
+	},
 });
 
 /** A copy of the template repository at `where` under the home folder. */
