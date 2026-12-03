@@ -563,7 +563,7 @@ export function threadLines(
  * reaction do not, and a review carries a body plus one per
  * anchored comment.
  */
-function bodiesIn(plan: PublishPlan): string[] {
+export function bodiesIn(plan: PublishPlan): string[] {
 	const bodies: string[] = [];
 	for (const op of plan.ops) {
 		if (op.kind === "review") {

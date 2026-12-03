@@ -17,6 +17,7 @@ import {
 	createVisitLog,
 	type DiffModel,
 	type DraftStore,
+	type PublishPlan,
 	publishAcross,
 	type ReviewDraft,
 	type ReviewTarget,
@@ -27,6 +28,12 @@ import { count } from "../../../lib/ui/count.ts";
 import { reviewEngine, visitDir } from "../engine.ts";
 import { confirmBatch } from "../gate.ts";
 import {
+	cellAddresses,
+	dependenciesAsked,
+	workingsComplaint,
+} from "../in-his-name.ts";
+import {
+	bodiesIn,
 	GLYPH,
 	outcomeNarration,
 	planNarration,
@@ -78,9 +85,11 @@ export async function planOrPublish(
 	// models emit emdashes and curly quotes by default.
 	const prose = proseComplaint(plan);
 	if (prose) return refuse(prose);
+	const workings = workingsComplaint(bodiesIn(plan), cellAddresses());
+	if (workings) return refuse(workings);
 
 	const destination = `${hostedChange(bound)?.label ?? "this target"} \u00b7 ${bound.provider.id}`;
-	const tabs = publishTabs(plan, destination, diff);
+	const tabs = publishTabs(plan, destination, diff, await askedOf(bound, plan));
 	const decision = await confirmBatch(
 		ctx,
 		"Publish This Review",
@@ -130,6 +139,26 @@ export async function planOrPublish(
 		ok: outcome.ok,
 		landed: outcome.outcomes.filter((entry) => entry.ok).length,
 	});
+}
+
+/**
+ * The gate's question about changes the description names and the
+ * review never mentions, or nothing.
+ *
+ * Quietly: a description that can't be read leaves the question unasked,
+ * never the review unsent.
+ */
+async function askedOf(
+	bound: BoundTarget,
+	plan: PublishPlan,
+): Promise<string | undefined> {
+	const proposal = await bound.proposal().catch(() => null);
+	if (!proposal) return undefined;
+	return dependenciesAsked(
+		proposal.body,
+		bodiesIn(plan),
+		hostedChange(bound)?.label,
+	);
 }
 
 /**
@@ -228,9 +257,12 @@ export async function publishStack(
 	// sequential and keeps what landed, so letting the first two
 	// through and refusing the third would leave a review half sent
 	// over a habit that is the same in all three.
+	const addresses = cellAddresses();
 	for (const entry of entries) {
 		const prose = proseComplaint(entry.plan);
 		if (prose) return refuse(`${entry.ref}: ${prose}`);
+		const workings = workingsComplaint(bodiesIn(entry.plan), addresses);
+		if (workings) return refuse(`${entry.ref}: ${workings}`);
 	}
 
 	// Grouped by change: every tab is prefixed with the ref it belongs to,

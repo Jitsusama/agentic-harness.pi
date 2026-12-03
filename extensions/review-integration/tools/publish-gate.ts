@@ -63,26 +63,32 @@ export const PLAN_TAB = "Plan";
  * Labelled the way `review_say` labels a batch, since it is the same
  * strip: a glyph for the kind of thing, and the strip's own running
  * number for which one. Two tabs are allowed to read alike, because a
- * decision comes back as a position rather than a name.
+ * decision comes back as a position rather than a name. `asked` is a
+ * question the person answers by reading the plan, set after it.
  */
 export function publishTabs(
 	plan: PublishPlan,
 	destination: string,
 	diff: DiffModel | undefined,
+	asked?: string,
 ): PublishTab[] {
+	const summary =
+		asked === undefined
+			? planNarration(plan)
+			: `${planNarration(plan)}\n\n${asked}`;
 	const tabs: PublishTab[] = [
 		{
 			summary: true,
 			item: {
 				label: GLYPH.stack,
-				plain: planNarration(plan),
+				plain: summary,
 				views: [
 					{
 						key: "1",
 						label: "Plan",
 						content: (theme, width) =>
 							gateLines(
-								{ destination, payload: { body: planNarration(plan) } },
+								{ destination, payload: { body: summary } },
 								theme,
 								width,
 							),
