@@ -3,10 +3,10 @@
  *
  * The ledger is read from this machine's session logs, and a session
  * on another machine writes its log there. On 3 December 2026 this
- * machine's ledger held no turn of any of the 394 sessions other
- * machines were running or had run, so a quest worked mostly elsewhere
- * read as costing a fraction of what it did. Each session already says
- * its day's turns and cost in its presence, which the node carries to
+ * machine's ledger read no log of the 394 sessions other machines
+ * were running or had run, so a quest worked mostly elsewhere read as
+ * costing a fraction of what it did. Each session already says its
+ * day's turns and cost in its presence, which the node carries to
  * every machine, so those are kept here by session and day as they are
  * heard: rows of a few numbers, never a log.
  *
@@ -14,15 +14,17 @@
  * again. A ledger made afresh hears each session's latest day from its
  * presence and nothing earlier.
  *
- * Every turn is counted once. A session that moved to another machine
- * part way through a day says that day's turns whole, the ones made
- * here among them, so where this machine's logs could hold some, what
- * the day held when first heard is kept as its base and taken off. A
- * session that later comes here brings its whole log, so it is then
- * counted from the log and its days elsewhere are left out (the
- * `spend_elsewhere` view). Where the two can't be told apart the
- * count errs low: turns a session made elsewhere before it was first
- * heard there, on a day it also worked here, are not counted.
+ * Every turn is counted once. A day's count is the session's whole
+ * day, wherever its turns were made, so the turns of that day this
+ * machine's own logs hold are taken off as the count is read (the
+ * `spend_elsewhere` view): a session that moved away part way through
+ * a day keeps only what it made elsewhere, and one whose log has since
+ * come here, in whole or in part, is counted from the log. A day is
+ * the day on the session's own machine, whose clock's zone a presence
+ * doesn't say, so the turns taken off are those from as early as that
+ * day could have begun to the session's last turn. That errs low:
+ * turns a session made here late on the day before can be taken off
+ * a day it then worked elsewhere.
  */
 
 import type { Db } from "../../internal/sqlite/db.ts";
@@ -39,6 +41,8 @@ export interface DayElsewhere {
 	readonly model: string | null;
 	readonly turns: number;
 	readonly cost: number;
+	/** When the last turn counted ended, as an ISO time, where it said. */
+	readonly lastAt: string | null;
 }
 
 /** What one hearing wrote: the days new to the ledger and those that grew. */
@@ -69,46 +73,83 @@ export type ElsewhereDimension =
 	| "session";
 
 const HELD = sqlFile(new URL("./elsewhere-held.sql", import.meta.url));
-const MADE_HERE = sqlFile(
-	new URL("./elsewhere-made-here.sql", import.meta.url),
-);
 const HEAR = sqlFile(new URL("./elsewhere-hear.sql", import.meta.url));
 const BY = sqlFile(new URL("./elsewhere-by.sql", import.meta.url));
 const TOTAL = sqlFile(new URL("./elsewhere-total.sql", import.meta.url));
 
+const HOUR_MS = 60 * 60_000;
+/** The widest a clock runs ahead of UTC, so the earliest a day begins. */
+const CLOCKS_AHEAD_MS = 14 * HOUR_MS;
+/** The widest a clock runs behind UTC, so the latest a day ends. */
+const CLOCKS_BEHIND_MS = 12 * HOUR_MS;
+/** The longest a day lasts, as one does when clocks go back an hour. */
+const LONGEST_DAY_MS = 25 * HOUR_MS;
 /**
- * How long before a day's midnight in UTC a turn made here could still
- * fall in that day by another machine's clock: the widest a clock runs
- * ahead of UTC.
+ * How long after a turn ended its log's line may be stamped, a
+ * session's count and its log being written by one clock at two
+ * moments.
  */
-const CLOCKS_AHEAD_MS = 14 * 60 * 60_000;
+const STAMPED_WITHIN_MS = 5 * 60_000;
 
-/** A day a session said, and what it then held, before it is written. */
+/** The times between which a day's turns were made, as ISO times. */
+interface CountedBetween {
+	readonly from: string;
+	readonly to: string;
+}
+
+/**
+ * Between which times the turns a day counts were made, as far as
+ * what it says can tell: from as early as that day could have begun,
+ * on any clock, and never more than a day before its last turn, to
+ * that last turn. One saying no last turn, or one that falls outside
+ * any clock's day of that date, is given the whole of what any
+ * clock's day could span. Nothing where the day isn't a date.
+ */
+function countedBetween(day: DayElsewhere): CountedBetween | undefined {
+	const midnight = Date.parse(`${day.day}T00:00:00.000Z`);
+	if (Number.isNaN(midnight)) return undefined;
+	const earliest = midnight - CLOCKS_AHEAD_MS;
+	const latest = midnight + 24 * HOUR_MS + CLOCKS_BEHIND_MS;
+	const last = day.lastAt === null ? Number.NaN : Date.parse(day.lastAt);
+	const within = !Number.isNaN(last) && last >= earliest && last <= latest;
+	const from = within ? Math.max(earliest, last - LONGEST_DAY_MS) : earliest;
+	const to = within ? Math.min(latest, last + STAMPED_WITHIN_MS) : latest;
+	return {
+		from: new Date(from).toISOString(),
+		to: new Date(to).toISOString(),
+	};
+}
+
+/** A day a session said, and whether the ledger held it before. */
 export interface DayToWrite {
 	readonly day: DayElsewhere;
+	readonly between: CountedBetween;
 	readonly fresh: boolean;
 }
 
 /**
  * Which of the days said are new to the ledger or have grown, the
  * rest being held as they were said. Days said twice in one hearing,
- * as two presences of one session would, count as their greatest.
+ * as two presences of one session would, count as their greatest, and
+ * one whose day isn't a date is left out.
  */
 export async function daysToWrite(
 	db: Db,
 	said: readonly DayElsewhere[],
 ): Promise<DayToWrite[]> {
-	const greatest = new Map<string, DayElsewhere>();
+	const greatest = new Map<string, DayToWrite>();
 	for (const day of said) {
+		const between = countedBetween(day);
+		if (!between) continue;
 		const key = keyOf(day.sessionId, day.day);
-		const before = greatest.get(key);
+		const before = greatest.get(key)?.day;
 		if (!before || day.turns > before.turns || day.cost > before.cost) {
-			greatest.set(key, day);
+			greatest.set(key, { day, between, fresh: true });
 		}
 	}
 	if (greatest.size === 0) return [];
 	const earliest = [...greatest.values()].reduce(
-		(least, day) => (day.day < least ? day.day : least),
+		(least, { day }) => (day.day < least ? day.day : least),
 		"9999-99-99",
 	);
 	const held = new Map(
@@ -122,30 +163,24 @@ export async function daysToWrite(
 		).map((row) => [keyOf(row.session_id, row.day), row]),
 	);
 	const writes: DayToWrite[] = [];
-	for (const [key, day] of greatest) {
+	for (const [key, write] of greatest) {
 		const before = held.get(key);
-		if (!before) writes.push({ day, fresh: true });
-		else if (day.turns > before.turns || day.cost > before.cost) {
-			writes.push({ day, fresh: false });
+		if (!before) writes.push(write);
+		else if (write.day.turns > before.turns || write.day.cost > before.cost) {
+			writes.push({ ...write, fresh: false });
 		}
 	}
 	return writes;
 }
 
-/**
- * Write days a hearing found new or grown, answering how many were
- * new. A new day's base is what it said when first heard, where this
- * machine's logs hold a turn of the session that the day could count;
- * a grown day keeps the base it has.
- */
+/** Write days a hearing found new or grown, answering how many were new. */
 export async function writeDays(
 	db: Db,
 	writes: readonly DayToWrite[],
 	heardAt: string,
 ): Promise<number> {
 	let fresh = 0;
-	for (const { day, fresh: isFresh } of writes) {
-		const counted = isFresh && (await madeHere(db, day));
+	for (const { day, between, fresh: isFresh } of writes) {
 		if (isFresh) fresh += 1;
 		await db.run(HEAR, [
 			day.sessionId,
@@ -155,25 +190,13 @@ export async function writeDays(
 			day.model,
 			day.turns,
 			day.cost,
-			counted ? day.turns : 0,
-			counted ? day.cost : 0,
+			between.from,
+			between.to,
 			heardAt,
 			heardAt,
 		]);
 	}
 	return fresh;
-}
-
-/** Whether this machine's logs hold a turn the day said could count. */
-async function madeHere(db: Db, day: DayElsewhere): Promise<boolean> {
-	const midnight = Date.parse(`${day.day}T00:00:00.000Z`);
-	if (Number.isNaN(midnight)) return false;
-	const since = new Date(midnight - CLOCKS_AHEAD_MS).toISOString();
-	const made = await db.all<{ made: number }>(MADE_HERE, [
-		day.sessionId,
-		since,
-	]);
-	return made.length > 0;
 }
 
 /** Spend on other machines by a dimension, heaviest first. */

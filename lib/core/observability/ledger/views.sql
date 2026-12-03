@@ -156,18 +156,29 @@ LEFT JOIN next_turn AS nx ON nx.digest = f.digest
 WHERE f.kind = 'compaction';
 
 -- What sessions on other machines took, a row a session and day, as
--- each said it on the mesh, less what the day held when first heard
--- where this machine's logs hold that. A session whose log has turns
--- here from after it was first heard elsewhere came here whole, so it
--- is counted from its log and left out: every turn is counted once,
--- and where the two can't be told apart the count errs low.
+-- each said it on the mesh, less the turns of its own loop that this
+-- machine's logs hold from the times that day's count covers. So a
+-- session that moved away part way through a day keeps what it made
+-- elsewhere, and a day whose every turn is in a log here, the session
+-- having come here since, is left out: every turn is counted once.
+-- The times are as wide as any clock's day could be, so it errs low.
 CREATE VIEW spend_elsewhere AS
-SELECT e.session_id, e.day, e.machine, e.quest, e.model,
-	e.turns - e.base_turns AS turns,
-	e.cost - e.base_cost AS cost,
-	e.first_heard, e.last_heard
-FROM days_elsewhere AS e
-WHERE NOT EXISTS (
-	SELECT 1 FROM turns AS t
-	WHERE t.session_id = e.session_id AND t.timestamp > e.first_heard
-);
+SELECT session_id, day, machine, quest, model,
+	said_turns - turns_here AS turns,
+	MAX(said_cost - cost_here, 0) AS cost,
+	first_heard, last_heard
+FROM (
+	SELECT e.session_id, e.day, e.machine, e.quest, e.model,
+		e.turns AS said_turns, e.cost AS said_cost,
+		e.first_heard, e.last_heard,
+		(SELECT COUNT(*) FROM turns AS t
+			WHERE t.session_id = e.session_id AND t.kind = 'assistant'
+				AND t.timestamp >= e.counted_from
+				AND t.timestamp <= e.counted_to) AS turns_here,
+		(SELECT COALESCE(SUM(t.cost_total), 0) FROM turns AS t
+			WHERE t.session_id = e.session_id AND t.kind = 'assistant'
+				AND t.timestamp >= e.counted_from
+				AND t.timestamp <= e.counted_to) AS cost_here
+	FROM days_said_elsewhere AS e
+)
+WHERE said_turns > turns_here;

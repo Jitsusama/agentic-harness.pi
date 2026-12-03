@@ -14,7 +14,10 @@ pipeline that stopped at the first unreadable line.
 Deriving everything from the logs pi already writes gives one writer of
 the truth and a ledger that can be thrown away and rebuilt whenever its
 shape changes. Nothing here is a second record that can drift from the
-first.
+first. One table is the exception, since its turns were logged on
+other machines: what their sessions said they took (see
+[Other Machines' Sessions](#other-machines-sessions)), of which a
+rebuilt ledger hears each session's latest day only.
 
 ## What It Answers
 
@@ -224,7 +227,7 @@ of what it did.
 
 Each session says its day's turns and cost in its presence, which the
 node carries to every machine. Every pass, the keeper's or the tool's,
-takes those into the ledger's `days_elsewhere` table, a row a session
+takes those into the ledger's `days_said_elsewhere` table, a row a session
 and day: a few numbers, never a log. A report says them apart, under
 `On other machines`, cut the way the report is where a presence says
 it (quest, day, model or session) and by machine otherwise. They are
@@ -239,12 +242,17 @@ query reads them from the `spend_elsewhere` view.
 - A figure is as fresh as the last pass that heard it. What a session
   took in its last minutes before its day turned, or before its
   presence was let go, can go unheard.
-- Every turn is counted once. A session that moved to another machine
-  part way through a day says that day whole, so where this machine's
-  logs could hold some of it, what the day held when first heard is
-  taken off. A session that comes here brings its log, so it is then
-  counted from the log and its days elsewhere are left out. Where the
-  two can't be told apart the count errs low.
+- Every turn is counted once. A session says its day whole, wherever
+  its turns were made, so the turns of that day this machine's logs
+  hold are taken off as it is read: one that moved away part way
+  through a day keeps what it made elsewhere, and one whose log has
+  since come here is counted from the log. A presence doesn't say its
+  machine's time zone, so the turns taken off run from as early as
+  that day could have begun, and at most 25 hours before the session's
+  last turn, to that last turn. That errs low: turns made here late on
+  the day before can be taken off a day then worked elsewhere.
+- A pass that can't hear other machines still reads this machine's
+  logs, and the report says it didn't hear them and why.
 - It is the one thing in the ledger no log here can give again. A
   ledger made afresh hears each session's latest day and nothing
   earlier.
