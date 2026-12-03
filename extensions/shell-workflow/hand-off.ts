@@ -24,7 +24,10 @@ import type {
 	AgentToolUpdateCallback,
 	EventBus,
 } from "@earendil-works/pi-coding-agent";
-import { dumpsEnvironment } from "../../lib/internal/secrets/secrets.ts";
+import {
+	dumpsEnvironment,
+	scrubSecrets,
+} from "../../lib/internal/secrets/secrets.ts";
 import { runOrHandOff as handOff } from "../../lib/jobs/hand-off.ts";
 import type { CarriedWork, JobCarry } from "../../lib/jobs/index.ts";
 
@@ -65,10 +68,12 @@ export interface Call<T> {
  * A command, named in a line. Only spaces and tabs fold, as bash splits
  * words on them alone: a job taken up after a move is judged a wait by
  * its label, so any other space must stay for that judging to see, at
- * its ends too.
+ * its ends too. A credential in it is put out of sight before it is cut,
+ * since the label is said in the session's presence, which every peer
+ * reads, and a cut through a credential could leave it unrecognised.
  */
 export function labelOf(command: string): string {
-	const whole = command.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
+	const whole = scrubSecrets(command).text.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
 	const line = whole.split("\n")[0]?.replace(/[ \t]+/g, " ") ?? "";
 	const more = whole.includes("\n") ? " ..." : "";
 	if (line.length + more.length <= LABEL_CHARS) return `${line}${more}`;

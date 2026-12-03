@@ -752,6 +752,19 @@ describe("how a command and a span are named", () => {
 		expect(labelOf("a".repeat(80))).toBe(`${"a".repeat(57)}...`);
 	});
 
+	// 3 December: a label is said in the session's presence, which every
+	// peer reads, and a token cut at the label's end is no longer one a
+	// scrub knows.
+	it("puts a credential out of sight before it cuts the line", () => {
+		const token = `ghp_${"a1B2".repeat(9)}`;
+		const label = labelOf(
+			`curl -sS -H "Authorization: token ${token}" https://example.test/x`,
+		);
+		expect(label).toMatch(/^curl -sS -H "Authorization: token /);
+		expect(label).not.toContain("a1B2");
+		expect(label.length).toBeLessThanOrEqual(60);
+	});
+
 	// A job taken up after a move is judged a wait by its label alone, so a
 	// label must never read plainer than its command: bash splits words on
 	// spaces and tabs only, and runs `x=1\u00a0sleep` as one word.
