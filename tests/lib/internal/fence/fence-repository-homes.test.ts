@@ -465,6 +465,50 @@ describe.skipIf(process.platform !== "linux")(
 			}
 		});
 
+		it("keeps a named home under a grant that writes the folder it lies in", () => {
+			const top = join(runs, "github.com");
+			const git = repository(join(top, "o", "r"));
+			naming(home, [top]);
+			const grants = { read: [], write: [runs] };
+
+			const mounts = mountsOf(
+				fenceArgs({ home, runtimeDir: undefined, grants, naming: grants }),
+			);
+
+			expect(guardsGitFolder(git, home), "the clone is guarded").toBe(true);
+			const granted = mounts.findIndex(({ to }) => to === runs);
+			const kept = mounts.findLastIndex(({ to }) => to === top);
+			expect(mounts[granted]?.option, "the grant is laid").toBe("--bind");
+			expect(mounts[kept]?.option, "the home over it").toBe("--ro-bind");
+			expect(kept, "the home comes after the grant").toBeGreaterThan(granted);
+		});
+
+		// 85PKB2 on #2672: the home laid again would put the machine's
+		// sockets back over the runtime folder the fence emptied.
+		it("lays a home holding the runtime folder once, a grant in it or not", () => {
+			const runtimeDir = join(runs, "user", "1000");
+			mkdirSync(join(runtimeDir, "granted"), { recursive: true });
+			naming(home, [runs]);
+			const grants = { read: [], write: [join(runtimeDir, "granted")] };
+
+			const mounts = mountsOf(
+				fenceArgs({ home, runtimeDir, grants, naming: grants }),
+			);
+
+			const emptied = mounts.findIndex(
+				({ option, to }) => option === "--tmpfs" && to === runtimeDir,
+			);
+			expect(emptied, "the runtime folder is emptied").toBeGreaterThan(-1);
+			expect(
+				mounts.findLastIndex(({ to }) => to === runs),
+				"the home is laid before that, and not again",
+			).toBeLessThan(emptied);
+			expect(
+				mounts.find(({ to }) => to === join(runtimeDir, "granted"))?.option,
+				"the grant is laid for reading",
+			).toBe("--ro-bind");
+		});
+
 		it("guards nothing deeper than ~/src's own depth", () => {
 			const git = repository(join(runs, "a", "b", "c", "d", "e"));
 			naming(home, [runs]);
