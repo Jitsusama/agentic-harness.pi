@@ -29,7 +29,9 @@
  * no end until its turn begins, so while one waits its note is written
  * again every {@link QUEUED_AGAIN_MS}, which gives it its end within
  * that of its turn's start: noted only as the registry changed, it
- * never had one (1OGSE7's round on #2680, 3 December).
+ * never had one (1OGSE7's round on #2680, 3 December). Each note
+ * written or taken back is also said as the session's waits, which its
+ * presence carries to a node judging whether it is idle.
  */
 
 import {
@@ -43,6 +45,7 @@ import {
 	keptJobsOf,
 	recordKeptJob,
 } from "../../lib/internal/shell/kept-jobs.ts";
+import type { JobWait } from "../../lib/jobs/waits.ts";
 import type { JobEntry, Jobs } from "./jobs.ts";
 import type { Carried } from "./moved.ts";
 import {
@@ -93,6 +96,18 @@ interface RecorderOptions {
 	readonly unnote?: (session: string) => void;
 	/** When a queued command's turn began, by its mark; none while it waits. */
 	readonly began?: (path: string) => number | undefined;
+	/** Told what a session waits on each time its note is written or taken back. */
+	readonly said?: (session: string, waits: readonly JobWait[]) => void;
+}
+
+/** A noted job as a presence says what its session waits on. */
+function waitOf({ id, label, since, until }: NotedJob): JobWait {
+	return {
+		job: id,
+		label,
+		...(since !== undefined ? { since } : {}),
+		...(until !== undefined ? { until } : {}),
+	};
 }
 
 /**
@@ -189,8 +204,19 @@ export function recordJobs(
 	const pi = options.owner === undefined ? thisPi() : options;
 	const owner = pi.owner ?? process.pid;
 	const started = pi.started;
-	const note = options.note ?? noteRunning;
-	const unnote = options.unnote ?? forgetRunning;
+	const said = options.said ?? (() => undefined);
+	const writeNote = options.note ?? noteRunning;
+	const takeNote = options.unnote ?? forgetRunning;
+	// Each note written or taken back is said as the session's waits, so
+	// its presence says the same jobs as its note (lib/jobs/waits.ts).
+	const note = (id: string, written: RunningNote) => {
+		writeNote(id, written);
+		said(id, written.jobs.map(waitOf));
+	};
+	const unnote = (id: string) => {
+		takeNote(id);
+		said(id, []);
+	};
 	// Read as a watch reads them, so a mark the queue has since deleted
 	// with its job still gives the call its end (turnsRead, carried.ts).
 	const began = options.began ?? turnsRead(now).began;

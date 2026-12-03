@@ -37,6 +37,7 @@ import {
 	withLanding,
 	withoutLanding,
 } from "../internal/session/landings.ts";
+import type { JobWait } from "../jobs/waits.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
 import {
 	addressesOf,
@@ -229,6 +230,11 @@ export interface Peer {
 	readonly usage: SessionUsage | undefined;
 	/** Keep this usage, said with the next presence written (usage.ts). */
 	setUsage(usage: SessionUsage): void;
+	/**
+	 * Say the jobs it has running, as its running note names them, at
+	 * once; none says it waits on nothing (see Presence's `waits`).
+	 */
+	setWaits(waits: readonly JobWait[]): void;
 	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
@@ -664,6 +670,9 @@ export function localPeer(at: Surroundings): Peer {
 		);
 	const personal = () => [...wanting.values()].filter(forPerson);
 	let usage = carriedUsage(before?.usage, new Date(now()));
+	// Never carried from its last presence: its job host says them again
+	// at each start, and a start asks it (lib/jobs/waits.ts).
+	let waits: readonly JobWait[] = [];
 	// The joined groups in force: its scopes go first, as its work puts
 	// it there, and those past the room are set aside, still its choice.
 	const inForce = () => joinedWithin(scopes, joined);
@@ -701,6 +710,7 @@ export function localPeer(at: Surroundings): Peer {
 					}
 				: {}),
 			...(usage ? { usage } : {}),
+			...(waits.length > 0 ? { waits } : {}),
 			...(landings.length > 0 ? { landings } : {}),
 			...(events.length > 0 ? { events } : {}),
 			...held(),
@@ -940,6 +950,10 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setUsage(next) {
 			usage = next;
+		},
+		setWaits(next) {
+			waits = next;
+			publish();
 		},
 		get yieldedTo() {
 			return yieldedTo;

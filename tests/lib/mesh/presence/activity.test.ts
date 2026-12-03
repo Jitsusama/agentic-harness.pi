@@ -1,9 +1,9 @@
 /**
  * What this session's peer says it is doing: busy or listening, its
- * step, its usage, paused, parked or ended, and what it waits on its
- * person for.
+ * step, its usage, the jobs it waits on, paused, parked or ended, and
+ * what it waits on its person for.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,10 +11,11 @@ import { localPeer, STEP_MS } from "../../../../lib/mesh/peer.ts";
 import {
 	createPresences,
 	type Presence,
+	presenceFileName,
 } from "../../../../lib/mesh/presence.ts";
 import { localDay, noUsage } from "../../../../lib/mesh/usage.ts";
 import { wantId } from "../../../../lib/mesh/want.ts";
-import { session, surroundingsAt } from "./support/presences.ts";
+import { presence, session, surroundingsAt } from "./support/presences.ts";
 
 let root: string;
 
@@ -262,6 +263,59 @@ describe("this session's peer", () => {
 		// Past midnight today's counts start afresh, keeping only a last call.
 		clock = Date.parse("2026-11-07T00:01:00");
 		expect(localPeer(at).usage).toEqual(noUsage("2026-11-07"));
+	});
+
+	it("says the jobs it waits on at once, leaves them out while none runs, and carries none into its next start", () => {
+		// 3 December: the node's idle notice read only this machine's running
+		// notes, so a lane on another machine waiting on a job read as idle.
+		const at = surroundings();
+		const peer = localPeer(at);
+		peer.refresh();
+		expect(at.presences.of(session)).not.toHaveProperty("waits");
+
+		const waits = [
+			{
+				job: "j3",
+				label: "pnpm check",
+				since: "2026-12-03T11:00:00.000Z",
+				until: "2026-12-03T12:00:00.000Z",
+			},
+			{ job: "j4", label: "council", since: "2026-12-03T11:05:00.000Z" },
+		];
+		peer.setWaits(waits);
+		expect(at.presences.of(session)?.waits).toEqual(waits);
+
+		const started = localPeer(at);
+		started.refresh();
+		expect(
+			at.presences.of(session),
+			"its host says them again at each start",
+		).not.toHaveProperty("waits");
+
+		started.setWaits(waits);
+		started.setWaits([]);
+		expect(at.presences.of(session)).not.toHaveProperty("waits");
+	});
+
+	it("reads only well-formed waits from a presence, each label on one line", () => {
+		const dir = join(root, "presence");
+		mkdirSync(dir, { recursive: true });
+		const said = (waits: unknown) =>
+			writeFileSync(
+				join(dir, presenceFileName("s-2")),
+				JSON.stringify({ ...presence({ session: "s-2" }), waits }),
+			);
+		said([
+			{ job: "j1", label: "one\ntwo", since: "2026-12-03T11:00:00.000Z" },
+			{ job: "j2" },
+			{ job: "j5", label: "x", until: 5 },
+		]);
+		expect(createPresences(dir).of("s-2")?.waits).toEqual([
+			{ job: "j1", label: "one two", since: "2026-12-03T11:00:00.000Z" },
+		]);
+
+		said([{ job: "j2" }]);
+		expect(createPresences(dir).of("s-2")).not.toHaveProperty("waits");
 	});
 
 	it("is paused over all else, and still paused after a reload", () => {

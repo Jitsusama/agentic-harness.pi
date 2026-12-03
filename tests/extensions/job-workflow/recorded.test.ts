@@ -9,7 +9,8 @@
  * each with since when it runs and, for a command with a time limit,
  * until when, written again while a command waits its turn so its end
  * is noted once that turn begins, even once the queue has deleted its
- * mark, and never again by a pi that handed its jobs off.
+ * mark, and never again by a pi that handed its jobs off. Each note
+ * written or taken back is said as the session's waits.
  */
 
 import { mkdtempSync } from "node:fs";
@@ -29,6 +30,7 @@ import type { RunningNote } from "../../../extensions/job-workflow/running.ts";
 import type { CarriedShell } from "../../../lib/internal/shell/carried.ts";
 import type { KeptJob } from "../../../lib/internal/shell/kept-jobs.ts";
 import type { CarriedWork } from "../../../lib/jobs/host.ts";
+import type { JobWait } from "../../../lib/jobs/waits.ts";
 
 function shell(mark: string): CarriedShell {
 	return {
@@ -470,6 +472,80 @@ describe("noting a session's running jobs", () => {
 		recording.changed();
 		recording.forget();
 		expect(notes.size, "a close stops what was noted").toBe(0);
+	});
+});
+
+describe("saying what a session waits on", () => {
+	/** A recorder over `entries` for `at.session`, keeping what it said. */
+	function saying(
+		entries: JobEntry[],
+		at: { session: string } = { session: "s1" },
+	) {
+		const said: [string, readonly JobWait[]][] = [];
+		const notes = new Map<string, RunningNote>();
+		const recording = recordJobs(
+			() => ({ list: () => entries }),
+			() => at.session,
+			{
+				write: () => undefined,
+				forget: () => undefined,
+				later: () => () => undefined,
+				now: () => 0,
+				owner: OWNER,
+				note: (session, note) => notes.set(session, note),
+				unnote: (session) => notes.delete(session),
+				began: () => undefined,
+				said: (session, waits) => said.push([session, waits]),
+			},
+		);
+		return { recording, said, notes };
+	}
+
+	it("says the jobs its note names each time the note changes, and none once it goes", () => {
+		const entries = [
+			job("j1", () => ({ ...shell("m1"), startedAt: 1000, deadline: 61_000 })),
+		];
+		const { recording, said, notes } = saying(entries);
+		recording.changed();
+		recording.changed();
+		expect(said, "an unchanged note says nothing again").toEqual([
+			[
+				"s1",
+				[{ job: "j1", label: "run j1", since: iso(1000), until: iso(61_000) }],
+			],
+		]);
+		expect(
+			said[0]?.[1].map((wait) => wait.job),
+			"the same jobs as the note",
+		).toEqual(notes.get("s1")?.jobs.map((noted) => noted.id));
+
+		entries.length = 0;
+		recording.changed();
+		expect(said.at(-1), "nothing runs").toEqual(["s1", []]);
+	});
+
+	it("says none for the session it left at a rollover, a hand-off and a close", () => {
+		const at = { session: "s1" };
+		const entries = [job("j1", () => shell("m1"))];
+		const { recording, said } = saying(entries, at);
+		recording.changed();
+		at.session = "s2";
+		recording.changed();
+		expect(said.map(([session, waits]) => [session, waits.length])).toEqual([
+			["s1", 1],
+			["s1", 0],
+			["s2", 1],
+		]);
+
+		recording.handOff();
+		expect(said.at(-1), "the taking runtime says them again").toEqual([
+			"s2",
+			[],
+		]);
+
+		recording.changed();
+		recording.forget();
+		expect(said.at(-1), "a close stops them").toEqual(["s2", []]);
 	});
 });
 

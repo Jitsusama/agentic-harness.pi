@@ -356,6 +356,11 @@ rather than the machine.
   their host, and sat three and a half hours before this. One that an
   uncaught error ends leaves a record: on 11 November five lanes
   waiting on jobs died so and sat idle for two hours before that.
+- Each note written or taken back is said on the bus as the session's
+  waits (`lib/jobs/waits.ts`), and the host answers a starting peer
+  that asks, so mesh-workflow says the same jobs in the session's
+  presence. A node judging whether a lane is idle reads them there,
+  across a link too, where it can't read this machine's notes.
 - In a host no conversation hears an uncaught error: the host listens
   for the process itself.
 - Closing a terminal mid-run sends SIGHUP, so that session too is given

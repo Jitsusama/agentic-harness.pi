@@ -32,6 +32,11 @@ import {
 	JOBS_YIELD,
 	type JobFinished,
 } from "../../lib/jobs/index.ts";
+import {
+	answerWaits,
+	type SessionWaits,
+	sayWaits,
+} from "../../lib/jobs/waits.ts";
 import { footerMark, type MarkTheme } from "../../lib/ui/footer-mark.ts";
 import {
 	CARRY_MS,
@@ -266,15 +271,35 @@ function freshSession(
 	const { jobs, rewire } = jobsReportingTo(own, handed);
 	// Each running bash job is written down beside its call, so this
 	// session takes it up again after a kill that carries nothing.
+	// What the session waits on, as its note last said, which a peer
+	// starting after the note was written asks for (lib/jobs/waits.ts).
+	let waiting: SessionWaits | undefined;
 	recorder = recordJobs(
 		() => jobs,
 		() => sessionIdOf(runtime.ctx),
+		{
+			said: (id, waits) => {
+				waiting = { session: id, waits };
+				try {
+					sayWaits(runtime.pi.events, waiting);
+				} catch {
+					// A stale `pi` whose runtime was replaced; the next runtime's
+					// note says them again, and a peer's start asks.
+				}
+			},
+		},
 	);
 
 	let withdraw: (() => void) | undefined;
 	let yielding: (() => void) | undefined;
+	let answering: (() => void) | undefined;
 	const listen = () => {
 		withdraw = announceJobHost(runtime.pi.events, jobs);
+		// Only for the session it holds: none noted yet says it waits on none.
+		answering = answerWaits(runtime.pi.events, (asked) => {
+			if (asked !== sessionIdOf(runtime.ctx)) return undefined;
+			return waiting?.session === asked ? waiting.waits : [];
+		});
 		yielding = runtime.pi.events.on(JOBS_YIELD, (data) => {
 			if (!isYieldAsk(data) || data.parked) return;
 			if (data.session !== sessionIdOf(runtime.ctx)) return;
@@ -288,6 +313,8 @@ function freshSession(
 		withdraw = undefined;
 		yielding?.();
 		yielding = undefined;
+		answering?.();
+		answering = undefined;
 		outbox.pause();
 	};
 

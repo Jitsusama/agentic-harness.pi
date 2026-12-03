@@ -31,6 +31,7 @@ import {
 	WAKERS_ASK,
 } from "../../../lib/internal/session/wakers.ts";
 import { onWants } from "../../../lib/internal/session/wants.ts";
+import { onWaits } from "../../../lib/jobs/waits.ts";
 import { mentions } from "../../../lib/mesh/attention.ts";
 import { isCurrent } from "../../../lib/mesh/lease.ts";
 import {
@@ -166,6 +167,15 @@ export function onBus(m: MeshState, f: Handing) {
 			if (!want) return;
 			m.wanting.set(want.kind, want);
 			m.peer?.want(want);
+		});
+	}
+
+	// The jobs it has running, as its job host notes them, said in its
+	// presence for a node judging whether it is idle. Before the peer is
+	// made nothing is kept: its start asks for them (start.ts).
+	if (m.pi.events) {
+		onWaits(m.pi.events, ({ session, waits }) => {
+			if (m.peer && session === m.peer.session) m.peer.setWaits(waits);
 		});
 	}
 

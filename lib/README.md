@@ -46,9 +46,10 @@ barrel, never from a file behind it.
   `jobs/hand-off.ts`, which moves a tool call still running after
   a minute to a job, or soon after the person types a line, as
   `jobs/steer.ts` says on the bus, `jobs/report.ts`, how a message
-  reporting jobs' results reads, and `jobs/take-up.ts`, which
+  reporting jobs' results reads, `jobs/take-up.ts`, which
   hands work a move carried to the extension that answers for its
-  kind.
+  kind, and `jobs/waits.ts`, the jobs a session waits on as its
+  host says them for its presence.
 - **[`mcp/`](mcp/)**: a server-agnostic MCP client mapping a
   server's tools onto pi's, with seams for server-specific
   behaviour.
