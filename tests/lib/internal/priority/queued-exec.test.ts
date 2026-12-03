@@ -124,6 +124,28 @@ describe("a tool's git put through the machine's queue", () => {
 		expect(shell).toContain(`git -C ${world} push --set-upstream origin x`);
 	});
 
+	// On a cloud room a sandboxed command can write a repository's own
+	// settings while a git held to a reading of them waits its turn.
+	it("runs a git held to a reading of its settings behind that reading made again", async () => {
+		keepQueue();
+		const direct = recording();
+		const queued = recording();
+		const held = ["-c", "core.hookspath=/dev/null", "-C", world, "fetch"];
+		const exec = queuedExec(direct.exec, queued.exec, () => ({
+			args: held,
+			settled: { git: "/room/git", print: "abc123" },
+		}));
+
+		await exec("git", ["-C", world, "push", "origin", "x"]);
+		await exec("git", ["-C", world, "rev-parse", "HEAD"]);
+
+		const shell = at(queued.asked, 0)[1][1] ?? "";
+		expect(shell).toContain(
+			`pi-settled-git /room/git abc123 git ${held.join(" ")}`,
+		);
+		expect(direct.asked, "one that runs at once").toEqual([["git", held]]);
+	});
+
 	it("answers with what git said once its turn comes", async () => {
 		keepQueue();
 		// The sandbox's runtime folder has no user bus, so the walk runs
