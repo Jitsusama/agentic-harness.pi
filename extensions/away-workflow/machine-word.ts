@@ -23,6 +23,7 @@ import {
 	publishMachineWord,
 	readMachineWord,
 } from "../../lib/internal/away/machine.ts";
+import { onRoom, ROOM_GOAL } from "../../lib/internal/away/room.ts";
 import {
 	backHereAlone,
 	goAway,
@@ -50,6 +51,12 @@ export interface MachineVoice {
 	 * or the word couldn't be written.
 	 */
 	readonly backEverywhere: (ctx: ExtensionContext, why: string) => boolean;
+	/**
+	 * Agree with the machine's word as this session starts; on a room,
+	 * where nobody sits at the screen to answer a dialog, go away too,
+	 * unless the person came back to this session.
+	 */
+	readonly start: (ctx: ExtensionContext) => void;
 	/** Do what this session must to agree with the machine's word. */
 	readonly follow: (
 		ctx: ExtensionContext,
@@ -125,5 +132,13 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		}
 	};
 
-	return { publishAway, backHere, backEverywhere, follow };
+	const start = (ctx: ExtensionContext) => {
+		follow(ctx, readMachineWord());
+		if (!onRoom() || isAway() || isTheVoid(ctx.cwd)) return;
+		if (hereAloneFrom() !== undefined) return;
+		goAway(ROOM_GOAL);
+		publishAway(ctx, ROOM_GOAL);
+	};
+
+	return { publishAway, backHere, backEverywhere, start, follow };
 }

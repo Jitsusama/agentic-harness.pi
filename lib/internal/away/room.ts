@@ -1,0 +1,27 @@
+/**
+ * A room, a worker machine of the mycelium, where nobody sits at the
+ * screen. A session there that asked for an approval waited on a dialog
+ * nobody could answer: HBZALA's own guard test on a room hung its
+ * session for 90 minutes (PUR3W9 bd983db9, 3 December), where on
+ * optimus away mode would have held the call and worked on. So a room's
+ * sessions start away, and what they hold goes to their orchestrator,
+ * which reaches the person through optimus's steward.
+ */
+
+import { workerSocket } from "../../mesh/worker-socket.ts";
+
+/** The goal a room's sessions are away with, since nobody said one. */
+export const ROOM_GOAL =
+	"nobody sits at this room's screen, so work on and hold what needs a person";
+
+/**
+ * Whether this machine is a room: a worker machine names its node's
+ * worker socket, which no machine a person sits at does.
+ */
+export function onRoom(env: NodeJS.ProcessEnv = process.env): boolean {
+	return workerSocket(env) !== undefined;
+}
+
+/** What a session on a room does with a call it held. */
+export const ROOM_HELD =
+	"Nobody sits at this machine: tell your orchestrator in one line what is held and why (mesh_send to orchestrator), so it reaches the person; then carry on.";

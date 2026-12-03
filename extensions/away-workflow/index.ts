@@ -16,10 +16,10 @@
  * a line typed in the void never does; `/away off`, or saying they are
  * back, which the model passes on through the `away` tool, ends it
  * everywhere. Their words from the launcher count as typed for that,
- * though they end nothing by themselves. Their message goes through at once, with a note listing
- * what was held and decided. Nothing held
- * is approved by coming back; a call still wanted is made again and
- * asks in its own panel.
+ * though they end nothing by themselves. Their message goes through at
+ * once, with a note listing what was held and decided. Nothing held is
+ * approved by coming back; a call still wanted is made again and asks
+ * in its own panel. A room's sessions start away, nobody at its screen.
  *
  * The state is `lib/internal/away/`, keyed by conversation on a host,
  * so the gates, `ask` and quest-workflow read it without importing this.
@@ -304,7 +304,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (text) sayWithTurn(ctx, RETURN_MESSAGE, text);
 	};
 
-	const { publishAway, backHere, backEverywhere, follow } =
+	const { publishAway, backHere, backEverywhere, start, follow } =
 		machineVoice(endAway);
 
 	/**
@@ -575,7 +575,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (ctx.hasUI || hosted()) {
 			sessionWants().bind(pi.events);
 			sayHeld(snapshot());
-			follow(ctx, readMachineWord());
+			start(ctx);
 			// Only a session opened on the log takes it up, as a move's jobs
 			// are (job-workflow); a reload's copy keeps the session's own look.
 			if (OPENINGS.has(event.reason)) sendOnHeldBack(ctx);

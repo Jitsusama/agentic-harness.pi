@@ -27,6 +27,7 @@ import {
 	readMachineWord,
 } from "../../../lib/internal/away/machine.ts";
 import type { Notice } from "../../../lib/internal/away/notify.ts";
+import { ROOM_GOAL } from "../../../lib/internal/away/room.ts";
 import {
 	hold,
 	isAway,
@@ -257,6 +258,8 @@ function activate({
 }
 
 beforeEach(async () => {
+	// A room's sessions start away; these sessions are at a desk.
+	vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
 	desktop.splice(0);
 	silence.on = false;
 	move.waits = false;
@@ -268,6 +271,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	for (const dispose of disposers.splice(0)) await dispose();
+	vi.unstubAllEnvs();
 	vi.useRealTimers();
 	resetAway();
 	rmSync(machineAwayPath(), { force: true });
@@ -279,6 +283,33 @@ function aSecondLater(): void {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(now + 1_000);
 }
+
+describe("a session on a room", () => {
+	// On 3 December a guard's dialog on a room waited 90 minutes on
+	// nobody (PUR3W9 bd983db9).
+	it("starts away, so nothing it asks waits on a dialog", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+
+		await room.fire("session_start");
+
+		expect(isAway(), "a room's session is away from its start").toBe(true);
+		expect(
+			readMachineWord()?.away,
+			"the room's other sessions follow",
+		).toMatchObject({
+			goal: ROOM_GOAL,
+		});
+	});
+
+	it("stays at hand on a machine a person sits at", async () => {
+		const desk = activate();
+
+		await desk.fire("session_start");
+
+		expect(isAway(), "a desk's session starts here").toBe(false);
+	});
+});
 
 describe("a session this process rolled away from", () => {
 	// On 3 November a copy left running on a log that had rolled over
