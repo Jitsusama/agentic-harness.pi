@@ -243,12 +243,27 @@ interface ReadsRuns {
 
 /**
  * A word a step's program comes after that {@link programPart} doesn't
- * take off: the shell's words opening a part of a compound command, and
- * the programs that run the next word as theirs, sudo with its options
- * and the words those take.
+ * take off: the shell's words opening a part of a compound command, a
+ * case's arm and a backquote, and the programs that run the next word
+ * as theirs, each with its options and the words those take. sudo's
+ * long options that take a word read it apart as well as joined by
+ * `=`. A Nix shell runs what follows its `-c`, while `nix-offload`
+ * runs it on another machine, so it isn't one (1OGSE7 on #2702).
  */
 const RUNS_NEXT =
-	/^\s*(?:do|then|else|if|elif|while|until|!|\{|sudo(?:\s+-[ugCDhprtTU]\s+\S+|\s+-[A-Za-z]+|\s+--[\w-]+(?:=\S+)?)*|command|nohup|exec|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?)\s+/;
+	/^\s*(?:do|then|else|if|elif|while|until|!|\{|`|case\s+\S+\s+in|\(?[^\s()|;&`$]+\)|sudo(?:\s+-[ugCDhprtTU]\s+\S+|\s+--(?:user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout)\s+\S+|\s+-[A-Za-z]+|\s+--[\w-]+(?:=\S+)?)*|command|nohup|exec|setsid(?:\s+-\w+)*|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?|xargs(?:\s+-[adEILnPs]\s*\S+|\s+-[0rtpxoi]+|\s+--[\w-]+(?:=\S+)?)*|stdbuf(?:\s+-[ioe]\s*\S+)*|ionice(?:\s+-[cnp]\s*\S+|\s+-t)*|taskset(?:\s+-\w+)*\s+\S+|chrt(?:\s+-\w+)*\s+\d+|flock(?:\s+-[wEn]\s*\S+|\s+-\w+)*\s+\S+|systemd-run(?:\s+(?:-[pE]|--(?:unit|property|setenv|uid|gid|nice|slice|description|working-directory|machine))\s+\S+|\s+--?[\w-]+(?:=\S+)?)*|nix\s+(?:shell|develop)(?:\s+(?!-c\b|--command\b)\S+)*\s+(?:-c|--command))\s+/;
+
+/**
+ * Where a step runs a command within its own, past its program: what
+ * find runs on each file it finds, and a substitution's command.
+ */
+const RUNS_WITHIN = /\s-(?:exec|execdir|ok|okdir)\s+|\$\(\s*|`\s*/g;
+
+/**
+ * The most commands read within one step, as {@link MOST_PREFIXES} is
+ * of prefixes: past it a step's later ones read light.
+ */
+const MOST_WITHIN = 32;
 
 /**
  * The most prefixes read off one step: more than anyone writes, and few
@@ -274,10 +289,28 @@ function programRun(step: string): string {
 	return bare;
 }
 
+/**
+ * The programs a step runs: its own, and each it runs within
+ * ({@link RUNS_WITHIN}), as `find . -exec tec build {} +` and
+ * `cp $(tec build //a:b) out` do.
+ */
+function programsRun(step: string): string[] {
+	const programs = [programRun(step)];
+	for (const within of step.matchAll(RUNS_WITHIN)) {
+		if (programs.length > MOST_WITHIN) break;
+		programs.push(programRun(step.slice(within.index + within[0].length)));
+	}
+	return programs;
+}
+
 /** Whether any step of `runs` builds or installs with Tectonix. */
 const TEC_BUILD: ReadsRuns = {
 	test: (runs) =>
-		runs.split("\n").some((step) => TEC_BUILDS.test(programRun(step))),
+		runs
+			.split("\n")
+			.some((step) =>
+				programsRun(step).some((program) => TEC_BUILDS.test(program)),
+			),
 };
 
 /**

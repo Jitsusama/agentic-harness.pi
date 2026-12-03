@@ -1463,6 +1463,18 @@ message, and the reverse a line. Ended peers are left out of
 addressed; their presence is kept for a day (see Retention), so
 a session restored by then is back in its groups.
 
+A session on a linked machine that has gone leaves no presence,
+ended or not: the node removes its stub and keeps its last body
+for seven days in its claims folder, one `<machine>.gone` file a
+linked machine, in the shape mycelium's PROTOCOL.md pins. An
+answer to an asker no presence holds is refused to its sender
+when such a file names that address and the node let it go after
+the asker spoke, and still goes to whoever else it names. The
+claims folder is the node's state's `claims`, or the folder
+`MYCELIUM_CLAIMS` names where it is an absolute path: a room's
+node runs as an account of its own, whose home its lanes can't
+read.
+
 A session whose log rolls over into a fresh one (see the
 rollover workflow) carries on as the same peer under a new
 session id. The old log names its session as it goes, and the

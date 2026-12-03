@@ -110,4 +110,22 @@ describe("nodeClaims", () => {
 			}),
 		).toBe(join(state, "mycelium", "personal", "claims"));
 	});
+
+	it("is the folder a machine names, as it names it, where it is absolute", () => {
+		const env = {
+			XDG_STATE_HOME: "/home/w/.local/state",
+			MYCELIUM_REALM: "personal",
+			PI_HOME_REALM: "work",
+		};
+
+		expect(
+			nodeClaims({ ...env, MYCELIUM_CLAIMS: "/var/lib/mycelium-claims" }),
+		).toBe("/var/lib/mycelium-claims");
+		expect(nodeClaims({ ...env, MYCELIUM_CLAIMS: "claims" })).toBe(
+			join("/home/w/.local/state", "mycelium", "personal", "claims"),
+		);
+		expect(nodeClaims({ ...env, MYCELIUM_CLAIMS: "" })).toBe(
+			join("/home/w/.local/state", "mycelium", "personal", "claims"),
+		);
+	});
 });

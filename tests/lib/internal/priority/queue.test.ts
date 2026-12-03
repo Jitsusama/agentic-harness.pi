@@ -370,6 +370,26 @@ describe("the kind of heavy work a command runs", () => {
 			"sudo -E tec build //a:b",
 			"sudo --preserve-env=PATH -u x nice tec build //a:b",
 			"command tec build //a:b",
+			// 1OGSE7 on #2702: what runs a command as its own, find's and a
+			// substitution's, a case's arms and sudo's options apart.
+			"sudo --user x tec build //a:b",
+			"ls | xargs -0 -I {} tec build {}",
+			"ls | xargs -n1 -P4 tec build",
+			"find . -name BUILD -exec tec build {} \\;",
+			"find . -execdir tec build {} +",
+			"case $t in a) tec build //a:b;; esac",
+			"case $t in\n  a|b) tec build //a:b ;;\nesac",
+			"cp $(tec build //a:b) out/",
+			"x=`tec build //a:b`",
+			"systemd-run --user --scope -- tec build //a:b",
+			"systemd-run --unit tb -p MemoryMax=8G tec build //a:b",
+			"setsid tec build //a:b",
+			"stdbuf -oL tec build //a:b",
+			"ionice -c3 tec build //a:b",
+			"taskset -c 0-3 tec build //a:b",
+			"flock /tmp/l tec build //a:b",
+			"nix shell nixpkgs#git -c tec build //a:b",
+			"nix develop .#x --command tec build //a:b",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -416,6 +436,13 @@ describe("the kind of heavy work a command runs", () => {
 			"cp ~/bin/tec install/",
 			"nice timeout 60 tec build --help",
 			"do mv tec build",
+			// Another machine builds it, and these run tec as an argument.
+			"nix-offload there --run -- tec build //a:b",
+			"find . -exec mv tec build {} \\;",
+			"cp $(which tec) build/",
+			"xargs mv tec build",
+			"case $t in a) mv tec build;; esac",
+			"nix shell nixpkgs#tec -c tec build --help",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
@@ -426,6 +453,13 @@ describe("the kind of heavy work a command runs", () => {
 		expect(kindOf(`mkdir ${words}`)).toBeUndefined();
 		const dos = Array.from({ length: 20_000 }, () => "do").join(" ");
 		expect(kindOf(`${dos} tec build //a:b`)).toBeUndefined();
+		const many = (word: string) =>
+			Array.from({ length: 20_000 }, () => word).join(" ");
+		expect(kindOf(`cp ${many("$(x")} tec build //a:b`)).toBeUndefined();
+		expect(kindOf(`${many("a)")} tec build //a:b`)).toBeUndefined();
+		expect(kindOf(`nix shell ${many("x")} tec build //a:b`)).toBeUndefined();
+		// Each command within is read to the step's end, so only so many are.
+		expect(kindOf(`cp ${many("$(nix shell")} tec build //a:b`)).toBeUndefined();
 		expect(performance.now() - started).toBeLessThan(1000);
 		// 1OGSE7's read of #2696: with an option read two ways, each one
 		// more doubled the time, so forty would never finish.
