@@ -5,8 +5,11 @@
  * idle session just before its cache expires when that pays.
  */
 
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ceilingSwitch } from "../../../extensions/compaction-workflow/context-ceiling.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
 import { takeStoppedFromOutside } from "../../../lib/internal/away/state.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
@@ -274,6 +277,35 @@ describe("the compaction trigger", () => {
 		state.tokens = 250_000;
 		await endTurn(fire, ranTools, ctx);
 		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(1));
+	});
+
+	it("takes the ceiling from its switch file at each turn, with no restart", async () => {
+		completeSimple.mockResolvedValue({
+			stopReason: "stop",
+			content: [{ type: "text", text: "## Goal" }],
+			usage: {},
+		});
+		const { fire } = activate();
+		const { state, ctx } = session();
+		await fire("session_start", { reason: "startup" }, ctx);
+		await fire("before_provider_request", { payload }, ctx);
+		state.branch = [userEntry, replyEntry];
+		state.leaf = "a1";
+		await endTurn(fire, ranTools, ctx);
+		state.tokens = 250_000;
+		await endTurn(fire, ranTools, ctx);
+		// One tick, for a summary the turn would have started to be asked for.
+		await new Promise((r) => setTimeout(r, 0));
+		expect(completeSimple, "no switch, no ceiling").not.toHaveBeenCalled();
+
+		mkdirSync(dirname(ceilingSwitch()), { recursive: true });
+		writeFileSync(ceilingSwitch(), "120000\n");
+		try {
+			await endTurn(fire, ranTools, ctx);
+			await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(1));
+		} finally {
+			rmSync(ceilingSwitch(), { force: true });
+		}
 	});
 
 	it("has no ceiling unless one is set", async () => {

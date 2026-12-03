@@ -146,6 +146,7 @@ import { isRecord } from "../../lib/internal/record.ts";
 import { contextUsageOf } from "../../lib/internal/session/context-usage.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
+import { ceilingTokens } from "./context-ceiling.ts";
 import { conversationProvider } from "./conversation.ts";
 import { registerFirstHead } from "./head.ts";
 import { registerCompactionHost } from "./host.ts";
@@ -355,22 +356,6 @@ function enabled(): boolean {
 function floorTokens(): number {
 	const raw = Number.parseInt(process.env.PI_COMPACTION_FLOOR_TOKENS ?? "", 10);
 	return Number.isFinite(raw) && raw > 0 ? raw : 0;
-}
-
-/**
- * No ceiling unless one is set: a 200k ceiling cut uploads by 11.7
- * percent but cost about $130 a day more.
- */
-const DEFAULT_CEILING_TOKENS = 0;
-
-/** The ceiling, from the environment when it names a number; 0 for none. */
-function ceilingTokens(): number {
-	const raw = Number.parseInt(
-		process.env.PI_COMPACTION_CEILING_TOKENS ?? "",
-		10,
-	);
-	if (!Number.isFinite(raw)) return DEFAULT_CEILING_TOKENS;
-	return raw > 0 ? raw : 0;
 }
 
 /** The active model's prices per token, or nothing without cache pricing. */
