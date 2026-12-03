@@ -71,7 +71,23 @@ describe("a message as context", () => {
 			/Mesh message \[[0-9a-f]{8}\] \(fyi\) from WCJQSG to #all at \d\d:\d\d:/,
 		);
 		expect(content).toContain("hold heavy builds until I say done");
-		expect(content.slice(-ADVISORY.length)).toBe(ADVISORY);
+		expect(content.endsWith(ASKS.fyi), "what its intent asks, last").toBe(true);
+		expect(content, "the advisory stands apart").not.toContain(ADVISORY);
+	});
+
+	// Said after each delivery it was nearly half of all the mesh put into
+	// a session (K205V7, 2 December), so it is said once, in the prompt.
+	it("says the advisory once, in the prompt, rather than with each delivery", async () => {
+		const { fire } = await startSession();
+		const sections: Record<string, string> = {};
+
+		await fire("before_agent_start", { systemPromptOptions: { sections } });
+
+		expect(sections["mesh-advisory"]).toBe(`[Mesh messages] ${ADVISORY}`);
+		expect(
+			await fire("before_agent_start", { systemPromptOptions: { sections } }),
+			"nothing said again while it stands",
+		).toBeUndefined();
 	});
 
 	it("catches up on what arrived before it started, once, without a turn", async () => {
