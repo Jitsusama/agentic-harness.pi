@@ -217,6 +217,23 @@ describe("the reading of a sparse index's gitlinks", () => {
 			"a git in a repository whose index keeps folders closed",
 		).toEqual(expect.arrayContaining([...KEPT_CLOSED]));
 	});
+
+	it("has an add's look for untracked repositories open none either", async () => {
+		await unkept("shut/deep");
+		await unkept("shut");
+		await unkept("sealed");
+		const rules = { home, fenced: true, trees: join(home, "trees") };
+		const none = gitRun(repo, ["add", "--all"], rules);
+		mkdirSync(join(repo, "open", "inner"));
+		cpSync(template, join(repo, "open", "inner"), { recursive: true });
+
+		const one = gitRun(repo, ["add", "--all"], rules);
+
+		expect(none, "no repository standing").toHaveProperty("args");
+		expect(one, "one standing in an open folder").toMatchObject({
+			refused: expect.stringContaining("of its own at open/inner that"),
+		});
+	});
 });
 
 describe("a git told to open no closed folder", () => {

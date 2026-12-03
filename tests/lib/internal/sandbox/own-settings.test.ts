@@ -494,7 +494,9 @@ describe("a program named by a name of the repository's choosing", () => {
 
 		const added = pis(below, ["add", "held.bin"]);
 
-		expect(added.stderr).toContain("not a git repository");
+		// The add's look for untracked repositories is the first git to
+		// find it no repository, so the add isn't run at all.
+		expect(added.stderr).toContain("git failed to list them");
 		expect(["clean"].filter(ran), "what ran").toEqual([]);
 	});
 

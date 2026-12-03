@@ -71,8 +71,10 @@ import {
 	NOT_STASHED,
 	nestedGits,
 	type Outer,
+	stagesAGit,
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
+import type { Untracked } from "./untracked-gits.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -299,6 +301,14 @@ function kindOf(path: string): "file" | "folder" | "link" | undefined {
 	}
 }
 
+/** What reads a repository in git's place, where a caller gives one. */
+interface Looks {
+	/** Reads an index's gitlinks. */
+	readonly list: Gitlinks | undefined;
+	/** Reads the repositories that stand untracked. */
+	readonly others: Untracked | undefined;
+}
+
 /**
  * What every git pi runs outside the fence is given first: no
  * filesystem monitor, the one setting that starts a program on every
@@ -319,15 +329,17 @@ function outside(args: readonly string[]): GitRun {
  * one's folder stands empty. A command that enters every submodule
  * whatever it is told isn't run where a folder stands empty, which a
  * sandboxed command could fill before git starts. Where the index
- * keeps folders closed, git is told to open none. `given` is what
- * that git is given first.
+ * keeps folders closed, git is told to open none. An add that would
+ * stage a repository standing untracked there isn't run either
+ * (`untracked-gits.ts`). `given` is what that git is given first.
  */
 function alone(
 	outer: Outer,
 	args: readonly string[],
-	list: Gitlinks | undefined,
+	looks: Looks,
 	given: readonly string[] = OUTSIDE_SETTINGS,
 ): GitRun {
+	const { list } = looks;
 	const nested = nestedGits(outer, list);
 	if ("refused" in nested) {
 		return nested.curable
@@ -340,6 +352,8 @@ function alone(
 			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
 		};
 	}
+	const staged = stagesAGit(outer, args, given, looks.others);
+	if (staged !== undefined) return { top: outer.top, ...staged };
 	const shut = nested.closed ? KEPT_CLOSED : [];
 	const told = [
 		...shut,
@@ -379,7 +393,7 @@ function unguarded(
 	args: readonly string[],
 	named: readonly string[],
 	root: string,
-	list: Gitlinks | undefined,
+	looks: Looks,
 	outer?: Outer,
 ): GitRun {
 	if (commandOf(args) === "push") {
@@ -398,7 +412,7 @@ function unguarded(
 	const run =
 		outer === undefined
 			? { args: [...aside.args, ...all] }
-			: alone(outer, all, list, aside.args);
+			: alone(outer, all, looks, aside.args);
 	return "refused" in run
 		? run
 		: { ...run, settled: { git, print: aside.print } };
@@ -533,14 +547,17 @@ function whatToDo(git: string, home: string): string {
  * asked, with a tree's own git folder and working folder named
  * outright, or not at all, saying why. A caller that names the git
  * folder itself has chosen it, so its arguments go as they are. `list`
- * reads an index's gitlinks in git's place, for a reading ahead.
+ * reads an index's gitlinks in git's place, for a reading ahead, and
+ * `others` what stands untracked.
  */
 export function gitRun(
 	folder: string,
 	args: readonly string[],
 	rules: GitRules,
 	list?: Gitlinks,
+	others?: Untracked,
 ): GitRun {
+	const looks = { list, others };
 	if (args.some((arg) => arg === "--git-dir" || arg.startsWith("--git-dir="))) {
 		return outside(args);
 	}
@@ -593,7 +610,7 @@ export function gitRun(
 					absorbs: true,
 				},
 				args,
-				list,
+				looks,
 			);
 		}
 		// Named outright, as a tree's is: left to find a repository for
@@ -609,7 +626,7 @@ export function gitRun(
 			args,
 			named,
 			rules.room ?? ROOM_ROOT,
-			list,
+			looks,
 			bare ? undefined : { top: found.top, gitDir: found.git, naming: named },
 		);
 	}
@@ -652,14 +669,14 @@ export function gitRun(
 	// lanes run none, and the work tool's push is theirs (council 000004,
 	// F75).
 	return guarded || !rules.fenced
-		? alone(outer, [...named, ...args], list)
+		? alone(outer, [...named, ...args], looks)
 		: unguarded(
 				found.top,
 				tree.gitDir,
 				args,
 				named,
 				rules.room ?? ROOM_ROOT,
-				list,
+				looks,
 				outer,
 			);
 }
@@ -683,10 +700,17 @@ async function readAhead(
 	try {
 		for (let read = 0; read < READ_AHEAD; read++) {
 			const wanted: { gitDir: string; naming: readonly string[] }[] = [];
-			gitRun(folder, args, rules, (naming, gitDir) => {
-				wanted.push({ gitDir, naming });
-				return undefined;
-			});
+			// Nothing untracked is read here: the look that follows does.
+			gitRun(
+				folder,
+				args,
+				rules,
+				(naming, gitDir) => {
+					wanted.push({ gitDir, naming });
+					return undefined;
+				},
+				() => [],
+			);
 			const [next] = wanted;
 			if (next === undefined) return;
 			if (!(await keptAhead(next.gitDir, next.naming))) return;

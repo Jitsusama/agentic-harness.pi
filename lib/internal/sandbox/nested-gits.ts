@@ -59,6 +59,7 @@ import {
 	stands,
 	textOf,
 } from "./index-gitlinks.ts";
+import { type Untracked, untracked } from "./untracked-gits.ts";
 
 /** Whether `path` lies inside `folder`, neither's links followed. */
 function inside(path: string, folder: string): boolean {
@@ -318,6 +319,55 @@ export function keptOut(
 	if (command === "add" && !saysWhat(args.slice(at + 1))) return told;
 	const out = left.map((path) => `:(exclude,literal,top)${path}`);
 	return told.includes("--", at) ? [...told, ...out] : [...told, "--", ...out];
+}
+
+/** An `add`'s short options that have it stage only what the index names. */
+const UPDATES_ONLY = /^-[a-zA-Z]*u/;
+
+/** An `add`'s short options that have it take what git is told to ignore. */
+const FORCES = /^-[a-zA-Z]*f/;
+
+/**
+ * Why git won't run `args` in `outer`, where they ask for an `add`
+ * that would stage a repository standing untracked in its working
+ * folder, or nothing where they don't. The add would name it in the
+ * index as a gitlink, and every git run there after that would start
+ * in it (`untracked-gits.ts`). An add that stages only what the index
+ * names already finds none. `given` is what git is given first.
+ */
+export function stagesAGit(
+	outer: Outer,
+	args: readonly string[],
+	given: readonly string[],
+	others: Untracked = untracked,
+): { readonly refused: string; readonly curable?: true } | undefined {
+	const at = commandAt(args);
+	if (args[at] !== "add") return undefined;
+	const rest = args.slice(at + 1);
+	const end = rest.indexOf("--");
+	const options = (end < 0 ? rest : rest.slice(0, end)).filter((word) =>
+		word.startsWith("-"),
+	);
+	const short = (said: RegExp) => (word: string) =>
+		!word.startsWith("--") && said.test(word);
+	if (options.some((word) => says(word, "--update"))) return undefined;
+	if (options.some(short(UPDATES_ONLY))) return undefined;
+	const forced =
+		options.some((word) => says(word, "--force")) ||
+		options.some(short(FORCES));
+	const found = others(outer, given, forced);
+	if (found === undefined) {
+		return {
+			refused: `${outer.top}'s working folder couldn't be read for the repositories that stand in it untracked: git failed to list them, or one's name isn't text. An add would name each in the index as a submodule, and git would start there from then on, with settings a sandboxed command can write. So pi won't run this add there outside the sandbox.`,
+		};
+	}
+	const [first] = found;
+	if (first === undefined) return undefined;
+	const where = PLAIN.test(first) ? ` at ${first}` : "";
+	return {
+		curable: true,
+		refused: `${outer.top} holds a repository of its own${where} that its index doesn't name, and this add would name it there as a submodule: every git run in that folder afterwards would start in the repository too, with settings and hooks a sandboxed command can write. So pi won't run this add outside the sandbox. Remove that folder's .git, or have git pass the folder over (a line for it in .gitignore).`,
+	};
 }
 
 /** The repository pi's git is about to run in. */
