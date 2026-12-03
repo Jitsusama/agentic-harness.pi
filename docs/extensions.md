@@ -176,7 +176,8 @@ folder. All but `advisor`, `convention-context` and
   produced five wrong answers in a row. It derives spend from
   the session logs pi already writes, so there is one writer of
   the truth and the ledger can be rebuilt whenever its shape
-  changes. Anything else that learns a cost should emit to it
+  changes, all but what other machines' sessions said they took.
+  Anything else that learns a cost should emit to it
   rather than keep a second figure. It also tells the budget the
   session spends, on the footer and in `/budget`, since a
   budget's standing is money too.

@@ -146,6 +146,14 @@ export function formatSlices(
 	return [head, ...rows].join("\n");
 }
 
+/** Say that the last pass couldn't hear other machines, and why. */
+export function formatUnheard(why: string): string {
+	return (
+		`Other machines weren't heard this pass (${why}): ` +
+		"what is said of them is as last heard"
+	);
+}
+
 /**
  * Render what other machines' sessions took, apart from the ledger's
  * total: it is their word, said on the mesh, where the total is read

@@ -22,11 +22,15 @@ function usage(over: {
 	turns?: number;
 	cost?: number;
 	model?: string;
+	lastAt?: string;
 }): SessionUsage {
 	return {
 		...noUsage(over.day ?? "2026-12-03"),
 		...(over.model ? { "gen_ai.response.model": over.model } : {}),
-		turns: { today: over.turns ?? 7 },
+		turns: {
+			today: over.turns ?? 7,
+			...(over.lastAt ? { last: { at: over.lastAt, duration_ms: 1 } } : {}),
+		},
 		"pi.cost.usd": { today: over.cost ?? 2.5 },
 	};
 }
@@ -54,7 +58,10 @@ describe("the days sessions on other machines say", () => {
 			presence("far", {
 				machine: "room-a",
 				quest: "QEST-1",
-				usage: usage({ model: "claude-fable-5-2" }),
+				usage: usage({
+					model: "claude-fable-5-2",
+					lastAt: "2026-12-03T13:55:00-05:00",
+				}),
 			}),
 		]);
 
@@ -67,16 +74,46 @@ describe("the days sessions on other machines say", () => {
 				model: "claude-fable-5-2",
 				turns: 7,
 				cost: 2.5,
+				lastAt: "2026-12-03T18:55:00.000Z",
 			},
 		]);
 	});
 
-	it("name no quest or model where the presence names none", () => {
+	it("name no quest, model or last turn where the presence says none", () => {
 		const [day] = daysSaidElsewhere([
 			presence("far", { machine: "room-a", usage: usage({}) }),
 		]);
 
-		expect(day).toMatchObject({ quest: null, model: null });
+		expect(day).toMatchObject({ quest: null, model: null, lastAt: null });
+	});
+
+	it("say no last turn where what the presence says isn't a time", () => {
+		const [day] = daysSaidElsewhere([
+			presence("far", { machine: "room-a", usage: usage({ lastAt: "soon" }) }),
+		]);
+
+		expect(day?.lastAt).toBeNull();
+	});
+
+	it("keep a machine's and a model's name on one line, as long as a name", () => {
+		const [day] = daysSaidElsewhere([
+			presence("far", {
+				machine: `room-a\nOn other machines: $0${"x".repeat(200)}`,
+				usage: usage({ model: "fable\r\n5" }),
+			}),
+		]);
+
+		expect(day?.machine).toHaveLength(120);
+		expect(day?.machine).not.toContain("\n");
+		expect(day?.model).toBe("fable 5");
+	});
+
+	it("leave out a presence whose machine's name is only space", () => {
+		const days = daysSaidElsewhere([
+			presence("far", { machine: " \n ", usage: usage({}) }),
+		]);
+
+		expect(days).toEqual([]);
 	});
 
 	it("leave out a session that has made no turn or says no usage", () => {

@@ -4,7 +4,8 @@
  * The one place in this package that reasons about money. Cost is
  * derived from the session logs pi already writes rather than recorded a
  * second time, so there is a single writer of the truth and the ledger
- * can be rebuilt from scratch whenever its shape changes.
+ * can be rebuilt from scratch whenever its shape changes, all but what
+ * other machines' sessions said they took, whose logs aren't here.
  *
  * The `spend` tool indexes those logs into a content-addressed store and
  * answers what was spent, grouped by repo, quest, document, model, day,
@@ -77,7 +78,7 @@ import {
 } from "../../lib/internal/spend/spend-watch.ts";
 import { budgetAsks, registerBudgetItem } from "./budget-item.ts";
 import { formatHoldings, measureQuests } from "./disk.ts";
-import { elsewhereCut, hearElsewhere } from "./elsewhere.ts";
+import { elsewhereCut, whyUnheard } from "./elsewhere.ts";
 import { fanOutView, summarizeFanOut } from "./fanout.ts";
 import { indexSessionLogs } from "./indexer.ts";
 import { claimLease, registerKeeper, stampedPass } from "./keeper.ts";
@@ -88,6 +89,7 @@ import {
 	formatIndexOutcome,
 	formatSlices,
 	formatTotal,
+	formatUnheard,
 	type IndexOutcome,
 } from "./report.ts";
 import { askedReport, type CostDetails, HELD_ELSEWHERE } from "./reports.ts";
@@ -287,6 +289,8 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 	// where the second's BEGIN lands inside the first's transaction and
 	// SQLite refuses it.
 	let indexing: ReturnType<typeof indexSessionLogs> | null = null;
+	// Why the last pass couldn't hear other machines, where it couldn't.
+	let unheard: string | undefined;
 	const indexOnce = (
 		opened: TurnStore,
 		lost: AbortSignal,
@@ -300,8 +304,9 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 			.then(async (outcome) => {
 				// Other machines' sessions write no log here, so each pass
 				// takes what they say of themselves, unless this load is
-				// ending and has closed the ledger.
-				if (!ending.signal.aborted) await hearElsewhere(opened);
+				// ending and has closed the ledger. A hearing that fails is
+				// said in the report and leaves the pass as it went.
+				if (!ending.signal.aborted) unheard = await whyUnheard(opened);
 				return outcome;
 			})
 			.finally(() => {
@@ -657,6 +662,7 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 				params.limit ?? 12,
 			);
 			if (elsewhere) sections.push(elsewhere);
+			if (unheard !== undefined) sections.push(formatUnheard(unheard));
 			const bill = await quoteBill(
 				params.period ?? BILL_PERIOD,
 				params.by,

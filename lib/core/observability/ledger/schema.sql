@@ -95,10 +95,10 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- What a session on another machine said it took on one of its days,
 -- as its presence on the mesh said it. The one table no log on this
 -- machine can give again: its turns were made, and logged, elsewhere.
--- base_turns and base_cost are what the day already held when it was
--- first heard, kept only where this machine's own logs could hold
--- those turns, so a session that moved away mid-day isn't counted twice.
-CREATE TABLE IF NOT EXISTS days_elsewhere (
+-- counted_from and counted_to are the times between which the day's
+-- turns were made, as far as what it said can tell, so the turns this
+-- machine's own logs hold of it can be taken off as it is read.
+CREATE TABLE IF NOT EXISTS days_said_elsewhere (
 	session_id TEXT NOT NULL,
 	day TEXT NOT NULL,
 	machine TEXT NOT NULL,
@@ -106,8 +106,8 @@ CREATE TABLE IF NOT EXISTS days_elsewhere (
 	model TEXT,
 	turns INTEGER NOT NULL,
 	cost REAL NOT NULL,
-	base_turns INTEGER NOT NULL,
-	base_cost REAL NOT NULL,
+	counted_from TEXT NOT NULL,
+	counted_to TEXT NOT NULL,
 	first_heard TEXT NOT NULL,
 	last_heard TEXT NOT NULL,
 	PRIMARY KEY (session_id, day)
