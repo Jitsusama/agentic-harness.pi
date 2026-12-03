@@ -510,6 +510,38 @@ describe("createGitTreeProvider", () => {
 			expect(path).toBe(join(stateDir, treeIdentity(snapshot()).key));
 		});
 
+		it.each([
+			["the lane's folder", () => join(top, "lane")],
+			["the lane's trees folder", () => stateDir],
+		])("refuses a cut through a link at %s", async (_level, at) => {
+			rmSync(at(), { recursive: true, force: true });
+			mkdirSync(join(top, "elsewhere", "trees"), { recursive: true });
+			symlinkSync(join(top, "elsewhere"), at());
+			const { provider, calls } = confinedProvider();
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(/is a link/);
+			expect(addition(calls), "nothing cut").toBeUndefined();
+		});
+
+		it("refuses a cut when the confinement's top is itself a link", async () => {
+			const linked = `${top}-linked`;
+			symlinkSync(top, linked);
+			try {
+				const fake = fakeExec(ok);
+				const provider = createGitTreeProvider({
+					exec: fake.exec,
+					stateDir: join(linked, "lane", "trees"),
+					confined: linked,
+					subvolumes: async () => false,
+				});
+
+				await expect(provider.ensure(snapshot())).rejects.toThrow(/is a link/);
+				expect(addition(fake.calls), "nothing cut").toBeUndefined();
+			} finally {
+				rmSync(linked, { force: true });
+			}
+		});
+
 		it("refuses a link leading nowhere at the tree's own name", async () => {
 			mkdirSync(stateDir);
 			symlinkSync(

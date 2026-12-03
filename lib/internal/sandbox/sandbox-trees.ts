@@ -5,13 +5,13 @@
  * fence guards.
  */
 
-import { lstatSync } from "node:fs";
+import { lstatSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { guardsGitFolder } from "../fence/fence.ts";
 import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
 import type { HeldGit } from "../fence/offload-exemption.ts";
-import { roomConfinement } from "../paths.ts";
+import { onRoom, roomConfinement, roomWorkKept } from "../paths.ts";
 import { cutTreeDir, treeRecordDir, treesHeldBy } from "../work-records.ts";
 import { ownWorktreeFolder, real, treeGit } from "./tree-git.ts";
 
@@ -139,34 +139,64 @@ export function folderGit(
  * trees the records hold for this session, as they really are. The
  * records are kept for the process by `recordedTrees`
  * (lib/internal/work-records.ts), so they aren't read for every command.
+ * On a room it names the shared work folder too, which the fence keeps
+ * read-only whole (`fence-broker-trees.ts`).
  */
 export function brokerTrees(
 	session: string | undefined,
 	namedRoot: string = cutTreeDir(),
 	namedRecords: string = treeRecordDir(),
+	room: boolean = onRoom(),
 ): BrokerTrees {
 	// As they really are, as the held trees are, so a tree is found in
 	// its folder whatever links lead there.
 	const root = real(namedRoot);
 	const records = real(namedRecords);
-	if (!session) return { root, records, held: [] };
+	const kept = roomWorkKept(namedRoot);
+	if (kept !== undefined && room) madeBeforeAnyCommand(kept);
+	const where =
+		kept === undefined ? { root, records } : { root, records, kept };
+	if (!session) return { ...where, held: [] };
 	return {
-		root,
-		records,
+		...where,
 		held: treesHeldBy(session, records)
 			.map(real)
-			.filter((tree) => laneHolds(tree, namedRoot)),
+			.filter((tree) => laneHolds(tree, namedRoot, room)),
 	};
 }
 
 /**
- * Whether the fence may grant `tree`, a held tree as it really is: off a
- * room, always; on one, only inside the lane's own trees folder, itself
- * no link, so a lane that swaps a link in at its tree's name or above
- * is granted nothing of another lane's (ISXEG8, round 000007 on #2660).
+ * Make the room's work folder, if it isn't there yet, before the first
+ * fenced command runs, so the fence keeps it read-only from that first
+ * command on and no lane can plant one of its own making there first.
  */
-function laneHolds(tree: string, namedRoot: string = cutTreeDir()): boolean {
-	if (roomConfinement(namedRoot) === undefined) return true;
+function madeBeforeAnyCommand(folder: string): void {
+	try {
+		mkdirSync(folder, { recursive: true });
+	} catch {
+		// A folder that can't be made, or a link already standing there:
+		// the cut refuses it (`confined.ts`), and nothing is bound from it.
+	}
+}
+
+/**
+ * Whether the fence may grant `tree`, a held tree as it really is: off a
+ * room, always; on one, only inside the lane's own trees folder in the
+ * room's work folder, itself no link, so a lane that swaps a link in at
+ * its tree's name or above is granted nothing of another lane's. A room
+ * whose trees aren't in its work folder, as when a link there sent them
+ * home, is granted none, unless the machine named the folder itself
+ * (`PI_WORK_ROOT`): it fails closed (ISXEG8, rounds 000007 and 000012
+ * on #2660).
+ */
+function laneHolds(
+	tree: string,
+	namedRoot: string = cutTreeDir(),
+	room: boolean = onRoom(),
+): boolean {
+	if (roomConfinement(namedRoot) === undefined) {
+		return !room || process.env.PI_WORK_ROOT !== undefined;
+	}
 	const root = resolve(namedRoot);
 	return real(root) === root && tree.startsWith(`${root}${sep}`);
 }

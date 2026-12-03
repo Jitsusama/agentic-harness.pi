@@ -23,7 +23,7 @@ import { type Exec, run } from "../../exec/index.ts";
 import { withoutCredentials } from "../../remote/index.ts";
 import { fullRefRefusal } from "../author.ts";
 import type { TreeProvider } from "../broker.ts";
-import { ownReal, realOf, wayRefused } from "../confined.ts";
+import { ownReal, wayRefused } from "../confined.ts";
 import { FETCHED_LATELY_MS, refreshStart } from "../fresh-start.ts";
 import { dropMergedBranch } from "../merged-branch.ts";
 import { oddCheckoutIn, pathsGitReadsFor } from "../odd-checkout.ts";
@@ -388,14 +388,15 @@ function laneTree(top: string, lane: string, path: string): string {
  * trees, by the real path it was made at and without forcing, since a
  * tree this cut just made holds nothing of anyone's; and say whether it
  * went. git refuses to cut into a folder holding anything, so what lies
- * there is only what this cut made.
+ * there is only what this cut made. `made` is where the one reading
+ * after the cut found it, never read again here.
  */
 async function takeOutMadeElsewhere(
 	exec: Exec,
 	checkout: string,
 	path: string,
+	made: string | undefined,
 ): Promise<string> {
-	const made = realOf(path);
 	if (made === undefined) {
 		return `The tree asked for at ${displayPath(path)} was made where it can't be followed, outside this session's own trees; find it with git worktree list in ${displayPath(checkout)} and remove it.`;
 	}
@@ -706,8 +707,12 @@ export function createGitTreeProvider(deps: {
 				if (apart) await exec("rmdir", [path]);
 				throw new Error(cutFailure(cut.stderr || cut.stdout, request));
 			}
-			if (top !== undefined && "refused" in ownReal(top, deps.stateDir, path)) {
-				throw new Error(await takeOutMadeElsewhere(exec, source.path, path));
+			const own =
+				top === undefined ? undefined : ownReal(top, deps.stateDir, path);
+			if (own !== undefined && "refused" in own) {
+				throw new Error(
+					await takeOutMadeElsewhere(exec, source.path, path, own.real),
+				);
 			}
 			return { path };
 		},

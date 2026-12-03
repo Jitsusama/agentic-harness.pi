@@ -459,14 +459,7 @@ function roomWorkRoot(
 	disk: RoomDisk,
 	uid: number | undefined,
 ): string | undefined {
-	if (!roomsOwn("state", uid)) return undefined;
-	if (!disk.isFolder(join(ROOM_ROOT, "world.git", "objects"))) return undefined;
-	if (!disk.isFolder(join(ROOM_ROOT, "trees"))) return undefined;
-	const home = disk.deviceOf(homedir());
-	const room = disk.deviceOf(ROOM_ROOT);
-	if (home === undefined || room === undefined || home === room) {
-		return undefined;
-	}
+	if (!onRoom(disk, uid)) return undefined;
 	const key = disk.laneId();
 	if (key === undefined) return undefined;
 	const lane = join(ROOM_WORK, key);
@@ -477,6 +470,35 @@ function roomWorkRoot(
 		if (disk.stands(path) && !disk.isFolder(path)) return undefined;
 	}
 	return lane;
+}
+
+/**
+ * Whether this session is a room's own, with its home off the room's
+ * disk: where its trees go in {@link ROOM_WORK}, and where, should they
+ * not, the fence grants it none of them rather than its home's
+ * (ISXEG8, round 000012 on #2660: fail closed).
+ */
+export function onRoom(
+	disk: RoomDisk = MACHINE_DISK,
+	uid: number | undefined = process.getuid?.(),
+): boolean {
+	if (!roomsOwn("state", uid)) return false;
+	if (!disk.isFolder(join(ROOM_ROOT, "world.git", "objects"))) return false;
+	if (!disk.isFolder(join(ROOM_ROOT, "trees"))) return false;
+	const home = disk.deviceOf(homedir());
+	const room = disk.deviceOf(ROOM_ROOT);
+	return home !== undefined && room !== undefined && home !== room;
+}
+
+/**
+ * The folder every lane's fence keeps read-only whole when `path`, the
+ * trees folder, lies in a room's work folder: the work folder itself,
+ * so no fenced command writes any level above a tree pi acts on, and
+ * each lane is granted write to its own trees alone (ISXEG8, round
+ * 000012 on #2660). Nothing for any other path.
+ */
+export function roomWorkKept(path: string): string | undefined {
+	return path.startsWith(`${ROOM_WORK}/`) ? ROOM_WORK : undefined;
 }
 
 /**

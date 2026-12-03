@@ -57,17 +57,21 @@ export function wayRefused(top: string, path: string): string | undefined {
  * folders alone; else why not. Whatever then acts on the tree (the cut's
  * cleanup, a release, a sweep's removal) acts on this real path, so a
  * link swapped in afterwards changes nothing it does (ISXEG8, round
- * 000007 on #2660: one rule for every act on a lane's tree).
+ * 000007 on #2660: one rule for every act on a lane's tree). A refusal
+ * carries the real path too when it was found, so whatever cleans up
+ * acts on that one reading rather than a second.
  */
 export function ownReal(
 	top: string,
 	lane: string,
 	path: string,
-): { real: string } | { refused: string } {
-	const way = wayRefused(top, lane);
-	if (way !== undefined) return { refused: way };
-	const base = realOf(top);
+): { real: string } | { refused: string; real?: string } {
 	const real = realOf(path);
+	const way = wayRefused(top, lane);
+	if (way !== undefined) {
+		return real === undefined ? { refused: way } : { refused: way, real };
+	}
+	const base = realOf(top);
 	if (base === undefined || real === undefined) {
 		return {
 			refused: `Where ${displayPath(path)} really lies can't be read, so nothing acts on it.`,
@@ -78,11 +82,12 @@ export function ownReal(
 		? { real }
 		: {
 				refused: `${displayPath(path)} really lies at ${real}, outside this session's own trees, so nothing acts on it.`,
+				real,
 			};
 }
 
 /** `path` past every link, or nothing when it can't be followed. */
-export function realOf(path: string): string | undefined {
+function realOf(path: string): string | undefined {
 	try {
 		return realpathSync(path);
 	} catch {
