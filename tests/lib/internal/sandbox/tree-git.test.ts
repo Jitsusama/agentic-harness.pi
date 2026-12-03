@@ -180,6 +180,9 @@ const NO_MONITOR = ["-c", "core.fsmonitor=false"];
  */
 const ALONE = [...NO_MONITOR, ...NOT_ENTERED];
 
+/** A status as such a git is given it. */
+const STATUS = ["status", "--ignore-submodules=dirty"];
+
 const rules = (over: Partial<GitRules> = {}): GitRules => ({
 	home,
 	fenced: false,
@@ -212,7 +215,7 @@ describe("git that pi runs outside the sandbox", () => {
 				...ALONE,
 				`--git-dir=${join(repo, ".git/worktrees/t")}`,
 				`--work-tree=${cut}`,
-				"status",
+				...STATUS,
 			],
 		});
 		const ran = await guardedExec(spawnExec(), () => rules())("git", [
@@ -346,7 +349,7 @@ describe("git that pi runs outside the sandbox", () => {
 		const fenced = rules({ fenced: true });
 
 		expect(gitRun(guarded, ["status"], fenced)).toEqual({
-			args: [...ALONE, "status"],
+			args: [...ALONE, ...STATUS],
 		});
 		expect(
 			gitRun(repository("notes"), ["status"], fenced),
@@ -391,7 +394,7 @@ describe("git that pi runs outside the sandbox", () => {
 			[worldTree, "a World tree in the room's trees"],
 		] as const) {
 			expect(gitRun(path, ["status"], fenced), what).toEqual({
-				args: [...ALONE, "status"],
+				args: [...ALONE, ...STATUS],
 			});
 		}
 		expect(
@@ -415,14 +418,14 @@ describe("git that pi runs outside the sandbox", () => {
 		await git(world, "worktree", "add", "-q", "--detach", lane);
 		const fenced = rules({ fenced: true, room });
 		expect(gitRun(world, ["status"], fenced), "World's repository").toEqual({
-			args: [...ALONE, "status"],
+			args: [...ALONE, ...STATUS],
 		});
 		expect(gitRun(lane, ["status"], fenced), "a tree of it").toEqual({
 			args: [
 				...ALONE,
 				`--git-dir=${join(world, ".git", "worktrees", "src")}`,
 				`--work-tree=${lane}`,
-				"status",
+				...STATUS,
 			],
 		});
 		for (const [where, what] of [
@@ -480,7 +483,7 @@ describe("git that pi runs outside the sandbox", () => {
 			"no door where ~/src holds no checkout of its name",
 		).toBe(true);
 		expect(gitRun(door, ["status"], fenced), "the door itself runs").toEqual({
-			args: [...ALONE, "status"],
+			args: [...ALONE, ...STATUS],
 		});
 		expect(
 			withoutDoor("refused" in refused ? refused.refused : "").startsWith(

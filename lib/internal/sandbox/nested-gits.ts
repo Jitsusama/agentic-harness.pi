@@ -21,12 +21,20 @@
  * command could have made, and git won't run. A submodule's own index
  * is read the same way, since git goes on down.
  *
- * Where nothing is entered, git is also told not to go looking
- * (`NOT_ENTERED`), which covers a repository put there between this
- * reading and git's start for the commands those settings reach. They
- * don't reach `add`, so an `add` is told to leave out each gitlink's
- * folder that stood empty (`leavingOut`): nothing of the outer
- * repository's is in one, and git then never looks there.
+ * Everything here is read as git reads it, or git doesn't run: a name
+ * that isn't text, an index that isn't one plain file, a `.git` file in
+ * any shape but the one git writes each count as unread, since a
+ * reading that differs from git's is a way through.
+ *
+ * The look and git's start are two moments, and a command can put a
+ * repository there between them. That is narrowed, not closed. Where
+ * nothing is entered git is told not to go looking (`NOT_ENTERED`); a
+ * `.gitmodules` in the working folder outranks that setting, so the
+ * commands that take it as an option are given the option, and an
+ * `add` or a `status` is told to leave out each gitlink's folder that
+ * stood empty (`keptOut`): nothing of the outer repository's is in
+ * one, and git then never looks there. `describe --dirty` and `stash`
+ * take neither.
  *
  * The gitlinks are read with git itself and kept while the index file
  * stands unchanged, since listing a large index takes seconds; what
@@ -35,9 +43,9 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { readPlain } from "../../core/work/plain-file.ts";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
+import { readPlainSaying } from "../../core/work/plain-file.ts";
 import { errnoOf } from "../files/errno.ts";
 
 /**
@@ -54,12 +62,27 @@ const LISTING_MS = 60_000;
 /**
  * Git's listing of an index, cut to its gitlinks before it reaches pi:
  * an index of millions of entries is hundreds of megabytes otherwise.
- * A git that fails says so on a line no entry can be, since each starts
- * with its mode.
+ * Git ends each entry with a NUL and spells its name as it is, so the
+ * two are swapped for grep to read an entry as a line, a newline in a
+ * name arriving as a NUL, which grep is told to take as text. A git
+ * that fails says so on a line no entry can be, since each starts with
+ * its mode.
  */
-const LISTING = `{ git "$@" || echo FAILED; } | LC_ALL=C grep -e '^160000 ' -e '^FAILED$'`;
+const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -e '^160000 ' -e '^FAILED$'`;
 
-/** Git's own listing, with this process's environment. */
+/** Bytes as the text they spell, or nothing where they spell none. */
+function textOf(bytes: Uint8Array): string | undefined {
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Git's own listing, with this process's environment: the whole index
+ * by names from the top, whatever folder pi stands in.
+ */
 const listed: Gitlinks = (naming) => {
 	const ran = spawnSync(
 		"sh",
@@ -70,29 +93,28 @@ const listed: Gitlinks = (naming) => {
 			"--no-pager",
 			"-c",
 			"core.fsmonitor=false",
-			"-c",
-			"core.quotepath=false",
 			...naming,
 			"ls-files",
 			"--stage",
+			"--full-name",
+			"-z",
+			"--",
+			":/",
 		],
-		{
-			encoding: "utf8",
-			timeout: LISTING_MS,
-			stdio: ["ignore", "pipe", "ignore"],
-		},
+		{ timeout: LISTING_MS, stdio: ["ignore", "pipe", "ignore"] },
 	);
 	// grep answers 1 when no line matched: git ran and named none.
 	if (ran.status === 1) return [];
 	if (ran.status !== 0) return undefined;
+	// A name that isn't text can't be looked for as git will look for it.
+	const text = textOf(ran.stdout);
+	if (text === undefined) return undefined;
 	const paths: string[] = [];
-	for (const line of ran.stdout.split("\n")) {
+	for (const line of text.split("\n")) {
 		if (line === "") continue;
 		const tab = line.indexOf("\t");
-		// A name git quotes, one holding a newline or a quote, isn't read
-		// back here, so the index counts as unread.
-		if (tab < 0 || line[tab + 1] === '"') return undefined;
-		paths.push(line.slice(tab + 1));
+		if (tab < 0) return undefined;
+		paths.push(line.slice(tab + 1).replaceAll("\0", "\n"));
 	}
 	return paths;
 };
@@ -103,13 +125,32 @@ const KEPT = 256;
 /** The gitlinks last read from each index, with the index file as it stood. */
 const kept = new Map<string, { stamp: string; links: readonly string[] }>();
 
-/** The index file as it stands: a write of any kind changes this. */
-function stampOf(index: string): string {
+/**
+ * The index file as it stands, which a write of any kind changes;
+ * `absent` where there is none, and nothing where what stands there
+ * isn't a plain file or can't be looked at: git reads an index through
+ * a link, and a link's own stamp says nothing of what it leads to.
+ */
+function stampOf(index: string): string | undefined {
 	try {
 		const found = lstatSync(index, { bigint: true });
+		if (!found.isFile()) return undefined;
 		return `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`;
+	} catch (error) {
+		const code = errnoOf(error);
+		return code === "ENOENT" || code === "ENOTDIR" ? "absent" : undefined;
+	}
+}
+
+/**
+ * Whether the index in `gitDir` may keep its entries in a file beside
+ * it (a split index), which the index file's stamp says nothing of.
+ */
+function split(gitDir: string): boolean {
+	try {
+		return readdirSync(gitDir).some((name) => name.startsWith("sharedindex."));
 	} catch {
-		return "absent";
+		return true;
 	}
 }
 
@@ -124,8 +165,10 @@ function gitlinksOf(
 ): readonly string[] | undefined {
 	const index = join(gitDir, "index");
 	const stamp = stampOf(index);
+	if (stamp === undefined) return undefined;
 	// No index holds no entry, and git would make one to list it.
 	if (stamp === "absent") return [];
+	if (split(gitDir)) return list(naming);
 	const last = kept.get(index);
 	if (last?.stamp === stamp) return last.links;
 	const links = list(naming);
@@ -148,6 +191,35 @@ function inside(path: string, folder: string): boolean {
 	);
 }
 
+/** The most of a `.git` file that is read: git's own paths are shorter. */
+const GITFILE_MOST = 4096;
+
+/**
+ * Where the `.git` file in `folder` leads git, links followed as the
+ * system follows them, or nothing where it isn't in the one shape git
+ * writes: `gitdir: `, a path of text, and at most a newline. Git takes
+ * the path as it is spelled, a leading space included, and a `..` in
+ * it after whatever link comes before, so nothing here trims or
+ * shortens it.
+ */
+function ledTo(folder: string): string | undefined {
+	const read = readPlainSaying(join(folder, ".git"), GITFILE_MOST, "latin1");
+	if (read.kind !== "plain" || read.text.length >= GITFILE_MOST) {
+		return undefined;
+	}
+	const spelled = /^gitdir: ([^\n\r\0]+)\n?$/.exec(read.text)?.[1];
+	if (spelled === undefined) return undefined;
+	const named = textOf(Buffer.from(spelled, "latin1"));
+	if (named === undefined) return undefined;
+	try {
+		return realpathSync.native(
+			named.startsWith("/") ? named : `${folder}/${named}`,
+		);
+	} catch {
+		return undefined;
+	}
+}
+
 /**
  * What stands at a gitlink's folder: nothing git would enter, a
  * submodule whose git folder lies in `modules`, or anything else.
@@ -167,14 +239,8 @@ function standsAt(
 		return code === "ENOENT" || code === "ENOTDIR" ? "empty" : "other";
 	}
 	if (!file || modules === undefined) return "other";
-	const named = /^gitdir: (.+)$/m.exec(readPlain(dotGit) ?? "")?.[1];
-	if (!named) return "other";
-	try {
-		const gitDir = realpathSync(resolve(folder, named.trim()));
-		return inside(gitDir, modules) ? { gitDir } : "other";
-	} catch {
-		return "other";
-	}
+	const gitDir = ledTo(folder);
+	return gitDir !== undefined && inside(gitDir, modules) ? { gitDir } : "other";
 }
 
 /** How many submodules are read before git is refused rather than read on. */
@@ -196,25 +262,55 @@ export const NOT_ENTERED = [
 ] as const;
 
 /** Git's options that take the word after them as their value. */
-const TAKES_A_WORD = new Set(["-C", "-c"]);
+const TAKES_A_WORD = new Set([
+	"-C",
+	"-c",
+	"--git-dir",
+	"--work-tree",
+	"--namespace",
+]);
+
+/** The commands whose every word after the options is a pathspec. */
+const TAKES_ONLY_PATHS = new Set(["add", "status"]);
+
+/** The commands that take, as an option, what `.gitmodules` can't outrank. */
+const TAKES_THE_OPTION = new Set([
+	"status",
+	"diff",
+	"diff-index",
+	"diff-files",
+]);
 
 /**
- * `args` with each of `empty`, folders from the repository's top, left
- * out of what an `add` looks at; any other command's as they are. Each
- * is named from the top and as it is spelled, whatever folder git runs
- * in and whatever the name holds.
+ * `args` as git is given them so it stays out of what stood empty at
+ * the look: an `add` or a `status` leaves out each of `empty`, folders
+ * from the repository's top, named from the top and as spelled,
+ * whatever folder git runs in; and where git enters no submodule at
+ * all (`entered` false), the commands that take the option are told to
+ * pass by what a submodule's folder holds. Any other command's are as
+ * they were.
  */
-export function leavingOut(
+export function keptOut(
 	args: readonly string[],
 	empty: readonly string[],
+	entered: boolean,
 ): readonly string[] {
 	let at = 0;
 	while (at < args.length && args[at]?.startsWith("-")) {
 		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
 	}
-	if (args[at] !== "add" || empty.length === 0) return args;
+	const command = args[at] ?? "";
+	const told =
+		!entered && TAKES_THE_OPTION.has(command)
+			? [
+					...args.slice(0, at + 1),
+					"--ignore-submodules=dirty",
+					...args.slice(at + 1),
+				]
+			: args;
+	if (!TAKES_ONLY_PATHS.has(command) || empty.length === 0) return told;
 	const out = empty.map((path) => `:(exclude,literal,top)${path}`);
-	return args.includes("--", at) ? [...args, ...out] : [...args, "--", ...out];
+	return told.includes("--", at) ? [...told, ...out] : [...told, "--", ...out];
 }
 
 /** The repository pi's git is about to run in. */
@@ -246,10 +342,10 @@ export function nestedGits(
 	list: Gitlinks = listed,
 ):
 	| { readonly entered: boolean; readonly empty: readonly string[] }
-	| { readonly refused: string } {
+	| { readonly refused: string; readonly curable?: true } {
 	const { top, modules } = outer;
 	const unread = {
-		refused: `${top}'s index couldn't be read for the repositories inside it, or names one in a way git quotes, so git won't run there for pi outside the sandbox: git would start in each, with settings a sandboxed command can write.`,
+		refused: `${top}'s index couldn't be read for the repositories inside it: it isn't one plain file, git failed to list it, or it names a folder in a way that isn't text. So git won't run there for pi outside the sandbox: git would start in each, with settings a sandboxed command can write.`,
 	};
 	const waiting = [
 		{ at: top, gitDir: outer.gitDir, naming: outer.naming, under: "" },
@@ -278,6 +374,7 @@ export function nestedGits(
 					? " A submodule of your own is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)."
 					: "";
 				return {
+					curable: true,
 					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. Remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).${absorb}`,
 				};
 			}

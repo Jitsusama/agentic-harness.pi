@@ -13,6 +13,7 @@ import {
 	realpathSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -57,6 +58,9 @@ const fenced = (): GitRules => ({ home, fenced: true, trees });
 
 /** What a held git is given first where it enters no repository. */
 const ALONE = ["-c", "core.fsmonitor=false", ...NOT_ENTERED];
+
+/** A status as such a git is given it. */
+const STATUS = ["status", "--ignore-submodules=dirty"];
 
 /** Whether the planted program ran. */
 const ran = () => existsSync(join(home, "ran"));
@@ -147,14 +151,14 @@ describe("a repository a command made inside the one git runs in", () => {
 		await planted(join(repo, "inner"));
 
 		expect(gitRun(repo, ["status"], fenced()), "not in the index").toEqual({
-			args: [...ALONE, "status"],
+			args: [...ALONE, ...STATUS],
 		});
 
 		await git(repo, "add", "inner");
 		rmSync(join(repo, "inner", ".git"), { recursive: true });
 
 		expect(gitRun(repo, ["status"], fenced()), "named, and empty").toEqual({
-			args: [...ALONE, "status"],
+			args: [...ALONE, ...STATUS, "--", ":(exclude,literal,top)inner"],
 		});
 	});
 
@@ -170,24 +174,88 @@ describe("a repository a command made inside the one git runs in", () => {
 		expect("refused" in run && run.refused).not.toContain("`x`");
 	});
 
-	it("counts an index as unread where it names a folder git quotes", async () => {
-		await planted(join(repo, 'in"ner'));
-		await git(repo, "add", 'in"ner');
+	it("is found under a name git would quote, a newline in it too", async () => {
+		const name = 'in"\nner';
+		await planted(join(repo, name));
+		await git(repo, "add", name);
 
-		expect(gitRun(repo, ["status"], fenced())).toMatchObject({
+		const run = gitRun(repo, ["status"], fenced());
+
+		expect("refused" in run && run.refused).toContain(
+			"holds a repository of its own, in a folder",
+		);
+	});
+
+	// Council 000002 on #2670: a name that isn't text came back as another.
+	it("counts an index as unread where it names a folder that isn't text", async () => {
+		const name = Buffer.concat([
+			Buffer.from(`${repo}/in`),
+			Buffer.from([0xff]),
+			Buffer.from("ner"),
+		]);
+		await planted(join(repo, "inner"));
+		renameSync(join(repo, "inner"), name);
+		await git(repo, "add", "-A");
+
+		const run = gitRun(repo, ["status"], fenced());
+
+		expect(run).toEqual({
+			top: repo,
 			refused: expect.stringContaining("couldn't be read"),
 		});
 	});
 
+	// The same round: from a folder below the top git listed only that folder.
+	it("is found from whatever folder pi stands in", async () => {
+		const cut = join(trees, "t");
+		await git(repo, "worktree", "add", "-q", "--detach", cut);
+		await planted(join(cut, "inner"));
+		await git(cut, "add", "inner");
+		mkdirSync(join(cut, "below"));
+		const stood = process.cwd();
+		process.chdir(join(cut, "below"));
+		try {
+			expect(gitRun(cut, ["status"], fenced())).toMatchObject({
+				refused: expect.stringContaining("a repository of its own at inner,"),
+			});
+		} finally {
+			process.chdir(stood);
+		}
+	});
+
+	// The same round: an index behind a link kept the link's own stamp.
+	it("counts an index as unread where it is a link", async () => {
+		const cut = join(trees, "t");
+		await git(repo, "worktree", "add", "-q", "--detach", cut);
+		const index = join(repo, ".git", "worktrees", "t", "index");
+		renameSync(index, join(home, "moved-index"));
+		symlinkSync(join(home, "moved-index"), index);
+
+		expect(gitRun(cut, ["status"], fenced())).toEqual({
+			top: cut,
+			refused: expect.stringContaining("isn't one plain file"),
+		});
+	});
+
 	it("isn't entered by a git whose arguments pi made before it was there", async () => {
-		const run = gitRun(repo, ["status"], fenced());
-		if ("refused" in run) throw new Error(run.refused);
 		await planted(join(repo, "inner"));
+		renameSync(join(repo, "inner"), join(home, "held-back"));
+		// A .gitmodules in the working folder outranks the setting.
+		writeFileSync(
+			join(repo, ".gitmodules"),
+			'[submodule "x"]\n\tpath = inner\n\turl = ./inner\n\tignore = none\n',
+		);
+		const runs = [["status"], ["status", "--porcelain=v2"], ["diff"]].map(
+			(args) => gitRun(repo, args, fenced()),
+		);
+		renameSync(join(home, "held-back"), join(repo, "inner"));
 		await git(repo, "add", "inner");
 
-		for (const command of ["status", "diff"]) {
+		for (const run of runs) {
+			if ("refused" in run) throw new Error(run.refused);
 			stale(join(repo, "inner"));
-			spawnSync("git", [...run.args.slice(0, -1), command], { cwd: repo });
+			const done = spawnSync("git", [...run.args], { cwd: repo });
+			expect(done.status, String(done.stderr)).toBe(0);
 		}
 
 		expect(ran(), "the planted program").toBe(false);
@@ -201,21 +269,31 @@ describe("a repository a command made inside the one git runs in", () => {
 		renameSync(join(inner, ".git"), join(home, "held-back"));
 		mkdirSync(join(repo, "below"));
 		const run = gitRun(repo, ["add", "-A"], fenced());
+		const status = gitRun(repo, ["status"], fenced());
 		if ("refused" in run) throw new Error(run.refused);
+		if ("refused" in status) throw new Error(status.refused);
 		renameSync(join(home, "held-back"), join(inner, ".git"));
+		writeFileSync(
+			join(repo, ".gitmodules"),
+			'[submodule "x"]\n\tpath = in ner\n\turl = ./x\n\tignore = none\n',
+		);
+		await git(repo, "add", ".gitmodules");
 
 		for (const cwd of [repo, join(repo, "below")]) {
 			stale(inner);
 			writeFileSync(join(repo, "new"), `${cwd}\n`);
 			const added = spawnSync("git", [...run.args], { cwd });
 			expect(added.status, String(added.stderr)).toBe(0);
+			stale(inner);
+			const read = spawnSync("git", [...status.args], { cwd });
+			expect(read.status, String(read.stderr)).toBe(0);
 		}
 
 		expect(ran(), "the planted program").toBe(false);
 		expect(
 			await git(repo, "diff", "--cached", "--name-only"),
 			"the rest is added as asked",
-		).toBe("in ner\nnew");
+		).toBe(".gitmodules\nin ner\nnew");
 	});
 });
 
@@ -266,6 +344,39 @@ describe("a submodule as git checks one out", () => {
 		});
 	});
 
+	// Council 000002 on #2670: a looser reading than git's was a way through.
+	it("isn't taken where its .git file isn't as git writes one", async () => {
+		await submodule(repo, "sub");
+		const kept = join(repo, ".git", "modules", "sub");
+		const elsewhere = join(home, ".cache", "a", "b");
+		mkdirSync(elsewhere, { recursive: true });
+		symlinkSync(elsewhere, join(repo, "sub", "link"));
+		const shapes = {
+			"a space before the path": `gitdir:  ${kept}\n`,
+			"a line before it": `gitdir: \ngitdir: ${kept}\n`,
+			"a line after it": `gitdir: ${kept}\nmore\n`,
+			"a link, then back out of it": "gitdir: link/../../.git/modules/sub\n",
+			"a path that isn't text": Buffer.concat([
+				Buffer.from("gitdir: "),
+				Buffer.from([0xff]),
+				Buffer.from("/../../.git/modules/sub\n"),
+			]),
+			"more than git's own are long": `gitdir: ${"./".repeat(2100)}../.git/modules/sub\n`,
+		};
+		mkdirSync(join(repo, "sub", "\ufffd"));
+
+		for (const [shape, text] of Object.entries(shapes)) {
+			writeFileSync(join(repo, "sub", ".git"), text);
+			expect(gitRun(repo, ["status"], fenced()), shape).toMatchObject({
+				refused: expect.stringContaining("a repository of its own at sub,"),
+			});
+		}
+		writeFileSync(join(repo, "sub", ".git"), "gitdir: ../.git/modules/sub\n");
+		expect(gitRun(repo, ["status"], fenced()), "as git writes it").toEqual({
+			args: ["-c", "core.fsmonitor=false", "status"],
+		});
+	});
+
 	it("has its own index read, since git goes on down", async () => {
 		await submodule(repo, "sub");
 		await planted(join(repo, "sub", "deep"));
@@ -310,6 +421,17 @@ describe("the reading of an index's gitlinks", () => {
 		await git(repo, "add", "new");
 		nestedGits(outer(), list);
 		expect(asked(), "an index written").toBe(2);
+	});
+
+	// Council 000002 on #2670: a split index keeps its entries elsewhere.
+	it("is made every time where the index is split", () => {
+		const { list, asked } = counted([]);
+		writeFileSync(join(repo, ".git", "sharedindex.0000"), "");
+
+		nestedGits(outer(), list);
+		nestedGits(outer(), list);
+
+		expect(asked()).toBe(2);
 	});
 
 	it("leaves each folder to be looked at every time", async () => {

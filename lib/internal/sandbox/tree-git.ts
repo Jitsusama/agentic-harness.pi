@@ -54,12 +54,7 @@ import {
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
 import { landsAt } from "./leads-to.ts";
-import {
-	leavingOut,
-	NOT_ENTERED,
-	nestedGits,
-	type Outer,
-} from "./nested-gits.ts";
+import { keptOut, NOT_ENTERED, nestedGits, type Outer } from "./nested-gits.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -293,9 +288,11 @@ function outside(args: readonly string[]): GitRun {
 function alone(outer: Outer, args: readonly string[]): GitRun {
 	const nested = nestedGits(outer);
 	if ("refused" in nested) {
-		return { top: outer.top, refused: nested.refused, curable: true };
+		return nested.curable
+			? { top: outer.top, refused: nested.refused, curable: true }
+			: { top: outer.top, refused: nested.refused };
 	}
-	const told = leavingOut(args, nested.empty);
+	const told = keptOut(args, nested.empty, nested.entered);
 	return nested.entered
 		? outside(told)
 		: { args: [...OUTSIDE_SETTINGS, ...NOT_ENTERED, ...told] };
