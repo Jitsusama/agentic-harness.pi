@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	addressesOf,
 	answeringTo,
+	heldElsewhereIn,
 	isAddress,
 	namedAtStart,
 	olderAddresses,
@@ -33,6 +34,49 @@ describe("what can be a peer's address", () => {
 	it("refuses what has no address's shape", () => {
 		expect(isAddress("need"), "too short").toBe(false);
 		expect(isAddress("send-it-to-ZZ9ZZZ"), "a phrase").toBe(false);
+	});
+});
+
+describe("the node's word that a session elsewhere holds an address", () => {
+	const said =
+		"Your message 1796286610003-5UTLKM-1-93f450e9 wasn't taken: signed as 5UTLKM, which a session on another machine answers to.";
+
+	it("names the address, from the node, in any of its names", () => {
+		expect(heldElsewhereIn({ from: "mycelium@optimus", text: said })).toBe(
+			"5UTLKM",
+		);
+		expect(heldElsewhereIn({ from: "machine", text: said })).toBe("5UTLKM");
+		expect(
+			heldElsewhereIn({
+				from: "Mycelium@optimus",
+				text: said.replace("5UTLKM,", "5utlkm,"),
+			}),
+			"in capitals, whatever it wrote",
+		).toBe("5UTLKM");
+	});
+
+	it("is nothing from a peer, or of words that say something else", () => {
+		expect(heldElsewhereIn({ from: "WCJQSG", text: said }), "a peer").toBe(
+			undefined,
+		);
+		expect(
+			heldElsewhereIn({ from: "github@optimus", text: said }),
+			"a receptor",
+		).toBe(undefined);
+		expect(
+			heldElsewhereIn({
+				from: "mycelium@optimus",
+				text: "signed as 5UTLKM, which a session here answers to",
+			}),
+			"another refusal",
+		).toBe(undefined);
+		expect(
+			heldElsewhereIn({
+				from: "mycelium@optimus",
+				text: "signed as person, which a session on another machine answers to",
+			}),
+			"no peer's address",
+		).toBe(undefined);
 	});
 });
 

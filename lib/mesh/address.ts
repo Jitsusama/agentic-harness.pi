@@ -114,6 +114,37 @@ export function isAddress(by: string): boolean {
 	return isAddressShaped(by) && lower !== FROM_PERSON && lower !== FROM_MACHINE;
 }
 
+/**
+ * How the node names itself when it says what it refused a lane on a
+ * room, as `mycelium@optimus`, or the machine's own name.
+ */
+const NODE_SPEAKS = /^(?:mycelium@[A-Za-z0-9.-]+|machine)$/i;
+
+/** What the node says of a message it refused for signing as another's. */
+const HELD_ELSEWHERE =
+	/\bsigned as ([A-Za-z0-9]{6,8}), which a session on another machine answers to\b/;
+
+/**
+ * The address the node says a session on another machine answers to,
+ * when `message` is its word that it refused one signed with it; else
+ * nothing. A room links only to some machines, so a second lane of a
+ * quest may not see the session already holding the quest's address,
+ * and signs with it: on 3 December optimus's node refused DC1DC38C's
+ * words as 5UTLKM's from 04:00. Taken only from the node's names: a
+ * planted file could at worst make a lane sign as itself, which every
+ * peer can always do.
+ */
+export function heldElsewhereIn(message: {
+	readonly from: string;
+	readonly text: string;
+}): string | undefined {
+	if (!NODE_SPEAKS.test(message.from)) return undefined;
+	const address = HELD_ELSEWHERE.exec(message.text)?.[1];
+	return address === undefined || !isAddress(address)
+		? undefined
+		: address.toUpperCase();
+}
+
 /** The address a quest gives a peer: its id's last six letters. */
 export function questAddress(questId: string): string {
 	return (questId.split("-").pop() ?? questId).toUpperCase();
