@@ -1171,17 +1171,23 @@ function presenceFrom(value: unknown): Presence | undefined {
 
 /**
  * The jobs a presence says it waits on, each held to a wait's shape
- * with its label on one line, or nothing when none is well formed.
+ * with its label on one line and only the times that read as times, or
+ * nothing when none is well formed.
  */
 function waitsSaid(value: unknown): { waits?: readonly JobWait[] } {
 	if (!Array.isArray(value)) return {};
 	const waits = value.filter(isJobWait).map(({ job, label, since, until }) => ({
 		job,
 		label: oneLine(label),
-		...(since !== undefined ? { since } : {}),
-		...(until !== undefined ? { until } : {}),
+		...(readsAsTime(since) ? { since } : {}),
+		...(readsAsTime(until) ? { until } : {}),
 	}));
 	return waits.length > 0 ? { waits } : {};
+}
+
+/** Whether a wait's time is one a reader can place. */
+function readsAsTime(time: string | undefined): time is string {
+	return time !== undefined && Number.isFinite(Date.parse(time));
 }
 
 /** Whether a value is one of the fence kinds a presence says. */

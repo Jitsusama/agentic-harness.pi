@@ -15,8 +15,9 @@
  * produces is on disk. So only the person stopping the job stops the
  * round; a session ending stops the watching and nothing else. For the
  * same reason a move to a host carries the watching: it is written down
- * as the run and its reviewers, and the host watches on under the same
- * job id.
+ * as the run, its reviewers and when it started, and the host watches on
+ * under the same job id, so the session's running note says it has run
+ * since it started rather than since it was taken up.
  */
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
@@ -57,6 +58,8 @@ export interface StartedRound extends RoundReading {
 	/** The round's reviewers, by id, written down when a move carries it. */
 	readonly participants?: readonly string[];
 	readonly pollMs?: number;
+	/** When the round started, in ms since the epoch; now, by default. */
+	readonly startedAt?: number;
 }
 
 /** A round's watch as a move writes it down. */
@@ -65,6 +68,8 @@ interface CarriedRound extends CarriedWork {
 	readonly runId: string;
 	readonly label: string;
 	readonly participants: readonly string[];
+	/** When the round started; a move written before this said it has none. */
+	readonly startedAt?: number;
 }
 
 /** What a move carries of a round's watch, or nothing once it has ended. */
@@ -72,6 +77,7 @@ function carryOf(
 	runId: string,
 	label: string,
 	participants: readonly string[] | undefined,
+	startedAt: number | undefined,
 	under: () => { readonly ended: boolean; stop(): void } | undefined,
 ): JobCarry | undefined {
 	if (participants === undefined) return undefined;
@@ -84,6 +90,7 @@ function carryOf(
 						runId,
 						label,
 						participants,
+						...(startedAt === undefined ? {} : { startedAt }),
 					} satisfies CarriedRound),
 		handed: () => under()?.stop(),
 	};
@@ -98,6 +105,7 @@ export function watchStartedRound(round: StartedRound): Job | undefined {
 		round.runId,
 		round.label,
 		round.participants,
+		round.startedAt ?? Date.now(),
 		() => watching,
 	);
 	const job = host.start({
@@ -185,6 +193,17 @@ function isCarriedRound(work: CarriedWork): work is CarriedRound {
 }
 
 /**
+ * When carried work says its round started, or nothing where it says no
+ * time: the watch is still taken up, and its note says it since then.
+ */
+function startOf(work: CarriedWork): number | undefined {
+	const { startedAt } = work;
+	return typeof startedAt === "number" && Number.isFinite(startedAt)
+		? startedAt
+		: undefined;
+}
+
+/**
  * Watch on, here, the round a move carried in, under the job id it had;
  * nothing when the work is not a round's watch this version can read.
  */
@@ -201,6 +220,7 @@ export function takeUpRound(
 		work.runId,
 		work.label,
 		work.participants,
+		startOf(work),
 		() => watching,
 	);
 	return {
