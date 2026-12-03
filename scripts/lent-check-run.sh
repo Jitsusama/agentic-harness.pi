@@ -10,7 +10,9 @@
 #
 # BASE is the commit the change was cut from, which the lender fetches
 # with the commit's history. node and pnpm come from nixpkgs, gcc for the
-# sandbox tests' native helper, and the dependencies from the network,
+# sandbox tests' native helper, git too, since a lender's own can be too
+# old for the merge gate's tests (2.39.5 on 3 December, which has no
+# `merge-tree --write-tree`), and the dependencies from the network,
 # there. Biome is the merge gate's own to run, and the browser lane wants
 # a Chrome no lender has, so neither runs here.
 set -euo pipefail
@@ -19,7 +21,7 @@ base=${1:?lent-check-run.sh BASE}
 
 if [[ -z ${LENT_CHECK_INSIDE:-} ]]; then
   LENT_CHECK_INSIDE=1 exec nix shell --option tarball-ttl 86400 \
-    nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc -c bash "$0" "$base"
+    nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c bash "$0" "$base"
 fi
 
 # A base the lender can't read would choose no tests, so it ends the run.
