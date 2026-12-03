@@ -198,7 +198,7 @@ describe("waiting for our own council", () => {
 		// Quoted on, the rule carries its words and when he said them
 		// (5HJZ8Z's finding, 3 December).
 		expect(text).toContain(
-			'Joel, 17 November: "we must run our own reviews on everything before asking for reviews from others"',
+			'Joel, 17 November: \\"we must run our own reviews on everything before asking for reviews from others\\"',
 		);
 	});
 
