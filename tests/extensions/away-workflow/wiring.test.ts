@@ -317,6 +317,22 @@ describe("a session on a room", () => {
 		expect(isAway(), "a typed line leaves a room away").toBe(true);
 	});
 
+	it("comes back when told, until a session starts there again", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		aSecondLater();
+		await room.fire("input", { text: "I'm back", source: "interactive" });
+
+		await room.sayBack();
+		const back = isAway();
+		resetAway();
+		await activate().fire("session_start");
+
+		expect(back, "saying back ends a room's absence").toBe(false);
+		expect(isAway(), "the room's next session goes away again").toBe(true);
+	});
+
 	it("stays at hand on a machine a person sits at", async () => {
 		const desk = activate();
 
