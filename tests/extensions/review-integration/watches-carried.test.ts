@@ -243,7 +243,11 @@ describe("a checks watch through a move", () => {
 });
 
 describe("a round's watch through a move", () => {
-	function watching(startedAt: number | undefined = 1000) {
+	// Given as a field, since a default argument would stand in for an
+	// undefined start and hide the case without one.
+	function watching(
+		{ startedAt }: { startedAt?: number } = { startedAt: 1000 },
+	) {
 		const host = recordingHost();
 		const stops: string[] = [];
 		watchStartedRound({
@@ -264,7 +268,9 @@ describe("a round's watch through a move", () => {
 	it("writes down when it was watched from where it is given no start, or one that is no time", () => {
 		for (const given of [undefined, Number.NaN]) {
 			const before = Date.now();
-			const { specs } = watching(given);
+			const { specs } = watching(
+				given === undefined ? {} : { startedAt: given },
+			);
 			const started = specs[0]?.carry?.what()?.startedAt;
 			expect(started, String(given)).toBeGreaterThanOrEqual(before);
 			expect(started, String(given)).toBeLessThanOrEqual(Date.now());
