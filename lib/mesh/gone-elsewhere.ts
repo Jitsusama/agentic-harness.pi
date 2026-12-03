@@ -15,7 +15,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { sessionRealm } from "../internal/machine/realm.ts";
 import { isRecord } from "../internal/record.ts";
 
@@ -31,11 +31,22 @@ export interface GoneElsewhere {
 }
 
 /**
- * The node's claims folder for the session's realm: the machine's own
- * realm keeps its state in `mycelium`, and another in `mycelium/<name>`,
- * as core starts each realm's node.
+ * The variable a machine whose node runs as an account of its own names
+ * that node's claims folder in, its realm already applied: a room's node
+ * keeps its state under its own home, which the worker's lanes can't
+ * read, so they would find no session gone (KP0L6A, 3 December).
+ */
+export const CLAIMS_VARIABLE = "MYCELIUM_CLAIMS";
+
+/**
+ * The node's claims folder for the session's realm: the one the machine
+ * names in {@link CLAIMS_VARIABLE} where it is an absolute path, and
+ * otherwise the machine's own realm keeps its state in `mycelium`, and
+ * another in `mycelium/<name>`, as core starts each realm's node.
  */
 export function nodeClaims(env: NodeJS.ProcessEnv = process.env): string {
+	const named = env[CLAIMS_VARIABLE];
+	if (named && isAbsolute(named)) return named;
 	const state = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
 	const realm = sessionRealm(env);
 	return join(
