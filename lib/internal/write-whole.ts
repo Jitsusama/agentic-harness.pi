@@ -535,6 +535,9 @@ export function clearWriting(dir: string, before: number): void {
 	const writing = join(dir, WRITING);
 	let names: string[] = [];
 	try {
+		// A linked .writing is never swept, as it is never written to, so
+		// a sweep deletes nothing it leads to.
+		if (!lstatSync(writing).isDirectory()) return;
 		names = readdirSync(writing);
 	} catch {
 		return;

@@ -167,13 +167,12 @@ describe("the machines kept", () => {
 	it.skipIf(process.getuid?.() === 0)(
 		"still writes where its folder can't be listed for the sweep",
 		async () => {
-			const folder = join(scratch, "session-ending");
-			mkdirSync(folder, { recursive: true });
-			chmodSync(folder, 0o300);
+			mkdirSync(staging, { recursive: true });
+			chmodSync(staging, 0o300);
 			try {
 				await rememberMachines(file, ["optimus"]);
 			} finally {
-				chmodSync(folder, 0o700);
+				chmodSync(staging, 0o700);
 			}
 
 			expect(kept()).toEqual(["optimus"]);
