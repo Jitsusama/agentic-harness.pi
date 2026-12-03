@@ -8,6 +8,7 @@
 -- take bound parameters. A turn's quest is its own where the scan said and its
 -- session's where it did not, the same rule questOf() writes in
 -- store.ts.
+DROP VIEW IF EXISTS spend_elsewhere;
 DROP VIEW IF EXISTS compaction_moments;
 DROP VIEW IF EXISTS runs;
 DROP VIEW IF EXISTS cycles;
@@ -153,3 +154,20 @@ FROM turn_facts AS f
 JOIN turns AS t ON t.digest = f.digest
 LEFT JOIN next_turn AS nx ON nx.digest = f.digest
 WHERE f.kind = 'compaction';
+
+-- What sessions on other machines took, a row a session and day, as
+-- each said it on the mesh, less what the day held when first heard
+-- where this machine's logs hold that. A session whose log has turns
+-- here from after it was first heard elsewhere came here whole, so it
+-- is counted from its log and left out: every turn is counted once,
+-- and where the two can't be told apart the count errs low.
+CREATE VIEW spend_elsewhere AS
+SELECT e.session_id, e.day, e.machine, e.quest, e.model,
+	e.turns - e.base_turns AS turns,
+	e.cost - e.base_cost AS cost,
+	e.first_heard, e.last_heard
+FROM days_elsewhere AS e
+WHERE NOT EXISTS (
+	SELECT 1 FROM turns AS t
+	WHERE t.session_id = e.session_id AND t.timestamp > e.first_heard
+);

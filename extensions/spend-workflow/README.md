@@ -214,6 +214,41 @@ eight hours old as if they were current. So a pi also keeps it:
   14 November 2026, before this, one pass read 1,210 MB whole to take
   in 29.9 MB of new lines.
 
+## Other Machines' Sessions
+
+The ledger is read from this machine's session logs, and a session on
+another machine writes its log there. On 3 December 2026 this machine
+held no turn of any of the 394 sessions other machines were running or
+had run, so a quest worked mostly elsewhere read as costing a fraction
+of what it did.
+
+Each session says its day's turns and cost in its presence, which the
+node carries to every machine. Every pass, the keeper's or the tool's,
+takes those into the ledger's `days_elsewhere` table, a row a session
+and day: a few numbers, never a log. A report says them apart, under
+`On other machines`, cut the way the report is where a presence says
+it (quest, day, model or session) and by machine otherwise. They are
+never added to the ledger's total, which is read from logs, and a
+query reads them from the `spend_elsewhere` view.
+
+- It is each session's own word, counted as each assistant message of
+  its own loop ends. A day is the day on the session's machine, and
+  its quest the one its presence names; one naming none stays an
+  unattributed slice. What that machine's run store holds of subagents
+  and review rounds isn't in it.
+- A figure is as fresh as the last pass that heard it. What a session
+  took in its last minutes before its day turned, or before its
+  presence was let go, can go unheard.
+- Every turn is counted once. A session that moved to another machine
+  part way through a day says that day whole, so where this machine's
+  logs could hold some of it, what the day held when first heard is
+  taken off. A session that comes here brings its log, so it is then
+  counted from the log and its days elsewhere are left out. Where the
+  two can't be told apart the count errs low.
+- It is the one thing in the ledger no log here can give again. A
+  ledger made afresh hears each session's latest day and nothing
+  earlier.
+
 ## Beyond a Total: Tool Calls, Drops and Verifiers
 
 The ledger holds three other things past turns and their cost:
@@ -291,6 +326,8 @@ dependency, and it is DuckDB doing the retrospecting either way.
   `carried.ts` keeps where each pass stopped in a log, over
   `lib/ledger/carry.ts`, which writes a scan's state as JSON.
 - `report.ts`: pure formatting, tested without loading pi.
+- `elsewhere.ts`: what other machines' sessions took, read from their
+  presences at each pass, over the ledger's own `elsewhere.ts`.
 - `budget.ts`: which budget the session spends, the footer's mark for
   it and `/budget`'s report, all pure; `budget-item.ts` keeps the item
   current and registers `/budget`, over

@@ -14,6 +14,10 @@
 export {
 	type CostDimension,
 	type CostSlice,
+	type DayElsewhere,
+	type ElsewhereDimension,
+	type ElsewhereTotal,
+	type HeardElsewhere,
 	LEDGER_QUERY_ROW_CAP,
 	type LedgerReader,
 	type LedgerTotal,

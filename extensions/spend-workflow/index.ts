@@ -77,11 +77,13 @@ import {
 } from "../../lib/internal/spend/spend-watch.ts";
 import { budgetAsks, registerBudgetItem } from "./budget-item.ts";
 import { formatHoldings, measureQuests } from "./disk.ts";
+import { elsewhereCut, hearElsewhere } from "./elsewhere.ts";
 import { fanOutView, summarizeFanOut } from "./fanout.ts";
 import { indexSessionLogs } from "./indexer.ts";
 import { claimLease, registerKeeper, stampedPass } from "./keeper.ts";
 import {
 	formatBill,
+	formatElsewhere,
 	formatFanOut,
 	formatIndexOutcome,
 	formatSlices,
@@ -156,7 +158,10 @@ const QUERY_GUIDE =
 	"turns, compactions, cost, started_at, ended_at); compaction_moments " +
 	"(written, summariser, summary_ms, waited_ms, summary_chars, " +
 	"aborted_request, resumed, since_typed_ms, turns_into_run, " +
-	"resume_ms). Tables: turns, tool_calls, dropped_calls, sessions. " +
+	"resume_ms); spend_elsewhere (one row per session and day on another " +
+	"machine, as it said on the mesh: machine, quest, model, turns, cost, " +
+	"last_heard; never in turn_facts). Tables: turns, tool_calls, " +
+	"dropped_calls, sessions. " +
 	"SELECT name, sql FROM sqlite_master shows every definition. " +
 	"Timestamps are ISO 8601 strings, so compare them as text. Costs are " +
 	"at the prices pi put on each request. A query past 5,000 rows is " +
@@ -291,9 +296,17 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 			watermarks,
 			undefined,
 			AbortSignal.any([ending.signal, lost]),
-		).finally(() => {
-			indexing = null;
-		});
+		)
+			.then(async (outcome) => {
+				// Other machines' sessions write no log here, so each pass
+				// takes what they say of themselves, unless this load is
+				// ending and has closed the ledger.
+				if (!ending.signal.aborted) await hearElsewhere(opened);
+				return outcome;
+			})
+			.finally(() => {
+				indexing = null;
+			});
 		return indexing;
 	};
 
@@ -448,7 +461,8 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 			"incremental and runs automatically before a report; pass " +
 			"reindex to force a pass without reporting. Every answer states " +
 			"its coverage, including turns that carried no usage and spend " +
-			"whose session named no repo or quest. Its own figures are list " +
+			"whose session named no repo or quest, and says apart what " +
+			"sessions on other machines said they took. Its own figures are list " +
 			"prices; where spend-watch is installed, a report also quotes " +
 			"its bill for a period (30 days unless period is given), in the " +
 			"same grouping where it has one. For any other question " +
@@ -635,6 +649,14 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 					formatSlices(HEADINGS[dimension], slices, params.limit ?? 12),
 				);
 			}
+			const cut = elsewhereCut(dimension);
+			const elsewhere = formatElsewhere(
+				await opened.elsewhereTotal(),
+				cut.title,
+				await opened.elsewhereBy(cut.dimension),
+				params.limit ?? 12,
+			);
+			if (elsewhere) sections.push(elsewhere);
 			const bill = await quoteBill(
 				params.period ?? BILL_PERIOD,
 				params.by,

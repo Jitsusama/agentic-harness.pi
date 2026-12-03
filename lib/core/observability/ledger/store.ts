@@ -11,6 +11,16 @@
 import { type Db, openDb } from "../../internal/sqlite/db.ts";
 import { sqlFile } from "../../internal/sqlite/sql-file.ts";
 import {
+	type DayElsewhere,
+	daysToWrite,
+	type ElsewhereDimension,
+	type ElsewhereTotal,
+	elsewhereBy,
+	elsewhereTotal,
+	type HeardElsewhere,
+	writeDays,
+} from "./elsewhere.ts";
+import {
 	type CostDimension,
 	type CostSlice,
 	costBy,
@@ -37,6 +47,12 @@ import type {
 	VerifierOutcome,
 } from "./types.ts";
 
+export type {
+	DayElsewhere,
+	ElsewhereDimension,
+	ElsewhereTotal,
+	HeardElsewhere,
+} from "./elsewhere.ts";
 export {
 	LEDGER_QUERY_ROW_CAP,
 	type LedgerReader,
@@ -78,6 +94,19 @@ export interface TurnStore {
 	paybackReplay(): Promise<PaybackReplay>;
 	total(): Promise<LedgerTotal>;
 	costBy(dimension: CostDimension): Promise<CostSlice[]>;
+	/**
+	 * Take in what sessions on other machines said they took, a row a
+	 * session and day, heard at this ISO time. Only a day that is new or
+	 * has grown is written.
+	 */
+	hearElsewhere(
+		days: readonly DayElsewhere[],
+		heardAt: string,
+	): Promise<HeardElsewhere>;
+	/** Everything counted of other machines' sessions. */
+	elsewhereTotal(): Promise<ElsewhereTotal>;
+	/** Spend on other machines by a dimension, heaviest first. */
+	elsewhereBy(dimension: ElsewhereDimension): Promise<CostSlice[]>;
 	/** Every session the ledger holds, for another store to join to. */
 	sessions(): Promise<SessionRecord[]>;
 	close(): Promise<void>;
@@ -499,6 +528,25 @@ class SqliteTurnStore implements TurnStore {
 
 	async costBy(dimension: CostDimension): Promise<CostSlice[]> {
 		return await costBy(this.db, dimension);
+	}
+
+	async hearElsewhere(
+		days: readonly DayElsewhere[],
+		heardAt: string,
+	): Promise<HeardElsewhere> {
+		const writes = await daysToWrite(this.db, days);
+		const fresh = await this.inTransactions(writes, (chunk) =>
+			writeDays(this.db, chunk, heardAt),
+		);
+		return { said: days.length, fresh, grown: writes.length - fresh };
+	}
+
+	async elsewhereTotal(): Promise<ElsewhereTotal> {
+		return await elsewhereTotal(this.db);
+	}
+
+	async elsewhereBy(dimension: ElsewhereDimension): Promise<CostSlice[]> {
+		return await elsewhereBy(this.db, dimension);
 	}
 
 	async sessions(): Promise<SessionRecord[]> {
