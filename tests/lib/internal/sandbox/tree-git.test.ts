@@ -407,12 +407,43 @@ describe("git that pi runs outside the sandbox", () => {
 		mkdirSync(dirname(lane), { recursive: true });
 		await git(world, "worktree", "add", "-q", "--detach", lane);
 		const fenced = rules({ fenced: true, room });
-		expect(gitRun(lane, ["status"], fenced)).toMatchObject({
-			args: expect.arrayContaining(["status"]),
+		expect(gitRun(world, ["status"], fenced), "World's repository").toEqual({
+			args: [...NO_MONITOR, "status"],
 		});
+		expect(gitRun(lane, ["status"], fenced), "a tree of it").toEqual({
+			args: [
+				...NO_MONITOR,
+				`--git-dir=${join(world, ".git", "worktrees", "src")}`,
+				`--work-tree=${lane}`,
+				"status",
+			],
+		});
+		for (const [where, what] of [
+			["room/home/other", "another folder of the room's home"],
+			["room/home/world/scratch", "another folder of World's own"],
+		] as const) {
+			expect(gitRun(repository(where), ["status"], fenced), what).toMatchObject(
+				{ refused: expect.stringContaining("doesn't keep") },
+			);
+		}
+	});
+
+	// 1OGSE7's round 000012 on #2658: a sandboxed command that can write
+	// the room's home could point World's folder at any repository.
+	it("refuses World's layout on a room where a folder of it is a link", () => {
+		const room = join(home, "linked-room");
+		mkdirSync(join(room, "world.git", "objects"), { recursive: true });
+		const elsewhere = repository("elsewhere/world/git");
+		mkdirSync(join(room, "home"), { recursive: true });
+		symlinkSync(dirname(elsewhere), join(room, "home", "world"));
+		const fenced = rules({ fenced: true, room });
 		expect(
-			gitRun(repository("room/home/other"), ["status"], fenced),
-			"another folder of the room's home",
+			gitRun(join(room, "home", "world", "git"), ["status"], fenced),
+			"reached through the link",
+		).toMatchObject({ refused: expect.stringContaining("doesn't keep") });
+		expect(
+			gitRun(elsewhere, ["status"], fenced),
+			"where the link leads",
 		).toMatchObject({ refused: expect.stringContaining("doesn't keep") });
 	});
 

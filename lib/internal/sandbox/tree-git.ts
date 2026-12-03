@@ -296,7 +296,12 @@ const CUT_ELSEWHERE =
 export const ROOM_ROOT = "/world";
 
 /** The folders under a room's root whose repositories pi's git accepts. */
-const ROOM_ACCEPTS = ["src", "trees", join("home", "world")];
+const ROOM_ACCEPTS = [
+	["src"],
+	["trees"],
+	["home", "world", "git"],
+	["home", "world", "trees"],
+];
 
 /**
  * Whether pi's git accepts a repository at `top` on a cloud room as it
@@ -304,13 +309,21 @@ const ROOM_ACCEPTS = ["src", "trees", join("home", "world")];
  * trees. Joel's ruling of 2 December, 17:46: a room is held to
  * optimus's own bar, no higher, so World trees there are ones pi's git
  * accepts, in the room's trees and in World's own layout alike; review
- * rounds, the ready gate and the work tool's record and push need it. A sandboxed command on the room can write such a tree's
+ * rounds, the ready gate and the work tool's record and push need it.
+ * Each folder from the room's root down to an accepted one must be a
+ * folder, never a link: a sandboxed command that can write the room's
+ * home could otherwise point one at any repository on the machine. A sandboxed command on the room can write such a tree's
  * `.git`, as one on optimus can write a checkout's working files; the
  * risk is ISXEG8's register's.
  */
 function roomAccepts(top: string, root: string): boolean {
 	if (kindOf(join(root, "world.git", "objects")) !== "folder") return false;
-	return ROOM_ACCEPTS.some((folder) => within(top, join(root, folder)));
+	return ROOM_ACCEPTS.some(
+		(parts) =>
+			parts.every(
+				(_, at) => kindOf(join(root, ...parts.slice(0, at + 1))) === "folder",
+			) && within(top, join(root, ...parts)),
+	);
 }
 
 /** A repository's folder name the door may name as it is. */
