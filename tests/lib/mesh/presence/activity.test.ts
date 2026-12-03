@@ -378,11 +378,18 @@ describe("this session's peer", () => {
 				since: "soon",
 				until: "2026-12-03T12:00:00.000Z",
 			},
+			{
+				job: "j7",
+				label: "z",
+				since: "2026-12-03T11:00:00.000Z",
+				until: "later",
+			},
 		]);
 		expect(createPresences(dir).of("s-2")?.waits).toEqual([
 			{ job: "j1", label: "one two", since: "2026-12-03T11:00:00.000Z" },
 			// A time that says no time is left out; the job still waits.
 			{ job: "j6", label: "y", until: "2026-12-03T12:00:00.000Z" },
+			{ job: "j7", label: "z", since: "2026-12-03T11:00:00.000Z" },
 		]);
 
 		said([{ job: "j2" }]);

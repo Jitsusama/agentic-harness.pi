@@ -427,6 +427,8 @@ export async function startRound(
 						runId: run.id,
 						label: `council ${run.id} on ${change.label}`,
 						participants: run.participants.map((participant) => participant.id),
+						// As its record has it, so a take-up says when it began.
+						startedAt: Date.parse(run.startedAt),
 						...roundReading(artifacts, run),
 					});
 	} catch (error) {

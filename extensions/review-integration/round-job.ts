@@ -105,7 +105,7 @@ export function watchStartedRound(round: StartedRound): Job | undefined {
 		round.runId,
 		round.label,
 		round.participants,
-		round.startedAt ?? Date.now(),
+		timeOf(round.startedAt) ?? Date.now(),
 		() => watching,
 	);
 	const job = host.start({
@@ -193,11 +193,10 @@ function isCarriedRound(work: CarriedWork): work is CarriedRound {
 }
 
 /**
- * When carried work says its round started, or nothing where it says no
- * time: the watch is still taken up, and its note says it since then.
+ * A start as a time, or nothing where it is no time: a watch is still
+ * taken up without one, its note saying it since it was seen.
  */
-function startOf(work: CarriedWork): number | undefined {
-	const { startedAt } = work;
+function timeOf(startedAt: unknown): number | undefined {
 	return typeof startedAt === "number" && Number.isFinite(startedAt)
 		? startedAt
 		: undefined;
@@ -220,7 +219,7 @@ export function takeUpRound(
 		work.runId,
 		work.label,
 		work.participants,
-		startOf(work),
+		timeOf(work.startedAt),
 		() => watching,
 	);
 	return {
