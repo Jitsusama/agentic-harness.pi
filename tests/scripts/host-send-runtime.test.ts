@@ -388,6 +388,9 @@ describe("host-send-runtime.sh", { timeout: 60_000 }, () => {
 		const answered = await answer(on, SENDER, [RUNTIME]);
 		const uploaded = logged(on, "uploads").length;
 		const again = await answer(on, SENDER, [RUNTIME]);
+		// Lacking more than it did, it would be sent a cache of its own.
+		writeFileSync(join(on.fake, "lender-store"), "");
+		const lackingMore = await answer(on, SENDER, [RUNTIME]);
 
 		expect(answered.code, answered.said).toBe(1);
 		expect(answered.said).toContain("wouldn't take the cache in");
@@ -396,7 +399,12 @@ describe("host-send-runtime.sh", { timeout: 60_000 }, () => {
 		expect(home(on)).toEqual([]);
 		expect(again.code, again.said).toBe(1);
 		expect(again.said).toContain("refused this cache's signatures this week");
+		expect(lackingMore.code, lackingMore.said).toBe(1);
+		expect(lackingMore.said).toContain(
+			"refused this cache's signatures this week",
+		);
 		expect(logged(on, "uploads")).toHaveLength(uploaded);
+		expect(logged(on, "imports")).toHaveLength(1);
 	});
 
 	it("checks the lender's host key from its store URI, with no known-hosts file of nix-offload's left", async () => {
