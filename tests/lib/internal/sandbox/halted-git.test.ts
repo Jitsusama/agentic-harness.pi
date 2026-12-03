@@ -556,6 +556,62 @@ describe("a git that waits its turn to carry a halted rebase on", () => {
 	});
 });
 
+// Council 000018 on #2691 (F4, F12, F17, F22): the work tool rebases a
+// stack's branch where another branch points into what is rebased.
+describe("a rebase started where the person's settings move a stack's other branches", () => {
+	it("halts as one pi carries on when pi starts it, and as one it won't when git's own does", async () => {
+		const stack = join(trees, "s");
+		await git(repo, "worktree", "add", "-q", "-b", "low", stack);
+		await git(repo, "config", "rebase.updateRefs", "true");
+		const base = await git(stack, "rev-parse", "HEAD");
+		const commit = async (file: string, text: string) => {
+			writeFileSync(join(stack, file), `${text}\n`);
+			await git(stack, "add", file);
+			await git(stack, "commit", "-q", "-m", text);
+		};
+		await commit("f", "low");
+		await git(stack, "checkout", "-q", "-b", "high");
+		await commit("g", "high");
+		await git(stack, "checkout", "-q", "-b", "onto", base);
+		await commit("f", "onto");
+		await git(stack, "checkout", "-q", "high");
+		const kept = join(repo, ".git", "worktrees", "s", "rebase-merge");
+
+		const start = gitRun(stack, ["rebase", "onto"], fenced());
+		const pis = runs(stack, "args" in start ? start.args : ["refused"]);
+		const moves = existsSync(join(kept, "update-refs"));
+		const carried = gitRun(stack, ["rebase", "--continue"], fenced());
+		const gaveUp = runs(stack, ["rebase", "--abort"]);
+		const plain = runs(stack, ["rebase", "onto"]);
+		const gits = gitRun(stack, ["rebase", "--continue"], fenced());
+
+		expect(pis, "pi's rebase halted").toBe(1);
+		expect(gaveUp, "pi's rebase given up").toBe(0);
+		expect(plain, "git's own rebase halted").toBe(1);
+		expect(moves, "pi's keeps other branches to move").toBe(false);
+		expect(carried, "pi's own").toHaveProperty("args");
+		expect(
+			existsSync(join(kept, "update-refs")),
+			"git's own keeps them, which the case rests on",
+		).toBe(true);
+		expect(gits, "git's own").toEqual({
+			top: stack,
+			curable: true,
+			refused: expect.stringContaining("isn't a pick"),
+		});
+	});
+
+	it("moves them as the settings say where the fence lets no command write", async () => {
+		await git(cut, "rebase", "--abort");
+
+		const run = gitRun(repo, ["rebase", "main"], fenced());
+
+		expect("args" in run ? run.args : run).not.toContain(
+			"rebase.updateRefs=false",
+		);
+	});
+});
+
 describe("a halted rebase kept where the fence lets no command write", () => {
 	it("is carried on as it stands", async () => {
 		await git(cut, "rebase", "--abort");

@@ -261,15 +261,15 @@ describe("a repository a command made inside the one git runs in", () => {
 	});
 
 	// The same round: an index behind a link kept the link's own stamp.
-	it("counts an index as unread where it is a link", async () => {
-		const cut = join(trees, "t");
-		await git(repo, "worktree", "add", "-q", "--detach", cut);
-		const index = join(repo, ".git", "worktrees", "t", "index");
+	// In the checkout, whose index no look for links reaches: a tree's
+	// own is found as a link before it is read (`planted-links.ts`).
+	it("counts an index as unread where it is a link", () => {
+		const index = join(repo, ".git", "index");
 		renameSync(index, join(home, "moved-index"));
 		symlinkSync(join(home, "moved-index"), index);
 
-		expect(gitRun(cut, ["status"], fenced())).toEqual({
-			top: cut,
+		expect(gitRun(repo, ["status"], fenced())).toEqual({
+			top: repo,
 			refused: expect.stringContaining("isn't one plain file"),
 		});
 	});
