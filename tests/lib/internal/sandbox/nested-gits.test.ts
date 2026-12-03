@@ -77,13 +77,14 @@ const fenced = (): GitRules => ({ home, fenced: true, trees });
 
 /**
  * The guard's answer without the folders it holds a git to finding no
- * link in, which `planted-links.test.ts` judges: these cases are about
- * the words git is given.
+ * link in, which `planted-links.test.ts` judges, and without what a
+ * git that stages is looked behind by, which `staged-back.test.ts`
+ * does: these cases are about the words git is given.
  */
 const gitRun: typeof guarded = (...asked) => {
 	const run = guarded(...asked);
-	if (!("linkless" in run)) return run;
-	const { linkless: _linkless, ...words } = run;
+	if ("refused" in run) return run;
+	const { linkless: _linkless, staged: _staged, ...words } = run;
 	return words;
 };
 
@@ -164,17 +165,6 @@ describe("a repository a command made inside the one git runs in", () => {
 			refused: expect.stringContaining(
 				`${repo} holds a repository of its own at inner,`,
 			),
-			// What takes it out again, for a git of pi's that staged it
-			// (`staged-back.test.ts`).
-			made: {
-				paths: ["inner"],
-				takenOut: expect.arrayContaining([
-					// Named, so no setting of the repository's says where it is.
-					`--work-tree=${repo}`,
-					"update-index",
-					"--force-remove",
-				]),
-			},
 		});
 		expect("refused" in run && run.refused).toContain("git rm --cached");
 		expect(status.code).toBe(126);
@@ -235,14 +225,23 @@ describe("a repository a command made inside the one git runs in", () => {
 	});
 
 	// Council 000002 on #2670: a name that isn't text came back as another.
-	it("counts an index as unread where it names a folder that isn't text", async () => {
+	// A Mac's own file system takes no such name, so there is none to
+	// read there (67FEB45D's run on a Mac, 3 December).
+	it("counts an index as unread where it names a folder that isn't text", async ({
+		skip,
+	}) => {
 		const name = Buffer.concat([
 			Buffer.from(`${repo}/in`),
 			Buffer.from([0xff]),
 			Buffer.from("ner"),
 		]);
 		await planted(join(repo, "inner"));
-		renameSync(join(repo, "inner"), name);
+		try {
+			renameSync(join(repo, "inner"), name);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EILSEQ") throw error;
+			skip("this file system takes no name that isn't text");
+		}
 		await git(repo, "add", "-A");
 
 		const run = gitRun(repo, ["status"], fenced());

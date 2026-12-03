@@ -616,13 +616,16 @@ describe("git in a room's repository", () => {
 			refused: expect.stringContaining(
 				"holds a repository of its own at inner,",
 			),
-			// Taken out again with the room's own settings put aside too.
-			made: {
-				paths: ["inner"],
-				takenOut: expect.arrayContaining([
+		});
+		// What an add stages there is taken out again with the room's own
+		// settings put aside too (`staged-back.test.ts`).
+		rmSync(join(repo, "inner"), { recursive: true });
+		expect(gitRun(repo, ["add", "--all"], fenced())).toMatchObject({
+			staged: {
+				named: ["inner"],
+				takes: expect.arrayContaining([
 					"core.hookspath=/dev/null",
 					`--work-tree=${repo}`,
-					"update-index",
 				]),
 			},
 		});

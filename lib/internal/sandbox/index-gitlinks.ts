@@ -167,14 +167,80 @@ const LISTING_BYTES = 1024 * 1024;
 /**
  * The same listing made off pi's loop, or nothing when it couldn't be:
  * it failed, wrote more than {@link LISTING_BYTES}, or ran past
- * {@link LISTING_MS}. The shell runs in a process group of its own,
- * which is ended whole: its own end would leave git and the filters
- * running and holding the pipe this waits on (council 000006 on #2675,
- * F1, F14, F15, F21).
+ * {@link LISTING_MS}.
  */
 function listedAhead(
 	naming: readonly string[],
 ): Promise<readonly string[] | undefined> {
+	return listingAhead(naming, LISTING_BYTES).then((ended) =>
+		ended === undefined ? undefined : linksOf(ended.status, ended.stdout),
+	);
+}
+
+/**
+ * The most a listing made behind a git that staged may write: names
+ * a command chose, as many as it made repositories.
+ */
+const STAGED_BYTES = 16 * LISTING_BYTES;
+
+/**
+ * The gitlinks the index names as it stands now, each name in the
+ * bytes the index spells it with, which needn't be text; or nothing
+ * where they couldn't be read. Made off pi's loop and never kept, for
+ * the look behind a git that staged (`staged-back.ts`): what such a
+ * git put in the index is told from the index alone.
+ */
+export function gitlinksNow(
+	naming: readonly string[],
+): Promise<readonly Buffer[] | undefined> {
+	return listingAhead(naming, STAGED_BYTES).then((ended) =>
+		ended === undefined ? undefined : namesOf(ended.status, ended.stdout),
+	);
+}
+
+/** The listing's own line where the repository's settings allow a sparse index. */
+const SPARSE = Buffer.from("SPARSE");
+
+/** The gitlinks' names a listing that ended with `status` wrote as `stdout`. */
+function namesOf(
+	status: number | null,
+	stdout: Buffer,
+): readonly Buffer[] | undefined {
+	if (status === 1) return [];
+	if (status !== 0) return undefined;
+	const names: Buffer[] = [];
+	for (let from = 0; from < stdout.length; ) {
+		const end = stdout.indexOf(0x0a, from);
+		const line = stdout.subarray(from, end < 0 ? stdout.length : end);
+		from += line.length + 1;
+		if (line.length === 0 || line.equals(SPARSE)) continue;
+		const tab = line.indexOf(0x09);
+		const mode = line.subarray(0, 7).toString("latin1");
+		// A folder kept closed is no gitlink; a failed git's line, or a
+		// mode git never writes, leaves the index unread.
+		if (tab >= 0 && mode === "040000 ") continue;
+		if (tab < 0 || mode !== "160000 ") return undefined;
+		// A newline in a name arrived as a NUL.
+		const name = Buffer.from(line.subarray(tab + 1));
+		for (let at = 0; at < name.length; at++) {
+			if (name[at] === 0) name[at] = 0x0a;
+		}
+		names.push(name);
+	}
+	return names;
+}
+
+/**
+ * How a listing made off pi's loop ended, or nothing where it wrote
+ * more than `most` or ran past {@link LISTING_MS}. The shell runs in
+ * a process group of its own, which is ended whole: its own end would
+ * leave git and the filters running and holding the pipe this waits
+ * on (council 000006 on #2675, F1, F14, F15, F21).
+ */
+function listingAhead(
+	naming: readonly string[],
+	most: number,
+): Promise<{ status: number | null; stdout: Buffer } | undefined> {
 	return new Promise((resolve) => {
 		const chunks: Buffer[] = [];
 		let size = 0;
@@ -182,9 +248,11 @@ function listedAhead(
 			detached: true,
 			stdio: ["ignore", "pipe", "ignore"],
 		});
-		const end = (links: readonly string[] | undefined) => {
+		const end = (
+			ended: { status: number | null; stdout: Buffer } | undefined,
+		) => {
 			clearTimeout(clock);
-			resolve(links);
+			resolve(ended);
 		};
 		const stop = () => {
 			try {
@@ -198,11 +266,13 @@ function listedAhead(
 		// No pipe where the shell couldn't start: `error` says so.
 		child.stdout?.on("data", (chunk: Buffer) => {
 			size += chunk.length;
-			if (size > LISTING_BYTES) stop();
+			if (size > most) stop();
 			else chunks.push(chunk);
 		});
 		child.on("error", () => end(undefined));
-		child.on("close", (status) => end(linksOf(status, Buffer.concat(chunks))));
+		child.on("close", (status) =>
+			end({ status, stdout: Buffer.concat(chunks) }),
+		);
 	});
 }
 

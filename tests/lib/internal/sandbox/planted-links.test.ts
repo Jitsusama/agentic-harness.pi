@@ -20,9 +20,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../../../../lib/internal/priority/linkless-git.sh";
-import { listed } from "../../../../lib/internal/sandbox/index-gitlinks.ts";
+import {
+	type Gitlinks,
+	listed,
+} from "../../../../lib/internal/sandbox/index-gitlinks.ts";
 import { plantedLink } from "../../../../lib/internal/sandbox/planted-links.ts";
 import {
 	type GitRules,
@@ -222,6 +226,28 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 		expect(run).toEqual(refusedOver(cut, path));
 	});
 
+	// Round 000002 on #2701 (F4): a listing kept from an earlier git is
+	// asked of nobody, and the look still comes before git starts.
+	it("stops a git where a link was made since the listing it keeps", async () => {
+		let listings = 0;
+		const counting: Gitlinks = (naming, gitDir) => {
+			listings++;
+			return listed(naming, gitDir);
+		};
+		// A listing is kept only for an index its clock has ticked a tenth
+		// of a second past, and the fixture wrote this one just now.
+		await wait(150);
+		const first = gitRun(cut, ["status"], fenced(), counting);
+		const path = join(own, "COMMIT_EDITMSG");
+		symlinkSync(outside, path);
+
+		const run = gitRun(cut, ["status"], fenced(), counting);
+
+		expect(first, "the git that listed").toHaveProperty("args");
+		expect(listings, "listings made, the second git's being kept").toBe(1);
+		expect(run).toEqual(refusedOver(cut, path));
+	});
+
 	// Round 000001 on #2697 (F6, F11): read before #2697 as an index
 	// nobody could read, which release takes as a tree to set aside.
 	it("stops a git where the tree's own index is a link, by its name", () => {
@@ -245,14 +271,31 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 			top: cut,
 			curable: true,
 			refused: expect.stringMatching(
-				/^Something whose name isn't plain enough to say is a link, .* Remove it and ask again\.$/,
+				/^Something in \S+ whose name isn't plain enough to say is a link, .* Remove it and ask again\.$/,
 			),
 		});
+		// Where it stands is pi's to say (round 000002 on #2701, F7).
+		expect("refused" in asked && asked.refused).toContain(
+			`Something in ${own} whose name`,
+		);
 		expect(ended.status, ended.said).toBe(126);
 		expect(ended.said).toContain(
 			`Something in ${own} whose name isn't plain enough to say is a link`,
 		);
 		expect(ended.said).not.toContain("`this`");
+	});
+
+	// Round 000002 on #2701 (F7): only the part a sandboxed command
+	// chose is held to being plain, so a home that isn't is said still.
+	it("says where a link stands under a folder of the person's whose name isn't plain", () => {
+		const spaced = join(home, "src", "with space");
+		cpSync(template, spaced, { recursive: true });
+		const path = join(spaced, ".git", "refs", "planted");
+		symlinkSync(outside, path);
+
+		expect(gitRun(spaced, ["status"], fenced())).toEqual(
+			refusedOver(spaced, path),
+		);
 	});
 
 	it("reads a folder that isn't there as holding none", () => {
@@ -269,30 +312,43 @@ const LINKLESS = readFileSync(
 	"utf8",
 );
 
-/** How `LINKLESS` ends when given `words`: a count, its folders and a command. */
-function looked(words: readonly string[]): {
+/**
+ * How `LINKLESS` ends when given `words`: a count, its folders and a
+ * command. `path` is where it finds its programs, where not the
+ * machine's own.
+ */
+function looked(
+	words: readonly string[],
+	path?: string,
+): {
 	status: number | null;
 	said: string;
 } {
 	const ended = spawnSync(
 		"bash",
 		["-c", LINKLESS, "pi-linkless-git", ...words],
-		{ cwd: cut, encoding: "utf8", timeout: 20_000, env: bare() },
+		{
+			cwd: cut,
+			encoding: "utf8",
+			timeout: 20_000,
+			env: path === undefined ? bare() : { ...bare(), PATH: path },
+		},
 	);
 	return { status: ended.status, said: ended.stderr };
 }
 
 /** How `LINKLESS` ends for a git held as `run` was, once its turn comes. */
-function later(run: GitRun): { status: number | null; said: string } {
+function later(
+	run: GitRun,
+	path?: string,
+): { status: number | null; said: string } {
 	if (!("args" in run) || run.linkless === undefined) {
 		return { status: null, said: "held to nothing" };
 	}
-	return looked([
-		`${run.linkless.length}`,
-		...run.linkless,
-		"git",
-		...run.args,
-	]);
+	return looked(
+		[`${run.linkless.length}`, ...run.linkless, "git", ...run.args],
+		path,
+	);
 }
 
 // Council 000019 on #2693 (F20): git waits at a pipe it reads until a
@@ -449,6 +505,33 @@ describe("a git that waits its turn where a sandboxed command writes", () => {
 				"Remove it",
 			);
 			expect(readFileSync(outside, "utf8")).toBe("the person's own\n");
+		},
+	);
+
+	// 67FEB45D's run on a Mac, 3 December: BSD find passes over what a
+	// folder it can list and not enter holds, and ends well, so git ran.
+	// The find here ends well whatever it met, as that one does.
+	it.skipIf(process.getuid?.() === 0)(
+		"won't run once a folder there can be listed and not entered, under a find that fails on none",
+		() => {
+			const run = gitRun(cut, ["commit", "-q", "-m", "words"], fenced());
+			const bin = join(home, "bin");
+			mkdirSync(bin);
+			writeFileSync(
+				join(bin, "find"),
+				`#!/bin/sh\nPATH=${process.env.PATH} find "$@"\nexit 0\n`,
+				{ mode: 0o755 },
+			);
+
+			const heads = join(repo, ".git", "logs", "refs", "heads");
+			chmodSync(heads, 0o600);
+			const ended = later(run, `${bin}:${process.env.PATH}`);
+			chmodSync(heads, 0o700);
+
+			expect(ended.status, ended.said).toBe(126);
+			expect(ended.said).toContain(
+				`${join(repo, ".git", "logs")} couldn't be looked through`,
+			);
 		},
 	);
 

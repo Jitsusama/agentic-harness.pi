@@ -82,6 +82,7 @@ import {
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
 import { lentOf, type Planted, plantedLink } from "./planted-links.ts";
+import { lookedBehind, type Name, type Staging } from "./staged-back.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -248,6 +249,12 @@ export type GitRun =
 			 * link stood: a git that waits before it starts must find none.
 			 */
 			readonly linkless?: readonly string[];
+			/**
+			 * Set for a git that stages, where a sandboxed command writes
+			 * the working folder: what the look read of the repository, for
+			 * the look behind it once it ends (`stagedBack`).
+			 */
+			readonly staged?: Staging;
 	  }
 	| {
 			readonly refused: string;
@@ -258,17 +265,6 @@ export type GitRun =
 			 * release leave it be.
 			 */
 			readonly curable?: true;
-			/**
-			 * Set where the refusal is over a repository a command could have
-			 * made in folders the repository's own index names: those
-			 * folders, from the top, and git's words that take them out of
-			 * the index again, for a git of pi's that staged them
-			 * (`stagedBack`).
-			 */
-			readonly made?: {
-				readonly paths: readonly string[];
-				readonly takenOut: readonly string[];
-			};
 	  };
 
 /** The git `folder` answers to, as git would find it walking up. */
@@ -393,11 +389,38 @@ export const NOT_MOVED = ["-c", "rebase.updateRefs=false"] as const;
  * link or a pipe is removed, a folder that couldn't be looked through
  * is made one that can.
  */
-function besidePlanted(top: string, planted: Planted): GitRun {
+function besidePlanted(
+	top: string,
+	planted: Planted,
+	lent: readonly string[],
+): GitRun {
+	return {
+		top,
+		curable: true,
+		refused: plantedSaid(top, planted, lent),
+	};
+}
+
+/** The words of that refusal. `lent` is the folders that were looked through. */
+function plantedSaid(
+	top: string,
+	planted: Planted,
+	lent: readonly string[],
+): string {
 	// Its name is a sandboxed command's to choose, and a model reads the
-	// refusal: one that isn't plain isn't said (F18).
-	const at = (path: string) =>
-		PLAIN.test(path) ? path : "Something whose name isn't plain enough to say";
+	// refusal: one that isn't plain isn't said (F18). Only the part
+	// below the folder looked through is the command's, and that
+	// folder is said either way (round 000002 on #2701, F7).
+	const at = (path: string) => {
+		const under = lent.find(
+			(one) => path === one || path.startsWith(`${one}/`),
+		);
+		const chosen = under === undefined ? path : path.slice(under.length + 1);
+		if (chosen === "" || PLAIN.test(chosen)) return path;
+		return under === undefined
+			? "Something whose name isn't plain enough to say"
+			: `Something in ${under} whose name isn't plain enough to say`;
+	};
 	const [what, cure] =
 		"link" in planted
 			? [`${at(planted.link)} is a link`, "Remove it"]
@@ -407,43 +430,46 @@ function besidePlanted(top: string, planted: Planted): GitRun {
 						`${at(planted.unread)} couldn't be looked through for a link`,
 						"Let each folder there be listed, or keep fewer files in them,",
 					];
-	return {
-		top,
-		curable: true,
-		refused: `${what}, in a part of ${top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. A pipe holds git at its read until a command lets it go, past this look. So git won't run there for pi outside the sandbox. ${cure} and ask again.`,
-	};
+	return `${what}, in a part of ${top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. A pipe holds git at its read until a command lets it go, past this look. So git won't run there for pi outside the sandbox. ${cure} and ask again.`;
 }
 
+/** The commands of git's that put names in the index from the working folder. */
+const STAGES = new Set(["add", "commit"]);
+
 /**
- * Git's words that take `paths`, folders from the top of `outer`, out
- * of its index and nothing else: run from its top with the git folder
- * and the working folder named, given what any git held there is, and
- * told to enter and open nothing. It reads no file in the working
- * folder and starts no program.
+ * What the look behind a git that stages in `outer` needs of it:
+ * `named` is the gitlinks its index named at this look. The git that
+ * takes one out again runs from its top with the git folder and the
+ * working folder named, given what any git held there is, and told to
+ * enter and open nothing.
  */
-function takenOut(
+function stagingOf(
 	outer: Outer,
 	given: readonly string[],
-	paths: readonly string[],
-): readonly string[] {
-	return [
-		...given,
-		...NOT_REPLAYED,
-		...NOT_TIDIED,
-		...NOT_ENTERED,
-		...KEPT_CLOSED,
-		"-C",
-		outer.top,
-		...outer.naming,
-		// A checkout the fence keeps is named by its git folder alone.
-		...(outer.naming.some((word) => word.startsWith("--work-tree="))
-			? []
-			: [`--work-tree=${outer.top}`]),
-		"update-index",
-		"--force-remove",
-		"--",
-		...paths,
-	];
+	named: readonly string[],
+): Staging {
+	return {
+		top: outer.top,
+		gitDir: outer.gitDir,
+		naming: outer.naming,
+		takes: [
+			...given,
+			...NOT_REPLAYED,
+			...NOT_TIDIED,
+			...NOT_ENTERED,
+			...KEPT_CLOSED,
+			"-C",
+			outer.top,
+			...outer.naming,
+			// A checkout the fence keeps is named by its git folder alone.
+			...(outer.naming.some((word) => word.startsWith("--work-tree="))
+				? []
+				: [`--work-tree=${outer.top}`]),
+		],
+		named,
+		lent: outer.lent ?? [],
+		...(outer.modules === undefined ? {} : { modules: outer.modules }),
+	};
 }
 
 /** `args` as git runs them outside the fence. */
@@ -487,33 +513,35 @@ function alone(
 	const lent = outer.lent ?? [];
 	let listings = 0;
 	let planted: Planted | undefined;
-	const nested = nestedGits(outer, (naming, gitDir) => {
-		if (listings++ === 0) planted = plantedLink(lent);
-		return planted === undefined ? (list ?? listed)(naming, gitDir) : undefined;
-	});
-	if (planted !== undefined) return besidePlanted(outer.top, planted);
+	let named: readonly string[] = [];
+	const nested = nestedGits(
+		outer,
+		(naming, gitDir) => {
+			if (listings++ === 0) planted = plantedLink(lent);
+			return planted === undefined
+				? (list ?? listed)(naming, gitDir)
+				: undefined;
+		},
+		undefined,
+		(links) => {
+			named = links;
+		},
+	);
+	if (planted !== undefined) return besidePlanted(outer.top, planted, lent);
 	if ("refused" in nested) {
 		// An index that couldn't be read may be a link itself, and a
 		// listing that failed may have met what was made since the look
 		// before it: said as that, which the tree's session can end.
 		const met = plantedLink(lent);
-		if (met !== undefined) return besidePlanted(outer.top, met);
+		if (met !== undefined) return besidePlanted(outer.top, met, lent);
 		return {
 			top: outer.top,
 			refused: nested.refused,
 			...(nested.curable ? { curable: true as const } : {}),
-			...(nested.made === undefined
-				? {}
-				: {
-						made: {
-							paths: nested.made,
-							takenOut: takenOut(outer, given, nested.made),
-						},
-					}),
 		};
 	}
 	const since = plantedLink(lent);
-	if (since !== undefined) return besidePlanted(outer.top, since);
+	if (since !== undefined) return besidePlanted(outer.top, since, lent);
 	if (nested.unfilled && entersRegardless(args)) {
 		return {
 			top: outer.top,
@@ -529,6 +557,9 @@ function alone(
 	const halted = {
 		...(finishes.held === undefined ? {} : { halted: finishes.held }),
 		...(lent.length === 0 ? {} : { linkless: lent }),
+		...(STAGES.has(commandOf(args) ?? "")
+			? { staged: stagingOf(outer, given, named) }
+			: {}),
 	};
 	const shut = nested.closed ? KEPT_CLOSED : [];
 	const told = [
@@ -588,7 +619,9 @@ function unguarded(
 	// git folder's `HEAD` as the listing does, so the look comes before
 	// it here too (round 000001 on #2697, F16, F22).
 	const planted = plantedLink(outer?.lent ?? []);
-	if (planted !== undefined) return besidePlanted(top, planted);
+	if (planted !== undefined) {
+		return besidePlanted(top, planted, outer?.lent ?? []);
+	}
 	const aside = ownSettingsAside(top, [`--git-dir=${git}`], {
 		written: (path) => roomWrites(path, root),
 	});
@@ -1016,18 +1049,23 @@ export function guardedExec(
 		const hold = held(command, args);
 		if ("refused" in hold) return hold.refused;
 		const ran = await exec(command, [...hold.args]);
-		return command === "git" ? stagedBack(args, ran, rules(), exec, cwd) : ran;
+		return command === "git" ? stagedBack(args, ran, hold.staged) : ran;
 	};
 }
 
-/** The commands of git's that put names in the index from the working folder. */
-const STAGES = new Set(["add", "commit"]);
-
 /** A folder's name as a sentence may say it back: one a sandboxed command chose isn't said unless plain. */
-const said = (paths: readonly string[]) =>
-	paths.every((path) => PLAIN.test(path))
-		? paths.join(", ")
-		: `${paths.length === 1 ? "a folder" : `${paths.length} folders`} whose name isn't plain enough to say here`;
+const said = (names: readonly Name[]) =>
+	names.every((name) => name !== undefined && PLAIN.test(name))
+		? names.join(", ")
+		: `${names.length === 1 ? "a folder" : `${names.length} folders`} whose name isn't plain enough to say here`;
+
+/** What git said of a failure, where its first line is plain enough to say back. */
+const gitSaid = (words: string) => {
+	const [first = ""] = words.split("\n");
+	return /^[\x20-\x5f\x61-\x7e]{1,300}$/.test(first)
+		? `git said: ${first}`
+		: "git's own words on it aren't plain enough to say here";
+};
 
 /**
  * What a git of pi's that stages answers, once it ran as `args` asked
@@ -1047,56 +1085,71 @@ const said = (paths: readonly string[]) =>
  * put where the index names a file is listed by no reading of what
  * stands untracked, and `add -u` stages it all the same (lab 26 on
  * git 2.56.1; council 000015 on #2686, F23, F30). So the index is
- * read once the git ends, as before every git, and each folder it now
- * names that holds such a repository is taken out of it again through
- * `exec`, which runs git unheld, and the git is answered as refused,
- * naming them. None stood there when the git was let run, so each is
- * one it staged. A git the guard refused is never given to this.
- * Where the index can't be read once the git ends, for a link made
- * in the git folder as it ran, the git is answered as refused too.
+ * listed once the git ends, and each gitlink it names that it didn't
+ * name at the guard's look before the git is taken out of it again
+ * (`staged-back.ts`), and the git answered as refused, naming them.
+ * `staged` is what that look read: a git the guard refused, or let
+ * run unlooked as one that names its own git folder is, has none and
+ * is never looked behind (round 000002 on #2701, F3, F25).
  *
- * What is left open is the moment between the add's end and the
- * taking out, in which the index names it.
+ * The git's own words stand before pi's, and its own code where it
+ * failed (F24): but for where they say a name pi won't, one a
+ * sandboxed command chose that isn't plain, which a model would read
+ * there. Where the look behind couldn't be finished, for a
+ * link made in the git folder as the git ran, an index that can't be
+ * listed or a taking out that failed, the git is answered as refused
+ * too, and the next look behind in that repository is made against
+ * what its index named before this git.
+ *
+ * Left open: the time between the add's end and the taking out, in
+ * which the index names it; a look behind owed when pi ends; and a
+ * git that fills the index from a commit, as a checkout or a merge of
+ * one a sandboxed command wrote does (F8, F19).
  */
 export async function stagedBack(
 	args: readonly string[],
 	ran: ExecResult,
-	rules: GitRules,
-	exec: Exec,
-	cwd?: string,
+	staged: Staging | undefined,
 ): Promise<ExecResult> {
-	const command = commandOf(args) ?? "";
-	if (!STAGES.has(command)) return ran;
-	const folder = standsIn(cwd, args);
-	const looked = async () => {
-		await readAhead(folder, ["status"], rules);
-		const look = gitRun(folder, ["status"], rules);
-		return "refused" in look ? look : undefined;
-	};
-	const staged = await looked();
 	if (staged === undefined) return ran;
-	// Let run a moment ago and refused now, by what was made as it ran:
-	// what it staged went unread, so it isn't answered as done.
-	if (staged.made === undefined) {
-		return {
-			code: GIT_REFUSED,
-			stdout: ran.stdout,
-			stderr: `This ${command} ran, but what it staged couldn't be looked at once it ended. ${staged.refused}`,
-		};
+	const command = commandOf(args) ?? "";
+	const behind = await lookedBehind(staged);
+	if (behind.kind === "none") return ran;
+	const refused = (words: string, unsaid = false): ExecResult => ({
+		code: ran.code === 0 ? GIT_REFUSED : ran.code,
+		stdout: ran.stdout,
+		stderr: `${unsaid || ran.stderr.trim() === "" ? "" : `${ran.stderr.trimEnd()}\n`}${words}`,
+	});
+	const owed = `pi looks behind its next ${command} there for what this one staged.`;
+	if (behind.kind === "planted") {
+		return refused(
+			`This ${command} ran, but what it staged couldn't be looked at once it ended. ${plantedSaid(staged.top, behind.planted, staged.lent)} ${owed}`,
+		);
 	}
-	const out = await exec("git", [...staged.made.takenOut]);
-	const left = out.code === 0 ? await looked() : staged;
-	const names = said(staged.made.paths);
-	const opening = `${staged.top} holds a repository of its own at ${names}, which this ${command} staged as a submodule: every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`;
-	const kept =
+	if (behind.kind === "unread") {
+		return refused(
+			`This ${command} ran, but ${staged.top}'s index couldn't be listed once it ended, so what it staged went unread: a repository a sandboxed command made in the working folder may be named there as a submodule, and every git after it would start there too. See what it names (\`git ls-files --stage\`, a submodule's line starting 160000) before anything is committed. ${owed}`,
+		);
+	}
+	// Git's warning of a repository it added says its name.
+	const unsaid = !behind.names.every(
+		(name) => name !== undefined && PLAIN.test(name),
+	);
+	const opening = `${staged.top} holds a repository of its own at ${said(behind.names)}, which this ${command} staged as a submodule: every git after it would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox.`;
+	const made =
 		command === "commit" && ran.code === 0
-			? " The commit was made and names each: the next one drops it."
-			: "";
-	const stderr =
-		left === undefined
-			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${kept} Remove the .git there, or leave the folder out of what is staged, and ask again.`
-			: `${opening} pi couldn't take each out of the index again, so no git runs there for pi until it is gone.${kept} Remove the .git there and ask again.`;
-	return { code: GIT_REFUSED, stdout: ran.stdout, stderr };
+			? " The commit was made and names each"
+			: undefined;
+	const why =
+		behind.kind === "taken" || behind.said === undefined
+			? "git ended as though it had, and the index names each still"
+			: gitSaid(behind.said);
+	return refused(
+		behind.kind === "taken"
+			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} Remove the .git there, or leave the folder out of what is staged, and ask again.`
+			: `${opening} pi couldn't take each out of the index again (${why}).${made === undefined ? "" : `${made}.`} Remove the .git there, or take the folder out of the index yourself (\`git rm --cached\`), and ask again. ${owed}`,
+		unsaid,
+	);
 }
 
 /** A command's arguments as they may run, or the answer it gets instead. */
@@ -1127,6 +1180,8 @@ export type Held =
 			 * turn comes.
 			 */
 			linkless?: readonly string[];
+			/** What the look read, for the look behind a git that stages. */
+			staged?: Staging;
 	  }
 	| { refused: ExecResult };
 
@@ -1159,6 +1214,7 @@ export function heldGit(
 			...(run.settled === undefined ? {} : { settled: run.settled }),
 			...(run.halted === undefined ? {} : { halted: run.halted }),
 			...(run.linkless === undefined ? {} : { linkless: run.linkless }),
+			...(run.staged === undefined ? {} : { staged: run.staged }),
 		};
 	};
 }
