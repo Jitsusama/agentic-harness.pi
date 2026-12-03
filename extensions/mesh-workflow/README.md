@@ -1069,7 +1069,15 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   rollover, and a session with none for today counts its own
   log from midnight. Usage is said with the next write, never
   one of its own, so it is at most 30 seconds old while a run
-  goes on and current once it ends.
+  goes on and current once it ends. `waits` is the jobs it has
+  running, each its `job` id, `label`, `since` and, for a
+  command with a time limit, `until`, as job-workflow's running
+  note names them; it is said as soon as the note changes, and
+  left out while none runs, so a node judging whether a lane is
+  idle sees what it waits on, across a link too. At most 12 are
+  said, each label with its credentials scrubbed, on one line
+  and cut to 80 characters, since a command's label is the
+  command as typed; an ended session says none.
 - `leases/`: one file per peer, by session id, holding its
   current leases, so each peer writes only its own. It is
   rewritten when a lease is taken, given up, or renewed by a

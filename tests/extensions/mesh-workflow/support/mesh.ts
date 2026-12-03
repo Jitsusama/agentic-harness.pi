@@ -140,8 +140,12 @@ export async function startSession(
 	branch: unknown[] = [],
 	settling = { settleMs: 40, spreadMs: 0 },
 	waitCheckMs = 60_000,
-	// Said on the bus once the extension loads, before the session starts.
-	early: (emit: (channel: string, data: unknown) => void) => void = () => {},
+	// Said on the bus once the extension loads, before the session starts,
+	// and heard there from then, as another extension's answers are.
+	early: (
+		emit: (channel: string, data: unknown) => void,
+		on: (channel: string, handler: (data: unknown) => void) => void,
+	) => void = () => {},
 	lookAgainMs = 60_000,
 	// How often the hub from use is found again, left to the extension.
 	hubTiming: HubTiming = {},
@@ -214,7 +218,7 @@ export async function startSession(
 		lookAgainMs,
 		hubTiming,
 	)(pi as never);
-	early(pi.events.emit);
+	early(pi.events.emit, pi.events.on);
 	const started = {
 		hasUI: false,
 		cwd: fixture.root,

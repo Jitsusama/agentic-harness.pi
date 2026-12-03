@@ -24,6 +24,7 @@ import { carriedBy } from "../../../lib/internal/session/rollover.ts";
 import { showWants } from "../../../lib/internal/session/wants.ts";
 import { writerHold } from "../../../lib/internal/session/writer-hold.ts";
 import { settledWithin } from "../../../lib/internal/settled.ts";
+import { waitsOf } from "../../../lib/jobs/waits.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import { MESH_SESSION_ENV } from "../../../lib/mesh/hand.ts";
 import { landingKeeper } from "../../../lib/mesh/landing-history.ts";
@@ -255,6 +256,11 @@ export function onSessionStart(
 		// Today's usage, carried in its last presence or counted from its log.
 		if (!m.peer.usage) {
 			m.peer.setUsage(usageFromLog(branch, new Date()));
+		}
+		// The jobs its host noted before this peer was made, as at a reload.
+		if (m.pi.events) {
+			const waits = waitsOf(m.pi.events, m.peer.session);
+			if (waits) m.peer.setWaits(waits);
 		}
 		m.hideWants?.();
 		m.hideWants = showWants();

@@ -67,6 +67,7 @@ import {
 	wholeWrites,
 	writeWhole,
 } from "../internal/write-whole.ts";
+import { isJobWait, type JobWait } from "../jobs/waits.ts";
 import type { QuestFrontMatter } from "../quest/types.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
 import {
@@ -299,6 +300,13 @@ export interface Presence {
 	readonly stepDetail?: StepDetail;
 	/** What its model calls took, today and last (see usage.ts). */
 	readonly usage?: SessionUsage;
+	/**
+	 * The jobs it has running, as its running note names them, so a node
+	 * judging whether it is idle, on this machine or across a link, sees
+	 * what it waits on and until when (lib/jobs/waits.ts). Missing while
+	 * none runs, never empty.
+	 */
+	readonly waits?: readonly JobWait[];
 	/**
 	 * While a move its person asked waits for it to be free: where to,
 	 * since when, and what holds it now (lib/internal/session/move.ts).
@@ -1142,6 +1150,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 			: {}),
 		...(isStepDetail(one.stepDetail) ? { stepDetail: one.stepDetail } : {}),
 		...(isUsage(one.usage) ? { usage: one.usage } : {}),
+		...waitsSaid(one.waits),
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
@@ -1158,6 +1167,21 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...sharesSaid(one.shares),
 		at: typeof one.at === "string" ? one.at : "",
 	};
+}
+
+/**
+ * The jobs a presence says it waits on, each held to a wait's shape
+ * with its label on one line, or nothing when none is well formed.
+ */
+function waitsSaid(value: unknown): { waits?: readonly JobWait[] } {
+	if (!Array.isArray(value)) return {};
+	const waits = value.filter(isJobWait).map(({ job, label, since, until }) => ({
+		job,
+		label: oneLine(label),
+		...(since !== undefined ? { since } : {}),
+		...(until !== undefined ? { until } : {}),
+	}));
+	return waits.length > 0 ? { waits } : {};
 }
 
 /** Whether a value is one of the fence kinds a presence says. */

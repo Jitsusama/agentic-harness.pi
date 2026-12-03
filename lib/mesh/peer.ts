@@ -30,6 +30,7 @@ import type { TickedOwner } from "../internal/process-ticks.ts";
 import type { Orchestration } from "../internal/quest/fields/orchestration.ts";
 import type { Served } from "../internal/quest/fields/serves.ts";
 import { type Doing, readDoing } from "../internal/quest/sessions/doing.ts";
+import { scrubSecrets } from "../internal/secrets/secrets.ts";
 import { recentEvents, type SessionEvent } from "../internal/session/events.ts";
 import {
 	type Landing,
@@ -37,6 +38,7 @@ import {
 	withLanding,
 	withoutLanding,
 } from "../internal/session/landings.ts";
+import type { JobWait } from "../jobs/waits.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
 import {
 	addressesOf,
@@ -56,6 +58,7 @@ import type { LandingKeeper } from "./landing-history.ts";
 import type { Listener } from "./message.ts";
 import type { MoveOff, Moving } from "./moving.ts";
 import { hubTakesNone } from "./need-route.ts";
+import { cutWhole, oneLine } from "./one-line.ts";
 import {
 	type FenceKind,
 	joinedWithin,
@@ -72,7 +75,7 @@ import {
 } from "./presence.ts";
 import type { Share } from "./presence-shares.ts";
 import { heldTreesOf } from "./scope.ts";
-import { type StepDetail, stepName } from "./step.ts";
+import { DETAIL_CHARS, type StepDetail, stepName } from "./step.ts";
 import type { Stop } from "./stop.ts";
 import { ownedPrefixes, subjectsOf } from "./subjects.ts";
 import { carriedUsage, type SessionUsage } from "./usage.ts";
@@ -233,6 +236,11 @@ export interface Peer {
 	/** Keep this usage, said with the next presence written (usage.ts). */
 	setUsage(usage: SessionUsage): void;
 	/**
+	 * Say the jobs it has running, as its running note names them, at
+	 * once; none says it waits on nothing (see Presence's `waits`).
+	 */
+	setWaits(waits: readonly JobWait[]): void;
+	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
 	 * too, as does one the refresh after it must set aside at once.
@@ -389,6 +397,22 @@ function doingOf(
 ): { doing?: Doing } {
 	const doing = folder ? readDoing(folder, session) : undefined;
 	return doing ? { doing } : {};
+}
+
+/** The most jobs a presence says its session waits on. */
+const MOST_WAITS = 12;
+
+/**
+ * The jobs a session waits on as its presence says them, which every
+ * peer and node reads: the first MOST_WAITS, each label with its
+ * credentials put out of sight, on one line and no longer than a
+ * step's detail, since a shell job's label is its command as typed.
+ */
+function waitsToSay(waits: readonly JobWait[]): readonly JobWait[] {
+	return waits.slice(0, MOST_WAITS).map((wait) => ({
+		...wait,
+		label: cutWhole(oneLine(scrubSecrets(wait.label).text), DETAIL_CHARS),
+	}));
 }
 
 /** A presence's title field, when there is a title to say. */
@@ -667,6 +691,9 @@ export function localPeer(at: Surroundings): Peer {
 		);
 	const personal = () => [...wanting.values()].filter(forPerson);
 	let usage = carriedUsage(before?.usage, new Date(now()));
+	// Never carried from its last presence: its job host says them again
+	// at each start, and a start asks it (lib/jobs/waits.ts).
+	let waits: readonly JobWait[] = [];
 	// The joined groups in force: its scopes go first, as its work puts
 	// it there, and those past the room are set aside, still its choice.
 	const inForce = () => joinedWithin(scopes, joined);
@@ -704,6 +731,8 @@ export function localPeer(at: Surroundings): Peer {
 					}
 				: {}),
 			...(usage ? { usage } : {}),
+			// An ended session runs nothing, whatever its job host last said.
+			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(landings.length > 0 ? { landings } : {}),
 			...(events.length > 0 ? { events } : {}),
 			...held(),
@@ -945,6 +974,10 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setUsage(next) {
 			usage = next;
+		},
+		setWaits(next) {
+			waits = waitsToSay(next);
+			publish();
 		},
 		get yieldedTo() {
 			return yieldedTo;
