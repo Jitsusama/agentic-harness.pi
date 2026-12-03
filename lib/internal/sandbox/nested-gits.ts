@@ -27,17 +27,24 @@
  * reading that differs from git's is a way through.
  *
  * The look and git's start are two moments, and a command can put a
- * repository there between them. That is narrowed, not closed. Where
- * nothing is entered git is told not to go looking (`NOT_ENTERED`); a
+ * repository there between them, in a folder that stood empty. So git
+ * enters a submodule only where none stands empty, at any depth
+ * (`unfilled`); elsewhere
+ * it is told not to go looking (`NOT_ENTERED`); a
  * `.gitmodules` in the working folder outranks that setting, so the
  * commands that take it as an option are given the option, and an
  * `add` or a `status` is told to leave out each gitlink's folder that
  * stood empty (`keptOut`): nothing of the outer repository's is in
- * one, and git then never looks there. `describe --dirty` and `stash`
- * take neither.
+ * one, and git then never looks there. `describe --dirty` and a
+ * `stash` that reads the working tree take neither, so where a folder
+ * stands empty they aren't run (`entersRegardless`). What is left open
+ * is a command that swaps a kept submodule's `.git` for one of its
+ * own in that instant, where every submodule is filled and so entered.
  *
  * The gitlinks are read with git itself and kept while the index file
- * stands unchanged, since listing a large index takes seconds; what
+ * stands unchanged and its stamp is past its clock's tick, since
+ * listing a large
+ * index takes seconds; what
  * stands at each folder is looked at every time, since a command can
  * fill one in without touching the index.
  */
@@ -131,16 +138,44 @@ const kept = new Map<string, { stamp: string; links: readonly string[] }>();
  * isn't a plain file or can't be looked at: git reads an index through
  * a link, and a link's own stamp says nothing of what it leads to.
  */
-function stampOf(index: string): string | undefined {
+function stampOf(index: string, now: number): Stamp | undefined {
 	try {
 		const found = lstatSync(index, { bigint: true });
 		if (!found.isFile()) return undefined;
-		return `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`;
+		return {
+			says: `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`,
+			settled:
+				BigInt(Math.floor(now)) * 1_000_000n - found.ctimeNs > SETTLED_NS,
+		};
 	} catch (error) {
 		const code = errnoOf(error);
-		return code === "ENOENT" || code === "ENOTDIR" ? "absent" : undefined;
+		return code === "ENOENT" || code === "ENOTDIR"
+			? { says: "absent", settled: false }
+			: undefined;
 	}
 }
+
+/**
+ * An index file's stamp, and whether it is old enough to stand for
+ * what the file holds: a file written twice inside one tick of its
+ * filesystem's clock, in place and to the same size, keeps its stamp.
+ * Once the clock has passed the tick a stamp was made in, any later
+ * write makes another, so only a stamp older than {@link SETTLED_NS}
+ * at the look names one reading (council 000002 on #2670, F9). The
+ * change time is the one read, which a command can't set.
+ */
+interface Stamp {
+	readonly says: string;
+	readonly settled: boolean;
+}
+
+/**
+ * How old a stamp must be before a reading is kept under it: a tenth
+ * of a second. The filesystems pi's repositories live on (ext4, xfs,
+ * btrfs, zfs, apfs) tick every hundredth or finer, and a longer wait
+ * would have a large index listed twice after each write.
+ */
+const SETTLED_NS = 100_000_000n;
 
 /**
  * Whether the index in `gitDir` may keep its entries in a file beside
@@ -162,19 +197,21 @@ function gitlinksOf(
 	gitDir: string,
 	naming: readonly string[],
 	list: Gitlinks,
+	now: number,
 ): readonly string[] | undefined {
 	const index = join(gitDir, "index");
-	const stamp = stampOf(index);
+	const stamp = stampOf(index, now);
 	if (stamp === undefined) return undefined;
 	// No index holds no entry, and git would make one to list it.
-	if (stamp === "absent") return [];
+	if (stamp.says === "absent") return [];
 	if (split(gitDir)) return list(naming);
 	const last = kept.get(index);
-	if (last?.stamp === stamp) return last.links;
+	if (last?.stamp === stamp.says) return last.links;
 	const links = list(naming);
 	if (links === undefined) return undefined;
 	kept.delete(index);
-	kept.set(index, { stamp, links });
+	if (!stamp.settled) return links;
+	kept.set(index, { stamp: stamp.says, links });
 	const oldest = kept.keys().next().value;
 	if (kept.size > KEPT && oldest !== undefined) kept.delete(oldest);
 	return links;
@@ -303,6 +340,33 @@ function saysWhat(rest: readonly string[]): boolean {
 }
 
 /**
+ * Whether `args` ask git for a command that enters every submodule
+ * whatever it is told: a `describe` that looks for changes, and a
+ * `stash` that reads or writes the working tree. Neither takes the
+ * option or a pathspec that keeps the others out, and a `.gitmodules`
+ * outranks the setting.
+ */
+export function entersRegardless(args: readonly string[]): boolean {
+	let at = 0;
+	while (at < args.length && args[at]?.startsWith("-")) {
+		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
+	}
+	const rest = args.slice(at + 1);
+	if (args[at] === "describe") {
+		return rest.some((word) => /^--(dirty|broken)(=|$)/.test(word));
+	}
+	if (args[at] !== "stash") return false;
+	const what = rest.find((word) => !word.startsWith("-"));
+	return what === undefined || !STASH_READS_NO_TREE.has(what);
+}
+
+/** The `stash` commands that look at no working tree. */
+const STASH_READS_NO_TREE = new Set(["list", "show", "drop", "clear"]);
+
+/** A caller's own word on what a submodule's folder holds, which pi's replaces. */
+const ON_SUBMODULES = /^--ignore-submodules(=|$)/;
+
+/**
  * `args` as git is given them so it stays out of what stood empty at
  * the look: a `status`, or an `add` that says what to add, leaves out
  * each of `empty`, folders from the repository's top, named from the
@@ -326,7 +390,14 @@ export function keptOut(
 			? [
 					...args.slice(0, at + 1),
 					"--ignore-submodules=dirty",
-					...args.slice(at + 1),
+					// Git takes the last one said, so a caller's own goes: one
+					// asking for `none` would have git enter each after all.
+					...args
+						.slice(at + 1)
+						.filter(
+							(word, i, rest) =>
+								!ON_SUBMODULES.test(word) || rest.slice(0, i).includes("--"),
+						),
 				]
 			: args;
 	if (!TAKES_ONLY_PATHS.has(command) || empty.length === 0) return told;
@@ -354,16 +425,30 @@ export interface Outer {
 }
 
 /**
- * Whether git would enter a submodule in `outer`, each one read as the
- * fence keeps it, and the folders its own index names that stood
+ * Whether git may enter the submodules of `outer`, each one read as
+ * the fence keeps it, and the folders its own index names that stood
  * empty; or why git won't run there: a repository inside it that a
  * command could have made, or an index that can't be read.
+ *
+ * Git enters them only where no submodule's folder stands empty at any
+ * depth (`unfilled`): a command can fill an empty one with a
+ * repository of its own after this look, and a git that enters one
+ * submodule enters that one too, from the outer repository or from a
+ * submodule that holds it, where no pathspec of the outer one reaches
+ * (council 000002 on #2670, F14, F25, F32). Where one stands empty
+ * git is told to enter none, so what a kept submodule's folder holds
+ * goes unread there.
  */
 export function nestedGits(
 	outer: Outer,
 	list: Gitlinks = listed,
+	now: () => number = Date.now,
 ):
-	| { readonly entered: boolean; readonly empty: readonly string[] }
+	| {
+			readonly entered: boolean;
+			readonly empty: readonly string[];
+			readonly unfilled: boolean;
+	  }
 	| { readonly refused: string; readonly curable?: true } {
 	const { top, modules } = outer;
 	const unread = {
@@ -373,14 +458,16 @@ export function nestedGits(
 		{ at: top, gitDir: outer.gitDir, naming: outer.naming, under: "" },
 	];
 	let read = 0;
+	let unfilled = false;
 	const empty: string[] = [];
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
-		const links = gitlinksOf(next.gitDir, next.naming, list);
+		const links = gitlinksOf(next.gitDir, next.naming, list, now());
 		if (links === undefined) return unread;
 		for (const link of links) {
 			const folder = join(next.at, link);
 			const found = standsAt(folder, modules);
 			if (found === "empty") {
+				unfilled = true;
 				if (next.at === top) empty.push(link);
 				continue;
 			}
@@ -394,7 +481,7 @@ export function nestedGits(
 				const where = PLAIN.test(path) ? ` at ${path}` : "";
 				const absorb = outer.absorbs
 					? " A submodule of your own is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)."
-					: "";
+					: " A submodule of your own isn't taken here, where the git folder it would lie in is a sandboxed command's to write: take it out of this tree (`git submodule deinit`) and work on it in the checkout the tree was cut from.";
 				return {
 					curable: true,
 					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. Remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).${absorb}`,
@@ -408,5 +495,5 @@ export function nestedGits(
 			});
 		}
 	}
-	return { entered: read > 0, empty };
+	return { entered: read > 0 && !unfilled, empty, unfilled };
 }

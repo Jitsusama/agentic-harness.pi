@@ -5,6 +5,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+	appendFileSync,
 	chmodSync,
 	cpSync,
 	existsSync,
@@ -13,6 +14,7 @@ import {
 	realpathSync,
 	renameSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -371,9 +373,64 @@ describe("a submodule as git checks one out", () => {
 		await git(repo, "worktree", "add", "-q", "--detach", cut);
 		await submodule(cut, "sub");
 
-		expect(gitRun(cut, ["status"], fenced())).toMatchObject({
+		const run = gitRun(cut, ["status"], fenced());
+
+		expect(run).toMatchObject({
 			refused: expect.stringContaining("a repository of its own at sub,"),
 		});
+		// Its words once told only how to delete it (F7, F27).
+		expect(run).toMatchObject({
+			refused: expect.stringContaining("`git submodule deinit`"),
+		});
+	});
+
+	// Council 000002 on #2670 (F14, F25, F32): a git that entered one
+	// submodule entered a repository put in another's empty folder too.
+	it("is entered only where no submodule's folder stands empty", async () => {
+		await submodule(repo, "sub");
+		await submodule(repo, "other");
+		rmSync(join(repo, "other"), { recursive: true });
+
+		expect(gitRun(repo, ["diff", "HEAD"], fenced())).toEqual({
+			args: [...ALONE, "diff", "--ignore-submodules=dirty", "HEAD"],
+		});
+		expect(gitRun(repo, ["status"], fenced())).toEqual({
+			args: [...ALONE, ...STATUS, "--", ":(exclude,literal,top)other"],
+		});
+	});
+
+	it("is entered by no git where a submodule of its own holds an empty folder", async () => {
+		await submodule(repo, "sub");
+		await submodule(join(repo, "sub"), "deep");
+		rmSync(join(repo, "sub", "deep"), { recursive: true });
+
+		expect(gitRun(repo, ["status"], fenced())).toEqual({
+			args: [...ALONE, ...STATUS],
+		});
+	});
+
+	it("isn't a way into a repository put in another's folder after the look", async () => {
+		await submodule(repo, "sub");
+		await planted(join(repo, "inner"));
+		await git(repo, "add", "inner");
+		renameSync(join(repo, "inner"), join(home, "held-back"));
+		appendFileSync(
+			join(repo, ".gitmodules"),
+			'[submodule "x"]\n\tpath = inner\n\turl = ./inner\n\tignore = none\n',
+		);
+		const runs = [["status"], ["diff"], ["diff-index", "HEAD"]].map((args) =>
+			gitRun(repo, args, fenced()),
+		);
+		renameSync(join(home, "held-back"), join(repo, "inner"));
+
+		for (const run of runs) {
+			if ("refused" in run) throw new Error(run.refused);
+			stale(join(repo, "inner"));
+			const done = spawnSync("git", [...run.args], { cwd: repo });
+			expect(done.status, String(done.stderr)).toBeLessThan(2);
+		}
+
+		expect(ran(), "the planted program").toBe(false);
 	});
 
 	it("isn't taken where its .git file leads out of the repository's git folder", async () => {
@@ -435,6 +492,60 @@ describe("a submodule as git checks one out", () => {
 	});
 });
 
+// `describe --dirty` and a stash of the working tree take neither the
+// option nor a pathspec, and a `.gitmodules` outranks the setting.
+describe("a git that enters every submodule whatever it is told", () => {
+	it("isn't run where a submodule's folder stands empty", async () => {
+		await planted(join(repo, "inner"));
+		await git(repo, "add", "inner");
+		rmSync(join(repo, "inner"), { recursive: true });
+
+		for (const args of [
+			["describe", "--dirty"],
+			["describe", "--always", "--broken=-b"],
+			["stash"],
+			["stash", "push", "-m", "kept"],
+			["-C", repo, "stash", "pop"],
+		]) {
+			expect(gitRun(repo, args, fenced()), args.join(" ")).toEqual({
+				top: repo,
+				refused: expect.stringContaining("enters every submodule"),
+			});
+		}
+		for (const args of [
+			["describe", "--tags"],
+			["stash", "list"],
+			["stash", "show", "-p"],
+		]) {
+			expect(gitRun(repo, args, fenced()), args.join(" ")).toHaveProperty(
+				"args",
+			);
+		}
+	});
+
+	it("runs where none does", () => {
+		for (const args of [["describe", "--dirty"], ["stash"]]) {
+			expect(gitRun(repo, args, fenced()), args.join(" ")).toEqual({
+				args: [...ALONE, ...args],
+			});
+		}
+	});
+
+	// A caller's own `--ignore-submodules=none` came after pi's, and git
+	// takes the last one said.
+	it("isn't made of a status by a caller's own word on submodules", () => {
+		expect(
+			gitRun(
+				repo,
+				["status", "--porcelain", "--ignore-submodules=none", "--", "a"],
+				fenced(),
+			),
+		).toEqual({
+			args: [...ALONE, ...STATUS, "--porcelain", "--", "a"],
+		});
+	});
+});
+
 describe("the reading of an index's gitlinks", () => {
 	/** A listing that counts how often it is asked, answering `links`. */
 	function counted(links: readonly string[] | undefined): {
@@ -457,17 +568,32 @@ describe("the reading of an index's gitlinks", () => {
 		naming: [`--git-dir=${join(repo, ".git")}`],
 	});
 
+	/** A clock past the tick the fixture's index was written in. */
+	const later = () => Date.now() + 1_000;
+
 	it("is made again only once the index has changed", async () => {
 		const { list, asked } = counted([]);
 
-		nestedGits(outer(), list);
-		nestedGits(outer(), list);
+		nestedGits(outer(), list, later);
+		nestedGits(outer(), list, later);
 		expect(asked(), "an index left alone").toBe(1);
 
 		writeFileSync(join(repo, "new"), "new\n");
 		await git(repo, "add", "new");
-		nestedGits(outer(), list);
+		nestedGits(outer(), list, later);
 		expect(asked(), "an index written").toBe(2);
+	});
+
+	// Council 000002 on #2670 (F9): a file written twice in one tick of
+	// its clock, in place and to the same size, keeps its stamp.
+	it("isn't kept under a stamp its clock hasn't ticked past", () => {
+		const { list, asked } = counted([]);
+		const written = statSync(join(repo, ".git", "index")).ctimeMs;
+
+		nestedGits(outer(), list, () => written + 50);
+		nestedGits(outer(), list, () => written + 50);
+
+		expect(asked()).toBe(2);
 	});
 
 	// Council 000002 on #2670: a split index keeps its entries elsewhere.
@@ -484,13 +610,17 @@ describe("the reading of an index's gitlinks", () => {
 	it("leaves each folder to be looked at every time", async () => {
 		const { list, asked } = counted(["inner"]);
 
-		expect(nestedGits(outer(), list), "nothing there yet").toEqual({
+		expect(nestedGits(outer(), list, later), "nothing there yet").toEqual({
 			entered: false,
 			empty: ["inner"],
+			unfilled: true,
 		});
 		mkdirSync(join(repo, "inner", ".git"), { recursive: true });
 
-		expect(nestedGits(outer(), list), "a .git put there since").toMatchObject({
+		expect(
+			nestedGits(outer(), list, later),
+			"a .git put there since",
+		).toMatchObject({
 			refused: expect.stringContaining("at inner,"),
 		});
 		expect(asked()).toBe(1);

@@ -54,7 +54,13 @@ import {
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
 import { landsAt } from "./leads-to.ts";
-import { keptOut, NOT_ENTERED, nestedGits, type Outer } from "./nested-gits.ts";
+import {
+	entersRegardless,
+	keptOut,
+	NOT_ENTERED,
+	nestedGits,
+	type Outer,
+} from "./nested-gits.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -283,7 +289,10 @@ function outside(args: readonly string[]): GitRun {
  * `args` as git runs them outside the fence in `outer`, a repository
  * sandboxed commands write in: only where git would start in no
  * repository inside it but a submodule the fence keeps
- * (`nested-gits.ts`), and told to enter none where it holds none.
+ * (`nested-gits.ts`), and told to enter none where it holds none or
+ * one's folder stands empty. A command that enters every submodule
+ * whatever it is told isn't run where a folder stands empty, which a
+ * sandboxed command could fill before git starts.
  */
 function alone(outer: Outer, args: readonly string[]): GitRun {
 	const nested = nestedGits(outer);
@@ -291,6 +300,12 @@ function alone(outer: Outer, args: readonly string[]): GitRun {
 		return nested.curable
 			? { top: outer.top, refused: nested.refused, curable: true }
 			: { top: outer.top, refused: nested.refused };
+	}
+	if (nested.unfilled && entersRegardless(args)) {
+		return {
+			top: outer.top,
+			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
+		};
 	}
 	const told = keptOut(args, nested.empty, nested.entered);
 	return nested.entered
