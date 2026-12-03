@@ -6,9 +6,9 @@
  * went out naming a council round's id, "fix-afters" with our dates, and
  * a section on the overlap with our own open changes: the machinery
  * behind the review, said as if the person had written it. So the bodies
- * are held to four marks of that machinery before the gate: a cell's
- * address, a council round's id, a fix-after, and a heading about our own
- * open changes. Each is refused by name, so the review is rewritten in
+ * are held to four marks of that machinery before the gate: a cell's or
+ * a session's address, a review round's id, a fix-after, and talk of our
+ * own open changes. Each is refused by name, so the review is rewritten in
  * the person's voice rather than the mark alone stripped out.
  *
  * Apart from `render.ts`, whose prose gate holds the standard every
@@ -17,8 +17,9 @@
  */
 
 import { readdirSync } from "node:fs";
-import { questsDir } from "../../lib/internal/paths.ts";
-import { questAddress } from "../../lib/mesh/address.ts";
+import { join } from "node:path";
+import { questsDir, stateDir } from "../../lib/internal/paths.ts";
+import { questAddress, sessionAddress } from "../../lib/mesh/address.ts";
 
 /**
  * A review round's id, of any pass (lib/core/review/ask/run.ts names
@@ -34,21 +35,28 @@ const ROUND_ID =
  */
 const FIX_AFTER = /\bfix-?afters?\b|\bfix afters\b/i;
 
-/**
- * Our own open changes, said anywhere, or a heading giving a section to
- * our changes or the overlap with them.
- */
-const OUR_CHANGES = [
-	/\bour (?:own )?open (?:changes|PRs|pull requests)\b/i,
-	/^(?:#{1,6}|\*\*)[^\n]*\b(?:overlap with )?our (?:own )?(?:changes|PRs|pull requests)\b/im,
-];
+/** Our changes, one or many, by any of the words we use for them. */
+const OURS = String.raw`our (?:own )?(?:open )?(?:changes?|PRs?|pull requests?)\b`;
 
 /**
- * A session's address, the last eight of its id in capitals, which is
- * hex: a letter and a digit both, so a word or a year never reads as one.
- * Held to capitals, since a commit is written in small letters.
+ * Our own open changes, or the overlap with ours, said anywhere; or a
+ * heading or a bold label, in a list or not, about our changes. A plain
+ * "our change" in prose passes, since the person may well say it.
  */
-const SESSION_ADDRESS = /^(?=[0-9A-F]*[A-F])(?=[0-9A-F]*\d)[0-9A-F]{8}$/;
+const OUR_CHANGES = [
+	/\bour (?:own )?open (?:changes?|PRs?|pull requests?)\b/i,
+	new RegExp(String.raw`\boverlap(?:s|ping)? with ${OURS}`, "i"),
+	new RegExp(
+		String.raw`^\s*(?:[-*+]\s+|\d+[.)]\s+)?#{1,6}\s[^\n]*\b${OURS}`,
+		"im",
+	),
+	new RegExp(String.raw`(?:\*\*|__)[^*_\n]*\b${OURS}[^*_\n]*(?:\*\*|__)`, "i"),
+];
+
+/** The folder of the mesh's presence files, one a session it knows. */
+function presenceFolder(): string {
+	return join(stateDir("mesh-workflow"), "presence");
+}
 
 /** A quest's folder, whose last six letters are its cell's address. */
 const QUEST_FOLDER = /^QEST-\d{8}-[A-Z0-9]{6}$/;
@@ -57,24 +65,35 @@ const QUEST_FOLDER = /^QEST-\d{8}-[A-Z0-9]{6}$/;
 const NAMED_CHANGE = /(?:#|\/pull\/)(\d{3,})\b/g;
 
 /**
- * Every cell's address this machine knows, from its quests' folders.
- *
- * Read from the folder names alone, since an address is the last six
- * letters of a quest's id and nothing in a README is needed for it.
+ * Every cell's address this machine knows: each quest's, from its
+ * folder's name, and each session's the mesh knows, from its presence
+ * file's name. Only known ones, so an eight-letter hex word in a review
+ * that names no session of ours still goes out.
  */
-export function cellAddresses(root: string = questsDir()): Set<string> {
+export function cellAddresses(
+	root: string = questsDir(),
+	presence: string = presenceFolder(),
+): Set<string> {
+	const quests = namesIn(root)
+		.filter((name) => QUEST_FOLDER.test(name))
+		.map(questAddress)
+		// One of digits alone would refuse any six-digit number.
+		.filter((address) => /[A-Z]/.test(address));
+	const sessions = namesIn(presence)
+		.filter((name) => name.endsWith(".json"))
+		.map((name) => sessionAddress(name.slice(0, -".json".length)))
+		.filter((address) => /[A-Z]/.test(address) && /\d/.test(address));
+	return new Set([...quests, ...sessions]);
+}
+
+/** The names in a folder, or none when it isn't there. */
+function namesIn(folder: string): string[] {
 	try {
-		return new Set(
-			readdirSync(root)
-				.filter((name) => QUEST_FOLDER.test(name))
-				.map(questAddress)
-				// One of digits alone would refuse any six-digit number.
-				.filter((address) => /[A-Z]/.test(address)),
-		);
+		return readdirSync(folder);
 	} catch {
-		// No quests folder means no cells to name: the other three marks
-		// still hold, and a review is never stopped for want of a folder.
-		return new Set();
+		// No folder means no cells to name: the other marks still hold, and
+		// a review is never stopped for want of a folder.
+		return [];
 	}
 }
 
@@ -91,10 +110,7 @@ export function workingsComplaint(
 		...new Set(
 			text
 				.split(/[^A-Za-z0-9]+/)
-				.filter(
-					(word) =>
-						addresses.has(word.toUpperCase()) || SESSION_ADDRESS.test(word),
-				),
+				.filter((word) => addresses.has(word.toUpperCase())),
 		),
 	];
 	const marks = [

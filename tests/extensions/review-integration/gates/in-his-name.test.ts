@@ -7,7 +7,7 @@
  * the description names were read when the review never mentions them.
  */
 
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -76,21 +76,29 @@ describe("refusing our workings in a review in the person's name", () => {
 	it("knows our open changes in prose or a bold label, not only a heading", () => {
 		for (const said of [
 			"It overlaps with our open changes on the reader.",
+			"It overlaps with our PRs on the reader.",
 			"**Overlap with our PRs:** #2604683.",
+			"- **Overlap with our change:** #2604683 touches it too.",
+			"1. ## Our Changes Here",
 		]) {
 			expect(workingsComplaint([said], new Set()), said).toContain(
 				"our own open changes",
 			);
 		}
+		expect(
+			workingsComplaint(["This undoes our change to the reader."], new Set()),
+			"the person's own plain words",
+		).toBeUndefined();
 	});
 
-	it("names a session by its address, in capitals only", () => {
-		expect(workingsComplaint(["5B95A0DA read it."], new Set())).toContain(
+	it("names only the sessions it knows, so other hex goes out", () => {
+		const addresses = new Set(["5B95A0DA"]);
+		expect(workingsComplaint(["5B95A0DA read it."], addresses)).toContain(
 			"a cell's address: 5B95A0DA",
 		);
 		expect(
-			workingsComplaint(["Reviewed at 6484d2f2."], new Set()),
-			"a commit in small letters",
+			workingsComplaint(["The key is 3F2A9C1E, as the docs say."], addresses),
+			"hex no session of ours has",
 		).toBeUndefined();
 	});
 
@@ -126,8 +134,19 @@ describe("knowing our cells' addresses", () => {
 		expect([...cellAddresses(root)].sort()).toEqual(["85PKB2", "WCJQSG"]);
 	});
 
-	it("knows none when the folder is missing", () => {
-		expect(cellAddresses(join(tmpdir(), "no-such-quests-here")).size).toBe(0);
+	it("knows each session the mesh has a presence for", () => {
+		const presence = mkdtempSync(join(tmpdir(), "in-his-name-presence-"));
+		writeFileSync(
+			join(presence, "01a23928-ed9b-756e-91d4-f5d85b95a0da.json"),
+			"{}",
+		);
+		writeFileSync(join(presence, "notes.txt"), "");
+		expect([...cellAddresses(questsWith(), presence)]).toEqual(["5B95A0DA"]);
+	});
+
+	it("knows none when the folders are missing", () => {
+		const none = join(tmpdir(), "no-such-quests-here");
+		expect(cellAddresses(none, none).size).toBe(0);
 	});
 });
 

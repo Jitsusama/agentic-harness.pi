@@ -133,11 +133,15 @@ describe("what a batch reports", () => {
 
 		const answer = await runBatch(HEADLESS, BOUND, facet, CHANGE, THREADS, [
 			...REPLIES.slice(0, 2),
-			{ action: "reply", thread: 3, body: "5B95A0DA checked this." },
+			{
+				action: "reply",
+				thread: 3,
+				body: "Held over from council-20261202T224628413-000076.",
+			},
 		]);
 
 		expect(replied).toEqual([]);
-		expect(said(answer as never)).toContain("a cell's address: 5B95A0DA");
+		expect(said(answer as never)).toContain("a review round's id");
 	});
 
 	it("posts nothing with no screen to ask on while the guard asks", async () => {
