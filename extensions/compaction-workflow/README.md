@@ -79,6 +79,11 @@ trigger at the window's edge is certain. Replayed over that day's 104,350
 turns, a 200k ceiling sent 11.7 percent fewer tokens for about 5
 percent more in dollars, some $130 a day, which was judged too dear to
 be the default; at 180k, 16.9 percent fewer for 16 percent more.
+Where the environment names none, the ceiling is read at each turn
+from `~/.local/state/pi/agentic-harness.pi/compaction-workflow/ceiling`,
+a number of tokens, so a machine whose uplink is full can lower it for
+every running session without restarting one; removing the file
+takes it away again.
 
 ## Writing Ahead
 
