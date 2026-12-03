@@ -141,6 +141,27 @@ one you stopped with Escape; if you asked it to stop, it is told to rest.
 Anything you type resets it. Saying
 you are away hands over to away mode. `PI_CARRY_ON=off` turns it off.
 
+## When an Approval Panel Goes Unanswered
+
+An approval panel waits for you, and the session behind it does
+nothing else while it stands. A panel nobody answers in 10 minutes is
+taken back: its call is not made, and the agent is told nobody
+answered, to carry on with other work, and to make the call again
+only once you show you are here, as a line you type does. Any key
+you press in the panel starts the 10 minutes again, so one you are
+reading is never taken from under you. Saying you are away while a
+panel stands takes it back at once, and its call is held for your
+return like any other.
+
+Nothing is ever approved this way: a panel taken back is a call not
+made. It covers the panels a guard or a gate opens to ask before
+something leaves in your name or changes something: a commit, a
+history rewrite, a pull request or issue, a review remark or merge,
+a Slack message, an email or calendar event, a production cloud
+change, the end of another session's hold. It doesn't cover a
+sign-in, `secret_run`, or `ask`, which parks its own questions
+(ask-workflow's README). `lib/guardian/unanswered.ts` holds it.
+
 ## When a Run Ends on a Job
 
 A turn that ends while background work runs is what you read until
@@ -212,9 +233,10 @@ so the agent is never told you are away after you returned.
 - Plain pi sessions nobody sits at, such as subagents and print-mode
   runs, neither follow the machine's absence nor start one. Hosted
   conversations follow it regardless of whether a viewer is attached.
-- A panel left open with nobody answering is not yet taken as a sign
-  you have gone; say you are leaving. A run that simply ended is, after
-  10 quiet minutes, as above.
+- An approval panel nobody answers is taken back after 10 minutes, as
+  above, but the session is not put away by it: the next call that
+  asks opens a panel again. Say you are leaving, or let the machine's
+  absence say it, for calls to be held without asking.
 - A restart while away comes back away, with what was held, and the
   first thing you type shows you what waited.
 - A reload while a send-back is held for a move loses the look for

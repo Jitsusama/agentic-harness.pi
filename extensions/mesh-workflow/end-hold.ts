@@ -50,15 +50,20 @@ export async function confirmEnd(
 	if (!ctx?.hasUI) {
 		return `only ${hold.from} may end [${shortId(hold)}] unless the person confirms it, and this session has nobody to ask. Ask ${hold.from} to answer its hold instead.`;
 	}
-	const result = await promptSingle(ctx, {
-		want: { kind: "approval", said: `End ${hold.from}'s mesh hold` },
-		content: (theme, width) => [
-			` ${frameTitle(theme, title)}`,
-			"",
-			...renderMarkdown(body, theme, width),
-		],
-		actions: REJECT,
-	});
+	const asked = await approval.asked((closer) =>
+		promptSingle(ctx, {
+			want: { kind: "approval", said: `End ${hold.from}'s mesh hold` },
+			content: (theme, width) => [
+				` ${frameTitle(theme, title)}`,
+				"",
+				...renderMarkdown(body, theme, width),
+			],
+			actions: REJECT,
+			closer,
+		}),
+	);
+	if ("held" in asked) return asked.held;
+	const result = asked.answer;
 	if (!result) return "the person closed the gate without ending the hold.";
 	if (result.note) return `the person said: ${result.note}`;
 	if (result.type === "action" && result.key === "r") {

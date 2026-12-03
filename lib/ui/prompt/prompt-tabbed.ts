@@ -404,6 +404,7 @@ function createTabbedController(
 
 	function handleInput(data: string) {
 		if (isKeyRelease(data)) return;
+		config.closer?.touched?.();
 
 		if (editorMode) {
 			if (matchesKey(data, Key.escape)) {

@@ -13,6 +13,7 @@ import { hold, isAway } from "../internal/away/state.ts";
 import { guardMode } from "./policy.ts";
 import { OVERRIDE_HINT, reportGuard } from "./report.ts";
 import type { GuardianResult } from "./types.ts";
+import { type AskInTime, askInTime } from "./unanswered.ts";
 
 /**
  * How many refusals are remembered for an override. An override is
@@ -117,17 +118,17 @@ export function asksUnder(
 /**
  * What an approval gate should do.
  *
- * - ask: show the panel, as a blocking gate always did.
+ * - ask: show the panel through `asked`, which takes it back and holds
+ *   the call when nobody answers it (see `unanswered.ts`).
  * - go: approve without asking.
  * - held: the person is away, so refuse with the reason, which says
  *   the call is held for their return and what happens then.
  */
 export type Approval =
-	| { readonly kind: "ask" }
+	| { readonly kind: "ask"; readonly asked: AskInTime }
 	| { readonly kind: "go" }
 	| { readonly kind: "held"; readonly reason: string };
 
-const ASK: Approval = { kind: "ask" };
 const GO: Approval = { kind: "go" };
 
 /**
@@ -159,8 +160,34 @@ export function approvalUnder(
 	body?: () => string,
 ): Approval {
 	if (!asksUnder(guard, title, body)) return GO;
-	if (!isAway()) return ASK;
+	if (!isAway()) {
+		return {
+			kind: "ask",
+			asked: askInTime({
+				guard,
+				title,
+				...(body ? { body } : {}),
+				heldAway: () => (isAway() ? heldAway(guard, title, body) : undefined),
+			}),
+		};
+	}
+	return { kind: "held", reason: heldAway(guard, title, body) };
+}
 
+/**
+ * A gate that names no guard always asks, and its panel is taken back
+ * unanswered as a guard's is.
+ */
+export function askedUnguarded(title: string): AskInTime {
+	return askInTime({ title, heldAway: () => undefined });
+}
+
+/** Keep a call for the person's return, answering what the model is told. */
+function heldAway(
+	guard: string,
+	title: string,
+	body: (() => string) | undefined,
+): string {
 	const markdown = body?.();
 	const held = hold({
 		guard,
@@ -173,7 +200,7 @@ export function approvalUnder(
 		title: `#${held.id} ${title}`,
 		...(markdown ? { body: markdown } : {}),
 	});
-	return { kind: "held", reason: heldReason(held.id, guard, title) };
+	return heldReason(held.id, guard, title);
 }
 
 /**

@@ -127,11 +127,17 @@ export const riskyHistoryGuardian: CommandGuardian<HistoryFindings> = {
 		if (approval.kind === "held")
 			return { block: true, reason: approval.reason };
 
-		const result = await promptSingle(ctx, {
-			title,
-			content: (theme, width) => renderMarkdown(`⚠ ${markdown}`, theme, width),
-			actions: DESTRUCTIVE_ACTIONS,
-		});
+		const asked = await approval.asked((closer) =>
+			promptSingle(ctx, {
+				title,
+				content: (theme, width) =>
+					renderMarkdown(`⚠ ${markdown}`, theme, width),
+				actions: DESTRUCTIVE_ACTIONS,
+				closer,
+			}),
+		);
+		if ("held" in asked) return { block: true, reason: asked.held };
+		const result = asked.answer;
 
 		const context = `Original command:\n${parsed.command}`;
 		if (!result) {

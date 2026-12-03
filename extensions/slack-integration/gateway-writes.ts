@@ -88,7 +88,8 @@ export async function gateGatewayWrite(
 	if (!tool || !call) return undefined;
 	if (!call.mcp) {
 		const skip = unasked(ctx, true as const, `Run ${tool} on Slack`);
-		if (skip && !skip.approved) return { block: true, reason: skip.redirect };
+		if ("approved" in skip && !skip.approved)
+			return { block: true, reason: skip.redirect };
 		// At a screen the gateway's own write gate asks.
 		return undefined;
 	}

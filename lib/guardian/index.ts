@@ -10,6 +10,7 @@
 export {
 	type Approval,
 	approvalUnder,
+	askedUnguarded,
 	asksUnder,
 	fenced,
 	forgetRedirects,
@@ -46,3 +47,4 @@ export {
 	type GuardianBlock,
 	type GuardianResult,
 } from "./types.ts";
+export type { Asked, AskInTime } from "./unanswered.ts";
