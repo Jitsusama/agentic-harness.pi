@@ -27,9 +27,13 @@ custom `core.hooksPath` (husky and the like) alone, and chains
 any existing hook rather than shadowing it.
 
 A merge commit the forge writes, which no hook sees, carries the
-same trailer: `review_offer merge` sends it beneath the pull
-request's title where GitHub writes a merge commit. A squash or
-a rebase lands the branch's own commits, which have it already.
+same trailer: `review_offer merge` sends it beneath the message
+the repo's setting asks for, the pull request's title by default.
+A squash of the branch's commits, and a rebase, land commits
+that have it already; a squash the repo sets to the pull's body
+or to nothing gets the trailer too. A merge through GitHub's
+merge queue is written by the queue, which takes no message, so
+it carries none.
 
 **PRs and issues** get a markdown footer:
 

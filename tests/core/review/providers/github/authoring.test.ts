@@ -372,15 +372,76 @@ describe("merging", () => {
 		expect(sent.commit_message).toBe(`Fix It\n\n${trailer}`);
 	});
 
-	it("leaves a squash's message to GitHub, its commits carrying the line", async () => {
-		const { exec, calls } = fakeExec([{ when: ["merge"], stdout: "{}" }]);
+	/** What the merge's PUT sent, from a fake that answers these. */
+	async function mergeSent(
+		request: { method?: string; trailer?: string },
+		answers: { when: string[]; stdout: string }[],
+	): Promise<Record<string, unknown>> {
+		const { exec, calls } = fakeExec([
+			{ when: ["pulls/7/merge"], stdout: "{}" },
+			...answers,
+		]);
+		await githubAuthoring(exec).merge(ref, request);
+		const merged = calls.find((call) =>
+			call.args.join(" ").includes("pulls/7/merge"),
+		);
+		return JSON.parse(merged?.input ?? "{}") as Record<string, unknown>;
+	}
 
-		await githubAuthoring(exec).merge(ref, {
-			method: "squash",
-			trailer: "Co-Authored-By: AI via Pi <noreply@pi.dev>",
-		});
+	const trailer = "Co-Authored-By: AI via Pi <noreply@pi.dev>";
+	const titled = {
+		when: ["repos/o/r/pulls/7"],
+		stdout: '{"title":"Fix It","body":"Why it was broken."}',
+	};
 
-		const sent = JSON.parse(calls[0]?.input ?? "{}") as Record<string, unknown>;
+	it("leaves a squash of the branch's commits to GitHub, which keeps their lines", async () => {
+		for (const setting of ["COMMIT_MESSAGES", undefined]) {
+			const settings = JSON.stringify({
+				squash_merge_commit_message: setting,
+			});
+			const sent = await mergeSent({ method: "squash", trailer }, [
+				titled,
+				{ when: ["repos/o/r"], stdout: settings },
+			]);
+			expect(sent, String(setting)).not.toHaveProperty("commit_message");
+		}
+	});
+
+	// 1OGSE7's round 000003 B: a repo's own message setting can drop the
+	// branch's lines from a squash, or put the body in a merge commit.
+	it("keeps the repo's own message setting, ending it in the trailer", async () => {
+		const cases = [
+			[
+				"squash",
+				'{"squash_merge_commit_message":"PR_BODY"}',
+				"Why it was broken.",
+			],
+			["squash", '{"squash_merge_commit_message":"BLANK"}', ""],
+			["merge", '{"merge_commit_message":"PR_BODY"}', "Why it was broken."],
+			["merge", '{"merge_commit_message":"BLANK"}', ""],
+			["merge", '{"merge_commit_message":"PR_TITLE"}', "Fix It"],
+		] as const;
+		for (const [method, settings, kept] of cases) {
+			const sent = await mergeSent({ method, trailer }, [
+				titled,
+				{ when: ["repos/o/r"], stdout: settings },
+			]);
+			expect(sent.commit_message, `${method} ${settings}`).toBe(
+				kept === "" ? trailer : `${kept}\n\n${trailer}`,
+			);
+		}
+	});
+
+	it("ends the message in the trailer alone when the pull can't be read", async () => {
+		const sent = await mergeSent({ method: "merge", trailer }, [
+			{ when: ["repos/o/r/pulls/7"], stdout: "not json" },
+			{ when: ["repos/o/r"], stdout: "{}" },
+		]);
+		expect(sent.commit_message).toBe(trailer);
+	});
+
+	it("sends a rebase no message, since it writes no commit of its own", async () => {
+		const sent = await mergeSent({ method: "rebase", trailer }, [titled]);
 		expect(sent).not.toHaveProperty("commit_message");
 	});
 

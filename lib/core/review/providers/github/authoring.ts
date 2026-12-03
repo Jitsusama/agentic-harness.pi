@@ -20,6 +20,7 @@
 import { unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "../../../../internal/record.ts";
 import { type Exec, run } from "../../../exec/index.ts";
 import type { Change, ChangeRef, RepoLocator } from "../../change.ts";
 import type { RerunOutcome } from "../../checks.ts";
@@ -120,43 +121,60 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 		return undefined;
 	}
 
+	/** A GitHub answer read as an object, or an empty one when it can't be. */
+	async function readObject(
+		path: string,
+		what: string,
+	): Promise<Record<string, unknown>> {
+		try {
+			const read: unknown = JSON.parse(
+				await run(exec, "gh", ["api", path], what),
+			);
+			return isRecord(read) ? read : {};
+		} catch {
+			// Unread, the message falls back to the trailer alone, which still
+			// says who wrote it; the merge itself must not fail for a read.
+			return {};
+		}
+	}
+
 	/**
-	 * The merge commit's message, ending in the caller's trailer, when
-	 * GitHub writes a merge commit. Its own message there is the pull
-	 * request's title, kept above the trailer. A squash or a rebase lands
-	 * the branch's own commits, which carry their trailers already, so it
-	 * is sent none, and GitHub's own message stands.
+	 * The message of the commit GitHub writes, ending in the caller's
+	 * trailer, or none where GitHub's own keeps it already.
+	 *
+	 * A merge commit's message is what the repo's setting says, the pull's
+	 * title by default, its body, or nothing, kept above the trailer. A
+	 * squash's default message is the branch's commits' own, which carry
+	 * their trailers, so it is sent none; a repo that squashes to the
+	 * pull's body or to nothing gets that with the trailer. A rebase writes
+	 * no commit of its own.
 	 */
 	async function mergeMessage(
 		ref: ChangeRef,
 		method: string | undefined,
 		trailer: string | undefined,
 	): Promise<string | undefined> {
-		if (trailer === undefined) return undefined;
-		if (method !== undefined && method !== "merge") return undefined;
-		let title = "";
-		try {
-			const pull: unknown = JSON.parse(
-				await run(
-					exec,
-					"gh",
-					["api", `repos/${slugOf(ref.repo)}/pulls/${ref.id}`],
-					`reading pull request ${ref.id}'s title`,
-				),
-			);
-			if (
-				typeof pull === "object" &&
-				pull !== null &&
-				"title" in pull &&
-				typeof pull.title === "string"
-			) {
-				title = pull.title;
-			}
-		} catch {
-			// Without its title the message is the trailer alone, which still
-			// says who wrote it; the merge itself must not fail for a title.
+		if (trailer === undefined || method === "rebase") return undefined;
+		const squash = method === "squash";
+		const settings = await readObject(
+			`repos/${slugOf(ref.repo)}`,
+			`reading ${slugOf(ref.repo)}'s merge messages`,
+		);
+		const setting = squash
+			? settings.squash_merge_commit_message
+			: settings.merge_commit_message;
+		if (squash && setting !== "PR_BODY" && setting !== "BLANK") {
+			return undefined;
 		}
-		return title === "" ? trailer : `${title}\n\n${trailer}`;
+		if (setting === "BLANK") return trailer;
+		const pull = await readObject(
+			`repos/${slugOf(ref.repo)}/pulls/${ref.id}`,
+			`reading pull request ${ref.id}'s title and body`,
+		);
+		const kept = setting === "PR_BODY" ? pull.body : pull.title;
+		return typeof kept === "string" && kept.trim() !== ""
+			? `${kept}\n\n${trailer}`
+			: trailer;
 	}
 
 	/**
