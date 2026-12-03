@@ -1140,7 +1140,11 @@ const whySaid = (why: Why, names: readonly Name[]) => {
  * that had the person stage it would send every git of theirs, where
  * no guard stands, into a repository that may be a command's; where
  * the taking out failed, pi's next add would take their staging out
- * again besides (round 000005 on #2706, F2, F18, F22).
+ * again besides (round 000005 on #2706, F2, F18, F22). Where it
+ * failed the index names the repository still, and the guard's look
+ * refuses pi's every git there while it does and the repository
+ * stands, so no later add of pi's takes it out: the words say what
+ * does (round 000006 on #2708, F1, F4, F10, F15).
  *
  * Left open: the time between the add's end and the taking out, in
  * which the index names it; a look behind owed when pi ends; a git
@@ -1188,8 +1192,8 @@ export async function stagedBack(
 	const own = "If a command of this session's made it, remove the .git there";
 	return refused(
 		behind.kind === "taken"
-			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} ${theirs} and staged none of it: whether it is staged is theirs to decide, and pi's git stages no submodule. Meanwhile name what to add, without that folder. ${own}, or leave the folder out of what is staged, and ask again.`
-			: `${opening} pi couldn't take each out of the index again (${whySaid(behind.why, behind.names)}).${made === undefined ? "" : `${made}.`} ${theirs}, that the index names it, and that pi takes it out at its next ${command} there. ${own}, or take the folder out of the index yourself (\`git rm --cached\`), and ask again. ${owed}`,
+			? `${opening} So pi took each out of the index again, and whatever else was staged stands.${made === undefined ? "" : `${made}: the next one drops it.`} ${theirs} and staged none of it: whether it is staged is theirs to decide. pi's git stages no submodule, and runs where one is staged only if the sandbox keeps that submodule's git folder. Meanwhile name what to add, without that folder. ${own}, or leave the folder out of what is staged, and ask again.`
+			: `${opening} pi couldn't take each out of the index again (${whySaid(behind.why, behind.names)}).${made === undefined ? "" : `${made}.`} While the index names each and the repository stands, pi's git is refused there. ${theirs} and what the index names: taking the folder out of the index (\`git rm --cached\`) leaves the folder itself as it is, and is this session's to do where its own git can. ${own} and ask again: pi's next ${command} there takes it out of the index. ${owed}`,
 	);
 }
 
