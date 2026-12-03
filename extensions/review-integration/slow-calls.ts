@@ -13,6 +13,7 @@
 
 import { appendFile, mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { withoutCredentials } from "../../lib/core/remote/name.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { scrubSecrets } from "../../lib/internal/secrets/secrets.ts";
 
@@ -86,16 +87,18 @@ export async function timedRead<T>(
 /**
  * The first arguments of a command, each cut short, with what could be
  * a credential taken out, for its line: a URL's user and password, as a
- * remote with a token in it carries, and anything the secret scrubber
- * knows by its shape or the environment's values. A line is plain text
- * on disk, so nothing secret reaches it.
+ * remote with a token in it carries, a header's value after its name,
+ * as `-c http.extraHeader=Authorization: ...` carries, and anything the
+ * secret scrubber knows by its shape or the environment's values. A
+ * line is plain text on disk, so nothing secret reaches it.
  */
 export function keptArgs(args: readonly string[]): string[] {
 	return args.slice(0, ARGS_KEPT).map((arg) => {
-		const bare = scrubSecrets(arg.replace(URL_USER, "$1***@")).text;
+		const header = arg.replace(HEADER_VALUE, "$1***");
+		const bare = scrubSecrets(withoutCredentials(header)).text;
 		return bare.length > ARG_CHARS ? `${bare.slice(0, ARG_CHARS)}...` : bare;
 	});
 }
 
-/** A URL's scheme, then the user and password it names before its host. */
-const URL_USER = /\b([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi;
+/** An HTTP header set through git's config, its name kept and its value not. */
+const HEADER_VALUE = /(extraheader\s*=\s*[^:]*:\s*).*/i;

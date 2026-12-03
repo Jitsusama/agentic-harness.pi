@@ -103,6 +103,8 @@ describe("the review commands' slow-call log", () => {
 		clockReads(0, SLOW_MS);
 		const token = `ghs_${"a1B2".repeat(9)}`;
 		await reviewExec("git", [
+			"-c",
+			"http.extraHeader=Authorization: Basic c2VjcmV0dmFsdWU=",
 			"fetch",
 			`https://x-access-token:${token}@github.com/o/r.git`,
 			"https://someone:hunter2pass@example.com/r.git",
@@ -111,6 +113,8 @@ describe("the review commands' slow-call log", () => {
 		const written = readFileSync(log, "utf8");
 		expect(written, "a token in a remote").not.toContain(token);
 		expect(written, "a password in a remote").not.toContain("hunter2pass");
+		expect(written, "a header's value").not.toContain("c2VjcmV0dmFsdWU");
+		expect(written, "the header's name is kept").toContain("Authorization");
 		expect(written, "where it went is kept").toContain("github.com/o/r.git");
 	});
 
