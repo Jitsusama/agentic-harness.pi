@@ -27,6 +27,7 @@ import {
 } from "../../../lib/mesh/thread.ts";
 import { readEachOff } from "../../../lib/mesh/transport.ts";
 import {
+	aliasesIn,
 	UNANSWERED_WITHIN_MS,
 	unanswered,
 	withinOrchestration,
@@ -209,10 +210,7 @@ async function openText(at: Local, now = Date.now()): Promise<string> {
 		(one): one is Message => one !== undefined,
 	);
 	const everyone = at.presences.all();
-	const aliases = (address: string): readonly string[] =>
-		everyone.find((one) => one.addresses.includes(address))?.addresses ?? [
-			address,
-		];
+	const aliases = aliasesIn(everyone);
 	const present = new Set(
 		(await peers(at)).present.flatMap((one) => one.addresses),
 	);

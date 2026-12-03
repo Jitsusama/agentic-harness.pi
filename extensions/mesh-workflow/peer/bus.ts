@@ -43,7 +43,10 @@ import { type Message, senderIdentity } from "../../../lib/mesh/message.ts";
 import { holderSteers } from "../../../lib/mesh/parked.ts";
 import type { Peer } from "../../../lib/mesh/peer.ts";
 import { sentBy } from "../../../lib/mesh/thread.ts";
-import { UNANSWERED_WITHIN_MS } from "../../../lib/mesh/unanswered.ts";
+import {
+	aliasesIn,
+	UNANSWERED_WITHIN_MS,
+} from "../../../lib/mesh/unanswered.ts";
 import { waitingOf } from "../../../lib/mesh/waiting.ts";
 import { wantFrom } from "../../../lib/mesh/want.ts";
 import { tellRepository } from "../landing-notes.ts";
@@ -381,9 +384,7 @@ export function onBus(m: MeshState, f: Handing) {
 					.idsFromDayOf(`${since}`)
 					.filter((id) => !(Number.parseInt(id, 10) < since)),
 			),
-			aliases: (address) =>
-				everyone.find((peer) => peer.addresses.includes(address))
-					?.addresses ?? [address],
+			aliases: aliasesIn(everyone),
 			items: m.waiting && quest ? waitingOf(m.waiting.folder, quest) : [],
 		};
 	};

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
+	aliasesIn,
 	UNANSWERED_WITHIN_MS,
 	unanswered,
 	withinOrchestration,
@@ -109,6 +110,22 @@ describe("questions still unanswered", () => {
 		const asked = message({ from: "5FWIUS", to: ["@P9R1KI"] });
 		const answer = message({ from: "WCJQSG", intent: "fyi", re: asked.id });
 		expect(unanswered([asked, answer], aliases, now)).toEqual([]);
+	});
+
+	it("counts an answer from a quest's address, whichever of its sessions first held it", () => {
+		// 3 December: the quest's ended session of the night before came
+		// first, naming another session's address than the lane asked.
+		const held = aliasesIn([
+			{ addresses: ["AK8X1X", "5C2203ED"] },
+			{ addresses: ["AK8X1X", "1195239F"] },
+			{ addresses: ["0OQCZD", "66E160DE"] },
+		]);
+		const asked = message({ from: "5HJZ8Z", to: ["@1195239F", "@66E160DE"] });
+		const answer = message({ from: "AK8X1X", intent: "fyi", re: asked.id });
+		expect(unanswered([asked, answer], held, now)).toEqual([
+			{ message: asked, waitingOn: ["66E160DE"] },
+		]);
+		expect(held("NOBODY")).toEqual(["NOBODY"]);
 	});
 
 	it("counts an answer anywhere in the question's thread", () => {

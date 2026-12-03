@@ -24,6 +24,29 @@ import { MOST_THREAD_DEPTH } from "./thread.ts";
 /** How far back a question is still listed as open. */
 export const UNANSWERED_WITHIN_MS = 2 * 60 * 60 * 1000;
 
+/**
+ * Every address a peer goes by, from any one of them, among these
+ * presences: all the addresses of each that holds it. A quest's address
+ * is held by each session the quest has had, so the first that holds
+ * it may be one long ended: on 3 December a room lane answering from
+ * its quest's address left its questions open for an hour, since the
+ * first presence holding that address was its quest's ended session of
+ * the night before, which named another session's address (76BFA599).
+ */
+export function aliasesIn(
+	presences: readonly { readonly addresses: readonly string[] }[],
+): (address: string) => readonly string[] {
+	return (address) => {
+		const all = new Set<string>([address]);
+		for (const one of presences) {
+			if (one.addresses.includes(address)) {
+				for (const alias of one.addresses) all.add(alias);
+			}
+		}
+		return [...all];
+	};
+}
+
 /** A question, and the addresses it went to that have not answered. */
 export interface Open {
 	readonly message: Message;
