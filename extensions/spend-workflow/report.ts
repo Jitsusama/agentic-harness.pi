@@ -1,5 +1,6 @@
 import type {
 	CostSlice,
+	ElsewhereTotal,
 	LedgerTotal,
 	PaybackReplay,
 	QueryAnswer,
@@ -143,6 +144,32 @@ export function formatSlices(
 		rows.push(`  ${named.length - limit} more, ask for a larger limit`);
 	}
 	return [head, ...rows].join("\n");
+}
+
+/**
+ * Render what other machines' sessions took, apart from the ledger's
+ * total: it is their word, said on the mesh, where the total is read
+ * from logs. Nothing is said while none has been heard, as on a
+ * machine that works alone.
+ */
+export function formatElsewhere(
+	total: ElsewhereTotal,
+	title: string,
+	slices: readonly CostSlice[],
+	limit = 12,
+): string | undefined {
+	if (total.sessions === 0) return undefined;
+	const sessions = total.sessions === 1 ? "session" : "sessions";
+	const machines = total.machines === 1 ? "machine" : "machines";
+	return [
+		`On other machines: ${money(total.cost)} over ${total.turns.toLocaleString()} turns, ` +
+			`in ${total.sessions.toLocaleString()} ${sessions} on ${total.machines} ${machines}` +
+			(total.firstDay ? ` since ${total.firstDay}` : ""),
+		"  not in the figures above: each session's own count, as it said it on the mesh" +
+			(total.lastHeard ? `, last heard ${total.lastHeard}` : ""),
+		"  a day is the day on the session's own machine; a session whose log is here is counted from its log",
+		formatSlices(title, slices, limit),
+	].join("\n");
 }
 
 /**
