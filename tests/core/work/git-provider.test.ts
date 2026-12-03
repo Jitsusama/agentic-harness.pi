@@ -480,13 +480,13 @@ describe("createGitTreeProvider", () => {
 		/** A provider confined to `top`, whose git makes the tree it cuts. */
 		const confinedProvider = (answers = ok) => {
 			const fake = fakeExec(answers);
-			const exec: typeof fake.exec = (command, args, options) => {
+			const exec: typeof fake.exec = (command, args) => {
 				const at = args.indexOf("add");
 				if (command === "git" && at >= 0) {
 					const made = args.find((arg) => arg.startsWith(stateDir));
 					if (made !== undefined) mkdirSync(made, { recursive: true });
 				}
-				return fake.exec(command, args, options);
+				return fake.exec(command, args);
 			};
 			const provider = createGitTreeProvider({
 				exec,
@@ -553,13 +553,13 @@ describe("createGitTreeProvider", () => {
 		 */
 		function createGitTreeProviderMakingElsewhere() {
 			const fake = fakeExec(ok);
-			const exec: typeof fake.exec = (command, args, options) => {
+			const exec: typeof fake.exec = (command, args) => {
 				if (command === "git" && args.includes("add")) {
 					rmSync(stateDir, { recursive: true, force: true });
 					symlinkSync(join(top, "elsewhere"), stateDir);
 					mkdirSync(join(stateDir, treeIdentity(snapshot()).key));
 				}
-				return fake.exec(command, args, options);
+				return fake.exec(command, args);
 			};
 			const provider = createGitTreeProvider({
 				exec,
