@@ -60,6 +60,7 @@ import {
 	keptAhead,
 	keptOut,
 	NOT_ENTERED,
+	NOT_STASHED,
 	nestedGits,
 	type Outer,
 } from "./nested-gits.ts";
@@ -313,10 +314,12 @@ function alone(
 			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
 		};
 	}
-	const told = keptOut(args, nested.empty, nested.entered);
-	return nested.entered
-		? outside(told)
-		: { args: [...OUTSIDE_SETTINGS, ...NOT_ENTERED, ...told] };
+	const told = keptOut(args, nested.empty, nested.entered, nested.holding);
+	if (nested.entered) return outside(told);
+	const first = nested.unfilled
+		? [...NOT_ENTERED, ...NOT_STASHED]
+		: NOT_ENTERED;
+	return { args: [...OUTSIDE_SETTINGS, ...first, ...told] };
 }
 
 /**

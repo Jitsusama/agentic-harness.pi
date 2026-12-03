@@ -368,6 +368,8 @@ const TAKES_A_WORD = new Set([
 	"--git-dir",
 	"--work-tree",
 	"--namespace",
+	"--config-env",
+	"--attr-source",
 ]);
 
 /** The commands whose every word after the options is a pathspec. */
@@ -402,32 +404,77 @@ function saysWhat(rest: readonly string[]): boolean {
 	);
 }
 
-/**
- * Whether `args` ask git for a command that enters every submodule
- * whatever it is told: a `describe` that looks for changes, and a
- * `stash` that reads or writes the working tree. Neither takes the
- * option or a pathspec that keeps the others out, and a `.gitmodules`
- * outranks the setting.
- */
-export function entersRegardless(args: readonly string[]): boolean {
+/** Where git's command stands in `args`, past git's own options. */
+function commandAt(args: readonly string[]): number {
 	let at = 0;
 	while (at < args.length && args[at]?.startsWith("-")) {
 		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
 	}
+	return at;
+}
+
+/**
+ * Whether `word` says the long option `option` as git reads one: in
+ * full or cut short, with or without a value. Git takes any start of
+ * an option that could be no other, so every start counts here, one
+ * git itself would refuse as unclear among them.
+ */
+function says(word: string, option: string): boolean {
+	const [name = ""] = word.split("=");
+	return name.length > 2 && option.startsWith(name);
+}
+
+/**
+ * Whether `args` ask git for a command that enters every submodule
+ * whatever it is told: a `describe` that looks for changes, a `stash`
+ * that reads or writes the working tree, and any command asked to
+ * stash that tree first, as a rebase or a pull can be. None takes the
+ * option or a pathspec that keeps the others out, and a `.gitmodules`
+ * outranks the setting (council 000005 on #2673, F4, F5, F18, F22).
+ */
+export function entersRegardless(args: readonly string[]): boolean {
+	const at = commandAt(args);
 	const rest = args.slice(at + 1);
+	const end = rest.indexOf("--");
+	const options = end < 0 ? rest : rest.slice(0, end);
+	if (STASHES_FIRST.has(args[at] ?? "")) {
+		return options.some((word) => says(word, "--autostash"));
+	}
 	if (args[at] === "describe") {
-		return rest.some((word) => /^--(dirty|broken)(=|$)/.test(word));
+		return options.some(
+			(word) => says(word, "--dirty") || says(word, "--broken"),
+		);
 	}
 	if (args[at] !== "stash") return false;
-	const what = rest.find((word) => !word.startsWith("-"));
+	// Only the word straight after `stash` names what it does: any other
+	// start, an option among them, has git stash the working tree.
+	const [what] = rest;
 	return what === undefined || !STASH_READS_NO_TREE.has(what);
 }
+
+/** The commands that stash the working tree first when asked to. */
+const STASHES_FIRST = new Set(["rebase", "pull", "merge"]);
 
 /** The `stash` commands that look at no working tree. */
 const STASH_READS_NO_TREE = new Set(["list", "show", "drop", "clear"]);
 
-/** A caller's own word on what a submodule's folder holds, which pi's replaces. */
-const ON_SUBMODULES = /^--ignore-submodules(=|$)/;
+/**
+ * What git is told besides, where a submodule's folder stands empty:
+ * to stash no working tree before a rebase or a merge, whatever the
+ * person's own settings say, since the stash enters every submodule.
+ */
+export const NOT_STASHED = [
+	"-c",
+	"rebase.autoStash=false",
+	"-c",
+	"merge.autoStash=false",
+] as const;
+
+/**
+ * A caller's own word on what a submodule's folder holds, which pi's
+ * replaces: said in full, cut short, or turned off.
+ */
+const ON_SUBMODULES = /^--(no-)?ignore-su[a-z]*(=|$)/;
 
 /**
  * `args` as git is given them so it stays out of what stood empty at
@@ -435,18 +482,20 @@ const ON_SUBMODULES = /^--ignore-submodules(=|$)/;
  * each of `empty`, folders from the repository's top, named from the
  * top and as spelled, whatever folder git runs in; and where git
  * enters no submodule at all (`entered` false), the commands that take
- * the option are told to pass by what a submodule's folder holds. Any
- * other command's are as they were.
+ * the option are told to pass by what a submodule's folder holds. An
+ * `add` leaves out each of `holding` too, the repository's own
+ * submodules that hold an empty folder: it takes no option, and the
+ * git it starts in one enters what that submodule's `.gitmodules`
+ * says to (council 000005 on #2673, F17). Any other command's are as
+ * they were.
  */
 export function keptOut(
 	args: readonly string[],
 	empty: readonly string[],
 	entered: boolean,
+	holding: readonly string[] = [],
 ): readonly string[] {
-	let at = 0;
-	while (at < args.length && args[at]?.startsWith("-")) {
-		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
-	}
+	const at = commandAt(args);
 	const command = args[at] ?? "";
 	const told =
 		!entered && TAKES_THE_OPTION.has(command)
@@ -463,9 +512,10 @@ export function keptOut(
 						),
 				]
 			: args;
-	if (!TAKES_ONLY_PATHS.has(command) || empty.length === 0) return told;
+	const left = command === "add" ? [...empty, ...holding] : empty;
+	if (!TAKES_ONLY_PATHS.has(command) || left.length === 0) return told;
 	if (command === "add" && !saysWhat(args.slice(at + 1))) return told;
-	const out = empty.map((path) => `:(exclude,literal,top)${path}`);
+	const out = left.map((path) => `:(exclude,literal,top)${path}`);
 	return told.includes("--", at) ? [...told, ...out] : [...told, "--", ...out];
 }
 
@@ -511,18 +561,30 @@ export function nestedGits(
 			readonly entered: boolean;
 			readonly empty: readonly string[];
 			readonly unfilled: boolean;
+			/**
+			 * The repository's own submodules that hold, at any depth, a
+			 * folder that stands empty: an `add` starts a git in each, and
+			 * that one enters what is put in the folder after this look.
+			 */
+			readonly holding: readonly string[];
 	  }
 	| { readonly refused: string; readonly curable?: true } {
 	const { top, modules } = outer;
 	const unread = {
 		refused: `${top}'s index couldn't be read for the repositories inside it: it isn't one plain file, git failed to list it, or it names a folder in a way that isn't text. So git won't run there for pi outside the sandbox: git would start in each, with settings a sandboxed command can write.`,
 	};
-	const waiting = [
-		{ at: top, gitDir: outer.gitDir, naming: outer.naming, under: "" },
-	];
+	const waiting: {
+		at: string;
+		gitDir: string;
+		naming: readonly string[];
+		under: string;
+		/** The repository's own submodule this one is, or lies in. */
+		within?: string;
+	}[] = [{ at: top, gitDir: outer.gitDir, naming: outer.naming, under: "" }];
 	let read = 0;
 	let unfilled = false;
 	const empty: string[] = [];
+	const holding = new Set<string>();
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
 		const links = gitlinksOf(next.gitDir, next.naming, list, now());
 		if (links === undefined) return unread;
@@ -531,7 +593,8 @@ export function nestedGits(
 			const found = standsAt(folder, modules);
 			if (found === "empty") {
 				unfilled = true;
-				if (next.at === top) empty.push(link);
+				if (next.within === undefined) empty.push(link);
+				else holding.add(next.within);
 				continue;
 			}
 			const path = join(next.under, link);
@@ -544,7 +607,7 @@ export function nestedGits(
 				const where = PLAIN.test(path) ? ` at ${path}` : "";
 				const absorb = outer.absorbs
 					? " A submodule of your own is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)."
-					: " A submodule of your own isn't taken here, where the git folder it would lie in is a sandboxed command's to write: take it out of this tree (`git submodule deinit`) and work on it in the checkout the tree was cut from.";
+					: " A submodule of your own isn't taken here, where the git folder it would lie in is a sandboxed command's to write: work on it in a checkout whose git folder the sandbox keeps read-only.";
 				return {
 					curable: true,
 					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. Remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).${absorb}`,
@@ -555,8 +618,14 @@ export function nestedGits(
 				gitDir: found.gitDir,
 				naming: [`--git-dir=${found.gitDir}`],
 				under: path,
+				within: next.within ?? link,
 			});
 		}
 	}
-	return { entered: read > 0 && !unfilled, empty, unfilled };
+	return {
+		entered: read > 0 && !unfilled,
+		empty,
+		unfilled,
+		holding: [...holding],
+	};
 }

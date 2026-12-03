@@ -27,6 +27,7 @@ import {
 	type Gitlinks,
 	keptAhead,
 	NOT_ENTERED,
+	NOT_STASHED,
 	nestedGits,
 } from "../../../../lib/internal/sandbox/nested-gits.ts";
 import {
@@ -61,6 +62,9 @@ const fenced = (): GitRules => ({ home, fenced: true, trees });
 
 /** What a held git is given first where it enters no repository. */
 const ALONE = ["-c", "core.fsmonitor=false", ...NOT_ENTERED];
+
+/** And where a submodule's folder stands empty, which a stash would enter. */
+const HOLLOW = [...ALONE, ...NOT_STASHED];
 
 /** A status as such a git is given it. */
 const STATUS = ["status", "--ignore-submodules=dirty"];
@@ -161,7 +165,7 @@ describe("a repository a command made inside the one git runs in", () => {
 		rmSync(join(repo, "inner", ".git"), { recursive: true });
 
 		expect(gitRun(repo, ["status"], fenced()), "named, and empty").toEqual({
-			args: [...ALONE, ...STATUS, "--", ":(exclude,literal,top)inner"],
+			args: [...HOLLOW, ...STATUS, "--", ":(exclude,literal,top)inner"],
 		});
 	});
 
@@ -379,9 +383,12 @@ describe("a submodule as git checks one out", () => {
 		expect(run).toMatchObject({
 			refused: expect.stringContaining("a repository of its own at sub,"),
 		});
-		// Its words once told only how to delete it (F7, F27).
+		// Its words once told only how to delete it (F7, F27), then named a
+		// tree where a room's checkout is none (council 000005, F6, F30).
 		expect(run).toMatchObject({
-			refused: expect.stringContaining("`git submodule deinit`"),
+			refused: expect.stringContaining(
+				"a checkout whose git folder the sandbox keeps read-only",
+			),
 		});
 	});
 
@@ -393,10 +400,10 @@ describe("a submodule as git checks one out", () => {
 		rmSync(join(repo, "other"), { recursive: true });
 
 		expect(gitRun(repo, ["diff", "HEAD"], fenced())).toEqual({
-			args: [...ALONE, "diff", "--ignore-submodules=dirty", "HEAD"],
+			args: [...HOLLOW, "diff", "--ignore-submodules=dirty", "HEAD"],
 		});
 		expect(gitRun(repo, ["status"], fenced())).toEqual({
-			args: [...ALONE, ...STATUS, "--", ":(exclude,literal,top)other"],
+			args: [...HOLLOW, ...STATUS, "--", ":(exclude,literal,top)other"],
 		});
 	});
 
@@ -406,8 +413,40 @@ describe("a submodule as git checks one out", () => {
 		rmSync(join(repo, "sub", "deep"), { recursive: true });
 
 		expect(gitRun(repo, ["status"], fenced())).toEqual({
-			args: [...ALONE, ...STATUS],
+			args: [...HOLLOW, ...STATUS],
 		});
+	});
+
+	// Council 000005 on #2673 (F1, F17, F27): an add starts a git in each
+	// submodule it isn't kept out of, and that git enters what the
+	// submodule's own `.gitmodules` says to.
+	it("isn't a way for an add into a repository put in its own empty folder after the look", async () => {
+		await submodule(repo, "sub");
+		await submodule(join(repo, "sub"), "deep");
+		rmSync(join(repo, "sub", "deep"), { recursive: true });
+		writeFileSync(join(repo, "new"), "new\n");
+		const runs = [
+			["add", "-A"],
+			["add", "-u"],
+		].map((args) => gitRun(repo, args, fenced()));
+		await planted(join(repo, "sub", "deep"));
+		appendFileSync(
+			join(repo, "sub", ".gitmodules"),
+			'[submodule "x"]\n\tpath = deep\n\turl = ./deep\n\tignore = none\n',
+		);
+
+		for (const run of runs) {
+			if ("refused" in run) throw new Error(run.refused);
+			stale(join(repo, "sub", "deep"));
+			const done = spawnSync("git", [...run.args], { cwd: repo });
+			expect(done.status, String(done.stderr)).toBe(0);
+		}
+
+		expect(ran(), "the planted program").toBe(false);
+		expect(
+			await git(repo, "diff", "--cached", "--name-only"),
+			"the add still took what lies beside the submodule",
+		).toContain("new");
 	});
 
 	it("isn't a way into a repository put in another's folder after the look", async () => {
@@ -507,6 +546,17 @@ describe("a git that enters every submodule whatever it is told", () => {
 			["stash"],
 			["stash", "push", "-m", "kept"],
 			["-C", repo, "stash", "pop"],
+			// Council 000005 on #2673 (F4, F5, F18, F22): read as git reads
+			// them, where each of these once ran.
+			["stash", "-m", "list"],
+			["stash", "--", "list"],
+			["describe", "--di"],
+			["describe", "--always", "--br"],
+			["--config-env", "a.b=HOME", "describe", "--dirty"],
+			["--attr-source", "HEAD", "stash"],
+			["rebase", "--autostash", "main"],
+			["pull", "--rebase", "--autost"],
+			["merge", "--autostash", "main"],
 		]) {
 			expect(gitRun(repo, args, fenced()), args.join(" ")).toEqual({
 				top: repo,
@@ -517,11 +567,26 @@ describe("a git that enters every submodule whatever it is told", () => {
 			["describe", "--tags"],
 			["stash", "list"],
 			["stash", "show", "-p"],
+			["commit", "--au=A <a@b>", "-m", "m"],
+			["rebase", "--abort"],
 		]) {
 			expect(gitRun(repo, args, fenced()), args.join(" ")).toHaveProperty(
 				"args",
 			);
 		}
+	});
+
+	// Lab, git 2.56.1: a rebase under the person's own
+	// `rebase.autoStash = true` ran a planted filter there, and stayed
+	// out with the setting given off.
+	it("is told to stash no working tree first where one stands empty", async () => {
+		await planted(join(repo, "inner"));
+		await git(repo, "add", "inner");
+		rmSync(join(repo, "inner"), { recursive: true });
+
+		expect(gitRun(repo, ["rebase", "main"], fenced())).toEqual({
+			args: [...HOLLOW, "rebase", "main"],
+		});
 	});
 
 	it("runs where none does", () => {
@@ -543,6 +608,27 @@ describe("a git that enters every submodule whatever it is told", () => {
 			),
 		).toEqual({
 			args: [...ALONE, ...STATUS, "--porcelain", "--", "a"],
+		});
+	});
+
+	// Council 000005 on #2673 (F21): git takes one cut short, and a
+	// status takes it turned off, and each came after pi's and won.
+	it("isn't made of one by the word cut short or turned off", () => {
+		for (const word of ["--ignore-sub=none", "--no-ignore-submodules"]) {
+			expect(gitRun(repo, ["status", word], fenced()), word).toEqual({
+				args: [...ALONE, ...STATUS],
+			});
+		}
+		expect(
+			gitRun(repo, ["diff", "--ignore-space-change"], fenced()),
+			"another option that starts alike is the caller's to give",
+		).toEqual({
+			args: [
+				...ALONE,
+				"diff",
+				"--ignore-submodules=dirty",
+				"--ignore-space-change",
+			],
 		});
 	});
 });
@@ -623,6 +709,7 @@ describe("the reading of an index's gitlinks", () => {
 			entered: false,
 			empty: ["inner"],
 			unfilled: true,
+			holding: [],
 		});
 		expect(asked(), "listings the look made itself").toBe(0);
 	});
@@ -654,6 +741,7 @@ describe("the reading of an index's gitlinks", () => {
 			entered: false,
 			empty: ["inner"],
 			unfilled: true,
+			holding: [],
 		});
 		mkdirSync(join(repo, "inner", ".git"), { recursive: true });
 
