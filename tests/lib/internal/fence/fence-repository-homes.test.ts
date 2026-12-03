@@ -476,7 +476,8 @@ describe.skipIf(process.platform !== "linux")(
 			);
 
 			expect(guardsGitFolder(git, home), "the clone is guarded").toBe(true);
-			const granted = mounts.findIndex(({ to }) => to === runs);
+			// The last one there: the folder is pinned once before the home is laid.
+			const granted = mounts.map(({ to }) => to).lastIndexOf(runs);
 			const kept = mounts.map(({ to }) => to).lastIndexOf(top);
 			expect(mounts[granted]?.option, "the grant is laid").toBe("--bind");
 			expect(mounts[kept]?.option, "the home over it").toBe("--ro-bind");
