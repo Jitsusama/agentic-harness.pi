@@ -582,7 +582,7 @@ export function aheadOfGit(
 ): (command: string, args: readonly string[]) => Promise<void> {
 	return async (command, args) => {
 		if (command !== "git") return;
-		await readAhead(gitFolder(cwd ?? process.cwd(), args), args, rules());
+		await readAhead(standsIn(cwd, args), args, rules());
 	};
 }
 
@@ -598,6 +598,14 @@ export function refusedIn(folder: string, rules: GitRules): string | undefined {
 
 /** The exit code a refused git answers with, as a shell's for a command it won't run. */
 export const GIT_REFUSED = 126;
+
+/**
+ * The folder a git pi runs stands in: the one `args` name from `cwd`,
+ * or from pi's own folder where a call names none.
+ */
+function standsIn(cwd: string | undefined, args: readonly string[]): string {
+	return gitFolder(cwd ?? process.cwd(), args);
+}
 
 /**
  * The folder git would run in for `args`, each leading `-C` taken in
@@ -663,7 +671,7 @@ export function heldGit(
 ): (command: string, args: readonly string[]) => Held {
 	return (command, args) => {
 		if (command !== "git") return { args };
-		const run = gitRun(gitFolder(cwd ?? process.cwd(), args), args, rules());
+		const run = gitRun(standsIn(cwd, args), args, rules());
 		if ("refused" in run) {
 			return {
 				refused: { code: GIT_REFUSED, stdout: "", stderr: run.refused },
