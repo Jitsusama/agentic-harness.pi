@@ -39,7 +39,8 @@ import { errnoOf } from "../files/errno.ts";
  * The paths an index names as gitlinks, for the repository `naming`
  * names to git, or nothing when they couldn't be read. With them, each
  * ending in a slash as no gitlink's path does, come the folders a
- * sparse index keeps closed.
+ * sparse index keeps closed, and {@link CLOSES} where git may close
+ * more at its own read.
  */
 export type Gitlinks = (
 	naming: readonly string[],
@@ -62,6 +63,21 @@ export const KEPT_CLOSED = [
 	"sparse.expectFilesOutsideOfPatterns=true",
 ] as const;
 
+/**
+ * What a listing names, beside its paths, where the repository's
+ * settings allow a sparse index: a name no index entry has. Git then
+ * closes folders in memory at each read, by patterns, objects and a
+ * part of the index (its `TREE` extension) that no listing shows, and
+ * takes a closed folder's tree from that part as written. A command
+ * writes it to name a gitlink, moves the patterns aside for pi's
+ * look, which then lists no closed folder, and puts them back: `add
+ * --all` and `diff-index` ran a filter planted there (lab 18 on git
+ * 2.56.1; council 000011 on #2679, F56, F68, F71). So such a
+ * repository is taken to keep folders closed whatever its listing
+ * shows.
+ */
+export const CLOSES = "/";
+
 /** How long the reading of an index may take. */
 const LISTING_MS = 60_000;
 
@@ -78,7 +94,8 @@ const LISTING_MS = 60_000;
  * two are swapped for grep to read an entry as a line, a newline in a
  * name arriving as a NUL, which grep is told to take as text. A git
  * that fails says so on a line no entry can be, since each starts with
- * its mode.
+ * its mode. Before the entries comes a line saying whether the
+ * repository's settings allow a sparse index ({@link CLOSES}).
  *
  * A sparse index is listed as it stands, a folder it keeps closed as
  * one entry. Opening them has git read every tree under each, which in
@@ -86,7 +103,7 @@ const LISTING_MS = 60_000;
  * ended after two minutes where this takes a twentieth of a second
  * (85PKB2's measure, 3 December).
  */
-const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -e '^100644 ' -e '^100755 ' -e '^120000 '`;
+const LISTING = `{ test "$(git "$@" config --type=bool --get index.sparse)" != true || printf 'SPARSE\\0'; git "$@" ls-files --sparse --stage --full-name -z -- :/ || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -e '^100644 ' -e '^100755 ' -e '^120000 '`;
 
 /** Bytes as the text they spell, or nothing where they spell none. */
 export function textOf(bytes: Uint8Array): string | undefined {
@@ -119,13 +136,6 @@ const listing = (naming: readonly string[]) => [
 	"core.fsmonitor=false",
 	...KEPT_CLOSED,
 	...naming,
-	"ls-files",
-	"--sparse",
-	"--stage",
-	"--full-name",
-	"-z",
-	"--",
-	":/",
 ];
 
 /**
@@ -202,6 +212,10 @@ function linksOf(
 	const paths: string[] = [];
 	for (const line of text.split("\n")) {
 		if (line === "") continue;
+		if (line === "SPARSE") {
+			paths.push(CLOSES);
+			continue;
+		}
 		const tab = line.indexOf("\t");
 		if (tab < 0) return undefined;
 		const path = line.slice(tab + 1).replaceAll("\0", "\n");
@@ -245,7 +259,7 @@ const STAMPED =
 const WRITTEN_OUT = new Set([0xef53, 0x9123683e]);
 
 /** Whether writing out the file at `index` has its next write change its times. */
-function writeOutTells(index: string): boolean {
+export function writeOutTells(index: string): boolean {
 	try {
 		return WRITTEN_OUT.has(statfsSync(index).type);
 	} catch {
@@ -380,7 +394,7 @@ function split(gitDir: string): boolean {
 }
 
 /** Whether anything stands at `path`, read as nothing only where nothing can. */
-function stands(path: string): boolean {
+export function stands(path: string): boolean {
 	try {
 		lstatSync(path);
 		return true;
@@ -405,7 +419,8 @@ const closed = (path: string) => path.endsWith("/");
  * what git would find inside can't be read without opening every
  * closed folder, and a git told to leave it closed would pass over
  * what the person changed there. Where none stands, the answer says
- * whether any is `closed`, for git to be told to open none
+ * whether any is `closed`, or may be closed at git's own read
+ * ({@link CLOSES}), for git to be told to open none
  * ({@link KEPT_CLOSED}).
  */
 export function gitlinksOf(
@@ -420,10 +435,13 @@ export function gitlinksOf(
 	| undefined {
 	const listed = asStands(gitDir, naming, list, now);
 	if (listed === undefined) return undefined;
-	if (!listed.some(closed)) return { links: listed, closed: false };
-	const shut = listed.find((path) => closed(path) && stands(join(top, path)));
+	const named = listed.filter((path) => path !== CLOSES);
+	if (named.length === listed.length && !named.some(closed)) {
+		return { links: named, closed: false };
+	}
+	const shut = named.find((path) => closed(path) && stands(join(top, path)));
 	if (shut !== undefined) return { shut: shut.slice(0, -1) };
-	return { links: listed.filter((path) => !closed(path)), closed: true };
+	return { links: named.filter((path) => !closed(path)), closed: true };
 }
 
 /**

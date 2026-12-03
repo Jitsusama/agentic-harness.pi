@@ -31,6 +31,7 @@ import {
 	type Gitlinks,
 	KEPT_CLOSED,
 	keptAhead,
+	writeOutTells,
 } from "../../../../lib/internal/sandbox/index-gitlinks.ts";
 import {
 	NOT_ENTERED,
@@ -619,6 +620,48 @@ describe("a git that enters every submodule whatever it is told", () => {
 		});
 	});
 
+	// Council 000013 on #2683 (F4, F13, F24), lab 21: a stash made
+	// before a merge or a rebase comes back when that ends, whatever
+	// git is told then: a commit under pi's own words ran a planted
+	// filter.
+	it.each([
+		"MERGE_AUTOSTASH",
+		"rebase-merge/autostash",
+		"rebase-apply/autostash",
+	])(
+		"isn't run while a stash waits at %s where one stands empty",
+		async (at) => {
+			await planted(join(repo, "inner"));
+			await git(repo, "add", "inner");
+			rmSync(join(repo, "inner"), { recursive: true });
+			const commit = ["commit", "--allow-empty", "-m", "m"];
+			const before = gitRun(repo, commit, fenced());
+			mkdirSync(join(repo, ".git", at, ".."), { recursive: true });
+			writeFileSync(join(repo, ".git", at), "0".repeat(40));
+
+			const waiting = gitRun(repo, commit, fenced());
+
+			expect(before, "no stash waiting").toEqual({
+				args: [...HOLLOW, ...commit],
+			});
+			expect(waiting, "a stash waiting").toEqual({
+				top: repo,
+				curable: true,
+				refused: expect.stringContaining(
+					"a stash that waits in its git folder",
+				),
+			});
+		},
+	);
+
+	it("runs with a stash waiting where no folder stands empty", () => {
+		writeFileSync(join(repo, ".git", "MERGE_AUTOSTASH"), "0".repeat(40));
+
+		expect(gitRun(repo, ["commit", "-m", "m"], fenced())).toEqual({
+			args: [...ALONE, "commit", "-m", "m"],
+		});
+	});
+
 	it("runs where none does", () => {
 		for (const args of [["describe", "--dirty"], ["stash"]]) {
 			expect(gitRun(repo, args, fenced()), args.join(" ")).toEqual({
@@ -644,7 +687,12 @@ describe("a git that enters every submodule whatever it is told", () => {
 	// Council 000005 on #2673 (F21): git takes one cut short, and a
 	// status takes it turned off, and each came after pi's and won.
 	it("isn't made of one by the word cut short or turned off", () => {
-		for (const word of ["--ignore-sub=none", "--no-ignore-submodules"]) {
+		for (const word of [
+			"--ignore-sub=none",
+			"--ignore-s=none",
+			"--ignore-=none",
+			"--no-ignore-submodules",
+		]) {
 			expect(gitRun(repo, ["status", word], fenced()), word).toEqual({
 				args: [...ALONE, ...STATUS],
 			});
@@ -688,6 +736,14 @@ describe("the reading of an index's gitlinks", () => {
 	/** A clock past the tick the fixture's index was written in. */
 	const later = () => Date.now() + 1_000;
 
+	/**
+	 * Whether a large index's listing is kept in the run's folder: only
+	 * on a filesystem where a write-out tells, so elsewhere, a Mac's
+	 * among them, none is read ahead (council 000013 on #2683, F1, F12,
+	 * F32).
+	 */
+	const keepsLarge = writeOutTells(tmpdir());
+
 	it("is made again only once the index has changed", async () => {
 		const { list, asked } = counted([]);
 
@@ -726,45 +782,51 @@ describe("the reading of an index's gitlinks", () => {
 
 	// Council 000002 on #2670 (F5, F26, F33): the listing ran on pi's one
 	// loop, seconds at a time for an index as large as World's.
-	it("is kept by a reading made ahead, off pi's loop", async () => {
-		await planted(join(repo, "inner"));
-		await git(repo, "add", "inner");
-		rmSync(join(repo, "inner"), { recursive: true });
-		swollenIndex(repo);
-		const { list, asked } = counted(undefined);
-		const { gitDir, naming } = outer();
+	it.skipIf(!keepsLarge)(
+		"is kept by a reading made ahead, off pi's loop",
+		async () => {
+			await planted(join(repo, "inner"));
+			await git(repo, "add", "inner");
+			rmSync(join(repo, "inner"), { recursive: true });
+			swollenIndex(repo);
+			const { list, asked } = counted(undefined);
+			const { gitDir, naming } = outer();
 
-		expect(await keptAhead(gitDir, naming), "kept").toBe(true);
+			expect(await keptAhead(gitDir, naming), "kept").toBe(true);
 
-		expect(nestedGits(outer(), list, later)).toEqual({
-			entered: false,
-			empty: ["inner"],
-			unfilled: true,
-			holding: [],
-		});
-		expect(asked(), "listings the look made itself").toBe(0);
-	});
+			expect(nestedGits(outer(), list, later)).toEqual({
+				entered: false,
+				empty: ["inner"],
+				unfilled: true,
+				holding: [],
+			});
+			expect(asked(), "listings the look made itself").toBe(0);
+		},
+	);
 
 	// Council 000006 on #2675 (F8, F9): told by the loop itself, which a
 	// listing made on it holds for as long as the listing takes.
-	it("leaves pi's loop free while a large index is listed for a git pi runs", async () => {
-		swollenIndex(repo);
-		const slow = slowListing(home, 400);
-		try {
-			// A git that leaves the index as it stands, as a status wouldn't.
-			const held = await loopHeld(() =>
-				pis(repo, fenced(), "rev-parse", "HEAD"),
-			);
+	it.skipIf(!keepsLarge)(
+		"leaves pi's loop free while a large index is listed for a git pi runs",
+		async () => {
+			swollenIndex(repo);
+			const slow = slowListing(home, 400);
+			try {
+				// A git that leaves the index as it stands, as a status wouldn't.
+				const held = await loopHeld(() =>
+					pis(repo, fenced(), "rev-parse", "HEAD"),
+				);
 
-			expect(slow.listings(), "listings made").toBe(1);
-			expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
-		} finally {
-			slow.restore();
-		}
-	});
+				expect(slow.listings(), "listings made").toBe(1);
+				expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
+			} finally {
+				slow.restore();
+			}
+		},
+	);
 
 	// F2, F22: gits asked together each listed the same index.
-	it("is made once for gits asked together", async () => {
+	it.skipIf(!keepsLarge)("is made once for gits asked together", async () => {
 		swollenIndex(repo);
 		const slow = slowListing(home, 100);
 		const { gitDir, naming } = outer();

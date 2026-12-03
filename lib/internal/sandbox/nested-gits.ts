@@ -37,7 +37,8 @@
  * stood empty (`keptOut`): nothing of the outer repository's is in
  * one, and git then never looks there. `describe --dirty` and a
  * `stash` that reads the working tree take neither, so where a folder
- * stands empty they aren't run (`entersRegardless`). What is left open
+ * stands empty they aren't run (`entersRegardless`), and no git is
+ * while a stash waits there to come back. What is left open
  * is a command that swaps a kept submodule's `.git` for one of its
  * own in that instant, where every submodule is filled and so entered.
  *
@@ -51,7 +52,13 @@ import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { readPlainSaying } from "../../core/work/plain-file.ts";
 import { errnoOf } from "../files/errno.ts";
-import { type Gitlinks, gitlinksOf, listed, textOf } from "./index-gitlinks.ts";
+import {
+	type Gitlinks,
+	gitlinksOf,
+	listed,
+	stands,
+	textOf,
+} from "./index-gitlinks.ts";
 
 /** Whether `path` lies inside `folder`, neither's links followed. */
 function inside(path: string, folder: string): boolean {
@@ -237,6 +244,20 @@ const STASHES_FIRST = new Set(["rebase", "pull", "merge"]);
 const STASH_READS_NO_TREE = new Set(["list", "show", "drop", "clear"]);
 
 /**
+ * Where git keeps a stash it made before a merge or a rebase, to bring
+ * back when that ends: by a commit, a `--continue`, an `--abort`, a
+ * `--skip`. It comes back whatever git is told then, and entered a
+ * repository put in an empty folder meanwhile (lab 21 on git 2.56.1:
+ * a `commit` and a `rebase --abort` under pi's own words ran a
+ * planted filter; council 000013 on #2683, F4, F13, F24).
+ */
+const STASH_WAITS = [
+	"MERGE_AUTOSTASH",
+	"rebase-merge/autostash",
+	"rebase-apply/autostash",
+] as const;
+
+/**
  * What git is told besides, where a submodule's folder stands empty:
  * to stash no working tree before a rebase or a merge, whatever the
  * person's own settings say, since the stash enters every submodule.
@@ -250,9 +271,11 @@ export const NOT_STASHED = [
 
 /**
  * A caller's own word on what a submodule's folder holds, which pi's
- * replaces: said in full, cut short, or turned off.
+ * replaces: said in full, cut short, or turned off. A status takes it
+ * cut as short as `--ignore-`, which could be no other option of its
+ * own (council 000013 on #2683, F8, F15, F26).
  */
-const ON_SUBMODULES = /^--(no-)?ignore-su[a-z]*(=|$)/;
+const ON_SUBMODULES = /^--(no-)?ignore-(s(u[a-z]*)?)?(=|$)/;
 
 /**
  * `args` as git is given them so it stays out of what stood empty at
@@ -345,7 +368,10 @@ export function nestedGits(
 			 * that one enters what is put in the folder after this look.
 			 */
 			readonly holding: readonly string[];
-			/** Whether an index read keeps a folder closed. */
+			/**
+			 * Whether an index read keeps a folder closed, or its
+			 * repository's settings let git close one at its own read.
+			 */
 			readonly closed?: true;
 	  }
 	| { readonly refused: string; readonly curable?: true } {
@@ -411,6 +437,12 @@ export function nestedGits(
 				within: next.within ?? link,
 			});
 		}
+	}
+	if (unfilled && STASH_WAITS.some((at) => stands(join(outer.gitDir, at)))) {
+		return {
+			curable: true,
+			refused: `${top} holds a submodule's folder that stands empty, and a stash that waits in its git folder to come back when a merge or a rebase ends. Git brings it back by entering every submodule, whatever it is told, and a sandboxed command could fill that folder with a repository of its own first. So git won't run there for pi outside the sandbox. End the merge or rebase as a command of your own, inside the sandbox.`,
+		};
 	}
 	return {
 		// A closed folder's tree may name a gitlink no listing shows, and a
