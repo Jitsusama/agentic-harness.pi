@@ -297,6 +297,33 @@ describe("a session's reading of what its quest's other machines keep", () => {
 		);
 	});
 
+	// The round on that fix: a reading's holds were recorded once, by its
+	// files, so those a later look found on the same files never were.
+	it("records the holds a later reading finds on the same files, and none twice", async () => {
+		plant(
+			"optimus",
+			fileOf("optimus", [`one ${TOKEN}`, "two", `three ${TOKEN}`, "four"]),
+		);
+		// A clock on which a reading has time for two notes new to it.
+		let at = 0;
+		const timed = sharingWith({
+			elapsed: () => {
+				at += 100;
+				return at;
+			},
+		});
+		const arriving = { quest: QUEST, way: "arriving", reason: "credential" };
+
+		await timed.read(store, ctx);
+		expect(held, "the first reading's one hold").toEqual([arriving]);
+
+		await timed.read(store, ctx);
+		expect(held, "and the one the second found").toEqual([arriving, arriving]);
+
+		await timed.read(store, ctx);
+		expect(held, "each recorded once").toHaveLength(2);
+	});
+
 	it("says a file it dropped whole, and logs that once, however many writes go well between", async () => {
 		plant("optimus", "{ not json");
 		await store.retain({ scope: SCOPE, text: "kept here" });

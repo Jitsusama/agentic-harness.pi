@@ -350,8 +350,33 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 	 * it comes back.
 	 */
 	const logged = new Map<string, string>();
-	/** Each reading whose held notes this session has recorded. */
-	const recorded = new Set<string>();
+	/**
+	 * How many holds of each kind this session has recorded for each
+	 * reading of the same files. A look that ran out of time finds only
+	 * some of a reading's holds and a later look the rest, so what is
+	 * recorded is each look's holds past those already written, never a
+	 * reading once whatever it had found by then.
+	 */
+	const recorded = new Map<string, Map<string, number>>();
+	const unrecorded = (
+		reading: string,
+		holds: readonly HeldEntry[],
+	): HeldEntry[] => {
+		const before = recorded.get(reading) ?? new Map<string, number>();
+		recorded.set(reading, before);
+		const found = new Map<string, number>();
+		const fresh: HeldEntry[] = [];
+		for (const hold of holds) {
+			const kind = JSON.stringify(hold);
+			const count = (found.get(kind) ?? 0) + 1;
+			found.set(kind, count);
+			if (count > (before.get(kind) ?? 0)) {
+				before.set(kind, count);
+				fresh.push(hold);
+			}
+		}
+		return fresh;
+	};
 	/**
 	 * What the drop rule said of each quest's notes this session has
 	 * read, so a recall judges a note once and not at every call: the
@@ -473,10 +498,8 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 				const key = `${at.quest} ${view.from
 					.map((notes) => `${notes.machine}@${notes.written}`)
 					.join(" ")}`;
-				if (!recorded.has(key)) {
-					recorded.add(key);
-					await held(view.holds);
-				}
+				const fresh = unrecorded(key, view.holds);
+				if (fresh.length > 0) await held(fresh);
 			}
 			return view;
 		},
