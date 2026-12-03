@@ -18,7 +18,7 @@ import {
 	isParked,
 } from "../../../lib/internal/session/park.ts";
 import { settledWithin } from "../../../lib/internal/settled.ts";
-import { heldElsewhereIn } from "../../../lib/mesh/address.ts";
+import { heldElsewhereIn, sessionAddress } from "../../../lib/mesh/address.ts";
 import {
 	attend,
 	type Concern,
@@ -327,8 +327,9 @@ export function createHearing(m: MeshState, f: Handing) {
 		if (messages.length === 0 || !m.ctx) return;
 		// The node's word that another machine's session holds an address
 		// this peer signed with: it signs as itself before it says more.
+		const own = sessionAddress(m.peer.session);
 		for (const message of messages) {
-			const held = heldElsewhereIn(message);
+			const held = heldElsewhereIn(message, own);
 			if (held !== undefined) m.peer.heldElsewhere(held);
 		}
 		m.peer.refresh();

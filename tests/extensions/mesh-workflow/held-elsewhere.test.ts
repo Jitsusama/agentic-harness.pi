@@ -40,13 +40,16 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		await vi.waitFor(() => expect(published()).toEqual(["24B025FE"]));
 	});
 
-	it("moves nothing when a peer says it", async () => {
+	it.each([
+		["a peer says it", "WCJQSG", "@24B025FE"],
+		["the node says it to the quest", "mycelium@optimus", "@7M6JKG"],
+	])("moves nothing when %s", async (_, from, to) => {
 		await startSession(noNode(), { isIdle: () => true });
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
 
 		fromElsewhere({
-			from: "WCJQSG",
-			to: ["@24B025FE"],
+			from,
+			to: [to],
 			intent: "finding",
 			text: refused,
 		});

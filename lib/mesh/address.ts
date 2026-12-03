@@ -127,19 +127,32 @@ const HELD_ELSEWHERE =
 
 /**
  * The address the node says a session on another machine answers to,
- * when `message` is its word that it refused one signed with it; else
- * nothing. A room links only to some machines, so a second lane of a
- * quest may not see the session already holding the quest's address,
- * and signs with it: on 3 December optimus's node refused DC1DC38C's
- * words as 5UTLKM's from 04:00. Taken only from the node's names: a
- * planted file could at worst make a lane sign as itself, which every
- * peer can always do.
+ * when `message` is its word to the session whose address is `own`
+ * that it refused words signed with it; else nothing. A room links only
+ * to some machines, so a second lane of a quest may not see the session
+ * already holding the quest's address, and signs with it: on 3 December
+ * optimus's node refused DC1DC38C's words as 5UTLKM's from 04:00.
+ *
+ * Taken only from the node's names and only when sent to `own` alone,
+ * so a word to the quest's address never makes its real holder give it
+ * up. A planted file could still make one lane stop answering to its
+ * quest until it restarts, which the account that can plant it can do
+ * by other means.
  */
-export function heldElsewhereIn(message: {
-	readonly from: string;
-	readonly text: string;
-}): string | undefined {
+export function heldElsewhereIn(
+	message: {
+		readonly from: string;
+		readonly to: readonly string[];
+		readonly text: string;
+	},
+	own: string,
+): string | undefined {
 	if (!NODE_SPEAKS.test(message.from)) return undefined;
+	const toOwn = `@${own}`.toUpperCase();
+	const toOwnAlone =
+		message.to.length > 0 &&
+		message.to.every((to) => to.toUpperCase() === toOwn);
+	if (!toOwnAlone) return undefined;
 	const address = HELD_ELSEWHERE.exec(message.text)?.[1];
 	return address === undefined || !isAddress(address)
 		? undefined

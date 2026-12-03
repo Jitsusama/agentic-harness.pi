@@ -41,45 +41,91 @@ describe("the node's word that a session elsewhere holds an address", () => {
 	const said =
 		"Your words 1796286610003-5UTLKM-1-93f450e9 were signed as 5UTLKM, which a session on another machine answers to, so optimus took them no further than v2s-gcp-provider. You are still heard as DC1DC38C.";
 
+	const own = "DC1DC38C";
+	const to = ["@DC1DC38C"];
+
 	it("names the address, from the node, in any of its names", () => {
-		expect(heldElsewhereIn({ from: "mycelium@optimus", text: said })).toBe(
+		expect(
+			heldElsewhereIn({ from: "mycelium@optimus", to, text: said }, own),
+		).toBe("5UTLKM");
+		expect(heldElsewhereIn({ from: "machine", to, text: said }, own)).toBe(
 			"5UTLKM",
 		);
-		expect(heldElsewhereIn({ from: "machine", text: said })).toBe("5UTLKM");
 		expect(
-			heldElsewhereIn({ from: "mycelium@v2s_gcp_provider", text: said }),
+			heldElsewhereIn(
+				{ from: "mycelium@v2s_gcp_provider", to, text: said },
+				own,
+			),
 			"a room's name, its dashes written as underscores",
 		).toBe("5UTLKM");
 		expect(
-			heldElsewhereIn({
-				from: "Mycelium@optimus",
-				text: said.replace("5UTLKM,", "5utlkm,"),
-			}),
+			heldElsewhereIn(
+				{
+					from: "Mycelium@optimus",
+					to: ["@dc1dc38c"],
+					text: said.replace("5UTLKM,", "5utlkm,"),
+				},
+				own,
+			),
 			"in capitals, whatever it wrote",
 		).toBe("5UTLKM");
 	});
 
 	it("is nothing from a peer, or of words that say something else", () => {
-		expect(heldElsewhereIn({ from: "WCJQSG", text: said }), "a peer").toBe(
-			undefined,
-		);
 		expect(
-			heldElsewhereIn({ from: "github@optimus", text: said }),
+			heldElsewhereIn({ from: "WCJQSG", to, text: said }, own),
+			"a peer",
+		).toBe(undefined);
+		expect(
+			heldElsewhereIn({ from: "github@optimus", to, text: said }, own),
 			"a receptor",
 		).toBe(undefined);
 		expect(
-			heldElsewhereIn({
-				from: "mycelium@optimus",
-				text: "signed as 5UTLKM, which a session here answers to",
-			}),
+			heldElsewhereIn(
+				{
+					from: "mycelium@optimus",
+					to,
+					text: "signed as 5UTLKM, which a session here answers to",
+				},
+				own,
+			),
 			"another refusal",
 		).toBe(undefined);
 		expect(
-			heldElsewhereIn({
-				from: "mycelium@optimus",
-				text: "signed as person, which a session on another machine answers to",
-			}),
+			heldElsewhereIn(
+				{
+					from: "mycelium@optimus",
+					to,
+					text: "signed as person, which a session on another machine answers to",
+				},
+				own,
+			),
 			"no peer's address",
+		).toBe(undefined);
+	});
+
+	// Said to the quest's address, its real holder would hear it too, give
+	// the address up, and leave nobody answering to the quest.
+	it("is nothing unless said to this session's own address alone", () => {
+		const node = "mycelium@optimus";
+		expect(
+			heldElsewhereIn({ from: node, to: ["@5UTLKM"], text: said }, own),
+			"to the quest's address",
+		).toBe(undefined);
+		expect(
+			heldElsewhereIn(
+				{ from: node, to: ["@DC1DC38C", "@5UTLKM"], text: said },
+				own,
+			),
+			"to it and the quest",
+		).toBe(undefined);
+		expect(
+			heldElsewhereIn({ from: node, to: ["#machine"], text: said }, own),
+			"to a group",
+		).toBe(undefined);
+		expect(
+			heldElsewhereIn({ from: node, to: [], text: said }, own),
+			"to nobody",
 		).toBe(undefined);
 	});
 });
