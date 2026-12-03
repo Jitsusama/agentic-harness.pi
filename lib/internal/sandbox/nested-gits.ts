@@ -475,12 +475,16 @@ export function nestedGits(
 				const where = PLAIN.test(path) ? ` at ${path}` : "";
 				// The person's case first: a model that removed their
 				// submodule's .git undid it (round 000005 on #2706, F1, F19).
+				// Whether it is theirs is the person's to say: absorbing a
+				// command's would put its settings where pi trusts them, and
+				// a submodule the session filled is in the index by right
+				// (round 000006 on #2708, F3, F12, F17).
 				const theirs = outer.absorbs
 					? "it is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)"
 					: "it isn't taken here, where the git folder it would lie in is a sandboxed command's to write, and is worked on in a checkout whose git folder the sandbox keeps read-only";
 				return {
 					curable: true,
-					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. If this session didn't make that repository, leave it as it is and tell the person: where it is a submodule of theirs, ${theirs}. If a command of this session's made it, remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).`,
+					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. If this session didn't make that repository, leave it as it is and tell the person, who alone can say whether it is a submodule of theirs: where it is, ${theirs}. If a command of this session's made it, remove that folder's .git; or, where the index shouldn't name the folder at all, take it out (\`git rm --cached\`).`,
 				};
 			}
 			waiting.push({

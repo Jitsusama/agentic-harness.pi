@@ -459,7 +459,7 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			// Nothing asks for a staging pi's next add would undo (round
 			// 000005 on #2706, F2, F13, F22).
 			expect(ran.stderr).toMatch(
-				/If this session didn't make that repository, leave it as it is and tell the person pi found it there, that the index names it, and that pi takes it out at its next add there\. If a command of this session's made it, remove the \.git there/,
+				/While the index names each and the repository stands, pi's git is refused there\. If this session didn't make that repository, leave it as it is and tell the person pi found it there and what the index names[\s\S]*If a command of this session's made it, remove the \.git there and ask again: pi's next add there takes it out of the index\./,
 			);
 		},
 	);
@@ -533,6 +533,39 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			expect(marks(), "marks once what it started was ended").toBe(left);
 		},
 	);
+
+	// Round 000006 on #2708 (F1, F4, F10, F15): what those words say of
+	// pi's next git there is what it does.
+	it("has pi's next add refused while it stands, and taken out by the one after its .git has gone", async () => {
+		made("inner");
+		standIn('for word; do [ "$word" = update-index ] && exit 0; done');
+		await pis("add", "--all");
+		vi.unstubAllEnvs();
+
+		const standing = await pis("add", "--all");
+		rmSync(join(cut, "inner", ".git"), { recursive: true });
+		const gone = await pis("add", "--all");
+
+		expect(standing.code, standing.stderr).toBe(GIT_REFUSED);
+		expect(standing.stderr).toContain("in a folder its index names");
+		expect(gone.stderr).toContain("pi took each out of the index again");
+		expect(await staged(), "the index behind it").not.toMatch(SUBMODULE);
+	});
+
+	// Round 000006 on #2708 (F8, F16): the index says, not how git ended.
+	it("is said to be taken out where the git pi ended had written the index", async () => {
+		const staging = readForAdd();
+		made("inner");
+		await git(cut, "add", "inner");
+		standIn(
+			'for word; do [ "$word" = update-index ] && { "$(cat "$here/real")" "$@"; sleep 30; }; done',
+		);
+
+		const behind = await lookedBehind(staging, { taking: 1500, ending: 200 });
+
+		expect(behind).toMatchObject({ kind: "taken", names: ["inner"] });
+		expect(await staged(), "the index").not.toMatch(SUBMODULE);
+	});
 
 	// Round 000004 on #2705 (F4, F7, F27): whatever locale pi runs in.
 	it("is taken out by a git told to say what it says untranslated", async () => {

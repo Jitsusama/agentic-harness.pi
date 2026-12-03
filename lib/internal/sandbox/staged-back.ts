@@ -170,19 +170,22 @@ async function lookedThrough(
 		if (planted !== undefined) return owing({ kind: "planted", planted });
 		const out = await takenOut(staging, gained.names, waits);
 		why = out.how ?? { git: out.said };
-		// One pi ended isn't tried again: a second would hold the
-		// repository's looks as long once more (round 000005 on #2706,
-		// F4, F23).
-		if (out.how === "ended") break;
-		if (out.code !== 0) continue;
+		const ended = out.how === "ended";
+		if (out.code !== 0 && !ended) continue;
+		// One pi ended is looked behind too: it may have written the
+		// index before it hung (round 000006 on #2708, F8, F16).
 		const left = await gainedSince(staging, before);
-		if (left === undefined) why = "unlisted";
-		else if ("planted" in left) return owing({ kind: "planted", ...left });
-		else if (left.names.length > 0) why = "named";
-		else {
+		if (left !== undefined && "planted" in left) {
+			return owing({ kind: "planted", ...left });
+		}
+		if (left !== undefined && left.names.length === 0) {
 			owed.delete(staging.gitDir);
 			return { kind: "taken", names };
 		}
+		// And isn't tried again: a second would hold the repository's
+		// looks as long once more (round 000005 on #2706, F4, F23).
+		if (ended) break;
+		why = left === undefined ? "unlisted" : "named";
 	}
 	return owing({ kind: "left", names, why });
 }
