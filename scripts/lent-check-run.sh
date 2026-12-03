@@ -22,8 +22,10 @@
 # So a test file that fails runs once more, which passes what only lost a
 # race, and what still fails runs again in BASE's own checkout: only a
 # failure BASE doesn't share counts, as the merge gate's Biome faults
-# nothing main already holds. What counts runs a last time at the head,
-# a file at a time, and fails the check if it fails there too. Past the
+# nothing main already holds. What counts runs a last time a file at a
+# time, at the head and at BASE alike, since a case BASE fails only now
+# and then can pass beside others there and fail alone; it fails the
+# check only where it fails alone at the head and not at BASE. Past the
 # first run, the reports judge rather than vitest's exit, which a
 # teardown's error can fail with every test passed
 # (scripts/lent-check-failed.ts reads them).
@@ -101,6 +103,11 @@ if ! tests "$reports/head.json" --changed "$base"; then
     if ((${#failed[@]} > 0)); then
       echo "lent-check-run: running alone the ${#failed[@]} that fail here and not at $base" >&2
       tests "$reports/alone.json" --no-file-parallelism "${failed[@]}" || true
+      rm -f "$reports/base.json"
+      (
+        cd "$at_base" &&
+          tests "$reports/base.json" --no-file-parallelism "${failed[@]}"
+      ) > /dev/null 2>&1 || true
       new_in "$reports/alone.json"
       if ((${#failed[@]} > 0)); then
         cat "$reports/new" >&2
