@@ -617,7 +617,11 @@ export function gitRun(
 		naming: named,
 		modules: guarded ? join(real(tree.common), "modules") : undefined,
 	};
-	return guarded
+	// A session with no sandbox has no command its git must be kept from
+	// here, so its tree is read and pushed from as before: today's room
+	// lanes run none, and the work tool's push is theirs (council 000004,
+	// F75).
+	return guarded || !rules.fenced
 		? alone(outer, [...named, ...args])
 		: unguarded(
 				found.top,

@@ -419,6 +419,20 @@ describe("git that pi runs outside the sandbox", () => {
 			gitRun(cut, ["status"], fenced),
 			"a tree cut from a room's checkout",
 		).toEqual(asOnARoom(`--work-tree=${cut}`, "status"));
+		// Today's room lanes run no sandbox, and push with the work tool.
+		const unsandboxed = rules({ room });
+		for (const command of ["status", "push"]) {
+			expect(
+				gitRun(cut, [command], unsandboxed),
+				`a ${command} in an unsandboxed lane's tree runs as it did`,
+			).toEqual({
+				args: expect.not.arrayContaining(["core.hookspath=/dev/null"]),
+			});
+		}
+		expect(
+			gitRun(cut, ["push"], fenced),
+			"a push where a sandboxed command writes the hooks",
+		).toMatchObject({ refused: expect.stringContaining("won't push") });
 		expect(
 			gitRun(beside, ["status"], fenced),
 			"a repository elsewhere on the room",
