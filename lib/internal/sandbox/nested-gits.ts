@@ -73,13 +73,11 @@ import { errnoOf } from "../files/errno.ts";
  * The paths an index names as gitlinks, for the repository `naming`
  * names to git, or nothing when they couldn't be read. With them, each
  * ending in a slash as no gitlink's path does, come the folders a
- * sparse index keeps closed, unless the index is asked for `whole`:
- * then git opens each and lists what it holds.
+ * sparse index keeps closed.
  */
 export type Gitlinks = (
 	naming: readonly string[],
 	gitDir: string,
-	whole?: boolean,
 ) => readonly string[] | undefined;
 
 /** How long the reading of an index may take. */
@@ -115,19 +113,16 @@ function textOf(bytes: Uint8Array): string | undefined {
  * Git's own listing, with this process's environment: the whole index
  * by names from the top, whatever folder pi stands in.
  */
-const listed: Gitlinks = (naming, _gitDir, whole) => {
-	const ran = spawnSync("sh", listing(naming, whole), {
+const listed: Gitlinks = (naming) => {
+	const ran = spawnSync("sh", listing(naming), {
 		timeout: LISTING_MS,
 		stdio: ["ignore", "pipe", "ignore"],
 	});
 	return linksOf(ran.status, ran.stdout);
 };
 
-/**
- * The shell's words for the listing of the repository `naming` names,
- * a sparse index as it stands unless it is asked for `whole`.
- */
-const listing = (naming: readonly string[], whole = false) => [
+/** The shell's words for the listing of the repository `naming` names. */
+const listing = (naming: readonly string[]) => [
 	"-c",
 	LISTING,
 	"pi-gitlinks",
@@ -136,7 +131,7 @@ const listing = (naming: readonly string[], whole = false) => [
 	"core.fsmonitor=false",
 	...naming,
 	"ls-files",
-	...(whole ? [] : ["--sparse"]),
+	"--sparse",
 	"--stage",
 	"--full-name",
 	"-z",
@@ -342,9 +337,11 @@ const closed = (path: string) => path.endsWith("/");
  * A sparse index keeps a folder closed as one entry, and what git
  * wrote that way holds no gitlink. A command can write an index of its
  * own, though, whose closed folder's tree names one, and git opens a
- * closed folder once it stands in the working tree. So where one
- * stands, the whole index is listed, each time, as git would read it;
- * where none does, git opens none and enters nothing inside.
+ * closed folder once it stands in the working tree. So the first
+ * closed folder that stands there is answered as `shut`, at each look:
+ * what git would find inside can't be read without opening every
+ * closed folder. Where none stands, git opens none and enters nothing
+ * inside.
  */
 function gitlinksOf(
 	top: string,
@@ -352,14 +349,12 @@ function gitlinksOf(
 	naming: readonly string[],
 	list: Gitlinks,
 	now: number,
-): readonly string[] | undefined {
+): readonly string[] | { readonly shut: string } | undefined {
 	const listed = asStands(gitDir, naming, list, now);
 	if (listed === undefined || !listed.some(closed)) return listed;
-	if (!listed.some((path) => closed(path) && stands(join(top, path)))) {
-		return listed.filter((path) => !closed(path));
-	}
-	const whole = list(naming, gitDir, true);
-	return whole?.some(closed) ? undefined : whole;
+	const shut = listed.find((path) => closed(path) && stands(join(top, path)));
+	if (shut !== undefined) return { shut: shut.slice(0, -1) };
+	return listed.filter((path) => !closed(path));
 }
 
 /**
@@ -772,6 +767,14 @@ export function nestedGits(
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
 		const links = gitlinksOf(next.at, next.gitDir, next.naming, list, now());
 		if (links === undefined) return unread;
+		if ("shut" in links) {
+			const path = join(next.under, links.shut);
+			const where = PLAIN.test(path) ? ` at ${path}` : "";
+			return {
+				curable: true,
+				refused: `${top} holds a folder its sparse index keeps closed${where}, so git would open it and enter any repository its tree names inside, and what that tree names can't be read without opening every closed folder. So git won't run there for pi outside the sandbox. Remove that folder, or open it (\`git sparse-checkout add\`).`,
+			};
+		}
 		for (const link of links) {
 			const folder = join(next.at, link);
 			const found = standsAt(folder, modules);
