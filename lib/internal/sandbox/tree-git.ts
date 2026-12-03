@@ -61,6 +61,7 @@ import {
 	namedHomeDoubt,
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
+import { finishesWritten } from "./halted-git.ts";
 import { type Gitlinks, KEPT_CLOSED, keptAhead } from "./index-gitlinks.ts";
 import { landsAt } from "./leads-to.ts";
 import {
@@ -71,6 +72,7 @@ import {
 	NOT_STASHED,
 	nestedGits,
 	type Outer,
+	optionsBefore,
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
 
@@ -319,8 +321,10 @@ function outside(args: readonly string[]): GitRun {
  * one's folder stands empty. A command that enters every submodule
  * whatever it is told isn't run where a folder stands empty, which a
  * sandboxed command could fill before git starts. Where the index
- * keeps folders closed, git is told to open none. `given` is what
- * that git is given first.
+ * keeps folders closed, git is told to open none. Where the git
+ * folder is a sandboxed command's to write, a halted rebase is carried
+ * on only from what git itself keeps for steps that run nothing
+ * (`halted-git.ts`). `given` is what that git is given first.
  */
 function alone(
 	outer: Outer,
@@ -339,6 +343,12 @@ function alone(
 			top: outer.top,
 			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
 		};
+	}
+	const halted = outer.written
+		? finishesWritten(outer.top, outer.gitDir, args)
+		: undefined;
+	if (halted !== undefined) {
+		return { top: outer.top, refused: halted, curable: true };
 	}
 	const shut = nested.closed ? KEPT_CLOSED : [];
 	const told = [
@@ -541,7 +551,13 @@ export function gitRun(
 	rules: GitRules,
 	list?: Gitlinks,
 ): GitRun {
-	if (args.some((arg) => arg === "--git-dir" || arg.startsWith("--git-dir="))) {
+	// Read among git's own options only: a path an add is given can be
+	// spelled like one, and went unguarded (council 000015 on #2686, F18).
+	if (
+		optionsBefore(args).some(
+			(arg) => arg === "--git-dir" || arg.startsWith("--git-dir="),
+		)
+	) {
 		return outside(args);
 	}
 	const found = foundGit(folder);
@@ -610,7 +626,9 @@ export function gitRun(
 			named,
 			rules.room ?? ROOM_ROOT,
 			list,
-			bare ? undefined : { top: found.top, gitDir: found.git, naming: named },
+			bare
+				? undefined
+				: { top: found.top, gitDir: found.git, naming: named, written: true },
 		);
 	}
 	const tree = treeGit(found.top, rules.home);
@@ -646,6 +664,7 @@ export function gitRun(
 		gitDir: tree.gitDir,
 		naming: named,
 		modules: guarded ? join(real(tree.common), "modules") : undefined,
+		written: true as const,
 	};
 	// A session with no sandbox has no command its git must be kept from
 	// here, so its tree is read and pushed from as before: today's room
