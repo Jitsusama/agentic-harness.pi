@@ -569,7 +569,7 @@ describe("parking a session", () => {
 		// Left for the next sweep: a folder is no marker to remove (F5 on
 		// #2528). Where the boot can't be told, as on macOS, the sweep reads
 		// nothing, so this holds there too.
-		expect(existsSync(stuck)).toBe(true);
+		expect(existsSync(stuck), "the stuck folder is left in place").toBe(true);
 	});
 
 	// F1, F13 on #2528: park.ts now skips a name it can't remove, so the
@@ -1355,7 +1355,10 @@ describe("why a session stays awake", () => {
 		);
 		watching();
 
-		expect(existsSync(awakePath("killed", folder))).toBe(false);
+		expect(
+			existsSync(awakePath("killed", folder)),
+			"the killed session's awake marker is gone",
+		).toBe(false);
 	});
 
 	it("is cleared as the session ends", () => {

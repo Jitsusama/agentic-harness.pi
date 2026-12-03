@@ -63,29 +63,29 @@ describe("clearing awake notes that outlived what wrote them", () => {
 			"old",
 			"unsigned",
 		]);
-		expect(existsSync(old)).toBe(false);
-		expect(existsSync(unsigned)).toBe(false);
+		expect(existsSync(old), "the old note cleared").toBe(false);
+		expect(existsSync(unsigned), "the unsigned note cleared").toBe(false);
 	});
 
 	it("clears a note from this boot whose process is gone", () => {
 		const dead = note("dead", BOOT + 60_000, DEAD);
 
 		expect(clearOutlivedAwake(folder, booted, runs)).toEqual(["dead"]);
-		expect(existsSync(dead)).toBe(false);
+		expect(existsSync(dead), "the dead process's note cleared").toBe(false);
 	});
 
 	it("keeps a note from this boot whose process runs", () => {
 		const live = note("live", BOOT + 60_000, LIVE);
 
 		expect(clearOutlivedAwake(folder, booted, runs)).toEqual([]);
-		expect(existsSync(live)).toBe(true);
+		expect(existsSync(live), "the live process's note kept").toBe(true);
 	});
 
 	it("keeps a note from this boot that names no process, as an older harness wrote", () => {
 		const unsigned = note("unsigned", BOOT + 60_000);
 
 		expect(clearOutlivedAwake(folder, booted, runs)).toEqual([]);
-		expect(existsSync(unsigned)).toBe(true);
+		expect(existsSync(unsigned), "the unsigned note kept").toBe(true);
 	});
 
 	it("keeps a half-written note from this boot, to judge at the next sweep", () => {
@@ -94,14 +94,14 @@ describe("clearing awake notes that outlived what wrote them", () => {
 		writeFileSync(half, '{"session":"half","pid":43');
 
 		expect(clearOutlivedAwake(folder, booted, runs)).toEqual([]);
-		expect(existsSync(half)).toBe(true);
+		expect(existsSync(half), "the half-written note kept").toBe(true);
 	});
 
 	it("judges no note by the boot where the machine won't say when it booted", () => {
 		const old = note("old", BOOT - 60_000, LIVE);
 
 		expect(clearOutlivedAwake(folder, () => undefined, runs)).toEqual([]);
-		expect(existsSync(old)).toBe(true);
+		expect(existsSync(old), "the old note kept").toBe(true);
 	});
 
 	// Council 000097, E: under bubblewrap's --unshare-pid every pid
@@ -132,8 +132,8 @@ describe("clearing awake notes that outlived what wrote them", () => {
 			clearOutlivedAwake(folder, booted, runs, "pid:[2]"),
 			"a sweep in a fence's own namespace clears nothing",
 		).toEqual([]);
-		expect(existsSync(inside)).toBe(true);
-		expect(existsSync(outside)).toBe(true);
+		expect(existsSync(inside), "the note counted inside kept").toBe(true);
+		expect(existsSync(outside), "the note counted outside kept").toBe(true);
 	});
 
 	it("finds nothing to clear where no note was ever written", () => {
@@ -144,6 +144,6 @@ describe("clearing awake notes that outlived what wrote them", () => {
 		const own = note("own", Date.now(), process.pid);
 
 		expect(clearOutlivedAwake(folder, () => 0)).toEqual([]);
-		expect(existsSync(own)).toBe(true);
+		expect(existsSync(own), "this process's own note kept").toBe(true);
 	});
 });

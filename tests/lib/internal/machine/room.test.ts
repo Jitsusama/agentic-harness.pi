@@ -325,7 +325,7 @@ describe("the CPU bar where the user's slices can be read", () => {
 			"agents.slice CPU some avg60 was 20, at or past 20",
 		);
 		expect(short?.readings).toEqual(["CPU some avg60"]);
-		expect(short?.passable).toBe(true);
+		expect(short).toMatchObject({ passable: true });
 		expect(
 			await machineShort(
 				reads({ sliceCpuPressure: slices({ agents: "19.99" }) }),

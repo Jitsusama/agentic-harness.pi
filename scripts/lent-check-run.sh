@@ -2,7 +2,11 @@
 # Runs a change's check where `nix-offload there --run` checked its commit
 # out, on a lent builder, as scripts/lent-check-words.sh's words start it:
 # the type check, knip, the tests the change reaches since BASE, as
-# `pnpm check`'s `vitest run --changed` picks them, and the load check.
+# `pnpm check`'s `vitest run --changed` picks them, every test under
+# tests/package, and the load check. Those read rules across every file
+# and import none of them, so `--changed` reaches one only when it
+# changes itself, and merges checked that way let four of them go red
+# on main by 3 December.
 # The merge gate (scripts/lent-check-gate.sh) lets the commit merge only
 # once nix-offload's keeper holds a pass of exactly this at it.
 #
@@ -22,13 +26,15 @@
 # So a test file that fails runs once more, which passes what only lost a
 # race, and what still fails runs again in BASE's own checkout: only a
 # failure BASE doesn't share counts, as the merge gate's Biome faults
-# nothing main already holds. What counts runs a last time a file at a
-# time, at the head and at BASE alike, since a case BASE fails only now
-# and then can pass beside others there and fail alone; it fails the
-# check only where it fails alone at the head and not at BASE. Past the
-# first run, the reports judge rather than vitest's exit, which a
-# teardown's error can fail with every test passed
-# (scripts/lent-check-failed.ts reads them).
+# nothing main already holds. What counts runs a file at a time, at the
+# head and at BASE alike, since a case BASE fails only now and then can
+# pass beside others there and fail alone; and what fails alone at the
+# head and not at BASE runs alone at both once more, since a lender that
+# other runs share starved four timing files alone on 3 December, at a
+# head that touched none of them. It fails the check only where it fails
+# alone at the head both times and not at BASE. Past the first run, the
+# reports judge rather than vitest's exit, which a teardown's error can
+# fail with every test passed (scripts/lent-check-failed.ts reads them).
 set -euo pipefail
 
 base=${1:?lent-check-run.sh BASE}
@@ -103,36 +109,54 @@ new_in() {
 }
 
 at_base="$reports/base"
-if ! tests "$reports/head.json" --changed "$base"; then
-  failed_in "$reports/head.json"
+
+# Runs WORDS' tests at the head, its reports named for NAME, and ends the
+# check on a failure that runs again, at BASE and alone as the opening
+# says, and still fails only here.
+judge() {
+  local name=$1
+  shift
+  tests "$reports/$name.json" "$@" && return
+  failed_in "$reports/$name.json"
   if ((${#failed[@]} == 0)); then
     echo "lent-check-run: vitest failed with no test file failing" >&2
     exit 1
   fi
   echo "lent-check-run: running again the ${#failed[@]} test files that failed" >&2
-  rerun "$reports/again.json"
-  failed_in "$reports/again.json" "$reports/asked"
-  if ((${#failed[@]} > 0)); then
-    echo "lent-check-run: running the ${#failed[@]} that failed again at $base" >&2
-    # A clone, not an archive, so a test that reads the checkout's git
-    # fails at the base only as it would at the head.
+  rerun "$reports/$name-again.json"
+  failed_in "$reports/$name-again.json" "$reports/asked"
+  ((${#failed[@]} > 0)) || return 0
+  echo "lent-check-run: running the ${#failed[@]} that failed again at $base" >&2
+  # A clone, not an archive, so a test that reads the checkout's git
+  # fails at the base only as it would at the head.
+  if [[ ! -d $at_base ]]; then
     git clone -q --no-checkout . "$at_base"
     git -C "$at_base" checkout -q --detach "$base"
-    rerun_at_base
-    new_in "$reports/again.json"
-    if ((${#failed[@]} > 0)); then
-      echo "lent-check-run: running alone the ${#failed[@]} that fail here and not at $base" >&2
-      rerun "$reports/alone.json" --no-file-parallelism
-      rerun_at_base --no-file-parallelism
-      new_in "$reports/alone.json"
-      if ((${#failed[@]} > 0)); then
-        cat "$reports/new" >&2
-        echo "lent-check-run: those fail here, alone, and not at $base" >&2
-        exit 1
-      fi
-    fi
-    echo "lent-check-run: every test that still fails here fails at $base too" >&2
   fi
-fi
+  rerun_at_base
+  new_in "$reports/$name-again.json"
+  if ((${#failed[@]} > 0)); then
+    echo "lent-check-run: running alone the ${#failed[@]} that fail here and not at $base" >&2
+    rerun "$reports/$name-alone.json" --no-file-parallelism
+    rerun_at_base --no-file-parallelism
+    new_in "$reports/$name-alone.json"
+    if ((${#failed[@]} > 0)); then
+      echo "lent-check-run: running alone once more the ${#failed[@]} that fail alone here and not at $base" >&2
+      rerun "$reports/$name-alone-again.json" --no-file-parallelism
+      rerun_at_base --no-file-parallelism
+      new_in "$reports/$name-alone-again.json"
+    fi
+    if ((${#failed[@]} > 0)); then
+      cat "$reports/new" >&2
+      echo "lent-check-run: those fail here alone, twice, and not at $base" >&2
+      exit 1
+    fi
+  fi
+  echo "lent-check-run: nothing fails here that passes at $base" >&2
+}
+
+judge head --changed "$base"
+echo "lent-check-run: running every test under tests/package" >&2
+judge package tests/package
 pnpm load-check
 echo "lent-check-run: passed" >&2

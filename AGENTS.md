@@ -175,7 +175,7 @@ pnpm test            # everything, about 94 s
 pnpm test:unit       # the unit project, about 26 s
 pnpm test:changed    # the tests this branch's changes reach, before a merge
 pnpm test:host       # the host end to end and its engine, on the host's built pi
-bash scripts/lent-check.sh   # typecheck, knip, changed tests and load check at the head, on a lent builder; the merge gate asks for it
+bash scripts/lent-check.sh   # typecheck, knip, changed and package tests and load check at the head, on a lent builder; the merge gate asks for it
 pnpm test:browser    # the browser lane, which needs a Chrome
 pnpm exec vitest run <paths>   # the tests a change touches, as you go
 ```

@@ -112,7 +112,12 @@ describe("what the quests have waiting on the person", () => {
 		expect(whatWaitsText(waits, 0)).toContain(
 			"What the quests have waiting couldn't be read: EACCES.",
 		);
-		expect(whollyRead(waits)).toBe(false);
-		expect(whollyRead({ ...waits, asks: undefined })).toBe(true);
+		expect(whollyRead(waits), "an unread ask leaves it not wholly read").toBe(
+			false,
+		);
+		expect(
+			whollyRead({ ...waits, asks: undefined }),
+			"wholly read with no asks to read",
+		).toBe(true);
 	});
 });

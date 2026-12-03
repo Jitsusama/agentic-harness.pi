@@ -236,7 +236,10 @@ describe("the mesh on screen", () => {
 		const content = noted([message()]);
 
 		expect(content).not.toContain(ADVISORY);
-		expect(content.endsWith(ASKS.finding)).toBe(true);
+		expect(
+			content.endsWith(ASKS.finding),
+			"the delivery ends on what its intent asks",
+		).toBe(true);
 	});
 
 	// The same words follow a delivery that started a turn as one that
