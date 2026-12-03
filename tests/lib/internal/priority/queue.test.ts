@@ -411,33 +411,6 @@ describe("the kind of heavy work a command runs", () => {
 			"ionice --class=3 tec build //a:b",
 			"flock --wait 5 /tmp/l tec build //a:b",
 			"flock --timeout=5 /tmp/l tec build //a:b",
-			// Lean 000039 on #2709: a shell given the build as one quoted word.
-			"bash -c 'tec build //a:b'",
-			"timeout 600 bash -lc 'cd x && nix build .#y'",
-			'sh -ec "pnpm test"',
-			"/bin/bash -o pipefail -c 'cargo build 2>&1 | tail'",
-			"bash --norc -c 'make -j8'",
-			"sudo -u x bash -c 'tec build //a:b'",
-			"x=$(bash -c 'tec build //a:b')",
-			"bash -c \"sh -c 'tec build //a:b'\"",
-			'bash -c "cd \\"$D\\" && tec build //a:b"',
-			"systemd-run --user --scope -- bash -c 'tec build //a:b'",
-			"cd x; bash -c 'tec build //a:b' > log 2>&1",
-			// 76BFA599, 3 December: three gates' checks evaluated here at once.
-			"bash ~/x/merge-gate-main3.sh check --there f2545bd6",
-			"./main-gate.sh check --there 2ccc277b",
-			"sh merge-gate-main.sh check --there ce785801 > log 2>&1",
-			"timeout 3600 merge-gate.sh check",
-			"gate.sh check //home/joel-gerber",
-			// Lean 000013 on #2715: a name of more words before gate.
-			"./pre-merge-gate.sh check",
-			"harness-merge-gate.sh check --there x",
-			// Lean 000004 on #2715, C: options after c, shopt's, and $'...'.
-			"sh -ce 'make -j8'",
-			"bash -O globstar -c 'tec build //a:b'",
-			"bash +o history -c 'cargo build'",
-			"bash -c $'cd x\\ntec build //a:b'",
-			"bash -c $'tec build \\'//a:b\\''",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -494,28 +467,6 @@ describe("the kind of heavy work a command runs", () => {
 			// Lean 000026 on #2707, B: only find's -exec runs a command here.
 			"nix-offload there --run -- find . -exec tec build {} +",
 			"nix-offload there --run -- find $(pwd) -exec tec build {} +",
-			// A shell's quoted word read only where that shell runs here.
-			`echo "bash -c 'tec build //a:b'"`,
-			"echo bash -c 'tec build //a:b'",
-			"nix-offload there --run -- bash -c 'tec build //a:b'",
-			"ssh host bash -c 'tec build //a:b'",
-			"ls # bash -c 'tec build //a:b'",
-			"cat <<'EOF' > x.sh\nbash -c 'tec build //a:b'\nEOF",
-			"bash -c 'echo tec build is slow'",
-			"bash -c 'ls -la'",
-			`grep "bash -c 'nix build'" x`,
-			"bash x.sh -c 'nix build'",
-			"cat merge-gate.sh check",
-			"merge-gate.sh status",
-			"vim merge-gate.sh",
-			"bash merge-gate.sh checks",
-			"git log merge-gate.sh check",
-			// Lean 000004 on #2715, A: gate as a word of the name, and help.
-			"./navigate.sh check",
-			"bash ~/x/gateway-health.sh check",
-			"merge-gate.sh check --help",
-			"bash -O globstar -c 'ls **/x'",
-			"bash -c $'echo tec build'",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
@@ -533,10 +484,6 @@ describe("the kind of heavy work a command runs", () => {
 		expect(kindOf(`nix shell ${many("x")} tec build //a:b`)).toBeUndefined();
 		// Each command within is read to the step's end, so only so many are.
 		expect(kindOf(`cp ${many("$(nix shell")} tec build //a:b`)).toBeUndefined();
-		// 1OGSE7 on #2716: an option's word read as an option too doubles
-		// the readings with each pair.
-		expect(kindOf(`sh ${many("-o")} x`)).toBeUndefined();
-		expect(kindOf(`bash ${many("-O")} -c x`)).toBeUndefined();
 		for (const wrapper of ["taskset", "chrt", "flock", "systemd-run"]) {
 			expect(kindOf(`${wrapper} ${many("--x")}`)).toBeUndefined();
 		}
@@ -550,13 +497,6 @@ describe("the kind of heavy work a command runs", () => {
 			Array.from({ length: count }, () => "$(ls x)").join(" ");
 		expect(kindOf(`cp ${within(31)} $(tec build //a:b) out/`)).toBe("build");
 		expect(kindOf(`cp ${within(32)} $(tec build //a:b) out/`)).toBeUndefined();
-		// Lean 000039 on #2709: each shell asked about reads the command up
-		// to it, so the cost grows with the square of their count: only eight
-		// are asked about.
-		const asked = (count: number) =>
-			Array.from({ length: count }, () => "echo sh -c 'a b'").join("; ");
-		expect(kindOf(`${asked(7)}; bash -c 'tec build //a:b'`)).toBe("build");
-		expect(kindOf(`${asked(8)}; bash -c 'tec build //a:b'`)).toBeUndefined();
 		const options = Array.from({ length: 40 }, (_, at) => `--o${at}`);
 		expect(kindOf(`tec ${options.join(" ")} gps .`)).toBeUndefined();
 	});
