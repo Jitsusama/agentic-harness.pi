@@ -41,6 +41,10 @@
  * while a stash waits there to come back. What is left open
  * is a command that swaps a kept submodule's `.git` for one of its
  * own in that instant, where every submodule is filled and so entered.
+ * In a work tree, whose index a command writes, it needs no submodule
+ * of the person's for that: it names one in the index itself, over a
+ * `.git` file that leads to a kept git folder (round 000004 on #2705,
+ * F21). Only an index the fence keeps from it ends that.
  *
  * The gitlinks are read with git itself and kept while the index file
  * stands unchanged (`index-gitlinks.ts`). What stands at each folder

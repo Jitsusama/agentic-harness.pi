@@ -19,7 +19,10 @@
  * (`../priority/linkless-git.sh`). What is left open is a link made
  * between the last look and git's own opening of the file. A folder
  * that can't be listed is refused like a link, since git opens a file
- * in it by name all the same.
+ * in it by name all the same. Each name is taken as the bytes the
+ * folder spells it with: read as text, one that isn't names a folder
+ * that isn't there, and a link under it went unseen (round 000004 on
+ * #2705, F16, F22).
  *
  * A named pipe is refused too. Git waits at one it reads, such as the
  * tree's `HEAD`, until a command writes to it, and that command can
@@ -34,7 +37,7 @@
  */
 
 import { type Dirent, lstatSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { errnoOf } from "../files/errno.ts";
 
 /**
@@ -55,6 +58,9 @@ export const lentOf = (git: string): readonly string[] =>
 	["objects/info", "objects/pack", "lfs", "reftable", "refs", "logs"].map(
 		(name) => join(git, name),
 	);
+
+/** What parts a folder's name from its entry's. */
+const SEP = Buffer.from(sep);
 
 /** Whether `error` says nothing stands there. */
 const gone = (error: unknown) => {
@@ -87,28 +93,32 @@ function plantedAt(
 export function plantedLink(folders: readonly string[]): Planted | undefined {
 	let seen = 0;
 	for (const root of folders) {
-		const waiting: string[] = [];
+		const waiting: Buffer[] = [];
 		try {
 			const stat = lstatSync(root);
 			const planted = plantedAt(root, stat);
 			if (planted !== undefined) return planted;
-			if (stat.isDirectory()) waiting.push(root);
+			if (stat.isDirectory()) waiting.push(Buffer.from(root));
 		} catch (error) {
 			if (!gone(error)) return { unread: root };
 		}
 		for (let folder = waiting.pop(); folder; folder = waiting.pop()) {
-			let entries: Dirent[];
+			let entries: Dirent<Buffer>[];
 			try {
-				entries = readdirSync(folder, { withFileTypes: true });
+				entries = readdirSync(folder, {
+					withFileTypes: true,
+					encoding: "buffer",
+				});
 			} catch (error) {
 				if (gone(error)) continue;
-				return { unread: folder };
+				return { unread: folder.toString() };
 			}
 			seen += entries.length;
-			if (seen > MOST) return { unread: folder };
+			if (seen > MOST) return { unread: folder.toString() };
 			for (const entry of entries) {
-				const path = join(folder, entry.name);
-				const planted = plantedAt(path, entry);
+				const path = Buffer.concat([folder, SEP, entry.name]);
+				// Said as text, which a name that isn't is too unplain for.
+				const planted = plantedAt(path.toString(), entry);
 				if (planted !== undefined) return planted;
 				if (entry.isDirectory()) waiting.push(path);
 			}

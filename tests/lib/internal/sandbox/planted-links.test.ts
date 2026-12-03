@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../../../../lib/internal/priority/linkless-git.sh";
+import { errnoOf } from "../../../../lib/internal/files/errno.ts";
 import {
 	type Gitlinks,
 	listed,
@@ -296,6 +297,25 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 		expect(gitRun(spaced, ["status"], fenced())).toEqual(
 			refusedOver(spaced, path),
 		);
+	});
+
+	// Round 000004 on #2705 (F16, F22): read as text, such a name
+	// named a folder that isn't there, and what it held went unlooked.
+	it("is found under a folder whose name isn't text", ({ skip }) => {
+		const folder = Buffer.concat([
+			Buffer.from(`${join(own, "logs")}/`),
+			Buffer.from([0xff]),
+		]);
+		try {
+			mkdirSync(folder, { recursive: true });
+		} catch (error) {
+			if (errnoOf(error) !== "EILSEQ") throw error;
+			skip("this file system takes no name that isn't text");
+		}
+		symlinkSync(outside, Buffer.concat([folder, Buffer.from("/planted")]));
+
+		expect(plantedLink([own])).toHaveProperty("link");
+		expect(gitRun(cut, ["status"], fenced())).toHaveProperty("refused");
 	});
 
 	it("reads a folder that isn't there as holding none", () => {
