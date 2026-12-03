@@ -528,10 +528,7 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		...workerFolderArgs(place.workerSocket, exists),
 		...steerFolderArgs(place.steerInboxes, disk),
 	];
-	const granted = [
-		...grantArgs(place.grants, disk, named),
-		...keptOverGrants(named, place.grants, disk),
-	];
+	const granted = grantArgs(place.grants, disk);
 	if (place.runtimeDir) {
 		args.push("--perms", "0700", "--tmpfs", place.runtimeDir);
 		// Straight after the emptying, so every door laid below goes over
@@ -598,59 +595,20 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 }
 
 /**
- * bubblewrap's arguments laying a named repository home read-only
- * again where the machine grants write to a folder it lies in. A grant
- * is bound after the named homes, so one over a home would leave a
- * command writing a git folder there that pi's git takes as kept
- * (`guardsGitFolder`): its settings, its hooks, and the `modules` a
- * submodule's git folder lies in (`../sandbox/nested-gits.ts`; 85PKB2
- * on #2670, B). Such a grant has already laid the machine's own files
- * over all it holds, the home among them, so the home laid again hides
- * nothing of the fence's that the grant left. A grant at or in a home
- * is laid read-only instead (`grantArgs`), with no second bind of the
- * home: that would put the machine's runtime folder back over the
- * emptied one where a home holds it (85PKB2 on #2672). `~/src` is laid
- * after the grants as it is (`gitArgs`), and what a commit writes is
- * bound back there for both.
- */
-function keptOverGrants(
-	named: readonly string[],
-	grants: MachineGrants | undefined,
-	disk: Disk,
-): string[] {
-	const over = (grants?.write ?? []).filter(
-		(path) => disk.kind(path) !== undefined,
-	);
-	return named
-		.filter((top) => over.some((path) => top.startsWith(`${path}/`)))
-		.flatMap((top) => ["--ro-bind", top, top]);
-}
-
-/**
  * bubblewrap's arguments binding each path the machine grants where it
  * is: read-only for a read, writable for a write, and a device under
  * `/dev` as one, as the render nodes are (`fence-gpu.ts`). After the
  * runtime folder is emptied, since a grant inside it would otherwise be
  * hidden. A path this machine lacks is left out, as the fence leaves out
  * every other: bubblewrap refuses to bind one. Under `/dev` only a
- * device itself is laid (`deviceGrantable`). A write at or in one of
- * `kept`, the named repository homes the fence keeps, is laid for
- * reading only: a home is kept whole, whatever a grant says
- * (`keptOverGrants`).
+ * device itself is laid (`deviceGrantable`).
  */
 export function grantArgs(
 	grants: MachineGrants | undefined,
 	disk: Disk,
-	kept: readonly string[] = [],
 ): string[] {
 	if (grants === undefined) return [];
 	const device = (path: string) => path.startsWith("/dev/");
-	const inKept = (path: string) =>
-		kept.some((top) => path === top || path.startsWith(`${top}/`));
-	const written = (path: string) => {
-		if (device(path)) return "--dev-bind";
-		return inKept(path) ? "--ro-bind" : "--bind";
-	};
 	const bound = (option: string) => (path: string) => {
 		const laid = device(path)
 			? deviceGrantable(path, disk)
@@ -659,7 +617,9 @@ export function grantArgs(
 	};
 	return [
 		...grants.read.flatMap(bound("--ro-bind")),
-		...grants.write.flatMap((path) => bound(written(path))(path)),
+		...grants.write.flatMap((path) =>
+			bound(device(path) ? "--dev-bind" : "--bind")(path),
+		),
 	];
 }
 

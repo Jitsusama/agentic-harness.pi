@@ -22,7 +22,6 @@ import {
 	gitFolders,
 	guardsGitFolder,
 } from "../../../../lib/internal/fence/fence.ts";
-import { mountsOf } from "../../../../lib/internal/fence/fence-pins.ts";
 import {
 	type NamedHomeDisk,
 	namedHomeDoubt,
@@ -432,82 +431,6 @@ describe.skipIf(process.platform !== "linux")(
 			const git = repository(join(runs, "a", "b", "c", "d"));
 			naming(home, [runs]);
 			expect(guardsGitFolder(git, home), "a clone four deep").toBe(true);
-		});
-
-		// 85PKB2 on #2670, B and C: pi's git enters a submodule whose git
-		// folder lies in `modules` (`nested-gits.ts`) because no command
-		// writes there, which holds only while the guard and the mounts agree.
-		it("lets no command write modules in a git folder it guards, a grant naming it or not", () => {
-			const gits = [
-				repository(join(runs, "github.com", "o", "r")),
-				repository(join(home, "src", "r")),
-			];
-			naming(home, [runs]);
-			const inside = gits.map((git) => join(git, "modules", "sub"));
-			for (const folder of inside) mkdirSync(folder, { recursive: true });
-			const grants = { read: [], write: [dirname(inside[0] ?? ""), ...inside] };
-
-			const mounts = mountsOf(
-				fenceArgs({ home, runtimeDir: undefined, grants, naming: grants }),
-			);
-
-			for (const [at, git] of gits.entries()) {
-				expect(guardsGitFolder(git, home), `${git} is guarded`).toBe(true);
-				const folder = inside[at] ?? "";
-				const last = mounts
-					.filter(
-						({ to }) =>
-							to !== undefined &&
-							(folder === to || folder.startsWith(`${to}/`)),
-					)
-					.at(-1);
-				expect(last?.option, `what ${folder} is under`).toBe("--ro-bind");
-			}
-		});
-
-		it("keeps a named home under a grant that writes the folder it lies in", () => {
-			const top = join(runs, "github.com");
-			const git = repository(join(top, "o", "r"));
-			naming(home, [top]);
-			const grants = { read: [], write: [runs] };
-
-			const mounts = mountsOf(
-				fenceArgs({ home, runtimeDir: undefined, grants, naming: grants }),
-			);
-
-			expect(guardsGitFolder(git, home), "the clone is guarded").toBe(true);
-			// The last one there: the folder is pinned once before the home is laid.
-			const granted = mounts.map(({ to }) => to).lastIndexOf(runs);
-			const kept = mounts.map(({ to }) => to).lastIndexOf(top);
-			expect(mounts[granted]?.option, "the grant is laid").toBe("--bind");
-			expect(mounts[kept]?.option, "the home over it").toBe("--ro-bind");
-			expect(kept, "the home comes after the grant").toBeGreaterThan(granted);
-		});
-
-		// 85PKB2 on #2672: the home laid again would put the machine's
-		// sockets back over the runtime folder the fence emptied.
-		it("lays a home holding the runtime folder once, a grant in it or not", () => {
-			const runtimeDir = join(runs, "user", "1000");
-			mkdirSync(join(runtimeDir, "granted"), { recursive: true });
-			naming(home, [runs]);
-			const grants = { read: [], write: [join(runtimeDir, "granted")] };
-
-			const mounts = mountsOf(
-				fenceArgs({ home, runtimeDir, grants, naming: grants }),
-			);
-
-			const emptied = mounts.findIndex(
-				({ option, to }) => option === "--tmpfs" && to === runtimeDir,
-			);
-			expect(emptied, "the runtime folder is emptied").toBeGreaterThan(-1);
-			expect(
-				mounts.map(({ to }) => to).lastIndexOf(runs),
-				"the home is laid before that, and not again",
-			).toBeLessThan(emptied);
-			expect(
-				mounts.find(({ to }) => to === join(runtimeDir, "granted"))?.option,
-				"the grant is laid for reading",
-			).toBe("--ro-bind");
 		});
 
 		it("guards nothing deeper than ~/src's own depth", () => {

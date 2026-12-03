@@ -334,6 +334,14 @@ describe("an add given the folders to leave out", () => {
 		expect(await given("new")).toEqual(["new", "--", OUT]);
 		expect(await given("--", "-odd")).toEqual(["--", "-odd", OUT]);
 	});
+
+	// Council 000003 on #2672: which way a spelling pi never uses falls.
+	it("gives git a spelling it doesn't know as it was asked", async () => {
+		expect(await given("--al")).toEqual(["--al"]);
+		expect(await given("--pathspec-from-file=list")).toEqual([
+			"--pathspec-from-file=list",
+		]);
+	});
 });
 
 describe("a submodule as git checks one out", () => {

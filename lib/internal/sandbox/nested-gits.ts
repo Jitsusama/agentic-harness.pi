@@ -288,7 +288,10 @@ const ADDS_ALL =
 /**
  * Whether an `add`'s words after it, `rest`, say what to add. One that
  * says nothing adds nothing, and a pathspec leaving folders out would
- * turn it into one adding everything else (85PKB2 on #2670).
+ * turn it into one adding everything else (85PKB2 on #2670). It reads
+ * the spellings pi's own callers use; an add spelled another way, an
+ * abbreviated `--al` or a pathspec file, runs as it was asked, with no
+ * folder left out, rather than as one it never was.
  */
 function saysWhat(rest: readonly string[]): boolean {
 	const end = rest.indexOf("--");
