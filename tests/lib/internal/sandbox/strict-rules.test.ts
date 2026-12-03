@@ -25,6 +25,7 @@ import {
 	NIX_DOOR,
 	processFolderName,
 	STRICT_TMPDIR,
+	standingOnRoom,
 	strictRules,
 	writesOnRoom,
 } from "../../../../lib/internal/sandbox/strict-rules.ts";
@@ -648,6 +649,56 @@ describe("the strict profile on a room", () => {
 		]) {
 			expect(beside, never.slice(top.length)).not.toContain(never);
 		}
+
+		// A grant of the folder above both, as World nodes grant /world,
+		// splits the repository it holds (round 000022, A).
+		mkdirSync(join(trees, "a,b"));
+		const world = { ...place, grants: { read: [], write: [top] } };
+		const above = writesOnRoom(world, [bare], work);
+		expect(above, "what a commit writes, and its own tree's").toEqual(
+			expect.arrayContaining([
+				join(bare, "objects"),
+				join(worktrees, "mine"),
+				join(trees, "mine"),
+			]),
+		);
+		for (const never of [
+			top,
+			bare,
+			worktrees,
+			join(bare, "hooks"),
+			join(bare, "config"),
+			join(worktrees, "theirs"),
+			trees,
+			work,
+			join(trees, "a,b"),
+		]) {
+			expect(above, never.slice(top.length)).not.toContain(never);
+		}
+	});
+
+	it("writes nothing of the work folder or the repository where it stands above them", () => {
+		const trees = join(top, "trees");
+		const work = join(trees, ".pi-work");
+		mkdirSync(join(work, "lane-b", "trees", "x"), { recursive: true });
+		const never = [work, join(work, "lane-b"), bare, trees, top];
+
+		for (const cwd of [top, trees]) {
+			const written = standingOnRoom(cwd, [bare], work);
+			expect(written, cwd.slice(top.length)).toEqual(
+				expect.arrayContaining([join(trees, "mine"), join(trees, "theirs")]),
+			);
+			for (const each of never) {
+				expect(written, `${cwd.slice(top.length)}: ${each}`).not.toContain(
+					each,
+				);
+			}
+		}
+		expect(standingOnRoom(join(work, "lane-b"), [bare], work)).toEqual([]);
+		expect(standingOnRoom(tree, [bare], work), "a tree beside it").toEqual([
+			tree,
+		]);
+		expect(standingOnRoom(top, [bare], undefined), "off a room").toEqual([top]);
 	});
 
 	it("writes no tree in the room's work folder, which only the fence's lanes cut in", () => {

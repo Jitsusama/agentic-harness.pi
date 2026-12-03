@@ -197,8 +197,7 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 	const home = (path: string) => join(place.home, path);
 	const scratch = questScratch(place.env.TMPDIR).own;
 	const named = namedBare(place.grants);
-	// Another lane's tree, on a room, is written by no strict command.
-	const standing = inWork(place.cwd, roomWorkFolder()) ? [] : [place.cwd];
+	const standing = standingOnRoom(place.cwd, named);
 	const work = aroundGits(standing, scratch, named);
 	const grantedWrite = writesOnRoom(place, named);
 	const grantedFolders = aroundGits(
@@ -282,16 +281,16 @@ export function writesOnRoom(
 	named: readonly string[],
 	work: string | undefined = roomWorkFolder(),
 ): readonly string[] {
-	const granted = place.grants?.write ?? [];
-	if (work === undefined) return granted;
+	const given = place.grants?.write ?? [];
+	if (work === undefined) return given;
 	const shared = named.map((git) => join(git, WORKTREES));
-	const holdsWork = (path: string) =>
-		path === work || work.startsWith(`${path}/`);
-	const whole = (path: string) =>
-		named.includes(path) || shared.includes(path) || holdsWork(path);
-	const beside = granted
-		.filter(holdsWork)
-		.flatMap((top) => besideWay(top, work));
+	// What lies beside the work folder first, so a repository there, as
+	// `/world` holds `world.git`, is split as one granted outright is
+	// (round 000022 on #2660, A).
+	const granted = given.flatMap((path) =>
+		holdsWork(path, work) ? besideWay(path, work) : [path],
+	);
+	const whole = (path: string) => named.includes(path) || shared.includes(path);
 	const parts = granted
 		.filter((path) => named.includes(path))
 		.flatMap((git) => COMMIT_WRITES.map((part) => join(git, part)));
@@ -304,7 +303,6 @@ export function writesOnRoom(
 			: [];
 	return [
 		...granted.filter((path) => !whole(path)),
-		...beside,
 		...parts,
 		// Only where the machine gave it, with the repository or its worktrees.
 		...(granted.some((path) => named.includes(path) || shared.includes(path))
@@ -314,10 +312,39 @@ export function writesOnRoom(
 }
 
 /**
+ * Where a strict command standing in `cwd` writes it, before the
+ * repositories there are split out (`aroundGits`): nothing in the room's
+ * work folder, whose trees are only the fence's lanes'; what lies beside
+ * the way to it, but for a repository the machine names, in a folder
+ * holding it, as `/world` and `/world/trees` do (round 000022 on #2660,
+ * B); and `cwd` itself everywhere else. `work` is the room's work
+ * folder, nothing off a room.
+ */
+export function standingOnRoom(
+	cwd: string,
+	named: readonly string[],
+	work: string | undefined = roomWorkFolder(),
+): readonly string[] {
+	if (work === undefined) return [cwd];
+	if (inWork(cwd, work)) return [];
+	if (!holdsWork(cwd, work)) return [cwd];
+	return besideWay(cwd, work).filter(
+		(path) => !named.some((git) => path === git || path.startsWith(`${git}/`)),
+	);
+}
+
+/** Whether `path` is the work folder `work` or a folder holding it. */
+function holdsWork(path: string, work: string): boolean {
+	return path === work || work.startsWith(`${path}/`);
+}
+
+/**
  * Everything in `top`, and in each folder down to `kept`, but the way to
  * `kept` itself: a grant of `top` less `kept`, which Landlock can't take
  * back once given, as `top` stands when the command is wrapped, links
- * left out. Nothing of a folder that can't be listed.
+ * left out. Nothing of a folder that can't be listed, and no entry whose
+ * name holds a comma, which landrun would read as two rules and so
+ * refuse the whole command (as `writableAround` leaves out).
  */
 function besideWay(top: string, kept: string): string[] {
 	if (top === kept) return [];
@@ -334,7 +361,7 @@ function besideWay(top: string, kept: string): string[] {
 			.map((name) => join(top, name))
 			// A link there, which any fence lane may plant, could lead back
 			// into the work folder, and Landlock follows it (48BD93D0).
-			.filter((path) => path !== next && !isLink(path)),
+			.filter((path) => path !== next && !path.includes(",") && !isLink(path)),
 		...besideWay(next, kept),
 	];
 }
