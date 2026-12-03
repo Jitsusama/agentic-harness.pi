@@ -382,10 +382,12 @@ function shellBodies(command: string): string[] {
  * or by a shell: `merge-gate.sh check`, `./main-gate.sh check --there x`.
  * It evaluates here even where it sends the build elsewhere: at 12:32 on
  * 3 December three began within 96 seconds and each evaluated for two
- * minutes at once, while nothing held a turn (76BFA599).
+ * minutes at once, while nothing held a turn (76BFA599). Gate stands as
+ * a word of the name, so `navigate.sh` and `gateway.sh` are not gates,
+ * and asking a check for its help runs none.
  */
 const GATE_CHECKS =
-	/^\s*(?:(?:\S*\/)?(?:ba|da|z)?sh(?:\s+-[a-zA-Z]+)*\s+)?(?:\S*\/)?[\w.-]*gate[\w.-]*\.sh\s+check(?![\w-])/;
+	/^\s*(?:(?:\S*\/)?(?:ba|da|z)?sh(?:\s+-[a-zA-Z]+)*\s+)?(?:\S*\/)?(?:[\w.]*[_-])?gate(?:[_-][\w.-]*)?\.sh\s+check(?![\w-])(?![^\n|;&]*\s(?:--help|-h)(?![\w-]))/;
 
 /** Whether any step of `runs` runs a merge gate's check ({@link GATE_CHECKS}). */
 const GATE_CHECK: ReadsRuns = {

@@ -428,6 +428,7 @@ describe("the kind of heavy work a command runs", () => {
 			"./main-gate.sh check --there 2ccc277b",
 			"sh merge-gate-main.sh check --there ce785801 > log 2>&1",
 			"timeout 3600 merge-gate.sh check",
+			"gate.sh check //home/joel-gerber",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -500,6 +501,10 @@ describe("the kind of heavy work a command runs", () => {
 			"vim merge-gate.sh",
 			"bash merge-gate.sh checks",
 			"git log merge-gate.sh check",
+			// Lean 000004 on #2715, A: gate as a word of the name, and help.
+			"./navigate.sh check",
+			"bash ~/x/gateway-health.sh check",
+			"merge-gate.sh check --help",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
