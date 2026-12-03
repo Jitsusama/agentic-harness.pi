@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnExec } from "../../../../lib/core/exec/index.ts";
 import {
 	type Gitlinks,
+	keptAhead,
 	NOT_ENTERED,
 	nestedGits,
 } from "../../../../lib/internal/sandbox/nested-gits.ts";
@@ -605,6 +606,45 @@ describe("the reading of an index's gitlinks", () => {
 		nestedGits(outer(), list);
 
 		expect(asked()).toBe(2);
+	});
+
+	// Council 000002 on #2670 (F5, F26, F33): the listing ran on pi's one
+	// loop, seconds at a time for an index as large as World's.
+	it("is kept by a reading made ahead, off pi's loop", async () => {
+		await planted(join(repo, "inner"));
+		await git(repo, "add", "inner");
+		rmSync(join(repo, "inner"), { recursive: true });
+		const { list, asked } = counted(undefined);
+		const { gitDir, naming } = outer();
+
+		expect(await keptAhead(gitDir, naming), "kept").toBe(true);
+
+		expect(nestedGits(outer(), list, later)).toEqual({
+			entered: false,
+			empty: ["inner"],
+			unfilled: true,
+		});
+		expect(asked(), "listings the look made itself").toBe(0);
+	});
+
+	it("is read ahead for a git pi runs, just after the index was written", async () => {
+		const { list, asked } = counted(undefined);
+		writeFileSync(join(repo, "new"), "new\n");
+		await git(repo, "add", "new");
+
+		// A git that leaves the index as it stands, as a status wouldn't.
+		const done = await pis(repo, fenced(), "rev-parse", "HEAD");
+
+		expect(done.code, done.stderr).toBe(0);
+		nestedGits(outer(), list, later);
+		expect(asked(), "listings a look after it makes").toBe(0);
+	});
+
+	it("is left to the look where the index is split", async () => {
+		writeFileSync(join(repo, ".git", "sharedindex.0000"), "");
+		const { gitDir, naming } = outer();
+
+		expect(await keptAhead(gitDir, naming)).toBe(false);
 	});
 
 	it("leaves each folder to be looked at every time", async () => {

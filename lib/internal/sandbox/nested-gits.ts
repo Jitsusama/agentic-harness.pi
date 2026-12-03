@@ -43,15 +43,17 @@
  *
  * The gitlinks are read with git itself and kept while the index file
  * stands unchanged and its stamp is past its clock's tick, since
- * listing a large
- * index takes seconds; what
+ * listing a large index takes seconds, and pi has one loop: a git pi
+ * runs and waits for has them read ahead, off that loop (`keptAhead`),
+ * so the look that follows finds them kept. What
  * stands at each folder is looked at every time, since a command can
  * fill one in without touching the index.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { readPlainSaying } from "../../core/work/plain-file.ts";
 import { errnoOf } from "../files/errno.ts";
 
@@ -61,6 +63,7 @@ import { errnoOf } from "../files/errno.ts";
  */
 export type Gitlinks = (
 	naming: readonly string[],
+	gitDir: string,
 ) => readonly string[] | undefined;
 
 /** How long the reading of an index may take. */
@@ -91,30 +94,58 @@ function textOf(bytes: Uint8Array): string | undefined {
  * by names from the top, whatever folder pi stands in.
  */
 const listed: Gitlinks = (naming) => {
-	const ran = spawnSync(
-		"sh",
-		[
-			"-c",
-			LISTING,
-			"pi-gitlinks",
-			"--no-pager",
-			"-c",
-			"core.fsmonitor=false",
-			...naming,
-			"ls-files",
-			"--stage",
-			"--full-name",
-			"-z",
-			"--",
-			":/",
-		],
-		{ timeout: LISTING_MS, stdio: ["ignore", "pipe", "ignore"] },
-	);
+	const ran = spawnSync("sh", listing(naming), {
+		timeout: LISTING_MS,
+		stdio: ["ignore", "pipe", "ignore"],
+	});
+	return linksOf(ran.status, ran.stdout);
+};
+
+/** The shell's words for the listing of the repository `naming` names. */
+const listing = (naming: readonly string[]) => [
+	"-c",
+	LISTING,
+	"pi-gitlinks",
+	"--no-pager",
+	"-c",
+	"core.fsmonitor=false",
+	...naming,
+	"ls-files",
+	"--stage",
+	"--full-name",
+	"-z",
+	"--",
+	":/",
+];
+
+/** The same listing made off pi's loop, or nothing when it couldn't be. */
+function listedAhead(
+	naming: readonly string[],
+): Promise<readonly string[] | undefined> {
+	return new Promise((resolve) => {
+		const chunks: Buffer[] = [];
+		const child = spawn("sh", listing(naming), {
+			timeout: LISTING_MS,
+			stdio: ["ignore", "pipe", "ignore"],
+		});
+		child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+		child.on("error", () => resolve(undefined));
+		child.on("close", (status) =>
+			resolve(linksOf(status, Buffer.concat(chunks))),
+		);
+	});
+}
+
+/** The gitlinks a listing that ended with `status` wrote as `stdout`. */
+function linksOf(
+	status: number | null,
+	stdout: Uint8Array,
+): readonly string[] | undefined {
 	// grep answers 1 when no line matched: git ran and named none.
-	if (ran.status === 1) return [];
-	if (ran.status !== 0) return undefined;
+	if (status === 1) return [];
+	if (status !== 0) return undefined;
 	// A name that isn't text can't be looked for as git will look for it.
-	const text = textOf(ran.stdout);
+	const text = textOf(stdout);
 	if (text === undefined) return undefined;
 	const paths: string[] = [];
 	for (const line of text.split("\n")) {
@@ -124,7 +155,7 @@ const listed: Gitlinks = (naming) => {
 		paths.push(line.slice(tab + 1).replaceAll("\0", "\n"));
 	}
 	return paths;
-};
+}
 
 /** How many indexes' gitlinks are kept, the oldest read going first. */
 const KEPT = 256;
@@ -204,17 +235,49 @@ function gitlinksOf(
 	if (stamp === undefined) return undefined;
 	// No index holds no entry, and git would make one to list it.
 	if (stamp.says === "absent") return [];
-	if (split(gitDir)) return list(naming);
+	if (split(gitDir)) return list(naming, gitDir);
 	const last = kept.get(index);
 	if (last?.stamp === stamp.says) return last.links;
-	const links = list(naming);
+	const links = list(naming, gitDir);
 	if (links === undefined) return undefined;
 	kept.delete(index);
-	if (!stamp.settled) return links;
-	kept.set(index, { stamp: stamp.says, links });
+	if (stamp.settled) keep(index, stamp.says, links);
+	return links;
+}
+
+/** Keeps `links` as what the index file at `index` held under `stamp`. */
+function keep(index: string, stamp: string, links: readonly string[]): void {
+	kept.delete(index);
+	kept.set(index, { stamp, links });
 	const oldest = kept.keys().next().value;
 	if (kept.size > KEPT && oldest !== undefined) kept.delete(oldest);
-	return links;
+}
+
+/**
+ * Reads the gitlinks of the index in `gitDir` off pi's loop and keeps
+ * them, so a look that follows while the index stands unchanged lists
+ * nothing itself. Whether they were kept: where they weren't, since
+ * the index is split, isn't a plain file or couldn't be listed, the
+ * look reads it as it always did. A stamp its clock hasn't ticked past
+ * is waited out first, as one is just after pi's own git wrote the
+ * index.
+ */
+export async function keptAhead(
+	gitDir: string,
+	naming: readonly string[],
+): Promise<boolean> {
+	const index = join(gitDir, "index");
+	let stamp = stampOf(index, Date.now());
+	if (stamp !== undefined && stamp.says !== "absent" && !stamp.settled) {
+		await wait(Number(SETTLED_NS / 1_000_000n) + 20);
+		stamp = stampOf(index, Date.now());
+	}
+	if (stamp === undefined || !stamp.settled || split(gitDir)) return false;
+	if (kept.get(index)?.stamp === stamp.says) return true;
+	const links = await listedAhead(naming);
+	if (links === undefined) return false;
+	keep(index, stamp.says, links);
+	return true;
 }
 
 /** Whether `path` lies inside `folder`, neither's links followed. */

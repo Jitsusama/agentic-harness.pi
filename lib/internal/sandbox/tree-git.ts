@@ -56,6 +56,8 @@ import {
 import { landsAt } from "./leads-to.ts";
 import {
 	entersRegardless,
+	type Gitlinks,
+	keptAhead,
 	keptOut,
 	NOT_ENTERED,
 	nestedGits,
@@ -294,8 +296,12 @@ function outside(args: readonly string[]): GitRun {
  * whatever it is told isn't run where a folder stands empty, which a
  * sandboxed command could fill before git starts.
  */
-function alone(outer: Outer, args: readonly string[]): GitRun {
-	const nested = nestedGits(outer);
+function alone(
+	outer: Outer,
+	args: readonly string[],
+	list: Gitlinks | undefined,
+): GitRun {
+	const nested = nestedGits(outer, list);
 	if ("refused" in nested) {
 		return nested.curable
 			? { top: outer.top, refused: nested.refused, curable: true }
@@ -427,12 +433,14 @@ function whatToDo(git: string, home: string): string {
  * How git may run `args` in `folder` for pi, outside the fence: as
  * asked, with a tree's own git folder and working folder named
  * outright, or not at all, saying why. A caller that names the git
- * folder itself has chosen it, so its arguments go as they are.
+ * folder itself has chosen it, so its arguments go as they are. `list`
+ * reads an index's gitlinks in git's place, for a reading ahead.
  */
 export function gitRun(
 	folder: string,
 	args: readonly string[],
 	rules: GitRules,
+	list?: Gitlinks,
 ): GitRun {
 	if (args.some((arg) => arg === "--git-dir" || arg.startsWith("--git-dir="))) {
 		return outside(args);
@@ -484,6 +492,7 @@ export function gitRun(
 				absorbs: guarded,
 			},
 			args,
+			list,
 		);
 	}
 	const tree = treeGit(found.top, rules.home);
@@ -522,7 +531,56 @@ export function gitRun(
 			modules: guarded ? join(real(tree.common), "modules") : undefined,
 		},
 		[...named, ...args],
+		list,
 	);
+}
+
+/** How many indexes are read ahead for one git: the repository's and its submodules', one inside another. */
+const READ_AHEAD = 8;
+
+/**
+ * Reads ahead, off pi's loop, each index `gitRun` would list for this
+ * git, so its look that follows finds them kept: listing a large index
+ * takes seconds, and that look is made on the one loop every session
+ * of this process shares (council 000002 on #2670, F5, F26, F33). It
+ * settles nothing: `gitRun` still looks and judges, and lists for
+ * itself whatever this didn't keep.
+ */
+async function readAhead(
+	folder: string,
+	args: readonly string[],
+	rules: GitRules,
+): Promise<void> {
+	try {
+		for (let read = 0; read < READ_AHEAD; read++) {
+			const wanted: { gitDir: string; naming: readonly string[] }[] = [];
+			gitRun(folder, args, rules, (naming, gitDir) => {
+				wanted.push({ gitDir, naming });
+				return undefined;
+			});
+			const [next] = wanted;
+			if (next === undefined) return;
+			if (!(await keptAhead(next.gitDir, next.naming))) return;
+		}
+	} catch {
+		// The look that follows reads for itself.
+	}
+}
+
+/**
+ * What a git pi runs and waits for is given first: its indexes read
+ * ahead ({@link readAhead}), from `cwd` or pi's own folder under the
+ * rules `rules` gives at each call. Any other program waits for
+ * nothing.
+ */
+export function aheadOfGit(
+	rules: () => GitRules,
+	cwd?: string,
+): (command: string, args: readonly string[]) => Promise<void> {
+	return async (command, args) => {
+		if (command !== "git") return;
+		await readAhead(gitFolder(cwd ?? process.cwd(), args), args, rules());
+	};
 }
 
 /**
@@ -567,9 +625,11 @@ export function guardedExec(
 	cwd?: string,
 ): Exec {
 	const held = heldGit(rules, cwd);
-	return (command, args) => {
+	const ahead = aheadOfGit(rules, cwd);
+	return async (command, args) => {
+		await ahead(command, args);
 		const hold = held(command, args);
-		if ("refused" in hold) return Promise.resolve(hold.refused);
+		if ("refused" in hold) return hold.refused;
 		return exec(command, [...hold.args]);
 	};
 }
