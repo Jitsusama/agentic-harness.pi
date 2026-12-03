@@ -1,3 +1,12 @@
+/**
+ * The review run store: writing rounds, reading them back, and which
+ * rounds count as having read a commit, for the own-review gate.
+ *
+ * Long because every case reads one store through the same rounds and
+ * folders built at the top, and what counts as read is one rule seen
+ * from many sides; split, each file would copy the builders.
+ */
+
 import {
 	mkdtempSync,
 	readdirSync,
@@ -363,6 +372,18 @@ describe("finding a council that read a change's commits", () => {
 		expect(
 			await store.witnessed("github:Shopify/world", new Set(["a8"])),
 			"one still asking whose start can't be read",
+		).toBeUndefined();
+		await store.record(
+			range,
+			read("a9", {
+				open: true,
+				outcomes: [],
+				startedAt: "9999-01-01T00:00:00.000Z",
+			}),
+		);
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a9"])),
+			"one still asking whose start is ahead of the clock",
 		).toBeUndefined();
 		clock = Date.parse("2026-07-30T00:30:00.000Z");
 		await store.record(

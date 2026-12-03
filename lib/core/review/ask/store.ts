@@ -620,13 +620,20 @@ const ASKING_COUNTS_MS = 2 * 60 * 60 * 1000;
 /**
  * Whether `run` still counts at `now`: a finished one always, one still
  * asking only within {@link ASKING_COUNTS_MS} of its start, and never
- * one whose start can't be read.
+ * one whose start can't be read or lies further ahead of the clock than
+ * {@link CLOCK_SKEW_MS}, as a mirror from a machine whose clock runs
+ * ahead could say.
  */
 function countsAt(run: AskRun, now: number): boolean {
 	if (run.open !== true) return true;
 	const started = Date.parse(run.startedAt);
-	return Number.isFinite(started) && now - started < ASKING_COUNTS_MS;
+	if (!Number.isFinite(started)) return false;
+	const age = now - started;
+	return age >= -CLOCK_SKEW_MS && age < ASKING_COUNTS_MS;
 }
+
+/** How far ahead another machine's clock may run for its start to count. */
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 /** Whether `run`'s reviewers read one of `commits`. */
 function readOneOf(run: AskRun, commits: ReadonlySet<string>): boolean {
