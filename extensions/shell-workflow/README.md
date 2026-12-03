@@ -20,7 +20,10 @@ What it adds:
   so, with the last output and how long ago it came, and tells the
   agent not to run it again or run anything that depends on it. When
   the command ends, the job says its exit status, how long it took, its
-  last lines and where the full output is.
+  last lines and where the full output is. The job is named by the
+  command's first line, cut to 60 characters, with any credential
+  in it put out of sight first, since the name is said in the
+  session's presence.
 - **A `background` parameter.** `true` moves the command to the
   background at once. `false` or left out, the one-minute rule
   applies: nothing holds the call longer. `false` once waited however

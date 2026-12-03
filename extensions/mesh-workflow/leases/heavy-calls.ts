@@ -10,7 +10,9 @@
  * known only by a label cut short ("...") still claims, since what was
  * cut can't be read. The jobs judged waits by their whole command are
  * kept by call, so a carry names them as stopped though their labels
- * are cut.
+ * are cut. A lease is read on every peer's board, so the words it
+ * takes from a command have its credentials put out of sight first;
+ * the command itself is judged as typed.
  */
 
 import { sessionSlot } from "../../../lib/core/session/index.ts";
@@ -24,6 +26,7 @@ import {
 	kindOf,
 	whatOf,
 } from "../../../lib/internal/priority/queue.ts";
+import { scrubSecrets } from "../../../lib/internal/secrets/secrets.ts";
 import {
 	type LeaseEvent,
 	leaseSubject,
@@ -58,9 +61,18 @@ function bareJob(jobId: string): string {
 	return jobId.replace(/[.,;]$/, "");
 }
 
-/** A command's first line, trimmed. */
+/** A command's first line, trimmed, with its credentials out of sight. */
 function firstWords(command: string): string {
-	return (command.split("\n").find((line) => line.trim() !== "") ?? "").trim();
+	return (
+		said(command)
+			.split("\n")
+			.find((line) => line.trim() !== "") ?? ""
+	).trim();
+}
+
+/** A command as a lease may say it, with its credentials out of sight. */
+function said(command: string): string {
+	return scrubSecrets(command).text;
 }
 
 /**
@@ -164,7 +176,7 @@ export function createHeavyCalls(
 		const subject = kindOf(command);
 		if (subject === undefined) return undefined;
 		calls.set(toolCallId, subject);
-		heavy({ take: { subject, why: why(command) } });
+		heavy({ take: { subject, why: why(said(command)) } });
 		return subject;
 	};
 	const ended = (toolCallId: string) => {

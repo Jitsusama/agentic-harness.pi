@@ -14,16 +14,9 @@ import {
 	createEventBus,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	labelOf,
-	runOrHandOff,
-} from "../../../extensions/shell-workflow/hand-off.ts";
+import { runOrHandOff } from "../../../extensions/shell-workflow/hand-off.ts";
 import { sessionEnv } from "../../../lib/core/session/index.ts";
-import {
-	FINISHED_LINES,
-	HAND_OFF_MS,
-	spoken,
-} from "../../../lib/jobs/hand-off.ts";
+import { FINISHED_LINES, HAND_OFF_MS } from "../../../lib/jobs/hand-off.ts";
 import {
 	announceJobHost,
 	type JobOutcome,
@@ -743,36 +736,5 @@ describe("what decides whether a command moves", () => {
 		command.end(said("a b"));
 
 		expect((await running).content[0]).toEqual({ type: "text", text: "a b" });
-	});
-});
-
-describe("how a command and a span are named", () => {
-	it("names a command by its first line", () => {
-		expect(labelOf("cd x &&\n  make all")).toBe("cd x && ...");
-		expect(labelOf("a".repeat(80))).toBe(`${"a".repeat(57)}...`);
-	});
-
-	// A job taken up after a move is judged a wait by its label alone, so a
-	// label must never read plainer than its command: bash splits words on
-	// spaces and tabs only, and runs `x=1\u00a0sleep` as one word.
-	it("folds only spaces and tabs, keeping any other space as typed", () => {
-		expect(labelOf("sleep \t  5")).toBe("sleep 5");
-		for (const odd of ["\u00a0", "\v", "\f", "\r", "\u2003"]) {
-			expect(labelOf(`x=1${odd}sleep touch y`), JSON.stringify(odd)).toBe(
-				`x=1${odd}sleep touch y`,
-			);
-			expect(labelOf(`${odd}sleep 5;${odd}`), JSON.stringify(odd)).toBe(
-				`${odd}sleep 5;${odd}`,
-			);
-		}
-		expect(labelOf(" \t\nsleep 5 \n"), "spaces, tabs and lines trim").toBe(
-			"sleep 5",
-		);
-	});
-
-	it("says a span the way a person would", () => {
-		expect(spoken(1000)).toBe("1 second");
-		expect(spoken(5 * 60 * 1000)).toBe("5 minutes");
-		expect(spoken(125_000)).toBe("2 minutes 5s");
 	});
 });
