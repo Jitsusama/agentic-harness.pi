@@ -75,6 +75,7 @@ import {
 	optionsBefore,
 } from "./nested-gits.ts";
 import { ownSettingsAside } from "./own-settings.ts";
+import { lentOf, plantedLink } from "./planted-links.ts";
 
 /** A path as it really is, or as given when it can't be resolved. */
 export function real(path: string): string {
@@ -236,6 +237,11 @@ export type GitRun =
 			 * it starts must find what is kept as it was read.
 			 */
 			readonly halted?: Halted;
+			/**
+			 * The parts of the git folders sandboxed commands write, where no
+			 * link stood: a git that waits before it starts must find none.
+			 */
+			readonly linkless?: readonly string[];
 	  }
 	| {
 			readonly refused: string;
@@ -345,7 +351,10 @@ function outside(args: readonly string[]): GitRun {
  * folder is a sandboxed command's to write, a halted rebase is carried
  * on only from what git itself keeps for steps that run nothing
  * (`halted-git.ts`), and git replays no recorded resolution
- * (`NOT_REPLAYED`). `given` is what that git is given first.
+ * (`NOT_REPLAYED`). Where a link stands in the parts of the git
+ * folders sandboxed commands write, git doesn't run, since it writes
+ * to wherever one leads (`planted-links.ts`). `given` is what that git
+ * is given first.
  */
 function alone(
 	outer: Outer,
@@ -365,13 +374,29 @@ function alone(
 			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
 		};
 	}
+	const lent = outer.lent ?? [];
+	const planted = plantedLink(lent);
+	if (planted !== undefined) {
+		const what =
+			"link" in planted
+				? `${planted.link} is a link`
+				: `${planted.unread} couldn't be looked through for a link`;
+		return {
+			top: outer.top,
+			curable: true,
+			refused: `${what}, in a part of ${outer.top}'s git folders that sandboxed commands write. Git follows a link there as it reads and writes, to a file outside the sandbox: a commit wrote its message over the file one led to. So git won't run there for pi outside the sandbox. Remove the link and ask again.`,
+		};
+	}
 	const finishes = outer.written
 		? finishesWritten(outer.top, outer.gitDir, args)
 		: {};
 	if ("refused" in finishes) {
 		return { top: outer.top, refused: finishes.refused, curable: true };
 	}
-	const halted = finishes.held === undefined ? {} : { halted: finishes.held };
+	const halted = {
+		...(finishes.held === undefined ? {} : { halted: finishes.held }),
+		...(lent.length === 0 ? {} : { linkless: lent }),
+	};
 	const shut = nested.closed ? KEPT_CLOSED : [];
 	const told = [
 		...shut,
@@ -630,6 +655,7 @@ export function gitRun(
 					naming: [`--git-dir=${found.git}`],
 					modules: join(real(found.git), "modules"),
 					absorbs: true,
+					lent: lentOf(found.git),
 				},
 				args,
 				list,
@@ -651,7 +677,13 @@ export function gitRun(
 			list,
 			bare
 				? undefined
-				: { top: found.top, gitDir: found.git, naming: named, written: true },
+				: {
+						top: found.top,
+						gitDir: found.git,
+						naming: named,
+						written: true,
+						lent: lentOf(found.git),
+					},
 		);
 	}
 	const tree = treeGit(found.top, rules.home);
@@ -688,6 +720,7 @@ export function gitRun(
 		naming: named,
 		modules: guarded ? join(real(tree.common), "modules") : undefined,
 		written: true as const,
+		lent: [tree.gitDir, ...lentOf(tree.common)],
 	};
 	// A session with no sandbox has no command its git must be kept from
 	// here, so its tree is read and pushed from as before: today's room
@@ -835,6 +868,12 @@ export type Held =
 			 * turn comes.
 			 */
 			halted?: Halted;
+			/**
+			 * The parts of the git folders a sandboxed command writes, where
+			 * no link stood: a queued git looks through them again as its
+			 * turn comes.
+			 */
+			linkless?: readonly string[];
 	  }
 	| { refused: ExecResult };
 
@@ -856,17 +895,18 @@ export function heldGit(
 				refused: { code: GIT_REFUSED, stdout: "", stderr: run.refused },
 			};
 		}
-		const halted = run.halted === undefined ? {} : { halted: run.halted };
-		if (run.settled !== undefined) {
-			return { args: run.args, settled: run.settled, ...halted };
+		if (run.unrooted !== undefined) {
+			return {
+				args: run.args,
+				unrooted: { folder: run.unrooted, args: withoutFolders(run.args) },
+			};
 		}
-		if (run.halted !== undefined) return { args: run.args, ...halted };
-		return run.unrooted === undefined
-			? { args: run.args }
-			: {
-					args: run.args,
-					unrooted: { folder: run.unrooted, args: withoutFolders(run.args) },
-				};
+		return {
+			args: run.args,
+			...(run.settled === undefined ? {} : { settled: run.settled }),
+			...(run.halted === undefined ? {} : { halted: run.halted }),
+			...(run.linkless === undefined ? {} : { linkless: run.linkless }),
+		};
 	};
 }
 

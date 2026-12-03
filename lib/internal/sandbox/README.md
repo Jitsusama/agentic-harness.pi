@@ -91,10 +91,14 @@ sandbox its hour-long tokens.
   is entered.
 - **`index-gitlinks.ts`**: reads the gitlinks an index names for
   that guard, with git itself, and keeps them while the index file
-  stands unchanged.
+  stands unchanged; an index naming a path outside the tree is one it
+  can't read.
 - **`halted-git.ts`**: judges what a halted rebase keeps in a git
   folder a sandboxed command writes, so pi's git carries on only from
   steps that run nothing.
+- **`planted-links.ts`**: looks for a link in the parts of a git
+  folder sandboxed commands write, where git writes to whatever one
+  leads to, so pi's git runs only where none stands.
 - **`system-program.ts`**: finding a program that runs outside the
   sandbox (bwrap, landrun, nix-offload, env, pi-spawner) only in the
   system's own profile, through steps root alone can change.

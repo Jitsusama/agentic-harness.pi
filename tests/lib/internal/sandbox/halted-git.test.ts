@@ -15,6 +15,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -368,6 +369,15 @@ describe("a halted rebase kept in a room's repository, which every lane there wr
 		);
 
 		expect(before, "with the steps as git wrote them").toHaveProperty("args");
+		// 85PKB2's gate on #2691: a room's git is held to its settings and
+		// to the rebase both, and each look is made again as its turn comes.
+		expect(
+			heldGit(() => onARoom)("git", ["-C", world, "rebase", "--abort"]),
+			"through the look every git of pi's passes",
+		).toMatchObject({
+			settled: { git: join(world, ".git") },
+			halted: { git: join(world, ".git"), print: "-" },
+		});
 		expect(gitRun(world, ["rebase", "--continue"], onARoom)).toEqual({
 			top: world,
 			curable: true,
@@ -382,8 +392,14 @@ const HALTED = readFileSync(
 	"utf8",
 );
 
-/** How `HALTED` ends for a git held as `run` was, once its turn comes. */
-function later(run: GitRun): { status: number | null; said: string } {
+/**
+ * How `HALTED` ends for a git held as `run` was, once its turn comes;
+ * `command` runs in git's place where only the look is asked about.
+ */
+function later(
+	run: GitRun,
+	command?: readonly string[],
+): { status: number | null; said: string } {
 	if (!("args" in run) || run.halted === undefined) {
 		return { status: null, said: "held to nothing" };
 	}
@@ -396,10 +412,7 @@ function later(run: GitRun): { status: number | null; said: string } {
 			"pi-halted-git",
 			folder,
 			print,
-			"git",
-			"-c",
-			"core.editor=true",
-			...run.args,
+			...(command ?? ["git", "-c", "core.editor=true", ...run.args]),
 		],
 		{
 			cwd: cut,
@@ -460,6 +473,9 @@ describe("a git that waits its turn to carry a halted rebase on", () => {
 		["update-refs", "refs/heads/keep\n", "it keeps rebase-merge/update-refs"],
 		["autostash", "0".repeat(40), "it keeps a stash to bring back"],
 		["gpg_sign_opt", "-S/tmp/a-key\n", "a key of its own to sign with"],
+		// Council 000018 on #2691 (F1, F6, F13, F20): spaces went unread.
+		["gpg_sign_opt", "-S      a-key\n", "a key of its own to sign with"],
+		["gpg_sign_opt", "-S \n", "a key of its own to sign with"],
 	])("won't run once %s was written while it waited", (name, text, why) => {
 		const run = gitRun(cut, ["rebase", "--continue"], fenced());
 
@@ -470,16 +486,32 @@ describe("a git that waits its turn to carry a halted rebase on", () => {
 		expect(ended.said).toContain(why);
 	});
 
-	it("runs where the rebase signs with the person's own key", async () => {
-		writeFileSync(join(own, "rebase-merge", "gpg_sign_opt"), "-S\n");
-		const run = gitRun(cut, ["rebase", "--abort"], fenced());
-		const carried = gitRun(cut, ["rebase", "--continue"], fenced());
+	// Council 000018 on #2691 (F2, F7, F15, F21): the look itself is run,
+	// with a program that signs nothing in git's place.
+	it.each(["-S\n", "-S"])(
+		"passes its look where the rebase signs with the person's own key: %j",
+		(text) => {
+			writeFileSync(join(own, "rebase-merge", "gpg_sign_opt"), text);
+			const run = gitRun(cut, ["rebase", "--continue"], fenced());
 
-		expect(
-			"args" in carried && carried.halted?.print,
-			"held to its steps",
-		).toMatch(/^[0-9a-f]{64}$/);
-		expect(later(run).status, "given up").toBe(0);
+			const ended = later(run, ["true"]);
+
+			expect(ended.status, ended.said).toBe(0);
+		},
+	);
+
+	// 85PKB2's gate on #2691: the steps swapped for a link to their like.
+	it("won't run once its steps were swapped for a link while it waited", () => {
+		const run = gitRun(cut, ["rebase", "--continue"], fenced());
+
+		const steps = join(own, "rebase-merge", "git-rebase-todo");
+		cpSync(steps, join(home, "steps"));
+		rmSync(steps);
+		symlinkSync(join(home, "steps"), steps);
+		const ended = later(run, ["true"]);
+
+		expect(ended.status, ended.said).toBe(126);
+		expect(ended.said).toContain("its steps are no plain file");
 	});
 
 	it("won't run once a rebase was put there while it waited", async () => {
