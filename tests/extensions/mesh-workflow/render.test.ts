@@ -241,11 +241,11 @@ describe("the mesh on screen", () => {
 
 	// The same words follow a delivery that started a turn as one that
 	// waited for it, so they claim neither (PUR3W9, 2 December).
-	it.each(["fyi", "finding"] as const)(
-		"says nothing of whether the %s waited for a turn",
-		(intent) => {
-			// Any word about waiting or turns would be a claim about which.
-			expect(ASKS[intent]).not.toMatch(/wait|turn|between|arriv/i);
-		},
-	);
+	it("says nothing of whether an fyi or a finding waited for a turn", () => {
+		// Pinned whole, since no list of words rules out every claim.
+		expect(ASKS.fyi).toBe("An fyi: context only. No reply and no action.");
+		expect(ASKS.finding).toBe(
+			"A finding: if you own what it is about, check it against the source before you act on it, then note it in your plan or journal and act on it as your work allows; if you do not own it, let it go. No reply.",
+		);
+	});
 });
