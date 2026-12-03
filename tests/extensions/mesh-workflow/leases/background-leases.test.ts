@@ -52,6 +52,20 @@ describe("a command handed to the background", () => {
 		]);
 	});
 
+	// 3 December: every peer's lease board shows a lease's subject and why.
+	it("says no credential its command holds, in a claim of either kind", () => {
+		const token = `ghp_${"a1B2".repeat(9)}`;
+		const { events, calls } = tracked();
+		calls.called("1", `./upload.sh ${token}`);
+		calls.answered("1", text(BACKGROUND));
+		calls.called("2", `pnpm test --reporter=dot ${token}`);
+
+		const said = JSON.stringify(events);
+		expect(events.map((event) => "take" in event)).toEqual([true, true]);
+		expect(said).not.toContain("a1B2");
+		expect(said).toContain("./upload.sh [secret scrubbed");
+	});
+
 	it("claims nothing for a loop that only waits and reads, so a carry may stop it", () => {
 		const { events, calls } = tracked();
 		calls.called(

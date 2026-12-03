@@ -19,6 +19,7 @@ import {
 	runOrHandOff,
 } from "../../../extensions/shell-workflow/hand-off.ts";
 import { sessionEnv } from "../../../lib/core/session/index.ts";
+import { wholeWait } from "../../../lib/internal/priority/only-waits.ts";
 import {
 	FINISHED_LINES,
 	HAND_OFF_MS,
@@ -757,12 +758,26 @@ describe("how a command and a span are named", () => {
 	// scrub knows.
 	it("puts a credential out of sight before it cuts the line", () => {
 		const token = `ghp_${"a1B2".repeat(9)}`;
+		// Bare, with no word before it to say so, and starting at the 49th
+		// character: cut first, "ghp_a1B2a" is left, which no scrub knows.
 		const label = labelOf(
-			`curl -sS -H "Authorization: token ${token}" https://example.test/x`,
+			`./scripts/upload-artifacts.sh --region us-east1 ${token} --verbose`,
 		);
-		expect(label).toMatch(/^curl -sS -H "Authorization: token /);
-		expect(label).not.toContain("a1B2");
+		expect(label).toMatch(
+			/^\.\/scripts\/upload-artifacts\.sh --region us-east1 /,
+		);
+		expect(label).not.toContain("ghp_");
 		expect(label.length).toBeLessThanOrEqual(60);
+	});
+
+	// A scrub's mark is no wait, so a label it took steps from reads as work.
+	it("never reads as only a wait once a credential is put out of sight", () => {
+		const token = `ghp_${"a1B2".repeat(9)}`;
+		expect(wholeWait(labelOf(`sleep 5; TOKEN=${token}; make all`))).toBe(false);
+		expect(wholeWait(labelOf(`sleep 5 ${token}`))).toBe(false);
+		expect(wholeWait(labelOf("sleep 5")), "a plain wait still is one").toBe(
+			true,
+		);
 	});
 
 	// A job taken up after a move is judged a wait by its label alone, so a

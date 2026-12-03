@@ -872,8 +872,9 @@ doing only when it is the easy thing:
   claims nothing. One handed
   to a job runs on past its answer, until the job says it has
   ended (`jobs:finished:v1`). A command handed to the background
-  claims heavy work too, as `background <job>: <first words>` for
-  two hours at most, so a mycelium node moving only idle sessions
+  claims heavy work too, as `background <job>: <first words>` (any
+  credential in them put out of sight, since every peer's lease
+  board shows them) for two hours at most, so a mycelium node moving only idle sessions
   never moves one under it, unless every step only waits and
   reads (`sleep`, `grep`, `tail`, a `systemctl status`), writing
   nowhere but `/dev/null`
