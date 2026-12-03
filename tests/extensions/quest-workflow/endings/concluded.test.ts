@@ -5,7 +5,7 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import { QUEST_CONCLUDED } from "../../../../lib/internal/quest/fields/concluded.ts";
@@ -40,9 +40,26 @@ beforeEach(() => {
 	said = pi.recorded.emitted;
 });
 afterEach(() => {
+	vi.unstubAllEnvs();
 	rmSync(tmpRoot, { recursive: true, force: true });
 	envGuard.leave();
 });
+
+/** A look waiting on the person for `quest`, and the file it is kept in. */
+function lookWaitingOn(quest: string): string {
+	const folder = waitingFolder();
+	addWaiting(folder, {
+		id: "look",
+		title: "Look",
+		why: "His taste",
+		minutes: 1,
+		window: null,
+		quest,
+		ready: true,
+		doneWhen: { by: "person" },
+	});
+	return waitingFile(folder, quest);
+}
 
 describe("an ending", () => {
 	it("is said on the bus with what ended and what the tool answered", async () => {
@@ -66,84 +83,42 @@ describe("an ending", () => {
 	});
 
 	it("takes what the quest had waiting on the person with it", async () => {
-		const savedState = process.env.XDG_STATE_HOME;
-		process.env.XDG_STATE_HOME = join(tmpRoot, "state");
-		try {
-			const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
-			const run = (params: Parameters<typeof handle>[3]) =>
-				handle(state, pi, fakeCtx(), params);
-			succeeded(await run({ action: "create", title: "Waiting Quest" }));
-			const quest = state.questId ?? "";
-			const folder = waitingFolder();
-			addWaiting(folder, {
-				id: "look",
-				title: "Look",
-				why: "His taste",
-				minutes: 1,
-				window: null,
-				quest,
-				ready: true,
-				doneWhen: { by: "person" },
-			});
-			expect(
-				existsSync(waitingFile(folder, quest)),
-				`${waitingFile(folder, quest)} exists`,
-			).toBe(true);
+		vi.stubEnv("XDG_STATE_HOME", join(tmpRoot, "state"));
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const run = (params: Parameters<typeof handle>[3]) =>
+			handle(state, pi, fakeCtx(), params);
+		succeeded(await run({ action: "create", title: "Waiting Quest" }));
+		const quest = state.questId ?? "";
+		const waits = lookWaitingOn(quest);
+		expect(existsSync(waits), `${waits} exists`).toBe(true);
 
-			succeeded(await run({ action: "conclude", id: quest }));
+		succeeded(await run({ action: "conclude", id: quest }));
 
-			expect(
-				existsSync(waitingFile(folder, quest)),
-				`${waitingFile(folder, quest)} is removed`,
-			).toBe(false);
-		} finally {
-			if (savedState === undefined) delete process.env.XDG_STATE_HOME;
-			else process.env.XDG_STATE_HOME = savedState;
-		}
+		expect(existsSync(waits), `${waits} is removed`).toBe(false);
 	});
 
 	// On 3 December Needs You still held an item of a quest another
 	// session had concluded by id the day before.
 	it("takes what a quest not loaded here had waiting with it, concluded by id", async () => {
-		const savedState = process.env.XDG_STATE_HOME;
-		process.env.XDG_STATE_HOME = join(tmpRoot, "state");
-		try {
-			const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
-			const run = (params: Parameters<typeof handle>[3]) =>
-				handle(state, pi, fakeCtx(), params);
-			succeeded(await run({ action: "create", title: "Loaded Quest" }));
-			const loaded = state.questId ?? "";
-			const made = succeeded(
-				await run({ action: "create", title: "Other Quest" }),
-			);
-			const other = /QEST-\d{8}-[0-9A-Z]{6}/.exec(
-				made.message.replaceAll(loaded, ""),
-			)?.[0];
-			expect(other, "the second quest's id is said").toBeDefined();
-			const quest = other ?? "";
-			const folder = waitingFolder();
-			addWaiting(folder, {
-				id: "look",
-				title: "Look",
-				why: "His taste",
-				minutes: 1,
-				window: null,
-				quest,
-				ready: true,
-				doneWhen: { by: "person" },
-			});
+		vi.stubEnv("XDG_STATE_HOME", join(tmpRoot, "state"));
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const run = (params: Parameters<typeof handle>[3]) =>
+			handle(state, pi, fakeCtx(), params);
+		succeeded(await run({ action: "create", title: "Loaded Quest" }));
+		const loaded = state.questId ?? "";
+		const made = succeeded(
+			await run({ action: "create", title: "Other Quest" }),
+		);
+		const other = /QEST-\d{8}-[0-9A-Z]{6}/.exec(
+			made.message.replaceAll(loaded, ""),
+		)?.[0];
+		expect(other, "the second quest's id is said").toBeDefined();
+		const waits = lookWaitingOn(other ?? "");
 
-			succeeded(await run({ action: "conclude", id: quest }));
+		succeeded(await run({ action: "conclude", id: other }));
 
-			expect(state.questId, "the loaded quest stays loaded").toBe(loaded);
-			expect(
-				existsSync(waitingFile(folder, quest)),
-				`${waitingFile(folder, quest)} is removed`,
-			).toBe(false);
-		} finally {
-			if (savedState === undefined) delete process.env.XDG_STATE_HOME;
-			else process.env.XDG_STATE_HOME = savedState;
-		}
+		expect(state.questId, "the loaded quest stays loaded").toBe(loaded);
+		expect(existsSync(waits), `${waits} is removed`).toBe(false);
 	});
 
 	it("is not said for a refusal", async () => {

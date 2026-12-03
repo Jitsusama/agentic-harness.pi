@@ -14,14 +14,13 @@ import {
 	UNVOUCHED,
 } from "../../../extensions/mesh-workflow/delivery.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
 import { RECEPTOR_SIGNAL, type Said } from "../../../lib/mesh/receptor.ts";
-import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	fixture,
 	fromElsewhere,
+	markedRead,
 	noNode,
-	session,
+	ownPresence,
 	startSession,
 } from "./support/mesh.ts";
 
@@ -34,13 +33,6 @@ function held(message: Message, groups = ["outside.github"]): Said {
 		groups,
 		intent: "fyi",
 	};
-}
-
-/** The newest message this test's session has marked read. */
-function markedRead(): string | undefined {
-	return folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
-		"7M6JKG",
-	]);
 }
 
 let node: Server | undefined;
@@ -115,7 +107,7 @@ describe("a receptor's signal", () => {
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		await vi.waitFor(() =>
 			expect(
-				markedRead(),
+				markedRead("7M6JKG"),
 				"the read marker stopped behind the dropped one",
 			).toBe(after.id),
 		);
@@ -156,7 +148,7 @@ describe("a receptor's signal", () => {
 
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(
-			createPresences(join(fixture.paths.mesh, "presence")).of(session)?.joined,
+			ownPresence()?.joined,
 			"a receptor's name brought this peer into a group",
 		).toEqual([]);
 	});
