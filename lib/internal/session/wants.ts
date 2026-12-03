@@ -40,6 +40,7 @@
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { sessionCell } from "../../core/session/index.ts";
+import { outsideTargetRefusal } from "../../mesh/looks/target.ts";
 import { oneLine as folded } from "../../mesh/one-line.ts";
 import { scrubSecrets } from "../secrets/secrets.ts";
 
@@ -78,6 +79,23 @@ export interface WantChoice {
 	readonly description?: string;
 }
 
+/**
+ * The look an ask stands for, when a session on a machine no launcher
+ * reads raised its look as a want (look-want.ts): what it opens, as a
+ * look on the list has it, so the launcher can draw it as a look rather
+ * than read it out of the want's words (Y2YBTS, 2 December).
+ */
+export interface WantLook {
+	/** What opens it: pr, page, file, diff or terminal. */
+	readonly kind: string;
+	readonly target: string;
+	readonly title: string;
+	readonly thread?: string;
+}
+
+/** The longest any part of a want's look may be and still be read. */
+export const LOOK_PART_CHARS = 2000;
+
 /** The choices an ask offers, as the ask tool has them. */
 export interface WantAsk {
 	readonly choices: readonly WantChoice[];
@@ -85,6 +103,49 @@ export interface WantAsk {
 	readonly recommended?: string;
 	/** Whether an answer in the person's own words is taken. */
 	readonly allowOther?: boolean;
+	/** The look this ask answers, when it was raised for one. */
+	readonly look?: WantLook;
+}
+
+/** What a look opens, as show_person names it. */
+const LOOK_KINDS: ReadonlySet<string> = new Set([
+	"pr",
+	"page",
+	"file",
+	"diff",
+	"terminal",
+]);
+
+/**
+ * Control and format characters and line breaks, which could make what
+ * a launcher shows of a target differ from what it opens (council
+ * 000043, B): format characters take in every mark that turns text's
+ * direction, the Arabic letter mark among them (48BD93D0, 3 December).
+ */
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/**
+ * A want's look read from outside, or nothing when it is not one: a kind
+ * a look opens, and each part a string no longer than
+ * {@link LOOK_PART_CHARS} holding no control or format characters, with
+ * target and title not empty, and a target show_person would take for
+ * its kind (see {@link outsideTargetRefusal}), since the person's
+ * launcher opens it.
+ */
+export function lookFrom(value: unknown): WantLook | undefined {
+	if (typeof value !== "object" || value === null) return undefined;
+	const { kind, target, title, thread } = value as Record<string, unknown>;
+	const part = (one: unknown): one is string =>
+		typeof one === "string" &&
+		one.length <= LOOK_PART_CHARS &&
+		!UNSHOWN.test(one);
+	if (!(part(kind) && part(target) && part(title))) return undefined;
+	if (!LOOK_KINDS.has(kind) || target === "" || title === "") {
+		return undefined;
+	}
+	if (thread !== undefined && !part(thread)) return undefined;
+	if (outsideTargetRefusal(kind, target) !== undefined) return undefined;
+	return { kind, target, title, ...(thread === undefined ? {} : { thread }) };
 }
 
 /** An answer given away from the panel: one of its choices, or words. */
@@ -95,7 +156,10 @@ export type GivenAnswer =
 /** An ask's choices read from outside, or nothing when they are not. */
 export function askFrom(value: unknown): WantAsk | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { choices, recommended, allowOther } = value as Record<string, unknown>;
+	const { choices, recommended, allowOther, look } = value as Record<
+		string,
+		unknown
+	>;
 	if (!Array.isArray(choices)) return undefined;
 	const read: WantChoice[] = [];
 	for (const one of choices) {
@@ -118,7 +182,12 @@ export function askFrom(value: unknown): WantAsk | undefined {
 		choices: read,
 		...(typeof recommended === "string" ? { recommended } : {}),
 		...(typeof allowOther === "boolean" ? { allowOther } : {}),
+		...lookPart(lookFrom(look)),
 	};
+}
+
+function lookPart(look: WantLook | undefined): { look?: WantLook } {
+	return look === undefined ? {} : { look };
 }
 
 /** An answer given away from a panel, read from outside. */
@@ -340,7 +409,23 @@ function choicesOf(ask: AskedWant): WantAsk {
 		})),
 		...(ask.recommended === undefined ? {} : { recommended: ask.recommended }),
 		...(ask.allowOther === undefined ? {} : { allowOther: ask.allowOther }),
+		...lookPart(unscrubbed(ask.look)),
 	};
+}
+
+/**
+ * The look as said on the bus, or none when a part of it holds what the
+ * scrub would cut: a presence is read by every peer, and a target cut
+ * would open nothing, so such a look is said only in the want's words,
+ * which are scrubbed.
+ */
+function unscrubbed(look: WantLook | undefined): WantLook | undefined {
+	const read = lookFrom(look);
+	if (read === undefined) return undefined;
+	const parts = [read.kind, read.target, read.title, read.thread ?? ""];
+	return parts.every((part) => scrubSecrets(part).text === part)
+		? read
+		: undefined;
 }
 
 /** Whether `ask` takes `given`: a choice it offers, or words it allows. */
@@ -379,9 +464,12 @@ export function createWants(): Wants {
 		{ kind: WantKind; want: Standing; raising: Raising }
 	>();
 	// A presence is read by every peer and kept a day after its session
-	// ends, so a credential a reply quoted goes no further than its log.
+	// ends, so a credential a reply quoted goes no further than its log:
+	// its line is scrubbed as its whole is, since a look's title or a
+	// gate's call can carry one too (council 000043, A).
 	const wholeOf = (asked: string | undefined, line: string) =>
 		asked === undefined ? undefined : wholeAsk(scrubSecrets(asked).text, line);
+	const lineOf = (said: string) => oneLine(scrubSecrets(said).text);
 	return {
 		resay(lower, said, asked = undefined) {
 			const place = places.get(lower);
@@ -390,7 +478,7 @@ export function createWants(): Wants {
 			}
 			const { kind, want, raising } = place;
 			const was = { ...saidBy(want) };
-			raising.said = oneLine(said);
+			raising.said = lineOf(said);
 			const whole = wholeOf(asked, raising.said);
 			if (whole === undefined) delete raising.asked;
 			else raising.asked = whole;
@@ -401,7 +489,7 @@ export function createWants(): Wants {
 			return true;
 		},
 		raise(kind, said, now = new Date(), ask = undefined, asked = undefined) {
-			const line = oneLine(said);
+			const line = lineOf(said);
 			const whole = wholeOf(asked, line);
 			const current = standing.get(kind);
 			const want: Standing = current ?? {

@@ -16,6 +16,11 @@
  * same process, whose jobs live on, is told nothing, while a pid reused
  * after a restart or a reboot hides nothing. A hand-off to another
  * runtime, a close for good and a park nobody adopts take the note back.
+ *
+ * Each job says since when it has run and, for a command with a time
+ * limit, when that limit ends it, so the node can tell a session waiting
+ * on its own work from one sitting idle: on 3 December at 03:36 the
+ * node's idle notice ended Mint Watch while its four-hour watch was out.
  */
 
 import { readFileSync, rmSync } from "node:fs";
@@ -30,6 +35,22 @@ import { writeWhole } from "../../lib/internal/write-whole.ts";
 /** Readable by this user alone, as every other session record is. */
 const FILE_MODE = 0o600;
 
+/** One job noted running, and its times as ISO strings. */
+export interface NotedJob extends CutJob {
+	/**
+	 * When its command's shell started; for other work, as a fleet or a
+	 * round, when this pi first saw it run, so a reload starts it afresh.
+	 */
+	readonly since?: string;
+	/**
+	 * When its time limit ends it, as its clock reckoned when the note was
+	 * written: a limit counts only time run, so a freeze of its group moves
+	 * the end later than this says. Absent for work with none, and for a
+	 * command still waiting its turn in the machine's queue.
+	 */
+	readonly until?: string;
+}
+
 /** What a session had running, and the pi that held it. */
 export interface RunningNote {
 	/** The pi holding the jobs, by its pid. */
@@ -39,7 +60,7 @@ export interface RunningNote {
 	 * says; a pid since reused started at another second.
 	 */
 	readonly started?: number;
-	readonly jobs: readonly CutJob[];
+	readonly jobs: readonly NotedJob[];
 }
 
 /** How a process's standing is read, for tests to stand in for. */

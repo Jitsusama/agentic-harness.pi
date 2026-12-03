@@ -183,7 +183,9 @@ On optimus, from the checkout's top, run a typecheck or tests on
 paths as you go through `elsewhere run harness-check -- pnpm
 typecheck` (or `pnpm exec vitest run <paths>`), with no push. It goes
 far only from a quest session, to a machine with an agent fence as
-tight as optimus's, and else runs here. Only tracked, unhidden files
+tight as optimus's. One placed far that can't be sent is refused,
+not run here: try again on exit 69 or 75, or pass `--here`. With no
+quest it runs here. Only tracked, unhidden files
 travel, so check `git status` first, and whatever reads git or `.pi`
 runs here with `--here`, as do the tests that skip on the Mac, for
 being Linux-only or wanting a tool it lacks.

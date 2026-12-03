@@ -15,11 +15,14 @@ import {
 } from "../../../extensions/mesh-workflow/look-want.ts";
 import {
 	createWants,
+	LOOK_PART_CHARS,
+	lookFrom,
 	onWants,
 	type WantEvent,
 	wantId,
 } from "../../../lib/internal/session/wants.ts";
 import type { Look } from "../../../lib/mesh/looks/looks.ts";
+import { wantFrom } from "../../../lib/mesh/want.ts";
 
 /** A look at a page, with what it says set by `over`. */
 function lookAt(target: string, over: Partial<Look> = {}): Look {
@@ -216,5 +219,143 @@ describe("a look said as a want", () => {
 		expect(other.heard.at(-1), "another's look was lowered").toMatchObject({
 			said: "Look: The room's page",
 		});
+	});
+});
+
+// Y2YBTS, 2 December: the launcher draws a room's look-want as a look,
+// from the look itself rather than the want's words.
+describe("the look a look's want carries", () => {
+	it("is said on the want and read back from presence as it was raised", () => {
+		const { heard, wants, tell } = bound();
+		raiseLook(
+			lookAt("https://example.test/h", { kind: "pr", thread: "t9" }),
+			tell,
+			wants,
+		);
+		const look = {
+			kind: "pr",
+			target: "https://example.test/h",
+			title: "The room's page",
+			thread: "t9",
+		};
+
+		expect(heard.at(-1), "the bus said no look").toMatchObject({
+			ask: { look },
+		});
+		expect(wantFrom(heard.at(-1))?.ask?.look, "presence lost it").toEqual(look);
+	});
+
+	it("is left to the want's scrubbed words when a part holds a secret", () => {
+		const { heard, wants, tell } = bound();
+		const token = `ghp_${"Ab3".repeat(12)}`;
+		raiseLook(lookAt(`https://example.test/i?t=${token}`), tell, wants);
+
+		const said = heard.at(-1);
+		expect(said && "ask" in said ? said.ask?.look : "none said").toBe(
+			undefined,
+		);
+		expect(JSON.stringify(said), "the secret was said").not.toContain(token);
+	});
+
+	// Council 000043, A: the line was said as given, scrubbed only whole.
+	it("scrubs a secret in the look's title out of the want's line", () => {
+		const { heard, wants, tell } = bound();
+		const token = `ghp_${"Cd4".repeat(12)}`;
+		raiseLook(
+			lookAt("https://example.test/j", { title: `Key ${token}` }),
+			tell,
+			wants,
+		);
+
+		const said = heard.at(-1);
+		expect(said?.said ?? "none said", "the line kept the secret").not.toContain(
+			token,
+		);
+		expect(JSON.stringify(said), "the secret was said").not.toContain(token);
+	});
+
+	// 48BD93D0, 3 December, R-room-look-target-unheld: a worker's presence
+	// chose what the person's launcher opens, by any target for any kind.
+	it.each([
+		["pr", "ghx://open?cmd=calc", "a pull request by no web address"],
+		["page", "javascript:alert(1)", "a page by no web address"],
+		["file", "-c:!sh", "a file an editor reads as an option"],
+		["file", "+:!sh", "a file an editor reads as a command"],
+		["file", "notes.md", "a file by no absolute path"],
+		["diff", "--cmd=x", "a diff by neither"],
+		["terminal", "-e sh", "a terminal naming no session"],
+	])("is not read from outside when a %s opens %s: %s", (kind, target) => {
+		expect(lookFrom({ kind, target, title: "T" })).toBe(undefined);
+	});
+
+	it.each([
+		["pr", "https://github.com/o/r/pull/1"],
+		["page", "http://localhost:8080/"],
+		["file", "/home/j/notes.md"],
+		["diff", "https://github.com/o/r/pull/1/files"],
+		["diff", "/home/j/change.diff"],
+		["terminal", "01a2381c-ce53-7a89-b3b7-3ee548913f0e"],
+	])("is read from outside when a %s opens %s", (kind, target) => {
+		const look = { kind, target, title: "T" };
+		expect(lookFrom(look)).toEqual(look);
+	});
+
+	// 48BD93D0, 3 December: the Arabic letter mark was left out of the
+	// direction marks, so every format character is held off now.
+	it.each([
+		"\u061c",
+		"\u200b",
+		"\u200e",
+		"\u200f",
+		"\u202a",
+		"\u202e",
+		"\u2066",
+		"\u2069",
+		"\u2028",
+		"\u2029",
+		"\ufeff",
+	])("is not read from outside with %j in a part", (mark) => {
+		const whole = { kind: "page", target: "https://x.test/", title: "T" };
+		expect(lookFrom({ ...whole, target: `${whole.target}${mark}a` })).toBe(
+			undefined,
+		);
+		expect(lookFrom({ ...whole, title: `T${mark}` })).toBe(undefined);
+	});
+
+	it("is not read from outside unless its parts are strings in bounds", () => {
+		const whole = { kind: "page", target: "https://x.test", title: "T" };
+
+		expect(lookFrom(whole), "a whole look was refused").toEqual(whole);
+		expect(lookFrom({ ...whole, title: "" }), "an empty title").toBe(undefined);
+		expect(lookFrom({ ...whole, thread: 7 }), "a thread not words").toBe(
+			undefined,
+		);
+		expect(lookFrom({ ...whole, kind: "shell" }), "a kind no look opens").toBe(
+			undefined,
+		);
+		expect(
+			lookFrom({ ...whole, target: "https://x.test/\u202egpj.exe" }),
+			"a direction mark in the target",
+		).toBe(undefined);
+		expect(
+			lookFrom({ ...whole, title: "T\u0007" }),
+			"a control character in the title",
+		).toBe(undefined);
+		expect(
+			lookFrom({
+				...whole,
+				target: `https://x.test/${"x".repeat(LOOK_PART_CHARS)}`,
+			}),
+			"a target past its bound",
+		).toBe(undefined);
+		expect(
+			wantFrom({
+				kind: "approval",
+				since: "2026-12-02T20:00:00.000Z",
+				said: "Gate",
+				ask: { choices: [] },
+			})?.ask,
+			"a gate's want gained a look",
+		).toEqual({ choices: [] });
 	});
 });

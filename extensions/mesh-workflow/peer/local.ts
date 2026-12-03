@@ -13,6 +13,7 @@ import { isCurrent, ownerOf } from "../../../lib/mesh/lease.ts";
 import { needAt } from "../../../lib/mesh/need-route.ts";
 import { nodeSocket, servedAt, tiesAt } from "../../../lib/mesh/node.ts";
 import { wakeParked } from "../../../lib/mesh/parked.ts";
+import { questEnded } from "../../../lib/mesh/presence.ts";
 import { answeredBy } from "../../../lib/mesh/thread.ts";
 import {
 	liveProbes,
@@ -156,5 +157,12 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 		() => m.paths.looks,
 		// Heard in the run's one end handler, beside the rest it settles.
 		(run) => m.atRunEnd.push(run),
+		() => {
+			const folder = m.paths.waiting;
+			const quests = m.paths.quests;
+			return folder
+				? { folder, ended: (quest: string) => questEnded(quests, quest) }
+				: undefined;
+		},
 	);
 }

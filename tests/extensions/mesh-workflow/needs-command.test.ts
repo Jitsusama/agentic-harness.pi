@@ -283,13 +283,27 @@ describe("/needs", () => {
 		);
 	});
 
-	it("refuses a diff look that isn't a web address, opening nothing", async () => {
+	it("refuses a diff look that is neither a web address nor an absolute path, opening nothing", async () => {
 		look("diff", "--help");
 
 		const { ran, told } = await run(["Look:", "Open it"]);
 
 		expect(ran.filter(([command]) => command === "xdg-open")).toEqual([]);
-		expect(told.join("\n")).toContain("opens only by a web address");
+		expect(told.join("\n")).toContain(
+			"A diff opens by its URL or its absolute path.",
+		);
+	});
+
+	// Council 000001 on #2677, B: a diff by its path, which a room's want
+	// now carries, was refused here by a third rule.
+	it("opens a diff look by its absolute path", async () => {
+		look("diff", "/home/j/change.diff");
+
+		const { ran } = await run(["Look:", "Open it"]);
+
+		expect(ran.filter(([command]) => command === "xdg-open")).toEqual([
+			["xdg-open", "/home/j/change.diff"],
+		]);
 	});
 
 	it("says nothing waits when nothing does, and asks nothing", async () => {

@@ -13,23 +13,59 @@
  * One want stands per kind (wants.ts), so a look raised while a gate's
  * approval waits says the newer of the two until one is answered, then
  * the other again. A look that takes the person's own words takes them
- * here too.
+ * here too. The want's ask carries the look itself, what it opens and
+ * its title, so a launcher can draw it as a look.
  */
 
 import { sessionCell } from "../../lib/core/session/index.ts";
 import {
 	type GivenAnswer,
+	LOOK_PART_CHARS,
+	lookFrom,
 	sessionWants,
 	type WantChoice,
 	type Wants,
 } from "../../lib/internal/session/wants.ts";
 import type { Look } from "../../lib/mesh/looks/looks.ts";
+import { outsideTargetRefusal } from "../../lib/mesh/looks/target.ts";
+
+/** What a look raised as a want names, as the launcher reads it back. */
+interface Crossing {
+	readonly kind: string;
+	readonly target: string;
+	readonly title: string;
+	readonly thread?: string;
+}
+
+/**
+ * Why a look raised here as a want would reach the person's launcher
+ * only as words, or nothing when its look crosses: the launcher reads it
+ * back by {@link lookFrom}, which drops one show_person would otherwise
+ * keep, so the session is told rather than the look lost unsaid
+ * (council 000001 on #2677, A).
+ */
+export function crossingRefusal(look: Crossing): string | undefined {
+	const refused = outsideTargetRefusal(look.kind, look.target);
+	if (refused)
+		return `${refused} A look from this machine reaches the person only so.`;
+	const parts = {
+		kind: look.kind,
+		target: look.target,
+		title: look.title,
+		...(look.thread === undefined ? {} : { thread: look.thread }),
+	};
+	if (lookFrom(parts) !== undefined) return undefined;
+	return `A look from this machine reaches the person only with its title, target and thread in plain characters, with no control or format marks (an emoji joined from several among them), each at most ${LOOK_PART_CHARS} characters.`;
+}
 
 /** The choice a look that asks nothing back offers, saying it was seen. */
 export const SEEN = "seen";
 
 /** The customType of the message telling a session the person's pick. */
 export const LOOK_PICKED = "mesh-look-picked";
+
+/** What a look's want says opens with, before the look's title. */
+export const LOOK_SAID = "Look: ";
 
 /** The parts of a look said in the want's whole ask, before what opens. */
 const LOOK_LINES = ["happened", "matters"] as const;
@@ -139,11 +175,18 @@ export function raiseLook(
 	// Taken only once the person answers, long after the raise returned.
 	const lower: () => void = wants.raise(
 		"approval",
-		`Look: ${look.title}`,
+		`${LOOK_SAID}${look.title}`,
 		new Date(),
 		{
 			choices: choicesOf(look),
 			...(look.wants?.words === true ? { allowOther: true } : {}),
+			// The look itself, so a launcher draws it as one (Y2YBTS).
+			look: {
+				kind: look.kind,
+				target: look.target,
+				title: look.title,
+				...(thread === undefined ? {} : { thread }),
+			},
 			take(given) {
 				// Told before it is lowered, so a pick that can't be told leaves
 				// the want standing to be answered again.

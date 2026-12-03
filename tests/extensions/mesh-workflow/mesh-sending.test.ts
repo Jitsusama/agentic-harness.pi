@@ -537,7 +537,7 @@ describe("sending", () => {
 		);
 	});
 
-	it("lists every question on the mesh still waiting on a peer it named", async () => {
+	it("lists questions still waiting on a live peer, counting those waiting only on gone ones", async () => {
 		const { tools } = await startSession();
 		peer("session-y", ["Y2YBTS"], []);
 		const stuck = fromElsewhere({
@@ -631,8 +631,9 @@ describe("sending", () => {
 		expect(text).toContain(
 			`(the oldest ${MOST_READ} of ${MOST_READ + 2} shown): 3 more wait only on peers gone from the mesh, the oldest [${gone[0]?.id.slice(-8)}]`,
 		);
-		// Sent within a millisecond or two of each other, so of two sent
-		// in the same one the list keeps the order of their ids.
+		// Sent within a millisecond or two of each other, so two may share
+		// a time; ids from one process always rise, so the oldest by id is
+		// the oldest sent.
 		const listed = text
 			.split("\n")
 			.slice(1)
