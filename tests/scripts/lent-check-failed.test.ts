@@ -3,7 +3,14 @@
  * which failures at the head the commit it was cut from doesn't share.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -80,6 +87,22 @@ describe("lent-check-failed.ts", () => {
 		expect(failuresOf(path, "/head")).toEqual([
 			{ file: "tests/a.test.ts", name: "a fails" },
 			{ file: "tests/b.test.ts", name: "(the file itself)" },
+		]);
+	});
+
+	it("reads a file from a root reached through a link as from the folder it names", () => {
+		const folder = mkdtempSync(join(tmpdir(), "lent-check-failed-real-"));
+		made.push(folder);
+		mkdirSync(join(folder, "tests"));
+		writeFileSync(join(folder, "tests", "a.test.ts"), "");
+		const link = `${folder}-link`;
+		symlinkSync(folder, link);
+		made.push(link);
+		const path = report(realpathSync(folder), {
+			"tests/a.test.ts": { status: "failed", cases: [["a", "failed"]] },
+		});
+		expect(failuresOf(path, link)).toEqual([
+			{ file: "tests/a.test.ts", name: "a" },
 		]);
 	});
 

@@ -18,11 +18,15 @@
 #
 # A change that reaches every test, as one to package.json or
 # tests/setup/ does, runs the whole suite, where main itself fails a few
-# cases on a lender. So a test file that fails runs once more, which
-# passes what only lost a race, and what still fails runs again in BASE's
-# own checkout: only a failure BASE doesn't share fails the check, as the
-# merge gate's Biome faults nothing main already holds
-# (scripts/lent-check-failed.ts reads the reports).
+# cases on a lender, and a few timing cases lose races under its load.
+# So a test file that fails runs once more, which passes what only lost a
+# race, and what still fails runs again in BASE's own checkout: only a
+# failure BASE doesn't share counts, as the merge gate's Biome faults
+# nothing main already holds. What counts runs a last time at the head,
+# a file at a time, and fails the check if it fails there too. Past the
+# first run, the reports judge rather than vitest's exit, which a
+# teardown's error can fail with every test passed
+# (scripts/lent-check-failed.ts reads them).
 set -euo pipefail
 
 base=${1:?lent-check-run.sh BASE}
@@ -52,24 +56,38 @@ tests() {
     --reporter=default --reporter=json --outputFile.json="$report" "$@"
 }
 
-# The test files REPORT names as failing, into `failed`; a run that left
-# no report, or failed with no file failing, ends the check.
+# The test files REPORT names as failing, into `failed`; a report that
+# isn't there ends the check, as lent-check-failed.ts's exit says.
 failed_in() {
   node scripts/lent-check-failed.ts files "$1" > "$reports/failed"
   mapfile -t failed < "$reports/failed"
+}
+
+# The test files of the failures REPORT holds that BASE's report doesn't,
+# into `failed`; a REPORT that isn't there ends the check, as it would
+# otherwise read as holding none.
+new_in() {
+  local said=0
+  node scripts/lent-check-failed.ts new "$1" "$reports/base.json" \
+    "$at_base" > "$reports/new" || said=$?
+  if ((said > 1)); then
+    exit 1
+  fi
+  mapfile -t failed < <(sed 's/ > .*//' "$reports/new" | sort -u)
+}
+
+at_base="$reports/base"
+if ! tests "$reports/head.json" --changed "$base"; then
+  failed_in "$reports/head.json"
   if ((${#failed[@]} == 0)); then
     echo "lent-check-run: vitest failed with no test file failing" >&2
     exit 1
   fi
-}
-
-if ! tests "$reports/head.json" --changed "$base"; then
-  failed_in "$reports/head.json"
   echo "lent-check-run: running again the ${#failed[@]} test files that failed" >&2
-  if ! tests "$reports/again.json" "${failed[@]}"; then
-    failed_in "$reports/again.json"
+  tests "$reports/again.json" "${failed[@]}" || true
+  failed_in "$reports/again.json"
+  if ((${#failed[@]} > 0)); then
     echo "lent-check-run: running the ${#failed[@]} that failed again at $base" >&2
-    at_base="$reports/base"
     mkdir "$at_base"
     git archive "$base" | tar -x -C "$at_base"
     # A base that can't install or run excuses nothing, which a report
@@ -79,12 +97,18 @@ if ! tests "$reports/head.json" --changed "$base"; then
         pnpm install --frozen-lockfile > /dev/null 2>&1 &&
         tests "$reports/base.json" "${failed[@]}"
     ) > /dev/null 2>&1 || true
-    if ! node scripts/lent-check-failed.ts new "$reports/again.json" \
-      "$reports/base.json" "$at_base"; then
-      echo "lent-check-run: those fail here and not at $base" >&2
-      exit 1
+    new_in "$reports/again.json"
+    if ((${#failed[@]} > 0)); then
+      echo "lent-check-run: running alone the ${#failed[@]} that fail here and not at $base" >&2
+      tests "$reports/alone.json" --no-file-parallelism "${failed[@]}" || true
+      new_in "$reports/alone.json"
+      if ((${#failed[@]} > 0)); then
+        cat "$reports/new" >&2
+        echo "lent-check-run: those fail here, alone, and not at $base" >&2
+        exit 1
+      fi
     fi
-    echo "lent-check-run: every test that fails here fails at $base too" >&2
+    echo "lent-check-run: every test that still fails here fails at $base too" >&2
   fi
 fi
 pnpm load-check

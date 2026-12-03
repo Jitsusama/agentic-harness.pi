@@ -16,8 +16,8 @@
  * report that can't be read excuses nothing.
  */
 
-import { readFileSync } from "node:fs";
-import { relative } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, relative } from "node:path";
 import { isRecord } from "../lib/internal/record.ts";
 
 /** A test that failed: its file from the root, and its full name. */
@@ -51,7 +51,7 @@ export function failuresOf(
 	const failures: Failure[] = [];
 	for (const result of parsed.testResults) {
 		if (!(isRecord(result) && typeof result.name === "string")) continue;
-		const file = relative(root, result.name);
+		const file = fromRoot(root, result.name);
 		const cases = Array.isArray(result.assertionResults)
 			? result.assertionResults
 			: [];
@@ -66,6 +66,28 @@ export function failuresOf(
 			failures.push({ file, name: WHOLE_FILE });
 	}
 	return failures;
+}
+
+/**
+ * `file` from `root`: as given where it lies under it, and otherwise as
+ * the disk resolves both, so a root reached through a link and a report
+ * vitest wrote from the resolved folder read alike.
+ */
+function fromRoot(root: string, file: string): string {
+	const given = relative(root, file);
+	if (!(given.startsWith("..") || isAbsolute(given))) return given;
+	return relative(real(root), real(file));
+}
+
+/** `path` as the disk resolves it; a path that is gone stays as given. */
+function real(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		// A test file removed since its run, or a root given as a name
+		// alone, has nothing to resolve; as given it still compares.
+		return path;
+	}
 }
 
 /** The failures at the head that the base doesn't share, by file and name. */
