@@ -163,6 +163,11 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			`${cut} holds a repository of its own at inner, which this add staged as a submodule`,
 		);
 		expect(ran.stderr).toContain("pi took each out of the index again");
+		// Where pi's git runs once the person stages one (round 000006 on
+		// #2708, F18).
+		expect(ran.stderr).toContain(
+			"pi's git stages no submodule, and runs where one is staged only if the sandbox keeps that submodule's git folder.",
+		);
 		// Git ended well, and its warning names the repository: pi's words
 		// stand alone (round 000003 on #2703, F5, F9).
 		expect(
@@ -372,7 +377,14 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			SUBMODULE,
 		);
 		expect(next.code, next.stderr).toBe(GIT_REFUSED);
-		expect(next.stderr).toContain("at inner, which this add staged");
+		// The repository may be gone by then (round 000007 on #2710, F2,
+		// F15).
+		expect(next.stderr).toContain(
+			"index named a submodule at inner that this add, or one of pi's before it that pi couldn't look behind to the end, staged there",
+		);
+		expect(next.stderr).toContain(
+			"Where no repository stands there any more, ask again to stage what the folder holds. Where one does: If this session didn't make",
+		);
 		expect(await staged(), "the index behind the next add").not.toMatch(
 			SUBMODULE,
 		);
@@ -459,7 +471,7 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			// Nothing asks for a staging pi's next add would undo (round
 			// 000005 on #2706, F2, F13, F22).
 			expect(ran.stderr).toMatch(
-				/While the index names each and the repository stands, pi's git is refused there\. If this session didn't make that repository, leave it as it is and tell the person pi found it there and what the index names[\s\S]*If a command of this session's made it, remove the \.git there and ask again: pi's next add there takes it out of the index\./,
+				/While the index names each and a repository stands there whose git folder the sandbox doesn't keep, pi's git is refused there\. If this session didn't make that repository, leave it as it is and tell the person pi found it there and what the index names: taking the folder out of the index \(`git rm --cached`\) leaves the folder itself as it is, and is this session's to do where its own git can write the index\. If a command of this session's made it, remove the \.git there and ask again: pi takes it out of the index behind its next add there or, where pi has been loaded again since, at `git rm --cached -f` of it\./,
 			);
 		},
 	);
@@ -548,7 +560,48 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 
 		expect(standing.code, standing.stderr).toBe(GIT_REFUSED);
 		expect(standing.stderr).toContain("in a folder its index names");
+		expect(gone.code, gone.stderr).toBe(GIT_REFUSED);
+		expect(gone.stderr).toContain(
+			"index named a submodule at inner that this add, or one of pi's before it",
+		);
 		expect(gone.stderr).toContain("pi took each out of the index again");
+		expect(await staged(), "the index behind it").not.toMatch(SUBMODULE);
+	});
+
+	// Round 000007 on #2710 (F3, F9, F18, F20): a pi loaded again owes no
+	// look, and what its words name instead takes the folder out.
+	it("is taken out by pi's rm of it from the index, once its .git has gone", async () => {
+		made("inner");
+		standIn('for word; do [ "$word" = update-index ] && exit 0; done');
+		await pis("add", "--all");
+		vi.unstubAllEnvs();
+		rmSync(join(cut, "inner", ".git"), { recursive: true });
+
+		const ran = await pis("rm", "--cached", "-f", "inner");
+
+		expect(ran.code, ran.stderr).toBe(0);
+		expect(await staged(), "the index behind it").not.toMatch(SUBMODULE);
+	});
+
+	// Round 000007 on #2710 (F4, F17, F21): where the sandbox keeps its
+	// git folder pi's git runs, and its next add takes it out.
+	it("has pi's next add run and take it out where the sandbox keeps its git folder", async () => {
+		const kept = join(repo, ".git", "modules", "kept");
+		mkdirSync(join(repo, ".git", "modules"));
+		await git(cut, "init", "-q", `--separate-git-dir=${kept}`, "kept");
+		await git(
+			join(cut, "kept"),
+			...["-c", "user.name=kept", "-c", "user.email=kept@example.com"],
+			...["commit", "-q", "--allow-empty", "-m", "kept"],
+		);
+		standIn('for word; do [ "$word" = update-index ] && exit 0; done');
+		const left = await pis("add", "--all");
+		vi.unstubAllEnvs();
+
+		const next = await pis("add", "--all");
+
+		expect(left.stderr).toContain("pi couldn't take each out");
+		expect(next.stderr).toContain("pi took each out of the index again");
 		expect(await staged(), "the index behind it").not.toMatch(SUBMODULE);
 	});
 
@@ -561,7 +614,8 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			'for word; do [ "$word" = update-index ] && { "$(cat "$here/real")" "$@"; sleep 30; }; done',
 		);
 
-		const behind = await lookedBehind(staging, { taking: 1500, ending: 200 });
+		// Long enough for the real git to write the index on a busy run.
+		const behind = await lookedBehind(staging, { taking: 2500, ending: 200 });
 
 		expect(behind).toMatchObject({ kind: "taken", names: ["inner"] });
 		expect(await staged(), "the index").not.toMatch(SUBMODULE);
@@ -643,7 +697,9 @@ describe("a repository a sandboxed command made where pi's git stages", () => {
 			SUBMODULE,
 		);
 		expect(next.code, next.stderr).toBe(GIT_REFUSED);
-		expect(next.stderr).toContain("at inner, which this add staged");
+		expect(next.stderr).toContain(
+			"index named a submodule at inner that this add, or one of pi's before it",
+		);
 		expect(last.code, last.stderr).toBe(0);
 		expect(index.match(/^160000 .*$/gm), "submodules the index names").toEqual([
 			expect.stringMatching(/\tsub$/),

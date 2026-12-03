@@ -53,13 +53,24 @@ export type Behind =
 	/** The index couldn't be listed. */
 	| { readonly kind: "unread" }
 	/** Each gained gitlink was taken out: its name, where that is text. */
-	| { readonly kind: "taken"; readonly names: readonly Name[] }
+	| {
+			readonly kind: "taken";
+			readonly names: readonly Name[];
+			readonly late: boolean;
+	  }
 	/** They couldn't be, or couldn't be seen to be. */
 	| {
 			readonly kind: "left";
 			readonly names: readonly Name[];
 			readonly why: Why;
+			readonly late: boolean;
 	  };
+
+/**
+ * `late` says a look behind an earlier git there was owed, so a git
+ * before this one may have staged what was gained, and the repository
+ * it staged may stand there no more (round 000007 on #2710, F2, F15).
+ */
 
 /**
  * Why a gitlink wasn't seen taken out: what git said as it failed;
@@ -132,6 +143,7 @@ async function lookedBehindAlone(
 	staging: Staging,
 	waits: typeof WAITS,
 ): Promise<Behind> {
+	const late = owed.has(staging.gitDir);
 	const before = owed.get(staging.gitDir) ?? staging.named;
 	const owing = <T extends Behind>(behind: T): T => {
 		owed.delete(staging.gitDir);
@@ -141,7 +153,7 @@ async function lookedBehindAlone(
 		return behind;
 	};
 	try {
-		return await lookedThrough(staging, waits, before, owing);
+		return await lookedThrough(staging, waits, { before, late }, owing);
 	} catch {
 		// No git could be started, as where the machine is out of memory.
 		return owing({ kind: "unread" });
@@ -152,7 +164,7 @@ async function lookedBehindAlone(
 async function lookedThrough(
 	staging: Staging,
 	waits: typeof WAITS,
-	before: readonly string[],
+	{ before, late }: { before: readonly string[]; late: boolean },
 	owing: <T extends Behind>(behind: T) => T,
 ): Promise<Behind> {
 	const gained = await gainedSince(staging, before);
@@ -180,14 +192,14 @@ async function lookedThrough(
 		}
 		if (left !== undefined && left.names.length === 0) {
 			owed.delete(staging.gitDir);
-			return { kind: "taken", names };
+			return { kind: "taken", names, late };
 		}
 		// And isn't tried again: a second would hold the repository's
 		// looks as long once more (round 000005 on #2706, F4, F23).
 		if (ended) break;
 		why = left === undefined ? "unlisted" : "named";
 	}
-	return owing({ kind: "left", names, why });
+	return owing({ kind: "left", names, why, late });
 }
 
 /**

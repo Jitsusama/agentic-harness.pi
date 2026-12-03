@@ -172,7 +172,7 @@ describe("a repository a command made inside the one git runs in", () => {
 		// where a submodule of theirs would lie (round 000006 on #2708,
 		// F2, F5).
 		expect("refused" in run && run.refused).toMatch(
-			/If this session didn't make that repository, leave it as it is and tell the person, who alone can say whether it is a submodule of theirs: where it is, it is taken once its git folder lies in the repository's[\s\S]*If a command of this session's made it, remove that folder's \.git/,
+			/If this session didn't make that repository, leave it as it is and tell the person, who alone can say whether they put that repository there: where they did, as a submodule of theirs, it is taken once its git folder lies in the repository's \(`git submodule absorbgitdirs` of it, outside the sandbox\), and pi's git then runs by that repository's settings\. If a command of this session's made it, remove that folder's \.git; where the index shouldn't name the folder at all, pi's `git rm --cached -f` of it takes it out once that \.git has gone\./,
 		);
 		expect(status.code).toBe(126);
 		expect(ran(), "the planted program").toBe(false);
@@ -192,7 +192,7 @@ describe("a repository a command made inside the one git runs in", () => {
 		// A tree's own git folder is a sandboxed command's to write (round
 		// 000006 on #2708, F2, F5).
 		expect(added.stderr).toContain(
-			"who alone can say whether it is a submodule of theirs: where it is, it isn't taken here",
+			"who alone can say whether they put that repository there: where they did, as a submodule of theirs, it isn't taken here",
 		);
 		expect(ran(), "the planted program").toBe(false);
 	});
