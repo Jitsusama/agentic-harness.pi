@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
+import { MOST_READ } from "../../../extensions/mesh-workflow/tools/read.ts";
 import { ALL } from "../../../lib/mesh/group.ts";
 import { shortId } from "../../../lib/mesh/message.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
@@ -556,19 +557,58 @@ describe("sending", () => {
 			text: "ready?",
 		});
 		fromElsewhere({ from: "Y2YBTS", to: ["@WCJQSG"], re: settled.id });
+		const live = fromElsewhere({
+			intent: "question",
+			to: ["@Y2YBTS"],
+			text: "which window?",
+		});
 
 		const read = await tools
 			.get("mesh_read")
 			?.execute("call-1", { unanswered: true });
 		const text = read?.content[0]?.text ?? "";
 
+		// One waiting only on a peer gone from the mesh is counted, so it
+		// can't push the oldest waits on live peers out of the list.
 		expect(text).toMatch(
-			/^1 question is waiting on an answer, oldest first:\n/,
+			/^1 question is waiting on an answer from a peer on the mesh, oldest first: One more waits only on peers gone from the mesh, the oldest \[[0-9a-z]{8}\] from WCJQSG, 0 min\.\n/,
 		);
+		expect(text).toContain(`[${stuck.id.slice(-8)}] from WCJQSG`);
 		expect(text).toContain(
-			`[${stuck.id.slice(-8)}] from WCJQSG, 0 min, waiting on 5FWIUS (gone): what does the disk guard say?`,
+			`[${live.id.slice(-8)}] from WCJQSG, 0 min, waiting on Y2YBTS: which window?`,
 		);
+		expect(text).not.toContain("what does the disk guard say?");
 		expect(text).not.toContain("ready?");
+	});
+
+	it("lists the oldest waits on live peers first when there are more than it shows", async () => {
+		const { tools } = await startSession();
+		peer("session-y", ["Y2YBTS"], []);
+		const asked = Array.from({ length: MOST_READ + 2 }, (_, one) =>
+			fromElsewhere({
+				intent: "question",
+				to: ["@Y2YBTS"],
+				text: `question ${one}`,
+			}),
+		);
+
+		const text =
+			(await tools.get("mesh_read")?.execute("call-1", { unanswered: true }))
+				?.content[0]?.text ?? "";
+
+		expect(text).toContain(
+			`(the oldest ${MOST_READ} of ${MOST_READ + 2} shown)`,
+		);
+		// Sent within a millisecond or two, so which are oldest is the
+		// list's to say; that it keeps the start of it is what counts.
+		const listed = text.split("\n").slice(1);
+		expect(listed).toHaveLength(MOST_READ);
+		const shown = asked.filter((one) => text.includes(`[${one.id.slice(-8)}]`));
+		expect(shown).toHaveLength(MOST_READ);
+		const order = [...asked].sort((a, b) => (a.id < b.id ? -1 : 1));
+		expect(shown.map((one) => one.id).sort()).toEqual(
+			order.slice(0, MOST_READ).map((one) => one.id),
+		);
 	});
 
 	it("reads back who has a message it sent, and who not yet", async () => {
