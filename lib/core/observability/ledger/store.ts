@@ -47,17 +47,17 @@ import type {
 	VerifierOutcome,
 } from "./types.ts";
 
-export {
-	LEDGER_QUERY_ROW_CAP,
-	type LedgerReader,
-	openLedgerReader,
-} from "./reader.ts";
 export type {
 	DayElsewhere,
 	ElsewhereDimension,
 	ElsewhereTotal,
 	HeardElsewhere,
 } from "./elsewhere.ts";
+export {
+	LEDGER_QUERY_ROW_CAP,
+	type LedgerReader,
+	openLedgerReader,
+} from "./reader.ts";
 export type { CostDimension, CostSlice, LedgerTotal } from "./reports.ts";
 
 /** How many turns a write added, and how many it had already seen. */
