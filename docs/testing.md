@@ -212,7 +212,9 @@ gate held them only a whole `pnpm test` ran them, and by 23 November
 before; any other merges only once the keeper kept a pass at that very
 commit of what `bash scripts/lent-check.sh` runs on a lent builder, the
 type check, knip, the tests `vitest run --changed` picks against the
-commit the change was cut from, and the load check, with exactly the
+commit the change was cut from, every test under `tests/package`, which
+`--changed` reaches only when one changes itself, and the load check,
+with exactly the
 words `scripts/lent-check-words.sh` makes. Before it nothing at merge
 ran those, and a change whose last commit came after its `pnpm check`
 merged with them unrun at its head. Rebasing moves the base, so it asks
