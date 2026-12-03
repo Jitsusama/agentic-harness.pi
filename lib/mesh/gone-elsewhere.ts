@@ -17,6 +17,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sessionRealm } from "../internal/machine/realm.ts";
+import { isRecord } from "../internal/record.ts";
 
 /** The ending a gone session's file names, after its linked machine. */
 const GONE = ".gone";
@@ -104,10 +105,6 @@ function goneIn(file: string, link: string): GoneSession[] {
 			textOr(presence.relayedFrom) ?? textOr(presence.machine) ?? link;
 		return [{ addresses, machine, at: entry.at }];
 	});
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function textOr(value: unknown): string | undefined {
