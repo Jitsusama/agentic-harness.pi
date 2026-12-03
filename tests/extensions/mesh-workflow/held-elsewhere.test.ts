@@ -1,11 +1,13 @@
 /**
  * A session told by the node that a session on another machine answers
  * to its quest's address signs as itself from then on, so what it says
- * next is taken; a peer's say-so of the same words moves nothing.
+ * next is taken, and says so in its log once; a peer's say-so of the
+ * same words moves nothing.
  */
 
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { HELD_ELSEWHERE } from "../../../extensions/mesh-workflow/delivery.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
@@ -40,11 +42,52 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		await vi.waitFor(() => expect(published()).toEqual(["24B025FE"]));
 	});
 
+	it("says so in its log once, however often the node says it", async () => {
+		const { entries } = await startSession(noNode(), { isIdle: () => true });
+		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
+
+		const word = fromElsewhere({
+			from: "mycelium@optimus",
+			to: ["@24B025FE"],
+			intent: "finding",
+			text: refused,
+		});
+		await vi.waitFor(() => expect(published()).toEqual(["24B025FE"]));
+		const again = fromElsewhere({
+			from: "mycelium@optimus",
+			to: ["@24B025FE"],
+			intent: "finding",
+			text: refused,
+		});
+		await vi.waitFor(() =>
+			expect(
+				folderTransport(join(fixture.paths.mesh, "messages")).lastRead([
+					"24B025FE",
+				]),
+				"the second word was read",
+			).toBe(again.id),
+		);
+
+		expect(
+			entries.filter((one) => one.type === HELD_ELSEWHERE),
+			"the yield went unsaid, or was said twice",
+		).toEqual([
+			{
+				type: HELD_ELSEWHERE,
+				data: expect.objectContaining({
+					address: "7M6JKG",
+					id: word.id,
+					from: "mycelium@optimus",
+				}),
+			},
+		]);
+	});
+
 	it.each([
 		["a peer says it", "WCJQSG", "@24B025FE"],
 		["the node says it to the quest", "mycelium@optimus", "@7M6JKG"],
 	])("moves nothing when %s", async (_, from, to) => {
-		await startSession(noNode(), { isIdle: () => true });
+		const { entries } = await startSession(noNode(), { isIdle: () => true });
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
 
 		fromElsewhere({
@@ -67,5 +110,9 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 			).toBe(after.id),
 		);
 		expect(published()?.[0], "still its quest's").toBe("7M6JKG");
+		expect(
+			entries.filter((one) => one.type === HELD_ELSEWHERE),
+			"a yield was said that never happened",
+		).toEqual([]);
 	});
 });

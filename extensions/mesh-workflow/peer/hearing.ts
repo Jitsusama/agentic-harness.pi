@@ -76,7 +76,12 @@ import { dayOf, isUnread, readEachOff } from "../../../lib/mesh/transport.ts";
 // How long a message heard may take to judge, as a send may: the same
 // classifier over the same network, so one bound serves both.
 import { JUDGE_MS } from "../../../lib/prose/claims.ts";
-import { CATCH_UP_FAILED, NOTED, UNVOUCHED } from "../delivery.ts";
+import {
+	CATCH_UP_FAILED,
+	HELD_ELSEWHERE,
+	NOTED,
+	UNVOUCHED,
+} from "../delivery.ts";
 import { takenAtNextLook } from "../steer.ts";
 import type { Handing } from "./handing.ts";
 import {
@@ -326,11 +331,19 @@ export function createHearing(m: MeshState, f: Handing) {
 		if (drops.length > 0) f.handedOver(drops.map(([message]) => message));
 		if (messages.length === 0 || !m.ctx) return;
 		// The node's word that another machine's session holds an address
-		// this peer signed with: it signs as itself before it says more.
+		// this peer signed with: it signs as itself before it says more, and
+		// says so in its log the first time, since nothing else would show
+		// why it no longer answers to that address.
 		const own = sessionAddress(m.peer.session);
 		for (const message of messages) {
 			const held = heldElsewhereIn(message, own);
-			if (held !== undefined) m.peer.heldElsewhere(held);
+			if (held === undefined || !m.peer.heldElsewhere(held)) continue;
+			m.pi.appendEntry(HELD_ELSEWHERE, {
+				address: held,
+				id: message.id,
+				from: message.from,
+				why: `the node says a session on another machine answers to ${held}, so this session signs as ${own} until its process ends`,
+			});
 		}
 		m.peer.refresh();
 		identity();
