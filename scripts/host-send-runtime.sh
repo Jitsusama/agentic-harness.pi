@@ -29,6 +29,9 @@
 # again for a week, whatever paths it lacks: on 3 December each lender
 # lacked a set of its own, so a refusal kept for one set saved nothing,
 # and optimus packed eight caches in a day for lenders that refused them.
+# The refusal is kept for the lender's name and its host key together,
+# since nix-offload stands each new lender under the same name, and a
+# new one may trust what the last refused.
 #
 # The pieces are kept here in XDG_CACHE_HOME, and on the lender in a
 # folder named for this machine (HOST_SEND_FROM, its short host name) and
@@ -115,8 +118,9 @@ if command -v flock > /dev/null; then
 else
   say "no flock here, so a second send from this account at once would share its caches"
 fi
-# Sends and refusals kept more than a week are spent.
-find "$sends" -mindepth 1 -maxdepth 1 ! -name .lock -mtime +7 -exec rm -rf {} +
+# Sends and refusals kept more than a week are spent; find's -mtime +7
+# would keep them eight days, since it counts whole days past the first.
+find "$sends" -mindepth 1 -maxdepth 1 ! -name .lock -mmin +10080 -exec rm -rf {} +
 
 # ssh to the lender with `ssh_words`, its options and then its host, as
 # nix-offload reaches it, with no shared connection, which would outlive
@@ -281,9 +285,9 @@ send_to() {
   local id work sum there refused
   id=$(sha <<< "$missing" | cut -c1-16)
   work=$sends/$id
-  refused=$sends/refused-by-$alias
+  refused=$sends/refused-by-$alias-$(sha <<< "$known" | cut -c1-16)
   if [[ -e $refused ]]; then
-    say "$alias refused this cache's signatures this week, so nix-offload copies $* itself"
+    say "$alias refused a cache's signatures this week, so nix-offload copies $* itself"
     return 1
   fi
   say "$alias lacks ${#paths[@]} of the closure's paths; sending them in pieces"
