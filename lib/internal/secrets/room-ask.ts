@@ -35,6 +35,11 @@
  * through what a shell would build as it runs. Where the settings list
  * can't be read, nothing is asked at all. And who asked is said only as
  * an address, its quest's title as one short line.
+ *
+ * A machine has one ask waiting at a time, and none for an item and
+ * command Joel said no to from it within the hour: the bounds a session
+ * holds itself to, kept here as well since nothing on the other machine
+ * can be relied on to keep them (room-ask-bounds.ts).
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -49,8 +54,15 @@ import {
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import {
+	type Bounded,
+	fileWithinBounds,
+	keepNo,
+	whatAsked,
+} from "./room-ask-bounds.ts";
+import {
 	answerOf,
 	asksAnswered,
+	LONGEST_MINUTES,
 	namesAMachine,
 	putAsk,
 	type SecretAnswer,
@@ -492,14 +504,18 @@ export interface Filing {
 	readonly released?: () => void;
 	/** How long the daemon waits on Joel, where a test says another. */
 	readonly waitsMs?: number;
+	/** The clock the bounds are kept by, where a test says another. */
+	readonly now?: () => number;
 }
 
 /**
  * Files the ask a want's body says, for the machine it came from, waits
  * on its answer and says how it ended. Nothing is filed, and Joel sees
  * nothing, where the body is no ask, the machine isn't named as a host
- * is, its command may reach a cloud's production, or nothing answers
- * asks here; each says why. The ask is taken back when the wait ends,
+ * is, its command may reach a cloud's production, nothing answers
+ * asks here, the machine already has an ask waiting, or Joel said no to
+ * the same item and command from it within the hour
+ * (room-ask-bounds.ts); each says why. The ask is taken back when the wait ends,
  * however it ends. A wait stopped once Joel had said yes says so, and
  * says the answer where the command had already ended, since by then
  * the item was released whatever the caller went on to do.
@@ -533,20 +549,40 @@ export async function fileRoomAsk(
 	}
 	const folder = join(runtime, "secret-asks");
 	const title = at.quest ? titleSaid(at.quest.title) : undefined;
+	const bounded: Bounded = {
+		runtime,
+		machine: at.machine,
+		now: at.now ?? Date.now,
+	};
+	const what = whatAsked(ask.item, ask.argv);
+	const waits = at.waitsMs ?? WAITS_MS;
 	let id: string;
 	try {
-		id = putAsk(folder, {
-			session: askerSaid(at.session),
-			...(at.quest && title
-				? { quest: { id: askerSaid(at.quest.id), title } }
-				: {}),
-			item: ask.item,
-			why: ask.why,
-			argv: ask.argv,
-			given: ask.given,
-			minutes: ask.minutes,
-			from: at.machine,
-		}).id;
+		const put = await fileWithinBounds(
+			bounded,
+			folder,
+			what,
+			waits + LONGEST_MINUTES * 60 * 1000 + GRACE_MS,
+			() =>
+				putAsk(
+					folder,
+					{
+						session: askerSaid(at.session),
+						...(at.quest && title
+							? { quest: { id: askerSaid(at.quest.id), title } }
+							: {}),
+						item: ask.item,
+						why: ask.why,
+						argv: ask.argv,
+						given: ask.given,
+						minutes: ask.minutes,
+						from: at.machine,
+					},
+					bounded.now,
+				).id,
+		);
+		if ("refused" in put) return refused(put.refused);
+		id = put.filed;
 	} catch (error) {
 		return refused(error instanceof Error ? error.message : String(error));
 	}
@@ -555,7 +591,7 @@ export async function fileRoomAsk(
 			folder,
 			id,
 			at.signal,
-			(at.waitsMs ?? WAITS_MS) + ask.minutes * 60 * 1000 + GRACE_MS,
+			waits + ask.minutes * 60 * 1000 + GRACE_MS,
 		);
 		if (waited.kind === "unanswered") {
 			return {
@@ -568,6 +604,8 @@ export async function fileRoomAsk(
 			waited.kind === "answered" ? waited.answer : answerOf(folder, id);
 		if (answer) {
 			if (answer.state === "ran") at.released?.();
+			// Kept before the ask is taken back, so no re-ask finds neither.
+			if (answer.state === "refused") keepNo(bounded, what);
 			return answerSaid(answer);
 		}
 		// The daemon leaves this mark as it starts the command, on Joel's yes.
@@ -594,6 +632,10 @@ list of words), why, given and minutes. It is put to Joel marked as from
 MACHINE, and its command runs here in an empty folder, this machine's home
 out of reach. One line of JSON says how it ended: state, exit, output
 (the value masked where it shows as it is), cut and why.
+
+A machine has one ask waiting on Joel at a time, and the same item and
+command isn't asked for it again within an hour of his no: either is
+refused here, unseen.
 
   --from MACHINE         the machine the ask came from, as this node knows it
   --session ADDRESS      the asking session's address there

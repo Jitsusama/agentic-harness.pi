@@ -1,0 +1,185 @@
+/**
+ * The two bounds an ask from another machine is held to on the
+ * person's own machine, before a line reaches Joel: one ask waiting
+ * for a machine at a time, and none for the same item and command
+ * within an hour of his no.
+ *
+ * A session holds itself to both where it asks
+ * (extensions/secret-run-workflow), but those live in the session, on
+ * the other machine. Whatever reaches that machine's worker socket can
+ * raise the same want without them, so held only there they bound an
+ * honest session and nothing else: a room gone wrong could fill Joel's
+ * screen with lines, or put the one he refused before him again until
+ * a tired yes. So they are kept here too, by the machine's name as this
+ * machine's node gives it, since the session's address is the other
+ * machine's word.
+ *
+ * What is kept is beside the asks, not among them, in a folder of the
+ * runtime folder the fence lets nothing through to, as it lets nothing
+ * through to the asks: the daemon reads the asks' folder, and nothing
+ * here is for it.
+ */
+
+import { createHash } from "node:crypto";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { isLockHeld, withFileLock } from "../../core/internal/file-lock.ts";
+import { writeWhole } from "../write-whole.ts";
+
+/** How long Joel's no to an item and command stands for a machine. */
+export const NO_STANDS_MS = 60 * 60 * 1000;
+
+/** The most refusals kept for one machine, the newest. */
+const MOST_KEPT = 64;
+
+/** The folder the bounds are kept in, beside the asks' in the runtime folder. */
+const KEPT_IN = "secret-asks-from";
+
+/** Where one machine's asks are bounded. */
+export interface Bounded {
+	/** This account's runtime folder. */
+	readonly runtime: string;
+	/** The machine, as this machine's node names it. */
+	readonly machine: string;
+	/** The clock, in milliseconds. */
+	readonly now: () => number;
+}
+
+/** One machine under one name, since a host's name has no case. */
+function named(machine: string): string {
+	return machine.toLowerCase();
+}
+
+/** An item and command as one short word, so a record names neither. */
+export function whatAsked(item: string, argv: readonly string[]): string {
+	return createHash("sha256")
+		.update(JSON.stringify([item, argv]))
+		.digest("hex");
+}
+
+/**
+ * Whether an ask from the machine is in the asks' folder with no answer
+ * beside it yet, filed no longer ago than `longestMs`, the longest one
+ * waits and runs: past that it is one a killed filing left behind, and
+ * keeps nobody out.
+ */
+function askWaits(asks: string, at: Bounded, longestMs: number): boolean {
+	let names: string[];
+	try {
+		names = readdirSync(asks);
+	} catch {
+		// No folder yet: nothing waits.
+		return false;
+	}
+	for (const name of names) {
+		if (!name.endsWith(".ask.json")) continue;
+		const id = name.slice(0, -".ask.json".length);
+		if (existsSync(join(asks, `${id}.answer.json`))) continue;
+		let said: unknown;
+		try {
+			said = JSON.parse(readFileSync(join(asks, name), "utf8"));
+		} catch {
+			// Taken back as it was read, or not an ask: it isn't waiting.
+			continue;
+		}
+		if (typeof said !== "object" || said === null) continue;
+		const from: unknown = Reflect.get(said, "from");
+		const asked: unknown = Reflect.get(said, "asked_ms");
+		if (typeof from !== "string" || named(from) !== named(at.machine)) continue;
+		if (typeof asked === "number" && at.now() - asked < longestMs) return true;
+	}
+	return false;
+}
+
+/** The file a machine's refusals are kept in. */
+function refusalsFile(at: Bounded): string {
+	return join(at.runtime, KEPT_IN, `${named(at.machine)}.no.json`);
+}
+
+/** A refusal kept: what was asked, and when Joel said no. */
+interface Refusal {
+	readonly what: string;
+	readonly at: number;
+}
+
+/**
+ * The machine's refusals still standing. A file that can't be read says
+ * none: only this writes it, whole, so one that reads wrongly is no
+ * record of Joel's, and holding a machine to it would hold it for good.
+ */
+function standing(at: Bounded): Refusal[] {
+	let said: unknown;
+	try {
+		said = JSON.parse(readFileSync(refusalsFile(at), "utf8"));
+	} catch {
+		return [];
+	}
+	if (!Array.isArray(said)) return [];
+	const now = at.now();
+	return said.filter(
+		(one): one is Refusal =>
+			typeof one === "object" &&
+			one !== null &&
+			typeof one.what === "string" &&
+			typeof one.at === "number" &&
+			// A clock set back leaves a no standing rather than lifting it.
+			now - one.at < NO_STANDS_MS,
+	);
+}
+
+/** Keeps Joel's no to `what` for the machine, from now. */
+export function keepNo(at: Bounded, what: string): void {
+	const kept = [
+		...standing(at).filter((one) => one.what !== what),
+		{ what, at: at.now() },
+	].slice(-MOST_KEPT);
+	writeWhole(refusalsFile(at), JSON.stringify(kept));
+}
+
+/**
+ * Runs `file`, which files the ask, unless the machine has one waiting
+ * or Joel said no to `what` from it within the hour; then says why
+ * instead, with nothing filed. One filing for a machine is judged at a
+ * time, so two sent together can't each find nothing waiting.
+ */
+export async function fileWithinBounds<T>(
+	at: Bounded,
+	asks: string,
+	what: string,
+	longestMs: number,
+	file: () => T,
+): Promise<{ readonly filed: T } | { readonly refused: string }> {
+	const kept = join(at.runtime, KEPT_IN);
+	mkdirSync(kept, { recursive: true, mode: 0o700 });
+	// Made before by something else, it keeps its mode: held to Joel alone.
+	chmodSync(kept, 0o700);
+	try {
+		return await withFileLock(join(kept, named(at.machine)), async () => {
+			if (askWaits(asks, at, longestMs)) {
+				return {
+					refused:
+						"that machine already has an ask waiting on Joel, and one waits at a time",
+				};
+			}
+			if (standing(at).some((one) => one.what === what)) {
+				return {
+					refused:
+						"Joel said no to this item for this command from that machine within the hour",
+				};
+			}
+			return { filed: file() };
+		});
+	} catch (error) {
+		if (!isLockHeld(error)) throw error;
+		return {
+			refused:
+				"that machine's asks are arriving faster than they can be judged one at a time",
+		};
+	}
+}
