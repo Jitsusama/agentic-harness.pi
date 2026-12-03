@@ -157,6 +157,7 @@ import {
 } from "./notice.ts";
 import { piSummaryProvider } from "./pi-summary.ts";
 import { registerCompactionStatus } from "./status.ts";
+import { registerThinkingTrim } from "./trim.ts";
 import { registerIdleWarming } from "./warm.ts";
 
 /** Modes whose runs continue after a compaction and can be resumed. */
@@ -466,6 +467,8 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		expectedOutputTokens: () => summaryOutput ?? DEFAULT_SUMMARY_OUTPUT_TOKENS,
 	});
 	registerFirstHead(pi);
+	// Before warming, so a warm resends a request as it went.
+	registerThinkingTrim(pi);
 	// The turn that paid the first prompt stays in the parent log.
 	pi.events.on(ROLLOVER_CARRY, (data) =>
 		carryFirstPrompt(data, firstTurnTokens),
