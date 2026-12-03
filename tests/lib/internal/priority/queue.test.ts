@@ -390,6 +390,19 @@ describe("the kind of heavy work a command runs", () => {
 			"flock /tmp/l tec build //a:b",
 			"nix shell nixpkgs#git -c tec build //a:b",
 			"nix develop .#x --command tec build //a:b",
+			// Lean 000026 on #2707: options that take no word, or take one
+			// apart, and a wrapper no case held.
+			"flock -n /tmp/l tec build //a:b",
+			"flock -w 5 /tmp/l tec build //a:b",
+			"flock --nonblock /tmp/l tec build //a:b",
+			"systemd-run -u tb --scope tec build //a:b",
+			"systemd-run --user --on-active 5 tec build //a:b",
+			"taskset --cpu-list 0-3 tec build //a:b",
+			"ionice --class 3 tec build //a:b",
+			"chrt -i 0 tec build //a:b",
+			"chrt --idle 0 tec build //a:b",
+			"setsid --wait tec build //a:b",
+			"sudo find . -exec tec build {} +",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -443,6 +456,8 @@ describe("the kind of heavy work a command runs", () => {
 			"xargs mv tec build",
 			"case $t in a) mv tec build;; esac",
 			"nix shell nixpkgs#tec -c tec build --help",
+			// Lean 000026 on #2707, B: only find's -exec runs a command here.
+			"nix-offload there --run -- find . -exec tec build {} +",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
@@ -460,9 +475,17 @@ describe("the kind of heavy work a command runs", () => {
 		expect(kindOf(`nix shell ${many("x")} tec build //a:b`)).toBeUndefined();
 		// Each command within is read to the step's end, so only so many are.
 		expect(kindOf(`cp ${many("$(nix shell")} tec build //a:b`)).toBeUndefined();
+		for (const wrapper of ["taskset", "chrt", "flock", "systemd-run"]) {
+			expect(kindOf(`${wrapper} ${many("--x")}`)).toBeUndefined();
+		}
 		expect(performance.now() - started).toBeLessThan(1000);
 		// 1OGSE7's read of #2696: with an option read two ways, each one
 		// more doubled the time, so forty would never finish.
+		// Lean 000026 on #2707, E: 32 commands within are read, and no more.
+		const within = (count: number) =>
+			Array.from({ length: count }, () => "$(ls x)").join(" ");
+		expect(kindOf(`cp ${within(31)} $(tec build //a:b) out/`)).toBe("build");
+		expect(kindOf(`cp ${within(32)} $(tec build //a:b) out/`)).toBeUndefined();
 		const options = Array.from({ length: 40 }, (_, at) => `--o${at}`);
 		expect(kindOf(`tec ${options.join(" ")} gps .`)).toBeUndefined();
 	});

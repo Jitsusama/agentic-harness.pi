@@ -248,16 +248,25 @@ interface ReadsRuns {
  * as theirs, each with its options and the words those take. sudo's
  * long options that take a word read it apart as well as joined by
  * `=`. A Nix shell runs what follows its `-c`, while `nix-offload`
- * runs it on another machine, so it isn't one (1OGSE7 on #2702).
+ * runs it on another machine, so it isn't one (1OGSE7 on #2702). Of
+ * flock's options only `-w` and `-E` take a word, and long options
+ * read as words of their own (lean 000026 on #2707, A and D).
  */
 const RUNS_NEXT =
-	/^\s*(?:do|then|else|if|elif|while|until|!|\{|`|case\s+\S+\s+in|\(?[^\s()|;&`$]+\)|sudo(?:\s+-[ugCDhprtTU]\s+\S+|\s+--(?:user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout)\s+\S+|\s+-[A-Za-z]+|\s+--[\w-]+(?:=\S+)?)*|command|nohup|exec|setsid(?:\s+-\w+)*|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?|xargs(?:\s+-[adEILnPs]\s*\S+|\s+-[0rtpxoi]+|\s+--[\w-]+(?:=\S+)?)*|stdbuf(?:\s+-[ioe]\s*\S+)*|ionice(?:\s+-[cnp]\s*\S+|\s+-t)*|taskset(?:\s+-\w+)*\s+\S+|chrt(?:\s+-\w+)*\s+\d+|flock(?:\s+-[wEn]\s*\S+|\s+-\w+)*\s+\S+|systemd-run(?:\s+(?:-[pE]|--(?:unit|property|setenv|uid|gid|nice|slice|description|working-directory|machine))\s+\S+|\s+--?[\w-]+(?:=\S+)?)*|nix\s+(?:shell|develop)(?:\s+(?!-c\b|--command\b)\S+)*\s+(?:-c|--command))\s+/;
+	/^\s*(?:do|then|else|if|elif|while|until|!|\{|`|case\s+\S+\s+in|\(?[^\s()|;&`$]+\)|sudo(?:\s+-[ugCDhprtTU]\s+\S+|\s+--(?:user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout)\s+\S+|\s+-[A-Za-z]+|\s+--[\w-]+(?:=\S+)?)*|command|nohup|exec|setsid(?:\s+-[\w-]+)*|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?|xargs(?:\s+-[adEILnPs]\s*\S+|\s+-[0rtpxoi]+|\s+--[\w-]+(?:=\S+)?)*|stdbuf(?:\s+-[ioe]\s*\S+)*|ionice(?:\s+(?:-[cnpPu]|--(?:class|classdata|pid|pgid|uid))\s*\S+|\s+-t|\s+--ignore)*|taskset(?:\s+-[\w-]+)*\s+\S+|chrt(?:\s+-[\w-]+)*\s+\d+|flock(?:\s+(?:-[wE]|--(?:timeout|conflict-exit-code))\s*\S+|\s+-[\w-]+(?:=\S+)?)*\s+\S+|systemd-run(?:\s+(?:-[pEuMH]|--(?:unit|property|setenv|uid|gid|nice|slice|description|working-directory|machine|host|on-[\w-]+|timer-property|path-property|socket-property|service-type))\s+\S+|\s+-[\w-]+(?:=\S+)?)*|nix\s+(?:shell|develop)(?:\s+(?!-c\b|--command\b)\S+)*\s+(?:-c|--command))\s+/;
 
 /**
  * Where a step runs a command within its own, past its program: what
  * find runs on each file it finds, and a substitution's command.
  */
-const RUNS_WITHIN = /\s-(?:exec|execdir|ok|okdir)\s+|\$\(\s*|`\s*/g;
+const RUNS_WITHIN = /(?<found>\s-(?:exec|execdir|ok|okdir)\s+)|\$\(\s*|`\s*/g;
+
+/**
+ * A step whose program is find, the one whose `-exec` runs a command
+ * here: `nix-offload there --run -- find . -exec` runs it on another
+ * machine (lean 000026 on #2707, B).
+ */
+const FINDS = /^(?:\S*\/)?find(?=\s)/;
 
 /**
  * The most commands read within one step, as {@link MOST_PREFIXES} is
@@ -295,9 +304,12 @@ function programRun(step: string): string {
  * `cp $(tec build //a:b) out` do.
  */
 function programsRun(step: string): string[] {
-	const programs = [programRun(step)];
+	const own = programRun(step);
+	const programs = [own];
+	const finds = FINDS.test(own);
 	for (const within of step.matchAll(RUNS_WITHIN)) {
 		if (programs.length > MOST_WITHIN) break;
+		if (within.groups?.found !== undefined && !finds) continue;
 		programs.push(programRun(step.slice(within.index + within[0].length)));
 	}
 	return programs;
