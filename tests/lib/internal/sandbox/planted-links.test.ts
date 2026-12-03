@@ -119,6 +119,10 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 			() => join(repo, ".git", "logs", "refs", "heads", "planted"),
 		],
 		[
+			"the repository's commit graph",
+			() => join(repo, ".git", "objects", "info", "commit-graph"),
+		],
+		[
 			"the repository's branches",
 			() => join(repo, ".git", "refs", "heads", "planted"),
 		],
@@ -175,13 +179,19 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 	);
 
 	it("leaves a git to run where none stands, held to the parts it looked through", () => {
-		const shared = ["logs", "refs", "reftable", "lfs"].map((name) =>
-			join(repo, ".git", name),
-		);
+		const shared = [
+			"objects/info",
+			"objects/pack",
+			"lfs",
+			"reftable",
+			"refs",
+			"logs",
+		].map((name) => join(repo, ".git", name));
 
 		expect(gitRun(cut, ["status"], fenced())).toMatchObject({
 			args: expect.arrayContaining(["status"]),
-			linkless: [own, ...shared],
+			// The tree's own last, looked through nearest git's start.
+			linkless: [...shared, own],
 		});
 		expect(gitRun(repo, ["status"], fenced())).toMatchObject({
 			linkless: shared,
@@ -189,7 +199,7 @@ describe("a link in the parts of a git folder a sandboxed command writes", () =>
 		expect(
 			heldGit(fenced)("git", ["-C", cut, "status"]),
 			"through the look every git of pi's passes",
-		).toMatchObject({ linkless: [own, ...shared] });
+		).toMatchObject({ linkless: [...shared, own] });
 	});
 
 	it("reads a folder that isn't there as holding none", () => {
@@ -226,6 +236,60 @@ function later(run: GitRun): { status: number | null; said: string } {
 	);
 	return { status: ended.status, said: ended.stderr };
 }
+
+// Council 000019 on #2693 (F20): git waits at a pipe it reads until a
+// command writes to it, which can be long after the look.
+describe("a named pipe in the parts of a git folder a sandboxed command writes", () => {
+	it("stops a git of pi's when it is asked for, and one that waited its turn", () => {
+		const run = gitRun(cut, ["status"], fenced());
+
+		const pipe = join(own, "ORIG_HEAD");
+		rmSync(pipe, { force: true });
+		const made = spawnSync("mkfifo", [pipe]).status;
+		const ended = later(run);
+
+		expect(made, "mkfifo").toBe(0);
+		expect(gitRun(cut, ["status"], fenced())).toEqual({
+			top: cut,
+			curable: true,
+			refused: expect.stringContaining(`${pipe} is a named pipe`),
+		});
+		expect(ended.status, ended.said).toBe(126);
+		expect(ended.said).toContain(`${pipe} is a link or a named pipe`);
+	});
+});
+
+// Council 000019 on #2693 (F19, F26): git starts its own tidying
+// behind a commit, which rewrites records and the commit graph through
+// locks that follow a link, long after the look (lab 31 on git 2.56.1).
+describe("a repository git tidies after a commit", () => {
+	it("isn't tidied behind a git of pi's, and is behind git's own", async () => {
+		// The fixture's repositories start none, so this one is told to,
+		// and to wait for it, so none outlives the case.
+		await git(repo, "config", "maintenance.auto", "true");
+		await git(repo, "config", "maintenance.autoDetach", "false");
+		const run = gitRun(cut, ["commit", "-q", "-m", "pi's"], fenced());
+		/** What git says it started as it ran `args`. */
+		const started = (args: readonly string[]) => {
+			const trace = join(home, `trace-${args.length}`);
+			spawnSync("git", args, {
+				cwd: cut,
+				env: { ...bare(), GIT_TRACE: trace },
+			});
+			return readFileSync(trace, "utf8");
+		};
+
+		const pis = started("args" in run ? run.args : ["refused"]);
+		writeFileSync(join(cut, "f"), "again\n");
+		const plain = started(["commit", "-q", "-a", "-m", "git's own"]);
+
+		expect(plain, "git's own, which the case rests on").toContain(
+			"git maintenance run --auto",
+		);
+		expect(pis, "pi's ran as a commit").toContain("commit -q -m");
+		expect(pis).not.toContain("maintenance");
+	});
+});
 
 describe("a git that waits its turn where a sandboxed command writes", () => {
 	it.skipIf(process.getuid?.() === 0)(
@@ -335,19 +399,25 @@ describe("an index that names a path outside the tree", () => {
 		});
 	});
 
-	it.each(["../out/s", ".git/aaa", ".GIT/aaa", "AA/../zz", "AA/./zzz"])(
-		"stops every git of pi's there: %s",
-		(name) => {
-			renamed(join(own, "index"), "AA/out_s", name);
+	it.each([
+		"../out/s",
+		".git/aaa",
+		".GIT/aaa",
+		"AA/../zz",
+		"AA/./zzz",
+		"/abs/pth",
+		"AA//zzzz",
+		"AA/zzzz/",
+	])("stops every git of pi's there: %j", (name) => {
+		renamed(join(own, "index"), "AA/out_s", name);
 
-			for (const words of [["status"], ["diff"], ["commit", "-a", "-m", "m"]]) {
-				expect(gitRun(cut, words, fenced()), words.join(" ")).toEqual({
-					top: cut,
-					refused: expect.stringContaining("leads out of the tree"),
-				});
-			}
-		},
-	);
+		for (const words of [["status"], ["diff"], ["commit", "-a", "-m", "m"]]) {
+			expect(gitRun(cut, words, fenced()), words.join(" ")).toEqual({
+				top: cut,
+				refused: expect.stringContaining("leads out of the tree"),
+			});
+		}
+	});
 
 	// 85PKB2's gate on #2693: a gitlink reaches pi whatever its name.
 	it("stops every git of pi's where a gitlink is named into a git folder", async () => {
@@ -361,8 +431,21 @@ describe("an index that names a path outside the tree", () => {
 		});
 	});
 
-	it.each(["..a/outs", ".gitx/ab", ".g/out_s", "AA/.gi/s", "AA/...zz"])(
-		"leaves a git to run where a name only looks like one: %s",
+	// Council 000019 on #2693 (F7, F13): a wrong refusal here stops
+	// every git in the repository.
+	it.each([
+		"..a/outs",
+		".gitx/ab",
+		".g/out_s",
+		"AA/.gi/s",
+		"AA/...zz",
+		".gitkeep",
+		".env/abc",
+		"a\nb/cdef",
+		"a\tb/cdef",
+		"caf\xe9/abc",
+	])(
+		"leaves a git to run where a name only looks like one, or is odd: %j",
 		(name) => {
 			renamed(join(own, "index"), "AA/out_s", name);
 

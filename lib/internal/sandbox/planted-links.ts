@@ -17,11 +17,20 @@
  * runs only where none stands, and a git that waits its turn in the
  * machine's queue looks again as its turn comes
  * (`../priority/linkless-git.sh`). What is left open is a link made
- * between the last look and git's own opening of the file. Objects
- * aren't looked through: git writes each under a name of its own
- * choosing, through a file it makes beside it. A folder that can't be
- * listed is refused like a link, since git opens a file in it by name
- * all the same.
+ * between the last look and git's own opening of the file. A folder
+ * that can't be listed is refused like a link, since git opens a file
+ * in it by name all the same.
+ *
+ * A named pipe is refused too. Git waits at one it reads, such as the
+ * tree's `HEAD`, until a command writes to it, and that command can
+ * make its link first: the look would be long past (council 000019 on
+ * #2693, F20).
+ *
+ * Of a repository's objects only `info` and `pack` are looked
+ * through, where git writes files by fixed names through a lock that
+ * follows a link, as it does the commit graph (F19). An object itself
+ * git writes under a name of its own choosing, through a file it
+ * makes beside it, and the folders of those aren't looked through.
  */
 
 import { type Dirent, lstatSync, readdirSync } from "node:fs";
@@ -37,12 +46,15 @@ const MOST = 200_000;
 
 /**
  * The parts of the repository's own git folder `git` a sandboxed
- * command writes, but for its objects and the resolutions git records,
- * which no git of pi's replays: what the fence lends there
- * (`GIT_WRITTEN` in `fence.ts`).
+ * command writes where git writes by fixed names: what the fence
+ * lends there (`GIT_WRITTEN` in `fence.ts`), but for the objects
+ * themselves and the resolutions git records, which no git of pi's
+ * replays.
  */
 export const lentOf = (git: string): readonly string[] =>
-	["logs", "refs", "reftable", "lfs"].map((name) => join(git, name));
+	["objects/info", "objects/pack", "lfs", "reftable", "refs", "logs"].map(
+		(name) => join(git, name),
+	);
 
 /** Whether `error` says nothing stands there. */
 const gone = (error: unknown) => {
@@ -50,39 +62,56 @@ const gone = (error: unknown) => {
 	return code === "ENOENT" || code === "ENOTDIR";
 };
 
+/** What the look found that git mustn't start beside. */
+export type Planted =
+	| { readonly link: string }
+	| { readonly pipe: string }
+	| { readonly unread: string };
+
+/** What stands at `path` that git mustn't start beside, if it is such a thing. */
+function plantedAt(
+	path: string,
+	is: { isSymbolicLink(): boolean; isFIFO(): boolean },
+): Planted | undefined {
+	if (is.isSymbolicLink()) return { link: path };
+	return is.isFIFO() ? { pipe: path } : undefined;
+}
+
 /**
- * The first link found in `folders` or under them, a folder that is
- * one itself, or what couldn't be looked through; nothing where no
- * link stands. A folder that isn't there holds none.
+ * The first link or named pipe found in `folders` or under them, a
+ * folder that is one itself, or what couldn't be looked through;
+ * nothing where none stands. A folder that isn't there holds none.
+ * The folders are looked through in the order given, so the last is
+ * the one seen nearest git's start.
  */
-export function plantedLink(
-	folders: readonly string[],
-): { readonly link: string } | { readonly unread: string } | undefined {
-	const waiting: string[] = [];
-	for (const folder of folders) {
-		try {
-			const stat = lstatSync(folder);
-			if (stat.isSymbolicLink()) return { link: folder };
-			if (stat.isDirectory()) waiting.push(folder);
-		} catch (error) {
-			if (!gone(error)) return { unread: folder };
-		}
-	}
+export function plantedLink(folders: readonly string[]): Planted | undefined {
 	let seen = 0;
-	for (let folder = waiting.pop(); folder; folder = waiting.pop()) {
-		let entries: Dirent[];
+	for (const root of folders) {
+		const waiting: string[] = [];
 		try {
-			entries = readdirSync(folder, { withFileTypes: true });
+			const stat = lstatSync(root);
+			const planted = plantedAt(root, stat);
+			if (planted !== undefined) return planted;
+			if (stat.isDirectory()) waiting.push(root);
 		} catch (error) {
-			if (gone(error)) continue;
-			return { unread: folder };
+			if (!gone(error)) return { unread: root };
 		}
-		seen += entries.length;
-		if (seen > MOST) return { unread: folder };
-		for (const entry of entries) {
-			const path = join(folder, entry.name);
-			if (entry.isSymbolicLink()) return { link: path };
-			if (entry.isDirectory()) waiting.push(path);
+		for (let folder = waiting.pop(); folder; folder = waiting.pop()) {
+			let entries: Dirent[];
+			try {
+				entries = readdirSync(folder, { withFileTypes: true });
+			} catch (error) {
+				if (gone(error)) continue;
+				return { unread: folder };
+			}
+			seen += entries.length;
+			if (seen > MOST) return { unread: folder };
+			for (const entry of entries) {
+				const path = join(folder, entry.name);
+				const planted = plantedAt(path, entry);
+				if (planted !== undefined) return planted;
+				if (entry.isDirectory()) waiting.push(path);
+			}
 		}
 	}
 	return undefined;
