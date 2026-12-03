@@ -238,4 +238,14 @@ describe("the mesh on screen", () => {
 		expect(content).not.toContain(ADVISORY);
 		expect(content.endsWith(ASKS.finding)).toBe(true);
 	});
+
+	// The same words follow a delivery that started a turn as one that
+	// waited for it, so they claim neither (PUR3W9, 2 December).
+	it("says nothing of whether an fyi or a finding waited for a turn", () => {
+		// Pinned whole, since no list of words rules out every claim.
+		expect(ASKS.fyi).toBe("An fyi: context only. No reply and no action.");
+		expect(ASKS.finding).toBe(
+			"A finding: if you own what it is about, check it against the source before you act on it, then note it in your plan or journal and act on it as your work allows; if you do not own it, let it go. No reply.",
+		);
+	});
 });

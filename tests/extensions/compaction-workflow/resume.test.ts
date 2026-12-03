@@ -1,9 +1,9 @@
 /**
  * A run the compaction interrupted resumes as a prompt, wired up.
  *
- * pi starts a run from `sendMessage(..., { triggerTurn: true })`
- * without emitting `before_agent_start`, so that run is built on the
- * base system prompt: none of what extensions append there (the
+ * pi 0.87.1 started a run from `sendMessage(..., { triggerTurn: true })`
+ * without emitting `before_agent_start` (1.4.0 and 1.6.1 emit it), so
+ * that run was built on the base system prompt: none of what extensions append there (the
  * resident conventions, the loaded quest) reaches it. Measured on pi
  * 0.87.1, the resumed request's system prompt was 4,813 characters
  * shorter, missing every captured rule, and the next typed message put

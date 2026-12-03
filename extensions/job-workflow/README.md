@@ -81,9 +81,11 @@ when nothing else is under way:
   a second prompt then leaves a run Escape cannot stop. The outbox
   marks that window itself, for at most 30 seconds.
 
-It does not use a custom message with `triggerTurn`, because pi starts
-that run without `before_agent_start`, so it would go out on the base
-system prompt and rewrite the whole cache twice.
+It does not use a custom message with `triggerTurn`, because pi 0.87.1
+started that run without `before_agent_start`, so it went out on the
+base system prompt and rewrote the whole cache twice. pi 1.4.0 and 1.6.1
+run the hook for it too; the outbox keeps the prompt path, whose
+moments below it was built around.
 
 Everything ready goes in one message, which opens with a line saying
 nobody typed it and tags each result with its id, as `[j1]`. Older
