@@ -1,4 +1,10 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,6 +12,7 @@ import {
 	cacheDir,
 	configDir,
 	dataDir,
+	MACHINE_DISK,
 	questsDir,
 	type RoomDisk,
 	sessionsDir,
@@ -282,23 +289,23 @@ describe("workDir", () => {
 	});
 
 	/**
-	 * A room whose folders all stand, its home on device `home` at inode
-	 * `inode`, with links at `links`.
+	 * A room whose folders all stand, its home on device `home`, with
+	 * links at `links`, for the lane whose id is `id`.
 	 */
 	const room = (
 		home: number,
 		folders = true,
 		links: readonly string[] = [],
-		inode = 7,
+		id = "lane-a",
 	): RoomDisk => ({
 		deviceOf: (path) =>
 			path === "/world" ? 2064 : path === homedir() ? home : undefined,
 		isFolder: (path) =>
 			folders && ["/world/world.git/objects", "/world/trees"].includes(path),
 		stands: (path) => links.includes(path),
-		keyOf: (path) => (path === homedir() ? `${home}-${inode}` : undefined),
+		laneId: () => id,
 	});
-	const lane = "/world/trees/.pi-work/2050-7";
+	const lane = "/world/trees/.pi-work/lane-a";
 	const own = join(
 		homedir(),
 		".local",
@@ -312,11 +319,32 @@ describe("workDir", () => {
 		expect(workDir(room(2050), 1001)).toBe(lane);
 	});
 
-	it("gives each lane's home a folder of its own, so no lane is handed another's tree", () => {
-		expect(workDir(room(2050, true, [], 8), 1001)).toBe(
-			"/world/trees/.pi-work/2050-8",
+	it("gives each lane a folder of its own, so no lane is handed another's tree", () => {
+		expect(workDir(room(2050, true, [], "lane-b"), 1001)).toBe(
+			"/world/trees/.pi-work/lane-b",
 		);
-		expect(workDir(room(2051), 1001)).toBe("/world/trees/.pi-work/2051-7");
+	});
+
+	it("keeps the lane's id in its home, the same at every ask", () => {
+		const state = mkdtempSync(join(tmpdir(), "lane-id-"));
+		process.env.XDG_STATE_HOME = state;
+		try {
+			const disk = { ...room(2050), laneId: MACHINE_DISK.laneId };
+			const first = workDir(disk, 1001);
+
+			expect(first).toMatch(/^\/world\/trees\/\.pi-work\/[0-9a-f-]{36}$/);
+			expect(workDir(disk, 1001), "the same id again").toBe(first);
+			expect(
+				readFileSync(join(stateDir("work"), "lane-id"), "utf8").trim(),
+				"kept beside the records",
+			).toBe(first.split("/").at(-1));
+		} finally {
+			rmSync(state, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps it at home when the lane has no id to name its folder by", () => {
+		expect(workDir({ ...room(2050), laneId: () => undefined }, 1001)).toBe(own);
 	});
 
 	it("keeps it at home where a link stands for the work folder, the lane's or its trees", () => {

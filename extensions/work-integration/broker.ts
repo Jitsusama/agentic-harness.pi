@@ -43,7 +43,7 @@ import {
 	listTreeProviders,
 	registerTreeProvider,
 } from "../../lib/core/work/register.ts";
-import { stateDir } from "../../lib/internal/paths.ts";
+import { inRoomWork, stateDir } from "../../lib/internal/paths.ts";
 import {
 	inWorldTree,
 	QUEUED_LIMIT_MS,
@@ -75,11 +75,13 @@ export function treeDir(): string {
  * bash tool's does, on a clock that counts the wait.
  */
 export function registerBuiltinTreeProviders(_pi: ExtensionAPI): void {
+	const stateDir = treeDir();
 	registerTreeProvider(
 		createGitTreeProvider({
 			exec: treeExec(),
 			execFor: treeExec,
-			stateDir: treeDir(),
+			stateDir,
+			confined: inRoomWork(stateDir),
 		}),
 	);
 }

@@ -37,7 +37,15 @@
  * responsible for `mkdir -p` when they first write.
  */
 import { execFileSync } from "node:child_process";
-import { lstatSync, readdirSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { realmSegments } from "./machine/realm.ts";
@@ -359,12 +367,18 @@ export interface RoomDisk {
 	readonly isFolder: (path: string) => boolean;
 	/** Whether anything, a link to nothing included, stands at `path`. */
 	readonly stands: (path: string) => boolean;
-	/** What names the folder at `path` while it stands, as its device and inode. */
-	readonly keyOf: (path: string) => string | undefined;
+	/**
+	 * The lane's own id, kept in its home's state folder, which fenced
+	 * commands can't write, and made there the first time it is asked.
+	 */
+	readonly laneId: () => string | undefined;
 }
 
+/** A lane id as {@link RoomDisk.laneId} makes it. */
+const LANE_ID = /^[0-9a-f-]{36}$/;
+
 /** The machine's own disk, read as {@link RoomDisk} says. */
-const MACHINE_DISK: RoomDisk = {
+export const MACHINE_DISK: RoomDisk = {
 	deviceOf: (path) => {
 		try {
 			return statSync(path, { throwIfNoEntry: false })?.dev;
@@ -389,10 +403,18 @@ const MACHINE_DISK: RoomDisk = {
 			return true;
 		}
 	},
-	keyOf: (path) => {
+	laneId: () => {
+		const file = join(stateDir("work"), "lane-id");
 		try {
-			const found = statSync(path, { throwIfNoEntry: false });
-			return found === undefined ? undefined : `${found.dev}-${found.ino}`;
+			mkdirSync(stateDir("work"), { recursive: true });
+			writeFileSync(file, `${randomUUID()}\n`, { flag: "wx" });
+		} catch {
+			// Already made, by this lane's own earlier ask; or it can't be,
+			// and the read below finds no id, so the home keeps the trees.
+		}
+		try {
+			const id = readFileSync(file, "utf8").trim();
+			return LANE_ID.test(id) ? id : undefined;
 		} catch {
 			// Unreadable: nothing to name the lane's own folder by.
 			return undefined;
@@ -404,14 +426,15 @@ const MACHINE_DISK: RoomDisk = {
  * The folder the work tool cuts its trees under: the folder
  * `PI_WORK_ROOT` names; else, on a cloud room whose home lies off the
  * room's disk (in memory, on rooms before c60k), the room's
- * {@link ROOM_WORK}, in a folder of the lane's own named for its home,
+ * {@link ROOM_WORK}, in a folder of the lane's own named by its id,
  * so a lane's trees and unpushed commits outlive it and its memory
  * (PUR3W9, 2 December: 5B95A0DA's two commits went with its home at
  * 00:32Z); else the work tool's own state folder. A tree's name says
  * only what it is, so lanes sharing one folder would be handed each
- * other's trees; named for the home that holds its records, a lane's
- * folder holds only the trees those records name (1OGSE7's round 000027,
- * 2 December).
+ * other's trees; named by an id kept beside the records, a lane's folder
+ * holds only the trees those records name (1OGSE7's round 000027, 2
+ * December). A home's device and inode would not do: a memory home's
+ * come back for the next lane once it is gone (round 000032).
  *
  * Only the trees move. The records of them, the sweep's lock, status and
  * log stay in the state folder, which the fence lays read-only: in
@@ -444,7 +467,7 @@ function roomWorkRoot(
 	if (home === undefined || room === undefined || home === room) {
 		return undefined;
 	}
-	const key = disk.keyOf(homedir());
+	const key = disk.laneId();
 	if (key === undefined) return undefined;
 	const lane = join(ROOM_WORK, key);
 	// A link where the work folder or its trees go could aim pi's writes
@@ -454,6 +477,14 @@ function roomWorkRoot(
 		if (disk.stands(path) && !disk.isFolder(path)) return undefined;
 	}
 	return lane;
+}
+
+/**
+ * Whether `path` lies in a room's work folder, where fenced commands can
+ * write, so a cut through it must lead through no link.
+ */
+export function inRoomWork(path: string): boolean {
+	return path.startsWith(`${ROOM_WORK}/`);
 }
 
 /**

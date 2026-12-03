@@ -17,7 +17,7 @@
 
 import { readdirSync, realpathSync } from "node:fs";
 import { statfs } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { displayPath } from "../../../ui/path.ts";
 import { type Exec, run } from "../../exec/index.ts";
 import { withoutCredentials } from "../../remote/index.ts";
@@ -314,33 +314,52 @@ const FULL_COMMIT = /^[0-9a-f]{40}$/i;
  * could swap a link in to aim pi's next cut anywhere the worker can
  * write (ISXEG8 on #2660, 2 December).
  */
-function rootKeeper(stateDir: string): {
+function rootKeeper(
+	stateDir: string,
+	confined: boolean,
+): {
 	moved: () => string | undefined;
-	saw: () => void;
 } {
-	let seen = realOf(stateDir);
+	// A confined state directory must lead to itself, every level a real
+	// folder; any other is held to where it led as the provider was
+	// made, at registration, so no cut trusts what it finds at its own
+	// first sight.
+	const kept = confined ? stateDir : leadsTo(stateDir);
 	return {
 		moved: () => {
-			const now = realOf(stateDir);
-			if (now === undefined) return undefined;
-			seen ??= now;
-			return now === seen
+			const now = leadsTo(stateDir);
+			if (typeof kept !== "string") return kept.refused;
+			if (typeof now !== "string") return now.refused;
+			return now === kept
 				? undefined
-				: `${displayPath(stateDir)} now leads to ${now}, not to ${seen} where its trees were cut, so nothing is cut through it. Put the folder back as it was, or start the session again.`;
-		},
-		saw: () => {
-			seen ??= realOf(stateDir);
+				: `${displayPath(stateDir)} now leads to ${now}, not to ${kept} where its trees go, so nothing is cut through it. Put the folder back as it was, or start the session again.`;
 		},
 	};
 }
 
-/** Where `path` really leads, or nothing while it isn't there. */
-function realOf(path: string): string | undefined {
-	try {
-		return realpathSync(path);
-	} catch {
-		// Not there yet: git makes it with the first tree.
-		return undefined;
+/**
+ * Where `path` really leads: the real path of its nearest folder that
+ * is there, with the rest of it, since git makes the state directory
+ * with the first tree. Anything but a missing path refuses.
+ */
+function leadsTo(path: string): string | { refused: string } {
+	const rest: string[] = [];
+	for (let at = path; ; at = dirname(at)) {
+		try {
+			return join(realpathSync(at), ...rest);
+		} catch (error) {
+			const missing =
+				error instanceof Error &&
+				"code" in error &&
+				error.code === "ENOENT" &&
+				dirname(at) !== at;
+			if (!missing) {
+				return {
+					refused: `Where ${displayPath(path)} leads can't be read, so nothing is cut there: ${error instanceof Error ? error.message : String(error)}.`,
+				};
+			}
+			rest.unshift(basename(at));
+		}
 	}
 }
 
@@ -418,6 +437,12 @@ export function createGitTreeProvider(deps: {
 	execFor?: (signal: AbortSignal) => Exec;
 	stateDir: string;
 	/**
+	 * Whether the state directory must really lead to itself, through no
+	 * link, at every cut: where fenced commands can write its folders, as
+	 * on a cloud room, so none can swap one in to aim a cut elsewhere.
+	 */
+	confined?: boolean;
+	/**
 	 * Whether each tree under the state directory is a subvolume of its
 	 * own. On btrfs, every file under one subvolume shares its tree lock
 	 * and log, so builds in a tree beside Joel's files held up an app's
@@ -427,7 +452,7 @@ export function createGitTreeProvider(deps: {
 	subvolumes?: (stateDir: string) => Promise<boolean>;
 }): TreeProvider {
 	const subvolumes = deps.subvolumes ?? onBtrfs;
-	const root = rootKeeper(deps.stateDir);
+	const root = rootKeeper(deps.stateDir, deps.confined === true);
 	const execOf = (signal: AbortSignal | undefined): Exec =>
 		signal !== undefined && deps.execFor !== undefined
 			? deps.execFor(signal)
@@ -618,7 +643,6 @@ export function createGitTreeProvider(deps: {
 			const add = () =>
 				exec("git", ["-C", source.path, "worktree", "add", ...at]);
 			let cut = await add();
-			root.saw();
 			// A tree set aside from under this checkout leaves git's entry for
 			// it naming a folder that is no longer there, locked too when a
 			// killed cut left it, and git then refuses the name. That one

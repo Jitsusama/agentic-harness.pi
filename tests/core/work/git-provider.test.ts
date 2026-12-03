@@ -14,6 +14,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -454,12 +455,40 @@ describe("createGitTreeProvider", () => {
 			symlinkSync(join(top, "swapped"), stateDir);
 
 			await expect(provider.ensure(worktree())).rejects.toThrow(
-				/now leads to .*swapped.*, not to .*first.* where its trees were cut/,
+				/now leads to .*swapped.*, not to .*first.* where its trees go/,
 			);
 			expect(
 				calls.filter((call) => call.args.includes("add")),
 				"nothing more was cut",
 			).toHaveLength(cuts);
+		} finally {
+			rmSync(top, { recursive: true, force: true });
+		}
+	});
+
+	it("refuses a confined cut through a link planted before its first, and cuts once none stands", async () => {
+		const top = realpathSync(mkdtempSync(join(tmpdir(), "git-provider-lane-")));
+		try {
+			mkdirSync(join(top, "lane"));
+			mkdirSync(join(top, "elsewhere"));
+			const stateDir = join(top, "lane", "trees");
+			symlinkSync(join(top, "elsewhere"), stateDir);
+			const { exec, calls } = fakeExec(ok);
+			const provider = createGitTreeProvider({
+				exec,
+				stateDir,
+				confined: true,
+				subvolumes: async () => false,
+			});
+
+			await expect(provider.ensure(snapshot())).rejects.toThrow(
+				/now leads to .*elsewhere/,
+			);
+			expect(addition(calls), "nothing cut").toBeUndefined();
+
+			rmSync(stateDir);
+			await provider.ensure(snapshot());
+			expect(addition(calls), "cut where nothing stands yet").toBeDefined();
 		} finally {
 			rmSync(top, { recursive: true, force: true });
 		}
