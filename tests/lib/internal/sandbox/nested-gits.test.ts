@@ -42,6 +42,7 @@ import {
 	type GitRules,
 	gitRun,
 	guardedExec,
+	NOT_REPLAYED,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 import {
@@ -73,8 +74,11 @@ afterEach(() => {
 
 const fenced = (): GitRules => ({ home, fenced: true, trees });
 
-/** What a held git is given first where it enters no repository. */
-const ALONE = ["-c", "core.fsmonitor=false", ...NOT_ENTERED];
+/** What every held git is given first (`replayed-git.test.ts`). */
+const GIVEN = ["-c", "core.fsmonitor=false", ...NOT_REPLAYED];
+
+/** And where it enters no repository. */
+const ALONE = [...GIVEN, ...NOT_ENTERED];
 
 /** And where a submodule's folder stands empty, which a stash would enter. */
 const HOLLOW = [...ALONE, ...NOT_STASHED];
@@ -382,7 +386,7 @@ describe("a submodule as git checks one out", () => {
 		await submodule(repo, "sub");
 
 		expect(gitRun(repo, ["status"], fenced())).toEqual({
-			args: ["-c", "core.fsmonitor=false", "status"],
+			args: [...GIVEN, "status"],
 		});
 	});
 
@@ -394,13 +398,7 @@ describe("a submodule as git checks one out", () => {
 			gitDir === join(repo, ".git") ? ["sub", "shut/"] : [];
 
 		expect(gitRun(repo, ["fetch"], fenced(), list)).toEqual({
-			args: [
-				"-c",
-				"core.fsmonitor=false",
-				...NOT_ENTERED,
-				...KEPT_CLOSED,
-				"fetch",
-			],
+			args: [...ALONE, ...KEPT_CLOSED, "fetch"],
 		});
 	});
 
@@ -548,7 +546,7 @@ describe("a submodule as git checks one out", () => {
 		}
 		writeFileSync(join(repo, "sub", ".git"), "gitdir: ../.git/modules/sub\n");
 		expect(gitRun(repo, ["status"], fenced()), "as git writes it").toEqual({
-			args: ["-c", "core.fsmonitor=false", "status"],
+			args: [...GIVEN, "status"],
 		});
 	});
 
