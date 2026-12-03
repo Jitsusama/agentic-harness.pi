@@ -36,6 +36,11 @@
  * Each of git's files is read only when plain and without waiting,
  * since a fenced command chooses what stands at a tree's `.git`, and a
  * fifo there would hold every git pi runs and reclaim's survey.
+ *
+ * Long because it makes one decision, where pi's git may run and as
+ * what, from one reading of the folder: a checkout, a tree and a
+ * room's repository are told apart by the same facts, and the reading
+ * ahead and the held run are that decision asked two more ways.
  */
 
 import { lstatSync, realpathSync, statSync } from "node:fs";
@@ -59,6 +64,9 @@ import {
 import { landsAt } from "./leads-to.ts";
 import {
 	commandOf,
+	entersRegardless,
+	type Gitlinks,
+	keptAhead,
 	keptOut,
 	NOT_ENTERED,
 	nestedGits,
@@ -307,19 +315,29 @@ function outside(args: readonly string[]): GitRun {
  * `args` as git runs them outside the fence in `outer`, a repository
  * sandboxed commands write in: only where git would start in no
  * repository inside it but a submodule the fence keeps
- * (`nested-gits.ts`), and told to enter none where it holds none.
- * `given` is what that git is given first.
+ * (`nested-gits.ts`), and told to enter none where it holds none or
+ * one's folder stands empty. A command that enters every submodule
+ * whatever it is told isn't run where a folder stands empty, which a
+ * sandboxed command could fill before git starts. `given` is what
+ * that git is given first.
  */
 function alone(
 	outer: Outer,
 	args: readonly string[],
+	list: Gitlinks | undefined,
 	given: readonly string[] = OUTSIDE_SETTINGS,
 ): GitRun {
-	const nested = nestedGits(outer);
+	const nested = nestedGits(outer, list);
 	if ("refused" in nested) {
 		return nested.curable
 			? { top: outer.top, refused: nested.refused, curable: true }
 			: { top: outer.top, refused: nested.refused };
+	}
+	if (nested.unfilled && entersRegardless(args)) {
+		return {
+			top: outer.top,
+			refused: `${outer.top} holds a submodule's folder that stands empty, which a sandboxed command could fill with a repository of its own before git starts, and this git enters every submodule whatever it is told, so pi won't run it there outside the sandbox. Run it as a command of your own, inside the sandbox.`,
+		};
 	}
 	const told = keptOut(args, nested.empty, nested.entered);
 	return {
@@ -354,6 +372,7 @@ function unguarded(
 	args: readonly string[],
 	named: readonly string[],
 	root: string,
+	list: Gitlinks | undefined,
 	outer?: Outer,
 ): GitRun {
 	if (commandOf(args) === "push") {
@@ -372,7 +391,7 @@ function unguarded(
 	const run =
 		outer === undefined
 			? { args: [...aside.args, ...all] }
-			: alone(outer, all, aside.args);
+			: alone(outer, all, list, aside.args);
 	return "refused" in run
 		? run
 		: { ...run, settled: { git, print: aside.print } };
@@ -506,12 +525,14 @@ function whatToDo(git: string, home: string): string {
  * How git may run `args` in `folder` for pi, outside the fence: as
  * asked, with a tree's own git folder and working folder named
  * outright, or not at all, saying why. A caller that names the git
- * folder itself has chosen it, so its arguments go as they are.
+ * folder itself has chosen it, so its arguments go as they are. `list`
+ * reads an index's gitlinks in git's place, for a reading ahead.
  */
 export function gitRun(
 	folder: string,
 	args: readonly string[],
 	rules: GitRules,
+	list?: Gitlinks,
 ): GitRun {
 	if (args.some((arg) => arg === "--git-dir" || arg.startsWith("--git-dir="))) {
 		return outside(args);
@@ -565,6 +586,7 @@ export function gitRun(
 					absorbs: true,
 				},
 				args,
+				list,
 			);
 		}
 		// Named outright, as a tree's is: left to find a repository for
@@ -580,6 +602,7 @@ export function gitRun(
 			args,
 			named,
 			rules.room ?? ROOM_ROOT,
+			list,
 			bare ? undefined : { top: found.top, gitDir: found.git, naming: named },
 		);
 	}
@@ -622,15 +645,64 @@ export function gitRun(
 	// lanes run none, and the work tool's push is theirs (council 000004,
 	// F75).
 	return guarded || !rules.fenced
-		? alone(outer, [...named, ...args])
+		? alone(outer, [...named, ...args], list)
 		: unguarded(
 				found.top,
 				tree.gitDir,
 				args,
 				named,
 				rules.room ?? ROOM_ROOT,
+				list,
 				outer,
 			);
+}
+
+/** How many indexes are read ahead for one git: the repository's and its submodules', one inside another. */
+const READ_AHEAD = 8;
+
+/**
+ * Reads ahead, off pi's loop, each index `gitRun` would list for this
+ * git, so its look that follows finds them kept: listing a large index
+ * takes seconds, and that look is made on the one loop every session
+ * of this process shares (council 000002 on #2670, F5, F26, F33). It
+ * settles nothing: `gitRun` still looks and judges, and lists for
+ * itself whatever this didn't keep.
+ */
+async function readAhead(
+	folder: string,
+	args: readonly string[],
+	rules: GitRules,
+): Promise<void> {
+	try {
+		for (let read = 0; read < READ_AHEAD; read++) {
+			const wanted: { gitDir: string; naming: readonly string[] }[] = [];
+			gitRun(folder, args, rules, (naming, gitDir) => {
+				wanted.push({ gitDir, naming });
+				return undefined;
+			});
+			const [next] = wanted;
+			if (next === undefined) return;
+			if (!(await keptAhead(next.gitDir, next.naming))) return;
+		}
+	} catch {
+		// The look that follows reads for itself.
+	}
+}
+
+/**
+ * What a git pi runs and waits for is given first: its indexes read
+ * ahead ({@link readAhead}), from `cwd` or pi's own folder under the
+ * rules `rules` gives at each call. Any other program waits for
+ * nothing.
+ */
+export function aheadOfGit(
+	rules: () => GitRules,
+	cwd?: string,
+): (command: string, args: readonly string[]) => Promise<void> {
+	return async (command, args) => {
+		if (command !== "git") return;
+		await readAhead(standsIn(cwd, args), args, rules());
+	};
 }
 
 /**
@@ -645,6 +717,14 @@ export function refusedIn(folder: string, rules: GitRules): string | undefined {
 
 /** The exit code a refused git answers with, as a shell's for a command it won't run. */
 export const GIT_REFUSED = 126;
+
+/**
+ * The folder a git pi runs stands in: the one `args` name from `cwd`,
+ * or from pi's own folder where a call names none.
+ */
+function standsIn(cwd: string | undefined, args: readonly string[]): string {
+	return gitFolder(cwd ?? process.cwd(), args);
+}
 
 /**
  * The folder git would run in for `args`, each leading `-C` taken in
@@ -675,9 +755,11 @@ export function guardedExec(
 	cwd?: string,
 ): Exec {
 	const held = heldGit(rules, cwd);
-	return (command, args) => {
+	const ahead = aheadOfGit(rules, cwd);
+	return async (command, args) => {
+		await ahead(command, args);
 		const hold = held(command, args);
-		if ("refused" in hold) return Promise.resolve(hold.refused);
+		if ("refused" in hold) return hold.refused;
 		return exec(command, [...hold.args]);
 	};
 }
@@ -713,7 +795,7 @@ export function heldGit(
 ): (command: string, args: readonly string[]) => Held {
 	return (command, args) => {
 		if (command !== "git") return { args };
-		const run = gitRun(gitFolder(cwd ?? process.cwd(), args), args, rules());
+		const run = gitRun(standsIn(cwd, args), args, rules());
 		if ("refused" in run) {
 			return {
 				refused: { code: GIT_REFUSED, stdout: "", stderr: run.refused },

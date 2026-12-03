@@ -12,7 +12,7 @@ import type { Peer } from "../../../lib/mesh/peer.ts";
 import type { Presence } from "../../../lib/mesh/presence.ts";
 import type { Reader } from "../../../lib/mesh/thread.ts";
 import { type Refusal, refusedNotes } from "../refusals.ts";
-import { WANTING } from "./said.ts";
+import { wantingOf } from "./said.ts";
 
 /**
  * The peers' home groups among `groups` that no session in this mesh
@@ -118,7 +118,7 @@ export function reach(
 			address !== undefined &&
 			one.addresses.some((each) => addressed.includes(homeOf(each)))
 			? [
-					`${address} (${WANTING[one.wants.kind]} since ${clock({ at: one.wants.since })})`,
+					`${address} (${wantingOf(one.wants)} since ${clock({ at: one.wants.since })})`,
 				]
 			: [];
 	});

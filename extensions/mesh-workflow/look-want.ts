@@ -13,7 +13,8 @@
  * One want stands per kind (wants.ts), so a look raised while a gate's
  * approval waits says the newer of the two until one is answered, then
  * the other again. A look that takes the person's own words takes them
- * here too.
+ * here too. The want's ask carries the look itself, what it opens and
+ * its title, so a launcher can draw it as a look.
  */
 
 import { sessionCell } from "../../lib/core/session/index.ts";
@@ -30,6 +31,9 @@ export const SEEN = "seen";
 
 /** The customType of the message telling a session the person's pick. */
 export const LOOK_PICKED = "mesh-look-picked";
+
+/** What a look's want says opens with, before the look's title. */
+export const LOOK_SAID = "Look: ";
 
 /** The parts of a look said in the want's whole ask, before what opens. */
 const LOOK_LINES = ["happened", "matters"] as const;
@@ -139,11 +143,18 @@ export function raiseLook(
 	// Taken only once the person answers, long after the raise returned.
 	const lower: () => void = wants.raise(
 		"approval",
-		`Look: ${look.title}`,
+		`${LOOK_SAID}${look.title}`,
 		new Date(),
 		{
 			choices: choicesOf(look),
 			...(look.wants?.words === true ? { allowOther: true } : {}),
+			// The look itself, so a launcher draws it as one (Y2YBTS).
+			look: {
+				kind: look.kind,
+				target: look.target,
+				title: look.title,
+				...(thread === undefined ? {} : { thread }),
+			},
 			take(given) {
 				// Told before it is lowered, so a pick that can't be told leaves
 				// the want standing to be answered again.

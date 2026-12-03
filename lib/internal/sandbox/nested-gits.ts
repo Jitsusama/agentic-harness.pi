@@ -27,24 +27,45 @@
  * reading that differs from git's is a way through.
  *
  * The look and git's start are two moments, and a command can put a
- * repository there between them. That is narrowed, not closed. Where
- * nothing is entered git is told not to go looking (`NOT_ENTERED`); a
+ * repository there between them, in a folder that stood empty. So git
+ * enters a submodule only where none stands empty, at any depth
+ * (`unfilled`); elsewhere
+ * it is told not to go looking (`NOT_ENTERED`); a
  * `.gitmodules` in the working folder outranks that setting, so the
  * commands that take it as an option are given the option, and an
  * `add` or a `status` is told to leave out each gitlink's folder that
  * stood empty (`keptOut`): nothing of the outer repository's is in
- * one, and git then never looks there. `describe --dirty` and `stash`
- * take neither.
+ * one, and git then never looks there. `describe --dirty` and a
+ * `stash` that reads the working tree take neither, so where a folder
+ * stands empty they aren't run (`entersRegardless`). What is left open
+ * is a command that swaps a kept submodule's `.git` for one of its
+ * own in that instant, where every submodule is filled and so entered.
  *
  * The gitlinks are read with git itself and kept while the index file
- * stands unchanged, since listing a large index takes seconds; what
+ * stands unchanged and its stamp is past its clock's tick, and the
+ * stamp is read only once the file is written out, so that no write
+ * can pass under it (`stampOf`), since
+ * listing a large index takes seconds, and pi has one loop: a git pi
+ * runs and waits for has them read ahead, off that loop (`keptAhead`),
+ * so the look that follows finds them kept. What
  * stands at each folder is looked at every time, since a command can
  * fill one in without touching the index.
  */
 
-import { spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import {
+	closeSync,
+	constants,
+	fstatSync,
+	fsyncSync,
+	lstatSync,
+	openSync,
+	readdirSync,
+	realpathSync,
+} from "node:fs";
+import { open } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { readPlainSaying } from "../../core/work/plain-file.ts";
 import { errnoOf } from "../files/errno.ts";
 
@@ -54,6 +75,7 @@ import { errnoOf } from "../files/errno.ts";
  */
 export type Gitlinks = (
 	naming: readonly string[],
+	gitDir: string,
 ) => readonly string[] | undefined;
 
 /** How long the reading of an index may take. */
@@ -84,30 +106,58 @@ function textOf(bytes: Uint8Array): string | undefined {
  * by names from the top, whatever folder pi stands in.
  */
 const listed: Gitlinks = (naming) => {
-	const ran = spawnSync(
-		"sh",
-		[
-			"-c",
-			LISTING,
-			"pi-gitlinks",
-			"--no-pager",
-			"-c",
-			"core.fsmonitor=false",
-			...naming,
-			"ls-files",
-			"--stage",
-			"--full-name",
-			"-z",
-			"--",
-			":/",
-		],
-		{ timeout: LISTING_MS, stdio: ["ignore", "pipe", "ignore"] },
-	);
+	const ran = spawnSync("sh", listing(naming), {
+		timeout: LISTING_MS,
+		stdio: ["ignore", "pipe", "ignore"],
+	});
+	return linksOf(ran.status, ran.stdout);
+};
+
+/** The shell's words for the listing of the repository `naming` names. */
+const listing = (naming: readonly string[]) => [
+	"-c",
+	LISTING,
+	"pi-gitlinks",
+	"--no-pager",
+	"-c",
+	"core.fsmonitor=false",
+	...naming,
+	"ls-files",
+	"--stage",
+	"--full-name",
+	"-z",
+	"--",
+	":/",
+];
+
+/** The same listing made off pi's loop, or nothing when it couldn't be. */
+function listedAhead(
+	naming: readonly string[],
+): Promise<readonly string[] | undefined> {
+	return new Promise((resolve) => {
+		const chunks: Buffer[] = [];
+		const child = spawn("sh", listing(naming), {
+			timeout: LISTING_MS,
+			stdio: ["ignore", "pipe", "ignore"],
+		});
+		child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+		child.on("error", () => resolve(undefined));
+		child.on("close", (status) =>
+			resolve(linksOf(status, Buffer.concat(chunks))),
+		);
+	});
+}
+
+/** The gitlinks a listing that ended with `status` wrote as `stdout`. */
+function linksOf(
+	status: number | null,
+	stdout: Uint8Array,
+): readonly string[] | undefined {
 	// grep answers 1 when no line matched: git ran and named none.
-	if (ran.status === 1) return [];
-	if (ran.status !== 0) return undefined;
+	if (status === 1) return [];
+	if (status !== 0) return undefined;
 	// A name that isn't text can't be looked for as git will look for it.
-	const text = textOf(ran.stdout);
+	const text = textOf(stdout);
 	if (text === undefined) return undefined;
 	const paths: string[] = [];
 	for (const line of text.split("\n")) {
@@ -117,7 +167,7 @@ const listed: Gitlinks = (naming) => {
 		paths.push(line.slice(tab + 1).replaceAll("\0", "\n"));
 	}
 	return paths;
-};
+}
 
 /** How many indexes' gitlinks are kept, the oldest read going first. */
 const KEPT = 256;
@@ -126,21 +176,93 @@ const KEPT = 256;
 const kept = new Map<string, { stamp: string; links: readonly string[] }>();
 
 /**
+ * How an index is opened to be stamped: itself, never what a link
+ * leads to, and never waited for, as a pipe put in its place would be.
+ */
+const STAMPED =
+	constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
+/**
  * The index file as it stands, which a write of any kind changes;
  * `absent` where there is none, and nothing where what stands there
  * isn't a plain file or can't be looked at: git reads an index through
  * a link, and a link's own stamp says nothing of what it leads to.
+ *
+ * The file is written out to disk first. A write through a shared
+ * mapping changes a file's times only when it first dirties a page: a
+ * command that dirtied the index's pages before a look could change
+ * what they hold afterwards, for as long as the kernel left them
+ * unwritten, under the stamp the look had read (lab on ext4, 3
+ * December; council 000006 on #2675, F17). Writing the file out has
+ * the next write to any page change the times again, so a stamp read
+ * after it, whose change time lies before `now`, taken before the
+ * call, stands for what the file holds until it changes.
  */
-function stampOf(index: string): string | undefined {
+function stampOf(index: string, now: number): Stamp | undefined {
+	let file: number;
 	try {
-		const found = lstatSync(index, { bigint: true });
-		if (!found.isFile()) return undefined;
-		return `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`;
+		file = openSync(index, STAMPED);
 	} catch (error) {
 		const code = errnoOf(error);
-		return code === "ENOENT" || code === "ENOTDIR" ? "absent" : undefined;
+		return code === "ENOENT" || code === "ENOTDIR"
+			? { says: "absent", settled: false }
+			: undefined;
+	}
+	try {
+		fsyncSync(file);
+		const found = fstatSync(file, { bigint: true });
+		if (!found.isFile()) return undefined;
+		return {
+			says: `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`,
+			settled:
+				BigInt(Math.floor(now)) * 1_000_000n - found.ctimeNs > SETTLED_NS,
+		};
+	} catch {
+		return undefined;
+	} finally {
+		closeSync(file);
 	}
 }
+
+/**
+ * Has the index file written out off pi's loop, which for a large one
+ * just written takes as long as the write, so the look's own stamp
+ * finds nothing left to write. What stands there is the look's to say.
+ */
+async function writtenOut(index: string): Promise<void> {
+	try {
+		const file = await open(index, STAMPED);
+		try {
+			await file.sync();
+		} finally {
+			await file.close();
+		}
+	} catch {
+		// Absent, a link or no plain file: `stampOf` says which.
+	}
+}
+
+/**
+ * An index file's stamp, and whether it is old enough to stand for
+ * what the file holds: a file written twice inside one tick of its
+ * filesystem's clock, in place and to the same size, keeps its stamp.
+ * Once the clock has passed the tick a stamp was made in, any later
+ * write makes another, so only a stamp older than {@link SETTLED_NS}
+ * at the look names one reading (council 000002 on #2670, F9). The
+ * change time is the one read, which a command can't set.
+ */
+interface Stamp {
+	readonly says: string;
+	readonly settled: boolean;
+}
+
+/**
+ * How old a stamp must be before a reading is kept under it: a tenth
+ * of a second. The filesystems pi's repositories live on (ext4, xfs,
+ * btrfs, zfs, apfs) tick every hundredth or finer, and a longer wait
+ * would have a large index listed twice after each write.
+ */
+const SETTLED_NS = 100_000_000n;
 
 /**
  * Whether the index in `gitDir` may keep its entries in a file beside
@@ -162,22 +284,57 @@ function gitlinksOf(
 	gitDir: string,
 	naming: readonly string[],
 	list: Gitlinks,
+	now: number,
 ): readonly string[] | undefined {
 	const index = join(gitDir, "index");
-	const stamp = stampOf(index);
+	const stamp = stampOf(index, now);
 	if (stamp === undefined) return undefined;
 	// No index holds no entry, and git would make one to list it.
-	if (stamp === "absent") return [];
-	if (split(gitDir)) return list(naming);
+	if (stamp.says === "absent") return [];
+	if (split(gitDir)) return list(naming, gitDir);
 	const last = kept.get(index);
-	if (last?.stamp === stamp) return last.links;
-	const links = list(naming);
+	if (last?.stamp === stamp.says) return last.links;
+	const links = list(naming, gitDir);
 	if (links === undefined) return undefined;
+	kept.delete(index);
+	if (stamp.settled) keep(index, stamp.says, links);
+	return links;
+}
+
+/** Keeps `links` as what the index file at `index` held under `stamp`. */
+function keep(index: string, stamp: string, links: readonly string[]): void {
 	kept.delete(index);
 	kept.set(index, { stamp, links });
 	const oldest = kept.keys().next().value;
 	if (kept.size > KEPT && oldest !== undefined) kept.delete(oldest);
-	return links;
+}
+
+/**
+ * Reads the gitlinks of the index in `gitDir` off pi's loop and keeps
+ * them, so a look that follows while the index stands unchanged lists
+ * nothing itself. Whether they were kept: where they weren't, since
+ * the index is split, isn't a plain file or couldn't be listed, the
+ * look reads it as it always did. A stamp its clock hasn't ticked past
+ * is waited out first, as one is just after pi's own git wrote the
+ * index.
+ */
+export async function keptAhead(
+	gitDir: string,
+	naming: readonly string[],
+): Promise<boolean> {
+	const index = join(gitDir, "index");
+	await writtenOut(index);
+	let stamp = stampOf(index, Date.now());
+	if (stamp !== undefined && stamp.says !== "absent" && !stamp.settled) {
+		await wait(Number(SETTLED_NS / 1_000_000n) + 20);
+		stamp = stampOf(index, Date.now());
+	}
+	if (stamp === undefined || !stamp.settled || split(gitDir)) return false;
+	if (kept.get(index)?.stamp === stamp.says) return true;
+	const links = await listedAhead(naming);
+	if (links === undefined) return false;
+	keep(index, stamp.says, links);
+	return true;
 }
 
 /** Whether `path` lies inside `folder`, neither's links followed. */
@@ -317,6 +474,33 @@ export function commandOf(args: readonly string[]): string | undefined {
 }
 
 /**
+ * Whether `args` ask git for a command that enters every submodule
+ * whatever it is told: a `describe` that looks for changes, and a
+ * `stash` that reads or writes the working tree. Neither takes the
+ * option or a pathspec that keeps the others out, and a `.gitmodules`
+ * outranks the setting.
+ */
+export function entersRegardless(args: readonly string[]): boolean {
+	let at = 0;
+	while (at < args.length && args[at]?.startsWith("-")) {
+		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
+	}
+	const rest = args.slice(at + 1);
+	if (args[at] === "describe") {
+		return rest.some((word) => /^--(dirty|broken)(=|$)/.test(word));
+	}
+	if (args[at] !== "stash") return false;
+	const what = rest.find((word) => !word.startsWith("-"));
+	return what === undefined || !STASH_READS_NO_TREE.has(what);
+}
+
+/** The `stash` commands that look at no working tree. */
+const STASH_READS_NO_TREE = new Set(["list", "show", "drop", "clear"]);
+
+/** A caller's own word on what a submodule's folder holds, which pi's replaces. */
+const ON_SUBMODULES = /^--ignore-submodules(=|$)/;
+
+/**
  * `args` as git is given them so it stays out of what stood empty at
  * the look: a `status`, or an `add` that says what to add, leaves out
  * each of `empty`, folders from the repository's top, named from the
@@ -337,7 +521,14 @@ export function keptOut(
 			? [
 					...args.slice(0, at + 1),
 					"--ignore-submodules=dirty",
-					...args.slice(at + 1),
+					// Git takes the last one said, so a caller's own goes: one
+					// asking for `none` would have git enter each after all.
+					...args
+						.slice(at + 1)
+						.filter(
+							(word, i, rest) =>
+								!ON_SUBMODULES.test(word) || rest.slice(0, i).includes("--"),
+						),
 				]
 			: args;
 	if (!TAKES_ONLY_PATHS.has(command) || empty.length === 0) return told;
@@ -365,16 +556,30 @@ export interface Outer {
 }
 
 /**
- * Whether git would enter a submodule in `outer`, each one read as the
- * fence keeps it, and the folders its own index names that stood
+ * Whether git may enter the submodules of `outer`, each one read as
+ * the fence keeps it, and the folders its own index names that stood
  * empty; or why git won't run there: a repository inside it that a
  * command could have made, or an index that can't be read.
+ *
+ * Git enters them only where no submodule's folder stands empty at any
+ * depth (`unfilled`): a command can fill an empty one with a
+ * repository of its own after this look, and a git that enters one
+ * submodule enters that one too, from the outer repository or from a
+ * submodule that holds it, where no pathspec of the outer one reaches
+ * (council 000002 on #2670, F14, F25, F32). Where one stands empty
+ * git is told to enter none, so what a kept submodule's folder holds
+ * goes unread there.
  */
 export function nestedGits(
 	outer: Outer,
 	list: Gitlinks = listed,
+	now: () => number = Date.now,
 ):
-	| { readonly entered: boolean; readonly empty: readonly string[] }
+	| {
+			readonly entered: boolean;
+			readonly empty: readonly string[];
+			readonly unfilled: boolean;
+	  }
 	| { readonly refused: string; readonly curable?: true } {
 	const { top, modules } = outer;
 	const unread = {
@@ -384,14 +589,16 @@ export function nestedGits(
 		{ at: top, gitDir: outer.gitDir, naming: outer.naming, under: "" },
 	];
 	let read = 0;
+	let unfilled = false;
 	const empty: string[] = [];
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
-		const links = gitlinksOf(next.gitDir, next.naming, list);
+		const links = gitlinksOf(next.gitDir, next.naming, list, now());
 		if (links === undefined) return unread;
 		for (const link of links) {
 			const folder = join(next.at, link);
 			const found = standsAt(folder, modules);
 			if (found === "empty") {
+				unfilled = true;
 				if (next.at === top) empty.push(link);
 				continue;
 			}
@@ -405,7 +612,7 @@ export function nestedGits(
 				const where = PLAIN.test(path) ? ` at ${path}` : "";
 				const absorb = outer.absorbs
 					? " A submodule of your own is taken once its git folder lies in the repository's (`git submodule absorbgitdirs`, outside the sandbox)."
-					: "";
+					: " A submodule of your own isn't taken here, where the git folder it would lie in is a sandboxed command's to write: take it out of this tree (`git submodule deinit`) and work on it in the checkout the tree was cut from.";
 				return {
 					curable: true,
 					refused: `${top} holds a repository of its own${where}, in a folder its index names as a submodule, so git would start there too, with settings and hooks a sandboxed command can write, and pi runs git outside the sandbox. Remove that folder's .git, or take the folder out of the index (\`git rm --cached\`).${absorb}`,
@@ -419,5 +626,5 @@ export function nestedGits(
 			});
 		}
 	}
-	return { entered: read > 0, empty };
+	return { entered: read > 0 && !unfilled, empty, unfilled };
 }

@@ -51,7 +51,7 @@ import {
 	WORLD_PUSH_TURN,
 } from "../../lib/internal/priority/queued-exec.ts";
 import { gitRules } from "../../lib/internal/sandbox/sandbox.ts";
-import { heldGit } from "../../lib/internal/sandbox/tree-git.ts";
+import { aheadOfGit, heldGit } from "../../lib/internal/sandbox/tree-git.ts";
 import { UNATTENDED_LIMIT_MS } from "../../lib/internal/sandbox/unattended-exec.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { createFleetLedger } from "../../lib/subagent/fleet.ts";
@@ -177,8 +177,17 @@ export function treeExecOver(
 	rules: FetchRules = configuredFetchRule,
 ): Exec {
 	const held = heldGit(gitRules);
-	return fetchingBy(queuedExec(direct, queued, held), rules, (rule, args) =>
-		queuedExec(direct, queued, held, rule.through)("git", [...args]),
+	// The guard's look lists a repository's index, which takes seconds
+	// for a large one, so it is read ahead, off pi's loop.
+	const ahead = aheadOfGit(gitRules);
+	const guarded =
+		(through?: string): Exec =>
+		async (command, args) => {
+			await ahead(command, args);
+			return queuedExec(direct, queued, held, through)(command, args);
+		};
+	return fetchingBy(guarded(), rules, (rule, args) =>
+		guarded(rule.through)("git", [...args]),
 	);
 }
 

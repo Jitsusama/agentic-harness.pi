@@ -38,7 +38,13 @@ elsewhere run harness-check -- pnpm typecheck   # or: pnpm exec vitest run <path
 ```
 
 It travels only from a session on a quest, through that quest's
-handover; with no quest it runs here. Run it from the checkout's top,
+handover; with no quest it runs here. Since core.nix#7934, a run
+placed on another machine that can't be sent there is refused rather
+than run here, saying "KIND couldn't be sent to MACHINE", why, and
+"try --here": exit 69 when mycelium didn't carry it, 75 when the far
+machine couldn't take its files, both worth one more try, and 77 or
+78, when its files can't be carried or no quest is named, which meet
+the same again. Run it from the checkout's top,
 since what travels is the folder it runs in: the files git tracks
 there, as they lie, so edits not yet committed go too. A new file goes
 only once `git add` tracks it. Otherwise it stays behind: code that
