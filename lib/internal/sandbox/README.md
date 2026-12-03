@@ -79,6 +79,10 @@ sandbox its hour-long tokens.
 - **`tree-git.ts`**: where pi may run git outside the sandbox, and
   with which git folder: a tree only as its own files agree, and in a
   sandboxed session only in repositories the fence guards.
+- **`nested-gits.ts`**: keeps that git out of a repository a command
+  made inside the one it runs in, which git enters once the index
+  names its folder: only a submodule whose git folder the fence keeps
+  is entered.
 - **`system-program.ts`**: finding a program that runs outside the
   sandbox (bwrap, landrun, nix-offload, env, pi-spawner) only in the
   system's own profile, through steps root alone can change.
