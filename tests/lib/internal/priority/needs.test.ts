@@ -69,6 +69,11 @@ describe("elsewhereKindOf", () => {
 			"env '-u' PATH elsewhere run harness-check -- pnpm test",
 			"env -i elsewhere run harness-check -- pnpm test",
 			"env PI_QUEST=other elsewhere run harness-check -- pnpm test",
+			// Either chooses which settings file elsewhere reads.
+			"HOME=/tmp/h elsewhere run harness-check -- pnpm test",
+			"XDG_CONFIG_HOME=/tmp/c elsewhere run harness-check -- pnpm test",
+			"env -u HOME elsewhere run harness-check -- pnpm test",
+			"env XDG_CONFIG_HOME=/tmp/c elsewhere run harness-check -- pnpm test",
 		]) {
 			expect(kindOf(step), step).toBeUndefined();
 		}
@@ -99,6 +104,11 @@ describe("reroutesElsewhere", () => {
 			"elsewhere() { pnpm test; }; elsewhere run harness-check -- x",
 			"function elsewhere { pnpm test; }; elsewhere run harness-check -- x",
 			"alias elsewhere=pnpm; elsewhere run harness-check -- test",
+			"HOME=/tmp/h; elsewhere run harness-check -- pnpm test",
+			"export XDG_CONFIG_HOME=/tmp/c && elsewhere run harness-check -- x",
+			"unset HOME; elsewhere run harness-check -- pnpm test",
+			"export CI=1 HOME=/tmp/h; elsewhere run harness-check -- x",
+			"XDG_CONFIG_HOME+=/x; elsewhere run harness-check -- x",
 		]) {
 			expect(reroutesElsewhere(command), command).toBe(true);
 		}
@@ -110,6 +120,11 @@ describe("reroutesElsewhere", () => {
 			"cd x && elsewhere run harness-check -- pnpm test",
 			"MANPATH=/x elsewhere run harness-check -- pnpm test",
 			"elsewhere run harness-check -- vitest run -t 'elsewhere where'",
+			// Read, not changed: $HOME names a folder in most commands.
+			"cd $HOME/src && elsewhere run harness-check -- pnpm test",
+			'elsewhere run harness-check -- ls "$XDG_CONFIG_HOME"',
+			"CARGO_HOME=/x elsewhere run delta-spec -- cargo test",
+			"export CI=1; elsewhere run harness-check -- pnpm test",
 		]) {
 			expect(reroutesElsewhere(command), command).toBe(false);
 		}
