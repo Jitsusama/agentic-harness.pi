@@ -337,6 +337,52 @@ describe("sending", () => {
 		expect(mine?.to).toEqual(["@ZQ7K2M", "@P9R1KI"]);
 	});
 
+	// KP0L6A, 3 December: a session on a linked machine that has gone
+	// leaves no presence, ended or not, only the node's record of it.
+	it("refuses an answer to an asker gone from a linked machine, writing nothing to it", async () => {
+		peer("session-p", ["P9R1KI"], []);
+		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
+		mkdirSync(join(fixture.root, "claims"));
+		writeFileSync(
+			join(fixture.root, "claims", "room-a.gone"),
+			JSON.stringify({
+				s1: { at: 1, presence: { addresses: ["ZQ7K2M"], machine: "room-a" } },
+			}),
+		);
+		const { tools } = await startSession();
+		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
+
+		const alone = await tools
+			.get("mesh_send")
+			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
+		const shared = await tools.get("mesh_send")?.execute("call-2", {
+			to: "ZQ7K2M, P9R1KI",
+			intent: "fyi",
+			text: "yes",
+			re: asked.id,
+		});
+
+		expect(alone?.content[0]?.text).toContain(
+			"Not sent: no session answers to ZQ7K2M now: it was told from room-a, which no longer tells of it",
+		);
+		expect(shared?.content[0]?.text).toContain(
+			"Not written to @ZQ7K2M: no session answers to ZQ7K2M now",
+		);
+		expect(shared?.content[0]?.text).toContain("It goes to P9R1KI;");
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		const mine = transport
+			.ids()
+			.map((id) => transport.read(id))
+			.filter((one) => one?.re === asked.id);
+		expect(mine.map((one) => one?.to)).toEqual([["@P9R1KI"]]);
+		// A session here that goes by it now is answered, whatever went before.
+		peer("session-z", ["ZQ7K2M"], []);
+		const again = await tools
+			.get("mesh_send")
+			?.execute("call-3", { intent: "fyi", text: "yes, now", re: asked.id });
+		expect(again?.content[0]?.text).toContain("It goes to ZQ7K2M;");
+	});
+
 	it("still answers a message whose sender has no presence here", async () => {
 		// The machine's crossing holds come from an address no session
 		// here goes by, and a peer answers them once it has parked.

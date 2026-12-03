@@ -118,6 +118,12 @@ export interface MeshPaths extends QuestRecords {
 	 * nothing.
 	 */
 	readonly looks?: string;
+	/**
+	 * The node's claims folder, where it keeps the sessions on linked
+	 * machines that have gone (lib/mesh/gone-elsewhere.ts); none, and a
+	 * reply to one is written as to any asker unseen.
+	 */
+	readonly claims?: string;
 }
 
 /**
