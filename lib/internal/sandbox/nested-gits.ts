@@ -71,26 +71,56 @@ import { errnoOf } from "../files/errno.ts";
 
 /**
  * The paths an index names as gitlinks, for the repository `naming`
- * names to git, or nothing when they couldn't be read.
+ * names to git, or nothing when they couldn't be read. With them, each
+ * ending in a slash as no gitlink's path does, come the folders a
+ * sparse index keeps closed.
  */
 export type Gitlinks = (
 	naming: readonly string[],
 	gitDir: string,
 ) => readonly string[] | undefined;
 
+/**
+ * What git is told where an index keeps folders closed: to leave each
+ * closed whatever stands at it in the working tree. Git otherwise
+ * opens a closed folder that stands there, reading every tree under
+ * every closed folder, and enters a repository a tree names inside it:
+ * one put there after the look, where an index a command wrote keeps
+ * a folder closed whose tree names a gitlink (lab 15 on git 2.56.1;
+ * council 000009 on #2679, F1, F10, F15, F18). The listing is told it
+ * too, so what stands in the folder git takes for its working tree,
+ * pi's own for a checkout, opens nothing (F7, F17).
+ */
+export const KEPT_CLOSED = [
+	"-c",
+	"sparse.expectFilesOutsideOfPatterns=true",
+] as const;
+
 /** How long the reading of an index may take. */
 const LISTING_MS = 60_000;
 
 /**
- * Git's listing of an index, cut to its gitlinks before it reaches pi:
- * an index of millions of entries is hundreds of megabytes otherwise.
+ * Git's listing of an index, cut before it reaches pi to what isn't a
+ * file or a link as git writes one: an index of millions of entries
+ * is hundreds of megabytes otherwise. What is left is its gitlinks,
+ * its closed folders, and any entry whose mode git doesn't write.
+ * Git tells a gitlink by its mode's type bits alone, so one a command
+ * wrote as 160755 is entered like any other (lab 16 on git 2.56.1:
+ * `status --ignore-submodules=none` ran a planted filter there), and a
+ * listing cut to `160000` named none (council 000010 on #2679, F41).
  * Git ends each entry with a NUL and spells its name as it is, so the
  * two are swapped for grep to read an entry as a line, a newline in a
  * name arriving as a NUL, which grep is told to take as text. A git
  * that fails says so on a line no entry can be, since each starts with
  * its mode.
+ *
+ * A sparse index is listed as it stands, a folder it keeps closed as
+ * one entry. Opening them has git read every tree under each, which in
+ * a World tree on optimus, whose trees aren't all on disk, hadn't
+ * ended after two minutes where this takes a twentieth of a second
+ * (85PKB2's measure, 3 December).
  */
-const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -e '^160000 ' -e '^FAILED$'`;
+const LISTING = `{ git "$@" || printf 'FAILED\\0'; } | LC_ALL=C tr '\\0\\n' '\\n\\0' | LC_ALL=C grep -a -v -e '^100644 ' -e '^100755 ' -e '^120000 '`;
 
 /** Bytes as the text they spell, or nothing where they spell none. */
 function textOf(bytes: Uint8Array): string | undefined {
@@ -121,8 +151,10 @@ const listing = (naming: readonly string[]) => [
 	"--no-pager",
 	"-c",
 	"core.fsmonitor=false",
+	...KEPT_CLOSED,
 	...naming,
 	"ls-files",
+	"--sparse",
 	"--stage",
 	"--full-name",
 	"-z",
@@ -148,6 +180,17 @@ function listedAhead(
 	});
 }
 
+/**
+ * Whether `path`, as an index names it, has a part that leads out of
+ * the folder it is in or names none, which git puts in no index: pi
+ * would look for it somewhere else than git does (F44).
+ */
+const leaves = (path: string) =>
+	path
+		.replace(/\/$/, "")
+		.split("/")
+		.some((part) => part === "" || part === "." || part === "..");
+
 /** The gitlinks a listing that ended with `status` wrote as `stdout`. */
 function linksOf(
 	status: number | null,
@@ -164,7 +207,14 @@ function linksOf(
 		if (line === "") continue;
 		const tab = line.indexOf("\t");
 		if (tab < 0) return undefined;
-		paths.push(line.slice(tab + 1).replaceAll("\0", "\n"));
+		const path = line.slice(tab + 1).replaceAll("\0", "\n");
+		// The mode says which it is, and the slash says it on: an index a
+		// command wrote can name a gitlink with one, which git never does,
+		// or give an entry a mode git never writes.
+		const shut = line.startsWith("040000 ");
+		if (!shut && !line.startsWith("160000 ")) return undefined;
+		if (shut !== closed(path) || leaves(path)) return undefined;
+		paths.push(path);
 	}
 	return paths;
 }
@@ -276,11 +326,58 @@ function split(gitDir: string): boolean {
 	}
 }
 
+/** Whether anything stands at `path`, read as nothing only where nothing can. */
+function stands(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch (error) {
+		const code = errnoOf(error);
+		return code !== "ENOENT" && code !== "ENOTDIR";
+	}
+}
+
+/** Whether `path` is a folder a sparse index keeps closed, as a listing names one. */
+const closed = (path: string) => path.endsWith("/");
+
 /**
- * The gitlinks of the index in `gitDir`, read again only when the index
- * file has changed, or nothing when they can't be read.
+ * The gitlinks of the index in `gitDir`, whose working folder is
+ * `top`, or nothing when they can't be read.
+ *
+ * A sparse index keeps a folder closed as one entry, and what git
+ * wrote that way holds no gitlink. A command can write an index of its
+ * own, though, whose closed folder's tree names one, and git opens a
+ * closed folder once it stands in the working tree. So the first
+ * closed folder that stands there is answered as `shut`, at each look:
+ * what git would find inside can't be read without opening every
+ * closed folder, and a git told to leave it closed would pass over
+ * what the person changed there. Where none stands, the answer says
+ * whether any is `closed`, for git to be told to open none
+ * ({@link KEPT_CLOSED}).
  */
 function gitlinksOf(
+	top: string,
+	gitDir: string,
+	naming: readonly string[],
+	list: Gitlinks,
+	now: number,
+):
+	| { readonly links: readonly string[]; readonly closed: boolean }
+	| { readonly shut: string }
+	| undefined {
+	const listed = asStands(gitDir, naming, list, now);
+	if (listed === undefined) return undefined;
+	if (!listed.some(closed)) return { links: listed, closed: false };
+	const shut = listed.find((path) => closed(path) && stands(join(top, path)));
+	if (shut !== undefined) return { shut: shut.slice(0, -1) };
+	return { links: listed.filter((path) => !closed(path)), closed: true };
+}
+
+/**
+ * What the index in `gitDir` lists as it stands, read again only when
+ * the index file has changed, or nothing when it can't be read.
+ */
+function asStands(
 	gitDir: string,
 	naming: readonly string[],
 	list: Gitlinks,
@@ -568,6 +665,8 @@ export function nestedGits(
 			readonly entered: boolean;
 			readonly empty: readonly string[];
 			readonly unfilled: boolean;
+			/** Whether an index read keeps a folder closed. */
+			readonly closed?: true;
 	  }
 	| { readonly refused: string; readonly curable?: true } {
 	const { top, modules } = outer;
@@ -579,11 +678,21 @@ export function nestedGits(
 	];
 	let read = 0;
 	let unfilled = false;
+	let keepsClosed = false;
 	const empty: string[] = [];
 	for (let next = waiting.shift(); next; next = waiting.shift()) {
-		const links = gitlinksOf(next.gitDir, next.naming, list, now());
+		const links = gitlinksOf(next.at, next.gitDir, next.naming, list, now());
 		if (links === undefined) return unread;
-		for (const link of links) {
+		if ("shut" in links) {
+			const path = join(next.under, links.shut);
+			const where = PLAIN.test(path) ? ` at ${path}` : "";
+			return {
+				curable: true,
+				refused: `${top} holds a folder its sparse index keeps closed${where}. Git left to open it reads every closed folder's trees and enters any repository one names inside, and git told to leave it closed passes over what changed there. So git won't run there for pi outside the sandbox. Remove that folder, or open it (\`git sparse-checkout add\`).`,
+			};
+		}
+		if (links.closed) keepsClosed = true;
+		for (const link of links.links) {
 			const folder = join(next.at, link);
 			const found = standsAt(folder, modules);
 			if (found === "empty") {
@@ -615,5 +724,13 @@ export function nestedGits(
 			});
 		}
 	}
-	return { entered: read > 0 && !unfilled, empty, unfilled };
+	return {
+		// A closed folder's tree may name a gitlink no listing shows, and a
+		// git that walks every gitlink, as a fetch does, would enter what
+		// stands there by then (lab 17; F23).
+		entered: read > 0 && !unfilled && !keepsClosed,
+		empty,
+		unfilled,
+		...(keepsClosed ? { closed: true as const } : {}),
+	};
 }
