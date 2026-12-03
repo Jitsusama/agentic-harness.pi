@@ -262,6 +262,12 @@ export interface MergeRequest {
 	 * protection against merging work you have not seen.
 	 */
 	expectedHead?: string;
+	/**
+	 * A trailer the merge commit's message ends with, such as who wrote
+	 * it, where the backend writes a merge commit of its own. A backend
+	 * that lands the branch's own commits leaves it to them.
+	 */
+	trailer?: string;
 }
 
 /**

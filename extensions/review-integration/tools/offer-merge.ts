@@ -11,6 +11,7 @@
 import type { EventBus, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { BoundTarget } from "../../../lib/core/review/index.ts";
 import { loadPackageConfig } from "../../../lib/internal/config/loader.ts";
+import { coAuthorTrailer } from "../../../lib/internal/guardian/commit-trailer.ts";
 import { areasOf } from "../../../lib/internal/session/changed-areas.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { sayLanded } from "../../../lib/internal/session/landings.ts";
@@ -363,9 +364,12 @@ export async function merge(
 	);
 	if (moved !== undefined) return refuse(moved);
 
+	// Every commit an agent writes names the model and pi, the merge's
+	// own included (Joel, 2 December).
 	const outcome = await authoring.merge(change, {
 		...(method === undefined ? {} : { method }),
 		...(expectedHead === undefined ? {} : { expectedHead }),
+		trailer: coAuthorTrailer(ctx.model?.id ?? null),
 	});
 
 	// This used to say `merged` whatever came back, which is true on a backend

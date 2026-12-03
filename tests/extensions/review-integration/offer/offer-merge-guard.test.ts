@@ -112,6 +112,7 @@ function mergingProvider(
 	id = forge,
 ) {
 	const merges: unknown[] = [];
+	const trailers: unknown[] = [];
 	const key = `${forge}:shop/world`;
 	const provider = stubProvider({
 		id,
@@ -139,14 +140,19 @@ function mergingProvider(
 				propose: unused("propose a change"),
 				edit: unused("edit a change"),
 				close: unused("close a change"),
-				merge: async (_change: unknown, request: unknown) => {
+				merge: async (
+					_change: unknown,
+					{ trailer, ...request }: { trailer?: string },
+				) => {
+					// Kept apart, so what guards the merge reads on its own.
 					merges.push(request);
+					trailers.push(trailer);
 					return { kind: "merged" as const, commit: "deadbeefcafe" };
 				},
 			},
 		},
 	});
-	return { provider, merges };
+	return { provider, merges, trailers };
 }
 
 /**
@@ -278,6 +284,22 @@ describe("merging behind a head guard", () => {
 		});
 
 		expect(merges).toHaveLength(1);
+	});
+
+	it("names the model and pi on the merge's own commit", async () => {
+		// Joel, 2 December: every commit an agent writes carries the line,
+		// merge commits included.
+		const { provider, trailers } = mergingProvider();
+		registerReviewProvider(provider);
+
+		await offer({ action: "merge", change: "438", expectedHead: AT }, {
+			...HEADLESS,
+			model: { id: "claude-opus-5-5" },
+		} as typeof HEADLESS);
+
+		expect(trailers).toEqual([
+			"Co-Authored-By: AI (Claude Opus 5.5 via Pi) <noreply@pi.dev>",
+		]);
 	});
 
 	it("hands the backend the whole head a short prefix matched", async () => {

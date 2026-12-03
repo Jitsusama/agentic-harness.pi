@@ -26,6 +26,11 @@ processes carry the current model. It leaves a repo with a
 custom `core.hooksPath` (husky and the like) alone, and chains
 any existing hook rather than shadowing it.
 
+A merge commit the forge writes, which no hook sees, carries the
+same trailer: `review_offer merge` sends it beneath the pull
+request's title where GitHub writes a merge commit. A squash or
+a rebase lands the branch's own commits, which have it already.
+
 **PRs and issues** get a markdown footer:
 
 ```
