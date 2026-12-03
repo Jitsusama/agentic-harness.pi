@@ -253,8 +253,10 @@ const KINDS: readonly (readonly [RegExp, Kind])[] = [
 				// World and builds it: on 3 December six ran at once, none
 				// waiting a turn, at a load of 99 to 115 on 12 cores (76BFA599).
 				// Its run is left out but for evalTests, as one can serve for
-				// as long as it runs.
-				/\btec(?:\s+--?[\w-]+(?:=\S+|\s+[^\s-]\S*)?)*\s+(?:build|install)(?![\w-])/,
+				// as long as it runs. An option's name opens with a word
+				// character, so `--ab` reads only one way: as `-` and `-ab` too,
+				// a line of options with no build took twice as long each.
+				/\btec(?:\s+--?\w[\w-]*(?:=\S+|\s+[^\s-]\S*)?)*\s+(?:build|install)(?![\w-])/,
 				// An image for containers, which compiles what it holds.
 				/\b(?:podman|docker)\s+(?:buildx\s+|compose\s+)?build\b|\bbuildah\s+(?:build|bud)\b/,
 				/\b(?:darwin-rebuild\s+(?:switch|build|check|test)|home-manager\s+(?:switch|build))\b/,

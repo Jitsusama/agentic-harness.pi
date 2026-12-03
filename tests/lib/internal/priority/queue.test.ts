@@ -379,6 +379,10 @@ describe("the kind of heavy work a command runs", () => {
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
+		// 1OGSE7's read of #2696: with an option read two ways, each one
+		// more doubled the time, so forty would never finish.
+		const options = Array.from({ length: 40 }, (_, at) => `--o${at}`);
+		expect(kindOf(`tec ${options.join(" ")} gps .`)).toBeUndefined();
 	});
 
 	it("reads a quoted word as the argument it is", () => {
