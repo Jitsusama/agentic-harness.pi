@@ -28,7 +28,13 @@ export interface IndexOutcome {
 	/** Why each grown log that had carried something was read whole. */
 	readonly refused: readonly string[];
 	readonly seconds: number;
-	/** Why other machines weren't heard as it ended, where they weren't. */
+	/**
+	 * Whether other machines were heard as it ended. Missing from a pass
+	 * that never listened for them, as the daily measure's and one its
+	 * load's end cut short.
+	 */
+	readonly heard?: boolean;
+	/** Why they weren't, where it listened and couldn't hear them. */
 	readonly unheard?: string;
 }
 
@@ -148,10 +154,10 @@ export function formatSlices(
 	return [head, ...rows].join("\n");
 }
 
-/** Say that the last pass couldn't hear other machines, and why. */
+/** Say that the last pass to listen couldn't hear other machines, and why. */
 export function formatUnheard(why: string): string {
 	return (
-		`Other machines weren't heard on the last pass (${why}): ` +
+		`Other machines weren't heard on the last pass that listened for them (${why}): ` +
 		"what is said of them is as last heard"
 	);
 }

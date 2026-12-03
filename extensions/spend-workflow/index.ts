@@ -313,7 +313,9 @@ export default function spendWorkflow(pi: ExtensionAPI) {
 				// every load's report reads it.
 				if (ending.signal.aborted) return outcome;
 				const unheard = await whyUnheard(opened);
-				return unheard === undefined ? outcome : { ...outcome, unheard };
+				return unheard === undefined
+					? { ...outcome, heard: true }
+					: { ...outcome, heard: false, unheard };
 			})
 			.finally(() => {
 				indexing = null;

@@ -382,7 +382,7 @@ describe("spend on other machines", () => {
 	const LAST = "2026-12-04T01:00:00.000Z";
 
 	it.each([
-		["later than any clock's for it", "2026-12-04T12:00:01.000Z", null],
+		["later than any clock's day of it", "2026-12-05T12:00:01.000Z", null],
 		["after its last turn", "2026-12-04T01:00:01.000Z", LAST],
 		["that isn't a time", "midnight", LAST],
 	])("reads a beginning %s as none said", async (_what, since, lastAt) => {
@@ -396,6 +396,52 @@ describe("spend on other machines", () => {
 		);
 
 		expect((await store.elsewhereTotal()).turns).toBe(4);
+	});
+
+	// The round on #2720, C: a count begun afresh after a carry began at
+	// the carry, which may be any time of its day.
+	it("takes a beginning said part way through its day", async () => {
+		const store = await openTurnStore(":memory:");
+		// Made here that day before the count began, and inside what a
+		// guess from its last turn would reach (from 19:00Z on the 3rd).
+		await store.recordTurns([turn("far-1", "2026-12-04T10:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[
+				nextDay({
+					since: "2026-12-04T14:00:00.000Z",
+					lastAt: "2026-12-04T20:00:00.000Z",
+				}),
+			],
+			"2026-12-04T20:05:00.000Z",
+		);
+
+		expect((await store.elsewhereTotal()).turns).toBe(5);
+	});
+
+	// The round on #2720, B: a day heard first with no beginning, then
+	// with one, kept the earlier guess as its start and read as exact,
+	// so a turn the day before also held came off both.
+	it("takes a turn off one day alone where a later day's start is still an earlier guess", async () => {
+		const store = await openTurnStore(":memory:");
+		// Inside the 3rd's times, and inside the 4th's guess, which
+		// reaches back to 10:00Z on the 3rd.
+		await store.recordTurns([turn("far-1", "2026-12-03T15:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[day(), nextDay({ since: null })],
+			"2026-12-04T01:05:00.000Z",
+		);
+		// Grown, as a hearing writes a day again only where it has.
+		await store.hearElsewhere(
+			[nextDay({ turns: 6, cost: 6, lastAt: "2026-12-04T02:00:00.000Z" })],
+			"2026-12-04T02:05:00.000Z",
+		);
+
+		expect(await store.elsewhereBy("day")).toEqual([
+			{ key: "2026-12-04", cost: 6, turns: 6 },
+			{ key: "2026-12-03", cost: 3, turns: 9 },
+		]);
 	});
 
 	it("reads a beginning earlier than any clock's for it as none said", async () => {

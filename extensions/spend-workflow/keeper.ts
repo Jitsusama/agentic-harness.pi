@@ -88,11 +88,14 @@ interface PassStamp {
 	/** Why it failed, when it did. */
 	readonly error?: string;
 	/**
-	 * Why it couldn't hear other machines, when it read this machine's
-	 * logs and couldn't. Kept here, not by the process that ran the
-	 * pass, so a report built on another process's pass says it too,
-	 * and none goes on saying a failure a later pass didn't have (round
-	 * 000037 on #2719, C).
+	 * Why the last pass to listen for other machines couldn't hear
+	 * them. Kept here, not by the process that ran the pass, so a report
+	 * built on another process's pass says it too, and none goes on
+	 * saying a failure a later pass didn't have (round 000037 on #2719,
+	 * C). A pass that never listened, or failed before it could, hands
+	 * on what the stamp before it said, since it learned nothing of them
+	 * (the round on #2720, A: the daily measure's pass dropped it, and
+	 * the next report gave stale figures with no word).
 	 */
 	readonly unheard?: string;
 }
@@ -133,6 +136,11 @@ export async function stampedPass(
 	pass: () => Promise<IndexOutcome>,
 ): Promise<IndexOutcome> {
 	const started = Date.now();
+	// Read as the pass ends, so one that ran meanwhile is not unsaid.
+	const saidBefore = (): Pick<PassStamp, "unheard"> => {
+		const before = readStamp(dir)?.unheard;
+		return typeof before === "string" ? { unheard: before } : {};
+	};
 	const stamp = (fields: Partial<PassStamp>): void => {
 		const whole: PassStamp = {
 			at: new Date().toISOString(),
@@ -149,7 +157,7 @@ export async function stampedPass(
 		outcome = await pass();
 	} catch (error) {
 		if (describe(error) !== PASS_STOPPED) {
-			stamp({ ok: false, error: describe(error) });
+			stamp({ ok: false, error: describe(error), ...saidBefore() });
 		}
 		throw error;
 	}
@@ -160,7 +168,11 @@ export async function stampedPass(
 		inserted: outcome.inserted,
 		resumed: outcome.resumed,
 		...(outcome.refused.length > 0 ? { refused: outcome.refused } : {}),
-		...(outcome.unheard === undefined ? {} : { unheard: outcome.unheard }),
+		...(outcome.heard === undefined
+			? saidBefore()
+			: outcome.unheard === undefined
+				? {}
+				: { unheard: outcome.unheard }),
 	});
 	return outcome;
 }

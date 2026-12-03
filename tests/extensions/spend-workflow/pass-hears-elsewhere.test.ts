@@ -14,7 +14,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import spendWorkflow from "../../../extensions/spend-workflow/index.ts";
-import { claimLease } from "../../../extensions/spend-workflow/keeper.ts";
+import {
+	claimLease,
+	stampedPass,
+} from "../../../extensions/spend-workflow/keeper.ts";
 import { cleanupSessionResults } from "../../../lib/core/result/location.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
@@ -151,7 +154,7 @@ describe("a spend report after its pass", () => {
 		const said = await report();
 
 		expect(said).toContain(
-			"Other machines weren't heard on the last pass (ENOTDIR: not a directory",
+			"Other machines weren't heard on the last pass that listened for them (ENOTDIR: not a directory",
 		);
 		expect(said).not.toContain("On other machines:");
 		expect(said).toContain("$0.00 over 0 turns");
@@ -178,7 +181,36 @@ describe("a spend report after its pass", () => {
 
 		expect(said).toContain("Another pass");
 		expect(said).toContain(
-			"Other machines weren't heard on the last pass (ENOTDIR: not a directory",
+			"Other machines weren't heard on the last pass that listened for them (ENOTDIR: not a directory",
+		);
+	});
+
+	// The round on #2720, A.
+	it("goes on saying they weren't heard after a pass that never listened for them", async () => {
+		aPresenceFolderNoneCanRead();
+		await report();
+		// As the daily measure's pass ends: it read the logs and heard nobody.
+		await stampedPass(stateDir("observability"), "measure", async () => ({
+			files: 0,
+			scanned: 0,
+			skipped: 0,
+			lines: 0,
+			unparseable: 0,
+			inserted: 0,
+			duplicates: 0,
+			insertedCalls: 0,
+			duplicateCalls: 0,
+			insertedDropped: 0,
+			resumed: 0,
+			refused: [],
+			seconds: 0,
+		}));
+
+		const said = await whileAnotherPassHolds(() => report());
+
+		expect(said).toContain("Another pass");
+		expect(said).toContain(
+			"Other machines weren't heard on the last pass that listened for them (ENOTDIR: not a directory",
 		);
 	});
 

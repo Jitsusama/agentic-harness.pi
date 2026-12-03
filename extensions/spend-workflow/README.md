@@ -247,8 +247,11 @@ query reads them from the `spend_elsewhere` view.
   hold are taken off as it is read: one that moved away part way
   through a day keeps what it made elsewhere, and one whose log has
   since come here is counted from the log. A session says when its
-  day began on its own clock (`since`, beside `day`), so the turns
-  taken off run from that moment to its last turn.
+  count for the day began (`since`, beside `day`), so the turns taken
+  off run from that moment to its last turn: the day's start on its
+  own clock, or, for a session carried in with another day's count,
+  the moment it was carried in, since what it made before that is in
+  the count of the machine it left.
 - A session of a version before `since` says only the date, and a
   presence names no time zone. Its turns taken off run from as early
   as that day could have begun on any clock, and at most 25 hours
@@ -265,7 +268,10 @@ query reads them from the `spend_elsewhere` view.
   logs, and says why in its stamp (`unheard`), so the report says it
   whichever session ran the pass. A presence folder that is there and
   can't be read is such a failure; one that isn't there is a machine
-  with no mesh.
+  with no mesh. A pass that never listens for them, as the daily
+  measure's, or that fails before it could, leaves what the stamp
+  before it said, so the report goes on saying it until a pass hears
+  them.
 - It is the one thing in the ledger no log here can give again. A
   ledger made afresh hears each session's latest day and nothing
   earlier.

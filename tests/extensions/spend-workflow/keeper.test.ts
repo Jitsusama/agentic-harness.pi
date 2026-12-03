@@ -75,6 +75,58 @@ describe("a stamped pass", () => {
 	});
 });
 
+// The round on #2720, A: the daily measure's pass never listens for
+// other machines, and its stamp dropped what the last pass that did had
+// said, so the next report gave stale figures with no word.
+describe("what a stamped pass says of other machines", () => {
+	const UNHEARD = "ENOTDIR: not a directory, scandir '/state/presence'";
+	const deaf = async (): Promise<IndexOutcome> => ({
+		...OUTCOME,
+		heard: false,
+		unheard: UNHEARD,
+	});
+
+	it("hands on why they went unheard from a pass that never listened", async () => {
+		const dir = folder();
+		await stampedPass(dir, "tool", deaf);
+
+		await stampedPass(dir, "measure", async () => OUTCOME);
+
+		expect(readStamp(dir)).toMatchObject({
+			ok: true,
+			by: "measure",
+			unheard: UNHEARD,
+		});
+	});
+
+	it("hands it on from a pass that failed before it could listen", async () => {
+		const dir = folder();
+		await stampedPass(dir, "tool", deaf);
+
+		await expect(stampedPass(dir, "keeper", failing)).rejects.toThrow();
+
+		expect(readStamp(dir)).toMatchObject({ ok: false, unheard: UNHEARD });
+	});
+
+	it("says it no longer once a pass hears them", async () => {
+		const dir = folder();
+		await stampedPass(dir, "tool", deaf);
+
+		await stampedPass(dir, "tool", async () => ({ ...OUTCOME, heard: true }));
+
+		expect(readStamp(dir)).toMatchObject({ ok: true, by: "tool" });
+		expect(readStamp(dir)?.unheard).toBeUndefined();
+	});
+
+	it("says nothing of them where no pass has listened yet", async () => {
+		const dir = folder();
+
+		await stampedPass(dir, "measure", async () => OUTCOME);
+
+		expect(readStamp(dir)?.unheard).toBeUndefined();
+	});
+});
+
 describe("when a pass is due", () => {
 	const now = Date.parse("2026-11-10T20:00:00.000Z");
 	const stamp = (at: string, ok = true) => ({
