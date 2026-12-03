@@ -341,6 +341,12 @@ describe("the kind of heavy work a command runs", () => {
 			"cmake --build build",
 			"go test ./...",
 			"go build ./cmd/x",
+			// 3 December: six of these ran at once beside their evaluations.
+			"tec build //system/aquifer/cluster:accessTestPlanted",
+			"~/.local/state/tec/toolchain/base_profile/bin/tec build //a:b",
+			"tec --ref main build //a:b",
+			"tec -v build //a:b",
+			"tec install //a:cli",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -365,9 +371,18 @@ describe("the kind of heavy work a command runs", () => {
 			"go fmt ./...",
 			"home-manager news",
 			"cat run-subtests.py",
+			"tec run //a:dev-server",
+			"tec help build",
+			"tec uninstall //a",
+			"tec gps .",
+			"tec build-cache-gc",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
+		// 1OGSE7's read of #2696: with an option read two ways, each one
+		// more doubled the time, so forty would never finish.
+		const options = Array.from({ length: 40 }, (_, at) => `--o${at}`);
+		expect(kindOf(`tec ${options.join(" ")} gps .`)).toBeUndefined();
 	});
 
 	it("reads a quoted word as the argument it is", () => {
