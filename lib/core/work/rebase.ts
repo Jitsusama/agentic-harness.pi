@@ -316,6 +316,41 @@ function notedMoves(directory: string | undefined): Move[] {
 	}
 }
 
+/**
+ * Note the moves beside the replay while git's directory still exists, so a
+ * later resume knows them. Unnoted, a later resume only names fewer stale
+ * citations.
+ */
+async function noteMoves(
+	exec: Exec,
+	treePath: string,
+	moves: readonly Move[],
+): Promise<void> {
+	if (moves.length === 0) return;
+	const directory = await replayDirectory(exec, treePath);
+	if (directory !== undefined)
+		writePlain(join(directory, MOVES_NOTE), JSON.stringify(moves));
+}
+
+/** What a refused stage of settled files says, and what to do about it. */
+function unstagedLine(unstaged: {
+	conflicted: readonly string[];
+	cited: readonly string[];
+	said: string;
+}): string {
+	const wrote =
+		unstaged.conflicted.length > 0
+			? `Settled ${unstaged.conflicted.join(", ")} as additions on both sides and wrote them without their markers, but git wouldn't stage them, so git still holds them conflicted`
+			: "Rewrote citations of moved numbers, but git wouldn't stage them";
+	const cited =
+		unstaged.conflicted.length > 0 && unstaged.cited.length > 0
+			? `. The moved numbers' citations in ${unstaged.cited.join(", ")} are rewritten and unstaged too`
+			: unstaged.cited.length > 0
+				? ` in ${unstaged.cited.join(", ")}`
+				: "";
+	return `${wrote}${cited}: ${unstaged.said}. Once that's cleared, stage them and resume.`;
+}
+
 /** Whether a noted value is a move as `appends.ts` writes it. */
 function isMove(value: unknown): value is Move {
 	if (typeof value !== "object" || value === null) return false;
@@ -397,14 +432,15 @@ export async function carryOn(
 			landed.push(here);
 		}
 		const now = await settleAdditions(exec, treePath, moves);
-		// Written but not staged, they would read as a halt nothing touched,
-		// their markers gone without a word.
-		if (now.unstaged !== undefined)
-			return refused(
-				`Settled ${now.unstaged.paths.join(", ")} as additions on both sides and wrote them, but git wouldn't stage them, so git still holds them conflicted though their markers are gone: ${now.unstaged.said}. Once that's cleared, stage them and resume.`,
-			);
-		settled.push(...now.settled);
 		moves.push(...now.moves);
+		// Written but not staged, they would read as a halt nothing touched,
+		// their markers gone without a word. The moves are noted first, since
+		// the files on disk already carry the new numbers.
+		if (now.unstaged !== undefined) {
+			await noteMoves(exec, treePath, moves);
+			return refused(unstagedLine(now.unstaged));
+		}
+		settled.push(...now.settled);
 		for (const path of now.recited) recited.add(path);
 		if (
 			round === 0 &&
@@ -431,12 +467,7 @@ export async function carryOn(
 		const left =
 			plain.length > 0 ? await conflictedIn(exec, treePath) : conflicted;
 
-		// Kept while git's directory still exists, so a later resume knows them.
-		const directory = await replayDirectory(exec, treePath);
-		if (directory !== undefined && moves.length > 0) {
-			// Unnoted, a later resume only names fewer stale citations.
-			writePlain(join(directory, MOVES_NOTE), JSON.stringify(moves));
-		}
+		await noteMoves(exec, treePath, moves);
 		if (left.length > 0) return { kind: "halted", conflicted: left, ...some() };
 
 		// Continuing a conflicted pick commits with `-e`, so without this git
