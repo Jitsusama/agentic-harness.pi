@@ -243,7 +243,11 @@ describe("a checks watch through a move", () => {
 });
 
 describe("a round's watch through a move", () => {
-	function watching() {
+	// Given as a field, since a default argument would stand in for an
+	// undefined start and hide the case without one.
+	function watching(
+		{ startedAt }: { startedAt?: number } = { startedAt: 1000 },
+	) {
 		const host = recordingHost();
 		const stops: string[] = [];
 		watchStartedRound({
@@ -256,18 +260,65 @@ describe("a round's watch through a move", () => {
 				stops.push("run-1");
 			},
 			pollMs: 5,
+			...(startedAt === undefined ? {} : { startedAt }),
 		});
 		return { ...host, stops };
 	}
 
-	it("writes down the run and its reviewers", () => {
+	it("writes down when it was watched from where it is given no start, or one that is no time", () => {
+		for (const given of [undefined, Number.NaN]) {
+			const before = Date.now();
+			const { specs } = watching(
+				given === undefined ? {} : { startedAt: given },
+			);
+			const started = specs[0]?.carry?.what()?.startedAt;
+			expect(started, String(given)).toBeGreaterThanOrEqual(before);
+			expect(started, String(given)).toBeLessThanOrEqual(Date.now());
+		}
+	});
+
+	it("writes down the run, its reviewers and when it started", () => {
 		const { specs } = watching();
 		expect(specs[0]?.carry?.what()).toEqual({
 			kind: "review-round",
 			runId: "run-1",
 			label: "council run-1 on shop/app#7",
 			participants: ["alpha", "beta"],
+			startedAt: 1000,
 		});
+	});
+
+	// 3 December: a round taken up said it had run only since the take-up,
+	// since its running note reads the start from what is carried.
+	it("carries on the start it was given where it is taken up", () => {
+		const { specs } = watching();
+		const work = specs[0]?.carry?.what();
+		if (work === undefined) throw new Error("nothing was carried");
+		const taking = takeUpRound(work, () => ({
+			isRunning: async () => true,
+			stop: async () => {},
+		}));
+		expect(taking?.carry?.what(), "carried as it came").toEqual(work);
+	});
+
+	it("takes up a round written down with no start, or one that is no time, and says none", () => {
+		const reading = () => ({
+			isRunning: async () => true,
+			stop: async () => {},
+		});
+		const round = {
+			kind: "review-round",
+			runId: "run-3",
+			label: "council run-3",
+			participants: ["alpha"],
+		};
+		for (const startedAt of [undefined, "yesterday", Number.NaN]) {
+			const taking = takeUpRound(
+				startedAt === undefined ? round : { ...round, startedAt },
+				reading,
+			);
+			expect(taking?.carry?.what(), String(startedAt)).toEqual(round);
+		}
 	});
 
 	it("leaves the round running when handed on", async () => {

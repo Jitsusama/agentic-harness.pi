@@ -184,9 +184,11 @@ id it had, on the `jobs:take-up:v1` bus (`lib/jobs/take-up.ts`).
   it again through the provider that serves it. It keeps the start
   it had, so the two-hour cap holds across the move. When nothing
   there serves the change, the watch ends saying so.
-- **A round** is carried as its run id and its reviewers, whose
-  supervisors already outlive the session. The host watches the
-  same run record and says when to collect.
+- **A round** is carried as its run id, its reviewers and when it
+  started, whose supervisors already outlive the session. The host
+  watches the same run record and says when to collect, and the
+  session's running note says the round since it started, not since
+  the move.
 - A watch from a caller that names no target, or a round with no
   reviewers named, still holds a move, as "a review watch".
 
