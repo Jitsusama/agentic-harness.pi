@@ -25,8 +25,10 @@
 # lender's own nix then takes the cache in with the signatures checked:
 # its nix-offload account is untrusted and its store requires signatures,
 # so only what a key it trusts signed goes in, as optimus-1 signs what it
-# builds. A lender that refuses a cache's signatures isn't sent that cache
-# again for a week.
+# builds. A lender that refuses a cache's signatures isn't sent a cache
+# again for a week, whatever paths it lacks: on 3 December each lender
+# lacked a set of its own, so a refusal kept for one set saved nothing,
+# and optimus packed eight caches in a day for lenders that refused them.
 #
 # The pieces are kept here in XDG_CACHE_HOME, and on the lender in a
 # folder named for this machine (HOST_SEND_FROM, its short host name) and
@@ -279,7 +281,7 @@ send_to() {
   local id work sum there refused
   id=$(sha <<< "$missing" | cut -c1-16)
   work=$sends/$id
-  refused=$sends/$id.refused-by-$alias
+  refused=$sends/refused-by-$alias
   if [[ -e $refused ]]; then
     say "$alias refused this cache's signatures this week, so nix-offload copies $* itself"
     return 1
