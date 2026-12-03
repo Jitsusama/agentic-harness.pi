@@ -221,7 +221,10 @@ merged with them unrun at its head. Rebasing moves the base, so it asks
 for the run again. A test file that fails runs once more, and what
 still fails runs at the base too: only a failure the base doesn't share
 fails the check, since a change that reaches every test runs main's own
-few failures on a lender. Then it runs `scripts/host-gate.sh`: a change that touches nothing a host runs
+few failures on a lender. What the base doesn't share runs a file at a
+time at both, twice, and fails the check only where it failed alone at
+the head both times, since a lender other runs share can starve a
+timing test even alone. Then it runs `scripts/host-gate.sh`: a change that touches nothing a host runs
 (`host/`, `lib/ui/`, `lib/core/session/`, `lib/core/viewer/`,
 `tests/host/`, the host scripts, `package.json`, the lockfile and the
 vitest config, and the extensions and libraries whose tools the host

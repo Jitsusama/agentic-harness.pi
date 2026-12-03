@@ -26,13 +26,15 @@
 # So a test file that fails runs once more, which passes what only lost a
 # race, and what still fails runs again in BASE's own checkout: only a
 # failure BASE doesn't share counts, as the merge gate's Biome faults
-# nothing main already holds. What counts runs a last time a file at a
-# time, at the head and at BASE alike, since a case BASE fails only now
-# and then can pass beside others there and fail alone; it fails the
-# check only where it fails alone at the head and not at BASE. Past the
-# first run, the reports judge rather than vitest's exit, which a
-# teardown's error can fail with every test passed
-# (scripts/lent-check-failed.ts reads them).
+# nothing main already holds. What counts runs a file at a time, at the
+# head and at BASE alike, since a case BASE fails only now and then can
+# pass beside others there and fail alone; and what fails alone at the
+# head and not at BASE runs alone at both once more, since a lender that
+# other runs share starved four timing files alone on 3 December, at a
+# head that touched none of them. It fails the check only where it fails
+# alone at the head both times and not at BASE. Past the first run, the
+# reports judge rather than vitest's exit, which a teardown's error can
+# fail with every test passed (scripts/lent-check-failed.ts reads them).
 set -euo pipefail
 
 base=${1:?lent-check-run.sh BASE}
@@ -139,12 +141,18 @@ judge() {
     rerun_at_base --no-file-parallelism
     new_in "$reports/$name-alone.json"
     if ((${#failed[@]} > 0)); then
+      echo "lent-check-run: running alone once more the ${#failed[@]} that fail alone here and not at $base" >&2
+      rerun "$reports/$name-alone-again.json" --no-file-parallelism
+      rerun_at_base --no-file-parallelism
+      new_in "$reports/$name-alone-again.json"
+    fi
+    if ((${#failed[@]} > 0)); then
       cat "$reports/new" >&2
-      echo "lent-check-run: those fail here, alone, and not at $base" >&2
+      echo "lent-check-run: those fail here alone, twice, and not at $base" >&2
       exit 1
     fi
   fi
-  echo "lent-check-run: every test that still fails here fails at $base too" >&2
+  echo "lent-check-run: nothing fails here that passes at $base" >&2
 }
 
 judge head --changed "$base"
