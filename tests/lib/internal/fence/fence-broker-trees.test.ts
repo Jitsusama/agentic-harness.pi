@@ -201,6 +201,24 @@ describe("the trees a session holds, from the broker's records", () => {
 		).toEqual([join(root, "a")]);
 	});
 
+	it("grants a room lane no held tree lying outside its own trees folder", () => {
+		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
+		const records = join(scratch, "cut");
+		mkdirSync(records, { recursive: true });
+		// Where a link at the lane's tree name would lead: another lane's tree.
+		const another = join(scratch, "another-lane", "a");
+		record(records, "a", another, ["s1"]);
+
+		expect(
+			brokerTrees("s1", "/world/trees/.pi-work/lane/trees", records).held,
+			"a room lane is granted nothing outside its own folder",
+		).toEqual([]);
+		expect(
+			brokerTrees("s1", join(scratch, "trees"), records).held,
+			"off a room the record's tree is held, as before",
+		).toEqual([another]);
+	});
+
 	it("holds nothing for a session with no name or no records", () => {
 		expect(
 			brokerTrees(undefined, "/nowhere", "/nowhere/cut").held,

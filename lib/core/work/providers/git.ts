@@ -23,7 +23,7 @@ import { type Exec, run } from "../../exec/index.ts";
 import { withoutCredentials } from "../../remote/index.ts";
 import { fullRefRefusal } from "../author.ts";
 import type { TreeProvider } from "../broker.ts";
-import { madeElsewhere, wayRefused } from "../confined.ts";
+import { ownReal, realOf, wayRefused } from "../confined.ts";
 import { FETCHED_LATELY_MS, refreshStart } from "../fresh-start.ts";
 import { dropMergedBranch } from "../merged-branch.ts";
 import { oddCheckoutIn, pathsGitReadsFor } from "../odd-checkout.ts";
@@ -373,6 +373,39 @@ export async function onBtrfs(dir: string): Promise<boolean> {
 const BRANCH_REFS = "refs/heads/";
 
 /**
+ * The tree at `path` as it really is, inside `lane`, this session's own
+ * trees under `top`, or a refusal saying why it isn't, so nothing acts
+ * on a tree a link leads to.
+ */
+function laneTree(top: string, lane: string, path: string): string {
+	const own = ownReal(top, lane, path);
+	if ("refused" in own) throw new Error(own.refused);
+	return own.real;
+}
+
+/**
+ * Take out the tree git made for `path` outside this session's own
+ * trees, by the real path it was made at and without forcing, since a
+ * tree this cut just made holds nothing of anyone's; and say whether it
+ * went. git refuses to cut into a folder holding anything, so what lies
+ * there is only what this cut made.
+ */
+async function takeOutMadeElsewhere(
+	exec: Exec,
+	checkout: string,
+	path: string,
+): Promise<string> {
+	const made = realOf(path);
+	if (made === undefined) {
+		return `The tree asked for at ${displayPath(path)} was made where it can't be followed, outside this session's own trees; find it with git worktree list in ${displayPath(checkout)} and remove it.`;
+	}
+	const out = await exec("git", ["-C", checkout, "worktree", "remove", made]);
+	return out.code === 0
+		? `The tree asked for at ${displayPath(path)} was made at ${made}, outside this session's own trees, and has been taken out again.`
+		: `The tree asked for at ${displayPath(path)} was made at ${made}, outside this session's own trees, and couldn't be taken out (${(out.stderr || out.stdout).trim()}); remove it by hand.`;
+}
+
+/**
  * The branch a tree stands on and the checkout that holds it, or
  * nothing for a tree on a bare commit. Read before the tree goes, since
  * after it there is nothing left to ask.
@@ -673,18 +706,8 @@ export function createGitTreeProvider(deps: {
 				if (apart) await exec("rmdir", [path]);
 				throw new Error(cutFailure(cut.stderr || cut.stdout, request));
 			}
-			const elsewhere =
-				top === undefined ? undefined : madeElsewhere(top, path);
-			if (elsewhere !== undefined) {
-				await exec("git", [
-					"-C",
-					source.path,
-					"worktree",
-					"remove",
-					"--force",
-					path,
-				]);
-				throw new Error(elsewhere);
+			if (top !== undefined && "refused" in ownReal(top, deps.stateDir, path)) {
+				throw new Error(await takeOutMadeElsewhere(exec, source.path, path));
 			}
 			return { path };
 		},
@@ -702,11 +725,16 @@ export function createGitTreeProvider(deps: {
 			// names its main repo, so asking from inside is enough and
 			// needs no source path carried on the held tree.
 			const exec = execOf(options?.signal);
-			const branch = await standsOn(exec, held.path);
+			// On a room the tree is resolved once and acted on where it really
+			// is, only inside this lane's own trees, so a link a lane plants at
+			// its tree's name can't turn a release or a sweep on another's.
+			const at =
+				top === undefined ? held.path : laneTree(top, deps.stateDir, held.path);
+			const branch = await standsOn(exec, at);
 			await run(
 				exec,
 				"git",
-				["-C", held.path, "worktree", "remove", held.path],
+				["-C", at, "worktree", "remove", at],
 				`Releasing the tree at ${displayPath(held.path)}`,
 			);
 			// Its branch goes too once trunk has every commit on it, with the

@@ -52,18 +52,42 @@ export function wayRefused(top: string, path: string): string | undefined {
 }
 
 /**
- * Why the tree git made at `path` isn't where it was asked for, or
- * nothing when it really lies there under `top`: checked once it is
- * made, since the way can change between the last check and git's cut.
+ * `path` as it really is, resolved once, when that lies inside `lane`,
+ * the session's own trees folder, itself reached from `top` through real
+ * folders alone; else why not. Whatever then acts on the tree (the cut's
+ * cleanup, a release, a sweep's removal) acts on this real path, so a
+ * link swapped in afterwards changes nothing it does (ISXEG8, round
+ * 000007 on #2660: one rule for every act on a lane's tree).
  */
-export function madeElsewhere(top: string, path: string): string | undefined {
+export function ownReal(
+	top: string,
+	lane: string,
+	path: string,
+): { real: string } | { refused: string } {
+	const way = wayRefused(top, lane);
+	if (way !== undefined) return { refused: way };
+	const base = realOf(top);
+	const real = realOf(path);
+	if (base === undefined || real === undefined) {
+		return {
+			refused: `Where ${displayPath(path)} really lies can't be read, so nothing acts on it.`,
+		};
+	}
+	const own = join(base, relative(top, lane));
+	return real.startsWith(`${own}${sep}`)
+		? { real }
+		: {
+				refused: `${displayPath(path)} really lies at ${real}, outside this session's own trees, so nothing acts on it.`,
+			};
+}
+
+/** `path` past every link, or nothing when it can't be followed. */
+export function realOf(path: string): string | undefined {
 	try {
-		const real = realpathSync(path);
-		const meant = join(realpathSync(top), relative(top, path));
-		return real === meant
-			? undefined
-			: `The tree asked for at ${displayPath(path)} was made at ${real}, outside where this session's trees go, and has been taken out again.`;
-	} catch (error) {
-		return `Where the tree at ${displayPath(path)} was made can't be read, so it has been taken out again: ${error instanceof Error ? error.message : String(error)}.`;
+		return realpathSync(path);
+	} catch {
+		// Gone, or a link that leads nowhere: there is no real path to act
+		// on, which each caller refuses.
+		return undefined;
 	}
 }

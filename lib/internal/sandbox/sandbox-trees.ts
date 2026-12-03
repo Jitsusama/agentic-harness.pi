@@ -6,11 +6,12 @@
  */
 
 import { lstatSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { guardsGitFolder } from "../fence/fence.ts";
 import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
 import type { HeldGit } from "../fence/offload-exemption.ts";
+import { roomConfinement } from "../paths.ts";
 import { cutTreeDir, treeRecordDir, treesHeldBy } from "../work-records.ts";
 import { ownWorktreeFolder, real, treeGit } from "./tree-git.ts";
 
@@ -103,7 +104,7 @@ export function heldTree(
 	const named = resolve(folder);
 	if (real(named) !== named) return undefined;
 	const held = treesHeldBy(session, records).some(
-		(tree) => real(tree) === named,
+		(tree) => real(tree) === named && laneHolds(named),
 	);
 	if (!held) return undefined;
 	const git = treeGit(named, home);
@@ -149,5 +150,23 @@ export function brokerTrees(
 	const root = real(namedRoot);
 	const records = real(namedRecords);
 	if (!session) return { root, records, held: [] };
-	return { root, records, held: treesHeldBy(session, records).map(real) };
+	return {
+		root,
+		records,
+		held: treesHeldBy(session, records)
+			.map(real)
+			.filter((tree) => laneHolds(tree, namedRoot)),
+	};
+}
+
+/**
+ * Whether the fence may grant `tree`, a held tree as it really is: off a
+ * room, always; on one, only inside the lane's own trees folder, itself
+ * no link, so a lane that swaps a link in at its tree's name or above
+ * is granted nothing of another lane's (ISXEG8, round 000007 on #2660).
+ */
+function laneHolds(tree: string, namedRoot: string = cutTreeDir()): boolean {
+	if (roomConfinement(namedRoot) === undefined) return true;
+	const root = resolve(namedRoot);
+	return real(root) === root && tree.startsWith(`${root}${sep}`);
 }
