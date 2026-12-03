@@ -47,6 +47,19 @@ function holding(
 	});
 }
 
+/**
+ * The node's record that the session going by `address` on `link` went
+ * at `at`, in ms, as its claims folder keeps it.
+ */
+function goneFrom(link: string, address: string, at: number) {
+	writeFileSync(
+		join(fixture.root, "claims", `${link}.gone`),
+		JSON.stringify({
+			s1: { at, presence: { addresses: [address], machine: link } },
+		}),
+	);
+}
+
 describe("sending", () => {
 	it("signs with the quest the session has loaded, and the mesh stamps it", async () => {
 		peer("session-p", ["P9R1KI"], []);
@@ -343,14 +356,9 @@ describe("sending", () => {
 		peer("session-p", ["P9R1KI"], []);
 		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
 		mkdirSync(join(fixture.root, "claims"));
-		writeFileSync(
-			join(fixture.root, "claims", "room-a.gone"),
-			JSON.stringify({
-				s1: { at: 1, presence: { addresses: ["ZQ7K2M"], machine: "room-a" } },
-			}),
-		);
 		const { tools } = await startSession();
 		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
+		goneFrom("room-a", "ZQ7K2M", Date.parse(asked.at) + 1000);
 
 		const alone = await tools
 			.get("mesh_send")
@@ -375,12 +383,41 @@ describe("sending", () => {
 			.map((id) => transport.read(id))
 			.filter((one) => one?.re === asked.id);
 		expect(mine.map((one) => one?.to)).toEqual([["@P9R1KI"]]);
+		// Where every other addressee is unheard, the send says both.
+		const neither = await tools.get("mesh_send")?.execute("call-4", {
+			to: "ZQ7K2M, NOPE00",
+			intent: "fyi",
+			text: "yes",
+			re: asked.id,
+		});
+		expect(neither?.content[0]?.text).toContain("NOPE00");
+		expect(neither?.content[0]?.text).toContain(
+			"And no session answers to ZQ7K2M now",
+		);
+		expect(neither?.content[0]?.text).toMatch(/^Not sent: /);
+		expect(
+			transport.ids().filter((id) => transport.read(id)?.re === asked.id),
+		).toHaveLength(1);
 		// A session here that goes by it now is answered, whatever went before.
 		peer("session-z", ["ZQ7K2M"], []);
 		const again = await tools
 			.get("mesh_send")
 			?.execute("call-3", { intent: "fyi", text: "yes, now", re: asked.id });
 		expect(again?.content[0]?.text).toContain("It goes to ZQ7K2M;");
+	});
+
+	it("answers an asker that spoke after the node let its address go", async () => {
+		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
+		mkdirSync(join(fixture.root, "claims"));
+		const { tools } = await startSession();
+		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
+		goneFrom("room-a", "ZQ7K2M", Date.parse(asked.at) - 1000);
+
+		const sent = await tools
+			.get("mesh_send")
+			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
+
+		expect(sent?.content[0]?.text).toContain("It goes to ZQ7K2M;");
 	});
 
 	it("still answers a message whose sender has no presence here", async () => {

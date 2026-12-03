@@ -766,10 +766,14 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	);
 	const flows = unheard.length > 0 ? ((await at.flows?.()) ?? []) : [];
 	if (to.length === 0) {
-		const also = tooLong.length > 0 ? ` And ${tooLongText}` : "";
-		return answer(`Not sent: ${unheardText(unheard, flows)}${also}`, {
+		const why = [
+			...(unheard.length > 0 ? [unheardText(unheard, flows)] : []),
+			...(tooLong.length > 0 ? [tooLongText] : []),
+			...(askerGone.length > 0 ? [goneText(askerGone)] : []),
+		];
+		return answer(`Not sent: ${why.join(" And ")}`, {
 			sent: false,
-			refused: [...unheard, ...tooLong],
+			refused: [...unheard, ...tooLong, ...askerGone.map(({ to }) => to)],
 		} satisfies SendDetails);
 	}
 	if (unheard.length > 0) {
@@ -953,7 +957,9 @@ interface AskerGone {
 /**
  * The asker's address, when the send names it and it went by a session
  * on a linked machine that has gone: no presence here holds it, live or
- * ended, and the node keeps it among the gone.
+ * ended, and the node let it go after the asker spoke. An asker that
+ * spoke since is another session on the address, its presence not yet
+ * here, so it is answered as before, as one whose time can't be read is.
  */
 function goneAsker(
 	at: Local,
@@ -965,7 +971,7 @@ function goneAsker(
 	if (!unbarred.includes(to)) return [];
 	if (unheardOf([to], standing).length === 0) return [];
 	const gone = at.goneElsewhere?.(asker.from);
-	return gone ? [{ to, gone }] : [];
+	return gone && gone.at > Date.parse(asker.at) ? [{ to, gone }] : [];
 }
 
 /** Why a send leaves out an asker that has gone from a linked machine. */

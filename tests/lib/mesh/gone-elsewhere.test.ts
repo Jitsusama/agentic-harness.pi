@@ -27,7 +27,9 @@ describe("goneElsewhere", () => {
 				presence: { addresses: ["OISYM9", "84FECD08"], machine: "room-a" },
 			},
 		});
-		goneOn("equilibrius", {
+		// The newer entry is in the file that sorts later, so taking the
+		// first found would name room-a.
+		goneOn("zephyr", {
 			s2: {
 				at: 200,
 				presence: {
@@ -64,19 +66,23 @@ describe("goneElsewhere", () => {
 		expect(goneElsewhere("OISYM9", claims)?.machine).toBe("room-a");
 	});
 
-	it("passes over a file caught mid-write, an entry of another shape and other claims", () => {
+	it("passes over a file caught mid-write, an entry of another shape and other claims, to one beside them", () => {
 		writeFileSync(join(claims, "room-a.gone"), '{"s1": {"at": 1');
 		goneOn("room-b", {
 			s1: { at: "soon", presence: { addresses: ["OISYM9"] } },
 			s2: { at: 5, presence: { addresses: "OISYM9" } },
 			s3: { at: 6 },
+			s5: { at: 2, presence: { addresses: ["OISYM9"] } },
 		});
 		writeFileSync(
 			join(claims, "room-c.ended"),
 			JSON.stringify({ s4: { at: 7, presence: { addresses: ["OISYM9"] } } }),
 		);
 
-		expect(goneElsewhere("OISYM9", claims)).toBeUndefined();
+		expect(goneElsewhere("OISYM9", claims)).toEqual({
+			machine: "room-b",
+			at: 2,
+		});
 	});
 
 	it("knows none where no node keeps a claims folder", () => {
