@@ -121,6 +121,45 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 	}
 
 	/**
+	 * The merge commit's message, ending in the caller's trailer, when
+	 * GitHub writes a merge commit. Its own message there is the pull
+	 * request's title, kept above the trailer. A squash or a rebase lands
+	 * the branch's own commits, which carry their trailers already, so it
+	 * is sent none, and GitHub's own message stands.
+	 */
+	async function mergeMessage(
+		ref: ChangeRef,
+		method: string | undefined,
+		trailer: string | undefined,
+	): Promise<string | undefined> {
+		if (trailer === undefined) return undefined;
+		if (method !== undefined && method !== "merge") return undefined;
+		let title = "";
+		try {
+			const pull: unknown = JSON.parse(
+				await run(
+					exec,
+					"gh",
+					["api", `repos/${slugOf(ref.repo)}/pulls/${ref.id}`],
+					`reading pull request ${ref.id}'s title`,
+				),
+			);
+			if (
+				typeof pull === "object" &&
+				pull !== null &&
+				"title" in pull &&
+				typeof pull.title === "string"
+			) {
+				title = pull.title;
+			}
+		} catch {
+			// Without its title the message is the trailer alone, which still
+			// says who wrote it; the merge itself must not fail for a title.
+		}
+		return title === "" ? trailer : `${title}\n\n${trailer}`;
+	}
+
+	/**
 	 * Put a pull request in GitHub's merge queue, guarded on the head the
 	 * caller expected, the same guard the merge endpoint takes.
 	 */
@@ -384,6 +423,7 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 
 		async merge(ref: ChangeRef, request: MergeRequest): Promise<MergeOutcome> {
 			const method = request.method ?? (await allowedMethod(ref.repo));
+			const message = await mergeMessage(ref, method, request.trailer);
 			let answered: string;
 			try {
 				answered = await send(
@@ -391,6 +431,7 @@ export function githubAuthoring(exec: Exec): AuthoringFacet {
 					`repos/${slugOf(ref.repo)}/pulls/${ref.id}/merge`,
 					{
 						...(method === undefined ? {} : { merge_method: method }),
+						...(message === undefined ? {} : { commit_message: message }),
 						...(request.expectedHead === undefined
 							? {}
 							: { sha: request.expectedHead }),

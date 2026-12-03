@@ -355,6 +355,35 @@ describe("merging", () => {
 		expect(sent).not.toHaveProperty("merge_method");
 	});
 
+	it("ends a merge commit's message in the trailer, under its title", async () => {
+		// GitHub's own message for a merge commit is the pull's title; the
+		// trailer goes beneath it rather than in its place.
+		const trailer = "Co-Authored-By: AI via Pi <noreply@pi.dev>";
+		const { exec, calls } = fakeExec([
+			{ when: ["pulls/7/merge"], stdout: "{}" },
+			{ when: ["repos/o/r/pulls/7"], stdout: '{"title":"Fix It"}' },
+			{ when: ["repos/o/r"], stdout: '{"allow_merge_commit":true}' },
+		]);
+
+		await githubAuthoring(exec).merge(ref, { trailer });
+
+		const merged = calls.find((call) => call.args.join(" ").includes("merge"));
+		const sent = JSON.parse(merged?.input ?? "{}") as Record<string, unknown>;
+		expect(sent.commit_message).toBe(`Fix It\n\n${trailer}`);
+	});
+
+	it("leaves a squash's message to GitHub, its commits carrying the line", async () => {
+		const { exec, calls } = fakeExec([{ when: ["merge"], stdout: "{}" }]);
+
+		await githubAuthoring(exec).merge(ref, {
+			method: "squash",
+			trailer: "Co-Authored-By: AI via Pi <noreply@pi.dev>",
+		});
+
+		const sent = JSON.parse(calls[0]?.input ?? "{}") as Record<string, unknown>;
+		expect(sent).not.toHaveProperty("commit_message");
+	});
+
 	it("merges the way the repo allows when none is named", async () => {
 		// Leaving the method out is not neutral: GitHub reads it as a merge
 		// commit, and five merges in a week failed on repos that forbid
