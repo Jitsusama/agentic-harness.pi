@@ -25,7 +25,10 @@
 # no earlier generation's bash is looked for. A refusal says the command
 # that clears it. A change of markdown alone asks for it too: the rules
 # under tests/package read the skills, the docs and every folder's note
-# (1OGSE7's council on #2728, D).
+# (1OGSE7's council on #2728, D). Nothing lets a merge past an outage
+# of the keeper or of every lender, since a lever any session can pull
+# undoes the gate: harness merges wait, and the refusal names the one who
+# mends it (1OGSE7's ruling of 3 December, on its council's E for #2718).
 set -euo pipefail
 
 # The changed paths are read whole with mapfile -d, which came in bash 4.4.
@@ -71,15 +74,18 @@ wanted=$(lent_check_ran)
 
 why=""
 clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
+# Who mends nix-offload's keeper and lenders when they are out.
+mends="An outage of nix-offload's keeper or its lenders holds every harness merge until 80ECO2 mends it"
 set +e
 ran=$(nix-offload passed ran "$head_id")
 kept=$?
 set -e
 if [[ $kept == "$NO_KEEPER" ]]; then
   why="this machine runs no nix-offload keeper, so no check can be taken as passed"
-  clear="Merge it from a machine that runs one"
+  clear="Merge it from a machine that runs one. $mends"
 elif [[ $kept != 0 ]]; then
   why="nix-offload couldn't say what passed at $sha (it exited $kept)"
+  clear="$clear. $mends"
 elif [[ -z $ran ]]; then
   why="nothing checked it at $sha and passed"
 elif grep -qF -- "$wanted" <<< "$ran"; then

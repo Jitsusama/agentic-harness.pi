@@ -55,7 +55,7 @@ nix-offload there "${words[@]}"
 status=$?
 set -e
 if [[ $status == "$NOTHING_RAN" ]]; then
-  echo "lent-check: nothing ran at $rev" >&2
+  echo "lent-check: nothing ran at $rev, as when no lender stands; an outage of nix-offload's lenders holds every harness merge until 80ECO2 mends it" >&2
 else
   echo "lent-check: the check at $rev against $base exited $status"
 fi

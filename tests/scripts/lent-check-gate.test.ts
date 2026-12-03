@@ -266,6 +266,9 @@ describe("lent-check-gate.sh", () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain("runs no nix-offload keeper");
 		expect(answered.said).toContain("Merge it from a machine that runs one");
+		expect(answered.said, "names who mends an outage").toContain(
+			"holds every harness merge until 80ECO2 mends it",
+		);
 	});
 });
 
