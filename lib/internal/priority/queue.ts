@@ -255,8 +255,13 @@ const KINDS: readonly (readonly [RegExp, Kind])[] = [
 				// Its run is left out but for evalTests, as one can serve for
 				// as long as it runs. An option's name opens with a word
 				// character, so `--ab` reads only one way: as `-` and `-ab` too,
-				// a line of options with no build took twice as long each.
-				/\btec(?:\s+--?\w[\w-]*(?:=\S+|\s+[^\s-]\S*)?)*\s+(?:build|install)(?![\w-])/,
+				// a line of options with no build took twice as long each. As
+				// with a type check, tec is a program by its name or its path
+				// through a bin folder, never a folder or a file named for it;
+				// its words are spaced within one step, never across the line
+				// that joins two; and one asked for its help builds nothing
+				// (council 000018 on #2696, A to C).
+				/(?:(?<![\w./-])|(?<!\S)\S*\/\.?bin\/)tec(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install)(?![\w-])/,
 				// An image for containers, which compiles what it holds.
 				/\b(?:podman|docker)\s+(?:buildx\s+|compose\s+)?build\b|\bbuildah\s+(?:build|bud)\b/,
 				/\b(?:darwin-rebuild\s+(?:switch|build|check|test)|home-manager\s+(?:switch|build))\b/,

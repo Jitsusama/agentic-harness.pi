@@ -346,7 +346,9 @@ describe("the kind of heavy work a command runs", () => {
 			"~/.local/state/tec/toolchain/base_profile/bin/tec build //a:b",
 			"tec --ref main build //a:b",
 			"tec -v build //a:b",
+			"tec --ref=main build //a:b",
 			"tec install //a:cli",
+			"cd ~/world/trees/x && timeout 3000 tec build //a:b 2>&1 | tail",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -376,6 +378,15 @@ describe("the kind of heavy work a command runs", () => {
 			"tec uninstall //a",
 			"tec gps .",
 			"tec build-cache-gc",
+			"rg 'tec build' docs",
+			// Council 000018 on #2696: a folder or a file named tec, a
+			// step ending in it before one that installs, and asking help.
+			"du -sh ~/.local/state/tec build",
+			"touch foo.tec build",
+			"mkdir -p ~/.local/state/tec && install -m 0755 x ~/bin/x",
+			"tec --help build",
+			"tec build --help",
+			"tec build -h",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
