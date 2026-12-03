@@ -69,7 +69,13 @@ import {
 	SYSTEM_EVALUATION,
 	THERE_HERE,
 } from "./needs.ts";
-import { markedRunSteps, type RunStep, runSteps, stepsOf } from "./steps.ts";
+import {
+	markedRunSteps,
+	programPart,
+	type RunStep,
+	runSteps,
+	stepsOf,
+} from "./steps.ts";
 import {
 	GIT_WALK,
 	onlyPushesDry,
@@ -211,12 +217,43 @@ const TYPE_CHECK_SCRIPT = new RegExp(
 );
 
 /**
+ * Tectonix's build or install of a World target, which evaluates World
+ * and builds it: on 3 December six ran at once, none waiting a turn, at
+ * a load of 99 to 115 on 12 cores (76BFA599). Its run is left out but
+ * for evalTests, as one can serve for as long as it runs.
+ *
+ * tec counts only as the program a step runs, by its name or its path
+ * through a bin folder, past what the step sets and runs under and the
+ * shell's words that open its part of a compound command: `mv tec
+ * build` and `cp ~/bin/tec install/` move files (lean 000004 on #2698,
+ * A). Its words are spaced within the step, so they never cross the
+ * line that joins two, and one asked for its help builds nothing
+ * (council 000018 on #2696). An option's name opens with a word
+ * character, so `--ab` reads only one way, and the help is looked for
+ * only once a space follows tec, so a step of words like tech isn't
+ * scanned again from each (lean 000004, B).
+ */
+const TEC_BUILDS =
+	/^\s*(?:(?:do|then|else|if|elif|while|until|!|\{|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|nohup|time(?:\s+-p)?|exec)\s+)*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install)(?![\w-])/;
+
+/** A test of what runs, one step a line, as `kindOf` joins them. */
+interface ReadsRuns {
+	readonly test: (runs: string) => boolean;
+}
+
+/** Whether any step of `runs` builds or installs with Tectonix. */
+const TEC_BUILD: ReadsRuns = {
+	test: (runs) =>
+		runs.split("\n").some((step) => TEC_BUILDS.test(programPart(step))),
+};
+
+/**
  * The one map from a command to its kind, first match winning. A VM
  * test is a VM or a test driver run here; building a test's driver is a
  * build; a VM check is a Nix build or check of something named for a
  * VM test, which the daemon runs.
  */
-const KINDS: readonly (readonly [RegExp, Kind])[] = [
+const KINDS: readonly (readonly [ReadsRuns, Kind])[] = [
 	[
 		// Each as a program, not a store path or folder named after one, as
 		// `/nix/store/<hash>-nixos-test-driver-1.1/lib` is: a grep there
@@ -249,19 +286,6 @@ const KINDS: readonly (readonly [RegExp, Kind])[] = [
 				// nix-build as a program, not a build's cgroup or a glob over them,
 				// as in `$D/nix-build-*`, which held a read-only loop 315 s.
 				/\bnix\s+flake\s+check\b|\bnix\s+build\b|\bnix-build(?![\w.*-])|\bnixos-rebuild\b/,
-				// Tectonix's build or install of a World target, which evaluates
-				// World and builds it: on 3 December six ran at once, none
-				// waiting a turn, at a load of 99 to 115 on 12 cores (76BFA599).
-				// Its run is left out but for evalTests, as one can serve for
-				// as long as it runs. An option's name opens with a word
-				// character, so `--ab` reads only one way: as `-` and `-ab` too,
-				// a line of options with no build took twice as long each. As
-				// with a type check, tec is a program by its name or its path
-				// through a bin folder, never a folder or a file named for it;
-				// its words are spaced within one step, never across the line
-				// that joins two; and one asked for its help builds nothing
-				// (council 000018 on #2696, A to C).
-				/(?:(?<![\w./-])|(?<!\S)\S*\/\.?bin\/)tec(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install)(?![\w-])/,
 				// An image for containers, which compiles what it holds.
 				/\b(?:podman|docker)\s+(?:buildx\s+|compose\s+)?build\b|\bbuildah\s+(?:build|bud)\b/,
 				/\b(?:darwin-rebuild\s+(?:switch|build|check|test)|home-manager\s+(?:switch|build))\b/,
@@ -285,6 +309,7 @@ const KINDS: readonly (readonly [RegExp, Kind])[] = [
 		),
 		"build",
 	],
+	[TEC_BUILD, "build"],
 	[CHANGED_CHECKS, "build"],
 	[new RegExp(THERE_HERE), "build"],
 	[EVERY_CHECK, "build"],

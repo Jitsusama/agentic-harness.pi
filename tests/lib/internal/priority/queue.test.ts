@@ -349,6 +349,16 @@ describe("the kind of heavy work a command runs", () => {
 			"tec --ref=main build //a:b",
 			"tec install //a:cli",
 			"cd ~/world/trees/x && timeout 3000 tec build //a:b 2>&1 | tail",
+			// Lean 000004 on #2698: what a step runs under, and help asked
+			// of another program after it.
+			"TEC_LOG=debug tec build //a:b",
+			"env TEC_LOG=debug tec install //a:cli",
+			"nice -n 10 tec build //a:b",
+			"nohup tec build //a:b",
+			"tec build //a:b | grep -h error",
+			"tec build //a:b && du -h out",
+			"for t in a b; do tec build //x:$t; done",
+			"if tec build //a:b; then echo built; fi",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -378,7 +388,7 @@ describe("the kind of heavy work a command runs", () => {
 			"tec uninstall //a",
 			"tec gps .",
 			"tec build-cache-gc",
-			"rg 'tec build' docs",
+			"git log --grep tec build",
 			// Council 000018 on #2696: a folder or a file named tec, a
 			// step ending in it before one that installs, and asking help.
 			"du -sh ~/.local/state/tec build",
@@ -388,9 +398,20 @@ describe("the kind of heavy work a command runs", () => {
 			"tec --help build",
 			"tec build --help",
 			"tec build -h",
+			// Lean 000004 on #2698: tec as a step's argument, not its program.
+			"mv tec build",
+			"mkdir -p tec build",
+			"rm -rf tec build/",
+			"cp ~/bin/tec install/",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
+		// Lean 000004 on #2698, B: a step of words opening with tec is read
+		// once, not again from each.
+		const words = Array.from({ length: 20_000 }, () => "tech").join(" ");
+		const started = performance.now();
+		expect(kindOf(`mkdir ${words}`)).toBeUndefined();
+		expect(performance.now() - started).toBeLessThan(1000);
 		// 1OGSE7's read of #2696: with an option read two ways, each one
 		// more doubled the time, so forty would never finish.
 		const options = Array.from({ length: 40 }, (_, at) => `--o${at}`);

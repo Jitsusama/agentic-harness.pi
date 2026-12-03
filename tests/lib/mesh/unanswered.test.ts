@@ -141,6 +141,7 @@ describe("questions still unanswered", () => {
 			{ message: asked, waitingOn: ["BBBBBB"] },
 		]);
 		expect(held("1160B060")).toEqual(["1160B060", "AAAAAA"]);
+		expect(held("22222222")).toEqual(["22222222", "BBBBBB"]);
 	});
 
 	it("takes no address from a session that has ended", () => {
