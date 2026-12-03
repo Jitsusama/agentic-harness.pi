@@ -61,15 +61,14 @@ import {
 	namedHomeDoubt,
 	namedRepositoryHomes,
 } from "../fence/fence-repository-homes.ts";
+import { type Gitlinks, KEPT_CLOSED, keptAhead } from "./index-gitlinks.ts";
 import { landsAt } from "./leads-to.ts";
 import {
 	commandOf,
 	entersRegardless,
-	type Gitlinks,
-	KEPT_CLOSED,
-	keptAhead,
 	keptOut,
 	NOT_ENTERED,
+	NOT_STASHED,
 	nestedGits,
 	type Outer,
 } from "./nested-gits.ts";
@@ -342,10 +341,15 @@ function alone(
 		};
 	}
 	const shut = nested.closed ? KEPT_CLOSED : [];
-	const told = [...shut, ...keptOut(args, nested.empty, nested.entered)];
-	return {
-		args: [...given, ...(nested.entered ? [] : NOT_ENTERED), ...told],
-	};
+	const told = [
+		...shut,
+		...keptOut(args, nested.empty, nested.entered, nested.holding),
+	];
+	if (nested.entered) return { args: [...given, ...told] };
+	const first = nested.unfilled
+		? [...NOT_ENTERED, ...NOT_STASHED]
+		: NOT_ENTERED;
+	return { args: [...given, ...first, ...told] };
 }
 
 /**

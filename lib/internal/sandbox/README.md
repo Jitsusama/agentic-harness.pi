@@ -89,6 +89,9 @@ sandbox its hour-long tokens.
   made inside the one it runs in, which git enters once the index
   names its folder: only a submodule whose git folder the fence keeps
   is entered.
+- **`index-gitlinks.ts`**: reads the gitlinks an index names for
+  that guard, with git itself, and keeps them while the index file
+  stands unchanged.
 - **`system-program.ts`**: finding a program that runs outside the
   sandbox (bwrap, landrun, nix-offload, env, pi-spawner) only in the
   system's own profile, through steps root alone can change.

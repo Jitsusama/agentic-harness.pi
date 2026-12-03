@@ -2,8 +2,12 @@
  * pi's git outside the sandbox starts no git in a repository a command
  * made inside the one it runs in. Real git throughout: what is judged is
  * whether a planted program starts.
+ *
+ * Long because every case plants in the one home and repository made
+ * before it and asks real git whether the planted program ran, the
+ * kept reading's cases among them, so a split would copy that ground.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	chmodSync,
@@ -27,7 +31,11 @@ import {
 	type Gitlinks,
 	KEPT_CLOSED,
 	keptAhead,
+	writeOutTells,
+} from "../../../../lib/internal/sandbox/index-gitlinks.ts";
+import {
 	NOT_ENTERED,
+	NOT_STASHED,
 	nestedGits,
 } from "../../../../lib/internal/sandbox/nested-gits.ts";
 import {
@@ -36,6 +44,11 @@ import {
 	guardedExec,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
+import {
+	loopHeld,
+	slowListing,
+	swollenIndex,
+} from "../../../support/slow-listing.ts";
 
 let home: string;
 let trees: string;
@@ -62,6 +75,9 @@ const fenced = (): GitRules => ({ home, fenced: true, trees });
 
 /** What a held git is given first where it enters no repository. */
 const ALONE = ["-c", "core.fsmonitor=false", ...NOT_ENTERED];
+
+/** And where a submodule's folder stands empty, which a stash would enter. */
+const HOLLOW = [...ALONE, ...NOT_STASHED];
 
 /** A status as such a git is given it. */
 const STATUS = ["status", "--ignore-submodules=dirty"];
@@ -162,7 +178,7 @@ describe("a repository a command made inside the one git runs in", () => {
 		rmSync(join(repo, "inner", ".git"), { recursive: true });
 
 		expect(gitRun(repo, ["status"], fenced()), "named, and empty").toEqual({
-			args: [...ALONE, ...STATUS, "--", ":(exclude,literal,top)inner"],
+			args: [...HOLLOW, ...STATUS, "--", ":(exclude,literal,top)inner"],
 		});
 	});
 
@@ -398,9 +414,12 @@ describe("a submodule as git checks one out", () => {
 		expect(run).toMatchObject({
 			refused: expect.stringContaining("a repository of its own at sub,"),
 		});
-		// Its words once told only how to delete it (F7, F27).
+		// Its words once told only how to delete it (F7, F27), then named a
+		// tree where a room's checkout is none (council 000005, F6, F30).
 		expect(run).toMatchObject({
-			refused: expect.stringContaining("`git submodule deinit`"),
+			refused: expect.stringContaining(
+				"a checkout whose git folder the sandbox keeps read-only",
+			),
 		});
 	});
 
@@ -412,10 +431,10 @@ describe("a submodule as git checks one out", () => {
 		rmSync(join(repo, "other"), { recursive: true });
 
 		expect(gitRun(repo, ["diff", "HEAD"], fenced())).toEqual({
-			args: [...ALONE, "diff", "--ignore-submodules=dirty", "HEAD"],
+			args: [...HOLLOW, "diff", "--ignore-submodules=dirty", "HEAD"],
 		});
 		expect(gitRun(repo, ["status"], fenced())).toEqual({
-			args: [...ALONE, ...STATUS, "--", ":(exclude,literal,top)other"],
+			args: [...HOLLOW, ...STATUS, "--", ":(exclude,literal,top)other"],
 		});
 	});
 
@@ -425,8 +444,40 @@ describe("a submodule as git checks one out", () => {
 		rmSync(join(repo, "sub", "deep"), { recursive: true });
 
 		expect(gitRun(repo, ["status"], fenced())).toEqual({
-			args: [...ALONE, ...STATUS],
+			args: [...HOLLOW, ...STATUS],
 		});
+	});
+
+	// Council 000005 on #2673 (F1, F17, F27): an add starts a git in each
+	// submodule it isn't kept out of, and that git enters what the
+	// submodule's own `.gitmodules` says to.
+	it("isn't a way for an add into a repository put in its own empty folder after the look", async () => {
+		await submodule(repo, "sub");
+		await submodule(join(repo, "sub"), "deep");
+		rmSync(join(repo, "sub", "deep"), { recursive: true });
+		writeFileSync(join(repo, "new"), "new\n");
+		const runs = [
+			["add", "-A"],
+			["add", "-u"],
+		].map((args) => gitRun(repo, args, fenced()));
+		await planted(join(repo, "sub", "deep"));
+		appendFileSync(
+			join(repo, "sub", ".gitmodules"),
+			'[submodule "x"]\n\tpath = deep\n\turl = ./deep\n\tignore = none\n',
+		);
+
+		for (const run of runs) {
+			if ("refused" in run) throw new Error(run.refused);
+			stale(join(repo, "sub", "deep"));
+			const done = spawnSync("git", [...run.args], { cwd: repo });
+			expect(done.status, String(done.stderr)).toBe(0);
+		}
+
+		expect(ran(), "the planted program").toBe(false);
+		expect(
+			await git(repo, "diff", "--cached", "--name-only"),
+			"the add still took what lies beside the submodule",
+		).toContain("new");
 	});
 
 	it("isn't a way into a repository put in another's folder after the look", async () => {
@@ -526,6 +577,17 @@ describe("a git that enters every submodule whatever it is told", () => {
 			["stash"],
 			["stash", "push", "-m", "kept"],
 			["-C", repo, "stash", "pop"],
+			// Council 000005 on #2673 (F4, F5, F18, F22): read as git reads
+			// them, where each of these once ran.
+			["stash", "-m", "list"],
+			["stash", "--", "list"],
+			["describe", "--di"],
+			["describe", "--always", "--br"],
+			["--config-env", "a.b=HOME", "describe", "--dirty"],
+			["--attr-source", "HEAD", "stash"],
+			["rebase", "--autostash", "main"],
+			["pull", "--rebase", "--autost"],
+			["merge", "--autostash", "main"],
 		]) {
 			expect(gitRun(repo, args, fenced()), args.join(" ")).toEqual({
 				top: repo,
@@ -536,11 +598,68 @@ describe("a git that enters every submodule whatever it is told", () => {
 			["describe", "--tags"],
 			["stash", "list"],
 			["stash", "show", "-p"],
+			["commit", "--au=A <a@b>", "-m", "m"],
+			["rebase", "--abort"],
 		]) {
 			expect(gitRun(repo, args, fenced()), args.join(" ")).toHaveProperty(
 				"args",
 			);
 		}
+	});
+
+	// Lab, git 2.56.1: a rebase under the person's own
+	// `rebase.autoStash = true` ran a planted filter there, and stayed
+	// out with the setting given off.
+	it("is told to stash no working tree first where one stands empty", async () => {
+		await planted(join(repo, "inner"));
+		await git(repo, "add", "inner");
+		rmSync(join(repo, "inner"), { recursive: true });
+
+		expect(gitRun(repo, ["rebase", "main"], fenced())).toEqual({
+			args: [...HOLLOW, "rebase", "main"],
+		});
+	});
+
+	// Council 000013 on #2683 (F4, F13, F24), lab 21: a stash made
+	// before a merge or a rebase comes back when that ends, whatever
+	// git is told then: a commit under pi's own words ran a planted
+	// filter.
+	it.each([
+		"MERGE_AUTOSTASH",
+		"rebase-merge/autostash",
+		"rebase-apply/autostash",
+	])(
+		"isn't run while a stash waits at %s where one stands empty",
+		async (at) => {
+			await planted(join(repo, "inner"));
+			await git(repo, "add", "inner");
+			rmSync(join(repo, "inner"), { recursive: true });
+			const commit = ["commit", "--allow-empty", "-m", "m"];
+			const before = gitRun(repo, commit, fenced());
+			mkdirSync(join(repo, ".git", at, ".."), { recursive: true });
+			writeFileSync(join(repo, ".git", at), "0".repeat(40));
+
+			const waiting = gitRun(repo, commit, fenced());
+
+			expect(before, "no stash waiting").toEqual({
+				args: [...HOLLOW, ...commit],
+			});
+			expect(waiting, "a stash waiting").toEqual({
+				top: repo,
+				curable: true,
+				refused: expect.stringContaining(
+					"a stash that waits in its git folder",
+				),
+			});
+		},
+	);
+
+	it("runs with a stash waiting where no folder stands empty", () => {
+		writeFileSync(join(repo, ".git", "MERGE_AUTOSTASH"), "0".repeat(40));
+
+		expect(gitRun(repo, ["commit", "-m", "m"], fenced())).toEqual({
+			args: [...ALONE, "commit", "-m", "m"],
+		});
 	});
 
 	it("runs where none does", () => {
@@ -562,6 +681,32 @@ describe("a git that enters every submodule whatever it is told", () => {
 			),
 		).toEqual({
 			args: [...ALONE, ...STATUS, "--porcelain", "--", "a"],
+		});
+	});
+
+	// Council 000005 on #2673 (F21): git takes one cut short, and a
+	// status takes it turned off, and each came after pi's and won.
+	it("isn't made of one by the word cut short or turned off", () => {
+		for (const word of [
+			"--ignore-sub=none",
+			"--ignore-s=none",
+			"--ignore-=none",
+			"--no-ignore-submodules",
+		]) {
+			expect(gitRun(repo, ["status", word], fenced()), word).toEqual({
+				args: [...ALONE, ...STATUS],
+			});
+		}
+		expect(
+			gitRun(repo, ["diff", "--ignore-space-change"], fenced()),
+			"another option that starts alike is the caller's to give",
+		).toEqual({
+			args: [
+				...ALONE,
+				"diff",
+				"--ignore-submodules=dirty",
+				"--ignore-space-change",
+			],
 		});
 	});
 });
@@ -592,76 +737,12 @@ describe("the reading of an index's gitlinks", () => {
 	const later = () => Date.now() + 1_000;
 
 	/**
-	 * A program that changes a file's last byte twice through one shared
-	 * mapping: once at its start, saying `dirtied`, and again when a line
-	 * comes in, a twentieth of a second on so the clock has ticked, saying
-	 * `written`. The second write lands on a page the first left dirty.
+	 * Whether a large index's listing is kept in the run's folder: only
+	 * on a filesystem where a write-out tells, so elsewhere, a Mac's
+	 * among them, none is read ahead (council 000013 on #2683, F1, F12,
+	 * F32).
 	 */
-	const MAPPED_WRITER = `
-#include <fcntl.h>
-#include <stdio.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <time.h>
-#include <unistd.h>
-int main(int argc, char **argv) {
-	struct stat s;
-	struct timespec tick = { 0, 50000000L };
-	int fd = open(argv[1], O_RDWR);
-	if (fd < 0 || fstat(fd, &s) != 0) return 1;
-	volatile char *map = mmap(NULL, s.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	if (map == MAP_FAILED) return 2;
-	map[s.st_size - 1] ^= 1;
-	puts("dirtied");
-	fflush(stdout);
-	if (getchar() == EOF) return 3;
-	nanosleep(&tick, NULL);
-	map[s.st_size - 1] ^= 1;
-	puts("written");
-	fflush(stdout);
-	return 0;
-}
-`;
-
-	const compiles = spawnSync("cc", ["--version"]).status === 0;
-
-	// Lab on ext4, 3 December, and council 000006 on #2675 (F17): a write
-	// through a shared mapping changes a file's times only when it first
-	// dirties a page, so a command that dirtied the index before the look
-	// could change it afterwards under the stamp the look had read.
-	it.skipIf(!compiles)(
-		"isn't trusted past a write through a shared mapping, which changes no time by itself",
-		async () => {
-			const program = join(home, "mapped-writer");
-			writeFileSync(`${program}.c`, MAPPED_WRITER);
-			const built = spawnSync("cc", ["-o", program, `${program}.c`]);
-			expect(built.status, String(built.stderr)).toBe(0);
-			const writer = spawn(program, [join(repo, ".git", "index")], {
-				stdio: ["pipe", "pipe", "inherit"],
-			});
-			const says = (word: string) =>
-				new Promise<void>((resolve, reject) => {
-					writer.stdout.on("data", (chunk: Buffer) => {
-						if (String(chunk).includes(word)) resolve();
-					});
-					writer.on("close", (code) =>
-						reject(new Error(`the writer ended with ${code} before ${word}`)),
-					);
-				});
-			const { list, asked } = counted([]);
-
-			await says("dirtied");
-			nestedGits(outer(), list, later);
-			nestedGits(outer(), list, later);
-			expect(asked(), "an index left alone").toBe(1);
-			const written = says("written");
-			writer.stdin.end("\n");
-			await written;
-			nestedGits(outer(), list, later);
-
-			expect(asked(), "an index written through the mapping").toBe(2);
-		},
-	);
+	const keepsLarge = writeOutTells(tmpdir());
 
 	it("is made again only once the index has changed", async () => {
 		const { list, asked } = counted([]);
@@ -701,37 +782,82 @@ int main(int argc, char **argv) {
 
 	// Council 000002 on #2670 (F5, F26, F33): the listing ran on pi's one
 	// loop, seconds at a time for an index as large as World's.
-	it("is kept by a reading made ahead, off pi's loop", async () => {
-		await planted(join(repo, "inner"));
-		await git(repo, "add", "inner");
-		rmSync(join(repo, "inner"), { recursive: true });
-		const { list, asked } = counted(undefined);
+	it.skipIf(!keepsLarge)(
+		"is kept by a reading made ahead, off pi's loop",
+		async () => {
+			await planted(join(repo, "inner"));
+			await git(repo, "add", "inner");
+			rmSync(join(repo, "inner"), { recursive: true });
+			swollenIndex(repo);
+			const { list, asked } = counted(undefined);
+			const { gitDir, naming } = outer();
+
+			expect(await keptAhead(gitDir, naming), "kept").toBe(true);
+
+			expect(nestedGits(outer(), list, later)).toEqual({
+				entered: false,
+				empty: ["inner"],
+				unfilled: true,
+				holding: [],
+			});
+			expect(asked(), "listings the look made itself").toBe(0);
+		},
+	);
+
+	// Council 000006 on #2675 (F8, F9): told by the loop itself, which a
+	// listing made on it holds for as long as the listing takes.
+	it.skipIf(!keepsLarge)(
+		"leaves pi's loop free while a large index is listed for a git pi runs",
+		async () => {
+			swollenIndex(repo);
+			const slow = slowListing(home, 400);
+			try {
+				// A git that leaves the index as it stands, as a status wouldn't.
+				const held = await loopHeld(() =>
+					pis(repo, fenced(), "rev-parse", "HEAD"),
+				);
+
+				expect(slow.listings(), "listings made").toBe(1);
+				expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
+			} finally {
+				slow.restore();
+			}
+		},
+	);
+
+	// F2, F22: gits asked together each listed the same index.
+	it.skipIf(!keepsLarge)("is made once for gits asked together", async () => {
+		swollenIndex(repo);
+		const slow = slowListing(home, 100);
 		const { gitDir, naming } = outer();
+		try {
+			const kept = await Promise.all([
+				keptAhead(gitDir, naming),
+				keptAhead(gitDir, naming),
+			]);
 
-		expect(await keptAhead(gitDir, naming), "kept").toBe(true);
-
-		expect(nestedGits(outer(), list, later)).toEqual({
-			entered: false,
-			empty: ["inner"],
-			unfilled: true,
-		});
-		expect(asked(), "listings the look made itself").toBe(0);
+			expect(kept, "each kept").toEqual([true, true]);
+			expect(slow.listings(), "listings made").toBe(1);
+		} finally {
+			slow.restore();
+		}
 	});
 
-	it("is read ahead for a git pi runs, just after the index was written", async () => {
-		const { list, asked } = counted(undefined);
-		writeFileSync(join(repo, "new"), "new\n");
-		await git(repo, "add", "new");
-
-		// A git that leaves the index as it stands, as a status wouldn't.
-		const done = await pis(repo, fenced(), "rev-parse", "HEAD");
-
-		expect(done.code, done.stderr).toBe(0);
-		nestedGits(outer(), list, later);
-		expect(asked(), "listings a look after it makes").toBe(0);
+	// F4, F13, F23: a git that followed an index write waited 120 ms
+	// whatever the index's size, more than a small one takes to list.
+	it("is left to the look where the index is small", async () => {
+		const slow = slowListing(home, 0);
+		const { gitDir, naming } = outer();
+		try {
+			expect(await keptAhead(gitDir, naming), "kept ahead").toBe(false);
+			expect(slow.listings(), "listings made ahead").toBe(0);
+		} finally {
+			slow.restore();
+		}
 	});
 
 	it("is left to the look where the index is split", async () => {
+		swollenIndex(repo);
 		writeFileSync(join(repo, ".git", "sharedindex.0000"), "");
 		const { gitDir, naming } = outer();
 
@@ -745,6 +871,7 @@ int main(int argc, char **argv) {
 			entered: false,
 			empty: ["inner"],
 			unfilled: true,
+			holding: [],
 		});
 		mkdirSync(join(repo, "inner", ".git"), { recursive: true });
 
