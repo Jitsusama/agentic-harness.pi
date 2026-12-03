@@ -1,6 +1,11 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
-import { noted } from "../../../extensions/mesh-workflow/delivery.ts";
+import {
+	ADVISORY,
+	ASKS,
+	advisory,
+	noted,
+} from "../../../extensions/mesh-workflow/delivery.ts";
 import { meshLines } from "../../../extensions/mesh-workflow/render.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
 
@@ -64,8 +69,7 @@ describe("the mesh on screen", () => {
 		);
 	});
 
-	it("tells every delivery that a question about work goes to its owner or to need, and asks above only who owns it", () => {
-		const messages = [message()];
+	it("tells the session that a question about work goes to its owner or to need, and asks above only who owns it", () => {
 		for (const [above, asked] of [
 			[{ address: "WCJQSG", by: "mark" } as const, "WCJQSG"],
 			// The hub by role, as the send finds it afresh.
@@ -74,7 +78,7 @@ describe("the mesh on screen", () => {
 				"your hub from use (mesh_send to: orchestrator)",
 			],
 		] as const) {
-			const content = noted(messages, [], above);
+			const content = advisory(above);
 			// "That path" means the person's, so it must follow that sentence.
 			expect(content).toContain(
 				`the one thing to do. That path carries only what needs the person. A question about work goes to its owner by address, or to need (mesh_send to: need, about: what it is about); only when neither finds an owner, ask ${asked} who owns it.`,
@@ -97,7 +101,7 @@ describe("the mesh on screen", () => {
 			{ address: "5GV2AH", by: "mark" } as const,
 			undefined,
 		]) {
-			expect(noted([message()], [], above, { steward: "WCJQSG" })).toContain(
+			expect(advisory(above, { steward: "WCJQSG" })).toContain(
 				"otherwise to the person's steward, WCJQSG, as a question (mesh_send to: person), saying who it came from, what happened",
 			);
 		}
@@ -108,7 +112,7 @@ describe("the mesh on screen", () => {
 	// above, who owns a question is found in mesh_groups, never asked of
 	// it, nor of the person in a reply it does not carry.
 	it("has the steward pass on the person's yes, and never be asked who owns a question", () => {
-		const alone = noted([message()], [], undefined, { steward: "WCJQSG" });
+		const alone = advisory(undefined, { steward: "WCJQSG" });
 		expect(alone).toContain(
 			"That path carries only what needs the person. A question about work goes to its owner by address, or to need (mesh_send to: need, about: what it is about); only when neither finds an owner, find the owner in mesh_groups and ask it by address.",
 		);
@@ -118,9 +122,7 @@ describe("the mesh on screen", () => {
 			grants("the person, said to you or passed on by WCJQSG"),
 		);
 
-		const marked = noted(
-			[message()],
-			[],
+		const marked = advisory(
 			{ address: "5GV2AH", by: "mark" },
 			{ steward: "WCJQSG" },
 		);
@@ -135,9 +137,7 @@ describe("the mesh on screen", () => {
 	// still answers who owns work, but neither carries the person's path
 	// nor passes on a yes.
 	it("has the steward's own session tell the person in its reply", () => {
-		const own = noted(
-			[message()],
-			[],
+		const own = advisory(
 			{ address: "5GV2AH", by: "mark" },
 			{ stewards: "WCJQSG" },
 		);
@@ -154,18 +154,16 @@ describe("the mesh on screen", () => {
 	// can grow, so only the mark's orchestrator passes on the person's yes,
 	// and never some other peer telling it.
 	it("takes the person's yes as passed on by the mark's orchestrator alone", () => {
-		const messages = [message()];
-
-		expect(noted(messages, [], { address: "WCJQSG", by: "mark" })).toContain(
+		expect(advisory({ address: "WCJQSG", by: "mark" })).toContain(
 			grants("the person, said to you or passed on by WCJQSG"),
 		);
-		const used = noted(messages, [], { address: "5GV2AH", by: "use" });
+		const used = advisory({ address: "5GV2AH", by: "use" });
 		expect(used).toContain(grants("the person, said to you"));
 		expect(used).not.toContain("passed on by");
 	});
 
 	it("leaves a session with nobody above free to ask the person about its own work, and to ask them who owns a question nobody found an owner for", () => {
-		const content = noted([message()]);
+		const content = advisory();
 
 		expect(content).toContain(
 			"Ask the person in your reply about work that is theirs. A question about other work goes to its owner by address, or to need (mesh_send to: need, about: what it is about); only when neither finds an owner, ask the person in your reply who owns it.",
@@ -191,7 +189,7 @@ describe("the mesh on screen", () => {
 				"in your next reply, since no orchestrator is above your quest",
 			],
 		] as const) {
-			expect(noted([message()], [], above)).toContain(
+			expect(advisory(above)).toContain(
 				`otherwise ${path}, saying who it came from, what happened, why it matters to them and the one thing to do.`,
 			);
 		}
@@ -200,17 +198,15 @@ describe("the mesh on screen", () => {
 	// A kept hub can be minutes old, so the note names no cell the send
 	// may no longer reach.
 	it("names a hub from use by role, never by its address", () => {
-		expect(
-			noted([message()], [], { address: "5GV2AH", by: "use" }),
-		).not.toContain("5GV2AH");
+		expect(advisory({ address: "5GV2AH", by: "use" })).not.toContain("5GV2AH");
 	});
 
 	it("sends what a pivoted session is stuck on to its owner or to need, and what waits on the person to its orchestrator", () => {
 		// Only an orchestrator pivots, so one is always above.
-		const content = noted([message({ intent: "pivot" })], [], {
+		const content = `${noted([message({ intent: "pivot" })])}\n\n${advisory({
 			address: "WCJQSG",
 			by: "mark",
-		});
+		})}`;
 
 		expect(content).toContain(
 			"Anything waiting on the person goes to your orchestrator as a question. Anything stuck goes to the owner of what it waits on, by address, or to need (mesh_send to: need, about: what it is about).",
@@ -231,8 +227,25 @@ describe("the mesh on screen", () => {
 			plain,
 		);
 		expect(lines).toHaveLength(1 + content.split("\n").length);
-		expect(lines.join("\n")).toContain(
-			"Act now on a question or a hold put to you",
+		expect(lines.join("\n")).toContain(ASKS.finding);
+	});
+
+	// Said with each delivery it was nearly half of all the mesh put into
+	// a session (K205V7, 2 December); it is said once, as standing context.
+	it("leaves the advisory out of each delivery, which ends on what its intent asks", () => {
+		const content = noted([message()]);
+
+		expect(content).not.toContain(ADVISORY);
+		expect(content.endsWith(ASKS.finding)).toBe(true);
+	});
+
+	// The same words follow a delivery that started a turn as one that
+	// waited for it, so they claim neither (PUR3W9, 2 December).
+	it("says nothing of whether an fyi or a finding waited for a turn", () => {
+		// Pinned whole, since no list of words rules out every claim.
+		expect(ASKS.fyi).toBe("An fyi: context only. No reply and no action.");
+		expect(ASKS.finding).toBe(
+			"A finding: if you own what it is about, check it against the source before you act on it, then note it in your plan or journal and act on it as your work allows; if you do not own it, let it go. No reply.",
 		);
 	});
 });

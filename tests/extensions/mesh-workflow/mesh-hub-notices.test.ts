@@ -296,19 +296,25 @@ describe("the mesh's own word, on a quest with no mark", () => {
 		expect(sent().filter((one) => one?.intent === "finding")).toHaveLength(0);
 	});
 
-	// The person's asks go where the note says, and a quest with no mark
-	// has its hub there, by either road a message reaches the model.
-	it("names the hub from use in a delivery handed over by itself", async () => {
-		const { sent: handed } = await keptHub();
+	// The person's asks go where the advisory says, and a quest with no
+	// mark has its hub there. The advisory stands in the prompt, said once,
+	// so a delivery by either road carries only the message.
+	it("names the hub from use in the advisory beside a delivery handed over by itself", async () => {
+		const { sent: handed, fire } = await keptHub();
 
 		fromElsewhere({ intent: "fyi", to: ["@7M6JKG"], text: "merged #950" });
 
 		await vi.waitFor(() =>
 			expect(
-				handed.find(({ message }) =>
+				handed.some(({ message }) =>
 					String(message.content).includes("merged #950"),
-				)?.message.content,
-			).toContain("otherwise to your hub from use as a question"),
+				),
+			).toBe(true),
+		);
+		const sections: Record<string, string> = {};
+		await fire("before_agent_start", { systemPromptOptions: { sections } });
+		expect(sections["mesh-advisory"]).toContain(
+			"otherwise to your hub from use as a question",
 		);
 		// Room for finding the hub first on a busy machine.
 	}, 15_000);
@@ -327,13 +333,16 @@ describe("the mesh's own word, on a quest with no mark", () => {
 		// Long enough for the question to be waiting, well short of its 10 s
 		// settle; a run started sooner would take nothing and hear it mid-run.
 		await new Promise((done) => setTimeout(done, 2_000));
-		const opened = (await fire("before_agent_start")) as
-			| { message?: { content?: unknown } }
-			| undefined;
+		const sections: Record<string, string> = {};
+		const opened = (await fire("before_agent_start", {
+			systemPromptOptions: { sections },
+		})) as { message?: { content?: unknown } } | undefined;
 
 		const taken = String(opened?.message?.content ?? "");
 		expect(taken).toContain("why?");
-		expect(taken).toContain("otherwise to your hub from use as a question");
+		expect(sections["mesh-advisory"]).toContain(
+			"otherwise to your hub from use as a question",
+		);
 		// Room for the pause above, and for finding the hub first on a busy machine.
 	}, 15_000);
 

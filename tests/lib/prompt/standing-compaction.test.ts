@@ -138,6 +138,22 @@ describe("a standing context in the prompt", () => {
 		expect(h.last().returned?.systemPrompt).toBeUndefined();
 	});
 
+	it("says itself as a message to a session already under way, leaving its prompt as it was", async () => {
+		// A section added ahead of a conversation writes all of it into the
+		// cache again; a message after it is only new content.
+		const state = { current: "A" as string | null };
+		const h = harness(state);
+		h.talk();
+		await h.start();
+
+		expect(await h.prompt(), "said as a message").toBe("[Probe] Now: A.");
+		expect(h.last().sections, "no new section").toEqual({});
+		expect(await h.prompt(), "said once").toBeUndefined();
+		await h.start();
+		expect(await h.prompt(), "nor again after a reload").toBeUndefined();
+		expect(h.last().sections).toEqual({});
+	});
+
 	it("keeps its section in a run a host carries on, and leaves a change for the next prompt to say", async () => {
 		// pi holds a carried run's message in memory for the next prompt, so one given there is lost to a stop before it.
 		const state = { current: "A" as string | null };

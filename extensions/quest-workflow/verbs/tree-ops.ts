@@ -13,7 +13,6 @@ import {
 	getTreeProvider,
 	resolveTreeProvider,
 } from "../../../lib/core/tree/index.ts";
-import { stateDir } from "../../../lib/internal/paths.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
@@ -35,6 +34,7 @@ import {
 	setPendingPrune,
 } from "../../../lib/internal/quest/workspace/trees.ts";
 import { repoRulesNote } from "../../../lib/internal/session/repo-rules.ts";
+import { cutTreeDir } from "../../../lib/internal/work-records.ts";
 import type { QuestSession, QuestTree } from "../../../lib/quest/index.ts";
 import { count, noun } from "../../../lib/ui/count.ts";
 import { displayPath } from "../../../lib/ui/path.ts";
@@ -577,7 +577,7 @@ function letGoOf(state: QuestState, path: string): QuestResult {
  */
 function workTreeKey(path: string): string | undefined {
 	const within = relative(
-		canonicalPath(join(stateDir("work"), "trees")),
+		canonicalPath(cutTreeDir()),
 		canonicalPath(resolve(path)),
 	);
 	if (!within || within.startsWith("..") || isAbsolute(within)) {

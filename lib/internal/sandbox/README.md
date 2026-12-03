@@ -83,6 +83,10 @@ sandbox its hour-long tokens.
   repository, whose own settings a sandboxed command can write, so
   none of them names a program git starts: the machine's or git's own
   in its place, or no git there at all.
+- **`nested-gits.ts`**: keeps that git out of a repository a command
+  made inside the one it runs in, which git enters once the index
+  names its folder: only a submodule whose git folder the fence keeps
+  is entered.
 - **`system-program.ts`**: finding a program that runs outside the
   sandbox (bwrap, landrun, nix-offload, env, pi-spawner) only in the
   system's own profile, through steps root alone can change.

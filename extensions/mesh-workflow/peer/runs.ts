@@ -15,7 +15,7 @@ import { keepHolding } from "../../../lib/mesh/kept-holding.ts";
 import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
 import { toolDetail } from "../../../lib/mesh/step.ts";
 import { localDay, noUsage, withCall } from "../../../lib/mesh/usage.ts";
-import { NOTED, noted, personsPath } from "../delivery.ts";
+import { NOTED, noted } from "../delivery.ts";
 import { parkHeavyCalls, parkWaitingCalls, reloading } from "../leases.ts";
 import {
 	assistantText,
@@ -23,7 +23,6 @@ import {
 	followWithheld,
 	userText,
 } from "../talks.ts";
-import { keptAbove } from "../tools/above.ts";
 import { markOwnerRunning, settleFromVerdicts } from "../wait.ts";
 import type { Handing } from "./handing.ts";
 import type { Hearing } from "./hearing.ts";
@@ -71,12 +70,7 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 		return {
 			message: {
 				customType: NOTED,
-				content: noted(
-					messages,
-					carried,
-					keptAbove(m.peer?.orchestratedBy, m.hub),
-					personsPath(m.peer),
-				),
+				content: noted(messages, carried),
 				display: true,
 				details: delivered(messages, carried, {
 					why: waiting.map(({ heed }) => heed.why),

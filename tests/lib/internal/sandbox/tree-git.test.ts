@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnExec } from "../../../../lib/core/exec/index.ts";
+import { NOT_ENTERED } from "../../../../lib/internal/sandbox/nested-gits.ts";
 import {
 	type GitRules,
 	gitRun,
@@ -173,6 +174,15 @@ describe("a path within a folder", () => {
 /** What every git pi runs outside the fence is given first. */
 const NO_MONITOR = ["-c", "core.fsmonitor=false"];
 
+/**
+ * What a git held to the guard is given first where the repository
+ * holds no other inside it (`nested-gits.test.ts`).
+ */
+const ALONE = [...NO_MONITOR, ...NOT_ENTERED];
+
+/** A status as such a git is given it. */
+const STATUS = ["status", "--ignore-submodules=dirty"];
+
 // No room unless a test makes one: the machine running the tests may be
 // a room itself, with this home under the trees its git accepts.
 const rules = (over: Partial<GitRules> = {}): GitRules => ({
@@ -188,6 +198,7 @@ const asOnARoom = (...last: string[]) => ({
 	args: expect.arrayContaining([
 		...NO_MONITOR,
 		"core.hookspath=/dev/null",
+		...NOT_ENTERED,
 		...last,
 	]),
 });
@@ -214,10 +225,10 @@ describe("git that pi runs outside the sandbox", () => {
 
 		expect(gitRun(cut, ["status"], rules())).toEqual({
 			args: [
-				...NO_MONITOR,
+				...ALONE,
 				`--git-dir=${join(repo, ".git/worktrees/t")}`,
 				`--work-tree=${cut}`,
-				"status",
+				...STATUS,
 			],
 		});
 		const ran = await guardedExec(spawnExec(), () => rules())("git", [
@@ -351,7 +362,7 @@ describe("git that pi runs outside the sandbox", () => {
 		const fenced = rules({ fenced: true });
 
 		expect(gitRun(guarded, ["status"], fenced)).toEqual({
-			args: [...NO_MONITOR, "status"],
+			args: [...ALONE, ...STATUS],
 		});
 		expect(
 			gitRun(repository("notes"), ["status"], fenced),
@@ -396,7 +407,7 @@ describe("git that pi runs outside the sandbox", () => {
 			[worldTree, "a World tree in the room's trees"],
 		] as const) {
 			expect(gitRun(path, ["status"], fenced), what).toEqual(
-				asOnARoom("status"),
+				asOnARoom(...STATUS),
 			);
 		}
 		expect(
@@ -420,13 +431,13 @@ describe("git that pi runs outside the sandbox", () => {
 		await git(world, "worktree", "add", "-q", "--detach", lane);
 		const fenced = rules({ fenced: true, room });
 		expect(gitRun(world, ["status"], fenced), "World's repository").toEqual(
-			asOnARoom("status"),
+			asOnARoom(...STATUS),
 		);
 		expect(gitRun(lane, ["status"], fenced), "a tree of it").toEqual(
 			asOnARoom(
 				`--git-dir=${join(world, ".git", "worktrees", "src")}`,
 				`--work-tree=${lane}`,
-				"status",
+				...STATUS,
 			),
 		);
 		for (const [where, what] of [
@@ -484,7 +495,7 @@ describe("git that pi runs outside the sandbox", () => {
 			"no door where ~/src holds no checkout of its name",
 		).toBe(true);
 		expect(gitRun(door, ["status"], fenced), "the door itself runs").toEqual({
-			args: [...NO_MONITOR, "status"],
+			args: [...ALONE, ...STATUS],
 		});
 		expect(
 			withoutDoor("refused" in refused ? refused.refused : "").startsWith(

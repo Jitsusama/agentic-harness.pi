@@ -226,7 +226,9 @@ type Unread =
  */
 function unreadHere(path: string): Unread | undefined {
 	const run = gitRun(path, [], gitRules());
-	if (!("refused" in run)) return undefined;
+	// A refusal its own session can end from inside is git's to say, at
+	// the command that meets it: the tree isn't one nothing can read.
+	if (!("refused" in run) || run.curable) return undefined;
 	if (real(run.top) !== real(path) || !within(path, treeDir())) {
 		return undefined;
 	}

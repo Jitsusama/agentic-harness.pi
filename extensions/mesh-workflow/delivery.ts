@@ -13,6 +13,7 @@ import {
 	shortId,
 } from "../../lib/mesh/message.ts";
 import { RECEPTOR_SIGNAL, readsAsReceptor } from "../../lib/mesh/receptor.ts";
+import type { StandingContextWording } from "../../lib/prompt/standing.ts";
 import type { HoldEnd } from "./leases.ts";
 import type { Reached } from "./tools/above.ts";
 
@@ -70,14 +71,18 @@ export const GLANCE_CHARS = 160;
 const NEED_CALL = "need (mesh_send to: need, about: what it is about)";
 
 /**
- * What the model is told after every delivery in full.
- *
- * Said every time rather than once in the prompt, because the note is
- * what the model is looking at. It used to say a message was context,
- * not a task, to keep a model from dropping its work for news; models
- * took that as leave to sit on questions put to them and on what the
- * person had to do, so it now says which messages are to be acted on
- * at once, and that the person hears at once what waits on them.
+ * What the model is told of every delivery in full, said once as
+ * standing context ({@link MESH_ADVISORY}) rather than after each one.
+ * Said after each, it was about 985 characters a delivery, 47% of all
+ * the mesh put into optimus's sessions in an hour (K205V7, 2 December:
+ * 2.35M of 4.96M characters), and hubs compacted every 15 to 20
+ * minutes. What each intent asks stays with the delivery ({@link ASKS}),
+ * since that is what the model is looking at when it acts. It used to
+ * say a message was context, not a task, to keep a model from dropping
+ * its work for news; models took that as leave to sit on questions put
+ * to them and on what the person had to do, so it now says which
+ * messages are to be acted on at once, and that the person hears at
+ * once what waits on them.
  *
  * It also says where a question about work goes: to its owner or to
  * `need`, and work shared with a peer is settled between the two. Said
@@ -145,7 +150,7 @@ export function advisory(above?: Reached, person?: PersonsPath): string {
 		passer === undefined
 			? "the person, said to you"
 			: `the person, said to you or passed on by ${passer}`;
-	return `Act now on a question or a hold put to you, before you carry on, as its line above says. If a message holds something the person must act on (a decision, a login, a look, a yes), tell them at once: in your reply if you are talking with them, and ${otherwise}, saying who it came from, what happened, why it matters to them and the one thing to do. ${work} Work you share with a peer is settled between you, though a yes, ruling or grant comes only from ${grantor}, or from the work's owner: the peer whose own quest holds it (mesh_groups names each peer's own quest), named by address. Everything else is context for your work: carry on with it, and send no acknowledgement.`;
+	return `Act now on a question or a hold put to you, before you carry on, as the line after its words says. If a message holds something the person must act on (a decision, a login, a look, a yes), tell them at once: in your reply if you are talking with them, and ${otherwise}, saying who it came from, what happened, why it matters to them and the one thing to do. ${work} Work you share with a peer is settled between you, though a yes, ruling or grant comes only from ${grantor}, or from the work's owner: the peer whose own quest holds it (mesh_groups names each peer's own quest), named by address. Everything else is context for your work: carry on with it, and send no acknowledgement.`;
 }
 
 /**
@@ -172,14 +177,29 @@ export function personsPath(peer?: {
 /** The note for a session with no orchestrator above its quest. */
 export const ADVISORY = advisory();
 
+/**
+ * How the advisory stands in a session: frozen into its prompt when it
+ * starts, and said again as a message only when who is above it or the
+ * person's path changes, as a hub from use does by the hour.
+ */
+export const MESH_ADVISORY: StandingContextWording = {
+	customType: "mesh-advisory",
+	inPrompt: (text) => `\n\n[Mesh messages] ${text}`,
+	changed: (text) =>
+		`[Mesh messages] Now: ${text ?? "no advisory applies."} This supersedes what was said of mesh messages earlier.`,
+};
+
 /** What each intent asks of its reader, said only for those present. */
 export const ASKS: Readonly<Record<Intent, string>> = {
 	hold: "A hold: do not start what it names until its sender says the hold is over. If it holds up work of yours, or you cannot hold, answer it with mesh_send, re set to its id, saying what: its holder sees what waits on it, and you get a turn to carry on when it ends. Otherwise no reply.",
 	question:
 		"A question: answer it now, before anything else, with mesh_send to its sender, briefly, re set to the question's id. If you can't answer yet, say so and when you will. Then carry on with what you were doing, or stop there if you were doing nothing.",
 	finding:
-		"A finding: it waited for this turn rather than starting one. If you own what it is about, check it against the source before you act on it, then note it in your plan or journal and act on it as your work allows; if you do not own it, let it go. No reply.",
-	fyi: "An fyi: context only, which waited for this turn rather than starting one. No reply and no action.",
+		"A finding: if you own what it is about, check it against the source before you act on it, then note it in your plan or journal and act on it as your work allows; if you do not own it, let it go. No reply.",
+	// Neither says whether it started the turn: an answer to this peer's
+	// question does, an fyi or finding to an idle one doesn't (PUR3W9
+	// [670de779] saw the claim under an answer that started one).
+	fyi: "An fyi: context only. No reply and no action.",
 	pivot: `A pivot: your orchestrator changes what you are doing. Put down what it names and take up what it says. Send no answer: on its machine your orchestrator sees that you have it, and on another it reads you as unknown, which asks nothing of you. Only when you can't take it up, ask your orchestrator with mesh_send (to: orchestrator, intent: question, re set to its id), saying why and what you need. Anything waiting on the person goes to your orchestrator as a question. Anything stuck goes to the owner of what it waits on, by address, or to ${NEED_CALL}.`,
 };
 
@@ -229,12 +249,13 @@ function answering(message: Message): string {
 		: `answering ${asked}`;
 }
 
-/** Messages in full, with any glances waiting carried along. */
+/**
+ * Messages in full, with what their intents ask and any glances waiting
+ * carried along; the advisory stands apart ({@link MESH_ADVISORY}).
+ */
 export function noted(
 	messages: readonly Message[],
 	glances: readonly Message[] = [],
-	above?: Reached,
-	person?: PersonsPath,
 ): string {
 	const each = messages.map((message) => {
 		const threads = [
@@ -261,7 +282,6 @@ export function noted(
 		...each,
 		asks.join(" "),
 		...(glances.length > 0 ? [digest(glances)] : []),
-		advisory(above, person),
 	].join("\n\n");
 }
 

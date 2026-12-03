@@ -71,7 +71,55 @@ describe("a message as context", () => {
 			/Mesh message \[[0-9a-f]{8}\] \(fyi\) from WCJQSG to #all at \d\d:\d\d:/,
 		);
 		expect(content).toContain("hold heavy builds until I say done");
-		expect(content.slice(-ADVISORY.length)).toBe(ADVISORY);
+		expect(content.endsWith(ASKS.fyi), "what its intent asks, last").toBe(true);
+		expect(content, "the advisory stands apart").not.toContain(ADVISORY);
+	});
+
+	// Said after each delivery it was nearly half of all the mesh put into
+	// a session (K205V7, 2 December), so it is said once, in the prompt.
+	it("says the advisory once, in the prompt, rather than with each delivery", async () => {
+		const { fire } = await startSession();
+		const sections: Record<string, string> = {};
+
+		await fire("before_agent_start", { systemPromptOptions: { sections } });
+
+		expect(sections["mesh-advisory"]).toBe(`[Mesh messages] ${ADVISORY}`);
+		expect(
+			await fire("before_agent_start", { systemPromptOptions: { sections } }),
+			"nothing said again while it stands",
+		).toBeUndefined();
+	});
+
+	it("says no advisory to a session off the mesh", async () => {
+		const { fire } = await startSession({ PI_MESH: "off" });
+		const sections: Record<string, string> = {};
+
+		const first = await fire("before_agent_start", {
+			systemPromptOptions: { sections },
+		});
+		const again = await fire("before_agent_start", {
+			systemPromptOptions: { sections },
+		});
+
+		expect(sections["mesh-advisory"]).toBeUndefined();
+		expect(first, "nor a message in its place").toBeUndefined();
+		expect(again, "nor on a later prompt").toBeUndefined();
+	});
+
+	it("says no advisory as a message to a session under way off the mesh", async () => {
+		// A session already talking is told a new standing context as a
+		// message rather than a section, so this is where one would show.
+		const { fire } = await startSession({ PI_MESH: "off" }, {}, [
+			{ type: "message", id: "m1", message: { role: "user", content: "hi" } },
+		]);
+		const sections: Record<string, string> = {};
+
+		const said = await fire("before_agent_start", {
+			systemPromptOptions: { sections },
+		});
+
+		expect(sections["mesh-advisory"]).toBeUndefined();
+		expect(said).toBeUndefined();
 	});
 
 	it("catches up on what arrived before it started, once, without a turn", async () => {

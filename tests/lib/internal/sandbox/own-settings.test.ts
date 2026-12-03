@@ -533,7 +533,11 @@ describe("git in a room's repository", () => {
 				"credential.helper=",
 			]),
 		});
-		expect("args" in run && run.args.at(-1)).toBe("status");
+		// And as a held git anywhere: told to enter no repository inside.
+		expect("args" in run && run.args.slice(-2)).toEqual([
+			"status",
+			"--ignore-submodules=dirty",
+		]);
 	});
 
 	it("names ssh and the password prompt as the machine's environment does", () => {
@@ -548,14 +552,34 @@ describe("git in a room's repository", () => {
 		});
 	});
 
+	// #2670's rule holds here too: a room's own settings put aside say
+	// nothing of a repository inside, which git would read settings from.
+	it("is held out of a repository a command made inside it", async () => {
+		mkdirSync(join(repo, "inner"));
+		cpSync(template, join(repo, "inner"), { recursive: true });
+		await git(repo, "add", "inner");
+
+		expect(gitRun(repo, ["status"], fenced())).toEqual({
+			top: repo,
+			curable: true,
+			refused: expect.stringContaining(
+				"holds a repository of its own at inner,",
+			),
+		});
+	});
+
 	it("leaves a repository the fence guards as it was", () => {
 		const guarded = join(home, "src", "r");
 		mkdirSync(guarded, { recursive: true });
 		cpSync(template, guarded, { recursive: true });
 
-		expect(gitRun(guarded, ["status"], fenced())).toEqual({
-			args: ["-c", "core.fsmonitor=false", "status"],
-		});
+		const run = gitRun(guarded, ["status"], fenced());
+
+		expect("args" in run && run.args).not.toContain("core.hookspath=/dev/null");
+		expect("args" in run && run.args.slice(0, 2)).toEqual([
+			"-c",
+			"core.fsmonitor=false",
+		]);
 	});
 });
 
