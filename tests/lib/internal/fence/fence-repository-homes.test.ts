@@ -477,7 +477,7 @@ describe.skipIf(process.platform !== "linux")(
 
 			expect(guardsGitFolder(git, home), "the clone is guarded").toBe(true);
 			const granted = mounts.findIndex(({ to }) => to === runs);
-			const kept = mounts.findLastIndex(({ to }) => to === top);
+			const kept = mounts.map(({ to }) => to).lastIndexOf(top);
 			expect(mounts[granted]?.option, "the grant is laid").toBe("--bind");
 			expect(mounts[kept]?.option, "the home over it").toBe("--ro-bind");
 			expect(kept, "the home comes after the grant").toBeGreaterThan(granted);
@@ -500,7 +500,7 @@ describe.skipIf(process.platform !== "linux")(
 			);
 			expect(emptied, "the runtime folder is emptied").toBeGreaterThan(-1);
 			expect(
-				mounts.findLastIndex(({ to }) => to === runs),
+				mounts.map(({ to }) => to).lastIndexOf(runs),
 				"the home is laid before that, and not again",
 			).toBeLessThan(emptied);
 			expect(
