@@ -408,6 +408,47 @@ describe("a program named by a name of the repository's choosing", () => {
 		expect(refusal()).toContain("a program for hook.a=b.command,");
 	});
 
+	it("is refused without its name said back, where that reads as more than a name", () => {
+		appendFileSync(
+			join(repo, ".git", "config"),
+			`[filter "x; touch gone #"]\n\tclean = ${program("named")}\n`,
+		);
+
+		const refused = refusal() ?? "";
+
+		expect(refused).toContain("a program for 1 whose name can't be said here,");
+		expect(refused).toContain("`git config --local --list` shows them");
+		expect(refused).not.toContain("touch gone");
+	});
+
+	// Council 000001 on #2667, F25: git asks for `remote-<name>` as a
+	// command of its own, which an alias of that name answers.
+	it("isn't started as an alias answering a remote's helper", async () => {
+		await plant("alias.remote-planted", `!${program("alias")}`);
+		await plant("remote.far.url", "anything");
+		await plant("remote.far.vcs", "planted");
+
+		pis(repo, ["ls-remote", "planted://nowhere.invalid/x"]);
+		pis(repo, ["ls-remote", "far"]);
+
+		expect(["alias"].filter(ran), "what ran").toEqual([]);
+	});
+
+	// Council 000001 on #2667, F24: left to find its repository, git
+	// passes over a `.git` it won't take and reads the one above.
+	it("isn't started from the repository above a .git that git won't take", async () => {
+		await plant("filter.planted.clean", program("clean"));
+		writeFileSync(join(repo, ".gitattributes"), "*.bin filter=planted\n");
+		const below = join(repo, "below");
+		mkdirSync(join(below, ".git"), { recursive: true });
+		writeFileSync(join(below, "held.bin"), "held\n");
+
+		const added = pis(below, ["add", "held.bin"]);
+
+		expect(added.stderr).toContain("not a git repository");
+		expect(["clean"].filter(ran), "what ran").toEqual([]);
+	});
+
 	it("gives way to the machine's program of the same name", async () => {
 		const cleaned = join(home, "machine-cleaned");
 		const machines = join(home, "machine-clean");
@@ -495,11 +536,15 @@ describe("git in a room's repository", () => {
 		expect("args" in run && run.args.at(-1)).toBe("status");
 	});
 
-	it("names ssh as the machine's environment does", () => {
+	it("names ssh and the password prompt as the machine's environment does", () => {
 		vi.stubEnv("GIT_SSH", "/machine's/ssh");
+		vi.stubEnv("SSH_ASKPASS", "/machine/askpass");
 
 		expect(gitRun(repo, ["status"], fenced())).toMatchObject({
-			args: expect.arrayContaining(["core.sshcommand='/machine'\\''s/ssh'"]),
+			args: expect.arrayContaining([
+				"core.sshcommand='/machine'\\''s/ssh'",
+				"core.askpass=/machine/askpass",
+			]),
 		});
 	});
 

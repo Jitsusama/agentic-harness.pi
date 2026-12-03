@@ -104,7 +104,6 @@ function settingsOf(listing: string): Setting[] {
 const SHIPPED: ReadonlyArray<readonly [key: string, program: string]> = [
 	["core.editor", "true"],
 	["sequence.editor", "true"],
-	["core.askpass", ""],
 	["gpg.ssh.program", "ssh-keygen"],
 	["gpg.x509.program", "gpgsm"],
 	["protocol.ext.allow", "never"],
@@ -171,6 +170,19 @@ const NAMED: ReadonlyArray<readonly [key: RegExp, taken: "last" | "first"]> = [
 	[/^gc\.recentobjectshook$/, "first"],
 ];
 
+/**
+ * A name the repository gives a command of its own. Git asks for one
+ * whenever it is told a command it doesn't ship, and it is told some by
+ * settings: a remote whose address or `vcs` names a helper has git run
+ * `remote-<name>`, which an alias of that name answers (council 000001
+ * on #2667, F25). Each the repository's own settings hold is set to the
+ * machine's of that name, or to {@link NO_ALIAS}.
+ */
+const ALIAS = /^alias\./;
+
+/** What an alias put aside runs: one of git's own commands, which starts nothing. */
+const NO_ALIAS = "version";
+
 /** A hook the settings name, which git can turn off by its name. */
 const HOOK_COMMAND = /^hook\.(.+)\.command$/;
 
@@ -181,15 +193,14 @@ const HELPER = /^credential\.(.+\.)?helper$/;
  * Settings that read as naming a program and are left as the
  * repository has them, each judged: git starts the program only for a
  * command that asks for that tool by name, which pi's git never does
- * (an alias, a diff or merge tool, a browser, mail, a submodule's
- * update, an archive format); or reads the setting from the machine's
+ * (a diff or merge tool, a browser, mail, a submodule's update, an
+ * archive format); or reads the setting from the machine's
  * settings alone (`uploadpack.packObjectsHook`); or every run is told
  * `--no-pager`; or it names one of git's own helpers on pi's path,
  * never a program of the repository's (`remote.*.vcs`, with the `ext`
  * transport refused on every run).
  */
 const LEFT_AS_READ: readonly RegExp[] = [
-	/^alias\./,
 	/^(difftool|mergetool|guitool|man|browser)\./,
 	/^(diff|merge)\.(tool|guitool)$/,
 	/^(web|help|instaweb|sendemail|imap|gitcvs|svn|p4|git-p4|gui)\./,
@@ -208,6 +219,7 @@ function setEveryRun(key: string): boolean {
 		key === "core.fsmonitor" ||
 		key === "core.hookspath" ||
 		key === "core.sshcommand" ||
+		key === "core.askpass" ||
 		key === "gpg.program" ||
 		key === "gpg.openpgp.program" ||
 		SHIPPED.some(([shipped]) => shipped === key) ||
@@ -223,9 +235,7 @@ function setEveryRun(key: string): boolean {
 export function answersFor(key: string): boolean {
 	return (
 		setEveryRun(key) ||
-		HOOK_COMMAND.test(key) ||
-		TURNED_OFF.some(([off]) => off === key) ||
-		NAMED.some(([named]) => named.test(key)) ||
+		namesByName(key) ||
 		LEFT_AS_READ.some((left) => left.test(key))
 	);
 }
@@ -249,11 +259,15 @@ function leadsIntoTree(key: string, value: string): boolean {
 /** Whether `key` names a program by a name a repository chooses. */
 function namesByName(key: string): boolean {
 	return (
+		ALIAS.test(key) ||
 		HOOK_COMMAND.test(key) ||
 		TURNED_OFF.some(([off]) => off === key) ||
 		NAMED.some(([named]) => named.test(key))
 	);
 }
+
+/** A setting's name that reads the same in a shell and in a sentence. */
+const PLAIN = /^[A-Za-z0-9_.=:/@+-]+$/;
 
 /** `value` as one word of a shell command. */
 const quoted = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -293,7 +307,8 @@ export function ownSettingsAside(
 	const machines = (key: string) =>
 		machine.filter((setting) => setting.key === key).at(-1)?.value;
 
-	// One program under two names, the newer outranking the older.
+	// One program under two names: both are set, so neither of the
+	// repository's is the one git takes.
 	const gpg =
 		machines("gpg.openpgp.program") ?? machines("gpg.program") ?? "gpg";
 	const set: Array<readonly [key: string, value: string]> = [
@@ -305,6 +320,9 @@ export function ownSettingsAside(
 			machines("core.sshcommand") ??
 				(env.GIT_SSH ? quoted(env.GIT_SSH) : "ssh"),
 		],
+		// `GIT_ASKPASS` outranks this either way; `SSH_ASKPASS`, which git
+		// asks only where this is unset, doesn't (council 000001, F9).
+		["core.askpass", machines("core.askpass") ?? env.SSH_ASKPASS ?? ""],
 		["gpg.program", gpg],
 		["gpg.openpgp.program", gpg],
 		...SHIPPED.map(
@@ -327,9 +345,11 @@ export function ownSettingsAside(
 		// The command line reads a name up to its first `=`, so one holding
 		// an `=` would set another setting and leave this one as it was.
 		if (key.includes("=")) {
-			if (hook !== undefined || NAMED.some(([named]) => named.test(key))) {
-				unsettable.push(key);
-			}
+			if (namesByName(key)) unsettable.push(key);
+			continue;
+		}
+		if (ALIAS.test(key)) {
+			set.push([key, machines(key) ?? NO_ALIAS]);
 			continue;
 		}
 		if (hook !== undefined) {
@@ -362,8 +382,20 @@ export function ownSettingsAside(
 	const keys = [...new Set([...unsettable, ...unsaid])].sort();
 	if (keys.length > 0) {
 		const them = keys.length === 1 ? "it" : "them";
+		// A name is the repository's to write, so one that reads otherwise
+		// in a shell or a sentence is never said back (council 000001, F31).
+		const plain = keys.filter((key) => PLAIN.test(key));
+		const hidden = keys.length - plain.length;
+		const said = [
+			...plain,
+			...(hidden > 0 ? [`${hidden} whose name can't be said here`] : []),
+		].join(", ");
+		const how =
+			plain[0] === undefined
+				? "`git config --local --list` shows them"
+				: `\`git config --unset-all ${plain[0]}\``;
 		return {
-			refused: `The settings git reads in ${top} name a program for ${keys.join(", ")}, and on a cloud room a sandboxed command can write a repository's own settings and its working tree, so git won't run there for pi outside the sandbox: nothing on git's command line puts ${them} aside. Unset ${them} (\`git config --unset-all ${keys[0]}\`), or have the machine's own settings name the same program by its whole path.`,
+			refused: `${top}'s settings, as git reads them there, name a program for ${said}, and on a cloud room a sandboxed command can write a repository's own settings and its working tree, so git won't run there for pi outside the sandbox: nothing on git's command line puts ${them} aside. Unset ${them} (${how}), or have the machine's own settings name the same program by its whole path.`,
 		};
 	}
 	return {

@@ -454,7 +454,15 @@ export function gitRun(
 				refused: `${doorFor(found.top, rules.home)}${found.top} is a repository the sandbox doesn't keep read-only, so a sandboxed command could have set what git runs there, and pi runs git outside the sandbox. ${whatToDo(real(found.git), rules.home)}`,
 			};
 		}
-		return unguarded(found.top, found.git, args);
+		// Named outright, as a tree's is: left to find a repository for
+		// itself, git passes over a `.git` folder it won't take and reads
+		// the one above, whose settings nobody read (council 000001 on
+		// #2667, F24). Named, it runs in the folder read or not at all.
+		const named =
+			found.git === found.top
+				? [`--git-dir=${found.git}`]
+				: [`--git-dir=${found.git}`, `--work-tree=${found.top}`];
+		return unguarded(found.top, found.git, args, named);
 	}
 	const tree = treeGit(found.top, rules.home);
 	if (!tree) {
