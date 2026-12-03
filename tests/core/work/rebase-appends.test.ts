@@ -375,9 +375,14 @@ describe("what is left for someone to settle", () => {
 
 	it("says what it wrote where git won't stage it", async () => {
 		await diverged(
-			{ "docs/HISTORY.md": HISTORY },
+			{ "docs/HISTORY.md": HISTORY, "AGENTS.md": "# Agents\n" },
 			{ "docs/HISTORY.md": `${HISTORY}\n## 2. Landed\n` },
-			[{ "docs/HISTORY.md": `${HISTORY}\n## 2. Mine\n` }],
+			[
+				{
+					"docs/HISTORY.md": `${HISTORY}\n## 2. Mine\n`,
+					"AGENTS.md": "# Agents\n\nWhy: HISTORY \u00a72.\n",
+				},
+			],
 		);
 		const real = spawnExec();
 		const refusing: Exec = (command, args) =>
@@ -397,10 +402,27 @@ describe("what is left for someone to settle", () => {
 		// Said as nothing touched, it would leave a file without its markers
 		// unexplained (the work tool's appends.ts, dated 4 December).
 		expect(outcome).toMatchObject({ kind: "refused" });
-		expect("reason" in outcome && outcome.reason).toMatch(
-			/Settled docs\/HISTORY\.md as additions[\s\S]*git wouldn't stage them[\s\S]*index\.lock': File exists/,
+		const reason = "reason" in outcome ? outcome.reason : "";
+		expect(reason).toMatch(
+			/^Settled docs\/HISTORY\.md as additions[^.]*git wouldn't stage them[^.]*\. The moved numbers' citations in AGENTS\.md are rewritten and unstaged too: fatal: Unable to create '\.git\/index\.lock': File exists\./,
 		);
+		// Still halted where git left it, the file rewritten but conflicted.
 		expect(read("docs/HISTORY.md")).not.toContain("<<<<<<<");
+		expect(read("docs/HISTORY.md")).toContain("## 3. Mine");
+		expect(read("AGENTS.md")).toContain("HISTORY \u00a73");
+		expect(
+			await git(repo, "rev-parse", "-q", "--verify", "REBASE_HEAD"),
+		).not.toBe("");
+		expect(await git(repo, "ls-files", "-u", "--", "docs/HISTORY.md")).not.toBe(
+			"",
+		);
+		// The moves are noted, so a resume can still say what cites the old one.
+		const note = join(
+			repo,
+			await git(repo, "rev-parse", "--git-path", "rebase-merge"),
+			"agentic-harness-moves.json",
+		);
+		expect(readFileSync(note, "utf8")).toContain('"from":2');
 	});
 
 	it("keeps a hand-settled file as it was settled when resuming", async () => {
