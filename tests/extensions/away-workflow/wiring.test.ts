@@ -302,6 +302,21 @@ describe("a session on a room", () => {
 		});
 	});
 
+	it("stays away through the brief its start types as a line", async () => {
+		// On 3 December two room lanes hung on a dialog: the brief their
+		// start typed ended away mode as a line of the person's (HBZALA).
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+
+		await room.fire("input", {
+			text: "take up the brief",
+			source: "interactive",
+		});
+
+		expect(isAway(), "a typed line leaves a room away").toBe(true);
+	});
+
 	it("stays at hand on a machine a person sits at", async () => {
 		const desk = activate();
 

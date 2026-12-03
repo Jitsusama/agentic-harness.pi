@@ -97,6 +97,10 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 	};
 
 	const backHere = (ctx: ExtensionContext, done: string) => {
+		// A room's start types its brief as a line of the person's, which
+		// ended its absence before it began (HBZALA, 3 December). There a
+		// person ends it by saying they are back, as on any machine.
+		if (onRoom()) return;
 		// The machine's absence, not this session's own: they differ when
 		// this one went away before the word was shared.
 		backHereAlone(readMachineWord()?.away?.since);
