@@ -2,6 +2,10 @@
  * pi's git outside the sandbox starts no git in a repository a command
  * made inside the one it runs in. Real git throughout: what is judged is
  * whether a planted program starts.
+ *
+ * Long because every case plants in the one home and repository made
+ * before it and asks real git whether the planted program ran, the
+ * kept reading's cases among them, so a split would copy that ground.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -36,6 +40,11 @@ import {
 	guardedExec,
 } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
+import {
+	loopHeld,
+	slowListing,
+	swollenIndex,
+} from "../../../support/slow-listing.ts";
 
 let home: string;
 let trees: string;
@@ -772,6 +781,7 @@ int main(int argc, char **argv) {
 		await planted(join(repo, "inner"));
 		await git(repo, "add", "inner");
 		rmSync(join(repo, "inner"), { recursive: true });
+		swollenIndex(repo);
 		const { list, asked } = counted(undefined);
 		const { gitDir, naming } = outer();
 
@@ -786,20 +796,57 @@ int main(int argc, char **argv) {
 		expect(asked(), "listings the look made itself").toBe(0);
 	});
 
-	it("is read ahead for a git pi runs, just after the index was written", async () => {
-		const { list, asked } = counted(undefined);
-		writeFileSync(join(repo, "new"), "new\n");
-		await git(repo, "add", "new");
+	// Council 000006 on #2675 (F8, F9): told by the loop itself, which a
+	// listing made on it holds for as long as the listing takes.
+	it("leaves pi's loop free while a large index is listed for a git pi runs", async () => {
+		swollenIndex(repo);
+		const slow = slowListing(home, 400);
+		try {
+			// A git that leaves the index as it stands, as a status wouldn't.
+			const held = await loopHeld(() =>
+				pis(repo, fenced(), "rev-parse", "HEAD"),
+			);
 
-		// A git that leaves the index as it stands, as a status wouldn't.
-		const done = await pis(repo, fenced(), "rev-parse", "HEAD");
+			expect(slow.listings(), "listings made").toBe(1);
+			expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
+		} finally {
+			slow.restore();
+		}
+	});
 
-		expect(done.code, done.stderr).toBe(0);
-		nestedGits(outer(), list, later);
-		expect(asked(), "listings a look after it makes").toBe(0);
+	// F2, F22: gits asked together each listed the same index.
+	it("is made once for gits asked together", async () => {
+		swollenIndex(repo);
+		const slow = slowListing(home, 100);
+		const { gitDir, naming } = outer();
+		try {
+			const kept = await Promise.all([
+				keptAhead(gitDir, naming),
+				keptAhead(gitDir, naming),
+			]);
+
+			expect(kept, "each kept").toEqual([true, true]);
+			expect(slow.listings(), "listings made").toBe(1);
+		} finally {
+			slow.restore();
+		}
+	});
+
+	// F4, F13, F23: a git that followed an index write waited 120 ms
+	// whatever the index's size, more than a small one takes to list.
+	it("is left to the look where the index is small", async () => {
+		const slow = slowListing(home, 0);
+		const { gitDir, naming } = outer();
+		try {
+			expect(await keptAhead(gitDir, naming), "kept ahead").toBe(false);
+			expect(slow.listings(), "listings made ahead").toBe(0);
+		} finally {
+			slow.restore();
+		}
 	});
 
 	it("is left to the look where the index is split", async () => {
+		swollenIndex(repo);
 		writeFileSync(join(repo, ".git", "sharedindex.0000"), "");
 		const { gitDir, naming } = outer();
 

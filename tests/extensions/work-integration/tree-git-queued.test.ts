@@ -30,8 +30,12 @@ import type { Exec } from "../../../lib/core/exec/index.ts";
 import { queueFolder } from "../../../lib/internal/priority/folder.ts";
 import { whatOf } from "../../../lib/internal/priority/queue.ts";
 import { queueHeavyWork } from "../../../lib/internal/priority/turn.ts";
-import { nestedGits } from "../../../lib/internal/sandbox/nested-gits.ts";
-import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
+import { disposeRepo, freshRepo } from "../../support/git-fixture.ts";
+import {
+	loopHeld,
+	slowListing,
+	swollenIndex,
+} from "../../support/slow-listing.ts";
 
 let root: string;
 let jobs: string;
@@ -155,33 +159,29 @@ describe("the work tool's git, when the queue takes it", () => {
 		const kept = join(realpathSync(join(root, "src")), "r");
 		cpSync(template, kept, { recursive: true });
 		disposeRepo(template);
-		writeFileSync(join(kept, "new"), "new\n");
-		await git(kept, "add", "new");
+		swollenIndex(kept);
+		const slow = slowListing(root, 400);
 		const sandbox = process.env.PI_SANDBOX;
 		process.env.PI_SANDBOX = "fence";
 		try {
-			await treeExecOver(recording().exec, recording().exec)("git", [
-				"-C",
-				kept,
-				"rev-parse",
-				"HEAD",
-			]);
+			// Told by the loop itself, which a listing made on it holds for
+			// as long as the listing takes (council 000006 on #2675, F25).
+			const held = await loopHeld(() =>
+				treeExecOver(recording().exec, recording().exec)("git", [
+					"-C",
+					kept,
+					"rev-parse",
+					"HEAD",
+				]),
+			);
+
+			expect(slow.listings(), "listings made").toBe(1);
+			expect(held, "milliseconds the loop went unanswered").toBeLessThan(200);
 		} finally {
+			slow.restore();
 			if (sandbox === undefined) delete process.env.PI_SANDBOX;
 			else process.env.PI_SANDBOX = sandbox;
 		}
-
-		let listings = 0;
-		const gitDir = join(kept, ".git");
-		nestedGits(
-			{ top: kept, gitDir, naming: [`--git-dir=${gitDir}`] },
-			() => {
-				listings++;
-				return [];
-			},
-			() => Date.now() + 1_000,
-		);
-		expect(listings, "listings a look after it makes").toBe(0);
 	});
 
 	it("guards the push's own git the same way", async () => {

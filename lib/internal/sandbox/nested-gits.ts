@@ -130,21 +130,52 @@ const listing = (naming: readonly string[]) => [
 	":/",
 ];
 
-/** The same listing made off pi's loop, or nothing when it couldn't be. */
+/**
+ * The most a listing made ahead may write: what the synchronous one's
+ * buffer holds, so an index naming more gitlinks than that gets the
+ * one answer from both, none.
+ */
+const LISTING_BYTES = 1024 * 1024;
+
+/**
+ * The same listing made off pi's loop, or nothing when it couldn't be:
+ * it failed, wrote more than {@link LISTING_BYTES}, or ran past
+ * {@link LISTING_MS}. The shell runs in a process group of its own,
+ * which is ended whole: its own end would leave git and the filters
+ * running and holding the pipe this waits on (council 000006 on #2675,
+ * F1, F14, F15, F21).
+ */
 function listedAhead(
 	naming: readonly string[],
 ): Promise<readonly string[] | undefined> {
 	return new Promise((resolve) => {
 		const chunks: Buffer[] = [];
+		let size = 0;
 		const child = spawn("sh", listing(naming), {
-			timeout: LISTING_MS,
+			detached: true,
 			stdio: ["ignore", "pipe", "ignore"],
 		});
-		child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-		child.on("error", () => resolve(undefined));
-		child.on("close", (status) =>
-			resolve(linksOf(status, Buffer.concat(chunks))),
-		);
+		const end = (links: readonly string[] | undefined) => {
+			clearTimeout(clock);
+			resolve(links);
+		};
+		const stop = () => {
+			try {
+				if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+			} catch {
+				// Gone already.
+			}
+			end(undefined);
+		};
+		const clock = setTimeout(stop, LISTING_MS);
+		// No pipe where the shell couldn't start: `error` says so.
+		child.stdout?.on("data", (chunk: Buffer) => {
+			size += chunk.length;
+			if (size > LISTING_BYTES) stop();
+			else chunks.push(chunk);
+		});
+		child.on("error", () => end(undefined));
+		child.on("close", (status) => end(linksOf(status, Buffer.concat(chunks))));
 	});
 }
 
@@ -310,19 +341,57 @@ function keep(index: string, stamp: string, links: readonly string[]): void {
 }
 
 /**
+ * The size an index is read ahead from, 4 MiB: the look lists a
+ * smaller one in a few milliseconds, less than a reading ahead costs
+ * the git that waits for it. World's index on a cloud room is hundreds
+ * of megabytes and took over a second; on optimus it is 1.5 MB
+ * (council 000006 on #2675, F4, F13, F19, F23).
+ */
+const LARGE = 4 * 1024 * 1024;
+
+/** Whether the index file at `index` is large enough to read ahead. */
+function large(index: string): boolean {
+	try {
+		const found = lstatSync(index);
+		return found.isFile() && found.size >= LARGE;
+	} catch {
+		return false;
+	}
+}
+
+/** The readings ahead under way, by index file, which gits asked together share. */
+const reading = new Map<string, Promise<boolean>>();
+
+/**
  * Reads the gitlinks of the index in `gitDir` off pi's loop and keeps
  * them, so a look that follows while the index stands unchanged lists
  * nothing itself. Whether they were kept: where they weren't, since
- * the index is split, isn't a plain file or couldn't be listed, the
- * look reads it as it always did. A stamp its clock hasn't ticked past
- * is waited out first, as one is just after pi's own git wrote the
- * index.
+ * the index is small, split, isn't a plain file or couldn't be listed,
+ * the look reads it as it always did. A stamp its clock hasn't ticked
+ * past is waited out first, as one is just after pi's own git wrote
+ * the index. Gits asked together wait on one reading (F2, F22).
  */
-export async function keptAhead(
+export function keptAhead(
 	gitDir: string,
 	naming: readonly string[],
 ): Promise<boolean> {
 	const index = join(gitDir, "index");
+	if (!large(index)) return Promise.resolve(false);
+	const under = reading.get(index);
+	if (under !== undefined) return under;
+	const made = readAhead(index, gitDir, naming).finally(() =>
+		reading.delete(index),
+	);
+	reading.set(index, made);
+	return made;
+}
+
+/** The reading {@link keptAhead} makes of one large index. */
+async function readAhead(
+	index: string,
+	gitDir: string,
+	naming: readonly string[],
+): Promise<boolean> {
 	await writtenOut(index);
 	let stamp = stampOf(index, Date.now());
 	if (stamp !== undefined && stamp.says !== "absent" && !stamp.settled) {
@@ -333,6 +402,9 @@ export async function keptAhead(
 	if (kept.get(index)?.stamp === stamp.says) return true;
 	const links = await listedAhead(naming);
 	if (links === undefined) return false;
+	// Kept only where the index still stands as it was stamped: the look
+	// would pass over any other, and it would push out one worth keeping.
+	if (stampOf(index, Date.now())?.says !== stamp.says) return false;
 	keep(index, stamp.says, links);
 	return true;
 }
