@@ -533,6 +533,10 @@ describe("the kind of heavy work a command runs", () => {
 		expect(kindOf(`nix shell ${many("x")} tec build //a:b`)).toBeUndefined();
 		// Each command within is read to the step's end, so only so many are.
 		expect(kindOf(`cp ${many("$(nix shell")} tec build //a:b`)).toBeUndefined();
+		// 1OGSE7 on #2716: an option's word read as an option too doubles
+		// the readings with each pair.
+		expect(kindOf(`sh ${many("-o")} x`)).toBeUndefined();
+		expect(kindOf(`bash ${many("-O")} -c x`)).toBeUndefined();
 		for (const wrapper of ["taskset", "chrt", "flock", "systemd-run"]) {
 			expect(kindOf(`${wrapper} ${many("--x")}`)).toBeUndefined();
 		}

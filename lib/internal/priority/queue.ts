@@ -329,10 +329,11 @@ function programsRun(step: string): string[] {
  * escape, read past whole, so a shell named inside one, as `echo "bash
  * -c 'x y'"` names it, is never taken for one run. An option read one way
  * that the next word refutes ends there, so no reading backtracks far
- * (lean 000004 on #2715, C).
+ * (lean 000004 on #2715, C); an option's word never opens with `-`, or
+ * each `-o -o` reads two ways and twenty take seconds.
  */
 const SHELL_BODIES =
-	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+[\w-]+|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
+	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+\w[\w-]*|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
 
 /** What stands for a shell's quoted word, to ask whether the shell runs it. */
 const BODY_MARK = "PI_SHELL_BODY";
