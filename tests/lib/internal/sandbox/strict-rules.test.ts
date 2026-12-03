@@ -701,6 +701,56 @@ describe("the strict profile on a room", () => {
 		expect(standingOnRoom(top, [bare], undefined), "off a room").toEqual([top]);
 	});
 
+	it("splits a repository beside the work folder the machine doesn't name, and reads a link to it through", () => {
+		const trees = join(top, "trees");
+		const work = join(trees, ".pi-work");
+		mkdirSync(join(work, "lane-b"), { recursive: true });
+		const link = join(top, "home-link");
+		symlinkSync(top, link);
+		const place = {
+			home: join(top, "home"),
+			env: SESSION,
+			runtimeDir: "/run/user/1001",
+			cwd: tree,
+			grants: { read: [], write: [top] },
+		};
+		const never = [top, link, bare, join(bare, "hooks"), trees, work];
+
+		// Round 000003 on #2660, A: a grant of /world names no repository.
+		for (const [what, written] of [
+			["granted, named by none", writesOnRoom(place, [], work)],
+			[
+				"granted through a link",
+				writesOnRoom(
+					{ ...place, grants: { read: [], write: [link] } },
+					[],
+					work,
+				),
+			],
+			["standing, named by none", standingOnRoom(top, [], work)],
+			["standing through a link", standingOnRoom(link, [], work)],
+		] as const) {
+			expect(written, what).toContain(join(trees, "mine"));
+			for (const each of never) {
+				expect(written, `${what}: ${each}`).not.toContain(each);
+			}
+		}
+		expect(writesOnRoom(place, [], work), "what a commit writes").toEqual(
+			expect.arrayContaining([
+				join(bare, "objects"),
+				join(bare, "worktrees", "mine"),
+			]),
+		);
+
+		// A .git planted in a tree it writes, naming another's git folder (B).
+		const theirs = join(trees, "theirs");
+		writeFileSync(join(theirs, ".git"), `gitdir: ${bare}/worktrees/mine\n`);
+		expect(
+			writesOnRoom({ ...place, cwd: theirs }, [], work),
+			"no git folder a planted .git names",
+		).not.toContain(join(bare, "worktrees", "mine"));
+	});
+
 	it("writes no tree in the room's work folder, which only the fence's lanes cut in", () => {
 		const work = join(top, "trees");
 		const place = {

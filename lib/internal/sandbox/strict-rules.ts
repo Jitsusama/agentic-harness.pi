@@ -19,7 +19,7 @@ import { existsSync, lstatSync, readdirSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
 import { roomWorkFolder } from "../paths.ts";
-import { aroundGits, namedBare } from "./git-under.ts";
+import { aroundGits, gitFolderAt, isBareGit, namedBare } from "./git-under.ts";
 import type { MachineGrants } from "./machine-grants.ts";
 import { questScratch } from "./quest-folders.ts";
 import { real, treeGit, within } from "./tree-git.ts";
@@ -283,13 +283,30 @@ export function writesOnRoom(
 ): readonly string[] {
 	const given = place.grants?.write ?? [];
 	if (work === undefined) return given;
-	const shared = named.map((git) => join(git, WORKTREES));
 	// What lies beside the work folder first, so a repository there, as
-	// `/world` holds `world.git`, is split as one granted outright is
-	// (round 000022 on #2660, A).
+	// `/world` holds `world.git`, is split as one granted outright is,
+	// named by the machine or not (rounds 000022 and 000003 on #2660, A).
+	// Read as it really is, since Landlock grants where a link leads (C).
 	const granted = given.flatMap((path) =>
-		holdsWork(path, work) ? besideWay(path, work) : [path],
+		holdsWork(real(path), work) ? besideWay(real(path), work) : [path],
 	);
+	const found = granted.filter((path) => !given.includes(path));
+	const repositories = [...new Set([...named, ...found.filter(isBare)])];
+	return split(place, granted, repositories, work);
+}
+
+/**
+ * `granted`, with each of `named`, a bare repository, and its worktrees
+ * folder given as what a commit writes, plus the git folder of the tree
+ * a command stands in where the repository or its worktrees are granted.
+ */
+function split(
+	place: SandboxPlace,
+	granted: readonly string[],
+	named: readonly string[],
+	work: string,
+): readonly string[] {
+	const shared = named.map((git) => join(git, WORKTREES));
 	const whole = (path: string) => named.includes(path) || shared.includes(path);
 	const parts = granted
 		.filter((path) => named.includes(path))
@@ -327,10 +344,21 @@ export function standingOnRoom(
 ): readonly string[] {
 	if (work === undefined) return [cwd];
 	if (inWork(cwd, work)) return [];
-	if (!holdsWork(cwd, work)) return [cwd];
-	return besideWay(cwd, work).filter(
-		(path) => !named.some((git) => path === git || path.startsWith(`${git}/`)),
+	// As it really is, since Landlock grants where a link leads (000003, C).
+	const at = real(cwd);
+	if (!holdsWork(at, work)) return [cwd];
+	return besideWay(at, work).filter(
+		(path) =>
+			!(
+				isBare(path) ||
+				named.some((git) => path === git || path.startsWith(`${git}/`))
+			),
 	);
+}
+
+/** Whether `path` is a bare repository's own folder, as `world.git` is. */
+function isBare(path: string): boolean {
+	return gitFolderAt(path) === path && isBareGit(path);
 }
 
 /** Whether `path` is the work folder `work` or a folder holding it. */
@@ -401,7 +429,9 @@ function inWork(path: string, work: string | undefined): boolean {
 
 /**
  * The own git folder of the worktree `cwd` lies in: the nearest folder
- * up holding a `.git`, when that names one; nothing otherwise.
+ * up holding a `.git`, when that names one. A `.git` a command planted
+ * to name another lane's git folder names none, since `treeGit` asks
+ * that folder's `gitdir` to name this `.git` back.
  */
 function standingGitFolder(cwd: string, home: string): string | undefined {
 	for (let at = cwd; at !== dirname(at); at = dirname(at)) {
