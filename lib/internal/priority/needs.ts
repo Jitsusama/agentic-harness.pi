@@ -167,10 +167,12 @@ const ASSIGNS = /^([A-Za-z_][A-Za-z0-9_]*)=/;
 
 /**
  * Variables a step may not change for itself and still be sent: with no
- * `PI_QUEST` elsewhere runs the job here, and another `PATH` may find
- * another elsewhere than the one asked where it places a kind.
+ * `PI_QUEST` elsewhere runs the job here, another `PATH` may find
+ * another elsewhere than the one asked where it places a kind, and
+ * another `HOME` or `XDG_CONFIG_HOME` may have it read another settings
+ * file (32EECA18, 3 December).
  */
-const KEEPS = new Set(["PI_QUEST", "PATH"]);
+const KEEPS = new Set(["PI_QUEST", "PATH", "HOME", "XDG_CONFIG_HOME"]);
 
 /** A word that runs a command here as the shell expands it. */
 const SUBSTITUTES = /\$\(|`|<\(|>\(/;
@@ -186,12 +188,14 @@ function unquoted(word: string): string {
 /**
  * Anything in a command that can change which elsewhere runs or where it
  * places a run: `PI_QUEST` or `PATH` named anywhere, whether set, unset
- * or exported by an earlier step, or `elsewhere` defined as a function
- * or an alias. Read over the whole command, not one step, since an
- * earlier step changes what a later one inherits.
+ * or exported by an earlier step; `HOME` or `XDG_CONFIG_HOME` set,
+ * unset or exported, though read freely, since `$HOME` names folders in
+ * most commands; or `elsewhere` defined as a function or an alias. Read
+ * over the whole command, not one step, since an earlier step changes
+ * what a later one inherits.
  */
 const REROUTES =
-	/\bPI_QUEST\b|(?<!\w)PATH\b|\belsewhere\s*\(|\bfunction\s+elsewhere\b|\balias\s+elsewhere\b/;
+	/\bPI_QUEST\b|(?<!\w)PATH\b|(?<![\w$])(?:HOME|XDG_CONFIG_HOME)\+?=|\b(?:unset|export|declare|typeset|local|readonly)\s(?:[^;&|\n]*\s)?(?:HOME|XDG_CONFIG_HOME)\b|\belsewhere\s*\(|\bfunction\s+elsewhere\b|\balias\s+elsewhere\b/;
 
 /** Whether anything in a command can change where its elsewhere runs go. */
 export function reroutesElsewhere(command: string): boolean {

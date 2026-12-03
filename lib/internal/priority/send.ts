@@ -46,7 +46,7 @@ const DECIDED_MS = 10 * 60_000;
 
 interface Kept {
 	takes?: { readonly at: number; readonly takes: Promise<Takes> };
-	/** Where elsewhere last said each kind of job would run, by kind. */
+	/** Where elsewhere last said each kind of job would run, by quest and kind. */
 	placed?: Map<string, Placed>;
 	/** What the last answer said, for a caller that can't wait for one. */
 	known?: Takes;
@@ -192,25 +192,26 @@ interface Placed {
 	asking?: Promise<void>;
 }
 
+/** How elsewhere is asked where a quest's run of a kind of job goes. */
+type Ask = (kind: string, quest: string) => Promise<boolean>;
+
 /**
- * What elsewhere has said of a kind, asking again when the last ask is
- * {@link TAKES_MS} old, and keeping the last answer while it asks.
+ * What elsewhere has said of a kind for a quest, asking again when the
+ * last ask is {@link TAKES_MS} old, and keeping the last answer while it
+ * asks.
  */
-function placing(
-	kind: string,
-	now: number,
-	ask: (kind: string) => Promise<boolean>,
-): Placed {
+function placing(kind: string, quest: string, now: number, ask: Ask): Placed {
 	const store = kept();
 	store.placed ??= new Map();
-	const known = store.placed.get(kind);
+	const key = `${quest}\0${kind}`;
+	const known = store.placed.get(key);
 	if (known !== undefined && now - known.asked < TAKES_MS) return known;
 	const placed: Placed = {
 		asked: now,
 		...(known?.answered ? { answered: known.answered } : {}),
 	};
-	store.placed.set(kind, placed);
-	placed.asking = ask(kind).then((far) => {
+	store.placed.set(key, placed);
+	placed.asking = ask(kind, quest).then((far) => {
 		placed.answered = { at: Date.now(), far };
 	});
 	return placed;
@@ -232,17 +233,20 @@ const QUEST_VARIABLE = "PI_QUEST";
  * the background, and false until it first answers: for the queue, which
  * can't wait. {@link placesNow} has the answer fresh before a run is
  * queued; without it, a run of a kind not asked of lately is held as
- * local work, as every run was before. Placement is asked by kind alone, since
- * elsewhere's `where` reads neither the quest nor the folder (measured on
- * 22 November: the same answer with `PI_QUEST` set and empty); the quest
- * is checked where it is known, in `travels`.
+ * local work, as every run was before. Placement is asked by quest and
+ * kind, with the quest in `PI_QUEST` as the run has it, since elsewhere
+ * now prefers a quest's holders for its runs: asked without it, `where`
+ * could say far for a run that is placed here, which then ran here
+ * unqueued, or here for one placed far (32EECA18, 3 December).
  */
 export function placedFarKnown(
 	kind: string,
 	now = Date.now(),
-	ask: (kind: string) => Promise<boolean> = placedFar,
+	ask: Ask = placedFar,
+	quest: string | undefined = offeredShellEnvironment()[QUEST_VARIABLE],
 ): boolean {
-	const answered = placing(kind, now, ask).answered;
+	if (!quest) return false;
+	const answered = placing(kind, quest, now, ask).answered;
 	return (
 		answered !== undefined && now - answered.at < PLACED_FOR_MS && answered.far
 	);
@@ -263,7 +267,7 @@ export async function placesNow(
 	command: string,
 	cwd: string,
 	home: string = homedir(),
-	ask: (kind: string) => Promise<boolean> = placedFar,
+	ask: Ask = placedFar,
 	now = Date.now(),
 	quest: string | undefined = offeredShellEnvironment()[QUEST_VARIABLE],
 ): Promise<void> {
@@ -276,7 +280,7 @@ export async function placesNow(
 	}
 	await Promise.all(
 		[...kinds].map(async (kind) => {
-			const placed = placing(kind, now, ask);
+			const placed = placing(kind, quest, now, ask);
 			const answered = placed.answered;
 			if (answered === undefined || now - answered.at >= TAKES_MS) {
 				await placed.asking;
@@ -285,13 +289,24 @@ export async function placesNow(
 	);
 }
 
-/** Whether `elsewhere where KIND` says the job would run on another machine. */
-async function placedFar(kind: string): Promise<boolean> {
+/**
+ * Whether `elsewhere where KIND` says a quest's job would run on another
+ * machine, asked with the variables a command of the session is given
+ * and the quest's id, as the run itself asks.
+ */
+async function placedFar(kind: string, quest: string): Promise<boolean> {
 	try {
 		const { stdout } = await promisify(execFile)(
 			"elsewhere",
 			["where", kind, "--json"],
-			{ timeout: WHERE_MS },
+			{
+				timeout: WHERE_MS,
+				env: {
+					...process.env,
+					...offeredShellEnvironment(),
+					[QUEST_VARIABLE]: quest,
+				},
+			},
 		);
 		return placesFar(stdout);
 	} catch {
@@ -379,8 +394,11 @@ export interface Far {
  */
 function travels(step: Step, far: Far): boolean {
 	const kind = elsewhereKindOf(wordsOf(step.text));
-	if (kind === undefined || !far.quest) return false;
-	return (far.placedFar ?? placedFarKnown)(kind);
+	const quest = far.quest;
+	if (kind === undefined || !quest) return false;
+	return far.placedFar
+		? far.placedFar(kind)
+		: placedFarKnown(kind, Date.now(), placedFar, quest);
 }
 
 /**

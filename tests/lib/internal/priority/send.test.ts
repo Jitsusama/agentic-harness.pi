@@ -340,19 +340,19 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 			const { ask, pending } = answers();
 			const now = Date.now();
 			expect(
-				placedFarKnown("first-answer", now, ask),
+				placedFarKnown("first-answer", now, ask, "Q"),
 				"here until elsewhere answers",
 			).toBe(false);
 			expect(pending).toHaveLength(1);
 			expect(
-				placedFarKnown("first-answer", now + 1_000, ask),
+				placedFarKnown("first-answer", now + 1_000, ask, "Q"),
 				"here until elsewhere answers",
 			).toBe(false);
 			expect(pending, "asked once a minute at most").toHaveLength(1);
 			pending[0]?.(true);
 			await settled();
 			expect(
-				placedFarKnown("first-answer", Date.now(), ask),
+				placedFarKnown("first-answer", Date.now(), ask, "Q"),
 				"far once elsewhere answers far",
 			).toBe(true);
 		});
@@ -360,16 +360,16 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 		it("stops believing far once the answer outlives two asks", async () => {
 			const { ask, pending } = answers();
 			const now = Date.now();
-			placedFarKnown("goes-stale", now, ask);
+			placedFarKnown("goes-stale", now, ask, "Q");
 			pending[0]?.(true);
 			await settled();
 			expect(
-				placedFarKnown("goes-stale", now + 61_000, ask),
+				placedFarKnown("goes-stale", now + 61_000, ask, "Q"),
 				"far until the answer outlives two asks",
 			).toBe(true);
 			expect(pending, "a minute on, it asks again").toHaveLength(2);
 			expect(
-				placedFarKnown("goes-stale", Date.now() + 121_000, ask),
+				placedFarKnown("goes-stale", Date.now() + 121_000, ask, "Q"),
 				"the ask still out leaves the old answer too old",
 			).toBe(false);
 		});
@@ -377,14 +377,14 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 		it("believes a later answer of here at once", async () => {
 			const { ask, pending } = answers();
 			const now = Date.now();
-			placedFarKnown("turns-here", now, ask);
+			placedFarKnown("turns-here", now, ask, "Q");
 			pending[0]?.(true);
 			await settled();
-			placedFarKnown("turns-here", now + 61_000, ask);
+			placedFarKnown("turns-here", now + 61_000, ask, "Q");
 			pending[1]?.(false);
 			await settled();
 			expect(
-				placedFarKnown("turns-here", now + 62_000, ask),
+				placedFarKnown("turns-here", now + 62_000, ask, "Q"),
 				"here at once on a later answer of here",
 			).toBe(false);
 		});
@@ -406,7 +406,7 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 			pending[0]?.(true);
 			await placed;
 			expect(
-				placedFarKnown("waits-first", Date.now(), ask),
+				placedFarKnown("waits-first", Date.now(), ask, "Q"),
 				"far once the fresh answer came",
 			).toBe(true);
 
@@ -423,7 +423,7 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 			pending[1]?.(true);
 			await again;
 			expect(
-				placedFarKnown("waits-first", Date.now(), ask),
+				placedFarKnown("waits-first", Date.now(), ask, "Q"),
 				"far once the fresh answer came",
 			).toBe(true);
 		});
@@ -446,6 +446,28 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 			await first;
 			await placesNow(run, "/tree", "/home", ask, Date.now() + 1_000, "Q");
 			expect(pending, "asked once").toHaveLength(1);
+		});
+
+		// elsewhere prefers a quest's holders, so where a run goes is asked
+		// with its quest, and one quest's answer is never another's.
+		it("asks with the quest, and keeps each quest's answer apart", async () => {
+			const asked: string[] = [];
+			const ask = async (_kind: string, quest: string) => {
+				asked.push(quest);
+				return quest === "FAR";
+			};
+			const now = Date.now();
+			placedFarKnown("by-quest", now, ask, "FAR");
+			placedFarKnown("by-quest", now, ask, "NEAR");
+			await settled();
+			expect(asked, "each quest asked for itself").toEqual(["FAR", "NEAR"]);
+			expect(placedFarKnown("by-quest", now + 1_000, ask, "FAR")).toBe(true);
+			expect(placedFarKnown("by-quest", now + 1_000, ask, "NEAR")).toBe(false);
+			expect(
+				placedFarKnown("by-quest", now + 1_000, ask, undefined),
+				"no quest, so it runs here",
+			).toBe(false);
+			expect(asked, "nothing asked for no quest").toHaveLength(2);
 		});
 	});
 
