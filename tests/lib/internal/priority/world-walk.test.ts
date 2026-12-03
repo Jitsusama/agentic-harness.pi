@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	JOINS_FOR_MS,
 	type Job,
@@ -25,6 +25,14 @@ import {
 } from "../../../../lib/internal/priority/steps.ts";
 import { searchesWorldWhole } from "../../../../lib/internal/priority/world-walk.ts";
 import { job, NOW, ROOMY, startedAgo } from "./queue-line.ts";
+
+// A session that walks from Delta would read every fetch here as one.
+beforeEach(() => {
+	vi.stubEnv("WORLD_GIT_WALK_FROM_DELTA", undefined);
+});
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
 describe("a walk of World's objects", () => {
 	const home = "/home/j";
@@ -329,6 +337,8 @@ describe("walks of World's objects among themselves", () => {
 			"WORLD_GIT_WALK_FROM_DELTA=1 git fetch origin main",
 			"export WORLD_GIT_WALK_FROM_DELTA=1; git fetch -q origin main",
 			"timeout 300 env WORLD_GIT_WALK_FROM_DELTA=1 git fetch origin main",
+			'env "WORLD_GIT_WALK_FROM_DELTA=1" git fetch origin main',
+			"WORLD_GIT_WALK_FROM_DELTA='1' git fetch origin main",
 		]) {
 			expect(walkOf(fetching, inWorld, {}), fetching).toBe("other");
 		}
@@ -343,6 +353,10 @@ describe("walks of World's objects among themselves", () => {
 				WORLD_GIT_WALK_FROM_DELTA: "",
 			}),
 			"set empty, which asks nothing",
+		).toBe("main-fetch");
+		expect(
+			walkOf("WORLD_GIT_WALK_FROM_DELTA='' git fetch origin main", inWorld, {}),
+			"set empty in its words",
 		).toBe("main-fetch");
 	});
 

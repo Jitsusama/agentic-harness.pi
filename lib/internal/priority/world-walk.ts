@@ -563,8 +563,12 @@ function narrowest(
  * push's quick turn and small hold (job.ts's `isQuick`, needs.ts's
  * `PUSH_GIB`) would let the walk before it past every walk's limit. Its
  * push still leaves out its LFS scan ({@link pushesWorld}). A fetch asked
- * to walk from Delta, by `env` or by its words, is `other`, since
- * fetched-git.mjs runs the real git for it rather than answer it.
+ * to walk from Delta, by `env` or by its words, is `other`, so no fetch
+ * of main just made answers it and its git runs, as World's push gate
+ * wants for it (world#2613391). It walks Delta whole, as a fetch of
+ * another's branch does, so it follows in its class as one does
+ * (walk-order.ts), and a rebase or push chained after it waits as
+ * `other` too, behind pushes until it ages.
  */
 export function walkOf(
 	command: string,
@@ -618,11 +622,13 @@ export function skipsWorldPushHooks(
 
 /**
  * A command's words setting {@link FROM_DELTA} to something, as a
- * prefix or an export. Read anywhere in the command, so one that only
+ * prefix or an export, quoted or not; set empty, it asks nothing. Read anywhere in the command, so one that only
  * names it in an echo walks unanswered too, which costs a fetch's turn
  * and never runs an answer where the push gate wanted git.
  */
-const SETS_FROM_DELTA = new RegExp(`(?:^|[\\s;&|(])${FROM_DELTA}=[^\\s;&|)]`);
+const SETS_FROM_DELTA = new RegExp(
+	`(?:^|[\\s;&|("'])${FROM_DELTA}=(?:[^\\s;&|)"']|"[^"]|'[^'])`,
+);
 
 /** The flag that has a push skip its pre-push hook. */
 const NO_VERIFY = "--no-verify";
