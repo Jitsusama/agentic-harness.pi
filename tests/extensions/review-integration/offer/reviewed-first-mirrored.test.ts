@@ -173,13 +173,15 @@ describe("counting a council another machine ran", () => {
 		).toBeUndefined();
 	});
 
-	it("holds it back on a mirrored round still open", async () => {
+	// WCJQSG, 2 December 19:42: merge at a green gate with the round
+	// beside it, so a round asked counts before it ends.
+	it("lets it through on a mirrored round still asking at its head", async () => {
 		await councilIn(equilibrius(), REPO, head, true);
 
 		expect(
 			await councilFirst(exec, topic(), "proposed"),
-			"a round still open on another machine has read nothing yet",
-		).toContain("No council of ours has read main..topic");
+			"a round asked at the head on another machine counts",
+		).toBeUndefined();
 	});
 
 	it("names the mirrors it asked when none read the change", async () => {

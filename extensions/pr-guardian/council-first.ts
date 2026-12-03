@@ -339,8 +339,8 @@ function refusal(asked: PeopleAsked): GuardianBlock {
 		reason:
 			`${asked.move} puts the change in front of people, and the shell ` +
 			"can't tell whether our own council has read it. Use " +
-			`${asked.instead}: it goes ahead once a finished council of ours ` +
-			"has read one of the change's own commits, and says what to run " +
+			`${asked.instead}: it goes ahead once a council of ours has read, ` +
+			"or been started on, one of the change's own commits, and says what to run " +
 			"when none has." +
 			(asked.besides ? ` Note that ${asked.besides}.` : "") +
 			" A draft with no reviewers (gh pr create --draft) still goes " +

@@ -227,10 +227,11 @@ the title from the last commit's subject.
 
 **Our own council reads it first.** A proposal that isn't a draft, a
 move to ready and a request for reviewers are each refused until a
-finished `review_ask council` has read one of the change's own
-commits, from its base to its head. Run the council at the head,
-check its findings against the source, fix and push what holds, then
-propose; a council read before that last fix still counts, and so
+council of ours has read one of the change's own commits, from its
+base to its head, or was started on one within two hours. Start one
+at the head with `review_ask start` and go on: the change may go ready
+and merge at its green gate, and what the council finds that holds
+lands as the next change. A council read before a last fix counts, and so
 does one read before a clean rebase: a commit the council read, a
 head the checkout's reflogs still recall or one the branch passed
 through under it, which was the branch's own work above wherever it

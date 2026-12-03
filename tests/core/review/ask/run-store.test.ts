@@ -1,3 +1,12 @@
+/**
+ * The review run store: writing rounds, reading them back, and which
+ * rounds count as having read a commit, for the own-review gate.
+ *
+ * Long because every case reads one store through the same rounds and
+ * folders built at the top, and what counts as read is one rule seen
+ * from many sides; split, each file would copy the builders.
+ */
+
 import {
 	mkdtempSync,
 	readdirSync,
@@ -341,10 +350,55 @@ describe("finding a council that read a change's commits", () => {
 		).toBeUndefined();
 	});
 
-	it("counts no round that never read the commit, or never finished", async () => {
+	// WCJQSG, 2 December, 19:42: a change merges at its green gate with
+	// its round beside it, so a round asked counts before it has ended.
+	it("counts a round still asking at the commit, for two hours from its start", async () => {
+		// run()'s rounds start at 2026-07-30T00:00:00.000Z.
+		let clock = Date.parse("2026-07-30T01:59:59.000Z");
+		const store = createRunStore(root, () => clock);
+		await store.record(range, read("a2", { open: true, outcomes: [] }));
+		expect(
+			(await store.witnessed("github:Shopify/world", new Set(["a2"])))?.id,
+		).toBe("council-a2");
+		clock = Date.parse("2026-07-30T02:00:00.000Z");
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a2"])),
+			"open past two hours says only that nobody closed it",
+		).toBeUndefined();
+		await store.record(
+			range,
+			read("a8", { open: true, outcomes: [], startedAt: "not a time" }),
+		);
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a8"])),
+			"one still asking whose start can't be read",
+		).toBeUndefined();
+		await store.record(
+			range,
+			read("a9", {
+				open: true,
+				outcomes: [],
+				startedAt: "9999-01-01T00:00:00.000Z",
+			}),
+		);
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a9"])),
+			"one still asking whose start is ahead of the clock",
+		).toBeUndefined();
+		clock = Date.parse("2026-07-30T00:30:00.000Z");
+		await store.record(
+			range,
+			read("a7", { open: true, outcomes: [], unpinned: "read the checkout" }),
+		);
+		expect(
+			await store.witnessed("github:Shopify/world", new Set(["a7"])),
+			"one still asking that read the checkout, not the commit",
+		).toBeUndefined();
+	});
+
+	it("counts no round that never read the commit, was given up on, or finished unanswered", async () => {
 		const store = createRunStore(root);
 		await store.record(range, read("a1", { unpinned: "read the checkout" }));
-		await store.record(range, read("a2", { open: true }));
 		await store.record(range, read("a3", { closed: true }));
 		await store.record(range, read("a4", { round: "judge" }));
 		await store.record(
@@ -372,7 +426,7 @@ describe("finding a council that read a change's commits", () => {
 		expect(
 			await store.witnessed(
 				"github:Shopify/world",
-				new Set(["a1", "a2", "a3", "a4", "a5", "a6"]),
+				new Set(["a1", "a3", "a4", "a5", "a6"]),
 			),
 		).toBeUndefined();
 	});
@@ -467,8 +521,10 @@ describe("the rounds held on one change that read it", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	it("gives finished councils and stack rounds, and no open, closed or unanswered one", async () => {
-		const store = createRunStore(root);
+	it("gives councils and stack rounds finished or still asking, and no closed or unanswered one", async () => {
+		const store = createRunStore(root, () =>
+			Date.parse("2026-07-30T00:30:00.000Z"),
+		);
 		await store.record(change, run({ id: "council-done" }));
 		await store.record(change, run({ id: "stack-done", round: "stack" }));
 		await store.record(change, run({ id: "council-open", open: true }));
@@ -479,7 +535,15 @@ describe("the rounds held on one change that read it", () => {
 		expect((await store.readOn(change)).map((one) => one.id)).toEqual([
 			"council-done",
 			"stack-done",
+			"council-open",
 		]);
+		const later = createRunStore(root, () =>
+			Date.parse("2026-07-30T03:00:00.000Z"),
+		);
+		expect(
+			(await later.readOn(change)).map((one) => one.id),
+			"one left open three hours on counts no more",
+		).toEqual(["council-done", "stack-done"]);
 	});
 
 	it("gives none from a file another change's key folds onto", async () => {

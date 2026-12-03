@@ -31,8 +31,8 @@ The `council-first` guard refuses a shell `gh pr` that puts a
 change in front of people: `gh pr create` without `--draft` or
 with `--reviewer`, `gh pr ready`, and `gh pr edit --add-reviewer`.
 Its refusal names the `review_offer` action that makes the same
-move, which goes ahead once a finished council of ours has read
-one of the change's own commits. A draft with no reviewers,
+move, which goes ahead once a council of ours has read one of
+the change's own commits, or was started on it within two hours. A draft with no reviewers,
 `gh pr ready --undo`, `gh pr create --web` or `--dry-run`, and
 every other `gh pr` pass through.
 

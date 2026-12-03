@@ -31,9 +31,9 @@ export interface RunStore {
 	/** Every round on a change, in the order they ran. */
 	list(change: ChangeRef): Promise<AskRun[]>;
 	/**
-	 * The finished council and stack rounds on a change whose reviewers
-	 * read what they name, as `witnessed` counts them, in the order they
-	 * ran.
+	 * The council and stack rounds on a change whose reviewers read what
+	 * they name, or are still asked to, as `witnessed` counts them, in
+	 * the order they ran.
 	 */
 	readOn(change: ChangeRef): Promise<AskRun[]>;
 	/** The most recent finished round of one kind, if there was one. */
@@ -110,14 +110,15 @@ export interface RunStore {
 	 */
 	openRunIds(): Promise<OpenRuns>;
 	/**
-	 * The newest finished council or stack round, held against any
-	 * change in `repo`, whose reviewers read one of `commits`.
+	 * The newest council or stack round, finished or still asking, held
+	 * against any change in `repo`, whose reviewers read one of
+	 * `commits`.
 	 *
 	 * Asked across changes because a change is reviewed before it has a
 	 * number: a council on a local range is held under that range, and
 	 * the change proposed from it is another key. A round that fell back
 	 * to the caller's checkout never read the commit it names, so it
-	 * doesn't count; nor does one still open or given up on. A ledger
+	 * doesn't count; nor does one given up on. A ledger
 	 * that won't read is passed over, which can only find less.
 	 */
 	witnessed(
@@ -170,8 +171,14 @@ interface Ledger {
 	storedKey?: string;
 }
 
-/** Runs on disk, one file per change. */
-export function createRunStore(root: string): RunStore {
+/**
+ * Runs on disk, one file per change, judged by the clock `now` where a
+ * round still asking counts only for a while.
+ */
+export function createRunStore(
+	root: string,
+	now: () => number = Date.now,
+): RunStore {
 	async function read(change: ChangeRef): Promise<Ledger> {
 		let raw: string;
 		const path = join(root, fileFor(change));
@@ -275,7 +282,9 @@ export function createRunStore(root: string): RunStore {
 			const ledger = await read(change);
 			// A file another change's key folds onto holds that change's rounds.
 			if (ledger.storedKey !== changeKey(change)) return [];
-			return ledger.runs.filter(readSomething);
+			return ledger.runs
+				.filter(readSomething)
+				.filter((run) => countsAt(run, now()));
 		},
 
 		async openRunIds() {
@@ -416,8 +425,10 @@ export function createRunStore(root: string): RunStore {
 					kept.keep(path, seen, held);
 				}
 				if (held === undefined || held.repo !== repo) continue;
+				const at = now();
 				for (const run of held.rounds) {
 					if (!readOneOf(run, commits)) continue;
+					if (!countsAt(run, at)) continue;
 					if (newest === undefined || run.startedAt > newest.startedAt) {
 						newest = run;
 					}
@@ -568,25 +579,61 @@ async function witnessingIn(path: string): Promise<Witnessing | undefined> {
 }
 
 /**
- * Whether `run` is a finished council or stack round, pinned to what
- * it read, that at least one reviewer answered. A round that fell back
- * to the caller's checkout read nothing it names.
+ * Whether `run` is a council or stack round, pinned to what it read,
+ * that is still asking or that at least one reviewer answered. Only a
+ * council is written open while it asks; a stack round is written once
+ * done. One still asking counts, for {@link ASKING_COUNTS_MS} (see
+ * countsAt): WCJQSG's order of 2 December, 19:42, on Joel's
+ * "we need to prove less and deliver and fix forward more", has a
+ * change merge at its green gate with its round beside it, its
+ * findings landing as the next change, so a round asked need not have
+ * ended. A round that fell back to the caller's checkout read nothing
+ * it names, and one given up on, or finished with no answer, read
+ * nothing either.
  */
 function readSomething(run: unknown): run is AskRun {
 	if (typeof run !== "object" || run === null) return false;
 	const round = "round" in run ? run.round : undefined;
+	const asking = "open" in run && run.open === true;
 	return (
 		(round === "council" || round === "stack") &&
-		!("open" in run && run.open === true) &&
 		!("closed" in run && run.closed === true) &&
 		!("unpinned" in run && run.unpinned !== undefined) &&
 		"startedAt" in run &&
 		typeof run.startedAt === "string" &&
 		"outcomes" in run &&
 		Array.isArray(run.outcomes) &&
-		run.outcomes.some(answeredOutcome)
+		(asking || run.outcomes.some(answeredOutcome))
 	);
 }
+
+/**
+ * How long a round still asking counts after it started. A round is
+ * written open the moment it starts, and stays open when its session
+ * dies before closing it, so without a bound one that never asked
+ * anybody would pass the gate at its commit for good (1OGSE7's round
+ * 000025 on #2661). A council's reviewers answer within the hour, so
+ * past two its being open says only that nobody closed it.
+ */
+const ASKING_COUNTS_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Whether `run` still counts at `now`: a finished one always, one still
+ * asking only within {@link ASKING_COUNTS_MS} of its start, and never
+ * one whose start can't be read or lies further ahead of the clock than
+ * {@link CLOCK_SKEW_MS}, as a mirror from a machine whose clock runs
+ * ahead could say.
+ */
+function countsAt(run: AskRun, now: number): boolean {
+	if (run.open !== true) return true;
+	const started = Date.parse(run.startedAt);
+	if (!Number.isFinite(started)) return false;
+	const age = now - started;
+	return age >= -CLOCK_SKEW_MS && age < ASKING_COUNTS_MS;
+}
+
+/** How far ahead another machine's clock may run for its start to count. */
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 /** Whether `run`'s reviewers read one of `commits`. */
 function readOneOf(run: AskRun, commits: ReadonlySet<string>): boolean {
