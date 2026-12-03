@@ -297,6 +297,53 @@ describe("a repository a command made inside the one git runs in", () => {
 	});
 });
 
+describe("an add given the folders to leave out", () => {
+	const OUT = ":(exclude,literal,top)inner";
+
+	/** What pi's `add`, with `words` after it, is given where `inner` stood empty. */
+	async function given(...words: string[]): Promise<readonly string[]> {
+		const run = gitRun(repo, ["add", ...words], fenced());
+		if ("refused" in run) throw new Error(run.refused);
+		return run.args.slice(run.args.indexOf("add") + 1);
+	}
+
+	beforeEach(async () => {
+		await planted(join(repo, "inner"));
+		await git(repo, "add", "inner");
+		rmSync(join(repo, "inner", ".git"), { recursive: true });
+	});
+
+	// 85PKB2 on #2670's second gate: with only folders to leave out, an add
+	// that named nothing would add everything else.
+	it("still adds nothing where it names nothing to add", async () => {
+		writeFileSync(join(repo, "new"), "new\n");
+		const before = await git(repo, "diff", "--cached", "--name-only");
+
+		for (const words of [[], ["-v"], ["--"], ["-n", "--"]]) {
+			expect(await given(...words), words.join(" ")).toEqual(words);
+			spawnSync("git", ["add", ...(await given(...words))], { cwd: repo });
+		}
+
+		expect(await git(repo, "diff", "--cached", "--name-only")).toBe(before);
+	});
+
+	it("leaves them out where it names what to add, by a path or by all of it", async () => {
+		expect(await given("-A")).toEqual(["-A", "--", OUT]);
+		expect(await given("--all")).toEqual(["--all", "--", OUT]);
+		expect(await given("-vu")).toEqual(["-vu", "--", OUT]);
+		expect(await given("new")).toEqual(["new", "--", OUT]);
+		expect(await given("--", "-odd")).toEqual(["--", "-odd", OUT]);
+	});
+
+	// Council 000003 on #2672: which way a spelling pi never uses falls.
+	it("gives git a spelling it doesn't know as it was asked", async () => {
+		expect(await given("--al")).toEqual(["--al"]);
+		expect(await given("--pathspec-from-file=list")).toEqual([
+			"--pathspec-from-file=list",
+		]);
+	});
+});
+
 describe("a submodule as git checks one out", () => {
 	/** `template` as a submodule of the repository at `top`, at `name`. */
 	const submodule = (top: string, name: string) =>
