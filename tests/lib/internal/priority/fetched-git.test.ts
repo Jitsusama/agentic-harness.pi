@@ -93,6 +93,23 @@ describe("the git an answered shell runs", () => {
 		expect(fails.status).toBe(1);
 	});
 
+	it("runs the real fetch of main where it is asked to walk from Delta", () => {
+		// Its origin is nowhere, so the real fetch fails at once, offline.
+		git(world, "config", "remote.origin.url", join(root, "nowhere"));
+		const ran = spawnSync(
+			"sh",
+			[
+				"-c",
+				'PATH="$Q/fetched:$PATH" WORLD_GIT_WALK_FROM_DELTA=1 exec git "$@"',
+				"sh",
+				...["-C", world, "fetch", "-q", "origin", "main"],
+			],
+			{ encoding: "utf8", env: { ...GIT_ENV, Q: queue }, timeout: 30_000 },
+		);
+		expect(ran.status, "the real fetch ran and failed").not.toBe(0);
+		expect(ran.stderr).not.toContain("Answered by the machine queue");
+	});
+
 	it("runs the real fetch in any repository but World's", () => {
 		// Its origin is nowhere, so the real fetch fails at once, offline.
 		const other = join(root, "other.git");

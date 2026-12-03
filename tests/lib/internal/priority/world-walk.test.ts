@@ -322,6 +322,30 @@ describe("walks of World's objects among themselves", () => {
 		).toBe("main-fetch");
 	});
 
+	it("reads a fetch of main asked to walk from Delta as one no answer may take", () => {
+		// World's push gate lets such a fetch reach Delta (world#2613391),
+		// so it must run git rather than take an answered turn.
+		for (const fetching of [
+			"WORLD_GIT_WALK_FROM_DELTA=1 git fetch origin main",
+			"export WORLD_GIT_WALK_FROM_DELTA=1; git fetch -q origin main",
+			"timeout 300 env WORLD_GIT_WALK_FROM_DELTA=1 git fetch origin main",
+		]) {
+			expect(walkOf(fetching, inWorld, {}), fetching).toBe("other");
+		}
+		expect(
+			walkOf("git fetch origin main", inWorld, {
+				WORLD_GIT_WALK_FROM_DELTA: "1",
+			}),
+			"set for the whole session",
+		).toBe("other");
+		expect(
+			walkOf("git fetch origin main", inWorld, {
+				WORLD_GIT_WALK_FROM_DELTA: "",
+			}),
+			"set empty, which asks nothing",
+		).toBe("main-fetch");
+	});
+
 	it("reads pushes alone as a push, and one after other walks as given its hooks", () => {
 		expect(walkOf("git push origin x", inWorld)).toBe("push");
 		// One that leaves out the stale-cutoff hook runs through the queue's

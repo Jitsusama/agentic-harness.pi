@@ -6,7 +6,7 @@
 
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { mainFetchOf } from "./fetched-git.mjs";
+import { FROM_DELTA, mainFetchOf } from "./fetched-git.mjs";
 import type { Walk } from "./needs.ts";
 import {
 	ASSIGNMENTS,
@@ -562,13 +562,19 @@ function narrowest(
  * none. A rebase or a fetch chained before a push is `branch`, since a
  * push's quick turn and small hold (job.ts's `isQuick`, needs.ts's
  * `PUSH_GIB`) would let the walk before it past every walk's limit. Its
- * push still leaves out its LFS scan ({@link pushesWorld}).
+ * push still leaves out its LFS scan ({@link pushesWorld}). A fetch asked
+ * to walk from Delta, by `env` or by its words, is `other`, since
+ * fetched-git.mjs runs the real git for it rather than answer it.
  */
 export function walkOf(
 	command: string,
 	where: Where = { home: homedir() },
+	env: NodeJS.ProcessEnv = process.env,
 ): Walk | undefined {
-	const walks = worldWalks(markedRunSteps(command), where).map(walkDoes);
+	const fromDelta = Boolean(env[FROM_DELTA]) || SETS_FROM_DELTA.test(command);
+	const walks = worldWalks(markedRunSteps(command), where).map((walk) =>
+		fromDelta && walk[2] === "fetch" ? "other" : walkDoes(walk),
+	);
 	if (walks.length === 0) return undefined;
 	if (walks.every((walk) => walk === "main-fetch")) return "main-fetch";
 	if (walks.includes("other")) return "other";
@@ -609,6 +615,14 @@ export function skipsWorldPushHooks(
 		(walk) => walk[2] === "push" && lastSayOnHooks(walk[3] ?? "") === NO_VERIFY,
 	);
 }
+
+/**
+ * A command's words setting {@link FROM_DELTA} to something, as a
+ * prefix or an export. Read anywhere in the command, so one that only
+ * names it in an echo walks unanswered too, which costs a fetch's turn
+ * and never runs an answer where the push gate wanted git.
+ */
+const SETS_FROM_DELTA = new RegExp(`(?:^|[\\s;&|(])${FROM_DELTA}=[^\\s;&|)]`);
 
 /** The flag that has a push skip its pre-push hook. */
 const NO_VERIFY = "--no-verify";
