@@ -15,13 +15,14 @@
  * there is no program another runs. The cache, gcloud's settings and
  * the devices stay only writable, since nothing is built there.
  */
-import { lstatSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { workerSocketRule } from "../fence/fence-worker-socket.ts";
+import { roomWorkFolder } from "../paths.ts";
 import { aroundGits, namedBare } from "./git-under.ts";
 import type { MachineGrants } from "./machine-grants.ts";
 import { questScratch } from "./quest-folders.ts";
-import { real, within } from "./tree-git.ts";
+import { real, treeGit, within } from "./tree-git.ts";
 
 /** The Nix daemon's door for sandboxes, in the account's runtime folder. */
 export const NIX_DOOR = "nix-untrusted.sock";
@@ -197,7 +198,7 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 	const scratch = questScratch(place.env.TMPDIR).own;
 	const named = namedBare(place.grants);
 	const work = aroundGits([place.cwd], scratch, named);
-	const grantedWrite = place.grants?.write ?? [];
+	const grantedWrite = writesOnRoom(place, named);
 	const grantedFolders = aroundGits(
 		grantedWrite.filter((at) => !isDevice(at)),
 		scratch,
@@ -257,6 +258,44 @@ function strictPaths(place: SandboxPlace): StrictPaths {
 	]);
 	if (hooks !== undefined) runnable.push(hooks);
 	return { runnable, readable, buildable, writable, granted, sockets };
+}
+
+/**
+ * What the machine grants a strict command write to, but on a room for
+ * a named repository's `worktrees` whole, which every lane's trees share:
+ * there only the git folder of the tree the command stands in is
+ * granted, since another lane's is that lane's tree too (round 000008
+ * on #2660, B; ISXEG8). Everywhere else, as the machine grants it.
+ */
+export function writesOnRoom(
+	place: SandboxPlace,
+	named: readonly string[],
+	onRoom: () => boolean = () => roomWorkFolder() !== undefined,
+): readonly string[] {
+	const granted = place.grants?.write ?? [];
+	const shared = named.map((git) => join(git, WORKTREES));
+	const whole = (path: string) => shared.includes(path);
+	if (!granted.some(whole) || !onRoom()) return granted;
+	const own = standingGitFolder(place.cwd, place.home);
+	const ours =
+		own !== undefined && shared.some((folder) => within(own, folder))
+			? [own]
+			: [];
+	return [...granted.filter((path) => !whole(path)), ...ours];
+}
+
+/** Where a repository keeps its worktrees' own git folders. */
+const WORKTREES = "worktrees";
+
+/**
+ * The own git folder of the worktree `cwd` lies in: the nearest folder
+ * up holding a `.git`, when that names one; nothing otherwise.
+ */
+function standingGitFolder(cwd: string, home: string): string | undefined {
+	for (let at = cwd; at !== dirname(at); at = dirname(at)) {
+		if (existsSync(join(at, ".git"))) return treeGit(at, home)?.gitDir;
+	}
+	return undefined;
 }
 
 /**

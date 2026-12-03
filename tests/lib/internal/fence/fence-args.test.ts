@@ -1216,6 +1216,43 @@ describe("a fence whose working folder holds a repository", () => {
 			served.some((given) => given === `${git}/worktrees`),
 			"a language server takes no grant",
 		).toBe(false);
+
+		// On a room every lane's trees share one worktrees, and another
+		// lane's git folder there is that lane's tree (round 000008 on
+		// #2660, B; ISXEG8).
+		const onRoom = {
+			...lane,
+			trees: {
+				root: "/world/trees/.pi-work/lane-a/trees",
+				records: "/world/trees/.pi-work/lane-a/records",
+				held: [],
+				kept: "/world/trees/.pi-work",
+			},
+		};
+		const roomLaid = fenceArgs(onRoom, tables);
+		const roomBound = (flag: string, path: string) =>
+			roomLaid.findIndex(
+				(given, index) =>
+					given === flag &&
+					roomLaid[index + 1] === path &&
+					roomLaid[index + 2] === path,
+			);
+		expect(
+			roomBound("--bind", `${git}/worktrees`),
+			"on a room, never the worktrees whole",
+		).toBe(-1);
+		expect(
+			roomBound("--bind", own),
+			"the lane's own worktree bound back",
+		).toBeGreaterThan(roomBound("--ro-bind", git));
+		expect(
+			fenceRefusesWrite(`${git}/worktrees/other/HEAD`, onRoom, tables),
+			"another lane's worktree refused",
+		).toBe(true);
+		expect(
+			fenceRefusesWrite(`${own}/HEAD`, onRoom, tables),
+			"its own writable",
+		).toBe(false);
 	});
 
 	// A quest's scratch folder holds clones, and the fence binds the

@@ -7,6 +7,7 @@
  * another planted.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
@@ -25,6 +26,7 @@ import {
 	processFolderName,
 	STRICT_TMPDIR,
 	strictRules,
+	writesOnRoom,
 } from "../../../../lib/internal/sandbox/strict-rules.ts";
 
 /** The session these cases run in, and the temporary folder it is given. */
@@ -544,5 +546,73 @@ describe("the strict profile above a repository", () => {
 			flagsOf(rules, realpathSync(join(repository, "hooks"))),
 			"the hooks run, read-only",
 		).toEqual(["--rox"]);
+	});
+});
+
+// On a room every lane's trees share one repository's worktrees, and
+// another lane's git folder there is that lane's tree, so a machine's
+// grant of it whole would reach them all (round 000008 on #2660, B).
+describe("the strict profile on a room", () => {
+	let top: string;
+	let bare: string;
+	let tree: string;
+
+	beforeEach(() => {
+		top = realpathSync(mkdtempSync(join(tmpdir(), "strict-room-")));
+		// No one's settings, so neither the person's nor the machine's decide.
+		const env = {
+			...process.env,
+			GIT_CONFIG_GLOBAL: "/dev/null",
+			GIT_CONFIG_NOSYSTEM: "1",
+			GIT_AUTHOR_NAME: "t",
+			GIT_AUTHOR_EMAIL: "t@t",
+			GIT_COMMITTER_NAME: "t",
+			GIT_COMMITTER_EMAIL: "t@t",
+		};
+		const run = (cwd: string, ...args: string[]) =>
+			execFileSync("git", args, { cwd, env, stdio: "ignore" });
+		const source = join(top, "source");
+		mkdirSync(source);
+		run(source, "init", "-q");
+		run(source, "commit", "-q", "--allow-empty", "-m", "first");
+		bare = join(top, "world.git");
+		run(top, "clone", "-q", "--bare", source, bare);
+		tree = join(top, "trees", "mine");
+		run(bare, "worktree", "add", "-q", "--detach", tree);
+		run(
+			bare,
+			"worktree",
+			"add",
+			"-q",
+			"--detach",
+			join(top, "trees", "theirs"),
+		);
+	});
+
+	afterEach(() => rmSync(top, { recursive: true, force: true }));
+
+	it("grants only the git folder of the tree it stands in, never the worktrees whole", () => {
+		const worktrees = join(bare, "worktrees");
+		const place = {
+			home: join(top, "home"),
+			env: SESSION,
+			runtimeDir: "/run/user/1001",
+			cwd: join(tree, "zone"),
+			grants: { read: [], write: [join(bare, "objects"), worktrees] },
+		};
+		mkdirSync(place.cwd);
+
+		const written = writesOnRoom(place, [bare], () => true);
+
+		expect(written).toContain(join(bare, "objects"));
+		expect(written, "its own tree's").toContain(join(worktrees, "mine"));
+		expect(written, "never whole").not.toContain(worktrees);
+		expect(written, "never another lane's").not.toContain(
+			join(worktrees, "theirs"),
+		);
+		expect(
+			writesOnRoom(place, [bare], () => false),
+			"off a room, as the machine grants it",
+		).toEqual(place.grants.write);
 	});
 });

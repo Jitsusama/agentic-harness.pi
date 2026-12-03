@@ -6,7 +6,7 @@
  */
 
 import { lstatSync, mkdirSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { guardsGitFolder } from "../fence/fence.ts";
 import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
@@ -226,6 +226,10 @@ function madeBeforeAnyCommand(folder: string): void {
  * rounds 000007 and 000012 on #2660). One whose trees stay home by
  * design, as c60k's do, or in a folder the machine named, is judged as
  * off a room. `work` is the room's work folder, nothing off a room.
+ * Above the work folder a link may stand, as where the machine mounts
+ * its trees folder elsewhere, since no fence can write there: the
+ * folders above it are read as they really are, and only the levels
+ * from it down must be real folders (round 000008 on #2660, F18).
  */
 function laneHolds(
 	tree: string,
@@ -235,5 +239,6 @@ function laneHolds(
 ): boolean {
 	if (work === undefined) return true;
 	if (!inside(work, namedRoot)) return !fellHome();
-	return inside(resolve(namedRoot), tree);
+	const above = dirname(resolve(work));
+	return inside(join(real(above), relative(above, resolve(namedRoot))), tree);
 }

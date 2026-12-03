@@ -39,6 +39,8 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+	accessSync,
+	constants,
 	linkSync,
 	lstatSync,
 	mkdirSync,
@@ -50,7 +52,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir, platform } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { realmSegments } from "./machine/realm.ts";
 
 /** Brand string used to scope paths to this pi package. */
@@ -375,6 +377,11 @@ export interface RoomDisk {
 	 * commands can't write, and made there the first time it is asked.
 	 */
 	readonly laneId: () => string | undefined;
+	/**
+	 * Whether this account may make a folder in `folder`; taken as yes
+	 * where a disk can't say.
+	 */
+	readonly makesIn?: (folder: string) => boolean;
 }
 
 /** A lane id as {@link RoomDisk.laneId} makes it. */
@@ -445,6 +452,15 @@ export const MACHINE_DISK: RoomDisk = {
 			return true;
 		}
 	},
+	makesIn: (folder) => {
+		try {
+			accessSync(folder, constants.W_OK | constants.X_OK);
+			return true;
+		} catch {
+			// Not this account's to write: the trees stay home, as before.
+			return false;
+		}
+	},
 	laneId: () => {
 		const file = join(stateDir("work"), "lane-id");
 		const found = keptLaneId(file);
@@ -501,25 +517,41 @@ export function workDir(
 ): string {
 	const named = process.env.PI_WORK_ROOT;
 	if (named) return named;
-	return roomWorkRoot(disk, uid) ?? stateDir("work");
+	const placed = roomPlacing(disk, uid);
+	return "lane" in placed ? placed.lane : stateDir("work");
 }
 
-/** The room's work folder, when this session is a room's own and its home lies off the room's disk. */
-function roomWorkRoot(
+/**
+ * Where this session's trees go: its lane's folder in the room's work
+ * folder, when it is a room's own with its home off the room's disk;
+ * home, as off a room, where they can't be (a room whose worker can't
+ * make its work folder, as before c60k: round 000008 on #2660, F15);
+ * or home having fallen back, when they belong there but something
+ * there, or an unreadable disk, kept them out (round 000008, C).
+ */
+function roomPlacing(
 	disk: RoomDisk,
 	uid: number | undefined,
-): string | undefined {
-	if (!onRoom(disk, uid)) return undefined;
+): { readonly lane: string } | { readonly home: "off" | "fell" } {
+	const standing = roomStanding(disk, uid);
+	if (standing === false) return { home: "off" };
+	if (standing === undefined) return { home: "fell" };
 	const key = disk.laneId();
-	if (key === undefined) return undefined;
+	if (key === undefined) return { home: "fell" };
 	const lane = join(ROOM_WORK, key);
 	// A link where the work folder or its trees go could aim pi's writes
 	// anywhere the fence lets a lane plant one, so only plain folders, or
 	// none yet, are taken.
-	for (const path of [ROOM_WORK, lane, join(lane, "trees")]) {
-		if (disk.stands(path) && !disk.isFolder(path)) return undefined;
+	const levels = [ROOM_WORK, lane, join(lane, "trees")];
+	for (const path of levels) {
+		if (disk.stands(path) && !disk.isFolder(path)) return { home: "fell" };
 	}
-	return lane;
+	// The first level not yet there is made in the last one that is.
+	const unmade = levels.find((path) => !disk.stands(path));
+	if (unmade !== undefined && !(disk.makesIn?.(dirname(unmade)) ?? true)) {
+		return { home: "off" };
+	}
+	return { lane };
 }
 
 /**
@@ -527,18 +559,21 @@ function roomWorkRoot(
  * work folder, with its home off the room's disk: where its trees go in
  * {@link ROOM_WORK}, and where, should they not, the fence grants it
  * none of them rather than its home's (ISXEG8, round 000012 on #2660:
- * fail closed).
+ * fail closed). Nothing where its disk can't say.
  */
-function onRoom(
+function roomStanding(
 	disk: RoomDisk = MACHINE_DISK,
 	uid: number | undefined = process.getuid?.(),
-): boolean {
+): boolean | undefined {
 	if (!roomsOwn("state", uid)) return false;
 	if (!fenceCoversWork()) return false;
 	if (roomWorkFolder(disk) === undefined) return false;
 	const home = disk.deviceOf(homedir());
 	const room = disk.deviceOf(ROOM_ROOT);
-	return home !== undefined && room !== undefined && home !== room;
+	// A disk that can't be read can't say the home is the room's own, so
+	// it is judged as neither, and fails closed (round 000008, C).
+	if (home === undefined || room === undefined) return undefined;
+	return home !== room;
 }
 
 /**
@@ -556,7 +591,8 @@ export function treesFellHome(
 	uid: number | undefined = process.getuid?.(),
 ): boolean {
 	if (process.env.PI_WORK_ROOT) return false;
-	return onRoom(disk, uid) && roomWorkRoot(disk, uid) === undefined;
+	const placed = roomPlacing(disk, uid);
+	return "home" in placed && placed.home === "fell";
 }
 
 /**

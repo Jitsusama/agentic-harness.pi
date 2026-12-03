@@ -439,6 +439,36 @@ describe("workDir", () => {
 		expect(treesFellHome(noId, 1001), "a folder the machine named").toBe(false);
 	});
 
+	// Read as no room, its trees would be granted from home on a room
+	// whose work folder they belong in (round 000008 on #2660, C).
+	it("fails closed where the disk can't say whose the home is", () => {
+		const unread = { ...room(2050), deviceOf: () => undefined };
+
+		expect(workDir(unread, 1001), "cut at home").toBe(own());
+		expect(treesFellHome(unread, 1001), "and granted none").toBe(true);
+	});
+
+	// Before c60k a room's trees folder was root's, and every cut in a
+	// work folder the worker couldn't make failed (round 000008, F15).
+	it("keeps them at home, granted, where the worker can't make its work folder", () => {
+		const made: string[] = [];
+		const shut = {
+			...room(2050),
+			makesIn: (folder: string) => {
+				made.push(folder);
+				return false;
+			},
+		};
+
+		expect(workDir(shut, 1001)).toBe(own());
+		expect(treesFellHome(shut, 1001), "home by design").toBe(false);
+		expect(made, "asked where the work folder goes").toContain("/world/trees");
+		expect(
+			workDir({ ...room(2050), makesIn: () => true }, 1001),
+			"made where it may be",
+		).toBe(lane);
+	});
+
 	it("keeps apart where a folder of its own is named", () => {
 		process.env.PI_WORK_ROOT = "/named/work";
 		expect(workDir(room(2050), 1001), "named first").toBe("/named/work");

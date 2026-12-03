@@ -323,6 +323,27 @@ describe("the trees a session holds, from the broker's records", () => {
 		).toEqual([join(theirs, "a")]);
 	});
 
+	// A machine may mount its trees folder elsewhere and link it in, above
+	// where any fence writes (round 000008 on #2660, F18).
+	it("grants a room lane its own trees through a link above the work folder", () => {
+		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
+		const records = join(scratch, "cut");
+		mkdirSync(records, { recursive: true });
+		const mounted = join(scratch, "mounted");
+		mkdirSync(join(mounted, "work", "lane-a", "trees", "a"), {
+			recursive: true,
+		});
+		symlinkSync(mounted, join(scratch, "trees"));
+		const work = join(scratch, "trees", "work");
+		const mine = join(work, "lane-a", "trees");
+		record(records, "a", join(mine, "a"), ["s1"]);
+
+		expect(
+			brokerTrees("s1", mine, records, work).held,
+			"its own tree, read as it really is",
+		).toEqual([join(mounted, "work", "lane-a", "trees", "a")]);
+	});
+
 	it("grants nothing on a room whose trees fell back out of its work folder", () => {
 		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
 		const root = join(scratch, "trees");
