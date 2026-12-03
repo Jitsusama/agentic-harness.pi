@@ -403,6 +403,14 @@ describe("the kind of heavy work a command runs", () => {
 			"chrt --idle 0 tec build //a:b",
 			"setsid --wait tec build //a:b",
 			"sudo find . -exec tec build {} +",
+			// Lean 000039 on #2709: a find in a substitution, and a long
+			// option whose name another's starts.
+			"cp $(find . -exec tec build {} +) out/",
+			"find $(pwd) -exec tec build {} +",
+			"ionice --classdata 7 tec build //a:b",
+			"ionice --class=3 tec build //a:b",
+			"flock --wait 5 /tmp/l tec build //a:b",
+			"flock --timeout=5 /tmp/l tec build //a:b",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -458,6 +466,7 @@ describe("the kind of heavy work a command runs", () => {
 			"nix shell nixpkgs#tec -c tec build --help",
 			// Lean 000026 on #2707, B: only find's -exec runs a command here.
 			"nix-offload there --run -- find . -exec tec build {} +",
+			"nix-offload there --run -- find $(pwd) -exec tec build {} +",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}
