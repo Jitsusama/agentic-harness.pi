@@ -185,12 +185,27 @@ function saysWhat(rest: readonly string[]): boolean {
 }
 
 /** Where git's command stands in `args`, past git's own options. */
-function commandAt(args: readonly string[]): number {
+export function commandAt(args: readonly string[]): number {
 	let at = 0;
 	while (at < args.length && args[at]?.startsWith("-")) {
 		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
 	}
 	return at;
+}
+
+/**
+ * Git's own options in `args`, before its command, without the words
+ * they take: a word past the command is the command's, however it is
+ * spelled.
+ */
+export function optionsBefore(args: readonly string[]): readonly string[] {
+	const options: string[] = [];
+	let at = 0;
+	while (at < args.length && args[at]?.startsWith("-")) {
+		options.push(args[at] ?? "");
+		at += TAKES_A_WORD.has(args[at] ?? "") ? 2 : 1;
+	}
+	return options;
 }
 
 /** The command `args` asks git for, or nothing where they name none. */
@@ -204,7 +219,7 @@ export function commandOf(args: readonly string[]): string | undefined {
  * an option that could be no other, so every start counts here, one
  * git itself would refuse as unclear among them.
  */
-function says(word: string, option: string): boolean {
+export function says(word: string, option: string): boolean {
 	const [name = ""] = word.split("=");
 	return name.length > 2 && option.startsWith(name);
 }
@@ -328,6 +343,13 @@ export interface Outer {
 	readonly gitDir: string;
 	/** What names it to git. */
 	readonly naming: readonly string[];
+	/**
+	 * Whether its git folder is one a sandboxed command writes, a
+	 * worktree's own or a room repository's: what a halted rebase
+	 * keeps there is then read before git carries on from it
+	 * (`halted-git.ts`).
+	 */
+	readonly written?: true;
 	/**
 	 * The `modules` folder the fence keeps read-only, as it really is,
 	 * where a submodule's git folder may lie; nothing where the fence

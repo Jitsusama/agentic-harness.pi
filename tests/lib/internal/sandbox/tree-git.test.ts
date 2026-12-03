@@ -245,6 +245,27 @@ describe("git that pi runs outside the sandbox", () => {
 		expect(ran.stdout.trim(), ran.stderr).toBe(cut);
 	});
 
+	// Council 000015 on #2686, F18: a record's path so spelled went to git
+	// with no guard at all.
+	it("names them for a command given a path spelled like git's own option", async () => {
+		const repo = repository("src/r");
+		const cut = await tree(repo, "t");
+		const add = ["add", "--", "--git-dir=elsewhere"];
+
+		expect(gitRun(cut, add, rules())).toEqual({
+			args: [
+				...ALONE,
+				`--git-dir=${join(repo, ".git/worktrees/t")}`,
+				`--work-tree=${cut}`,
+				...add,
+			],
+		});
+		expect(
+			gitRun(cut, ["-c", "a=b", "--git-dir=elsewhere", "status"], rules()),
+			"a git that names its own git folder is left to it, as before",
+		).not.toHaveProperty("refused");
+	});
+
 	it("won't run where a .git file was pointed at a git folder of a command's own", async () => {
 		const repo = repository("src/r");
 		const cut = await tree(repo, "t");
