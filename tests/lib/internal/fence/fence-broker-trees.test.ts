@@ -24,7 +24,10 @@ import {
 } from "../../../../lib/internal/fence/fence.ts";
 import type { BrokerTrees } from "../../../../lib/internal/fence/fence-broker-trees.ts";
 import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
-import { brokerTrees } from "../../../../lib/internal/sandbox/sandbox-trees.ts";
+import {
+	brokerTrees,
+	lanesOwn,
+} from "../../../../lib/internal/sandbox/sandbox-trees.ts";
 import { whenRefreshed } from "../../../../lib/internal/work-records.ts";
 
 const HOME = "/home/someone";
@@ -300,7 +303,10 @@ describe("the trees a session holds, from the broker's records", () => {
 		mkdirSync(records, { recursive: true });
 		const work = join(scratch, "work");
 		// Another lane's trees, and a link standing for this lane's folder
-		// that leads there.
+		// that leads there. Named as written, the tree lies in this lane's
+		// folder; only reading it as it really is finds it another's.
+		// A real path lies below a folder only when that folder is real
+		// too, so this one reading is what guards (round 000005, D).
 		const theirs = join(work, "lane-b", "trees");
 		mkdirSync(join(theirs, "a"), { recursive: true });
 		symlinkSync(join(work, "lane-b"), join(work, "lane-a"));
@@ -318,7 +324,6 @@ describe("the trees a session holds, from the broker's records", () => {
 	});
 
 	it("grants nothing on a room whose trees fell back out of its work folder", () => {
-		vi.stubEnv("PI_WORK_ROOT", undefined);
 		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
 		const root = join(scratch, "trees");
 		const records = join(scratch, "cut");
@@ -328,15 +333,50 @@ describe("the trees a session holds, from the broker's records", () => {
 		const work = join(scratch, "work");
 
 		expect(
-			brokerTrees("s1", root, records, work).held,
-			"a room with its trees at home fails closed",
+			brokerTrees("s1", root, records, work, () => true).held,
+			"a room whose trees fell home fails closed",
 		).toEqual([]);
-		vi.stubEnv("PI_WORK_ROOT", scratch);
 		expect(
-			brokerTrees("s1", root, records, work).held,
-			"a folder the machine named is trusted",
+			brokerTrees("s1", root, records, work, () => false).held,
+			"a room whose trees stay home by design, as c60k's, keeps its own",
 		).toEqual([join(root, "a")]);
-		vi.unstubAllEnvs();
+	});
+
+	it("leaves the work folder unmade for root, whose folder no worker could cut in", () => {
+		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
+		const records = join(scratch, "cut");
+		mkdirSync(records, { recursive: true });
+		const work = join(scratch, "work");
+		vi.spyOn(process, "getuid").mockReturnValue(0);
+		try {
+			brokerTrees("s1", join(work, "lane", "trees"), records, work);
+		} finally {
+			vi.restoreAllMocks();
+		}
+		expect(existsSync(work)).toBe(false);
+	});
+
+	it("writes a standing worktree's git folder on a room only where the lane holds it", () => {
+		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
+		const records = join(scratch, "cut");
+		mkdirSync(records, { recursive: true });
+		const work = join(scratch, "work");
+		const mine = join(work, "lane-a", "trees");
+		const theirs = join(work, "lane-b", "trees", "b");
+		mkdirSync(theirs, { recursive: true });
+		record(records, "a", join(mine, "a"), ["s1"]);
+		const trees = brokerTrees("s1", mine, records, work);
+
+		expect(lanesOwn(trees, join(mine, "a")), "its own tree").toBe(true);
+		expect(lanesOwn(trees, join(mine, "a", "src")), "inside it").toBe(true);
+		expect(lanesOwn(trees, theirs), "another lane's tree").toBe(false);
+		expect(
+			lanesOwn(trees, join(scratch, "elsewhere")),
+			"outside the work folder, judged as before",
+		).toBe(true);
+		expect(lanesOwn({ ...trees, kept: undefined }, theirs), "off a room").toBe(
+			true,
+		);
 	});
 
 	it("names a room's work folder whatever the session's own trees, making it and the lane's trees first", () => {

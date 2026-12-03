@@ -11,7 +11,7 @@ import { guardsGitFolder } from "../fence/fence.ts";
 import type { BrokerTrees } from "../fence/fence-broker-trees.ts";
 import type { HeldWorktree, Worktrees } from "../fence/fence-worktrees.ts";
 import type { HeldGit } from "../fence/offload-exemption.ts";
-import { roomWorkFolder } from "../paths.ts";
+import { roomWorkFolder, treesFellHome } from "../paths.ts";
 import { cutTreeDir, treeRecordDir, treesHeldBy } from "../work-records.ts";
 import { ownWorktreeFolder, real, treeGit } from "./tree-git.ts";
 
@@ -25,13 +25,36 @@ export function sessionWorktrees(
 	treesRoot: string = cutTreeDir(),
 ): Worktrees & { readonly trees: BrokerTrees } {
 	const trees = brokerTrees(session, treesRoot);
+	const standing = worktreeFolder(cwd);
 	const above = worktreeAbove(cwd);
 	return {
 		cwd,
-		ownGitFolder: worktreeFolder(cwd),
-		heldWorktrees: [...(above ? [above] : []), ...heldWorktrees(trees.held)],
+		ownGitFolder: standing && lanesOwn(trees, cwd) ? standing : undefined,
+		heldWorktrees: [
+			...(above && lanesOwn(trees, above.tree) ? [above] : []),
+			...heldWorktrees(trees.held),
+		],
 		trees,
 	};
+}
+
+/**
+ * Whether a command standing at `path` may write the git folder of the
+ * worktree there: off a room, or outside its shared work folder, as
+ * before; inside it, only in a tree the lane holds, since another
+ * lane's git folder runs that lane's hooks and so is its tree too
+ * (1OGSE7's round 000005 on #2660, C; ISXEG8).
+ */
+export function lanesOwn(trees: BrokerTrees, path: string): boolean {
+	if (trees.kept === undefined) return true;
+	const named = resolve(path);
+	const really = real(named);
+	const inWork =
+		inside(trees.kept, named) ||
+		named === trees.kept ||
+		inside(real(trees.kept), really);
+	if (!inWork) return true;
+	return trees.held.some((tree) => really === tree || inside(tree, really));
 }
 
 /**
@@ -150,8 +173,10 @@ export function brokerTrees(
 	namedRoot: string = cutTreeDir(),
 	namedRecords: string = treeRecordDir(),
 	work: string | undefined = roomWorkFolder(),
+	fellHome: () => boolean = treesFellHome,
 ): BrokerTrees {
-	if (work !== undefined) {
+	// Root's would be a folder no worker could cut in (round 000005, E).
+	if (work !== undefined && process.getuid?.() !== 0) {
 		madeBeforeAnyCommand(work);
 		if (inside(work, namedRoot)) madeBeforeAnyCommand(namedRoot);
 	}
@@ -166,7 +191,7 @@ export function brokerTrees(
 		...where,
 		held: treesHeldBy(session, records)
 			.map(real)
-			.filter((tree) => laneHolds(tree, namedRoot, work)),
+			.filter((tree) => laneHolds(tree, namedRoot, work, fellHome)),
 	};
 }
 
@@ -192,20 +217,23 @@ function madeBeforeAnyCommand(folder: string): void {
 /**
  * Whether the fence may grant `tree`, a held tree as it really is: off a
  * room, always; on one, only inside the lane's own trees folder in the
- * room's work folder, itself no link, so a lane that swaps a link in at
- * its tree's name or above is granted nothing of another lane's. A room
- * whose trees aren't in its work folder, as when a link there sent them
- * home, is granted none, unless the machine named the folder itself
- * (`PI_WORK_ROOT`): it fails closed (ISXEG8, rounds 000007 and 000012
- * on #2660). `work` is the room's work folder, nothing off a room.
+ * room's work folder, so a lane that swaps a link in at its tree's name
+ * or above is granted nothing of another lane's. A tree named as it
+ * really is lies below that folder, as written, only when every level
+ * down to it is a real folder, so no link at any level leads there. A
+ * room whose trees fell home when they belong in its work folder, as
+ * when a link there sent them, is granted none: it fails closed (ISXEG8,
+ * rounds 000007 and 000012 on #2660). One whose trees stay home by
+ * design, as c60k's do, or in a folder the machine named, is judged as
+ * off a room. `work` is the room's work folder, nothing off a room.
  */
 function laneHolds(
 	tree: string,
 	namedRoot: string = cutTreeDir(),
 	work: string | undefined = roomWorkFolder(),
+	fellHome: () => boolean = treesFellHome,
 ): boolean {
 	if (work === undefined) return true;
-	if (!inside(work, namedRoot)) return process.env.PI_WORK_ROOT !== undefined;
-	const root = resolve(namedRoot);
-	return real(root) === root && inside(root, tree);
+	if (!inside(work, namedRoot)) return !fellHome();
+	return inside(resolve(namedRoot), tree);
 }

@@ -19,6 +19,7 @@ import {
 	sharedQuestsRoot,
 	standsThere,
 	stateDir,
+	treesFellHome,
 	workDir,
 } from "../../../lib/internal/paths.ts";
 import {
@@ -266,19 +267,28 @@ describe("questsDir", () => {
 // and the trees and unpushed commits it kept there went with it.
 describe("workDir", () => {
 	const kept = {
+		home: process.env.HOME,
 		state: process.env.XDG_STATE_HOME,
 		named: process.env.PI_WORK_ROOT,
 		realm: process.env.MYCELIUM_REALM,
 	};
+	let home = "";
 
+	// A home of the test's own, its state folder where a room's own
+	// session keeps it: never the real one, whose lane id a live lane on
+	// a room names its trees by (1OGSE7's round 000005 on #2660, B).
 	beforeEach(() => {
-		process.env.XDG_STATE_HOME = join(homedir(), ".local", "state");
+		home = mkdtempSync(join(tmpdir(), "work-dir-home-"));
+		process.env.HOME = home;
+		process.env.XDG_STATE_HOME = join(home, ".local", "state");
 		delete process.env.PI_WORK_ROOT;
 		delete process.env.MYCELIUM_REALM;
 	});
 
 	afterEach(() => {
+		rmSync(home, { recursive: true, force: true });
 		for (const [name, value] of [
+			["HOME", kept.home],
 			["XDG_STATE_HOME", kept.state],
 			["PI_WORK_ROOT", kept.named],
 			["MYCELIUM_REALM", kept.realm],
@@ -306,14 +316,9 @@ describe("workDir", () => {
 		laneId: () => id,
 	});
 	const lane = "/world/trees/.pi-work/lane-a";
-	const own = join(
-		homedir(),
-		".local",
-		"state",
-		"pi",
-		"agentic-harness.pi",
-		"work",
-	);
+	/** The work tool's own folder in the test's home. */
+	const own = () =>
+		join(homedir(), ".local", "state", "pi", "agentic-harness.pi", "work");
 
 	it("keeps the work tool's own on a room's disk when the home lies off it", () => {
 		expect(workDir(room(2050), 1001)).toBe(lane);
@@ -326,45 +331,58 @@ describe("workDir", () => {
 	});
 
 	it("keeps the lane's id in its home, the same at every ask", () => {
-		// The state folder stays where it is: naming another turns the room
-		// off, as it should, since a room's own sessions keep their own.
-		const kept = join(stateDir("work"), "lane-id");
-		rmSync(kept, { force: true });
-		try {
-			const disk = { ...room(2050), laneId: MACHINE_DISK.laneId };
-			const first = workDir(disk, 1001);
+		const disk = { ...room(2050), laneId: MACHINE_DISK.laneId };
+		const first = workDir(disk, 1001);
 
-			expect(first).toMatch(/^\/world\/trees\/\.pi-work\/[0-9a-f-]{36}$/);
-			expect(workDir(disk, 1001), "the same id again").toBe(first);
-			expect(
-				readFileSync(join(stateDir("work"), "lane-id"), "utf8").trim(),
-				"kept beside the records",
-			).toBe(first.split("/").at(-1));
-		} finally {
-			rmSync(kept, { force: true });
-		}
+		expect(first).toMatch(/^\/world\/trees\/\.pi-work\/[0-9a-f-]{36}$/);
+		expect(workDir(disk, 1001), "the same id again").toBe(first);
+		expect(
+			readFileSync(join(stateDir("work"), "lane-id"), "utf8").trim(),
+			"kept beside the records",
+		).toBe(first.split("/").at(-1));
+		expect(stateDir("work").startsWith(`${home}/`), "in the test's home").toBe(
+			true,
+		);
 	});
 
 	it("keeps it at home when the lane has no id to name its folder by", () => {
-		expect(workDir({ ...room(2050), laneId: () => undefined }, 1001)).toBe(own);
+		expect(workDir({ ...room(2050), laneId: () => undefined }, 1001)).toBe(
+			own(),
+		);
 	});
 
 	it("keeps it at home where a link stands for the work folder, the lane's or its trees", () => {
 		for (const link of ["/world/trees/.pi-work", lane, join(lane, "trees")]) {
-			expect(workDir(room(2050, true, [link]), 1001), link).toBe(own);
+			expect(workDir(room(2050, true, [link]), 1001), link).toBe(own());
 		}
 	});
 
 	it("moves only the trees, leaving their records where the fence lays them read-only", () => {
 		process.env.PI_WORK_ROOT = "/named/work";
 		expect(cutTreeDir()).toBe(join("/named/work", "trees"));
-		expect(treeRecordDir()).toBe(join(own, "cut"));
+		expect(treeRecordDir()).toBe(join(own(), "cut"));
 	});
 
 	it("keeps it at home where the home is on the room's disk, or off a room", () => {
-		expect(workDir(room(2064), 1001), "c60k's home on World's disk").toBe(own);
-		expect(workDir(room(2050, false), 1001), "no room").toBe(own);
-		expect(workDir(room(2050), 0), "root").toBe(own);
+		expect(workDir(room(2064), 1001), "c60k's home on World's disk").toBe(
+			own(),
+		);
+		expect(workDir(room(2050, false), 1001), "no room").toBe(own());
+		expect(workDir(room(2050), 0), "root").toBe(own());
+	});
+
+	it("says the trees fell home only where they belong in the work folder", () => {
+		const noId = { ...room(2050), laneId: () => undefined };
+		expect(treesFellHome(noId, 1001), "kept home for want of an id").toBe(true);
+		expect(
+			treesFellHome(room(2050, true, [lane]), 1001),
+			"kept home by a link",
+		).toBe(true);
+		expect(treesFellHome(room(2050), 1001), "in the work folder").toBe(false);
+		expect(treesFellHome(room(2064), 1001), "c60k, home by design").toBe(false);
+		expect(treesFellHome(noId, 0), "root").toBe(false);
+		process.env.PI_WORK_ROOT = "/named/work";
+		expect(treesFellHome(noId, 1001), "a folder the machine named").toBe(false);
 	});
 
 	it("keeps apart where a folder of its own is named", () => {

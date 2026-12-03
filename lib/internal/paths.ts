@@ -490,6 +490,24 @@ function onRoom(
 }
 
 /**
+ * Whether this session's trees fell back to its home when they belong
+ * in the room's work folder: it is a room's own, its home off the room's
+ * disk, and something there (a link, a missing id) kept them home. A
+ * room whose home lies on its own disk, as c60k's does, keeps its trees
+ * at home by design, and the machine may name the folder itself
+ * (`PI_WORK_ROOT`); neither has fallen back. Where the fence grants no
+ * tree at all (ISXEG8, round 000012 on #2660: fail closed) and only
+ * there, so no room is locked out of its own trees (round 000005, A).
+ */
+export function treesFellHome(
+	disk: RoomDisk = MACHINE_DISK,
+	uid: number | undefined = process.getuid?.(),
+): boolean {
+	if (process.env.PI_WORK_ROOT) return false;
+	return onRoom(disk, uid) && roomWorkRoot(disk, uid) === undefined;
+}
+
+/**
  * The room's shared work folder, on a machine whose disk is a room's
  * (World's shared store and the node's trees folder both there),
  * whatever this session's own state folder or trees: every fence on a
