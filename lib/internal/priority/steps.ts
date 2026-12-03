@@ -469,11 +469,20 @@ export function throughSubshells<Step extends RunStep, State, Value>(
  * as a run of changed-checks, while memory was short.
  */
 function onlyLooks(step: string): boolean {
+	const bare = programPart(step);
+	return LOOKS.test(bare) || asksHowToCall(bare);
+}
+
+/**
+ * A step past the variables it sets and what it runs under
+ * ({@link UNDER}), so its first word is the program it runs.
+ */
+export function programPart(step: string): string {
 	let bare = step.replace(ASSIGNMENTS, "");
 	for (let under = UNDER.exec(bare); under; under = UNDER.exec(bare)) {
 		bare = bare.slice(under[0].length);
 	}
-	return LOOKS.test(bare) || asksHowToCall(bare);
+	return bare;
 }
 
 /**
