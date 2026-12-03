@@ -244,14 +244,17 @@ interface ReadsRuns {
 /**
  * A word a step's program comes after that {@link programPart} doesn't
  * take off: the shell's words opening a part of a compound command, and
- * the programs that run the next word as theirs.
+ * the programs that run the next word as theirs, sudo with its options
+ * and the words those take.
  */
 const RUNS_NEXT =
-	/^\s*(?:do|then|else|if|elif|while|until|!|\{|sudo|command|nohup|exec|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?)\s+/;
+	/^\s*(?:do|then|else|if|elif|while|until|!|\{|sudo(?:\s+-[ugCDhprtTU]\s+\S+|\s+-[A-Za-z]+|\s+--[\w-]+(?:=\S+)?)*|command|nohup|exec|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?)\s+/;
 
 /**
  * The most prefixes read off one step: more than anyone writes, and few
  * enough that a step of thousands of `do` words is read in a moment.
+ * Past it a step reads light, even one that builds: that fails open,
+ * but only for a step nobody writes.
  */
 const MOST_PREFIXES = 32;
 

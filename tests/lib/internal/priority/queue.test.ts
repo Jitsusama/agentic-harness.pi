@@ -366,6 +366,9 @@ describe("the kind of heavy work a command runs", () => {
 			"time timeout 600 tec build //a:b",
 			"timeout 60 env FOO=1 nice tec build //a:b",
 			"sudo tec install //a:cli",
+			"sudo -u x tec build //a:b",
+			"sudo -E tec build //a:b",
+			"sudo --preserve-env=PATH -u x nice tec build //a:b",
 			"command tec build //a:b",
 		]) {
 			expect(kindOf(build), build).toBe("build");
