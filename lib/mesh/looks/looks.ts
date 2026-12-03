@@ -56,6 +56,7 @@ import { join } from "node:path";
 import type { GivenAnswer } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
+import { targetRefusal } from "./target.ts";
 
 /** The kinds of thing a look opens, each in its own place. */
 export const LOOK_KINDS = ["pr", "page", "file", "diff", "terminal"] as const;
@@ -438,16 +439,7 @@ export function refusalOf(said: Pointing): string | undefined {
 	if (talk) return talk;
 	const choices = choiceRefusal(pointing.choices ?? []);
 	if (choices) return choices;
-	if (
-		(pointing.kind === "pr" || pointing.kind === "page") &&
-		!/^https?:\/\//.test(pointing.target)
-	) {
-		return `A ${pointing.kind === "pr" ? "pull request" : "page"} opens by its URL.`;
-	}
-	if (pointing.kind === "file" && !pointing.target.startsWith("/")) {
-		return "A file opens by its absolute path.";
-	}
-	return undefined;
+	return targetRefusal(pointing.kind, pointing.target);
 }
 
 /**
