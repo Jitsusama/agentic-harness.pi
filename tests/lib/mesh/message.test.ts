@@ -192,6 +192,10 @@ describe("who a message reaches", () => {
 			"another lane, pid 1 in a namespace of its own, is heard",
 		).toBe(true);
 		expect(
+			reaches(message({ from: "CA6H2X", pid: 2 }), listener, 2),
+			"a plain peer still knows its own process",
+		).toBe(false);
+		expect(
 			reaches(message({ from: "7M6JKG", pid: 1 }), listener, 1),
 			"its own address still keeps its own message from it",
 		).toBe(false);

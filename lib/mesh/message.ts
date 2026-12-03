@@ -193,12 +193,32 @@ function intentOf(written: unknown): Intent {
 const NAMESPACE_FIRST_PID = 1;
 
 /**
+ * Whether `message` came from this very process, `self`: only for plain
+ * peers, since hosted conversations share a process, and never for a
+ * peer first in its own pid namespace, where the pid names no one
+ * process (see `NAMESPACE_FIRST_PID`). Whatever asks whether a peer
+ * sent something, as hearing it or as its holder, asks this, so the two
+ * never disagree.
+ */
+export function fromOwnProcess(
+	message: Pick<Message, "pid" | "hosted">,
+	self: { readonly pid: number; readonly hosted?: boolean | undefined },
+): boolean {
+	return (
+		self.hosted !== true &&
+		message.hosted !== true &&
+		self.pid !== NAMESPACE_FIRST_PID &&
+		message.pid === self.pid
+	);
+}
+
+/**
  * Whether a message reaches this listener: sent to a group it hears,
  * and never its own. Plain peers also compare the process, since a pi
  * that loaded another quest still sent what it sent; hosted peers use
  * addresses alone because siblings share a process, and so does a peer
- * first in its own pid namespace (see `NAMESPACE_FIRST_PID`). The machine's group is
- * this machine's alone: a session elsewhere, whose presence another
+ * first in its own pid namespace (see `fromOwnProcess`). The machine's
+ * group is this machine's alone: a session elsewhere, whose presence another
  * machine's node carries here, never hears it, so a hold before this
  * machine restarts neither parks it nor waits on its answer.
  */
@@ -210,10 +230,7 @@ export function reaches(
 	const groups = [...listener.groups, ...listener.addresses.map(homeOf)];
 	const elsewhere = listener.machine !== undefined;
 	return (
-		(listener.hosted ||
-			message.hosted ||
-			pid === NAMESPACE_FIRST_PID ||
-			message.pid !== pid) &&
+		!fromOwnProcess(message, { pid, hosted: Boolean(listener.hosted) }) &&
 		!listener.addresses.includes(message.from) &&
 		message.to.some(
 			(group) => !(elsewhere && group === ALL) && hears(groups, group),
