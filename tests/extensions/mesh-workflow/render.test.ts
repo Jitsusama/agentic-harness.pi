@@ -238,4 +238,13 @@ describe("the mesh on screen", () => {
 		expect(content).not.toContain(ADVISORY);
 		expect(content.endsWith(ASKS.finding)).toBe(true);
 	});
+
+	// The same words follow a delivery that started a turn as one that
+	// waited for it, so they claim neither (PUR3W9, 2 December).
+	it.each(["fyi", "finding"] as const)(
+		"says nothing of whether the %s waited for a turn",
+		(intent) => {
+			expect(ASKS[intent]).not.toMatch(/waited|this turn|starting one/i);
+		},
+	);
 });

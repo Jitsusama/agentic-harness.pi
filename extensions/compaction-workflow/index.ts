@@ -59,12 +59,13 @@
  * progress and does not continue it, so when the turn that tripped the
  * policy made tool calls (the run was going to carry on), a message
  * resumes it once the compaction lands. The resume is a user message,
- * not a custom one: pi starts a run from `sendMessage(..., {
- * triggerTurn: true })` without emitting `before_agent_start`, so that
- * run went out missing everything extensions append to the system
- * prompt, and the next typed message put it back at the cache-write
- * price. A user message goes through pi's prompt path, which emits the
- * hook.
+ * not a custom one: the pi this was written against started a run from
+ * `sendMessage(..., { triggerTurn: true })` without emitting
+ * `before_agent_start`, so that run went out missing everything
+ * extensions append to the system prompt, and the next typed message
+ * put it back at the cache-write price. pi 1.4.0 and 1.6.1 emit the
+ * hook for every run, a custom message's included (`_prepareRun`), so
+ * that cost is gone; the user message stays, as it still reads.
  *
  * A failed compaction resumes the run it interrupted too, is written
  * to the session log (`FAILURE_ENTRY`), and holds the trigger off for

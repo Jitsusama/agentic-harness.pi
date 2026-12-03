@@ -90,6 +90,18 @@ describe("a message as context", () => {
 		).toBeUndefined();
 	});
 
+	it("says no advisory to a session off the mesh", async () => {
+		const { fire } = await startSession({ PI_MESH: "off" });
+		const sections: Record<string, string> = {};
+
+		const said = await fire("before_agent_start", {
+			systemPromptOptions: { sections },
+		});
+
+		expect(sections["mesh-advisory"]).toBeUndefined();
+		expect(said, "nor a message in its place").toBeUndefined();
+	});
+
 	it("catches up on what arrived before it started, once, without a turn", async () => {
 		// Starting with messages waiting once asked pi for a second turn
 		// while the first prompt was about to run, which pi refuses.

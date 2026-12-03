@@ -164,9 +164,16 @@ export function meshWorkflow(
 			lookAgainMs,
 			hubTiming,
 		);
-		// What to do with a delivery, said once rather than after each.
+		// What to do with a delivery, said once rather than after each, and
+		// only to a peer: a session off the mesh gets no deliveries (round
+		// 000015 on #2668, C).
 		registerStandingContext(pi, MESH_ADVISORY, () =>
-			advisory(keptAbove(m.peer?.orchestratedBy, m.hub), personsPath(m.peer)),
+			m.peer === undefined
+				? null
+				: advisory(
+						keptAbove(m.peer.orchestratedBy, m.hub),
+						personsPath(m.peer),
+					),
 		);
 		const handing = createHanding(m);
 		const waits = createWaits(m);

@@ -1,10 +1,11 @@
 /**
  * The turns the harness starts itself.
  *
- * A turn started from idle has to go through pi's prompt path, which
- * makes it a user message: `sendMessage` with `triggerTurn` skips
- * `before_agent_start`, so that run would go out without the system
- * prompt the harness builds there. A user message reads, to the model,
+ * A turn started from idle goes through pi's prompt path, which makes
+ * it a user message. That was chosen when `sendMessage` with
+ * `triggerTurn` skipped `before_agent_start`, so that run would go out
+ * without the system prompt the harness builds there; pi 1.4.0 and
+ * 1.6.1 emit the hook for it too (`_prepareRun`). A user message reads, to the model,
  * to a person scrolling back and to anything reading the log, exactly
  * like something typed. So every such turn opens with one header,
  * built here and recognised here, and nothing else spells it.
