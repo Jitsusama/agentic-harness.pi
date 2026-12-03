@@ -18,6 +18,7 @@
 import { execFile } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -50,6 +51,7 @@ import "../../scripts/gate-objects.sh";
 import "../../scripts/host-gate.sh";
 import "../../scripts/lent-check-gate.sh";
 import "../../scripts/lent-check-words.sh";
+import "./merge-gate-nix-offload.sh";
 import "../../scripts/merge-gate.sh";
 
 const run = promisify(execFile);
@@ -371,17 +373,12 @@ function controlsIn(text: string): string[] {
 
 /**
  * A stand-in nix-offload whose keeper holds a passing lent check of every
- * commit against each of its forebears, so lent-check-gate.sh, which
- * lent-check-gate.test.ts judges, passes whatever base the gate finds.
+ * commit against each of its forebears, beside this file.
  */
-const KEEPS_EVERY_CHECK = `#!/usr/bin/env bash
-[[ "$1 $2" == "passed ran" ]] || exit 64
-source "${join(ROOT, "scripts", "lent-check-words.sh")}"
-for base in $(git rev-list "$3" 2> /dev/null); do
-  lent_check_words "$base" && echo "{$(lent_check_ran)}"
-done
-exit 0
-`;
+const KEEPS_EVERY_CHECK = join(
+	import.meta.dirname,
+	"merge-gate-nix-offload.sh",
+);
 
 /**
  * The folders a gate's run reads a keeper that passed every check from,
@@ -389,7 +386,7 @@ exit 0
  */
 function everyCheckKept(): { keeper: string; profile: string } {
 	const keeper = folder(made, "keeper");
-	writeFileSync(join(keeper, "nix-offload"), KEEPS_EVERY_CHECK);
+	copyFileSync(KEEPS_EVERY_CHECK, join(keeper, "nix-offload"));
 	chmodSync(join(keeper, "nix-offload"), 0o755);
 	const shell = join(folder(made, "store"), "0000-bash", "bin");
 	mkdirSync(shell, { recursive: true });
@@ -421,6 +418,7 @@ async function gate(
 		PI_HOST_RUNTIME: folder(made, "runtime"),
 		XDG_STATE_HOME: stateHome(),
 		HOST_TEST_PROFILES: profile,
+		LENT_CHECK_WORDS: join(ROOT, "scripts", "lent-check-words.sh"),
 		...given,
 		PATH: path,
 	};

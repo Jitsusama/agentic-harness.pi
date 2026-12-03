@@ -28,8 +28,9 @@ import {
 import { git } from "../support/git-fixture.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone; it runs them from their paths below.
-import "../../scripts/lent-check-gate.sh";
 import "../../scripts/lent-check.sh";
+import "../../scripts/lent-check-gate.sh";
+import "../../scripts/lent-check-run.sh";
 import "../../scripts/lent-check-words.sh";
 
 const run = promisify(execFile);

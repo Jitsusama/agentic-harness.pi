@@ -18,6 +18,10 @@ import "../../scripts/host-run.sh";
 import "../../scripts/host-send-runtime.sh";
 import "../../scripts/host-test-there.sh";
 import "../../scripts/host-test-words.sh";
+import "../../scripts/lent-check.sh";
+import "../../scripts/lent-check-gate.sh";
+import "../../scripts/lent-check-run.sh";
+import "../../scripts/lent-check-words.sh";
 import "../../scripts/merge-gate.sh";
 
 const folders: string[] = [];
