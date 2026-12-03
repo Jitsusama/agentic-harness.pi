@@ -40,6 +40,7 @@
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { sessionCell } from "../../core/session/index.ts";
+import { outsideTargetRefusal } from "../../mesh/looks/target.ts";
 import { oneLine as folded } from "../../mesh/one-line.ts";
 import { scrubSecrets } from "../secrets/secrets.ts";
 
@@ -116,17 +117,20 @@ const LOOK_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Control characters, and the marks that turn text's direction, which
- * could make what a launcher shows of a target differ from what it
- * opens (council 000043, B).
+ * Control and format characters and line breaks, which could make what
+ * a launcher shows of a target differ from what it opens (council
+ * 000043, B): format characters take in every mark that turns text's
+ * direction, the Arabic letter mark among them (48BD93D0, 3 December).
  */
-const UNSHOWN = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /**
  * A want's look read from outside, or nothing when it is not one: a kind
  * a look opens, and each part a string no longer than
- * {@link LOOK_PART_CHARS} holding no control or direction marks, with
- * target and title not empty.
+ * {@link LOOK_PART_CHARS} holding no control or format characters, with
+ * target and title not empty, and a target show_person would take for
+ * its kind (see {@link outsideTargetRefusal}), since the person's
+ * launcher opens it.
  */
 export function lookFrom(value: unknown): WantLook | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
@@ -140,6 +144,7 @@ export function lookFrom(value: unknown): WantLook | undefined {
 		return undefined;
 	}
 	if (thread !== undefined && !part(thread)) return undefined;
+	if (outsideTargetRefusal(kind, target) !== undefined) return undefined;
 	return { kind, target, title, ...(thread === undefined ? {} : { thread }) };
 }
 

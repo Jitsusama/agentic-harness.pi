@@ -274,6 +274,54 @@ describe("the look a look's want carries", () => {
 		expect(JSON.stringify(said), "the secret was said").not.toContain(token);
 	});
 
+	// 48BD93D0, 3 December, R-room-look-target-unheld: a worker's presence
+	// chose what the person's launcher opens, by any target for any kind.
+	it.each([
+		["pr", "ghx://open?cmd=calc", "a pull request by no web address"],
+		["page", "javascript:alert(1)", "a page by no web address"],
+		["file", "-c:!sh", "a file an editor reads as an option"],
+		["file", "+:!sh", "a file an editor reads as a command"],
+		["file", "notes.md", "a file by no absolute path"],
+		["diff", "--cmd=x", "a diff by neither"],
+		["terminal", "-e sh", "a terminal naming no session"],
+	])("is not read from outside when a %s opens %s: %s", (kind, target) => {
+		expect(lookFrom({ kind, target, title: "T" })).toBe(undefined);
+	});
+
+	it.each([
+		["pr", "https://github.com/o/r/pull/1"],
+		["page", "http://localhost:8080/"],
+		["file", "/home/j/notes.md"],
+		["diff", "https://github.com/o/r/pull/1/files"],
+		["diff", "/home/j/change.diff"],
+		["terminal", "01a2381c-ce53-7a89-b3b7-3ee548913f0e"],
+	])("is read from outside when a %s opens %s", (kind, target) => {
+		const look = { kind, target, title: "T" };
+		expect(lookFrom(look)).toEqual(look);
+	});
+
+	// 48BD93D0, 3 December: the Arabic letter mark was left out of the
+	// direction marks, so every format character is held off now.
+	it.each([
+		"\u061c",
+		"\u200b",
+		"\u200e",
+		"\u200f",
+		"\u202a",
+		"\u202e",
+		"\u2066",
+		"\u2069",
+		"\u2028",
+		"\u2029",
+		"\ufeff",
+	])("is not read from outside with %j in a part", (mark) => {
+		const whole = { kind: "page", target: "https://x.test/", title: "T" };
+		expect(lookFrom({ ...whole, target: `${whole.target}${mark}a` })).toBe(
+			undefined,
+		);
+		expect(lookFrom({ ...whole, title: `T${mark}` })).toBe(undefined);
+	});
+
 	it("is not read from outside unless its parts are strings in bounds", () => {
 		const whole = { kind: "page", target: "https://x.test", title: "T" };
 
@@ -294,7 +342,10 @@ describe("the look a look's want carries", () => {
 			"a control character in the title",
 		).toBe(undefined);
 		expect(
-			lookFrom({ ...whole, target: "x".repeat(LOOK_PART_CHARS + 1) }),
+			lookFrom({
+				...whole,
+				target: `https://x.test/${"x".repeat(LOOK_PART_CHARS)}`,
+			}),
 			"a target past its bound",
 		).toBe(undefined);
 		expect(

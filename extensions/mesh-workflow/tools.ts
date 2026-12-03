@@ -40,6 +40,7 @@ import { INTENTS } from "../../lib/mesh/message.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { leasesText } from "./leases.ts";
 import {
+	crossingRefusal,
 	LOOK_PICKED,
 	lowerLook,
 	raiseLook,
@@ -523,7 +524,9 @@ export function registerTools(
 				...(params.follows ? { follows: params.follows } : {}),
 				...(params.thread ? { thread: params.thread } : {}),
 			};
-			const refused = refusalOf(pointing);
+			const refused =
+				refusalOf(pointing) ??
+				(looksCross() ? crossingRefusal(pointing) : undefined);
 			if (refused) return answer(`⊘ ${refused} Nothing was added.`);
 			// Whatever kind it is said as: a page look at the change opens it
 			// all the same.
