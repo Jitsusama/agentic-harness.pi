@@ -305,6 +305,16 @@ a unit outside the harness fills it. A refusal names the mirrors it
 asked and any it couldn't read. Whatever fills the folder is
 trusted as this machine's own ledger is.
 
+### Slow Calls Written Down
+
+Every git and gh command the review tools run, and every read of
+the ledgers above, that takes five seconds or more leaves one line
+in the review state's `slow-calls.jsonl`: when it began, what ran
+and where (its first eight arguments), how long it took and its
+exit code. A gate that takes minutes to refuse then names the call
+that took them. Nothing fast is written, and nothing is added once
+the file passes 4 MB.
+
 ### When a Queued Change Lands
 
 A merge that lands at once is said landed then, so the mesh keeps

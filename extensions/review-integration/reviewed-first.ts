@@ -111,6 +111,7 @@ import {
 } from "../../lib/core/review/index.ts";
 import { removeTree } from "../../lib/internal/files/remove-tree.ts";
 import { mirroredRunsDir, runDir } from "./engine.ts";
+import { timedRead } from "./slow-calls.ts";
 
 /** How many of a change's commits are asked about, newest first. */
 const COMMITS_ASKED = 500;
@@ -224,15 +225,16 @@ function realmLedgers(): Ledgers {
 		return listing;
 	};
 	return {
-		witnessed: async (repo, commits) => {
-			const here = await createRunStore(runDir()).witnessed(repo, commits);
-			if (here !== undefined) return true;
-			for (const ledger of (await mirrors()).ledgers) {
-				const read = await createRunStore(ledger).witnessed(repo, commits);
-				if (read !== undefined) return true;
-			}
-			return false;
-		},
+		witnessed: (repo, commits) =>
+			timedRead(`the ledgers asked of ${repo}`, async () => {
+				const here = await createRunStore(runDir()).witnessed(repo, commits);
+				if (here !== undefined) return true;
+				for (const ledger of (await mirrors()).ledgers) {
+					const read = await createRunStore(ledger).witnessed(repo, commits);
+					if (read !== undefined) return true;
+				}
+				return false;
+			}),
 		readOn: async (change) => {
 			const { ledgers } = await mirrors();
 			// A ledger torn or unreadable lends nothing, as witnessed passes

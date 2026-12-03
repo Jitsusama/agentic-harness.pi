@@ -14,6 +14,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Exec } from "../../lib/core/exec/index.ts";
 import { TRUNK_FETCH_MS } from "../../lib/core/review/upstream-base.ts";
 import { UNATTENDED_HOST } from "../../lib/internal/sandbox/unattended-exec.ts";
+import { keptArgs, noteIfSlow } from "./slow-calls.ts";
 
 type Runner = Pick<ExtensionAPI, "exec">;
 
@@ -24,14 +25,29 @@ export function runCommandsWith(host: Runner | undefined): void {
 	runner = host ?? UNATTENDED_HOST;
 }
 
-/** The extension's commands, in the shape of a host's exec. */
-export const REVIEW_COMMANDS: Runner = {
-	exec: (command, args, options) => runner.exec(command, args, options),
+/**
+ * One command through the runner in place, written down when it runs
+ * past a few seconds (`slow-calls.ts`), as every seam here is.
+ */
+const timedRun: Runner["exec"] = async (command, args, options) => {
+	const began = Date.now();
+	const out = await runner.exec(command, args, options);
+	await noteIfSlow({
+		at: new Date(began).toISOString(),
+		what: command,
+		args: keptArgs(args),
+		ms: Date.now() - began,
+		code: out.code,
+	});
+	return out;
 };
+
+/** The extension's commands, in the shape of a host's exec. */
+export const REVIEW_COMMANDS: Runner = { exec: timedRun };
 
 /** The extension's commands, in the shape of the library's exec seam. */
 export const reviewExec: Exec = async (command, args) => {
-	const { code, stdout, stderr } = await runner.exec(command, [...args]);
+	const { code, stdout, stderr } = await timedRun(command, [...args]);
 	return { code, stdout, stderr };
 };
 
@@ -41,7 +57,7 @@ export const reviewExec: Exec = async (command, args) => {
  * the round past any use.
  */
 export const trunkFetchExec: Exec = async (command, args) => {
-	const { code, stdout, stderr } = await runner.exec(command, [...args], {
+	const { code, stdout, stderr } = await timedRun(command, [...args], {
 		timeout: TRUNK_FETCH_MS,
 	});
 	return { code, stdout, stderr };
