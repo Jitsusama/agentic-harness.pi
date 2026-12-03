@@ -684,14 +684,11 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			const finished = answerJobWait(ctx, ran);
 			if (!finished) return;
 			const asked = lastLine(finished.lastText);
+			// A Done: or Waiting: line takes back an earlier question (carry-on.ts).
+			if (saysNothingLeft(finished.lastText)) wanting.settle("question");
 			if ((ctx.hasUI || hosted()) && asked && endsAsking(asked)) {
 				// Its line is the last of the reply; the launcher shows the whole.
 				wanting.say("question", asked, undefined, finished.lastText);
-			} else if (saysNothingLeft(finished.lastText)) {
-				// A Done: or Waiting: line says nothing waits on the person, so
-				// an earlier question goes: a session he has no window on never
-				// hears him type, and its ask would stand for good.
-				wanting.settle("question");
 			}
 			waitForAnswer(ctx, finished);
 			return;

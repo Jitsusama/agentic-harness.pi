@@ -67,7 +67,11 @@ export function endsAsking(text: string): boolean {
 	return !saysNothingLeft(text) && (lastLine(text)?.endsWith("?") ?? false);
 }
 
-/** Whether a reply ends saying nothing is left for the person. */
+/**
+ * Whether a reply ends saying nothing is left for the person, which takes
+ * back a question an earlier run asked: a session he has no window on
+ * never hears him type, and its ask would otherwise stand for good.
+ */
 export function saysNothingLeft(text: string): boolean {
 	const ending = endingOf(text);
 	return ending === "done" || ending === "waiting";
