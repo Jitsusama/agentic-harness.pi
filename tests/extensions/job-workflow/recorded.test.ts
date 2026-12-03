@@ -230,6 +230,22 @@ describe("noting a session's running jobs", () => {
 		]);
 	});
 
+	it("leaves out a time no date can say, and notes the rest", () => {
+		const notes = new Map<string, RunningNote>();
+		const entries = [
+			job("j1", () => ({ ...shell("m1"), startedAt: 1000, deadline: 1e20 })),
+			job("j2", () => shell("m2")),
+			job("j3", () => ({ ...shell("m3"), startedAt: 1e20 })),
+		];
+		const { recording } = recorder(entries, [], undefined, [], notes);
+		expect(() => recording.changed(), "a job's start goes on").not.toThrow();
+		expect(notes.get("s1")?.jobs, "no until past the last date").toEqual([
+			{ id: "j1", label: "run j1", since: iso(1000) },
+			{ id: "j2", label: "run j2", since: iso(1) },
+			{ id: "j3", label: "run j3", since: iso(0) },
+		]);
+	});
+
 	it("notes a job again since a new first sight once it has stopped running", () => {
 		const notes = new Map<string, RunningNote>();
 		const at = { session: "s1", now: 1000 };

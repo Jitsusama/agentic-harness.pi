@@ -82,19 +82,32 @@ interface RecorderOptions {
 }
 
 /**
+ * `ms` as an ISO time, or nothing when no date can say it: a model may
+ * give a timeout so large its deadline lies past the last date there
+ * is, and the throw that would make, inside the registry's change,
+ * would stop a job's start.
+ */
+function timeOf(ms: number | undefined): string | undefined {
+	if (ms === undefined) return undefined;
+	const date = new Date(ms);
+	return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+/**
  * A running job as its note names it: since its command started, where
- * it is one, else since `seen`, and until its command's time limit.
+ * it is one, else since `seen`, and until its command's time limit, each
+ * left out when no date can say it.
  */
 function notedJob(job: JobEntry, seen: number): NotedJob {
 	const work = job.spec.carry?.what();
 	const shell = isCarriedShell(work) ? work : undefined;
+	const since = timeOf(shell?.startedAt) ?? timeOf(seen);
+	const until = timeOf(shell?.deadline);
 	return {
 		id: job.id,
 		label: job.spec.label,
-		since: new Date(shell?.startedAt ?? seen).toISOString(),
-		...(shell?.deadline !== undefined
-			? { until: new Date(shell.deadline).toISOString() }
-			: {}),
+		...(since !== undefined ? { since } : {}),
+		...(until !== undefined ? { until } : {}),
 	};
 }
 

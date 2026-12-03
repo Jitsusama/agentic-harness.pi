@@ -37,10 +37,15 @@ const FILE_MODE = 0o600;
 
 /** One job noted running, and its times as ISO strings. */
 export interface NotedJob extends CutJob {
-	/** When its work began, or when this pi first saw it run. */
+	/**
+	 * When its command's shell started; for other work, as a fleet or a
+	 * round, when this pi first saw it run, so a reload starts it afresh.
+	 */
 	readonly since?: string;
 	/**
-	 * When its time limit ends it; absent for work with none, or for a
+	 * When its time limit ends it, as its clock reckoned when the note was
+	 * written: a limit counts only time run, so a freeze of its group moves
+	 * the end later than this says. Absent for work with none, and for a
 	 * command still waiting its turn in the machine's queue.
 	 */
 	readonly until?: string;
