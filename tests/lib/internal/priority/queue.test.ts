@@ -458,6 +458,8 @@ describe("the kind of heavy work a command runs", () => {
 		expect(kindOf(`cp ${many("$(x")} tec build //a:b`)).toBeUndefined();
 		expect(kindOf(`${many("a)")} tec build //a:b`)).toBeUndefined();
 		expect(kindOf(`nix shell ${many("x")} tec build //a:b`)).toBeUndefined();
+		// Each command within is read to the step's end, so only so many are.
+		expect(kindOf(`cp ${many("$(nix shell")} tec build //a:b`)).toBeUndefined();
 		expect(performance.now() - started).toBeLessThan(1000);
 		// 1OGSE7's read of #2696: with an option read two ways, each one
 		// more doubled the time, so forty would never finish.
