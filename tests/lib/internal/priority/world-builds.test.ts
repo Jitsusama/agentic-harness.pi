@@ -154,6 +154,10 @@ const NIX_NAMING_WORLD = [
 	"bwrap --bind-fd 3 /src --chdir /src nix build .#x 3<~/world/trees/fix/src",
 	"bwrap --bind ~/world/trees/fix/src /src --symlink /src /w --chdir /w nix build .#x",
 	"bwrap --args 3 nix build .#x 3<args.bin",
+	// Round 000013 on #2787: a bind through a link made before it, and a
+	// World folder a redirect alone names.
+	"bwrap --dir /src --symlink src /x --bind ~/world/trees/fix/src /x/a --chdir /src/a nix build .#x",
+	"nix build .#x <~/world/trees/fix/src/in",
 	"bwrap --newer-than-these --bind ~/world/trees/fix/src /home/joel/src/core.nix env --chdir /tmp nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
