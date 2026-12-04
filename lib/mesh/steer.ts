@@ -119,6 +119,15 @@ const PROGRAM_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 /** How the words a session is given for the machine's own steer open. */
 export const MACHINE_SAYS = "[Said by this machine's ";
 
+/**
+ * What a session reads when its person resumes it from the launcher
+ * with no words: their act, in the harness's sentence. It carries no
+ * automated header, since a person did it, so whatever asks whether a
+ * line holds the person's words names it (the standing's told.ts).
+ */
+export const RESUMED_TEXT =
+	"[Resumed by the person from outside this window, after they paused it: carry on where you left off.]";
+
 /** What follows the asker in the words a session is given for a steer from outside its window. */
 export const ASKING_FROM_OUTSIDE = " is asking from outside this window";
 

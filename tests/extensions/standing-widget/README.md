@@ -4,4 +4,10 @@ The standing strip's tests: `standing.test.ts` holds how a call's
 words become the kept standing and are read back from a branch,
 `strip.test.ts` how its rows are drawn at a width, and
 `wiring.test.ts` the extension in a session, through its tool and
-events, with a fake dock.
+events, with a fake dock. `told.test.ts` holds when a line the person
+says is owed the standing, which runs went on unattended and when the
+Landed line is behind a merge, with each note's words.
+`told-wiring.test.ts` drives the note behind a person's line through
+pi's events, down to what a request is sent, and
+`stale-wiring.test.ts` the Landed line's through its bus, both on the
+session `told-session.ts` loads, with the clock moved by hand.

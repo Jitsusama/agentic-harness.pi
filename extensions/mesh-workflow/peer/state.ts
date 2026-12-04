@@ -58,7 +58,7 @@ import {
 	SWEPT_STAMP,
 	sweeper,
 } from "../../../lib/mesh/retention.ts";
-import { inboxOf } from "../../../lib/mesh/steer.ts";
+import { inboxOf, RESUMED_TEXT } from "../../../lib/mesh/steer.ts";
 import { toldIn } from "../../../lib/mesh/told.ts";
 import {
 	folderTransport,
@@ -89,7 +89,7 @@ import {
 	orderedHolds,
 	refuseInHandover,
 } from "../ordered-carry.ts";
-import { createPausing, NOTHING_WAKES, RESUMED_TEXT } from "../pausing.ts";
+import { createPausing, NOTHING_WAKES } from "../pausing.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
