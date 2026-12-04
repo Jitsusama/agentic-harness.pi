@@ -64,7 +64,7 @@ export const PUT_DOWN_MESSAGE = "loadout-put-down";
  * rounds, and stalled while others waited on it (IKQ63G [0a296eda]).
  */
 function putDownNote(names: readonly string[]): string {
-	return `[Put down at this compaction, unused since the one before: ${names.join(", ")}. They are not gone: tool_search loads any of them again.]`;
+	return `[Put down at this compaction, unused since the one before: ${names.join(", ")}. They are not gone, whatever is said of their being no longer available: tool_search loads any of them again.]`;
 }
 
 /** The prompt section the index is rendered into. */
@@ -160,7 +160,11 @@ export default function loadoutWorkflow(pi: ExtensionAPI) {
 	// A compaction rebuilds the prompt's head, so what goes from it here
 	// costs no cache of its own; put down mid-run, a tool's declaration
 	// would stay in the cached head with a notice beside it.
-	pi.on("session_compact", async () => {
+	// The note goes into the run a compaction came in the middle of,
+	// since pi's own words reach that run at once: on 4 December one
+	// waiting for the next run left a session obeying the ban until its
+	// run ended, reporting that it could start no review round (36FE9CE7).
+	pi.on("session_compact", async (_event, ctx) => {
 		const going = idle.since(loadable(pi.getAllTools(), new Set()));
 		if (going.length === 0) return;
 		const gone = new Set(going);
@@ -171,7 +175,7 @@ export default function loadoutWorkflow(pi: ExtensionAPI) {
 				content: putDownNote(going),
 				display: false,
 			},
-			{ deliverAs: "nextTurn" },
+			{ deliverAs: (ctx?.isIdle?.() ?? true) ? "nextTurn" : "steer" },
 		);
 	});
 

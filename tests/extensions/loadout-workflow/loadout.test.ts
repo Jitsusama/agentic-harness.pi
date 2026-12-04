@@ -61,8 +61,8 @@ function activate(active: string[]) {
 		},
 	};
 	loadoutWorkflow(pi as unknown as ExtensionAPI);
-	const fire = (name: string, event: unknown) =>
-		handlers.get(name)?.(event, {});
+	const fire = (name: string, event: unknown, ctx: unknown = {}) =>
+		handlers.get(name)?.(event, ctx);
 	// What pi's own tool_search does: declares what it found.
 	const search = async (names: string[]) => {
 		declared = [...new Set([...declared, ...names])];
@@ -319,6 +319,27 @@ describe("putting down what a session stopped using", () => {
 					),
 				}),
 				options: { deliverAs: "nextTurn" },
+			},
+		]);
+	});
+
+	// 4 December: a compaction in the middle of a run put review_ask down,
+	// pi said at once that it was no longer available and not to be
+	// called, and the note waited for the next run. The session read the
+	// ban, obeyed it for the rest of the run, and reported that it could
+	// start no review round (36FE9CE7).
+	it("says so within the run a compaction came in the middle of, not at the next", async () => {
+		const { fire, told } = activate(["bash", "browser_go"]);
+		await fire("session_start", {});
+
+		await fire("session_compact", {}, { isIdle: () => false });
+
+		expect(told).toEqual([
+			{
+				message: expect.objectContaining({
+					content: expect.stringContaining("browser_go"),
+				}),
+				options: { deliverAs: "steer" },
 			},
 		]);
 	});
