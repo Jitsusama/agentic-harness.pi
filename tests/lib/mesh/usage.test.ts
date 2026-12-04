@@ -1,7 +1,7 @@
 /**
  * Usage: what a session's model calls took, counted for its presence.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type CallMessage,
 	carriedUsage,
@@ -27,6 +27,10 @@ const call = (over: Partial<CallMessage> = {}): CallMessage => ({
 });
 
 describe("a session's usage", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	const evening = new Date("2026-11-06T22:00:00");
 	/** When that evening's day began, on this machine's clock. */
 	const midnight = new Date("2026-11-06T00:00:00");
@@ -158,10 +162,12 @@ describe("a session's usage", () => {
 	});
 
 	it("counts on under the day a clock ahead began, for a session carried west onto the date before", () => {
-		// Its count for the 7th, begun where the 7th had come. Said in
-		// UTC, so wherever this runs it is the 6th or the 7th at each of
-		// the first three moments: on a clock behind UTC it is still the
-		// 6th at the carry, which the session counted before.
+		// Its count for the 7th, begun where the 7th had come, carried to
+		// a clock five hours behind UTC, where it is still the 6th, which
+		// the session counted before. The clock is set: on one two hours
+		// ahead of UTC or more the 7th has come by the first call, and
+		// the case passed with nothing counted on (the round on #2731, D).
+		vi.stubEnv("TZ", "Etc/GMT+5");
 		const carriedAt = new Date("2026-11-06T22:00:00.000Z");
 		const everywhereLater = new Date("2026-11-08T12:00:00.000Z");
 		const ahead = {
@@ -195,6 +201,51 @@ describe("a session's usage", () => {
 			day: localDay(everywhereLater),
 			turns: { today: 1 },
 		});
+	});
+
+	// The round on #2731, B: the first call of a count carried in with
+	// nothing counted said this clock's midnight as its beginning, which
+	// a ledger takes as exact, so the calls the session counted under
+	// this clock's own date came off the day ahead too.
+	it("says a count carried in from a clock ahead with nothing counted began with its first call", () => {
+		vi.stubEnv("TZ", "Etc/GMT+11");
+		const ahead = { ...noUsage("2026-11-07"), day: "2026-11-07" };
+		const at = new Date("2026-11-06T22:00:00.000Z");
+
+		const timed = withCall(ahead, call(), {
+			at,
+			startedAt: at.getTime() - 4_000,
+		});
+		const untimed = withCall(ahead, call(), { at });
+
+		expect(timed).toMatchObject({
+			day: "2026-11-07",
+			since: "2026-11-06T21:59:56.000Z",
+			turns: { today: 1 },
+		});
+		expect(untimed.since).toBe(at.toISOString());
+		expect(withCall(timed, call(), { at }).since).toBe(timed.since);
+	});
+
+	// The round on #2734, A: a beginning made up for such a count, the
+	// earliest its day began anywhere, was read by a ledger as exact,
+	// which takes a turn off this day whatever an earlier day took.
+	it("says no beginning for a count carried in from a clock ahead under way that said none", () => {
+		vi.stubEnv("TZ", "Etc/GMT+5");
+		const { since: _unsaid, ...ahead } = {
+			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
+			day: "2026-11-07",
+		};
+
+		const carried = carriedUsage(ahead, new Date("2026-11-06T22:00:00.000Z"));
+		if (carried === undefined) throw new Error("nothing was carried in");
+		const counted = withCall(carried, call(), {
+			at: new Date("2026-11-06T23:00:00.000Z"),
+		});
+
+		expect(carried.since).toBeUndefined();
+		expect(counted).toMatchObject({ day: "2026-11-07", turns: { today: 2 } });
+		expect(counted.since).toBeUndefined();
 	});
 
 	it("takes a day for one a clock ahead began from the moment the earliest clock reaches it", () => {

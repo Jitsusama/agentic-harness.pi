@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NEVER_THROUGH } from "../../../../lib/internal/fence/fence.ts";
 import {
 	type Filing,
 	fileRoomAsk,
@@ -133,6 +134,9 @@ describe("one ask waiting for a machine at a time", () => {
 		await first;
 	});
 
+	// In one process the two are judged in turn with the lock or without
+	// it, so this holds only the bound. The lock itself is the next
+	// case's, which fails with it removed (the round on #2730, G).
 	it("files one of two a machine sends in the same moment", async () => {
 		const both = [
 			fileRoomAsk(body(), filing()),
@@ -340,6 +344,11 @@ describe("Joel's no, standing for the hour", () => {
 		const record = readFileSync(join(kept(), "room-8.no.json"), "utf8");
 
 		expect(statSync(kept()).mode & 0o777, "Joel's alone").toBe(0o700);
+		expect(
+			NEVER_THROUGH,
+			"the fence isn't told to keep the folder out",
+		).toContain("secret-asks-from");
+		expect(NEVER_THROUGH).toContain("secret-asks");
 		expect(record, "the item is named").not.toContain("Registry");
 		expect(record, "the command is named").not.toContain("example.com");
 		expect(
@@ -347,6 +356,87 @@ describe("Joel's no, standing for the hour", () => {
 			readdirSync(asks()).filter((name) => name !== ".writing"),
 			"something was left among the asks, where the daemon reads",
 		).toEqual([]);
+	});
+
+	/** Leaves an ask of `machine`'s among the asks, answered as `state`. */
+	function leftAnswered(
+		state: string,
+		over: { machine?: string; asked?: number; argv?: string[] } = {},
+	): void {
+		mkdirSync(asks(), { recursive: true });
+		writeFileSync(
+			join(asks(), "left.ask.json"),
+			JSON.stringify({
+				id: "left",
+				asked_ms: over.asked ?? clock,
+				from: over.machine ?? "room-8",
+				item: "op://Work/Registry/token",
+				argv: over.argv ?? ["curl", "https://example.com/list"],
+			}),
+		);
+		writeFileSync(
+			join(asks(), "left.answer.json"),
+			JSON.stringify({ version: 1, id: "left", state, why: "" }),
+		);
+	}
+
+	// The round on #2730, B: the no was kept only once the filing that
+	// waited read it, and an answered ask no longer counted as waiting,
+	// so a re-ask sent in between reached Joel again.
+	it("holds a re-ask to a no the filing that waited on it hasn't read yet, or never will", async () => {
+		leftAnswered("refused");
+
+		const ended = await fileRoomAsk(body(), filing({ session: "XYZ789" }));
+
+		expect(ended).toEqual({ state: "refused", why: NO_STANDS });
+		expect(filed().map((ask) => ask.id)).toEqual(["left"]);
+	});
+
+	it.each([
+		["one that ran", () => leftAnswered("ran")],
+		[
+			"a no to another machine",
+			() => leftAnswered("refused", { machine: "room-9" }),
+		],
+		[
+			"a no to another command",
+			() => leftAnswered("refused", { argv: ["curl", "x"] }),
+		],
+		[
+			"a no asked for an hour ago",
+			() => leftAnswered("refused", { asked: clock - NO_STANDS_MS }),
+		],
+	])(
+		"isn't held by an answered ask left lying that is %s",
+		async (_what, leave) => {
+			leave();
+
+			const ended = fileRoomAsk(body(), filing());
+			await until("it is filed", () => filed().length === 2);
+			const id = String(filed().find((ask) => ask.id !== "left")?.id);
+			writeFileSync(
+				join(asks(), `${id}.answer.json`),
+				JSON.stringify({ version: 1, id, state: "ran", exit: 0, why: "" }),
+			);
+
+			expect((await ended).state).toBe("ran");
+		},
+	);
+
+	// The same round, D: a no that couldn't be written threw, which the
+	// other machine read as an ask that couldn't be filed, and the ask
+	// was taken back, so neither machine held itself to Joel's no.
+	it("says Joel's no and holds to it where the no can't be written", async () => {
+		mkdirSync(join(kept(), "room-8.no.json"), { recursive: true });
+
+		await refusedByJoel();
+		const again = await fileRoomAsk(body(), filing());
+
+		expect(again).toEqual({ state: "refused", why: NO_STANDS });
+		expect(
+			readdirSync(asks()).filter((name) => name.endsWith(".answer.json")),
+			"the answered ask wasn't left to say the no",
+		).toHaveLength(1);
 	});
 
 	it("reads a record that isn't one as no refusal", async () => {

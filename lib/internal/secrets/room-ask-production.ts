@@ -9,12 +9,14 @@
  * to Joel as any ask is. Until 3 December a list of words stood in for
  * the guard and refused every ask naming a cloud tool, reads and other
  * projects' work alike. The guard says nothing of what it can't read,
- * which is right for a mistake and too little for a stranger, so three
+ * which is right for a mistake and too little for a stranger, so four
  * things the words alone show are still refused: a cloud tool named
  * where the guard reads no call of it (in capitals, before a suffix or
  * a version, behind a dash, or inside another program's text), a
- * production project named only past quotes, backslashes or capitals,
- * and one named plainly outside every call the guard reads. None reads
+ * production project named past quotes, backslashes or capitals, one
+ * named plainly anywhere but among the words given to a cloud program
+ * its command starts with, and a curl that takes its options from a
+ * file. None reads
  * through what a shell would build as it runs: a call naming production
  * may hold the secret's own variable, which is what an ask is for, so a
  * `$` in one can't be refused, and `curl $M` is a read to the guard
@@ -24,10 +26,9 @@
 import { readFileSync } from "node:fs";
 import {
 	type CloudJudgement,
-	cloudCallsRead,
+	cloudCallsFound,
 	cloudProgramsRun,
 	judgeProductionCloud,
-	namedProjects,
 	type ProductionProject,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
@@ -77,25 +78,37 @@ const MOST_NAMINGS = 32;
 /** A word a shell reads as it is written, with no quoting. */
 const BARE_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
 
-/**
- * A word as a shell would read it past its quotes, backticks and
- * backslashes, lower-cased.
- */
-function unquoted(word: string): string {
-	return word.toLowerCase().replace(/['"`\\]/g, "");
-}
-
-/** Where a word names a cloud tool: the tool, and its letters' places. */
-interface Naming {
-	readonly tool: string;
+/** Where a word holds a name: the word, and the name's letters' places. */
+interface Named {
 	/** Which of the command's words holds it. */
 	readonly word: number;
 	/** Where in that word each of the name's characters stands. */
 	readonly at: readonly number[];
 }
 
+/** Where a word names a cloud tool: the tool, and its letters' places. */
+interface Naming extends Named {
+	readonly tool: string;
+}
+
 /** A quote, backtick or backslash, which a shell reads past. */
 const READ_PAST = /['"`\\]/;
+
+/**
+ * A word as read past quotes, backticks and backslashes and in lower
+ * case, each character with where it stood. One character each, so a
+ * place in the text read is a place here; what isn't plain ASCII is
+ * part of no name, and reads as a space.
+ */
+function readPast(text: string): { char: string; from: number }[] {
+	const read: { char: string; from: number }[] = [];
+	for (const [from, char] of [...text].entries()) {
+		if (READ_PAST.test(char)) continue;
+		const plain = char.length === 1 && char < "\u0080";
+		read.push({ char: plain ? char.toLowerCase() : " ", from });
+	}
+	return read;
+}
 
 /**
  * Every naming of a cloud tool in a command's words, read past quotes,
@@ -109,15 +122,7 @@ const READ_PAST = /['"`\\]/;
 function namingsIn(argv: readonly string[]): Naming[] {
 	const namings: Naming[] = [];
 	for (const [word, text] of argv.entries()) {
-		// The word as read past quotes, each character with where it stood.
-		const read: { char: string; from: number }[] = [];
-		for (const [from, char] of [...text].entries()) {
-			if (READ_PAST.test(char)) continue;
-			// One character each, so a place in the text read is a place
-			// here; what isn't plain ASCII is part of no tool's name.
-			const plain = char.length === 1 && char < "\u0080";
-			read.push({ char: plain ? char.toLowerCase() : " ", from });
-		}
+		const read = readPast(text);
 		const plain = read.map((each) => each.char).join("");
 		const letter = (char: string | undefined): boolean =>
 			char !== undefined && /[a-z]/.test(char);
@@ -153,7 +158,7 @@ function commandOf(argv: readonly string[]): string {
 }
 
 /** The words with one naming's letters written over, all else as it was. */
-function without(argv: readonly string[], naming: Naming): string[] {
+function without(argv: readonly string[], naming: Named): string[] {
 	const over = new Set(naming.at);
 	return argv.map((word, at) =>
 		at === naming.word
@@ -192,84 +197,118 @@ function toolUnread(argv: readonly string[]): string | undefined {
 	return undefined;
 }
 
-/**
- * Whether the words name a production project that the command as
- * written doesn't: one spelled past quotes, backslashes or capitals,
- * which the guard's own reading of the command misses.
- */
-function projectDisguised(
-	argv: readonly string[],
-	command: string,
-	projects: readonly ProductionProject[],
-): boolean {
-	const plain = namedProjects(command, projects);
-	const words = argv.map(unquoted).join(" ");
-	return projects.some(
-		(project) =>
-			!plain.includes(project.id) &&
-			namedProjects(words, [
-				project.number === undefined
-					? { id: project.id.toLowerCase() }
-					: { id: project.id.toLowerCase(), number: project.number },
-			]).length > 0,
-	);
-}
-
-/** A word of `argv` with `length` characters from `from` written over. */
-function over(
-	argv: readonly string[],
-	word: number,
-	from: number,
-	length: number,
-): string[] {
-	return argv.map((text, at) =>
-		at === word
-			? text.slice(0, from) + "x".repeat(length) + text.slice(from + length)
-			: text,
-	);
+/** Where a word names a production project, and whether as it is written. */
+interface ProjectNaming extends Named {
+	/**
+	 * Whether the word spells the project's id or number as the list
+	 * does, letter for letter and unbroken. One that doesn't is spelled
+	 * past quotes, backslashes or capitals.
+	 */
+	readonly plain: boolean;
 }
 
 /**
- * Whether the words name a production project, as written, outside
- * every call the guard reads: in a program's text it doesn't know, or
- * in a command that runs no cloud program at all. The guard judges
- * calls, so of such a naming it says nothing, and a stranger's line
- * naming production is not put to Joel on that silence. Each naming is
- * tried as a tool's is: written over, it changes the words of a call
- * the guard read it in, and changes nothing where the guard read none.
- * More than `MOST_NAMINGS` are taken as unread.
+ * Every naming of a production project in a command's words, read past
+ * quotes, backticks and backslashes and in any case, as the guard
+ * takes a project for named: nothing of a longer name.
  */
-function projectUnread(
+function projectNamings(
 	argv: readonly string[],
 	projects: readonly ProductionProject[],
-): boolean {
-	const names = projects.flatMap((project) =>
-		project.number === undefined ? [project.id] : [project.id, project.number],
-	);
-	const namings: { word: number; from: number; length: number }[] = [];
-	for (const name of names) {
-		if (name === "") continue;
-		const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		// As the guard takes a project for named: nothing of a longer name.
-		const alone = new RegExp(
-			`(?<![A-Za-z0-9-])${escaped}(?![A-Za-z0-9-])`,
-			"g",
-		);
-		for (const [word, text] of argv.entries()) {
-			for (const found of text.matchAll(alone)) {
-				namings.push({ word, from: found.index, length: name.length });
+): ProjectNaming[] {
+	const names = projects
+		.flatMap((project) =>
+			project.number === undefined
+				? [project.id]
+				: [project.id, project.number],
+		)
+		.filter((name) => name !== "");
+	const namings: ProjectNaming[] = [];
+	const joins = (char: string | undefined): boolean =>
+		char !== undefined && /[a-z0-9-]/.test(char);
+	for (const [word, text] of argv.entries()) {
+		const read = readPast(text);
+		const plain = read.map((each) => each.char).join("");
+		const written = [...text];
+		for (const name of names) {
+			const sought = name.toLowerCase();
+			let start = plain.indexOf(sought);
+			for (; start !== -1; start = plain.indexOf(sought, start + 1)) {
+				if (joins(plain[start - 1]) || joins(plain[start + sought.length])) {
+					continue;
+				}
+				const at = read
+					.slice(start, start + sought.length)
+					.map((each) => each.from);
+				const first = at[0] ?? 0;
+				namings.push({
+					word,
+					at,
+					// Unbroken too, where it reads so: a name holds nothing read past.
+					plain: written.slice(first, first + at.length).join("") === name,
+				});
 			}
 		}
 	}
-	if (namings.length > MOST_NAMINGS) return true;
-	const read = JSON.stringify(cloudCallsRead(commandOf(argv)));
-	return namings.some(
-		(naming) =>
-			JSON.stringify(
-				cloudCallsRead(
-					commandOf(over(argv, naming.word, naming.from, naming.length)),
-				),
-			) === read,
+	return namings;
+}
+
+/**
+ * The words given to each cloud program its command starts with, named
+ * bare: the calls a shell is sure to make as the guard read them. A
+ * cloud program named later in a command is read by the guard as a
+ * call too, so that what it would do is judged, but the command's
+ * first word may hand it on as no more than a word, as
+ * `python3 -c "..." curl` hands `curl` to the script; and one run by
+ * a path is whatever file lies there.
+ */
+function wordsGiven(argv: readonly string[]): string {
+	return JSON.stringify(
+		cloudCallsFound(commandOf(argv))
+			.filter((call) => call.starts && call.named === call.program)
+			.map((call) => call.words),
+	);
+}
+
+/**
+ * Whether the words name a production project, as written, anywhere
+ * but among the words given to a cloud program its command starts
+ * with: in a program's text the guard doesn't know, in a command that
+ * runs no cloud program at all, or before a cloud program's name. The
+ * guard judges calls, so of such a naming it says nothing, and a
+ * stranger's line naming production is not put to Joel on that
+ * silence. Each naming is tried as a tool's is: written over, it
+ * changes the words such a program is given, and changes nothing
+ * where none is given it.
+ *
+ * Until 4 December the whole of a call's command was compared, and the
+ * guard keeps a command's words whole for its first call, so a bare
+ * cloud word after any program made that program's own text read as
+ * the call's: `python3 -c "delete('prod-project')" curl` passed (the
+ * round on #2730, A).
+ */
+function projectUnread(
+	argv: readonly string[],
+	namings: readonly ProjectNaming[],
+): boolean {
+	const given = wordsGiven(argv);
+	return namings.some((naming) => wordsGiven(without(argv, naming)) === given);
+}
+
+/** A word of curl's that has it read its options from a file. */
+const CURL_CONFIG = /^(-[A-Za-z0-9#:]*K|--config(=.*)?$)/;
+
+/**
+ * Whether a curl the guard reads takes its options from a file. The
+ * guard reads a curl's method and address from its words, and a config
+ * file can set both, so what such a call would do can't be read (the
+ * round on #2730, F).
+ */
+function curlConfigured(argv: readonly string[]): boolean {
+	return cloudCallsFound(commandOf(argv)).some(
+		(call) =>
+			call.program === "curl" &&
+			call.words.some((word) => CURL_CONFIG.test(word)),
 	);
 }
 
@@ -278,12 +317,14 @@ function projectUnread(
  * do to a cloud's production, or nothing where it may be put to Joel.
  * The production-cloud guard judges the command as it would one run
  * here, and any change it finds to a production project refuses the
- * ask, grave or not. Three things it would let by are refused as well,
+ * ask, grave or not. Four things it would let by are refused as well,
  * since the guard is silent on what it can't read: a cloud tool named
- * where it found no call of it, a production project named only past
- * quotes, backslashes or capitals, and one named plainly outside every
- * call it read. A read, and a call that reaches no production project,
- * are let through.
+ * where it found no call of it, a production project named past
+ * quotes, backslashes or capitals, wherever else it is named plainly
+ * (the round on #2730, E), one named plainly anywhere but among the
+ * words given to a cloud program its command starts with, and a curl
+ * that takes its options from a file. A read, and a call that reaches
+ * no production project, are let through.
  */
 export function reachesProduction(
 	argv: readonly string[],
@@ -294,14 +335,19 @@ export function reachesProduction(
 	if (tool) {
 		return `its command names ${tool} where what it would do can't be read`;
 	}
-	if (projectDisguised(argv, command, judged.projects)) {
+	if (curlConfigured(argv)) {
+		return "its command has curl take its options from a file, so what it would do can't be read";
+	}
+	const namings = projectNamings(argv, judged.projects);
+	if (namings.some((naming) => !naming.plain)) {
 		return "its command names a production project past quotes or capitals";
 	}
-	if (projectUnread(argv, judged.projects)) {
-		return "its command names a production project outside any call that can be read";
-	}
+	// A change the guard finds is said as one, wherever its project is named.
 	const found = judgeProductionCloud(command, judged);
 	if (found) return "its command would change a production project";
+	if (namings.length > MOST_NAMINGS || projectUnread(argv, namings)) {
+		return "its command names a production project outside any call that can be read";
+	}
 	return undefined;
 }
 

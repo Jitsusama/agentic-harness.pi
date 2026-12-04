@@ -28,7 +28,12 @@
  * the day it brought until the clock there passes it, so a session
  * says one count a day and a row a session and day holds it. One of a
  * version before that began a second count for the earlier date, and
- * the row keeps the greater of the two.
+ * the row keeps the greater of the two. Such a day can last fifty
+ * hours, and where it says no beginning, or no last turn, it is still
+ * read as no longer than one clock's day, so a turn made here early or
+ * late in it stays in both counts: a presence doesn't say its day was
+ * counted on, and reading every such day for longer took turns off
+ * two days (the rounds on #2731, A, and #2734, C).
  *
  * A session of a version before that says only the date, and a
  * presence names no time zone, so its day is taken to have begun as

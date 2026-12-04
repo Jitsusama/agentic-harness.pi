@@ -253,6 +253,118 @@ describe("a command that may reach a cloud's production", () => {
 		},
 	);
 
+	// The round on #2730, A: the guard keeps a command's words whole for
+	// its first call, so a bare cloud word after another program made
+	// that program's own text read as the call's.
+	it.each([
+		[["python3", "-c", "delete('prod-project')", "curl"]],
+		[["python3", "-c", "delete('prod-project')", "kubectl", "get", "pods"]],
+		[
+			[
+				"node",
+				"-e",
+				"fetch('https://x/prod-project',{method:'DELETE'})",
+				"curl",
+			],
+		],
+		[
+			[
+				"python3",
+				"-c",
+				"import sys; delete(sys.argv[2])",
+				"curl",
+				"prod-project",
+			],
+		],
+		[["make", "PROJECT=prod-project", "destroy", "curl"]],
+		[["sh", "-c", "python3 -c \"delete('prod-project')\" curl"]],
+		[["./curl", "https://example.com/prod-project"]],
+		[["env", "curl", "https://example.com/prod-project"]],
+	])(
+		"is refused where %j names a production project to anything but a cloud program its command starts with",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command names a production project outside any call that can be read",
+			);
+		},
+	);
+
+	it.each([
+		[["curl", "https://example.com/prod-project"]],
+		[["gcloud", "projects", "describe", "prod-project"]],
+		[["sh", "-c", "TOKEN=$SECRET gcloud projects describe 123456789012"]],
+		[["kubectl", "get", "pods", "--context", "gke_prod-project_us_c"]],
+		[["python3", "-c", "print('hello')", "curl"]],
+	])(
+		"lets %j through, which names production only to a cloud program its command starts with, or not at all",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBeUndefined();
+		},
+	);
+
+	// The same round, E: a project named plainly in a call the guard
+	// reads no longer hides one spelled past quotes or capitals elsewhere.
+	it.each([
+		[
+			[
+				"sh",
+				"-c",
+				"gcloud projects describe prod-project; gcloud projects delete PROD-PROJECT",
+			],
+		],
+		[
+			[
+				"sh",
+				"-c",
+				"curl https://example.com/prod-project; python3 -c \"delete('pr''od-project')\"",
+			],
+		],
+		[
+			[
+				"curl",
+				"https://example.com/prod-project",
+				"https://example.com/Prod-Project",
+			],
+		],
+	])(
+		"is refused where %j spells a production project past quotes or capitals beside one named plainly",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command names a production project past quotes or capitals",
+			);
+		},
+	);
+
+	// The same round, F: a config file can set curl's method and address.
+	it.each([
+		[["curl", "-K", "request.txt"]],
+		[["curl", "--config", "request.txt", "https://example.com/prod-project"]],
+		[["curl", "-sSK", "request.txt"]],
+		[["sh", "-c", "curl -K- https://example.com/prod-project < request.txt"]],
+		[["env", "curl", "--config", "request.txt"]],
+	])("is refused where %j has curl take its options from a file", (argv) => {
+		expect(reachesProduction(argv, { projects })).toBe(
+			"its command has curl take its options from a file, so what it would do can't be read",
+		);
+	});
+
+	it("lets a curl through whose words only look like a config's", () => {
+		expect(
+			reachesProduction(
+				[
+					"curl",
+					"-s",
+					"--connect-timeout",
+					"5",
+					"-H",
+					"K: v",
+					"https://example.com/K",
+				],
+				{ projects },
+			),
+		).toBeUndefined();
+	});
+
 	it("is refused where it names production projects more often than each is tried for", () => {
 		const reads = (times: number) =>
 			Array.from(
