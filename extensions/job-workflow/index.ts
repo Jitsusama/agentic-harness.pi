@@ -37,7 +37,11 @@ import { carriedOnIn } from "../../lib/internal/session/log-header.ts";
 import { jobIdsIn } from "../../lib/jobs/report.ts";
 import { answerSteerWaiting, saySteered } from "../../lib/jobs/steer.ts";
 import { offerCarried } from "../../lib/jobs/take-up.ts";
-import { ANSWER_FIRST_MESSAGE, answerFirst } from "./answer-first.ts";
+import {
+	ANSWER_FIRST_MESSAGE,
+	answerFirst,
+	answerFirstRecord,
+} from "./answer-first.ts";
 import { sessionIdOf } from "./carry.ts";
 import { showJobs } from "./command.ts";
 import {
@@ -342,6 +346,20 @@ function branchOf(ctx: ExtensionContext): readonly unknown[] | undefined {
 	}
 }
 
+/**
+ * Every entry the session's log holds, on whichever branch of its
+ * tree, or none when it can't say: a move in the tree starts no
+ * session, and the branch moved to keeps the lines typed on it.
+ */
+function entriesOf(ctx: ExtensionContext): readonly unknown[] {
+	try {
+		return ctx.sessionManager.getEntries();
+	} catch {
+		// No log to read: no line was typed into it.
+		return [];
+	}
+}
+
 /** Whether the session is between runs; one that can't say is taken as busy. */
 function idle(ctx: ExtensionContext): boolean {
 	try {
@@ -454,7 +472,7 @@ function showWaiting(line: TypedLine, ctx: ExtensionContext): void {
  * Let go the typed line pi read in a user message of `content`, or
  * every line once the run ends (no `content`), giving pi back its
  * working line when none waits any more. Answers whether the message
- * was a typed line.
+ * was a typed line in the words typed.
  */
 function lineRead(
 	line: TypedLine,
@@ -518,7 +536,7 @@ export default function jobWorkflow(
 		// Read before the session opens, since its jobs note again as they change.
 		const ended = RETURNS.has(event.reason) ? endedNoteOf(ctx) : undefined;
 		session = openSession(pi, ctx, event.reason);
-		answer.restore(branchOf(ctx) ?? []);
+		answer.restore(entriesOf(ctx));
 		const history = [...userTexts(ctx)];
 		shown = shownReports(history);
 		// A session that comes back numbers on from what it reported, so a
@@ -696,7 +714,11 @@ export default function jobWorkflow(
 		if (!isPersonsOwnText(textOf(event.message) ?? "")) return;
 		// Recorded as pi reads the line, ahead of the request that carries
 		// it, so a session that comes back places the instruction again.
-		pi.appendEntry(ANSWER_FIRST_MESSAGE, answer.read(event.message.timestamp));
+		// Written before it is taken up, so a write that fails leaves a
+		// line the session and its log both hold nothing of.
+		const record = answerFirstRecord(event.message.timestamp);
+		pi.appendEntry(ANSWER_FIRST_MESSAGE, record);
+		answer.read(record);
 	});
 
 	// What each request sends: a typed line, then the word to answer it first.

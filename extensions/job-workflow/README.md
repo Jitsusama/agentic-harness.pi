@@ -63,15 +63,21 @@ a hidden message placed right behind the line in what each request
 sends, from the request that first carries the line on, so the two
 are read together whether pi reads every steer at once or one a step
 (`steeringMode`), and a line pi never reads is told of nowhere. The
-session records the line's time as pi reads it
-(`typed-line-answer-first`), and a session that comes back places the
-message again, so each request opens as the last did and the
-provider's cache holds. It is never added to the system prompt, which
-would rewrite every session's cache, nor to the person's own message.
-The log holds the record, not the message itself. A line pi reads in
-words that can't be matched to what was typed, as a prompt template's,
-is told of nowhere either, nor are words under the harness's header
-or in a peer's frame that the editor sent.
+session records the line's time as pi reads it, with the words placed
+behind it (`typed-line-answer-first`), and a session that comes back
+places them again as recorded, from every branch of its log, so each
+request opens as the last did and the provider's cache holds, even
+once the instruction is reworded. It is never added to the system
+prompt, which would rewrite every session's cache, nor to the
+person's own message. The log holds the record, not the message
+itself.
+
+Three kinds of line are told of nowhere. One pi reads in words that
+aren't those typed, as a prompt template's or a skill's, holds a
+file's words, not the person's. Words under the harness's header or
+in a peer's frame are no line of theirs, though the editor sent them.
+And a line read by a process that never heard it typed, as one a
+host's restart cuts between the two, is read as it was before.
 
 A line queued to follow the run, or one an extension or a client
 sends, such as a mesh message, changes nothing. Talk from the launcher says the same in

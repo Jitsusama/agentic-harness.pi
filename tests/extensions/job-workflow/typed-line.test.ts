@@ -46,16 +46,19 @@ const userMessage = (
 });
 
 /** The instruction, as a request carries it behind a line of the time `at`. */
-const told = (at: number) => ({
+const told = (at: number, says = ANSWER_FIRST) => ({
 	role: "custom",
 	customType: ANSWER_FIRST_MESSAGE,
-	content: ANSWER_FIRST,
+	content: says,
 	display: false,
 	timestamp: at,
 });
 
-/** Just enough of pi and a session, of the entries `branch`, to drive the extension. */
-async function started(branch: readonly unknown[] = []) {
+/**
+ * Just enough of pi and a session to drive the extension: one whose log
+ * holds `entries`, none of them on the branch it is on.
+ */
+async function started(entries: readonly unknown[] = []) {
 	const handlers = new Map<string, Handler[]>();
 	const events = createEventBus();
 	const working: (string | undefined)[] = [];
@@ -79,7 +82,7 @@ async function started(branch: readonly unknown[] = []) {
 		hasUI: true,
 		isIdle: () => false,
 		hasPendingMessages: () => queued.length > 0,
-		sessionManager: { getBranch: () => branch },
+		sessionManager: { getBranch: () => [], getEntries: () => entries },
 		ui: {
 			setStatus: () => {},
 			setWorkingMessage: (text?: string) => working.push(text),
@@ -240,29 +243,85 @@ describe("what the model is sent behind a line typed into a run", () => {
 		]);
 	});
 
-	it("is recorded with the line's own time as pi reads it", async () => {
+	it("is recorded with the line's own time and its words as pi reads it", async () => {
 		const { recorded, type, read } = await started();
 		const typed = await read(await type("what am I saving?"));
 
 		expect(recorded).toEqual([
-			{ type: "typed-line-answer-first", data: { at: typed.timestamp } },
+			{
+				type: "typed-line-answer-first",
+				data: { at: typed.timestamp, says: ANSWER_FIRST },
+			},
 		]);
 	});
 
-	it("stands behind a line a session that comes back recorded", async () => {
+	// A move in the session's tree starts no session, so one that comes
+	// back takes up what every branch recorded; and in the words it
+	// recorded, which an earlier request sent, whatever the word is now.
+	it("stands as it was recorded behind a line of a session that comes back, on whichever branch", async () => {
 		const line = userMessage("what am I saving?");
 		const { sends } = await started([
 			{ type: "message", message: userMessage("the run's own prompt") },
 			{
 				type: "custom",
 				customType: "typed-line-answer-first",
-				data: { at: line.timestamp },
+				data: { at: line.timestamp, says: "An earlier wording." },
 			},
 			{ type: "message", message: line },
 		]);
 
-		expect(await sends([line])).toEqual([line, told(line.timestamp)]);
+		expect(await sends([line])).toEqual([
+			line,
+			told(line.timestamp, "An earlier wording."),
+		]);
 	});
+
+	// A record names its line by the millisecond its message was made in,
+	// which a peer's words may share.
+	it("is nothing behind another's words made in the line's own millisecond", async () => {
+		const { type, read, sends } = await started();
+		const typed = await read(await type("what am I saving?"));
+		const peers = {
+			...userMessage(automatedText("a peer sent a message", "From A2VLJN")),
+			timestamp: typed.timestamp,
+		};
+
+		expect(await sends([typed, peers])).toEqual([
+			typed,
+			told(typed.timestamp),
+			peers,
+		]);
+	});
+
+	it("is that word behind a line typed with an image", async () => {
+		const { recorded, type, read, sends } = await started();
+		const typed = await read(
+			await type("what is this?", { images: [screenshot] }),
+		);
+
+		expect(await sends([typed])).toEqual([typed, told(typed.timestamp)]);
+		expect(recorded).toHaveLength(1);
+	});
+
+	// The message pi reads then holds a file's words, not the person's,
+	// so "the user typed the message before this one" would be untrue.
+	it.each([
+		["a prompt template", "/fix the test", "Fix this, step by step: the test"],
+		[
+			"a skill",
+			"/skill:tdd the test",
+			skillBlock("tdd", "Red first.", "the test"),
+		],
+	])(
+		"is nothing behind a line pi expands into %s",
+		async (_what, typed, expanded) => {
+			const { recorded, type, read, sends } = await started();
+			const said = await read(await type(typed, { expanded }));
+
+			expect(await sends([said])).toEqual([said]);
+			expect(recorded).toEqual([]);
+		},
+	);
 
 	it("is nothing while pi has yet to read the line", async () => {
 		const { recorded, type, read, sends } = await started();
@@ -286,8 +345,18 @@ describe("what the model is sent behind a line typed into a run", () => {
 	});
 
 	// A later extension may handle the line, so pi never queues it, and
-	// may send words of its own that happen to be the same.
-	it("is nothing behind words pi reads that the person didn't type into the run", async () => {
+	// send its words on for the person: they are still what was typed.
+	it("is that word behind a typed line an extension sends on in the same words", async () => {
+		const { fire, queue, read, sends } = await started();
+		await fire("input", steer("what am I saving?"));
+		await fire("input", { ...steer("what am I saving?"), source: "extension" });
+		const sentOn = await read(queue("what am I saving?"));
+
+		expect(await sends([sentOn])).toEqual([sentOn, told(sentOn.timestamp)]);
+	});
+
+	// No line waits behind any of these, whatever they say.
+	it("is nothing behind words an extension or a client sends, or a line queued to follow the run", async () => {
 		const { recorded, fire, queue, read, sends } = await started();
 		const heard = [
 			{ ...steer("a mesh message"), source: "extension" },
