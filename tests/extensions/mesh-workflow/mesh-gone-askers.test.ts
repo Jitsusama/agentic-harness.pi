@@ -71,6 +71,7 @@ describe("a question from an asker gone elsewhere", () => {
 		// Time for several looks, each holding it back.
 		await new Promise((done) => setTimeout(done, 100));
 		later();
+		// Time for the next look, which must say nothing more.
 		await new Promise((done) => setTimeout(done, 100));
 
 		const held = notify.mock.calls.filter(([text]) =>
