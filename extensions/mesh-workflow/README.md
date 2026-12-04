@@ -1625,7 +1625,10 @@ told, and a plan item ticked tells nobody.
 ## Shared Hosts
 
 In a shared host, each conversation publishes its own presence with
-hosted.host and hosted.conversation beside the process owner. The census
+hosted.host and hosted.conversation beside the process owner, and
+hosted.openedAt, when the host opened or reloaded it, in epoch ms,
+which says of a conversation what the owner's start says of a pi of
+its own. The census
 judges each conversation independently through the session seam rather
 than keeping only the newest presence from a process. A true close
 forgets that presence; a reload keeps it. Trailing step publication stops

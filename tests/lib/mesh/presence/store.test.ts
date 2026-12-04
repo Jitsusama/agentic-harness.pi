@@ -82,6 +82,30 @@ describe("presences", () => {
 		expect(presences.of("s-2")?.hosted).toBeUndefined();
 	});
 
+	it("keep when a hosted conversation opened, only when it is a time", () => {
+		const presences = createPresences(root);
+		presences.publish(
+			presence({
+				hosted: {
+					host: "work-attended",
+					conversation: "s-1",
+					openedAt: 1_796_393_000_000,
+				},
+			}),
+		);
+		writeFileSync(
+			join(root, "s-2.json"),
+			JSON.stringify({
+				...presence({ session: "s-2" }),
+				hosted: { host: "work-attended", conversation: "s-2", openedAt: "now" },
+			}),
+			"utf8",
+		);
+
+		expect(presences.of("s-1")?.hosted?.openedAt).toBe(1_796_393_000_000);
+		expect(presences.of("s-2")?.hosted).toBeUndefined();
+	});
+
 	// As a mycelium node writes a session that runs on another machine.
 	it("say which machine a session elsewhere runs on", () => {
 		writeFileSync(

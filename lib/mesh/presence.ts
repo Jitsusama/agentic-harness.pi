@@ -212,6 +212,13 @@ export interface Presence {
 		readonly host: string;
 		readonly conversation: string;
 		/**
+		 * When the host opened the conversation, or reloaded it, in epoch
+		 * ms: the owner is the host, started long before, so this says of a
+		 * hosted conversation what the owner's start says of a pi of its
+		 * own. Missing from a presence older than 4 December.
+		 */
+		readonly openedAt?: number;
+		/**
 		 * The words a window runs to view it: the join
 		 * (scripts/host-join.ts), which becomes its viewer while the host
 		 * holds it and carries on as plain pi once the host lets it go.
@@ -1217,6 +1224,9 @@ function isHostedPresence(
 		"conversation" in value &&
 		typeof value.conversation === "string" &&
 		value.conversation !== "" &&
+		(!("openedAt" in value) ||
+			(typeof value.openedAt === "number" &&
+				Number.isFinite(value.openedAt))) &&
 		(!("view" in value) ||
 			(Array.isArray(value.view) &&
 				value.view.length > 0 &&

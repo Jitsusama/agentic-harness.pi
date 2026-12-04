@@ -99,6 +99,23 @@ it("trades a question and answer, then forgets only the closed conversation", as
 	).toContain("no session");
 });
 
+it("names when each conversation opened in its host, which its owner's start can't", async () => {
+	await inHost();
+	await peer("alpha-AAAAAAAA");
+	const between = Date.now();
+	await peer("bravo-BBBBBBBB");
+	const presences = createPresences(join(hosted.paths.mesh, "presence"));
+	const opened = (session: string) =>
+		presences.of(session)?.hosted?.openedAt ?? Number.NaN;
+
+	expect(opened("alpha-AAAAAAAA"), "the first before").toBeLessThanOrEqual(
+		between,
+	);
+	expect(opened("bravo-BBBBBBBB"), "the second after").toBeGreaterThanOrEqual(
+		between,
+	);
+});
+
 it("keeps a parked conversation's presence, so cadence counts it alive and a question to it wakes it", async () => {
 	vi.stubEnv("XDG_STATE_HOME", join(hosted.root, "state"));
 	await inHost();
