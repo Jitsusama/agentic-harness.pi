@@ -67,7 +67,7 @@ describe("a review gate nobody answers", () => {
 		});
 		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS - 60_000);
 
-		expect(settled).toBe(false);
+		expect(settled, "taken back a minute early").toBe(false);
 	});
 
 	it("is taken back at once when the session goes away", async () => {
