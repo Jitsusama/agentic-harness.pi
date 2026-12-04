@@ -22,6 +22,7 @@ import {
 	UNATTENDED_MS,
 } from "../../../extensions/standing-widget/told.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
+import { ownWordsAsk } from "../../../lib/internal/quest/sessions/necromass.ts";
 import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
 import { RESUMED_TEXT } from "../../../lib/mesh/steer.ts";
 
@@ -101,6 +102,11 @@ describe("whether a user message's words are a line the person said", () => {
 			"an answer they picked from their look list",
 		],
 		[RESUMED_TEXT, false, "a bare Resume, which holds no word of theirs"],
+		[
+			ownWordsAsk("quest-workflow, its quest QEST-1 being ended"),
+			false,
+			"the ask a session is sent as its quest ends, which is the harness's",
+		],
 		[automatedText("a job ended", "rc=0"), false, "the harness's words"],
 		[
 			"[WCJQSG is asking from outside this window: answer first.]\n\nstatus?",
@@ -276,34 +282,48 @@ describe("the stretch a session that starts again is in, from its log", () => {
 	});
 
 	describe("in a log rolled over, which may keep no line of theirs", () => {
-		const rolled = (carried: Record<string, unknown>) => ({
+		const rolled = (
+			carried: Record<string, unknown>,
+			at: number | null = NOW - 20 * MINUTE,
+		) => ({
 			type: "custom",
 			customType: ROLLOVER_RECORD,
-			timestamp: new Date(NOW - 20 * MINUTE).toJSON(),
+			...(at === null ? {} : { timestamp: new Date(at).toJSON() }),
 			data: { parentSession: "/logs/parent.jsonl", parentLeaf: "e1", carried },
 		});
+		// A rolled log opens with its system messages folded into one,
+		// dated as the last of them was: here, three days back.
+		const folded = said(
+			"the tools changed",
+			NOW - 3 * 24 * 60 * MINUTE,
+			"system",
+		);
 		const kept = [
 			said("a kept answer", NOW - 25 * MINUTE, "assistant"),
 			said(automatedText("compacted", "carry on"), NOW - 22 * MINUTE),
 		];
 
-		it("has their last line as the rollover carried it", () => {
-			const carried = carriedStretch({
-				lastLineAt: NOW - 30 * MINUTE,
-				ranAway: true,
-			});
+		it("has their last line, and work run unattended since, as the rollover carried them", () => {
+			const carried = carriedStretch(
+				{ lastLineAt: NOW - 30 * MINUTE, ranAway: true },
+				"e1",
+			);
 
 			expect(
 				stretchOf([...kept, rolled({ [STANDING_CARRY]: carried })], NOW),
 			).toEqual({
 				lastLineAt: NOW - 30 * MINUTE,
 				ranSince: NOW - 25 * MINUTE,
-				ranAway: false,
+				ranAway: true,
 			});
 		});
 
-		it("has the newer of a carried line and one the fresh log holds", () => {
-			const carried = { lastLineAt: NOW - 30 * MINUTE };
+		it("has the newer of a carried line and one the fresh log holds, with no unattended work known since", () => {
+			const carried = {
+				leaf: "e1",
+				lastLineAt: NOW - 30 * MINUTE,
+				ranAway: true,
+			};
 
 			expect(
 				stretchOf(
@@ -313,25 +333,57 @@ describe("the stretch a session that starts again is in, from its log", () => {
 						said("since the roll", NOW - 2 * MINUTE),
 					],
 					NOW,
-				).lastLineAt,
-			).toBe(NOW - 2 * MINUTE);
+				),
+			).toMatchObject({ lastLineAt: NOW - 2 * MINUTE, ranAway: false });
 		});
 
-		// Their line was before the first kept message, so its time is
-		// never later than theirs: the stretch reads short, never long.
-		it("takes the first kept message's time, where a rollover carried nothing", () => {
-			expect(stretchOf([...kept, rolled({})], NOW).lastLineAt).toBe(
-				NOW - 25 * MINUTE,
-			);
+		// No line the record left out is later than the record, so the
+		// stretch reads short, never long; the log's first message is its
+		// folded system messages, days older (council 000013, F70).
+		it("takes the roll's own time, where a rollover carried nothing", () => {
+			expect(stretchOf([folded, ...kept, rolled({})], NOW)).toEqual({
+				lastLineAt: NOW - 20 * MINUTE,
+				ranSince: NOW - 3 * 24 * 60 * MINUTE,
+				ranAway: false,
+			});
 			expect(
-				stretchOf([...kept, rolled({ [STANDING_CARRY]: "lately" })], NOW)
-					.lastLineAt,
+				stretchOf(
+					[folded, ...kept, rolled({ [STANDING_CARRY]: "lately" })],
+					NOW,
+				).lastLineAt,
 				"a carry that doesn't read",
-			).toBe(NOW - 25 * MINUTE);
+			).toBe(NOW - 20 * MINUTE);
+			expect(
+				stretchOf([folded, ...kept, rolled({}, null)], NOW).lastLineAt,
+				"a record with no time to read",
+			).toBe(NOW);
 		});
 
-		it("carries nothing from a session they never spoke in", () => {
-			expect(carriedStretch({ ranSince: NOW, ranAway: false })).toBeUndefined();
+		// A host holding a compacted log writes its own record over what
+		// an earlier roll carried (council 000013, F71).
+		it("takes the record's time over a line carried at another roll", () => {
+			const stale = {
+				leaf: "e0",
+				lastLineAt: NOW - 3 * 24 * 60 * MINUTE,
+				ranAway: true,
+			};
+
+			expect(
+				stretchOf([folded, ...kept, rolled({ [STANDING_CARRY]: stale })], NOW),
+			).toMatchObject({ lastLineAt: NOW - 20 * MINUTE, ranAway: false });
+		});
+
+		it("carries that they never spoke, and nothing where no leaf names the roll", () => {
+			const never = carriedStretch({ ranSince: NOW, ranAway: false }, "e1");
+
+			expect(never).toEqual({ leaf: "e1" });
+			expect(
+				stretchOf([folded, ...kept, rolled({ [STANDING_CARRY]: never })], NOW)
+					.lastLineAt,
+			).toBeUndefined();
+			expect(
+				carriedStretch({ lastLineAt: NOW, ranAway: false }, undefined),
+			).toBeUndefined();
 		});
 	});
 

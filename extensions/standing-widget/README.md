@@ -85,8 +85,13 @@ though `lib/mesh/landing-history.ts` keeps it. Neither note is said to
 a person who asks nothing: a window they only look at still has only
 the strip. On a cloud room nothing says whether the person saw a run,
 so a line within the hour has no note however long the session worked
-alone. A log rolled before this was built carried nothing, so its
-stretch is counted from its first kept message, which reads short.
+alone. A log rolled before this was built carried nothing, and a host
+that opens a compacted log holds it under a record of its own, which
+carries nothing of this either: in both the person is taken to have
+spoken when that record was made, which reads short, so a line within
+the hour of a roll or a host's open has no note. The ask a session is
+sent as its quest ends is told apart here by how it opens; job-workflow
+still takes it for a line of theirs.
 No case drives either note through pi itself on the paths answer-first
 never used (a prompt, a follow-up, launcher words), and a revert once
 sessions hold `standing-owed` entries costs each of them one rewrite

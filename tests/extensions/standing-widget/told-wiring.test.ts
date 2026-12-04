@@ -17,6 +17,7 @@ import {
 	resetAway,
 } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
+import { ownWordsAsk } from "../../../lib/internal/quest/sessions/necromass.ts";
 import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
 import { ASKING_FROM_OUTSIDE, RESUMED_TEXT } from "../../../lib/mesh/steer.ts";
 import {
@@ -446,14 +447,16 @@ describe("a line the person says", () => {
 	});
 
 	it("hands a rollover when they last spoke, and a fresh log that kept no line of theirs starts from it", async () => {
-		const first = loaded();
+		const first = loaded([{ type: "custom", customType: "opened", id: "e1" }]);
 		await first.start();
-		expect(first.carries(), "before they ever spoke").toEqual({});
+		expect(first.carries(), "before they ever spoke").toEqual({
+			[STANDING_CARRY]: { leaf: "e1" },
+		});
 		const line = await first.asks();
 		later(20);
 		const carried = first.carries();
 		expect(carried).toEqual({
-			[STANDING_CARRY]: { lastLineAt: line.timestamp },
+			[STANDING_CARRY]: { leaf: "e1", lastLineAt: line.timestamp },
 		});
 		const fresh = loaded([
 			{
@@ -483,6 +486,45 @@ describe("a line the person says", () => {
 			at: Date.now(),
 			says: expect.stringContaining("is their first here in 60 minutes"),
 		});
+	});
+
+	// Council 000013, F71 and F85: a host opens a compacted log with a
+	// record of its own, holding what an earlier roll carried.
+	it("places nothing behind a line said minutes after a host's own record, whatever an earlier roll carried", async () => {
+		const days = 3 * 24 * 60 * MINUTE;
+		const session = loaded([
+			{
+				type: "message",
+				timestamp: new Date(START.getTime() - days).toISOString(),
+				message: {
+					role: "system",
+					content: "the tools changed",
+					timestamp: START.getTime() - days,
+				},
+			},
+			{
+				type: "custom",
+				customType: ROLLOVER_RECORD,
+				timestamp: new Date(START.getTime() - 5 * MINUTE).toISOString(),
+				data: {
+					parentSession: "/logs/held.jsonl",
+					parentLeaf: "h1",
+					carried: {
+						[STANDING_CARRY]: {
+							leaf: "e1",
+							lastLineAt: START.getTime() - days,
+							ranAway: true,
+						},
+					},
+				},
+			},
+		]);
+		await session.start();
+		later(15);
+
+		await session.asks();
+
+		expect(session.placed()).toEqual([]);
 	});
 
 	it("keeps when they last spoke through a move to a branch whose last line is older", async () => {
@@ -527,6 +569,10 @@ describe("words that come as a user's and are not the person's own", () => {
 	it.each([
 		["under the harness's header", automatedText("a reopen", "carry on")],
 		["written for a bare Resume from the launcher", RESUMED_TEXT],
+		[
+			"the ask a session is sent as its quest ends",
+			ownWordsAsk("quest-workflow, its quest QEST-1 being ended"),
+		],
 		[
 			"in a peer's frame",
 			`[5GV2AH${ASKING_FROM_OUTSIDE}: answer first.]\n\nwhy?`,

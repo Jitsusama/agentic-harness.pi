@@ -37,6 +37,7 @@ import type {
 import { onRoom } from "../../lib/internal/away/room.ts";
 import { isAway, onAwayChange } from "../../lib/internal/away/state.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
+import { isRecord } from "../../lib/internal/record.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
 import {
 	type Carry,
@@ -79,6 +80,12 @@ import {
 } from "./told.ts";
 import { STANDING_TOOL } from "./tool-words.ts";
 
+/** The id of the entry a `branch` ends at, where it has one. */
+function leafOf(branch: readonly unknown[]): string | undefined {
+	const leaf = branch[branch.length - 1];
+	return isRecord(leaf) && typeof leaf.id === "string" ? leaf.id : undefined;
+}
+
 /** The dock's key for the strip. */
 const KEY = "standing";
 
@@ -114,6 +121,8 @@ export default function standingWidget(
 	let worked = false;
 	/** When words from the launcher not yet read were written. */
 	let written: number | undefined;
+	/** The id of the entry the session's branch ends at now, once it has one. */
+	let leafNow: () => string | undefined = () => undefined;
 	/** The lines the person is owed the standing with, and the note behind each. */
 	const owed = saidBehind(OWED_MESSAGE);
 	/** The newest change merged that the session wasn't told of, and the turns ended since. */
@@ -179,6 +188,7 @@ export default function standingWidget(
 	/** The standing the session's branch keeps, shown, and its notes placed again. */
 	const restore = (ctx: ExtensionContext): readonly unknown[] => {
 		const branch = ctx.sessionManager.getBranch();
+		leafNow = () => leafOf(ctx.sessionManager.getBranch());
 		standing = standingOf(branch) ?? {};
 		owed.restore(branch);
 		show(ctx);
@@ -223,12 +233,19 @@ export default function standingWidget(
 		written = talkedAt(said)?.getTime();
 	});
 	// A rollover may drop every message as old as their last line, so
-	// the fresh log is handed when that was (council 000011, F41).
+	// the fresh log is handed when that was (council 000011, F41), under
+	// the leaf its record will name, so a later record that only copies
+	// it is told apart (council 000013, F71).
 	const unlistenCarry = pi.events?.on(ROLLOVER_CARRY, (data) => {
 		const carry = data as Partial<Carry> | undefined;
 		if (typeof carry?.carried !== "object" || carry.carried === null) return;
-		const carried = carriedStretch(stretch);
-		if (carried !== undefined) carry.carried[STANDING_CARRY] = carried;
+		try {
+			const carried = carriedStretch(stretch, leafNow());
+			if (carried !== undefined) carry.carried[STANDING_CARRY] = carried;
+		} catch {
+			// A session whose branch can't be read now carries nothing, and
+			// its fresh log counts from the roll: the roll itself goes on.
+		}
 	});
 	// The person going away while a run works, as "carry on, I'm off".
 	const unlistenAway = onAwayChange(() => {

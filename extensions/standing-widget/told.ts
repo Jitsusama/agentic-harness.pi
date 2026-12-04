@@ -17,6 +17,7 @@
  * theirs.
  */
 
+import { isOwnWordsAsk } from "../../lib/internal/quest/sessions/necromass.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import {
 	isPersonsOwnText,
@@ -26,7 +27,10 @@ import {
 	type Landing,
 	namesLanding,
 } from "../../lib/internal/session/landings.ts";
-import { rolledFrom } from "../../lib/internal/session/rollover.ts";
+import {
+	ROLLOVER_RECORD,
+	rolledFrom,
+} from "../../lib/internal/session/rollover.ts";
 import { cutWhole } from "../../lib/mesh/one-line.ts";
 import { RESUMED_TEXT } from "../../lib/mesh/steer.ts";
 import {
@@ -74,11 +78,15 @@ export const STANDING_CARRY = "standing";
  * Whether a user message's words are a line the person said: their
  * own, and not the sentence the harness writes for a bare Resume from
  * the launcher, which is their act and holds no word of theirs, so it
- * neither is answered nor ends the stretch (council 000011, F39). An
- * answer picked from their look list is theirs: they chose its words.
+ * neither is answered nor ends the stretch (council 000011, F39), nor
+ * the ask a session is sent as its quest ends, which wants one line
+ * back and nothing after it (council 000013, F80). An answer picked
+ * from their look list is theirs: they chose its words.
  */
 export function isSaidLine(words: string): boolean {
-	return isPersonsOwnText(words) && words !== RESUMED_TEXT;
+	return (
+		isPersonsOwnText(words) && words !== RESUMED_TEXT && !isOwnWordsAsk(words)
+	);
 }
 
 /** What has gone by since the person last said a line here. */
@@ -146,31 +154,70 @@ function lastLineIn(entries: readonly unknown[]): unknown {
 	return undefined;
 }
 
-/** What a rollover carries of a `stretch`: when the person last spoke. */
-export function carriedStretch(stretch: Stretch): unknown {
-	return stretch.lastLineAt === undefined
-		? undefined
-		: { lastLineAt: stretch.lastLineAt };
+/**
+ * What a rollover carries of a `stretch`, from the log whose branch
+ * ends at `leaf`: when the person last spoke, where they ever did, and
+ * whether work ran unattended since. Nothing where no leaf says which
+ * roll it is carried at.
+ */
+export function carriedStretch(
+	stretch: Stretch,
+	leaf: string | undefined,
+): unknown {
+	if (leaf === undefined) return undefined;
+	return {
+		leaf,
+		...(stretch.lastLineAt === undefined
+			? {}
+			: { lastLineAt: stretch.lastLineAt }),
+		...(stretch.ranAway ? { ranAway: true } : {}),
+	};
+}
+
+/** What is known of the person from before a rolled log's entries. */
+interface Before {
+	readonly lastLineAt?: number;
+	readonly ranAway: boolean;
+}
+
+/** When the record a rolled log ends its parent with was made. */
+function rolledAt(entries: readonly unknown[]): number | undefined {
+	for (let at = entries.length - 1; at >= 0; at--) {
+		const entry = entries[at];
+		if (isRecord(entry) && entry.customType === ROLLOVER_RECORD) {
+			return madeAt(entry);
+		}
+	}
+	return undefined;
 }
 
 /**
- * When the person last spoke before a rolled log's `entries` begin:
- * what the rollover carried, or for a log rolled before anything was
- * carried its first message's time, which is no earlier than their
- * line and so never makes a stretch longer than it was. None for a log
- * that was never rolled.
+ * What is known of the person from before a rolled log's `entries`
+ * begin, or nothing for a log never rolled. What the rollover carried
+ * counts only where it was carried at this record's own roll, which
+ * its leaf says: a host holding a compacted log writes a record of its
+ * own over what an earlier roll carried (host/engine/kept-history.ts),
+ * and that is older than lines said since. For any other record, as
+ * for a log rolled before anything was carried, they are taken to have
+ * spoken when the record was made, or `now` where it has no time: no
+ * line it left out is later, so the stretch reads short, never long.
+ * A log's first message won't do, since a rolled log's is its system
+ * messages folded into one, dated as early as the session's start
+ * (council 000013, F70, F71).
  */
-function lineBefore(
-	entries: readonly unknown[],
-	firstMessageAt: number | undefined,
-): number | undefined {
+function before(entries: readonly unknown[], now: number): Before | undefined {
 	const rolled = rolledFrom(entries);
 	if (rolled === undefined) return undefined;
 	const carried = rolled.carried[STANDING_CARRY];
-	if (isRecord(carried) && typeof carried.lastLineAt === "number") {
-		return carried.lastLineAt;
+	if (isRecord(carried) && carried.leaf === rolled.parentLeaf) {
+		return {
+			...(typeof carried.lastLineAt === "number"
+				? { lastLineAt: carried.lastLineAt }
+				: {}),
+			ranAway: carried.ranAway === true,
+		};
 	}
-	return firstMessageAt;
+	return { lastLineAt: rolledAt(entries) ?? now, ranAway: false };
 }
 
 /**
@@ -180,23 +227,26 @@ function lineBefore(
  * neither later than `now`, since a clock set back must not put a line
  * in the future. A session that holds no message yet, only what pi and
  * extensions note as a window opens, has not begun (council 000011,
- * F46). Whether work ran unattended isn't kept, so it starts as not.
+ * F46). Whether work ran unattended is kept only over a rollover, and
+ * counts only while the log holds no line of theirs said since.
  */
 export function stretchOf(entries: readonly unknown[], now: number): Stretch {
 	const ranSince = madeAt(
 		entries.find((entry) => isRecord(entry) && entry.type === "message"),
 	);
-	const lines = [
-		madeAt(lastLineIn(entries)),
-		lineBefore(entries, ranSince),
-	].filter((at) => at !== undefined);
+	const inLog = madeAt(lastLineIn(entries));
+	const carried = before(entries, now);
+	const lines = [inLog, carried?.lastLineAt].filter((at) => at !== undefined);
 	const lastLineAt = lines.length === 0 ? undefined : Math.max(...lines);
+	const sinceRoll =
+		inLog !== undefined &&
+		inLog > (carried?.lastLineAt ?? Number.NEGATIVE_INFINITY);
 	return {
 		...(lastLineAt === undefined
 			? {}
 			: { lastLineAt: Math.min(lastLineAt, now) }),
 		...(ranSince === undefined ? {} : { ranSince: Math.min(ranSince, now) }),
-		ranAway: false,
+		ranAway: carried?.ranAway === true && !sinceRoll,
 	};
 }
 
