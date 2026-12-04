@@ -352,6 +352,13 @@ describe("the strict profile", () => {
 		});
 	});
 
+	it("never reaches a room's gcloud door, which the ordinary fence reaches", () => {
+		expect(
+			paths("--unix").filter((path) => path?.startsWith("/run/gcloud-door")),
+			"the door's rules",
+		).toEqual([]);
+	});
+
 	it("reaches no socket but name lookups and Nix's door for sandboxes", () => {
 		expect(paths("--unix"), "the sockets a command reaches").toEqual([
 			"/run/nscd/socket",

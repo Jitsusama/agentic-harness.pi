@@ -89,6 +89,7 @@ import {
 import { DEV_SETTINGS, type DevCopies } from "./fence-dev.ts";
 import { DISK, type Disk } from "./fence-disk.ts";
 import { DOCKER_CONFIG, dockerArgs } from "./fence-docker.ts";
+import { GCLOUD_DOOR } from "./fence-gcloud-door.ts";
 import {
 	GCLOUD_KEY,
 	GCLOUD_KNOWN_HOSTS,
@@ -245,20 +246,13 @@ export const SYSTEM_SSH_CONFIG = "/etc/ssh/ssh_config";
 const NAME_LOOKUPS = "/run/nscd/socket";
 
 /**
- * A room's gcloud door: the folder of a root-owned socket whose service
- * reads the caller's peer credentials and runs gcloud for it, since a
- * fenced session's no-new-privileges refuses the sudo that once did
- * (S99IA2, HBZALA's door (a), 4 December). Only root can make a path
- * under /run, and where no door is laid landrun's --ignore-missing
- * passes over it. It is ruled by its folder, as the agent's proxy is,
- * so a door laid or restarted after a command starts is still reached.
- * A language server's fence never reaches it, since the door acts as
- * the person; the strict fence draws its own sockets
- * (`strict-rules.ts`), and it is not among them.
+ * Sockets outside the runtime folder `place` may reach: name lookups,
+ * and a room's gcloud door (`fence-gcloud-door.ts`), where none is laid
+ * passed over by landrun's --ignore-missing. A language server's fence
+ * never reaches the door, since the door acts as the person; the strict
+ * fence draws its own sockets (`strict-rules.ts`), and it is not among
+ * them; a run laying the nest hides it (`fence-nest.ts`).
  */
-const GCLOUD_DOOR = "/run/gcloud-door";
-
-/** Sockets outside the runtime folder `place` may reach. */
 function socketsElsewhere(place: FencePlace): readonly string[] {
 	return place.served ? [NAME_LOOKUPS] : [NAME_LOOKUPS, GCLOUD_DOOR];
 }

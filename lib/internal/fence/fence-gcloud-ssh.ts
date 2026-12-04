@@ -51,6 +51,12 @@
  * away the last snag on that path. So the gate for a fenced token is its
  * IAM role, which must not set metadata or import OS Login keys, not the
  * proxy.
+ *
+ * So it holds only on a machine with no gcloud door. Where a room lays
+ * /run/gcloud-door/socket, a fenced command reaches the person's gcloud
+ * through the room's judge and can print the person's token
+ * (`fence-gcloud-door.ts`), so there the gate is the judge and the
+ * person's own role, not the proxy (HBZALA, 4 December).
  */
 
 import { createHash, randomUUID } from "node:crypto";

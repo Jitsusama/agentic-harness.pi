@@ -30,6 +30,7 @@ import {
 	fenceCloud,
 	NO_CLOUD_IN_THE_FENCE,
 	sandboxFor,
+	withCloudNote,
 } from "../../../../lib/internal/sandbox/sandbox.ts";
 import { sandboxFolders } from "../../../../lib/internal/sandbox/strict-rules.ts";
 
@@ -210,7 +211,11 @@ describe("a fenced command's cloud account", () => {
 	it("gives a fenced command no token, only the empty folder and the reason it has none", () => {
 		const home = mkdtempSync(join(tmpdir(), "fence-cloud-none-"));
 		try {
-			const { grant, passed } = fenceCloud(home, { PI_SESSION_ID: "s-0" });
+			const { grant, passed } = fenceCloud(
+				home,
+				{ PI_SESSION_ID: "s-0" },
+				false,
+			);
 			expect(grant).toEqual(NO_CLOUD_IN_THE_FENCE());
 			expect(passed).toEqual({
 				CLOUDSDK_CONFIG: join(fenceFolders(home).gcloud, "s-0"),
@@ -238,6 +243,16 @@ describe("what the agent fence hands gcloud", () => {
 
 	afterAll(() => {
 		rmSync(home, { recursive: true, force: true });
+	});
+
+	it("tells a command naming gcloud nothing of a token where a room's door serves it", () => {
+		const { grant, passed } = fenceCloud(home, { PI_SESSION_ID: "s-2" }, true);
+		expect(grant, "no reason where the door serves").toBeUndefined();
+		expect(passed).toEqual({
+			CLOUDSDK_CONFIG: join(fenceFolders(home).gcloud, "s-2"),
+		});
+		const command = "gcloud compute instances list";
+		expect(withCloudNote(command, grant), "the command as asked").toBe(command);
 	});
 
 	it("is an empty settings folder of the session's own in the fence's place, its own alone", () => {
