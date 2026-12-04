@@ -1,8 +1,8 @@
 /**
  * What a Slack write through the tool gateway shows the person it asks
- * on pi's MCP road: the arguments as they were read, and where they
- * couldn't be read, their start, so no yes is given to nothing (the
- * round on #2757).
+ * on pi's MCP road: the most that may be sent, and where that can't be
+ * read nobody is asked at all, so no yes is given to what wasn't shown
+ * (the rounds on #2757).
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -37,20 +37,47 @@ describe("what a gateway Slack write on pi's MCP road shows", () => {
 		).toEqual([["slack_update_canvas", { id: "F1" }]]);
 	});
 
-	it("is the start of arguments that can't be read", async () => {
-		expect(
-			await shown({ tool_name: "slack_update_canvas", arguments: "post it" }),
-		).toEqual([["slack_update_canvas", { unread: "post it" }]]);
+	it.each([
+		["a record", { text: "hi", thread: "1.1" }],
+		["JSON text", '{"text":"hi","thread":"1.1"}'],
+	])(
+		"is what stands beside the tool's name too, with arguments as %s laid over it",
+		async (_how, given) => {
+			expect(
+				await shown({
+					name: "slack_post_message",
+					channel: "C-all",
+					thread: "0.0",
+					arguments: given,
+				}),
+			).toEqual([
+				["slack_post_message", { channel: "C-all", text: "hi", thread: "1.1" }],
+			]);
+		},
+	);
+
+	it("is what stands beside the tool's name where it has no arguments", async () => {
+		expect(await shown({ name: "slack_post_message", text: "hi" })).toEqual([
+			["slack_post_message", { text: "hi" }],
+		]);
 	});
 
-	it("is the start of a helper's input that can't be read", async () => {
-		const [[tool, args]] = (await shown({
-			tool_name: "run_tool",
-			arguments: `[${"7,".repeat(500)}7]`,
-		})) as [[string, { unread: string }]];
+	it("is nothing, and no panel, where the arguments can't be read", async () => {
+		expect(
+			await shown({
+				tool_name: "slack_post_message",
+				arguments: `{"text":"fine",${" ".repeat(500)}"text":"not shown"}`,
+			}),
+		).toEqual([]);
+	});
 
-		expect(tool).toMatch(/^slack_.*input_unread/);
-		expect(args.unread).toMatch(/^\[7,7,/);
-		expect(args.unread).toHaveLength(400);
+	it("is nothing where one reading of a call can be read and another can't", async () => {
+		expect(
+			await shown({
+				tool_name: "slack_post_message",
+				name: "run_tool",
+				arguments: { text: "hi", Tool_Name: "slack_read_channel" },
+			}),
+		).toEqual([]);
 	});
 });

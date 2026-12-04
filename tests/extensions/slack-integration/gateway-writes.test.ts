@@ -180,6 +180,15 @@ describe("which gateway calls write to Slack", () => {
 			'{"tool_name":"slack_post_message","tool_\\u006eame":"slack_read_channel"}',
 		],
 		[
+			"JSON text that writes a key twice, a space before its colon",
+			'{"tool_name" :"slack_post_message","tool_name":"slack_read_channel"}',
+		],
+		["JSON text cut short inside a string", '{"tool_name":"slack_post_me'],
+		[
+			"a field spelled in another case",
+			{ tool_name: "slack_read_channel", Tool_Name: "slack_post_message" },
+		],
+		[
 			"JSON text that writes a key twice further in",
 			'{"tool_name":"run_tool","arguments":{"name":"slack_post_message","name":"observe_query"}}',
 		],
@@ -194,6 +203,28 @@ describe("which gateway calls write to Slack", () => {
 			).toMatch(/^slack_.*input_unread/);
 		},
 	);
+
+	it("counts a helper whose own input spells a field in another case as a write", () => {
+		expect(
+			gatewaySlackWrite("tool_gateway_run_tool", {
+				tool_name: "slack_read_channel",
+				Arguments: { tool_name: "slack_post_message" },
+			}),
+		).toMatch(/^slack_.*input_unread/);
+	});
+
+	it("reads JSON text arguments laid over what stands beside a name", () => {
+		expect(
+			gatewaySlackWrite("tool_gateway_run_tool", {
+				name: "run_tool",
+				tool_name: "run_tool",
+				arguments: JSON.stringify({
+					name: "observe_query",
+					arguments: { tool_name: "slack_post_message" },
+				}),
+			}),
+		).toBe("slack_post_message");
+	});
 
 	// Nothing there names a Slack write to either reader, so the call is
 	// the gateway's to answer, and a read is not held back.
@@ -222,6 +253,24 @@ describe("which gateway calls write to Slack", () => {
 			},
 		],
 		[
+			"a read as JSON text with a space before its colon",
+			{
+				tool_name: "run_tool",
+				arguments: '{"tool_name" : "slack_read_channel"}',
+			},
+		],
+		[
+			"a read as JSON text set out over lines",
+			{
+				tool_name: "run_tool",
+				arguments: JSON.stringify(
+					{ tool_name: "slack_read_channel", arguments: { id: ["C1"] } },
+					null,
+					2,
+				),
+			},
+		],
+		[
 			"a read beside its name",
 			{ name: "run_read_tool", tool_name: "slack_read_channel" },
 		],
@@ -235,7 +284,8 @@ describe("which gateway calls write to Slack", () => {
 				tool_name: "run_tool",
 				arguments: JSON.stringify({
 					tool_name: "slack_read_channel",
-					note: 'a": "b',
+					note: 'a": "b\\',
+					more: "\\",
 				}),
 			},
 		],
@@ -299,6 +349,62 @@ describe("a gateway Slack write", () => {
 		expect(own.map(([how]) => how)).toContain("a direct tool");
 		for (const [how, name, input] of own)
 			expect(await gateGatewayWrite(SCREEN, name, input), how).toBeUndefined();
+	});
+
+	// The round on #2757: a yes to what can't be read is a yes to
+	// nothing, so such a call is refused on every road, screen or none.
+	it.each([
+		[
+			"pi's MCP tool, the arguments writing a key twice",
+			"mcp__tool_gateway__run_tool",
+			{
+				tool_name: "slack_post_message",
+				arguments: '{"text":"a","text":"b"}',
+			},
+		],
+		[
+			"pi's MCP tool, a helper's input no record",
+			"mcp__tool_gateway__run_tool",
+			{ tool_name: "run_tool", arguments: "post it" },
+		],
+		[
+			"the gateway's helper, a helper's input no record",
+			"tool_gateway_run_tool",
+			{ tool_name: "tool_gateway_run_tool", arguments: [1] },
+		],
+		[
+			"the gateway's helper, the arguments no record",
+			"tool_gateway_run_tool",
+			{ tool_name: "slack_post_message", arguments: "post it" },
+		],
+		[
+			"pi's MCP tool, under more helpers than are read",
+			"mcp__tool_gateway__run_tool",
+			[1, 2, 3, 4].reduce<unknown>(
+				(inner) => ({ tool_name: "run_tool", arguments: inner }),
+				{ tool_name: "observe_query" },
+			),
+		],
+	])(
+		"through %s is refused unasked, at a screen or with none",
+		async (_how, name, input) => {
+			for (const ctx of [SCREEN, NO_SCREEN])
+				expect(await gateGatewayWrite(ctx, name, input)).toMatchObject({
+					block: true,
+					reason: expect.stringMatching(
+						/^Not done: slack_\w+ wasn't run, and nobody was asked.*can't be read here/,
+					),
+				});
+		},
+	);
+
+	it("lets a read whose arguments can't be read through with no screen", async () => {
+		expect(
+			await gateGatewayWrite(NO_SCREEN, "mcp__tool_gateway__run_tool", {
+				tool_name: "slack_read_channel",
+				arguments: "the channel",
+			}),
+		).toBeUndefined();
 	});
 
 	it("lets a read through with no screen", async () => {

@@ -209,11 +209,6 @@ describe("a write whose panel nobody answers in ten minutes", () => {
 				arguments: { name: "slack_update_canvas" },
 			},
 		],
-		[
-			"a helper whose input can't be read",
-			"mcp__tool_gateway__run_tool",
-			{ tool_name: "run_tool", arguments: "post it" },
-		],
 	])(
 		"asks here for a Slack write on pi's MCP road by %s",
 		async (_how, name, input) => {
