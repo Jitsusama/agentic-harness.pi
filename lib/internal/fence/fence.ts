@@ -287,6 +287,11 @@ export const NEVER_THROUGH = [
 	// person: a fenced command reaches Nix only untrusted (ISXEG8, 13
 	// November, before the person leaves Nix's trusted users).
 	"/run/nix-offload-standing.sock",
+	// A room's gcloud door, which runs gcloud as the room's account for
+	// whoever reaches it, its judge letting a token's print through: only a
+	// room's unfenced sessions use it (HBZALA, 4 December), so a nested
+	// program a strict run lays must not see it either (`fence-nest.ts`).
+	"/run/gcloud-door/socket",
 	// systemd's credential service, which opens what the person's account
 	// sealed with `systemd-creds --user`: the login keyring's password and
 	// eero's session among them (IDEGAT, 13 November).

@@ -305,6 +305,13 @@ describe("a strict run laying the nest", () => {
 		}
 	});
 
+	it("counts a room's gcloud door among the absolute doors it hides", () => {
+		expect(
+			NEVER_THROUGH.filter((name) => name.startsWith("/")),
+			"the absolute doors a nest hides where they lie",
+		).toContain("/run/gcloud-door/socket");
+	});
+
 	it("lays none without a runtime folder to put its socket in", () => {
 		expect(
 			layNest({ read: [], write: [], nest: true }, undefined),
