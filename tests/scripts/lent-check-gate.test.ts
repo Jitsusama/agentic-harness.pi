@@ -286,7 +286,7 @@ describe("lent-check.sh", () => {
 
 		expect(answered.code, answered.said).toBe(NOTHING_RAN);
 		expect(answered.out.trim()).toBe(
-			`cd ${realpathSync(on.checkout)} && nix-offload there --never-ask --run --copy ${on.bash} --longest 2400 -- ${checked(on, base).join(" ")}`,
+			`cd ${realpathSync(on.checkout)} && nix-offload there --never-ask --run --copy ${on.bash} --longest 3600 -- ${checked(on, base).join(" ")}`,
 		);
 		expect(answered.out).not.toContain(sha);
 		expect(answered.out).not.toContain(beside);
