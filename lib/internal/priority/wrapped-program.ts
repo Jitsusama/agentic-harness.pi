@@ -143,24 +143,74 @@ const TAKES_NO_VALUE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 ]);
 
 /**
- * Options of the known wrappers that run the program in another folder,
- * given as the next word or after `=`: env's, sudo's and bwrap's
+ * Long options of the known wrappers that run the program in another
+ * folder, given as the next word or after `=`: env's, sudo's and bwrap's
  * `--chdir`, systemd-run's `--working-directory`, unshare's and
- * parallel's `--wd`, firejail's `--private-cwd`.
+ * parallel's `--wd`, firejail's `--private-cwd`. Any prefix of one at
+ * least {@link SHORTEST_LONG_PREFIX} long counts, as getopt_long takes
+ * `--chd` (round 000015 on #2768, D).
  */
-const MOVES_TO: ReadonlySet<string> = new Set([
-	"-C",
-	"-D",
-	"-w",
+const MOVES_TO: readonly string[] = [
 	"--chdir",
 	"--private-cwd",
 	"--wd",
 	"--workdir",
 	"--working-directory",
+];
+
+/** The fewest characters of a long option read as naming one. */
+const SHORTEST_LONG_PREFIX = 4;
+
+/**
+ * Short options that run the program in another folder, env's and
+ * bwrap's `-C`, sudo's `-D` and unshare's `-w`, alone or last of a group
+ * (`-iC`), taking the next word (round 000015 on #2768, D).
+ */
+const MOVES_TO_GROUPED = /^-[A-Za-z]*[CDw]$/;
+
+/**
+ * A short option moving the program with its folder joined on, alone or
+ * last of a group, as `-C/x` and `-vC/x` give (round 000019 on #2769, B).
+ */
+const MOVES_TO_JOINED = /^-[A-Za-z]*?[CDw](?<to>[^=].*)$/;
+
+/**
+ * systemd-run's property naming the program's folder, as
+ * `-p WorkingDirectory=X`, `--property=WorkingDirectory=X` and a prefix
+ * of `--property` give, quoted or not (round 000015 on #2768, A; round
+ * 000019 on #2769, C).
+ */
+const WORKING_DIRECTORY =
+	/^(?:-p|--pr[a-z]*=)?['"]?WorkingDirectory=(?<to>[^'"]+)['"]?$/;
+
+/**
+ * bwrap's options naming a folder outside and where it is seen inside,
+ * as `--bind X /src` does.
+ */
+const BINDS: ReadonlySet<string> = new Set([
+	"--bind",
+	"--bind-try",
+	"--dev-bind",
+	"--dev-bind-try",
+	"--ro-bind",
+	"--ro-bind-try",
 ]);
 
-/** A short option of {@link MOVES_TO} with its folder joined on, as `-C/x`. */
-const MOVES_TO_JOINED = /^-[CDw](?<to>[^=].*)$/;
+/** bwrap's options taking two words, the binds and a few others. */
+const TAKES_TWO: ReadonlySet<string> = new Set([
+	...BINDS,
+	"--bind-data",
+	"--file",
+	"--ro-bind-data",
+	"--setenv",
+	"--symlink",
+]);
+
+/**
+ * Wrappers whose first word past their options is a file of theirs, as
+ * the lock `flock` takes, never a program (round 000015 on #2768, C).
+ */
+const TAKES_A_FILE: ReadonlySet<string> = new Set(["flock"]);
 
 /** Programs that run a later word on another machine. */
 const SENDS_AWAY: ReadonlySet<string> = new Set(["mosh", "nix-offload", "ssh"]);
@@ -182,12 +232,20 @@ const PROGRAM_FOLDER = /(?:^|\/)\.?s?bin$/;
 /**
  * Whether a word may be an option's value: it follows an option given
  * alone that `wrapper` may take a value for, as `ssh` follows `-C` in
- * `env -C ssh tec build`. Past `--` nothing is an option's.
+ * `env -C ssh tec build`. A group of short options takes none where
+ * none of its letters does (`flock -xn`). Past `--` nothing is an
+ * option's.
  */
 function mayBeValue(before: string | undefined, wrapper: string): boolean {
 	if (before === undefined || before === "--") return false;
 	if (!before.startsWith("-") || before.includes("=")) return false;
-	return !(TAKES_NO_VALUE.get(wrapper)?.has(before) ?? false);
+	const alone = TAKES_NO_VALUE.get(wrapper);
+	if (alone === undefined) return true;
+	if (alone.has(before)) return false;
+	const group = /^-(?<letters>[A-Za-z]{2,})$/.exec(before)?.groups?.letters;
+	return (
+		group === undefined || [...group].some((letter) => !alone.has(`-${letter}`))
+	);
 }
 
 /**
@@ -199,23 +257,77 @@ function mayBeValue(before: string | undefined, wrapper: string): boolean {
 export function movedFolders(words: readonly string[]): readonly string[] {
 	const folders: string[] = [];
 	for (const [index, word] of words.entries()) {
-		const equals = word.indexOf("=");
-		if (word.startsWith("--") && equals > 0) {
-			if (MOVES_TO.has(word.slice(0, equals))) {
-				folders.push(word.slice(equals + 1));
-			}
-			continue;
-		}
-		const next = words[index + 1];
-		const direnvExec = word === "exec" && nameOf(words[index - 1]) === "direnv";
-		if (next !== undefined && (MOVES_TO.has(word) || direnvExec)) {
-			folders.push(next);
-			continue;
-		}
-		const joined = MOVES_TO_JOINED.exec(word)?.groups?.to;
-		if (joined !== undefined) folders.push(joined);
+		const name = nameOf(word);
+		if (name === "bwrap") folders.push(...bwrapFolder(words.slice(index + 1)));
+		if (name === "chroot")
+			folders.push(...chrootFolder(words.slice(index + 1)));
+		folders.push(...foldersAt(word, words[index - 1], words[index + 1]));
 	}
 	return folders;
+}
+
+/**
+ * Where bwrap runs its program, outside: the folder its `--chdir` names,
+ * through the bind that shows it inside, as `--bind X /src --chdir /src`
+ * runs in X. A folder it only binds runs nothing there (round 000019 on
+ * #2769, D).
+ */
+function bwrapFolder(words: readonly string[]): readonly string[] {
+	const binds: [outside: string, inside: string][] = [];
+	let chdir: string | undefined;
+	for (const [index, word] of words.entries()) {
+		const outside = words[index + 1];
+		const inside = words[index + 2];
+		if (BINDS.has(word) && outside !== undefined && inside !== undefined) {
+			binds.push([outside, inside]);
+		}
+		if (word === "--chdir") chdir = words[index + 1];
+	}
+	if (chdir === undefined) return [];
+	const at = chdir;
+	const bind = binds
+		.filter(([, inside]) => at === inside || at.startsWith(`${inside}/`))
+		.at(-1);
+	return bind === undefined ? [at] : [`${bind[0]}${at.slice(bind[1].length)}`];
+}
+
+/**
+ * Where chroot runs its program: the root it is given, past its options,
+ * since it moves to that root's top first.
+ */
+function chrootFolder(words: readonly string[]): readonly string[] {
+	const root = words.find((word) => !word.startsWith("-"));
+	return root === undefined ? [] : [root];
+}
+
+/** The folders one word moves its program into, given the words beside it. */
+function foldersAt(
+	word: string,
+	before: string | undefined,
+	next: string | undefined,
+): readonly string[] {
+	const property = WORKING_DIRECTORY.exec(word)?.groups?.to;
+	if (property !== undefined) return [property];
+	const equals = word.indexOf("=");
+	if (word.startsWith("--") && equals > 0) {
+		return namesMove(word.slice(0, equals)) ? [word.slice(equals + 1)] : [];
+	}
+	const takesNext =
+		namesMove(word) ||
+		MOVES_TO_GROUPED.test(word) ||
+		(word === "exec" && nameOf(before) === "direnv");
+	if (takesNext) return next === undefined ? [] : [next];
+	const joined = MOVES_TO_JOINED.exec(word)?.groups?.to;
+	return joined === undefined ? [] : [joined];
+}
+
+/** Whether a long option is one of {@link MOVES_TO}, or a long enough prefix of one. */
+function namesMove(option: string): boolean {
+	return (
+		option.startsWith("--") &&
+		option.length >= SHORTEST_LONG_PREFIX &&
+		MOVES_TO.some((moves) => moves.startsWith(option))
+	);
 }
 
 /**
@@ -248,15 +360,38 @@ export function wrappedPrograms(
 	if (first < 0) return [];
 	if (!WRAPPERS.has(nameOf(words[first]))) return [words.slice(first)];
 	const runs: string[][] = [];
-	// The wrapper whose options are being read, the last one run.
+	// The wrapper whose options are being read, the last one run, and
+	// its file: still to come, or maybe the word just read, when that word
+	// may have been an option's value instead (round 000019 on #2769, A).
 	let wrapper = nameOf(words[first]);
+	let file: "owed" | "maybe-read" | "read" = fileOf(wrapper);
 	for (let index = first + 1; index < words.length; index += 1) {
-		const name = programNamed(words[index] ?? "");
+		const word = words[index] ?? "";
+		const value =
+			mayBeValue(words[index - 1], wrapper) ||
+			TAKES_TWO.has(words[index - 2] ?? "");
+		const bare = !word.startsWith("-");
+		if (file === "owed" && bare) {
+			file = value ? "maybe-read" : "read";
+			continue;
+		}
+		// Past a word that may have been the file, the next may be the file
+		// or the program: read as maybe the program, never as a sender.
+		const mayBeFile = file === "maybe-read" && bare;
+		if (mayBeFile) file = "read";
+		const name = programNamed(word);
 		if (name === undefined) continue;
-		const value = mayBeValue(words[index - 1], wrapper);
-		if (SENDS_AWAY.has(name) && !value) break;
+		if (SENDS_AWAY.has(name) && !value && !mayBeFile) break;
 		if (names.has(name)) runs.push(words.slice(index));
-		if (WRAPPERS.has(name) && !value) wrapper = name;
+		if (WRAPPERS.has(name) && !value && !mayBeFile) {
+			wrapper = name;
+			file = fileOf(name);
+		}
 	}
 	return runs;
+}
+
+/** Whether `wrapper` is still owed a file of its own, as flock's lock. */
+function fileOf(wrapper: string): "owed" | "read" {
+	return TAKES_A_FILE.has(wrapper) ? "owed" : "read";
 }

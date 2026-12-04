@@ -149,9 +149,12 @@ function worldBuildWithin(
 					const before = all.slice(0, all.length - words.length);
 					// The folder it is moved to, a relative one read from here, as
 					// `cd` is (round 000001 on #2765, E); any other word naming World
-					// moves nothing (G).
-					const moved = movedFolders(before).some((folder) =>
-						inWorld(movedTo(here, folder, where.home)),
+					// moves nothing (G). One only the shell can work out moves it
+					// there where it names World by home or by path (round 000015 on
+					// #2768, B).
+					const moved = movedFolders(before).some(
+						(folder) =>
+							inWorld(movedTo(here, folder, where.home)) || namesWorld(folder),
 					);
 					return { words, moved };
 				});
