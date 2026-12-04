@@ -72,7 +72,8 @@ export function othersTurnsAt(file: string): OthersTurns {
 					return at === undefined ? [] : [[path, at]];
 				}),
 			);
-			const next = `${file}.${process.pid}`;
+			// One name serves, as only the sweep holding the lock writes.
+			const next = `${file}.writing`;
 			try {
 				writeFileSync(next, JSON.stringify(kept));
 				renameSync(next, file);
