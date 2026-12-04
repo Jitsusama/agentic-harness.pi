@@ -121,6 +121,12 @@ const NIX_NAMING_WORLD = [
 	"env -C /tmp bwrap --bind ~/world/trees/fix/src /tmp nix build .#x",
 	"bwrap --bind /tmp/y /home/joel --bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x",
 	'bwrap --overlay-src ~/world/trees/fix/src --tmp-overlay "$PWD" nix build .#x',
+	// Round 000005 on #2775: a sure World mount before one it can't read,
+	// a relative folder outside read from where bwrap was started, and an
+	// inside quoted in part.
+	'bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind /tmp/y "$TMPDIR" nix build .#x',
+	"env -C /home/joel bwrap --bind world/trees/fix/src /home/joel nix build .#x",
+	'bwrap --bind ~/world/trees/fix/src "/home/joel/src"/core.nix nix build .#x',
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
