@@ -22,11 +22,13 @@
  *
  * A program on no list is counted whichever of those words are said
  * (room-ask-unlisted.ts), so the list may grow by what rooms asked
- * for. So a shell is never counted, a shell handed to a shell among
- * them, since one is added to no list; and a shell's line counts the
- * program it names wherever it names one, and nothing where it names
- * none: more than one plain command, or a word the shell keeps for
- * itself (the rounds on #2815).
+ * for. The shells read here (sh, bash, dash) are what a room wraps a
+ * call in, so none of the three is counted, one handed to another
+ * among them; any other shell is counted as the program it is. And
+ * the line of a shell read here counts its program where it is read
+ * as one plain command, and nothing where it is not: an operator, a
+ * variable set, the secret outside double quotes or run as the
+ * program, a word the shell keeps for itself (the rounds on #2815).
  */
 
 import type { CloudJudgement } from "../../core/internal/guardian/production-cloud-gate.ts";
@@ -39,8 +41,9 @@ export interface Unseen {
 	readonly why: string;
 	/**
 	 * The program it was refused for, where that is on no list of
-	 * those a room may ask for, whichever words the refusal says. A
-	 * shell is none, nor is the line of one that names no program.
+	 * those a room may ask for, whichever words the refusal says.
+	 * sh, bash and dash are none, nor is a line of theirs that is
+	 * not read as one plain command.
 	 */
 	readonly unlisted?: string;
 }

@@ -192,9 +192,10 @@ describe("the order a room's ask is refused in", () => {
 	});
 
 	// Each of a shell's refusals for how the secret is read, by the
-	// door, which is the one way a room meets them. None names a
-	// program: the secret outside quotes is no plain word, and one
-	// run as the program is the item's to choose.
+	// door, which is the one way a room meets them. None is read as
+	// one plain command, so none is counted for a program: the
+	// secret outside quotes is no plain word, and one run as the
+	// program is the item's to choose.
 	it.each([
 		[
 			["sh", "-c", "npm publish --token $SECRET"],
@@ -234,8 +235,10 @@ describe("the order a room's ask is refused in", () => {
 		});
 	});
 
-	// A shell is added to no list, so none is counted: the answer to
-	// a shell in a shell is the call written bare.
+	// sh, bash and dash are what a room wraps a call in, so none of
+	// them is counted: the answer to one in another is the call
+	// written bare. Any other shell is counted as the program it is
+	// (zsh and fish, above).
 	it.each([
 		[["sh", "-c", "sh -c 'gh release list'"], "sh"],
 		[["sh", "-c", "sh -c 'a; b'"], "sh"],

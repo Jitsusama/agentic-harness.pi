@@ -320,12 +320,11 @@ export function shellUnread(
 }
 
 /**
- * Why the line a shell read here is handed names no program to run,
- * or nothing where it names one or the command is no such shell: the
- * line is one plain command, and its first word is a program written
- * out. Whatever else its words hold for a shell to fill in, such a
- * line says which program the room asked for
- * (room-ask-command.ts).
+ * Why the line a shell read here is handed is not read as one plain
+ * command of a program written out, or nothing where it is or the
+ * command is no such shell. Whatever a word of such a line holds in
+ * quotes for a shell to fill in, it says which program the room
+ * asked for (room-ask-command.ts).
  */
 export function namesNoProgram(
 	argv: readonly string[],
