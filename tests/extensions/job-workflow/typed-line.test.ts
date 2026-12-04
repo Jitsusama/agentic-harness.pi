@@ -1,7 +1,8 @@
 /**
  * A line the person types during a run is answered at once: pi's working
- * line says what it waits on, and calls that can move hear of it. A line
- * from an extension, or one queued to follow the run, changes nothing.
+ * line says what it waits on, calls that can move hear of it, and the
+ * model is told beside it to answer it first. A line from an extension,
+ * or one queued to follow the run, changes nothing.
  *
  * Driven through pi's own event bus and the events pi emits, with pi's
  * queue of steered lines kept as AgentSession keeps it: a line is queued
@@ -20,6 +21,10 @@ import {
 	type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
+import {
+	ANSWER_FIRST,
+	ANSWER_FIRST_MESSAGE,
+} from "../../../extensions/job-workflow/answer-first.ts";
 import jobWorkflow from "../../../extensions/job-workflow/index.ts";
 import { onSteered, steerWaiting } from "../../../lib/jobs/steer.ts";
 
@@ -42,6 +47,8 @@ async function started() {
 	const working: (string | undefined)[] = [];
 	/** pi's steering and follow-up queues, as their texts. */
 	const queued: string[] = [];
+	/** What pi holds to steer into the run, in the order it reads it. */
+	const steered: Steered[] = [];
 	const pi = {
 		events,
 		on: (name: string, handler: Handler) => {
@@ -50,6 +57,11 @@ async function started() {
 		registerCommand: () => {},
 		registerTool: () => {},
 		sendUserMessage: () => {},
+		// pi holds a custom message for the run apart from the lines it
+		// counts as queued, so one never reads as a message pending.
+		sendMessage: (message: Steered["message"], options?: unknown) => {
+			steered.push({ message, options });
+		},
 	};
 	const ctx = {
 		hasUI: true,
@@ -83,6 +95,7 @@ async function started() {
 		}: { images?: ImageContent[]; expanded?: string } = {},
 	) => {
 		await fire("input", { ...steer(text), images });
+		steered.push({ message: { content: expanded } });
 		return queue(expanded, images);
 	};
 	/** pi reads a message: drops it from its queue, then says it starts. */
@@ -93,7 +106,17 @@ async function started() {
 	};
 	await fire("session_start", { reason: "startup" });
 	await fire("agent_start");
-	return { events, working, fire, queue, type, read };
+	return { events, working, steered, fire, queue, type, read };
+}
+
+/** A message pi holds for the run: a typed line, or what an extension sent. */
+interface Steered {
+	readonly message: {
+		readonly customType?: string;
+		readonly content: string;
+		readonly display?: boolean;
+	};
+	readonly options?: unknown;
 }
 
 /** A line the person typed while the run streams. */
@@ -157,6 +180,62 @@ describe("a line typed while a call runs", () => {
 
 		expect(heard).toBe(1);
 		expect(steerWaiting(events), "a line waits to be read").toBe(true);
+	});
+});
+
+describe("what the model reads beside a line typed into a run", () => {
+	it("is told to answer it first, ahead of the line", async () => {
+		const { steered, type } = await started();
+		await type("what am I saving?");
+
+		expect(steered.map((one) => one.message.content)).toEqual([
+			ANSWER_FIRST,
+			"what am I saving?",
+		]);
+		expect(ANSWER_FIRST).toContain(
+			"Answer it first, in one line, before any further tool call",
+		);
+	});
+
+	it("is told in a message of its own, steered in as the line is", async () => {
+		const { steered, type } = await started();
+		await type("what am I saving?");
+
+		expect(steered[0]).toEqual({
+			message: {
+				customType: ANSWER_FIRST_MESSAGE,
+				content: ANSWER_FIRST,
+				display: false,
+			},
+			options: { deliverAs: "steer" },
+		});
+	});
+
+	it("is told once for each line", async () => {
+		const { steered, type } = await started();
+		await type("what am I saving?");
+		await type("and where?");
+
+		expect(steered.map((one) => one.message.content)).toEqual([
+			ANSWER_FIRST,
+			"what am I saving?",
+			ANSWER_FIRST,
+			"and where?",
+		]);
+	});
+
+	it("is told nothing beside a steer an extension sends", async () => {
+		const { steered, fire } = await started();
+		await fire("input", { ...steer("a mesh message"), source: "extension" });
+
+		expect(steered).toEqual([]);
+	});
+
+	it("is told nothing beside a line queued to follow the run", async () => {
+		const { steered, fire } = await started();
+		await fire("input", { ...steer("later"), streamingBehavior: "followUp" });
+
+		expect(steered).toEqual([]);
 	});
 });
 

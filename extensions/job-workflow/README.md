@@ -52,8 +52,22 @@ says on the bus that a line was typed (`lib/jobs/steer.ts`). A call
 running through the shared wait then moves to a job two seconds later
 rather than at the minute, so a quick call still answers for itself.
 pi's own working line comes back once the line is read or the run
-ends. A line queued to follow the run, or one an extension sends, such
-as a mesh message, changes nothing.
+ends.
+
+Read is not answered: on 4 December a line the model had before it 8 s
+after it was typed was answered 108 s later, after six more tool calls
+of a run a mesh message had woken. So the model is told beside the
+line to answer it first, in one line, before any further tool call,
+and then to do what it asks or carry on (`answer-first.ts`). That goes
+as a hidden message of its own, steered in ahead of the line: pi reads
+the two together where `steeringMode` is `all`, and that message a
+step before the line where pi reads one steer a step. It is never
+added to the system prompt, which would rewrite every session's cache,
+nor to the person's own message.
+
+A line queued to follow the run, or one an extension sends, such as a
+mesh message, changes nothing. Talk from the launcher says the same in
+its own frame ([mesh-workflow](../mesh-workflow/)).
 
 ## When a Result Is Said
 

@@ -16,7 +16,8 @@
  * (recorded.ts), so a kill that writes nothing, as of a host systemd
  * gave up waiting on, leaves the next start a call to take up. A line
  * the person types during a run is said on the bus for calls that can
- * move, and pi's working line says what it waits on (typed-line.ts).
+ * move, pi's working line says what it waits on (typed-line.ts), and
+ * the model is told beside it to answer it first (answer-first.ts).
  */
 
 import type {
@@ -36,6 +37,7 @@ import { carriedOnIn } from "../../lib/internal/session/log-header.ts";
 import { jobIdsIn } from "../../lib/jobs/report.ts";
 import { answerSteerWaiting, saySteered } from "../../lib/jobs/steer.ts";
 import { offerCarried } from "../../lib/jobs/take-up.ts";
+import { sayAnswerFirst } from "./answer-first.ts";
 import { sessionIdOf } from "./carry.ts";
 import { showJobs } from "./command.ts";
 import {
@@ -629,6 +631,8 @@ export default function jobWorkflow(
 			line.typed(event.text);
 			showWaiting(line, ctx);
 			saySteered(pi.events);
+			// Said before pi queues the line, so the model reads it first.
+			sayAnswerFirst(pi);
 		}
 		return undefined;
 	});
