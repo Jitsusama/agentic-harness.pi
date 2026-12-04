@@ -105,6 +105,20 @@ export function wentAfter(gone: GoneElsewhere, said: string): boolean {
 	return Number.isFinite(at) && gone.at > at;
 }
 
+/**
+ * Whether a session the node keeps gone is to be taken as gone for what
+ * it said at `said`: it went after, and the node has kept it gone for
+ * {@link GONE_FOR_MS}, so a question it asked is held back only past a
+ * moment's gap in its presence (round 000015 on #2788, B).
+ */
+export function goneSince(
+	gone: GoneElsewhere,
+	said: string,
+	now = Date.now(),
+): boolean {
+	return wentAfter(gone, said) && now - gone.at >= GONE_FOR_MS;
+}
+
 /** A gone session's addresses, with where it lived and when it went. */
 interface GoneSession extends GoneElsewhere {
 	readonly addresses: readonly string[];

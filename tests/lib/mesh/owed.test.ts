@@ -95,6 +95,16 @@ describe("answers owed", () => {
 		]);
 	});
 
+	it("owes a question held back no longer than the hour", () => {
+		const owing = createOwing();
+		owing.owe(question(), asked);
+		expect(
+			owing.due(asked + OWED_FOR_MS + 1, () => true),
+			"held",
+		).toEqual([]);
+		expect(owing.due(asked + OWED_FOR_MS + 2), "let go").toEqual([]);
+	});
+
 	it("counts from when it was last handed over", () => {
 		const owing = createOwing();
 		owing.owe(question(), asked);

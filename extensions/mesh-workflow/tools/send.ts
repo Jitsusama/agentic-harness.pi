@@ -726,10 +726,6 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// presence behind, so it isn't known by its asking: what is written
 	// to it is read by nobody (KP0L6A, 3 December).
 	const askerGone = asker ? goneAsker(at, asker, unbarred, standing) : [];
-	// An answer to it is read by nobody, so the question is owed no more:
-	// asked again every five minutes, its answer refused each time
-	// (PUR3W9 [bf0bf18e], 4 December).
-	if (asker && askerGone.length > 0) at.writeOff?.(asker.id);
 	const known = [
 		...(asker && askerGone.length === 0 ? [homeOf(asker.from)] : []),
 		...(proposalAsker ? [proposalAsker] : []),
