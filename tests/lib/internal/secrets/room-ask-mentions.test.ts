@@ -260,6 +260,19 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			["gcloud", "compute", "os-login", "ssh-keys", "add", "--key=ssh-ed25519"],
 			HANDS_BACK,
 		],
+		[["gcloud", "app", "browse"], RUNS],
+		[["gcloud", "spanner", "cli", "db"], RUNS],
+		[["gh", "api", "user/keys", "-f", "key=ssh-ed25519 AAAA"], HANDS_BACK],
+		[
+			[
+				"gh",
+				"api",
+				"-X",
+				"POST",
+				"repos/o/r/actions/runners/registration-token",
+			],
+			HANDS_BACK,
+		],
 	])(
 		"is no mention where the call itself starts it at home: %j",
 		async (argv, why) => {
@@ -272,6 +285,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		// The other verb of `diagnose`, and routes read anywhere else.
 		[["gcloud", "compute", "diagnose", "export-logs", "vm"]],
 		[["gcloud", "compute", "routes", "list"]],
+		[["gh", "api", "user/keys"]],
 	])("is a mention still, or no such verb, and %j is let by", async (argv) => {
 		expect(await refusal(argv)).toBe(LET_BY);
 	});

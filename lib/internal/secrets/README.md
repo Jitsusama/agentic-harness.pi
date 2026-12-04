@@ -36,6 +36,10 @@ scrubber, the stored results and the secret-run tool.
   runs a program the command doesn't show, and no path outside the
   ask's own folder. A program is added by one line, and takes no
   option until some are listed for it.
+- **`room-ask-held.ts`**: the shape of a row that holds a listed
+  program's calls (to some next words, away from others, away from an
+  option or from a word written a certain way) and how a call breaks
+  one. An address is read as a server reads it.
 - **`room-ask-options.ts`**: the options a room may write for each
   listed program, by whole name, and how a call's words are read by
   them. An option is added by a word.

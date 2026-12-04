@@ -64,44 +64,18 @@
  */
 
 import {
-	type Given,
-	optionsOf,
-	readCall,
-	said,
-	unreadSays,
-} from "./room-ask-options.ts";
+	breaks,
+	HANDS_BACK,
+	type Held,
+	OPENS,
+	READS_UNSAID,
+	RUNS,
+	SETS_UP,
+	unescaped,
+	verbsOf,
+} from "./room-ask-held.ts";
+import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
 import { type Reach, reaches } from "./room-ask-reaches.ts";
-
-/** Why a call is refused, said after what it would run. */
-const HANDS_BACK = "would hand a credential of Joel's back to the room";
-const SETS_UP = "would change how the program is set up at home";
-const RUNS = "would run a program at home that the command doesn't show";
-const READS_UNSAID = `reads what a file names and the command doesn't, a secret perhaps, and so ${HANDS_BACK}`;
-const OPENS =
-	"would open a port on this machine that anything here could reach as Joel";
-
-/** What a call may not be, where its words begin with `at`. */
-interface Held {
-	/** The words a call begins with for this to hold it; none holds every call. */
-	readonly at: readonly string[];
-	/** The only words that may follow them. */
-	readonly only?: readonly string[];
-	/** Words that may not follow them. */
-	readonly not?: readonly string[];
-	/**
-	 * Whether a word of `not` is refused wherever it stands after them:
-	 * for a program whose options may take the next word, so which word
-	 * is its verb's can't be told.
-	 */
-	readonly anywhere?: boolean;
-	/** Whether nothing may follow `--`. */
-	readonly endsAtDashes?: boolean;
-	/** Options, as written, that may not be given with them. */
-	readonly given?: readonly string[];
-	/** How a word is written that may stand nowhere in such a call. */
-	readonly naming?: RegExp;
-	readonly why: string;
-}
 
 /**
  * What a program keeps that a room may make or remove and the program
@@ -219,6 +193,34 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				why: RUNS,
 			},
 			{ at: ["issue"], not: ["develop"], anywhere: true, why: RUNS },
+			// A key or an address put on Joel's own account signs in, or
+			// signs, as him wherever he may, names no repo and outlasts
+			// the ask: the write `gh ssh-key add` makes, which is on
+			// no list, made by `api` (HBZALA's ruling of 4 December).
+			// A call with no method and no field only lists them.
+			{
+				at: ["api"],
+				naming:
+					/(?:^|\/)user\/(?:keys|gpg_keys|ssh_signing_keys|emails)(?:[/?#]|$)/i,
+				namedWith: [
+					"--method",
+					"-X",
+					"--field",
+					"-F",
+					"--raw-field",
+					"-f",
+					"--input",
+				],
+				why: HANDS_BACK,
+			},
+			// A token that registers a runner, or takes one away, is
+			// printed in the answer (the same ruling).
+			{
+				at: ["api"],
+				naming:
+					/(?:^|\/)actions\/runners\/(?:registration-token|remove-token|generate-jitconfig)(?:[/?#]|$)/i,
+				why: HANDS_BACK,
+			},
 		],
 	},
 	// gcloud's products, less those that run a program at home
@@ -317,6 +319,17 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				why: RUNS,
 			},
 			{ at: ["compute", "diagnose"], only: ["export-logs"], why: RUNS },
+			// A browser started on Joel's desktop, and a database's own
+			// client as `sql connect` is (HBZALA's ruling of 4
+			// December); `migrate` runs spanner's migration tool at home
+			// and serves its pages there (the round on #2799).
+			{
+				at: ["app"],
+				not: ["browse", "open-console"],
+				anywhere: true,
+				why: RUNS,
+			},
+			{ at: ["spanner"], not: ["cli", "migrate"], why: RUNS },
 			// A key on Joel's own OS Login profile logs in as him on
 			// every machine that takes it, names no project and
 			// outlasts the ask (HBZALA's ruling on #2796).
@@ -367,9 +380,12 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				anywhere: true,
 				why: HANDS_BACK,
 			},
+			// A key made for a service account, or the room's own put on
+			// one (HBZALA's ruling of 4 December): either signs as it
+			// after the ask.
 			{
 				at: ["iam", "service-accounts", "keys"],
-				not: ["create"],
+				not: ["create", "upload"],
 				why: HANDS_BACK,
 			},
 			// The round on #2771, A: an API key, a storage key and a
@@ -533,9 +549,6 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 /** The programs a room may ask for, as a refusal lists them. */
 const LISTED = Object.keys(MAY_BE_ASKED).join(", ");
 
-/** gcloud's release tracks, which come before a product's name. */
-const TRACK = /^(alpha|beta|preview)$/;
-
 /** The most steps taken in reading a call's words every way. */
 const READ_MOST = 20_000;
 
@@ -586,54 +599,6 @@ function depthOf(program: string, listed: Listed): number {
 	return deepest + (program === "gcloud" ? 2 : 1);
 }
 
-/** The words a call's rules begin at: past gcloud's release track. */
-function verbsOf(program: string, path: readonly string[]): readonly string[] {
-	return program === "gcloud" && TRACK.test(path[0] ?? "")
-		? path.slice(1)
-		: path;
-}
-
-/**
- * Why `words`, a call of `program`'s read as beginning with `path`,
- * breaks `held`, or nothing.
- */
-function breaks(
-	program: string,
-	held: Held,
-	path: readonly string[],
-	words: readonly string[],
-	given: readonly Given[],
-): string | undefined {
-	const verbs = verbsOf(program, path);
-	if (!held.at.every((word, at) => verbs[at] === word)) return undefined;
-	const after = verbs.slice(held.at.length);
-	const next = after[0];
-	const begins = [program, ...held.at].join(" ");
-	if (held.only && !(next !== undefined && held.only.includes(next))) {
-		return `its command has ${begins} run ${next === undefined ? "with no word after it" : said(next)}, where only ${held.only.join(", ")} may be asked of it, and any other ${held.why}`;
-	}
-	const refused = (held.anywhere ? words : after.slice(0, 1)).find((word) =>
-		held.not?.includes(word),
-	);
-	if (refused !== undefined) {
-		return `its command has ${begins} run ${refused}, which ${held.why}`;
-	}
-	if (held.endsAtDashes && words.includes("--")) {
-		return `its command gives ${begins} words past --, which ${held.why}`;
-	}
-	const option = given.find((one) => held.given?.includes(one.name));
-	if (option !== undefined) {
-		return `its command gives ${begins} ${option.name}, which ${held.why}`;
-	}
-	// Read as a path is: `//` and `/./` are `/`.
-	const named = words.find((word) =>
-		held.naming?.test(word.replaceAll(/\/(?:\.?\/)+/g, "/")),
-	);
-	return named === undefined
-		? undefined
-		: `its command gives ${begins} ${said(named)}, which ${held.why}`;
-}
-
 /** `/dev/null` and `/dev/stdin`, where either is all a word or its value names. */
 const NOTHING_OF_HOMES = /(^|[=@]|^-[A-Za-z0-9#:]+)\/dev\/(?:null|stdin)$/;
 
@@ -653,10 +618,19 @@ const OUTSIDE: readonly RegExp[] = [
 	/(?:^|[^A-Za-z])file:/i,
 ];
 
+/** A `..` part, wherever it stands in a word read as a path. */
+const THROUGH_ABOVE = /(?:^|[/=@:?])\.\.(?:[/?#]|$)/;
+
 /** Whether `word` names a path outside the folder its command runs in. */
 function namesOutside(word: string): boolean {
 	const read = word.replace(NOTHING_OF_HOMES, "$1");
-	return OUTSIDE.some((outside) => outside.test(read));
+	// A `..` written by its numbers (`%2e%2e`) is one where a server
+	// reads the word, and would lead an address past what a row holds
+	// it to (the round on #2799).
+	return (
+		OUTSIDE.some((outside) => outside.test(read)) ||
+		THROUGH_ABOVE.test(unescaped(read).replaceAll("\\", "/"))
+	);
 }
 
 /** Why a command isn't one a room may ask for, and the program where that is why. */
