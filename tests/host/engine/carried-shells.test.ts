@@ -284,9 +284,10 @@ describe("carried shells", () => {
 		});
 
 		it("keeps calls with neither a jobs cgroup nor scopes", () => {
-			expect(make({ jobs: "", scoped: false, platform: "darwin" }).keeps).toBe(
-				true,
-			);
+			expect(
+				make({ jobs: "", scoped: false, platform: "darwin" }).keeps,
+				"calls kept with neither a jobs cgroup nor scopes",
+			).toBe(true);
 		});
 	});
 

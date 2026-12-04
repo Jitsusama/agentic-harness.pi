@@ -331,6 +331,7 @@ describe("a promised start that goes by", () => {
 				expect(line().told).toHaveProperty(`late:${held.id}`),
 			);
 			// Several looks, each of which would tell again were it not kept.
+			// any time: it has told already, and a later stop only adds looks
 			await new Promise((done) => setTimeout(done, 10 * LOOK));
 			stop.abort();
 			return await waiting;

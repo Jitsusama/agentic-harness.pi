@@ -82,7 +82,10 @@ describe("a look said as a want", () => {
 
 		const live: string[] = [];
 		tellLooksThrough((text) => live.push(text));
-		expect(wants.answer?.(id, { value: SEEN })).toBe(true);
+		expect(
+			wants.answer?.(id, { value: SEEN }),
+			"the pick was taken once a session could hear it",
+		).toBe(true);
 		expect(told, "told through the load that raised it").toEqual([]);
 		expect(live).toHaveLength(1);
 		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
@@ -124,7 +127,10 @@ describe("a look said as a want", () => {
 		});
 		raiseLook(look, tell, wants);
 
-		expect(wants.answer?.(standingId(heard), { value: "Keep It" })).toBe(true);
+		expect(
+			wants.answer?.(standingId(heard), { value: "Keep It" }),
+			"the pick from away was taken",
+		).toBe(true);
 
 		expect(told).toEqual([
 			'The person picked "Keep It" on the look "The room\'s page" (https://example.test/b).',
@@ -140,7 +146,10 @@ describe("a look said as a want", () => {
 		expect(heard.at(-1)).toMatchObject({
 			ask: { choices: [{ value: SEEN, label: "Just See" }] },
 		});
-		expect(wants.answer?.(standingId(heard), { value: SEEN })).toBe(true);
+		expect(
+			wants.answer?.(standingId(heard), { value: SEEN }),
+			"the seen choice was taken",
+		).toBe(true);
 		expect(told).toEqual([
 			'The person saw the look "The room\'s page" (https://example.test/c) from the launcher.',
 		]);
@@ -153,7 +162,10 @@ describe("a look said as a want", () => {
 		raiseLook(look, tell, wants);
 
 		expect(heard.at(-1)).toMatchObject({ ask: { allowOther: true } });
-		expect(wants.answer?.(standingId(heard), { other: "Shorter" })).toBe(true);
+		expect(
+			wants.answer?.(standingId(heard), { other: "Shorter" }),
+			"the person's own words were taken",
+		).toBe(true);
 		expect(told).toEqual([
 			'The person answered the look "The room\'s page" (https://example.test/w) in their own words: Shorter',
 		]);
@@ -168,7 +180,10 @@ describe("a look said as a want", () => {
 		lowerLook(look.kind, look.target, wants);
 
 		expect(heard.at(-1)).toEqual({ kind: "approval", said: null });
-		expect(wants.answer?.(id, { value: SEEN })).toBe(false);
+		expect(
+			wants.answer?.(id, { value: SEEN }),
+			"a lowered look answers nothing",
+		).toBe(false);
 		expect(told).toEqual([]);
 	});
 
@@ -181,7 +196,10 @@ describe("a look said as a want", () => {
 
 		expect(heard.filter((one) => one.said === null)).toEqual([]);
 		expect(heard.at(-1)).toMatchObject({ said: "Look: Newer" });
-		expect(wants.answer?.(standingId(heard), { value: SEEN })).toBe(true);
+		expect(
+			wants.answer?.(standingId(heard), { value: SEEN }),
+			"the one standing want took the answer",
+		).toBe(true);
 		expect(told).toEqual([
 			'The person saw the look "Newer" (https://example.test/e) from the launcher.',
 		]);

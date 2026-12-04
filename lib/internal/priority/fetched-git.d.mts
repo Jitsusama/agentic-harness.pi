@@ -3,6 +3,9 @@
  * queue reads a fetch with, so the two read a fetch of main alike.
  */
 
+/** What a fetch sets to walk from Delta past World's prefetch. */
+export const FROM_DELTA: "WORLD_GIT_WALK_FROM_DELTA";
+
 /** What a plain fetch of origin's main asks. */
 export interface MainFetch {
 	readonly at: string | undefined;

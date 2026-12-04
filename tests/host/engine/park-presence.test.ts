@@ -112,7 +112,7 @@ describe("a presence the host speaks for", () => {
 
 		parkPresence({ report, dir, now: () => AT }).parked(A, WAKE);
 
-		expect(existsSync(file())).toBe(false);
+		expect(existsSync(file()), "no presence file was written").toBe(false);
 		expect(report).not.toHaveBeenCalled();
 	});
 

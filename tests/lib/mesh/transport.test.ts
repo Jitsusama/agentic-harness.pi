@@ -81,8 +81,8 @@ describe("the folder transport", () => {
 		);
 		const alone = transport.send(draft({ intent: "fyi", proposes: true }));
 
-		expect(beside.proposes).toBe(true);
-		expect(transport.read(beside.id)?.proposes).toBe(true);
+		expect(beside).toMatchObject({ proposes: true });
+		expect(transport.read(beside.id)).toMatchObject({ proposes: true });
 		expect(alone, "as sent").not.toHaveProperty("proposes");
 		expect(
 			JSON.parse(readFileSync(join(dir, `${alone.id}.json`), "utf8")),

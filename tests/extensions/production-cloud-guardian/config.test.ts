@@ -34,7 +34,9 @@ describe("the production-cloud settings", () => {
 			value: [{ id: "acme-prod", number: "1" }, { id: "acme-two" }],
 		});
 		expect(parseProductionProjects(undefined)).toEqual({ ok: true, value: [] });
-		expect(parseProductionProjects({ projects: "acme-prod" }).ok).toBe(false);
+		expect(parseProductionProjects({ projects: "acme-prod" })).toMatchObject({
+			ok: false,
+		});
 	});
 
 	it("drops only a bad entry, naming it, and takes a number as written", () => {

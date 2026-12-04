@@ -1,8 +1,9 @@
 /**
  * An ask for a secret from another machine is filed here only when it
- * is one, names nothing that may reach a cloud's production, and is
- * said to come from a machine named as a host is; whatever else it is
- * is refused before Joel sees it. What goes back is how it ended and
+ * is one, names nothing that may reach a cloud's production (judged in
+ * room-ask-production.test.ts), and is said to come from a machine
+ * named as a host is; whatever else it is is refused before Joel sees
+ * it. What goes back is how it ended and
  * its masked output, never more.
  */
 
@@ -24,8 +25,6 @@ import {
 	fileRoomAsk,
 	itemAsked,
 	LONGEST_ARGV_BYTES,
-	productionNames,
-	reachesProduction,
 	roomAskAsked,
 	roomAskOf,
 } from "../../../../lib/internal/secrets/room-ask.ts";
@@ -66,7 +65,7 @@ function filing(over: Partial<Filing> = {}): Filing {
 		machine: "room-8",
 		session: "ABC123",
 		runtimeDir: runtime,
-		projects: ["prod-project", "123456789012"],
+		projects: [{ id: "prod-project", number: "123456789012" }],
 		signal: new AbortController().signal,
 		waitsMs: 5_000,
 		...over,
@@ -200,171 +199,6 @@ describe("an ask's body from another machine", () => {
 	});
 });
 
-describe("a command that may reach a cloud's production", () => {
-	const projects = ["prod-project", "123456789012"];
-
-	it.each([
-		[["gcloud", "compute", "instances", "list"], "gcloud"],
-		[["/run/current-system/sw/bin/kubectl", "get", "pods"], "kubectl"],
-		[["bash", "-c", "cd /tmp && terraform apply"], "terraform"],
-		[["env", "X=1", "GSUTIL", "ls"], "gsutil"],
-	])(
-		"is refused for the tool %j names, wherever the name sits",
-		(argv, tool) => {
-			expect(reachesProduction(argv, projects)).toBe(
-				`its command names ${tool}, which changes a cloud`,
-			);
-		},
-	);
-
-	it.each([
-		[["sh", "-c", 'gc""loud compute instances list'], "gcloud"],
-		[["sh", "-c", "g\\cloud compute instances list"], "gcloud"],
-		[["sh", "-c", "'kube'ctl get pods"], "kubectl"],
-		[["sh", "-c", "g'cl'oud auth list"], "gcloud"],
-		[["sh", "-c", "gc``loud auth list"], "gcloud"],
-		[["env", "--chdir=/tmp", "--helm"], "helm"],
-		[["/opt/google/bin/gcloud.real", "version"], "gcloud"],
-		[["sh", "-c", "x=1;TERRAFORM plan"], "terraform"],
-	])(
-		"is refused for the tool %j names behind quotes, backticks, a backslash, dashes, a suffix or capitals",
-		(argv, tool) => {
-			expect(reachesProduction(argv, projects)).toBe(
-				`its command names ${tool}, which changes a cloud`,
-			);
-		},
-	);
-
-	it.each([
-		[["docker", "push", "example/image"], "docker"],
-		[["sh", "-c", "skopeo copy a b"], "skopeo"],
-		[["docker", "buildx", "build", "--push", "."], "docker"],
-		[["crane", "cp", "a", "b"], "crane"],
-		[["crane", "copy", "a", "b"], "crane"],
-		[["crane", "push", "image.tar", "b"], "crane"],
-		[["crane", "append", "-f", "layer.tar", "-t", "b"], "crane"],
-		[["crane", "mutate", "--label", "a=b", "image"], "crane"],
-		[["skopeo", "copy", "docker://a", "docker://b"], "skopeo"],
-		[["buildx", "build", "--push", "-t", "b", "."], "buildx"],
-		[["docker-buildx", "build", "--push", "."], "docker-buildx"],
-		[["skopeo", "sync", "--src", "docker", "a", "b"], "skopeo"],
-		[["podman", "pull", "example/image"], "podman"],
-	])(
-		"is refused for the image tool %j names, whatever it is asked to do",
-		(argv, tool) => {
-			expect(reachesProduction(argv, [])).toBe(
-				`its command names ${tool}, which moves images`,
-			);
-		},
-	);
-
-	it("is refused for a production project's id or number anywhere in a word", () => {
-		expect(
-			reachesProduction(
-				["curl", "https://example.com/v1/projects/prod-project/things"],
-				projects,
-			),
-		).toBe("its command names a production project");
-		expect(reachesProduction(["curl", "x?p=123456789012"], projects)).toBe(
-			"its command names a production project",
-		);
-	});
-
-	it("is refused for a production project named in capitals or through quotes", () => {
-		expect(
-			reachesProduction(["curl", "https://example.com/PROD-Project"], projects),
-		).toBe("its command names a production project");
-		expect(
-			reachesProduction(["sh", "-c", "curl x/pro''d-pro\\ject"], projects),
-		).toBe("its command names a production project");
-		expect(
-			reachesProduction(["curl", "https://example.com/shop"], ["Shop"]),
-		).toBe("its command names a production project");
-	});
-
-	it("is let through when its words name none of it, an empty project's name matching nothing", () => {
-		expect(
-			reachesProduction(["curl", "https://example.com/list"], ["", "prod"]),
-		).toBeUndefined();
-	});
-});
-
-describe("the production projects the person's settings list", () => {
-	/** A settings file holding `text`. */
-	function settings(text: string): string {
-		const path = join(runtime, "config.json");
-		writeFileSync(path, text);
-		return path;
-	}
-
-	it("are each project's id, and its number where it has one", () => {
-		const path = settings(
-			JSON.stringify({
-				sections: {
-					"production-cloud": {
-						projects: [
-							{ id: "prod-project", number: "123456789012" },
-							{ id: "other" },
-							{ id: "counted", number: 210987654321 },
-						],
-					},
-				},
-			}),
-		);
-
-		expect(productionNames(path)).toEqual([
-			"prod-project",
-			"123456789012",
-			"other",
-			"counted",
-			"210987654321",
-		]);
-	});
-
-	it("are none only where the section's list is there and empty", () => {
-		const path = settings(
-			JSON.stringify({ sections: { "production-cloud": { projects: [] } } }),
-		);
-
-		expect(productionNames(path)).toEqual([]);
-	});
-
-	it("can't be read where there is no file, so nothing is judged by no list", () => {
-		expect(productionNames(join(runtime, "absent.json"))).toBeUndefined();
-	});
-
-	it.each([
-		["half-saved", '{"sections": {'],
-		["a list", "[]"],
-		["without sections", "{}"],
-		["without the section", JSON.stringify({ sections: {} })],
-		["holding sections that are no record", JSON.stringify({ sections: 7 })],
-		[
-			"a project whose number is neither digits nor a number",
-			JSON.stringify({
-				sections: {
-					"production-cloud": { projects: [{ id: "a", number: [1] }] },
-				},
-			}),
-		],
-		[
-			"a section that lists no projects",
-			JSON.stringify({ sections: { "production-cloud": { projects: "all" } } }),
-		],
-		[
-			"a project with no id",
-			JSON.stringify({
-				sections: { "production-cloud": { projects: [{ number: "1" }] } },
-			}),
-		],
-	])(
-		"can't be read where the file is %s, so nothing is judged by a part of it",
-		(_what, text) => {
-			expect(productionNames(settings(text))).toBeUndefined();
-		},
-	);
-});
-
 describe("who asked, as the line says it", () => {
 	it("is a mesh address, and a session where what was sent isn't one", () => {
 		expect(askerSaid("ABC123")).toBe("ABC123");
@@ -434,16 +268,24 @@ describe("filing an ask from another machine", () => {
 		],
 		["a body that is no ask", "not json", {}, "the ask isn't JSON"],
 		[
-			"a command naming a cloud tool",
-			body({ argv: ["gcloud", "auth", "print-access-token"] }),
+			"a command that changes a production project",
+			body({
+				argv: ["gcloud", "projects", "delete", "prod-project"],
+			}),
 			{},
-			"its command names gcloud, which changes a cloud, and nothing that may reach production is asked for from another machine",
+			"its command would change a production project, and nothing that may reach production is asked for from another machine",
 		],
 		[
-			"a command naming a production project",
-			body({ argv: ["curl", "https://example.com/prod-project"] }),
+			"a bare change where this machine's gcloud points at production",
+			body({ argv: ["gcloud", "compute", "instances", "delete", "x"] }),
+			{ ambient: { gcloudProject: "prod-project" } },
+			"its command would change a production project, and nothing that may reach production is asked for from another machine",
+		],
+		[
+			"a command naming a cloud tool where it can't be read",
+			body({ argv: ["python3", "-c", "run('gcloud')"] }),
 			{},
-			"its command names a production project, and nothing that may reach production is asked for from another machine",
+			"its command names gcloud where what it would do can't be read, and nothing that may reach production is asked for from another machine",
 		],
 		[
 			"a list of production projects that can't be read",

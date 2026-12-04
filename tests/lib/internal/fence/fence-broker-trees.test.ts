@@ -374,7 +374,9 @@ describe("the trees a session holds, from the broker's records", () => {
 		} finally {
 			vi.restoreAllMocks();
 		}
-		expect(existsSync(work)).toBe(false);
+		expect(existsSync(work), "the work folder left unmade for root").toBe(
+			false,
+		);
 	});
 
 	it("writes a standing worktree's git folder on a room only where the lane holds it", () => {

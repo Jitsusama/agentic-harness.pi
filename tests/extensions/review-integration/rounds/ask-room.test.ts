@@ -167,12 +167,24 @@ describe("the room a round's reviewers run on", () => {
 
 describe("a round's prompt on a room", () => {
 	it("fits up to the bytes a room's start carries, counted as bytes, not characters", () => {
-		expect(briefFitsARoom("a".repeat(MAX_ROOM_BRIEF_BYTES))).toBe(true);
-		expect(briefFitsARoom("a".repeat(MAX_ROOM_BRIEF_BYTES + 1))).toBe(false);
+		expect(
+			briefFitsARoom("a".repeat(MAX_ROOM_BRIEF_BYTES)),
+			"a brief of exactly the limit fits",
+		).toBe(true);
+		expect(
+			briefFitsARoom("a".repeat(MAX_ROOM_BRIEF_BYTES + 1)),
+			"a brief one byte over the limit does not fit",
+		).toBe(false);
 		// Two bytes a character: half the limit in characters is the whole of it in bytes.
 		const half = MAX_ROOM_BRIEF_BYTES / 2;
-		expect(briefFitsARoom("é".repeat(half))).toBe(true);
-		expect(briefFitsARoom("é".repeat(half + 1))).toBe(false);
+		expect(
+			briefFitsARoom("é".repeat(half)),
+			"two-byte characters filling the limit in bytes fit",
+		).toBe(true);
+		expect(
+			briefFitsARoom("é".repeat(half + 1)),
+			"one two-byte character more than the limit does not fit",
+		).toBe(false);
 	});
 
 	it("keeps a round too large for a room here, never asking one", () => {

@@ -306,10 +306,8 @@ describe("the mesh's own word, on a quest with no mark", () => {
 
 		await vi.waitFor(() =>
 			expect(
-				handed.some(({ message }) =>
-					String(message.content).includes("merged #950"),
-				),
-			).toBe(true),
+				handed.map(({ message }) => String(message.content)),
+			).toContainEqual(expect.stringContaining("merged #950")),
 		);
 		const sections: Record<string, string> = {};
 		await fire("before_agent_start", { systemPromptOptions: { sections } });
