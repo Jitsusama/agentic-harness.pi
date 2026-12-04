@@ -13,6 +13,7 @@ import {
 } from "./scripts-as-text.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it reads changes alone; it reads them from their paths below.
+import "../../scripts/gate-here.sh";
 import "../../scripts/host-gate.sh";
 import "../../scripts/host-run.sh";
 import "../../scripts/host-send-runtime.sh";
@@ -403,6 +404,8 @@ describe("scriptsAsText", () => {
 			["host-test-words.sh", "host-run.sh"],
 			["merge-gate.sh", "lent-check-gate.sh"],
 			["lent-check-gate.sh", "host-gate.sh"],
+			["lent-check-gate.sh", "gate-here.sh"],
+			["host-gate.sh", "gate-here.sh"],
 			["lent-check-gate.sh", "lent-check-words.sh"],
 			["lent-check.sh", "lent-check-words.sh"],
 			["lent-check-words.sh", "lent-check-run.sh"],

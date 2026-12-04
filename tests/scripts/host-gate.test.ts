@@ -108,6 +108,10 @@ async function harness() {
 	const bin = folder(made, "bin");
 	writeFileSync(join(bin, "nix-offload"), OFFLOAD);
 	chmodSync(join(bin, "nix-offload"), 0o755);
+	// No cloud room, where the gate would run test:host itself
+	// (gate-here.test.ts), whatever machine runs this.
+	writeFileSync(join(bin, "hostname"), "#!/bin/sh\necho optimus\n");
+	chmodSync(join(bin, "hostname"), 0o755);
 	const keeper = folder(made, "keeper");
 	const generations = folder(made, "generations");
 	return {

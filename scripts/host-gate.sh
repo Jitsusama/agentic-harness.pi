@@ -19,6 +19,17 @@
 # was current at some time in the last EARLIER_HOURS, counts: the keeper keeps any
 # program that passed, true included. A refusal says the command that
 # clears it.
+#
+# A cloud room runs no keeper and borrows no builder, so there the gate
+# runs the whole of `pnpm test:host` itself at the commit, in a checkout
+# it cuts from its own store, each time it is asked (gate-here.sh says
+# why, and what it doesn't guard). A room runs no hosts either, so it has
+# no runtime until one is named: PI_HOST_RUNTIME, or the link, set to
+# the runtime optimus's hosts are proven on, which
+# `nix-store -r STORE-PATH` brings from the builds optimus shares.
+# Whoever names it answers for its being that one. With eight files at
+# once the suite took about 20 minutes of a room on 4 December, so a
+# room's `review.merge.gates` entry names its time.
 set -euo pipefail
 
 # The changed paths are read whole with mapfile -d, which came in bash 4.4;
@@ -92,13 +103,15 @@ prose='(^|/)README\.md$'
 # is never checked against the commits it names.
 # shellcheck source=gate-objects.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gate-objects.sh"
+# shellcheck source=gate-here.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gate-here.sh"
 gate_objects host-gate "$sha"
 # The list is kept beside the store rather than under TMPDIR: a session's
 # TMPDIR is its quest's, which any fenced session on the quest can write,
 # so one could empty the list between the diff and the read, and hosted
 # code would read as untouched.
 listed=$(mktemp "$gate_home/listed.XXXXXX")
-trap 'rm -f "$listed"' EXIT
+trap 'gate_here_clear; rm -f "$listed"' EXIT
 base=$(stored -c core.commitGraph=false merge-base "$main_id" "$head_id")
 # The diff is its own step, so a diff that fails stops the gate rather
 # than passing as a change that touches nothing. A rename is listed as
@@ -129,7 +142,46 @@ fi
 runtime_link=${PI_HOST_RUNTIME:-$state/pi-host/runtime}
 if ! runtime=$(readlink -f "$runtime_link") || [[ ! -e $runtime ]]; then
 	echo "host-gate: the hosts' runtime link $runtime_link names nothing; switch the machine, or set PI_HOST_RUNTIME to the runtime the hosts are proven on" >&2
+	if gate_on_room; then
+		echo "A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH, with the path optimus's hosts run, then name it in PI_HOST_RUNTIME where pi starts, or link $runtime_link to it." >&2
+	fi
 	exit 1
+fi
+
+set +e
+# The keeper keeps a run by the commit it ran at, so it's asked by the
+# commit, whatever name the head was given by.
+ran=$(nix-offload passed ran "$head_id")
+kept=$?
+set -e
+if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
+  # mycelium's client for the attach cases, as the room has it; fd, rg
+  # and script(1) are found on the PATH the gate was started with.
+  if ! attach=$(command -v mycelium); then
+    echo "host-gate: this room has no mycelium on its PATH, which test:host's attach cases run, so it can't run here at $sha." >&2
+    exit 1
+  fi
+  # As host-run.sh runs it on a lender: a file for each two cores, which
+  # vitest.config.ts caps.
+  cores=$(nproc 2> /dev/null || echo 2)
+  gate_tools_here
+  said=$gate_said/$head_id.test-host.log
+  echo "host-gate: this room runs no keeper, so test:host runs here at $sha on $runtime"
+  set +e
+  gate_here "$said" ${gate_tools[@]+"${gate_tools[@]}"} \
+    env PI_HOST_RUNTIME="$runtime" MYCELIUM_BIN="$attach" \
+    PI_HOST_WORKERS="${PI_HOST_WORKERS:-$((cores / 2 > 0 ? cores / 2 : 1))}" \
+    bash -c '{ pnpm install --frozen-lockfile > /dev/null 2>&1 || pnpm install --frozen-lockfile; } && exec pnpm test:host'
+  ended=$?
+  set -e
+  if [[ $ended == 0 ]]; then
+    echo "host-gate: test:host passed here at $sha on $runtime"
+    exit 0
+  fi
+  gate_here_said "$said" >&2
+  echo "host-gate: $sha changes ${#touched[@]} path(s) pi hosts run, such as $(printf '%q' "${touched[0]}" | shown), and test:host run here on $runtime ended $ended, so it doesn't merge." >&2
+  echo "All it said is in $said." >&2
+  exit 1
 fi
 
 # shellcheck source=host-test-words.sh
@@ -156,15 +208,9 @@ current_in_window() {
 
 why=""
 clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
-set +e
-# The keeper keeps a run by the commit it ran at, so it's asked by the
-# commit, whatever name the head was given by.
-ran=$(nix-offload passed ran "$head_id")
-kept=$?
-set -e
 if [[ $kept == "$NO_KEEPER" ]]; then
   why="this machine runs no nix-offload keeper, so no run of test:host can be taken as passed"
-  clear="Merge it from a machine that runs one"
+  clear="Merge it from a machine that runs one, or from a cloud room, where the gate runs test:host itself"
 elif [[ $kept != 0 ]]; then
   why="nix-offload couldn't say what passed at $sha (it exited $kept)"
 elif [[ -z $ran ]]; then
