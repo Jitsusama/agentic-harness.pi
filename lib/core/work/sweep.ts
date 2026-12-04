@@ -112,11 +112,7 @@ import {
 	standingRepository,
 	takeOrphan,
 } from "./sweep-orphan.ts";
-import {
-	OTHERS_JUDGED,
-	type OthersTurns,
-	othersTurnsAt,
-} from "./sweep-others-turns.ts";
+import { OTHERS_JUDGED, othersTurnsAt } from "./sweep-others-turns.ts";
 import { markEnded, restingSince } from "./sweep-rest.ts";
 import {
 	type MovedAside,
@@ -644,12 +640,24 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 						tree.providerId !== GIT_WORKTREE && !heldPaths.has(tree.path),
 				),
 		);
+		// Written as the idle verdicts are, at most so often, so a run stopped
+		// midway loses little of its turns. Another sweep's lock is another
+		// sweep's file to write.
+		let turnsSavedAt = awake();
+		const saveTurns = () => {
+			if (!release.ours()) return;
+			turns.save(deps.memory.recall().map((tree) => tree.path));
+			turnsSavedAt = awake();
+		};
 		const judged = new Set<string>();
 		const judgeOthers = (stop: () => boolean) =>
 			judgeOtherProviders(deps, facts, release, others, judged, stop, {
 				kept: [...remembered, ...spendable],
 				outcome,
-				turns,
+				taken: (path) => {
+					turns.judged(path, deps.now?.() ?? Date.now());
+					if (awake() - turnsSavedAt >= VERDICTS_SAVED_EVERY_MS) saveTurns();
+				},
 			});
 		const { othersFirstWithinMs } = deps;
 		if (othersFirstWithinMs !== undefined) {
@@ -666,6 +674,9 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				outcome.othersUnjudged = messageOf(error);
 			}
 			outcome.othersFirstMs = Math.round(awake() - othersBegan);
+			// Written now, as a fault in the phases between the shares ends the
+			// run before the last share's write.
+			saveTurns();
 			// Asked of the lock itself rather than of how the share ended: its
 			// last take, the one crossing its bound, or one that threw can each
 			// have outlasted the lock.
@@ -804,10 +815,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				).size;
 			}
 		} finally {
-			// Another sweep's lock is another sweep's file to write.
-			if (release.ours()) {
-				turns.save(deps.memory.recall().map((tree) => tree.path));
-			}
+			saveTurns();
 		}
 		await dropIdleRoots(deps, outcome);
 	} finally {
@@ -835,7 +843,8 @@ async function judgeOtherProviders(
 	these: {
 		kept: readonly string[];
 		outcome: SweepOutcome;
-		turns: OthersTurns;
+		/** Says `path`'s turn is taken, judged or failed. */
+		taken: (path: string) => void;
 	},
 ): Promise<"stopped" | "lost" | "done"> {
 	// One turn a folder: a turn judges and takes every record there, as
@@ -879,9 +888,12 @@ async function judgeOtherProviders(
 		} catch (error) {
 			judged.delete(tree.path);
 			throw error;
+		} finally {
+			// Its turn taken, it waits behind every tree judged before it, even
+			// one whose judging threw, which would otherwise go first, and fail
+			// the run, every time.
+			these.taken(tree.path);
 		}
-		// Its turn taken, it waits behind every tree judged before it.
-		these.turns.judged(tree.path, deps.now?.() ?? Date.now());
 	}
 	return "done";
 }
