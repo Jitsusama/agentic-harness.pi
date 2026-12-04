@@ -5,6 +5,7 @@ words become the kept standing and are read back from a branch,
 `strip.test.ts` how its rows are drawn at a width, and
 `wiring.test.ts` the extension in a session, through its tool and
 events, with a fake dock. `told.test.ts` holds when a line the person
-says is owed the standing and when the Landed line is behind a merge,
-with each note's words, and `told-wiring.test.ts` drives both through
-pi's events and its bus, with the clock moved by hand.
+says is owed the standing, which runs went on unattended and when the
+Landed line is behind a merge, with each note's words, and
+`told-wiring.test.ts` drives both through pi's events and its bus,
+down to what a request is sent, with the clock moved by hand.

@@ -32,31 +32,49 @@ left Landed naming the change before.
   the latest again. A session that never set it shows nothing.
 - It sits in the dock (`lib/ui/dock.ts`), which shares the rows above
   the input with a fleet's or a round's progress, and takes no keys.
-- A line the person says after a stretch nobody attended is told, in a
-  note beside its turn, to open the reply with where things stand in
-  three or four plain lines, with the strip's lines and their times
-  handed in. A stretch is an hour since their last line here (or since
-  the first run of a session they never spoke in), or ten minutes when
-  a run began or ended while they were away. Their line is one typed at
-  the window or their own words from the launcher; a mesh message, or
-  an extension's, is not. Each line's time is kept as a
-  `standing-person-line` entry, so a park or a reload still knows it.
-- A turn that follows a change the session merged, with the Landed line
-  still older than the merge, is told once which change landed and
-  when. The session gets one turn of its own to set the line first, and
-  a ticked plan item, which lands too, is never told.
+- A line the person says after a stretch nobody attended has a note
+  placed right behind it in what each request sends: answer what they
+  said first, then say where things stand in three or four plain
+  lines, with the strip's lines and their times handed in. Behind the
+  line, never steered in beside it, so the two are read together
+  however pi reads its steers (`lib/internal/session/said-behind.ts`);
+  the line it stands behind is kept as a `standing-owed` entry, so a
+  reload sends the same request again.
+- A stretch is an hour since their last line here, or since the
+  session began where they never spoke in it, or ten minutes when a
+  run went on with nobody attending. A run nobody's line started did
+  when they were away as it began or ended. A run their line started
+  or was read into is theirs, away or not, since a line from the
+  launcher ends no absence and a cloud room is away always; it counts
+  only when they left during it.
+- Their line is a user message pi reads whose words are their own:
+  typed at the window, sent by a client, or said from the launcher,
+  which count from when they were written. Words under the harness's
+  header, as a reopen's or a spawn's brief, or in a peer's frame are
+  not, and neither is a line pi never reads. When they last spoke is
+  read from the session's log as it starts, and a move in its tree
+  leaves it alone.
+- A session that merged a change and let that turn and one more end
+  with the Landed line neither naming the change nor said since is
+  told once which change and when, read by its next request, or by
+  its next run where the run ended there. A ticked plan item, which
+  lands too, is never told.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told neither
   note.
 
 ## Not Yet
 
-Whether an absence ran is known only for runs since the session last
-started, so a reload between a run while away and the person's line
-falls back on the hour. A merge the session never told of is forgotten
-at a reload too, though `lib/mesh/landing-history.ts` keeps it. Neither
-note is said to a person who asks nothing: a window they only look at
-still has only the strip.
+Whether a run went unattended is known only for runs since the session
+last started, so after a reload only the hour counts. Words from the
+launcher count from when they were written only until a reload, after
+which the log's time for them, when they were read, is what is known.
+A merge the session was never told of is forgotten at a reload too,
+though `lib/mesh/landing-history.ts` keeps it. Neither note is said to
+a person who asks nothing: a window they only look at still has only
+the strip. A run the person's line starts on a cloud room, where they
+are away always, is theirs however long it then works alone, so a
+line within the hour after it has no note.
 
 A run that ends on questions to the person when evidence at hand
 decides them (Joel, 4 December, 14:07: "i need for you to figure this

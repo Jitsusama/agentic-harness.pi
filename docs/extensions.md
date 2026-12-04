@@ -209,9 +209,9 @@ folder. All but `advisor`, `convention-context` and
   `standing-widget` is the one a session writes to: its
   `standing` tool pins what landed, what it does now and what it
   waits on above the input, where nothing scrolls it away. A
-  person's line after a stretch nobody attended is told to open
-  its reply with the standing, and a turn after a merge the
-  Landed line is behind is told so.
+  person's line after a stretch nobody attended has a note behind
+  it asking for the standing once it is answered, and a session
+  whose Landed line is behind a change it merged is told so.
 
   `done-chime-widget` is the one a person hears rather than sees:
   a run they typed into rings once it outlasts their glance, with

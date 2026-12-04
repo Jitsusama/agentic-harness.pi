@@ -10,27 +10,39 @@
  * call: a session that merged a change and went on left "Landed"
  * naming the change before.
  *
- * So a turn the person starts after a stretch nobody attended is told
- * to open with the standing, and a turn that follows a landing the
- * Landed line is older than is told which landing and when. Both are
- * notes beside the turn, said once each; the words here are theirs.
+ * So a line the person says after a stretch nobody attended has a note
+ * behind it asking for the standing once the line is answered, and a
+ * session whose Landed line names nothing of a change it merged is
+ * told which change and when. Each is said once; the words here are
+ * theirs.
  */
 
-import type { Landing } from "../../lib/internal/session/landings.ts";
+import { isRecord } from "../../lib/internal/record.ts";
 import {
+	isPersonsOwnText,
+	userTextOf,
+} from "../../lib/internal/session/driven.ts";
+import {
+	type Landing,
+	namesLanding,
+} from "../../lib/internal/session/landings.ts";
+import { cutWhole } from "../../lib/mesh/one-line.ts";
+import {
+	oneLine,
 	STANDING_PARTS,
 	type Standing,
 	type StandingPart,
 } from "./standing.ts";
 import { timeOf } from "./strip.ts";
 
-/** The custom entry each line the person says here is kept as. */
-export const PERSON_LINE_ENTRY = "standing-person-line";
-
-/** The note that the person is owed the standing first. */
+/**
+ * The note that the person is owed the standing: the custom message
+ * that carries it behind their line, and the entry that records which
+ * line it stands behind.
+ */
 export const OWED_MESSAGE = "standing-owed";
 
-/** The note that the Landed line is older than a landing. */
+/** The note that the Landed line names nothing of a landing. */
 export const STALE_MESSAGE = "standing-stale";
 
 /**
@@ -47,21 +59,45 @@ export const UNATTENDED_MS = 60 * 60_000;
  */
 export const SAME_SITTING_MS = 10 * 60_000;
 
+/** The most of a merged change's title a note quotes. */
+const TITLE_CUT = 120;
+
 /** What has gone by since the person last said a line here. */
 export interface Stretch {
 	/** When they last said a line here, when they ever did. */
 	readonly lastLineAt?: number;
-	/** When the first run since then began, for a session nobody typed in. */
+	/** When the session began, for one nobody said a line in. */
 	readonly ranSince?: number;
-	/** Whether a run since then began or ended while they were away. */
+	/** Whether a run since then went on with nobody attending. */
 	readonly ranAway: boolean;
+}
+
+/** A run, as far as who attended it. */
+export interface Run {
+	/** Whether the person was away as it began. */
+	readonly awayAtStart: boolean;
+	/** Whether a line of the person's started it or was read in it. */
+	readonly theirs: boolean;
+}
+
+/**
+ * Whether a run now over went on with nobody attending. One the person
+ * didn't speak in did when they were away as it began or as it ended.
+ * One they spoke in is theirs, away or not, since a line from the
+ * launcher ends no absence and a cloud room is away always: it counts
+ * only when they left during it, as "carry on, I'm off" does.
+ */
+export function ranUnattended(run: Run, awayAtEnd: boolean): boolean {
+	return run.theirs
+		? awayAtEnd && !run.awayAtStart
+		: run.awayAtStart || awayAtEnd;
 }
 
 /**
  * Whether a line the person says at `now` is owed the standing: the
- * last they said here, or the first run of a session they never typed
- * in, is an hour or more old; or work ran while they were away, and
- * they last spoke ten minutes ago or more.
+ * last they said here, or the start of a session they never spoke in,
+ * is an hour or more old; or work ran with nobody attending, and they
+ * last spoke ten minutes ago or more.
  */
 export function owesStanding(stretch: Stretch, now: number): boolean {
 	const since = stretch.lastLineAt ?? stretch.ranSince;
@@ -69,31 +105,44 @@ export function owesStanding(stretch: Stretch, now: number): boolean {
 	return now - since >= (stretch.ranAway ? SAME_SITTING_MS : UNATTENDED_MS);
 }
 
-/**
- * The latest time the person said a line here, kept among `entries`, a
- * session branch's, or none.
- */
-export function lastLineOf(entries: readonly unknown[]): number | undefined {
+/** When a session entry was made, as its message or the entry says. */
+function madeAt(entry: unknown): number | undefined {
+	if (!isRecord(entry)) return undefined;
+	const message = entry.message;
+	if (isRecord(message) && typeof message.timestamp === "number") {
+		return Number.isFinite(message.timestamp) ? message.timestamp : undefined;
+	}
+	if (typeof entry.timestamp !== "string") return undefined;
+	const at = Date.parse(entry.timestamp);
+	return Number.isNaN(at) ? undefined : at;
+}
+
+/** The person's last line among a branch's `entries`, or none. */
+function lastLineIn(entries: readonly unknown[]): unknown {
 	for (let at = entries.length - 1; at >= 0; at--) {
-		const entry = entries[at];
-		if (
-			typeof entry === "object" &&
-			entry !== null &&
-			"type" in entry &&
-			entry.type === "custom" &&
-			"customType" in entry &&
-			entry.customType === PERSON_LINE_ENTRY &&
-			"data" in entry &&
-			typeof entry.data === "object" &&
-			entry.data !== null &&
-			"at" in entry.data &&
-			typeof entry.data.at === "number" &&
-			Number.isFinite(entry.data.at)
-		) {
-			return entry.data.at;
-		}
+		const text = userTextOf(entries[at]);
+		if (text !== undefined && isPersonsOwnText(text)) return entries[at];
 	}
 	return undefined;
+}
+
+/**
+ * The stretch a session that starts again is in, from its branch's
+ * `entries`: the person's last line among them and when the first was
+ * made, neither later than `now`, since a clock set back must not put
+ * a line in the future. Whether work ran unattended isn't kept, so it
+ * starts as not.
+ */
+export function stretchOf(entries: readonly unknown[], now: number): Stretch {
+	const lastLineAt = madeAt(lastLineIn(entries));
+	const ranSince = madeAt(entries[0]);
+	return {
+		...(lastLineAt === undefined
+			? {}
+			: { lastLineAt: Math.min(lastLineAt, now) }),
+		...(ranSince === undefined ? {} : { ranSince: Math.min(ranSince, now) }),
+		ranAway: false,
+	};
 }
 
 /** How each line is named to the model, as the strip names it. */
@@ -115,19 +164,20 @@ function stripSaid(standing: Standing, today: Date): string[] {
 	});
 }
 
-/** How long ago, in the words a person would use. */
+/** How long ago, in the words a person would use, never rounded up a unit. */
 function ago(ms: number): string {
-	const minutes = Math.round(ms / 60_000);
-	if (minutes < 90) return `${minutes} minutes`;
-	const hours = Math.round(minutes / 60);
+	const minutes = Math.floor(ms / 60_000);
+	if (minutes < 120) return `${minutes} minutes`;
+	const hours = Math.floor(minutes / 60);
 	if (hours < 48) return `${hours} hours`;
-	return `${Math.round(hours / 24)} days`;
+	return `${Math.floor(hours / 24)} days`;
 }
 
 /**
- * What the turn is told when the person is owed the standing: to open
- * with it, and the strip as it reads, so the reply starts from what was
- * last said rather than from memory.
+ * What stands behind a line the person is owed the standing with, said
+ * at `now`: to answer the line first, as every other word about their
+ * lines says, and then where things stand, with the strip as it reads,
+ * so the reply starts from what was last said rather than from memory.
  */
 export function owedNote(
 	stretch: Stretch,
@@ -136,14 +186,14 @@ export function owedNote(
 ): string {
 	const since =
 		stretch.lastLineAt === undefined
-			? "The person has said nothing here until now"
-			: `The person last said a line here ${ago(now - stretch.lastLineAt)} ago`;
+			? "The message before this one is the first the person has said here"
+			: `The message before this one is the person's first here in ${ago(now - stretch.lastLineAt)}`;
 	const away = stretch.ranAway
-		? ", and work ran here while they were away"
+		? ", and work ran here with nobody attending"
 		: "";
 	const strip = stripSaid(standing, new Date(now));
 	return [
-		`${since}${away}. Open your reply with where things stand, in three or four plain lines they can read cold: what landed since, what you are doing now, and what waits on them or on anyone else. Then deal with what they said.`,
+		`${since}${away}. Answer what they said first. Then, in the same reply, say where things stand in three or four plain lines they can read cold: what landed since, what you are doing now, and what waits on them or on anyone else.`,
 		...(strip.length === 0
 			? [
 					"The strip above the input says nothing yet; set it with standing as you answer.",
@@ -156,9 +206,23 @@ export function owedNote(
 	].join("\n");
 }
 
+/** A plan item's reference, as a ticked item lands: its document's id and number. */
+const PLAN_ITEM = /^[A-Z]+-\d{8}-[A-Z0-9]+(#|$)/;
+
 /**
- * The landing the Landed line is older than, or none: the newest thing
- * the session landed, when the line was last said before it or never.
+ * Whether a landing is one the Landed line is for: a change merged,
+ * read back or not, and never a ticked plan item, which lands too.
+ */
+export function isMerge(landing: Landing): boolean {
+	return !PLAN_ITEM.test(landing.ref);
+}
+
+/**
+ * The landing the Landed line is behind, or none: the newest change
+ * the session merged, when the line neither names it nor was said
+ * since it. A landing's time is when it was said, which for a queued
+ * change is up to five minutes after it merged, so a line that names
+ * the change has caught up whatever the clocks say.
  */
 export function landedBehind(
 	standing: Standing,
@@ -167,11 +231,18 @@ export function landedBehind(
 	if (newest === undefined) return undefined;
 	const landedAt = Date.parse(newest.at);
 	if (Number.isNaN(landedAt)) return undefined;
-	const said = standing.landed?.at;
-	return said === undefined || said < landedAt ? newest : undefined;
+	const line = standing.landed;
+	if (line === undefined) return newest;
+	if (namesLanding(line.text, [newest])) return undefined;
+	return line.at < landedAt ? newest : undefined;
 }
 
-/** What the turn is told when the Landed line is behind `landing`. */
+/** A merged change's title as a note quotes it: one line, cut, in quotes. */
+function quoted(title: string): string {
+	return `"${cutWhole(oneLine(title).replaceAll('"', "'"), TITLE_CUT)}"`;
+}
+
+/** What the session is told when the Landed line is behind `landing`. */
 export function staleNote(
 	standing: Standing,
 	landing: Landing,
@@ -183,6 +254,6 @@ export function staleNote(
 	const strip =
 		line === undefined
 			? "the strip's Landed line says nothing"
-			: `the strip's Landed line was last said at ${timeOf(new Date(line.at), today)} ("${line.text}")`;
-	return `${landing.ref} landed at ${when} (${landing.what}), and ${strip}. Set it with standing, in a few plain words the person reads at a glance.`;
+			: `the strip's Landed line was last said at ${timeOf(new Date(line.at), today)} (${quoted(line.text)})`;
+	return `${landing.ref} was said landed at ${when}, titled ${quoted(landing.what)}, and ${strip}. If the line doesn't already say it, set it with standing, in a few plain words the person reads at a glance.`;
 }

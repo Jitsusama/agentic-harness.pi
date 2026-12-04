@@ -58,7 +58,9 @@ Read is not answered: on 4 December a line the model had before it 8 s
 after it was typed was answered 108 s later, after six more tool calls
 of a run a mesh message had woken. So the model is told behind the
 line to answer it first, in one line, before any further tool call,
-and then to do what it asks or carry on (`answer-first.ts`). That is
+and then to do what it asks or carry on (`answer-first.ts`, over
+`lib/internal/session/said-behind.ts`, which the standing's note
+stands behind a line by too). That is
 a hidden message placed right behind the line in what each request
 sends, from the request that first carries the line on, so the two
 are read together whether pi reads every steer at once or one a step
