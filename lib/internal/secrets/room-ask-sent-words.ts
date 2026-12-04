@@ -94,13 +94,16 @@ export function inAddress(call: Call): boolean {
 	);
 }
 
-/** The options whose value `--get` puts in the address: curl's data, and `--json`'s (HBZALA's measure on #2808). */
+/** The options whose value curl sends as data: its data options, and `--json`. */
+export function dataOf(call: Call): readonly Given[] {
+	return call.given.filter(
+		(given) => DATA.includes(given.name) || given.name === "--json",
+	);
+}
+
+/** Those of them `--get` puts in the address: all (HBZALA's measure on #2808). */
 export function putInAddress(call: Call): readonly Given[] {
-	return inAddress(call)
-		? call.given.filter(
-				(given) => DATA.includes(given.name) || given.name === "--json",
-			)
-		: [];
+	return inAddress(call) ? dataOf(call) : [];
 }
 
 /** Whether `given`'s value is read from a file. */
@@ -124,10 +127,10 @@ export function encodesAFile(given: Given): boolean {
 }
 
 /**
- * The data `--get` puts in the address, as curl joins it: an `&`
- * before each piece but `--json`'s, which it adds with nothing
- * between, so a name may be written over two of them (the third
- * round on #2808; HBZALA's measure on curl 8.23).
+ * Data as curl joins it, in a body or where `--get` puts it in the
+ * address: an `&` before each piece but `--json`'s, which it adds
+ * with nothing between, so a name may be written over two of them
+ * (the third round on #2808; HBZALA's measure on curl 8.23).
  */
 export function joined(data: readonly Given[]): string {
 	return data.reduce(

@@ -84,7 +84,7 @@ import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
 import { namesOutside } from "./room-ask-outside.ts";
 import { addressesOf, reaches } from "./room-ask-reaches.ts";
 import { methodSent } from "./room-ask-sends.ts";
-import { joined, putInAddress } from "./room-ask-sent-words.ts";
+import { dataOf, joined } from "./room-ask-sent-words.ts";
 
 /**
  * An image tool: what it does with a registry and nothing more, since
@@ -433,8 +433,8 @@ export interface Fetched {
 	/** Its method, or nothing where httpie or xh is written none. */
 	readonly method: string | undefined;
 	readonly addresses: readonly string[];
-	/** What curl's `--get` puts in the address, as curl joins it. */
-	readonly put: string;
+	/** curl's data as it joins it, a body or what `--get` puts in the address. */
+	readonly data: string;
 	/** Whether it is httpie or xh, which take one address. */
 	readonly one: boolean;
 }
@@ -443,7 +443,7 @@ export interface Fetched {
  * What `call` sends where its program is one that fetches and its
  * options can be read, or nothing: the method by this list's own
  * reading (`methodSent`, room-ask-sends.ts) and the addresses it is
- * sent to, with what curl's `--get` joins to them.
+ * sent to, with curl's data as curl joins it.
  */
 export function fetched(call: readonly string[]): Fetched | undefined {
 	const [program = "", ...words] = call;
@@ -457,7 +457,7 @@ export function fetched(call: readonly string[]): Fetched | undefined {
 		program,
 		method: methodSent(program, listed.fetches === "one", read),
 		addresses: addressesOf(listed, read),
-		put: joined(putInAddress(read)),
+		data: program === "curl" ? joined(dataOf(read)) : "",
 		one: listed.fetches === "one",
 	};
 }

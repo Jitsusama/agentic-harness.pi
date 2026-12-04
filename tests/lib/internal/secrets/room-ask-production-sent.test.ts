@@ -10,11 +10,14 @@
  * wget 1.25.0 sent the DELETE of `--output-dir -XGET -X DELETE`, of
  * `-4XDELETE` and of `--user-agent --method=GET --method=DELETE`
  * when measured). The rest it refuses itself, and they stand beside
- * to hold both orders of a pair.
+ * to hold both orders of a pair; `-X DELETE -X GET` alone is a read
+ * that is refused, since the list judges any method that is no read
+ * wherever it stands.
  */
 
 import { describe, expect, it } from "vitest";
 import { refusedUnseen } from "../../../../lib/internal/secrets/room-ask-command.ts";
+import { fetched } from "../../../../lib/internal/secrets/room-ask-programs.ts";
 
 const JUDGED = { projects: [{ id: "prod-project", number: "123456789012" }] };
 const NOTHING =
@@ -29,10 +32,19 @@ const READ = `${PROD}:getIamPolicy`;
 const OBJECT = "https://storage.googleapis.com/prod-project/x:getIamPolicy";
 const TRANSFER = "https://storagetransfer.googleapis.com/v1/transferJobs/1";
 const LOGS = "https://logging.googleapis.com/v2/entries:write";
+const SPLIT = ["-d", "projectId=prod-", "--json", "project"];
+const SPLIT_NUMBER = ["-d", "projectId=123456", "--json", "789012"];
+const SPLIT_PAST = ["-d", "parent=projects%2Fprod-", "--json", "project"];
+const SPLIT_BODY = [
+	"--json",
+	'{"logName":"projects/prod-',
+	"--json",
+	'project"}',
+];
 
 /** What a refusal says of httpie or xh written no method. */
 function unsaid(program: string): string {
-	return `its command has ${program} name a production project and writes no method before its address, where ${program} sends a POST if anything is sent, ${NOTHING}`;
+	return `its command has ${program} name a production project and writes no method before its address, where ${program} sends a POST if anything is sent; a read is written with GET or HEAD before its address, ${NOTHING}`;
 }
 
 describe("what a fetching program sends to a production project", () => {
@@ -88,41 +100,22 @@ describe("what a fetching program sends to a production project", () => {
 	});
 
 	// A project named in no word of the command: over two pieces curl
-	// joins in the address, and by a JSON escape in a body.
+	// joins, in the address or in a body, and by a JSON escape in a
+	// body, which httpie and xh send as written only in a `:=` word.
 	it.each([
-		[
-			[
-				"curl",
-				"-G",
-				"-X",
-				"DELETE",
-				"-d",
-				"projectId=prod-",
-				"--json",
-				"project",
-				TRANSFER,
-			],
-		],
-		[
-			[
-				"curl",
-				"-G",
-				"-X",
-				"DELETE",
-				"-d",
-				"projectId=123456",
-				"--json",
-				"789012",
-				TRANSFER,
-			],
-		],
+		[["curl", "-G", "-X", "DELETE", ...SPLIT, TRANSFER]],
+		[["curl", "-G", "-X", "DELETE", ...SPLIT_NUMBER, TRANSFER]],
+		[["curl", "-G", "-X", "DELETE", ...SPLIT_PAST, TRANSFER]],
+		[["curl", ...SPLIT_BODY, LOGS]],
+		[["curl", "-d", '{"logName":"projects/prod-', "--json", 'project"}', LOGS]],
+		[["sh", "-c", `curl --json '{"p":"prod-' --json 'project"}' ${LOGS}`]],
 		[
 			[
 				"curl",
 				"-X",
 				"POST",
 				"-d",
-				'{"logName":"projects/prod\\u002dproject/logs/x"}',
+				'{"logName":"projects/prod\\u002dproject"}',
 				LOGS,
 			],
 		],
@@ -131,12 +124,27 @@ describe("what a fetching program sends to a production project", () => {
 				"http",
 				"POST",
 				LOGS,
-				"logName=projects/prod\\u002Dproject/logs/x",
+				'logName:="projects/prod\\u002Dproject"',
 				"--ignore-netrc",
 			],
 		],
 	])("says %j would change production, which names it in no word", (call) => {
 		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toBe(CHANGES);
+	});
+
+	it("holds a capital over two pieces as one in a word", () => {
+		const call = ["curl", "-G", "-d", "p=Prod-", "--json", "project", TRANSFER];
+		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toBe(
+			`its command names a production project past quotes or capitals, ${NOTHING}`,
+		);
+	});
+
+	// The guard refuses a body of wget's wherever it is sent, so the
+	// method is read from the list's own answer.
+	it("takes wget's -T for how long it waits, and no upload", () => {
+		const call = [...WGET, "-T", "5", "--post-data", "{}", READ];
+		expect(fetched(call)?.method).toBe("POST");
+		expect(fetched(["curl", "-T", "./f.json", READ])?.method).toBe("PUT");
 	});
 
 	// httpie and xh choose POST where anything is sent, a piped input

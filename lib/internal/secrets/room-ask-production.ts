@@ -502,6 +502,10 @@ function builtNaming(
 	return undefined;
 }
 
+/** What a refusal says of a production project named and not written out plainly. */
+const PAST_CAPITALS =
+	"its command names a production project past quotes or capitals";
+
 /** What a refusal says of a command the guard finds a change to production in. */
 const CHANGES = "its command would change a production project";
 
@@ -564,9 +568,11 @@ function changesProduction(
  * (`methodSent`, room-ask-sends.ts, says where), so it is asked of
  * the call as this list reads it: the method, a body where one is
  * implied, and the addresses, with the projects the command names
- * as written, as a server reads it, and as curl joins what `--get`
- * puts in the address (`-d projectId=prod- --json project` names
- * one in no word; the fourth round on #2820). So a read by a POST
+ * as written, as a server reads it, and as curl joins its data, in
+ * a body or where `--get` puts it in the address (`-d
+ * projectId=prod- --json project` names one in no word; the fourth
+ * and fifth rounds on #2820), where a name past a capital is held
+ * as one in a word is. So a read by a POST
  * is still a read, by the guard's own list of them, and httpie's or
  * xh's OPTIONS one by its reading of those two, as on main. httpie
  * and xh written no method send a POST where anything is sent, a
@@ -581,13 +587,17 @@ function sentToProduction(
 ): string | undefined {
 	const sent = fetched(oneCall(argv, given));
 	if (sent === undefined) return undefined;
-	const { program, method, addresses, put, one } = sent;
-	const named = [commandOf(argv), commandOf(read), put, asRead(put)].flatMap(
+	const { program, method, addresses, data, one } = sent;
+	const joinedUp = [data, asRead(data)];
+	if (projectNamings(joinedUp, judged.projects).some((each) => !each.plain)) {
+		return PAST_CAPITALS;
+	}
+	const named = [commandOf(argv), commandOf(read), ...joinedUp].flatMap(
 		(text) => namedProjects(text, judged.projects),
 	);
 	if (named.length === 0) return undefined;
 	if (method === undefined) {
-		return `its command has ${program} name a production project and writes no method before its address, where ${program} sends a POST if anything is sent`;
+		return `its command has ${program} name a production project and writes no method before its address, where ${program} sends a POST if anything is sent; a read is written with GET or HEAD before its address`;
 	}
 	if (one && method === "OPTIONS") return undefined;
 	const body = method === "POST" ? ["-d", "x"] : [];
@@ -662,7 +672,7 @@ export function reachesProduction(
 	const read = asAServerReads(argv, given) ?? [];
 	const past = projectNamings(read, judged.projects);
 	if ([...namings, ...past].some((naming) => !naming.plain)) {
-		return "its command names a production project past quotes or capitals";
+		return PAST_CAPITALS;
 	}
 	// A change the guard finds is said as one, whatever else is unread.
 	if (changesProduction(argv, judged, given)) return CHANGES;

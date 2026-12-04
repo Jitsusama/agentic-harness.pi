@@ -368,19 +368,21 @@ function writes(program: string, one: boolean, call: Call): boolean {
  * The method a fetching program's call is judged to send, by this
  * list's own reading of its options, or nothing where httpie or xh
  * is written none and chooses by what it is sent. Where curl or
- * wget is written a method that is no read, that one, and of two
- * the one that is no POST: a program goes by its last, and a POST
- * is the one write the production guard may still call a read (to
- * `:getIamPolicy`), so it is answered only where nothing else is
- * written. With none such, a call the list reads as no more than a
- * read is a GET, a body under a written GET being more (`writes`);
- * an upload is a PUT, whatever POST is written beside it; and
- * anything else a POST. The production check goes by this for a
- * fetching program, and not by the guard's own reading of the
- * words, which reads `-4XDELETE` as no option, the first of two
- * methods, a form beside `--get` as a GET, and a word of httpie's
- * with a space in its name as no body (the third and fourth rounds
- * on #2820).
+ * wget is written a method that is no read, that one wherever it
+ * stands, and of two the one that is no POST: a program goes by its
+ * last, which this doesn't work out, so `-X DELETE -X GET` is judged
+ * a DELETE though a GET is sent; and a POST is the one write the
+ * production guard may still call a read (to `:getIamPolicy`), so
+ * it is answered only where nothing else is written. With none
+ * such, a call the list reads as no more than a read is a GET, a
+ * body under curl's or wget's written GET being more (`writes`);
+ * curl's upload is a PUT, whatever POST is written beside it; and
+ * anything else a POST. The production check asks the guard of
+ * this for a fetching program, beside the guard's own reading of
+ * the words, which reads `-4XDELETE` as no option, wget's first of
+ * two methods, a form beside `--get` as a GET, and a word of
+ * httpie's with a space in its name as no body (the third and
+ * fourth rounds on #2820).
  */
 export function methodSent(
 	program: string,
@@ -400,9 +402,11 @@ export function methodSent(
 	const other = more.find((method) => method !== "POST");
 	if (other !== undefined) return other;
 	if (!writes(program, one, call)) return "GET";
-	return call.given.some(
-		(given) => given.name === "-T" || given.name === "--upload-file",
-	)
+	// wget's `-T` is how long it waits, and it uploads nothing.
+	return program === "curl" &&
+		call.given.some(
+			(given) => given.name === "-T" || given.name === "--upload-file",
+		)
 		? "PUT"
 		: "POST";
 }
