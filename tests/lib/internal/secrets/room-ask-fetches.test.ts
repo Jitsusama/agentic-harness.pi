@@ -110,6 +110,18 @@ describe("a command whose fetching the guard can't read", () => {
 			],
 		],
 		[["xh", "--output=config.json", "https://example.com/list"]],
+		// The round on #2748, D: a folder and a file's name told in two
+		// words, and xh's own folder.
+		[["wget", "-P", "/home/joel/.config/httpie", "https://example.com/x"]],
+		[
+			[
+				"curl",
+				"--output-dir",
+				"/home/joel/.config/xh",
+				"-O",
+				"https://example.com/config.json",
+			],
+		],
 		// The round on #2743, I: one of them may write what another reads.
 		[["wget", "-O", "/home/joel/.curlrc", "https://example.com/list"]],
 		[["curl", "-o", "/home/joel/.wgetrc", "https://example.com/list"]],
@@ -129,6 +141,19 @@ describe("a command whose fetching the guard can't read", () => {
 			);
 		},
 	);
+
+	// The same round, D: curl writes `#1` in a file's name as the first
+	// list or range of its address.
+	it("is refused where curl names a file from parts of its address", () => {
+		expect(
+			reachesProduction(
+				["curl", "-o", "/home/joel/.curl#1", "https://example.com/{rc}"],
+				{ projects },
+			),
+		).toBe(
+			"its command has curl name a file from parts of its address, so what it would do can't be read",
+		);
+	});
 
 	it.each([
 		[["wget", "-qO-", "https://example.com/prod-project"]],

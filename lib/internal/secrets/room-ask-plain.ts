@@ -162,8 +162,8 @@ const SHELLS_OWN: ReadonlySet<string> = new Set([
 /** A letter, digit or underscore: what two parts of a name meet at. */
 const OF_A_NAME = /[A-Za-z0-9_]/;
 
-/** A word that sets a variable for the command after it. */
-const SETS_A_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** A word that sets a variable for the command after it, or adds to one (`NAME+=`). */
+const SETS_A_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 
 /** Why a shell's line isn't read, where it is anything but one plain command. */
 const NOT_PLAIN =
@@ -358,7 +358,8 @@ function handedOn(words: readonly string[]): string | undefined {
  * from them, or nothing where it can: the words hold nothing for a
  * shell to fill in but the secret, read beside no part of a name, and
  * a shell is the command itself, handed one plain command that starts
- * with a program.
+ * with a program written out: one the secret named would be the item's
+ * to choose, not the line's Joel reads (the round on #2748, B).
  */
 export function shellUnread(
 	argv: readonly string[],
@@ -375,6 +376,9 @@ export function shellUnread(
 	if ("why" in line) return line.why;
 	const [program = ""] = line.words;
 	if (program === "" || SETS_A_VARIABLE.test(program)) return NOT_PLAIN;
+	if (program.includes("$")) {
+		return `its command has a shell run what $${given} holds as its program`;
+	}
 	if (SHELLS_OWN.has(program)) {
 		return `its command has a shell run ${program}, a word it keeps for itself`;
 	}

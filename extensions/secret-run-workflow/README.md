@@ -64,6 +64,11 @@ quotes or capitals, or one named anywhere but among the words given to
 a cloud program's call (in a script for python, say, or among the
 words `docker run` hands the program in an image or helm hands a
 post-renderer), since the guard says nothing of what it can't read.
+A name is sought as well in what a word would be made into
+(`lib/internal/secrets/room-ask-built.ts`): by a list or a run in
+braces (`ku{be,}ctl`), a range in brackets as curl reads one in an
+address (`projec[t-t]`), or a shell's pattern at a path's end
+(`/bin/kubect?`), whoever would read the word so.
 
 What the guard reads has to be what runs, so five things hold for
 every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
@@ -77,7 +82,8 @@ every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
   of one plain command: a program and its words, quoted text and the
   secret in double quotes, with no operator, redirection, pattern,
   list in braces, variable set or word the shell keeps for itself
-  (`eval`, `exec`). A shell named anywhere else, a program the guard
+  (`eval`, `exec`), and its program is written out, not read from
+  the secret. A shell named anywhere else, a program the guard
   knows to run its words as a script (`watch`, `ssh`, `script`,
   `flock`, `nix-shell`) and `env` refuse the ask, as does a word that
   only happens to be such a name.
@@ -97,11 +103,11 @@ every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
 
 A curl, wget, xh or httpie told what to do where the guard doesn't
 read it is refused too: by a file of options (`-K`, `--config`, or a
-`.curlrc`, `.wgetrc` or httpie's `config.json` a call names), from
-variables
-(`--variable`, `--expand-url`), by a line of settings (`wget -e`), by
-a program it runs (`wget --use-askpass`), or by an option's name cut
-short (`--req`). An image tool's verb is its first word past options
+`.curlrc`, `.wgetrc` or httpie's or xh's settings folder a call
+names), from variables (`--variable`, `--expand-url`), by a line of
+settings (`wget -e`), by a program it runs (`wget --use-askpass`), by
+an option's name cut short (`--req`), or by a file named from parts
+of its address (curl's `#1`). An image tool's verb is its first word past options
 that hold their own value, or the word after `image`.
 A read, and work on any other project, is put to Joel as any ask is.
 What stays unread is another program's own text (a script for python,

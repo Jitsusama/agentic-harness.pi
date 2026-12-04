@@ -24,6 +24,10 @@ scrubber, the stored results and the secret-run tool.
   only as the command itself handed one plain command) and the one
   shape a cloud program's call may take (the command's one call), so
   what was read is what runs.
+- **`room-ask-built.ts`**: what a word of such a command may be made
+  into by what reads it (a list or a run in braces, a range in
+  brackets, a pattern at a path's end), so a name is sought there as
+  it is in the word itself.
 - **`room-ask-bounds.ts`**: the two bounds home holds a machine to:
   one ask waiting at a time, and none again within the hour of Joel's
   no.
