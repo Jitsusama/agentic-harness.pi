@@ -209,6 +209,18 @@ describe("sweeping the trees whose sessions have ended", () => {
 		expect(await git(main, "branch", "--list", "landed")).toContain("landed");
 	});
 
+	it("names no remote for a tree its own branch's remote doesn't hold, asking no other", async () => {
+		const { cut, sweep } = await setUp();
+		const tree = await cut("named", ["-b", "named", "@", "main"]);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "work on named");
+		await git(tree, "push", "-q", "origin", "named:elsewhere");
+		await settle(tree);
+
+		const outcome = await sweep();
+
+		expect(outcome.taken).toEqual([{ path: tree, branch: "named" }]);
+	});
+
 	it("keeps a pushed tree whose HEAD moved within the day", async () => {
 		const { cut, sweep } = await setUp();
 		const tree = await landed(cut, "fresh");

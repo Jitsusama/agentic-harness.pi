@@ -1452,7 +1452,7 @@ async function sweepRepository(
 			continue;
 		}
 		const remote = offer.pushed
-			? await remoteHolding(deps.exec, tree.path)
+			? await remoteHolding(deps.exec, tree.path, offer.branch)
 			: undefined;
 		// Set under the lock, so a keep can say a reading that couldn't tell
 		// kept the tree rather than blame a session.
@@ -1605,14 +1605,21 @@ async function takenUpAgain(
 }
 
 /**
- * The remote-tracking branch holding a tree's commit, for its log line,
- * when trunk doesn't hold it. Read from the refs the tree already has,
- * never fetched: a fetch costs time and fails inside the agent fence.
+ * The remote-tracking branch of the tree's own `branch` holding its
+ * commit, for its log line, when trunk doesn't hold it. Read from the
+ * refs the tree already has, never fetched: a fetch costs time and fails
+ * inside the agent fence. Only its own branch is asked, never every
+ * remote branch: on 3 December a sweep asking World's every remote
+ * branch, a tree at a time, read 17 GB from the disk in 11 minutes while
+ * Joel worked. A tree with no branch, or held only under another name,
+ * is logged with no remote named.
  */
 async function remoteHolding(
 	exec: Exec,
 	path: string,
+	branch: string | undefined,
 ): Promise<string | undefined> {
+	if (branch === undefined) return undefined;
 	const found = await exec("git", [
 		"-C",
 		path,
@@ -1620,7 +1627,7 @@ async function remoteHolding(
 		"--count=1",
 		"--contains=HEAD",
 		"--format=%(refname:short)",
-		"refs/remotes",
+		`refs/remotes/*/${branch}`,
 	]);
 	const name = found.stdout.trim();
 	return found.code === 0 && name !== "" ? name : undefined;
