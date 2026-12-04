@@ -251,7 +251,10 @@ query reads them from the `spend_elsewhere` view.
   off run from that moment to its last turn: the day's start on its
   own clock, or, for a session carried in with another day's count,
   the moment it was carried in, since what it made before that is in
-  the count of the machine it left.
+  the count of the machine it left. A session carried west, onto a
+  date it left behind, goes on counting the day it brought until the
+  clock there passes it: a second count for the earlier date would
+  share that date's row with the first, which keeps the greater.
 - A session of a version before `since` says only the date, and a
   presence names no time zone. Its turns taken off run from as early
   as that day could have begun on any clock, and at most 25 hours

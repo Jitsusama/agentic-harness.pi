@@ -24,6 +24,11 @@
  * count for it began, so the turns taken off are those from that
  * moment to its last turn: the day's start there, or, for a session
  * carried in with another day's count, the moment it was carried in.
+ * A session carried west, onto a date it left behind, goes on counting
+ * the day it brought until the clock there passes it, so a session
+ * says one count a day and a row a session and day holds it. One of a
+ * version before that began a second count for the earlier date, and
+ * the row keeps the greater of the two.
  *
  * A session of a version before that says only the date, and a
  * presence names no time zone, so its day is taken to have begun as

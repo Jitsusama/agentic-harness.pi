@@ -419,6 +419,40 @@ describe("spend on other machines", () => {
 		expect((await store.elsewhereTotal()).turns).toBe(5);
 	});
 
+	// The round on #2722: a session carried west arrives on a date it
+	// has counted already. It goes on counting the day it brought, so
+	// that day runs from its start on the clock ahead to its last turn
+	// on the one behind, and the date before keeps its own row.
+	it("takes a day counted on across a carry west as one day, the date before left as it was", async () => {
+		const store = await openTurnStore(":memory:");
+		// Made here, five hours behind UTC, after the carry: on the 3rd
+		// by this clock, and on the 4th, all under the 4th's count.
+		await store.recordTurns([
+			turn("far-1", "2026-12-04T02:00:00.000Z"),
+			turn("far-1", "2026-12-04T20:00:00.000Z"),
+			turn("far-1", "2026-12-05T04:29:00.000Z"),
+		]);
+
+		await store.hearElsewhere(
+			[
+				day({ turns: 20, cost: 20, lastAt: "2026-12-03T10:30:00.000Z" }),
+				// Begun thirteen hours ahead of UTC: five turns there, three here.
+				nextDay({
+					turns: 8,
+					cost: 8,
+					since: "2026-12-03T11:00:00.000Z",
+					lastAt: "2026-12-05T04:29:00.000Z",
+				}),
+			],
+			"2026-12-05T04:30:00.000Z",
+		);
+
+		expect(await store.elsewhereBy("day")).toEqual([
+			{ key: "2026-12-03", cost: 20, turns: 20 },
+			{ key: "2026-12-04", cost: 5, turns: 5 },
+		]);
+	});
+
 	// The round on #2720, B: a day heard first with no beginning, then
 	// with one, kept the earlier guess as its start and read as exact,
 	// so a turn the day before also held came off both.
