@@ -1,8 +1,8 @@
 /**
  * A line the person types during a run is answered at once: pi's working
  * line says what it waits on, calls that can move hear of it, and the
- * model is told beside it to answer it first. A line from an extension,
- * or one queued to follow the run, changes nothing.
+ * model is told behind it to answer it first. A line from an extension
+ * or a client, or one queued to follow the run, changes nothing.
  *
  * Driven through pi's own event bus and the events pi emits, with pi's
  * queue of steered lines kept as AgentSession keeps it: a line is queued
@@ -26,9 +26,13 @@ import {
 	ANSWER_FIRST_MESSAGE,
 } from "../../../extensions/job-workflow/answer-first.ts";
 import jobWorkflow from "../../../extensions/job-workflow/index.ts";
+import { isRecord } from "../../../lib/internal/record.ts";
 import { onSteered, steerWaiting } from "../../../lib/jobs/steer.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
+
+/** The time the last message made carries; each carries one of its own. */
+let clock = 0;
 
 /** A user message, as pi starts one when it reads it. */
 const userMessage = (
@@ -37,18 +41,27 @@ const userMessage = (
 ): UserMessage => ({
 	role: "user",
 	content: [{ type: "text", text }, ...images],
-	timestamp: Date.now(),
+	timestamp: ++clock,
 });
 
-/** Just enough of pi and a session to drive the extension. */
-async function started() {
+/** The instruction, as a request carries it behind a line of the time `at`. */
+const told = (at: number) => ({
+	role: "custom",
+	customType: ANSWER_FIRST_MESSAGE,
+	content: ANSWER_FIRST,
+	display: false,
+	timestamp: at,
+});
+
+/** Just enough of pi and a session, of the entries `branch`, to drive the extension. */
+async function started(branch: readonly unknown[] = []) {
 	const handlers = new Map<string, Handler[]>();
 	const events = createEventBus();
 	const working: (string | undefined)[] = [];
 	/** pi's steering and follow-up queues, as their texts. */
 	const queued: string[] = [];
-	/** What pi holds to steer into the run, in the order it reads it. */
-	const steered: Steered[] = [];
+	/** What the extension wrote to the session's log. */
+	const recorded: { type: string; data: unknown }[] = [];
 	const pi = {
 		events,
 		on: (name: string, handler: Handler) => {
@@ -57,16 +70,15 @@ async function started() {
 		registerCommand: () => {},
 		registerTool: () => {},
 		sendUserMessage: () => {},
-		// pi holds a custom message for the run apart from the lines it
-		// counts as queued, so one never reads as a message pending.
-		sendMessage: (message: Steered["message"], options?: unknown) => {
-			steered.push({ message, options });
+		appendEntry: (type: string, data: unknown) => {
+			recorded.push({ type, data });
 		},
 	};
 	const ctx = {
 		hasUI: true,
 		isIdle: () => false,
 		hasPendingMessages: () => queued.length > 0,
+		sessionManager: { getBranch: () => branch },
 		ui: {
 			setStatus: () => {},
 			setWorkingMessage: (text?: string) => working.push(text),
@@ -95,7 +107,6 @@ async function started() {
 		}: { images?: ImageContent[]; expanded?: string } = {},
 	) => {
 		await fire("input", { ...steer(text), images });
-		steered.push({ message: { content: expanded } });
 		return queue(expanded, images);
 	};
 	/** pi reads a message: drops it from its queue, then says it starts. */
@@ -103,20 +114,21 @@ async function started() {
 		const at = queued.indexOf(contentText(message.content, ""));
 		if (at !== -1) queued.splice(at, 1);
 		await fire("message_start", { message });
+		return message;
+	};
+	/** What a request of `messages` sends, once the extension has had them. */
+	const sends = async (messages: readonly unknown[]) => {
+		let sent = messages;
+		for (const handler of handlers.get("context") ?? []) {
+			const result = await handler({ type: "context", messages: sent }, ctx);
+			if (isRecord(result) && Array.isArray(result.messages))
+				sent = result.messages;
+		}
+		return sent;
 	};
 	await fire("session_start", { reason: "startup" });
 	await fire("agent_start");
-	return { events, working, steered, fire, queue, type, read };
-}
-
-/** A message pi holds for the run: a typed line, or what an extension sent. */
-interface Steered {
-	readonly message: {
-		readonly customType?: string;
-		readonly content: string;
-		readonly display?: boolean;
-	};
-	readonly options?: unknown;
+	return { events, working, recorded, fire, queue, type, read, sends };
 }
 
 /** A line the person typed while the run streams. */
@@ -183,59 +195,100 @@ describe("a line typed while a call runs", () => {
 	});
 });
 
-describe("what the model reads beside a line typed into a run", () => {
-	it("is told to answer it first, ahead of the line", async () => {
-		const { steered, type } = await started();
-		await type("what am I saving?");
+describe("what the model is sent behind a line typed into a run", () => {
+	it("is the word to answer it first, right behind the line", async () => {
+		const { type, read, sends } = await started();
+		const prompt = await read(userMessage("the run's own prompt"));
+		const typed = await read(await type("what am I saving?"));
 
-		expect(steered.map((one) => one.message.content)).toEqual([
-			ANSWER_FIRST,
-			"what am I saving?",
+		expect(await sends([prompt, typed])).toEqual([
+			prompt,
+			typed,
+			told(typed.timestamp),
 		]);
-		expect(ANSWER_FIRST).toContain(
-			"Answer it first, in one line, before any further tool call",
-		);
 	});
 
-	it("is told in a message of its own, steered in as the line is", async () => {
-		const { steered, type } = await started();
-		await type("what am I saving?");
+	it("is that word behind each line, and none behind a peer's words between them", async () => {
+		const { queue, type, read, sends } = await started();
+		const first = await read(await type("what am I saving?"));
+		const peers = await read(queue("a peer's words"));
+		const second = await read(await type("and where?"));
 
-		expect(steered[0]).toEqual({
-			message: {
-				customType: ANSWER_FIRST_MESSAGE,
-				content: ANSWER_FIRST,
-				display: false,
+		expect(await sends([first, peers, second])).toEqual([
+			first,
+			told(first.timestamp),
+			peers,
+			second,
+			told(second.timestamp),
+		]);
+	});
+
+	// A request that opened otherwise than the last would miss the
+	// provider's cache of everything behind the line.
+	it("stands where it stood in every request that follows", async () => {
+		const { type, read, sends } = await started();
+		const typed = await read(await type("what am I saving?"));
+		const answered = { role: "assistant", content: [], timestamp: ++clock };
+		const next = await read(userMessage("the next prompt"));
+
+		expect(await sends([typed, answered, next])).toEqual([
+			typed,
+			told(typed.timestamp),
+			answered,
+			next,
+		]);
+	});
+
+	it("is recorded with the line's own time as pi reads it", async () => {
+		const { recorded, type, read } = await started();
+		const typed = await read(await type("what am I saving?"));
+
+		expect(recorded).toEqual([
+			{ type: "typed-line-answer-first", data: { at: typed.timestamp } },
+		]);
+	});
+
+	it("stands behind a line a session that comes back recorded", async () => {
+		const line = userMessage("what am I saving?");
+		const { sends } = await started([
+			{ type: "message", message: userMessage("the run's own prompt") },
+			{
+				type: "custom",
+				customType: "typed-line-answer-first",
+				data: { at: line.timestamp },
 			},
-			options: { deliverAs: "steer" },
-		});
-	});
-
-	it("is told once for each line", async () => {
-		const { steered, type } = await started();
-		await type("what am I saving?");
-		await type("and where?");
-
-		expect(steered.map((one) => one.message.content)).toEqual([
-			ANSWER_FIRST,
-			"what am I saving?",
-			ANSWER_FIRST,
-			"and where?",
+			{ type: "message", message: line },
 		]);
+
+		expect(await sends([line])).toEqual([line, told(line.timestamp)]);
 	});
 
-	it("is told nothing beside a steer an extension sends", async () => {
-		const { steered, fire } = await started();
-		await fire("input", { ...steer("a mesh message"), source: "extension" });
+	it("is nothing while pi has yet to read the line", async () => {
+		const { recorded, type, read, sends } = await started();
+		const prompt = await read(userMessage("the run's own prompt"));
+		await type("what am I saving?");
 
-		expect(steered).toEqual([]);
+		expect(await sends([prompt])).toEqual([prompt]);
+		expect(recorded).toEqual([]);
 	});
 
-	it("is told nothing beside a line queued to follow the run", async () => {
-		const { steered, fire } = await started();
-		await fire("input", { ...steer("later"), streamingBehavior: "followUp" });
+	// A later extension may handle the line, so pi never queues it, and
+	// may send words of its own that happen to be the same.
+	it("is nothing behind words pi reads that the person didn't type into the run", async () => {
+		const { recorded, fire, queue, read, sends } = await started();
+		const heard = [
+			{ ...steer("a mesh message"), source: "extension" },
+			{ ...steer("from a client"), source: "rpc" },
+			{ ...steer("later"), streamingBehavior: "followUp" },
+		];
+		const reads: UserMessage[] = [];
+		for (const input of heard) {
+			await fire("input", input);
+			reads.push(await read(queue(input.text)));
+		}
 
-		expect(steered).toEqual([]);
+		expect(await sends(reads)).toEqual(reads);
+		expect(recorded).toEqual([]);
 	});
 });
 

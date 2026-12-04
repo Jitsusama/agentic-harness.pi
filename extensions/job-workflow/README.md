@@ -56,17 +56,24 @@ ends.
 
 Read is not answered: on 4 December a line the model had before it 8 s
 after it was typed was answered 108 s later, after six more tool calls
-of a run a mesh message had woken. So the model is told beside the
+of a run a mesh message had woken. So the model is told behind the
 line to answer it first, in one line, before any further tool call,
-and then to do what it asks or carry on (`answer-first.ts`). That goes
-as a hidden message of its own, steered in ahead of the line: pi reads
-the two together where `steeringMode` is `all`, and that message a
-step before the line where pi reads one steer a step. It is never
-added to the system prompt, which would rewrite every session's cache,
-nor to the person's own message.
+and then to do what it asks or carry on (`answer-first.ts`). That is
+a hidden message placed right behind the line in what each request
+sends, from the request that first carries the line on, so the two
+are read together whether pi reads every steer at once or one a step
+(`steeringMode`), and a line pi never reads is told of nowhere. The
+session records the line's time as pi reads it
+(`typed-line-answer-first`), and a session that comes back places the
+message again, so each request opens as the last did and the
+provider's cache holds. It is never added to the system prompt, which
+would rewrite every session's cache, nor to the person's own message.
+The log holds the record, not the message itself. A line pi reads in
+words that can't be matched to what was typed, as a prompt template's,
+is told of nowhere either.
 
-A line queued to follow the run, or one an extension sends, such as a
-mesh message, changes nothing. Talk from the launcher says the same in
+A line queued to follow the run, or one an extension or a client
+sends, such as a mesh message, changes nothing. Talk from the launcher says the same in
 its own frame ([mesh-workflow](../mesh-workflow/)).
 
 ## When a Result Is Said

@@ -38,9 +38,10 @@ export interface TypedLine {
 	held(pending: boolean): void;
 	/**
 	 * pi read a user message of `content`, still holding messages queued
-	 * after it when `pending`, letting go the line it read.
+	 * after it when `pending`, letting go the line it read. Answers
+	 * whether the message was a line that waited, in words it matches.
 	 */
-	read(content: unknown, pending: boolean): void;
+	read(content: unknown, pending: boolean): boolean;
 	/** The run ended, so no line waits any more. */
 	settled(): void;
 	/** Whether a typed line waits to be read. */
@@ -81,6 +82,7 @@ export function typedLine(): TypedLine {
 			if (at >= 0) unread.splice(at, 1);
 			if (pending) holdEach();
 			else unread = unread.filter((line) => !line.held);
+			return at >= 0;
 		},
 		settled() {
 			unread = [];

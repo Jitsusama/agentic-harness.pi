@@ -4,6 +4,7 @@
  * as the parity suite does, and what differs on every run told apart
  * from what differs in substance.
  */
+import { ANSWER_FIRST_MESSAGE } from "../../../extensions/job-workflow/answer-first.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	alignedEvents,
@@ -52,6 +53,16 @@ const EVERY_RUN_VALUES = [
 	},
 ];
 
+/**
+ * Whether an entry records a line typed into a run (job-workflow's
+ * answer-first.ts). A hosted viewer types its steer, so the hosted log
+ * holds one for each; plain pi is sent its steer by a client, and holds
+ * none. Left out of both sides, since a log can't differ by it otherwise.
+ */
+function recordsTypedLine(entry: Readonly<Record<string, unknown>>): boolean {
+	return entry.type === "custom" && entry.customType === ANSWER_FIRST_MESSAGE;
+}
+
 /** Where a message's words are, whether said whole or as a part. */
 const MESSAGE_TEXT = /\.message\.content(\[\d+\]\.text)?$/;
 
@@ -94,7 +105,8 @@ const FIRST_DIFFERENCES = 10;
  * restart cut mid-turn is `restarted`: the host keeps its own records of
  * the restart and the turn it carried on, which plain pi, never
  * restarted, has none of, so both sides' custom entries are left out and
- * its messages alone compared.
+ * its messages alone compared. The record of a line typed into a run is
+ * left out of either side always (recordsTypedLine).
  */
 export function parityOf(
 	hosted: readonly Record<string, unknown>[],
@@ -111,7 +123,7 @@ export function parityOf(
 	) => {
 		const kept = restarted
 			? log.filter((entry) => entry.type !== "custom")
-			: log;
+			: log.filter((entry) => !recordsTypedLine(entry));
 		const labelled = normalise(
 			kept.map(withoutPlace),
 			folders.map((folder): readonly [string, string] => [folder, "<root>"]),

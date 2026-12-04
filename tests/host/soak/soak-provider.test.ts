@@ -5,6 +5,7 @@
  * own answer so a steer or an abort lands mid-turn.
  */
 import { describe, expect, it } from "vitest";
+import { ANSWER_FIRST } from "../../../extensions/job-workflow/answer-first.ts";
 import { answerTo, JOB, ownAnswerOf, soakProvider } from "./soak-provider.ts";
 import { steerOf, summaryOf } from "./turns.ts";
 
@@ -68,6 +69,21 @@ describe("the soak's provider", () => {
 				{ role: "assistant" },
 				result,
 				user(steerOf("c1-t5")),
+			]),
+			"once steered",
+		).toEqual({ type: "text", text: "steered, ack c1-t5." });
+	});
+
+	// A hosted viewer types its steer, so the harness tells the model
+	// behind it to answer it first; plain pi's client sends its own.
+	it("acknowledges a steer typed into the turn, past the word the harness puts behind it", () => {
+		expect(
+			answerTo([
+				user("soak c1-t5 steer, please"),
+				{ role: "assistant" },
+				result,
+				user(steerOf("c1-t5")),
+				user(ANSWER_FIRST),
 			]),
 			"once steered",
 		).toEqual({ type: "text", text: "steered, ack c1-t5." });

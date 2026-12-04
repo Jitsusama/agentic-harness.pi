@@ -37,7 +37,7 @@ import { carriedOnIn } from "../../lib/internal/session/log-header.ts";
 import { jobIdsIn } from "../../lib/jobs/report.ts";
 import { answerSteerWaiting, saySteered } from "../../lib/jobs/steer.ts";
 import { offerCarried } from "../../lib/jobs/take-up.ts";
-import { sayAnswerFirst } from "./answer-first.ts";
+import { ANSWER_FIRST_MESSAGE, answerFirst } from "./answer-first.ts";
 import { sessionIdOf } from "./carry.ts";
 import { showJobs } from "./command.ts";
 import {
@@ -453,17 +453,20 @@ function showWaiting(line: TypedLine, ctx: ExtensionContext): void {
 /**
  * Let go the typed line pi read in a user message of `content`, or
  * every line once the run ends (no `content`), giving pi back its
- * working line when none waits any more.
+ * working line when none waits any more. Answers whether the message
+ * was a typed line.
  */
 function lineRead(
 	line: TypedLine,
 	ctx: ExtensionContext,
 	content?: unknown,
-): void {
-	if (!line.waiting()) return;
+): boolean {
+	if (!line.waiting()) return false;
+	const typed =
+		content !== undefined && line.read(content, ctx.hasPendingMessages());
 	if (content === undefined) line.settled();
-	else line.read(content, ctx.hasPendingMessages());
 	showWaiting(line, ctx);
+	return typed;
 }
 
 /** Tell a waiting line whether pi holds messages queued to be read. */
@@ -496,6 +499,7 @@ export default function jobWorkflow(
 	let signals: EndWatch | undefined;
 	let crashes: (() => void) | undefined;
 	const line = typedLine();
+	const answer = answerFirst();
 	let answering: (() => void) | undefined;
 	let carriedWait: CarriedWait | undefined;
 	/** Stop waiting on a carried run, answering the wait there was. */
@@ -514,6 +518,7 @@ export default function jobWorkflow(
 		// Read before the session opens, since its jobs note again as they change.
 		const ended = RETURNS.has(event.reason) ? endedNoteOf(ctx) : undefined;
 		session = openSession(pi, ctx, event.reason);
+		answer.restore(branchOf(ctx) ?? []);
 		const history = [...userTexts(ctx)];
 		shown = shownReports(history);
 		// A session that comes back numbers on from what it reported, so a
@@ -631,8 +636,6 @@ export default function jobWorkflow(
 			line.typed(event.text);
 			showWaiting(line, ctx);
 			saySteered(pi.events);
-			// Said before pi queues the line, so the model reads it first.
-			sayAnswerFirst(pi);
 		}
 		return undefined;
 	});
@@ -686,8 +689,17 @@ export default function jobWorkflow(
 	pi.on("message_start", (event, ctx) => {
 		// Only a read of the line itself lets it go: the run's prompt, or a
 		// steer from elsewhere, may be read before it (typed-line.ts).
-		if (event.message.role === "user")
-			lineRead(line, ctx, event.message.content);
+		if (event.message.role !== "user") return;
+		if (!lineRead(line, ctx, event.message.content)) return;
+		// Recorded as pi reads the line, ahead of the request that carries
+		// it, so a session that comes back places the instruction again.
+		pi.appendEntry(ANSWER_FIRST_MESSAGE, answer.read(event.message.timestamp));
+	});
+
+	// What each request sends: a typed line, then the word to answer it first.
+	pi.on("context", (event) => {
+		const messages = answer.beside(event.messages);
+		return messages ? { messages } : undefined;
 	});
 
 	pi.on("message_end", (event, ctx) => {

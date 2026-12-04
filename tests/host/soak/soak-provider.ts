@@ -23,12 +23,14 @@
  * a turn's first request, since a real model's rounds aren't the
  * script's. It binds 127.0.0.1 and takes no credential.
  */
+
 import {
 	createServer,
 	type IncomingHttpHeaders,
 	type ServerResponse,
 } from "node:http";
 import { setTimeout as later } from "node:timers/promises";
+import { ANSWER_FIRST } from "../../../extensions/job-workflow/answer-first.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { atMost } from "../../support/processes.ts";
 import {
@@ -383,9 +385,19 @@ function waitFor(ms: number): string {
 
 const MS_PER_SECOND = 1000;
 
-/** Whether a message is one the person said, rather than a tool's result. */
+/**
+ * Whether a message is one the person said, rather than a tool's result
+ * or the word the harness puts behind a line typed into a run
+ * (job-workflow's answer-first.ts), which a hosted viewer's steer
+ * carries and plain pi's, sent by its client, doesn't.
+ */
 function said(message: unknown): boolean {
-	return isRecord(message) && message.role === "user" && !isToolResult(message);
+	return (
+		isRecord(message) &&
+		message.role === "user" &&
+		!isToolResult(message) &&
+		textOf(message) !== ANSWER_FIRST
+	);
 }
 
 /** Whether a message carries a tool's result, as Anthropic's API sends one. */
