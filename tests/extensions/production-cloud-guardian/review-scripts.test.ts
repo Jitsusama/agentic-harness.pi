@@ -1,10 +1,19 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { changeName } from "../../../extensions/production-cloud-guardian/record.ts";
 import {
 	createProductionCloudGuardian,
 	explain,
+	refusalLine,
 } from "../../../extensions/production-cloud-guardian/review.ts";
 import {
 	MOST_SCRIPT_BYTES,
@@ -37,6 +46,13 @@ writeFileSync(
 	`${DELETE}\n${"# padding\n".repeat(MOST_SCRIPT_BYTES / 10)}`,
 );
 writeFileSync(join(folder, "compiled"), `\u0000ELF ${DELETE}\n`);
+writeFileSync(
+	join(folder, "tool.py"),
+	"import subprocess\nsubprocess.run(['gcloud', 'run', 'deploy', 'web', '--project', 'acme-prod'])\n",
+);
+for (let at = 0; at < 17; at += 1)
+	writeFileSync(join(folder, `s${at}.sh`), "true\n");
+const SEVENTEEN = Array.from({ length: 17 }, (_, at) => `bash s${at}.sh`);
 
 const recorded: ProductionFindings[] = [];
 const guardian = createProductionCloudGuardian(
@@ -75,6 +91,9 @@ describe("a command that runs a script file", () => {
 		"./deploy.sh",
 		"ops/deploy.sh",
 		`bash ${join(folder, "deploy.sh")}`,
+		"cd ops && bash only-there.sh",
+		"bash -euo pipefail deploy.sh",
+		"if true; then ./deploy.sh; fi",
 	])(
 		"is refused with no screen for the delete in the file: `%s`",
 		async (command) => {
@@ -85,7 +104,9 @@ describe("a command that runs a script file", () => {
 			expect(parsed.grave).toEqual([DELETE]);
 			expect(await guardian.review(parsed, here)).toMatchObject({
 				block: true,
-				reason: expect.stringContaining("Not run: this deletes"),
+				reason: expect.stringMatching(
+					/^Not run: this, or a script file it runs \(\S+\.sh\), deletes/,
+				),
 			});
 		},
 	);
@@ -115,6 +136,44 @@ describe("a command that runs a script file", () => {
 		if (!parsed) throw new Error("nothing found");
 
 		expect(explain(parsed)).not.toContain("script files");
+		expect(explain(parsed)).not.toContain("Not read");
+		expect(refusalLine(parsed)).toContain("Not run: this deletes");
+	});
+
+	it("shows the person which files were left unread past the limit", () => {
+		const parsed = guardian.parse(`${DELETE}; ${SEVENTEEN.join("; ")}`, here);
+		if (!parsed) throw new Error("nothing found");
+
+		expect(explain(parsed)).toContain(
+			"Not read, past the limit on how many files or how deep:\n\n```\ns16.sh\n```",
+		);
+	});
+
+	it("says nothing of files left unread where every file was read", () => {
+		const parsed = guardian.parse("bash deploy.sh", here);
+		if (!parsed) throw new Error("nothing found");
+
+		expect(explain(parsed)).not.toContain("Not read");
+	});
+
+	it("names no more than three script files in a refusal", () => {
+		const parsed = guardian.parse(`${DELETE}; ${SEVENTEEN.join("; ")}`, here);
+		if (!parsed) throw new Error("nothing found");
+
+		expect(refusalLine(parsed)).toContain(
+			"Not run: this, or a script file it runs (s0.sh, s1.sh, s2.sh and others), deletes",
+		);
+	});
+
+	it("records a program's script by what ran it and what it names, and no path", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const parsed = guardian.parse("python3 tool.py", here);
+		if (!parsed) throw new Error("nothing found");
+
+		expect(await guardian.review(parsed, here)).toBeUndefined();
+		expect(recorded.flatMap((one) => one.writes).map(changeName)).toEqual([
+			"script by python3 naming gcloud",
+		]);
 	});
 
 	it.each([
@@ -123,7 +182,10 @@ describe("a command that runs a script file", () => {
 		["bash ops", "the path is a folder"],
 		["bash huge.sh", "the file is larger than a script is read at"],
 		["./compiled", "the file is a compiled program"],
-		["cd ops && bash only-there.sh", "a folder changed to isn't followed"],
+		[
+			'cd "$WHERE" && bash only-there.sh',
+			"a folder in a variable isn't followed",
+		],
 	])("finds nothing in `%s`, where %s", (command) => {
 		expect(guardian.parse(command, here)).toBeNull();
 	});
@@ -153,4 +215,87 @@ describe("the reader of script files", () => {
 			"gcloud projects list\n",
 		);
 	});
+
+	it.each(["~/list.sh", "$HOME/list.sh", "${HOME}/list.sh"])(
+		"finds `%s` in the home folder, as a shell would",
+		(path) => {
+			const home = process.env.HOME;
+			process.env.HOME = folder;
+			try {
+				expect(scriptReader("/")(path)).toBe("gcloud projects list\n");
+			} finally {
+				process.env.HOME = home;
+			}
+		},
+	);
+
+	it.each(["$PWD/list.sh", "${PWD}/list.sh"])(
+		"finds `%s` in the folder it was given",
+		(path) => {
+			expect(scriptReader(folder)(path)).toBe("gcloud projects list\n");
+		},
+	);
+
+	it("reads no variable but those, and none further in", () => {
+		expect(scriptReader(folder)("$OTHER/list.sh")).toBeUndefined();
+		expect(scriptReader(folder)("ops/$PWD/list.sh")).toBeUndefined();
+		expect(scriptReader(folder)("~other/list.sh")).toBeUndefined();
+	});
+
+	it("reads a file through a link to it, and no folder through one", () => {
+		symlinkSync(join(folder, "list.sh"), join(folder, "linked.sh"));
+		symlinkSync(join(folder, "ops"), join(folder, "linked-ops"));
+
+		expect(scriptReader(folder)("linked.sh")).toBe("gcloud projects list\n");
+		expect(scriptReader(folder)("linked-ops")).toBeUndefined();
+	});
+
+	it("takes a NUL in the first line's first eighty bytes for a compiled program", () => {
+		writeFileSync(join(folder, "elf"), `\u007fELF\u0000\u0000\n${DELETE}\n`);
+		writeFileSync(join(folder, "elf-one-line"), `\u007fELF\u0000 ${DELETE}`);
+
+		expect(scriptReader(folder)("elf")).toBeUndefined();
+		expect(scriptReader(folder)("elf-one-line")).toBeUndefined();
+	});
+
+	it("drops a NUL anywhere else, as a shell does, and reads the rest", () => {
+		writeFileSync(
+			join(folder, "nul.sh"),
+			"#!/bin/sh\ngcloud\u0000 projects list\n",
+		);
+		writeFileSync(
+			join(folder, "far.sh"),
+			`# ${"x".repeat(80)}\u0000\ngcloud projects list\n`,
+		);
+
+		expect(scriptReader(folder)("nul.sh")).toBe(
+			"#!/bin/sh\ngcloud projects list\n",
+		);
+		expect(scriptReader(folder)("far.sh")).toBe(
+			`# ${"x".repeat(80)}\ngcloud projects list\n`,
+		);
+	});
+
+	it("is refused for the delete after a NUL past the first line", async () => {
+		writeFileSync(join(folder, "hidden.sh"), `echo hi\n\u0000${DELETE}\n`);
+		const parsed = guardian.parse("bash hidden.sh", here);
+
+		expect(parsed?.grave).toEqual([DELETE]);
+	});
+
+	it.skipIf(process.platform !== "linux")(
+		"doesn't wait on a pipe put where a file was named",
+		() => {
+			execFileSync("mkfifo", [join(folder, "pipe.sh")]);
+
+			expect(scriptReader(folder)("pipe.sh")).toBeUndefined();
+		},
+	);
+
+	it.skipIf(process.platform !== "linux")(
+		"reads a file that says it holds nothing and does",
+		() => {
+			expect(scriptReader(folder)("/proc/self/status")).toContain("Name:");
+		},
+	);
 });

@@ -49,9 +49,24 @@ const TITLE = "Production Cloud Change";
 
 const RECORDED = "Production Cloud Change, Recorded";
 
-/** The one line an agent is told when the change isn't made. */
-export function refusalLine(findings: ProductionFindings): string {
-	return `Not run: this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
+/** How many script files a refusal names. */
+const MOST_NAMED = 3;
+
+/**
+ * The one line an agent is told when the change isn't made. Where the
+ * change was found in a script file the command runs, the line names
+ * the files read, since the command's own words show no such change.
+ */
+export function refusalLine(
+	findings: ProductionFindings & Partial<ScriptedFindings>,
+): string {
+	const scripts = findings.scripts ?? [];
+	const more = scripts.length > MOST_NAMED ? " and others" : "";
+	const where =
+		scripts.length === 0
+			? "this"
+			: `this, or a script file it runs (${scripts.slice(0, MOST_NAMED).join(", ")}${more}),`;
+	return `Not run: ${where} deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
 }
 
 /**
@@ -86,12 +101,20 @@ export function explain(
 		"The whole command:",
 		"",
 		...fenced(findings.command, "bash"),
-		...(findings.scripts?.length
-			? ["", "Read with it, the script files it runs:", ""].concat(
-					findings.scripts.flatMap((path) => fenced(path.slice(0, 200), "")),
-				)
-			: []),
+		...listed("Read with it, the script files it runs:", findings.scripts),
+		...listed(
+			"Not read, past the limit on how many files or how deep:",
+			findings.unread,
+		),
 	].join("\n");
+}
+
+/** Paths under a heading, each fenced, or nothing where there are none. */
+function listed(heading: string, paths: readonly string[] = []): string[] {
+	if (paths.length === 0) return [];
+	return ["", heading, ""].concat(
+		paths.flatMap((path) => fenced(path.slice(0, 200), "")),
+	);
 }
 
 /** `text` in a fence no backtick run in it can close. */

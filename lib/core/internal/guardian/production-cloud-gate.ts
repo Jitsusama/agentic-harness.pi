@@ -273,16 +273,20 @@ function namesRunOn(text: string, id: string): boolean {
  * project or only reads; else the projects and every cloud call that
  * isn't a read. Every call counts once a project is named, since `gcloud
  * config set project` in one command points a bare delete in the next at
- * it.
+ * it. `beside` holds the projects named in text read with the command,
+ * as a script file it runs, which count as named in it.
  */
 export function judgeProductionCloud(
 	command: string,
 	judgement: CloudJudgement,
+	beside: readonly string[] = [],
 ): ProductionFindings | null {
 	if (judgement.projects.length === 0) return null;
 	const calls = cloudCalls(command, judgement.budget);
 	if (calls.length === 0) return null;
-	const named = namedProjects(command, judgement.projects);
+	const named = [
+		...new Set([...beside, ...namedProjects(command, judgement.projects)]),
+	];
 	const pointedText = calls.flatMap((call) =>
 		pointedAt(call, judgement.ambient),
 	);
@@ -357,6 +361,21 @@ export function cloudCallReads(
 		program: call.program,
 		read: isRead(call),
 	}));
+}
+
+/**
+ * Whether a call this gate finds in `command` is a grave change,
+ * whatever project it reaches. A reader of a program's script asks it
+ * of the calls the script writes. Apart from `cloudCallReads`, since
+ * reading a call for what it deletes costs a door's budget more.
+ */
+export function hasGraveCloudCall(
+	command: string,
+	budget?: ReadBudget,
+): boolean {
+	return cloudCalls(command, budget).some(
+		(call) => !isRead(call) && isGrave(call, budget),
+	);
 }
 
 /** One cloud program's call: its program, its words after, as written. */
