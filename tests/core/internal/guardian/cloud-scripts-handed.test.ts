@@ -94,6 +94,10 @@ const FILES: Record<string, string> = {
 	"del.py": `import os\nos.system("${DELETE}")\n`,
 	"quiet.py": 'print("$1 compute instances delete x --project acme-prod")\n',
 	"hello.py": 'print("hello")\n',
+	"/srv/tools/hello.py": 'print("hello")\n',
+	"pyfirst.sh": 'bash -c "echo $1; python3 api.sh; bash api.sh"\n',
+	"again.sh":
+		'kubectl --context acme-prod apply -f app.yaml\n[ "$1" = again ] || ./again.sh again "$@"\n',
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -268,6 +272,12 @@ describe("a shell script handed words", () => {
 			"a wrapper a program is handed after, on the same words",
 			"./kc.sh delete ns x; python3 ./kc.sh delete ns x",
 			"exec kubectl --context acme-prod delete ns x",
+		],
+		// The round after that: a run read as it stands kept no kind.
+		[
+			"a shell's script a program is handed first, in a file read as it stands",
+			'bash pyfirst.sh "it\'s"',
+			API,
 		],
 		[
 			"a call between two apostrophes, a parameter with none past them",
@@ -628,6 +638,26 @@ describe("a folder a command changes to", () => {
 		);
 
 		expect(judged(`cd a; cd b; cd c; ${runs.join("; ")}`)).toBeNull();
+	});
+
+	it("reads a program's file once, whatever words and folders it is run with", () => {
+		const runs = Array.from(
+			{ length: 17 },
+			(_, at) => `python3 /srv/tools/hello.py day${at}`,
+		);
+		const reads = "bash /srv/tools/kc.sh get pods";
+
+		expect(
+			judged(`cd a; cd b; cd c; ${reads}; ${runs.join("; ")}; ${reads} -A`),
+		).toBeNull();
+	});
+
+	it("follows a file that runs itself as deep as files go, and leaves it at that", () => {
+		const found = judged("./again.sh web");
+
+		expect(found?.writes).toHaveLength(1);
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual([]);
 	});
 
 	it("takes as many runs as a file names, one at a time", () => {

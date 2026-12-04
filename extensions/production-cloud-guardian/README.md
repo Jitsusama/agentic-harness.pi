@@ -45,10 +45,12 @@ back ask first, and records the rest without stopping the work.
   most, where it started always among them. A shell script is
   read with the words it is handed in place of `"$@"`, `$*` and
   `$1` to `$9`, each filled in by the quoting it stands in, so
-  `./kc.sh delete ns x` is judged as the call it makes; a file
-  run with other words, or by another program, is read again,
-  and so is one that names a script, for each folder it is run
-  from, 128 readings at most. The file is read as it stands
+  `./kc.sh delete ns x` is judged as the call it makes; a
+  shell's file run with other words, or by another program, is
+  read again, and so is one that names a script, or a program
+  by its path, for each folder it is run from, 128 readings at
+  most. A program's file is read once, and a file that runs
+  itself four deep and no further. The file is read as it stands
   too, from each of those folders: that reading asks where the
   filled one hides a grave call, and where a run's words weren't
   filled in, past a limit or a million characters, every change
@@ -309,11 +311,17 @@ gets past. It also misses:
   seventeenth unread. A command's files are given sixteen
   million characters of reading between them: a file run with
   other words or by another program spends them again each
-  time, and one that names a script again for each folder it is
+  time, and one that names a script, or a program by its path
+  as `exec /usr/bin/kubectl` does, again for each folder it is
   run from, eight at most, as it stands and as its words make
   it, twice over where a quote has it read both ways, and past
   them a shell file that names no cloud program has the files
-  it runs unread, unsaid.
+  it runs unread, unsaid. A file that runs itself with one more
+  word each time is read four deep, and what the fifth run's
+  words would make of it is missed. The reading is bounded in
+  characters, not in time: a file built for it, a quarter of a
+  million characters run many times over with other words, can
+  hold a command for minutes before it is judged.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a
@@ -321,7 +329,11 @@ gets past. It also misses:
   since only a variable holding a cloud program is followed; a
   function called with words, `k() { kubectl "$@"; }` then
   `k delete ns x`; a `shift` or a `set --`, which are read
-  past; a default as in `${1:-x}`, the words in another
+  past; a run that only the reading as it stands finds, a word
+  of the command's having hidden it from the other, which is
+  read with none of the words the file gives it, so a
+  `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
+  default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
   the ninth, or an array built from them; an inner shell handed
   the words,

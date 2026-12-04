@@ -2,10 +2,9 @@
  * The script files a shell command runs, read into the production
  * cloud gate's judgement.
  *
- * The gate reads the words of a command. `bash deploy.sh` has none that
- * reach the cloud, so a delete inside the file ran unjudged: the gate
- * stopped a slip typed at a prompt and not the same slip saved first.
- * This finds the files a command runs and has the gate read them too:
+ * `bash deploy.sh` has no word that reaches the cloud, so a delete in
+ * the file ran unjudged: the gate stopped a slip typed at a prompt and
+ * not the same slip saved first. This reads the files a command runs:
  *
  * - a shell's script (`bash FILE`, `sh -eu FILE`, `source FILE`,
  *   `. FILE`) and a file run by its path (`./FILE`, `dir/FILE`) whose
@@ -422,19 +421,18 @@ interface ScriptsRead {
 
 /**
  * Every script `command` runs, and each a shell script among them
- * runs, the command's own first and theirs after, as far as
- * {@link DEEPEST} and {@link MOST_SCRIPTS} files go. A file run with
- * other words, or one that names a script and is run from another
- * folder, is read again, as far as {@link MOST_READ} readings, which
- * keep no file from its first. A file that can't be fetched spends
- * none of the files read; one past a limit is kept as unread. A shell
+ * runs, the command's own first, as far as {@link DEEPEST} and
+ * {@link MOST_SCRIPTS} files go. A shell's file run with other words,
+ * or one that names a script and is run from another folder, is read
+ * again, as far as {@link MOST_READ} readings, which keep no file
+ * from its first; a program's is read once. A file that can't be
+ * fetched spends none of the files read; one past a limit is kept as
+ * unread, but for a file's run of itself past the depth. A shell
  * script is read as its words make it ({@link handed}) and kept as it
  * stands beside that; where a run's words aren't filled in the file
- * is kept as unfilled, and so is each file it names. The scripts a
- * file names as it stands are read as they stand too, since a word
- * filled in may hide one. A file sourced with no words has those of
- * the script that sources it. One that can't be read within the
- * budget is kept as a program's, to be judged by its words.
+ * and each file it names is kept as unfilled. The scripts a file
+ * names as it stands are read so too, since a word filled in may
+ * hide one. One past the budget is kept as a program's.
  */
 function scriptsRead(
 	command: string,
@@ -454,7 +452,7 @@ function scriptsRead(
 	const looked = new Set<string>();
 	const texts = new Map<string, string>();
 	// The paths each file names as it stands, by its own; those runs,
-	// read so too; and readings that named no script, alike anywhere.
+	// read so too; and readings that are alike anywhere.
 	const names = new Map<string, Set<string>>();
 	const standing = new Set<ScriptRun>();
 	const alone = new Set<string>();
@@ -465,11 +463,15 @@ function scriptsRead(
 		for (const run of level) {
 			const known = found.paths.includes(run.path);
 			const plain = standing.has(run);
-			// A run read as it stands is another reading than one handed no words.
-			const what = plain ? `\0${run.path}` : runKey(run);
+			// A run read as it stands is another reading than one handed no
+			// words; a program's file (mere) reads alike whatever its words.
+			const how = runKey({ ...run, args: [] });
+			const what = plain ? `\0${how}` : runKey(run);
+			const mere = `\0\0${how}`;
 			const key = `${run.folder}\0${what}`;
 			const gone = looked.has(run.path) && !texts.has(run.path);
-			if (tried.has(key) || alone.has(what) || gone) continue;
+			const seen = tried.has(key) || alone.has(what) || alone.has(mere);
+			if (seen || gone) continue;
 			const past = known
 				? tried.size >= MOST_READ
 				: found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED;
@@ -516,13 +518,16 @@ function scriptsRead(
 				found.programs.push({ run, text: held });
 				// A shell's script past the budget: the scripts it runs are unread.
 				if (shell) left(run.path);
+				else alone.add(mere);
 			} else {
 				if (!plain) found.shell.push({ run, text: held });
 				if (!found.stands.has(run.path))
 					found.stands.set(run.path, { run, text: stands });
 				if (within.length === 0) alone.add(what);
 				// One at a time: a file may name more runs than a call takes.
-				for (const one of within) next.push(one);
+				// Its run of itself past the depth was read at each before.
+				for (const one of within)
+					if (depth < DEEPEST || one.path !== run.path) next.push(one);
 			}
 		}
 		level = next;
