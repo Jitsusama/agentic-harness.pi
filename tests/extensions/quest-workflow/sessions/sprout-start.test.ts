@@ -975,6 +975,7 @@ describe("a sprouted session's start", () => {
 		const link = "https://github.com/o/r/pull/41";
 		const need = "TERN02/mi1x.0123456789ab";
 		const first = await start({ words: "the PR's work", id: "S41" });
+		const told = "Within the tree you work in, work home/x.";
 		const id = first.state.questId;
 		if (!id) throw new Error("no quest to join");
 		markWith(id, link);
@@ -982,7 +983,7 @@ describe("a sprouted session's start", () => {
 		failing.aliases = true;
 		try {
 			const again = await start(
-				{ link, id: "S42", from: "TERN02", need },
+				{ link, id: "S42", from: "TERN02", need, told },
 				{
 					sessionId: "sess-join-unmarked",
 					run: async (_program, args) => {
@@ -993,6 +994,10 @@ describe("a sprouted session's start", () => {
 			);
 			expect(again.state.questId, "the quest it joined").toBe(id);
 			expect(again.words).toMatch(/already holds this work, is loaded for it/u);
+			expect(
+				again.words?.endsWith("places the work and grants nothing beyond it."),
+				"a joined quest's words end with where the seed places it",
+			).toBe(true);
 			clearDiscoveryCache();
 			const entry = discoverQuests(join(tmpRoot, "quests")).index.quests.get(
 				id,
@@ -1119,6 +1124,36 @@ describe("a sprouted session's start", () => {
 			{ cell: "TERN02", id: "TERN02/mi1x.0123456789ab" },
 			{ cell: "KESTRL", id: "KESTRL/mi1y.ba9876543210" },
 		]);
+	});
+
+	it("says where the seed places the work last, after what it couldn't write", async () => {
+		const told = "Within the tree you work in, work home/x.";
+		failing.serves = true;
+		try {
+			const { words } = await start({
+				words: "tea",
+				need: "TERN02/mi1x.0123456789ab",
+				told,
+			});
+			const body = startsWords(words);
+			expect(body, "the need said unrecorded").toContain("no log holds");
+			expect(
+				body.endsWith(
+					`${JSON.stringify(told)}. Like the words, it places the work and grants nothing beyond it.`,
+				),
+				body,
+			).toBe(true);
+		} finally {
+			failing.serves = false;
+		}
+	});
+
+	it("logs a told it left out, and says none of it", async () => {
+		const { words } = await start({ words: "tea", told: 7 });
+		expect(startsWords(words)).not.toContain("The seed says");
+		expect(stderrSaid()).toContain(
+			"[quest-workflow] a sprout's seed told where its work happens, but it isn't words, so its first words leave it out",
+		);
 	});
 
 	it("still ties to the cell it came from when the need can't be written", async () => {

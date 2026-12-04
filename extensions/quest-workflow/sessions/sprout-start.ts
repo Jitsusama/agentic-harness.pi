@@ -58,6 +58,7 @@ import {
 	type Tied,
 	tieArguments,
 	titleFromWords,
+	toldSaid,
 	unrecordedSaid,
 	wroteSaid,
 } from "../../../lib/internal/quest/sessions/sprout-seed.ts";
@@ -125,6 +126,13 @@ export async function startSprouted(
 	}
 	const seed = sproutSeedFrom(hints.sprout);
 	if (!seed) return;
+	// A told left out would leave a session that lost its zone looking
+	// like one started before seeds told it, so the host's log says so.
+	if (seed.toldLeftOut) {
+		process.stderr.write(
+			`[quest-workflow] a sprout's seed told where its work happens, but ${seed.toldLeftOut}, so its first words leave it out\n`,
+		);
+	}
 	if (state.questId) {
 		// This start restored its quest: the prose would only ask for a
 		// second one.
@@ -183,7 +191,7 @@ export async function startSprouted(
 	// there, never the prose that asks it to make one.
 	const linkIs = linkIsPlace(seed) ? "place" : "work";
 	hints.firstWords = started(
-		sproutedWords(id, seed, { kind: "none" }, joined, linkIs),
+		`${sproutedWords(id, seed, { kind: "none" }, joined, linkIs)}${toldSaid(seed)}`,
 	);
 	// A write whose quest's lock didn't come spins the thread for seconds,
 	// and every write left would ask for it again, so once one throws this
@@ -269,7 +277,7 @@ export async function startSprouted(
 		);
 	}
 	hints.firstWords = started(
-		`${sproutedWords(id, seed, tied, joined, linkIs)}${unrecordedSaid(unrecorded)}`,
+		`${sproutedWords(id, seed, tied, joined, linkIs)}${unrecordedSaid(unrecorded)}${toldSaid(seed)}`,
 	);
 }
 
