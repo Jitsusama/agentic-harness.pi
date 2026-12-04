@@ -46,9 +46,14 @@ describe("what a room may have a fetching program send above the project", () =>
 		// `--get` puts data in the address; a form is still sent.
 		[["curl", "-G", "-F", "a=b", FOLDER]],
 		[["curl", "-G", "-d", "a=b", "-X", "POST", FOLDER]],
-		// A header read from a file may be the one below.
-		[["curl", "-H", "@headers.txt", FOLDER]],
-		[["curl", "--header", " @headers.txt", FOLDER]],
+		// What --get puts in the address may ask there for another
+		// method, by its words or from a file.
+		[["curl", "-G", "-d", "%24httpMethod=DELETE", FOLDER]],
+		[["curl", "--get", "--data", "a=b&X-HTTP-Method-Override=DELETE", FOLDER]],
+		[["curl", "-G", "--data-urlencode", "_method=delete", FOLDER]],
+		[["curl", "-G", "--data-urlencode", "_method@m.txt", FOLDER]],
+		[["curl", "-G", "-d", "@query.txt", FOLDER]],
+		[["curl", "-G", "--data-binary", "@query.txt", FOLDER]],
 		// Google takes the method a header names for the one sent.
 		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER]],
 		[["curl", "--header", "x-http-method-override:PATCH", FOLDER]],
@@ -102,6 +107,13 @@ describe("what a room may have a fetching program send above the project", () =>
 		["https://www.googleapis.com/groups/v1/groups/g@example.com"],
 		[`${RESOURCES}/tagBindings`],
 		[`${RESOURCES}/tagHolds`],
+		// A service whose every write stands above, behind any front.
+		["https://cloudidentity.mtls.googleapis.com/v1/groups/x"],
+		["https://admin.mtls.googleapis.com/x"],
+		["https://cloudidentity.us-central1.rep.googleapis.com/v1/groups/x"],
+		["https://cloudidentity-ep.p.googleapis.com/v1/groups/x"],
+		["https://content-admin.mtls.googleapis.com/x"],
+		["https://admin.clients6.google.com/x"],
 		// The same people and groups by Google's older address.
 		["https://www.googleapis.com/admin/directory/v1/groups"],
 		["https://WWW.googleapis.com//ADMIN/directory/v1/users/u"],
@@ -298,6 +310,12 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "-d", "{}", "https://content-x.example.com/v3/folders/1"]],
 		// A method named in the address of a project's own thing.
 		[["curl", `${RESOURCES}/projects/dev-x?$httpMethod=DELETE`]],
+		// A service whose name only begins the same.
+		[["curl", "-d", "{}", "https://administration.googleapis.com/v1/x"]],
+		[["curl", "-d", "{}", "https://x.admin.example.com/v1/x"]],
+		// What --get puts in the address, asking for nothing.
+		[["curl", "-G", "-d", "filter=httpMethod=x", FOLDER]],
+		[["curl", "-G", "-d", "x_method=1", FOLDER]],
 		// A read of what stands above, however it is written.
 		[["curl", FOLDER]],
 		[["curl", "-X", "GET", FOLDER]],

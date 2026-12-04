@@ -205,7 +205,9 @@ follows a redirect only with `--proto =https`, wget is written with
 `--max-redirect=0`, and httpie and xh follow none. wget is written
 with `--no-netrc` and httpie and xh with `--ignore-netrc` as the
 call's last word, since each signs a call with what home's `.netrc`
-holds for its host, or for any host. kubectl's `-f`, helm's chart and `--repo`, and `gh api`
+holds for its host, or for any host. None is given a `Host` header,
+which a server may go by whatever host the address names, and curl
+reads no header from a file. kubectl's `-f`, helm's chart and `--repo`, and `gh api`
 are held to the same wherever a word of theirs holds an address, and
 an image tool to a registry that is none of home's. kubectl, helm
 and gh follow a redirect wherever it leads and can't be told not to,

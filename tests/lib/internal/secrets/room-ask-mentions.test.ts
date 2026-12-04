@@ -358,6 +358,24 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			],
 			"--description=a,organizations/1",
 		],
+		// A number, and then what ends a name.
+		[["gcloud", "logging", "sinks", "delete", "folders/5:x"], "folders/5:x"],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1?x"],
+			"organizations/1?x",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1#x"],
+			"organizations/1#x",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1 "],
+			"organizations/1 ",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "folders/1\n/sinks/s"],
+			"folders/1\n/sinks/s",
+		],
 		// A folder of the room's own named by a number is written
 		// with ./ first.
 		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
@@ -501,6 +519,8 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["gcloud", "functions", "deploy", "fn", "--source=Folders/fn"]],
 		[["gcloud", "builds", "submit", "--source=organizations/x"]],
 		[["gcloud", "storage", "cp", "folders/5x/a", "gs://bucket/"]],
+		[["gcloud", "storage", "cp", "folders/5.txt", "gs://bucket/"]],
+		[["gcloud", "storage", "cp", "folders/5-a/b", "gs://bucket/"]],
 		// A file of the room's own, written so.
 		[["gcloud", "storage", "cp", "./folders/5", "gs://bucket/x"]],
 		[["gcloud", "builds", "submit", "--source=./organizations/x"]],
