@@ -48,7 +48,7 @@ describe("the holds a store owes the record of holds", () => {
 			written.push(...entries);
 		});
 
-		expect(took, "the record took them").toBe(true);
+		expect(took).toBe("recorded");
 		expect(written).toEqual([leavingHold(fact.id)]);
 		expect(await leaving.owed(scope)).toEqual([]);
 	});
@@ -60,7 +60,7 @@ describe("the holds a store owes the record of holds", () => {
 
 		const took = await recordOwed(leaving, QUEST, async () => false);
 
-		expect(took, "the record didn't take them").toBe(false);
+		expect(took).toBe("record unwritten");
 		expect(await leaving.owed(scope)).toEqual([
 			{ id: fact.id, reason: "credential" },
 		]);
@@ -75,11 +75,13 @@ describe("the holds a store owes the record of holds", () => {
 			throw new Error("no disk");
 		});
 
-		expect(took, "the record didn't take them").toBe(false);
+		expect(took).toBe("record unwritten");
 		expect(await leaving.owed(scope)).toHaveLength(1);
 	});
 
-	it("are said unwritten, the record unasked, where the store can't say what it owes", async () => {
+	// The second round on #2767, B: this and a record that refused
+	// answered alike, so the record was said unwritable unasked.
+	it("are said unread, the record unasked, where the store can't say what it owes", async () => {
 		await heldFact();
 		vi.spyOn(leaving, "owed").mockRejectedValueOnce(new Error("SQLITE_BUSY"));
 		let asked = 0;
@@ -88,7 +90,7 @@ describe("the holds a store owes the record of holds", () => {
 			asked += 1;
 		});
 
-		expect(took, "nothing was written").toBe(false);
+		expect(took).toBe("store unread");
 		expect(asked).toBe(0);
 	});
 
@@ -102,7 +104,7 @@ describe("the holds a store owes the record of holds", () => {
 
 		const took = await recordOwed(leaving, QUEST, async () => undefined);
 
-		expect(took, "the record took them").toBe(true);
+		expect(took).toBe("recorded");
 		expect(await leaving.owed(scope)).toEqual([
 			{ id: fact.id, reason: "credential" },
 		]);
@@ -120,7 +122,7 @@ describe("the holds a store owes the record of holds", () => {
 			asked += 1;
 		});
 
-		expect(took, "nothing was owed").toBe(true);
+		expect(took).toBe("recorded");
 		expect(asked).toBe(0);
 	});
 
