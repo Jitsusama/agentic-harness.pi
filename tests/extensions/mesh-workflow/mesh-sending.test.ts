@@ -18,6 +18,7 @@ import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	fixture,
 	fromElsewhere,
+	goneFrom,
 	judging,
 	noNode,
 	onQuest,
@@ -45,19 +46,6 @@ function holding(
 		busy: false,
 		at,
 	});
-}
-
-/**
- * The node's record that the session going by `address` on `link` went
- * at `at`, in ms, as its claims folder keeps it.
- */
-function goneFrom(link: string, address: string, at: number) {
-	writeFileSync(
-		join(fixture.root, "claims", `${link}.gone`),
-		JSON.stringify({
-			s1: { at, presence: { addresses: [address], machine: link } },
-		}),
-	);
 }
 
 describe("sending", () => {
