@@ -56,6 +56,57 @@ const CALLERS_FOLDER = /^(["']?)(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`)\1$/;
 /** A word that names the caller's folder some other way, as `"$PWD"/` or `$(pwd -P)`. */
 const NAMES_CALLERS = /\$\{?PWD\b|\bpwd\b|^~\+/;
 
+/**
+ * What bwrap gives as a folder outside where the shell's folder is in
+ * doubt and the folder is relative: one only the shell could name, which
+ * the refusal reads as in World (round 000008 on #2776, C).
+ */
+export const UNKNOWN_FOLDER = "<a folder only the shell can name>";
+
+/** bwrap's own root, which it reads a relative inside and `--chdir` from. */
+const ROOT: Standing = { folder: "/" };
+
+/**
+ * bwrap's options that take no value (bwrap 0.13.1's manual); every
+ * other option takes one, but those in {@link TAKES_TWO} and
+ * {@link TAKES_THREE}.
+ */
+const TAKES_NONE: ReadonlySet<string> = new Set([
+	"--as-pid-1",
+	"--assert-userns-disabled",
+	"--clearenv",
+	"--die-with-parent",
+	"--disable-userns",
+	"--help",
+	"--level-prefix",
+	"--new-session",
+	"--share-net",
+	"--version",
+]);
+
+/**
+ * bwrap's own words, from `words` past its name up to the program it
+ * runs, so an option of that program, as `env --chdir`'s, is never read
+ * as bwrap's (round 000013 on #2779, B).
+ */
+export function bwrapOwnWords(words: readonly string[]): readonly string[] {
+	let index = 0;
+	while (index < words.length) {
+		const word = words[index] ?? "";
+		if (word === "--") return words.slice(0, index + 1);
+		if (!word.startsWith("-")) break;
+		index += 1 + valuesOf(word);
+	}
+	return words.slice(0, Math.min(index, words.length));
+}
+
+/** How many words bwrap's option `word` takes. */
+function valuesOf(word: string): number {
+	if (TAKES_THREE.has(word)) return 3;
+	if (TAKES_TWO.has(word)) return 2;
+	return TAKES_NONE.has(word) || word.startsWith("--unshare-") ? 0 : 1;
+}
+
 /** A mount: the folders outside it shows at one folder inside. */
 interface Mount {
 	readonly outsides: readonly string[];
@@ -73,26 +124,129 @@ interface Mount {
  * holding it, since over-refusing is the safe way to fail (round 000001
  * on #2772, A and C). Such a mount never ends the walk: the mounts
  * before it are read too, down to the last one that surely holds it, and
- * every folder they show is given (round 000005 on #2775, A). A relative
- * folder outside is read from where bwrap was started (C).
+ * every folder they show is given (round 000005 on #2775, A).
+ *
+ * bwrap 0.13.1, run on optimus on 4 December, reads a relative folder
+ * outside from where it was started (round 000005 on #2775, C), and a
+ * relative inside or `--chdir` from its own root. With no `--chdir`,
+ * where it can't go to where it was started, as where no mount holds it
+ * or the folder isn't in the mount's source, it runs in its `HOME`, or at
+ * its root where that isn't there; so the mounts holding its `HOME` are
+ * always read too (round 000008 on #2776, D; round 000013 on #2779, D).
+ * Its `HOME` is `homeInside`, as `HOME=/h bwrap` sets it, unless its own
+ * `--setenv HOME` says another (E).
  */
 export function bwrapFolder(
 	words: readonly string[],
 	standing: Standing | undefined,
 	home: string | undefined,
+	homeInside: string | undefined = home,
 ): readonly string[] {
-	const said = words.includes("--chdir")
-		? words[words.lastIndexOf("--chdir") + 1]
-		: undefined;
-	const at = said === undefined ? standing : standingAt(said, standing, home);
-	const outside = (folder: string): string => outsideFrom(folder, standing);
+	return [
+		...new Set(
+			runsIn(bwrapOwnWords(words), standing, home, homeInside).flatMap(
+				({ walk, at, callers }) => throughMounts(walk, at, callers),
+			),
+		),
+	];
+}
+
+/**
+ * Where a wrapper run inside bwrap, given `words` past bwrap's name,
+ * moves its program to `folder`, outside: a relative folder from each
+ * place bwrap may run it, read through bwrap's mounts (round 000005 on
+ * #2775, E; round 000013 on #2779, B).
+ */
+export function bwrapInnerFolder(
+	words: readonly string[],
+	folder: string,
+	standing: Standing | undefined,
+	home: string | undefined,
+	homeInside: string | undefined = home,
+): readonly string[] {
+	const places = runsIn(bwrapOwnWords(words), standing, home, homeInside);
+	return [
+		...new Set(
+			places.flatMap(({ walk, at }) =>
+				throughMounts(walk, standingAt(folder, standing, home, at)),
+			),
+		),
+	];
+}
+
+/** A place inside bwrap where it may run its program. */
+interface Place {
+	readonly walk: Walk;
+	readonly at: Standing | undefined;
+	/** Whether `at` is the caller's own folder, which `"$PWD"` names. */
+	readonly callers: boolean;
+}
+
+/**
+ * Each place inside bwrap, given only its own words, may run its
+ * program: its `--chdir`, or else where it was started and its `HOME`.
+ */
+function runsIn(
+	own: readonly string[],
+	standing: Standing | undefined,
+	home: string | undefined,
+	homeInside: string | undefined,
+): readonly Place[] {
+	const walk = { mounts: [...mountsOf(own)].reverse(), standing, home };
+	// A `--chdir` no mount holds runs there, which reading the option as
+	// any wrapper's folder option already gives.
+	const said = lastAfter(own, ["--chdir"]);
+	if (said !== undefined)
+		return [
+			{ walk, at: standingAt(said, standing, home, ROOT), callers: false },
+		];
+	const homeSet = lastAfter(own, ["--setenv", "HOME"]) ?? homeInside;
+	return [
+		{ walk, at: standing, callers: true },
+		...(homeSet === undefined
+			? []
+			: [
+					{
+						walk,
+						at: standingAt(homeSet, standing, home, ROOT),
+						callers: false,
+					},
+				]),
+	];
+}
+
+/** What a walk over bwrap's mounts reads them against. */
+interface Walk {
+	/** The mounts, last first. */
+	readonly mounts: readonly Mount[];
+	/** Where bwrap was started. */
+	readonly standing: Standing | undefined;
+	readonly home: string | undefined;
+}
+
+/**
+ * The folders outside that `at`, inside, may be: those of each mount in
+ * doubt, down to the last mount that surely holds it. A mount onto the
+ * caller's folder holds it wherever that is, when `callers` says `at` is
+ * the caller's own folder. A folder below one only the shell can name is
+ * one only the shell can name (round 000013 on #2779, A).
+ */
+function throughMounts(
+	walk: Walk,
+	at: Standing | undefined,
+	callers = false,
+): readonly string[] {
+	const outside = (folder: string): string =>
+		outsideFrom(folder, walk.standing);
+	const below = (folder: string, rest: string): string => {
+		const top = outside(folder);
+		return top === UNKNOWN_FOLDER ? top : `${top}${rest}`;
+	};
 	const mayHold: string[] = [];
-	for (const mount of [...mountsOf(words)].reverse()) {
-		// A mount onto the caller's folder holds where a bwrap with no
-		// `--chdir` runs, wherever that is.
-		if (said === undefined && CALLERS_FOLDER.test(mount.inside))
+	for (const mount of walk.mounts) {
+		if (callers && CALLERS_FOLDER.test(mount.inside))
 			return [...mayHold, ...mount.outsides.map(outside)];
-		const inside = standingAt(mount.inside, standing, home);
+		const inside = standingAt(mount.inside, walk.standing, walk.home, ROOT);
 		if (inside === undefined || at === undefined) continue;
 		if ("doubt" in inside || "doubt" in at) {
 			mayHold.push(...mount.outsides.map(outside));
@@ -102,23 +256,34 @@ export function bwrapFolder(
 		if (rest !== undefined)
 			return [
 				...mayHold,
-				...mount.outsides.map((folder) => `${outside(folder)}${rest}`),
+				...mount.outsides.map((folder) => below(folder, rest)),
 			];
 	}
-	// A `--chdir` no mount holds runs there, which reading the option as
-	// any wrapper's folder option already gives.
 	return mayHold;
+}
+
+/** The word after the last run of `option`'s words, if any. */
+function lastAfter(
+	words: readonly string[],
+	option: readonly string[],
+): string | undefined {
+	for (let index = words.length - option.length - 1; index >= 0; index--) {
+		if (option.every((word, at) => words[index + at] === word))
+			return words[index + option.length];
+	}
+	return undefined;
 }
 
 /**
  * A folder outside as bwrap, started at `standing`, opens it: a relative
- * one from there, and as it is written where that is in doubt, for the
- * refusal to judge by its words.
+ * one from there, and one only the shell can name where that is in
+ * doubt.
  */
 function outsideFrom(folder: string, standing: Standing | undefined): string {
-	if (standing === undefined || "doubt" in standing) return folder;
+	if (standing === undefined) return folder;
 	const bare = folder.replace(/^(["'])(.*)\1$/, "$2");
 	if (/^[/~$`]/.test(bare)) return folder;
+	if ("doubt" in standing) return UNKNOWN_FOLDER;
 	return posix.resolve(standing.folder, bare);
 }
 
@@ -144,17 +309,21 @@ function mountsOf(words: readonly string[]): readonly Mount[] {
 }
 
 /**
- * The folder `word` names from `standing`, with `~` and `$HOME` read
- * from `home` and trailing slashes dropped; in doubt where the shell
- * alone could say, as `"$PWD"/` and `~/$T` leave it.
+ * The folder `word` names, a relative one from `from` and the caller's
+ * own as `standing`, with `~` and `$HOME` read from `home` and trailing
+ * slashes dropped; in doubt where the shell alone could say, as `"$PWD"/`
+ * and `~/$T` leave it, and where nothing is left once unquoted, as a
+ * quoted word with a space in it reaches here (round 000008 on #2776, B).
  */
 export function standingAt(
 	word: string,
 	standing: Standing | undefined,
 	home: string | undefined,
+	from: Standing | undefined = standing,
 ): Standing | undefined {
 	const bare = word.replace(/^(["'])(.*)\1$/, "$2");
 	if (CALLERS_FOLDER.test(word)) return standing ?? { doubt: true };
+	if (bare === "") return { doubt: true };
 	const homed =
 		home === undefined
 			? bare
@@ -164,9 +333,9 @@ export function standingAt(
 	if (NAMES_CALLERS.test(homed) || /[$`~"']/.test(homed))
 		return { doubt: true };
 	if (homed.startsWith("/")) return { folder: posix.resolve(homed) };
-	if (standing === undefined) return undefined;
-	if ("doubt" in standing) return standing;
-	return { folder: posix.resolve(standing.folder, homed) };
+	if (from === undefined) return undefined;
+	if ("doubt" in from) return from;
+	return { folder: posix.resolve(from.folder, homed) };
 }
 
 /**
