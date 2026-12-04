@@ -624,6 +624,9 @@ describe("the rows that hold gcloud to reads above the project", () => {
 				)
 				.map((word) => [...row.at, word].join(" ")),
 		);
-		expect(loose).toEqual([]);
+		expect({ rows: rows.length > 30, loose }).toEqual({
+			rows: true,
+			loose: [],
+		});
 	});
 });

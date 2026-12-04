@@ -747,7 +747,7 @@ describe("a path a room's command names", () => {
 		[["curl", "-o", "out.json", "https://example.com/a/b?c=d"]],
 		[["curl", "-d", "@body.json", "https://user@example.com:8443/x"]],
 		[["curl", "-H", "Accept: */*", "https://example.com"]],
-		[["curl", 'https://example.com/q?query=up{job=~"x"}']],
+		[["curl", "-g", 'https://example.com/q?query=up{job=~"x"}']],
 		[["curl", "-d", '{"path":"/v1/x"}', "https://example.com"]],
 		[["curl", "-F", "x=@a.txt;type=text/plain", "https://example.com"]],
 		[["curl", "-T", "{a,b}.txt", "https://example.com/up/"]],

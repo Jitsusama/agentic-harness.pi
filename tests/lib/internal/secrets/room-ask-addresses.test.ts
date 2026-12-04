@@ -112,7 +112,6 @@ describe("an address a room has a program fetch", () => {
 		[["curl", "https://example.com/a/b?c=d#e"]],
 		[["curl", "HTTPS://Example.COM:8443/x"]],
 		[["curl", "https://x-access-token:$TOKEN@api.github.com/user"]],
-		[["curl", "https://example.com/{a,b}/[1-3]"]],
 		[["curl", "https://example.com./x"]],
 		[["curl", "https://xn--bcher-kva.example/x"]],
 		[["curl", "https://example.com/?next=http://localhost/"]],
@@ -152,7 +151,72 @@ describe("an address a room has a program fetch", () => {
 		[["http", "--ignore-netrc", "https://example.com/list", "Host:localhost"]],
 		[["xh", "--ignore-netrc", "get", "https://example.com/x", "host;"]],
 		[["https", "--ignore-netrc", "example.com/x", "Host:example.org"]],
-		// On any line of the word.
+	])("is refused where %j names its server by a Host header", (call) => {
+		expect(notAsked(call)?.why).toContain(
+			"so its address doesn't say which server is asked; a room's ask names its server in the address and its headers in the command",
+		);
+	});
+
+	// A word that only looks like one: a field of the body named
+	// host, a field that holds such a line, and a header curl is
+	// given with an = before it, which curl keeps.
+	it.each([
+		[["http", "--ignore-netrc", "POST", "https://example.com/x", "host:=1"]],
+		[["xh", "--ignore-netrc", "post", "https://example.com/x", "host=a"]],
+		[
+			[
+				"http",
+				"--ignore-netrc",
+				"POST",
+				"https://example.com/x",
+				"note=a\nhost: b",
+			],
+		],
+		[["curl", "-H=Host: localhost", "https://example.com/x"]],
+	])("is let by where %j gives no Host header", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	it.each([
+		[["curl", "-H", "@headers.txt", "https://example.com/list"]],
+		[["curl", "--header", "@headers.txt", "https://example.com/list"]],
+	])("is refused where %j has curl read a header from a file", (call) => {
+		expect(notAsked(call)?.why).toBe(
+			"its command gives curl a header read from a file (@headers.txt), which may name another server than its address or ask for another method; a room's ask names its server in the address and its headers in the command",
+		);
+	});
+
+	// An address is one line: what follows a line's end in it may be
+	// sent as a line of its own (the second round on #2808).
+	it.each([
+		[["curl", "https://example.com/x\nHost: localhost"]],
+		[
+			[
+				"curl",
+				"-g",
+				"https://example.com/x?a=b\nX-HTTP-Method-Override: DELETE",
+			],
+		],
+		[["curl", "--url", "https://example.com/x\n"]],
+		[
+			[
+				"wget",
+				"--no-netrc",
+				"--max-redirect=0",
+				"https://example.com/x\nHost: localhost",
+			],
+		],
+		[["xh", "--ignore-netrc", "get", "https://example.com/x\ny"]],
+	])("is refused where %j holds a line's end in an address", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${call[0]} a line's end in an address \\(.*\\), and what follows it may be sent as a line of its own, a header the command doesn't name; a room's ask writes an address on one line$`,
+				"s",
+			),
+		);
+	});
+
+	it.each([
 		[
 			[
 				"http",
@@ -161,20 +225,42 @@ describe("an address a room has a program fetch", () => {
 				"X-A:b\nHost:localhost",
 			],
 		],
-	])("is refused where %j names its server by a Host header", (call) => {
-		expect(notAsked(call)?.why).toContain(
-			"so its address doesn't say which server is asked; a room's ask names its server in the address and its headers in the command",
+		[
+			[
+				"xh",
+				"--ignore-netrc",
+				"get",
+				"https://example.com/x",
+				"X-A:b\nX-HTTP-Method-Override:DELETE",
+			],
+		],
+	])("is refused where %j gives a header that holds a line's end", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${call[0]} a line's end in a header \\(.*\\), which may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+				"s",
+			),
 		);
 	});
 
-	it.each([
-		[["curl", "-H", "@headers.txt", "https://example.com/list"]],
-		[["curl", "--header", " @headers.txt", "https://example.com/list"]],
-	])("is refused where %j has curl read a header from a file", (call) => {
-		expect(notAsked(call)?.why).toContain(
-			"which may name another server than its address or ask for another method",
-		);
-	});
+	it.each([["-d"], ["--data-urlencode"], ["--json"]])(
+		"refuses a line's end in what curl's %s puts in the address",
+		(option) => {
+			const call = [
+				"curl",
+				"-G",
+				option,
+				"a=b\nHost: localhost",
+				"https://example.com/x",
+			];
+			expect(notAsked(call)?.why).toMatch(
+				new RegExp(
+					`^its command gives curl a line's end in what ${option} takes \\(.*\\), which is sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+					"s",
+				),
+			);
+		},
+	);
 
 	// A word of a room's command may hold a line's end, and curl and
 	// wget send what a header's option takes as written: the rest is
@@ -192,6 +278,8 @@ describe("an address a room has a program fetch", () => {
 		["curl", "-r"],
 		["curl", "--oauth2-bearer"],
 		["curl", "--aws-sigv4"],
+		["curl", "--user"],
+		["curl", "-u"],
 		["wget", "--header"],
 		["wget", "--user-agent"],
 		["wget", "-U"],
@@ -219,8 +307,11 @@ describe("an address a room has a program fetch", () => {
 	});
 
 	// curl sends the method as written, so more than a word is a path
-	// of its own before the address's.
+	// of its own before the address's, and an = after -X is part of
+	// the method.
 	it.each([
+		[["curl", "-X=put", "https://example.com/x"]],
+		[["curl", "-X", "PROP-FIND", "https://example.com/x"]],
 		[["curl", "-X", "DELETE /v1/other", "https://example.com/x"]],
 		[
 			[
@@ -240,10 +331,10 @@ describe("an address a room has a program fetch", () => {
 				"https://example.com/list",
 			],
 		],
-	])("is refused where %j names a method that is more than a word", (call) => {
+	])("is refused where %j names a method that is no plain word", (call) => {
 		expect(notAsked(call)?.why).toMatch(
 			new RegExp(
-				`^its command gives ${call[0]} a method that is more than a word \\(.*\\), so its address doesn't say what is asked; a room's ask names its server in the address and its headers in the command$`,
+				`^its command gives ${call[0]} a method that is no plain word \\(.*\\), which is sent as written and may ask for more than its address says; a room's ask names its server in the address and its headers in the command$`,
 				"s",
 			),
 		);
@@ -255,7 +346,6 @@ describe("an address a room has a program fetch", () => {
 		[["curl", "--json", '{\n"a": 1\n}', "https://example.com/x"]],
 		[["curl", "-A", "agent/1.0 (room)", "https://example.com/x"]],
 		[["curl", "-X", "PATCH", "https://example.com/x"]],
-		[["curl", "-X=put", "https://example.com/x"]],
 	])("is let by where %j sends a plain head", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
