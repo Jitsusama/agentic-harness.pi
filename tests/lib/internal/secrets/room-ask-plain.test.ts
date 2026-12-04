@@ -206,7 +206,6 @@ describe("a command that runs a shell", () => {
 		[["timeout", "9", "sh", "-c", "gh release list"], "sh"],
 		[["sh", "-c", "sh -c 'gh release list'"], "sh"],
 		[["sh", "-c", "timeout 9 bash release.sh"], "bash"],
-		[["kubectl", "exec", "pod", "--", "sh"], "sh"],
 		[["watch", "/run/current-system/sw/bin/g? release list"], "watch"],
 		[["ssh", "host", "gh release list"], "ssh"],
 		[["script", "-c", "gh release list"], "script"],
@@ -219,12 +218,28 @@ describe("a command that runs a shell", () => {
 		[["env", "--split-string=sh -c 'gh release list'"], "env"],
 		[["env", "GIT_SSH_COMMAND=x", "git", "ls-remote", "origin"], "env"],
 		[["/usr/bin/env", "gh", "release", "list"], "env"],
-		// The same round, H: the why says only that the word is there.
-		[["gh", "release", "create", "v1", "--title", "fish"], "fish"],
 	])(
 		"is refused where %j names what may run its other words as a script",
 		(argv, name) => {
 			expect(reachesProduction(argv, { projects })).toBe(named(name));
+		},
+	);
+
+	// The round on #2785, C: these are a listed program's own calls,
+	// which the door says so of and lets by (room-ask-mentions.test.ts).
+	// Only a caller that doesn't say so takes a word of one for a
+	// program's name; the why then says only that the word is there
+	// (the round on #2743, H).
+	it.each([
+		[["kubectl", "exec", "pod", "--", "sh"], "sh"],
+		[["gh", "release", "create", "v1", "--title", "fish"], "fish"],
+	])(
+		"takes a word of %j for a program's name only where the call isn't said to be a listed program's",
+		(argv, name) => {
+			expect(reachesProduction(argv, { projects })).toBe(named(name));
+			expect(
+				reachesProduction(argv, { projects }, "SECRET", true),
+			).toBeUndefined();
 		},
 	);
 

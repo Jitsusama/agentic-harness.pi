@@ -577,6 +577,7 @@ function optionApart(call: CloudCallFound): boolean {
 function builtNaming(
 	argv: readonly string[],
 	projects: readonly ProductionProject[],
+	listed: boolean,
 ): string | undefined {
 	const tokens = argv.flatMap((word) =>
 		readPast(word)
@@ -585,7 +586,7 @@ function builtNaming(
 			.split(/\s+/),
 	);
 	for (const token of tokens) {
-		const pattern = patternOf(token);
+		const pattern = listed ? undefined : patternOf(token);
 		const matched = pattern
 			? TOOLS_LONGEST_FIRST.find((tool) => pattern.test(tool))
 			: undefined;
@@ -595,7 +596,7 @@ function builtNaming(
 			return "its command makes more words from a list or a range than are read";
 		}
 		if (made.length === 1 && made[0] === token) continue;
-		const tool = namingsIn(made)[0]?.tool;
+		const tool = listed ? undefined : namingsIn(made)[0]?.tool;
 		if (tool) return `its command names ${tool} by a list or a range`;
 		if (projectNamings(made, projects).length > 0) {
 			return "its command names a production project by a list or a range";
@@ -622,18 +623,28 @@ function builtNaming(
  * named plainly anywhere but among the words given to the call. A
  * read, and a call that reaches no production project, are let
  * through.
+ *
+ * Where the command's one call is `listed`, a program a room may ask
+ * for held to its own words (room-ask-programs.ts), a cloud tool or a
+ * program that runs its words is not sought by its name among them:
+ * such a call runs none of its words, so a name there is a mention
+ * and no call. Until 4 December `gh api repos/docker/cli`, a comment
+ * that said kubectl and an address under registry.terraform.io were
+ * each refused for it. A production project is still sought in every
+ * word.
  */
 export function reachesProduction(
 	argv: readonly string[],
 	judged: CloudJudgement,
 	given = "SECRET",
+	listed = false,
 ): string | undefined {
 	const command = commandOf(argv);
-	const tool = toolUnread(argv);
+	const tool = listed ? undefined : toolUnread(argv);
 	if (tool) {
 		return `its command names ${tool} where what it would do can't be read`;
 	}
-	const built = builtNaming(argv, judged.projects);
+	const built = builtNaming(argv, judged.projects, listed);
 	if (built) return `${built}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
 	if (namings.some((naming) => !naming.plain)) {
@@ -643,17 +654,20 @@ export function reachesProduction(
 	if (judgeProductionCloud(command, judged)) {
 		return "its command would change a production project";
 	}
-	const shell = shellUnread(argv, given);
+	const shell = shellUnread(argv, given, listed);
 	if (shell) return `${shell}, so what it would do can't be read`;
 	const calls = cloudCallsFound(command);
 	const [call] = calls;
-	if (call) {
-		if (calls.length > 1 || !standsAlone(argv, call.program, given)) {
-			return `its command runs ${call.program} as more than its one plain call, so what it would do can't be read`;
-		}
-		if (optionApart(call)) {
-			return `its command writes an option apart from its value in ${call.program}'s call, so what it would do can't be read`;
-		}
+	const own = call !== undefined && standsAlone(argv, call.program, given);
+	// A listed call runs none of its words, so a call the guard reads
+	// among them is a mention, or a program's in a pod (`kubectl exec
+	// pod -- helm ls`): judged above for what it would change all the
+	// same, and held to no shape.
+	if (call && !listed && (calls.length > 1 || !own)) {
+		return `its command runs ${call.program} as more than its one plain call, so what it would do can't be read`;
+	}
+	if (call && own && optionApart(call)) {
+		return `its command writes an option apart from its value in ${call.program}'s call, so what it would do can't be read`;
 	}
 	const unread = fetchUnread(argv);
 	if (unread) return `${unread}, so what it would do can't be read`;

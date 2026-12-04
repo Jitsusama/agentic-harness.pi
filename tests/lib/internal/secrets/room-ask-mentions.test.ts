@@ -1,0 +1,273 @@
+/**
+ * An ask from another machine whose words only name a cloud tool or a
+ * program that runs its words: where the command's one call is a
+ * listed program's, held to its own words, a name among them is a
+ * mention and no call. Until 4 December each was refused unseen, so a
+ * room could ask gh nothing of a repository named for docker.
+ */
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	type Filing,
+	fileRoomAsk,
+} from "../../../../lib/internal/secrets/room-ask.ts";
+
+/** What an ask is refused with once the guard has let it by: no daemon is here to answer. */
+const LET_BY =
+	"refused before it reached Joel: nothing answers asks on the machine it was sent to";
+
+let runtime: string;
+beforeEach(() => {
+	runtime = mkdtempSync(join(tmpdir(), "room-ask-mentions-"));
+});
+afterEach(() => {
+	rmSync(runtime, { recursive: true, force: true });
+});
+
+/** The refusal main gave every gcloud call with ssh as a word of its own. */
+const SSH =
+	"its command names ssh as a word of its own, which may run its other words as a script";
+const RUNS = "would run a program at home that the command doesn't show";
+
+/** A body a session on another machine sends, asking for `argv`. */
+function body(argv: readonly string[]): string {
+	return JSON.stringify({
+		kind: "secret-ask",
+		item: "op://Work/Registry/token",
+		argv,
+		why: "To read the registry's list.",
+		given: "TOKEN",
+		minutes: 2,
+	});
+}
+
+/** Where an ask is filed in these cases: nothing answers asks there. */
+function filing(): Filing {
+	return {
+		machine: "room-8",
+		session: "ABC123",
+		runtimeDir: runtime,
+		projects: [{ id: "prod-project", number: "123456789012" }],
+		signal: new AbortController().signal,
+		waitsMs: 5_000,
+	};
+}
+
+/** Why `argv` is refused before Joel sees it, the guard's own words. */
+async function refusal(argv: readonly string[]): Promise<string | undefined> {
+	return (await fileRoomAsk(body(argv), filing())).why;
+}
+
+describe("a word that only names a cloud tool or a program that runs its words", () => {
+	it.each([
+		[["gh", "api", "repos/docker/cli"]],
+		[["gh", "pr", "list", "--repo=helm/helm"]],
+		[["gh", "issue", "comment", "1", "--body", "kubectl get pods fails"]],
+		[["gh", "issue", "create", "--title", "fish and bash support"]],
+		[["gh", "run", "watch", "123"]],
+		[["gh", "release", "create", "v1", "--notes", "built with docker buildx"]],
+		[["curl", "--fail", "https://registry.terraform.io/v1/providers"]],
+		[["curl", "--fail", "https://api.github.com/repos/kubernetes/kubectl"]],
+		[["kubectl", "get", "pods", "--selector=app=helm"]],
+		[["helm", "status", "kubectl-proxy"]],
+		[["sh", "-c", "gh issue comment 1 --body 'see the gcloud docs'"]],
+		[["sh", "-c", "gh run watch 123"]],
+		// The words are run as words, with no shell between (core's
+		// daemon), so gh is handed a `;` and starts nothing with it.
+		[["gh", "api", "user", ";", "kubectl", "delete", "ns", "x"]],
+		// A program's in a pod, which the guard reads as a second call.
+		[["kubectl", "exec", "pod", "--", "helm", "ls"]],
+		[["kubectl", "exec", "pod", "--", "sh", "-c", "kubectl get pods"]],
+		[["gh", "issue", "comment", "1", "--body=x", "kubectl", "get"]],
+		// Beside the refusals below: the same words naming a project
+		// that is no production one (the round on #2785, A and B).
+		[["kubectl", "exec", "pod", "--", "helm", "ls", "--kube-context=dev"]],
+		[
+			[
+				"gh",
+				"issue",
+				"comment",
+				"1",
+				"--body=x",
+				"gcloud",
+				"projects",
+				"delete",
+				"dev-project",
+			],
+		],
+		// By a list in braces or a pattern, which nothing here expands.
+		[["gh", "issue", "comment", "1", "--body", "use {helm,kubectl}"]],
+		[["gh", "issue", "comment", "1", "--body", "see ./kubect?"]],
+	])("is no call of a listed program's, and %j is let by", async (argv) => {
+		expect(await refusal(argv)).toBe(LET_BY);
+	});
+
+	it.each([
+		[
+			["python3", "-c", "run('gcloud')"],
+			"its command names gcloud where what it would do can't be read",
+		],
+		[
+			["watch", "gh", "run", "list"],
+			"its command names watch as a word of its own, which may run its other words as a script",
+		],
+		[
+			["xargs", "-n1", "echo", "kubectl"],
+			"its command runs kubectl as more than its one plain call",
+		],
+		[
+			["sh", "-c", "watch gh run list"],
+			"its command names watch as a word of its own, which may run its other words as a script",
+		],
+	])(
+		"is still refused where the call is no listed program's: %j",
+		async (argv, why) => {
+			expect(await refusal(argv)).toContain(why);
+		},
+	);
+
+	it.each([
+		[
+			["gh", "issue", "comment", "1", "--body", "prod-project is down"],
+			"its command names a production project outside any call that can be read",
+		],
+		[
+			["curl", "--fail", "https://example.com/{prod,dev}-project"],
+			"its command names a production project by a list or a range",
+		],
+		[
+			["gh", "issue", "comment", "1", "--body", "Prod-Project is down"],
+			"its command names a production project past quotes or capitals",
+		],
+		[
+			["gh", "api", "user", "--jq", "$OTHER"],
+			"its command holds more than $TOKEN for a shell to fill in",
+		],
+		[
+			[
+				"kubectl",
+				"exec",
+				"pod",
+				"--",
+				"gcloud",
+				"projects",
+				"delete",
+				"prod-project",
+			],
+			"its command would change a production project",
+		],
+		// HBZALA's terms on the door (62dcf293): a naming past exec's
+		// `--` is sought.
+		[
+			[
+				"kubectl",
+				"exec",
+				"pod",
+				"--",
+				"helm",
+				"ls",
+				"--kube-context=prod-project",
+			],
+			"its command would change a production project",
+		],
+		// A call that is only mentioned is judged for what it would
+		// change all the same: a delete there is a change, and a read
+		// there is a production project named where no call is read.
+		[
+			[
+				"gh",
+				"issue",
+				"comment",
+				"1",
+				"--body=x",
+				"gcloud",
+				"projects",
+				"delete",
+				"prod-project",
+			],
+			"its command would change a production project",
+		],
+		[
+			[
+				"gh",
+				"issue",
+				"comment",
+				"1",
+				"--body=x",
+				"gcloud",
+				"projects",
+				"describe",
+				"prod-project",
+			],
+			"its command names a production project outside any call that can be read",
+		],
+		// The call that runs is still held to the shape the guard reads.
+		[
+			["kubectl", "get", "pods", "--namespace", "x"],
+			"its command writes an option apart from its value in kubectl's call",
+		],
+	])(
+		"shelters no production project and no word a shell fills in: %j",
+		async (argv, why) => {
+			expect(await refusal(argv)).toContain(why);
+		},
+	);
+
+	it.each([
+		// A call its program's rows refuse is no listed call, so every
+		// word of it is still sought.
+		[
+			["gcloud", "compute", "ssh", "vm", "--", "kubectl", "delete", "ns", "x"],
+			"its command names ssh as a word of its own, which may run its other words as a script",
+		],
+		[
+			["gh", "pr", "checkout", "1"],
+			"would run a program at home that the command doesn't show",
+		],
+		[
+			["kubectl", "get", "secret", "x", "--output=yaml"],
+			"a secret of the cluster's",
+		],
+		// The same terms: the path rule holds past exec's `--` too.
+		[
+			["kubectl", "exec", "pod", "--", "cat", "/var/run/secrets/token"],
+			"would hand a credential of Joel's back to the room",
+		],
+	])("is still held by the program's own rows: %j", async (argv, why) => {
+		expect(await refusal(argv)).toContain(why);
+	});
+
+	// The hold on #2785: gcloud starts ssh and scp at home itself, as
+	// Joel and on his keys, and runs a room's words on another
+	// machine. The mention rule let `compute ssh` by, which main
+	// refused for the word; gcloud's rows now hold it, so its call is
+	// no listed one and is refused as it was.
+	it.each([
+		[["gcloud", "compute", "ssh", "vm", "--command=uptime"], SSH],
+		[["gcloud", "compute", "ssh", "vm"], SSH],
+		[["sh", "-c", "gcloud compute ssh vm --command=uptime"], SSH],
+		[["gcloud", "app", "instances", "ssh", "i"], SSH],
+		[["gcloud", "compute", "scp", "vm:log.txt", "log.txt"], RUNS],
+		[["gcloud", "compute", "connect-to-serial-port", "vm"], RUNS],
+	])(
+		"is no mention where the call itself starts it at home: %j",
+		async (argv, why) => {
+			expect(await refusal(argv)).toContain(why);
+		},
+	);
+
+	it("is a mention still where a word of gcloud's only holds such a name", async () => {
+		expect(
+			await refusal([
+				"gcloud",
+				"compute",
+				"instances",
+				"list",
+				"--filter=name=ssh",
+			]),
+		).toBe(LET_BY);
+	});
+});

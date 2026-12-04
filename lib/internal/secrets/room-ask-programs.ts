@@ -300,19 +300,33 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 			{ at: [], endsAtDashes: true, why: RUNS },
 			{ at: ["sql"], not: ["connect"], why: RUNS },
+			// Programs gcloud itself starts at home: its ssh and scp
+			// run as Joel, on his keys and agent, and run a room's
+			// words on another machine, a wider reach than a pod's
+			// (the hold on #2785, and HBZALA's ruling on it). Refused
+			// here, such a call is no listed one, so every word of it
+			// is sought as a program's name, as before 4 December.
+			{
+				at: [],
+				not: ["ssh", "scp", "connect-to-serial-port"],
+				anywhere: true,
+				why: RUNS,
+			},
 			// A secret's value, which gcloud prints for no room, as
 			// kubectl prints none of a cluster's.
 			{ at: ["secrets", "versions"], not: ["access"], why: HANDS_BACK },
 			// What a key within Joel's reach opens or signs (HBZALA's
 			// rows on the round on #2777): the plaintext is printed, or
 			// written where the room names, and a signature is what
-			// iam's `sign-blob` makes.
+			// iam's `sign-blob` makes. `decapsulate` is held with them
+			// whatever it prints (HBZALA, the round on #2781).
 			{
 				at: ["kms"],
 				not: [
 					"decrypt",
 					"asymmetric-decrypt",
 					"raw-decrypt",
+					"decapsulate",
 					"asymmetric-sign",
 					"mac-sign",
 				],
