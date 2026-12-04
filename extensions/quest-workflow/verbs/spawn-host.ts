@@ -57,6 +57,7 @@ import {
 	HostClientUnloaded,
 	hostProtocol,
 } from "../../../lib/mesh/host-control.ts";
+import { agentIsPi } from "../../../lib/mesh/node.ts";
 import {
 	isThinkingLevel,
 	type ThinkingLevel,
@@ -181,7 +182,7 @@ export async function hostBySetting(
 		};
 	}
 	const agent = (await spawn.agent()).split(" ")[0] ?? "pi";
-	if (agent !== "pi") {
+	if (!agentIsPi(agent)) {
 		return {
 			note: `${said}, but this realm starts ${agent} for its sessions, which no host runs, so it opens in a terminal.`,
 		};

@@ -557,6 +557,32 @@ function isNamed(value: unknown): value is string {
 }
 
 /**
+ * Whether a declared agent command starts pi itself, by its bare name or
+ * by a path to it, as optimus names its windowed pi so its node never
+ * resolves a bare `pi` to tec's (4 December), and not another agent in
+ * pi's place, such as pi-claude. Only its program is read, so a word
+ * after it, as `pi-claude --home /srv/pi`, is never taken for pi.
+ */
+export function agentIsPi(agent: string): boolean {
+	const [program = ""] = agent.trim().split(/\s+/);
+	return program.split("/").pop() === "pi";
+}
+
+/**
+ * Whether `runs` starts what `asked` does: the same command, or pi
+ * named by a path in place of the bare word, with the rest as it was.
+ * Anything else a realm's agent put in pi's place is another agent.
+ */
+export function runsAsAsked(asked: string, runs: string): boolean {
+	if (runs === asked) return true;
+	const [program = "", ...rest] = runs.trim().split(/\s+/);
+	const [word = "", ...wanted] = asked.trim().split(/\s+/);
+	return (
+		word === "pi" && agentIsPi(program) && rest.join(" ") === wanted.join(" ")
+	);
+}
+
+/**
  * The command each machine starts an agent session with in this realm,
  * as its node declares it (`declared.agents`), by machine: pi-claude in
  * the realm Joel's own Claude plan works in, pi elsewhere. A machine

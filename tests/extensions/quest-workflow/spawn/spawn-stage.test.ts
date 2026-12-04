@@ -235,6 +235,23 @@ describe("the claim once what a spawn runs is known", () => {
 		).toEqual(declared);
 	});
 
+	it("stays what was settled when the realm names pi by its path", () => {
+		const windowed = "/nix/store/x-pi-windowed-1.6.1/bin/pi";
+		const strict = { kind: "strict", from: "quest" } as const;
+		expect(
+			claimRunning(strict, "pi --session s1", `${windowed} --session s1`),
+			"pi by path keeps its fence",
+		).toEqual(strict);
+		expect(
+			claimRunning(strict, "pi --session s1", `${windowed} --session s2`),
+			"other words are another command",
+		).toEqual(unfenced);
+		expect(
+			claimRunning(strict, "pi", "pi-claude --home /srv/pi"),
+			"a word after another agent is not its program",
+		).toEqual(unfenced);
+	});
+
 	it("is none once a realm's own agent is swapped in, which may not pass pi's variables on", () => {
 		expect(
 			claimRunning(declared, "pi", "pi-claude"),

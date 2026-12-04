@@ -41,6 +41,7 @@ import {
 	HostClientUnloaded,
 } from "../../lib/mesh/host-control.ts";
 import type { Moving } from "../../lib/mesh/moving.ts";
+import { agentIsPi } from "../../lib/mesh/node.ts";
 import type { HandOver } from "./in-place.ts";
 
 /** The script that takes a /host move up once its pi has gone. */
@@ -149,7 +150,7 @@ export async function moveIntoHost(
 		return `There's no host here (${messageOf(error)}), so this session stays here.`;
 	}
 	const agent = (await facts.agents())?.get(facts.machine);
-	if (agent !== undefined && agent !== "pi")
+	if (agent !== undefined && !agentIsPi(agent))
 		return `This realm starts ${agent} for its sessions, which no host runs, so this session stays here.`;
 	try {
 		await facts.probe(socket);

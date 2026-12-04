@@ -13,6 +13,8 @@ import {
 	clearAwake,
 	takeBackRestartPark,
 } from "../../lib/internal/session/park.ts";
+import { learnRestartProgram } from "../../lib/internal/session/restart-program.ts";
+import { agentsAt, nodeSocket } from "../../lib/mesh/node.ts";
 import { meansPresence } from "../../lib/ui/terminal-reports.ts";
 import { hideResumeHint } from "./restart.ts";
 import {
@@ -29,6 +31,12 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 	// back as it loads, before any session_start, where one-writer's
 	// hand-over may say a real one.
 	takeBackRestartPark(process.env, process.pid);
+	// What a holder starts it again with, asked of the node once, off the
+	// load's path; until it answers, and if it never does, a restart
+	// names plain pi.
+	learnRestartProgram(() => agentsAt(nodeSocket())).catch(() => {
+		// A node that can't be asked leaves restarts on plain pi, as before.
+	});
 	let watching: Watch | undefined;
 	// A session that may never park, which said why, to clear as it ends.
 	let neverParks: string | undefined;
