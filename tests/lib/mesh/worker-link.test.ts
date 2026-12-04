@@ -180,8 +180,12 @@ describe("a worker's link to its node", () => {
 		await until("the watch opens", () => held.connections.length === 2);
 		link?.present(busy);
 		await until("it is said again and taken", () => asked === 3);
+		await quietFor(10, 5);
 
-		expect(held.connections[0]?.said, "the refused one, said again").toEqual([
+		expect(
+			held.connections[0]?.said,
+			"the refused one, said again once",
+		).toEqual([
 			{ Presence: { presence: presence() } },
 			{ Presence: { presence: busy } },
 			{ Presence: { presence: busy } },
@@ -189,7 +193,8 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toEqual([
 			{ what: "presence", why: "another session holds that name" },
 		]);
-		await quietFor(10, 5);
+		// The node holds the earlier presence through the refusal and goes
+		// on serving its watch, so the link neither ends it nor opens another.
 		expect(
 			held.connections,
 			"the watch it had is the one it keeps",
