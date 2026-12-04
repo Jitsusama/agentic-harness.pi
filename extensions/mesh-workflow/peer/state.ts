@@ -67,6 +67,7 @@ import {
 import type { Want, WantKind } from "../../../lib/mesh/want.ts";
 import {
 	createWorkerLink,
+	heldAwayIn,
 	keptIn,
 	presentedPresences,
 	REACHED_AGAIN,
@@ -77,7 +78,7 @@ import {
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import type { Settling } from "../acts.ts";
 import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
-import { WORKER_REFUSED } from "../delivery.ts";
+import { HELD_ELSEWHERE, WORKER_REFUSED } from "../delivery.ts";
 import { createGlances } from "../glances.ts";
 import { handOverOf } from "../in-place.ts";
 import { createLeasing, queueKept, type TakenCall } from "../leases.ts";
@@ -109,7 +110,17 @@ export function createState(
 	const local = meshTransport(paths.mesh);
 	// On a machine that keeps no mesh of its own, the node behind its worker
 	// socket carries what is sent and heard (lib/mesh/worker-link.ts).
-	const workerLink = workerLinkFor(pi, env, messages, local);
+	// A presence the node refused for an address another session holds
+	// leaves this peer answering to it no longer, as hearing.ts does for
+	// the node's word that a send was refused so.
+	const workerLink = workerLinkFor(pi, env, messages, local, (address) => {
+		if (!m.peer?.heldElsewhere(address)) return;
+		pi.appendEntry(HELD_ELSEWHERE, {
+			address,
+			from: "the node's worker socket",
+			why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature} until it starts or reloads again`,
+		});
+	});
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
 	const { transport, asWritten, asWrittenOff, asWrittenOffNow } =
@@ -576,13 +587,15 @@ export function createState(
 /**
  * The link to the node's worker socket where the machine names one, each
  * message it hears kept in the folder at `messages`, and each refusal
- * shown without starting a turn; none where it names none.
+ * shown without starting a turn, a presence refused for an address
+ * another holds told to `heldAway`; none where it names none.
  */
 function workerLinkFor(
 	pi: ExtensionAPI,
 	env: NodeJS.ProcessEnv,
 	messages: string,
 	local: Transport,
+	heldAway: (address: string) => void,
 ): WorkerLink | undefined {
 	const socket = workerSocket(env);
 	if (socket === undefined) return undefined;
@@ -593,7 +606,7 @@ function workerLinkFor(
 		// so the link takes up from what it heard from others, or read.
 		held: () => local.recentIds(),
 		lastRead: (addresses) => local.lastRead(addresses),
-		refused: (refusal) =>
+		refused: (refusal) => {
 			pi.sendMessage(
 				{
 					customType: WORKER_REFUSED,
@@ -601,7 +614,10 @@ function workerLinkFor(
 					display: true,
 				},
 				{ triggerTurn: false },
-			),
+			);
+			const held = heldAwayIn(refusal);
+			if (held !== undefined) heldAway(held);
+		},
 		reachedAgain: () =>
 			pi.sendMessage(
 				{

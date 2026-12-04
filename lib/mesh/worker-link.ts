@@ -24,6 +24,7 @@
  */
 
 import { connect, type Socket } from "node:net";
+import { isAddress } from "./address.ts";
 import { type Message, messageFrom } from "./message.ts";
 import { oneLine } from "./one-line.ts";
 import type { Presence, Presences } from "./presence.ts";
@@ -535,6 +536,29 @@ export function keptIn(dir: string): (message: Message) => void {
  */
 export const REACHED_AGAIN =
 	"The node's worker socket answers again and holds this session's presence, so what was said of it being unreachable no longer stands.";
+
+/**
+ * How the node's worker socket refuses a presence naming what a live or
+ * parked session answers to (mycelium's `be`, src/node/worker/mod.rs).
+ */
+const NAME_TAKEN =
+	/^([A-Za-z0-9]{6,8}) is a session living or parked here or elsewhere, so a worker can't be it\b/;
+
+/**
+ * The address the node refused this session's presence for, since a
+ * session it holds, here or on a machine this one can't see, answers to
+ * it; else nothing. A lane on a room that loads a quest whose own cell
+ * runs on optimus signs with the quest's address, which the node turns
+ * away, and the lane went on answering to it and reading its mail (on
+ * room 276650, 3 December, fifteen of 7B68QY's messages).
+ */
+export function heldAwayIn(refusal: Refused): string | undefined {
+	if (refusal.what !== "presence") return undefined;
+	const name = NAME_TAKEN.exec(refusal.why)?.[1];
+	return name === undefined || !isAddress(name)
+		? undefined
+		: name.toUpperCase();
+}
 
 /** What the session is told of something the node refused. */
 export function refusalText(refusal: Refused): string {
