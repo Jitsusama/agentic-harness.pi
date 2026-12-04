@@ -310,4 +310,71 @@ describe("what a fetching program puts in an address above the project", () => {
 			`its command has curl send more than a read to ${FOLDER}, and a write there ${ABOVE}; ${READ}`,
 		);
 	});
+
+	// Each word that would make `-G --json` a write again, or send
+	// it somewhere the command doesn't show, is refused beside it,
+	// so a later edit can't let one by unseen (HBZALA's ask on
+	// #2817): an option that takes --get back, starts a second call
+	// or reads options from a file, one that keeps a POST over a
+	// redirect, a name cut short, --json's value from a file, a
+	// method, and a header or a name that asks for another.
+	it.each([
+		[["-G", "--json", "x", "--no-get"], "its command gives curl --no-get,"],
+		[["-G", "--json", "x", "--next"], "its command gives curl --next,"],
+		[["-G", "--json", "x", "-:"], "its command gives curl -:,"],
+		[["-G", "--json", "x", "-K", "c.txt"], "its command gives curl -K,"],
+		[
+			["-G", "--json", "x", "--config", "c"],
+			"its command gives curl --config,",
+		],
+		[["-G", "--json", "x", "--post301"], "its command gives curl --post301,"],
+		[
+			["-G", "--json", "x", "--variable", "a=b"],
+			"its command gives curl --variable,",
+		],
+		[
+			["-G", "--json", "x", "--url-query", "a=b"],
+			"its command gives curl --url-query,",
+		],
+		[["-G", "--jso", "x"], "its command gives curl --jso,"],
+		[["--ge", "--json", "x"], "its command gives curl --ge,"],
+	])("refuses curl %j for an option a room may not write", (words, why) => {
+		expect(notAsked(["curl", ...words, FOLDER])?.why).toContain(
+			`${why} which isn't among the options a room may write for curl`,
+		);
+	});
+
+	it.each([
+		[
+			["-G", "--json", "@q.json"],
+			"its command gives curl data for its address read from a file (@q.json), which may ask for another method than the one sent",
+		],
+		[
+			["-G", "--json", "_method=DELETE"],
+			"its command gives curl data for its address that asks for another method (_method=DELETE)",
+		],
+		[
+			["-G", "--json", "x", "-H", "X-HTTP-Method-Override: DELETE"],
+			"its command gives curl a header that asks for another method (X-HTTP-Method-Override: DELETE)",
+		],
+		[
+			["-G", "--json", "x", "--request", "DELETE"],
+			`its command has curl send more than a read to ${FOLDER}, and a write there ${ABOVE}`,
+		],
+		[
+			["-G", "--json", "x", "-F", "a=b"],
+			`its command has curl send more than a read to ${FOLDER}, and a write there ${ABOVE}`,
+		],
+	])("refuses curl %j, which asks for more than the read", (words, why) => {
+		expect(notAsked(["curl", ...words, FOLDER])?.why).toContain(why);
+	});
+
+	// And what leaves it a read: GET written out, a HEAD, more data.
+	it.each([
+		[["-G", "--json", "x", "-X", "get"]],
+		[["-G", "--json", "x", "-I"]],
+		[["-G", "--json", "x", "--head"]],
+	])("lets curl %j by, a read still", (words) => {
+		expect(notAsked(["curl", ...words, FOLDER])).toBeUndefined();
+	});
 });
