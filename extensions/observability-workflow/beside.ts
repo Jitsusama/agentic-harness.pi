@@ -9,27 +9,36 @@
  * whether or not it reached the record, as telemetry is everywhere
  * here. What went wrong is logged to the quest once for each change,
  * where the person finds it later, and never where the record may only
- * be read, which is no fault to report.
+ * be read, which is no fault to report; `observe_runs` says either,
+ * since a reader on another machine would else take the quest's runs
+ * here for none (the round on #2737, E).
+ *
+ * Runs recorded while a write is under way go in the next write
+ * together, so a round's rows ending at once cost one or two writes of
+ * the file and not one each (the same round, D).
  *
  * Another machine's runs are said as what its file says, apart from
  * this machine's own and in none of its totals: the file was written
  * elsewhere, by whoever could write it.
  */
 
+import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type {
 	RunRecord,
 	RunSummary,
 } from "../../lib/core/observability/types.ts";
 import {
+	isWhole,
 	type Kept,
-	keepRun,
+	keepRuns,
 	type RunsView,
 	readSharedRuns,
 	type SharedRuns,
 	summarized,
 } from "../../lib/internal/carry/shared-runs.ts";
 import { thisMachineRead } from "../../lib/internal/machine/machine.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
 import { appendHarnessLog } from "../../lib/internal/quest/documents/harness-log.ts";
 import {
 	type QuestRecord,
@@ -39,6 +48,13 @@ import {
 /** How many of a machine's runs a digest names, its latest. */
 const RUNS_NAMED = 5;
 
+/**
+ * How many machines' runs a digest names, those written last: the
+ * rest are said in a line each, so what other machines chose to write
+ * is a few lines of an answer and not most of it.
+ */
+const TABLES_NAMED = 3;
+
 /** What a session's part in its quest's run tables is given to work with. */
 export interface BesideDeps {
 	/** The session's quest and record; `questRecordOf` unless given. */
@@ -47,6 +63,11 @@ export interface BesideDeps {
 	readonly machine?: () => string;
 	/** Appends a line to a quest's harness log. */
 	readonly log?: (questDir: string, line: string) => void;
+	/**
+	 * The path, on this machine, that the lock on its table for a quest
+	 * is made beside; one in this extension's state unless given.
+	 */
+	readonly lock?: (quest: string) => string;
 }
 
 /** A session's keeping and reading of its quest's run tables. */
@@ -62,11 +83,17 @@ export interface Beside {
 	 * a session on no quest, or where it couldn't be read.
 	 */
 	elsewhere(ctx: ExtensionContext): Promise<RunsView | undefined>;
+	/**
+	 * Why the session's runs for its quest aren't reaching the record,
+	 * as the last write found; undefined where they are, or none was
+	 * tried.
+	 */
+	unkept(ctx: ExtensionContext): Promise<string | undefined>;
 }
 
 /**
- * One session's part: its runs kept one at a time, so the rows of a
- * round that ends all at once don't each write over the file the one
+ * One session's part: its runs kept a write at a time, so the rows of
+ * a round that ends all at once don't each write over the file the one
  * before read, and what went wrong logged once per change.
  */
 export function createBeside(deps: BesideDeps = {}): Beside {
@@ -77,8 +104,20 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 		((questDir: string, line: string) => {
 			appendHarnessLog(questDir, line);
 		});
+	const lock =
+		deps.lock ??
+		((quest: string) =>
+			join(
+				stateDir("observability"),
+				"beside",
+				quest.replace(/[^A-Za-z0-9._-]/g, "_"),
+			));
 	/** What each quest's log was last told, to tell it once. */
 	const told = new Map<string, string>();
+	/** Why each quest's runs didn't reach its record, at the last write. */
+	const failing = new Map<string, string>();
+	/** The runs recorded since the last write began. */
+	const waiting: RunRecord[] = [];
 	let keeping: Promise<void> = Promise.resolve();
 
 	const tell = (at: QuestRecord, line: string | undefined): void => {
@@ -95,38 +134,57 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 		}
 	};
 
-	const keepAt = async (
-		run: RunRecord,
-		ctx: ExtensionContext,
-	): Promise<void> => {
+	/** Writes every run waiting, in one write, for the session's quest. */
+	const keepWaiting = async (ctx: ExtensionContext): Promise<void> => {
+		const runs = waiting.splice(0);
+		if (runs.length === 0) return;
 		const at = await record(ctx);
 		if (at === undefined) return;
 		let kept: Kept;
 		try {
-			kept = await keepRun({
+			kept = await keepRuns({
 				quest: at.quest,
 				questDir: at.dir,
 				machine: machine(),
-				run,
+				runs,
+				lock: lock(at.quest),
 			});
 		} catch (error) {
 			const said = error instanceof Error ? error.message : String(error);
-			tell(at, `${UNKEPT}: ${said.trim().replace(/\s+/g, " ").slice(0, 300)}.`);
+			const why = said.trim().replace(/\s+/g, " ").slice(0, 300);
+			failing.set(at.quest, why);
+			tell(at, `${UNKEPT}: ${why}.`);
 			return;
 		}
+		const why = whyUnkept(kept);
+		if (why === undefined) failing.delete(at.quest);
+		else failing.set(at.quest, why);
 		tell(at, keptSays(kept));
 	};
 
 	return {
 		keep(run, ctx) {
 			if (ctx === null) return Promise.resolve();
+			waiting.push(run);
 			keeping = keeping
-				.then(() => keepAt(run, ctx))
+				.then(() => keepWaiting(ctx))
 				.catch(() => {
 					// Telemetry: a run that didn't reach the record is still in
 					// this machine's own table, and no run waits on it.
 				});
 			return keeping;
+		},
+		async unkept(ctx) {
+			try {
+				const at = await record(ctx);
+				const why = at === undefined ? undefined : failing.get(at.quest);
+				return why === undefined
+					? undefined
+					: `This machine's runs for this quest are not reaching its record, so its other machines don't see them: ${why}.`;
+			} catch {
+				// No record to speak of: nothing was kept, and nothing failed.
+				return undefined;
+			}
 		},
 		async elsewhere(ctx) {
 			try {
@@ -149,18 +207,31 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 const UNKEPT =
 	"A run was not added to this quest's run table for its other machines";
 
-/** What the quest's log is told of a run's keeping: undefined when all is well. */
-function keptSays(kept: Kept): string | undefined {
+/** Why runs didn't reach the record: undefined where every one did. */
+function whyUnkept(kept: Kept): string | undefined {
 	switch (kept.kind) {
 		case "behind":
-			return `${UNKEPT}: other sessions of the quest wrote it each time this one looked. It is in this machine's own table.`;
+			return "other sessions of the quest wrote the table each time this one looked";
 		case "unwritable":
-			// A record this machine may only read is no fault, and takes
-			// no log either.
-			return kept.readOnly ? undefined : `${UNKEPT}: ${kept.why}.`;
+			return kept.readOnly
+				? "the record may only be read on this machine"
+				: kept.why;
 		default:
-			return undefined;
+			return kept.unheld === 0
+				? undefined
+				: `${kept.unheld} of them ${kept.unheld === 1 ? "is" : "are"} no run a file may hold`;
 	}
+}
+
+/** What the quest's log is told of a run's keeping: undefined when all is well. */
+function keptSays(kept: Kept): string | undefined {
+	// A record this machine may only read is no fault, and takes no log.
+	if (kept.kind === "unwritable" && kept.readOnly) return undefined;
+	const why = whyUnkept(kept);
+	if (why === undefined) return undefined;
+	return kept.kind === "behind"
+		? `${UNKEPT}: ${why}. It is in this machine's own table.`
+		: `${UNKEPT}: ${why}.`;
 }
 
 /** A run found in another machine's table. */
@@ -193,8 +264,11 @@ export function fromSays(found: FoundElsewhere): string {
 	return `As ${found.machine}'s run table beside this quest's record says, written ${found.written}: it ran on that machine, and this machine's own table holds none of it.`;
 }
 
-/** A machine's table as a digest's lines: what it holds, then its latest runs. */
-function tableLines(table: SharedRuns): string[] {
+/**
+ * A machine's table as a digest's lines: what it holds, then its
+ * latest runs where `named`.
+ */
+function tableLines(table: SharedRuns, named: boolean): string[] {
 	const ids = [...new Set(table.runs.map((run) => run.runId))];
 	const cost = table.runs.reduce(
 		(total, run) => total + (run.cost?.total ?? 0),
@@ -210,7 +284,7 @@ function tableLines(table: SharedRuns): string[] {
 			`${table.runs.length} subagents, $${cost.toFixed(4)}` +
 			`${unmetered > 0 ? ` (${unmetered} unmetered, so a lower bound)` : ""}${gone}`,
 	];
-	for (const runId of ids.slice(-RUNS_NAMED).reverse()) {
+	for (const runId of named ? ids.slice(-RUNS_NAMED).reverse() : []) {
 		const run = summarized(runId, table.runs);
 		if (run === null) continue;
 		lines.push(
@@ -231,12 +305,35 @@ export function elsewhereSays(view: RunsView | undefined): string | undefined {
 	if (view.from.length > 0) {
 		lines.push(
 			"On this quest's other machines, as each one's run table beside its record says (read-only here, and in no figure above):",
-			...view.from.flatMap(tableLines),
+			...view.from.flatMap((table, at) => tableLines(table, at < TABLES_NAMED)),
 			"Pass a runId from one to summarize it.",
 		);
 	}
 	for (const { name, why } of view.unread) {
 		lines.push(`${name} beside this quest's record was not read: ${why}.`);
 	}
+	const past = pastSays(view);
+	if (past !== undefined) lines.push(past);
 	return lines.length === 0 ? undefined : lines.join("\n");
+}
+
+/**
+ * What a reading left out for being past what one takes, as a line;
+ * undefined where it took all there was.
+ */
+export function pastSays(view: RunsView | undefined): string | undefined {
+	if (view === undefined || isWhole(view)) return undefined;
+	const { unopened, tables, unread } = view.past;
+	const parts = [
+		unopened > 0
+			? `${unopened} more ${unopened === 1 ? "file named as a run table was" : "files named as run tables were"} not opened`
+			: undefined,
+		tables > 0
+			? `${tables} more ${tables === 1 ? "table, written before those read, was" : "tables, written before those read, were"} left out`
+			: undefined,
+		unread > 0
+			? `${unread} more ${unread === 1 ? "file" : "files"} could not be read`
+			: undefined,
+	].filter((part) => part !== undefined);
+	return `Not all of what lies beside this quest's record was taken: ${parts.join("; ")}. A run not found here may be in one of them.`;
 }

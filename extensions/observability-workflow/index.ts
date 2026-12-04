@@ -60,6 +60,7 @@ import {
 	elsewhereSays,
 	foundElsewhere,
 	fromSays,
+	pastSays,
 } from "./beside.ts";
 import { timeCalls } from "./timing.ts";
 
@@ -168,13 +169,14 @@ export default function observabilityWorkflow(pi: ExtensionAPI) {
 				// Another machine's table is asked only for a run this one
 				// doesn't hold: a run is one machine's, and this machine's
 				// own rows are the ones it can vouch for.
-				const there = here
-					? undefined
-					: foundElsewhere(params.runId, await beside.elsewhere(ctx));
+				const view = here ? undefined : await beside.elsewhere(ctx);
+				const there = foundElsewhere(params.runId, view);
 				const summary = here ?? there?.summary ?? null;
+				// Found nowhere, it may still lie in what a reading left out.
+				const past = summary ? undefined : pastSays(view);
 				const text = summary
 					? formatRunSummary(summary)
-					: `No runs recorded for ${params.runId}.`;
+					: `No runs recorded for ${params.runId}.${past ? `\n${past}` : ""}`;
 				return {
 					content: [
 						{
@@ -188,12 +190,15 @@ export default function observabilityWorkflow(pi: ExtensionAPI) {
 			const rows = await store.queryRuns();
 			const rollups = await store.queryRollups();
 			const digest = boundedDigest(rows, rollups, ctx);
-			const elsewhere = elsewhereSays(await beside.elsewhere(ctx));
+			const after = [
+				await beside.unkept(ctx),
+				elsewhereSays(await beside.elsewhere(ctx)),
+			].filter((part) => part !== undefined);
 			return {
 				content: [
 					{
 						type: "text",
-						text: elsewhere ? `${digest}\n\n${elsewhere}` : digest,
+						text: [digest, ...after].join("\n\n"),
 					},
 				],
 				details: { ok: true, runCount: rows.length },

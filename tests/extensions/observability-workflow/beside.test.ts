@@ -15,6 +15,7 @@ import {
 	elsewhereSays,
 	foundElsewhere,
 	fromSays,
+	pastSays,
 } from "../../../extensions/observability-workflow/beside.ts";
 import type { RunRecord } from "../../../lib/core/observability/types.ts";
 import type {
@@ -25,6 +26,8 @@ import type {
 const QUEST = "QEST-20261204-RUNS03";
 const WRITTEN = "2026-12-04T09:00:00.000Z";
 const ZERO = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+/** What a reading that took all there was says it left out. */
+const NONE_PAST = { unopened: 0, tables: 0, unread: 0 };
 /** A session: which quest it is on is the resolver's to say here. */
 const ctx = {} as ExtensionContext;
 
@@ -86,6 +89,7 @@ function besideAs(machine: string, onQuest = true): Beside {
 		record: async () => (onQuest ? { quest: QUEST, dir: questDir } : undefined),
 		machine: () => machine,
 		log: (_dir, line) => logged.push(line),
+		lock: (quest) => join(root, "state", quest),
 	});
 }
 
@@ -117,6 +121,7 @@ describe("a session's runs, kept beside its quest's record", () => {
 		expect(await besideAs("optimus").elsewhere(ctx)).toEqual({
 			from: [],
 			unread: [],
+			past: NONE_PAST,
 		});
 		expect(await besideAs("optimus", false).elsewhere(ctx)).toBeUndefined();
 	});
@@ -138,16 +143,91 @@ describe("a session's runs, kept beside its quest's record", () => {
 		expect(logged).toEqual([unkept, unkept]);
 	});
 
-	it("tell the quest's log nothing of a record that may only be read", async () => {
-		mkdirSync(join(questDir, "attachments"));
-		chmodSync(join(questDir, "attachments"), 0o500);
-		try {
-			await besideAs("room-4").keep(run("council-1", "a"), ctx);
-		} finally {
-			chmodSync(join(questDir, "attachments"), 0o755);
-		}
+	// Root writes whatever a folder's mode says, so the refusal this test
+	// needs can't be had as root; the builders and CI run it as a user.
+	it.skipIf(process.getuid?.() === 0)(
+		"tell the quest's log nothing of a record that may only be read, and a reader that they don't reach it",
+		async () => {
+			mkdirSync(join(questDir, "attachments"));
+			chmodSync(join(questDir, "attachments"), 0o500);
+			const room = besideAs("room-4");
+			try {
+				await room.keep(run("council-1", "a"), ctx);
+			} finally {
+				chmodSync(join(questDir, "attachments"), 0o755);
+			}
 
-		expect(logged).toEqual([]);
+			expect(logged).toEqual([]);
+			expect(await room.unkept(ctx)).toBe(
+				"This machine's runs for this quest are not reaching its record, so its other machines don't see them: the record may only be read on this machine.",
+			);
+		},
+	);
+
+	// The round on #2737, E: nothing a reader asks said that runs
+	// weren't travelling.
+	it("tell a reader why runs aren't reaching the record, until one does", async () => {
+		writeFileSync(join(questDir, "attachments"), "no folder");
+		const room = besideAs("room-4");
+		expect(await room.unkept(ctx), "before any was tried").toBeUndefined();
+
+		await room.keep(run("council-1", "a"), ctx);
+		expect(await room.unkept(ctx)).toBe(
+			"This machine's runs for this quest are not reaching its record, so its other machines don't see them: the record can't be written: attachments beside the record is a link or no folder, so nothing is written through it.",
+		);
+
+		rmSync(join(questDir, "attachments"));
+		await room.keep(run("council-1", "b"), ctx);
+		expect(await room.unkept(ctx), "after one was kept").toBeUndefined();
+		expect(
+			await besideAs("room-4", false).unkept(ctx),
+			"on no quest",
+		).toBeUndefined();
+	});
+
+	it("tell a reader of runs a file can't hold, which were left out of a write", async () => {
+		const room = besideAs("room-4");
+
+		await Promise.all([
+			room.keep(run("council-1", "a"), ctx),
+			room.keep(run("not an id", "b"), ctx),
+			room.keep(run("council-1", "c"), ctx),
+		]);
+
+		const view = await besideAs("optimus").elsewhere(ctx);
+		expect(view?.from[0]?.runs.map((row) => row.subagentId)).toEqual([
+			"a",
+			"c",
+		]);
+		expect(await room.unkept(ctx)).toBe(
+			"This machine's runs for this quest are not reaching its record, so its other machines don't see them: 1 of them is no run a file may hold.",
+		);
+	});
+
+	// The same round, D: each row of a round took the lock and wrote the
+	// file anew.
+	it("write the rows recorded while a write is under way together", async () => {
+		let writes = 0;
+		const room = createBeside({
+			record: async () => ({ quest: QUEST, dir: questDir }),
+			machine: () => "room-4",
+			log: (_dir, line) => logged.push(line),
+			lock: (quest) => {
+				writes += 1;
+				return join(root, "state", quest);
+			},
+		});
+
+		await Promise.all(
+			["a", "b", "c", "d", "judge"].map((id) =>
+				room.keep(run("council-1", id), ctx),
+			),
+		);
+
+		expect(writes).toBe(1);
+		expect(
+			(await besideAs("optimus").elsewhere(ctx))?.from[0]?.runs,
+		).toHaveLength(5);
 	});
 
 	it("fail nothing where the record can't be found", async () => {
@@ -173,6 +253,7 @@ describe("a run this machine doesn't hold", () => {
 			table("room-4", [run("council-1", "a", 2), run("council-1", "b", 3)]),
 		],
 		unread: [],
+		past: NONE_PAST,
 	};
 
 	it("is summed from the table of the quest's machine that holds it, and said as that machine's", () => {
@@ -210,6 +291,7 @@ describe("what a digest says of the quest's other machines", () => {
 				table("room-7", [run("council-3", "a")]),
 			],
 			unread: [{ name: "runs-from-mars.json", why: "it isn't JSON" }],
+			past: NONE_PAST,
 		};
 
 		expect(elsewhereSays(view)).toBe(
@@ -231,7 +313,11 @@ describe("what a digest says of the quest's other machines", () => {
 			run(`fleet-${at}`, "a", 1, { startedAt: at }),
 		);
 
-		const said = elsewhereSays({ from: [table("room-4", runs)], unread: [] });
+		const said = elsewhereSays({
+			from: [table("room-4", runs)],
+			unread: [],
+			past: NONE_PAST,
+		});
 
 		expect(said?.split("\n").filter((line) => line.startsWith("  - "))).toEqual(
 			[6, 5, 4, 3, 2].map(
@@ -240,8 +326,50 @@ describe("what a digest says of the quest's other machines", () => {
 		);
 	});
 
+	// The round on #2737, C: every machine's runs were named, some
+	// eighty lines of what other machines chose to write.
+	it("names the runs of the three machines written last, and says the rest in a line each", () => {
+		const said = elsewhereSays({
+			from: [4, 5, 6, 7, 8].map((at) =>
+				table(`room-${at}`, [run(`fleet-${at}`, "a")]),
+			),
+			unread: [],
+			past: NONE_PAST,
+		});
+
+		expect(said?.split("\n").filter((line) => line.startsWith("  - "))).toEqual(
+			[4, 5, 6].map(
+				(at) => `  - fleet-${at}: 1 subagents, 1 passed / 0 failed, $1.0000`,
+			),
+		);
+		expect(
+			said?.split("\n").filter((line) => line.startsWith("- ")),
+		).toHaveLength(5);
+	});
+
+	// The same round, B: a reading that left some out read as the whole.
+	it("says what a reading left out, after what it took", () => {
+		const said = elsewhereSays({
+			from: [table("room-4", [run("fleet-1", "a")])],
+			unread: [],
+			past: { unopened: 7, tables: 1, unread: 56 },
+		});
+
+		expect(said?.split("\n").at(-1)).toBe(
+			"Not all of what lies beside this quest's record was taken: 7 more files named as run tables were not opened; 1 more table, written before those read, was left out; 56 more files could not be read. A run not found here may be in one of them.",
+		);
+		expect(
+			pastSays({ from: [], unread: [], past: { ...NONE_PAST, unopened: 1 } }),
+		).toBe(
+			"Not all of what lies beside this quest's record was taken: 1 more file named as a run table was not opened. A run not found here may be in one of them.",
+		);
+	});
+
 	it("is nothing where they keep none and every file was read, or for a session on no quest", () => {
-		expect(elsewhereSays({ from: [], unread: [] })).toBeUndefined();
+		expect(
+			elsewhereSays({ from: [], unread: [], past: NONE_PAST }),
+		).toBeUndefined();
 		expect(elsewhereSays(undefined)).toBeUndefined();
+		expect(pastSays(undefined)).toBeUndefined();
 	});
 });
