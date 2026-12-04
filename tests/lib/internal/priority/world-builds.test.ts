@@ -84,6 +84,14 @@ const DEV_ENV_BUILDS = [
 	"nix print-dev-env .#default",
 	"nix shell .#tools -c true",
 	"nix --option tarball-ttl 86400 develop",
+	"/usr/bin/env nix develop",
+	"/usr/bin/timeout 600 nix print-dev-env",
+	"env -- nix shell .#tools -c true",
+	"nice -n 5 nohup nix develop",
+	"jobs-broker run -- nix develop -c make",
+	"nix develop --override-input nixpkgs github:NixOS/nixpkgs",
+	"nix develop --profile /tmp/p",
+	"nix develop -c psql -h localhost",
 ] as const;
 
 /** Dev environments built elsewhere, or asked about, or another verb. */
@@ -98,6 +106,13 @@ const DEV_ENV_LEFT = [
 	"nix shell nixpkgs#git -c git status",
 	"nix develop github:o/r#x -c true",
 	"nix develop --help",
+	"make -C dev up",
+	"docker compose -p dev up -d",
+	"npm run dev -- up",
+	"mkdir dev up",
+	"timeout 60 ssh room dev up",
+	"/usr/bin/env nix-offload there --run -- dev up",
+	"timeout 60 ssh room nix develop",
 ] as const;
 
 describe("a World build on the person's machine", () => {
@@ -180,6 +195,10 @@ describe("a World build on the person's machine", () => {
 	it("leaves dev up and nix develop outside World alone", () => {
 		expect(worldBuildRefusal("dev up", inSrc), "dev up").toBeUndefined();
 		expect(worldBuildRefusal("nix develop", inSrc), "develop").toBeUndefined();
+		expect(
+			worldBuildRefusal(`nix shell nixpkgs#jq -c jq . ${tree}/a.json`, inSrc),
+			"a World path given to the program within",
+		).toBeUndefined();
 	});
 
 	it("leaves every other machine alone", () => {

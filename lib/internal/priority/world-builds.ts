@@ -37,36 +37,54 @@ const NIX_BUILDS =
 	/^\s*(?:\S*\/)?(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:(?:nix|nom)(?:[ \t]+-\S+(?:[ \t]+(?!build(?![\w-])|flake(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:build|flake[ \t]+check)(?![\w-])|nix-build(?![\w.-]))/;
 
 /**
+ * Programs that run the program after them here, by name or by path,
+ * with their options, assignments and durations: `/usr/bin/env --`,
+ * `timeout 600`, `nice -n 5`, `jobs-broker run --`. The queue strips
+ * only bare names, so these are read here too. Anything else before a
+ * program (`make -C`, `ssh room`, `nix-offload there --run --`) makes
+ * it another program's word, not one run here. A lone `--` is what the
+ * queue leaves of `env --`.
+ */
+const WRAPPERS = String.raw`(?:--[ \t]+)?(?:(?:\S*\/)?(?:env|timeout|nice|nohup|ionice|stdbuf|time|command|exec|setsid|chrt|systemd-run|jobs-broker[ \t]+run)(?:[ \t]+(?:-\S+|[A-Za-z_]\w*=\S*|\d+(?:\.\d+)?[smhd]?))*[ \t]+)*`;
+
+/**
  * A zone's `dev up`, which builds the zone's dev environment: from
  * optimus the Nix daemon sent it to a lent builder with its inputs,
  * about 580 MB over the home line for one zone on 4 December (K205V7,
- * WCJQSG 3c1bf535). It is read anywhere in what a step runs, past
- * options and under any wrapper (`/usr/bin/env`, `jobs-broker run --`),
- * since a wrapper the queue doesn't know would otherwise hide it.
+ * WCJQSG 3c1bf535). It is read as the program run, past wrappers
+ * ({@link WRAPPERS}) and options (`dev --verbose up`).
  */
-const DEV_UP = /(?:^|[\s/])dev(?:[ \t]+-\S+)*[ \t]+up(?![\w-])/;
+const DEV_UP = new RegExp(
+	String.raw`^\s*${WRAPPERS}(?:\S*\/)?dev(?:[ \t]+-\S+)*[ \t]+up(?![\w-])`,
+);
 
 /**
  * Nix's own ways into a dev environment, which build the same one:
- * `nix develop`, `nix print-dev-env` and `nix shell`, past options of
- * up to two words each.
+ * `nix develop`, `nix print-dev-env` and `nix shell`, past wrappers and
+ * options of up to two words each.
  */
-const NIX_DEV_ENV =
-	/^\s*(?:\S*\/)?nix(?:[ \t]+-\S+(?:[ \t]+(?!develop(?![\w-])|print-dev-env(?![\w-])|shell(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:develop|print-dev-env|shell)(?![\w-])/;
+const NIX_DEV_ENV = new RegExp(
+	String.raw`^\s*${WRAPPERS}(?:\S*\/)?nix(?:[ \t]+-\S+(?:[ \t]+(?!develop(?![\w-])|print-dev-env(?![\w-])|shell(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:develop|print-dev-env|shell)(?![\w-])`,
+);
 
 /** A program asking only how it is called, which builds nothing. */
 const ASKS_HELP = /[ \t](?:--help|-h)(?![\w-])/;
 
-/** A program that runs what follows on another machine. */
-const SENDS_AWAY = /^\s*(?:\S*\/)?(?:nix-offload|ssh|mosh)(?=\s)/;
+/** Where a dev environment's own words end and what it runs begins. */
+const RUNS_WITHIN = /[ \t](?:-c|--command)(?![\w-])/;
+
+/**
+ * A Nix dev environment's own words, before what it runs (`-c`), so a
+ * `-h` or a World path given to the program within is not its own.
+ */
+function ownWords(program: string): string {
+	const within = RUNS_WITHIN.exec(program);
+	return within === null ? program : program.slice(0, within.index);
+}
 
 /** Whether `program` runs a zone's `dev up` here. */
 function runsDevUp(program: string): boolean {
-	return (
-		DEV_UP.test(program) &&
-		!ASKS_HELP.test(program) &&
-		!SENDS_AWAY.test(program)
-	);
+	return DEV_UP.test(program) && !ASKS_HELP.test(program);
 }
 
 /** `nix-offload there --here`, which builds on this machine after all. */
@@ -154,10 +172,11 @@ function worldBuildWithin(
 				if (inWorldHere && runsDevUp(program)) {
 					return [{ run: program.trim(), by: "dev" }, here] as const;
 				}
+				const own = ownWords(program);
 				if (
-					NIX_DEV_ENV.test(program) &&
-					!ASKS_HELP.test(program) &&
-					((inWorldHere && devEnvHere(program)) || namesWorld(program))
+					NIX_DEV_ENV.test(own) &&
+					!ASKS_HELP.test(own) &&
+					((inWorldHere && devEnvHere(own)) || namesWorld(own))
 				) {
 					return [{ run: program.trim(), by: "dev" }, here] as const;
 				}
@@ -214,20 +233,58 @@ function buildsHere(program: string): boolean {
 }
 
 /**
- * Whether a Nix dev environment is the flake's where the shell stands:
- * naming none before what it runs (`-c`, `--command`), or one not
- * named by its place ({@link NAMED_ELSEWHERE}).
+ * Nix's options that take words of their own, by how many, so a
+ * `--override-input nixpkgs github:o/r` or a `--profile /tmp/p` is not
+ * read as the flake built.
  */
-function devEnvHere(program: string): boolean {
-	const words = program.trim().split(/\s+/);
+const OPTION_WORDS: ReadonlyMap<string, number> = new Map([
+	["--override-input", 2],
+	["--option", 2],
+	["--arg", 2],
+	["--argstr", 2],
+	["--redirect", 2],
+	["--set-env-var", 2],
+	["-s", 2],
+	["--profile", 1],
+	["--include", 1],
+	["-I", 1],
+	["--expr", 1],
+	["--file", 1],
+	["-f", 1],
+	["--keep", 1],
+	["-k", 1],
+	["--unset", 1],
+	["-u", 1],
+	["--phase", 1],
+	["--inputs-from", 1],
+	["--update-input", 1],
+	["--reference-lock-file", 1],
+	["--output-lock-file", 1],
+	["--store", 1],
+	["--eval-store", 1],
+	["--log-format", 1],
+]);
+
+/**
+ * Whether a Nix dev environment, given its own words ({@link ownWords}),
+ * is the flake's where the shell stands: naming none, or one not named
+ * by its place ({@link NAMED_ELSEWHERE}). An option's own words
+ * ({@link OPTION_WORDS}) name no flake.
+ */
+function devEnvHere(own: string): boolean {
+	const words = own.trim().split(/\s+/);
 	const verb = words.findIndex((word) =>
 		["develop", "print-dev-env", "shell"].includes(word),
 	);
-	const runs = words.findIndex((word) => word === "-c" || word === "--command");
-	const named = words
-		.slice(verb + 1, runs < 0 ? undefined : runs)
-		.filter((word) => !word.startsWith("-"))
-		.map((word) => word.replace(/^['"]|['"]$/g, ""));
+	const named: string[] = [];
+	for (let at = verb + 1; at < words.length; at++) {
+		const word = words[at] ?? "";
+		if (word.startsWith("-")) {
+			at += OPTION_WORDS.get(word) ?? 0;
+		} else {
+			named.push(word.replace(/^['"]|['"]$/g, ""));
+		}
+	}
 	return (
 		named.length === 0 || named.some((word) => !NAMED_ELSEWHERE.test(word))
 	);
