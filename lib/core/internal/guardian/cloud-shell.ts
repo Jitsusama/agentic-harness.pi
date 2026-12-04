@@ -140,8 +140,10 @@ interface Heredoc {
  * A quote inside `${...}` is one in a script and a character in
  * double quotes or a heredoc's body, and which of them `script` was
  * isn't known: where a quote alone keeps one from ending sooner, the
- * script is read again with `quotes` off, for what that reading alone
- * finds. A call found and not run only asks.
+ * script is read again with `quotes` off, and that reading follows
+ * the first whole and in its own order, since a folder changed to or
+ * a variable set counts for the commands after it. A call found and
+ * not run only asks.
  */
 export function shellCommands(
 	script: string,
@@ -158,25 +160,7 @@ export function shellCommands(
 		...scriptsWithin(command, depth, budget, quotes),
 	]);
 	if (!reader.torn) return found;
-	return found.concat(
-		unseen(found, shellCommands(script, depth, budget, false)),
-	);
-}
-
-/** Those of `again` that `found` doesn't hold already, each counted once. */
-function unseen(
-	found: readonly ShellCommand[],
-	again: readonly ShellCommand[],
-): ShellCommand[] {
-	const key = (command: ShellCommand) => JSON.stringify(command);
-	const held = new Map<string, number>();
-	for (const command of found)
-		held.set(key(command), (held.get(key(command)) ?? 0) + 1);
-	return again.filter((command) => {
-		const left = held.get(key(command)) ?? 0;
-		if (left > 0) held.set(key(command), left - 1);
-		return left === 0;
-	});
+	return found.concat(shellCommands(script, depth, budget, false));
 }
 
 /** A command's word in command position, by its last path part. */

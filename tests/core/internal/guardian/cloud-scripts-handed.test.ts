@@ -142,6 +142,16 @@ describe("a shell script handed words", () => {
 			"kubectl --context acme-prod delete ns x",
 		],
 		[
+			"a script under a folder changed to between two apostrophes",
+			"bash <<EOF\n: ${A:?A isn't set}\ncd ops\n: ${B:?B isn't set}\nbash there.sh\nEOF",
+			DELETE,
+		],
+		[
+			"a variable set between two apostrophes and run past them",
+			`ssh bastion "cd \${APP:?APP isn't set}; K='kubectl --context acme-prod'; \\$K get pods; cd \${NS:?NS isn't set}; \\$K delete ns x"`,
+			"kubectl --context acme-prod delete ns x",
+		],
+		[
 			"one word where it names two, the missing one bare",
 			"./opt.sh web",
 			"helm --kube-context acme-prod uninstall web",

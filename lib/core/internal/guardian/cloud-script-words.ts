@@ -291,10 +291,16 @@ class Filler {
 
 	/** A comment, as far as its line's end or the backtick that ends it. */
 	private comment(): void {
-		const line = ahead(this.text, "\n", this.at);
-		// Looked for on its own line alone, so each line is read once.
-		const tick = this.text.slice(this.at, line).indexOf("`");
-		this.copy(this.ticked > 0 && tick >= 0 ? tick : line - this.at);
+		// Read no further than it ends, so each character is read once.
+		let end = this.at;
+		while (end < this.text.length && !this.endsComment(this.text[end]))
+			end += 1;
+		this.copy(end - this.at);
+	}
+
+	/** Whether a comment ends at `c`: its line's end, or a backtick in backticks. */
+	private endsComment(c: string | undefined): boolean {
+		return c === "\n" || (this.ticked > 0 && c === "`");
 	}
 
 	/**

@@ -146,7 +146,7 @@ describe("a parameter in braces", () => {
 		},
 	);
 
-	it("reads a script both ways where a quote alone holds one open, each command once", () => {
+	it("reads a script both ways where a quote alone holds one open, each whole and in its own order", () => {
 		const script =
 			"run zero\nrun zero\necho ${A:?isn't set}; run zero; echo 'two'\n";
 
@@ -154,6 +154,8 @@ describe("a parameter in braces", () => {
 			"run zero",
 			"run zero",
 			"echo ${A:?isn't set}; run zero; echo 'two'\n",
+			"run zero",
+			"run zero",
 			"echo ${A:?isn't set}",
 			"run zero",
 			"echo two",
