@@ -46,6 +46,9 @@ describe("what a room may have a fetching program send above the project", () =>
 		// `--get` puts data in the address; a form is still sent.
 		[["curl", "-G", "-F", "a=b", FOLDER]],
 		[["curl", "-G", "-d", "a=b", "-X", "POST", FOLDER]],
+		// A header read from a file may be the one below.
+		[["curl", "-H", "@headers.txt", FOLDER]],
+		[["curl", "--header", " @headers.txt", FOLDER]],
 		// Google takes the method a header names for the one sent.
 		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER]],
 		[["curl", "--header", "x-http-method-override:PATCH", FOLDER]],
@@ -88,6 +91,17 @@ describe("what a room may have a fetching program send above the project", () =>
 		[
 			"https://admin.googleapis.com/admin/directory/v1/customer/c/roleassignments",
 		],
+		// The same call behind another of Google's fronts.
+		["https://cloudresourcemanager.clients6.google.com/v3/folders/1"],
+		["https://clients6.google.com/v3/organizations/1"],
+		["https://content-cloudresourcemanager.googleapis.com/v3/folders/1"],
+		["https://content-cloudidentity.googleapis.com/v1/groups/1/memberships"],
+		["https://admin.clients6.google.com/admin/directory/v1/groups"],
+		// Who may join a group, and what binds a tag to a thing.
+		["https://groupssettings.googleapis.com/groups/v1/groups/g@example.com"],
+		["https://www.googleapis.com/groups/v1/groups/g@example.com"],
+		[`${RESOURCES}/tagBindings`],
+		[`${RESOURCES}/tagHolds`],
 		// The same people and groups by Google's older address.
 		["https://www.googleapis.com/admin/directory/v1/groups"],
 		["https://WWW.googleapis.com//ADMIN/directory/v1/users/u"],
@@ -152,6 +166,20 @@ describe("what a room may have a fetching program send above the project", () =>
 			`and a write there ${ABOVE}`,
 		);
 	});
+
+	it.each([
+		[`${FOLDER}?$httpMethod=DELETE`],
+		[`${FOLDER}?alt=json&X-HTTP-Method-Override=PATCH`],
+		[`${FOLDER}?%24httpMethod=DELETE`],
+		[`${FOLDER}?_method=delete`],
+	])(
+		"refuses a read of %s, which asks for another method in its address",
+		(address) => {
+			expect(notAsked(["curl", address])?.why).toContain(
+				`and a write there ${ABOVE}`,
+			);
+		},
+	);
 
 	it("refuses a write where one of several addresses stands above", () => {
 		const call = ["curl", "-X", "POST", `${RESOURCES}/projects/dev-x`, FOLDER];
@@ -257,6 +285,19 @@ describe("what a room may have a fetching program send above the project", () =>
 				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
 			],
 		],
+		// Another of Google's fronts, read; and a host that only looks one.
+		[["curl", "https://cloudresourcemanager.clients6.google.com/v3/folders/1"]],
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				"https://clients6.google.com.example.com/v3/folders/1",
+			],
+		],
+		[["curl", "-d", "{}", "https://content-x.example.com/v3/folders/1"]],
+		// A method named in the address of a project's own thing.
+		[["curl", `${RESOURCES}/projects/dev-x?$httpMethod=DELETE`]],
 		// A read of what stands above, however it is written.
 		[["curl", FOLDER]],
 		[["curl", "-X", "GET", FOLDER]],

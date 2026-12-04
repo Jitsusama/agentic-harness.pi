@@ -118,6 +118,17 @@ const DOCKER_REACHES: readonly string[] = [
 /** Google's hosts for its cloud's own calls. */
 const GOOGLE_APIS: readonly string[] = ["googleapis.com", "*.googleapis.com"];
 
+/**
+ * A host of Google's by the name its calls have: the same call is
+ * answered behind `clients6.google.com` and behind a name that
+ * begins `content-` (the round on #2804, part B).
+ */
+function apiOf(authority: string): string {
+	return hostOf(authority)
+		.replace(/(^|\.)clients6\.google\.com$/, "$1googleapis.com")
+		.replace(/^content-/, "");
+}
+
 /** Those of them whose every write is to what stands over every project: the organization's groups, people and roles. */
 const ABOVE_WHOLE: readonly string[] = [
 	"cloudidentity.googleapis.com",
@@ -127,9 +138,10 @@ const ABOVE_WHOLE: readonly string[] = [
 /**
  * The same people and groups by their path, on whichever of Google's
  * hosts answers it, past the parts an upload or a batch is sent to
- * (HBZALA's probes of #2804).
+ * (HBZALA's probes of #2804), and who may join a group by its own,
+ * the one path its host answers.
  */
-const DIRECTORY = /^\/(?:(?:upload|batch)\/)*admin(?:\/|$)/i;
+const DIRECTORY = /^\/(?:(?:upload|batch)\/)*(?:admin|groups\/v1)(?:\/|$)/i;
 
 /**
  * The one `admin/` that is a project's own: how its people sign in,
@@ -163,7 +175,7 @@ const KEEPS_OBJECTS: readonly string[] = [
  * from outside, an access policy.
  */
 const NAMES_ABOVE =
-	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
+	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|tagBindings|tagHolds|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
 
 /**
  * The rules compute keeps for an organization or a folder, which its
@@ -187,6 +199,13 @@ const HEADER_BY: readonly string[] = ["--header", "-H"];
 
 /** A header by which Google's calls take another method than the one sent. */
 const OVERRIDES = /^\s*x-(?:http-)?method(?:-override)?\s*[:;]/i;
+
+/** A header curl reads from a file, which may be that one. */
+const FROM_A_FILE = /^\s*@/;
+
+/** The same asked for in the address, by the names Google's calls have taken for it. */
+const OVERRIDES_IN_ADDRESS =
+	/[?&](?:\$?httpMethod|x-http-method(?:-override)?|_method)=/i;
 
 /** The options by which curl sends what `--get` puts in the address instead. */
 const DATA: readonly string[] = [
@@ -250,7 +269,8 @@ function writes(program: string, listed: Reach, call: Call): boolean {
 			(wget ? WGET_SENDS : CURL_SENDS).includes(one.name) ||
 			(!inAddress && DATA.includes(one.name)) ||
 			(METHOD_BY.includes(one.name) && !READS.test(valueGiven(one))) ||
-			(HEADER_BY.includes(one.name) && OVERRIDES.test(valueGiven(one))),
+			(HEADER_BY.includes(one.name) &&
+				(OVERRIDES.test(valueGiven(one)) || FROM_A_FILE.test(valueGiven(one)))),
 	);
 }
 
@@ -269,7 +289,7 @@ function namesAbove(address: string): boolean {
 		// Whatever follows the host, a line's end among it: curl sends
 		// an address that holds one.
 		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(one);
-		const host = parts?.[1] ?? "";
+		const host = apiOf(parts?.[1] ?? "");
 		if (!isAmong(host, GOOGLE_APIS) || isAmong(host, KEEPS_OBJECTS)) {
 			return false;
 		}
@@ -529,10 +549,14 @@ export function reaches(
 	// ruling on the round on #2801, F): the grant gcloud is refused,
 	// made by its address. What a body names is not read: a call that
 	// makes a project under an organization names it there.
-	const above =
-		listed.fetches && writes(program, listed, call)
-			? addresses.find(namesAbove)
-			: undefined;
+	const sends = listed.fetches && writes(program, listed, call);
+	const above = listed.fetches
+		? addresses.find(
+				(address) =>
+					namesAbove(address) &&
+					(sends || OVERRIDES_IN_ADDRESS.test(unescaped(address))),
+			)
+		: undefined;
 	if (above !== undefined) {
 		return `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; it is read with ${listed.fetches === "one" ? "GET or HEAD written before its address" : "no method but GET or HEAD and nothing sent"}`;
 	}
