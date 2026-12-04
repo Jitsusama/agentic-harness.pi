@@ -243,6 +243,12 @@ mode. The machine is the person's, and saying so didn't hold: on 3
 December three World builds there took the load to 38 and the CPU
 pressure to 58%. The refusal names a lent builder (`nix-offload there`
 from the tree) for a Nix build and a cloud room (mesh_sprout) for tec.
+A zone's dev environment is refused there too: `dev up`, under any
+wrapper, in a World folder, and `nix develop`, `nix print-dev-env` or
+`nix shell` of the flake where it stands, since the Nix daemon sends
+its build to a lent builder with its inputs over the home line (about
+580 MB for one zone on 4 December). Its refusal says so and names a
+room.
 The command is read as the queue reads it, past prefixes, `find
 -exec`, substitutions and `bash -c`; a step sent elsewhere, quoted
 words and reads such as `tec query` and `nix eval` go ahead, as does

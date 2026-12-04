@@ -641,10 +641,16 @@ export async function treeExpand(
 		);
 	}
 	try {
-		// A provider may say what it left undone, as World's does where its
-		// zone's environment is wired on a room rather than here.
+		// A provider may say what it left undone, as World's does on optimus,
+		// where no dev up runs. Anything else it returns is logged, not said.
 		const said = await expander.call(provider, { path: target.path, zone });
 		logHarnessEntry(state, `Expanded ${target.path} with zone ${zone}.`);
+		if (said !== undefined && typeof said !== "string") {
+			logHarnessEntry(
+				state,
+				`Provider ${provider.id} answered the expand with a ${typeof said}, not a sentence; nothing of it was said.`,
+			);
+		}
 		const first = adopted
 			? `Adopted tree at ${displayPath(target.path)} onto this quest first, since it had no record of it; it will not be auto-pruned. `
 			: "";

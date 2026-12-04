@@ -68,6 +68,38 @@ const LEFT_ALONE = [
 	`timeout 900 ssh -o BatchMode=yes equilibrius 'nix build --no-link "github:Jitsusama/mycelium/abc#checks.aarch64-darwin.mycelium" > /tmp/x.out 2>&1'`,
 ] as const;
 
+/** A zone's dev environment built here, by dev or by Nix, however wrapped. */
+const DEV_ENV_BUILDS = [
+	"dev up",
+	"dev up --bare",
+	"timeout 1200 dev up --bare 2>&1 | tail -5",
+	"cd system/scm/delta && dev up",
+	"/usr/bin/env dev up",
+	"/usr/bin/timeout 600 dev up --bare",
+	"env -- dev up",
+	"dev --verbose up",
+	"jobs-broker run -- dev up --bare",
+	"nix develop",
+	"nix develop -c make",
+	"nix print-dev-env .#default",
+	"nix shell .#tools -c true",
+	"nix --option tarball-ttl 86400 develop",
+] as const;
+
+/** Dev environments built elsewhere, or asked about, or another verb. */
+const DEV_ENV_LEFT = [
+	"dev up --help",
+	"dev tree list",
+	"dev cd x",
+	"git commit -m 'dev up'",
+	"echo dev up later",
+	"nix-offload there --run -- dev up",
+	"ssh room dev up",
+	"nix shell nixpkgs#git -c git status",
+	"nix develop github:o/r#x -c true",
+	"nix develop --help",
+] as const;
+
 describe("a World build on the person's machine", () => {
 	it.each(TEC_BUILDS)("is refused for tec: %s", (command) => {
 		const reason = worldBuildRefusal(command, inSrc);
@@ -134,22 +166,20 @@ describe("a World build on the person's machine", () => {
 		);
 	});
 
-	it.each([
-		"dev up",
-		"dev up --bare",
-		"timeout 1200 dev up --bare 2>&1 | tail -5",
-		"cd system/scm/delta && dev up",
-	])("is refused for a zone's dev up in World: %s", (command) => {
+	it.each(DEV_ENV_BUILDS)("is refused for a zone's dev env: %s", (command) => {
 		const reason = worldBuildRefusal(command, inTree);
-		expect(reason, "refused in a World tree").toContain("dev environment");
+		expect(reason, "refused in a World tree").toContain("home line");
+		expect(reason, "not the cores' night").not.toContain("load to 38");
 		expect(reason).toContain("mesh_sprout");
 	});
 
-	it("leaves dev up outside World, and dev's other verbs, alone", () => {
-		expect(worldBuildRefusal("dev up", inSrc), "outside World").toBeUndefined();
-		for (const command of ["dev up --help", "dev tree list", "dev cd x"]) {
-			expect(worldBuildRefusal(command, inTree), command).toBeUndefined();
-		}
+	it.each(DEV_ENV_LEFT)("leaves a dev env alone: %s", (command) => {
+		expect(worldBuildRefusal(command, inTree)).toBeUndefined();
+	});
+
+	it("leaves dev up and nix develop outside World alone", () => {
+		expect(worldBuildRefusal("dev up", inSrc), "dev up").toBeUndefined();
+		expect(worldBuildRefusal("nix develop", inSrc), "develop").toBeUndefined();
 	});
 
 	it("leaves every other machine alone", () => {

@@ -11,7 +11,12 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
 import { MOST_SHELLS_DEEP, programsRun, shellBodies } from "./queue.ts";
-import { markedRunSteps, type RunStep, throughSubshells } from "./steps.ts";
+import {
+	markedRunSteps,
+	programPart,
+	type RunStep,
+	throughSubshells,
+} from "./steps.ts";
 import { OPENING, WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
 
@@ -35,10 +40,34 @@ const NIX_BUILDS =
  * A zone's `dev up`, which builds the zone's dev environment: from
  * optimus the Nix daemon sent it to a lent builder with its inputs,
  * about 580 MB over the home line for one zone on 4 December (K205V7,
- * WCJQSG 3c1bf535). One asking only for help builds nothing.
+ * WCJQSG 3c1bf535). It is read anywhere in what a step runs, past
+ * options and under any wrapper (`/usr/bin/env`, `jobs-broker run --`),
+ * since a wrapper the queue doesn't know would otherwise hide it.
  */
-const DEV_UP =
-	/^\s*(?:\S*\/)?dev(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))[ \t]+up(?![\w-])/;
+const DEV_UP = /(?:^|[\s/])dev(?:[ \t]+-\S+)*[ \t]+up(?![\w-])/;
+
+/**
+ * Nix's own ways into a dev environment, which build the same one:
+ * `nix develop`, `nix print-dev-env` and `nix shell`, past options of
+ * up to two words each.
+ */
+const NIX_DEV_ENV =
+	/^\s*(?:\S*\/)?nix(?:[ \t]+-\S+(?:[ \t]+(?!develop(?![\w-])|print-dev-env(?![\w-])|shell(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:develop|print-dev-env|shell)(?![\w-])/;
+
+/** A program asking only how it is called, which builds nothing. */
+const ASKS_HELP = /[ \t](?:--help|-h)(?![\w-])/;
+
+/** A program that runs what follows on another machine. */
+const SENDS_AWAY = /^\s*(?:\S*\/)?(?:nix-offload|ssh|mosh)(?=\s)/;
+
+/** Whether `program` runs a zone's `dev up` here. */
+function runsDevUp(program: string): boolean {
+	return (
+		DEV_UP.test(program) &&
+		!ASKS_HELP.test(program) &&
+		!SENDS_AWAY.test(program)
+	);
+}
 
 /** `nix-offload there --here`, which builds on this machine after all. */
 const BUILDS_HERE_AFTER_ALL = new RegExp(THERE_HERE);
@@ -116,11 +145,20 @@ function worldBuildWithin(
 			) {
 				return [{ run: step.trim(), by: "nix" }, here] as const;
 			}
-			for (const program of programsRun(step)) {
+			// The queue reads past a `nix develop -c`, so its own words are
+			// read here first.
+			for (const program of [programPart(step), ...programsRun(step)]) {
 				if (TEC_HEAVY.test(program)) {
 					return [{ run: program.trim(), by: "tec" }, here] as const;
 				}
-				if (DEV_UP.test(program) && inWorldHere) {
+				if (inWorldHere && runsDevUp(program)) {
+					return [{ run: program.trim(), by: "dev" }, here] as const;
+				}
+				if (
+					NIX_DEV_ENV.test(program) &&
+					!ASKS_HELP.test(program) &&
+					((inWorldHere && devEnvHere(program)) || namesWorld(program))
+				) {
 					return [{ run: program.trim(), by: "dev" }, here] as const;
 				}
 				const builds = NIX_BUILDS.test(program) || NIX_FAST_BUILD.test(program);
@@ -168,6 +206,26 @@ function buildsHere(program: string): boolean {
 	const verb = words.findIndex((word) => word === "build" || word === "check");
 	const named = words
 		.slice(verb + 1)
+		.filter((word) => !word.startsWith("-"))
+		.map((word) => word.replace(/^['"]|['"]$/g, ""));
+	return (
+		named.length === 0 || named.some((word) => !NAMED_ELSEWHERE.test(word))
+	);
+}
+
+/**
+ * Whether a Nix dev environment is the flake's where the shell stands:
+ * naming none before what it runs (`-c`, `--command`), or one not
+ * named by its place ({@link NAMED_ELSEWHERE}).
+ */
+function devEnvHere(program: string): boolean {
+	const words = program.trim().split(/\s+/);
+	const verb = words.findIndex((word) =>
+		["develop", "print-dev-env", "shell"].includes(word),
+	);
+	const runs = words.findIndex((word) => word === "-c" || word === "--command");
+	const named = words
+		.slice(verb + 1, runs < 0 ? undefined : runs)
 		.filter((word) => !word.startsWith("-"))
 		.map((word) => word.replace(/^['"]|['"]$/g, ""));
 	return (
@@ -232,9 +290,18 @@ interface MachineWhere extends Where {
 	readonly machine: string;
 }
 
+/** Why each kind of World build is refused here, ending its first sentence. */
+const CORES =
+	"whose cores are the person's own programs': on 3 December three World builds here took the load to 38 and the CPU pressure to 58%.";
+const WHY: Readonly<Record<WorldBuild["by"], string>> = {
+	dev: "whose Nix daemon sends a dev environment's build to a lent builder with its inputs, over the person's home line: on 4 December one zone's dev up sent about 580 MB.",
+	tec: CORES,
+	nix: CORES,
+};
+
 /** Where each kind of World build goes instead, in a sentence or two. */
 const GOES: Readonly<Record<WorldBuild["by"], string>> = {
-	dev: "A zone's dev up builds its dev environment, which from here goes to a lent builder over the home line: wire and use the zone in a cloud room, started with mesh_sprout, naming the zone. Its source can still be read and edited here.",
+	dev: "Build, test and use the zone's dev environment in a cloud room, started with mesh_sprout, naming the zone. Its source can still be read and edited here.",
 	tec: "A tec build, install or test runs in a cloud room, which holds World: start the work there with mesh_sprout, naming the zone, and run it in that session.",
 	nix: "A Nix build or check of a zone goes to a lent builder from its tree: `cd <tree> && nix-offload there --changed` for the checks the tree's commits touch, or `nix-offload there <drv>^*` for one derivation, evaluated first with `nix eval --raw <flake>#<attribute>.drvPath`. Or run it in a cloud room, started with mesh_sprout.",
 };
@@ -256,5 +323,5 @@ export function worldBuildRefusal(
 		build.run.length > MOST_QUOTED
 			? `${build.run.slice(0, MOST_QUOTED - 3)}...`
 			: build.run;
-	return `\`${quoted}\` builds World on ${where.machine}, whose cores are the person's own programs': on 3 December three World builds here took the load to 38 and the CPU pressure to 58%. ${GOES[build.by]} Reads still run here: tec query, nix eval, nix path-info and nix derivation show.`;
+	return `\`${quoted}\` builds World on ${where.machine}, ${WHY[build.by]} ${GOES[build.by]} Reads still run here: tec query, nix eval, nix path-info and nix derivation show.`;
 }
