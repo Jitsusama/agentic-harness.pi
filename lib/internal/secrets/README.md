@@ -68,6 +68,14 @@ scrubber, the stored results and the secret-run tool.
   of a list or a range, and a write to Google's own call for what
   stands over every project, named in its address or in what the
   program puts there.
+- **`room-ask-method.ts`**: what in a fetching program's call asks
+  the server for another method than the one it sends: a name in the
+  address or in what the program puts there, or a header.
+- **`room-ask-sent-words.ts`**: the words of a fetching program's
+  call that it sends, as each program is given them: what an option
+  takes, the data curl's `--get` puts in the address and how curl
+  joins it, httpie's and xh's words after the address, and the
+  headers each is given.
 - **`room-ask-above-sent.ts`**: which addresses of Google's calls
   name what stands over every project, as a program sends them and
   the server reads them, and which name a call by its RPC name and
