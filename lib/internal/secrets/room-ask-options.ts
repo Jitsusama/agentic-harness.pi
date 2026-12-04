@@ -179,7 +179,11 @@ const GH: Options = {
 	shortBy: { label: { bare: "f", valued: "dc" } },
 	fetchesWords: true,
 	speaksTo: { "--hostname": "host", "--repo": "repo", "-R": "repo" },
-	hosts: of("github.com *.github.com *.githubusercontent.com *.ghe.com"),
+	// Each of GitHub's names gh needs, not every name under github.com:
+	// one a writer was given there once may still redirect to a
+	// domain of the writer's own (the round on #2771, C).
+	hosts: of(`github.com api.github.com uploads.github.com gist.github.com
+		codeload.github.com *.githubusercontent.com *.ghe.com`),
 };
 
 /**

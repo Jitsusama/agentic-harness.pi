@@ -147,7 +147,7 @@ describe("an option a room writes for a listed program", () => {
 	it.each([
 		[["kubectl", "logs", "-f", "pod", "-p"]],
 		[["kubectl", "patch", "deploy/x", "-p", '{"a":1}', "-f", "x.yaml"]],
-		[["kubectl", "get", "-f", "x.yaml", "-o", "yaml"]],
+		[["kubectl", "delete", "-f", "x.yaml", "-o", "name"]],
 		[["curl", "-XPOST", "-d", "-x", "https://example.com"]],
 		[["helm", "upgrade", "-i", "x", "y", "-f", "values.yaml", "-n", "ns"]],
 		[["kubectl", "exec", "pod", "--", "curl", "--insecure", "https://x/"]],

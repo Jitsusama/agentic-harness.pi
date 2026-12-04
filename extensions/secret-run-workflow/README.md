@@ -122,7 +122,11 @@ a word into a call (git's alias, tmux, make, `timeout`), so the door
 opens for what is known and not for what no rule has caught yet.
 Of a listed program a room asks nothing that hands a credential of
 Joel's back (`gcloud auth print-access-token`, a verb that makes one
-such as `gcloud sql generate-login-token` or `kubectl create token`, `kubectl config view
+such as `gcloud sql generate-login-token`, `gcloud storage sign-url`
+or `kubectl create token`, the value of a secret in a cluster or in
+Secret Manager, which a room may create, delete or list with no
+output option and never read, a file's object printed whole by
+kubectl, `kubectl config view` with an output option, `kubectl config view
 --raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
 `-d` before its command, an httpie `--session`), changes how it is set up at home (`gcloud config
 set`, `get-credentials`, a `login`, `helm repo add`), runs a

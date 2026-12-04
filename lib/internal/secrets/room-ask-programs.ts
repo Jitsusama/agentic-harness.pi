@@ -63,13 +63,20 @@
  * and `-e`, and curl's `-K`, are room-ask-production.ts's.
  */
 
-import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
+import {
+	type Given,
+	optionsOf,
+	readCall,
+	said,
+	unreadSays,
+} from "./room-ask-options.ts";
 import { type Reach, reaches } from "./room-ask-reaches.ts";
 
 /** Why a call is refused, said after what it would run. */
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 const SETS_UP = "would change how the program is set up at home";
 const RUNS = "would run a program at home that the command doesn't show";
+const READS_UNSAID = `reads what a file names and the command doesn't, a secret perhaps, and so ${HANDS_BACK}`;
 const OPENS =
 	"would open a port on this machine that anything here could reach as Joel";
 
@@ -89,7 +96,43 @@ interface Held {
 	readonly anywhere?: boolean;
 	/** Whether nothing may follow `--`. */
 	readonly endsAtDashes?: boolean;
+	/** Options, as written, that may not be given with them. */
+	readonly given?: readonly string[];
+	/** How a word is written that may stand nowhere in such a call. */
+	readonly naming?: RegExp;
 	readonly why: string;
+}
+
+/**
+ * What a program keeps that a room may make or remove and never
+ * read: the cluster's secrets, for kubectl. A token made as a secret
+ * and read back is one of Joel's rights that doesn't expire, and any
+ * secret read is a credential handed to the room (the round on
+ * #2771, D, and HBZALA's ruling on it). `get` with no output option
+ * stays: its table is a name, a type, a count and an age, and whether
+ * a secret is there is what a room most often needs. `describe` is
+ * held: it prints a service account's token whole. An order by a
+ * field is held with the output options: beside secrets a room wrote,
+ * the order tells a value a letter at a time.
+ */
+interface Keeps {
+	/** How a word of the call's own names it: alone, in a list, by a name or by its group. */
+	readonly names: RegExp;
+	/** What it is, as a refusal says it. */
+	readonly what: string;
+	/** The only first words that may stand in a call that names it. */
+	readonly but: readonly string[];
+	/** First words that speak of its kind and read none of them. */
+	readonly about: readonly string[];
+	/** The first word that lists it and shows no value, given none of `shown`. */
+	readonly lists: string;
+	/** The options, as written, that have `lists` show more than its table. */
+	readonly shown: readonly string[];
+	/** The options that name what a call works on in a file. */
+	readonly unsaid: readonly string[];
+	/** The options that have a call print what it worked on, and the one value that prints its name alone. */
+	readonly printed: readonly string[];
+	readonly plain: string;
 }
 
 /** What a listed program may be asked for. */
@@ -97,6 +140,7 @@ interface Listed extends Reach {
 	/** The first words its call may have, where it is held to some. */
 	readonly verbs?: readonly string[];
 	readonly held?: readonly Held[];
+	readonly keeps?: Keeps;
 }
 
 /**
@@ -128,6 +172,9 @@ const REGISTRY: Listed = {
 
 /** docker, whose daemon is asked only for a registry listed for it (room-ask-reaches.ts). */
 const DAEMON: Listed = { ...REGISTRY, registries: "listed" };
+
+/** The options of kubectl's that have a command print more than its table. */
+const OUTPUT = ["--output", "-o", "--template", "--show-managed-fields"];
 
 /** curl and wget: each word that is no option is an address. */
 const FETCHES: Listed = { fetches: "every" };
@@ -248,6 +295,9 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 			{ at: [], endsAtDashes: true, why: RUNS },
 			{ at: ["sql"], not: ["connect"], why: RUNS },
+			// A secret's value, which a room makes and never reads, as it
+			// doesn't read a cluster's.
+			{ at: ["secrets", "versions"], not: ["access"], why: HANDS_BACK },
 			// Verbs that make a credential and print it (HBZALA's finding
 			// on #2766): a token of Joel's own account, a key or a
 			// signature of a service account's, a password.
@@ -259,6 +309,8 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 					"sign-blob",
 					"reset-windows-password",
 					"get-auth-string",
+					"get-key-string",
+					"sign-url",
 				],
 				anywhere: true,
 				why: HANDS_BACK,
@@ -268,6 +320,16 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				not: ["create"],
 				why: HANDS_BACK,
 			},
+			// The round on #2771, A: an API key, a storage key and a
+			// database's client certificate are made and printed too.
+			{ at: ["services", "api-keys"], not: ["create"], why: HANDS_BACK },
+			{ at: ["storage", "hmac"], not: ["create"], why: HANDS_BACK },
+			{
+				at: ["sql", "ssl", "client-certs"],
+				not: ["create"],
+				why: HANDS_BACK,
+			},
+			{ at: ["sql", "ssl-certs"], not: ["create"], why: HANDS_BACK },
 			// A port opened at home is no use to a room, and is Joel's
 			// access for whatever else is here (the round on #2766, H).
 			{
@@ -278,7 +340,13 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 		],
 	},
-	gsutil: { held: [{ at: [], not: ["config"], why: SETS_UP }] },
+	gsutil: {
+		held: [
+			{ at: [], not: ["config"], why: SETS_UP },
+			{ at: ["hmac"], not: ["create"], why: HANDS_BACK },
+			{ at: [], not: ["signurl"], why: HANDS_BACK },
+		],
+	},
 	bq: { held: [{ at: [], not: ["init"], why: SETS_UP }] },
 	// kubectl's own commands: any other first word is a plugin it looks
 	// for on the path. `edit` and `edit-last-applied` run an editor,
@@ -331,7 +399,30 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 			{ at: [], not: ["edit-last-applied"], anywhere: true, why: RUNS },
 			{ at: ["create"], not: ["token"], why: HANDS_BACK },
+			// An approved request is a client certificate under Joel's
+			// rights (the round on #2771, D).
+			{ at: ["certificate"], not: ["approve"], why: HANDS_BACK },
+			// HBZALA's ruling on the same round. Joel's own cluster
+			// credentials, in a shape of the room's choosing.
+			{ at: ["config", "view"], given: OUTPUT, why: HANDS_BACK },
+			// What is read is named in a file, not in the command.
+			{ at: ["get"], given: ["--filename", "-f"], why: READS_UNSAID },
+			{ at: ["describe"], given: ["--filename", "-f"], why: READS_UNSAID },
+			// Where a pod keeps its service account's token. What else
+			// a program run in a pod reads is the pod's own road.
+			{ at: [], naming: /(?:^|[/:])run\/secrets(?:\/|$)/i, why: HANDS_BACK },
 		],
+		keeps: {
+			names: /(?:^|,)secrets?(?:[./,]|$)/i,
+			what: "a secret of the cluster's",
+			but: ["create", "delete"],
+			about: ["explain", "auth"],
+			lists: "get",
+			shown: [...OUTPUT, "--sort-by"],
+			unsaid: ["--filename", "-f"],
+			printed: OUTPUT,
+			plain: "name",
+		},
 	},
 	// helm's own commands, less those that work on a folder's files:
 	// any other first word is a plugin's.
@@ -446,6 +537,7 @@ function breaks(
 	held: Held,
 	path: readonly string[],
 	words: readonly string[],
+	given: readonly Given[],
 ): string | undefined {
 	const verbs = verbsOf(program, path);
 	if (!held.at.every((word, at) => verbs[at] === word)) return undefined;
@@ -464,7 +556,14 @@ function breaks(
 	if (held.endsAtDashes && words.includes("--")) {
 		return `its command gives ${begins} words past --, which ${held.why}`;
 	}
-	return undefined;
+	const option = given.find((one) => held.given?.includes(one.name));
+	if (option !== undefined) {
+		return `its command gives ${begins} ${option.name}, which ${held.why}`;
+	}
+	const named = words.find((word) => held.naming?.test(word));
+	return named === undefined
+		? undefined
+		: `its command gives ${begins} ${said(named)}, which ${held.why}`;
 }
 
 /** `/dev/null` and `/dev/stdin`, where either is all a word or its value names. */
@@ -555,11 +654,50 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 			};
 		}
 		for (const held of listed.held ?? []) {
-			const why = breaks(program, held, path, words);
+			const why = breaks(program, held, path, words, read.given);
 			if (why !== undefined) {
 				return { why: path === asWritten ? why : `${why}${apart}` };
 			}
 		}
+	}
+	// Among the call's own words before `--`: past it they are a
+	// program's in the cluster. A call is held by every reading of its
+	// first word.
+	const past = words.includes("--")
+		? words.length - words.indexOf("--") - 1
+		: 0;
+	const { keeps } = listed;
+	const kept = read.words
+		.slice(0, read.words.length - past)
+		.find((word) => keeps?.names.test(word));
+	const shown = read.given.find((one) => keeps?.shown.includes(one.name));
+	const reads = ways
+		.map((path) => verbsOf(program, path)[0] ?? "")
+		.find(
+			(verb) =>
+				!(
+					keeps?.but.includes(verb) ||
+					keeps?.about.includes(verb) ||
+					(verb === keeps?.lists && shown === undefined)
+				),
+		);
+	// A file's object, a secret perhaps, printed whole by the verb
+	// that wrote it: the second `apply` of a token's secret prints
+	// the token.
+	const unsaid = read.given.find((one) => keeps?.unsaid.includes(one.name));
+	const printed = read.given.find(
+		(one) => keeps?.printed.includes(one.name) && one.value !== keeps.plain,
+	);
+	if (keeps && unsaid !== undefined && printed !== undefined) {
+		return {
+			why: `its command gives ${program} ${unsaid.name} with ${printed.name}, which ${READS_UNSAID}; what a file names is printed by its name alone (${printed.name}=${keeps.plain})`,
+		};
+	}
+	if (keeps && kept !== undefined && reads !== undefined) {
+		const how = reads === keeps.lists && shown ? ` with ${shown.name}` : "";
+		return {
+			why: `its command has ${program} ${said(reads)} ${keeps.what} (${said(kept)})${how}, which ${HANDS_BACK}; a room's ask may ${keeps.but.join(" or ")} one, or ${keeps.lists} one with no output option, and reads no value of one`,
+		};
 	}
 	const outside = words.find(namesOutside);
 	if (outside !== undefined) {
