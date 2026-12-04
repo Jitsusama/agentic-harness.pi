@@ -347,12 +347,14 @@ function lastValue(
 	name: string,
 	first?: string,
 ): string | undefined {
-	const found = options.findLast(
-		(option) =>
+	for (const option of [...options].reverse()) {
+		if (
 			option.name === name &&
-			(first === undefined || option.values[0] === first),
-	);
-	return found?.values[first === undefined ? 0 : 1];
+			(first === undefined || option.values[0] === first)
+		)
+			return option.values[first === undefined ? 0 : 1];
+	}
+	return undefined;
 }
 
 /**
