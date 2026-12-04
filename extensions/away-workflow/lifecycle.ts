@@ -15,6 +15,7 @@ import {
 	type AwaySnapshot,
 	type Decision,
 	type HeldCall,
+	hearLines,
 	restore,
 } from "../../lib/internal/away/state.ts";
 import { footerMark, type MarkTheme } from "../../lib/ui/footer-mark.ts";
@@ -92,8 +93,13 @@ export function savedSnapshotOf(
 	return undefined;
 }
 
-/** Put back the absence this session was in, if it was in one. */
+/**
+ * Put back the absence this session was in, if it was in one. It runs
+ * at each session's start, so it also says that the person's lines and
+ * returns are listened for here from now on.
+ */
 export function restoreAway(ctx: ExtensionContext): void {
+	hearLines();
 	const saved = savedSnapshotOf(ctx.sessionManager.getBranch());
 	restore(saved ?? { held: [], decided: [] });
 }

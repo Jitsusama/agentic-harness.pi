@@ -21,6 +21,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { sessionKeyOf, withSession } from "../../lib/core/session/index.ts";
+import { settleUnanswered } from "../../lib/guardian/unanswered.ts";
 import {
 	DOCK_HOP_KEY,
 	hopIntoDock,
@@ -34,7 +36,10 @@ export default function panelLifecycle(pi: ExtensionAPI): void {
 	pi.on("session_start", (_event, ctx) => {
 		noteReplacing(false);
 		unwatch?.();
-		unwatch = watchKeys(ctx);
+		// Somebody seen at the window ends what a panel left unanswered
+		// began; the window's input comes with no conversation around it.
+		const session = sessionKeyOf(ctx);
+		unwatch = watchKeys(ctx, () => withSession(session, settleUnanswered));
 	});
 	pi.on("session_shutdown", () => {
 		unwatch?.();

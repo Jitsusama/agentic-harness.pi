@@ -92,6 +92,8 @@ interface AwayState {
 	held: HeldCall[];
 	decided: Decision[];
 	listeners: Set<Listener>;
+	/** Told at each line the person types here. */
+	typing: Set<() => void>;
 	progress?: () => PlanProgress | undefined;
 	/** The run under way was stopped from outside its window. */
 	stoppedFromOutside?: boolean;
@@ -101,10 +103,12 @@ interface AwayState {
 	typedAt?: string;
 	/** ISO timestamp the last absence here ended, by the person's word. */
 	backAt?: string;
+	/** Whether anything here listens for the person's lines and returns. */
+	heard?: boolean;
 }
 
 function freshState(): AwayState {
-	return { held: [], decided: [], listeners: new Set() };
+	return { held: [], decided: [], listeners: new Set(), typing: new Set() };
 }
 
 function state(ref?: SessionRef): AwayState {
@@ -166,6 +170,29 @@ export function backHereAlone(from?: string): void {
 export function sawTyping(now: Date = new Date()): void {
 	const current = state();
 	current.typedAt = laterOf(notAhead(current.typedAt), now.toISOString());
+	for (const listener of current.typing) listener();
+}
+
+/** Be told at each line the person types here. Returns the call that stops. */
+export function onTyping(listener: () => void): () => void {
+	const typing = state().typing;
+	typing.add(listener);
+	return () => typing.delete(listener);
+}
+
+/**
+ * Say that this session listens for the person's lines and for their
+ * return, so no line since a time means none was said. It is said once,
+ * by whatever listens: it is how the session is built, not what
+ * happened in it.
+ */
+export function hearLines(): void {
+	state().heard = true;
+}
+
+/** Whether anything here listens for the person's lines and returns. */
+export function linesHeard(): boolean {
+	return state().heard === true;
 }
 
 /**
@@ -369,7 +396,7 @@ export function onAwayChange(listener: Listener): () => void {
 	return () => listeners.delete(listener);
 }
 
-/** Forget everything but the listeners. For tests. */
+/** Forget everything but the listeners, as a session nothing listens to. For tests. */
 export function resetAway(): void {
 	const current = state();
 	current.since = undefined;
@@ -381,4 +408,5 @@ export function resetAway(): void {
 	current.hereFrom = undefined;
 	current.typedAt = undefined;
 	current.backAt = undefined;
+	current.heard = undefined;
 }

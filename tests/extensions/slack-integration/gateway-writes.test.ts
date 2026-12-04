@@ -29,7 +29,9 @@ const SCREEN = { hasUI: true } as unknown as ExtensionContext;
 /** Each way a gateway tool is called, as pi's tool_call sees it. */
 const calls = (tool: string) =>
 	[
-		["the gateway's helper", "tool_gateway_run_tool", { name: tool }],
+		["the gateway's helper", "tool_gateway_run_tool", { tool_name: tool }],
+		["its helper for reads", "tool_gateway_run_read_tool", { tool_name: tool }],
+		["the helper, the tool as `name`", "tool_gateway_run_tool", { name: tool }],
 		["a direct tool", tool, {}],
 		["pi's own MCP tool", `mcp__tool_gateway__${tool}`, {}],
 	] as const;
@@ -63,7 +65,9 @@ describe("which gateway calls write to Slack", () => {
 			undefined,
 		);
 		expect(
-			gatewaySlackWrite("tool_gateway_run_tool", { name: "observe_query" }),
+			gatewaySlackWrite("tool_gateway_run_tool", {
+				tool_name: "observe_query",
+			}),
 			"another backend",
 		).toBeUndefined();
 		expect(

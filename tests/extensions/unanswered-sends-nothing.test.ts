@@ -30,12 +30,14 @@ import {
 import { riskyHistoryGuardian } from "../../extensions/history-guardian/review.ts";
 import {
 	confirmEditMessage,
+	confirmGatewayWrite,
 	confirmReaction,
 	confirmReply,
 	confirmSendMessage,
 	confirmSendThread,
 	confirmUploadFile,
 } from "../../extensions/slack-integration/confirmation.ts";
+import { gateGatewayWrite } from "../../extensions/slack-integration/gateway-writes.ts";
 import {
 	restoreSessionModes,
 	setSessionMode,
@@ -44,7 +46,7 @@ import {
 	resetUnanswered,
 	TAKEN_BACK_AFTER_MS,
 } from "../../lib/guardian/unanswered.ts";
-import { resetAway } from "../../lib/internal/away/state.ts";
+import { hearLines, resetAway } from "../../lib/internal/away/state.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { reviewMarkdownEntity } from "../../lib/internal/guardian/review-entity.ts";
 
@@ -87,6 +89,10 @@ const sends: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
 	[
 		"a Slack reaction",
 		() => confirmReaction(UNANSWERED, "#general", "1.1", "eyes", "add"),
+	],
+	[
+		"a Slack write through the gateway",
+		() => confirmGatewayWrite(UNANSWERED, "slack_update_canvas", { id: "F1" }),
 	],
 	["an email", () => confirmSendEmail(UNANSWERED, EMAIL, false)],
 	["an email's deletion", () => confirmDeleteEmail(UNANSWERED, "m1", "Hi")],
@@ -158,6 +164,8 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	resetAway();
 	resetUnanswered();
+	// As the away workflow says once it listens for the person's lines.
+	hearLines();
 	for (const guard of [GUARDS.history, GUARDS.pr, GUARDS.issue])
 		setSessionMode(guard.name, "block");
 });
@@ -177,6 +185,23 @@ describe("a write whose panel nobody answers in ten minutes", () => {
 		expect(await raised).toMatchObject({
 			approved: false,
 			redirect: expect.stringContaining(WHY),
+		});
+	});
+
+	it("refuses a Slack write the gateway's own gate would ask about, until the person is seen", async () => {
+		const write = () =>
+			gateGatewayWrite(UNANSWERED, "tool_gateway_run_tool", {
+				tool_name: "slack_update_canvas",
+			});
+		expect(await write(), "before any panel went unanswered").toBeUndefined();
+
+		const raised = confirmSendMessage(UNANSWERED, "#general", "hi");
+		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
+		await raised;
+
+		expect(await write()).toMatchObject({
+			block: true,
+			reason: expect.stringContaining("hasn't been seen here since"),
 		});
 	});
 

@@ -15,11 +15,13 @@ import {
 	type AskInTime,
 	askInTime,
 	resetUnanswered,
+	settleUnanswered,
 	TAKEN_BACK_AFTER_MS,
 } from "../../../lib/guardian/unanswered.ts";
 import {
 	comeBack,
 	goAway,
+	hearLines,
 	heldCalls,
 	resetAway,
 	sawTyping,
@@ -50,6 +52,8 @@ beforeEach(() => {
 	setConfiguredModes({});
 	resetAway();
 	resetUnanswered();
+	// As the away workflow says once it listens for the person's lines.
+	hearLines();
 	reports = [];
 	setGuardReportSink((report) => reports.push(report));
 	declareGuard({
@@ -130,15 +134,19 @@ const TERMINAL_ANSWERING = "\x1b[6;20;10t";
 /** What the terminal sends the session's window, a key or a report. */
 function heardInWindow(data: string): void {
 	let hear: (data: string) => unknown = () => undefined;
-	const stop = watchKeys({
-		hasUI: true,
-		ui: {
-			onTerminalInput: (heard: (data: string) => unknown) => {
-				hear = heard;
-				return () => {};
+	const stop = watchKeys(
+		{
+			hasUI: true,
+			ui: {
+				onTerminalInput: (heard: (data: string) => unknown) => {
+					hear = heard;
+					return () => {};
+				},
 			},
-		},
-	} as unknown as ExtensionContext);
+		} as unknown as ExtensionContext,
+		// As the panel lifecycle watches: what is heard may be the person.
+		settleUnanswered,
+	);
 	hear(data);
 	stop();
 }
@@ -519,6 +527,7 @@ describe("under a host, where each conversation has its own screen", () => {
 		const host = installTestHost();
 		try {
 			await withSession("a", async () => {
+				hearLines();
 				const asked = askedUnguarded("Post Remark")(panel().show);
 				await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
 				await asked;

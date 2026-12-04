@@ -22,8 +22,15 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { confirmGatewayWrite, unasked } from "./confirmation.ts";
 
-/** The gateway's helper that runs any of its tools by name. */
-const RUN_TOOL = "tool_gateway_run_tool";
+/**
+ * The gateway's helpers that run one of its tools by name. The second
+ * runs only what the gateway labels a read, and is read all the same,
+ * since that label is the gateway's to change.
+ */
+const RUN_TOOLS = new Set([
+	"tool_gateway_run_tool",
+	"tool_gateway_run_read_tool",
+]);
 
 /** How pi names the gateway's tools as an MCP server's. */
 const MCP_PREFIX = "mcp__tool_gateway__";
@@ -50,8 +57,12 @@ function gatewayCall(
 	input: unknown,
 ): { tool: string; args: Record<string, unknown>; mcp: boolean } | undefined {
 	const fields = fieldsOf(input);
-	if (toolName === RUN_TOOL) {
-		const name = fields.name;
+	if (RUN_TOOLS.has(toolName)) {
+		// The helper takes the tool as `tool_name`; `name` is read too,
+		// as this was written for, so neither spelling goes unseen.
+		const name = [fields.tool_name, fields.name].find(
+			(one) => typeof one === "string",
+		);
 		return typeof name === "string"
 			? { tool: name, args: fieldsOf(fields.arguments), mcp: false }
 			: undefined;
@@ -90,8 +101,14 @@ export async function gateGatewayWrite(
 		const skip = unasked(ctx, true as const, `Run ${tool} on Slack`);
 		if ("approved" in skip && !skip.approved)
 			return { block: true, reason: skip.redirect };
-		// At a screen the gateway's own write gate asks.
-		return undefined;
+		if (!("asked" in skip)) return undefined;
+		// At a screen the gateway's own write gate asks, and waits for as
+		// long as it takes: with nobody seen since a panel here went
+		// unanswered, the call is refused before that gate opens.
+		const seen = await skip.asked(async () => true);
+		return "takenBack" in seen
+			? { block: true, reason: seen.takenBack }
+			: undefined;
 	}
 	const answer = await confirmGatewayWrite(ctx, tool, call.args);
 	if (answer?.approved) return undefined;
