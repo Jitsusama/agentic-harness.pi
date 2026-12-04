@@ -241,20 +241,27 @@ const JOBS_BROKER = "daemons/jobs-broker.sock";
 /** Where the system's SSH settings are, which the fence's copy stands in for. */
 export const SYSTEM_SSH_CONFIG = "/etc/ssh/ssh_config";
 
+/** Name lookups' socket, which every fence reaches. */
+const NAME_LOOKUPS = "/run/nscd/socket";
+
 /**
- * Sockets outside the runtime folder a fenced command may reach: name
- * lookups, and a room's gcloud door, a root-owned socket whose service
+ * A room's gcloud door: the folder of a root-owned socket whose service
  * reads the caller's peer credentials and runs gcloud for it, since a
  * fenced session's no-new-privileges refuses the sudo that once did
  * (S99IA2, HBZALA's door (a), 4 December). Only root can make a path
  * under /run, and where no door is laid landrun's --ignore-missing
- * passes over it. The strict fence keeps it out, since a strict lane
- * holds no credentials.
+ * passes over it. It is ruled by its folder, as the agent's proxy is,
+ * so a door laid or restarted after a command starts is still reached.
+ * A language server's fence never reaches it, since the door acts as
+ * the person; the strict fence draws its own sockets
+ * (`strict-rules.ts`), and it is not among them.
  */
-const SOCKETS_ELSEWHERE = [
-	"/run/nscd/socket",
-	"/run/gcloud-door/socket",
-] as const;
+const GCLOUD_DOOR = "/run/gcloud-door";
+
+/** Sockets outside the runtime folder `place` may reach. */
+function socketsElsewhere(place: FencePlace): readonly string[] {
+	return place.served ? [NAME_LOOKUPS] : [NAME_LOOKUPS, GCLOUD_DOOR];
+}
 
 /**
  * What must never be reachable inside, as paths from the runtime folder
@@ -1206,7 +1213,7 @@ export function fenceRules(place: FencePlace): string[] {
 		(name) => !(place.nixAgents && name === LET_THROUGH[0]),
 	);
 	const sockets = [
-		...SOCKETS_ELSEWHERE,
+		...socketsElsewhere(place),
 		...(place.runtimeDir
 			? laid.map((name) => join(place.runtimeDir as string, name))
 			: []),

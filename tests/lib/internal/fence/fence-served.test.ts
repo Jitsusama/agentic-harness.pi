@@ -38,4 +38,18 @@ describe("a language server's fence", () => {
 
 		expect(inRuntime(sockets)).toEqual(["/run/user/1000/nix-untrusted.sock"]);
 	});
+
+	it("reaches name lookups alone outside the runtime folder, never the gcloud door", () => {
+		const rules = fenceRules(place);
+		const sockets = rules.flatMap((rule, at) =>
+			rule === "--unix" ? [rules[at + 1]] : [],
+		);
+		const elsewhere = sockets.filter(
+			(path) => !path?.startsWith(place.runtimeDir),
+		);
+
+		expect(elsewhere, "the sockets outside the runtime folder").toEqual([
+			"/run/nscd/socket",
+		]);
+	});
 });
