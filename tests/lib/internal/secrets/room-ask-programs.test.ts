@@ -434,6 +434,11 @@ describe("what a room asks of a listed program", () => {
 		],
 		[["gsutil", "config"], "gsutil run config", SETS_UP],
 		[["bq", "init"], "bq run init", SETS_UP],
+		// HBZALA's ruling of 4 December, on a second sweep of the door.
+		[["gsutil", "update"], "gsutil run update", SETS_UP],
+		[["gsutil", "-m", "update"], "gsutil run update", SETS_UP],
+		[["bq", "shell"], "bq run shell", RUNS],
+		[["crane", "registry", "serve"], "crane run registry", OPENS],
 		[["skopeo", "login", "ghcr.io"], "skopeo run login", SETS_UP],
 		[["skopeo", "logout", "ghcr.io"], "skopeo run logout", SETS_UP],
 		[["gh", "pr", "checkout", "1"], "gh pr run checkout", RUNS],
@@ -461,6 +466,10 @@ describe("what a room asks of a listed program", () => {
 		[["kubectl", "config"], "kubectl config", "with no word after it"],
 		[["helm", "repo", "add", "x", "https://example.com"], "helm repo", "add"],
 		[["helm", "repo", "update"], "helm repo", "update"],
+		[["helm", "get", "manifest", "x"], "helm get", "manifest"],
+		[["helm", "get", "all", "x"], "helm get", "all"],
+		[["helm", "get", "hooks", "x"], "helm get", "hooks"],
+		[["helm", "get"], "helm get", "with no word after it"],
 		[["docker", "image", "rm", "x"], "docker image", "rm"],
 	])(
 		"is refused where %j follows a word with one not let by",
