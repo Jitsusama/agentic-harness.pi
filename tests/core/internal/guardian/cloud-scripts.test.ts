@@ -548,14 +548,14 @@ describe("the limits on the script files read for one command", () => {
 		expect(none.fetched).toEqual(["gone.sh", "deploy.sh"]);
 	});
 
-	it("reads a file run with other words a hundred and twenty-eight times, and asks about each change it makes as it stands past that", () => {
+	it("reads a file run with other words a thousand and twenty-four times, and asks about each change it makes as it stands past that", () => {
 		const wrapper = 'kubectl --context acme-prod "$@"\n';
 		const runs = (count: number) =>
 			Array.from({ length: count }, (_, at) => `bash kc.sh get a${at}`).join(
 				"; ",
 			);
-		const within = fetchedBy(runs(128), () => wrapper);
-		const past = fetchedBy(runs(129), () => wrapper);
+		const within = fetchedBy(runs(1024), () => wrapper);
+		const past = fetchedBy(runs(1025), () => wrapper);
 
 		expect(within.found).toBeNull();
 		expect(past.fetched).toEqual(["kc.sh"]);

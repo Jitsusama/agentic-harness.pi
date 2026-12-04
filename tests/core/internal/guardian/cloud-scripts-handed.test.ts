@@ -520,7 +520,7 @@ describe("a shell script handed words", () => {
 
 	it("is asked about each change in a file it names, read with no words, where a later run is past the readings", () => {
 		const reads = Array.from(
-			{ length: 127 },
+			{ length: 1023 },
 			(_, at) => `bash /srv/tools/kc.sh get a${at}`,
 		);
 		const found = judged(`bash hands.sh; ${reads.join("; ")}; bash hands.sh x`);
@@ -680,7 +680,7 @@ describe("a folder a command changes to", () => {
 
 	it("reads a file that names no script once for its words, whatever folders the command may stand in", () => {
 		const runs = Array.from(
-			{ length: 128 },
+			{ length: 1024 },
 			(_, at) => `bash /srv/tools/kc.sh get a${at}`,
 		);
 
@@ -691,7 +691,7 @@ describe("a folder a command changes to", () => {
 describe("how far the files of one command are read", () => {
 	it("reads a program's file once, whatever words and folders it is run with", () => {
 		const runs = Array.from(
-			{ length: 17 },
+			{ length: 129 },
 			(_, at) => `python3 /srv/tools/hello.py day${at}`,
 		);
 		const reads = "bash /srv/tools/kc.sh get pods";
@@ -705,7 +705,7 @@ describe("how far the files of one command are read", () => {
 		["handed to a program", "python3 /srv/tools/hello.py"],
 		["a program's by its first line", "/srv/tools/tool"],
 	])("reads a file %s once, whatever words it is run with", (_, program) => {
-		const runs = Array.from({ length: 129 }, (_, at) => `${program} day${at}`);
+		const runs = Array.from({ length: 1025 }, (_, at) => `${program} day${at}`);
 		const reads = "bash /srv/tools/kc.sh get pods";
 
 		expect(judged(`${reads}; ${runs.join("; ")}; ${reads} -A`)).toBeNull();

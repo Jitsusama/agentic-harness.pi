@@ -48,17 +48,21 @@ back ask first, and records the rest without stopping the work.
   `./kc.sh delete ns x` is judged as the call it makes; a
   shell's file run with other words, or by another program, is
   read again, and so is one that names a script, or a program
-  by its path, for each folder it is run from, 128 readings at
-  most and 1,024 more past the fourth file. A program's file is read once. Past the fourth file
-  from the command no file is fetched: one read above and run
+  by its path, for each folder it is run from, 1,024 readings
+  at most and 4,096 more past the fourth file. A program's file
+  is read once. Past the fourth file from the command no file is fetched: one read above and run
   again there, a helper used at both ends of a chain or a file
   that runs itself or runs a file that runs it, is read once
   more with the words it is run with there, and what that
-  reading runs is not followed. The file is read as it stands
-  too, from each of those folders: that reading asks where the
-  filled one hides a grave call, and where a run's words weren't
-  filled in, past a limit or a million characters, every change
-  the file and the files it names make is asked about. A
+  reading runs is not followed. Every file is read as it stands
+  first, each once, and judged so before any is read with its
+  words, so the words' readings take no file's place among the
+  sixteen and none of its reading; and again from each of those
+  folders. As it stands a file asks where the filled reading
+  hides a grave call, and where a run's words weren't filled
+  in, past a limit, a million characters or the reading the
+  command is given, every change the file and the files it
+  names make is asked about. A
   variable set to a cloud program's call stands for each call it
   was set to, and what a `trap` runs is read. A project named in
   the command or in any file read holds for a bare call in them
@@ -313,16 +317,30 @@ gets past. It also misses:
   twenty-fifth path
   looked for, which passes unsaid where nothing else in the
   command is found: sixteen harmless files run first leave the
-  seventeenth unread. A command's files are given sixteen
-  million characters of reading between them: a file run with
-  other words or by another program spends them again each
-  time, and once more to fill its words in, and one that names
-  a script, or a program by its path
-  as `exec /usr/bin/kubectl` does, again for each folder it is
-  run from, eight at most, as it stands and as its words make
-  it, twice over where a quote has it read both ways, and past
-  them a shell file that names no cloud program has the files
-  it runs unread, unsaid. A file read above and run again past
+  seventeenth unread; a file that only another's words name
+  takes a place those leave. A command's files are given
+  sixteen million characters of reading between them. Each
+  file spends twice its length to be read and judged as it
+  stands, which comes first, and once more for each further
+  folder it is run from, eight at most, where it names a
+  script, or a program by its path as `exec /usr/bin/kubectl`
+  does; each run with other words or by another program spends
+  three times its length, to fill the words in, to read what
+  it runs and to judge it, and each line again as far as a
+  quote or a `$` that follows an `=` in it, read back to tell
+  whether a variable is set there; all of it twice over where
+  a quote has it read both ways. Past them on a run's words the file
+  is asked about as it stands and named unread: a script that
+  runs four of its own verbs with its words makes 341
+  readings, so one longer than about fifteen thousand
+  characters is asked about for a plain apply, as is one of
+  five verbs longer than about six thousand, and one of nine
+  whatever its length, by the 4,096. Past them while the files
+  are first read as they stand, which takes files built for
+  it, a shell file is judged as a program's is: one that names
+  none of gcloud, gsutil, bq, kubectl, helm, terraform, tofu or
+  pulumi passes unsaid, its own calls and the files it runs.
+  A file read above and run again past
   the fourth file from the command is read there once more
   with its words, and what that reading runs is missed: the
   next run of a file that runs itself, or of two that run each
@@ -331,10 +349,11 @@ gets past. It also misses:
   unsaid where the file run was looked for before. A file
   first met past the fourth, one that runs itself there by
   another path among them, is left unread and named so. The
-  reading is bounded in characters, not in time: a file built
-  for it, a quarter of a million characters run many times
-  over with other words, can hold a command for a minute or
-  more before it is judged.
+  reading is bounded in characters, not in time: of the files
+  built for it that were measured, run a thousand times over
+  with other words, the slowest held a command four seconds
+  before it was judged, and one not measured may hold it
+  longer.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a

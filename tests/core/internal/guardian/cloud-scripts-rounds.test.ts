@@ -65,14 +65,14 @@ const FILES: Record<string, string> = {
 	"many2.sh": "./many3.sh\n",
 	"many3.sh": "./many4.sh\n",
 	"many4.sh": Array.from(
-		{ length: 1024 },
+		{ length: 4096 },
 		(_, at) => `./kc.sh get pod-${at}\n`,
 	).join(""),
 	"more.sh": "./kc.sh get ns\n./more2.sh\n",
 	"more2.sh": "./more3.sh\n",
 	"more3.sh": "./more4.sh\n",
 	"more4.sh": Array.from(
-		{ length: 1025 },
+		{ length: 4097 },
 		(_, at) => `./kc.sh get pod-${at}\n`,
 	).join(""),
 	// A helper that runs a file that isn't there, at both ends.
@@ -216,7 +216,8 @@ describe("files that run each other, past the fourth file", () => {
 describe("a file read above and run again past the fourth file", () => {
 	// The thirteenth round: the readings past the fourth file were
 	// counted with those above, and 256 of them took a script of four
-	// verbs past the 128, so its apply was asked about. Main records.
+	// verbs past the 128 there were, so its apply was asked about. Main
+	// records.
 	it("records a script that runs four of its own verbs with its words", () => {
 		const found = judged("./ops4.sh up");
 
@@ -225,7 +226,7 @@ describe("a file read above and run again past the fourth file", () => {
 		expect(found?.unread).toEqual([]);
 	});
 
-	it("reads a helper there 1,024 times with other words, and no more", () => {
+	it("reads a helper there 4,096 times with other words, and no more", () => {
 		expect(judged("bash many.sh")).toBeNull();
 		expect(judged("bash more.sh")?.unread).toEqual(["./kc.sh"]);
 	});
@@ -314,28 +315,83 @@ describe("a file read above and run again past the fourth file", () => {
 	const long = (path: string) => (path === "./kc.sh" ? LONG : read(path));
 
 	it("pays for filling a file in from the reading it is given", () => {
-		const short = judgeWithScripts("bash g1.sh", PROD, long, 34_000);
+		// Eight lengths of the helper: read and judged as it stands, then
+		// filled, read and judged for each of its two runs. Unpaid, the
+		// two fillings would leave the shorter reading enough.
+		const short = judgeWithScripts("bash g1.sh", PROD, long, 32_000);
 
+		expect(short?.grave).toEqual([KC]);
 		expect(short?.unread).toEqual(["./kc.sh"]);
-		expect(judgeWithScripts("bash g1.sh", PROD, long, 38_000)).toBeNull();
+		expect(judgeWithScripts("bash g1.sh", PROD, long, 33_000)).toBeNull();
 	});
 
 	// The thirteenth round: the reading may run out on the filling
-	// itself, the first or the second, and the file is then unread.
-	it.each([3_000, 14_000])(
-		"leaves the helper unread where %d characters run out filling it in",
+	// itself, the first or the second. These hold that it is caught
+	// there and the file asked about as it stands; the case above
+	// holds that the filling is paid for.
+	it.each([10_000, 22_000])(
+		"asks about the helper as it stands where %d characters run out filling it in",
 		(reading) => {
 			const found = judgeWithScripts("bash g1.sh", PROD, long, reading);
 
-			expect(found?.unread).toContain("./kc.sh");
-			expect(found?.grave).not.toEqual([]);
+			expect(found?.writes).toEqual([KC]);
+			expect(found?.grave).toEqual([KC]);
+			expect(found?.unread).toEqual(["./kc.sh"]);
 		},
 	);
 
 	it("pays nothing to fill in a run with no words, nor to read it twice", () => {
-		const found = judgeWithScripts("bash n1.sh", PROD, long, 26_000);
+		const found = judgeWithScripts("bash n1.sh", PROD, long, 20_500);
 
 		expect(found?.writes).toEqual([KC]);
 		expect(found?.unread).toEqual([]);
+	});
+
+	// Telling whether a word is a variable's value reads its line
+	// back, and a file may be all such lines, so each is paid for. A
+	// quote or a word that follows no `=` reads nothing back.
+	const APPLY_WORD = 'kubectl --context acme-prod apply -f "$1"\n';
+
+	const LINES: Record<string, string> = {
+		"quotes.sh": `echo ${'"x" '.repeat(20)}"$1"\n`.repeat(40) + APPLY_WORD,
+		"sets.sh": `true ${"x".repeat(300)}; X="$1"\n`.repeat(40) + APPLY_WORD,
+	};
+
+	const lines = (path: string) => LINES[path];
+
+	it("pays nothing more to fill in quotes and words that follow no `=`", () => {
+		// Five lengths of 3,642: two as it stands, three with its word.
+		const found = judgeWithScripts(
+			"bash quotes.sh app.yaml",
+			PROD,
+			lines,
+			19_000,
+		);
+
+		expect(found?.writes).toEqual([
+			"kubectl --context acme-prod apply -f app.yaml",
+		]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("pays for each line read back to tell that a word is a variable's value", () => {
+		// Six lengths of 12,602: five as above, and each line once more.
+		const short = judgeWithScripts(
+			"bash sets.sh app.yaml",
+			PROD,
+			lines,
+			70_000,
+		);
+		const whole = judgeWithScripts(
+			"bash sets.sh app.yaml",
+			PROD,
+			lines,
+			76_000,
+		);
+
+		expect(short?.grave).toEqual(["kubectl --context acme-prod apply -f $1"]);
+		expect(short?.unread).toEqual(["sets.sh"]);
+		expect(whole?.grave).toEqual([]);
+		expect(whole?.unread).toEqual([]);
 	});
 });

@@ -50,20 +50,28 @@ export function withHeldPrograms(
 	programs: ReadonlySet<string>,
 	budget?: ReadBudget,
 ): (readonly ShellWord[])[] {
-	const most = words.reduce(
-		(count, word) => Math.max(count, heldBy(word, held)?.length ?? 0),
-		1,
-	);
-	const read = Array.from({ length: most }, (_, nth) =>
-		words.flatMap((word) => {
-			const calls = heldBy(word, held) ?? [];
-			const call = calls[Math.min(nth, calls.length - 1)];
-			if (call === undefined) return [word];
-			spend(budget, lengthOf(call));
-			return call;
-		}),
-	);
+	// Most commands use no variable and set none, and a script may hold
+	// a great many: those are handed back as they came.
+	const uses = held.size > 0 && words.some((word) => word.text.startsWith("$"));
+	const most = uses
+		? words.reduce(
+				(count, word) => Math.max(count, heldBy(word, held)?.length ?? 0),
+				1,
+			)
+		: 1;
+	const read = uses
+		? Array.from({ length: most }, (_, nth) =>
+				words.flatMap((word) => {
+					const calls = heldBy(word, held) ?? [];
+					const call = calls[Math.min(nth, calls.length - 1)];
+					if (call === undefined) return [word];
+					spend(budget, lengthOf(call));
+					return call;
+				}),
+			)
+		: [words];
 	for (const word of words) {
+		if (!word.text.includes("=")) continue;
 		const [, name, value = ""] =
 			/^([A-Za-z_]\w*)=(\S[\s\S]*)$/.exec(word.text) ?? [];
 		const call = value.split(/\s+/).filter((one) => one !== "");

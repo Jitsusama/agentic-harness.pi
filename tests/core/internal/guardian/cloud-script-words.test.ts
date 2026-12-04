@@ -360,6 +360,7 @@ describe("a script's text, filled with the words it was run with", () => {
 			"cd /srv && \\\nNS=$1 && run",
 		],
 		["past a setting that brackets close", "A=$(date +%s) NS=$1 run"],
+		["straight past a backslash that joins its line", "NS=\\\n$1 run"],
 	])("takes a parameter set %s as one value", (_what, text) => {
 		expect(handed(`${text}\n`, ["x y"])).toBe(
 			`${text.replaceAll("$1", "'x y'")}\n`,

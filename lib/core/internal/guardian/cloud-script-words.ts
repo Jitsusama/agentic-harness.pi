@@ -24,7 +24,12 @@
  * function's own words aren't read.
  */
 
-import { heredocNamed, parameterEnd } from "./cloud-shell.ts";
+import {
+	heredocNamed,
+	parameterEnd,
+	type ReadBudget,
+	spend,
+} from "./cloud-shell.ts";
 
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
@@ -86,15 +91,18 @@ const MOST_SET_BACK = 400;
  * `text` as it reads when run with `words`. With none it stands,
  * since `"$@"` in a function is the function's. Nothing where the
  * words make it longer than {@link MOST_HANDED}, or it nests
- * commands in quoted strings deeper than {@link MOST_NESTED}.
+ * commands in quoted strings deeper than {@link MOST_NESTED}. Each
+ * line read back to tell whether a variable is set there is paid
+ * for from `budget`, since a file may be all such lines.
  */
 export function handed(
 	text: string,
 	words: readonly string[],
+	budget?: ReadBudget,
 ): string | undefined {
 	if (words.length === 0) return text;
 	try {
-		return new Filler(text, words).filled();
+		return new Filler(text, words, budget).filled();
 	} catch (error) {
 		if (error instanceof TooDeep) return undefined;
 		throw error;
@@ -208,10 +216,12 @@ class Filler {
 	private readonly waiting: Waiting[] = [];
 	private readonly text: string;
 	private readonly words: readonly string[];
+	private readonly budget: ReadBudget | undefined;
 
-	constructor(text: string, words: readonly string[]) {
+	constructor(text: string, words: readonly string[], budget?: ReadBudget) {
 		this.text = text;
 		this.words = words;
+		this.budget = budget;
 	}
 
 	filled(): string | undefined {
@@ -275,7 +285,13 @@ class Filler {
 
 	/** Whether the line so far ends where a variable is being set. */
 	private sets(): boolean {
+		// Only past an `=`, or a line's end that a backslash may join to
+		// this one, so that a line is read back, and paid for, where
+		// one may be set.
+		const last = this.text[this.at - 1];
+		if (last !== "=" && last !== "\n") return false;
 		const line = this.line();
+		spend(this.budget, line.text.length);
 		// A line cut short begins mid-command, where nothing is set.
 		return line.whole && SETS.test(flat(line.text));
 	}
