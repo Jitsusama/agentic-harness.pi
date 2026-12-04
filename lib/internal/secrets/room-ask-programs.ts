@@ -303,6 +303,21 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			// A secret's value, which gcloud prints for no room, as
 			// kubectl prints none of a cluster's.
 			{ at: ["secrets", "versions"], not: ["access"], why: HANDS_BACK },
+			// What a key within Joel's reach opens or signs (HBZALA's
+			// rows on the round on #2777): the plaintext is printed, or
+			// written where the room names, and a signature is what
+			// iam's `sign-blob` makes.
+			{
+				at: ["kms"],
+				not: [
+					"decrypt",
+					"asymmetric-decrypt",
+					"raw-decrypt",
+					"asymmetric-sign",
+					"mac-sign",
+				],
+				why: HANDS_BACK,
+			},
 			// Verbs that make a credential and print it (HBZALA's finding
 			// on #2766): a token of Joel's own account, a key or a
 			// signature of a service account's, a password.
@@ -430,7 +445,10 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			but: ["create", "delete"],
 			about: ["explain", "auth"],
 			lists: "get",
-			shown: [...OUTPUT, "--sort-by"],
+			// A label is a place a value may have been copied to by an
+			// earlier ask (`patch` by a file), so its columns are held
+			// with the output options.
+			shown: [...OUTPUT, "--sort-by", "--label-columns", "-L", "--show-labels"],
 			unsaid: ["--filename", "-f"],
 			// `--list` prints a file's object's annotations, the last
 			// applied among them, which holds a secret's values.
