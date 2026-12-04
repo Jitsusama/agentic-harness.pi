@@ -70,7 +70,8 @@ provider's cache holds. It is never added to the system prompt, which
 would rewrite every session's cache, nor to the person's own message.
 The log holds the record, not the message itself. A line pi reads in
 words that can't be matched to what was typed, as a prompt template's,
-is told of nowhere either.
+is told of nowhere either, nor are words under the harness's header
+or in a peer's frame that the editor sent.
 
 A line queued to follow the run, or one an extension or a client
 sends, such as a mesh message, changes nothing. Talk from the launcher says the same in

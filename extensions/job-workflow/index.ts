@@ -691,6 +691,9 @@ export default function jobWorkflow(
 		// steer from elsewhere, may be read before it (typed-line.ts).
 		if (event.message.role !== "user") return;
 		if (!lineRead(line, ctx, event.message.content)) return;
+		// Words under the harness's header or in a peer's frame are no
+		// line of the person's, though they came through the editor.
+		if (!isPersonsOwnText(textOf(event.message) ?? "")) return;
 		// Recorded as pi reads the line, ahead of the request that carries
 		// it, so a session that comes back places the instruction again.
 		pi.appendEntry(ANSWER_FIRST_MESSAGE, answer.read(event.message.timestamp));

@@ -26,6 +26,7 @@ import {
 	ANSWER_FIRST_MESSAGE,
 } from "../../../extensions/job-workflow/answer-first.ts";
 import jobWorkflow from "../../../extensions/job-workflow/index.ts";
+import { automatedText } from "../../../lib/internal/automated.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { onSteered, steerWaiting } from "../../../lib/jobs/steer.ts";
 
@@ -269,6 +270,18 @@ describe("what the model is sent behind a line typed into a run", () => {
 		await type("what am I saving?");
 
 		expect(await sends([prompt])).toEqual([prompt]);
+		expect(recorded).toEqual([]);
+	});
+
+	// The harness's own turns carry its header even when they come
+	// through the editor (lib/internal/session/driven.ts).
+	it("is nothing behind words under the harness's header, though the editor sent them", async () => {
+		const { recorded, type, read, sends } = await started();
+		const headed = await read(
+			await type(automatedText("a peer sent a message", "From A2VLJN")),
+		);
+
+		expect(await sends([headed])).toEqual([headed]);
 		expect(recorded).toEqual([]);
 	});
 
