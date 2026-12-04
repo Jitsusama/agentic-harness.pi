@@ -362,6 +362,24 @@ describe("which gateway calls write to Slack", () => {
 			},
 		],
 		[
+			"arguments, beside a helper named by pi's MCP prefix",
+			{
+				tool_name: "mcp__tool_gateway__run_tool",
+				Arguments: { tool_name: "slack_post_message" },
+			},
+		],
+		[
+			"its tool's name, to name a Slack tool by pi's MCP prefix and a space",
+			{
+				tool_name: "observe_query",
+				Tool_Name: "mcp__tool_gateway__ slack_post_message",
+			},
+		],
+		[
+			"its tool's name, to name a helper by pi's MCP prefix and a space",
+			{ name: "observe_query", NAME: "mcp__tool_gateway__ run_tool" },
+		],
+		[
 			"arguments with a long s, beside a helper",
 			{
 				tool_name: "run_tool",
@@ -376,6 +394,32 @@ describe("which gateway calls write to Slack", () => {
 			);
 		},
 	);
+
+	it.each([
+		["a mark a terminal acts on", "slack_x\u001b]52;c;eA==\u0007"],
+		["a line feed", "slack_post\nmessage"],
+		["a space", "slack_post message"],
+	])(
+		"counts a Slack tool whose name holds %s as a write nobody reads",
+		(_what, name) => {
+			for (const [how, tool, input] of calls(name).slice(0, 6))
+				expect(gatewaySlackWrite(tool, input), how).toMatch(
+					/^slack_call_nested_with_input_unread$/,
+				);
+		},
+	);
+
+	it("takes pi's MCP prefix off a name however often it stands", () => {
+		const twice = "mcp__tool_gateway__mcp__tool_gateway__slack_post_message";
+
+		expect(gatewaySlackWrite(twice, {})).toBe("slack_post_message");
+		expect(
+			gatewaySlackWrite("run_tool", {
+				tool_name: "observe_query",
+				Tool_Name: twice,
+			}),
+		).toMatch(/^slack_.*input_unread/);
+	});
 
 	it("lets by another backend's tool whose own field is a naming field in another case", () => {
 		for (const input of [
@@ -573,7 +617,7 @@ describe("a gateway Slack write", () => {
 				expect(await gateGatewayWrite(ctx, name, input)).toMatchObject({
 					block: true,
 					reason: expect.stringMatching(
-						/^Not done: slack_\w+ wasn't run, and nobody was asked.*can't be read one way here.*as tool_name, with every field of the tool in arguments/,
+						/^Not done: slack_\w+ wasn't run, and nobody was asked.*can't be read one way here.*\(tool_name, or name\), with every field of the tool in arguments/,
 					),
 				});
 		},
@@ -643,7 +687,7 @@ describe("a field of a gateway write on the panel", () => {
 				80,
 			),
 		).toEqual([
-			" te\\u001bxt: a\\u001b[2Kb\\u000dc\\u0009d\\u202ee\u200df\\u0085g\\u2028",
+			` "te\\u001bxt": a\\u001b[2Kb\\u000dc\\u0009d\\u202ee\u200df\\u0085g\\u2028`,
 		]);
 	});
 
