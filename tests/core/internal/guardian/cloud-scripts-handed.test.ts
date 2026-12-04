@@ -58,6 +58,11 @@ const FILES: Record<string, string> = {
 	"/srv/tools/bigops.sh": BIG_RUN.replace("./kc.sh", "./okc.sh"),
 	"ops/okc.sh": 'exec kubectl --context acme-prod "$@"\n',
 	"bigmid.sh": `${'echo "$1"\n'.repeat(1000)}./pass.sh "$@"\n`,
+	// A wrapper that runs its words, and a file it is handed; a file
+	// that hands its words on to that one.
+	"bigwrap.sh": `${'echo "$2"\n'.repeat(1000)}"$@"\n`,
+	"prep.sh": "kubectl --context acme-prod apply -f app.yaml\n",
+	"hands.sh": './prep.sh "$@"\n',
 	"open.sh": "bash <<EOF\n$1\n",
 	"body.sh": "BODY=${BODY:-'{}'}\nexec kubectl --context acme-prod \"$@\"\n",
 	"tag.sh":
@@ -501,6 +506,31 @@ describe("a shell script handed words", () => {
 		).toEqual(["kubectl --context acme-prod $2 ns $1"]);
 	});
 
+	it("leaves a file it was handed and read with as read, where a later run of it isn't filled in", () => {
+		const found = judged(
+			`bash bigwrap.sh ./prep.sh; bash bigwrap.sh true ${"w".repeat(1100)}`,
+		);
+
+		expect(found?.writes).toEqual([
+			"kubectl --context acme-prod apply -f app.yaml",
+		]);
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual(["bigwrap.sh"]);
+	});
+
+	it("is asked about each change in a file it names, read with no words, where a later run is past the readings", () => {
+		const reads = Array.from(
+			{ length: 127 },
+			(_, at) => `bash /srv/tools/kc.sh get a${at}`,
+		);
+		const found = judged(`bash hands.sh; ${reads.join("; ")}; bash hands.sh x`);
+
+		expect(found?.grave).toEqual([
+			"kubectl --context acme-prod apply -f app.yaml",
+		]);
+		expect(found?.unread).toEqual(["hands.sh"]);
+	});
+
 	it("is asked about each change it makes as it stands where it nests too deep to fill", () => {
 		expect(judged("bash deep.sh get ns")?.grave).toEqual([
 			"kubectl --context acme-prod $@",
@@ -702,8 +732,10 @@ describe("how far the files of one command are read", () => {
 	it("asks about a file first reached at the deepest that runs itself", () => {
 		const found = judged("bash p1.sh");
 
-		expect(found?.grave).toEqual(["exec kubectl --context acme-prod $@"]);
-		expect(found?.unread).toEqual(["./self.sh"]);
+		expect(found?.grave).toEqual([
+			"exec kubectl --context acme-prod delete ns x",
+		]);
+		expect(found?.unread).toEqual([]);
 	});
 
 	it("takes as many runs as a file names, one at a time", () => {

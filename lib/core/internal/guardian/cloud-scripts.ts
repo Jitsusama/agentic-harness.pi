@@ -29,23 +29,22 @@
  * a runner of its language (`uv run`, `npx`); a script fed on standard
  * input or to a runner (`xargs bash FILE`, `ssh host bash FILE`); a
  * file the command fetches or writes and then runs, which is judged as
- * it stood before; a script past {@link DEEPEST} deep or {@link
- * MOST_SCRIPTS} files; a program that keeps a grave word apart from its
+ * it stood before; a script first met past {@link DEEPEST} deep or
+ * {@link MOST_SCRIPTS} files, and what a file read again past that
+ * depth runs; a program that keeps a grave word apart from its
  * cloud program's name; and one that reaches the cloud through a client
  * library rather than a cloud program.
  */
 
 import { posix } from "node:path";
+import { leftUnread, sourcedBy } from "./cloud-script-runs.ts";
 import { handed } from "./cloud-script-words.ts";
 import {
-	goesRound,
-	leftUnread,
 	programName,
 	type ReadBudget,
-	readBefore,
 	type ShellWord,
 	shellReadings,
-	sourcedBy,
+	spend,
 	withinBudget,
 } from "./cloud-shell.ts";
 import {
@@ -173,7 +172,7 @@ const SUBCOMMAND: Record<string, RegExp> = {
 	tsx: /^watch$/,
 };
 
-/** How deep scripts that run scripts are followed. */
+/** How deep scripts that run scripts are fetched and followed. */
 const DEEPEST = 4;
 
 /** How many script files one command is read through. */
@@ -428,12 +427,16 @@ interface ScriptsRead {
  * again, as far as {@link MOST_READ} readings, which keep no file
  * from its first; a program's is read once. A file that can't be
  * fetched spends none of the files read; one past a limit is kept as
- * unread, but past the depth for a round or a text read already. A shell
- * script is read as its words make it ({@link handed}) and kept as it
- * stands beside that; where a run's words aren't filled in the file
- * and each file it names is kept as unfilled. The scripts a file
- * names as it stands are read so too, since a word filled in may
- * hide one. One past the budget is kept as a program's.
+ * unread. Past the depth no file is fetched: one read above is read
+ * once more with the words it is run with there, as any reading is,
+ * and what that reading runs isn't followed, a file among them not
+ * looked for yet being kept as unread. A shell script is read as its
+ * words make it ({@link handed}), which is paid for from the budget
+ * as a reading is, and kept as it stands beside that; where a run's
+ * words aren't filled in the file and each file it names is kept as
+ * unfilled. The scripts a file names as it stands are read so too,
+ * since a word filled in may hide one. One past the budget is kept
+ * as a program's.
  */
 function scriptsRead(
 	command: string,
@@ -461,7 +464,7 @@ function scriptsRead(
 	let level = scriptsRun(command);
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
-		const earlier = found.paths.slice();
+		const deep = depth > DEEPEST;
 		for (const run of level) {
 			const known = found.paths.includes(run.path);
 			const plain = standing.has(run);
@@ -476,14 +479,10 @@ function scriptsRead(
 			if (seen || gone) continue;
 			const past = known
 				? tried.size >= MOST_READ
-				: found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED;
-			// Past the depth a text read already has no more to say.
-			const stood = found.stands.get(run.path)?.text;
-			if (depth > DEEPEST && stood !== undefined) {
-				const so = plain ? stood : handed(stood, run.args);
-				if (readBefore(found.shell, run.path, stood, so)) continue;
-			}
-			if (depth > DEEPEST || past) {
+				: deep ||
+					found.paths.length >= MOST_SCRIPTS ||
+					looked.size >= MOST_TRIED;
+			if (past) {
 				left(run.path);
 				if (known) found.unfilled.add(run.path);
 				continue;
@@ -495,7 +494,14 @@ function scriptsRead(
 			tried.add(key);
 			if (!known) found.paths.push(run.path);
 			const shell = readsAsShell(run, stands);
-			const made = shell && !plain ? handed(stands, run.args) : stands;
+			// Filling a file in walks it whole, so it is paid for as read.
+			const made =
+				shell && !plain
+					? withinBudget(() => {
+							if (run.args.length > 0) spend(budget, stands.length);
+							return handed(stands, run.args);
+						})
+					: stands;
 			if (made === undefined) {
 				left(run.path);
 				found.unfilled.add(run.path);
@@ -511,13 +517,11 @@ function scriptsRead(
 										sourcedBy(run, one),
 									);
 						// As it stands too, from this folder: a word may hide a run.
-						const bare =
-							made === held && !plain && held === stands
-								? []
-								: scriptsRun(stands, run.folder, budget);
+						const whole = !plain && made === stands;
+						const bare = whole ? [] : scriptsRun(stands, run.folder, budget);
 						for (const one of bare) standing.add(one);
 						const kept = names.get(run.path) ?? new Set<string>();
-						for (const one of bare[0] ? bare : filled) kept.add(one.path);
+						for (const one of whole ? filled : bare) kept.add(one.path);
 						names.set(run.path, kept);
 						return [...filled, ...bare];
 					})
@@ -533,11 +537,12 @@ function scriptsRead(
 					found.stands.set(run.path, { run, text: stands });
 				if (within.length === 0) alone.add(what);
 				// One at a time: a file may name more runs than a call takes.
-				// A run past the depth of a file read above that leads back
-				// here goes round again: it is left as it was read.
-				const round = (path: string): boolean =>
-					depth === DEEPEST && goesRound(names, texts, earlier, path, run.path);
-				for (const one of within) if (!round(one.path)) next.push(one);
+				// Past the depth what a reading runs isn't followed: a file
+				// not looked for yet is left unread, the rest are let go.
+				for (const one of within) {
+					if (!deep) next.push(one);
+					else if (!looked.has(one.path)) left(one.path);
+				}
 			}
 		}
 		level = next;

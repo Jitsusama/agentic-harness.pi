@@ -49,12 +49,12 @@ back ask first, and records the rest without stopping the work.
   shell's file run with other words, or by another program, is
   read again, and so is one that names a script, or a program
   by its path, for each folder it is run from, 128 readings at
-  most. A program's file is read once. A file that runs itself,
-  or runs a file that runs it, is followed to the fourth file
-  from the command and left there, by whichever way down and
-  under whichever of its paths it is met; a file run again past
-  the fourth as it was read above, its words making nothing new
-  of it, is passed over. The file is read as it stands
+  most. A program's file is read once. Past the fourth file
+  from the command no file is fetched: one read above and run
+  again there, a helper used at both ends of a chain or a file
+  that runs itself or runs a file that runs it, is read once
+  more with the words it is run with there, and what that
+  reading runs is not followed. The file is read as it stands
   too, from each of those folders: that reading asks where the
   filled one hides a grave call, and where a run's words weren't
   filled in, past a limit or a million characters, every change
@@ -308,32 +308,33 @@ gets past. It also misses:
   found by its bare name on `PATH`, or run through `uv run`,
   `npx` and the like; one fed on standard input, `bash < FILE`,
   or to a runner, `xargs bash FILE`; one on another machine,
-  `ssh host bash FILE`; a file over 256 KB; a script past four
-  deep or sixteen files, or the thousand and twenty-fifth path
+  `ssh host bash FILE`; a file over 256 KB; a script first met
+  past four deep or sixteen files, or the thousand and
+  twenty-fifth path
   looked for, which passes unsaid where nothing else in the
   command is found: sixteen harmless files run first leave the
   seventeenth unread. A command's files are given sixteen
   million characters of reading between them: a file run with
   other words or by another program spends them again each
-  time, and one that names a script, or a program by its path
+  time, and once more to fill its words in, and one that names
+  a script, or a program by its path
   as `exec /usr/bin/kubectl` does, again for each folder it is
   run from, eight at most, as it stands and as its words make
   it, twice over where a quote has it read both ways, and past
   them a shell file that names no cloud program has the files
-  it runs unread, unsaid. A file that runs itself, or a file
-  that runs it, with one more word each time is read as far as
-  the fourth file from the command, and what the next run's
-  words would make of it is missed. A file read with one run's
-  words and run again past the fourth file with words that make
-  something else of it, a helper used at both ends of a long
-  chain or a file first reached at the fourth that runs itself
-  by the path it was run by, is asked about for every change it
-  makes, a plain apply among them; a file that runs itself by
-  another path there is left unread and named so. The reading
-  is bounded in characters, not in time: a file built for it, a
-  quarter of a million characters run many times over with
-  other words, can hold a command for minutes before it is
-  judged.
+  it runs unread, unsaid. A file read above and run again past
+  the fourth file from the command is read there once more
+  with its words, and what that reading runs is missed: the
+  next run of a file that runs itself, or of two that run each
+  other, with one more word each time, which is the sixth from
+  the command, and a helper one file further on. It is missed
+  unsaid where the file run was looked for before. A file
+  first met past the fourth, one that runs itself there by
+  another path among them, is left unread and named so. The
+  reading is bounded in characters, not in time: a file built
+  for it, a quarter of a million characters run many times
+  over with other words, can hold a command for a minute or
+  more before it is judged.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a
