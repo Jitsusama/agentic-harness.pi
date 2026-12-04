@@ -47,7 +47,7 @@ import type { Crossings } from "../../../lib/mesh/crossing.ts";
 import { createDamper } from "../../../lib/mesh/damping.ts";
 import { releaseThroughHost } from "../../../lib/mesh/host-close.ts";
 import { createBoard, type LeaseEvent } from "../../../lib/mesh/lease.ts";
-import { senderIdentity } from "../../../lib/mesh/message.ts";
+import { ownPid, senderIdentity } from "../../../lib/mesh/message.ts";
 import { meshTransport } from "../../../lib/mesh/node-transport.ts";
 import { createAwaiting, createOwing } from "../../../lib/mesh/owed.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
@@ -354,7 +354,7 @@ export function createState(
 		m.ctx?.hasUI && m.peer && m.hostKey === undefined
 			? handOverOf({
 					env,
-					pid: senderIdentity().pid,
+					pid: ownPid(),
 					args: process.argv.slice(2),
 					session: m.peer.session,
 					sessionFile: m.ctx.sessionManager.getSessionFile(),

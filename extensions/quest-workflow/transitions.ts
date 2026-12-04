@@ -412,7 +412,7 @@ async function dispatch(
 		case "retire":
 			return concludeOrRetire(state, params.action, params, signal);
 		case "reopen":
-			return reopenQuest(state);
+			return reopenQuest(state, params);
 		case "top":
 		case "bottom":
 		case "bump":

@@ -79,8 +79,10 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # pnpm check: counting one would ask an hour's run of a change most
 # tests answer. lib/internal/record.ts is counted, though: the host
 # suite's reporter reads the runtime's proof through host/service/proof.ts,
-# which imports it, so it shapes how test:host judges its own run.
-hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|lib/internal/stripped-source(-start|-sweep|-comments)?\.mjs$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
+# which imports it, so it shapes how test:host judges its own run. So
+# are the two modules that say which pid namespace a process is in, which
+# the setup pins for every case in the lane.
+hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text|pid-namespace)\.ts$|lib/internal/process/(pid-namespace|process-global)\.ts$|tests/support/memory-secret-store\.ts$|lib/internal/stripped-source(-start|-sweep|-comments)?\.mjs$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
 # The extensions whose tools and turns the host cases drive, and the
 # libraries under them: background jobs, tool_search's loadout, the mesh,
 # parking, quests, reloads, stored results, spend and subagents. A host
