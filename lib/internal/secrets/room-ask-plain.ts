@@ -1,7 +1,6 @@
 /**
  * What a shell may make of the command of a secret ask from another
- * machine, and the one shape a cloud program's call may take there
- * (room-ask-production.ts).
+ * machine (room-ask-command.ts, room-ask-production.ts).
  *
  * Joel is shown the command and says yes or no to it, and the
  * production-cloud guard reads it for what it would change, so what is
@@ -346,8 +345,9 @@ export function lineUnread(
 /**
  * The words of the command's one call: its own, or those of the one
  * plain command a shell read here is handed. A command that hands a
- * shell anything else is refused before this is asked (`shellUnread`),
- * and answers its own words here.
+ * shell anything else answers its own words here, so the list refuses
+ * it for the shell, and the door says why its line is unread
+ * (`lineUnread`, room-ask-command.ts).
  */
 export function oneCall(
 	argv: readonly string[],

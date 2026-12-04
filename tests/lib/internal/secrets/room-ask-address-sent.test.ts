@@ -143,11 +143,21 @@ describe("the address a room's fetching program sends to", () => {
 		[["xh", "post", ` ${RESOURCES}/folders`, "--ignore-netrc"]],
 		[["curl", "-X", "POST", ` ${FOLDER}`]],
 		[["wget", ...NETRC, " https://example.com/a"]],
+		[["http", "GET", " https://example.com/a", "--ignore-netrc"]],
 	])("refuses %j, whose address starts with a space, as none", (call) => {
 		expect(notAsked(call)?.why).toMatch(
 			new RegExp(
 				`^its command has ${call[0]} reach  https://.*, and a room's ask reaches only an https address of a host named with a dot, none of them at home, written with its https://$`,
 			),
+		);
+	});
+
+	// The program named https takes an address with no scheme, and a
+	// space in its host is what refuses it.
+	it("refuses an address of https's that starts with a space, as none", () => {
+		const call = ["https", "GET", " example.com/a", "--ignore-netrc"];
+		expect(notAsked(call)?.why).toBe(
+			"its command has https reach  example.com/a, and a room's ask reaches only an https address of a host named with a dot, none of them at home",
 		);
 	});
 

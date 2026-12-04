@@ -10,8 +10,8 @@
  * now opens the other way. A room asks only for a program listed
  * here, named bare, as the command itself or as the one plain command
  * of `sh -c` (room-ask-plain.ts), and every other is refused by name.
- * The rules that sought a spelling still stand before this one; those
- * the list leaves nothing to reach are the next change's to take out.
+ * The list is asked first (room-ask-command.ts), and the rules that
+ * sought a tool's or a shell's name by its spelling are gone.
  *
  * To let rooms ask for another program, add its name to
  * `MAY_BE_ASKED` with `{}`: one line, and no rule to write; it takes
@@ -59,8 +59,9 @@
  * run in an empty folder at home needs it), terraform, tofu and
  * pulumi (they run what a folder's files say).
  *
- * What main already refuses is not said twice: wget's `--use-askpass`
- * and `-e`, and curl's `-K`, are room-ask-production.ts's.
+ * What the production reading refuses of a listed call is not said
+ * twice: wget's `--use-askpass` and `-e`, and curl's `-K`, are
+ * room-ask-production.ts's.
  */
 
 import { GCLOUD } from "./room-ask-gcloud.ts";

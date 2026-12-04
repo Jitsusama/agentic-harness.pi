@@ -292,12 +292,29 @@ function joined(data: readonly Given[]): string {
  * so (`-d x --json _method=1` sends `x_method=1`, which asks for
  * nothing; the fifth round on #2808).
  */
-function runs(data: readonly Given[]): string[] {
+function runs(data: readonly Given[]): Given[][] {
 	return data.map((given, at) => {
 		const rest = data.slice(at + 1);
 		const ends = rest.findIndex((next) => next.name !== "--json");
-		return joined([given, ...(ends < 0 ? rest : rest.slice(0, ends))]);
+		return [given, ...(ends < 0 ? rest : rest.slice(0, ends))];
 	});
+}
+
+/** Whether `data`, as curl joins it, asks for another method. */
+function asksInData(data: readonly Given[]): boolean {
+	return OVERRIDES_IN_DATA.test(unescaped(joined(data)));
+}
+
+/**
+ * The piece of `data` the name that asks ends in, or nothing where
+ * the data asks for no other method: a word of the command's own,
+ * where the join's first letters may hold none (the fifth round on
+ * #2808).
+ */
+function asksBy(data: readonly Given[]): Given | undefined {
+	return asksInData(data)
+		? data.find((_, at) => asksInData(data.slice(0, at + 1)))
+		: undefined;
 }
 
 /**
@@ -439,19 +456,14 @@ function asksAnother(
 	if (filed !== undefined) {
 		return `data for its address read from a file (${said(taken(filed))}), which may ask for another method than the one sent`;
 	}
-	const asks = (text: string): boolean =>
-		OVERRIDES_IN_DATA.test(unescaped(text));
-	// Each is said by a piece of the command's own: the one the name
-	// asked for ends in, since the join's first letters may hold no
-	// word of it, or the one read as if it led.
-	const ends = asks(joined(data))
-		? data.find((_, at) => asks(joined(data.slice(0, at + 1))))
-		: undefined;
+	const ends = asksBy(data);
 	if (ends !== undefined) return asked("data for its address", taken(ends));
-	const read = runs(data);
-	const led = data.find((_, at) => asks(read[at] ?? ""));
-	if (led !== undefined) {
-		return `data for its address that asks for another method (${said(taken(led))}) where curl makes nothing of the data before it, which a server may go by whatever method is sent`;
+	const led = runs(data).find(asksInData);
+	const [first] = led ?? [];
+	const last = asksBy(led ?? []);
+	if (first !== undefined && last !== undefined) {
+		const before = first === last ? "it" : said(taken(first));
+		return `data for its address that asks for another method (${said(taken(last))}) where curl makes nothing of the data before ${before}, which a server may go by whatever method is sent`;
 	}
 	// What `--data-urlencode` takes is sent encoded, and maybe with a
 	// first `=` dropped or as a file's content, so a `--json` piece

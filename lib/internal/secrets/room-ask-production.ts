@@ -269,7 +269,7 @@ function wordsGiven(argv: readonly string[]): string {
  * runs no cloud program at all, or before a cloud program's name. The
  * guard judges calls, so of such a naming it says nothing, and a
  * stranger's line naming production is not put to Joel on that
- * silence. Each naming is tried as a tool's is: written over, it
+ * silence. Each naming is tried in turn: written over, it
  * changes the words such a program is given, and changes nothing
  * where none is given it.
  *
@@ -471,12 +471,11 @@ function optionApart(call: CloudCallFound): boolean {
 }
 
 /**
- * Why the words name a cloud tool or a production project by what
- * they would be made into rather than as they are written: by a list
- * or a run in braces, a range in brackets as curl reads one in an
- * address, or a shell's pattern for a file's name. Each part of a word
- * set apart by spaces is read so, quotes read past, whoever would
- * read it (room-ask-built.ts).
+ * Why the words name a production project by what they would be
+ * made into rather than as they are written: by a list or a run in
+ * braces, or a range in brackets. Each part of a word set apart by
+ * spaces is read so, quotes read past, whether or not anything would
+ * read it so (room-ask-built.ts).
  */
 function builtNaming(
 	argv: readonly string[],

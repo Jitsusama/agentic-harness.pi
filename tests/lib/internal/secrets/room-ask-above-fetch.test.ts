@@ -214,14 +214,18 @@ describe("what a room may have a fetching program send above the project", () =>
 	// measure on curl 8.23). No rule knows what each option makes of
 	// its value, so the last is refused with them, and the words say
 	// when it asks: curl sends it `x_method=1`, which asks for nothing
-	// (the fifth round on #2808).
+	// (the fifth round on #2808). The piece shown is the one the name
+	// ends in, and where that is not the one that would lead, that is
+	// named too.
 	it.each([
 		[
 			["--data-urlencode", "=", "--json", "%24httpMethod=DELETE"],
 			"%24httpMethod=DELETE",
+			"it",
 		],
 		[
 			["--data-urlencode", "=", "--json", "%24httpMe", "--json", "thod=DELETE"],
+			"thod=DELETE",
 			"%24httpMe",
 		],
 		[
@@ -235,15 +239,16 @@ describe("what a room may have a fetching program send above the project", () =>
 				"--json",
 				"hod=delete",
 			],
+			"hod=delete",
 			"_met",
 		],
-		[["-d", "x", "--json", "_method=1"], "_method=1"],
+		[["-d", "x", "--json", "_method=1"], "_method=1", "it"],
 	])(
 		"refuses curl -G %j, whose piece would ask if it led the data",
-		(data, led) => {
+		(data, ends, led) => {
 			const call = ["curl", "-G", ...data, `${RESOURCES}/projects/dev-x`];
 			expect(notAsked(call)?.why).toBe(
-				`its command gives curl data for its address that asks for another method (${led}) where curl makes nothing of the data before it, which a server may go by whatever method is sent; a room's ask names its method where curl takes one, and asks for no other`,
+				`its command gives curl data for its address that asks for another method (${ends}) where curl makes nothing of the data before ${led}, which a server may go by whatever method is sent; a room's ask names its method where curl takes one, and asks for no other`,
 			);
 		},
 	);

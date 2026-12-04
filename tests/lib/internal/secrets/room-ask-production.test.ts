@@ -1,7 +1,7 @@
 /**
  * The command of a secret ask from another machine is refused, before
  * Joel sees it, where it would change a production project or names
- * one, or a cloud tool, where nothing can read what is done; a read
+ * one where nothing can read what is done; a read
  * and work on any other project are let through. And the list of
  * production projects is read whole from the person's settings or not
  * at all.
@@ -152,16 +152,12 @@ describe("a command that may reach a cloud's production", () => {
 	// The round on #2730, A: the guard keeps a command's words whole for
 	// its first call, so a bare cloud word after another program made
 	// that program's own text read as the call's.
-	// Until 5 December a cloud program the guard read a call of had to
-	// be the command's one call, which refused each of these first. The
-	// door now refuses each for its program, which is on no list
-	// (room-ask-command.test.ts), and the project is found unread here.
+	// The door refuses the first nine for their program, which is on
+	// no list (room-ask-command.test.ts), before this is asked; the
+	// last two are a listed program's, which the door hands it.
 	it.each([
-		[["python3", "-c", "delete('prod-project')", "curl"], "curl"],
-		[
-			["python3", "-c", "delete('prod-project')", "kubectl", "get", "pods"],
-			"kubectl",
-		],
+		[["python3", "-c", "delete('prod-project')", "curl"]],
+		[["python3", "-c", "delete('prod-project')", "kubectl", "get", "pods"]],
 		[
 			[
 				"node",
@@ -169,7 +165,6 @@ describe("a command that may reach a cloud's production", () => {
 				"fetch('https://x/prod-project',{method:'DELETE'})",
 				"curl",
 			],
-			"curl",
 		],
 		[
 			[
@@ -179,15 +174,16 @@ describe("a command that may reach a cloud's production", () => {
 				"curl",
 				"prod-project",
 			],
-			"curl",
 		],
-		[["make", "PROJECT=prod-project", "destroy", "curl"], "curl"],
-		[["sh", "-c", "python3 -c \"delete('prod-project')\" curl"], "curl"],
-		[["./curl", "https://example.com/prod-project"], "curl"],
-		[["nice", "curl", "https://example.com/prod-project"], "curl"],
-		[["sh", "-c", "nice curl https://example.com/prod-project"], "curl"],
+		[["make", "PROJECT=prod-project", "destroy", "curl"]],
+		[["sh", "-c", "python3 -c \"delete('prod-project')\" curl"]],
+		[["./curl", "https://example.com/prod-project"]],
+		[["nice", "curl", "https://example.com/prod-project"]],
+		[["sh", "-c", "nice curl https://example.com/prod-project"]],
+		[["gh", "issue", "comment", "1", "--body=prod-project", "curl"]],
+		[["sh", "-c", "gh issue comment 1 --body=prod-project curl"]],
 	])(
-		"is refused where %j names a production project beside a call of %s that isn't the command's one call",
+		"is refused where %j names a production project in another program's words, a cloud word after them",
 		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBe(
 				"its command names a production project outside any call that can be read",

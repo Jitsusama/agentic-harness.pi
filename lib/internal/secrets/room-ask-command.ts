@@ -18,10 +18,13 @@
  * finds, so a room that tried a production write is told so, and a
  * shell handed anything but one plain command, since a shell is on no
  * list and is let by for the program its one plain command runs.
+ * Such a shell is counted for no program: the count is of what rooms
+ * asked for, so the list may grow by it (room-ask-unlisted.ts), and a
+ * line that can't be read names none (the round on #2815).
  */
 
 import type { CloudJudgement } from "../../core/internal/guardian/production-cloud-gate.ts";
-import { oneCall } from "./room-ask-plain.ts";
+import { lineUnread, oneCall } from "./room-ask-plain.ts";
 import { reachesProduction, saidAhead } from "./room-ask-production.ts";
 import { notAsked } from "./room-ask-programs.ts";
 
@@ -30,7 +33,8 @@ export interface Unseen {
 	readonly why: string;
 	/**
 	 * The program it was refused for, where that is on no list of
-	 * those a room may ask for, whichever words the refusal says.
+	 * those a room may ask for, whichever words the refusal says. A
+	 * shell whose line can't be read is none.
 	 */
 	readonly unlisted?: string;
 }
@@ -57,8 +61,10 @@ export function refusedUnseen(
 			: { why: `${reaches}${NOT_FROM_AWAY}` };
 	}
 	const ahead = saidAhead(argv, judged, given);
+	const counted =
+		lineUnread(argv, given) === undefined ? not.unlisted : undefined;
 	return {
 		why: ahead === undefined ? not.why : `${ahead}${NOT_FROM_AWAY}`,
-		...(not.unlisted === undefined ? {} : { unlisted: not.unlisted }),
+		...(counted === undefined ? {} : { unlisted: counted }),
 	};
 }

@@ -2,9 +2,8 @@
  * What a word of a secret ask's command may be made into by what reads
  * it, for the names the words are searched for (room-ask-production.ts).
  *
- * A name need not be written to be said. A shell makes `ku{be,}ctl`
- * into `kubectl` and one more word, and `/bin/kubect?` into whatever
- * file it matches; curl makes an address's `{a,b}` and `[a-c]` into
+ * A name need not be written to be said. A shell makes
+ * `prod-{project,x}` into `prod-project` and one more word; curl makes an address's `{a,b}` and `[a-c]` into
  * each address in turn, with no shell at all. Whether anything reads a
  * word so is the program's to say (git's alias, tmux and make each
  * hand a word to a shell), so every word is read as though something
@@ -13,16 +12,18 @@
  *
  * Since 4 December a room may not ask for those programs at all
  * (room-ask-programs.ts), and a shell is handed only a line that
- * holds no list or pattern outside quotes. What is made here still
- * stands for what curl makes of an address; how a shell would have
- * read a quoted brace or a set of characters is no longer anyone's
- * to reach (the round on #2753, A to D), and the rules for it are
- * the next change's to take out.
+ * holds no list or pattern outside quotes, and curl is given a brace
+ * or a bracket in an address only with `--globoff`, which sends the
+ * word as written (room-ask-sends.ts). So nothing a room may ask for
+ * makes a word into another, and a project's name is sought in what
+ * one could be made into all the same: a name shown to Joel in pieces
+ * is not put to him.
  *
- * Only what is made from the word alone is worked out. A pattern is
- * matched against a name, never against the files on this machine, and
- * what a `$` would fill in is refused before it is read
- * (room-ask-plain.ts).
+ * Only what is made from the word alone is worked out: a list or a
+ * run in braces and a range in brackets. What a `$` would fill in is
+ * refused before it is read (room-ask-plain.ts). Until 5 December a
+ * shell's pattern for a file's name was matched against a tool's name
+ * too; no tool's name is sought any more (room-ask-command.ts).
  */
 
 /** The most words one word is made into before it is taken as unread. */

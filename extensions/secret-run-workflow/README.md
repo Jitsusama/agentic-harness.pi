@@ -60,7 +60,8 @@ first: a program on no list, or a call the list holds, is refused
 whatever else it is, and a program on no list is counted. Two things
 are said ahead of the list's words: a change to a production project
 that the production-cloud guard itself finds, so a room that tried
-one is told so, and a shell handed anything but one plain command.
+one is told so, and a shell handed anything but one plain command,
+which is counted for no program, since its line names none.
 What a command would do to production
 (`lib/internal/secrets/room-ask-production.ts`) is then read only
 of a call the list lets by: one that would change a production
@@ -70,8 +71,9 @@ or anywhere but among the words given to its call (in the body of a
 comment, say), since the guard says nothing of what it can't read.
 A project's name is sought as well in what a word would be made into
 (`lib/internal/secrets/room-ask-built.ts`): by a list or a run in
-braces (`prod-{project,x}`) or a range in brackets as curl reads one
-in an address (`projec[t-t]`).
+braces (`prod-{project,x}`) or a range in brackets (`projec[t-t]`),
+whether or not anything would read the word so: a name shown to Joel
+in pieces is not put to him.
 A tool's or a shell's name among the words of such a call is a
 mention and no call, since a listed program held to its own words
 runs none of them: `gh api repos/docker/cli`, a comment that says

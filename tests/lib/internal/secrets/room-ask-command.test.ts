@@ -98,14 +98,28 @@ describe("the order a room's ask is refused in", () => {
 		expect(refused?.unlisted).toBeUndefined();
 	});
 
+	// Only a change the guard itself finds is said ahead: a program on
+	// no list that names a production project some other way is told
+	// of its program, where main told it of the project.
+	it.each([
+		[["python3", "-c", "delete('prod-project')"], "python3"],
+		[["echo", "123456789012"], "echo"],
+		[["npm", "publish", "--tag", "Prod-Project"], "npm"],
+		[["tmux", "new", "rm -r /srv/prod-{project,x}"], "tmux"],
+	])(
+		"says the list's words of %j, which names production and is no change the guard reads",
+		(argv, program) => {
+			const refused = unseen(argv);
+
+			expect(refused?.why).toContain(unlisted(program));
+			expect(refused?.unlisted).toBe(program);
+		},
+	);
+
 	// HBZALA's ruling of 4 December: a room that tried a production
 	// write is told so, and the program is counted all the same.
 	it.each([
 		[["env", "X=1", "gcloud", "projects", "delete", "prod-project"], "env"],
-		[
-			["bash", "-c", "cd /tmp && terraform apply -var project=prod-project"],
-			"bash",
-		],
 		[
 			[
 				"timeout",
@@ -126,8 +140,31 @@ describe("the order a room's ask is refused in", () => {
 		},
 	);
 
+	// A listed program's call the list holds, and a shell whose line
+	// can't be read, are told of the change and counted for no
+	// program: the one is listed, and the other names none.
+	it.each([
+		[
+			[
+				"docker",
+				"run",
+				"image",
+				"gcloud",
+				"projects",
+				"delete",
+				"prod-project",
+			],
+		],
+		[["bash", "-c", "cd /tmp && terraform apply -var project=prod-project"]],
+		[["sh", "-c", "gh release list; gcloud projects delete prod-project"]],
+	])("says a change to production of %j and counts no program", (argv) => {
+		expect(unseen(argv)).toEqual({ why: CHANGES });
+	});
+
 	// A shell is on no list and is let by for the program its one
 	// plain command runs, so one handed anything else is told that.
+	// It is counted for no program: its line names none that can be
+	// read, and a shell is added to no list (the round on #2815).
 	it.each([
 		[["sh", "-c", "gh release list; gh release list"]],
 		[["sh", "-c", "x=1;TERRAFORM plan"]],
@@ -138,14 +175,20 @@ describe("the order a room's ask is refused in", () => {
 	])(
 		"says a shell's line is no one plain command ahead of the list: %j",
 		(argv) => {
-			expect(unseen(argv)?.why).toBe(NOT_PLAIN);
+			expect(unseen(argv)).toEqual({ why: NOT_PLAIN });
 		},
 	);
 
+	it("counts no word a shell keeps for itself as a program", () => {
+		expect(unseen(["sh", "-c", "exec gh release list"])).toEqual({
+			why: `its command has a shell run exec, a word it keeps for itself, so what it would do can't be read${NOT_FROM_AWAY}`,
+		});
+	});
+
 	it("says what a shell's line holds for it to fill in ahead of the list", () => {
-		expect(unseen(["sh", "-c", "npm publish --token $OTHER"])?.why).toBe(
-			`its command holds more than $SECRET for a shell to fill in, so what it would do can't be read${NOT_FROM_AWAY}`,
-		);
+		expect(unseen(["sh", "-c", "npm publish --token $OTHER"])).toEqual({
+			why: `its command holds more than $SECRET for a shell to fill in, so what it would do can't be read${NOT_FROM_AWAY}`,
+		});
 	});
 
 	// A listed program's call that a row or an option holds is said by
