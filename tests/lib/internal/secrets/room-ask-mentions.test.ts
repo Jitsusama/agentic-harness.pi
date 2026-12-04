@@ -27,6 +27,11 @@ afterEach(() => {
 	rmSync(runtime, { recursive: true, force: true });
 });
 
+/** The refusal main gave every gcloud call with ssh as a word of its own. */
+const SSH =
+	"its command names ssh as a word of its own, which may run its other words as a script";
+const RUNS = "would run a program at home that the command doesn't show";
+
 /** A body a session on another machine sends, asking for `argv`. */
 function body(argv: readonly string[]): string {
 	return JSON.stringify({
@@ -69,10 +74,30 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["kubectl", "get", "pods", "--selector=app=helm"]],
 		[["helm", "status", "kubectl-proxy"]],
 		[["sh", "-c", "gh issue comment 1 --body 'see the gcloud docs'"]],
+		[["sh", "-c", "gh run watch 123"]],
+		// The words are run as words, with no shell between (core's
+		// daemon), so gh is handed a `;` and starts nothing with it.
+		[["gh", "api", "user", ";", "kubectl", "delete", "ns", "x"]],
 		// A program's in a pod, which the guard reads as a second call.
 		[["kubectl", "exec", "pod", "--", "helm", "ls"]],
 		[["kubectl", "exec", "pod", "--", "sh", "-c", "kubectl get pods"]],
 		[["gh", "issue", "comment", "1", "--body=x", "kubectl", "get"]],
+		// Beside the refusals below: the same words naming a project
+		// that is no production one (the round on #2785, A and B).
+		[["kubectl", "exec", "pod", "--", "helm", "ls", "--kube-context=dev"]],
+		[
+			[
+				"gh",
+				"issue",
+				"comment",
+				"1",
+				"--body=x",
+				"gcloud",
+				"projects",
+				"delete",
+				"dev-project",
+			],
+		],
 		// By a list in braces or a pattern, which nothing here expands.
 		[["gh", "issue", "comment", "1", "--body", "use {helm,kubectl}"]],
 		[["gh", "issue", "comment", "1", "--body", "see ./kubect?"]],
@@ -146,7 +171,38 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"ls",
 				"--kube-context=prod-project",
 			],
-			"production",
+			"its command would change a production project",
+		],
+		// A call that is only mentioned is judged for what it would
+		// change all the same: a delete there is a change, and a read
+		// there is a production project named where no call is read.
+		[
+			[
+				"gh",
+				"issue",
+				"comment",
+				"1",
+				"--body=x",
+				"gcloud",
+				"projects",
+				"delete",
+				"prod-project",
+			],
+			"its command would change a production project",
+		],
+		[
+			[
+				"gh",
+				"issue",
+				"comment",
+				"1",
+				"--body=x",
+				"gcloud",
+				"projects",
+				"describe",
+				"prod-project",
+			],
+			"its command names a production project outside any call that can be read",
 		],
 		// The call that runs is still held to the shape the guard reads.
 		[
@@ -182,5 +238,36 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		],
 	])("is still held by the program's own rows: %j", async (argv, why) => {
 		expect(await refusal(argv)).toContain(why);
+	});
+
+	// The hold on #2785: gcloud starts ssh and scp at home itself, as
+	// Joel and on his keys, and runs a room's words on another
+	// machine. The mention rule let `compute ssh` by, which main
+	// refused for the word; gcloud's rows now hold it, so its call is
+	// no listed one and is refused as it was.
+	it.each([
+		[["gcloud", "compute", "ssh", "vm", "--command=uptime"], SSH],
+		[["gcloud", "compute", "ssh", "vm"], SSH],
+		[["sh", "-c", "gcloud compute ssh vm --command=uptime"], SSH],
+		[["gcloud", "app", "instances", "ssh", "i"], SSH],
+		[["gcloud", "compute", "scp", "vm:log.txt", "log.txt"], RUNS],
+		[["gcloud", "compute", "connect-to-serial-port", "vm"], RUNS],
+	])(
+		"is no mention where the call itself starts it at home: %j",
+		async (argv, why) => {
+			expect(await refusal(argv)).toContain(why);
+		},
+	);
+
+	it("is a mention still where a word of gcloud's only holds such a name", async () => {
+		expect(
+			await refusal([
+				"gcloud",
+				"compute",
+				"instances",
+				"list",
+				"--filter=name=ssh",
+			]),
+		).toBe(LET_BY);
 	});
 });

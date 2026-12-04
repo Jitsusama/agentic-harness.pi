@@ -50,7 +50,6 @@ describe("a program a room asks to run with a secret", () => {
 		[["gcloud", "config", "list"]],
 		[["gcloud", "beta", "compute", "instances", "list", "--project=x"]],
 		[["gcloud", "compute", "instances", "list", "--quiet"]],
-		[["gcloud", "compute", "ssh", "vm", "--command=uptime"]],
 		// A word held back as a program's first is any word after it.
 		[["gcloud", "compute", "instances", "describe", "components"]],
 		[["gcloud", "config", "get", "set"]],
@@ -255,6 +254,23 @@ describe("what a room asks of a listed program", () => {
 		],
 		[["gcloud", "compute", "config-ssh"], "gcloud run config-ssh", SETS_UP],
 		[["gcloud", "sql", "connect", "db"], "gcloud sql run connect", RUNS],
+		// The hold on #2785: gcloud starts ssh and scp at home itself.
+		[
+			["gcloud", "compute", "ssh", "vm", "--command=uptime"],
+			"gcloud run ssh",
+			RUNS,
+		],
+		[["gcloud", "app", "instances", "ssh", "i"], "gcloud run ssh", RUNS],
+		[
+			["gcloud", "compute", "scp", "vm:log.txt", "log.txt"],
+			"gcloud run scp",
+			RUNS,
+		],
+		[
+			["gcloud", "compute", "connect-to-serial-port", "vm"],
+			"gcloud run connect-to-serial-port",
+			RUNS,
+		],
 		// HBZALA's finding on #2766: verbs that make a credential and
 		// print it.
 		[

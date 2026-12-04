@@ -132,7 +132,6 @@ describe("a command that may reach a cloud's production", () => {
 			["sh", "-c", "gcloud auth list; echo 'kubectl delete ns x' > run.sh"],
 			"kubectl",
 		],
-		[["gcloud", "auth", "list", "--format=gcloud"], "gcloud"],
 		[["kubectl-1.29", "delete", "ns", "x"], "kubectl"],
 		[["terraform1.5", "apply"], "terraform"],
 		[["helm3", "uninstall", "x"], "helm"],
@@ -148,6 +147,20 @@ describe("a command that may reach a cloud's production", () => {
 			);
 		},
 	);
+
+	// The round on #2785, C: a listed program's own call, which the door
+	// says so of and lets by; only a caller that doesn't say so takes
+	// the word for a tool's name.
+	it("takes a listed call's word for a tool's name only where the call isn't said to be one", () => {
+		const argv = ["gcloud", "auth", "list", "--format=gcloud"];
+
+		expect(reachesProduction(argv, { projects })).toBe(
+			"its command names gcloud where what it would do can't be read",
+		);
+		expect(
+			reachesProduction(argv, { projects }, "SECRET", true),
+		).toBeUndefined();
+	});
 
 	it.each([
 		[
