@@ -52,14 +52,6 @@ const RUNNERS = new Set([
 	"nix-shell",
 ]);
 
-/**
- * Whether `name` is such a runner, for a caller that refuses what it
- * can't read rather than reading on (lib/internal/secrets).
- */
-export function runsItsWords(name: string): boolean {
-	return RUNNERS.has(name);
-}
-
 /** How deep scripts within scripts are read before the rest is left. */
 const DEEPEST = 8;
 

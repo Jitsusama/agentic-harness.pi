@@ -38,16 +38,17 @@ const MODULE_READS = [
 /**
  * How a word of gcloud's names what stands over every project: an
  * organization, a folder or a billing account at the start of a
- * thing's name, bare or as an address (`//host/organizations/1`).
- * An organization and a folder are named by a number, so a folder of
- * the room's own called `folders/app` or `folders/5.txt` is none
- * (the round on #2804, F13); one called by a number alone is written
- * with `./` before it, as the refusal says. One further in (`gs://bucket/folders/x`,
- * `projects/x/…/folders/y`) is a name someone gave a thing of a
- * project's.
+ * thing's name. An organization and a folder are named by a number,
+ * so a folder of the room's own called `folders/app` or
+ * `folders/5.txt` is none (the round on #2804, F13); one called by a
+ * number alone is written with `./` before it, as the refusal says.
+ * One further in (`gs://bucket/folders/x`, `projects/x/…/folders/y`)
+ * is a name someone gave a thing of a project's, and one written as an
+ * address (`//host/organizations/1`) is refused before this is asked,
+ * as a path outside the ask's folder.
  */
 const NAMED_ABOVE =
-	/^(?:\/\/[A-Za-z0-9.-]+\/)?(?:(?:organizations|folders)\/\d+(?![\w.-])|billingAccounts\/[^/])/i;
+	/^(?:(?:organizations|folders)\/\d+(?![\w.-])|billingAccounts\/[^/])/i;
 
 /** A thing's name written as its whole address, which gcloud takes too: what follows the host. */
 const ADDRESS = /^https?:\/\/[^/]+(\/.*)$/is;

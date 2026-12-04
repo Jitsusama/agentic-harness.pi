@@ -177,38 +177,3 @@ export function madeFrom(text: string): string[] | undefined {
 		made = next;
 	}
 }
-
-/**
- * A path a word ends in, from the root, the home folder, here or the
- * folder above, standing at the word's start or after what is part of
- * no path (`alias.x=!~/bin/x`). An address's `//` starts none, and
- * neither does a path from nowhere (`*\/*` in a header).
- */
-const ENDS_IN_A_PATH = /(?:^|[^A-Za-z0-9_.~/*?[\]-])((?:~|\.{1,2})?\/[^/].*)$/;
-
-/**
- * What the last part of the path `word` ends in matches as a shell's
- * pattern for a file's name, or nothing where it ends in no such path
- * or the path holds no pattern there. A path may name a program by
- * one (`/run/current-system/sw/bin/kubect?`).
- */
-export function patternOf(word: string): RegExp | undefined {
-	const path = ENDS_IN_A_PATH.exec(word)?.[1] ?? "";
-	const last = path.slice(path.lastIndexOf("/") + 1);
-	if (!/[*?[]/.test(last)) return undefined;
-	let source = "";
-	for (let at = 0; at < last.length; at += 1) {
-		const char = last[at] ?? "";
-		const end = char === "[" ? last.indexOf("]", at + 2) : -1;
-		if (char === "*") source += ".*";
-		else if (char === "?") source += ".";
-		else if (end !== -1) {
-			const set = last.slice(at + 1, end);
-			const not = /^[!^]/.test(set);
-			const members = (not ? set.slice(1) : set).replace(/[\\\]^]/g, "\\$&");
-			source += `[${not ? "^" : ""}${members}]`;
-			at = end;
-		} else source += char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	}
-	return new RegExp(`^${source}$`);
-}
