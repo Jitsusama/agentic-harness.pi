@@ -587,7 +587,7 @@ function kubeResource(word: string): string {
 
 /** kubectl's commonest flags that hold the next word, so it is no verb or kind. */
 const KUBE_HOLDS = new Set(
-	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename -c --container -p --patch --type --tail --since --replicas --timeout --for --image --field-selector --field-manager".split(
+	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename -k --kustomize --from-file --patch-file -c --container -p --patch --type --tail --since --replicas --timeout --for --image --field-selector --field-manager".split(
 		" ",
 	),
 );
@@ -653,7 +653,11 @@ function isKubeGrave(
 	if (isKubeVerbGrave(verb, path[1])) return true;
 	if (path.slice(1).some(isKubeGraveKind)) return true;
 	const hidden = kubeHidden(words);
-	if (hidden.before.some((held) => isKubeVerbGrave(held, verb))) return true;
+	// A held word may be the verb, and the word after it the next held
+	// word or, past the last of them, the verb as read.
+	const grave = (held: string, at: number) =>
+		isKubeVerbGrave(held, verb) || isKubeVerbGrave(held, hidden.before[at + 1]);
+	if (hidden.before.some(grave)) return true;
 	// With a held word as the verb, the verb as read is a kind, and so
 	// is any word held after it.
 	if (hidden.before.length > 0 && isKubeGraveKind(verb)) return true;

@@ -156,7 +156,7 @@ describe("a command that runs a shell", () => {
 	// The round on #2743, E: read outside quotes, an item with nothing
 	// in it leaves no word, and each word after stands one place earlier.
 	it.each([
-		[["sh", "-c", "http $SECRET DELETE https://example.com/prod-project"]],
+		[["sh", "-c", "http $SECRET https://example.com/prod-project"]],
 		[["dash", "-c", "kubectl get pods --token=$SECRET"]],
 		[["sh", "-c", "gh api user -H Authorization:$SECRET"]],
 	])("is refused where %j reads the secret outside double quotes", (argv) => {

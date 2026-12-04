@@ -291,6 +291,8 @@ describe("calls over HTTP", () => {
 			`http -a alice@example.com:pw ${base}/zones`,
 			`http -A bearer -a abc= ${base}/zones`,
 			`xh --session delete -o put ${base}/zones`,
+			// A path a flag holds is no URL, so the read RPC stays one.
+			"curl -sS -X POST -o out/perms.json --data @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
 		]) {
 			expect(judge(command), command).toBeNull();
 		}
@@ -318,8 +320,26 @@ describe("calls over HTTP", () => {
 			`http ${base}/zones/z/instances @body.json`,
 			`http -a alice@example.com:pw ${base}/zones/z/instances name=a`,
 			"http --session post DELETE https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
+			// Of two methods the one that changes more, whichever comes first.
+			"xh --bearer POST DELETE https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
+			// An item past the URL, its key holding what a URL does.
+			`http ${base}/zones/z/instances labels/env=prod`,
+			`http ${base}/zones/z/instances a?b:=1`,
+			"http compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances labels/env=prod",
+			// A URL after the call's own goes as a header, so is no read RPC.
+			"https cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete https://x.example/y:testIamPermissions p:=1",
 		]) {
 			expect(writes(command), command).toHaveLength(1);
+		}
+	});
+
+	it("asks first for an IAM RPC whose URL says no scheme", () => {
+		for (const command of [
+			"https cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy policy:=@p.json",
+			"https cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy https://x.example/y:getIamPolicy policy:=@p.json",
+			"curl -X POST --data @p.json cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy",
+		]) {
+			expect(grave(command), command).toHaveLength(1);
 		}
 	});
 });
@@ -557,8 +577,8 @@ describe("grave changes spelled another way", () => {
 		expect(judge(`${K} get pods.v1.,deployments.apps/x`)).toBeNull();
 	});
 
-	it("doesn't ask for a read of a secret's kind by another case, and records it", () => {
-		expect(writes(`${K} get Secret x -o yaml`)).toHaveLength(1);
+	it("asks first for a read of a secret's kind by another case", () => {
+		expect(grave(`${K} get Secret x -o yaml`)).toHaveLength(1);
 		expect(judge(`${K} get ConfigMap x -o yaml`)).toBeNull();
 	});
 
@@ -599,6 +619,9 @@ describe("a kubectl verb behind a flag that stands alone", () => {
 		`kubectl ${K} create --save-config token deployer`,
 		`kubectl ${K} auth --overwrite reconcile -f rbac.yaml`,
 		`kubectl ${K} --overwrite patch --dry-run secret x`,
+		// A verb and its second word, each behind a flag of its own.
+		`kubectl ${K} --aa create --bb token deployer`,
+		`kubectl ${K} --aa auth --bb reconcile -f rbac.yaml`,
 	])(
 		"asks first where the flag follows the verb and hides the kind: %s",
 		(command) => {
@@ -615,6 +638,8 @@ describe("a kubectl verb behind a flag that stands alone", () => {
 		`kubectl ${K} rollout --overwrite restart deploy/api`,
 		`kubectl ${K} exec api --stdin -- cat config`,
 		`kubectl ${K} create job x --image busybox -- sh --verbose token`,
+		`kubectl ${K} apply -k overlays/secrets`,
+		`kubectl ${K} patch deploy api --patch-file patches/role`,
 	])("asks for no more where what a flag holds is no kind: %s", (command) => {
 		expect(grave(command) ?? [], command).toHaveLength(0);
 	});

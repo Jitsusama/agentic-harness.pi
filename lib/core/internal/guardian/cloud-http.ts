@@ -12,6 +12,13 @@ import { positionals } from "./cloud-shell.ts";
 /** Google's RPCs that change who may reach a resource, or use its keys. */
 const HTTP_GRAVE_RPC = /(:setIamPolicy|:signBlob|:signJwt|\/keys\b)/;
 
+/**
+ * A word that is a URL: one that says its scheme, or a host with a dot
+ * in it and a path, as curl, httpie and xh all take one.
+ */
+const URL_WORD =
+	/^(?:https?:\/\/|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?\/)/;
+
 /** A grave HTTP call: a DELETE, or an IAM or key RPC. */
 export function isHttpGrave(words: readonly string[]): boolean {
 	const said = words.some(
@@ -24,8 +31,7 @@ export function isHttpGrave(words: readonly string[]): boolean {
 	return (
 		said ||
 		words.some(
-			(w) =>
-				/^https?:\/\//.test(w) && HTTP_GRAVE_RPC.test(w.split(/[?#]/)[0] ?? ""),
+			(w) => URL_WORD.test(w) && HTTP_GRAVE_RPC.test(w.split(/[?#]/)[0] ?? ""),
 		)
 	);
 }
@@ -82,9 +88,13 @@ export function isCurlRead(words: readonly string[]): boolean {
 	return verb === "POST" && readRpc(words);
 }
 
-/** Whether the call's URL is one of Google's read RPCs. */
+/**
+ * Whether the call's URL is one of Google's read RPCs: every word that
+ * is a URL must be, so one written after the call's own, which httpie
+ * sends as a header, makes nothing a read.
+ */
 function readRpc(words: readonly string[]): boolean {
-	const urls = words.filter((w) => /^https?:\/\//.test(w));
+	const urls = words.filter((w) => URL_WORD.test(w));
 	return (
 		urls.length > 0 &&
 		urls.every((url) => HTTP_READ_RPC.test(url.split(/[?#]/)[0] ?? ""))
@@ -120,13 +130,31 @@ const HTTPIE_HOLDS = new Set(
  */
 const HTTPIE_ITEM = /^[^\s:=@/?-][^\s:=@/?]*(?:=(?!=)|:=|@)|^@.|^--raw\b/;
 
+/** A data item past the URL, where a key may hold what a URL does. */
+const HTTPIE_LATER_ITEM = /^[^\s:=@-][^\s:=@]*(?:=(?!=)|:=|@)/;
+
+/**
+ * The words past an httpie call's URL, which are its items: the URL
+ * is the first plain word, or the second where the first is a method,
+ * which it isn't where the second is an item, as httpie itself reads.
+ */
+function pastUrl(open: readonly string[]): string[] {
+	const plain = open.filter((w) => !w.startsWith("-"));
+	const method =
+		/^[A-Za-z]+$/.test(plain[0] ?? "") &&
+		plain.length > 1 &&
+		!HTTPIE_LATER_ITEM.test(plain[1] ?? "");
+	return plain.slice(method ? 2 : 1);
+}
+
 /**
  * An httpie or xh read: its method, said or implied, is GET, HEAD or
  * OPTIONS. A data item or a pipe feeding it implies a POST. A flag
  * that stands alone, read as holding the method or an item, would
  * hide it, so both are looked for in every word but the one a flag
  * known to hold a word holds, and of two methods the one that changes
- * more is taken.
+ * more is taken. An item whose key holds `/` or `?` is looked for
+ * past the URL alone, since the URL may read as one.
  */
 export function isHttpieRead(
 	words: readonly string[],
@@ -139,7 +167,9 @@ export function isHttpieRead(
 		word(/^(PUT|PATCH|DELETE)$/i) ??
 		word(/^POST$/i) ??
 		(/^[A-Za-z]+$/.test(first) ? first : undefined);
-	const data = word(HTTPIE_ITEM) !== undefined;
+	const data =
+		word(HTTPIE_ITEM) !== undefined ||
+		pastUrl(open).some((w) => HTTPIE_LATER_ITEM.test(w));
 	const stdin = piped && !words.some((w) => /^(-I|--ignore-stdin)$/.test(w));
 	const method = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
 	if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;
