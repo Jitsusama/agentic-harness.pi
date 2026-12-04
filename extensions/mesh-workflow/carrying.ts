@@ -40,7 +40,7 @@ import {
 	type CarriedNote,
 	keepingHolds,
 	notesOf,
-	recordHolds,
+	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
 import {
 	type Act,
@@ -259,19 +259,18 @@ async function carryWatched(
 
 /**
  * The quest's facts in this machine's memory store that may leave it,
- * each the drop rule holds recorded by its reason.
+ * each hold the store owes the record written by its reason: those
+ * this look marked and those an earlier look's record didn't take. A
+ * carry never stops for its record, so what can't be written stays
+ * owed and whatever reading the notes threw is what goes on.
  */
 async function questNotes(quest: string): Promise<CarriedNote[]> {
 	const store = await openMemoryStore(await memoryDbPath());
-	const { judging, holds } = keepingHolds();
 	try {
-		return await notesOf(store, quest, judging);
+		return await notesOf(store, quest, keepingHolds().judging);
 	} finally {
-		try {
-			await recordHolds(store, holds);
-		} finally {
-			await store.close();
-		}
+		await recordOwed(store, quest);
+		await store.close();
 	}
 }
 

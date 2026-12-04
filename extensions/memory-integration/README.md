@@ -46,7 +46,9 @@ was leaving, or its origin's tool and call when it arrived marked
 with one; never its text. Where that file can't be written, the
 hold of a leaving fact stays owed in the store, and the quest's
 next carry or sharing on this machine writes it, in whichever
-session that is.
+session that is. Neither stops for it: a store or a record that
+fails there leaves the hold owed and the carry or the sharing as it
+was.
 
 A fact held leaving is marked held in the store too, the mark the
 shared notes below make, and a fact so marked stays home on every

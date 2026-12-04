@@ -23,6 +23,16 @@ CREATE TABLE IF NOT EXISTS held (
 -- once, so a hold whose line couldn't be written is found by nothing
 -- again: it is owed here until a writer of the record says it took it,
 -- in whichever session that is.
+-- It keeps the fact's scope, so a hold is owed still where its fact's
+-- scope was dropped.
 CREATE TABLE IF NOT EXISTS held_owed (
-	fact_id INTEGER PRIMARY KEY
+	fact_id INTEGER PRIMARY KEY,
+	scope TEXT NOT NULL
 );
+-- Owed in the one statement that makes the mark, so no failure between
+-- the two leaves a fact marked and its hold never owed.
+CREATE TRIGGER IF NOT EXISTS held_is_owed AFTER INSERT ON held
+BEGIN
+	INSERT OR IGNORE INTO held_owed (fact_id, scope)
+	SELECT NEW.fact_id, scope FROM facts WHERE id = NEW.fact_id;
+END;

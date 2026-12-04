@@ -22,6 +22,7 @@
 import {
 	type FactOrigin,
 	type Held,
+	type HeldReason,
 	heldFact,
 	type ToolClasses,
 } from "../../memory/drop-rule.ts";
@@ -62,8 +63,9 @@ export const noToolListed: ToolClasses = {
 
 /**
  * Judging with no list of tools, but this machine's credentials by
- * value, keeping each hold in `holds` so the caller can record them
- * once the notes are read.
+ * value, keeping each hold in `holds` so the caller can see what
+ * the look held. A leaving fact's hold is recorded from what the store
+ * owes ({@link recordOwed}), not from these.
  */
 export function keepingHolds(): {
 	readonly judging: NoteJudging;
@@ -81,21 +83,51 @@ export function keepingHolds(): {
 }
 
 /**
- * Writes `holds` to the record of holds and, where it took them, says
- * so to `store`, answering whether it did. A hold the record didn't
- * take stays owed in the store, so the quest's next carry or sharing
- * on this machine writes it, in whichever session: until 4 December a
- * carry's unwritten holds were told to nobody, and a sharing's were
- * owed only as long as its session lived (the round on #2755, C).
+ * Writes the holds `store` owes the record of holds for `quest` and,
+ * where the record took them, says so to the store, answering whether
+ * it did. A hold the record didn't take stays owed, so the quest's
+ * next carry or sharing on this machine writes it, in whichever
+ * session: until 4 December a carry's unwritten holds were told to
+ * nobody, and a sharing's were owed only as long as its session lived
+ * (the round on #2755, C).
+ *
+ * What is written is what the store owes, not what one look judged: a
+ * look judges only the facts that are active and held by today's
+ * rule, and tells every one of those again, recorded or not (the
+ * round on #2767, D).
+ *
+ * It never throws, since a carry and a sharing never stop for their
+ * record: a store that can't be read or a record that threw leaves the
+ * holds owed, and a store that couldn't be told the record took them
+ * has them written once more, not lost (the same round, A and C).
  */
-export async function recordHolds(
+export async function recordOwed(
 	store: MemoryStore,
-	holds: readonly HeldEntry[],
+	quest: string,
 	record: (entries: readonly HeldEntry[]) => Promise<unknown> = logHeld,
 ): Promise<boolean> {
-	if (holds.length === 0) return true;
-	if ((await record(holds)) === false) return false;
-	await store.recorded(holds.flatMap((hold) => hold.fact ?? []));
+	let owed: readonly { readonly id: number; readonly reason: string }[];
+	try {
+		owed = await store.owed({ kind: "quest", id: quest });
+	} catch {
+		return false;
+	}
+	if (owed.length === 0) return true;
+	try {
+		const took = await record(
+			owed.map(({ id, reason }) => ({
+				quest,
+				way: "leaving",
+				// Written by the store from a hold's own reason.
+				reason: reason as HeldReason,
+				fact: id,
+			})),
+		);
+		if (took === false) return false;
+	} catch {
+		return false;
+	}
+	await store.recorded(owed.map(({ id }) => id)).catch(() => undefined);
 	return true;
 }
 

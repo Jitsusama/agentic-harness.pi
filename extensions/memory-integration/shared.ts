@@ -33,7 +33,7 @@ import {
 } from "../../lib/internal/carry/judged-notes.ts";
 import {
 	type CarriedNote,
-	recordHolds,
+	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
 import {
 	type MachineNotes,
@@ -49,7 +49,6 @@ import {
 	questRecordFor,
 	questRecordOf,
 } from "../../lib/internal/quest/workspace/record-of.ts";
-import type { HeldReason } from "../../lib/memory/drop-rule.ts";
 import { type HeldEntry, logHeld } from "../../lib/memory/held-log.ts";
 import type { MemoryStore } from "../../lib/memory/index.ts";
 
@@ -448,35 +447,21 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 	 * session alone, and went with it (the round on #2755, C).
 	 */
 	const settle = (store: MemoryStore, at: QuestRecord): Promise<void> => {
-		const turn = (settling.get(at.quest) ?? Promise.resolve()).then(
-			async () => {
-				const owed = await store.owed({ kind: "quest", id: at.quest });
-				if (owed.length === 0) return;
-				let wrote = false;
-				try {
-					wrote = await recordHolds(
-						store,
-						owed.map(({ id, reason }) => ({
-							quest: at.quest,
-							way: "leaving",
-							// Written by the store from a hold's own reason.
-							reason: reason as HeldReason,
-							fact: id,
-						})),
-						held,
-					);
-				} finally {
-					keep(at, "held", wrote ? undefined : UNRECORDED);
-				}
-			},
-		);
-		// The line only orders them: one that failed fails its own caller.
-		const settled = turn.catch(() => undefined);
+		// It never rejects: it runs after a sharing whose answer, or
+		// whose own failure, is the one that goes on (the round on
+		// #2767, A: a store that couldn't be read here made a retain
+		// that took read as failed).
+		const settled = (settling.get(at.quest) ?? Promise.resolve())
+			.then(async () => {
+				const wrote = await recordOwed(store, at.quest, held);
+				keep(at, "held", wrote ? undefined : UNRECORDED);
+			})
+			.catch(() => undefined);
 		settling.set(at.quest, settled);
 		void settled.then(() => {
 			if (settling.get(at.quest) === settled) settling.delete(at.quest);
 		});
-		return turn;
+		return settled;
 	};
 
 	const shareAt = async (

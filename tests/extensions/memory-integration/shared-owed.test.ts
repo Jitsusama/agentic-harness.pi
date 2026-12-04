@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createSharing,
 	type Sharing,
@@ -116,6 +116,21 @@ describe("the holds a quest's sharing owes the record of holds", () => {
 			{ quest: QUEST, way: "leaving", reason: "credential", fact: one.id },
 		]);
 		expect(await store.owed(SCOPE)).toEqual([]);
+	});
+
+	// The round on #2767, A: a store that couldn't say what it owes
+	// threw out of the sharing, so a retain that took read as failed.
+	it("still answers its sharing where the store can't say what it owes", async () => {
+		await store.retain({ scope: SCOPE, text: `one ${TOKEN}` });
+		vi.spyOn(store, "owed").mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+
+		const says = await sharing.share(store, ctx);
+
+		expect(says).toContain("are held back from its other machines");
+		expect(held, "nothing was written").toEqual([]);
+		expect(logged).toContain(`quest: ${UNRECORDED}`);
+		await sharing.share(store, ctx);
+		expect(held, "written at the next sharing").toHaveLength(1);
 	});
 
 	it("writes a hold once where a second sharing begins while the first is writing the record", async () => {

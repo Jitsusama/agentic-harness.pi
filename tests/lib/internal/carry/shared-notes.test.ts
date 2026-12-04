@@ -303,7 +303,7 @@ describe("a machine's notes, written beside a quest's record", () => {
 			expect(fileText()).not.toContain(text);
 			expect(
 				await home.owed(SCOPE),
-				"the hold is owed to the record once, by id and reason alone",
+				"the hold is owed to the record, by id and reason alone",
 			).toEqual([{ id: dirty.id, reason }]);
 		},
 	);

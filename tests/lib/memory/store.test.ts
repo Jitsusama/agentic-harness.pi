@@ -176,6 +176,27 @@ describe("memory store", () => {
 		).toHaveLength(1);
 	});
 
+	// The round on #2767, E: what is owed was listed through its fact,
+	// so a dropped scope's holds were owed and never listed.
+	it("owes a hold still where its fact's scope was dropped", async () => {
+		const fact = await store.retain({ scope: quest, text: "held" });
+		await store.hold([{ id: fact.id, reason: "credential" }]);
+
+		await store.concludeScope(quest, "drop");
+
+		expect(await store.owed(quest)).toEqual([
+			{ id: fact.id, reason: "credential" },
+		]);
+	});
+
+	it("owes nothing for a hold of a fact it doesn't have", async () => {
+		expect(await store.hold([{ id: 4242, reason: "credential" }])).toEqual([
+			4242,
+		]);
+
+		expect(await store.owed(quest)).toEqual([]);
+	});
+
 	it("owes a hold still where the store is opened again", async () => {
 		const folder = mkdtempSync(join(tmpdir(), "store-owed-"));
 		const path = join(folder, "memory.db");

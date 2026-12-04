@@ -80,7 +80,8 @@ export interface MemoryStore {
 	/**
 	 * The holds of facts in exactly this scope that the record of holds
 	 * hasn't taken, each with its reason, by id, lowest first: whatever
-	 * became of the fact since, and whichever session marked it.
+	 * became of the fact since, its scope dropped too, and whichever
+	 * session marked it.
 	 */
 	owed(
 		scope: Scope,
