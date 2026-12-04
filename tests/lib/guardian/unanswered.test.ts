@@ -238,6 +238,19 @@ describe("an approval panel nobody answers", () => {
 		});
 	});
 
+	it("stays unanswered, and unheld, when the session goes away as it is taken back", async () => {
+		const asked = asker()(panel().show);
+		vi.advanceTimersByTime(TAKEN_BACK_AFTER_MS);
+		goAway("finish the plan");
+
+		expect(await asked).toEqual({
+			takenBack: expect.stringContaining(
+				"nobody answered its panel in ten minutes",
+			),
+		});
+		expect(heldCalls(), "held for a going that came after").toEqual([]);
+	});
+
 	it("tells a session on a room to tell its orchestrator", async () => {
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const shown = panel();

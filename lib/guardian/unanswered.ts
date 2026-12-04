@@ -100,7 +100,7 @@ const HAPPENED: Record<Cause, string> = {
 
 /** What a session knows of whether anybody answers its panels. */
 interface Quiet {
-	/** When a panel here went unanswered, until somebody shows up. */
+	/** When a panel here last went unanswered. */
 	since?: number;
 }
 
@@ -130,11 +130,10 @@ function lastKey(): number | undefined {
 function nobodySince(known: Quiet): boolean {
 	if (known.since === undefined) return false;
 	const key = lastKey();
-	const here =
+	return !(
 		(key !== undefined && key > known.since) ||
-		typedSince(new Date(known.since).toISOString());
-	if (here) known.since = undefined;
-	return !here;
+		typedSince(new Date(known.since).toISOString())
+	);
 }
 
 /**
@@ -182,7 +181,6 @@ export function askInTime(asking: Asking): AskInTime {
 					return `${OUTCOME_GLYPH.cancelled} ${VERDICT[taken.cause ?? "unanswered"]}`;
 				},
 				shown: () => {
-					if (taken.cause !== undefined) return;
 					if (nobodySince(known)) takeBack("nobody");
 					else waitFor(TAKEN_BACK_AFTER_MS);
 				},
