@@ -66,10 +66,12 @@ import {
 } from "../../../lib/mesh/transport.ts";
 import type { Want, WantKind } from "../../../lib/mesh/want.ts";
 import {
-	createWorkerLink,
 	heldAwayIn,
-	keptIn,
 	offeringAgain,
+} from "../../../lib/mesh/worker-given-up.ts";
+import {
+	createWorkerLink,
+	keptIn,
 	presentedPresences,
 	REACHED_AGAIN,
 	refusalText,
