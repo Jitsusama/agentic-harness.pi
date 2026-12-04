@@ -6,6 +6,14 @@
  * session's own output back over pipes, as a local pi's would be, and
  * ends with its code.
  *
+ * A machine whose node reaches no room asks through one that does, by
+ * ssh (`through`): on 4 December the Mac's node listed itself and
+ * optimus, answered "nowhere" for a room by name, and couldn't send a
+ * run out over a link optimus had dialled, so a round asked there ran
+ * its reviewers on the Mac and waited five minutes on its memory. The
+ * same words then go as one command the far shell reads, each word
+ * quoted, to that machine's own mycelium.
+ *
  * Pure: it takes the brief's text rather than its path, so what it
  * decides can be tested without a room, a filesystem or a node.
  *
@@ -45,7 +53,42 @@ export interface RoomPlace {
 	 * the harness still keeps its reviewer here.
 	 */
 	readonly hereOnly?: readonly string[];
+	/**
+	 * The machine whose node reaches the room, asked by ssh, where this
+	 * machine's own node doesn't: `mycelium` is then the name that
+	 * machine's shell finds its node's command by.
+	 */
+	readonly through?: RoomThrough;
 }
+
+/** The machine a room is asked through, and the ssh that reaches it. */
+export interface RoomThrough {
+	/** The ssh binary run here. */
+	readonly ssh: string;
+	/** The machine, as ssh names it. */
+	readonly host: string;
+}
+
+/**
+ * A host ssh takes as a host: no leading dash, which it would read as
+ * an option, and nothing a shell or ssh's own `user@host:port` forms
+ * would read into.
+ */
+export const THROUGH_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * The most bytes of command that go through ssh. ssh sends a command
+ * as one packet, which OpenSSH holds to 256 KiB, so a start past this
+ * stays rather than ending as a packet the far side drops. The last
+ * sixty rounds' briefs ran from 8 to 124 KB, 166 KB as base64.
+ */
+export const MAX_THROUGH_COMMAND_BYTES = 200 * 1024;
+
+/**
+ * How long ssh may take to reach the machine, in seconds, so a machine
+ * that is down ends the reviewer saying so rather than at its clock.
+ */
+const THROUGH_CONNECT_SECONDS = 20;
 
 /** The code a reviewer reads, as the room can find it. */
 export interface RoomCode {
@@ -169,26 +212,59 @@ export function roomLaunch(
 	if (pieces === undefined) {
 		return { stays: `its brief is past ${MAX_ROOM_BRIEF_BYTES} bytes` };
 	}
+	const run = [
+		// One word, so no realm can be read as an option of its own.
+		`--realm=${place.realm}`,
+		"run",
+		"--need",
+		`machine=${place.machine}`,
+		"--",
+		"pi",
+		"--review",
+		"--repo",
+		code.repo,
+		"--commit",
+		code.commit,
+		"--no-session",
+		...pieces.flatMap((piece) => ["--brief-b64", piece]),
+		...words,
+	];
+	if (place.through === undefined) {
+		return { binary: place.mycelium, args: run };
+	}
+	const { ssh, host } = place.through;
+	if (!THROUGH_HOST.test(host)) {
+		return { stays: `${host} is no host ssh can be given` };
+	}
+	const command = [place.mycelium, ...run].map(quoted).join(" ");
+	const bytes = Buffer.byteLength(command);
+	if (bytes > MAX_THROUGH_COMMAND_BYTES) {
+		return {
+			stays: `its start is ${bytes} bytes, past the ${MAX_THROUGH_COMMAND_BYTES} one ssh command carries to ${host}`,
+		};
+	}
 	return {
-		binary: place.mycelium,
+		binary: ssh,
 		args: [
-			// One word, so no realm can be read as an option of its own.
-			`--realm=${place.realm}`,
-			"run",
-			"--need",
-			`machine=${place.machine}`,
-			"--",
-			"pi",
-			"--review",
-			"--repo",
-			code.repo,
-			"--commit",
-			code.commit,
-			"--no-session",
-			...pieces.flatMap((piece) => ["--brief-b64", piece]),
-			...words,
+			// Never asks: a key that wants a passphrase or a host not yet
+			// known ends the reviewer with ssh's own words.
+			"-o",
+			"BatchMode=yes",
+			"-o",
+			`ConnectTimeout=${THROUGH_CONNECT_SECONDS}`,
+			host,
+			command,
 		],
 	};
+}
+
+/**
+ * `word` as one word of a command a shell reads: ssh joins its words
+ * with spaces and hands them to the far account's shell, which would
+ * split a prompt at its spaces and read its `$` and backticks.
+ */
+function quoted(word: string): string {
+	return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 /** The path within the harness, or undefined when it lies outside. */

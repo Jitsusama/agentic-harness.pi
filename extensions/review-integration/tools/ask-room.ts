@@ -1,6 +1,8 @@
 /**
  * The room a round's reviewers run on, when the package config names
  * one: `sections.review.room`, `{ "machine": "<room>", "realm": "work" }`.
+ * On a machine whose node reaches no room, `"through": "<machine>"`
+ * beside them names one whose node does, asked by ssh.
  *
  * Only a change on one of the repositories a room keeps a checkout of
  * goes there, and only with its head commit known, since the room's
@@ -27,6 +29,7 @@ import type { RoomAsk } from "../../../lib/subagent/run-contract.ts";
 import {
 	MAX_ROOM_BRIEF_BYTES,
 	ROOM_REPOS,
+	THROUGH_HOST,
 } from "../../../lib/subagent/runpi/room-launch.ts";
 import { REVIEW_SLUG } from "../config.ts";
 import { fencePacks } from "./ask-reviewer.ts";
@@ -51,6 +54,26 @@ export function myceliumAt(
 	folders: readonly string[] = systemFolders(),
 ): string | undefined {
 	return systemProgram(MYCELIUM, folders);
+}
+
+/** ssh, by name, where a room is asked through another machine. */
+const SSH = "ssh";
+
+/**
+ * Where macOS keeps its own ssh, which only root writes; a Mac's
+ * profiles hold one only where its configuration adds OpenSSH.
+ */
+const MAC_SYSTEM_FOLDER = "/usr/bin";
+
+/**
+ * ssh, found as the node's command is: only where nothing on the way
+ * to it is anyone's but root's, since it too runs unfenced, as the
+ * person.
+ */
+export function sshAt(
+	folders: readonly string[] = [...systemFolders(), MAC_SYSTEM_FOLDER],
+): string | undefined {
+	return systemProgram(SSH, folders);
 }
 
 /**
@@ -88,6 +111,11 @@ export function briefFitsARoom(prompt: string): boolean {
 	return Buffer.byteLength(prompt) <= MAX_ROOM_BRIEF_BYTES;
 }
 
+/** A room weighed for a round: the one it takes, or why it takes none. */
+type RoomWeighed =
+	| { readonly room: RoomAsk }
+	| { readonly stays: string; readonly machine: string };
+
 /**
  * The room this change's reviewers run on, and the code they read
  * there, or nothing when they run here.
@@ -98,26 +126,127 @@ export async function roomFor(
 	harnessOf: () => RoomHarness,
 	path: string = packageConfigPath(),
 	mycelium: () => string | undefined = myceliumAt,
+	ssh: () => string | undefined = sshAt,
 ): Promise<RoomAsk | undefined> {
-	const repo = roomRepo(change.repo.key);
-	if (repo === undefined || head === undefined) return undefined;
+	const weighed = await roomWeighed(
+		{ change, head, harnessOf, fits: true },
+		path,
+		mycelium,
+		ssh,
+	);
+	return weighed !== undefined && "room" in weighed ? weighed.room : undefined;
+}
+
+/**
+ * What a round says when its config names a room and its reviewers run
+ * here all the same, or nothing when it names none or they go there. A
+ * round that stayed said nothing of it, so on 4 December nobody could
+ * tell a round a room couldn't take from one never sent. `fits` is
+ * whether its brief fits a room's start.
+ */
+export async function roomStays(
+	change: ChangeRef,
+	head: string | undefined,
+	harnessOf: () => RoomHarness,
+	fits: boolean,
+	path: string = packageConfigPath(),
+	mycelium: () => string | undefined = myceliumAt,
+	ssh: () => string | undefined = sshAt,
+): Promise<string | undefined> {
+	const weighed = await roomWeighed(
+		{ change, head, harnessOf, fits },
+		path,
+		mycelium,
+		ssh,
+	);
+	if (weighed === undefined || "room" in weighed) return undefined;
+	return `Its reviewers run here, not on ${weighed.machine}: ${weighed.stays}.`;
+}
+
+/** The room the config names, whether or not a round can take it. */
+export async function roomNamedIn(
+	path: string = packageConfigPath(),
+): Promise<string | undefined> {
+	return (await roomNamed(path))?.machine;
+}
+
+/** What a room is weighed for: the change, its head, its harness and brief. */
+interface RoomRound {
+	readonly change: ChangeRef;
+	readonly head: string | undefined;
+	readonly harnessOf: () => RoomHarness;
+	readonly fits: boolean;
+}
+
+/** The room `round` takes, why it takes none, or nothing where none is named. */
+async function roomWeighed(
+	round: RoomRound,
+	path: string,
+	mycelium: () => string | undefined,
+	ssh: () => string | undefined,
+): Promise<RoomWeighed | undefined> {
 	const named = await roomNamed(path);
 	if (named === undefined) return undefined;
-	const command = mycelium();
-	if (command === undefined) return undefined;
-	const harness = harnessHere(harnessOf);
-	if (harness === undefined) return undefined;
+	const { machine } = named;
+	const stays = (why: string): RoomWeighed => ({ stays: why, machine });
+	const repo = roomRepo(round.change.repo.key);
+	if (repo === undefined) {
+		return stays(`a room keeps no checkout of ${round.change.repo.key}`);
+	}
+	if (round.head === undefined) return stays("its head commit isn't known");
+	if (!round.fits) {
+		return stays(
+			`its brief is past the ${MAX_ROOM_BRIEF_BYTES} bytes a room's start carries`,
+		);
+	}
+	const reach = reachOf(named.through, mycelium, ssh);
+	if ("stays" in reach) return stays(reach.stays);
+	const harness = harnessHere(round.harnessOf);
+	if (harness === undefined) {
+		return stays("the fence refuses this round's folder");
+	}
 	return {
-		place: {
-			mycelium: command,
-			realm: named.realm,
-			machine: named.machine,
-			harnessRoot: harness.root,
-			entryLoads: harness.entryLoads,
-			...(harness.hereOnly === undefined ? {} : { hereOnly: harness.hereOnly }),
+		room: {
+			place: {
+				...reach,
+				realm: named.realm,
+				machine,
+				harnessRoot: harness.root,
+				entryLoads: harness.entryLoads,
+				...(harness.hereOnly === undefined
+					? {}
+					: { hereOnly: harness.hereOnly }),
+			},
+			code: { repo, commit: round.head },
 		},
-		code: { repo, commit: head },
 	};
+}
+
+/**
+ * How the room's node is asked: this machine's own mycelium, or, where
+ * the config names a machine to ask through, ssh to it and that
+ * machine's mycelium by name.
+ */
+function reachOf(
+	through: unknown,
+	mycelium: () => string | undefined,
+	ssh: () => string | undefined,
+): Pick<RoomAsk["place"], "mycelium" | "through"> | { stays: string } {
+	if (through === undefined) {
+		const command = mycelium();
+		return command === undefined
+			? { stays: "mycelium isn't in the system's own profile here" }
+			: { mycelium: command };
+	}
+	if (typeof through !== "string" || !THROUGH_HOST.test(through)) {
+		return { stays: 'its "through" names no host ssh can be given' };
+	}
+	const command = ssh();
+	return command === undefined
+		? {
+				stays: `ssh isn't in the system's folders here, to ask through ${through}`,
+			}
+		: { mycelium: MYCELIUM, through: { ssh: command, host: through } };
 }
 
 /**
@@ -143,7 +272,7 @@ function roomRepo(key: string): string | undefined {
 /** The room the config names, or nothing when it names none or misnames one. */
 async function roomNamed(
 	path: string,
-): Promise<{ machine: string; realm: string } | undefined> {
+): Promise<{ machine: string; realm: string; through?: unknown } | undefined> {
 	const loaded = await loadPackageConfig(path);
 	if (!loaded.ok) return undefined;
 	const review = loaded.config.sections[REVIEW_SLUG];
@@ -154,5 +283,6 @@ async function roomNamed(
 	return {
 		machine,
 		realm: typeof realm === "string" && realm !== "" ? realm : DEFAULT_REALM,
+		...(room.through === undefined ? {} : { through: room.through }),
 	};
 }

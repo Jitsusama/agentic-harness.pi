@@ -38,6 +38,8 @@ import {
 	type RoomHarness,
 	roomFor,
 	roomHarness,
+	roomNamedIn,
+	roomStays,
 } from "./ask-room.ts";
 import { type RoundSeat, rosterOrThrow } from "./ask-roster.ts";
 import {
@@ -284,6 +286,10 @@ export async function askStack(
 	const changeFor = new Map(changes.map((one) => [one.ref, one.change]));
 	const findings = createFindingStore(findingDir());
 	const { room } = settled;
+	if (room === undefined) {
+		const stays = await stackStays(stackStartOf(built, seat.signal));
+		if (stays !== undefined) rebuiltSaid.push(stays);
+	}
 	const asking = deps(tip.change, tree.path, watch, charters, undefined, room);
 	const { run, warnings } = await runStackCouncil(
 		{
@@ -387,6 +393,29 @@ async function stackRoom(
 	if (ask.unheld.length > 0 || ask.headless.length > 0) return undefined;
 	if (!briefFitsARoom(ask.prompt)) return undefined;
 	return await reads.roomOf(ask.tip, ask.head, ask.harness);
+}
+
+/**
+ * What a stack round says when its config names a room and its
+ * reviewers run here all the same, or nothing when it names none.
+ */
+export async function stackStays(
+	ask: StackStartAsk,
+	stays: typeof roomStays = roomStays,
+	named: () => Promise<string | undefined> = roomNamedIn,
+): Promise<string | undefined> {
+	const why = await stays(
+		ask.tip,
+		ask.head,
+		ask.harness,
+		briefFitsARoom(ask.prompt),
+	);
+	if (why !== undefined) return why;
+	if (ask.unheld.length === 0 && ask.headless.length === 0) return undefined;
+	const machine = await named();
+	return machine === undefined
+		? undefined
+		: `Its reviewers run here, not on ${machine}: the tip's tree doesn't hold every member's head, and a room's reviewer reads that one commit.`;
 }
 
 /** What a stack round built, as much of it as its start is decided from. */

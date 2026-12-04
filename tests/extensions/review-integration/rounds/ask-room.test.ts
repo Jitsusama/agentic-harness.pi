@@ -13,6 +13,8 @@ import {
 	myceliumAt,
 	roomFor,
 	roomHarness,
+	roomStays,
+	sshAt,
 } from "../../../../extensions/review-integration/tools/ask-room.ts";
 import type { ChangeRef } from "../../../../lib/core/review/index.ts";
 import {
@@ -162,6 +164,141 @@ describe("the room a round's reviewers run on", () => {
 		} finally {
 			clearSubagentDefaults();
 		}
+	});
+});
+
+// The Mac's node reached no room on 4 December ("nowhere: equilibrius
+// isn't …; optimus isn't …"), and optimus's did.
+describe("a room asked through another machine", () => {
+	const mine = change("github:Jitsusama/agentic-harness.pi");
+	const ssh = () => "/usr/bin/ssh";
+
+	it("is reached by ssh to the machine the config names, with no node's command needed here", async () => {
+		const path = await config({
+			room: { machine: "room-1", through: "optimus" },
+		});
+
+		const room = await roomFor(mine, head, harness, path, () => undefined, ssh);
+
+		expect(room?.place).toEqual({
+			mycelium: "mycelium",
+			through: { ssh: "/usr/bin/ssh", host: "optimus" },
+			realm: "work",
+			machine: "room-1",
+			harnessRoot: "/pkg",
+			entryLoads: ["/pkg/fence.ts"],
+		});
+	});
+
+	it("is asked directly where the config names no machine to ask through", async () => {
+		const path = await config({ room: { machine: "room-1" } });
+
+		const room = await roomFor(mine, head, harness, path, found, ssh);
+
+		expect(room?.place).not.toHaveProperty("through");
+		expect(room?.place.mycelium).toBe(MYCELIUM);
+	});
+
+	it.each(["-oProxyCommand=id", "joel@optimus", "", 7])(
+		"stays here, saying so, for a machine ssh can't be given: %j",
+		async (through) => {
+			const path = await config({ room: { machine: "room-1", through } });
+
+			expect(
+				await roomFor(mine, head, harness, path, found, ssh),
+			).toBeUndefined();
+			expect(await roomStays(mine, head, harness, true, path, found, ssh)).toBe(
+				'Its reviewers run here, not on room-1: its "through" names no host ssh can be given.',
+			);
+		},
+	);
+
+	it("stays here, saying so, where no ssh of the system's is found", async () => {
+		const path = await config({
+			room: { machine: "room-1", through: "optimus" },
+		});
+		const none = () => undefined;
+
+		expect(
+			await roomFor(mine, head, harness, path, found, none),
+		).toBeUndefined();
+		expect(await roomStays(mine, head, harness, true, path, found, none)).toBe(
+			"Its reviewers run here, not on room-1: ssh isn't in the system's folders here, to ask through optimus.",
+		);
+	});
+
+	it("finds no ssh in a folder this account could write", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "ask-room-ssh-"));
+		const command = join(dir, "ssh");
+		await writeFile(command, "#!/bin/sh\n");
+		await chmod(command, 0o755);
+
+		expect(sshAt([dir])).toBeUndefined();
+	});
+});
+
+// A round that stayed here said nothing of the room its config named,
+// so one a room couldn't take read as one never sent.
+describe("what a round says when a room is named and it stays here", () => {
+	const mine = change("github:Jitsusama/mycelium");
+	const said = async (
+		asked: ChangeRef,
+		at: string | undefined,
+		fits: boolean,
+		command: () => string | undefined = found,
+		of: () => ReturnType<typeof harness> = harness,
+	) =>
+		await roomStays(
+			asked,
+			at,
+			of,
+			fits,
+			await config({ room: { machine: "room-1" } }),
+			command,
+		);
+
+	it("is nothing when it goes there, or when no room is named", async () => {
+		const none = await config({ ask: {} });
+
+		expect(await said(mine, head, true)).toBeUndefined();
+		expect(
+			await roomStays(change("github:shop/world"), head, harness, true, none),
+		).toBeUndefined();
+	});
+
+	it("names the repository a room keeps no checkout of", async () => {
+		expect(await said(change("github:shop/world"), head, true)).toBe(
+			"Its reviewers run here, not on room-1: a room keeps no checkout of github:shop/world.",
+		);
+	});
+
+	it("says a head that isn't known, a brief too large and a node's command not found", async () => {
+		expect(await said(mine, undefined, true)).toBe(
+			"Its reviewers run here, not on room-1: its head commit isn't known.",
+		);
+		expect(await said(mine, head, false)).toBe(
+			`Its reviewers run here, not on room-1: its brief is past the ${MAX_ROOM_BRIEF_BYTES} bytes a room's start carries.`,
+		);
+		expect(await said(mine, head, true, () => undefined)).toBe(
+			"Its reviewers run here, not on room-1: mycelium isn't in the system's own profile here.",
+		);
+	});
+
+	it("says the fence's refusal of the round's folder", async () => {
+		const refused = () => {
+			throw new Error("the folder holds the fence's own code");
+		};
+
+		expect(await said(mine, head, true, found, refused)).toBe(
+			"Its reviewers run here, not on room-1: the fence refuses this round's folder.",
+		);
+	});
+
+	it("is said in a council's answer when no room took it", () => {
+		const council = askFunctions().get("councilRound") ?? "";
+		expect(council).toMatch(
+			/if \(asked === undefined\) \{[^}]*\}[^}]*await roomStays\([^;]*briefFitsARoom\(prompt\),\s*\);\s*if \(stays !== undefined\) said\.push\(stays\);/,
+		);
 	});
 });
 
