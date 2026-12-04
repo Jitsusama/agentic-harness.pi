@@ -22,12 +22,12 @@ import { withFileLock } from "../../../../lib/core/internal/file-lock.ts";
 import { ATTACHMENT_LIMITS } from "../../../../lib/core/internal/quest/record.ts";
 import type { RunRecord } from "../../../../lib/core/observability/types.ts";
 import { MACHINE_NAME_MOST } from "../../../../lib/internal/carry/beside-record.ts";
+import { SHARED_RUN_WORD_MOST } from "../../../../lib/internal/carry/shared-run-row.ts";
 import {
 	isWhole,
 	keepRuns,
 	readSharedRuns,
 	SHARED_RUN_FILES_MOST,
-	SHARED_RUN_WORD_MOST,
 	SHARED_RUNS_MOST,
 	type SharedRuns,
 	sharedRunsPath,

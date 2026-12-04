@@ -35,6 +35,13 @@
  * own, waited on without holding the session up, since no other
  * machine writes it: the quest's lock is waited on by spinning, a
  * row at a time (the same round, D).
+ *
+ * The record rides one way to a worker, a cloud room: home takes
+ * nothing a worker writes into it. A worker's table goes home by its
+ * node's outbox instead (`runs-outbox.ts`), and is read there held
+ * tighter than one beside the record, since a worker may run on a
+ * machine others administer: every word of it is of a closed set of
+ * letters, and whose table it is the node says, not the file's name.
  */
 
 import { existsSync, mkdirSync } from "node:fs";
@@ -47,7 +54,6 @@ import {
 	SHARED_RUNS_ATTACHMENT,
 } from "../../core/internal/quest/record.ts";
 import type {
-	RunCost,
 	RunRecord,
 	RunSummary,
 	RunTokens,
@@ -67,6 +73,8 @@ import {
 	whyUnwritten,
 	writeIfUnchanged,
 } from "./beside-record.ts";
+import { takenTables } from "./runs-outbox.ts";
+import { isCount, isPlain, sharedRunIn } from "./shared-run-row.ts";
 
 /**
  * The most rows a file may hold. A review round is five rows and a
@@ -74,9 +82,6 @@ import {
  * the oldest go and the file says how many went.
  */
 export const SHARED_RUNS_MOST = 2000;
-
-/** The longest a row's word (an id, a model, a persona) may be. */
-export const SHARED_RUN_WORD_MOST = 200;
 
 /** The most machines' tables that are read for one quest. */
 export const SHARED_RUN_FILES_MOST = 16;
@@ -104,6 +109,8 @@ export interface SharedRuns {
 	readonly dropped: number;
 	/** Its rows, oldest first. */
 	readonly runs: readonly RunRecord[];
+	/** Set where home's node took the file from a worker's outbox. */
+	readonly sentHome?: true;
 }
 
 /** What became of runs a machine went to keep beside its quest's record. */
@@ -191,6 +198,7 @@ async function readShared(
 	quest: string,
 	machine: string,
 	now: Date,
+	sentHome = false,
 ): Promise<Read> {
 	let file: { text: string } | { why: string };
 	try {
@@ -205,9 +213,16 @@ async function readShared(
 		return { kind: "unreadable", why: file.why, noFile: true };
 	}
 	const runs = sharedRunsIn(file.text, quest, machine, now);
-	return typeof runs === "string"
-		? { kind: "unreadable", why: runs, text: file.text }
-		: { kind: "runs", runs, text: file.text };
+	if (typeof runs === "string") {
+		return { kind: "unreadable", why: runs, text: file.text };
+	}
+	if (!sentHome) return { kind: "runs", runs, text: file.text };
+	return runs.runs.every(isPlain)
+		? { kind: "runs", runs: { ...runs, sentHome: true }, text: file.text }
+		: {
+				kind: "unreadable",
+				why: "one of its rows holds a word outside the letters a table sent home may (letters, digits and . _ - / :)",
+			};
 }
 
 /**
@@ -255,118 +270,6 @@ function sharedRunsIn(
 		rows.push(row);
 	}
 	return { quest, machine, written, dropped, runs: rows };
-}
-
-const VERIFIED = new Set(["passed", "failed", "none"]);
-
-/** A whole number from nought up, as a count is. */
-function isCount(value: unknown): value is number {
-	return Number.isSafeInteger(value) && (value as number) >= 0;
-}
-
-/** A number from nought up that is a number, as a cost or a time is. */
-function isAmount(value: unknown): value is number {
-	return typeof value === "number" && Number.isFinite(value) && value >= 0;
-}
-
-/** What no word of a row may hold: it is said on a line of its own. */
-const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-
-/**
- * A row's word: text no longer than a word may be, empty or not, that
- * holds nothing which could end the line it is said on.
- */
-function isWord(value: unknown): value is string {
-	return (
-		typeof value === "string" &&
-		value.length <= SHARED_RUN_WORD_MOST &&
-		!UNSHOWN.test(value)
-	);
-}
-
-/** A word that names something, so never empty. */
-function isName(value: unknown): value is string {
-	return isWord(value) && value !== "";
-}
-
-/** The letters a run's id is made of, and how long one may be. */
-const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-
-/**
- * A run's id: a round's, a fleet's or an advisor's, each letters,
- * digits, dots, dashes and underscores. It is the one word of another
- * machine's row a reader is shown and asked to pass back, so it is no
- * sentence (the round on #2737, C).
- */
-function isRunId(value: unknown): value is string {
-	return typeof value === "string" && RUN_ID.test(value);
-}
-
-/** A run's five amounts, by channel and in all, or undefined. */
-function amountsIn(value: unknown): RunTokens | RunCost | undefined {
-	if (!isRecord(value)) return undefined;
-	const { input, output, cacheRead, cacheWrite, total } = value;
-	return isAmount(input) &&
-		isAmount(output) &&
-		isAmount(cacheRead) &&
-		isAmount(cacheWrite) &&
-		isAmount(total)
-		? { input, output, cacheRead, cacheWrite, total }
-		: undefined;
-}
-
-/**
- * The run `value` is, with what a file may say of one and nothing
- * else, or undefined where it is no run.
- */
-function sharedRunIn(value: unknown): RunRecord | undefined {
-	if (!isRecord(value)) return undefined;
-	const tokens = value.tokens === null ? null : amountsIn(value.tokens);
-	const cost = value.cost === null ? null : amountsIn(value.cost);
-	const { runId, subagentId, kind, model, persona, verifyOutcome } = value;
-	const { retriesToValid, warningCount, exitCode, startedAt } = value;
-	const thinkingLevel = value.thinkingLevel ?? null;
-	const sessionId = value.sessionId ?? null;
-	const endedAt = value.endedAt ?? null;
-	if (
-		!isRunId(runId) ||
-		!isName(subagentId) ||
-		!isName(kind) ||
-		!isWord(model) ||
-		!isWord(persona) ||
-		typeof verifyOutcome !== "string" ||
-		!VERIFIED.has(verifyOutcome) ||
-		!isCount(retriesToValid) ||
-		!isCount(warningCount) ||
-		!Number.isSafeInteger(exitCode) ||
-		tokens === undefined ||
-		cost === undefined ||
-		!isAmount(startedAt) ||
-		!(thinkingLevel === null || isWord(thinkingLevel)) ||
-		!(sessionId === null || isWord(sessionId)) ||
-		!(endedAt === null || isAmount(endedAt))
-	) {
-		return undefined;
-	}
-	return {
-		runId,
-		subagentId,
-		kind,
-		model,
-		persona,
-		verifyOutcome: verifyOutcome as RunRecord["verifyOutcome"],
-		retriesToValid,
-		warningCount,
-		exitCode: exitCode as number,
-		tokens,
-		cost,
-		startedAt,
-		thinkingLevel,
-		// Its subagents' sessions are the writer's own, and none is kept.
-		subagentSessionIds: null,
-		sessionId,
-		endedAt,
-	};
 }
 
 /** `runs` with `run` among them, in place of the row it was before. */
@@ -608,47 +511,63 @@ function failureSaid(error: unknown): string {
  * most opened, the tables past the most kept and the unread past the
  * most named went unsaid, and a run in one of them read as recorded
  * nowhere (the round on #2737, B).
+ *
+ * Where `workspaces` is given, the tables home's node took from the
+ * quest's workers are read from the quest's scratch there as well,
+ * first, and a worker's table beside the record is then not read: the
+ * node says whose the one it took is, and a file's name is its
+ * writer's to choose.
  */
 export async function readSharedRuns(opts: {
 	readonly quest: string;
 	readonly questDir: string;
 	readonly machine: string;
+	readonly workspaces?: string;
 	readonly now?: () => Date;
 }): Promise<RunsView> {
 	const { quest, questDir, machine } = opts;
-	const folder = join(questDir, ATTACHMENTS_FOLDER);
-	let names: string[];
-	try {
-		// The folder itself may be a link planted for a reader to follow.
-		if (!(await lstat(folder)).isDirectory()) {
-			return {
-				from: [],
-				unread: [
-					{ name: ATTACHMENTS_FOLDER, why: "it is a link or no folder" },
-				],
-				past: NONE_PAST,
-			};
-		}
-		names = await readdir(folder);
-	} catch (error) {
-		if (isMissing(error)) return { from: [], unread: [], past: NONE_PAST };
-		return {
-			from: [],
-			unread: [{ name: ATTACHMENTS_FOLDER, why: whyUnopened(error) }],
-			past: NONE_PAST,
-		};
-	}
+	const taken =
+		opts.workspaces === undefined
+			? { tables: [], unread: [] }
+			: await takenTables({ workspaces: opts.workspaces, quest, machine });
+	const beside = await namedBeside(questDir);
+	const sent = new Set(taken.tables.map((table) => table.machine));
+	const theirs = [
+		...taken.tables.map((table) => ({ ...table, sentHome: true })),
+		...beside.names
+			.sort()
+			.map((name) => ({ name, machine: writerOf(name) }))
+			.flatMap(({ name, machine: writer }) =>
+				writer === undefined || writer === machine || sent.has(writer)
+					? []
+					: [
+							{
+								name,
+								machine: writer,
+								path: join(questDir, ATTACHMENTS_FOLDER, name),
+								sentHome: false,
+							},
+						],
+			),
+	];
 	const now = opts.now?.() ?? new Date();
 	const from: SharedRuns[] = [];
-	const unread: { name: string; why: string }[] = [];
-	const theirs = names
-		.sort()
-		.map((name) => ({ name, writer: writerOf(name) }))
-		.filter(({ writer }) => writer !== undefined && writer !== machine);
-	for (const { name, writer } of theirs.slice(0, NAMES_MOST)) {
-		const there = await readShared(join(folder, name), quest, `${writer}`, now);
+	const unread: { name: string; why: string }[] = [
+		...taken.unread,
+		...beside.unread,
+	];
+	for (const their of theirs.slice(0, NAMES_MOST)) {
+		const there = await readShared(
+			their.path,
+			quest,
+			their.machine,
+			now,
+			their.sentHome,
+		);
 		if (there.kind === "runs") from.push(there.runs);
-		if (there.kind === "unreadable") unread.push({ name, why: there.why });
+		if (there.kind === "unreadable") {
+			unread.push({ name: their.name, why: there.why });
+		}
 	}
 	// The machines written last are the ones still at work on the quest;
 	// a name is the writer's to choose, so it only breaks a tie.
@@ -668,7 +587,32 @@ export async function readSharedRuns(opts: {
 	};
 }
 
-const NONE_PAST: RunsPast = { unopened: 0, tables: 0, unread: 0 };
+/** The files beside the record at `questDir`, by name, or why none was listed. */
+async function namedBeside(questDir: string): Promise<{
+	readonly names: string[];
+	readonly unread: readonly { readonly name: string; readonly why: string }[];
+}> {
+	const folder = join(questDir, ATTACHMENTS_FOLDER);
+	try {
+		// The folder itself may be a link planted for a reader to follow.
+		if (!(await lstat(folder)).isDirectory()) {
+			return {
+				names: [],
+				unread: [
+					{ name: ATTACHMENTS_FOLDER, why: "it is a link or no folder" },
+				],
+			};
+		}
+		return { names: await readdir(folder), unread: [] };
+	} catch (error) {
+		return isMissing(error)
+			? { names: [], unread: [] }
+			: {
+					names: [],
+					unread: [{ name: ATTACHMENTS_FOLDER, why: whyUnopened(error) }],
+				};
+	}
+}
 
 /** The machine an attachment's name says wrote it, if it is a run table. */
 function writerOf(name: string): string | undefined {

@@ -28,6 +28,21 @@ from real data rather than by re-parsing CLI args.
   round run on a room was never seen at home, and a room's
   session asked how a round at home did found nothing. Each
   machine writes its own file and reads the others'.
+  The record rides one way to a room: home takes nothing a
+  worker writes into it, so until 4 December a room's table
+  still never reached home. A room now puts its table in its
+  node's outbox as well, each time it writes it (the quest's
+  scratch, `handover/outbox/runs-from-<room>.json`,
+  `lib/internal/carry/runs-outbox.ts`), which home's node
+  takes into its own scratch for the quest,
+  `outbox.from-<room>/`, for a room home's config lists.
+  Home reads that one file there and nothing else, as the
+  table of the room its folder names, in place of any of that
+  name beside the record. It is held tighter than a table
+  beside the record, since a worker may run on a machine
+  others administer: every word of every row is letters,
+  digits and `. _ - / :`, and a file with one that isn't is
+  left out whole (HBZALA's ruling, R-room-run-table-read-at-home).
   `observe_runs` summarizes a run this machine doesn't hold
   from the table of the machine that does, saying whose file
   it is, and lists what the other machines keep after its own

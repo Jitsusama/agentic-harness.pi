@@ -1,5 +1,7 @@
 import {
 	chmodSync,
+	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -86,15 +88,111 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-/** A session's part as `machine`, on the quest here unless on none. */
-function besideAs(machine: string, onQuest = true): Beside {
+/**
+ * A session's part as `machine`, on the quest here unless on none: a
+ * machine a person sits at, unless `worker` says it is a room, whose
+ * scratch is then its own.
+ */
+function besideAs(machine: string, onQuest = true, worker = false): Beside {
 	return createBeside({
 		record: async () => (onQuest ? { quest: QUEST, dir: questDir } : undefined),
 		machine: () => machine,
 		log: (_dir, line) => logged.push(line),
 		lock: (quest) => join(root, "state", quest),
+		worker: () => worker,
+		workspaces: () => join(root, worker ? "room-scratch" : "home-scratch"),
 	});
 }
+
+/** Where a room's node takes its table for the quest home from. */
+const roomOutbox = (): string =>
+	join(root, "room-scratch", QUEST, "handover", "outbox");
+
+/** Takes what lies in a room's outbox home, as home's node would for `worker`. */
+function takeHome(worker: string): void {
+	cpSync(
+		roomOutbox(),
+		join(root, "home-scratch", QUEST, `outbox.from-${worker}`),
+		{ recursive: true },
+	);
+}
+
+// Plan item 19, shown on 4 December: a room wrote its table beside the
+// record, which home never takes, so home saw none of a room's runs.
+describe("a room's runs", () => {
+	it("go home by its node's outbox, and are read there as the room's, sent home", async () => {
+		const room = besideAs("room-4", true, true);
+
+		await room.keep(run("fleet-1", "moss"), ctx);
+		await room.keep(run("fleet-1", "bird"), ctx);
+		takeHome("room-4");
+		// Home's copy of the record holds nothing the room wrote.
+		rmSync(join(questDir, "attachments"), { recursive: true });
+
+		const view = await besideAs("optimus").elsewhere(ctx);
+		expect(view?.from.map((table) => [table.machine, table.sentHome])).toEqual([
+			["room-4", true],
+		]);
+		expect(view?.from[0]?.runs.map((row) => row.subagentId)).toEqual([
+			"moss",
+			"bird",
+		]);
+		expect(elsewhereSays(view)).toBe(
+			[
+				"On this quest's other machines, as each one's run table for it says, beside its record or sent home (read-only here, and in no figure above):",
+				`- room-4 (a room, its table sent home), written ${view?.from[0]?.written}: 1 run, 2 subagents, $2.0000`,
+				"  - fleet-1: 2 subagents, 2 passed / 0 failed, $2.0000",
+				"Pass a runId from one to summarize it.",
+			].join("\n"),
+		);
+		const found = foundElsewhere("fleet-1", view);
+		expect(found && fromSays(found)).toBe(
+			`As room-4's run table sent home for this quest says, written ${view?.from[0]?.written}: it ran on that machine, and this machine's own table holds none of it.`,
+		);
+		expect(logged).toEqual([]);
+	});
+
+	it("are put in no outbox by a machine a person sits at, which reads none as a room", async () => {
+		await besideAs("optimus").keep(run("council-1", "a"), ctx);
+
+		expect(
+			existsSync(join(root, "home-scratch")),
+			"it wrote in its scratch",
+		).toBe(false);
+
+		// A room reads no table as taken from a worker: its node takes none.
+		await besideAs("room-4", true, true).keep(run("fleet-1", "moss"), ctx);
+		takeHome("room-4");
+		cpSync(join(root, "home-scratch"), join(root, "room-scratch"), {
+			recursive: true,
+			force: false,
+		});
+		rmSync(join(questDir, "attachments", "runs-from-room-4.json"));
+		const view = await besideAs("room-7", true, true).elsewhere(ctx);
+		expect(view?.from.map((table) => table.machine)).toEqual(["optimus"]);
+	});
+
+	it("tell the quest's log and a reader where the table couldn't be put in the outbox, until it is", async () => {
+		mkdirSync(join(root, "room-scratch", QUEST), { recursive: true });
+		writeFileSync(join(root, "room-scratch", QUEST, "handover"), "no folder");
+		const room = besideAs("room-4", true, true);
+
+		await room.keep(run("fleet-1", "moss"), ctx);
+		await room.keep(run("fleet-1", "bird"), ctx);
+
+		expect(await room.unkept(ctx)).toMatch(
+			/^This room's runs for this quest are not going home, so they are seen only here: its run table could not be put in the quest's outbox \(the outbox can't be written \(E[A-Z]+\)\)\.$/,
+		);
+		expect(logged).toHaveLength(1);
+		expect(logged[0]).toMatch(
+			/^This room's run table for this quest was not put where its node takes it home from: /,
+		);
+
+		rmSync(join(root, "room-scratch", QUEST, "handover"));
+		await room.keep(run("fleet-2", "moss"), ctx);
+		expect(await room.unkept(ctx), "once it was put there").toBeUndefined();
+	});
+});
 
 describe("a session's runs, kept beside its quest's record", () => {
 	it("are what the quest's other machines read, every row of a round that ends at once", async () => {
