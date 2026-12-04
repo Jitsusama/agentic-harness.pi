@@ -16,15 +16,21 @@
  * Two things are still said ahead of the list's words (HBZALA's
  * ruling of 4 December): a change to production the guard itself
  * finds, so a room that tried a production write is told so, and a
- * shell handed anything but one plain command, since a shell is on no
- * list and is let by for the program its one plain command runs.
- * Such a shell is counted for no program: the count is of what rooms
- * asked for, so the list may grow by it (room-ask-unlisted.ts), and a
- * line that can't be read names none (the round on #2815).
+ * shell handed anything but one plain command, or a word with more
+ * for it to fill in than the secret, since a shell is on no list and
+ * is let by for the program its one plain command runs.
+ *
+ * A program on no list is counted whichever of those words are said
+ * (room-ask-unlisted.ts), so the list may grow by what rooms asked
+ * for. So a shell is never counted, a shell handed to a shell among
+ * them, since one is added to no list; and a shell's line counts the
+ * program it names wherever it names one, and nothing where it names
+ * none: more than one plain command, or a word the shell keeps for
+ * itself (the rounds on #2815).
  */
 
 import type { CloudJudgement } from "../../core/internal/guardian/production-cloud-gate.ts";
-import { lineUnread, oneCall } from "./room-ask-plain.ts";
+import { namesNoProgram, oneCall, readsALine } from "./room-ask-plain.ts";
 import { reachesProduction, saidAhead } from "./room-ask-production.ts";
 import { notAsked } from "./room-ask-programs.ts";
 
@@ -34,7 +40,7 @@ export interface Unseen {
 	/**
 	 * The program it was refused for, where that is on no list of
 	 * those a room may ask for, whichever words the refusal says. A
-	 * shell whose line can't be read is none.
+	 * shell is none, nor is the line of one that names no program.
 	 */
 	readonly unlisted?: string;
 }
@@ -62,7 +68,9 @@ export function refusedUnseen(
 	}
 	const ahead = saidAhead(argv, judged, given);
 	const counted =
-		lineUnread(argv, given) === undefined ? not.unlisted : undefined;
+		namesNoProgram(argv, given) === undefined && !readsALine(not.unlisted ?? "")
+			? not.unlisted
+			: undefined;
 	return {
 		why: ahead === undefined ? not.why : `${ahead}${NOT_FROM_AWAY}`,
 		...(counted === undefined ? {} : { unlisted: counted }),

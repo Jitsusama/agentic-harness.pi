@@ -308,7 +308,7 @@ export async function fileRoomAsk(
 	}
 	// The list first, then what a call the list lets by would do to
 	// production (room-ask-command.ts). A program on no list is
-	// counted whichever words its refusal says.
+	// counted whichever words its refusal says, a shell aside.
 	const unseen = refusedUnseen(
 		ask.argv,
 		{

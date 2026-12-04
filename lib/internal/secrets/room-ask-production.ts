@@ -509,7 +509,8 @@ const CHANGES = "its command would change a production project";
  * are the ones to say. A change to production the guard itself finds
  * is said as one, so a room that tried a production write is told so
  * and this machine's record shows it (HBZALA's ruling of 4 December).
- * And a shell handed anything but one plain command is told that: a
+ * And a shell handed anything but one plain command, or a word that
+ * holds more for it to fill in than the secret, is told that: a
  * shell is no listed program, and with one plain command it is let by
  * for the program that command runs.
  */
@@ -532,8 +533,7 @@ export function saidAhead(
  * here, and any change it finds to a production project refuses the
  * ask, grave or not. What it would let by is refused as well, since
  * the guard is silent on what it can't read: a word holding more for
- * a shell to fill in than `given`, the secret's own variable, a shell
- * run as anything but the command itself with one plain command, a
+ * a shell to fill in than `given`, the secret's own variable, a
  * cloud program's call that writes an option that may take the word
  * after it, a
  * program that fetches told what to do where the guard doesn't read
@@ -549,7 +549,9 @@ export function saidAhead(
  * its words is not sought by its name among them: a name there is a
  * mention and no call. Until 5 December it was asked of every command
  * and sought those names in one the list refused anyway. A production
- * project is sought in every word.
+ * project is sought in every word. A shell's line that is no one
+ * plain command never comes here: the list refuses its shell, and
+ * `saidAhead` says why the line is unread.
  */
 export function reachesProduction(
 	argv: readonly string[],

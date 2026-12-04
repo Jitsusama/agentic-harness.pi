@@ -57,7 +57,10 @@
  * Left off, each for its reason: git (its verbs take options that
  * name a program, it reads an option's name cut short, and nothing
  * run in an empty folder at home needs it), terraform, tofu and
- * pulumi (they run what a folder's files say).
+ * pulumi (they run what a folder's files say). A shell, `env` and
+ * a program that runs its words (`timeout`, `watch`, `xargs`, `ssh`)
+ * are off it for good (room-ask-plain.ts): the count will name them,
+ * since rooms ask for them, and the answer is the call written bare.
  *
  * What the production reading refuses of a listed call is not said
  * twice: wget's `--use-askpass` and `-e`, and curl's `-K`, are

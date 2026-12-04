@@ -61,7 +61,11 @@ whatever else it is, and a program on no list is counted. Two things
 are said ahead of the list's words: a change to a production project
 that the production-cloud guard itself finds, so a room that tried
 one is told so, and a shell handed anything but one plain command,
-which is counted for no program, since its line names none.
+or a word with more for it to fill in than the secret. A shell is
+counted never, since one is added to no list: its line is counted
+for the program it names, and for none where it names none. The
+count names `env`, `timeout` and other programs that run their words
+too, which stay off the list: such a call is written bare.
 What a command would do to production
 (`lib/internal/secrets/room-ask-production.ts`) is then read only
 of a call the list lets by: one that would change a production

@@ -316,6 +316,21 @@ export function shellUnread(
 	if (argv.some((word) => joinsAName(word, given))) {
 		return `its command joins two parts of a word with $${given}`;
 	}
+	return namesNoProgram(argv, given);
+}
+
+/**
+ * Why the line a shell read here is handed names no program to run,
+ * or nothing where it names one or the command is no such shell: the
+ * line is one plain command, and its first word is a program written
+ * out. Whatever else its words hold for a shell to fill in, such a
+ * line says which program the room asked for
+ * (room-ask-command.ts).
+ */
+export function namesNoProgram(
+	argv: readonly string[],
+	given: string,
+): string | undefined {
 	if (!READ_SHELLS.has(argv[0] ?? "")) return undefined;
 	const line = shellLine(argv, given);
 	if ("why" in line) return line.why;
@@ -330,9 +345,15 @@ export function shellUnread(
 	return undefined;
 }
 
+/** Whether `program` is a shell whose one plain command is read here. */
+export function readsALine(program: string): boolean {
+	return READ_SHELLS.has(program);
+}
+
 /**
  * Why the line a command hands a shell read here can't be read as one
- * plain command, or nothing where it can or the command is no such
+ * plain command, or holds more for a shell to fill in than the
+ * secret, or nothing where neither is so or the command is no such
  * shell.
  */
 export function lineUnread(

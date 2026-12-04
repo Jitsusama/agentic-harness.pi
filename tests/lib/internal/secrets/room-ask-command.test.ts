@@ -17,6 +17,7 @@ const NOT_FROM_AWAY =
 const CHANGES = `its command would change a production project${NOT_FROM_AWAY}`;
 const NOT_PLAIN = `its command runs a shell as anything but sh -c of one plain command, so what it would do can't be read${NOT_FROM_AWAY}`;
 const RUNS = "would run a program at home that the command doesn't show";
+const UNREAD = `, so what it would do can't be read${NOT_FROM_AWAY}`;
 
 /** What the door says of `argv` before Joel sees it. */
 const unseen = (argv: readonly string[]) =>
@@ -67,7 +68,6 @@ describe("the order a room's ask is refused in", () => {
 		[["oras", "push", "example/artifact"], "oras"],
 		[["regctl", "image", "copy", "a", "b"], "regctl"],
 		// The one plain command a shell is handed, by its own program.
-		[["sh", "-c", "sh -c 'gh release list'"], "sh"],
 		[["sh", "-c", "timeout 9 bash release.sh"], "timeout"],
 		[["sh", "-c", "watch gh release list"], "watch"],
 		[["sh", "-c", "xargs kubectl get pods"], "xargs"],
@@ -187,8 +187,65 @@ describe("the order a room's ask is refused in", () => {
 
 	it("says what a shell's line holds for it to fill in ahead of the list", () => {
 		expect(unseen(["sh", "-c", "npm publish --token $OTHER"])).toEqual({
-			why: `its command holds more than $SECRET for a shell to fill in, so what it would do can't be read${NOT_FROM_AWAY}`,
+			why: `its command holds more than $SECRET for a shell to fill in${UNREAD}`,
 		});
+	});
+
+	// Each of a shell's refusals for how the secret is read, by the
+	// door, which is the one way a room meets them. None names a
+	// program: the secret outside quotes is no plain word, and one
+	// run as the program is the item's to choose.
+	it.each([
+		[
+			["sh", "-c", "npm publish --token $SECRET"],
+			"its command reads $SECRET outside double quotes",
+		],
+		[
+			["sh", "-c", '"$SECRET" publish'],
+			"its command has a shell run what $SECRET holds as its program",
+		],
+		[
+			["sh", "-c", "X=1 npm publish"],
+			"its command runs a shell as anything but sh -c of one plain command",
+		],
+	])("says why the line of %j is unread, and counts none", (argv, why) => {
+		expect(unseen(argv)).toEqual({ why: `${why}${UNREAD}` });
+	});
+
+	// A line that is one plain command names its program, whatever a
+	// word of it holds: the same words with no shell count it too.
+	it.each([
+		[
+			["sh", "-c", "npm publish '$OTHER'"],
+			"its command holds more than $SECRET for a shell to fill in",
+		],
+		[
+			["sh", "-c", "npm publish '`id`'"],
+			"its command holds more than $SECRET for a shell to fill in",
+		],
+		[
+			["sh", "-c", 'npm publish --token x"$SECRET"'],
+			"its command joins two parts of a word with $SECRET",
+		],
+	])("counts the program the one plain command of %j names", (argv, why) => {
+		expect(unseen(argv)).toEqual({
+			why: `${why}${UNREAD}`,
+			unlisted: "npm",
+		});
+	});
+
+	// A shell is added to no list, so none is counted: the answer to
+	// a shell in a shell is the call written bare.
+	it.each([
+		[["sh", "-c", "sh -c 'gh release list'"], "sh"],
+		[["sh", "-c", "sh -c 'a; b'"], "sh"],
+		[["sh", "-c", "bash release.sh"], "bash"],
+		[["bash", "-c", "dash -c 'npm publish'"], "dash"],
+	])("refuses %j for its shell and counts none", (argv, shell) => {
+		const refused = unseen(argv);
+
+		expect(refused?.why).toContain(unlisted(shell));
+		expect(refused?.unlisted).toBeUndefined();
 	});
 
 	// A listed program's call that a row or an option holds is said by

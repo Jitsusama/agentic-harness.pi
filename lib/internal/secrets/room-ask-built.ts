@@ -14,10 +14,12 @@
  * (room-ask-programs.ts), and a shell is handed only a line that
  * holds no list or pattern outside quotes, and curl is given a brace
  * or a bracket in an address only with `--globoff`, which sends the
- * word as written (room-ask-sends.ts). So nothing a room may ask for
- * makes a word into another, and a project's name is sought in what
- * one could be made into all the same: a name shown to Joel in pieces
- * is not put to him.
+ * word as written (room-ask-sends.ts). Two things a room may ask for
+ * still make a word into others: the shell of a pod, handed the words
+ * after `kubectl exec --`, and curl, which takes a list for the files
+ * `-T` sends. So a project's name is sought in what a word could be
+ * made into, and elsewhere all the same: a name shown to Joel in
+ * pieces is not put to him.
  *
  * Only what is made from the word alone is worked out: a list or a
  * run in braces and a range in brackets. What a `$` would fill in is
