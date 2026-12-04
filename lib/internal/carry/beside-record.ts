@@ -158,13 +158,24 @@ export function writeIfUnchanged(
 }
 
 /**
+ * A file left as it lies because it couldn't be opened or read at the
+ * write: not the record's refusal of a write, which a caller may read
+ * as a record that takes none.
+ */
+export class LeftUnread extends Error {
+	constructor(cause: unknown) {
+		super(whyUnopened(cause), { cause });
+	}
+}
+
+/**
  * What the regular file at `path` holds now, or undefined where there is
  * none to read: gone, a link, a pipe or anything else, which is opened
  * as `regularFileText` opens it, so a pipe planted there can't hold the
  * quest's lock waiting for a writer. Where a file that can't be opened
- * or read is `left`, the failure is thrown: it may hold rows, and
- * read as nothing there it was written over between a look that found
- * none and the write (the round on #2755).
+ * or read is `left`, that is thrown as `LeftUnread`: it may hold rows,
+ * and read as nothing there it was written over between a look that
+ * found none and the write (the round on #2755).
  */
 function textNow(path: string, unopened: "over" | "left"): string | undefined {
 	let file: number;
@@ -175,7 +186,7 @@ function textNow(path: string, unopened: "over" | "left"): string | undefined {
 		if (unopened === "over" || isMissing(error) || codeOf(error) === "ELOOP") {
 			return undefined;
 		}
-		throw error;
+		throw new LeftUnread(error);
 	}
 	try {
 		const stats = fstatSync(file);
@@ -186,7 +197,7 @@ function textNow(path: string, unopened: "over" | "left"): string | undefined {
 	} catch (error) {
 		// Unreadable: there is no text to compare.
 		if (unopened === "over") return undefined;
-		throw error;
+		throw new LeftUnread(error);
 	} finally {
 		closeSync(file);
 	}

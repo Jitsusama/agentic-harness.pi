@@ -505,9 +505,11 @@ describe("a machine's runs, kept beside a quest's record", () => {
 				chmodSync(path, 0o644);
 			}
 
-			expect(kept).toMatchObject({
+			// The round on #2763: said as a record that may only be read.
+			expect(kept).toEqual({
 				kind: "unwritable",
-				why: "the record can't be written (EACCES)",
+				why: "what lies in its place is left as it lies: it can't be read (EACCES)",
+				readOnly: false,
 			});
 			expect(fileText(), "as it appeared").toBe(theirs);
 		},

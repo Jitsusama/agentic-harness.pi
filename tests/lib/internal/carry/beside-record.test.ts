@@ -15,7 +15,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeIfUnchanged } from "../../../../lib/internal/carry/beside-record.ts";
+import {
+	LeftUnread,
+	writeIfUnchanged,
+} from "../../../../lib/internal/carry/beside-record.ts";
 
 let root: string;
 let path: string;
@@ -80,7 +83,10 @@ describe("a write that goes ahead only where the file is as it was read", () => 
 			// appeared after a look that found none was written over.
 			it("fails and leaves it as it lies, for a writer whose file holds what no later write makes again", () => {
 				expect(() => writeIfUnchanged(path, undefined, "mine", "left")).toThrow(
-					"EACCES",
+					LeftUnread,
+				);
+				expect(() => writeIfUnchanged(path, undefined, "mine", "left")).toThrow(
+					"it can't be read (EACCES)",
 				);
 
 				expect(held()).toBe("rows");

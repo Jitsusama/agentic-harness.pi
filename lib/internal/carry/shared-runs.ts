@@ -57,6 +57,7 @@ import {
 	AHEAD_MOST_MS,
 	codeOf,
 	isMissing,
+	LeftUnread,
 	MACHINE_NAME_MOST,
 	namesAFile,
 	READ_ONLY,
@@ -565,6 +566,14 @@ export async function keepRuns(opts: {
 			);
 		}
 		if ("failed" in wrote) {
+			// One file that couldn't be read, in a folder that may well be
+			// written: said as the look says it, never as a record that may
+			// only be read, which nobody is told of (the round on #2763).
+			if (wrote.failed instanceof LeftUnread) {
+				return unwritable(
+					`what lies in its place is left as it lies: ${wrote.failed.message}`,
+				);
+			}
 			return {
 				kind: "unwritable",
 				why:
