@@ -156,6 +156,11 @@ describe("a session ending its own conversation", () => {
 
 		expect(refused([plain])).toMatch(/a pi of its own/);
 		expect(refused([unowned])).toMatch(/names no host process/);
-		expect(refused([]), "no presence of its own").toMatch(/a pi of its own/);
+		expect(refused([]), "no presence of its own").toMatch(
+			/doesn't read here, so whether it runs in a pi host is not known/,
+		);
+		expect(refused([]), "no presence of its own").not.toMatch(
+			/a pi of its own/,
+		);
 	});
 });

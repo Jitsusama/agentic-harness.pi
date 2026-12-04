@@ -1105,7 +1105,9 @@ function presenceFrom(value: unknown): Presence | undefined {
 	// and send because this version can't read its host (round 000014 on
 	// #2803, A).
 	const elsewhere = typeof one.machine === "string" && one.machine !== "";
-	const hostUnread = one.hosted !== undefined && !hostedFrom(one.hosted);
+	// A null host part says none, as it always has (F1 of the same round).
+	const hostUnread =
+		one.hosted !== undefined && one.hosted !== null && !hostedFrom(one.hosted);
 	if (hostUnread && !elsewhere) return undefined;
 	const shaped = (value: unknown): value is string =>
 		typeof value === "string" && isAddress(value);

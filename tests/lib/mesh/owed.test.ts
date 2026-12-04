@@ -219,6 +219,15 @@ describe("answers owed", () => {
 				letGo.push(onceHeld),
 			);
 		expect(letGo, "nothing left to let go").toEqual([]);
+		// Handed over again once its answer is forgotten, it is let go with
+		// no hold of the last time (round 000014 on #2803, F1).
+		const again = asked + (looks + 2) * ASK_AGAIN_MS;
+		owing.due(again);
+		owing.owe(question(), again);
+		owing.due(again + ASK_AGAIN_MS, undefined, (_message, onceHeld) =>
+			letGo.push(onceHeld),
+		);
+		expect(letGo, "let go once, never held this time").toEqual([false]);
 	});
 
 	it("takes back nothing from a question not yet asked again", () => {
