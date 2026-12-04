@@ -17,6 +17,8 @@ export const RUNS = "would run a program at home that the command doesn't show";
 export const READS_UNSAID = `reads what a file names and the command doesn't, a secret perhaps, and so ${HANDS_BACK}`;
 export const OPENS =
 	"would open a port on this machine that anything here could reach as Joel";
+export const ABOVE =
+	"would change what stands over every project, production among them";
 
 /** What a call may not be, where its words begin with `at`. */
 export interface Held {

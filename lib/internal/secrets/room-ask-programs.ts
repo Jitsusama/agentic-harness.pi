@@ -64,6 +64,7 @@
  */
 
 import {
+	ABOVE,
 	breaks,
 	HANDS_BACK,
 	type Held,
@@ -71,10 +72,10 @@ import {
 	READS_UNSAID,
 	RUNS,
 	SETS_UP,
-	unescaped,
 	verbsOf,
 } from "./room-ask-held.ts";
 import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
+import { namesOutside } from "./room-ask-outside.ts";
 import { type Reach, reaches } from "./room-ask-reaches.ts";
 
 /**
@@ -283,6 +284,30 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 		],
 		held: [
 			{ at: ["auth"], only: ["list"], why: HANDS_BACK },
+			// A grant on the organization, a folder or a billing account
+			// holds every project under it and names none, so the
+			// production check never sees it: a production write,
+			// refused as one (HBZALA's ruling of 4 December). An
+			// organization's policy has no row: above the project it is
+			// set only with `--organization` or `--folder`, which no
+			// room may write (room-ask-options.ts), and listing either
+			// there would open it; with `--project` it is one project's,
+			// and the production check's to judge (the round on #2801).
+			{
+				at: ["organizations"],
+				only: ["list", "describe", "get-iam-policy"],
+				why: ABOVE,
+			},
+			{
+				at: ["resource-manager", "folders"],
+				only: ["list", "describe", "get-iam-policy"],
+				why: ABOVE,
+			},
+			{
+				at: ["billing", "accounts"],
+				only: ["list", "describe", "get-iam-policy"],
+				why: ABOVE,
+			},
 			{ at: ["config"], not: ["config-helper"], why: HANDS_BACK },
 			{
 				at: ["config"],
@@ -410,12 +435,17 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 	},
 	gsutil: {
 		held: [
-			{ at: [], not: ["config"], why: SETS_UP },
+			{ at: [], not: ["config", "update"], why: SETS_UP },
 			{ at: ["hmac"], not: ["create"], why: HANDS_BACK },
 			{ at: [], not: ["signurl"], why: HANDS_BACK },
 		],
 	},
-	bq: { held: [{ at: [], not: ["init"], why: SETS_UP }] },
+	bq: {
+		held: [
+			{ at: [], not: ["init"], why: SETS_UP },
+			{ at: [], not: ["shell"], why: RUNS },
+		],
+	},
 	// kubectl's own commands: any other first word is a plugin it looks
 	// for on the path. `edit` and `edit-last-applied` run an editor,
 	// and `proxy` and `port-forward` open Joel's access to whatever
@@ -528,11 +558,37 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			"upgrade",
 			"version",
 		],
-		held: [{ at: ["repo"], only: ["list", "ls"], why: SETS_UP }],
+		held: [
+			{ at: ["repo"], only: ["list", "ls"], why: SETS_UP },
+			// A release's Secret objects printed whole, as `kubectl get
+			// secret -o yaml` would. `values` stays: what a person typed
+			// at install, the grade of a deployment's settings (HBZALA's
+			// ruling of 4 December).
+			{
+				at: ["get"],
+				only: ["values", "notes", "metadata"],
+				why: HANDS_BACK,
+			},
+			// A chart of the room's own may `lookup` any Secret and print
+			// it with nothing deployed, where helm asks the cluster while
+			// rendering: by `--dry-run=server`, helm 3.13's. A bare
+			// `--dry-run` asks no cluster by helm's own page on lookup,
+			// which answers empty there; no helm was run to see it (the
+			// same ruling, and the round on #2801).
+			{ at: [], naming: /^--dry-run=server$/i, why: HANDS_BACK },
+			// As json or yaml, `status` prints the release whole, its
+			// manifest and hooks among it; its table prints neither and
+			// is what it shows unasked (HBZALA's probe of #2801).
+			{ at: ["status"], given: ["--output", "-o"], why: HANDS_BACK },
+		],
 		registries: "oci",
 	},
 	crane: {
-		held: [{ at: [], not: ["auth"], why: HANDS_BACK }],
+		held: [
+			{ at: [], not: ["auth"], why: HANDS_BACK },
+			// `registry serve` is a registry on a port at home.
+			{ at: [], not: ["registry"], why: OPENS },
+		],
 		registries: "named",
 	},
 	skopeo: {
@@ -597,40 +653,6 @@ function depthOf(program: string, listed: Listed): number {
 		...(listed.held ?? []).map((held) => held.at.length),
 	);
 	return deepest + (program === "gcloud" ? 2 : 1);
-}
-
-/** `/dev/null` and `/dev/stdin`, where either is all a word or its value names. */
-const NOTHING_OF_HOMES = /(^|[=@]|^-[A-Za-z0-9#:]+)\/dev\/(?:null|stdin)$/;
-
-/**
- * How a word names a path outside the folder a command runs in: from
- * the root or a home folder, at the word's start, after `=` or `@`,
- * or after short options written against it (`-o/etc/x`, `-4o/x`:
- * until the round on #2758 only letters were read as such); after a
- * colon that begins no address (`dir:/x`, `pod:/x`); through a `..`
- * part; or as a `file:` address.
- */
-const OUTSIDE: readonly RegExp[] = [
-	/(?:^|[=@]|^-[A-Za-z0-9#:]+)\//,
-	/(?:^|[=@]|^-[A-Za-z0-9#:]+)~[A-Za-z0-9._-]*(?:\/|$)/,
-	/:\/(?!\/)/,
-	/(?:^|[/=@:]|^-[A-Za-z0-9#:]+)\.\.(?:\/|$)/,
-	/(?:^|[^A-Za-z])file:/i,
-];
-
-/** A `..` part, wherever it stands in a word read as a path. */
-const THROUGH_ABOVE = /(?:^|[/=@:?])\.\.(?:[/?#]|$)/;
-
-/** Whether `word` names a path outside the folder its command runs in. */
-function namesOutside(word: string): boolean {
-	const read = word.replace(NOTHING_OF_HOMES, "$1");
-	// A `..` written by its numbers (`%2e%2e`) is one where a server
-	// reads the word, and would lead an address past what a row holds
-	// it to (the round on #2799).
-	return (
-		OUTSIDE.some((outside) => outside.test(read)) ||
-		THROUGH_ABOVE.test(unescaped(read).replaceAll("\\", "/"))
-	);
 }
 
 /** Why a command isn't one a room may ask for, and the program where that is why. */

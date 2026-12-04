@@ -40,6 +40,9 @@ scrubber, the stored results and the secret-run tool.
   program's calls (to some next words, away from others, away from an
   option or from a word written a certain way) and how a call breaks
   one. An address is read as a server reads it.
+- **`room-ask-outside.ts`**: how a word names a path outside the
+  ask's own folder: from the root or a home folder, through a `..`
+  part however it is written, or as a `file:` address.
 - **`room-ask-options.ts`**: the options a room may write for each
   listed program, by whole name, and how a call's words are read by
   them. An option is added by a word.

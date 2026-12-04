@@ -150,6 +150,10 @@ ask (`gcloud compute os-login ssh-keys add`, `gh api user/keys` with
 a method or a field, where a call with neither lists them), a key put
 on a service account (`keys upload`), a token that registers a
 runner (`gh api` on `actions/runners/registration-token`), a
+release's objects printed whole by `helm get manifest`, `all` or
+`hooks`, or by `helm status` with an output option (its `values`
+and `notes` stay), or looked up by a chart rendered against the
+cluster (`--dry-run=server`; a bare `--dry-run` asks no cluster), a
 file's object printed whole by kubectl, `kubectl config view` with
 an output option, `kubectl config view
 --raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
@@ -162,7 +166,11 @@ and every `compute diagnose` but `export-logs`, `gh pr checkout`,
 word of gh's, kubectl's or helm's that isn't its own, which would run
 an extension or a plugin), opens a port at home on Joel's access
 (`kubectl proxy` and `port-forward`, gcloud's `proxy` and
-`start-iap-tunnel`) or names the server it speaks to, which
+`start-iap-tunnel`, `crane registry serve`), changes what stands
+over every project and so names none for the production check to
+see (a grant on the organization, a folder or a billing
+account, which a room may list and describe) or names the server it
+speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
 next word, so a call is read both ways and held by each: `kubectl -n
