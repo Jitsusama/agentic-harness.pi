@@ -147,10 +147,10 @@ const ASKS = String.raw`(?:\$?http(?:Method|Headers)|x-http-method(?:-override)?
  * the start of the data or past an `&`, before the `=` or the `@`
  * that reads its value from a file.
  */
-const OVERRIDES_IN_DATA = new RegExp(`(?:^|[&?])${ASKS}[=@]`, "i");
+const OVERRIDES_IN_DATA = new RegExp(`(?:^|[&?;])${ASKS}[=@]`, "i");
 
-/** The same asked for in the address. */
-const OVERRIDES_IN_ADDRESS = new RegExp(`[?&]${ASKS}=`, "i");
+/** The same asked for in the address, past a `;` too, which some servers take for an `&`. */
+const OVERRIDES_IN_ADDRESS = new RegExp(`[?&;]${ASKS}=`, "i");
 
 /** The same as a word of httpie's or xh's, which puts `name==value` in the address. */
 const OVERRIDES_AS_A_WORD = new RegExp(`^${ASKS}==`, "i");

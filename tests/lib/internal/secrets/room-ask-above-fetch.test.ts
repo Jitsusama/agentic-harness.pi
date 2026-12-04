@@ -114,6 +114,11 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", `${FOLDER}?alt=json&X-HTTP-Method-Override=PATCH`], "an address"],
 		[["curl", `${FOLDER}?%24httpMethod=DELETE`], "an address"],
 		[["curl", `${FOLDER}?_method=delete`], "an address"],
+		[["curl", `${FOLDER}?a=1;_method=delete`], "an address"],
+		[
+			["curl", "-G", "-d", "a=1;_method=delete", FOLDER],
+			"data for its address",
+		],
 		[
 			["curl", `${FOLDER}?%24httpHeaders=X-HTTP-Method-Override%3ADELETE`],
 			"an address",
