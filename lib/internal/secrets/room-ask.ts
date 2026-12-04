@@ -329,6 +329,8 @@ export async function fileRoomAsk(
 	} catch (error) {
 		return refused(error instanceof Error ? error.message : String(error));
 	}
+	// Whether the ask is left where it lies, answered, once this ends.
+	let left = false;
 	try {
 		const waited = await waitForAnswer(
 			folder,
@@ -348,7 +350,10 @@ export async function fileRoomAsk(
 		if (answer) {
 			if (answer.state === "ran") at.released?.();
 			// Kept before the ask is taken back, so no re-ask finds neither.
-			if (answer.state === "refused") keepNo(bounded, what);
+			// One that couldn't be kept is left lying, where it says Joel's
+			// no for the hour itself (room-ask-bounds.ts), and the answer is
+			// still his: the other machine holds itself to it too.
+			if (answer.state === "refused") left = !(await keepNo(bounded, what));
 			return answerSaid(answer);
 		}
 		// The daemon leaves this mark as it starts the command, on Joel's yes.
@@ -361,7 +366,7 @@ export async function fileRoomAsk(
 		}
 		return { state: "stopped", why: "taken back before Joel answered" };
 	} finally {
-		takeAsk(folder, id);
+		if (!left) takeAsk(folder, id);
 	}
 }
 

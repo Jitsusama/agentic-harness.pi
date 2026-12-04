@@ -16,8 +16,16 @@
  *
  * What is kept is beside the asks, not among them, in a folder of the
  * runtime folder the fence lets nothing through to, as it lets nothing
- * through to the asks: the daemon reads the asks' folder, and nothing
- * here is for it.
+ * through to the asks (both are named in its `NEVER_THROUGH`): the
+ * daemon reads the asks' folder, and nothing here is for it.
+ *
+ * Joel's no stands from the moment the daemon writes it, not from when
+ * the filing that waited on it reads it: an ask of the machine's that
+ * lies answered "refused" among the asks is a no standing too. Until 4
+ * December only the filing kept the no, after it read the answer and
+ * outside the lock, while an answered ask had already stopped counting
+ * as waiting, so a re-ask in between was filed, and a filing killed or
+ * failing there lost the no (the round on #2730, B and D).
  */
 
 import { createHash } from "node:crypto";
@@ -31,6 +39,7 @@ import {
 import { join } from "node:path";
 import { isLockHeld, withFileLock } from "../../core/internal/file-lock.ts";
 import { writeWhole } from "../write-whole.ts";
+import { answerOf } from "./secret-ask.ts";
 
 /** How long Joel's no to an item and command stands for a machine. */
 export const NO_STANDS_MS = 60 * 60 * 1000;
@@ -133,13 +142,75 @@ function standing(at: Bounded): Refusal[] {
 	);
 }
 
-/** Keeps Joel's no to `what` for the machine, from now. */
-export function keepNo(at: Bounded, what: string): void {
-	const kept = [
-		...standing(at).filter((one) => one.what !== what),
-		{ what, at: at.now() },
-	].slice(-MOST_KEPT);
-	writeWhole(refusalsFile(at), JSON.stringify(kept));
+/**
+ * The refusals the asks' folder itself still says: each ask of the
+ * machine's lying there answered "refused", from when it was asked,
+ * which is the latest the ask says and so the soonest the no lapses.
+ * The filing that waited on one keeps the no and takes the ask back,
+ * so one is here only until that filing reads its answer, or for good
+ * where the filing was killed or couldn't keep it.
+ */
+function answeredNo(asks: string, at: Bounded): Refusal[] {
+	let names: string[];
+	try {
+		names = readdirSync(asks);
+	} catch {
+		// No folder yet: nothing was answered.
+		return [];
+	}
+	const now = at.now();
+	const refusals: Refusal[] = [];
+	for (const name of names) {
+		if (!name.endsWith(".ask.json")) continue;
+		const id = name.slice(0, -".ask.json".length);
+		if (answerOf(asks, id)?.state !== "refused") continue;
+		let said: unknown;
+		try {
+			said = JSON.parse(readFileSync(join(asks, name), "utf8"));
+		} catch {
+			// Taken back as it was read, or not an ask.
+			continue;
+		}
+		if (typeof said !== "object" || said === null) continue;
+		const from: unknown = Reflect.get(said, "from");
+		const asked: unknown = Reflect.get(said, "asked_ms");
+		const item: unknown = Reflect.get(said, "item");
+		const argv: unknown = Reflect.get(said, "argv");
+		if (typeof from !== "string" || named(from) !== named(at.machine)) continue;
+		if (typeof asked !== "number" || now - asked >= NO_STANDS_MS) continue;
+		if (typeof item !== "string" || !Array.isArray(argv)) continue;
+		if (!argv.every((word): word is string => typeof word === "string")) {
+			continue;
+		}
+		refusals.push({ what: whatAsked(item, argv), at: asked });
+	}
+	return refusals;
+}
+
+/**
+ * Keeps Joel's no to `what` for the machine, from now, and says
+ * whether it did. It is written under the lock a filing is judged
+ * under, since two filings of one machine may each have a no to keep.
+ * Where it couldn't be written, or the lock stayed held, its caller
+ * leaves the answered ask where it lies, which says the no as well.
+ */
+export async function keepNo(at: Bounded, what: string): Promise<boolean> {
+	try {
+		await withFileLock(
+			join(at.runtime, KEPT_IN, named(at.machine)),
+			async () => {
+				const kept = [
+					...standing(at).filter((one) => one.what !== what),
+					{ what, at: at.now() },
+				].slice(-MOST_KEPT);
+				writeWhole(refusalsFile(at), JSON.stringify(kept));
+			},
+		);
+		return true;
+	} catch {
+		// Nowhere to write it, or the lock never came free.
+		return false;
+	}
 }
 
 /**
@@ -167,7 +238,8 @@ export async function fileWithinBounds<T>(
 						"that machine already has an ask waiting on Joel, and one waits at a time",
 				};
 			}
-			if (standing(at).some((one) => one.what === what)) {
+			const refused = [...standing(at), ...answeredNo(asks, at)];
+			if (refused.some((one) => one.what === what)) {
 				return {
 					refused:
 						"Joel said no to this item for this command from that machine within the hour",
