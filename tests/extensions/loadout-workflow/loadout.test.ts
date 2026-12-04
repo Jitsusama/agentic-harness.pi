@@ -61,8 +61,8 @@ function activate(active: string[]) {
 		},
 	};
 	loadoutWorkflow(pi as unknown as ExtensionAPI);
-	const fire = (name: string, event: unknown, ctx: unknown = {}) =>
-		handlers.get(name)?.(event, ctx);
+	const fire = (name: string, event: unknown) =>
+		handlers.get(name)?.(event, {});
 	// What pi's own tool_search does: declares what it found.
 	const search = async (names: string[]) => {
 		declared = [...new Set([...declared, ...names])];
@@ -70,6 +70,13 @@ function activate(active: string[]) {
 	};
 	return { fire, search, declared: () => declared, told };
 }
+
+/**
+ * How a message is sent that pi appends to the conversation without
+ * starting a turn: at once where no run is under way, and once the turn
+ * under way has its results where one is.
+ */
+const NO_TURN = { triggerTurn: false };
 
 /** A call's result, as pi hands it to `tool_result`. */
 function called(toolName: string) {
@@ -315,10 +322,10 @@ describe("putting down what a session stopped using", () => {
 					customType: "loadout-put-down",
 					display: false,
 					content: expect.stringMatching(
-						/unused since the one before: browser_go\..*tool_search loads any of them again/,
+						/unused since the one before: browser_go\. They are not gone, whatever is said of their being no longer available: tool_search loads any of them again/,
 					),
 				}),
-				options: { deliverAs: "nextTurn" },
+				options: NO_TURN,
 			},
 		]);
 	});
@@ -328,20 +335,15 @@ describe("putting down what a session stopped using", () => {
 	// called, and the note waited for the next run. The session read the
 	// ban, obeyed it for the rest of the run, and reported that it could
 	// start no review round (36FE9CE7).
-	it("says so within the run a compaction came in the middle of, not at the next", async () => {
+	it("never holds the note for the next run, and asks for no turn of its own", async () => {
 		const { fire, told } = activate(["bash", "browser_go"]);
 		await fire("session_start", {});
 
-		await fire("session_compact", {}, { isIdle: () => false });
+		await fire("session_compact", {});
 
-		expect(told).toEqual([
-			{
-				message: expect.objectContaining({
-					content: expect.stringContaining("browser_go"),
-				}),
-				options: { deliverAs: "steer" },
-			},
-		]);
+		const options = told[0]?.options as Record<string, unknown>;
+		expect(options.deliverAs, "held for no later run").toBeUndefined();
+		expect(options.triggerTurn, "starts no turn for itself").toBe(false);
 	});
 
 	it("keeps a tool loaded since the last compaction until one more passes without a call", async () => {

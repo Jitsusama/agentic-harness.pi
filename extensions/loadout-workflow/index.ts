@@ -160,11 +160,15 @@ export default function loadoutWorkflow(pi: ExtensionAPI) {
 	// A compaction rebuilds the prompt's head, so what goes from it here
 	// costs no cache of its own; put down mid-run, a tool's declaration
 	// would stay in the cached head with a notice beside it.
-	// The note goes into the run a compaction came in the middle of,
-	// since pi's own words reach that run at once: on 4 December one
-	// waiting for the next run left a session obeying the ban until its
-	// run ended, reporting that it could start no review round (36FE9CE7).
-	pi.on("session_compact", async (_event, ctx) => {
+	// The note is appended to the conversation, never held for the next
+	// run: pi's own words reach the run a compaction came in the middle
+	// of at once, and on 4 December a note waiting for the next run left a
+	// session obeying the ban until its run ended, reporting that it could
+	// start no review round (36FE9CE7). Asked to start no turn, pi appends
+	// it at once where no run is under way, and once the turn under way
+	// has its results where one is, so the run's next request reads it and
+	// a run that is ending takes no turn for the note alone.
+	pi.on("session_compact", async () => {
 		const going = idle.since(loadable(pi.getAllTools(), new Set()));
 		if (going.length === 0) return;
 		const gone = new Set(going);
@@ -175,7 +179,7 @@ export default function loadoutWorkflow(pi: ExtensionAPI) {
 				content: putDownNote(going),
 				display: false,
 			},
-			{ deliverAs: (ctx?.isIdle?.() ?? true) ? "nextTurn" : "steer" },
+			{ triggerTurn: false },
 		);
 	});
 
