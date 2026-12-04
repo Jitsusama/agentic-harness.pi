@@ -317,6 +317,19 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				why: RUNS,
 			},
 			{ at: ["compute", "diagnose"], only: ["export-logs"], why: RUNS },
+			// A key on Joel's own OS Login profile logs in as him on
+			// every machine that takes it, names no project and
+			// outlasts the ask (HBZALA's ruling on #2796).
+			{
+				at: ["compute", "os-login"],
+				only: ["describe-profile", "ssh-keys"],
+				why: HANDS_BACK,
+			},
+			{
+				at: ["compute", "os-login", "ssh-keys"],
+				only: ["list", "describe"],
+				why: HANDS_BACK,
+			},
 			// A secret's value, which gcloud prints for no room, as
 			// kubectl prints none of a cluster's.
 			{ at: ["secrets", "versions"], not: ["access"], why: HANDS_BACK },

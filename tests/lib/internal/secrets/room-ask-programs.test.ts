@@ -223,6 +223,46 @@ describe("what a room asks of a listed program", () => {
 		).toBeUndefined();
 	});
 
+	// HBZALA's ruling on #2796: a key added to Joel's OS Login profile
+	// is a credential of his handed to the room.
+	it.each([
+		[
+			["gcloud", "compute", "os-login", "ssh-keys", "add", "--key=k"],
+			"gcloud compute os-login ssh-keys run add",
+			"list, describe",
+		],
+		[
+			["gcloud", "beta", "compute", "os-login", "ssh-keys", "update"],
+			"gcloud compute os-login ssh-keys run update",
+			"list, describe",
+		],
+		[
+			["gcloud", "compute", "os-login", "ssh-keys", "remove", "--key=k"],
+			"gcloud compute os-login ssh-keys run remove",
+			"list, describe",
+		],
+		[
+			["gcloud", "compute", "os-login", "remove-profile"],
+			"gcloud compute os-login run remove-profile",
+			"describe-profile, ssh-keys",
+		],
+	])("is refused where %j changes who logs in as Joel", (call, runs, only) => {
+		expect(notAsked(call)?.why).toBe(
+			`its command has ${runs}, where only ${only} may be asked of it, and any other ${HANDS_BACK}`,
+		);
+	});
+
+	it.each([
+		[["gcloud", "compute", "os-login", "describe-profile"]],
+		[["gcloud", "compute", "os-login", "ssh-keys", "list"]],
+		[["gcloud", "alpha", "compute", "os-login", "ssh-keys", "describe"]],
+	])(
+		"lets %j by, which reads Joel's profile and changes none of it",
+		(call) => {
+			expect(notAsked(call)).toBeUndefined();
+		},
+	);
+
 	it.each([
 		[["gcloud", "auth", "print-access-token"], "gcloud auth", "list"],
 		[["gcloud", "beta", "auth", "print-identity-token"], "gcloud auth", "list"],

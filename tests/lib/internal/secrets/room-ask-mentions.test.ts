@@ -31,6 +31,7 @@ afterEach(() => {
 const SSH =
 	"its command names ssh as a word of its own, which may run its other words as a script";
 const RUNS = "would run a program at home that the command doesn't show";
+const HANDS_BACK = "would hand a credential of Joel's back to the room";
 
 /** A body a session on another machine sends, asking for `argv`. */
 function body(argv: readonly string[]): string {
@@ -255,6 +256,10 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["gcloud", "compute", "copy-files", "vm:log.txt", "log.txt"], RUNS],
 		[["gcloud", "compute", "diagnose", "routes"], RUNS],
 		[["gcloud", "compute", "diagnose", "sosreport", "vm", "--zone=z"], RUNS],
+		[
+			["gcloud", "compute", "os-login", "ssh-keys", "add", "--key=ssh-ed25519"],
+			HANDS_BACK,
+		],
 	])(
 		"is no mention where the call itself starts it at home: %j",
 		async (argv, why) => {
