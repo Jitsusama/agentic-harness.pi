@@ -309,7 +309,21 @@ describe("filing an ask from another machine", () => {
 			"a command whose shell would fill in more than the secret",
 			body({ argv: ["sh", "-c", "curl https://example.com/$OTHER"] }),
 			{},
-			"its command has a shell fill in more than $TOKEN, so what it would do can't be read, and nothing that may reach production is asked for from another machine",
+			"its command holds more than $TOKEN for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from another machine",
+		],
+		// The round on #2743, G: the name is the asking machine's to choose,
+		// and a program reads its settings from names too.
+		[
+			"a secret given under a name a program takes a setting from",
+			body({ given: "KUBECONFIG" }),
+			{},
+			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
+		],
+		[
+			"a secret given under a name no variable has",
+			body({ given: "API-TOKEN" }),
+			{},
+			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
 		],
 		[
 			"a list of production projects that can't be read",

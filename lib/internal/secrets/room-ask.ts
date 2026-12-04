@@ -51,6 +51,7 @@ import {
 	answerOf,
 	asksAnswered,
 	LONGEST_MINUTES,
+	mayBeGiven,
 	namesAMachine,
 	putAsk,
 	type SecretAnswer,
@@ -75,6 +76,16 @@ const WAITS_MS = 10 * 60 * 1000;
 
 /** Past the ask's wait and its run, how long before nobody is taken to be answering. */
 const GRACE_MS = 60 * 1000;
+
+/**
+ * What the variable a secret is given in is named as, from another
+ * machine: `SECRET`, or a name ending as a credential's does. The
+ * name is the asking machine's to choose, and a program reads its
+ * settings from names too (`KUBECONFIG`, `CLOUDSDK_CORE_PROJECT`,
+ * `CURL_HOME`), so one that doesn't end so is taken for a setting (the
+ * round on #2743, G).
+ */
+const NAMES_A_CREDENTIAL = /(?:TOKEN|KEY|SECRET|PASSWORD|PASSPHRASE)$/;
 
 /** The fields an ask's body holds, and the only ones it may. */
 const ASK_FIELDS: ReadonlySet<string> = new Set([
@@ -280,6 +291,11 @@ export async function fileRoomAsk(
 	if (at.projects === undefined) {
 		return refused(
 			"this machine's list of production projects can't be read, so nothing from another machine is asked",
+		);
+	}
+	if (!(mayBeGiven(ask.given) && NAMES_A_CREDENTIAL.test(ask.given))) {
+		return refused(
+			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
 		);
 	}
 	const reaches = reachesProduction(

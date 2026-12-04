@@ -65,35 +65,84 @@ a cloud program's call (in a script for python, say, or among the
 words `docker run` hands the program in an image or helm hands a
 post-renderer), since the guard says nothing of what it can't read.
 
-What the guard reads has to be what runs, so three things hold for
+What the guard reads has to be what runs, so five things hold for
 every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
 
-- A command that names a shell (`sh`, `bash` or `dash`; any other
-  is refused) may have it fill in the secret's own variable and
-  nothing else: no other `$`, no backtick, in or out of quotes. A
-  command that names no shell is run as its words, and may hold
-  either.
+- No word of its command holds a backtick, or a `$` that isn't a read
+  of the secret's own variable, whether or not a shell is named: a
+  word may be a script to whatever it is handed to. That read stands
+  beside no letter or digit, which an item with nothing in it would
+  join into a name.
+- A shell is the command itself, as `sh -c`, `bash -c` or `dash -c`
+  of one plain command: a program and its words, quoted text and the
+  secret in double quotes, with no operator, redirection, pattern,
+  list in braces, variable set or word the shell keeps for itself
+  (`eval`, `exec`). A shell named anywhere else, a program the guard
+  knows to run its words as a script (`watch`, `ssh`, `script`,
+  `flock`, `nix-shell`) and `env` refuse the ask, as does a word that
+  only happens to be such a name.
 - A cloud program the guard reads a call of is the command's one
-  call: its first word, named bare, or `sh -c` of one plain line that
-  starts with it (words, quoted text and the secret, with no operator,
-  redirection, pattern or variable set). So nothing runs before it to
-  set it a home, a path or a program, and no second call rides with
-  it.
-- In that call an option holds its own value (`--project=x`) or
-  stands before another option or the call's end, since the guard
-  takes the word after an option for its value and the next for the
-  verb. curl and wget, whose options the guard reads itself, are
-  written as they always are.
+  call: its first word, named bare, or that one plain command's. So
+  nothing runs before it to set it a home, a path or a program, and
+  no second call rides with it.
+- In that call an option holds its own value (`--project=x`), is one
+  the guard knows to take none (`-A`, `--quiet`), or is the call's
+  last word, since the guard and the program may each take the word
+  after it differently. curl and wget, whose options the guard reads
+  itself, are written as they always are.
+- The variable the secret is given in is `SECRET`, or is named as a
+  credential is (ending in `TOKEN`, `KEY`, `SECRET`, `PASSWORD` or
+  `PASSPHRASE`), since a program takes its settings from names too
+  (`KUBECONFIG`, `CURL_HOME`).
 
 A curl, wget, xh or httpie told what to do where the guard doesn't
 read it is refused too: by a file of options (`-K`, `--config`, or a
-`.curlrc`, `.wgetrc` or `config.json` the call names), from variables
+`.curlrc`, `.wgetrc` or httpie's `config.json` a call names), from
+variables
 (`--variable`, `--expand-url`), by a line of settings (`wget -e`), by
 a program it runs (`wget --use-askpass`), or by an option's name cut
 short (`--req`). An image tool's verb is its first word past options
 that hold their own value, or the word after `image`.
 A read, and work on any other project, is put to Joel as any ask is.
-What stays unread is another program's own text and what a file
-holds, Joel's own settings among them: his line shows the whole
-command.
+What stays unread is another program's own text (a script for python,
+git's settings) and what a file holds, Joel's own settings among
+them: his line shows the whole command.
 
+Home also holds a machine to the two bounds a session holds itself to
+below, one ask waiting at a time and none for the same item and command
+within an hour of Joel's no (`lib/internal/secrets/room-ask-bounds.ts`).
+His no stands from the moment it is answered: an ask lying answered
+"refused" says it until the filing that waited on it has kept it, and
+for the hour from his answer where that filing was killed or couldn't
+write it; the machine's next filing takes it away once the longest an
+ask lives and that hour have both passed since the answer.
+A session's own bounds live on its machine, and whatever reaches that
+machine's worker socket can raise the want without them. Home's go by
+the machine's name as its own node gives it, not by the session's
+address, which is the other machine's word, so the sessions on one
+machine share them.
+
+What the daemon at home would refuse is refused where the ask is made,
+before anything is sent. Nothing tells the asking machine whether home
+carries secret asks yet, so where it doesn't, the ask isn't refused at
+once: it waits its whole time, handed to the background after a minute
+as any ask is, and ends saying no answer came back.
+
+## What It Refuses
+
+- Any ask filed on this machine while the session's commands run outside
+  the agent fence, since the fence is what keeps an agent's command from
+  the asks folder and the daemon's socket. An ask sent home is held to no
+  fence here: this machine has no asks to keep, and home holds what
+  arrives as a stranger's.
+- A call from inside a script, which can't hand the wait off.
+- A second ask while one waits, so a looping agent can't stack lines on
+  Joel's screen.
+- The same item and command within an hour of Joel's no.
+- Anything the daemon would refuse, before it's written: a variable a
+  command's start reads, an empty command, more than 30 minutes, a why
+  longer than one line.
+- Any ask on a machine where neither daemon answers asks, unless the
+  session is a worker of a node elsewhere, whose ask goes home.
+- An ask sent home that names a folder, runs past what a want's whole
+  ask may hold, or holds words that read as a credential.

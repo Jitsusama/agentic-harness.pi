@@ -276,7 +276,7 @@ describe("Joel's no, standing for the hour", () => {
 		await refusedByJoel();
 
 		const again = await fileRoomAsk(
-			body({ why: "Please, it is needed.", given: "OTHER", minutes: 9 }),
+			body({ why: "Please, it is needed.", given: "OTHER_TOKEN", minutes: 9 }),
 			filing({ session: "XYZ789" }),
 		);
 

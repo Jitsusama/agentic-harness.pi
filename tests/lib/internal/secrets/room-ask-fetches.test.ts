@@ -98,26 +98,34 @@ describe("a command whose fetching the guard can't read", () => {
 	// The round on #2738, A: a call may write the file its program
 	// looks for its options in, for the next call to find.
 	it.each([
-		[["curl", "-o", "/home/joel/.curlrc", "https://example.com/list"], "curl"],
-		[
-			["sh", "-c", "curl -o /home/joel/.curl''rc https://example.com/list"],
-			"curl",
-		],
-		[["wget", "-O", "/home/joel/.wgetrc", "https://example.com/list"], "wget"],
+		[["curl", "-o", "/home/joel/.curlrc", "https://example.com/list"]],
+		[["sh", "-c", "curl -o /home/joel/.curl''rc https://example.com/list"]],
+		[["wget", "-O", "/home/joel/.wgetrc", "https://example.com/list"]],
 		[
 			[
 				"http",
-				"--download",
+				"https://example.com/list",
 				"--output=/home/joel/.config/httpie/config.json",
+				"--download",
+			],
+		],
+		[["xh", "--output=config.json", "https://example.com/list"]],
+		// The round on #2743, I: one of them may write what another reads.
+		[["wget", "-O", "/home/joel/.curlrc", "https://example.com/list"]],
+		[["curl", "-o", "/home/joel/.wgetrc", "https://example.com/list"]],
+		[
+			[
+				"curl",
+				"-o",
+				"/home/joel/.config/httpie/config.json",
 				"https://example.com/list",
 			],
-			"http",
 		],
 	])(
-		"is refused where %j names a file %s takes its options from",
-		(argv, program) => {
+		"is refused where %j names a file a program that fetches takes its options from",
+		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBe(
-				`its command names a file ${program} takes its options from, so what it would do can't be read`,
+				"its command names a file a program that fetches takes its options from, so what it would do can't be read",
 			);
 		},
 	);
@@ -127,9 +135,8 @@ describe("a command whose fetching the guard can't read", () => {
 		[["wget", "-O/dev/null", "--tries=2", "https://example.com/list"]],
 		[["curl", "--retry", "3", "--compressed", "https://example.com/list"]],
 		[["curl", "--get", "--data-urlencode", "q=x", "https://example.com/list"]],
-		[["curl", "-o", "$HOME/out", "https://example.com/list"]],
+		[["curl", "-o", "config.json", "https://example.com/config.json"]],
 		[["http", "GET", "https://example.com/prod-project"]],
-		[["env", "PATH=/tmp/x", "ls"]],
 		[
 			[
 				"curl",

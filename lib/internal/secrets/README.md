@@ -19,10 +19,11 @@ scrubber, the stored results and the secret-run tool.
 - **`room-ask-production.ts`**: whether such an ask's command may
   reach a production project, as the production-cloud guard judges
   it, and the refusals by words for what the guard can't read.
-- **`room-ask-plain.ts`**: what a shell may fill in there (the
-  secret's own variable and nothing else) and the one shape a cloud
-  program's call may take (the command's one plain call), so what
-  was read is what runs.
+- **`room-ask-plain.ts`**: what a shell may make of such a command
+  (the secret's own variable filled in and nothing else, and a shell
+  only as the command itself handed one plain command) and the one
+  shape a cloud program's call may take (the command's one call), so
+  what was read is what runs.
 - **`room-ask-bounds.ts`**: the two bounds home holds a machine to:
   one ask waiting at a time, and none again within the hour of Joel's
   no.
