@@ -23,12 +23,24 @@
  * A row says how a run did and what it cost: no folder it ran in, no
  * repository, and none of its subagents' sessions, which name places
  * on the machine that wrote it and are nothing another machine can
- * open.
+ * open. A run's id is the one word of a row said back to a reader, so
+ * it is held to the letters an id is made of.
+ *
+ * A machine reads its own file more kindly than another's: a row that
+ * is a run is kept whatever else the file says, and the count of rows
+ * gone is carried on, since those rows are this machine's and a file
+ * that read wrongly once (written by a clock since set back, say)
+ * would else be begun again from one row, saying none had gone (the
+ * round on #2737, A). It is written under a lock of this machine's
+ * own, waited on without holding the session up, since no other
+ * machine writes it: the quest's lock is waited on by spinning, a
+ * row at a time (the same round, D).
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { isLockHeld, withFileLock } from "../../core/internal/file-lock.ts";
 import {
 	ATTACHMENT_LIMITS,
 	ATTACHMENTS_FOLDER,
@@ -52,7 +64,7 @@ import {
 	WRITTEN_AT,
 	whyUnopened,
 	whyUnwritten,
-	writeUnlessChanged,
+	writeIfUnchanged,
 } from "./beside-record.ts";
 
 /**
@@ -93,9 +105,13 @@ export interface SharedRuns {
 	readonly runs: readonly RunRecord[];
 }
 
-/** What became of a run a machine went to keep beside its quest's record. */
+/** What became of runs a machine went to keep beside its quest's record. */
 export type Kept =
-	| { readonly kind: "written" }
+	| {
+			readonly kind: "written";
+			/** How many of them weren't runs a file may hold, and were left out. */
+			readonly unheld: number;
+	  }
 	/** Other sessions of the quest wrote the file each time this looked. */
 	| { readonly kind: "behind" }
 	| {
@@ -111,6 +127,24 @@ export interface RunsView {
 	readonly from: readonly SharedRuns[];
 	/** The files that couldn't be read as a machine's table, and why. */
 	readonly unread: readonly { readonly name: string; readonly why: string }[];
+	/** What one reading takes no more of, so the view isn't the whole. */
+	readonly past: RunsPast;
+}
+
+/** How much of what lies beside a record one reading left out. */
+export interface RunsPast {
+	/** Files named as run tables that weren't opened. */
+	readonly unopened: number;
+	/** Tables read that aren't among `from`, written before those that are. */
+	readonly tables: number;
+	/** Files that couldn't be read and aren't among `unread`. */
+	readonly unread: number;
+}
+
+/** Whether a view holds all there was to read. */
+export function isWhole(view: RunsView): boolean {
+	const { unopened, tables, unread } = view.past;
+	return unopened + tables + unread === 0;
 }
 
 /** The attachment `machine`'s runs are kept in. */
@@ -243,6 +277,19 @@ function isName(value: unknown): value is string {
 	return isWord(value) && value !== "";
 }
 
+/** The letters a run's id is made of, and how long one may be. */
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+/**
+ * A run's id: a round's, a fleet's or an advisor's, each letters,
+ * digits, dots, dashes and underscores. It is the one word of another
+ * machine's row a reader is shown and asked to pass back, so it is no
+ * sentence (the round on #2737, C).
+ */
+function isRunId(value: unknown): value is string {
+	return typeof value === "string" && RUN_ID.test(value);
+}
+
 /** A run's five amounts, by channel and in all, or undefined. */
 function amountsIn(value: unknown): RunTokens | RunCost | undefined {
 	if (!isRecord(value)) return undefined;
@@ -270,7 +317,7 @@ function sharedRunIn(value: unknown): RunRecord | undefined {
 	const sessionId = value.sessionId ?? null;
 	const endedAt = value.endedAt ?? null;
 	if (
-		!isName(runId) ||
+		!isRunId(runId) ||
 		!isName(subagentId) ||
 		!isName(kind) ||
 		!isWord(model) ||
@@ -369,17 +416,51 @@ function fitted(
 	}
 }
 
+/** What a machine's own file held before, as far as it can be read. */
+interface Before {
+	readonly dropped: number;
+	readonly runs: readonly RunRecord[];
+}
+
 /**
- * Adds `run` to the table `machine` keeps for `quest` beside its record
- * at `questDir`, in place of the row the same subagent of the same run
- * had there. A file that can't be read as this machine's table is
- * written anew, since its rows are still in this machine's own.
+ * What `text`, this machine's own file that didn't read as a table,
+ * still holds for `quest`: each row that is a run, and the rows it
+ * says have gone with those that aren't runs added. Nothing where it
+ * is no file of this machine's for the quest at all.
  */
-export async function keepRun(opts: {
+function ownBefore(text: string, quest: string, machine: string): Before {
+	const nothing: Before = { dropped: 0, runs: [] };
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		// Not JSON: no row of it can be told from another.
+		return nothing;
+	}
+	if (!isRecord(parsed)) return nothing;
+	if (parsed.quest !== quest || parsed.machine !== machine) return nothing;
+	const listed = Array.isArray(parsed.runs) ? parsed.runs : [];
+	const runs = listed.flatMap((value) => {
+		const row = sharedRunIn(value);
+		return row === undefined ? [] : [row];
+	});
+	const said = isCount(parsed.dropped) ? parsed.dropped : 0;
+	return { dropped: said + listed.length - runs.length, runs };
+}
+
+/**
+ * Adds `runs` to the table `machine` keeps for `quest` beside its
+ * record at `questDir`, each in place of the row the same subagent of
+ * the same run had there, in one write under the lock made beside
+ * `lock`, a path on this machine. A file that doesn't read as this
+ * machine's table keeps the rows of it that are runs.
+ */
+export async function keepRuns(opts: {
 	readonly quest: string;
 	readonly questDir: string;
 	readonly machine: string;
-	readonly run: RunRecord;
+	readonly runs: readonly RunRecord[];
+	readonly lock: string;
 	readonly now?: () => Date;
 }): Promise<Kept> {
 	const { quest, questDir, machine } = opts;
@@ -396,21 +477,34 @@ export async function keepRun(opts: {
 	if (!existsSync(questDir)) {
 		return unwritable("the quest has no record on this machine");
 	}
-	const run = sharedRunIn(opts.run);
-	if (run === undefined) return unwritable("the run isn't one a file may hold");
+	const rows = opts.runs.flatMap((value) => {
+		const row = sharedRunIn(value);
+		return row === undefined ? [] : [row];
+	});
+	if (rows.length === 0) {
+		return unwritable("the run isn't one a file may hold");
+	}
 	const path = sharedRunsPath(questDir, machine);
 	const clock = opts.now ?? (() => new Date());
 	for (let tried = 0; tried < WRITE_TRIES; tried += 1) {
 		const there = await readShared(path, quest, machine, clock());
 		// The time it is written, read after the look at what lies there.
 		const now = clock();
-		const before = there.kind === "runs" ? there.runs : undefined;
+		if (there.kind === "unreadable" && there.text === undefined) {
+			return unwritable(`what lies in its place can't be read: ${there.why}`);
+		}
+		const before: Before =
+			there.kind === "runs"
+				? there.runs
+				: there.kind === "unreadable"
+					? ownBefore(there.text ?? "", quest, machine)
+					: { dropped: 0, runs: [] };
 		const text = fitted(
 			quest,
 			machine,
 			now,
-			before?.dropped ?? 0,
-			withRun(before?.runs ?? [], run),
+			before.dropped,
+			rows.reduce(withRun, before.runs),
 		);
 		const back = sharedRunsIn(text, quest, machine, now);
 		if (typeof back === "string") {
@@ -420,10 +514,15 @@ export async function keepRun(opts: {
 		}
 		const seen = there.kind === "none" ? undefined : there.text;
 		try {
-			if (writeUnlessChanged(questDir, path, seen, text)) {
-				return { kind: "written" };
+			mkdirSync(dirname(opts.lock), { recursive: true });
+			const wrote = await withFileLock(opts.lock, async () =>
+				writeIfUnchanged(path, seen, text),
+			);
+			if (wrote) {
+				return { kind: "written", unheld: opts.runs.length - rows.length };
 			}
 		} catch (error) {
+			if (isLockHeld(error)) return { kind: "behind" };
 			return {
 				kind: "unwritable",
 				why: whyUnwritten(error),
@@ -439,7 +538,11 @@ export async function keepRun(opts: {
  * `quest`, read from beside its record at `questDir`: the tables of
  * the machines whose files were written last. A file that can't be
  * read as its machine's table for the quest is left out whole and
- * named.
+ * named. What one reading takes no more of is counted, so a reader is
+ * told the view isn't the whole: until 4 December the files past the
+ * most opened, the tables past the most kept and the unread past the
+ * most named went unsaid, and a run in one of them read as recorded
+ * nowhere (the round on #2737, B).
  */
 export async function readSharedRuns(opts: {
 	readonly quest: string;
@@ -458,14 +561,16 @@ export async function readSharedRuns(opts: {
 				unread: [
 					{ name: ATTACHMENTS_FOLDER, why: "it is a link or no folder" },
 				],
+				past: NONE_PAST,
 			};
 		}
 		names = await readdir(folder);
 	} catch (error) {
-		if (isMissing(error)) return { from: [], unread: [] };
+		if (isMissing(error)) return { from: [], unread: [], past: NONE_PAST };
 		return {
 			from: [],
 			unread: [{ name: ATTACHMENTS_FOLDER, why: whyUnopened(error) }],
+			past: NONE_PAST,
 		};
 	}
 	const now = opts.now?.() ?? new Date();
@@ -490,8 +595,15 @@ export async function readSharedRuns(opts: {
 	return {
 		from: from.slice(0, SHARED_RUN_FILES_MOST),
 		unread: unread.slice(0, UNREAD_NAMED),
+		past: {
+			unopened: Math.max(0, theirs.length - NAMES_MOST),
+			tables: Math.max(0, from.length - SHARED_RUN_FILES_MOST),
+			unread: Math.max(0, unread.length - UNREAD_NAMED),
+		},
 	};
 }
+
+const NONE_PAST: RunsPast = { unopened: 0, tables: 0, unread: 0 };
 
 /** The machine an attachment's name says wrote it, if it is a run table. */
 function writerOf(name: string): string | undefined {

@@ -36,8 +36,17 @@ from real data rather than by re-parsing CLI args.
   folder, the repository or the subagents' sessions. A file
   holds 2,000 rows at most, the oldest dropped and counted,
   and one that isn't a machine's table for the quest is left
-  out whole and named. Keeping a run fails nothing: what went
-  wrong is logged to the quest once per change (`beside.ts`).
+  out whole and named; what one reading takes no more of (64
+  files opened, 16 tables, 8 unread named) is counted and
+  said, so a run found nowhere isn't taken for unrecorded.
+  A run's id is letters, digits, dots, dashes and
+  underscores, and the runs of the three machines written
+  last are named. A machine keeps the rows of its own file
+  that are runs however else it reads, and writes the rows
+  recorded while a write is under way together, under a lock
+  of its own. Keeping a run fails nothing: what went wrong is
+  logged to the quest once per change and said in the digest
+  until a run is kept (`beside.ts`).
 - Keeps each model call's timing and each typed message in
   the session's own log, as entries the model is never sent
   (`timing.ts`). After each assistant message, a

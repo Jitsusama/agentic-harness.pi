@@ -122,20 +122,31 @@ export function writeUnlessChanged(
 	seen: string | undefined,
 	text: string,
 ): boolean {
-	return withQuestLock(questDir, () => {
-		const folder = dirname(path);
-		const stats = lstatSync(folder, { throwIfNoEntry: false });
-		if (stats === undefined) {
-			mkdirSync(folder);
-		} else if (!stats.isDirectory()) {
-			throw new Error(
-				`${ATTACHMENTS_FOLDER} beside the record is a link or no folder, so nothing is written through it`,
-			);
-		}
-		if (textNow(path) !== seen) return false;
-		atomicWriteFile(path, text);
-		return true;
-	});
+	return withQuestLock(questDir, () => writeIfUnchanged(path, seen, text));
+}
+
+/**
+ * The same write for a caller that holds a lock of its own on `path`:
+ * nothing is written where what is there is no longer what `seen`
+ * read, or through a folder that is a link.
+ */
+export function writeIfUnchanged(
+	path: string,
+	seen: string | undefined,
+	text: string,
+): boolean {
+	const folder = dirname(path);
+	const stats = lstatSync(folder, { throwIfNoEntry: false });
+	if (stats === undefined) {
+		mkdirSync(folder);
+	} else if (!stats.isDirectory()) {
+		throw new Error(
+			`${ATTACHMENTS_FOLDER} beside the record is a link or no folder, so nothing is written through it`,
+		);
+	}
+	if (textNow(path) !== seen) return false;
+	atomicWriteFile(path, text);
+	return true;
 }
 
 /**

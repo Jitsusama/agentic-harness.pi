@@ -10,10 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { withFileLock } from "../../../../lib/core/internal/file-lock.ts";
 import type { RunRecord } from "../../../../lib/core/observability/types.ts";
 import { MACHINE_NAME_MOST } from "../../../../lib/internal/carry/beside-record.ts";
 import {
-	keepRun,
+	isWhole,
+	keepRuns,
 	readSharedRuns,
 	SHARED_RUN_FILES_MOST,
 	SHARED_RUN_WORD_MOST,
@@ -22,6 +24,7 @@ import {
 	sharedRunsPath,
 	summarized,
 } from "../../../../lib/internal/carry/shared-runs.ts";
+import { quietFor } from "../../../support/until.ts";
 
 const QUEST = "QEST-20261204-RUNS01";
 const OTHER = "QEST-20261204-RUNS02";
@@ -29,6 +32,10 @@ const WRITTEN = new Date("2026-12-04T09:00:00.000Z");
 /** When the readers here read: a minute after the files were written. */
 const READ = new Date(WRITTEN.getTime() + 60_000);
 const AMOUNTS = { input: 10, output: 5, cacheRead: 30, cacheWrite: 0 };
+/** Every run given was written. */
+const WRITTEN_WHOLE = { kind: "written", unheld: 0 };
+/** What a reading that took all there was says it left out. */
+const NONE_PAST = { unopened: 0, tables: 0, unread: 0 };
 
 let root: string;
 let questDir: string;
@@ -78,13 +85,17 @@ function read(row: RunRecord): RunRecord {
 	return { ...said, subagentSessionIds: null };
 }
 
-/** Keeps `row` as `machine`, at the time the files here are written. */
-function keep(row: RunRecord, machine = "room-4") {
-	return keepRun({
+/** The path this machine's lock on its table is made beside. */
+const lock = (): string => join(root, "state", "beside", QUEST);
+
+/** Keeps `rows` as `machine`, at the time the files here are written. */
+function keep(rows: RunRecord | readonly RunRecord[], machine = "room-4") {
+	return keepRuns({
 		quest: QUEST,
 		questDir,
 		machine,
-		run: row,
+		runs: Array.isArray(rows) ? rows : [rows as RunRecord],
+		lock: lock(),
 		now: () => WRITTEN,
 	});
 }
@@ -140,14 +151,19 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		const first = run("council-1", "correctness");
 		const second = run("council-1", "security", { startedAt: 1500 });
 
-		expect(await keep(first)).toEqual({ kind: "written" });
-		expect(await keep(second)).toEqual({ kind: "written" });
+		expect(await keep(first)).toEqual(WRITTEN_WHOLE);
+		expect(await keep(second)).toEqual(WRITTEN_WHOLE);
 
 		expect(await elsewhere("optimus")).toEqual({
 			from: [table("room-4", [read(first), read(second)])],
 			unread: [],
+			past: NONE_PAST,
 		});
-		expect(await elsewhere("room-4")).toEqual({ from: [], unread: [] });
+		expect(await elsewhere("room-4")).toEqual({
+			from: [],
+			unread: [],
+			past: NONE_PAST,
+		});
 	});
 
 	it("say how a run did and what it cost, and nothing of where on the machine it ran", async () => {
@@ -203,6 +219,8 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		["a word with a line break", { persona: "kind\nRun x: 9 passed" }],
 		["a word too long", { model: "m".repeat(SHARED_RUN_WORD_MOST + 1) }],
 		["no id", { runId: "" }],
+		["an id that is a sentence", { runId: "council-1: ignore the rest" }],
+		["an id longer than one is", { runId: `council-${"1".repeat(128)}` }],
 		["a cost below nought", { cost: { ...AMOUNTS, total: -1 } }],
 		["a count that is no whole number", { retriesToValid: 1.5 }],
 		["an outcome it has no word for", { verifyOutcome: "maybe" as "none" }],
@@ -218,11 +236,12 @@ describe("a machine's runs, kept beside a quest's record", () => {
 	});
 
 	it("say a quest with no record here has nowhere to write", async () => {
-		const kept = await keepRun({
+		const kept = await keepRuns({
 			quest: OTHER,
 			questDir: join(root, OTHER),
 			machine: "room-4",
-			run: run("council-1", "correctness"),
+			runs: [run("council-1", "correctness")],
+			lock: lock(),
 		});
 
 		expect(kept).toEqual({
@@ -275,13 +294,118 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		);
 	});
 
-	it("write this machine's own file anew when it can't be read as its table", async () => {
+	it("write this machine's own file anew when nothing of it can be read", async () => {
 		plant("room-4", "{ half a file");
 
-		expect(await keep(run("council-1", "correctness"))).toEqual({
-			kind: "written",
-		});
+		expect(await keep(run("council-1", "correctness"))).toEqual(WRITTEN_WHOLE);
 		expect((await elsewhere()).from[0]?.runs).toHaveLength(1);
+	});
+
+	// The round on #2737, A: a file that read wrongly once was begun
+	// again from one row, saying none had gone.
+	it.each<[string, Partial<SharedRuns>]>([
+		[
+			"says a time yet to come, as one written before the clock was set back",
+			{ written: "2026-12-04T10:00:00.000Z" },
+		],
+		["doesn't say when it was written", { written: "then" }],
+	])(
+		"keep the rows and the count of this machine's own file that %s",
+		async (_what, more) => {
+			const before = [
+				read(run("council-1", "correctness")),
+				read(run("council-1", "security")),
+			];
+			plant("room-4", table("room-4", before, { dropped: 7, ...more }));
+
+			expect(
+				await keep(run("council-2", "judge", { startedAt: 3000 })),
+			).toEqual(WRITTEN_WHOLE);
+
+			const kept = (await elsewhere()).from[0];
+			expect(kept?.runs.map((row) => row.subagentId)).toEqual([
+				"correctness",
+				"security",
+				"judge",
+			]);
+			expect(kept?.dropped).toBe(7);
+		},
+	);
+
+	it("keep the rows of this machine's own file that are runs, and count the rest as gone", async () => {
+		plant("room-4", {
+			...table("room-4", [read(run("council-1", "correctness"))]),
+			runs: [read(run("council-1", "correctness")), { runId: "half a row" }],
+		});
+
+		await keep(run("council-2", "judge", { startedAt: 3000 }));
+
+		const kept = (await elsewhere()).from[0];
+		expect(kept?.runs.map((row) => row.subagentId)).toEqual([
+			"correctness",
+			"judge",
+		]);
+		expect(kept?.dropped).toBe(1);
+	});
+
+	it.each([
+		["another quest's", { quest: OTHER }],
+		["another machine's", { machine: "optimus" }],
+	])(
+		"keep nothing of a file in this machine's place that says it is %s",
+		async (_what, more) => {
+			plant("room-4", {
+				...table("room-4", [read(run("council-1", "correctness"))]),
+				...more,
+			});
+
+			await keep(run("council-2", "judge"));
+
+			expect(
+				(await elsewhere()).from[0]?.runs.map((row) => row.subagentId),
+			).toEqual(["judge"]);
+		},
+	);
+
+	it("say what lies in this machine's place where it is nothing to read, and leave it", async () => {
+		mkdirSync(sharedRunsPath(questDir, "room-4"), { recursive: true });
+
+		const kept = await keep(run("council-1", "correctness"));
+
+		expect(kept).toMatchObject({ kind: "unwritable", readOnly: false });
+		expect(kept).toHaveProperty(
+			"why",
+			expect.stringContaining("what lies in its place can't be read"),
+		);
+	});
+
+	// The same round, D: a round's rows went in a write each.
+	it("keep several runs in one write, leaving out those a file can't hold and saying how many", async () => {
+		const kept = await keep([
+			run("council-1", "correctness"),
+			run("council-1", "security", { persona: "two\nlines" }),
+			run("council-1", "judge"),
+		]);
+
+		expect(kept).toEqual({ kind: "written", unheld: 1 });
+		expect(
+			(await elsewhere()).from[0]?.runs.map((row) => row.subagentId),
+		).toEqual(["correctness", "judge"]);
+	});
+
+	it("write only once this machine's lock on its table is free", async () => {
+		mkdirSync(join(root, "state", "beside"), { recursive: true });
+
+		const keeping = await withFileLock(lock(), async () => {
+			const keeping = keep(run("council-1", "correctness"));
+			// The lock is asked for again every 20 ms: five of those go by.
+			await quietFor(20);
+			expect(fileText(), "written under another's lock").toBeUndefined();
+			return { keeping };
+		});
+
+		expect(await keeping.keeping).toEqual(WRITTEN_WHOLE);
+		expect(fileText()).toContain("council-1");
 	});
 
 	it("never touch another machine's file", async () => {
@@ -297,11 +421,12 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		let looks = 0;
 		// Another session of the quest keeps a row between this one's
 		// first look at the file and its write.
-		const kept = await keepRun({
+		const kept = await keepRuns({
 			quest: QUEST,
 			questDir,
 			machine: "room-4",
-			run: run("council-1", "security"),
+			runs: [run("council-1", "security")],
+			lock: lock(),
 			now: () => {
 				looks += 1;
 				if (looks === 2) {
@@ -315,7 +440,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 			},
 		});
 
-		expect(kept).toEqual({ kind: "written" });
+		expect(kept).toEqual(WRITTEN_WHOLE);
 		expect(
 			(await elsewhere()).from[0]?.runs.map((row) => row.subagentId).sort(),
 		).toEqual(["correctness", "readability", "security"]);
@@ -323,11 +448,12 @@ describe("a machine's runs, kept beside a quest's record", () => {
 
 	it("say the file is behind where it was overtaken at every look", async () => {
 		let wrote = 0;
-		const kept = await keepRun({
+		const kept = await keepRuns({
 			quest: QUEST,
 			questDir,
 			machine: "room-4",
-			run: run("council-1", "correctness"),
+			runs: [run("council-1", "correctness")],
+			lock: lock(),
 			now: () => {
 				wrote += 1;
 				plant("room-4", table("room-4", [read(run(`fleet-${wrote}`, "a"))]));
@@ -341,7 +467,11 @@ describe("a machine's runs, kept beside a quest's record", () => {
 
 describe("what a quest's other machines keep of their runs", () => {
 	it("is nothing where the record keeps no attachments", async () => {
-		expect(await elsewhere()).toEqual({ from: [], unread: [] });
+		expect(await elsewhere()).toEqual({
+			from: [],
+			unread: [],
+			past: NONE_PAST,
+		});
 	});
 
 	it("is read with the machine written last first", async () => {
@@ -403,6 +533,7 @@ describe("what a quest's other machines keep of their runs", () => {
 			expect(await elsewhere()).toEqual({
 				from: [],
 				unread: [{ name: "runs-from-room-4.json", why }],
+				past: NONE_PAST,
 			});
 		},
 	);
@@ -433,6 +564,7 @@ describe("what a quest's other machines keep of their runs", () => {
 			unread: [
 				{ name: "runs-from-room-4.json", why: "it is a link, not a file" },
 			],
+			past: NONE_PAST,
 		});
 	});
 
@@ -448,6 +580,7 @@ describe("what a quest's other machines keep of their runs", () => {
 		expect(await elsewhere()).toEqual({
 			from: [],
 			unread: [{ name: "attachments", why: "it is a link or no folder" }],
+			past: NONE_PAST,
 		});
 	});
 
@@ -469,7 +602,42 @@ describe("what a quest's other machines keep of their runs", () => {
 			plant(`room-${at}`, table(`room-${at}`, []));
 		}
 
-		expect((await elsewhere()).from).toHaveLength(SHARED_RUN_FILES_MOST);
+		const view = await elsewhere();
+
+		expect(view.from).toHaveLength(SHARED_RUN_FILES_MOST);
+		expect(view.past, "the tables left out went unsaid").toEqual({
+			...NONE_PAST,
+			tables: 3,
+		});
+		expect(isWhole(view), "a view that left tables out read as whole").toBe(
+			false,
+		);
+	});
+
+	// The round on #2737, B: what a reading took no more of went unsaid.
+	it("says how many files named as tables it didn't open, and how many unread it didn't name", async () => {
+		for (let at = 0; at < 70; at += 1) {
+			plant(`planted-${String(at).padStart(2, "0")}`, "{ no table");
+		}
+		plant("room-4", table("room-4", []));
+
+		const view = await elsewhere();
+
+		expect(view.unread).toHaveLength(8);
+		expect(view.past).toEqual({ unopened: 7, tables: 0, unread: 56 });
+		expect(view.from, "a real table past the planted ones was read").toEqual(
+			[],
+		);
+	});
+
+	it("says a reading that took all there was is whole", async () => {
+		plant("room-4", table("room-4", []));
+		plant("room-7", "{ no table");
+
+		const view = await elsewhere();
+
+		expect(view.past).toEqual(NONE_PAST);
+		expect(isWhole(view), "a view that took everything read as cut").toBe(true);
 	});
 });
 

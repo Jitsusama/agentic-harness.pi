@@ -166,6 +166,31 @@ describe("a session's runs and its quest's record", () => {
 		);
 	});
 
+	it("says a run found nowhere may lie in what a reading left out", async () => {
+		for (let at = 0; at < 9; at += 1) {
+			const path = sharedRunsPath(questDir, `planted-${at}`);
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, "{ no table");
+		}
+
+		expect(await observed({ runId: "council-9" })).toBe(
+			"No runs recorded for council-9.\nNot all of what lies beside this quest's record was taken: 1 more file could not be read. A run not found here may be in one of them.",
+		);
+	});
+
+	it("says in its digest that this machine's runs aren't reaching the record, and why", async () => {
+		writeFileSync(join(questDir, "attachments"), "no folder");
+		recordRunEverywhere(run("council-1", "correctness", 2));
+
+		await until("the run to be recorded and its keeping tried", async () =>
+			(await observed({})).includes("are not reaching its record"),
+		);
+
+		expect(await observed({})).toContain(
+			"\n\nThis machine's runs for this quest are not reaching its record, so its other machines don't see them: the record can't be written: attachments beside the record is a link or no folder, so nothing is written through it.",
+		);
+	});
+
 	it("lists what the quest's other machines keep after its own digest, apart from it", async () => {
 		plant("optimus", [run("council-home", "correctness", 3)]);
 
