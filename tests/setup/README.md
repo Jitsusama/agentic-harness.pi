@@ -6,7 +6,10 @@ session left in its environment (its sandbox, desktop and `MYCELIUM_`
 variables), one temp root per run with a
 short folder for sockets in /tmp (`PI_TEST_SOCKET_ROOT`), the quest
 workflow's signal listeners taken back out, the quest lock pointed at an
-empty runtime folder rather than the machine's own, and a note of which
+empty runtime folder rather than the machine's own, the process taken
+to share the machine's own pid namespace (`pid-namespace.ts`), so a run
+on a room or in a fence signs and knows its mesh messages as one on a
+desktop does, and a note of which
 pi install the suite runs under. `xdg-sandbox.test.ts` proves the sandbox holds.
 `held-session.ts` picks which `MYCELIUM_` names go: all but those a caller
 chose for the run, such as `MYCELIUM_BIN`, which `held-session.test.ts`
