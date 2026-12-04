@@ -5,8 +5,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { worldBuildOf } from "../../../../lib/internal/priority/queue.ts";
-import { worldBuildRefusal } from "../../../../lib/internal/priority/world-builds.ts";
+import {
+	worldBuildOf,
+	worldBuildRefusal,
+} from "../../../../lib/internal/priority/world-builds.ts";
 
 const home = "/home/joel";
 const tree = `${home}/world/trees/fix/src`;

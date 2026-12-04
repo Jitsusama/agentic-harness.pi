@@ -7,8 +7,96 @@
  * call is refused there, naming where it goes instead.
  */
 
-import { type WorldBuild, worldBuildOf } from "./queue.ts";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { MOST_SHELLS_DEEP, programsRun, shellBodies } from "./queue.ts";
+import { markedRunSteps } from "./steps.ts";
+import { WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
+
+/**
+ * Tectonix's heavy verbs by program, read as the queue's TEC_BUILDS
+ * reads a build: a build, an install or a test, never a query or a read.
+ */
+const TEC_HEAVY =
+	/^\s*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install|test)(?![\w-])/;
+
+/**
+ * A Nix build or check by program, past options of up to two words each
+ * (`--option tarball-ttl 86400`), none of them the verb itself.
+ */
+const NIX_BUILDS =
+	/^\s*(?:\S*\/)?(?:nix(?:[ \t]+-\S+(?:[ \t]+(?!build(?![\w-])|flake(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:build|flake[ \t]+check)(?![\w-])|nix-build(?![\w.-]))/;
+
+/** A World folder named in a build's own words, by home or by its path. */
+const NAMES_WORLD = new RegExp(
+	String.raw`(?:^|[\s:='"(])(?:~|\$HOME|\$\{HOME\})/${WORLD_FOLDER}(?=[/\s#'"]|$)`,
+);
+
+/** A `cd` a command makes, with the folder it names. */
+const CDS = /(?:^|[\n;&|(])\s*cd\s+(\S+)/g;
+
+/** What builds World in a command, and with which tool. */
+export interface WorldBuild {
+	/** The program that builds, as written. */
+	readonly run: string;
+	readonly by: "tec" | "nix";
+}
+
+/**
+ * The build of World a command runs here, read as the queue reads
+ * work: where the shell runs it, past prefixes, within `find -exec`, a
+ * substitution and `bash -c`, never in quotes, a heredoc or a step
+ * sent elsewhere (`nix-offload there`, `ssh`). Tectonix is World's, so
+ * any build, install or test of it counts; a Nix build or check counts
+ * where it runs in a World folder, by `cd` or by where the session
+ * stands, or names one in its words. Nothing for anything else.
+ */
+export function worldBuildOf(
+	command: string,
+	where: Where = { home: homedir() },
+): WorldBuild | undefined {
+	return worldBuildWithin(command, where, 0);
+}
+
+/** {@link worldBuildOf}, read `depth` shells in. */
+function worldBuildWithin(
+	command: string,
+	where: Where,
+	depth: number,
+): WorldBuild | undefined {
+	const world = join(where.home, WORLD_FOLDER);
+	const inWorld = (path: string) => {
+		const full = resolve(
+			where.cwd ?? where.home,
+			path.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/u, where.home),
+		);
+		return full === world || full.startsWith(`${world}/`);
+	};
+	const inWorldHere =
+		(where.cwd !== undefined && inWorld(where.cwd)) ||
+		[...command.matchAll(CDS)].some((cd) => inWorld(cd[1] ?? ""));
+	for (const { step } of markedRunSteps(command)) {
+		for (const program of programsRun(step)) {
+			if (TEC_HEAVY.test(program)) return { run: program.trim(), by: "tec" };
+			if (
+				NIX_BUILDS.test(program) &&
+				(inWorldHere ||
+					NAMES_WORLD.test(program) ||
+					program.includes(`${world}/`) ||
+					program.includes(`${world}#`))
+			) {
+				return { run: program.trim(), by: "nix" };
+			}
+		}
+	}
+	if (depth >= MOST_SHELLS_DEEP) return undefined;
+	for (const body of shellBodies(command)) {
+		const within = worldBuildWithin(body, where, depth + 1);
+		if (within !== undefined) return within;
+	}
+	return undefined;
+}
 
 /**
  * The machines that send World's builds away: the person's own, where
