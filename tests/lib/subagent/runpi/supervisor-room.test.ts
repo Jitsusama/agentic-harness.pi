@@ -150,6 +150,69 @@ describe("a reviewer asked to run on a room", () => {
 		expect(env.HOME).toBe(process.env.HOME);
 	});
 
+	// The Mac's node reaches no room, so its reviewers go by ssh to a
+	// machine whose node does; that machine's shell reads the node's
+	// command on its input.
+	it("hands a room asked through another machine its command to read, and ssh the keys' agent", async () => {
+		const stateDir = await tempStateDir();
+		const seen = join(stateDir, "seen.json");
+		const ssh = await script(join(stateDir, "ssh"), [
+			`import { readFileSync, writeFileSync } from "node:fs";`,
+			`writeFileSync(${JSON.stringify(seen)}, JSON.stringify({`,
+			"\twords: process.argv.slice(2),",
+			`\tread: readFileSync(0, "utf8"),`,
+			"\tagent: process.env.SSH_AUTH_SOCK,",
+			"}));",
+			...answered("there"),
+		]);
+		const childPath = await script(
+			join(stateDir, "child.mjs"),
+			answered("here"),
+		);
+		await writeFile(join(stateDir, "brief.md"), "the brief");
+		vi.stubEnv("SSH_AUTH_SOCK", "/run/user/1000/agent.sock");
+		let result: Awaited<ReturnType<ReturnType<typeof runChild>>>;
+		try {
+			result = await runChild(
+				childPath,
+				stateDir,
+			)({
+				args: ["--mode", "json", "--no-session", "-p", "@brief.md"],
+				cwd: stateDir,
+				runId: "run",
+				reviewerId: "through",
+				room: {
+					place: {
+						mycelium: "mycelium",
+						realm: "work",
+						machine: "room-1",
+						harnessRoot: "/pkg",
+						through: { ssh, host: "optimus" },
+					},
+					code: { repo: "agentic-harness.pi", commit: "a".repeat(40) },
+				},
+			});
+		} finally {
+			vi.unstubAllEnvs();
+		}
+
+		expectRan(result);
+		expect(result.finalAssistantText).toBe("there");
+		const { words, read, agent } = JSON.parse(await readFile(seen, "utf8"));
+		expect(words).toEqual([
+			"-o",
+			"BatchMode=yes",
+			"-o",
+			"ConnectTimeout=20",
+			"optimus",
+			"sh",
+		]);
+		expect(read).toBe(
+			`exec 'mycelium' '--realm=work' 'run' '--need' 'machine=room-1' '--' 'pi' '--review' '--repo' 'agentic-harness.pi' '--commit' '${"a".repeat(40)}' '--no-session' '--brief-b64' '${Buffer.from("the brief").toString("base64")}' '--mode' 'json' '-p'\n`,
+		);
+		expect(agent).toBe("/run/user/1000/agent.sock");
+	});
+
 	it("fails, never running here, when no room took it and it said nothing", async () => {
 		const { result, here } = await roomRun([
 			`process.stderr.write("no machine has a slot");`,

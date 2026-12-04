@@ -5,10 +5,12 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	MAX_ROOM_BRIEF_BYTES,
-	MAX_THROUGH_COMMAND_BYTES,
 	ROOM_BRIEF_CHUNK,
 	type RoomPlace,
 	roomLaunch,
@@ -182,30 +184,51 @@ describe("a reviewer started on a room through another machine", () => {
 		through: { ssh: "/usr/bin/ssh", host: "optimus" },
 	};
 
-	/** The words a shell reads `command` as, read by a real one. */
-	const readByAShell = (command: string): string[] =>
-		execFileSync(
-			"sh",
-			["-c", `for word in ${command}; do printf '%s\\0' "$word"; done`],
-			{ encoding: "utf8" },
-		)
-			.split("\0")
-			.slice(0, -1);
+	/**
+	 * The words the node's command is started with when a real shell
+	 * reads `script` on its input, as the far machine's does: a stand-in
+	 * for that command, first on PATH, writes each word it was given.
+	 */
+	const startedBy = (script: string): string[] => {
+		const bin = mkdtempSync(join(tmpdir(), "room-through-"));
+		const command = join(bin, "mycelium");
+		writeFileSync(command, "#!/bin/sh\nprintf '%s\\0' \"$@\"\n");
+		chmodSync(command, 0o755);
+		try {
+			return execFileSync("sh", [], {
+				input: script,
+				encoding: "utf8",
+				env: { PATH: `${bin}:${process.env.PATH ?? ""}` },
+				maxBuffer: 8 * MAX_ROOM_BRIEF_BYTES,
+			})
+				.split("\0")
+				.slice(0, -1);
+		} finally {
+			rmSync(bin, { recursive: true, force: true });
+		}
+	};
 
-	it("asks that machine's node by ssh, never prompting, in one command", () => {
+	it("asks that machine for a shell by ssh, never prompting, and hands it the node's command to become", () => {
 		const launch = roomLaunch(through, code, reviewer(), "the brief");
 
 		if (!("args" in launch)) throw new Error(launch.stays);
 		expect(launch.binary).toBe("/usr/bin/ssh");
-		expect(launch.args.slice(0, -1)).toEqual([
+		expect(launch.args).toEqual([
 			"-o",
 			"BatchMode=yes",
 			"-o",
 			"ConnectTimeout=20",
 			"optimus",
+			"sh",
 		]);
-		expect(launch.args.at(-1)).toMatch(
-			/^'mycelium' '--realm=work' 'run' '--need' 'machine=room-1' '--' 'pi' '--review' /,
+		expect(launch.stdin).toMatch(
+			/^exec 'mycelium' '--realm=work' 'run' '--need' 'machine=room-1' '--' 'pi' '--review' .*\n$/s,
+		);
+	});
+
+	it("hands the direct road nothing to read", () => {
+		expect(roomLaunch(place, code, reviewer(), "the brief")).not.toHaveProperty(
+			"stdin",
 		);
 	});
 
@@ -218,10 +241,22 @@ describe("a reviewer started on a room through another machine", () => {
 		const launch = roomLaunch(through, code, reviewer(...hard), "the brief");
 		if (!("args" in launch && "args" in direct)) throw new Error("it stayed");
 
-		expect(readByAShell(launch.args.at(-1) ?? "")).toEqual([
-			"mycelium",
-			...direct.args,
-		]);
+		expect(startedBy(launch.stdin ?? "")).toEqual(direct.args);
+	});
+
+	// sshd hands a command given as words to the account's shell as one
+	// argument, which Linux holds to 128 KiB; read from its input, the
+	// largest brief a room takes still starts.
+	it("carries the largest brief a room takes, past what one argument holds", () => {
+		const brief = "x".repeat(MAX_ROOM_BRIEF_BYTES);
+		const direct = roomLaunch(place, code, reviewer(), brief);
+		const launch = roomLaunch(through, code, reviewer(), brief);
+		if (!("args" in launch && "args" in direct)) throw new Error("it stayed");
+
+		expect(Buffer.byteLength(launch.stdin ?? "")).toBeGreaterThan(
+			MAX_ROOM_BRIEF_BYTES,
+		);
+		expect(startedBy(launch.stdin ?? "")).toEqual(direct.args);
 	});
 
 	it.each(["-oProxyCommand=id", "optimus rm", "joel@optimus", "", "a;b"])(
@@ -238,22 +273,4 @@ describe("a reviewer started on a room through another machine", () => {
 			);
 		},
 	);
-
-	it("stays for a start past what one ssh command carries, and goes under it", () => {
-		// Base64 takes four bytes for three, so this brief alone passes it.
-		const large = "x".repeat(MAX_THROUGH_COMMAND_BYTES);
-		const launch = roomLaunch(through, code, reviewer(), large);
-		expect("stays" in launch && launch.stays).toMatch(
-			/^its start is \d+ bytes, past the 204800 one ssh command carries to optimus$/,
-		);
-		expect(
-			roomLaunch(place, code, reviewer(), large),
-			"the direct road still takes it",
-		).toHaveProperty("binary", "mycelium");
-		const under = roomLaunch(through, code, reviewer(), "x".repeat(124_000));
-		expect(under, "the largest brief of the last sixty").toHaveProperty(
-			"binary",
-			"/usr/bin/ssh",
-		);
-	});
 });

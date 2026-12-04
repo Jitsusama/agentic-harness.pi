@@ -11,8 +11,10 @@
  * optimus, answered "nowhere" for a room by name, and couldn't send a
  * run out over a link optimus had dialled, so a round asked there ran
  * its reviewers on the Mac and waited five minutes on its memory. The
- * same words then go as one command the far shell reads, each word
- * quoted, to that machine's own mycelium.
+ * same words then go to that machine's own mycelium as one command,
+ * each word quoted, which a shell there reads from ssh's input: sshd
+ * hands a command given as words to the account's shell as one
+ * argument, which Linux holds to 128 KiB, under many a round's brief.
  *
  * Pure: it takes the brief's text rather than its path, so what it
  * decides can be tested without a room, a filesystem or a node.
@@ -77,12 +79,10 @@ export interface RoomThrough {
 export const THROUGH_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /**
- * The most bytes of command that go through ssh. ssh sends a command
- * as one packet, which OpenSSH holds to 256 KiB, so a start past this
- * stays rather than ending as a packet the far side drops. The last
- * sixty rounds' briefs ran from 8 to 124 KB, 166 KB as base64.
+ * The shell asked for on the far machine, which reads the command from
+ * its input. By name, as its account's own shell finds it.
  */
-export const MAX_THROUGH_COMMAND_BYTES = 200 * 1024;
+const THROUGH_SHELL = "sh";
 
 /**
  * How long ssh may take to reach the machine, in seconds, so a machine
@@ -100,7 +100,12 @@ export interface RoomCode {
 
 /** A started room reviewer, or why this one stays here. */
 export type RoomLaunch =
-	| { readonly binary: string; readonly args: readonly string[] }
+	| {
+			readonly binary: string;
+			readonly args: readonly string[];
+			/** What the command reads on its input, where it reads any. */
+			readonly stdin?: string;
+	  }
 	| { readonly stays: string };
 
 /**
@@ -236,13 +241,6 @@ export function roomLaunch(
 	if (!THROUGH_HOST.test(host)) {
 		return { stays: `${host} is no host ssh can be given` };
 	}
-	const command = [place.mycelium, ...run].map(quoted).join(" ");
-	const bytes = Buffer.byteLength(command);
-	if (bytes > MAX_THROUGH_COMMAND_BYTES) {
-		return {
-			stays: `its start is ${bytes} bytes, past the ${MAX_THROUGH_COMMAND_BYTES} one ssh command carries to ${host}`,
-		};
-	}
 	return {
 		binary: ssh,
 		args: [
@@ -253,15 +251,17 @@ export function roomLaunch(
 			"-o",
 			`ConnectTimeout=${THROUGH_CONNECT_SECONDS}`,
 			host,
-			command,
+			THROUGH_SHELL,
 		],
+		// The shell becomes the node's command, so its end and its code are
+		// the run's, as on the direct road.
+		stdin: `exec ${[place.mycelium, ...run].map(quoted).join(" ")}\n`,
 	};
 }
 
 /**
- * `word` as one word of a command a shell reads: ssh joins its words
- * with spaces and hands them to the far account's shell, which would
- * split a prompt at its spaces and read its `$` and backticks.
+ * `word` as one word of a command a shell reads, which would split a
+ * prompt at its spaces and read its `$` and backticks.
  */
 function quoted(word: string): string {
 	return `'${word.replaceAll("'", "'\\''")}'`;
