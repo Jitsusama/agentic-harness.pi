@@ -56,7 +56,11 @@ back ask first, and records the rest without stopping the work.
   names one, or to its hosts for an organization's people and
   groups. A project made in a folder, a project's bill linked and
   an organization's role granted on a project are that project's
-  own.
+  own. Six reads there whose words the guard takes for no read
+  elsewhere ask nothing: `scc findings group`, `scc assets
+  group`, `identity groups search` and `preview`, `identity
+  groups memberships check-transitive-membership` and `iam
+  workforce-pools providers keys operations describe`.
 - **Reads the script a command runs:** `bash deploy.sh`,
   `sh -eu FILE`, `source FILE`, `. FILE` and a file run by its
   path, `./deploy.sh`, past `sudo`, `env`, `timeout` and the

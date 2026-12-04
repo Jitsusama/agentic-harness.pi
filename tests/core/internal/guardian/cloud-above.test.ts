@@ -166,6 +166,30 @@ describe("a gcloud change over every project", () => {
 		expect(judge(command)).toBeNull();
 	});
 
+	// The room's door knows each for a read (room-ask-gcloud.ts);
+	// the gate's verbs alone would take them for changes.
+	it.each([
+		"gcloud scc findings group organizations/1 --filter=x",
+		"gcloud beta scc assets group folders/5",
+		"gcloud identity groups search --organization=1 --labels=l",
+		"gcloud identity groups preview --customer=c --query=q",
+		"gcloud identity groups memberships check-transitive-membership --group-email=g@x.com --member-email=a@b.c",
+		"gcloud iam workforce-pools providers keys operations describe o --location=global",
+	])("is none where the call only reads there: `%s`", (command) => {
+		expect(judge(command)).toBeNull();
+	});
+
+	it.each([
+		"gcloud scc findings update-marks organizations/1/sources/2/findings/3 --security-marks=a=b",
+		"gcloud identity groups delete search",
+		"gcloud scc sources group organizations/1",
+	])(
+		"is one still where a word beside such a read is none: `%s`",
+		(command) => {
+			expect(judge(command)?.projects).toEqual(EVERY);
+		},
+	);
+
 	it("keeps the project a call names first among those it reaches", () => {
 		const found = judge(
 			"gcloud logging sinks create s x --organization=1 --project=acme-payments",

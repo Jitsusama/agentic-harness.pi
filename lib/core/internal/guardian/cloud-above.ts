@@ -49,6 +49,26 @@ const GCLOUD_GROUPS_OWN: readonly (readonly string[])[] = [
 	["billing", "projects"],
 ];
 
+/**
+ * gcloud's reads of what stands over a project that the gate's verbs
+ * don't take for reads: a group, and the words of it that only read.
+ * The room's door lets each by (`room-ask-gcloud.ts`), and a read
+ * here changes nothing either.
+ */
+const GCLOUD_READS_ABOVE: readonly (readonly [
+	readonly string[],
+	readonly string[],
+])[] = [
+	[
+		["identity", "groups"],
+		["search", "preview"],
+	],
+	[["identity", "groups", "memberships"], ["check-transitive-membership"]],
+	[["scc", "findings"], ["group"]],
+	[["scc", "assets"], ["group"]],
+	[["iam", "workforce-pools", "providers", "keys", "operations"], ["describe"]],
+];
+
 /** The options by which a gcloud call says what over a project it changes. */
 const GCLOUD_FLAG_ABOVE = /^--(?:organization|folder|billing-account)$/;
 
@@ -78,6 +98,14 @@ function within(
 	return groups.some((group) => group.every((word, at) => verbs[at] === word));
 }
 
+/** Whether `verbs` are a read of what stands over a project. */
+function readsAbove(verbs: readonly string[]): boolean {
+	return GCLOUD_READS_ABOVE.some(
+		([group, reads]) =>
+			within(verbs, [group]) && reads.includes(verbs[group.length] ?? ""),
+	);
+}
+
 /**
  * Whether a gcloud call that is no read stands over every project,
  * by its words as written and `verbs`, its own words past any release
@@ -87,6 +115,7 @@ export function isGcloudAbove(
 	words: readonly string[],
 	verbs: readonly string[],
 ): boolean {
+	if (readsAbove(verbs)) return false;
 	if (within(verbs, GCLOUD_GROUPS_ABOVE)) return true;
 	if (within(verbs, GCLOUD_GROUPS_EITHER)) {
 		const own = words.some(

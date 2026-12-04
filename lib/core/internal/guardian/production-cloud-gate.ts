@@ -520,10 +520,10 @@ function standsAbove(call: CloudCall): boolean {
 	switch (call.program) {
 		case "gcloud": {
 			const path = positionals(call.words, BARE_FLAGS.gcloud);
-			return isGcloudAbove(
-				call.words,
-				path.filter((w) => !GCLOUD_TRACK.test(w)),
-			);
+			// A track is the first word alone: `identity groups preview`
+			// is a read by its last.
+			const track = GCLOUD_TRACK.test(path[0] ?? "") ? 1 : 0;
+			return isGcloudAbove(call.words, path.slice(track));
 		}
 		case "curl":
 			return isHttpAbove(curlWords(call.words));
