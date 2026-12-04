@@ -143,21 +143,26 @@ describe("a session's runs, kept beside its quest's record", () => {
 		expect(logged).toEqual([unkept, unkept]);
 	});
 
-	it("tell the quest's log nothing of a record that may only be read, and a reader that they don't reach it", async () => {
-		mkdirSync(join(questDir, "attachments"));
-		chmodSync(join(questDir, "attachments"), 0o500);
-		const room = besideAs("room-4");
-		try {
-			await room.keep(run("council-1", "a"), ctx);
-		} finally {
-			chmodSync(join(questDir, "attachments"), 0o755);
-		}
+	// Root writes whatever a folder's mode says, so the refusal this test
+	// needs can't be had as root; the builders and CI run it as a user.
+	it.skipIf(process.getuid?.() === 0)(
+		"tell the quest's log nothing of a record that may only be read, and a reader that they don't reach it",
+		async () => {
+			mkdirSync(join(questDir, "attachments"));
+			chmodSync(join(questDir, "attachments"), 0o500);
+			const room = besideAs("room-4");
+			try {
+				await room.keep(run("council-1", "a"), ctx);
+			} finally {
+				chmodSync(join(questDir, "attachments"), 0o755);
+			}
 
-		expect(logged).toEqual([]);
-		expect(await room.unkept(ctx)).toBe(
-			"This machine's runs for this quest are not reaching its record, so its other machines don't see them: the record may only be read on this machine.",
-		);
-	});
+			expect(logged).toEqual([]);
+			expect(await room.unkept(ctx)).toBe(
+				"This machine's runs for this quest are not reaching its record, so its other machines don't see them: the record may only be read on this machine.",
+			);
+		},
+	);
 
 	// The round on #2737, E: nothing a reader asks said that runs
 	// weren't travelling.
