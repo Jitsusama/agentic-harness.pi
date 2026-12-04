@@ -15,6 +15,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { type Steered, steeredFrom } from "../../../../lib/mesh/cell-steer.ts";
 import { HOST_PI_REQUIRED } from "./host-pi.ts";
 import { untilAnswered } from "./hosted-case.ts";
 import type { Seal } from "./seal.ts";
@@ -33,20 +34,16 @@ export interface NodeSession {
 	readonly state: string;
 }
 
-/** What the node answered a steer: that it took it, or why it didn't. */
-export type Steered =
-	| { readonly taken: true }
-	| { readonly taken: false; readonly why: string };
-
 /** A sealed node, what it says, and how to stop it. */
 export interface SealedNode {
 	/** Every session the node knows of, as `mycelium sessions` prints them. */
 	sessions(): Promise<readonly NodeSession[]>;
 	/**
 	 * Steer `text` to the session going by `address`: as the person
-	 * would, or as the asker `from` names. A refusal is the node's answer,
-	 * handed back with its words; before 4 December it was dropped, and a
-	 * case waited out its whole time for a steer the node had refused.
+	 * would, or as the asker `from` names. What the node answered is
+	 * handed back as the harness's own reader reads it, a refusal with
+	 * the node's words; before 4 December it was dropped, and a case
+	 * waited out its whole time for a steer the node had refused.
 	 */
 	steer(address: string, text: string, from?: string): Promise<Steered>;
 	/** Stop the node, as systemd does. */
@@ -126,7 +123,7 @@ export async function startNode(seal: Seal): Promise<SealedNode> {
 	return {
 		sessions,
 		steer: async (address, text, from) =>
-			steeredIn(
+			steeredFrom(
 				await ask(
 					["steer", address],
 					JSON.stringify(from === undefined ? { text } : { text, from }),
@@ -138,17 +135,6 @@ export async function startNode(seal: Seal): Promise<SealedNode> {
 		},
 		errors: () => errors,
 	};
-}
-
-/** What `mycelium steer` printed: the node's Ok, or its Err with why. */
-export function steeredIn(printed: string): Steered {
-	const said: unknown = JSON.parse(printed);
-	if (typeof said === "object" && said !== null) {
-		if ("Ok" in said) return { taken: true };
-		if ("Err" in said && typeof said.Err === "string")
-			return { taken: false, why: said.Err };
-	}
-	throw new Error(`mycelium steer answered neither Ok nor Err: ${printed}`);
 }
 
 /** The sessions in what `mycelium sessions` printed. */
