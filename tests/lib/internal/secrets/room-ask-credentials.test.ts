@@ -112,6 +112,81 @@ describe("a verb that makes a credential and prints it", () => {
 	});
 });
 
+// HBZALA's ruling of 4 December: the write `gh ssh-key add` makes,
+// which is on no list, was let by where `gh api` made it.
+describe("a key or an address put on Joel's own account", () => {
+	it.each([
+		[["gh", "api", "user/keys", "-f", "key=ssh-ed25519 AAAA"], "-f"],
+		[["gh", "api", "-X", "POST", "user/keys"], "-X"],
+		[["gh", "api", "--method=DELETE", "user/keys/12"], "--method"],
+		[["gh", "api", "user/keys?per_page=1", "--input=key.json"], "--input"],
+		[["gh", "api", "user/gpg_keys", "-F", "armored_public_key=@k"], "-F"],
+		[["gh", "api", "user/ssh_signing_keys", "--field=key=x"], "--field"],
+		[
+			["gh", "api", "user/emails", "--raw-field=emails[]=x@example.com"],
+			"--raw-field",
+		],
+	])("is refused where %j writes one", (call, option) => {
+		expect(notAsked(call)?.why).toBe(
+			`its command gives gh api ${call.find((word) => word.startsWith("user/"))} with ${option}, which ${HANDS_BACK}`,
+		);
+	});
+
+	it.each([
+		[["gh", "api", "https://api.github.com/user/keys", "-f", "key=x"]],
+		[["gh", "api", "user//keys", "-f", "key=x"]],
+		[["gh", "api", "user/%6beys", "-f", "key=x"]],
+		[["gh", "api", "USER/KEYS", "-f", "key=x"]],
+		[["gh", "api", "-f", "key=x", "user/keys"]],
+	])("is refused however the address is written: %j", (call) => {
+		expect(notAsked(call)?.why).toContain(HANDS_BACK);
+	});
+
+	it.each([
+		[["gh", "api", "user/keys"]],
+		[["gh", "api", "user/keys", "--paginate", "--jq=.[].title"]],
+		[["gh", "api", "user/emails"]],
+		// Another's keys, which anyone may read, and a repo's own.
+		[["gh", "api", "users/octocat/keys"]],
+		[["gh", "api", "repos/o/r/keys", "-f", "key=ssh-ed25519 AAAA"]],
+		[["gh", "api", "repos/o/r/issues", "-f", "title=user/keys"]],
+	])("is let by where %j only lists them, or names none", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	it.each([
+		[
+			[
+				"gh",
+				"api",
+				"-X",
+				"POST",
+				"repos/o/r/actions/runners/registration-token",
+			],
+		],
+		[["gh", "api", "--method=POST", "orgs/o/actions/runners/remove-token"]],
+		[
+			[
+				"gh",
+				"api",
+				"repos/o/r/actions/runners/generate-jitconfig",
+				"-f",
+				"name=x",
+			],
+		],
+		[["gh", "api", "repos/o/r/actions/runners/registration-token"]],
+	])("is refused where %j asks for a token that registers a runner", (call) => {
+		expect(notAsked(call)?.why).toContain("/actions/runners/");
+		expect(notAsked(call)?.why).toContain(`, which ${HANDS_BACK}`);
+	});
+
+	it("lets a room list a repo's runners", () => {
+		expect(
+			notAsked(["gh", "api", "repos/o/r/actions/runners"]),
+		).toBeUndefined();
+	});
+});
+
 describe("a cluster's secret", () => {
 	const reads = (verb: string, word: string, how = "") =>
 		`its command has kubectl ${verb} a secret of the cluster's (${word})${how}, which ${HANDS_BACK}; a room's ask may create or delete one, or get one with no output option, and has kubectl print no value of one`;

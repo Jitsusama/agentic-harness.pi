@@ -144,14 +144,21 @@ such as `gcloud sql generate-login-token`, `gcloud storage sign-url`
 or `kubectl create token`, the value of a secret printed by kubectl
 or by Secret Manager's `versions access`, where a room may create or
 delete a cluster's secret and list it with no output option, what a
-key opens or signs (`gcloud kms decrypt`, `mac-sign`), a
+key opens or signs (`gcloud kms decrypt`, `mac-sign`), a key or an
+address put on Joel's own account, which signs in as him after the
+ask (`gcloud compute os-login ssh-keys add`, `gh api user/keys` with
+a method or a field, where a call with neither lists them), a key put
+on a service account (`keys upload`), a token that registers a
+runner (`gh api` on `actions/runners/registration-token`), a
 file's object printed whole by kubectl, `kubectl config view` with
 an output option, `kubectl config view
 --raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
 `-d` before its command, an httpie `--session`), changes how it is set up at home (`gcloud config
 set`, `get-credentials`, a `login`, `helm repo add`), runs a
 program the command doesn't show (`helm --post-renderer`, gcloud's
-`--ssh-flag` and words past `--`, `gh pr checkout`, `--web`, a first
+`--ssh-flag` and words past `--`, its `app browse`, `spanner cli`
+and every `compute diagnose` but `export-logs`, `gh pr checkout`,
+`--web`, a first
 word of gh's, kubectl's or helm's that isn't its own, which would run
 an extension or a plugin), opens a port at home on Joel's access
 (`kubectl proxy` and `port-forward`, gcloud's `proxy` and

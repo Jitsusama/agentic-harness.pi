@@ -379,6 +379,27 @@ describe("what a room asks of a listed program", () => {
 			"gcloud iam service-accounts keys run create",
 			HANDS_BACK,
 		],
+		// HBZALA's ruling of 4 December: the room's own key put on a
+		// service account, a browser on Joel's desktop, a database's
+		// own client.
+		[
+			["gcloud", "iam", "service-accounts", "keys", "upload", "k.pem"],
+			"gcloud iam service-accounts keys run upload",
+			HANDS_BACK,
+		],
+		[["gcloud", "app", "browse"], "gcloud app run browse", RUNS],
+		[
+			["gcloud", "app", "services", "browse", "default"],
+			"gcloud app run browse",
+			RUNS,
+		],
+		[["gcloud", "app", "open-console"], "gcloud app run open-console", RUNS],
+		[["gcloud", "spanner", "cli", "db"], "gcloud spanner run cli", RUNS],
+		[
+			["gcloud", "alpha", "spanner", "cli", "db", "--instance=i"],
+			"gcloud spanner run cli",
+			RUNS,
+		],
 		[
 			["kubectl", "create", "token", "default"],
 			"kubectl create run token",
