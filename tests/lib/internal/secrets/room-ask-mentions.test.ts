@@ -274,39 +274,8 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			"folders/1/sinks/s",
 		],
 		[
-			[
-				"gcloud",
-				"asset",
-				"feeds",
-				"delete",
-				"//cloudasset.googleapis.com/organizations/1/feeds/f",
-			],
-			"//cloudasset.googleapis.com/organizations/1/feeds/f",
-		],
-		[
 			["gcloud", "logging", "sinks", "update", "s", "--log-filter=folders/1/x"],
 			"--log-filter=folders/1/x",
-		],
-		// Named by its whole address, which gcloud takes too.
-		[
-			[
-				"gcloud",
-				"logging",
-				"sinks",
-				"delete",
-				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
-			],
-			"https://logging.googleapis.com/v2/organizations/1/sinks/s",
-		],
-		[
-			[
-				"gcloud",
-				"logging",
-				"sinks",
-				"delete",
-				"HTTPS://logging.googleapis.com/v2/folders/1/sinks/s",
-			],
-			"HTTPS://logging.googleapis.com/v2/folders/1/sinks/s",
 		],
 		// Only a role is let by as --role's value, and only there.
 		[
@@ -357,22 +326,6 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			],
 			"organizations/1/sources/2/findings/3",
 		],
-		// One of a list written with commas.
-		[
-			["gcloud", "logging", "sinks", "delete", "a,folders/1/sinks/s"],
-			"a,folders/1/sinks/s",
-		],
-		[
-			[
-				"gcloud",
-				"logging",
-				"sinks",
-				"update",
-				"s",
-				"--description=a,organizations/1",
-			],
-			"--description=a,organizations/1",
-		],
 		// A number, and then what ends a name.
 		[["gcloud", "logging", "sinks", "delete", "folders/5:x"], "folders/5:x"],
 		[
@@ -394,6 +347,10 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		// A folder of the room's own named by a number is written
 		// with ./ first.
 		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
+		[
+			["gcloud", "builds", "submit", "--source=folders/5"],
+			"--source=folders/5",
+		],
 	])(
 		"is refused where %j names what stands over every project and is no read",
 		async (argv, word) => {
@@ -403,21 +360,82 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		},
 	);
 
+	// A list and an address are no file's name, so the way out by
+	// ./ is not said of them (the round on #2808, F6).
 	it.each([
+		// One of a list written with commas.
+		[["gcloud", "logging", "sinks", "delete", "a,folders/1/sinks/s"]],
 		[
-			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=a,organizations/1",
+			],
 		],
 		[
-			"https://compute.googleapis.com/compute/v1/locations/./global//firewallPolicies/1",
+			[
+				"gcloud",
+				"compute",
+				"things",
+				"delete",
+				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"compute",
+				"things",
+				"delete",
+				"https://compute.googleapis.com/compute/v1/locations/./global//firewallPolicies/1",
+			],
+		],
+		// Named by its whole address, which gcloud takes too.
+		[
+			[
+				"gcloud",
+				"asset",
+				"feeds",
+				"delete",
+				"//cloudasset.googleapis.com/organizations/1/feeds/f",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"HTTPS://logging.googleapis.com/v2/folders/1/sinks/s",
+			],
 		],
 		// A line's end in it is no end of the address.
-		["https://logging.googleapis.com/v2/x\n/organizations/1/sinks/s"],
+		[
+			[
+				"gcloud",
+				"compute",
+				"things",
+				"delete",
+				"https://logging.googleapis.com/v2/x\n/organizations/1/sinks/s",
+			],
+		],
 	])(
-		"refuses a gcloud write to %s, which its address names above the project",
-		async (address) => {
-			const argv = ["gcloud", "compute", "things", "delete", address];
+		"refuses the gcloud write %j, and says no way out by a file's name",
+		async (argv) => {
 			expect(await refusal(argv)).toContain(
-				`in a call of gcloud's that is no read, and a write there ${ABOVE}`,
+				`in a call of gcloud's that is no read, and a write there ${ABOVE}, and nothing that may reach production`,
 			);
 		},
 	);
@@ -475,7 +493,8 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"--role=organizations/123/roles/r",
 			],
 		],
-		// Reads the guard takes for none, which a row holds to a read.
+		// Reads the guard takes for none, which a row holds to a read:
+		// `group`, where the two after them read to the guard as well.
 		[["gcloud", "scc", "findings", "group", "organizations/1", "--filter=x"]],
 		[["gcloud", "scc", "assets", "group", "organizations/1"]],
 		[["gcloud", "beta", "scc", "findings", "group", "folders/1"]],
@@ -527,7 +546,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["gcloud", "storage", "cp", "folders/5-a/b", "gs://bucket/"]],
 		// A file of the room's own, written so.
 		[["gcloud", "storage", "cp", "./folders/5", "gs://bucket/x"]],
-		[["gcloud", "builds", "submit", "--source=./organizations/x"]],
+		[["gcloud", "builds", "submit", "--source=./folders/5"]],
 	])(
 		"is let by where %j reads what stands above, or names a project's own thing",
 		async (argv) => {

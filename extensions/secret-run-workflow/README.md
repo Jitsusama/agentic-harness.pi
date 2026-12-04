@@ -174,15 +174,18 @@ tags`, `billing budgets`, `iam workforce-pools` and `identity`
 keep there, each of which a room may list and describe; the rules
 `compute firewall-policies`, `compute org-security-policies` and
 `network-security org-address-groups` keep for an organization; any
-other gcloud call that is no read and names an organization, a
-folder or a billing account at the start of a word or in a whole
-address, an organization's own role granted on one project aside;
-and the same made by its address, where curl, wget, httpie or xh
-sends more than a GET or a HEAD to one of Google's own that names
-an organization, a folder or a billing account before it names a
-project, or to its rules or its people and groups on whichever of
-Google's hosts answers for them, a POST that reads who may reach a
-thing aside) or names
+other gcloud call that is no read and names an organization or a
+folder by its number, or a billing account, at the start of a word,
+or any of the three in a whole address before it names a project;
+the value of `--role` aside, which may be an organization's own
+role, and a call a row holds to a read; and the same made by its
+address, where curl, wget, httpie or xh sends more than a GET or a
+HEAD to one of Google's own that names an organization, a folder or
+a billing account before it names a project, to the rules compute
+keeps for one, to the service that keeps an organization's groups,
+or to its people and groups by their path on any of Google's hosts
+but those that keep objects, a POST that reads who may reach a
+thing aside; what the body of such a call names is not read) or names
 the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
@@ -208,8 +211,12 @@ follows a redirect only with `--proto =https`, wget is written with
 with `--no-netrc` and httpie and xh with `--ignore-netrc` as the
 call's last word, since each signs a call with what home's `.netrc`
 holds for its host, or for any host. None is given a `Host` header,
-which a server may go by whatever host the address names, and curl
-reads no header from a file. kubectl's `-f`, helm's chart and `--repo`, and `gh api`
+which a server may go by whatever host the address names, and none
+asks for another method than the one it sends, by a header, a name
+in the address or data put there, which Google's calls go by on a
+read. curl reads no header from a file, and for curl and wget a
+header's value holds no line's end and a method is one word, since
+each is sent as written. kubectl's `-f`, helm's chart and `--repo`, and `gh api`
 are held to the same wherever a word of theirs holds an address, and
 an image tool to a registry that is none of home's. kubectl, helm
 and gh follow a redirect wherever it leads and can't be told not to,

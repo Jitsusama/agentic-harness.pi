@@ -674,7 +674,12 @@ export function reachesProduction(
 			(call) => call.program === "gcloud" && !call.read,
 		)
 	) {
-		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}; a file of that name is written with ./ before it`;
+		// The way out is said only of a word that may be a file's name:
+		// a list and an address are none (the round on #2808, F6).
+		const file = /,|\/\//.test(above)
+			? ""
+			: "; a file of that name is written with ./ before it";
+		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}${file}`;
 	}
 	const shell = shellUnread(argv, given, listed);
 	if (shell) return `${shell}, so what it would do can't be read`;

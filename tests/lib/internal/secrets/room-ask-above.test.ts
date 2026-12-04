@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { GCLOUD } from "../../../../lib/internal/secrets/room-ask-gcloud.ts";
 import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts";
 
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
@@ -575,4 +576,54 @@ describe("what a room may ask of a listed program above the project", () => {
 			);
 		},
 	);
+});
+
+/**
+ * The words a row above lets by that have no row of their own: each
+ * reads. A word is added here by whoever has read what it does.
+ */
+const READS_ABOVE = [
+	"check-transitive-membership",
+	"describe",
+	"get",
+	"get-effective",
+	"get-iam-policy",
+	"get-membership-graph",
+	"get-parent",
+	"get-project",
+	"group",
+	"list",
+	"list-descendant",
+	"list-effective",
+	"list-marks",
+	"list-references",
+	"list-rules",
+	"preview",
+	"search",
+	"search-transitive-groups",
+	"search-transitive-memberships",
+];
+
+describe("the rows that hold gcloud to reads above the project", () => {
+	// A call a row holds to a word it lets by names nothing to the
+	// name rule (room-ask-gcloud.ts), so a smaller group among those
+	// words with no row of its own would let its every write by (the
+	// round on #2808, F14).
+	it("let by only a word that reads, or a smaller group with a row of its own", () => {
+		const rows = (GCLOUD.held ?? []).filter(
+			(held) => held.why === ABOVE && held.only !== undefined,
+		);
+		const loose = rows.flatMap((row) =>
+			(row.only ?? [])
+				.filter(
+					(word) =>
+						!READS_ABOVE.includes(word) &&
+						!rows.some(
+							(other) => other.at.join(" ") === [...row.at, word].join(" "),
+						),
+				)
+				.map((word) => [...row.at, word].join(" ")),
+		);
+		expect(loose).toEqual([]);
+	});
 });

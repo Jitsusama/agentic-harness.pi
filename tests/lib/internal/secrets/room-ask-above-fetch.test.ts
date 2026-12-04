@@ -22,6 +22,16 @@ function sent(program: string, address: string): string {
 	return `its command has ${program} send more than a read to ${address}, and a write there ${ABOVE}; it is read with no method but GET or HEAD and nothing sent`;
 }
 
+/** What a refusal says of a call that asks for another method by `what`, whatever it shows of it. */
+function asks(program: string, what: string): RegExp {
+	return new RegExp(
+		`^its command gives ${program} ${what} that asks for another method \\(.*\\), which a server may go by whatever method is sent; a room's ask names its method where ${program} takes one, and asks for no other$`,
+		"s",
+	);
+}
+
+const NETRC = ["--max-redirect=0", "--no-netrc"];
+
 describe("what a room may have a fetching program send above the project", () => {
 	it.each([
 		[["curl", "-X", "POST", FOLDER]],
@@ -46,20 +56,149 @@ describe("what a room may have a fetching program send above the project", () =>
 		// `--get` puts data in the address; a form is still sent.
 		[["curl", "-G", "-F", "a=b", FOLDER]],
 		[["curl", "-G", "-d", "a=b", "-X", "POST", FOLDER]],
-		// What --get puts in the address may ask there for another
-		// method, by its words or from a file.
-		[["curl", "-G", "-d", "%24httpMethod=DELETE", FOLDER]],
-		[["curl", "--get", "--data", "a=b&X-HTTP-Method-Override=DELETE", FOLDER]],
-		[["curl", "-G", "--data-urlencode", "_method=delete", FOLDER]],
-		[["curl", "-G", "--data-urlencode", "_method@m.txt", FOLDER]],
-		[["curl", "-G", "-d", "@query.txt", FOLDER]],
-		[["curl", "-G", "--data-binary", "@query.txt", FOLDER]],
-		// Google takes the method a header names for the one sent.
-		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER]],
-		[["curl", "--header", "x-http-method-override:PATCH", FOLDER]],
-		[["curl", "-H", "X-HTTP-Method: DELETE", FOLDER]],
 	])("is refused where %j sends more than a read to a folder", (call) => {
 		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
+	});
+
+	// Google's calls go by a header or a name in the address that
+	// asks for another method than the one sent (HBZALA's measure on
+	// #2808), and the production check reads the call as the read it
+	// is sent as: so it is refused wherever it is sent (the round on
+	// #2808, F17), by each way it reaches the address or the head.
+	it.each([
+		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER], "a header"],
+		[["curl", "--header", "x-http-method-override:PATCH", FOLDER], "a header"],
+		[["curl", "-H", "X-HTTP-Method: DELETE", FOLDER], "a header"],
+		[
+			["curl", "-X", "POST", "-H", "X-HTTP-Method-Override: PUT", FOLDER],
+			"a header",
+		],
+		[
+			["curl", "-H", "x-http-method-override: delete", "https://example.com/x"],
+			"a header",
+		],
+		[
+			["wget", ...NETRC, "--header=X-HTTP-Method-Override: DELETE", FOLDER],
+			"a header",
+		],
+		// What --get puts in the address.
+		[
+			["curl", "-G", "-d", "%24httpMethod=DELETE", FOLDER],
+			"data for its address",
+		],
+		[
+			["curl", "--get", "--data", "a=b&X-HTTP-Method-Override=DELETE", FOLDER],
+			"data for its address",
+		],
+		[
+			["curl", "-G", "--data-urlencode", "_method=delete", FOLDER],
+			"data for its address",
+		],
+		[
+			["curl", "-G", "--data-urlencode", "_method@m.txt", FOLDER],
+			"data for its address",
+		],
+		[
+			[
+				"curl",
+				"-G",
+				"-d",
+				"$httpHeaders=X-HTTP-Method-Override:DELETE",
+				FOLDER,
+			],
+			"data for its address",
+		],
+		// The address as written, and as curl makes it of a list or
+		// a range.
+		[["curl", `${FOLDER}?$httpMethod=DELETE`], "an address"],
+		[["curl", `${FOLDER}?alt=json&X-HTTP-Method-Override=PATCH`], "an address"],
+		[["curl", `${FOLDER}?%24httpMethod=DELETE`], "an address"],
+		[["curl", `${FOLDER}?_method=delete`], "an address"],
+		[
+			["curl", `${FOLDER}?%24httpHeaders=X-HTTP-Method-Override%3ADELETE`],
+			"an address",
+		],
+		[["curl", `${FOLDER}?{_method,x}=delete`], "an address"],
+		[["curl", `${FOLDER}?_metho[d-d]=delete`], "an address"],
+		[["curl", "-X", "POST", `${FOLDER}?_method=delete`], "an address"],
+		// As xh sends it: no tab or line's end.
+		[
+			["xh", "get", `${FOLDER}?_me\tthod=delete`, "--ignore-netrc"],
+			"an address",
+		],
+		// A project's own thing, and another's server.
+		[["curl", `${RESOURCES}/projects/dev-x?$httpMethod=DELETE`], "an address"],
+		[
+			[
+				"curl",
+				"-H",
+				"X-HTTP-Method-Override: DELETE",
+				"https://compute.googleapis.com/compute/v1/projects/dev-x/zones/z/instances/i",
+			],
+			"a header",
+		],
+		[["curl", "https://example.com/x?_method=delete"], "an address"],
+		// httpie and xh: a header, on any line of its word, and what
+		// `==` puts in the address.
+		[
+			[
+				"http",
+				"GET",
+				FOLDER,
+				"X-HTTP-Method-Override:DELETE",
+				"--ignore-netrc",
+			],
+			"a word",
+		],
+		[
+			[
+				"http",
+				"GET",
+				FOLDER,
+				"X-A:b\nX-HTTP-Method-Override:DELETE",
+				"--ignore-netrc",
+			],
+			"a word",
+		],
+		[["http", "GET", FOLDER, "_method==delete", "--ignore-netrc"], "a word"],
+		[["xh", "get", FOLDER, "$httpMethod==DELETE", "--ignore-netrc"], "a word"],
+		[
+			["http", "POST", FOLDER, "X-HTTP-Method-Override:PUT", "--ignore-netrc"],
+			"a word",
+		],
+	])(
+		"refuses %j, which asks for another method than the one it sends",
+		(call, what) => {
+			expect(notAsked(call)?.why).toMatch(asks(call[0] ?? "", what));
+		},
+	);
+
+	it.each([
+		[["curl", "-G", "-d", "@query.txt", FOLDER]],
+		[["curl", "-G", "--data-binary", "@query.txt", FOLDER]],
+	])("refuses %j, whose data for the address is read from a file", (call) => {
+		expect(notAsked(call)?.why).toBe(
+			"its command gives curl data for its address read from a file (@query.txt), which may ask for another method than the one sent; a room's ask names its method where curl takes one, and asks for no other",
+		);
+	});
+
+	it("refuses a read that makes more addresses than are read past its ?", () => {
+		const many = `${FOLDER}?x=${"{a,b}".repeat(9)}`;
+		expect(notAsked(["curl", many])?.why).toMatch(
+			/^its command gives curl an address that makes more than are read past its \? \(.*\), any of which may ask for another method than the one sent; a room's ask names its method where curl takes one, and asks for no other$/s,
+		);
+	});
+
+	it.each([
+		// More than are read, none of them past the ?.
+		[["curl", `${RESOURCES}/folders/x${"{a,b}".repeat(9)}?alt=json`]],
+		[["curl", `https://example.com/items/x${"{a,b}".repeat(9)}`]],
+		// A name that only holds one of the names.
+		[["curl", "https://example.com/x?my_method=delete"]],
+		[["http", "GET", FOLDER, "filter==_method", "--ignore-netrc"]],
+		[["curl", "-H", "X-Method-Used: x", "https://example.com/x"]],
+	])("lets %j by, which asks for no other method", (call) => {
+		expect(notAsked(call)).toBeUndefined();
 	});
 
 	it.each([
@@ -129,9 +268,25 @@ describe("what a room may have a fetching program send above the project", () =>
 		[
 			"https://www.googleapis.com/admin/directory/v1/customer/c/orgunits/projects/x",
 		],
-		// An address that holds a line's end, which curl sends. The
-		// door refuses an ask that holds one before this is asked
-		// (room-ask.ts); the reading stands without it.
+		// The same on a front that carries storage's name, which is
+		// none of the hosts that keep objects (the round on #2808,
+		// F19).
+		["https://content-storage.googleapis.com/v3/folders/1"],
+		["https://storage.clients6.google.com/v3/folders/1"],
+		["https://content-storage.googleapis.com/admin/directory/v1/groups"],
+		// A project named only in what follows the path hides no
+		// organization named after it.
+		[`${RESOURCES}/projects?x=a/projects/y&parent=organizations/1`],
+		// As xh sends it, by the web's rules: a backslash for a
+		// slash, and no tab or line's end (the round on #2808, F2).
+		[`${RESOURCES}\\folders/9`],
+		[`${RESOURCES}/fol\nders/9`],
+		[`${RESOURCES}/fol\tders/9`],
+		["https://www.googleapis.com/upload\\admin/directory/v1/users/u"],
+		// An address that holds a line's end, which curl sends and
+		// the door lets by in a command's word; the two below it the
+		// door refuses first (room-ask.ts), and the reading stands
+		// without it.
 		[`${RESOURCES}/folders/5?x=\n`],
 		[`${RESOURCES}/folders/5?x=\u2028`],
 		[`${RESOURCES}/folders/5\u2029`],
@@ -147,6 +302,9 @@ describe("what a room may have a fetching program send above the project", () =>
 		],
 		[
 			"https://compute.googleapis.com/compute/beta/locations/global/securityPolicies/1/addRule",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies",
 		],
 		[
 			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies?parentId=folders/1",
@@ -179,20 +337,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		);
 	});
 
-	it.each([
-		[`${FOLDER}?$httpMethod=DELETE`],
-		[`${FOLDER}?alt=json&X-HTTP-Method-Override=PATCH`],
-		[`${FOLDER}?%24httpMethod=DELETE`],
-		[`${FOLDER}?_method=delete`],
-	])(
-		"refuses a read of %s, which asks for another method in its address",
-		(address) => {
-			expect(notAsked(["curl", address])?.why).toContain(
-				`and a write there ${ABOVE}`,
-			);
-		},
-	);
-
 	it("refuses a write where one of several addresses stands above", () => {
 		const call = ["curl", "-X", "POST", `${RESOURCES}/projects/dev-x`, FOLDER];
 		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
@@ -216,15 +360,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["wget", "--max-redirect=0", "--no-netrc", "--post-file=p.json", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--body-data={}", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--body-file=p.json", FOLDER]],
-		[
-			[
-				"wget",
-				"--max-redirect=0",
-				"--no-netrc",
-				"--header=X-HTTP-Method-Override: DELETE",
-				FOLDER,
-			],
-		],
 	])("is refused where %j sends more than a read", (call) => {
 		expect(notAsked(call)?.why).toBe(sent("wget", FOLDER));
 	});
@@ -237,16 +372,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["http", FOLDER, "--ignore-netrc"], FOLDER],
 		[["xh", "put", FOLDER, "--ignore-netrc"], FOLDER],
 		[["http", "OPTIONS", FOLDER, "--ignore-netrc"], FOLDER],
-		[
-			[
-				"http",
-				"GET",
-				FOLDER,
-				"X-HTTP-Method-Override:DELETE",
-				"--ignore-netrc",
-			],
-			FOLDER,
-		],
 		[
 			[
 				"https",
@@ -308,8 +433,7 @@ describe("what a room may have a fetching program send above the project", () =>
 			],
 		],
 		[["curl", "-d", "{}", "https://content-x.example.com/v3/folders/1"]],
-		// A method named in the address of a project's own thing.
-		[["curl", `${RESOURCES}/projects/dev-x?$httpMethod=DELETE`]],
+		[["curl", "-d", "{}", "https://content-googleapis.com/v3/folders/1"]],
 		// A service whose name only begins the same.
 		[["curl", "-d", "{}", "https://administration.googleapis.com/v1/x"]],
 		[["curl", "-d", "{}", "https://x.admin.example.com/v1/x"]],

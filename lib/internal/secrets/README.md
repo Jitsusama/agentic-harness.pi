@@ -58,6 +58,11 @@ scrubber, the stored results and the secret-run tool.
   registry that are none of home's (for docker, a registry listed),
   only a listed host where a program follows redirects and hands
   the answer back, and no folder or file of home's.
+- **`room-ask-sends.ts`**: what a fetching program's call sends
+  beyond what its command says: a `Host` header or a header from a
+  file, a line's end in a header, a method of more than a word or one
+  asked for beside the one sent, and a write to Google's own call for
+  what stands over every project.
 - **`room-ask-unlisted.ts`**: the count, kept at home by name, of
   the programs rooms asked for that are on no list.
 - **`room-ask-bounds.ts`**: the two bounds home holds a machine to:
