@@ -180,38 +180,39 @@ describe("an address a room has a program fetch", () => {
 	// wget send what a header's option takes as written: the rest is
 	// a header of its own (the round on #2808, F21).
 	it.each([
-		[
-			["curl", "-H", "X-A: b\nHost: localhost", "https://example.com/list"],
-			"-H",
-		],
-		[
-			[
-				"curl",
-				"-A",
-				"agent\nX-HTTP-Method-Override: DELETE",
-				"https://example.com/x",
-			],
-			"-A",
-		],
-		[
-			["curl", "--referer", "x\nHost: localhost", "https://example.com/x"],
-			"--referer",
-		],
-		[["curl", "-b", "a=b\nHost: localhost", "https://example.com/x"], "-b"],
-		[
-			[
-				"wget",
-				"--no-netrc",
-				"--max-redirect=0",
-				"--user-agent=x\nHost: localhost",
-				"https://example.com/list",
-			],
-			"--user-agent",
-		],
-	])("is refused where %j gives a header a line's end", (call, option) => {
+		["curl", "--header"],
+		["curl", "-H"],
+		["curl", "--user-agent"],
+		["curl", "-A"],
+		["curl", "--referer"],
+		["curl", "-e"],
+		["curl", "--cookie"],
+		["curl", "-b"],
+		["curl", "--range"],
+		["curl", "-r"],
+		["curl", "--oauth2-bearer"],
+		["curl", "--aws-sigv4"],
+		["wget", "--header"],
+		["wget", "--user-agent"],
+		["wget", "-U"],
+		["wget", "--referer"],
+	])("refuses a line's end in what %s's %s takes", (program, option) => {
+		const value = "x\nX-HTTP-Method-Override: DELETE";
+		const call =
+			program === "curl"
+				? ["curl", option, value, "https://example.com/x"]
+				: [
+						"wget",
+						"--no-netrc",
+						"--max-redirect=0",
+						option.startsWith("--")
+							? `${option}=${value}`
+							: `${option}${value}`,
+						"https://example.com/x",
+					];
 		expect(notAsked(call)?.why).toMatch(
 			new RegExp(
-				`^its command gives ${call[0]} a line's end in what ${option} takes \\(.*\\), which is sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+				`^its command gives ${program} a line's end in what ${option} takes \\(.*\\), which is sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
 				"s",
 			),
 		);

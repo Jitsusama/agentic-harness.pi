@@ -156,8 +156,8 @@ const OVERRIDES_IN_ADDRESS = new RegExp(`[?&]${ASKS}=`, "i");
 const OVERRIDES_AS_A_WORD = new RegExp(`^${ASKS}==`, "i");
 
 /**
- * The options whose value curl or wget sends as a line of its own at
- * the head of what it asks: a header, or the method.
+ * The options whose value curl or wget sends as a header of its
+ * own, or within one.
  */
 const SENT_AS_A_LINE: readonly string[] = [
 	"--header",
@@ -173,9 +173,6 @@ const SENT_AS_A_LINE: readonly string[] = [
 	"-r",
 	"--oauth2-bearer",
 	"--aws-sigv4",
-	"--request",
-	"-X",
-	"--method",
 ];
 
 /** The options by which curl sends what `--get` puts in the address instead. */
@@ -262,31 +259,31 @@ function asksAnother(
 	call: Call,
 	addresses: readonly string[],
 ): string | undefined {
-	const unread = addresses.find((one) => asksInAddress(one) === "unread");
+	const unread = addresses.find((each) => asksInAddress(each) === "unread");
 	if (unread !== undefined) {
 		return `an address that makes more than are read past its ? (${said(unread)}), any of which may ask for another method than the one sent`;
 	}
-	const address = addresses.find((one) => asksInAddress(one) === "asks");
+	const address = addresses.find((each) => asksInAddress(each) === "asks");
 	if (address !== undefined) return asked("an address", address);
 	if (one) {
 		const word = call.words.find(
-			(one) =>
-				!addresses.includes(one) &&
-				(OVERRIDES.test(one) || OVERRIDES_AS_A_WORD.test(unescaped(one))),
+			(each) =>
+				!addresses.includes(each) &&
+				(OVERRIDES.test(each) || OVERRIDES_AS_A_WORD.test(unescaped(each))),
 		);
 		return word === undefined ? undefined : asked("a word", word);
 	}
 	const header = call.given
-		.filter((one) => HEADER_BY.includes(one.name))
+		.filter((given) => HEADER_BY.includes(given.name))
 		.map(valueGiven)
-		.find((one) => OVERRIDES.test(one));
+		.find((value) => OVERRIDES.test(value));
 	if (header !== undefined) return asked("a header", header);
 	const inAddress = call.given.some(
-		(one) => one.name === "--get" || one.name === "-G",
+		(given) => given.name === "--get" || given.name === "-G",
 	);
 	const data = inAddress
 		? call.given
-				.filter((one) => DATA.includes(one.name))
+				.filter((given) => DATA.includes(given.name))
 				.map(valueGiven)
 				.find(asksInData)
 		: undefined;
@@ -322,21 +319,21 @@ function headerUnread(
 		return named === undefined ? undefined : hostNamed(named);
 	}
 	const method = call.given
-		.filter((one) => METHOD_BY.includes(one.name))
+		.filter((given) => METHOD_BY.includes(given.name))
 		.map(valueGiven)
-		.find((one) => !/^[a-z]+$/i.test(one));
+		.find((value) => !/^[a-z]+$/i.test(value));
 	if (method !== undefined) {
 		return `a method that is more than a word (${said(method)}), so its address doesn't say what is asked`;
 	}
 	const broken = call.given.find(
-		(one) =>
-			SENT_AS_A_LINE.includes(one.name) && /[\r\n]/.test(valueGiven(one)),
+		(given) =>
+			SENT_AS_A_LINE.includes(given.name) && /[\r\n]/.test(valueGiven(given)),
 	);
 	if (broken !== undefined) {
 		return `a line's end in what ${broken.name} takes (${said(valueGiven(broken))}), which is sent as a header the command doesn't name`;
 	}
 	const headers = call.given
-		.filter((one) => HEADER_BY.includes(one.name))
+		.filter((given) => HEADER_BY.includes(given.name))
 		.map(valueGiven);
 	const named = headers.find((header) => NAMES_A_HOST.test(header));
 	if (named !== undefined) return hostNamed(named);
