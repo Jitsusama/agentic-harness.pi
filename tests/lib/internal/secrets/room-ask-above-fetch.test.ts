@@ -22,13 +22,22 @@ function sent(program: string, address: string): string {
 	return `its command has ${program} send more than a read to ${address}, and a write there ${ABOVE}; it is read with no method but GET or HEAD and nothing sent`;
 }
 
+/** What a refusal says of a call that asks for another method by `what`, whatever it shows of it. */
+function asks(program: string, what: string): RegExp {
+	return new RegExp(
+		`^its command gives ${program} ${what} that asks for another method \\(.*\\), which a server may go by whatever method is sent; a room's ask names its method where ${program} takes one, and asks for no other$`,
+		"s",
+	);
+}
+
+const NETRC = ["--max-redirect=0", "--no-netrc"];
+
 describe("what a room may have a fetching program send above the project", () => {
 	it.each([
 		[["curl", "-X", "POST", FOLDER]],
 		[["curl", "-XPOST", FOLDER]],
 		[["curl", "--request", "DELETE", FOLDER]],
 		[["curl", "-X", "patch", FOLDER]],
-		[["curl", "-X=PUT", FOLDER]],
 		[["curl", "-d", "{}", FOLDER]],
 		[["curl", "-d{}", FOLDER]],
 		[["curl", FOLDER, "--data", "{}"]],
@@ -46,12 +55,289 @@ describe("what a room may have a fetching program send above the project", () =>
 		// `--get` puts data in the address; a form is still sent.
 		[["curl", "-G", "-F", "a=b", FOLDER]],
 		[["curl", "-G", "-d", "a=b", "-X", "POST", FOLDER]],
-		// Google takes the method a header names for the one sent.
-		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER]],
-		[["curl", "--header", "x-http-method-override:PATCH", FOLDER]],
-		[["curl", "-H", "X-HTTP-Method: DELETE", FOLDER]],
 	])("is refused where %j sends more than a read to a folder", (call) => {
 		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
+	});
+
+	// Google's calls go by a header or a name in the address that
+	// asks for another method than the one sent (HBZALA's measure on
+	// #2808), and the production check reads the call as the read it
+	// is sent as: so it is refused wherever it is sent (the round on
+	// #2808, F17), by each way it reaches the address or the head.
+	it.each([
+		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER], "a header"],
+		[["curl", "--header", "x-http-method-override:PATCH", FOLDER], "a header"],
+		[["curl", "-H", "X-HTTP-Method: DELETE", FOLDER], "a header"],
+		[
+			["curl", "-X", "POST", "-H", "X-HTTP-Method-Override: PUT", FOLDER],
+			"a header",
+		],
+		[
+			["curl", "-H", "x-http-method-override: delete", "https://example.com/x"],
+			"a header",
+		],
+		[
+			["wget", ...NETRC, "--header=X-HTTP-Method-Override: DELETE", FOLDER],
+			"a header",
+		],
+		// What --get puts in the address.
+		[
+			["curl", "-G", "-d", "%24httpMethod=DELETE", FOLDER],
+			"data for its address",
+		],
+		[
+			["curl", "--get", "--data", "a=b&X-HTTP-Method-Override=DELETE", FOLDER],
+			"data for its address",
+		],
+		[
+			["curl", "-G", "--data-urlencode", "_method=delete", FOLDER],
+			"data for its address",
+		],
+		[
+			["curl", "-G", "--data-urlencode", "_method@m.txt", FOLDER],
+			"data for its address",
+		],
+		[
+			[
+				"curl",
+				"-G",
+				"-d",
+				"$httpHeaders=X-HTTP-Method-Override:DELETE",
+				FOLDER,
+			],
+			"data for its address",
+		],
+		// The address as written.
+		[["curl", `${FOLDER}?$httpMethod=DELETE`], "an address"],
+		[["curl", `${FOLDER}?alt=json&X-HTTP-Method-Override=PATCH`], "an address"],
+		[["curl", `${FOLDER}?%24httpMethod=DELETE`], "an address"],
+		[["curl", `${FOLDER}?_method=delete`], "an address"],
+		[["curl", `${FOLDER}?a=1;_method=delete`], "an address"],
+		[
+			["curl", "-G", "-d", "a=1;_method=delete", FOLDER],
+			"data for its address",
+		],
+		[
+			["curl", `${FOLDER}?%24httpHeaders=X-HTTP-Method-Override%3ADELETE`],
+			"an address",
+		],
+		// As written, where curl is told to make nothing of it.
+		[["curl", "-g", `${FOLDER}?_method=delete&x={a}`], "an address"],
+		[["curl", "-sg", `${FOLDER}?_method=delete`], "an address"],
+		// curl puts --json's value in the address too.
+		[
+			["curl", "-G", "--json", "%24httpMethod=DELETE", FOLDER],
+			"data for its address",
+		],
+		// And joins --json's pieces with nothing between them, so a
+		// name may be written over two (the third round on #2808).
+		[
+			[
+				"curl",
+				"-G",
+				"--json",
+				"%24httpMe",
+				"--json",
+				"thod=DELETE",
+				`${RESOURCES}/projects/dev-x`,
+			],
+			"data for its address",
+		],
+		[
+			[
+				"curl",
+				"-G",
+				"-d",
+				"a=1&_met",
+				"--json",
+				"hod=delete",
+				"https://example.com/x",
+			],
+			"data for its address",
+		],
+		// A piece is read as if it opened the query too: curl makes
+		// nothing of the ones before it here (HBZALA's measure on
+		// curl 8.23).
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"=",
+				"--json",
+				"%24httpMethod=DELETE",
+				`${RESOURCES}/projects/dev-x`,
+			],
+			"data for its address",
+		],
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"=",
+				"--json",
+				"%24httpMe",
+				"--json",
+				"thod=DELETE",
+				`${RESOURCES}/projects/dev-x`,
+			],
+			"data for its address",
+		],
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"@empty.txt",
+				"--data-urlencode",
+				"=",
+				"--json",
+				"_met",
+				"--json",
+				"hod=delete",
+				"https://example.com/x",
+			],
+			"data for its address",
+		],
+		// And a piece after an & with --json's after it.
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"=",
+				"-d",
+				"_met",
+				"--json",
+				"hod=delete",
+				"https://example.com/x",
+			],
+			"data for its address",
+		],
+		[["curl", "-X", "POST", `${FOLDER}?_method=delete`], "an address"],
+		// A project's own thing, and another's server.
+		[["curl", `${RESOURCES}/projects/dev-x?$httpMethod=DELETE`], "an address"],
+		[
+			[
+				"curl",
+				"-H",
+				"X-HTTP-Method-Override: DELETE",
+				"https://compute.googleapis.com/compute/v1/projects/dev-x/zones/z/instances/i",
+			],
+			"a header",
+		],
+		[["curl", "https://example.com/x?_method=delete"], "an address"],
+		// httpie and xh: a header, on any line of its word, and what
+		// `==` puts in the address.
+		[
+			[
+				"http",
+				"GET",
+				FOLDER,
+				"X-HTTP-Method-Override:DELETE",
+				"--ignore-netrc",
+			],
+			"a header",
+		],
+		[["xh", "get", FOLDER, "x-http-method;", "--ignore-netrc"], "a header"],
+		[["http", "GET", FOLDER, "_method==delete", "--ignore-netrc"], "a word"],
+		[["xh", "get", FOLDER, "$httpMethod==DELETE", "--ignore-netrc"], "a word"],
+		[
+			["http", "POST", FOLDER, "X-HTTP-Method-Override:PUT", "--ignore-netrc"],
+			"a header",
+		],
+	])(
+		"refuses %j, which asks for another method than the one it sends",
+		(call, what) => {
+			expect(notAsked(call)?.why).toMatch(asks(call[0] ?? "", what));
+		},
+	);
+
+	it.each([
+		[["curl", "-G", "-d", "@query.txt", FOLDER]],
+		[["curl", "-G", "--data-binary", "@query.txt", FOLDER]],
+	])("refuses %j, whose data for the address is read from a file", (call) => {
+		expect(notAsked(call)?.why).toBe(
+			"its command gives curl data for its address read from a file (@query.txt), which may ask for another method than the one sent; a room's ask names its method where curl takes one, and asks for no other",
+		);
+	});
+
+	// A body's field of that name is no header, and a field that
+	// names no method asks for none.
+	it.each([
+		[
+			[
+				"http",
+				"POST",
+				`${RESOURCES}/projects/dev-x`,
+				"x-http-method:=1",
+				"--ignore-netrc",
+			],
+		],
+		[
+			[
+				"http",
+				"POST",
+				`${RESOURCES}/projects/dev-x`,
+				"note=_method==x",
+				"--ignore-netrc",
+			],
+		],
+		// curl reads no file for --data-raw, and encodes what the
+		// file it reads for --data-urlencode holds.
+		[["curl", "-G", "--data-raw", "@x", `${RESOURCES}/folders`]],
+		[["curl", "-G", "--data-urlencode", "@q.txt", `${RESOURCES}/folders`]],
+	])("lets %j by, which names no header and no method", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	it("refuses --json's value read from a file for the address", () => {
+		const call = ["curl", "-G", "--json", "@q.json", FOLDER];
+		expect(notAsked(call)?.why).toBe(
+			"its command gives curl data for its address read from a file (@q.json), which may ask for another method than the one sent; a room's ask names its method where curl takes one, and asks for no other",
+		);
+	});
+
+	it("reads an address sent as written for what stands above", () => {
+		const address = `${FOLDER}[]`;
+		const call = ["curl", "--globoff", "-X", "POST", address];
+		expect(notAsked(call)?.why).toBe(sent("curl", address));
+	});
+
+	it.each([
+		// A name that only holds one of the names.
+		[["curl", "https://example.com/x?my_method=delete"]],
+		[["http", "GET", FOLDER, "filter==_method", "--ignore-netrc"]],
+		[["curl", "-H", "X-Method-Used: x", "https://example.com/x"]],
+		// A name written over two pieces with --json's between
+		// them and an & before the last is none.
+		[
+			[
+				"curl",
+				"-G",
+				"--json",
+				"%24httpMe",
+				"-d",
+				"thod=DELETE",
+				"https://example.com/x",
+			],
+		],
+		// curl joins -d's pieces with an &, so a name written over
+		// two of them is none.
+		[
+			[
+				"curl",
+				"-G",
+				"-d",
+				"%24httpMe",
+				"-d",
+				"thod=DELETE",
+				"https://example.com/x",
+			],
+		],
+	])("lets %j by, which asks for no other method", (call) => {
+		expect(notAsked(call)).toBeUndefined();
 	});
 
 	it.each([
@@ -63,9 +349,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		// Read as the server reads it: a letter by its number, any case.
 		[`${RESOURCES}/%6frganizations/1:setIamPolicy`],
 		[`${RESOURCES}/ORGANIZATIONS/1:setIamPolicy`],
-		// And in each address curl makes of a list or a range.
-		[`${RESOURCES}/{organizations,x}/1:setIamPolicy`],
-		[`${RESOURCES}/organization[r-t]/1:setIamPolicy`],
 		// The host however it is written.
 		["https://CloudResourceManager.GoogleAPIs.com/v3/organizations/1"],
 		["https://cloudresourcemanager.googleapis.com./v3/organizations/1"],
@@ -88,12 +371,96 @@ describe("what a room may have a fetching program send above the project", () =>
 		[
 			"https://admin.googleapis.com/admin/directory/v1/customer/c/roleassignments",
 		],
-		// A read by POST is one only where the path ends in it.
+		// The same call behind another of Google's fronts.
+		["https://cloudresourcemanager.clients6.google.com/v3/folders/1"],
+		["https://clients6.google.com/v3/organizations/1"],
+		["https://content-cloudresourcemanager.googleapis.com/v3/folders/1"],
+		["https://content-cloudidentity.googleapis.com/v1/groups/1/memberships"],
+		["https://admin.clients6.google.com/admin/directory/v1/groups"],
+		// Who may join a group, and what binds a tag to a thing.
+		["https://groupssettings.googleapis.com/groups/v1/groups/g@example.com"],
+		["https://www.googleapis.com/groups/v1/groups/g@example.com"],
+		[`${RESOURCES}/tagBindings`],
+		[`${RESOURCES}/tagHolds`],
+		// A service whose every write stands above, behind any front.
+		["https://cloudidentity.mtls.googleapis.com/v1/groups/x"],
+		["https://admin.mtls.googleapis.com/x"],
+		["https://cloudidentity.us-central1.rep.googleapis.com/v1/groups/x"],
+		["https://cloudidentity-ep.p.googleapis.com/v1/groups/x"],
+		["https://content-admin.mtls.googleapis.com/x"],
+		["https://admin.clients6.google.com/x"],
+		// The same people and groups by Google's older address.
+		["https://www.googleapis.com/admin/directory/v1/groups"],
+		["https://WWW.googleapis.com//ADMIN/directory/v1/users/u"],
+		["https://www.googleapis.com/./admin/directory/v1/groups"],
+		["https://www.googleapis.com/%61dmin/reports/v1/x"],
+		["https://www.googleapis.com/batch/admin/directory_v1"],
+		["https://www.googleapis.com/upload/admin/directory/v1/users/u/photos"],
+		["https://content.googleapis.com/admin/directory/v1/groups"],
+		["https://content-admin.googleapis.com/admin/directory/v1/groups"],
+		["https://googleapis.com/admin/directory/v1/groups"],
+		["https://run.googleapis.com/admin/v1/x"],
+		// A part of the organization that someone named projects.
+		[
+			"https://www.googleapis.com/admin/directory/v1/customer/c/orgunits/projects/x",
+		],
+		// The same on a front that carries storage's name, which is
+		// none of the hosts that keep objects (the round on #2808,
+		// F19).
+		["https://content-storage.googleapis.com/v3/folders/1"],
+		["https://storage.clients6.google.com/v3/folders/1"],
+		["https://content-storage.googleapis.com/admin/directory/v1/groups"],
+		// A project named only in what follows the path hides no
+		// organization named after it.
+		[`${RESOURCES}/projects?x=a/projects/y&parent=organizations/1`],
+		// As xh sends it, by the web's rules: a backslash for a
+		// slash (the round on #2808, F2).
+		[`${RESOURCES}\\folders/9`],
+		["https://www.googleapis.com/upload\\admin/directory/v1/users/u"],
+		// A mark that ends a line is no end of the address. The door
+		// refuses an ask that holds one first (room-ask.ts), and the
+		// reading stands without it.
+		[`${RESOURCES}/folders/5?x=\u2028`],
+		[`${RESOURCES}/folders/5\u2029`],
+		["https://admin.googleapis.com/admin/directory/v1/groups\u2028"],
+		["https://www.googleapis.com/admin/\u2029directory/v1/groups"],
+		// The rules compute keeps for an organization or a folder,
+		// which its address names by a number alone.
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1/addRule",
+		],
+		[
+			"https://compute.googleapis.com/compute/beta/locations/global/securityPolicies/1/addRule",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies?parentId=folders/1",
+		],
+		// As curl sends them: /./ taken out, and // as one.
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/./firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations//global/firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/%2e/global/.//firewallPolicies/1",
+		],
+		// A read by POST is one only where the path ends in it, and
+		// holds nothing no address of Google's does.
+		[`${RESOURCES}/organizations/1 :getIamPolicy`],
+		[`${RESOURCES}/organizations/1%20:getIamPolicy`],
+		[`${RESOURCES}/organizations/1%09:getIamPolicy`],
+		[`${RESOURCES}/organizations/1%00:testIamPermissions`],
 		[`${RESOURCES}/organizations/1:setIamPolicy?x=:getIamPolicy`],
 		[`${RESOURCES}/organizations/1:setIamPolicy#:getIamPolicy`],
 		[`${RESOURCES}/organizations/1:setIamPolicy%23:getIamPolicy`],
 		[`${RESOURCES}/organizations/1:setIamPolicy%3F:testIamPermissions`],
-		[`${RESOURCES}/organizations/1{:getIamPolicy,:setIamPolicy}`],
 		[`${RESOURCES}/organizations/1:getIamPolicy/x`],
 	])("is refused where curl writes to %s", (address) => {
 		expect(notAsked(["curl", "-X", "POST", address])?.why).toContain(
@@ -111,28 +478,12 @@ describe("what a room may have a fetching program send above the project", () =>
 		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
 	});
 
-	it("takes an address that makes more than are read for one above", () => {
-		const many = `${RESOURCES}/x${"{a,b}".repeat(9)}`;
-		expect(notAsked(["curl", "-X", "POST", many])?.why).toContain(
-			`and a write there ${ABOVE}`,
-		);
-	});
-
 	it.each([
 		[["wget", "--max-redirect=0", "--no-netrc", "--method=POST", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--post-data={}", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--post-file=p.json", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--body-data={}", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--body-file=p.json", FOLDER]],
-		[
-			[
-				"wget",
-				"--max-redirect=0",
-				"--no-netrc",
-				"--header=X-HTTP-Method-Override: DELETE",
-				FOLDER,
-			],
-		],
 	])("is refused where %j sends more than a read", (call) => {
 		expect(notAsked(call)?.why).toBe(sent("wget", FOLDER));
 	});
@@ -145,16 +496,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["http", FOLDER, "--ignore-netrc"], FOLDER],
 		[["xh", "put", FOLDER, "--ignore-netrc"], FOLDER],
 		[["http", "OPTIONS", FOLDER, "--ignore-netrc"], FOLDER],
-		[
-			[
-				"http",
-				"GET",
-				FOLDER,
-				"X-HTTP-Method-Override:DELETE",
-				"--ignore-netrc",
-			],
-			FOLDER,
-		],
 		[
 			[
 				"https",
@@ -190,6 +531,39 @@ describe("what a room may have a fetching program send above the project", () =>
 			],
 		],
 		[["curl", "https://admin.googleapis.com/admin/directory/v1/groups"]],
+		[["curl", "https://www.googleapis.com/admin/directory/v1/groups"]],
+		[
+			[
+				"curl",
+				"-X",
+				"POST",
+				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1:getIamPolicy",
+			],
+		],
+		[
+			[
+				"curl",
+				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+			],
+		],
+		// Another of Google's fronts, read; and a host that only looks one.
+		[["curl", "https://cloudresourcemanager.clients6.google.com/v3/folders/1"]],
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				"https://clients6.google.com.example.com/v3/folders/1",
+			],
+		],
+		[["curl", "-d", "{}", "https://content-x.example.com/v3/folders/1"]],
+		[["curl", "-d", "{}", "https://content-googleapis.com/v3/folders/1"]],
+		// A service whose name only begins the same.
+		[["curl", "-d", "{}", "https://administration.googleapis.com/v1/x"]],
+		[["curl", "-d", "{}", "https://x.admin.example.com/v1/x"]],
+		// What --get puts in the address, asking for nothing.
+		[["curl", "-G", "-d", "filter=httpMethod=x", FOLDER]],
+		[["curl", "-G", "-d", "x_method=1", FOLDER]],
 		// A read of what stands above, however it is written.
 		[["curl", FOLDER]],
 		[["curl", "-X", "GET", FOLDER]],
@@ -200,6 +574,10 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "--get", "--data-urlencode", "query=x", `${RESOURCES}/folders`]],
 		[["wget", "--max-redirect=0", "--no-netrc", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--method=GET", FOLDER]],
+		// wget's -T is how long it waits, where curl's sends a file.
+		[["wget", "--max-redirect=0", "--no-netrc", "-T", "5", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "-T5", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--timeout=5", FOLDER]],
 		[["http", "GET", FOLDER, "--ignore-netrc"]],
 		[["xh", "head", FOLDER, "--ignore-netrc"]],
 		[
@@ -239,6 +617,35 @@ describe("what a room may have a fetching program send above the project", () =>
 				"https://storage.googleapis.com/storage/v1/b/x/folders",
 			],
 		],
+		// A project's own rules, and what else the older address serves.
+		[
+			[
+				"curl",
+				"-X",
+				"DELETE",
+				"https://compute.googleapis.com/compute/v1/projects/dev-x/global/firewallPolicies/p",
+			],
+		],
+		[["curl", "-d", "{}", "https://www.googleapis.com/administer/x"]],
+		[["curl", "-d", "{}", "https://run.googleapis.com/v2/admin/x"]],
+		// How a project's people sign in, which names the project.
+		[
+			[
+				"curl",
+				"-X",
+				"PATCH",
+				"https://identitytoolkit.googleapis.com/admin/v2/projects/dev-x/config",
+			],
+		],
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				"https://example.googleapis.com/v1/projects/dev-x/locations/global/firewallPolicies/p",
+			],
+		],
+		[["curl", "-d", "{}", "https://www.googleapis.com/storage/v1/b/x/o"]],
 		// A word that holds the name is not the name.
 		[["curl", "-d", "{}", "https://run.googleapis.com/v2/myfolders/x"]],
 		// Another host's organizations are no part of Google's cloud.

@@ -29,9 +29,8 @@
  * what a program reaches by Joel's own settings.
  */
 
-import { madeFrom } from "./room-ask-built.ts";
-import { ABOVE, unescaped } from "./room-ask-held.ts";
 import { type Call, type Options, said } from "./room-ask-options.ts";
+import { hostOf, isAmong, sendsUnread } from "./room-ask-sends.ts";
 
 /** What a listed program reaches by its words. */
 export interface Reach {
@@ -115,147 +114,6 @@ const DOCKER_REACHES: readonly string[] = [
 	"registry.gitlab.com",
 ];
 
-/** Google's hosts for its cloud's own calls. */
-const GOOGLE_APIS: readonly string[] = ["googleapis.com", "*.googleapis.com"];
-
-/** Those of them whose every write is to what stands over every project: the organization's groups, people and roles. */
-const ABOVE_WHOLE: readonly string[] = [
-	"cloudidentity.googleapis.com",
-	"admin.googleapis.com",
-];
-
-/**
- * How a path ends where Google reads with a POST: who may reach a
- * thing, and what the caller may do to it.
- */
-const READS_BY_POST = /:(?:getIamPolicy|testIamPermissions)$/;
-
-/**
- * Those of them that keep objects, whose names are whatever a person
- * called them (`b/x/o/folders/y`), and nothing over a project.
- */
-const KEEPS_OBJECTS: readonly string[] = [
-	"storage.googleapis.com",
-	"*.storage.googleapis.com",
-];
-
-/**
- * How an address names what stands over every project, in its path or
- * in what follows it (`?parent=organizations/1`): an organization, a
- * folder or a billing account, and what gcloud's smaller groups keep
- * there (room-ask-gcloud.ts): a tag's key or value, a pool of people
- * from outside, an access policy.
- */
-const NAMES_ABOVE =
-	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
-
-/** Where a path goes on to name one project, and what follows is that project's. */
-const IN_A_PROJECT = /\/projects\/[^/?#]/i;
-
-/** A method that reads. */
-const READS = /^(?:get|head)$/i;
-
-/** The options by which curl and wget name a call's method. */
-const METHOD_BY: readonly string[] = ["--request", "-X", "--method"];
-
-/** The options by which curl and wget give a header. */
-const HEADER_BY: readonly string[] = ["--header", "-H"];
-
-/** A header by which Google's calls take another method than the one sent. */
-const OVERRIDES = /^\s*x-(?:http-)?method(?:-override)?\s*[:;]/i;
-
-/** The options by which curl sends what `--get` puts in the address instead. */
-const DATA: readonly string[] = [
-	"--data",
-	"-d",
-	"--data-raw",
-	"--data-binary",
-	"--data-urlencode",
-	"--data-ascii",
-];
-
-/** The options by which curl and wget send more than a read, however else the call is written. */
-const SENDS: readonly string[] = [
-	"--json",
-	"--form",
-	"-F",
-	"--form-string",
-	"--upload-file",
-	"-T",
-	"--post-data",
-	"--post-file",
-	"--body-data",
-	"--body-file",
-];
-
-/** An option's value, past the `=` a short one may be written with (`-R=o/r`). */
-function valueGiven(one: { name: string; value?: string }): string {
-	const value = one.value ?? "";
-	return one.name.startsWith("--") ? value : value.replace(/^=/, "");
-}
-
-/**
- * Whether a fetching program's call is more than a read: a method
- * other than GET or HEAD, by its option or by a header that has
- * Google take another, or a body. curl's `--get` puts its data in the
- * address, which is a read. httpie and xh choose POST by themselves
- * where anything is sent, a piped input among it, so for them only a
- * call that writes GET or HEAD before its address reads.
- */
-function writes(listed: Reach, call: Call): boolean {
-	if (listed.fetches === "one") {
-		const [first, second] = call.words;
-		return (
-			!(second !== undefined && READS.test(first ?? "")) ||
-			call.words.some((word) => OVERRIDES.test(word))
-		);
-	}
-	const inAddress = call.given.some(
-		(one) => one.name === "--get" || one.name === "-G",
-	);
-	return call.given.some(
-		(one) =>
-			SENDS.includes(one.name) ||
-			(!inAddress && DATA.includes(one.name)) ||
-			(METHOD_BY.includes(one.name) && !READS.test(valueGiven(one))) ||
-			(HEADER_BY.includes(one.name) && OVERRIDES.test(valueGiven(one))),
-	);
-}
-
-/**
- * Whether `address` is one of Google's that names what stands over
- * every project, in any address curl would make of its lists and
- * ranges; one that makes more than are read is taken as naming it. A
- * name is read as the server reads it, each `%XX` as its letter, and
- * only before the path names a project: `projects/x/locations/y/folders/z`
- * is that project's.
- */
-function namesAbove(address: string): boolean {
-	const made = madeFrom(address);
-	if (made === undefined) return true;
-	return made.some((one) => {
-		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/i.exec(one);
-		const host = parts?.[1] ?? "";
-		if (!isAmong(host, GOOGLE_APIS) || isAmong(host, KEEPS_OBJECTS)) {
-			return false;
-		}
-		const named = unescaped(parts?.[2] ?? "");
-		if (READS_BY_POST.test(named.replace(/[?#].*$/s, ""))) return false;
-		if (isAmong(host, ABOVE_WHOLE)) return true;
-		const within = IN_A_PROJECT.exec(named);
-		return NAMES_ABOVE.test(within ? named.slice(0, within.index) : named);
-	});
-}
-
-/** The host `authority` names: past any name before `@`, with no port, in small letters. */
-function hostOf(authority: string): string {
-	return authority
-		.slice(authority.lastIndexOf("@") + 1)
-		.replace(/:\d*$/, "")
-		.replace(/\.$/, "")
-		.toLowerCase();
-}
-
 /**
  * Whether `address` is one a room's ask may reach: https, written out
  * where `schemed`, to a host named with a dot that is none of home's.
@@ -279,14 +137,6 @@ function isAway(authority: string): boolean {
 	if (/[\s\\]/.test(authority)) return false;
 	const host = hostOf(authority);
 	return HOST.test(host) && !AT_HOME.test(host) && !NUMBERED.test(host);
-}
-
-/** Whether the host `authority` names is among `names`, one written `*.` standing for every name under it. */
-function isAmong(authority: string, names: readonly string[]): boolean {
-	const host = hostOf(authority);
-	return names.some((name) =>
-		name.startsWith("*.") ? host.endsWith(name.slice(1)) : host === name,
-	);
 }
 
 /** The host and port an address written with its scheme names. */
@@ -451,6 +301,12 @@ function registriesBeyond(
 		: `its command has ${program} reach the registry ${said(unlisted)}, which isn't among those a room may ask ${program} for (${DOCKER_REACHES.join(", ")}): its daemon speaks in the clear to a name that leads to this machine; one is added by a word in lib/internal/secrets/room-ask-reaches.ts`;
 }
 
+/** An option's value, past the `=` a short one may be written with (`-R=o/r`). */
+function valueGiven(one: { name: string; value?: string }): string {
+	const value = one.value ?? "";
+	return one.name.startsWith("--") ? value : value.replace(/^=/, "");
+}
+
 /**
  * Why a call of `program`'s, read by its options, reaches or reads
  * what a room's ask may not, or nothing.
@@ -483,18 +339,10 @@ export function reaches(
 	if (beyond !== undefined) {
 		return `its command has ${program} reach ${said(beyond)}, and ${REACHES_ONLY}${schemed ? ", written with its https://" : ""}`;
 	}
-	// A write to Google's own call for an organization, a folder or a
-	// billing account holds every project and names none (HBZALA's
-	// ruling on the round on #2801, F): the grant gcloud is refused,
-	// made by its address. What a body names is not read: a call that
-	// makes a project under an organization names it there.
-	const above =
-		listed.fetches && writes(listed, call)
-			? addresses.find(namesAbove)
-			: undefined;
-	if (above !== undefined) {
-		return `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; it is read with ${listed.fetches === "one" ? "GET or HEAD written before its address" : "no method but GET or HEAD and nothing sent"}`;
-	}
+	const sent = listed.fetches
+		? sendsUnread(program, listed.fetches === "one", call, addresses)
+		: undefined;
+	if (sent !== undefined) return sent;
 	const { hosts } = options;
 	const only =
 		hosts === undefined

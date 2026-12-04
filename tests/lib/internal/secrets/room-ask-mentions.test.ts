@@ -14,6 +14,7 @@ import {
 	type Filing,
 	fileRoomAsk,
 } from "../../../../lib/internal/secrets/room-ask.ts";
+import { namedAbove } from "../../../../lib/internal/secrets/room-ask-gcloud.ts";
 
 /** What an ask is refused with once the guard has let it by: no daemon is here to answer. */
 const LET_BY =
@@ -273,6 +274,127 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			"folders/1/sinks/s",
 		],
 		[
+			["gcloud", "logging", "sinks", "update", "s", "--log-filter=folders/1/x"],
+			"--log-filter=folders/1/x",
+		],
+		// Only a role is let by as --role's value, and only there.
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=folders/1/roles/r",
+			],
+			"--role=folders/1/roles/r",
+		],
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=organizations/1/roles/r/x",
+			],
+			"--role=organizations/1/roles/r/x",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1/roles/r"],
+			"organizations/1/roles/r",
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=organizations/1/roles/r",
+			],
+			"--description=organizations/1/roles/r",
+		],
+		// A row's reads are no cover for the group's other words.
+		[
+			[
+				"gcloud",
+				"scc",
+				"findings",
+				"update-marks",
+				"organizations/1/sources/2/findings/3",
+			],
+			"organizations/1/sources/2/findings/3",
+		],
+		// A number, and then what ends a name.
+		[["gcloud", "logging", "sinks", "delete", "folders/5:x"], "folders/5:x"],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1?x"],
+			"organizations/1?x",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1#x"],
+			"organizations/1#x",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1 "],
+			"organizations/1 ",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "folders/1\n/sinks/s"],
+			"folders/1\n/sinks/s",
+		],
+		// A folder of the room's own named by a number is written
+		// with ./ first.
+		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
+		[
+			["gcloud", "builds", "submit", "--source=folders/5"],
+			"--source=folders/5",
+		],
+	])(
+		"is refused where %j names what stands over every project and is no read",
+		async (argv, word) => {
+			expect(await refusal(argv)).toContain(
+				`its command names ${word} in a call of gcloud's that is no read, and a write there ${ABOVE}; a file of that name is written with ./ before it`,
+			);
+		},
+	);
+
+	// A list and an address are no file's name, so the way out by
+	// ./ is not said of them (the round on #2808, F6).
+	it.each([
+		// One of a list written with commas.
+		[["gcloud", "logging", "sinks", "delete", "a,folders/1/sinks/s"]],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=a,organizations/1",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"compute",
+				"things",
+				"delete",
+				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"compute",
+				"things",
+				"delete",
+				"https://compute.googleapis.com/compute/v1/locations/./global//firewallPolicies/1",
+			],
+		],
+		// Named by its whole address, which gcloud takes too.
+		[
 			[
 				"gcloud",
 				"asset",
@@ -280,20 +402,69 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"delete",
 				"//cloudasset.googleapis.com/organizations/1/feeds/f",
 			],
-			"//cloudasset.googleapis.com/organizations/1/feeds/f",
 		],
 		[
-			["gcloud", "logging", "sinks", "update", "s", "--log-filter=folders/1/x"],
-			"--log-filter=folders/1/x",
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"HTTPS://logging.googleapis.com/v2/folders/1/sinks/s",
+			],
+		],
+		// A line's end in it is no end of the address.
+		[
+			[
+				"gcloud",
+				"compute",
+				"things",
+				"delete",
+				"https://logging.googleapis.com/v2/x\n/organizations/1/sinks/s",
+			],
 		],
 	])(
-		"is refused where %j names what stands over every project and is no read",
-		async (argv, word) => {
+		"refuses the gcloud write %j, and says no way out by a file's name",
+		async (argv) => {
 			expect(await refusal(argv)).toContain(
-				`its command names ${word} in a call of gcloud's that is no read, and a write there ${ABOVE}`,
+				`in a call of gcloud's that is no read, and a write there ${ABOVE}, and nothing that may reach production`,
 			);
 		},
 	);
+
+	// The door refuses an ask that holds such a character before any
+	// of this is asked; the reading stands without it.
+	it.each([
+		[
+			"https://compute.googleapis.com/v1/x\u2028/locations/global/firewallPolicies/1",
+		],
+		["https://logging.googleapis.com/v2/x\u2029/organizations/1/sinks/s"],
+	])("reads an address past a line's end in it: %j", (address) => {
+		expect(namedAbove(["gcloud", "x", "delete", address])).toBe(address);
+	});
+
+	it("says an organization's role written apart from --role is an option apart", async () => {
+		const argv = [
+			"gcloud",
+			"projects",
+			"add-iam-policy-binding",
+			"dev-x",
+			"--member=user:a@b.c",
+			"--role",
+			"organizations/1/roles/r",
+		];
+		expect(await refusal(argv)).toContain(
+			"its command writes an option apart from its value in gcloud's call",
+		);
+	});
 
 	it.each([
 		[["gcloud", "logging", "sinks", "describe", "organizations/1/sinks/s"]],
@@ -311,6 +482,71 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["gcloud", "storage", "cp", "x.txt", "gs://bucket/folders/y"]],
 		[["gcloud", "storage", "rm", "gs://bucket/organizations/1"]],
 		[["gcloud", "logging", "sinks", "delete", "projects/dev-x/sinks/folders"]],
+		// An organization's own role, granted on one project.
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=organizations/123/roles/r",
+			],
+		],
+		// Reads the guard takes for none, which a row holds to a read:
+		// `group`, where the two after them read to the guard as well.
+		[["gcloud", "scc", "findings", "group", "organizations/1", "--filter=x"]],
+		[["gcloud", "scc", "assets", "group", "organizations/1"]],
+		[["gcloud", "beta", "scc", "findings", "group", "folders/1"]],
+		[
+			[
+				"gcloud",
+				"scc",
+				"findings",
+				"list-marks",
+				"organizations/1/sources/2/findings/3",
+			],
+		],
+		[["gcloud", "scc", "muteconfigs", "get", "organizations/1/muteConfigs/m"]],
+		// A whole address that names a project first, or is read.
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"https://logging.googleapis.com/v2/projects/dev-x/sinks/folders/s",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"compute",
+				"network-firewall-policies",
+				"delete",
+				"https://compute.googleapis.com/compute/v1/projects/dev-x/global/firewallPolicies/p",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"describe",
+				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
+			],
+		],
+		// A folder of the room's own: no number names it.
+		[["gcloud", "storage", "cp", "folders/a.txt", "gs://bucket/"]],
+		[["gcloud", "builds", "submit", "folders/app"]],
+		[["gcloud", "functions", "deploy", "fn", "--source=Folders/fn"]],
+		[["gcloud", "builds", "submit", "--source=organizations/x"]],
+		[["gcloud", "storage", "cp", "folders/5x/a", "gs://bucket/"]],
+		[["gcloud", "storage", "cp", "folders/5.txt", "gs://bucket/"]],
+		[["gcloud", "storage", "cp", "folders/5-a/b", "gs://bucket/"]],
+		// A file of the room's own, written so.
+		[["gcloud", "storage", "cp", "./folders/5", "gs://bucket/x"]],
+		[["gcloud", "builds", "submit", "--source=./folders/5"]],
 	])(
 		"is let by where %j reads what stands above, or names a project's own thing",
 		async (argv) => {
