@@ -12,7 +12,9 @@ One tool, `quest`, with action verbs. Every verb below is
 shipped and tested.
 
 - **Lifecycle**: `create`, `load`, `unload`, `show`, `list`,
-  `tree`, `expand`, `reopen`, `reclassify`.
+  `tree`, `expand`, `reopen`, `reclassify`. `reopen` returns a
+  concluded or retired quest to active: the loaded one, or with an
+  `id` another where it lies, the session staying on its own.
 - **Document stage**: `think`, `draft`, `build`,
   `conclude`, `retire`, `focus`, `unfocus`. `draft` accepts a
   `kind` override to correct a document kind before its id is
