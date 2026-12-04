@@ -260,9 +260,13 @@ describe("this session's peer", () => {
 
 		expect(localPeer(at).usage).toEqual(usage);
 
-		// Past midnight today's counts start afresh, keeping only a last call.
+		// Past midnight today's counts start afresh, keeping only a last
+		// call, and say they began at this start, not with the day.
 		clock = Date.parse("2026-11-07T00:01:00");
-		expect(localPeer(at).usage).toEqual(noUsage("2026-11-07"));
+		expect(localPeer(at).usage).toEqual({
+			...noUsage("2026-11-07"),
+			since: new Date(clock).toISOString(),
+		});
 	});
 
 	it("says the jobs it waits on at once, leaves them out while none runs, and carries none into its next start", () => {

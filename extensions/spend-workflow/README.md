@@ -246,13 +246,32 @@ query reads them from the `spend_elsewhere` view.
   its turns were made, so the turns of that day this machine's logs
   hold are taken off as it is read: one that moved away part way
   through a day keeps what it made elsewhere, and one whose log has
-  since come here is counted from the log. A presence doesn't say its
-  machine's time zone, so the turns taken off run from as early as
-  that day could have begun, and at most 25 hours before the session's
-  last turn, to that last turn. That errs low: turns made here late on
-  the day before can be taken off a day then worked elsewhere.
+  since come here is counted from the log. A session says when its
+  count for the day began (`since`, beside `day`), so the turns taken
+  off run from that moment to its last turn: the day's start on its
+  own clock, or, for a session carried in with another day's count,
+  the moment it was carried in, since what it made before that is in
+  the count of the machine it left.
+- A session of a version before `since` says only the date, and a
+  presence names no time zone. Its turns taken off run from as early
+  as that day could have begun on any clock, and at most 25 hours
+  before its last turn. That errs low: turns made here late on the
+  day before come off a day then worked elsewhere, though a turn an
+  earlier day of that session already covers comes off that day
+  alone. It lasts until that machine runs a version that says
+  `since`.
+- A session, a machine, a model or a quest is kept only where it is
+  shaped as its name is: a report prints them to a model, and another
+  machine's presence is its own word. A session or machine that isn't
+  is not heard; a model or quest that isn't is an unnamed slice.
 - A pass that can't hear other machines still reads this machine's
-  logs, and the report says it didn't hear them and why.
+  logs, and says why in its stamp (`unheard`), so the report says it
+  whichever session ran the pass. A presence folder that is there and
+  can't be read is such a failure; one that isn't there is a machine
+  with no mesh. A pass that never listens for them, as the daily
+  measure's, or that fails before it could, leaves what the stamp
+  before it said, so the report goes on saying it until a pass hears
+  them.
 - It is the one thing in the ledger no log here can give again. A
   ledger made afresh hears each session's latest day and nothing
   earlier.

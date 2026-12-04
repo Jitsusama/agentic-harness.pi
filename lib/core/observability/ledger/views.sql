@@ -161,7 +161,15 @@ WHERE f.kind = 'compaction';
 -- session that moved away part way through a day keeps what it made
 -- elsewhere, and a day whose every turn is in a log here, the session
 -- having come here since, is left out: every turn is counted once.
--- The times are as wide as any clock's day could be, so it errs low.
+-- A day counted from when it said it began covers exactly its own
+-- turns. One counted from a guess is as wide as any clock's day could
+-- be, so it reaches into the day before and errs low; a turn an
+-- earlier day of that session already covers was counted there, so it
+-- comes off that day alone, not off both. A day heard first with no
+-- beginning and then with one keeps the guess as its start, the count
+-- kept perhaps being the one that said none, so it is read as a
+-- guess: what tells is its start being the beginning it said, not its
+-- having said one (the round on #2720, B).
 CREATE VIEW spend_elsewhere AS
 SELECT session_id, day, machine, quest, model,
 	said_turns - turns_here AS turns,
@@ -171,14 +179,18 @@ FROM (
 	SELECT e.session_id, e.day, e.machine, e.quest, e.model,
 		e.turns AS said_turns, e.cost AS said_cost,
 		e.first_heard, e.last_heard,
-		(SELECT COUNT(*) FROM turns AS t
-			WHERE t.session_id = e.session_id AND t.kind = 'assistant'
-				AND t.timestamp >= e.counted_from
-				AND t.timestamp <= e.counted_to) AS turns_here,
-		(SELECT COALESCE(SUM(t.cost_total), 0) FROM turns AS t
-			WHERE t.session_id = e.session_id AND t.kind = 'assistant'
-				AND t.timestamp >= e.counted_from
-				AND t.timestamp <= e.counted_to) AS cost_here
+		COUNT(t.digest) AS turns_here,
+		COALESCE(SUM(t.cost_total), 0) AS cost_here
 	FROM days_said_elsewhere AS e
+	LEFT JOIN turns AS t
+		ON t.session_id = e.session_id AND t.kind = 'assistant'
+			AND t.timestamp >= e.counted_from
+			AND t.timestamp <= e.counted_to
+			AND (e.counted_from = e.began OR NOT EXISTS (
+				SELECT 1 FROM days_said_elsewhere AS p
+				WHERE p.session_id = e.session_id AND p.day < e.day
+					AND t.timestamp >= p.counted_from
+					AND t.timestamp <= p.counted_to))
+	GROUP BY e.session_id, e.day
 )
 WHERE said_turns > turns_here;
