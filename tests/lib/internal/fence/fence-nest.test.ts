@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NEVER_THROUGH } from "../../../../lib/internal/fence/fence.ts";
 import {
 	layNest,
+	NEST_HIDES,
 	NEST_SOCKET_VARIABLE,
 	nestAsked,
 	nestedProgram,
@@ -303,6 +304,12 @@ describe("a strict run laying the nest", () => {
 		]) {
 			expect(nest.hidden.includes(path), path).toBe(existsSync(path));
 		}
+	});
+
+	it("hides a room's gcloud door whole, which the ordinary fence reaches", () => {
+		expect(NEST_HIDES, "what a nest hides where it lies").toContain(
+			"/run/gcloud-door",
+		);
 	});
 
 	it("lays none without a runtime folder to put its socket in", () => {

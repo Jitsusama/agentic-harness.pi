@@ -89,6 +89,7 @@ import {
 import { DEV_SETTINGS, type DevCopies } from "./fence-dev.ts";
 import { DISK, type Disk } from "./fence-disk.ts";
 import { DOCKER_CONFIG, dockerArgs } from "./fence-docker.ts";
+import { GCLOUD_DOOR } from "./fence-gcloud-door.ts";
 import {
 	GCLOUD_KEY,
 	GCLOUD_KNOWN_HOSTS,
@@ -241,8 +242,20 @@ const JOBS_BROKER = "daemons/jobs-broker.sock";
 /** Where the system's SSH settings are, which the fence's copy stands in for. */
 export const SYSTEM_SSH_CONFIG = "/etc/ssh/ssh_config";
 
-/** Sockets outside the runtime folder a fenced command may reach. */
-const SOCKETS_ELSEWHERE = ["/run/nscd/socket"] as const;
+/** Name lookups' socket, which every fence reaches. */
+const NAME_LOOKUPS = "/run/nscd/socket";
+
+/**
+ * Sockets outside the runtime folder `place` may reach: name lookups,
+ * and a room's gcloud door (`fence-gcloud-door.ts`), where none is laid
+ * passed over by landrun's --ignore-missing. A language server's fence
+ * never reaches the door, since the door acts as the person; the strict
+ * fence draws its own sockets (`strict-rules.ts`), and it is not among
+ * them; a run laying the nest hides it (`fence-nest.ts`).
+ */
+function socketsElsewhere(place: FencePlace): readonly string[] {
+	return place.served ? [NAME_LOOKUPS] : [NAME_LOOKUPS, GCLOUD_DOOR];
+}
 
 /**
  * What must never be reachable inside, as paths from the runtime folder
@@ -1194,7 +1207,7 @@ export function fenceRules(place: FencePlace): string[] {
 		(name) => !(place.nixAgents && name === LET_THROUGH[0]),
 	);
 	const sockets = [
-		...SOCKETS_ELSEWHERE,
+		...socketsElsewhere(place),
 		...(place.runtimeDir
 			? laid.map((name) => join(place.runtimeDir as string, name))
 			: []),

@@ -184,6 +184,10 @@ would miss what another binds over it.
 - **`fence-copy.ts`**: where the fence keeps the copies it binds over
   files inside, pi's folder in the runtime folder, written when they
   change.
+- **`fence-gcloud-door.ts`**: a room's gcloud door, the root-owned
+  socket that runs gcloud for its caller: the ordinary fence reaches its
+  folder, a language server's, the strict fence and the nest never do,
+  and where it is laid a fenced command is told nothing of a token.
 - **`fence-gcloud-ssh.ts`**: the session's copies of what gcloud's ssh
   writes in `~/.ssh`: its known hosts, bound writable and brought up to
   date before each command, and a stand-in for its private key, so

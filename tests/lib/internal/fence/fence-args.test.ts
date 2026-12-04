@@ -969,6 +969,7 @@ describe("the fence's arguments", () => {
 		);
 		expect(sockets).toEqual([
 			"/run/nscd/socket",
+			"/run/gcloud-door",
 			"/run/user/1000/nix-untrusted.sock",
 			"/run/user/1000/pi-agent.sock",
 			"/run/user/1000/pi-agent",

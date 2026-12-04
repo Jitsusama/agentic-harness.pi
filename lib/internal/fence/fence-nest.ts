@@ -40,6 +40,7 @@ import type { MachineGrants } from "../sandbox/machine-grants.ts";
 import { quoted } from "../sandbox/sandbox-shell.ts";
 import type { Rule } from "../sandbox/strict-rules.ts";
 import { NEVER_THROUGH } from "./fence.ts";
+import { GCLOUD_DOOR } from "./fence-gcloud-door.ts";
 
 /**
  * The folder the socket lies in, in the fence's runtime folder: one of
@@ -62,11 +63,14 @@ const NIX_DAEMON_FOLDER = "/nix/var/nix/daemon-socket";
 
 /**
  * What only Landlock keeps shut inside the fence's bubblewrap, which a
- * run laying the nest hides there too.
+ * run laying the nest hides there too: a room's gcloud door among them,
+ * which the ordinary fence reaches and a nested program never may
+ * (`fence-gcloud-door.ts`).
  */
-const HIDDEN = [
+export const NEST_HIDES: readonly string[] = [
 	...NEVER_THROUGH.filter((name) => name.startsWith("/")),
 	NIX_DAEMON_FOLDER,
+	GCLOUD_DOOR,
 ];
 
 /** The socket the nest listens on, in the fence's runtime folder. */
@@ -103,7 +107,7 @@ export function layNest(
 		readonly hide?: readonly string[];
 	} = {},
 ): Nest | { readonly refused: string } | undefined {
-	const { journal = nestJournal(), store, hide = HIDDEN } = given;
+	const { journal = nestJournal(), store, hide = NEST_HIDES } = given;
 	if (grants.nest !== true || runtimeDir === undefined) return undefined;
 	try {
 		mkdirSync(dirname(journal), { recursive: true, mode: 0o700 });

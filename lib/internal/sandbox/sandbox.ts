@@ -87,6 +87,7 @@ import {
 import { fenceDevCopies, gitGlobalIn } from "../fence/fence-dev.ts";
 import { DIRENV_VARIABLE, fencedDirenv } from "../fence/fence-direnv.ts";
 import { dockerHoldsCredentials } from "../fence/fence-docker.ts";
+import { gcloudDoorLaid } from "../fence/fence-gcloud-door.ts";
 import {
 	fenceGcloudSsh,
 	GCLOUD_KEY,
@@ -457,13 +458,16 @@ const DELTA_COUNTED: Readonly<Record<string, string>> = deltaVariables("x");
  * or the machine: no token, only the reason (`NO_CLOUD_IN_THE_FENCE`) and
  * an empty settings folder in the fence's own place (`fenceFolders`),
  * which no strict command can write. The fence's type holds no source to
- * ask, so no caller can hand it a token by mistake.
+ * ask, so no caller can hand it a token by mistake. Where a room lays
+ * its gcloud door (`doorLaid`), gcloud is served through it, so no
+ * reason is given, and a command is told nothing of having no token.
  */
 export function fenceCloud(
 	home: string,
 	env: NodeJS.ProcessEnv,
-): { grant: CloudGrant; passed: Record<string, string> } {
-	const grant = NO_CLOUD_IN_THE_FENCE();
+	doorLaid: boolean = gcloudDoorLaid(),
+): { grant: CloudGrant | undefined; passed: Record<string, string> } {
+	const grant = doorLaid ? undefined : NO_CLOUD_IN_THE_FENCE();
 	return {
 		grant,
 		passed: cloudVariables(grant, home, env, fenceFolders(home).gcloud),
@@ -606,6 +610,13 @@ export function askTheCloudAhead(sandbox: Sandbox): void {
  * over a machine. The fence keeps its own empty settings folder, so
  * gcloud says it has no credentialed account rather than calling its
  * install corrupt, until an account that only reads is named for it.
+ *
+ * That holds only on a machine with no gcloud door. Where a room lays
+ * /run/gcloud-door/socket, the fence's commands reach the person's
+ * gcloud through the room's judge, which lets reads through, a token's
+ * print among them, so a fenced command there can hold the person's
+ * token (`fence-gcloud-door.ts`; HBZALA's ruling of 4 December, carried
+ * as R-room-holds-joel-gcloud until the broker).
  */
 export const NO_CLOUD_IN_THE_FENCE: CloudGrantSource = () => ({
 	reason:
