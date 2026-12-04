@@ -23,7 +23,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readlinkSync } from "node:fs";
 import { promisify } from "node:util";
 import { currentBootToken } from "../../internal/boot-token.ts";
 import { askedHostOnce, hostedStanding } from "../session/registry.ts";
@@ -67,6 +67,13 @@ export interface ProcessFacts {
 	 * exactly as before rather than wrongly.
 	 */
 	bootId?(): string | undefined;
+	/**
+	 * The pid namespace this process counts pids in, as Linux names it,
+	 * or undefined where none is read, as on a Mac. A pid written in
+	 * another (a fence's own, from bubblewrap's --unshare-pid) names
+	 * nothing here, alive or dead.
+	 */
+	pidSpace?(): string | undefined;
 	/** Optional list snapshot shared by one census or sweep, not a cached verdict. */
 	sessionStanding?(owner: Owner): "running" | "gone" | "unknown";
 	/**
@@ -205,6 +212,16 @@ export function askedOnce(facts: ProcessFacts): ProcessFacts {
 	const startedAt = new Map<number, Promise<number | undefined>>();
 	const bootId = facts.bootId?.bind(facts);
 	const list = facts.startTimes?.bind(facts);
+	// A namespace is the machine's fact about this process, read once; a
+	// reader that dropped it would judge a fenced neighbour's pids as its own.
+	const space = facts.pidSpace?.bind(facts);
+	let spaceRead: { readonly space: string | undefined } | undefined;
+	const pidSpace =
+		space &&
+		(() => {
+			spaceRead ??= { space: space() };
+			return spaceRead.space;
+		});
 	let listed: Promise<ReadonlyMap<number, number> | undefined> | undefined;
 	const startTimes =
 		list &&
@@ -217,6 +234,7 @@ export function askedOnce(facts: ProcessFacts): ProcessFacts {
 		alive: (pid) => facts.alive(pid),
 		...(bootId === undefined ? {} : { bootId }),
 		...(startTimes === undefined ? {} : { startTimes }),
+		...(pidSpace === undefined ? {} : { pidSpace }),
 		startedAt: (pid) => {
 			const already = startedAt.get(pid);
 			if (already !== undefined) return already;
@@ -261,6 +279,14 @@ export const systemFacts: ProcessFacts = {
 	// took as it started, and its sessions' records name the boot by that
 	// owner's, since an extension may load another instance of this.
 	bootId: currentBootToken,
+	pidSpace() {
+		try {
+			return readlinkSync("/proc/self/ns/pid");
+		} catch {
+			// No /proc, as on a Mac: pids are the machine's own.
+			return undefined;
+		}
+	},
 	alive(pid) {
 		try {
 			process.kill(pid, 0);

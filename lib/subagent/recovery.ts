@@ -12,6 +12,7 @@ import type {
 import { safeSegment } from "./errno.ts";
 import type { LeaseRecord, ProcessFacts } from "./lease.ts";
 import {
+	countedElsewhere,
 	sameProcess,
 	standingOf,
 	supervisorStanding,
@@ -259,6 +260,8 @@ async function reap(
 ): Promise<number | undefined> {
 	if (lease === null) return undefined;
 	if (typeof lease.completedAt === "string") return undefined;
+	// Its child's pid names another process here, or none.
+	if (countedElsewhere(lease, reaper)) return undefined;
 	const pid = lease.childPid;
 	const spawned = lease.childStartedAt;
 	if (typeof pid !== "number" || pid <= 0) return undefined;
@@ -301,6 +304,7 @@ const systemReaper: ReaperDeps = {
 	startedAt: systemFacts.startedAt,
 	alive: systemFacts.alive,
 	...(systemFacts.bootId ? { bootId: systemFacts.bootId } : {}),
+	...(systemFacts.pidSpace ? { pidSpace: systemFacts.pidSpace } : {}),
 	startTicks: startTicksFromProc,
 	async wait(ms) {
 		await new Promise((resolve) => setTimeout(resolve, ms));
