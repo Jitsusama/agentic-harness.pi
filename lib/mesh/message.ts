@@ -11,6 +11,7 @@
  */
 
 import { hosted } from "../core/session/host.ts";
+import { inOwnPidNamespace } from "../internal/process/pid-namespace.ts";
 import { ALL, hears, homeOf } from "./group.ts";
 
 /**
@@ -98,10 +99,20 @@ export type Draft = Pick<
 	| "proposes"
 >;
 
-/** The process sending, with a stamp when it shares ownership with siblings. */
-export function senderIdentity(): Pick<Message, "pid" | "hosted"> {
+/**
+ * The process sending, with a stamp when it shares ownership with
+ * siblings. A process `apart`, in a pid namespace of its own, says the
+ * pid that names no one (`NO_ONE_PID`) rather than its own, which every
+ * such process on every room shares: so it tells its own messages by
+ * address alone, and a listener on an older install, which still
+ * compares its own pid, hears it.
+ */
+export function senderIdentity(
+	apart: boolean = inOwnPidNamespace(),
+): Pick<Message, "pid" | "hosted"> {
 	const host = hosted();
-	return host ? { pid: host.owner.pid, hosted: true } : { pid: process.pid };
+	if (host) return { pid: host.owner.pid, hosted: true };
+	return { pid: apart ? NO_ONE_PID : process.pid };
 }
 
 /** Who a message could be for: a peer's addresses and groups. */
@@ -184,19 +195,21 @@ function intentOf(written: unknown): Intent {
 }
 
 /**
- * The pid a process first in its own pid namespace has, as each fenced
- * lane on a cloud room is. There it names no one process, so a listener
- * that is pid 1 tells its own messages by address alone, or it takes
- * every other lane's message as its own (KP0L6A, 2 December: fenced
- * lanes on a room never heard each other's questions).
+ * The pid that names no one process: what a process first in its own
+ * pid namespace has, as a fenced lane is, and what any process in a
+ * namespace of its own says for its pid (`senderIdentity`). A listener
+ * with it tells its own messages by address alone, or it takes every
+ * other lane's message as its own (KP0L6A, 2 December: fenced lanes on
+ * a room never heard each other's questions; 4 December: nor did rooms'
+ * own pis, each pid 2 under its launcher's reaper).
  */
-const NAMESPACE_FIRST_PID = 1;
+const NO_ONE_PID = 1;
 
 /**
  * Whether `message` came from this very process, `self`: only for plain
  * peers, since hosted conversations share a process, and never for a
- * peer first in its own pid namespace, where the pid names no one
- * process (see `NAMESPACE_FIRST_PID`). Whatever asks whether a peer
+ * peer in a pid namespace of its own, where the pid names no one
+ * process (see `NO_ONE_PID`). Whatever asks whether a peer
  * sent something, as hearing it or as its holder, asks this, so the two
  * never disagree.
  */
@@ -207,7 +220,7 @@ export function fromOwnProcess(
 	return (
 		self.hosted !== true &&
 		message.hosted !== true &&
-		self.pid !== NAMESPACE_FIRST_PID &&
+		self.pid !== NO_ONE_PID &&
 		message.pid === self.pid
 	);
 }
@@ -217,7 +230,7 @@ export function fromOwnProcess(
  * and never its own. Plain peers also compare the process, since a pi
  * that loaded another quest still sent what it sent; hosted peers use
  * addresses alone because siblings share a process, and so does a peer
- * first in its own pid namespace (see `fromOwnProcess`). The machine's
+ * in a pid namespace of its own (see `fromOwnProcess`). The machine's
  * group is this machine's alone: a session elsewhere, whose presence another
  * machine's node carries here, never hears it, so a hold before this
  * machine restarts neither parks it nor waits on its answer.
