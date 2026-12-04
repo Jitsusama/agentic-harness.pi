@@ -306,10 +306,10 @@ function asksInData(data: readonly Given[]): boolean {
 }
 
 /**
- * The piece of `data` the name that asks ends in, or nothing where
- * the data asks for no other method: a word of the command's own,
- * where the join's first letters may hold none (the fifth round on
- * #2808).
+ * The piece of `data` that completes the name that asks, with the
+ * `=` or `@` after it, or nothing where the data asks for no other
+ * method: a word of the command's own, where the join's first
+ * letters may hold none (the fifth round on #2808).
  */
 function asksBy(data: readonly Given[]): Given | undefined {
 	return asksInData(data)

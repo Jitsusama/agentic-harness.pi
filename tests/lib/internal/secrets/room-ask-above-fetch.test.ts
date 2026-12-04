@@ -253,13 +253,15 @@ describe("what a room may have a fetching program send above the project", () =>
 		},
 	);
 
-	// A refusal shows the piece the name asked for ends in, a word
-	// of the command's, and not the first letters of the join, which
-	// may hold none (the fifth round on #2808).
+	// A refusal shows the piece that completes the name asked for
+	// and the = after it, a word of the command's, and not the first
+	// letters of the join, which may hold none (the fifth round on
+	// #2808).
 	it.each([
 		[["-d", "a".repeat(80), "-d", "_method=delete"], "_method=delete"],
 		[["-d", "a=1&_met", "--json", "hod=delete"], "hod=delete"],
 		[["-d", "_method=delete", "-d", "b=2"], "_method=delete"],
+		[["-d", "_method", "--json", "=delete"], "=delete"],
 	])("says of curl -G %j the piece that asks", (data, piece) => {
 		const call = ["curl", "-G", ...data, "https://example.com/x"];
 		expect(notAsked(call)?.why).toBe(
