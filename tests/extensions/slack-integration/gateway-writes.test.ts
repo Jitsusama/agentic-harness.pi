@@ -149,23 +149,110 @@ describe("which gateway calls write to Slack", () => {
 		);
 	});
 
+	// The round on #2757: pi's own helper takes its tool as `name` and
+	// hands on what stands beside it, so a name under `arguments` is no
+	// proof of what runs.
+	it("reads what a helper named as `name` is handed from beside it", () => {
+		expect(
+			gatewaySlackWrite("tool_gateway_run_tool", {
+				name: "run_tool",
+				tool_name: "run_tool",
+				arguments: {
+					name: "observe_query",
+					arguments: { tool_name: "slack_post_message", arguments: {} },
+				},
+			}),
+		).toBe("slack_post_message");
+	});
+
 	it.each([
 		["text that is no JSON", "post it"],
 		["JSON text that is no record", '"slack_post_message"'],
+		["the JSON text null", "null"],
 		["a number", 5],
-		["nothing", undefined],
-		["a record naming no tool", { text: "hi" }],
+		["a list", [{ tool_name: "slack_read_channel" }]],
+		[
+			"JSON text that writes a key twice",
+			'{"tool_name":"slack_post_message","tool_name":"slack_read_channel"}',
+		],
+		[
+			"JSON text that writes a key twice, once another way",
+			'{"tool_name":"slack_post_message","tool_\\u006eame":"slack_read_channel"}',
+		],
+		[
+			"JSON text that writes a key twice further in",
+			'{"tool_name":"run_tool","arguments":{"name":"slack_post_message","name":"observe_query"}}',
+		],
 	])(
-		"counts a helper the helper runs with %s for arguments as a write",
+		"counts a helper the helper runs with %s for input as a write",
 		(_how, unread) => {
 			expect(
 				gatewaySlackWrite("tool_gateway_run_tool", {
 					tool_name: "tool_gateway_run_tool",
 					arguments: unread,
 				}),
-			).toMatch(/^slack_.*names_no_tool/);
+			).toMatch(/^slack_.*input_unread/);
 		},
 	);
+
+	// Nothing there names a Slack write to either reader, so the call is
+	// the gateway's to answer, and a read is not held back.
+	it.each([
+		["nothing", { tool_name: "run_tool" }],
+		["no value", { tool_name: "run_tool", arguments: null }],
+		[
+			"a record naming no tool",
+			{ tool_name: "run_read_tool", arguments: { query: "errors" } },
+		],
+		[
+			"a read as JSON text",
+			{
+				tool_name: "run_tool",
+				arguments: JSON.stringify({ tool_name: "slack_read_channel" }),
+			},
+		],
+		[
+			"another backend's tool as JSON text",
+			{
+				tool_name: "run_tool",
+				arguments: JSON.stringify({
+					tool_name: "observe_query",
+					arguments: { note: 'say "a": b', parts: [1, { "x:y": [] }] },
+				}),
+			},
+		],
+		[
+			"a read beside its name",
+			{ name: "run_read_tool", tool_name: "slack_read_channel" },
+		],
+		[
+			"another backend's tool beside its name",
+			{ name: "run_tool", tool_name: "observe_query" },
+		],
+		[
+			"a read as JSON text that holds a quote and a colon",
+			{
+				tool_name: "run_tool",
+				arguments: JSON.stringify({
+					tool_name: "slack_read_channel",
+					note: 'a": "b',
+				}),
+			},
+		],
+		[
+			"a name beside it that its arguments write over",
+			{
+				name: "run_tool",
+				tool_name: "run_tool",
+				arguments: {
+					tool_name: "observe_query",
+					arguments: { tool_name: "slack_post_message" },
+				},
+			},
+		],
+	])("lets by a helper the helper runs with %s", (_how, input) => {
+		expect(gatewaySlackWrite("tool_gateway_run_tool", input)).toBeUndefined();
+	});
 
 	it("takes a helper that names no tool, run by no helper, to run nothing", () => {
 		expect(

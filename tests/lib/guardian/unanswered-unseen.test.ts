@@ -131,6 +131,16 @@ describe("a panel left unanswered where one thing alone could see the person", (
 		expect(keysWatched(), "an rpc session's watch").toBe(false);
 	});
 
+	it("asks again once its lines are no longer listened for", async () => {
+		hearLines();
+		const first = asked();
+		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
+		await first.answer;
+		hearLines(false);
+
+		expect(asked().closer, "refused with no way to be seen").toBeDefined();
+	});
+
 	it("asks again once the window's watch has stopped", async () => {
 		watchWindow();
 		const first = asked();
