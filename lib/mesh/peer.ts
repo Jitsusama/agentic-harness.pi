@@ -793,8 +793,12 @@ export function localPeer(at: Surroundings): Peer {
 		// which the host's peer, publishing only changes, never wrote over.
 		// Two writers still alive would take turns at it each refresh; the
 		// one-writer workflow ends a plain pi on a hosted log, so that's rare.
+		// One that reads as nobody, as a host part no reader can name does,
+		// or one swept away while this peer lives, is said again too, or the
+		// peer stays unseen until something else it says changes (round
+		// 000014 on #2803, B).
 		const onDisk = everyone.find((one) => one.session === at.session);
-		if (onDisk && !heldAsSaid(onDisk, at)) published = undefined;
+		if (!onDisk || !heldAsSaid(onDisk, at)) published = undefined;
 		const counted = at.live?.();
 		const live = counted
 			? everyone.filter((one) => counted.has(one.session))

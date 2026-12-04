@@ -2,7 +2,7 @@
  * A peer whose presence file another process wrote over says its own
  * again at its next refresh, and one whose file is its own writes nothing.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -85,6 +85,30 @@ describe("a peer's presence written over by another process", () => {
 
 		expect(written).toHaveLength(2);
 		expect(kept.of(session)?.hosted?.host).toBe("work-background");
+	});
+
+	// Read with a host no reader can name, the file is passed over as
+	// nobody, so the peer can't compare it (round 000014 on #2803, B).
+	it("is said again when the file no longer reads at all", () => {
+		const { peer, kept, written } = hostedPeer();
+		const own = kept.of(session);
+		if (own === undefined) throw new Error("the peer published nothing");
+		writeFileSync(
+			join(root, "presence", `${session}.json`),
+			JSON.stringify({ ...own, hosted: { host: "work-background" } }),
+			"utf8",
+		);
+		expect(kept.of(session), "the file as written over").toBeUndefined();
+
+		peer.refresh();
+
+		expect(written, "the peer wrote its presence a second time").toHaveLength(
+			2,
+		);
+		expect(kept.of(session)?.hosted).toEqual({
+			host: "work-background",
+			conversation: session,
+		});
 	});
 
 	it("writes nothing while the file names its own process and host", () => {
