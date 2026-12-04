@@ -113,13 +113,13 @@ try {
 		},
 		says: (line) => process.stderr.write(`pi-room-ask: ${line}\n`),
 		unlisted: async (program) => {
-			await countUnlisted({
+			const counted = await countUnlisted({
 				path: unlistedPath(),
 				program,
 				machine: asked.machine,
 			});
 			process.stderr.write(
-				`pi-room-ask: ${asked.machine} asked for ${program}, which is on no list of programs a room may ask for\n`,
+				`pi-room-ask: ${asked.machine} asked for ${program}, which is on no list of programs a room may ask for${counted ? "" : "; that couldn't be counted at home"}\n`,
 			);
 		},
 	});

@@ -133,8 +133,27 @@ would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
 next word, so a call is read both ways and held by each: `kubectl -n
 get config view --raw` is refused, and a value is written against its
-option. An option no row names is still let by; a closed list of each
-program's options is the next change.
+option.
+A room writes only the options listed for a program
+(`lib/internal/secrets/room-ask-options.ts`), each by its whole name,
+a short one only where every command of the program takes it the same
+way. Until 4 December an option no row named was let by, and the round
+on #2758 found a dozen that showed a credential, named a server or ran
+a program. A refusal names the option, and one is added by a word in
+that file. The cost is a rewrite: an option not yet listed is refused,
+and one that takes no value stands after the program's first words.
+A program that fetches is asked only for an https address of a host
+named with a dot that is none of home's
+(`lib/internal/secrets/room-ask-reaches.ts`): no other scheme, no
+address by its number, no `localhost`, `.local` or `.internal`. Https
+alone, because a name anyone can register leads to home's loopback,
+and over https the far end has shown it is the host named. So curl
+follows a redirect only with `--proto =https`, wget is written with
+`--max-redirect=0`, and httpie and xh follow none and are written
+with `--ignore-netrc`, since they sign a call with home's `.netrc`
+and show it with their headers. kubectl's `-f`, helm's chart, values
+and `--repo`, and `gh api` are held to the same where they are given
+an address, and an image tool to a registry that is none of home's.
 No word names a path outside the ask's own folder, where
 the room has no files: from the root or a home folder, through `..`,
 or as a `file:` address, `/dev/null` and `/dev/stdin` let by. So

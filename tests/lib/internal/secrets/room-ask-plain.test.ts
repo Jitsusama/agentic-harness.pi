@@ -289,6 +289,11 @@ describe("a name a word would be made into", () => {
 		// keeps its width.
 		[["curl", "https://example.com/v1/123456789[012-012]"]],
 		[["curl", "https://example.com/v1/1234567890[09-12]"]],
+		// The round on #2758, E: curl's range keeps its first number's
+		// width, a shell's run the wider of its two.
+		[["curl", "https://example.com/v1/12345678901[2-012]"]],
+		[["curl", "https://example.com/v1/1234567890[09-012]"]],
+		[["tmux", "new", "rm -r /srv/123456789{9..012}"]],
 	])(
 		"is refused where %j names a production project by a list or a range",
 		(argv) => {

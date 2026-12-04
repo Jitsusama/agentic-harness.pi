@@ -6,6 +6,7 @@
 
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -57,6 +58,36 @@ describe("the programs rooms asked for that are on no list", () => {
 		await Promise.all(Array.from({ length: 8 }, () => count("npm")));
 
 		expect(unlistedAsked(path).npm?.asked).toBe(8);
+	});
+
+	// The round on #2758, E: the case above passes with no lock, since
+	// one process counts each ask in one go. Another process's count is
+	// what the lock is for.
+	it("wait for another process that is writing the count, and count on top of what it wrote", async () => {
+		mkdirSync(join(root, "state"));
+		writeFileSync(`${path}.lock`, String(process.ppid));
+
+		const counting = count("npm", "room-8", 5);
+		// A real pause is the point: the count must still be waiting when
+		// the other writer ends, a few of the lock's 20 ms looks later.
+		await new Promise((done) => setTimeout(done, 80));
+		expect(existsSync(path), "it wrote while another held the lock").toBe(
+			false,
+		);
+		writeFileSync(
+			path,
+			JSON.stringify({
+				npm: { asked: 5, last: "2026-12-04T09:00:00.000Z", from: "room-9" },
+			}),
+		);
+		rmSync(`${path}.lock`);
+
+		expect(await counting, "it was counted").toBe(true);
+		expect(unlistedAsked(path).npm).toEqual({
+			asked: 6,
+			last: "2026-12-04T09:05:00.000Z",
+			from: "room-8",
+		});
 	});
 
 	it("hold no more names than the most, the one asked for longest ago going first", async () => {

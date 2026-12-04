@@ -345,7 +345,33 @@ describe("pi-room-ask", () => {
 				asked: 1,
 				from: "room-8",
 			});
+			expect(ended.stderr).not.toContain("couldn't be counted");
 			expect(filed(), "an ask was filed").toEqual([]);
+		},
+	);
+
+	// The round on #2758, E: the line read the same whether the count
+	// was kept or not.
+	it(
+		"says so where the program asked for couldn't be counted at home",
+		RUN_WITHIN,
+		async () => {
+			const state = join(home, ".local", "state", "pi", "agentic-harness.pi");
+			mkdirSync(state, { recursive: true });
+			writeFileSync(join(state, "secret-run"), "a file where its folder goes");
+
+			const ended = await piRoomAsk(
+				body({ argv: ["npm", "publish"] }),
+				"file",
+				"--from",
+				"room-8",
+			).ended;
+
+			expect(ended.code, ended.stderr).toBe(1);
+			expect(JSON.parse(ended.stdout).why).toContain("its command runs npm");
+			expect(ended.stderr).toContain(
+				"pi-room-ask: room-8 asked for npm, which is on no list of programs a room may ask for; that couldn't be counted at home",
+			);
 		},
 	);
 

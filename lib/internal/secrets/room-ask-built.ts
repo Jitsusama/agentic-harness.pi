@@ -87,18 +87,33 @@ function parts(list: string): string[] {
  * enough to say there are too many. A number written with a nought
  * before it keeps its width, as curl's `[001-003]` does: until 4
  * December `[012-012]` was made into `12`, and a name ending `012`
- * went unmade (the round on #2753, E). Numbers past what a count
- * holds exactly are no range to curl or to a shell, and none here.
+ * went unmade (the round on #2753, E). A shell's run takes the wider
+ * of its two numbers where either starts with a nought; curl's range
+ * takes its first number's width and never its last's, so `[2-012]`
+ * ends at `12`, which was made as `012` until the round on #2758
+ * (E). Numbers past what a count holds exactly are no range to curl
+ * or to a shell, and none here.
  */
-function steps(first: string, last: string): string[] | undefined {
+function steps(
+	first: string,
+	last: string,
+	as: "run" | "range",
+): string[] | undefined {
 	const letters = /^[A-Za-z]$/.test(first) && /^[A-Za-z]$/.test(last);
 	const numbers = /^\d{1,15}$/.test(first) && /^\d{1,15}$/.test(last);
 	if (!(letters || numbers)) return undefined;
 	const from = letters ? first.charCodeAt(0) : Number(first);
 	const to = letters ? last.charCodeAt(0) : Number(last);
 	const count = Math.min(Math.abs(to - from), MOST_MADE) + 1;
-	const padded = /^0\d/.test(first) || /^0\d/.test(last);
-	const width = padded ? Math.max(first.length, last.length) : 0;
+	const noughts = (number: string) => /^0\d/.test(number);
+	const width =
+		as === "range"
+			? noughts(first)
+				? first.length
+				: 0
+			: noughts(first) || noughts(last)
+				? Math.max(first.length, last.length)
+				: 0;
 	return Array.from({ length: count }, (_, at) => {
 		const step = from + (to < from ? -at : at);
 		return letters
@@ -122,11 +137,13 @@ function choiceIn(text: string, spent: Spent): Choice | undefined {
 		const listed = parts(inner);
 		const run = /^([^.]+)\.\.([^.]+)/.exec(inner);
 		const options =
-			listed.length > 1 ? listed : run && steps(run[1] ?? "", run[2] ?? "");
+			listed.length > 1
+				? listed
+				: run && steps(run[1] ?? "", run[2] ?? "", "run");
 		if (options) return { from, to: to + 1, options };
 	}
 	const range = /\[([A-Za-z0-9]+)-([A-Za-z0-9]+)(?::\d+)?\]/.exec(text);
-	const options = range && steps(range[1] ?? "", range[2] ?? "");
+	const options = range && steps(range[1] ?? "", range[2] ?? "", "range");
 	return range && options
 		? { from: range.index, to: range.index + range[0].length, options }
 		: undefined;
