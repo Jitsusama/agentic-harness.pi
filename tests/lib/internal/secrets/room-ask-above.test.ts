@@ -83,6 +83,8 @@ describe("what a room may ask of a listed program above the project", () => {
 		[["gcloud", "billing", "projects", "describe", "x"]],
 		[["helm", "get", "values", "x"]],
 		[["helm", "get", "notes", "x"]],
+		[["helm", "status", "x"]],
+		[["helm", "list", "--output=json"]],
 		[["helm", "template", "x", "./chart"]],
 		[["helm", "template", "x", "./chart", "--dry-run=client"]],
 		[["helm", "install", "x", "./chart"]],
@@ -113,6 +115,16 @@ describe("what a room may ask of a listed program above the project", () => {
 			);
 		},
 	);
+
+	it.each([
+		[["helm", "status", "x", "--output=json"], "--output"],
+		[["helm", "status", "x", "-o", "yaml"], "-o"],
+		[["helm", "status", "-oyaml", "x"], "-o"],
+	])("is refused where %j prints a release whole", (call, option) => {
+		expect(notAsked(call)?.why).toBe(
+			`its command gives helm status ${option}, which ${HANDS_BACK}`,
+		);
+	});
 
 	it.each([
 		[["helm", "install", "x", "./chart", "--dry-run"], "install"],

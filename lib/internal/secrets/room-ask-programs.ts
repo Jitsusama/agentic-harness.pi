@@ -578,6 +578,10 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			{ at: [], naming: /^--dry-run=server$/i, why: HANDS_BACK },
 			{ at: ["install"], given: ["--dry-run"], why: HANDS_BACK },
 			{ at: ["upgrade"], given: ["--dry-run"], why: HANDS_BACK },
+			// As json or yaml, `status` prints the release whole, its
+			// manifest and hooks among it; its table prints neither and
+			// is what it shows unasked (HBZALA's probe of #2801).
+			{ at: ["status"], given: ["--output", "-o"], why: HANDS_BACK },
 		],
 		registries: "oci",
 	},
