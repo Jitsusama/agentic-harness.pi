@@ -241,8 +241,20 @@ const JOBS_BROKER = "daemons/jobs-broker.sock";
 /** Where the system's SSH settings are, which the fence's copy stands in for. */
 export const SYSTEM_SSH_CONFIG = "/etc/ssh/ssh_config";
 
-/** Sockets outside the runtime folder a fenced command may reach. */
-const SOCKETS_ELSEWHERE = ["/run/nscd/socket"] as const;
+/**
+ * Sockets outside the runtime folder a fenced command may reach: name
+ * lookups, and a room's gcloud door, a root-owned socket whose service
+ * reads the caller's peer credentials and runs gcloud for it, since a
+ * fenced session's no-new-privileges refuses the sudo that once did
+ * (S99IA2, HBZALA's door (a), 4 December). Only root can make a path
+ * under /run, and where no door is laid landrun's --ignore-missing
+ * passes over it. The strict fence keeps it out, since a strict lane
+ * holds no credentials.
+ */
+const SOCKETS_ELSEWHERE = [
+	"/run/nscd/socket",
+	"/run/gcloud-door/socket",
+] as const;
 
 /**
  * What must never be reachable inside, as paths from the runtime folder
