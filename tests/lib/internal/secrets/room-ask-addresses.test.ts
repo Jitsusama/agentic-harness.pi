@@ -11,7 +11,7 @@ import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts"
 
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 const GH_ONLY =
-	"a room's ask has gh reach only github.com, *.github.com, *.githubusercontent.com, *.ghe.com: it follows a redirect wherever it leads, which may be home, and hands back what is answered there; another host is added by a word in lib/internal/secrets/room-ask-options.ts";
+	"a room's ask has gh reach only github.com, api.github.com, uploads.github.com, gist.github.com, codeload.github.com, *.githubusercontent.com, *.ghe.com: it follows a redirect wherever it leads, which may be home, and hands back what is answered there; another host is added by a word in lib/internal/secrets/room-ask-options.ts";
 
 describe("an address a room has a program fetch", () => {
 	const reaches = (program: string, word: string, schemed = true) =>
@@ -278,6 +278,15 @@ describe("an address a room has a program fetch", () => {
 		[["helm", "install", "x", "y", "-f", "a.yaml,b.yaml"]],
 		[["kubectl", "apply", "-f=https://github.com/o/r/releases/download/v1/x"]],
 		[["kubectl", "create", "-f", "a.yaml,https://storage.googleapis.com/b/x"]],
+		[["kubectl", "apply", "-f", "https://RAW.githubusercontent.com:443/o/r/x"]],
+		[
+			[
+				"kubectl",
+				"apply",
+				"-f",
+				"https://u@gist.githubusercontent.com./o/1/raw",
+			],
+		],
 		[
 			[
 				"gh",
@@ -339,6 +348,28 @@ describe("an address a room has a program fetch", () => {
 			["helm", "install", "x", "y", "--set-file=k=oci://ghcr.io/o/k"],
 			"--set-file",
 		],
+		// The round on #2771, B: helm takes the letter after a
+		// backslash as it stands.
+		[
+			[
+				"helm",
+				"install",
+				"x",
+				"y",
+				String.raw`--set-file=k=https\://example.com/k`,
+			],
+			"--set-file",
+		],
+		[
+			[
+				"helm",
+				"install",
+				"x",
+				"y",
+				String.raw`--set-file=k=https:\/\/example.com/k`,
+			],
+			"--set-file",
+		],
 	])(
 		"is refused where %j has helm fetch its values from an address",
 		(call, option) => {
@@ -373,6 +404,10 @@ describe("an address a room has a program fetch", () => {
 			["kubectl", "apply", "-f", "https://github.com.example.org/x"],
 			"https://github.com.example.org/x",
 		],
+		[
+			["kubectl", "apply", "-f", "https://github.com@example.org/x"],
+			"https://github.com@example.org/x",
+		],
 	])(
 		"is refused where %j has kubectl fetch a file from a host not listed for it",
 		(call, address) => {
@@ -384,6 +419,25 @@ describe("an address a room has a program fetch", () => {
 
 	it.each([
 		[["gh", "api", "https://example.com/x"], "https://example.com/x"],
+		// The round on #2771, C: a name under github.com that was a
+		// writer's own once may redirect to a domain of the writer's.
+		[
+			["gh", "api", "https://someone.github.com/x"],
+			"https://someone.github.com/x",
+		],
+		[
+			["gh", "api", "https://github.com@example.com/x"],
+			"https://github.com@example.com/x",
+		],
+		[
+			["gh", "api", "https://api.github.com.example.com/x"],
+			"https://api.github.com.example.com/x",
+		],
+		[["gh", "api", "https://xapi.github.com/x"], "https://xapi.github.com/x"],
+		[
+			["gh", "api", "https://githubusercontent.com.x.example/x"],
+			"https://githubusercontent.com.x.example/x",
+		],
 		[
 			["gh", "api", "https://github.com.example.org/x"],
 			"https://github.com.example.org/x",
@@ -451,6 +505,13 @@ describe("an address a room has a program fetch", () => {
 		[["gh", "pr", "list", "-R", "github.com/o/r"]],
 		[["gh", "pr", "list", "-R=o/r"]],
 		[["gh", "pr", "list", "--repo=x.ghe.com/o/r.x"]],
+		// The round on #2771, E: a host is read past a name before @,
+		// with no port or last dot, in small letters.
+		[["gh", "api", "https://API.GitHub.com:443/user"]],
+		[["gh", "api", "https://x-access-token@uploads.github.com./x"]],
+		[["gh", "api", "user", "--hostname", "GitHub.com"]],
+		[["gh", "pr", "list", "-R", "github.com:443/o/r"]],
+		[["gh", "api", "https://objects.githubusercontent.com/x"]],
 		[["gh", "api", "https://api.github.com/user"]],
 		[["gh", "pr", "view", "https://github.com/o/r/pull/1"]],
 		[["gh", "pr", "list", "--repo", "https://github.com/o/r"]],

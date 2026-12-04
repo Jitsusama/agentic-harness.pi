@@ -333,7 +333,9 @@ export function reaches(
 	const handed = call.given.find(
 		(one) =>
 			options.unfetched?.includes(one.name) &&
-			(one.value ?? "").search(SCHEMED) !== -1,
+			// helm takes the letter after a backslash as it stands, so
+			// `https\://x` is an address to it (the round on #2771, B).
+			(one.value ?? "").replaceAll("\\", "").search(SCHEMED) !== -1,
 	);
 	if (handed !== undefined) {
 		return `its command has ${program} fetch what ${handed.name} names from an address (${said(handed.value ?? "")}), and what is answered there comes back to the room, home's own answer where a redirect leads to it; it is written in the ask itself (helm's values with --set, --set-string or --set-json)`;

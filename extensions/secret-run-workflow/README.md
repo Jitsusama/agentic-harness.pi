@@ -122,7 +122,12 @@ a word into a call (git's alias, tmux, make, `timeout`), so the door
 opens for what is known and not for what no rule has caught yet.
 Of a listed program a room asks nothing that hands a credential of
 Joel's back (`gcloud auth print-access-token`, a verb that makes one
-such as `gcloud sql generate-login-token` or `kubectl create token`, `kubectl config view
+such as `gcloud sql generate-login-token`, `gcloud storage sign-url`
+or `kubectl create token`, the value of a secret printed by kubectl
+or by Secret Manager's `versions access`, where a room may create or
+delete a cluster's secret and list it with no output option, a
+file's object printed whole by kubectl, `kubectl config view` with
+an output option, `kubectl config view
 --raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
 `-d` before its command, an httpie `--session`), changes how it is set up at home (`gcloud config
 set`, `get-credentials`, a `login`, `helm repo add`), runs a
@@ -182,6 +187,13 @@ what was asked: git, terraform, npm, cargo, cachix and nix are not on
 it yet.
 What stays unread is what a file in the ask's folder holds and Joel's
 own settings: his line shows the whole command.
+What stays open is a secret read by a program the room starts where
+the secret lives: a pod it makes with `kubectl run`, `apply` or
+`debug` may mount a cluster's secret and print it, `kubectl exec`
+reads what a pod already holds, and a Cloud Run job may be given one
+with `--set-secrets`. The rule above holds what kubectl and gcloud
+themselves print, and the plain spelling of a pod's token folder;
+who may start what in a cluster is that cluster's own access rule.
 
 Home also holds a machine to the two bounds a session holds itself to
 below, one ask waiting at a time and none for the same item and command
