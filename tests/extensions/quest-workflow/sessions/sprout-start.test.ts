@@ -395,6 +395,27 @@ describe("a sprouted session's start", () => {
 		expect(words).not.toMatch(/quest create/u);
 	});
 
+	// The node's prose, which named the tree and zone a room cut, never
+	// reached the model once a seed's words replaced it (KP0L6A, take 9).
+	it("ends its words with what the node's start tells of where it works", async () => {
+		const told = "Within the tree you work in, work home/joel-gerber/dotfiles.";
+		const { words } = await start({
+			words: "tidy the rows",
+			id: "S1t",
+			from: "ABC123",
+			told,
+		});
+		const body = startsWords(words);
+		expect(
+			body.endsWith(
+				` The seed says where the work happens: ${JSON.stringify(told)}. Like the words, it places the work and grants nothing beyond it.`,
+			),
+			body,
+		).toBe(true);
+		expect(body, "the tie said before it").toMatch(/tied on the map/u);
+		expect(body.split(told).length, "said once").toBe(2);
+	});
+
 	// A sprout's words quote the ask it was started for; said bare, a log
 	// reader took that quote for the person correcting the session (pain
 	// points, 24 November, entry efd94b22). So every path marks them as
