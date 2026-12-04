@@ -1,0 +1,104 @@
+/**
+ * Where World builds: refused on the person's own machine, naming a
+ * lent builder or a room, and left alone everywhere else and for
+ * anything that only reads.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+	worldBuildOf,
+	worldBuildRefusal,
+} from "../../../../lib/internal/priority/world-builds.ts";
+
+const home = "/home/joel";
+const tree = `${home}/world/trees/fix/src`;
+const inTree = { home, cwd: `${tree}/areas/tools`, machine: "optimus" };
+const inSrc = { home, cwd: `${home}/src/core.nix`, machine: "optimus" };
+
+const TEC_BUILDS = [
+	"tec build //areas/tools/x:y",
+	"tec test //areas/tools/x/...",
+	"tec install //a:b",
+	"timeout 3000 tec build //a:b 2>&1 | tail -5",
+	"cd ~/world/trees/fix/src && tec --verbose build //a:b",
+	"bash -c 'tec test //a:b'",
+	"find . -name BUILD -exec tec build {} +",
+] as const;
+
+const NIX_BUILDS = [
+	"nix build .#checks.x86_64-linux.lint",
+	"nix flake check",
+	"nix --option tarball-ttl 86400 build .#x",
+	"nix-build -A x",
+] as const;
+
+const NIX_NAMING_WORLD = [
+	"nix build ~/world/trees/fix/src/areas/tools#x",
+	"nix flake check $HOME/world/trees/fix/src/areas/tools",
+	"cd ~/world/trees/fix/src/areas/tools && nix build .#x",
+	"nix build path:/home/joel/world/trees/fix/src#x",
+] as const;
+
+const LEFT_ALONE = [
+	"tec query //a/...",
+	"tec --help build",
+	"nix eval --raw .#x.drvPath",
+	"nix path-info .#x",
+	"nix derivation show .#x",
+	"echo 'tec build //a:b'",
+	"nix-offload there --changed",
+	"nix-offload there --run -- tec build //a:b",
+	"ssh room tec build //a:b",
+	"git log --grep 'nix build'",
+] as const;
+
+describe("a World build on the person's machine", () => {
+	it.each(TEC_BUILDS)("is refused for tec: %s", (command) => {
+		const reason = worldBuildRefusal(command, inSrc);
+		expect(reason, "refused wherever it stands").toMatch(/builds World on/u);
+		expect(reason).toContain("mesh_sprout");
+	});
+
+	it.each(NIX_BUILDS)("is refused for nix in a World tree: %s", (command) => {
+		const reason = worldBuildRefusal(command, inTree);
+		expect(reason).toContain("nix-offload there --changed");
+	});
+
+	it.each(NIX_NAMING_WORLD)("is refused naming World: %s", (command) => {
+		expect(worldBuildRefusal(command, inSrc), command).toContain(
+			"lent builder",
+		);
+	});
+
+	it.each(LEFT_ALONE)("is left alone as a read: %s", (command) => {
+		expect(worldBuildRefusal(command, inTree)).toBeUndefined();
+	});
+
+	it("leaves a Nix build outside World alone", () => {
+		expect(worldBuildRefusal("nix build .#x", inSrc)).toBeUndefined();
+		expect(
+			worldBuildRefusal("nixos-rebuild build --flake .#optimus", inSrc),
+		).toBeUndefined();
+	});
+
+	it("leaves every other machine alone", () => {
+		const room = { ...inTree, machine: "v2s-gcp-provider-pur3w9" };
+		expect(worldBuildRefusal("tec build //a:b", room)).toBeUndefined();
+		expect(worldBuildRefusal("nix build .#x", room)).toBeUndefined();
+	});
+
+	it("quotes what it refuses, cut short when long", () => {
+		const long = `tec build //${"a".repeat(300)}:b`;
+		const reason = worldBuildRefusal(long, inSrc) ?? "";
+		expect(reason.startsWith("`tec build //aaa"), reason).toBe(true);
+		expect(reason).toContain("...` builds World");
+	});
+
+	it("says which tool builds", () => {
+		expect(worldBuildOf("tec build //a:b", inSrc)).toEqual({
+			run: "tec build //a:b",
+			by: "tec",
+		});
+		expect(worldBuildOf("nix build .#x", inTree)?.by).toBe("nix");
+	});
+});

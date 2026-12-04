@@ -31,7 +31,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
 	type ExtensionAPI,
@@ -106,6 +106,7 @@ import {
 	uplinkSentIn,
 } from "../../lib/internal/priority/uplink.ts";
 import { waitedResults } from "../../lib/internal/priority/waited-results.ts";
+import { worldBuildRefusal } from "../../lib/internal/priority/world-builds.ts";
 import { homeSearchRefusal } from "../../lib/internal/priority/world-walk.ts";
 import {
 	buildsShouldYield,
@@ -161,6 +162,32 @@ export function refuseHomeSearches(pi: Pick<ExtensionAPI, "on">): void {
 	});
 }
 
+/**
+ * Refuse a build, install or test of World on a machine that sends
+ * World's builds away, naming a lent builder or a cloud room.
+ */
+export function refuseWorldBuildsHere(
+	pi: Pick<ExtensionAPI, "on">,
+	machine: string = hostname(),
+): void {
+	declareGuards(GUARDS.worldBuildHere);
+	pi.on("tool_call", async (event, ctx) => {
+		if (!isToolCallEventType("bash", event)) return;
+		const command = event.input.command;
+		const reason = worldBuildRefusal(command, {
+			cwd: ctx.cwd,
+			home: homedir(),
+			machine,
+		});
+		return refusalUnder(
+			GUARDS.worldBuildHere.name,
+			reason ? { block: true, reason } : undefined,
+			"A World build on this machine",
+			command,
+		);
+	});
+}
+
 /** How often a session keeps the queue. */
 export const KEEP_MS = 2_000;
 
@@ -185,6 +212,7 @@ function ownCgroup(): string | undefined {
 export default function priorityWorkflow(pi: ExtensionAPI) {
 	refuseSkippedPushHooks(pi);
 	refuseHomeSearches(pi);
+	refuseWorldBuildsHere(pi);
 	if (process.platform === "darwin") {
 		// A Mac takes turns too, with its own room reading and no cgroups:
 		// a session there already runs at Utility QoS from its launchd job,

@@ -308,7 +308,7 @@ function programRun(step: string): string {
  * a substitution before it runs find, as `cp $(find . -exec tec build
  * {} +) out` does (lean 000039 on #2709, A).
  */
-function programsRun(step: string): string[] {
+export function programsRun(step: string): string[] {
 	const own = programRun(step);
 	const programs = [own];
 	let finds = FINDS.test(own);
@@ -348,7 +348,7 @@ const RUNS_BODY = new RegExp(
  * of the command up to it, and the most shells deep.
  */
 const MOST_BODIES = 8;
-const MOST_SHELLS_DEEP = 3;
+export const MOST_SHELLS_DEEP = 3;
 
 /** The escapes `$'...'` reads that the queue cares for; any other stands for itself. */
 const ANSI_ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t" };
@@ -373,7 +373,7 @@ function unquoted(body: string): string {
  * word is otherwise prose ({@link kindOf}), so `bash -c 'tec build'`
  * waited for no turn at all (lean 000039 on #2709).
  */
-function shellBodies(command: string): string[] {
+export function shellBodies(command: string): string[] {
 	const text = withoutComments(command);
 	const bodies: string[] = [];
 	let asked = 0;

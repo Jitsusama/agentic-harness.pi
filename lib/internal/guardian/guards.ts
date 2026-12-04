@@ -99,6 +99,17 @@ export const GUARDS = {
 		defaultMode: "redirect",
 		groups: ["shell"],
 	}),
+	worldBuildHere: declare({
+		name: "world-build-here",
+		class: "form",
+		description:
+			"Refuses a tec build, install or test, or a Nix build or check of World, on optimus, naming a lent builder or a cloud room",
+		// The machine is the person's, and a word that builds go elsewhere
+		// failed three times on 3 December, so a repeat never goes ahead;
+		// the person can turn it off.
+		defaultMode: "block",
+		groups: ["shell"],
+	}),
 	stash: declare({
 		name: "stash",
 		class: "form",
