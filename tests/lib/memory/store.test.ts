@@ -151,6 +151,32 @@ describe("memory store", () => {
 		expect(await store.marked([fact.id])).toEqual([fact.id]);
 	});
 
+	// The round on #2786, C: a mark is read by its fact's id alone,
+	// which leans on an id never being given to a second fact, the
+	// last one's among them once its scope is dropped.
+	it("gives a dropped fact's id to no later fact, so its mark marks no other", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "store-ids-"));
+		const path = join(folder, "memory.db");
+		const kept = await openMemoryStore(path);
+		const gone = await kept.retain({ scope: quest, text: "held" });
+		await kept.hold([{ id: gone.id, reason: "credential" }]);
+		await kept.concludeScope(quest, "drop");
+		const next = await kept.retain({ scope: quest, text: "clean" });
+		await kept.close();
+		const again = await openMemoryStore(path);
+		await again.concludeScope(quest, "drop");
+		const last = await again.retain({ scope: quest, text: "clean too" });
+
+		const marks = await again.marked([gone.id, next.id, last.id]);
+		await again.close();
+		rmSync(folder, { recursive: true, force: true });
+		expect([next.id > gone.id, last.id > next.id], "each id is new").toEqual([
+			true,
+			true,
+		]);
+		expect(marks).toEqual([gone.id]);
+	});
+
 	// The round on #2755, C: a hold the record of holds didn't take was
 	// owed in a session's memory, and went with the session.
 	it("owes each hold it newly marks to the record of holds, until told the record took it", async () => {
@@ -206,9 +232,9 @@ describe("memory store", () => {
 
 	// The second round on #2767, C: it answered such an id as newly
 	// marked, and owed nothing for it.
-	// Read in the table itself: what the store answers of its marks
-	// joins its facts, so a mark with no fact shows in none of it (the
-	// round on #2778, A).
+	// Read in the table itself as well as asked of the store: what is
+	// owed joins its facts, so a mark with no fact shows in none of it
+	// (the round on #2778, A).
 	it("marks nothing, and owes nothing, for a fact it doesn't have", async () => {
 		const folder = mkdtempSync(join(tmpdir(), "store-marks-"));
 		const path = join(folder, "memory.db");
@@ -221,6 +247,7 @@ describe("memory store", () => {
 		]);
 
 		const owed = await kept.owed(quest);
+		const asked = await kept.marked([4242, fact.id]);
 		await kept.close();
 		const db = await openDb(path, { readOnly: true });
 		const rows = await db.all<{ fact_id: number }>(
@@ -229,6 +256,7 @@ describe("memory store", () => {
 		await db.close();
 		rmSync(folder, { recursive: true, force: true });
 		expect(marked, "each newly marked is owed").toEqual([fact.id]);
+		expect(asked, "the marks the store answers").toEqual([fact.id]);
 		expect(owed).toEqual([{ id: fact.id, reason: "credential" }]);
 		expect(rows, "the table holds no mark for it").toEqual([
 			{ fact_id: fact.id },

@@ -348,7 +348,10 @@ describe("a quest's carried notes", () => {
 
 	it("mark each fact the carry holds, so the quest's shared notes hold it too", async () => {
 		const scope = { kind: "quest", id: QUEST } as const;
-		await leaving.retain({ scope, text: "the gate is host-gate.sh" });
+		const clean = await leaving.retain({
+			scope,
+			text: "the gate is host-gate.sh",
+		});
 		const held = await leaving.retain({
 			scope,
 			text: "the shop in support case #881234 was charged twice",
@@ -356,7 +359,9 @@ describe("a quest's carried notes", () => {
 
 		await notesOf(leaving, QUEST, keepingHolds().judging);
 
-		expect(await leaving.marked([held.id])).toEqual([held.id]);
+		// Asked of both: a carry that marked every fact would pass a
+		// question about the held one alone (the round on #2786, B).
+		expect(await leaving.marked([clean.id, held.id])).toEqual([held.id]);
 	});
 
 	// Council 000185, D: a hold keeps the origin's tool and call, never

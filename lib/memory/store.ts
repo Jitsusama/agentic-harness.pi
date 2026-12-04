@@ -202,7 +202,11 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 				// invalidated between the two, or dropped with its scope,
 				// was answered as not held, so its note left with what
 				// its mark held it for (the rounds on #2780 and #2784, A).
-				// An id is never given to a second fact.
+				// An id is never given to a second fact: every store's
+				// facts were made by schema.sql's statement, which has
+				// said so since its first day (7 July). Were one given
+				// again, its fact would read as marked, which keeps a
+				// note home and lets none out.
 				"SELECT fact_id AS id FROM held WHERE fact_id IN (SELECT value FROM json_each(?)) ORDER BY fact_id ASC",
 				[JSON.stringify(ids)],
 			);

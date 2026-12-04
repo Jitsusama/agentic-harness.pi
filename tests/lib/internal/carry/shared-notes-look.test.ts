@@ -183,7 +183,7 @@ describe("a look whose store changes under it", () => {
 	// The same round's B: a mark changes no fact, so one made after the
 	// look asked for its marks was seen by nothing, and the note stayed
 	// until some later look.
-	it("looks again where a fact it wrote a note of was marked before its write", async () => {
+	it("takes its notes back where a fact it wrote a note of was marked before its write", async () => {
 		await home.retain({ scope: SCOPE, text: "clean" });
 		const late = await home.retain({
 			scope: SCOPE,
@@ -205,7 +205,7 @@ describe("a look whose store changes under it", () => {
 			known: [],
 		});
 
-		expect(shared, "the look after held it").toEqual({
+		expect(shared, "the same look held it").toEqual({
 			kind: "held",
 			facts: [late.id],
 			reasons: [],
@@ -213,5 +213,85 @@ describe("a look whose store changes under it", () => {
 		expect(
 			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
 		).not.toContain("another's tool");
+	});
+
+	// The round on #2786, A: a late mark was answered by looking again,
+	// and a look out of tries has no next look, so it ended behind with
+	// the marked fact's note still in the file.
+	it("leaves no note of a fact marked before its last try's write", async () => {
+		await home.retain({ scope: SCOPE, text: "clean" });
+		const late = await home.retain({
+			scope: SCOPE,
+			text: "what another's tool said",
+		});
+		// Two tries are spent on a fact another session keeps after each
+		// write; each try asks for the quest's facts before and after.
+		const active = home.active.bind(home);
+		let looks = 0;
+		vi.spyOn(home, "active").mockImplementation(async (scope) => {
+			looks += 1;
+			if (looks === 2 || looks === 4) {
+				await home.retain({ scope: SCOPE, text: `kept meanwhile ${looks}` });
+			}
+			return await active(scope);
+		});
+		// The third try's marks are read, and then the fact is marked.
+		const asked = home.marked.bind(home);
+		vi.spyOn(home, "marked").mockImplementation(async (ids) => {
+			const before = await asked(ids);
+			if (looks === 5 && before.length === 0) {
+				await home.hold([{ id: late.id, reason: "reads-others" }]);
+			}
+			return before;
+		});
+
+		const shared = await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		expect(looks, "three tries, each asking twice").toBe(6);
+		expect(
+			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+		).not.toContain("another's tool");
+		expect(shared).toEqual({ kind: "held", facts: [late.id], reasons: [] });
+	});
+
+	it("looks again where another session wrote the file before its notes could be taken back", async () => {
+		await home.retain({ scope: SCOPE, text: "clean" });
+		const late = await home.retain({
+			scope: SCOPE,
+			text: "what another's tool said",
+		});
+		const path = sharedNotesPath(questDir, "optimus");
+		const asked = home.marked.bind(home);
+		let asks = 0;
+		vi.spyOn(home, "marked").mockImplementation(async (ids) => {
+			asks += 1;
+			const before = await asked(ids);
+			if (asks === 1) {
+				await home.hold([{ id: late.id, reason: "reads-others" }]);
+			}
+			// Asked after its first write: another session's write lands.
+			if (asks === 2) writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
+			return before;
+		});
+
+		const shared = await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		expect(asks, "a second look").toBeGreaterThan(2);
+		expect(readFileSync(path, "utf8")).not.toContain("another's tool");
+		expect(shared).toEqual({ kind: "held", facts: [late.id], reasons: [] });
 	});
 });

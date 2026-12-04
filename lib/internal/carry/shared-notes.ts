@@ -470,16 +470,38 @@ export async function shareNotes(opts: {
 				readOnly: READ_ONLY.has(codeOf(error)),
 			};
 		}
+		// A mark changes no fact, so it is asked after by itself (the
+		// round on #2784, B). No store is asked between the marks read
+		// above and the write, so a later one shows only here.
+		const after = wrote ? await store.marked(read) : marked;
+		if (!sameIds(marked, after)) {
+			// A fact this look wrote a note of was marked meanwhile.
+			// Its note is taken back at once and not on the next look:
+			// a look out of tries has none, and left the note in the
+			// file until some later one (the round on #2786, A).
+			const late = [...new Set([...held, ...after])].sort(
+				(one, other) => one - other,
+			);
+			made = composed(facts, late, [...new Set(found.values())]);
+			try {
+				wrote = writeUnlessChanged(
+					questDir,
+					path,
+					text,
+					fileText(quest, machine, now, made, late),
+				);
+			} catch (error) {
+				return {
+					kind: "unwritable",
+					why: whyUnwritten(error),
+					readOnly: READ_ONLY.has(codeOf(error)),
+				};
+			}
+		}
 		// Another session of the quest wrote meanwhile, or changed a fact
-		// or marked one between this look and its write: look again
-		// rather than leave a list the store no longer agrees with. A
-		// mark changes no fact, so it is asked after by itself (the
-		// round on #2784, B).
-		if (
-			wrote &&
-			sameFacts(facts, await store.active(scope)) &&
-			sameIds(marked, await store.marked(read))
-		) {
+		// between this look and its write: look again rather than leave
+		// a list the store no longer agrees with.
+		if (wrote && sameFacts(facts, await store.active(scope))) {
 			return made.outcome;
 		}
 	}
