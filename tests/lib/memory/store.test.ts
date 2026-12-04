@@ -103,7 +103,7 @@ describe("memory store", () => {
 		expect(again[0]?.recalledCount).toBeGreaterThanOrEqual(1);
 	});
 
-	it("marks a fact held once, keeping its first reason, and names the scope's held facts while they are active", async () => {
+	it("marks a fact held once, keeping its first reason, and names the scope's held facts whatever became of them", async () => {
 		const clean = await store.retain({ scope: quest, text: "clean" });
 		const first = await store.retain({ scope: quest, text: "held first" });
 		const second = await store.retain({ scope: quest, text: "held second" });
@@ -128,13 +128,15 @@ describe("memory store", () => {
 		]);
 		expect(await store.held(global)).toEqual([]);
 
+		// The round on #2780, A: a look reads its facts and then asks
+		// this, so a fact forgotten between the two keeps its mark.
 		await store.invalidate(first.id);
-		expect(await store.held(quest), "a forgotten fact holds nothing").toEqual([
+		await store.edit(second.id, { text: "amended, and still held" });
+		expect(await store.held(quest), "a forgotten fact keeps its mark").toEqual([
 			clean.id,
+			first.id,
 			second.id,
 		]);
-		await store.edit(second.id, { text: "amended, and still held" });
-		expect(await store.held(quest)).toEqual([clean.id, second.id]);
 	});
 
 	// The round on #2755, C: a hold the record of holds didn't take was

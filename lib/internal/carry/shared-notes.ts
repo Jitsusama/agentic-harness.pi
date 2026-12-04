@@ -422,14 +422,16 @@ export async function shareNotes(opts: {
 			if (why !== undefined) found.set(fact.id, why.reason);
 		}
 		await store.hold([...found].map(([id, reason]) => ({ id, reason })));
-		// What this look's rule found is held whatever the store says
-		// of it by now: a fact invalidated since it was read is no
-		// longer among the store's held, and its note, read before, was
-		// written with its secret until the next look wrote over it
-		// (the round on #2778, B).
-		const held = [
-			...new Set([...(await store.held(scope)), ...found.keys()]),
-		].sort((one, other) => one - other);
+		// Held are the facts this look read that carry a mark, whatever
+		// became of them since, and what its own rule found: a fact
+		// invalidated after it was read was among neither, so its
+		// note, read before, was written with its secret until the next
+		// look wrote over it (the rounds on #2778, B, and #2780, A).
+		const read = new Set(facts.map((fact) => fact.id));
+		const marked = (await store.held(scope)).filter((id) => read.has(id));
+		const held = [...new Set([...marked, ...found.keys()])].sort(
+			(one, other) => one - other,
+		);
 		let made = composed(facts, held, [...new Set(found.values())]);
 		if (
 			there.kind === "notes" &&
