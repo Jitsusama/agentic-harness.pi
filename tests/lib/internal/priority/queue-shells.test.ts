@@ -22,6 +22,12 @@ describe("the heavy work a shell's quoted words or a merge gate's check runs", (
 			"bash +o history -c 'cargo build'",
 			"bash -c $'cd x\\ntec build //a:b'",
 			"bash -c $'tec build \\'//a:b\\''",
+			// Round 000001 on #2765, H: past a wrapper the queue doesn't strip.
+			"jobs-broker run -- bash -c 'tec build //a:b'",
+			"/usr/bin/nice sh -c 'tec build //a:b'",
+			"env -C /tmp bash -c 'tec build //a:b'",
+			"watch -n 60 'tec build //a:b'",
+			"flock /tmp/l -c 'tec build //a:b'",
 		]) {
 			expect(kindOf(build), build).toBe("build");
 		}
@@ -57,6 +63,8 @@ describe("the heavy work a shell's quoted words or a merge gate's check runs", (
 			"bash x.sh -c 'nix build'",
 			"bash -O globstar -c 'ls **/x'",
 			"bash -c $'echo tec build'",
+			"jobs-broker run -- ssh host bash -c 'tec build //a:b'",
+			"watch -n 60 'tec query //a/...'",
 		]) {
 			expect(kindOf(light), light).toBeUndefined();
 		}

@@ -88,6 +88,7 @@ import {
 	searchesWorldWhole,
 	type Where,
 } from "./world-walk.ts";
+import { wrappedPrograms } from "./wrapped-program.ts";
 
 export {
 	CAPPED_NIX,
@@ -330,18 +331,52 @@ export function programsRun(step: string): string[] {
  * -c 'x y'"` names it, is never taken for one run. An option read one way
  * that the next word refutes ends there, so no reading backtracks far
  * (lean 000004 on #2715, C); an option's word never opens with `-`, or
- * each `-o -o` reads two ways and twenty take seconds.
+ * each `-o -o` reads two ways and twenty take seconds. `watch` and
+ * `flock` hand their quoted words to a shell too, as `watch -n 60 'tec
+ * build'` and `flock /tmp/l -c 'tec build'` do (round 000001 on #2765,
+ * D).
  */
 const SHELL_BODIES =
-	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+\w[\w-]*|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
+	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+\w[\w-]*|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*|(?:watch|flock)(?:\s+[^\s'"`]+)*?)\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
 
 /** What stands for a shell's quoted word, to ask whether the shell runs it. */
 const BODY_MARK = "PI_SHELL_BODY";
 
 /** A step that runs a shell on {@link BODY_MARK}. */
 const RUNS_BODY = new RegExp(
-	String.raw`^\s*(?:\S*\/)?(?:ba|da|z|k)?sh\s(?:[^\n]*\s)?${BODY_MARK}\s*$`,
+	String.raw`^\s*(?:\S*\/)?(?:(?:ba|da|z|k)?sh|watch|flock)\s(?:[^\n]*\s)?${BODY_MARK}\s*$`,
 );
+
+/** The shells {@link RUNS_BODY} names, as a wrapper may run them. */
+const SHELLS: ReadonlySet<string> = new Set([
+	"bash",
+	"dash",
+	"flock",
+	"ksh",
+	"sh",
+	"watch",
+	"zsh",
+]);
+
+/**
+ * Whether `step` runs a shell on {@link BODY_MARK}: as its program, or
+ * past a wrapper the queue doesn't strip, as `jobs-broker run -- bash
+ * -c` and `/usr/bin/nice sh -c` do (round 000020 on #2764, B).
+ */
+function runsBody(step: string): boolean {
+	const run = programRun(step);
+	// The step as written too, since stripping a bare `env` leaves its
+	// `-C /x` before the shell.
+	return (
+		RUNS_BODY.test(run) ||
+		RUNS_BODY.test(programPart(step)) ||
+		[step, run].some((typed) =>
+			wrappedPrograms(typed, SHELLS).some((words) =>
+				RUNS_BODY.test(words.join(" ")),
+			),
+		)
+	);
+}
 
 /**
  * The most shells' words asked about in one command, each costing a read
@@ -384,7 +419,7 @@ export function shellBodies(command: string): string[] {
 		asked += 1;
 		const before = text.slice(0, found.index + found[0].length - body.length);
 		const step = runSteps(`${before}${BODY_MARK}`).at(-1);
-		if (step === undefined || !RUNS_BODY.test(programRun(step))) continue;
+		if (step === undefined || !runsBody(step)) continue;
 		bodies.push(unquoted(body));
 	}
 	return bodies;

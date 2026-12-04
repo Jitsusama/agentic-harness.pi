@@ -33,6 +33,32 @@ const TEC_BUILDS = [
 	"stdbuf -o L tec build //a:b",
 	"/run/current-system/sw/bin/timeout 60 tec test //a:b",
 	"env -C /tmp tec build //a:b",
+	// An option's folder named for a builder, or a sender, hides nothing.
+	"env -C ~/world/trees/fix/src/nix tec build //a:b",
+	"env -C /tmp/ssh tec build //a:b",
+	"/usr/bin/nice nix shell nixpkgs#jq -c tec build //a:b",
+	// A shell's body under a wrapper the queue doesn't strip.
+	"jobs-broker run -- bash -c 'tec build //a:b'",
+	"/usr/bin/nice sh -c 'tec test //a:b'",
+	"env -C /tmp bash -c 'tec build //a:b'",
+	"watch -n 60 tec build //a:b",
+	"strace -f tec build //a:b",
+	"systemd-inhibit --what=idle tec test //a:b",
+	"xargs -n 1 tec build < targets",
+	// A verb that ends at a redirect, with no space before it.
+	"tec build>log",
+	"tec test>/tmp/out 2>&1",
+	"tec test<targets",
+	"/usr/bin/nice ~/.bin/tec build //a:b",
+	// A sender's name given as an option's value sends nothing away.
+	"env -C ssh tec build //a:b",
+	"jobs-broker run --quest ssh -- tec build //a:b",
+	// Wrappers that hand their quoted words to a shell.
+	"watch -n 60 'tec build //a:b'",
+	"flock /tmp/l -c 'tec build //a:b'",
+	"nice watch 'tec test //a:b'",
+	"parallel tec build ::: //a:b //c:d",
+	"chronic tec build //a:b",
 ] as const;
 
 const NIX_BUILDS = [
@@ -44,6 +70,7 @@ const NIX_BUILDS = [
 	"/usr/bin/ionice -c 3 nix flake check",
 	"timeout -s KILL 600 nix build .#x",
 	"systemd-run --user --scope nix-build -A x",
+	"sudo -u mosh nix build .#x",
 ] as const;
 
 const NIX_NAMING_WORLD = [
@@ -59,6 +86,14 @@ const NIX_NAMING_WORLD = [
 	"nix flake check $HOME/world/trees/fix/src/areas/tools",
 	"cd ~/world/trees/fix/src/areas/tools && nix build .#x",
 	"nix build path:/home/joel/world/trees/fix/src#x",
+	"nice nom build ~/world/trees/fix/src/areas/tools#x",
+	// A wrapper that moves the build into World, from outside it.
+	"env -C ~/world/trees/fix/src nix build .#x",
+	"direnv exec ~/world/trees/fix/src nix build .#x",
+	"systemd-run --user --scope --working-directory=/home/joel/world/trees/fix/src nix build .#x",
+	"env -C ../../world/trees/fix/src nix build .#x",
+	"systemd-run --user --scope --working-directory=../../world nix build .#x",
+	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
 const LEFT_ALONE = [
@@ -74,6 +109,10 @@ const LEFT_ALONE = [
 	"nice ssh room tec build //a:b",
 	"/usr/bin/timeout 600 nix-offload there --run -- tec build //a:b",
 	"nohup tec query //a/...",
+	"/usr/bin/nice /usr/bin/ssh room tec build //a:b",
+	// A folder named for a verb is a search, not a build.
+	"timeout 30 rg tec build/",
+	"jobs-broker run -- ssh room bash -c 'tec build //a:b'",
 	"git log --grep 'nix build'",
 	"nix build --help",
 	"cd ~/src/mycelium && nix build .#x",
@@ -111,6 +150,9 @@ const DEV_ENV_BUILDS = [
 	"nix develop -c psql -h localhost",
 	"/usr/bin/ionice -c 3 nix develop",
 	"ionice -c 3 dev up",
+	// An option's folder hides nothing, and each dev past a wrapper is read.
+	"env -C /tmp/dev dev up",
+	"env -C /usr/bin/dev dev up",
 	"/usr/bin/timeout -s KILL 600 dev up",
 	"/usr/bin/env -u VAR nix develop",
 	"env -C /dir dev up",

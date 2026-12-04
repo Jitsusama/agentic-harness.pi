@@ -20,7 +20,7 @@ import {
 } from "./steps.ts";
 import { OPENING, WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
-import { wrappedProgram } from "./wrapped-program.ts";
+import { wrappedPrograms } from "./wrapped-program.ts";
 
 /** The programs that build World, read past any wrapper. */
 const BUILDERS: ReadonlySet<string> = new Set([
@@ -36,7 +36,7 @@ const BUILDERS: ReadonlySet<string> = new Set([
  * reads a build: a build, an install or a test, never a query or a read.
  */
 const TEC_HEAVY =
-	/^\s*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install|test)(?![\w-])/;
+	/^\s*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install|test)(?![\w/-])/;
 
 /**
  * A Nix build or check by program, past options of up to two words each
@@ -139,10 +139,25 @@ function worldBuildWithin(
 			}
 			// The queue strips only the wrappers it names bare, and may leave a
 			// wrapper's option behind, so the step as written is read too, each
-			// past every wrapper, by path and with options of its own.
-			for (const typed of [step, ...programs]) {
-				const words = wrappedProgram(typed, BUILDERS);
-				if (words === undefined) continue;
+			// past every wrapper, by path and with options of its own. A
+			// wrapper's words naming World, as `env -C ~/world/x` and
+			// `systemd-run --working-directory=~/world/x` do, may move the build
+			// there, which reads as building there (round 000020 on #2764, C).
+			const wrapped = [step, ...programs].flatMap((typed) => {
+				const all = typed.trim().split(/\s+/);
+				return wrappedPrograms(typed, BUILDERS).map((words) => {
+					const before = all.slice(0, all.length - words.length);
+					// A folder the wrapper is given, relative ones read from here, as
+					// `cd` is (round 000001 on #2765, E).
+					const moved =
+						namesWorld(before.join(" ")) ||
+						before.some((word) =>
+							inWorld(movedTo(here, word.replace(/^-[^=]*=/, ""), where.home)),
+						);
+					return { words, moved };
+				});
+			});
+			for (const { words, moved } of wrapped) {
 				const program = words.join(" ");
 				if (TEC_HEAVY.test(program)) {
 					return [{ run: program.trim(), by: "tec" }, here] as const;
@@ -150,7 +165,8 @@ function worldBuildWithin(
 				const builds = NIX_BUILDS.test(program) || NIX_FAST_BUILD.test(program);
 				if (
 					builds &&
-					((inWorldHere && buildsHere(program)) || namesWorld(program))
+					(((inWorldHere || moved) && buildsHere(program)) ||
+						namesWorld(program))
 				) {
 					return [{ run: program.trim(), by: "nix" }, here] as const;
 				}

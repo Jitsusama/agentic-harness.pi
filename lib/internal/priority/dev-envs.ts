@@ -9,7 +9,7 @@
  * December).
  */
 
-import { nameOf, wrappedProgram } from "./wrapped-program.ts";
+import { nameOf, wrappedPrograms } from "./wrapped-program.ts";
 
 /**
  * A flake named by where it is, a path or a reference such as
@@ -116,12 +116,19 @@ function asksHelp(word: string): boolean {
 /**
  * The dev environment `program` runs, or nothing: its first program,
  * past assignments and a lone `--` (what the queue leaves of `env --`),
- * or the first `dev` or `nix` past a wrapper ({@link DEV_PROGRAMS}),
- * unless a program that sends work away comes first.
+ * or each `dev` or `nix` past a wrapper ({@link DEV_PROGRAMS}) before
+ * any program that sends work away.
  */
 export function devEnvOf(program: string): DevEnv | undefined {
-	const words = wrappedProgram(program, DEV_PROGRAMS);
-	if (words === undefined) return undefined;
+	for (const words of wrappedPrograms(program, DEV_PROGRAMS)) {
+		const env = devEnvRun(words);
+		if (env !== undefined) return env;
+	}
+	return undefined;
+}
+
+/** The dev environment `words` run, from their program on. */
+function devEnvRun(words: readonly string[]): DevEnv | undefined {
 	const rest = words.slice(1);
 	const name = nameOf(words[0]);
 	if (name === "dev") return devUp(rest);
