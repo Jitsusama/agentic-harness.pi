@@ -41,8 +41,11 @@ from real data rather than by re-parsing CLI args.
   The folder is believed by its name, and more than the node
   writes a quest's scratch, so such a table only adds a
   claim: it never stands in place of a table of that name
-  beside the record, both are read where both are there, and
-  a run both hold is summarized from the one beside the record.
+  beside the record, both are read where both are there, a
+  run both hold is summarized from the one beside the record,
+  and a digest lists the tables beside the record first. A
+  room checks its rows as home will and says, on the room,
+  where home will leave its table unread.
   It is held tighter than a table
   beside the record, since a worker may run on a machine
   others administer: every word of every row is letters,

@@ -133,7 +133,10 @@ export type Kept =
 
 /** What the quest's other machines keep of their runs. */
 export interface RunsView {
-	/** Each machine's table, the one written last first. */
+	/**
+	 * Each machine's table: those beside the record, the one written
+	 * last first, then those sent home, in the same order.
+	 */
 	readonly from: readonly SharedRuns[];
 	/** The files that couldn't be read as a machine's table, and why. */
 	readonly unread: readonly { readonly name: string; readonly why: string }[];
@@ -166,6 +169,10 @@ function sharedRunsName(machine: string): string {
 export function sharedRunsPath(questDir: string, machine: string): string {
 	return join(questDir, ATTACHMENTS_FOLDER, sharedRunsName(machine));
 }
+
+/** Why a table sent home with a row that isn't plain is left unread. */
+const NOT_PLAIN =
+	"one of its rows holds a word outside the letters a table sent home may (letters, digits and . _ - / :), or a number below nought";
 
 /** What the file at a path turned out to be. */
 type Read =
@@ -219,10 +226,7 @@ async function readShared(
 	if (!sentHome) return { kind: "runs", runs, text: file.text };
 	return runs.runs.every(isPlain)
 		? { kind: "runs", runs: { ...runs, sentHome: true }, text: file.text }
-		: {
-				kind: "unreadable",
-				why: "one of its rows holds a word outside the letters a table sent home may (letters, digits and . _ - / :)",
-			};
+		: { kind: "unreadable", why: NOT_PLAIN };
 }
 
 /**
@@ -561,7 +565,12 @@ export async function readSharedRuns(opts: {
 		unread: taken.unread,
 	});
 	return {
-		from: [...kept.from, ...sent.from].sort(lastWrittenFirst),
+		// The tables beside the record come first, each kind written
+		// last first: a reader names the first few, and a table sent
+		// home says its own time, up to five minutes ahead, so by time
+		// alone three sent ones pushed every real machine's out of
+		// what a digest names (the round on #2791, A).
+		from: [...kept.from, ...sent.from],
 		unread: [...kept.unread, ...sent.unread],
 		past: {
 			unopened: kept.past.unopened + sent.past.unopened,

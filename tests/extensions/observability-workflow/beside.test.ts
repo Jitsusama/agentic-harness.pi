@@ -192,6 +192,34 @@ describe("a room's runs", () => {
 		await room.keep(run("fleet-2", "moss"), ctx);
 		expect(await room.unkept(ctx), "once it was put there").toBeUndefined();
 	});
+
+	// The round on #2791, F: a row a room keeps and home refuses hid
+	// the room's whole table at home, and the room was told nothing.
+	it("tell the quest's log and a reader where home will leave the table unread", async () => {
+		const room = besideAs("room-4", true, true);
+
+		await room.keep(
+			run("fleet-1", "moss", 1, { persona: "a careful reviewer" }),
+			ctx,
+		);
+
+		const why =
+			"1 of its rows holds a word outside the letters home reads from a room (letters, digits and . _ - / :), or a number below nought";
+		expect(await room.unkept(ctx)).toBe(
+			`This room's runs for this quest are left unread at home, so they are seen only here: ${why}.`,
+		);
+		expect(logged).toEqual([
+			`This room's run table for this quest will be left unread at home: ${why}.`,
+		]);
+		takeHome("room-4");
+		// Home's copy of the record holds nothing the room wrote.
+		rmSync(join(questDir, "attachments"), { recursive: true });
+		const view = await besideAs("optimus").elsewhere(ctx);
+		expect(view?.from, "what home reads of it").toEqual([]);
+		expect(view?.unread.map((file) => file.name)).toEqual([
+			"outbox.from-room-4/runs-from-room-4.json",
+		]);
+	});
 });
 
 describe("a session's runs, kept beside its quest's record", () => {
@@ -489,6 +517,56 @@ describe("a run this machine doesn't hold", () => {
 			foundElsewhere("council-1", { ...view, from: [sent] })?.sentHome,
 			"a run only a sent table holds is said from it",
 		).toBe(true);
+	});
+
+	// The round on #2791, B: a sent table said the run though a table
+	// beside the record was there and not read, and it read as the whole.
+	it("is said as unchecked from a table sent home where not every table beside the record was read", () => {
+		const sent = {
+			...table("room-4", [run("fleet-1", "moss")]),
+			sentHome: true as const,
+		};
+		const read = { from: [sent], unread: [], past: NONE_PAST };
+		const unread = {
+			...read,
+			unread: [{ name: "runs-from-room-4.json", why: "it is no JSON" }],
+		};
+
+		expect(foundElsewhere("fleet-1", read)?.unchecked).toBeUndefined();
+		expect(
+			foundElsewhere("fleet-1", {
+				...read,
+				unread: [
+					{ name: "outbox.from-room-7/runs-from-room-7.json", why: "x" },
+				],
+			})?.unchecked,
+			"only a sent table was unread",
+		).toBeUndefined();
+		expect(
+			foundElsewhere("fleet-1", {
+				...read,
+				past: { ...NONE_PAST, unopened: 1 },
+			})?.unchecked,
+			"a file there was past the most opened",
+		).toBe(true);
+		const found = foundElsewhere("fleet-1", unread);
+		expect(found && fromSays(found)).toBe(
+			`As room-4's run table sent home for this quest says, written ${WRITTEN}: it ran on that machine, and this machine's own table holds none of it. Not every run table beside this quest's record was read, so none there is known to say otherwise.`,
+		);
+	});
+
+	// The same round's G: a scratch that couldn't be listed was told as
+	// a file beside the record.
+	it("is told apart from a scratch no sent table could be found in", () => {
+		expect(
+			elsewhereSays({
+				from: [],
+				unread: [{ name: "outbox.from-*", why: "it can't be read (EACCES)" }],
+				past: NONE_PAST,
+			}),
+		).toBe(
+			"No run table a room sent home for this quest was read: the quest's scratch could not be listed (it can't be read (EACCES)).",
+		);
 	});
 
 	it("is found nowhere where no machine's table holds it, or none was read", () => {

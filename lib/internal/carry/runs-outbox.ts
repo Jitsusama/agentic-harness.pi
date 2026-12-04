@@ -27,6 +27,8 @@
 
 import { lstat, mkdir, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isLockHeld, withFileLock } from "../../core/internal/file-lock.ts";
+import { isRecord } from "../record.ts";
 import { writeWhole } from "../write-whole.ts";
 import {
 	codeOf,
@@ -36,12 +38,19 @@ import {
 	whyUnopened,
 } from "./beside-record.ts";
 import { HANDOVER } from "./handover.ts";
+import { isPlain, sharedRunIn } from "./shared-run-row.ts";
 
 /** The folder of a quest's handover a worker's node takes files home from. */
 const OUTBOX = "outbox";
 
 /** What home's node names the folder it takes a worker's files into. */
 const TAKEN_FROM = "outbox.from-";
+
+/**
+ * What stands for every such folder where a quest's scratch couldn't
+ * be listed, so none was found: no file's name, and said as that.
+ */
+export const TAKEN_UNLISTED = `${TAKEN_FROM}*`;
 
 /** The file a machine's run table goes home in. */
 function tableName(machine: string): string {
@@ -57,33 +66,91 @@ export function runsOutboxPath(
 	return join(workspaces, quest, HANDOVER, OUTBOX, tableName(machine));
 }
 
+/** Why a worker's table isn't seen at home: not put in the outbox, or put there and left unread. */
+export interface NotHome {
+	readonly kind: "unsent" | "unread";
+	readonly why: string;
+}
+
 /**
  * Puts the table `machine` keeps for `quest` at `table`, beside the
  * quest's record, where its node takes it home from, whole, as it
- * reads now. Answers why it couldn't, or nothing where it did.
+ * reads now. Answers why home won't see it, or nothing where it will.
+ *
+ * The table is read and the copy written under `lock`, the lock its
+ * writers on this machine share, so the outbox ends as the table
+ * written last: read outside it, the copy of a session that read
+ * first and wrote last left an older table there (the round on
+ * #2791, C).
+ *
+ * The copy is staged in a `.writing` folder within the outbox and
+ * renamed into place. A node takes neither: an outbox's file is one
+ * directly in it whose name begins with a letter or a digit
+ * (mycelium's `src/gate/outbox.rs`, read on 4 December).
+ *
+ * A table home would leave unread is sent all the same, and said: its
+ * rows are checked here as home checks them, since a row this machine
+ * keeps and home refuses hid the room's whole table there with
+ * nothing said on the room (the same round, F).
  */
 export async function sendRunsHome(opts: {
 	readonly workspaces: string;
 	readonly quest: string;
 	readonly machine: string;
 	readonly table: string;
-}): Promise<string | undefined> {
+	readonly lock: string;
+}): Promise<NotHome | undefined> {
 	const path = runsOutboxPath(opts.workspaces, opts.quest, opts.machine);
-	let text: string;
+	const unsent = (why: string): NotHome => ({ kind: "unsent", why });
 	try {
-		const file = await regularFileText(opts.table);
-		if ("why" in file) return `its table beside the record: ${file.why}`;
-		text = file.text;
+		await mkdir(dirname(opts.lock), { recursive: true });
+		return await withFileLock(opts.lock, async () => {
+			let text: string;
+			try {
+				const file = await regularFileText(opts.table);
+				if ("why" in file) {
+					return unsent(`its table beside the record: ${file.why}`);
+				}
+				text = file.text;
+			} catch (error) {
+				return unsent(`its table beside the record: ${whyUnopened(error)}`);
+			}
+			try {
+				await mkdir(dirname(path), { recursive: true });
+				writeWhole(path, text);
+			} catch (error) {
+				return unsent(`the outbox can't be written (${codeOf(error)})`);
+			}
+			const refused = notPlainIn(text);
+			return refused === 0
+				? undefined
+				: {
+						kind: "unread" as const,
+						why: `${refused} of its rows ${refused === 1 ? "holds" : "hold"} a word outside the letters home reads from a room (letters, digits and . _ - / :), or a number below nought`,
+					};
+		});
 	} catch (error) {
-		return `its table beside the record: ${whyUnopened(error)}`;
+		return unsent(
+			isLockHeld(error)
+				? "this machine's lock on its table was another session's"
+				: `this machine's lock on its table can't be taken (${codeOf(error)})`,
+		);
 	}
+}
+
+/** How many rows of the table `text` home would refuse the whole table for. */
+function notPlainIn(text: string): number {
+	let table: unknown;
 	try {
-		await mkdir(dirname(path), { recursive: true });
-		writeWhole(path, text);
-		return undefined;
-	} catch (error) {
-		return `the outbox can't be written (${codeOf(error)})`;
+		table = JSON.parse(text);
+	} catch {
+		return 0;
 	}
+	const rows = isRecord(table) && Array.isArray(table.runs) ? table.runs : [];
+	return rows.filter((value) => {
+		const row = sharedRunIn(value);
+		return row !== undefined && !isPlain(row);
+	}).length;
 }
 
 /** A table home's node took from a worker, where it lies. */
@@ -117,7 +184,7 @@ export async function takenTables(opts: {
 			? { tables: [], unread: [] }
 			: {
 					tables: [],
-					unread: [{ name: TAKEN_FROM.slice(0, -1), why: whyUnopened(error) }],
+					unread: [{ name: TAKEN_UNLISTED, why: whyUnopened(error) }],
 				};
 	}
 	const tables: TakenTable[] = [];
