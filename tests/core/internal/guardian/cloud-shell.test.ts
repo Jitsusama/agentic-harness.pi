@@ -66,3 +66,27 @@ describe("a reader's budget", () => {
 		);
 	});
 });
+
+describe("a heredoc's name", () => {
+	it("ends the body past its tabs where a dash says so", () => {
+		const script = "cat <<-EOF\n\trm x\n\tEOF\ngcloud projects delete x";
+
+		expect(commands(script)).toEqual(["cat", "gcloud projects delete x"]);
+		expect(commands(script.replace("<<-", "<<"))).toEqual(["cat"]);
+	});
+
+	it.each([
+		["bare", "EOF", "EOF"],
+		["in single quotes", "'EOF'", "EOF"],
+		["in double quotes", '"EOF"', "EOF"],
+		["after a backslash", "\\EOF", "EOF"],
+		["around a backslash", "E\\OF", "EOF"],
+		["quoted in part", 'E"O"F', "EOF"],
+		["quoted in part, the other way", "E'O'F", "EOF"],
+		["with a space its quotes hold", "'E F'", "E F"],
+	])("ends the body where it stands alone, written %s", (_how, named, ends) => {
+		const script = `cat <<${named}\nrm x\n${ends}\ngcloud projects delete x`;
+
+		expect(commands(script)).toEqual(["cat", "gcloud projects delete x"]);
+	});
+});

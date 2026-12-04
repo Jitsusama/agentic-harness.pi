@@ -23,6 +23,7 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
+import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
 	isCurlRead,
 	isHttpGrave,
@@ -398,73 +399,52 @@ interface CloudCall {
  * runs however it is quoted or wherever its path leads, since
  * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too. A variable
  * an earlier `NAME=value` set to a cloud program's call stands for
- * that call's words, as `$KUBECTL delete ns x` does.
+ * that call's words, as `$KUBECTL delete ns x` does, and a command
+ * that uses one set more than once is read once for each.
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
-	const calls: CloudCall[] = [];
-	const held = new Map<string, readonly ShellWord[]>();
-	for (const found of shellCommands(command, 0, budget)) {
-		const words = withHeldPrograms(found.words, held);
-		const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
-		let whole = true;
-		for (const [at, word] of words.entries()) {
-			const runs =
-				at === first
-					? CLOUD_PROGRAMS.has(programName(word.text))
-					: isCloudProgram(word);
-			if (!runs) continue;
-			// The first call keeps the command's words whole, as `sudo gcloud
-			// ...` reads; one inside another's words starts at its own name.
-			const from = whole ? 0 : at;
-			whole = false;
-			// By its characters: a read walks each word's every one.
-			spend(budget, lengthOf(words.slice(from)));
-			calls.push({
-				program: programName(word.text),
-				named: word.text,
-				starts: at === first,
-				words: words.slice(at + 1).map((w) => w.text),
-				piped: found.piped,
-				text: words
-					.slice(from)
-					.map((w) => w.text)
-					.join(" "),
-			});
-		}
-	}
-	return calls;
+	const held: HeldCalls = new Map();
+	return Array.from(shellCommands(command, 0, budget), (found) =>
+		withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
+			(words) => callsAmong(words, found.piped, budget),
+		),
+	).flat();
 }
 
-/** How many variables holding a cloud program's call are kept. */
-const MOST_HELD = 64;
-
-/**
- * `words` with each `$NAME` that `held` knows replaced by the cloud
- * program's call it was set to, and each `NAME=value` among them
- * whose value starts with a cloud program kept in `held`. Set
- * anywhere and used anywhere after, whatever branch or function
- * either stands in, since a call found and not run only asks.
- */
-function withHeldPrograms(
+/** Each cloud program's call among one command's `words`. */
+function callsAmong(
 	words: readonly ShellWord[],
-	held: Map<string, readonly ShellWord[]>,
-): readonly ShellWord[] {
-	const read = words.flatMap((word) => {
-		const name = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(word.text)?.[1];
-		return held.get(name ?? "") ?? [word];
-	});
-	for (const word of words) {
-		const [, name, value = ""] =
-			/^([A-Za-z_]\w*)=(\S[\s\S]*)$/.exec(word.text) ?? [];
-		const call = value.split(/\s+/).filter((one) => one !== "");
-		if (name === undefined || held.size >= MOST_HELD) continue;
-		if (!CLOUD_PROGRAMS.has(programName(call[0] ?? ""))) continue;
-		held.set(
-			name,
-			call.map((text) => ({ text, quoted: false })),
-		);
+	piped: boolean,
+	budget?: ReadBudget,
+): CloudCall[] {
+	const calls: CloudCall[] = [];
+	const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
+	let whole = true;
+	for (const [at, word] of words.entries()) {
+		const runs =
+			at === first
+				? CLOUD_PROGRAMS.has(programName(word.text))
+				: isCloudProgram(word);
+		if (!runs) continue;
+		// The first call keeps the command's words whole, as `sudo gcloud
+		// ...` reads; one inside another's words starts at its own name.
+		const from = whole ? 0 : at;
+		whole = false;
+		// By its characters: a read walks each word's every one.
+		spend(budget, lengthOf(words.slice(from)));
+		calls.push({
+			program: programName(word.text),
+			named: word.text,
+			starts: at === first,
+			words: words.slice(at + 1).map((w) => w.text),
+			piped,
+			text: words
+				.slice(from)
+				.map((w) => w.text)
+				.join(" "),
+		});
 	}
-	return read;
+	return calls;
 }
 
 /**

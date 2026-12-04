@@ -52,7 +52,10 @@ const RECORDED = "Production Cloud Change, Recorded";
 /** How many script files a refusal names. */
 const MOST_NAMED = 3;
 
-/** How many calls the person is shown, of however many were found. */
+/**
+ * How many calls the person is shown, of however many were found. A
+ * command with more grave ones is refused and not asked about.
+ */
 const MOST_SHOWN = 20;
 
 /**
@@ -182,6 +185,13 @@ export function createProductionCloudGuardian(
 				});
 				return ALLOW;
 			}
+			// Enter approves the whole command, so nothing is asked of the
+			// person that holds a call they aren't shown.
+			if (parsed.grave.length > MOST_SHOWN)
+				return {
+					block: true,
+					reason: `${refusalLine(parsed)}\nIt holds ${parsed.grave.length} such calls, more than the ${MOST_SHOWN} a person is shown at once, so they aren't asked: make them in smaller commands.`,
+				};
 			const approval = approvalUnder(GUARDS.productionCloud.name, TITLE, () =>
 				explain(parsed),
 			);

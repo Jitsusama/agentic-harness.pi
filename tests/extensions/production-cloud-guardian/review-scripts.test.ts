@@ -229,6 +229,28 @@ describe("a command that runs a script file", () => {
 		);
 	});
 
+	it("refuses, and asks nobody, a command with more grave calls than a person is shown", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const calls = Array.from({ length: 21 }, (_, at) => `${DELETE} vm-${at}`);
+		const findings = {
+			command: "bash many.sh",
+			projects: ["acme-prod"],
+			pointed: [],
+			writes: calls,
+			grave: calls,
+		};
+		const asking = { ...here, hasUI: true } as unknown as Ctx;
+		const told = "It holds 21 such calls, more than the 20 a person is shown";
+
+		expect(await guardian.review(findings, asking)).toMatchObject({
+			block: true,
+			reason: expect.stringContaining(told),
+		});
+		expect(
+			await guardian.review({ ...findings, grave: calls.slice(1) }, here),
+		).toMatchObject({ reason: expect.not.stringContaining("It holds") });
+	});
+
 	it("names no more than three script files in a refusal", () => {
 		const parsed = guardian.parse(`${DELETE}; ${SEVENTEEN.join("; ")}`, here);
 		if (!parsed) throw new Error("nothing found");

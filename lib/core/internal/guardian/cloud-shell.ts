@@ -90,6 +90,41 @@ export function spend(budget: ReadBudget | undefined, cost: number): void {
 	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
 }
 
+/**
+ * Where a heredoc is named: a dash that strips tabs, then its name,
+ * which quotes and backslashes may hold in any mixture.
+ */
+const HEREDOC =
+	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
+
+/** How a heredoc is named, and how much of the text names it. */
+interface HeredocNaming {
+	readonly length: number;
+	/** The line that ends its body: the name without its quoting. */
+	readonly name: string;
+	readonly stripTabs: boolean;
+	/** Whether any of the name is quoted, so its body stands as written. */
+	readonly asWritten: boolean;
+}
+
+/** The heredoc `text` names at `at`, where it names one. */
+export function heredocNamed(
+	text: string,
+	at: number,
+): HeredocNaming | undefined {
+	HEREDOC.lastIndex = at;
+	const found = HEREDOC.exec(text);
+	if (found === null) return undefined;
+	const word = found[2] ?? "";
+	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");
+	return {
+		length: found[0].length,
+		name,
+		stripTabs: found[1] === "-",
+		asWritten: name !== word,
+	};
+}
+
 /** A heredoc waiting for its body, which starts at the next line. */
 interface Heredoc {
 	readonly delimiter: string;
@@ -392,18 +427,17 @@ class Reader {
 	/** `<<WORD`, `<<-WORD` or `<<'WORD'`: its body starts at the next line. */
 	private heredoc(): void {
 		this.endWord();
-		const rest = this.script.slice(this.at);
-		const named = /^<<(-?)[ \t]*(['"]?)([^\s'"<>;&|()]+)\2/.exec(rest);
+		const named = heredocNamed(this.script, this.at);
 		if (!named) {
 			this.at += 2;
 			return;
 		}
 		this.heredocs.push({
-			delimiter: named[3] ?? "",
-			stripTabs: named[1] === "-",
+			delimiter: named.name,
+			stripTabs: named.stripTabs,
 			owner: this.words,
 		});
-		this.at += named[0].length;
+		this.at += named.length;
 	}
 
 	/**

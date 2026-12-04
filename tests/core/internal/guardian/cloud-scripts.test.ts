@@ -273,6 +273,20 @@ describe("the script file a command runs", () => {
 			["ops/deep/there.sh", "deep/there.sh", "ops/there.sh", "there.sh"],
 		],
 		[
+			"cd a; cd b; cd c; bash x.sh",
+			"three, any of which may have been undone",
+			[
+				"a/b/c/x.sh",
+				"c/x.sh",
+				"b/c/x.sh",
+				"a/c/x.sh",
+				"a/b/x.sh",
+				"b/x.sh",
+				"a/x.sh",
+				"x.sh",
+			],
+		],
+		[
 			"(cd ops && true); cd deep; bash there.sh",
 			"one changed to within brackets, then another",
 			["ops/deep/there.sh", "deep/there.sh", "ops/there.sh", "there.sh"],
@@ -291,6 +305,17 @@ describe("the script file a command runs", () => {
 		expect(paths).toHaveLength(8);
 		expect(paths).toContain("there.sh");
 		expect(paths).toContain("d0/d1/d2/d3/d4/d5/there.sh");
+		expect(paths).toContain("d5/there.sh");
+	});
+
+	it("is looked for where every folder change held, however many there were", () => {
+		const moves = Array.from({ length: 12 }, (_, at) => `cd d${at}`).join("; ");
+		const paths = scriptsRun(`${moves}; bash there.sh`).map((run) => run.path);
+
+		expect(paths).toHaveLength(8);
+		expect(paths[0]).toBe("d0/d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/d11/there.sh");
+		expect(paths).toContain("d11/there.sh");
+		expect(paths).toContain("there.sh");
 	});
 
 	it("says which folder each was looked for under, and the words it was handed", () => {
@@ -504,13 +529,31 @@ describe("the limits on the script files read for one command", () => {
 		]);
 	});
 
-	it("counts a file run again with other words as another of the sixteen", () => {
+	it("counts a file run again with other words once among the sixteen", () => {
 		const runs = Array.from({ length: 20 }, (_, at) => `bash list.sh a${at}`);
-		const { fetched, found } = fetchedBy(`${DELETE}; ${runs.join("; ")}`, read);
+		const { fetched, found } = fetchedBy(
+			`${DELETE}; ${many(15)}; ${runs.join("; ")}; bash deploy.sh`,
+			(path) => (numbered(path) >= 0 ? "echo hi\n" : read(path)),
+		);
 
-		expect(fetched).toHaveLength(16);
-		expect(found?.scripts).toEqual(["list.sh"]);
-		expect(found?.unread).toEqual(["list.sh"]);
+		expect(fetched).toHaveLength(35);
+		expect(found?.scripts).toHaveLength(16);
+		expect(found?.unread).toEqual(["deploy.sh"]);
+	});
+
+	it("reads a file run with other words a hundred and twenty-eight times, and asks about each change it makes as it stands past that", () => {
+		const wrapper = 'kubectl --context acme-prod "$@"\n';
+		const runs = (count: number) =>
+			Array.from({ length: count }, (_, at) => `bash kc.sh get a${at}`).join(
+				"; ",
+			);
+		const within = fetchedBy(runs(128), () => wrapper);
+		const past = fetchedBy(runs(129), () => wrapper);
+
+		expect(within.found).toBeNull();
+		expect(past.fetched).toHaveLength(128);
+		expect(past.found?.grave).toEqual(["kubectl --context acme-prod $@"]);
+		expect(past.found?.unread).toEqual(["kc.sh"]);
 	});
 
 	it("follows scripts no deeper than four, and says which it left", () => {

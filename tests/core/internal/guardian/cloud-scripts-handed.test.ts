@@ -25,7 +25,28 @@ const FILES: Record<string, string> = {
 	"shift.sh": 'shift\nkubectl --context acme-prod "$@"\n',
 	"trap.sh": `trap '${DELETE}' EXIT\n`,
 	"var.sh": 'KUBECTL="kubectl --context acme-prod"\n$KUBECTL delete ns x\n',
-	"big.sh": 'echo "$@"\n'.repeat(1001),
+	// A thousand lines that hold its second word, a delete of its own,
+	// and a call that is its words'.
+	"big.sh": `${'echo "$2"\n'.repeat(1000)}${DELETE}\nkubectl --context acme-prod "$@"\n`,
+	"note.sh": `echo "run for $1"\n${DELETE}\n`,
+	"awk.sh": `awk '{print $1}' hosts\n${DELETE}\n`,
+	"comment.sh": `# $1: the message\ngit commit -m "$1"\n${DELETE}\n`,
+	// A word of `#` makes the rest of each of these a comment.
+	"hash.sh": `bash -c "true $1; ${DELETE}"\n`,
+	"hasharg.sh":
+		'bash -c "true $1; gcloud compute instances delete $2 --project acme-prod"\n',
+	"hashtwo.sh": `bash -c "true $1; ${DELETE}"\n$2\n`,
+	"hashrun.sh": 'bash -c "true $1; bash trap.sh"\n',
+	"hashkc.sh": 'bash -c "true $1; ./kc.sh"\n',
+	"keeps.sh": "./kc.sh\n",
+	"own.sh": ". ./kc.sh get ns\n",
+	"sudo.sh": 'K="sudo kubectl --context acme-prod"\n$K delete ns x\n',
+	"one.sh": "set -e\n$1\n",
+	"bare.sh": "kubectl --context acme-prod $1\n",
+	"all.sh": 'cmd="$*"\n$cmd\n',
+	"wrap.sh": ". ./kc.sh\n",
+	"opt.sh": 'helm --kube-context acme-prod $2 uninstall "$1"\n',
+	"dry.sh": 'kubectl --context acme-prod delete ns x "$@"\n',
 	"ops/there.sh": `${DELETE}\n`,
 	"verb.sh": "VERB=delete\nkubectl --context acme-prod $VERB ns x\n",
 	"del.py": `import os\nos.system("${DELETE}")\n`,
@@ -74,6 +95,31 @@ describe("a shell script handed words", () => {
 			"bash pass.sh delete ns x",
 			"exec kubectl --context acme-prod delete ns x",
 		],
+		[
+			"a script it sources with no words, which has its own",
+			"bash wrap.sh delete ns x",
+			"exec kubectl --context acme-prod delete ns x",
+		],
+		[
+			"a command as one word, where it stands bare",
+			`bash one.sh '${DELETE}'`,
+			DELETE,
+		],
+		[
+			"a verb and its words as one word, where it stands bare",
+			"./bare.sh 'delete ns x'",
+			"kubectl --context acme-prod delete ns x",
+		],
+		[
+			"all of them, kept in a variable it then runs",
+			"bash all.sh 'kubectl --context acme-prod' delete ns x",
+			"kubectl --context acme-prod delete ns x",
+		],
+		[
+			"one word where it names two, the missing one bare",
+			"./opt.sh web",
+			"helm --kube-context acme-prod uninstall web",
+		],
 	])(
 		"is asked about for the call they make, given %s",
 		(_what, command, call) => {
@@ -84,6 +130,12 @@ describe("a shell script handed words", () => {
 	it.each([
 		["words that only read", "./kc.sh get ns"],
 		["words that only read, handed on", "bash pass.sh get ns"],
+		["words that only read, to a script it sources", "bash wrap.sh get ns"],
+		["words a script it sources has others than", "bash own.sh delete ns x"],
+		[
+			"a word that hides the run of a script that only changes",
+			"bash hashkc.sh '#'",
+		],
 		[
 			"a word whose quote would end it before a second command",
 			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
@@ -103,6 +155,7 @@ describe("a shell script handed words", () => {
 			"./kc.sh 'get ns; kubectl --context acme-prod delete ns x'",
 		],
 		["a word with a quote in it", 'bash kc.sh "it\'s" delete'],
+		["words it hands to no script it runs", "bash keeps.sh delete ns x"],
 	])("is asked about nothing given %s", (_what, command) => {
 		expect(judged(command)?.grave).toEqual([]);
 	});
@@ -110,12 +163,61 @@ describe("a shell script handed words", () => {
 	it.each([
 		["no words", "./kc.sh", "exec kubectl --context acme-prod $@"],
 		[
-			"fewer than it names",
+			"fewer than it names, the missing one an empty word",
 			"bash second.sh a",
-			"kubectl --context acme-prod $2 ns a",
+			"kubectl --context acme-prod  ns a",
 		],
-	])("is read as it stands where it is handed %s", (_what, command, call) => {
+	])("is recorded for the call it makes, handed %s", (_what, command, call) => {
 		expect(judged(command)?.writes).toEqual([call]);
+	});
+
+	// The round on #2783: a word pasted where the script already quotes
+	// opened a quote that took the rest of the file, its delete included.
+	it.each([
+		["a double quote, inside a quoted string", "bash note.sh '\"'"],
+		["an apostrophe, inside a quoted string", 'bash note.sh "it\'s"'],
+		["an apostrophe, inside single quotes", 'bash awk.sh "it\'s"'],
+		[
+			"an apostrophe and a newline, inside a comment",
+			'bash comment.sh "it\'s\nso"',
+		],
+	])(
+		"is still asked about a delete of its own, handed %s",
+		(_what, command) => {
+			expect(judged(command)?.grave).toEqual([DELETE]);
+		},
+	);
+
+	it("is asked about a delete a word hides, since it is read as it stands too", () => {
+		expect(judged("bash hash.sh '#'")?.grave).toEqual([DELETE]);
+	});
+
+	it("is asked about a delete a word hides, written with a word of its own", () => {
+		expect(judged("bash hasharg.sh '#' cp-1")?.grave).toEqual([
+			"gcloud compute instances delete $2 --project acme-prod",
+		]);
+	});
+
+	it("is asked about a delete a word hides beside one its words make", () => {
+		const made = "kubectl --context acme-prod delete ns y";
+
+		expect(judged(`bash hashtwo.sh '#' '${made}'`)?.grave).toEqual([
+			made,
+			DELETE,
+		]);
+	});
+
+	it("is asked about a delete in a script whose run a word hides", () => {
+		const found = judged("bash hashrun.sh '#'");
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.graveIn).toEqual(["trap.sh"]);
+	});
+
+	it("is asked about a delete it holds as it stands once, whatever it is handed", () => {
+		expect(judged("bash dry.sh --now")?.grave).toEqual([
+			"kubectl --context acme-prod delete ns x --now",
+		]);
 	});
 
 	it("is asked about once for the words that are grave, of two runs", () => {
@@ -137,12 +239,14 @@ describe("a shell script handed words", () => {
 		expect(judged("bash shift.sh x delete ns y")?.grave).toEqual([]);
 	});
 
-	it("is read as it stands, and said to be unread, where its words would make it a million characters longer", () => {
-		const long = judged(`${DELETE}; bash big.sh ${"w".repeat(1000)}`);
-		const short = judged(`${DELETE}; bash big.sh ${"w".repeat(999)}`);
+	it("is read as it stands where its words would make it too long, and asked about each change it then makes", () => {
+		const short = judged(`bash big.sh get ${"w".repeat(900)}`);
+		const long = judged(`bash big.sh get ${"w".repeat(1100)}`);
 
-		expect(long?.unread).toEqual(["big.sh"]);
+		expect(short?.grave).toEqual([DELETE]);
 		expect(short?.unread).toEqual([]);
+		expect(long?.grave).toEqual([DELETE, "kubectl --context acme-prod $@"]);
+		expect(long?.unread).toEqual(["big.sh"]);
 	});
 });
 
@@ -157,6 +261,12 @@ describe("a script that runs a cloud program another way", () => {
 
 		expect(found?.writes).toEqual(["kubectl --context acme-prod $VERB ns x"]);
 		expect(found?.grave).toEqual([]);
+	});
+
+	it("is asked about for a call by a variable that holds the program past another", () => {
+		expect(judged("bash sudo.sh")?.grave).toEqual([
+			"sudo kubectl --context acme-prod delete ns x",
+		]);
 	});
 
 	it("is asked about for a call by a variable it set to the program", () => {
