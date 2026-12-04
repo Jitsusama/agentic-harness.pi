@@ -1,21 +1,27 @@
 /**
- * The cloud calls that hand the sign-in itself to their caller, or run
- * a program of the caller's choosing as the account that keeps it: what
- * a door refuses where the sign-in is kept from the callers it serves.
+ * The cloud calls that take the sign-in out of its keeper's hands: what
+ * a door refuses, and what it runs and records, where one sign-in is
+ * kept under an account of its own for every caller it serves.
  *
  * Where a token is kept under an account of its own, and gcloud and
  * kubectl run as that account for callers who can't read it, a caller
- * gets the token back by asking the tool for it (`gcloud auth
- * print-access-token`), by pointing the tool somewhere that receives it
- * (a proxy or an endpoint set with `gcloud config set`, a `--server`),
- * by having the tool start something local (an editor, an interactive
- * shell, a component's installer, git, ssh with a flag of the caller's,
- * a program kustomize is told to run), by having it print its requests
- * with the token in them, or by having it serve the account's reach on
- * a local port (`kubectl proxy`). These are the ways known here. It is a list, so it holds
- * only what it names: a way it misses passes, and what closes those is
- * a door that puts the token on each request itself and never runs the
- * tool with it.
+ * can ask the tool for a token outright (`gcloud auth
+ * print-access-token`, the helpers docker and kubectl's plugin call).
+ * That is how curl, docker and kubectl get theirs on such a machine
+ * today, so a door runs those calls and records them
+ * (`printsSignIn`): refusing them would stop that work and keep the
+ * token from nobody who means to have it. What it refuses is the rest:
+ * a call that replaces or removes the sign-in every caller shares, one
+ * that points the tool somewhere that receives the token (a proxy or
+ * an endpoint set with `gcloud config set`, a `--server`), one that
+ * has the tool start something local as the keeper (an editor, an
+ * interactive shell, a component's installer, git, ssh with a flag of
+ * the caller's, a program kustomize is told to run), one that prints
+ * its requests with the token in them, and one that serves the
+ * account's reach on a local port (`kubectl proxy`). These are the
+ * ways known here. It is a list, so it holds only what it names: a way
+ * it misses passes, and what closes those is a door that puts the
+ * token on each request itself and never runs the tool with it.
  *
  * It judges one reading of a call (cloud-readings.ts): words with
  * nothing left to choose, where no word that isn't a flag is a flag's
@@ -64,9 +70,12 @@ const LOCAL_GROUPS = new Set([
 /** gcloud's flag that prints the token with each request it logs. */
 const SHOWS_TOKEN = /^--(no-)?log-http-redact-token(=|$)/;
 
-/** kubectl's flags that have its kustomize start a program. */
+/**
+ * kubectl's flags that have its kustomize start a program. kubectl
+ * takes a flag's name with `_` for `-`, so each is known either way.
+ */
 const KUSTOMIZE_RUNS =
-	/^--(helm-command|enable-helm|enable-exec|enable-alpha-plugins)(=|$)/;
+	/^--(helm[-_]command|enable[-_]helm|enable[-_]exec|enable[-_]alpha[-_]plugins)(=|$)/;
 
 /**
  * The flags `kubectl config view` is passed with: the ones that pick
@@ -96,10 +105,41 @@ const KUBE_CONFIG_PASSES = new Set([
 	"use-context",
 ]);
 
+/** `gcloud auth` commands that print a token of the sign-in's. */
+const AUTH_PRINTS = new Set([
+	"print-access-token",
+	"print-identity-token",
+	"docker-helper",
+]);
+
+/** Whether a gcloud command, read past any track, prints such a token. */
+function gcloudPrints(path: readonly string[]): boolean {
+	const [group, verb, third] = path;
+	if (group === "auth") {
+		return verb === "application-default"
+			? third === "print-access-token"
+			: AUTH_PRINTS.has(verb ?? "");
+	}
+	if (group === "config") return verb === "config-helper";
+	return group === "sql" && verb === "generate-login-token";
+}
+
+/**
+ * Whether a program run with the words of `reading` prints a token of
+ * the sign-in's to its caller: what a door runs and records.
+ */
+export function printsSignIn(reading: readonly string[]): boolean {
+	const parts = readingParts(reading);
+	return (
+		parts.program === "gcloud" &&
+		gcloudPrints(parts.path.filter((word) => !GCLOUD_TRACK.test(word)))
+	);
+}
+
 /**
  * Why a program run with the words of `reading`, its own name first,
- * isn't run where the sign-in is kept from its caller, or nothing where
- * no way known here hands it over.
+ * isn't run where one sign-in is kept for every caller, or nothing
+ * where no way known here takes it out of its keeper's hands.
  */
 export function handsOverSignIn(
 	reading: readonly string[],
@@ -124,10 +164,11 @@ function gcloudHandsOver(parts: ReadingParts): string | undefined {
 	if (group === "run" && path.slice(1, 4).includes("proxy")) {
 		return "`gcloud run services proxy` serves the account's reach to a service on a port of this machine, past this door";
 	}
+	if (gcloudPrints(path)) return undefined;
 	if (group === "auth") {
 		return verb === "list"
 			? undefined
-			: "`gcloud auth` prints, replaces or logs in the sign-in itself";
+			: "`gcloud auth` replaces, removes or logs in the sign-in itself, but for its `list` and the calls that print a token";
 	}
 	if (group === "config") return gcloudConfigHandsOver(verb, third);
 	if (LOCAL_GROUPS.has(group)) {
@@ -140,9 +181,6 @@ function gcloudHandsOver(parts: ReadingParts): string | undefined {
 	}
 	if (group === "sql" && verb === "connect") {
 		return "`gcloud sql connect` starts a database client on this machine, which can run a shell";
-	}
-	if (group === "sql" && verb === "generate-login-token") {
-		return "`gcloud sql generate-login-token` prints a token of the sign-in's";
 	}
 	const command = path.slice(1, 4);
 	if (command.includes("config-ssh")) {
@@ -173,9 +211,6 @@ function gcloudConfigHandsOver(
 	third: string | undefined,
 ): string | undefined {
 	if (verb === undefined || CONFIG_READS.has(verb)) return undefined;
-	if (verb === "config-helper") {
-		return "`gcloud config config-helper` prints the sign-in's token";
-	}
 	if (verb === "set" || verb === "unset") {
 		return third !== undefined && POINTING.has(third)
 			? undefined

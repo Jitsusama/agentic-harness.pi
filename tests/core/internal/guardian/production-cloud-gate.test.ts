@@ -499,6 +499,29 @@ describe("grave changes spelled another way", () => {
 		}
 	});
 
+	it("takes a read of something named like a change for the read it is", () => {
+		for (const command of [
+			`gcloud functions describe delete-account ${P}`,
+			`gcloud run services describe update-profile ${P}`,
+			`gcloud functions logs read create-user ${P}`,
+		]) {
+			expect(judge(command), command).toBeNull();
+		}
+		expect(
+			writes(`gcloud container clusters get-credentials main ${P}`),
+		).toHaveLength(1);
+	});
+
+	it("reads a kubectl kind without its group, each of a word's parts apart", () => {
+		expect(
+			grave(
+				`${K} create ClusterRoleBinding.rbac.authorization.k8s.io x --clusterrole=admin`,
+			),
+		).toHaveLength(1);
+		expect(writes(`${K} get pods.v1.,Secrets.v1./x -o yaml`)).toHaveLength(1);
+		expect(judge(`${K} get pods.v1.,deployments.apps/x`)).toBeNull();
+	});
+
 	it("doesn't ask for a read of a secret's kind by another case, and records it", () => {
 		expect(writes(`${K} get Secret x -o yaml`)).toHaveLength(1);
 		expect(judge(`${K} get ConfigMap x -o yaml`)).toBeNull();

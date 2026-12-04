@@ -84,69 +84,89 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/pi-cloud-judge.ts \
 
 It exits 0 when the program may run, 1 when it mustn't and 2 when
 it can't judge, with one line on stderr; the wrapper runs the
-program only on 0. `door.ts` holds the judgement,
+program only on 0, and takes a 1 for a refusal only with a line
+that begins `Not run:`, since node's own failure exits 1 too.
+`door.ts` holds the judgement,
 `lib/core/internal/guardian/cloud-readings.ts` how the words are
 read and `cloud-sign-in.ts` the calls that hand the sign-in over.
 
-A session's guard stops mistakes and asks a person when unsure. A
-door's caller chooses its words and nobody is there to ask, so it
-runs only what it can judge:
+A session's guard stops mistakes and asks a person when unsure.
+Nobody is at a door to ask, so it runs what it can judge. It stops
+a slip and records what passes; it is not a boundary, and a caller
+set on getting round it does (see what it doesn't do):
 
-- **Runs:** a read, a change that names a project or context
-  outside production, and any other change in production, which it
-  records in the file `--record` names.
+- **Runs:** a read, a change outside production, and any other
+  change in production, which it records in the file `--record`
+  names.
+- **Runs and records a token printed to its caller:**
+  `gcloud auth print-access-token`, `print-identity-token`,
+  `application-default print-access-token`, `auth docker-helper`
+  (`docker-credential-gcloud` is read as that call),
+  `config config-helper` and `sql generate-login-token`. curl,
+  docker and kubectl's sign-in plugin ask for these, and refusing
+  them stops the work while keeping the token from nobody who
+  wants it: the record says who asked.
 - **Refuses (1):** a delete or a change to access or keys in
   production, by the guard's own lists of such words. Nobody can
   approve one here: the person runs such a call themselves.
-- **Refuses (1), whatever the project:** a call that hands the kept
-  sign-in back to its caller, sends it elsewhere, or starts a local
-  program as the account that keeps it. For gcloud: the `auth`
-  group but `auth list`, `config config-helper`, a `config set` or
+- **Refuses (1), whatever the project:** a call that replaces or
+  removes the kept sign-in, sends it elsewhere, or starts a local
+  program as the account that keeps it. For gcloud: the rest of
+  the `auth` group but `auth list`, `configure-docker` among
+  it, a `config set` or
   `unset` of anything but a project, a zone, a region or a cluster,
   a `config configurations` write, `meta`, `interactive`,
   `components`, `init`, `feedback`, `survey`, `emulators`,
   `docker`, `cloud-shell`, `run services proxy`,
-  `source repos clone`, `sql connect`, `sql generate-login-token`,
+  `source repos clone`, `sql connect`,
   `compute config-ssh`, `--no-log-http-redact-token`, and an `ssh`
   or `scp` handed a flag for this machine's own ssh. For kubectl:
   `edit` and `--edit`, `proxy`, `--server` and `-s`, a
   `config view` with any flag but `--minify` and `--output`, every
   `config` write but `use-context`, and the flags that have its
-  kustomize start a program.
+  kustomize start a program, spelled with `-` or `_`.
 - **Reads a call every way its flags allow.** `--flag word` either
   holds the word or stands beside it, and only the program knows
   which, so `kubectl --match-server-version delete ns x` and
-  `gcloud auth --project list print-access-token` are each read
+  `gcloud auth --project list login` are each read
   both ways and answered for the gravest. It goes by each
   program's own parser: kubectl and bq give a flag that wants a
   value whatever comes next, another flag included, and gcloud
   gives a flag no word that starts with a dash. Past 256 readings
   the call isn't read; `--flag=value` reads one way.
-- **Judges a change by what it names.** Where the tools point is
-  shared by every caller and can move between the judging and the
-  run, so a gcloud, bq or kubectl change with no `--project`,
-  `--project_id` or `--context` of its own isn't run (2). A flag
-  that holds nothing, holds another flag, or stands past a `--`
-  names nothing, and a change that says its flag twice isn't run
-  either, since the program takes the last.
+- **Judges a change by what it names, and one that names nothing
+  by where the tools point,** as the session's guard does: the
+  scripts a machine already runs leave the project unsaid, and a
+  door that stopped them would stop the work. Where the tools
+  point is shared by every caller and can move between the judging
+  and the run, so a bare change is judged by what was true when it
+  was asked. A flag that holds nothing, holds another flag, or
+  stands past a `--` names nothing. A change that says its flag
+  twice isn't run (2), since the program takes the last.
 - **Can't judge (2):** a list at `--list` that is missing,
   half-saved, short an entry or a project's number, or empty, a
   read included; a record that can't be written, a read included;
   a program other than the four, or one whose name holds more than
-  a path; more than 512 words or 32,768 characters, or more scripts
-  within scripts than a bound allows; a flag that has the program
+  a path; more than 512 words or 32,768 characters, or words that
+  cost more to read than a bound allows, which scripts within
+  scripts, a cloud program's name over and over, and a long call
+  whose flags read many ways each do; a flag that has the program
   act on more than its words (`--flags-file`, `--configuration`,
-  `--kubeconfig`, `--kuberc`, any flag of gsutil's own but `-m`
-  and `-q`, any of bq's own but the few that say where a call goes
-  and how its answer is shown); a run of kubectl's short flags that
-  may end in `-s`.
-- **Records** each production change given leave to run, and each
-  call it refused or couldn't judge by why, with the caller's name
-  and the call's command, flags set aside, never a value. A call
-  it couldn't judge the same way twice running is kept once. The
-  line on stderr goes to the caller; the record is what the person
-  sees. A change's line is written before the program runs, so it
-  says the call was let through, not that it worked.
+  `--kubeconfig`, `--kuberc`, `bq shell`, any flag of gsutil's
+  own but `-m` and `-q`, any of bq's own before its command but
+  the few that say where a call goes and how its answer is shown),
+  a file of more words among them wherever it stands; a run of
+  kubectl's short flags that may end in `-s`.
+- **Records** each production change given leave to run, each
+  token printed, and each call it refused or couldn't judge by
+  why, with the caller's name and the call's command, flags set
+  aside, never a value. A call it couldn't judge the same way
+  twice running is kept once, and a judge that broke is kept by
+  its error's name. The line on stderr goes to the caller; the
+  record is what the person sees. A change's line is written
+  before the program runs, so it says the call was let through,
+  not that it worked, and it isn't forced to the disk: a machine
+  that stops in that second may keep the change and lose the line.
 
 What the wrapper keeps, since the judge can't:
 
@@ -160,19 +180,35 @@ What the wrapper keeps, since the judge can't:
 - **The list and the record,** in folders the callers can't write,
   and the record's size: nothing here rotates it.
 - **Time.** The judge is given a time to answer in, and no answer
-  is no leave to run.
+  is no leave to run. The judge writes its line only once it has
+  answered, so a judge stopped for time is the wrapper's to record.
 - **The program's name.** The judge knows a program by the last
   part of the path it is run by, and takes a plain path only.
 
 What it doesn't do:
 
+- **It keeps the token from nobody.** A call that prints it runs,
+  so any caller can have it and use it past this door. What the
+  door adds is that a tool's own slip is stopped and the rest is
+  written down.
 - **It is lists of known words.** What hands the sign-in over,
   what is a read and what is grave are each a list. A flag or a
-  verb none of them names that prints the token, sends it
-  elsewhere, runs something local, deletes or grants still passes,
+  verb none of them names that sends the token elsewhere, runs
+  something local, deletes or grants still passes,
   and a caller who means to get round a list can: SQL that builds a
-  table's name from parts, a resource whose name reads as a verb,
+  table's name from parts or sets its words more than twenty
+  comments apart, a resource whose name reads as a verb,
   a grant made on an organisation or a folder above the project.
+- **It reads words as each program's guide gives them,** not as
+  its parser finds them in every corner. kubectl looks its command
+  up past a flag it doesn't know and the word after, so
+  `kubectl --force ns delete x` deletes and reads here as a
+  change to `ns`; bq takes its own flags after its command as
+  well as before, where only the ones known to send a call
+  elsewhere are stopped.
+- **What a program reads from its input isn't seen:** the objects
+  `gsutil rm -I` deletes, the SQL piped to `bq query`, the file
+  `kubectl apply -f -` is given.
 - **A call's files aren't read.** `kubectl apply -f`, `--key-file`
   and a copy's source are read and written as the account that
   keeps the sign-in, and the judge sees their names only. So a

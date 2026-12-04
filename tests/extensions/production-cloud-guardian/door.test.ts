@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	DOOR_HELP,
 	doorAsked,
-	doorRecordLine,
 	doorVerdict,
 	listedProjects,
 	recordedLine,
@@ -41,6 +40,7 @@ const verdict = (call: string, ambient: CloudAmbient = {}) =>
 function outcome(call: string, ambient: CloudAmbient = {}): string {
 	const answer = verdict(call, ambient);
 	if (!answer.run) return answer.stop;
+	if (answer.handed === true) return "handed";
 	return answer.recorded === undefined ? "run" : "recorded";
 }
 
@@ -218,15 +218,52 @@ describe("the door's answer", () => {
 		}
 	});
 
-	it("refuses a call that hands the sign-in over, whatever project it names", () => {
-		const answer = verdict("gcloud auth print-access-token");
+	it("refuses a call that replaces the sign-in, whatever project it names", () => {
+		const answer = verdict("gcloud auth login");
 		expect(answer).toMatchObject({
 			run: false,
 			refused: true,
 			stop: "sign-in",
 		});
 		if (answer.run) throw new Error("run");
-		expect(answer.why).toContain("the sign-in is kept from the callers");
+		expect(answer.why).toContain(
+			"every caller of this door shares the one sign-in",
+		);
+	});
+
+	it("runs a call that prints a token to its caller, as curl, docker and kubectl's plugin ask, and has it recorded", () => {
+		for (const [call, kept] of [
+			["gcloud auth print-access-token", "gcloud auth print-access-token"],
+			["gcloud auth print-identity-token", "gcloud auth print-identity-token"],
+			[
+				"gcloud config config-helper --format=json",
+				"gcloud config config-helper",
+			],
+			["gcloud auth docker-helper get", "gcloud auth docker-helper get"],
+		] as const) {
+			expect(verdict(call), call).toEqual({
+				run: true,
+				handed: true,
+				call: kept,
+			});
+		}
+	});
+
+	it("reads docker's credential helper as the gcloud call it runs", () => {
+		expect(verdict("docker-credential-gcloud get")).toEqual({
+			run: true,
+			handed: true,
+			call: "gcloud auth docker-helper get",
+		});
+		expect(outcome("/nix/store/x-sdk/bin/docker-credential-gcloud list")).toBe(
+			"handed",
+		);
+		expect(
+			outcome("docker-credential-gcloud get --no-log-http-redact-token"),
+		).toBe("sign-in");
+		expect(outcome("docker-credential-gcloud get --flags-file f.yaml")).toBe(
+			"words",
+		);
 	});
 
 	it("never says a flag's value in what it recorded", () => {
@@ -242,7 +279,7 @@ describe("the door's answer", () => {
 	it("judges only the programs it knows", () => {
 		for (const call of [
 			"python3 tidy.py",
-			"gcloud.py auth print-access-token",
+			"gcloud.py auth login",
 			".gcloud-wrapped compute instances list",
 			"kubectl1.30 get pods",
 			"helm list",
@@ -273,17 +310,25 @@ describe("a call whose words read more than one way", () => {
 	});
 
 	it("is refused when a flag's value shows it a read the program never runs", () => {
-		expect(outcome("gcloud auth --project list print-access-token")).toBe(
-			"sign-in",
-		);
+		expect(outcome("gcloud auth --project list login")).toBe("sign-in");
+		expect(outcome("gcloud auth --some-flag list login")).toBe("sign-in");
 		expect(outcome("gcloud auth --some-flag list print-access-token")).toBe(
-			"sign-in",
+			"handed",
 		);
+	});
+
+	it("records a production change that one reading shows a read", () => {
+		const answer = verdict(
+			"gcloud logging --quiet write list hello --project=acme-prod",
+		);
+		if (!answer.run) throw new Error("unrun");
+		expect(answer.recorded?.projects).toEqual(["acme-prod"]);
+		expect(answer.call).toBe("gcloud logging write list hello");
 	});
 
 	it("says that is one way its words read, and how to write the other", () => {
 		const answer = verdict(
-			"gcloud compute instances list --some-flag delete --project acme-prod",
+			"gcloud compute instances --some-flag delete list --project acme-prod",
 		);
 		if (answer.run) throw new Error("run");
 		expect(answer.stop).toBe("grave");
@@ -292,7 +337,7 @@ describe("a call whose words read more than one way", () => {
 		);
 		expect(
 			outcome(
-				"gcloud compute instances list --some-flag=delete --project acme-prod",
+				"gcloud compute instances --some-flag=delete list --project acme-prod",
 			),
 		).toBe("run");
 	});
@@ -345,14 +390,15 @@ describe("a call whose words read more than one way", () => {
 		expect(
 			outcome(
 				"kubectl --cache-dir --context --match-server-version delete --filename=x.yaml",
+				{ kubeContext: PROD_CONTEXT },
 			),
-		).toBe("unnamed");
+		).toBe("grave");
 	});
 
 	it("takes no flag to stand alone on the session guard's word", () => {
-		expect(
-			outcome("gcloud --user-output-enabled true auth print-access-token"),
-		).toBe("sign-in");
+		expect(outcome("gcloud --user-output-enabled true auth login")).toBe(
+			"sign-in",
+		);
 		expect(
 			outcome("gcloud --log-http true config set proxy/address 10.0.0.1"),
 		).toBe("sign-in");
@@ -447,31 +493,32 @@ describe("a grave call a caller spells another way", () => {
 });
 
 describe("a change that doesn't say where it goes", () => {
-	it("isn't run, whatever the tools point at", () => {
+	it("runs where the tools point at nothing in production, as the scripts a machine already runs leave it unsaid", () => {
 		for (const call of [
 			"gcloud compute instances delete x",
 			"gcloud compute instances create x --zone z",
+			"gcloud storage cp a gs://dev-bucket/a",
 			"kubectl delete ns x",
 			"kubectl apply -f x.yaml",
 			"bq rm -f -t ds.t",
 		]) {
-			expect(verdict(call), call).toMatchObject({
-				run: false,
-				refused: false,
-				stop: "unnamed",
-			});
+			expect(outcome(call), call).toBe("run");
 			expect(
 				outcome(call, { gcloudProject: "other", kubeContext: "dev" }),
-			).toBe("unnamed");
+				call,
+			).toBe("run");
 		}
 	});
 
-	it("is told the flag to name it by", () => {
-		const gcloud = verdict("gcloud compute instances delete x");
-		const kubectl = verdict("kubectl delete ns x");
-		if (gcloud.run || kubectl.run) throw new Error("run");
-		expect(gcloud.why).toContain("add --project=... to it");
-		expect(kubectl.why).toContain("add --context=... to it");
+	it("is recorded where the tools point at production and it isn't grave", () => {
+		expect(
+			outcome("gcloud compute instances create x --zone z", {
+				gcloudProject: "acme-prod",
+			}),
+		).toBe("recorded");
+		expect(
+			outcome("kubectl apply -f x.yaml", { kubeContext: PROD_CONTEXT }),
+		).toBe("recorded");
 	});
 
 	it("is refused as grave where the tools point at production now", () => {
@@ -493,15 +540,20 @@ describe("a change that doesn't say where it goes", () => {
 		"kubectl delete ns x --cache-dir --context=dev",
 		"gcloud compute instances delete x --project=",
 	])("isn't named by a flag that holds nothing or isn't one: %s", (call) => {
-		expect(outcome(call)).toBe("unnamed");
+		expect(outcome(call)).toBe("run");
 		expect(
 			outcome(call, { gcloudProject: "acme-prod", kubeContext: PROD_CONTEXT }),
 		).toBe("grave");
 	});
 
-	it("isn't named by a flag that stands past a `--` in one of its readings", () => {
+	it("isn't named by a flag that stands past a `--` in one of its readings, and is judged by where kubectl points", () => {
+		expect(
+			outcome("kubectl --some-flag -- --context=dev delete ns x", {
+				kubeContext: PROD_CONTEXT,
+			}),
+		).toBe("recorded");
 		expect(outcome("kubectl --some-flag -- --context=dev delete ns x")).toBe(
-			"unnamed",
+			"run",
 		);
 	});
 
@@ -526,208 +578,5 @@ describe("a change that doesn't say where it goes", () => {
 		expect(outcome("gsutil rm gs://b/o", { gcloudProject: "acme-prod" })).toBe(
 			"grave",
 		);
-	});
-});
-
-describe("a call that acts on more than its words", () => {
-	it.each([
-		"gcloud compute instances delete x --project other --flags-file f.yaml",
-		"gcloud compute instances delete x --project other --flags-file=f.yaml",
-		"gcloud compute instances list --configuration prod",
-		"kubectl get pods --kubeconfig k.yaml",
-		"kubectl --kubeconfig=k.yaml get pods",
-		"bq ls --flagfile f",
-		"bq ls -flagfile=f",
-		"bq --bigqueryrc rc ls",
-		"bq --apilog - ls",
-		"bq --proxy_address 10.0.0.1 ls",
-		"bq --credential_file c ls",
-		"gsutil -o Boto:proxy=10.0.0.1 ls gs://b",
-		"gsutil -D ls gs://b",
-		"gsutil -mo Boto:proxy=10.0.0.1 ls gs://b",
-		"gsutil -d ls gs://b",
-		"gsutil --debug ls gs://b",
-		"gsutil --detailedDebug ls gs://b",
-		"gsutil config -a",
-		"bq --httplib2_debuglevel=1 ls",
-		"bq --run_with_pdb ls",
-		"kubectl get pods --kuberc rc.yaml",
-		"kubectl logs -fs https://example.com pod",
-	])("isn't run: %s", (call) => {
-		expect(verdict(call)).toMatchObject({
-			run: false,
-			refused: false,
-			stop: "words",
-		});
-	});
-
-	it("isn't run past the words a door reads", () => {
-		const words = Array.from({ length: 600 }, () => "x").join(" ");
-		expect(outcome(`gcloud compute instances list ${words}`)).toBe("words");
-		expect(outcome(`gcloud compute instances list ${"x".repeat(40_000)}`)).toBe(
-			"words",
-		);
-	});
-
-	it("isn't run where its words nest more scripts than a door reads, however they are spelled", () => {
-		const shells = `${"sh ".repeat(2000)}-c x`;
-		for (const script of [
-			`${"sh ".repeat(2000)}-c '${shells}'`,
-			`bash -c "${"ev\\al ".repeat(200)}x"`,
-			`${"eval ".repeat(200)}x`,
-		]) {
-			const answer = doorVerdict(
-				[
-					"gcloud",
-					"compute",
-					"ssh",
-					"h",
-					"--project=other",
-					"--command",
-					script,
-				],
-				list,
-				{},
-			);
-			expect(answer, script.slice(0, 40)).toMatchObject({
-				run: false,
-				refused: false,
-				stop: "words",
-			});
-			if (answer.run) throw new Error("run");
-			expect(answer.why).toContain("scripts within scripts");
-		}
-	});
-
-	it("runs a script of the usual size, a shell and an eval in it", () => {
-		expect(
-			doorVerdict(
-				[
-					"gcloud",
-					"compute",
-					"ssh",
-					"h",
-					"--project=other",
-					"--command",
-					"sh -c 'eval uptime' && bash -c 'df -h'",
-				],
-				list,
-				{},
-			),
-		).toEqual({ run: true });
-	});
-
-	it("isn't run by a name that holds more than a path", () => {
-		expect(
-			doorVerdict(["A=b/gcloud", "projects", "delete", "acme-prod"], list, {}),
-		).toMatchObject({ run: false, refused: false, stop: "program" });
-		expect(
-			doorVerdict(["bin dir/gcloud", "projects", "list"], list, {}),
-		).toMatchObject({ run: false, stop: "program" });
-	});
-});
-
-describe("the one line a refusal is", () => {
-	it("holds no line break, whatever a word of the call holds", () => {
-		for (const argv of [
-			["gcloud", "auth\nlogin"],
-			["gcloud\nx", "version"],
-			["gcloud", "config", "import\nx"],
-			["kubectl", "delete", "ns", "x\ny"],
-		]) {
-			const answer = doorVerdict(argv, list, {});
-			if (answer.run) throw new Error("run");
-			expect(answer.why).not.toMatch(/[\n\r]/);
-		}
-	});
-
-	it("holds none where the list's own path does", () => {
-		const answer = doorVerdict(["gcloud", "version"], "/no\nsuch/list", {});
-		if (answer.run) throw new Error("run");
-		expect(answer.why).toContain("/no such/list");
-	});
-});
-
-describe("the record's line", () => {
-	const AT = new Date("2026-12-03T23:00:00Z");
-	const line = (call: string, caller?: string) => {
-		const argv = call.split(" ");
-		const text = doorRecordLine(doorVerdict(argv, list, {}), argv, AT, caller);
-		return text === undefined ? undefined : JSON.parse(text);
-	};
-
-	it("is none for a call that runs and changes nothing in production", () => {
-		expect(line("gcloud compute instances list")).toBeUndefined();
-		expect(
-			line("gcloud compute instances delete x --project other"),
-		).toBeUndefined();
-	});
-
-	it("keeps a production change that runs as the guard's record does, with who asked", () => {
-		expect(line("gcloud compute ssh h --project acme-prod", "lane-1")).toEqual({
-			at: "2026-12-03T23:00:00.000Z",
-			caller: "lane-1",
-			projects: ["acme-prod"],
-			pointed: [],
-			changes: ["gcloud compute ssh h"],
-		});
-	});
-
-	it("keeps a refusal by why, its call by name alone", () => {
-		expect(
-			line("gcloud auth print-access-token --format json", "lane-1"),
-		).toEqual({
-			at: "2026-12-03T23:00:00.000Z",
-			caller: "lane-1",
-			refused: "sign-in",
-			call: "gcloud auth print-access-token",
-		});
-		expect(
-			line("gcloud compute instances delete x --project acme-prod"),
-		).toEqual({
-			at: "2026-12-03T23:00:00.000Z",
-			refused: "grave",
-			call: "gcloud compute instances delete x",
-			projects: ["acme-prod"],
-		});
-	});
-
-	it("keeps a call it couldn't judge, a list that stopped every call among them", () => {
-		expect(line("kubectl delete ns x")).toMatchObject({
-			unjudged: "unnamed",
-			call: "kubectl delete ns x",
-		});
-		writeFileSync(list, settings([]));
-		expect(line("gcloud compute instances list")).toMatchObject({
-			unjudged: "list",
-		});
-	});
-
-	it("keeps a call by its command, whatever flags a caller puts first", () => {
-		expect(
-			line("gcloud --project=acme-prod compute instances create x"),
-		).toMatchObject({ changes: ["gcloud compute instances create x"] });
-		expect(line("gcloud --quiet auth print-access-token")).toMatchObject({
-			refused: "sign-in",
-			call: "gcloud auth print-access-token",
-		});
-		expect(
-			line(`kubectl --context=${PROD_CONTEXT} -n kube-system delete pod p`),
-		).toMatchObject({ refused: "grave", call: "kubectl delete pod p" });
-	});
-
-	it("keeps a call that reached no reading by its leading words", () => {
-		expect(line("python3 tidy.py --x")).toMatchObject({
-			unjudged: "program",
-			call: "python3",
-		});
-	});
-
-	it("never keeps a word that could hold more than a name", () => {
-		const kept = line(
-			"/opt/sdk/bin/gcloud secrets create s3cr3t=hunter2 --project acme-prod",
-		);
-		expect(JSON.stringify(kept)).not.toContain("hunter2");
-		expect(kept.call).toBe("gcloud secrets create");
 	});
 });

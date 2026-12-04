@@ -205,19 +205,6 @@ function namings(reading: readonly string[]): string[] {
 }
 
 /**
- * What a reading names as where it goes: the value of its program's
- * naming flag, when the flag stands once among the program's own words
- * and holds a name. A value that starts with a dash is a flag the
- * naming flag was put before, and names nothing.
- */
-export function namedTarget(reading: readonly string[]): string | undefined {
-	const said = namings(reading);
-	const [held] = said;
-	if (said.length !== 1 || held === undefined) return undefined;
-	return held === "" || held.startsWith("-") ? undefined : held;
-}
-
-/**
  * Whether a reading says where it goes more than once. A program takes
  * the last of a flag said twice, an empty last one leaving it on what
  * it points at, so such a call isn't judged by either.
@@ -331,6 +318,9 @@ export function actsOnMoreThanItsWords(
 		}
 	}
 	if (program === "bq") {
+		if (path[0] === "shell") {
+			return "`bq shell` takes its commands as they are typed, which aren't seen here";
+		}
 		if (flags.some((flag) => BQ_ELSEWHERE.test(flagName(flag)))) {
 			return "a flag of bq's that reads more flags from a file, sends its calls somewhere else, prints its requests or starts a debugger isn't judged here";
 		}

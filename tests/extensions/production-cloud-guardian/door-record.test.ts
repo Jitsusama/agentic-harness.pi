@@ -20,7 +20,7 @@ afterEach(() => {
 describe("the record", () => {
 	const AT = "2026-12-03T23:00:00.000Z";
 	const unjudged = (at: string, call = "kubectl delete ns x") =>
-		JSON.stringify({ at, unjudged: "unnamed", call });
+		JSON.stringify({ at, unjudged: "words", call });
 	const refusal = (at: string) =>
 		JSON.stringify({ at, refused: "sign-in", call: "gcloud auth login" });
 	const lines = (path: string) =>

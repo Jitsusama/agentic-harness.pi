@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { cloudReadings } from "../../../../lib/core/internal/guardian/cloud-readings.ts";
-import { handsOverSignIn } from "../../../../lib/core/internal/guardian/cloud-sign-in.ts";
+import {
+	handsOverSignIn,
+	printsSignIn,
+} from "../../../../lib/core/internal/guardian/cloud-sign-in.ts";
 
 /** Why a door refuses `call`: the first of its readings that hands over. */
 function refused(call: string): string | undefined {
@@ -11,17 +14,60 @@ function refused(call: string): string | undefined {
 		.find((why) => why !== undefined);
 }
 
-describe("gcloud calls that hand the sign-in over", () => {
+/** Whether any reading of `call` prints a token to its caller. */
+function prints(call: string): boolean {
+	const read = cloudReadings(call.split(" "));
+	if ("tooMany" in read) throw new Error(`${call} is past reading`);
+	return read.readings.some((reading) => printsSignIn(reading.words));
+}
+
+describe("gcloud calls that print a token of the sign-in's to their caller", () => {
 	it.each([
 		"gcloud auth print-access-token",
 		"gcloud auth print-identity-token",
 		"gcloud auth application-default print-access-token",
-		"gcloud auth login",
-		"gcloud auth activate-service-account --key-file k.json",
-		"gcloud auth",
+		"gcloud auth docker-helper get",
 		"gcloud beta auth print-access-token",
+		"gcloud --quiet auth print-access-token",
 		"gcloud config config-helper --format json",
 		"gcloud sql generate-login-token",
+		"/nix/store/x-sdk/bin/gcloud auth print-access-token",
+	])("are told apart, and aren't refused: %s", (call) => {
+		expect(prints(call), "prints a token").toBe(true);
+		expect(refused(call)).toBeUndefined();
+	});
+
+	it.each([
+		"gcloud auth list",
+		"gcloud auth login",
+		"gcloud auth application-default login",
+		"gcloud auth application-default",
+		"gcloud config list",
+		"gcloud sql instances list",
+		"gcloud compute instances describe print-access-token",
+		"kubectl auth print-access-token",
+	])("are only those: %s prints none", (call) => {
+		expect(prints(call), "prints a token").toBe(false);
+	});
+
+	it("are still refused with a flag that shows the token in each request", () => {
+		expect(
+			refused("gcloud auth print-access-token --no-log-http-redact-token"),
+		).toBeDefined();
+	});
+});
+
+describe("gcloud calls that hand the sign-in over", () => {
+	it.each([
+		"gcloud auth login",
+		"gcloud auth revoke",
+		"gcloud auth application-default login",
+		"gcloud auth application-default set-quota-project p",
+		"gcloud auth configure-docker",
+		"gcloud auth activate-service-account --key-file k.json",
+		"gcloud auth",
+		"gcloud beta auth login",
+		"gcloud config config-helper-not --format json",
 		"gcloud compute instances list --log-http --no-log-http-redact-token",
 		"gcloud cloud-shell ssh --authorize-session --command=id",
 		"gcloud cloud-shell scp cloudshell:a localhost:b",
@@ -32,16 +78,12 @@ describe("gcloud calls that hand the sign-in over", () => {
 	});
 
 	it("finds the group behind flags, whether they take a value or not", () => {
-		expect(refused("gcloud --quiet auth print-access-token")).toBeDefined();
-		expect(refused("gcloud --project x auth print-access-token")).toBeDefined();
-		expect(
-			refused("gcloud --project x --account y auth print-access-token"),
-		).toBeDefined();
-		expect(
-			refused("gcloud --verbosity=debug auth print-access-token"),
-		).toBeDefined();
-		expect(refused("gcloud auth --quiet print-access-token")).toBeDefined();
-		expect(refused("gcloud -- auth print-access-token")).toBeDefined();
+		expect(refused("gcloud --quiet auth login")).toBeDefined();
+		expect(refused("gcloud --project x auth login")).toBeDefined();
+		expect(refused("gcloud --project x --account y auth login")).toBeDefined();
+		expect(refused("gcloud --verbosity=debug auth login")).toBeDefined();
+		expect(refused("gcloud auth --quiet login")).toBeDefined();
+		expect(refused("gcloud -- auth login")).toBeDefined();
 	});
 
 	it("passes a logged call that leaves the token out, and a run that isn't a proxy", () => {
@@ -56,9 +98,9 @@ describe("gcloud calls that hand the sign-in over", () => {
 	});
 
 	it.each([
-		"gcloud auth --project list print-access-token",
-		"gcloud auth --format list print-access-token",
-		"gcloud auth --some-flag list print-access-token",
+		"gcloud auth --project list login",
+		"gcloud auth --format list login",
+		"gcloud auth --some-flag list login",
 		"gcloud components --project list update",
 	])("refuses %s, where the read is a flag's value", (call) => {
 		expect(refused(call)).toBeDefined();
@@ -282,7 +324,6 @@ describe("kubectl's short flags and its kustomize", () => {
 			"kubectl get pods -ojsonpath={.items}",
 			"kubectl -nstaging get pods",
 			"kubectl get pods -lservice=web",
-			"kubectl logs -fs pod",
 		]) {
 			expect(refused(call), call).toBeUndefined();
 		}
@@ -292,6 +333,9 @@ describe("kubectl's short flags and its kustomize", () => {
 		"kubectl kustomize dir --enable-helm --helm-command=/tmp/x",
 		"kubectl kustomize dir --enable-exec",
 		"kubectl kustomize dir --enable-alpha-plugins",
+		"kubectl kustomize dir --enable_helm --helm_command=/tmp/x",
+		"kubectl kustomize dir --enable_exec",
+		"kubectl kustomize dir --enable_alpha-plugins",
 	])("refuses %s, which starts a program on this machine", (call) => {
 		expect(refused(call)).toMatch(/kustomize/);
 	});
@@ -310,8 +354,6 @@ describe("other programs", () => {
 	});
 
 	it("are found by the path they are run by", () => {
-		expect(
-			refused("/nix/store/x-sdk/bin/gcloud auth print-access-token"),
-		).toBeDefined();
+		expect(refused("/nix/store/x-sdk/bin/gcloud auth login")).toBeDefined();
 	});
 });

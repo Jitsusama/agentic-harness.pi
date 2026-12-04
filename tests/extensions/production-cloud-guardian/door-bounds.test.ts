@@ -1,0 +1,265 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { doorVerdict } from "../../../extensions/production-cloud-guardian/door.ts";
+import type { CloudAmbient } from "../../../lib/core/internal/guardian/production-cloud-gate.ts";
+
+let folder = "";
+let list = "";
+
+/** A settings file whose production-cloud section lists `projects`. */
+const settings = (projects: unknown) =>
+	JSON.stringify({ sections: { "production-cloud": { projects } } });
+
+/** A production context's name, as `get-credentials` writes it. */
+const PROD_CONTEXT = "gke_acme-prod_us-east1_main";
+
+beforeEach(() => {
+	folder = mkdtempSync(join(tmpdir(), "production-cloud-door-"));
+	list = join(folder, "config.json");
+	// Made-up projects: which are production is the person's to say.
+	writeFileSync(list, settings([{ id: "acme-prod", number: 111122223333 }]));
+});
+
+afterEach(() => {
+	rmSync(folder, { recursive: true, force: true });
+});
+
+/** The door's answer for `call`, its words split at spaces. */
+const verdict = (call: string, ambient: CloudAmbient = {}) =>
+	doorVerdict(call.split(" "), list, ambient);
+
+/** What stopped `call`, or `run`, or `recorded`. */
+function outcome(call: string, ambient: CloudAmbient = {}): string {
+	const answer = verdict(call, ambient);
+	if (!answer.run) return answer.stop;
+	if (answer.handed === true) return "handed";
+	return answer.recorded === undefined ? "run" : "recorded";
+}
+
+describe("a call that acts on more than its words", () => {
+	it.each([
+		"gcloud compute instances delete x --project other --flags-file f.yaml",
+		"gcloud compute instances delete x --project other --flags-file=f.yaml",
+		"gcloud compute instances list --configuration prod",
+		"kubectl get pods --kubeconfig k.yaml",
+		"kubectl --kubeconfig=k.yaml get pods",
+		"bq ls --flagfile f",
+		"bq ls -flagfile=f",
+		"bq --bigqueryrc rc ls",
+		"bq --apilog - ls",
+		"bq --proxy_address 10.0.0.1 ls",
+		"bq --credential_file c ls",
+		"gsutil -o Boto:proxy=10.0.0.1 ls gs://b",
+		"gsutil -D ls gs://b",
+		"gsutil -mo Boto:proxy=10.0.0.1 ls gs://b",
+		"gsutil -d ls gs://b",
+		"gsutil --debug ls gs://b",
+		"gsutil --detailedDebug ls gs://b",
+		"gsutil config -a",
+		"bq --httplib2_debuglevel=1 ls",
+		"bq --run_with_pdb ls",
+		"kubectl get pods --kuberc rc.yaml",
+		"kubectl logs -fs https://example.com pod",
+		"bq --project_id=other shell",
+	])("isn't run: %s", (call) => {
+		expect(verdict(call)).toMatchObject({
+			run: false,
+			refused: false,
+			stop: "words",
+		});
+	});
+
+	it.each([
+		"bq --location --flagfile=/tmp/f ls",
+		"bq --project_id=other --location -flagfile=/tmp/f rm -f -t ds.t",
+		"bq --format --bigqueryrc=rc ls",
+		"gcloud compute instances list --filter --flags-file=f.yaml",
+		"kubectl -n --kuberc=rc.yaml get pods",
+	])(
+		"isn't run where a file of more words stands as a flag's value, since the program finds it there: %s",
+		(call) => {
+			const answer = verdict(call);
+			expect(answer).toMatchObject({ run: false, stop: "words" });
+			if (answer.run) throw new Error("run");
+			expect(answer.why).toContain("reads more words from the file");
+		},
+	);
+
+	it("still runs a call that says such a flag's name past its `--`, where it is the command's own word", () => {
+		expect(
+			outcome("kubectl --context=dev exec pod -- cat --kuberc=rc.yaml"),
+		).toBe("run");
+	});
+
+	it("isn't run past the words a door reads", () => {
+		const words = Array.from({ length: 600 }, () => "x").join(" ");
+		expect(outcome(`gcloud compute instances list ${words}`)).toBe("words");
+		expect(outcome(`gcloud compute instances list ${"x".repeat(40_000)}`)).toBe(
+			"words",
+		);
+	});
+
+	it("isn't run where its words nest more scripts than a door reads, however they are spelled", () => {
+		const shells = `${"sh ".repeat(2000)}-c x`;
+		for (const script of [
+			`${"sh ".repeat(2000)}-c '${shells}'`,
+			`bash -c "${"ev\\al ".repeat(200)}x"`,
+			`${"eval ".repeat(200)}x`,
+		]) {
+			const answer = doorVerdict(
+				[
+					"gcloud",
+					"compute",
+					"ssh",
+					"h",
+					"--project=other",
+					"--command",
+					script,
+				],
+				list,
+				{},
+			);
+			expect(answer, script.slice(0, 40)).toMatchObject({
+				run: false,
+				refused: false,
+				stop: "words",
+			});
+			if (answer.run) throw new Error("run");
+			expect(answer.why).toContain("scripts within scripts");
+		}
+	});
+
+	/** How long `argv` takes to answer, with the answer. */
+	const timed = (argv: string[], ambient: CloudAmbient = {}) => {
+		const from = performance.now();
+		const answer = doorVerdict(argv, list, ambient);
+		return { answer, took: performance.now() - from };
+	};
+
+	/** Far past what each of these takes, far short of what each once took. */
+	const SOON = 5000;
+
+	it.each([
+		[
+			"a command of one cloud program's name over and over",
+			"bq ".repeat(10_900),
+		],
+		["evals in a row, each reading the rest", "eval ".repeat(6000)],
+	])("isn't run where its script is %s, and says so soon", (_, script) => {
+		const { answer, took } = timed([
+			"gcloud",
+			"compute",
+			"ssh",
+			"h",
+			"--project=other",
+			"--command",
+			script,
+		]);
+		expect(answer).toMatchObject({ run: false, stop: "words" });
+		expect(took).toBeLessThan(SOON);
+	});
+
+	it("answers soon for SQL made of comments, of cloud programs' names, or both", () => {
+		const prod = { gcloudProject: "acme-prod" };
+		const comments = timed(
+			["bq", "--project_id=acme-prod", "query", `DROP${"/**/".repeat(8000)}x`],
+			prod,
+		);
+		expect(comments.answer).toMatchObject({ run: true });
+		expect(comments.took).toBeLessThan(SOON);
+
+		const both = timed(
+			[
+				"bq",
+				"--project_id=acme-prod",
+				"query",
+				...Array.from({ length: 400 }, () => "bq"),
+				"#GRANT a ON\n".repeat(2500),
+			],
+			prod,
+		);
+		expect(both.answer).toMatchObject({ run: false, stop: "words" });
+		expect(both.took).toBeLessThan(SOON);
+	});
+
+	it("answers, and soon, for a script that holds more commands than a call takes as arguments", () => {
+		const script = `${"eval ".repeat(14)}'${"a;".repeat(16_000)}'`;
+		const { answer, took } = timed([
+			"gcloud",
+			"compute",
+			"instances",
+			"list",
+			`--command=${script}`,
+		]);
+		expect(answer).toEqual({ run: true });
+		expect(took).toBeLessThan(SOON);
+	});
+
+	it("answers soon for a kubectl word of dots", () => {
+		const { answer, took } = timed(
+			["kubectl", "get", `${".".repeat(30_000)}:`, "--a", "v", "--b", "v"],
+			{ kubeContext: PROD_CONTEXT },
+		);
+		expect(answer).toMatchObject({ run: true });
+		expect(took).toBeLessThan(SOON);
+	});
+
+	it("runs a long plain call whose flags read many ways, nothing nested in it", () => {
+		const call = [
+			..."gcloud run deploy svc --memory 1Gi --cpu 2 --timeout 60".split(" "),
+			..."--port 8080 --concurrency 80 --max-instances 3".split(" "),
+			"--set-env-vars",
+			`A=${"x".repeat(8000)}`,
+			"--project=other",
+		];
+		expect(doorVerdict(call, list, {})).toEqual({ run: true });
+	});
+
+	it("keeps a refusal it had found when the reading ran out", () => {
+		const call = [
+			..."bq --project_id=acme-prod rm ds.t".split(" "),
+			..."--a b --c d --e f --g h --i j --k l --m n".split(" "),
+			"x".repeat(30_000),
+		];
+		expect(doorVerdict(call, list, {})).toMatchObject({
+			run: false,
+			refused: true,
+			stop: "grave",
+		});
+		const read = [...call];
+		read[2] = "ls";
+		const stopped = doorVerdict(read, list, {});
+		expect(stopped).toMatchObject({ run: false, stop: "words" });
+		if (stopped.run) throw new Error("run");
+		expect(stopped.why).toContain("--flag=value");
+	});
+
+	it("runs a script of the usual size, a shell and an eval in it", () => {
+		expect(
+			doorVerdict(
+				[
+					"gcloud",
+					"compute",
+					"ssh",
+					"h",
+					"--project=other",
+					"--command",
+					"sh -c 'eval uptime' && bash -c 'df -h'",
+				],
+				list,
+				{},
+			),
+		).toEqual({ run: true });
+	});
+
+	it("isn't run by a name that holds more than a path", () => {
+		expect(
+			doorVerdict(["A=b/gcloud", "projects", "delete", "acme-prod"], list, {}),
+		).toMatchObject({ run: false, refused: false, stop: "program" });
+		expect(
+			doorVerdict(["bin dir/gcloud", "projects", "list"], list, {}),
+		).toMatchObject({ run: false, stop: "program" });
+	});
+});

@@ -28,7 +28,9 @@ import {
 	type ReadBudget,
 	type ShellWord,
 	shellCommands,
+	spend,
 } from "./cloud-shell.ts";
+import { isGraveSql } from "./cloud-sql.ts";
 
 /** A production project, by the two names a command may call it. */
 export interface ProductionProject {
@@ -117,36 +119,6 @@ const GCLOUD_WRITE =
  */
 const GCLOUD_GRAVE =
 	/^(delete|delete-.+|.+-delete|remove|remove-.+|destroy|purge|rm|unlink|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
-
-/**
- * What stands between two words of SQL: space, or a comment, which a
- * database reads as space, so `DROP/**\/TABLE` drops. A comment is
- * read up to a length, so text made of comments left open costs no
- * more to read than its own length.
- */
-const SQL_GAP = "(?:\\s|/\\*[\\s\\S]{0,200}?\\*/|(?:--|#)[^\\n]{0,200}\\n)+";
-
-/**
- * SQL that deletes, changes who may read, or is built where it runs so
- * that what it does isn't in its words, as `bq query` or `gcloud
- * spanner databases execute-sql` would carry it.
- */
-const SQL_GRAVE = new RegExp(
-	[
-		"\\b(DROP (TABLE|DATABASE|SCHEMA|VIEW|COLUMN|MATERIALIZED|EXTERNAL|SNAPSHOT|FUNCTION|PROCEDURE|MODEL|INDEX|ROW|ALL)",
-		"TRUNCATE TABLE",
-		"DELETE FROM",
-		'DELETE [`"\\w.-]+ WHERE',
-		"THEN DELETE",
-		"CREATE OR REPLACE (TABLE|VIEW|MATERIALIZED|EXTERNAL)",
-		"ALTER TABLE \\S+ DROP",
-		"(GRANT|REVOKE)\\s[\\s\\S]{1,200}?\\sON (SCHEMA|TABLE|VIEW|EXTERNAL|MATERIALIZED)",
-		"EXECUTE IMMEDIATE)\\b",
-	]
-		.join("|")
-		.replaceAll(" ", SQL_GAP),
-	"i",
-);
 
 /**
  * gcloud's words that put a change among identities and keys, where any
@@ -326,7 +298,9 @@ export function judgeProductionCloud(
 	const changes = calls.filter((call) => !isRead(call));
 	if (changes.length === 0) return null;
 	const writes = changes.map((call) => call.text);
-	const grave = changes.filter(isGrave).map((call) => call.text);
+	const grave = changes
+		.filter((call) => isGrave(call, judgement.budget))
+		.map((call) => call.text);
 	return { command, projects, pointed, writes, grave };
 }
 
@@ -424,6 +398,7 @@ function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 			// ...` reads; one inside another's words starts at its own name.
 			const from = whole ? 0 : at;
 			whole = false;
+			spend(budget, words.length - from);
 			calls.push({
 				program: programName(word.text),
 				named: word.text,
@@ -549,12 +524,12 @@ function isRead(call: CloudCall): boolean {
  * `terraform apply` or `pulumi up`, it counts, since either may delete
  * or grant; what a file or a login's own commands do isn't seen.
  */
-function isGrave(call: CloudCall): boolean {
+function isGrave(call: CloudCall, budget?: ReadBudget): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
 	const verb = path[0] ?? "";
 	switch (call.program) {
 		case "gcloud":
-			return isGcloudGrave(path, call.words) || SQL_GRAVE.test(call.text);
+			return isGcloudGrave(path, call.words) || isGraveSql(call.text, budget);
 		case "gsutil":
 			return (
 				/^(rm|rb)$/.test(verb) ||
@@ -567,7 +542,7 @@ function isGrave(call: CloudCall): boolean {
 			return (
 				/^(rm|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding)$/.test(
 					verb,
-				) || SQL_GRAVE.test(call.text)
+				) || isGraveSql(call.text, budget)
 			);
 		case "terraform":
 		case "tofu":
@@ -619,10 +594,21 @@ function isGcloudGrave(
  * A kubectl resource word as its types read: in lower case, since
  * kubectl takes `ClusterRoleBinding` for `clusterrolebindings`, and
  * with no API group after a dot, as in
- * `clusterrolebindings.rbac.authorization.k8s.io`.
+ * `clusterrolebindings.rbac.authorization.k8s.io`. Each part's group
+ * is found from its end, so a long word is read once.
  */
 function kubeResource(word: string): string {
-	return word.toLowerCase().replace(/\.[a-z0-9.-]*(?=$|[,/])/g, "");
+	const cut = (part: string) => {
+		let run = part.length;
+		while (run > 0 && /[a-z0-9.-]/.test(part[run - 1] ?? "")) run--;
+		const dot = part.indexOf(".", run);
+		return dot < 0 ? part : part.slice(0, dot);
+	};
+	return word
+		.toLowerCase()
+		.split(/(?=[,/])/)
+		.map(cut)
+		.join("");
 }
 
 /**
@@ -671,17 +657,18 @@ function isHttpGrave(call: CloudCall): boolean {
 
 /**
  * A gcloud read: its own verb, within a few words past the product, is
- * a read, and no word past the product is a write or a grave one, so
+ * a read, and no word up to it is a write or a grave one, so
  * `instance-groups managed delete-instances search-api` isn't a read
- * for its group's name. Flag values are left out first, so `--message
- * read` makes nothing a read.
+ * for its group's name, and `functions describe delete-account` is
+ * one. Flag values are left out first, so `--message read` makes
+ * nothing a read.
  */
 function isGcloudRead(path: readonly string[]): boolean {
 	const verbs = path.filter((w) => !GCLOUD_TRACK.test(w)).slice(1);
-	return (
-		verbs.slice(0, GCLOUD_DEPTH).some((w) => GCLOUD_READ.test(w)) &&
-		!verbs.some((w) => GCLOUD_WRITE.test(w) || GCLOUD_GRAVE.test(w))
-	);
+	const changes = (w: string) => GCLOUD_WRITE.test(w) || GCLOUD_GRAVE.test(w);
+	const read = verbs.findIndex((w) => GCLOUD_READ.test(w));
+	const near = read >= 0 && read < GCLOUD_DEPTH;
+	return near && !verbs.slice(0, read + 1).some(changes);
 }
 
 /** A gsutil, bq, terraform, pulumi, kubectl, helm, crane or skopeo read. */

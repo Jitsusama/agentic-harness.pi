@@ -112,7 +112,7 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 		]);
 	});
 
-	it("exits 1 for a call that hands the sign-in over, and records who asked", () => {
+	it("exits 0 for a call that prints a token to its caller, says nothing, and records who asked", () => {
 		const ran = judge([
 			"--list",
 			list,
@@ -125,26 +125,50 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 			"auth",
 			"print-access-token",
 		]);
+		expect(ran).toEqual({ code: 0, stdout: "", stderr: "" });
+		expect(recorded()).toMatchObject([
+			{
+				caller: "lane-1",
+				handed: "token",
+				call: "gcloud auth print-access-token",
+			},
+		]);
+	});
+
+	it("exits 1 for a call that replaces the sign-in, and records who asked", () => {
+		const ran = judge([
+			"--list",
+			list,
+			"--record",
+			record,
+			"--caller",
+			"lane-1",
+			"--",
+			"gcloud",
+			"auth",
+			"login",
+		]);
 		expect(ran.code).toBe(1);
 		expect(ran.stderr).toMatch(/^Not run: `gcloud auth`/);
 		expect(recorded()).toMatchObject([
 			{
 				caller: "lane-1",
 				refused: "sign-in",
-				call: "gcloud auth print-access-token",
+				call: "gcloud auth login",
 			},
 		]);
 	});
 
-	it("exits 1 for a delete that names nothing while gcloud points at production, and 2 while it doesn't", () => {
+	it("exits 1 for a delete that names nothing while gcloud points at production, and 0 while it doesn't", () => {
 		expect(
 			judged("gcloud compute instances delete x", {
 				CLOUDSDK_CORE_PROJECT: "acme-prod",
 			}).code,
 		).toBe(1);
-		const unnamed = judged("gcloud compute instances delete x");
-		expect(unnamed.code).toBe(2);
-		expect(unnamed.stderr).toContain("add --project=... to it");
+		expect(judged("gcloud compute instances delete x")).toMatchObject({
+			code: 0,
+			stderr: "",
+		});
 	});
 
 	it("exits 2 when the list can't be read whole, even for a read, and records that", () => {
@@ -190,46 +214,76 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 	});
 
 	// /dev/full opens and then takes no line, as a full disk does.
-	it("doesn't run a change whose line the record won't take", () => {
-		const ran = judge([
-			"--list",
-			list,
-			"--record",
-			"/dev/full",
-			"--",
-			..."gcloud compute ssh h --project acme-prod".split(" "),
-		]);
-		expect(ran.code).toBe(2);
-		expect(ran.stderr).toBe(
-			"Not run: this changes production cloud project acme-prod, and the record of it at /dev/full can't be written.\n",
-		);
-	});
+	const full = existsSync("/dev/full");
 
-	it("keeps a refusal's status when the record won't take its line, and says so", () => {
-		const ran = judge([
-			"--list",
-			list,
-			"--record",
-			"/dev/full",
-			"--",
-			"gcloud",
-			"auth",
-			"login",
-		]);
-		expect(ran.code).toBe(1);
-		expect(ran.stderr).toMatch(/It couldn't be recorded\.\n$/);
-	});
+	it.skipIf(!full)(
+		"doesn't run a change whose line the record won't take",
+		() => {
+			const ran = judge([
+				"--list",
+				list,
+				"--record",
+				"/dev/full",
+				"--",
+				..."gcloud compute ssh h --project acme-prod".split(" "),
+			]);
+			expect(ran.code).toBe(2);
+			expect(ran.stderr).toBe(
+				"Not run: this changes production cloud project acme-prod, and the record of it at /dev/full can't be written.\n",
+			);
+		},
+	);
+
+	it.skipIf(!full)(
+		"doesn't run a call that prints a token whose line the record won't take",
+		() => {
+			const ran = judge([
+				"--list",
+				list,
+				"--record",
+				"/dev/full",
+				"--",
+				..."gcloud auth print-access-token".split(" "),
+			]);
+			expect(ran.code).toBe(2);
+			expect(ran.stderr).toBe(
+				"Not run: this prints a token of the sign-in's, and the record of it at /dev/full can't be written.\n",
+			);
+		},
+	);
+
+	it.skipIf(!full)(
+		"keeps a refusal's status when the record won't take its line, and says so",
+		() => {
+			const ran = judge([
+				"--list",
+				list,
+				"--record",
+				"/dev/full",
+				"--",
+				"gcloud",
+				"auth",
+				"login",
+			]);
+			expect(ran.code).toBe(1);
+			expect(ran.stderr).toMatch(/It couldn't be recorded\.\n$/);
+		},
+	);
 
 	it("keeps each call's line after the last, a second try that couldn't be judged left out", () => {
+		judged("gcloud auth login");
+		judged("gcloud auth print-access-token");
 		judged("gcloud auth print-access-token");
 		judged("gcloud compute ssh h --project acme-prod");
-		judged("kubectl delete ns x");
-		judged("kubectl delete ns x");
+		judged("kubectl --context=a --context=b delete ns x");
+		judged("kubectl --context=a --context=b delete ns x");
 
 		expect(recorded()).toMatchObject([
-			{ refused: "sign-in", call: "gcloud auth print-access-token" },
+			{ refused: "sign-in", call: "gcloud auth login" },
+			{ handed: "token", call: "gcloud auth print-access-token" },
+			{ handed: "token", call: "gcloud auth print-access-token" },
 			{ projects: ["acme-prod"], changes: ["gcloud compute ssh h"] },
-			{ unjudged: "unnamed", call: "kubectl delete ns x" },
+			{ unjudged: "words", call: "kubectl delete ns x" },
 		]);
 	});
 

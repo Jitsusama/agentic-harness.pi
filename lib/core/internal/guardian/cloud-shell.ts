@@ -78,7 +78,8 @@ export interface ReadBudget {
 /** A reader's budget ran out before its script was read whole. */
 export class ReadBudgetSpent extends Error {}
 
-function spend(budget: ReadBudget | undefined, cost: number): void {
+/** Takes `cost` from a budget, where there is one, and stops past it. */
+export function spend(budget: ReadBudget | undefined, cost: number): void {
 	if (budget === undefined) return;
 	budget.left -= cost;
 	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
@@ -124,18 +125,27 @@ function scriptsWithin(
 	budget: ReadBudget | undefined,
 ): ShellCommand[] {
 	const found: ShellCommand[] = [];
+	// One at a time: a script may hold more commands than a call takes
+	// as arguments.
+	const read = (script: string) => {
+		for (const within of shellCommands(script, depth + 1, budget)) {
+			found.push(within);
+		}
+	};
 	const words = command.words;
 	let runner = false;
 	for (const [at, word] of words.entries()) {
 		const name = word.quoted ? "" : programName(word.text);
 		// Each of these looks through the words after it.
-		if (SHELLS.has(name) || name === "gcloud") spend(budget, words.length);
+		if (SHELLS.has(name) || name === "gcloud" || name === "eval") {
+			spend(budget, words.length);
+		}
 		if (SHELLS.has(name)) {
 			const flag = words
 				.slice(at + 1)
 				.findIndex((w) => /^-\w*c\w*$/.test(w.text));
 			const code = flag < 0 ? undefined : words[at + 1 + flag + 1];
-			if (code) found.push(...shellCommands(code.text, depth + 1, budget));
+			if (code) read(code.text);
 		}
 		// `gcloud compute ssh --command '...'` hands its quoted word to the
 		// `ssh` runner below; only the joined `--command=...` needs reading
@@ -143,16 +153,18 @@ function scriptsWithin(
 		if (name === "gcloud") {
 			for (const flag of words.slice(at + 1)) {
 				const code = /^--command=([\s\S]+)$/.exec(flag.text)?.[1];
-				if (code) found.push(...shellCommands(code, depth + 1, budget));
+				if (code) read(code);
 			}
 		}
 		if (name === "eval") {
-			const rest = words.slice(at + 1).map((w) => w.text);
-			found.push(...shellCommands(rest.join(" "), depth + 1, budget));
+			read(
+				words
+					.slice(at + 1)
+					.map((w) => w.text)
+					.join(" "),
+			);
 		}
-		if (word.quoted && runner) {
-			found.push(...shellCommands(word.text, depth + 1, budget));
-		}
+		if (word.quoted && runner) read(word.text);
 		if (RUNNERS.has(name)) runner = true;
 	}
 	return found;

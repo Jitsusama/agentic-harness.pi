@@ -4,7 +4,6 @@ import {
 	type CloudReading,
 	cloudReadings,
 	MOST_READINGS,
-	namedTarget,
 	namesTwice,
 	readingParts,
 } from "../../../../lib/core/internal/guardian/cloud-readings.ts";
@@ -215,37 +214,28 @@ describe("a call past reading", () => {
 	});
 });
 
-describe("what a reading names as where it goes", () => {
-	const named = (reading: string) => namedTarget(reading.split(" "));
+describe("whether a reading says where it goes more than once", () => {
+	const twice = (reading: string) => namesTwice(reading.split(" "));
 
-	it("is the value of its program's naming flag", () => {
-		expect(named("gcloud compute instances list --project=p")).toBe("p");
-		expect(named("kubectl --context=dev get pods")).toBe("dev");
-		expect(named("bq --project_id=p ls")).toBe("p");
-		expect(named("bq -project_id=p ls")).toBe("p");
-	});
-
-	it("is nothing for a flag that holds nothing, stands past a `--`, or is another program's", () => {
-		expect(named("gcloud compute instances list --project=")).toBeUndefined();
-		expect(named("gcloud compute instances list --project")).toBeUndefined();
-		expect(named("kubectl exec pod -- --context=dev")).toBeUndefined();
-		expect(named("kubectl get pods --project=p")).toBeUndefined();
-		expect(named("gsutil ls -p=p")).toBeUndefined();
-	});
-
-	it("is nothing for a flag that holds another flag", () => {
-		expect(named("kubectl --context=--x delete ns y")).toBeUndefined();
-	});
-
-	it("is nothing where the flag is said more than once, whichever holds a name", () => {
+	it("is so wherever the flag is said twice, whichever holds a name", () => {
 		for (const reading of [
 			"kubectl --context=dev --context= delete ns x",
 			"kubectl --context= --context=dev delete ns x",
 			"gcloud x delete y --project=a --project=b",
 			"bq --project_id=a -project_id= rm t",
 		]) {
-			expect(named(reading), reading).toBeUndefined();
-			expect(namesTwice(reading.split(" ")), reading).toBe(true);
+			expect(twice(reading), reading).toBe(true);
+		}
+	});
+
+	it("isn't for a flag said once, past a `--`, or another program's", () => {
+		for (const reading of [
+			"gcloud compute instances list --project=p",
+			"kubectl --context=dev exec pod -- --context=dev",
+			"kubectl get pods --project=p --project=q",
+			"gsutil ls -p=p -p=q",
+		]) {
+			expect(twice(reading), reading).toBe(false);
 		}
 	});
 

@@ -9,16 +9,19 @@
  *     -- PROGRAM [ARGUMENT...]
  *
  * It exits 0 when the program may run, 1 when the call deletes, or
- * changes access or keys, in a production project, or would hand the
- * sign-in itself to its caller, and 2 when it can't judge. A caller
+ * changes access or keys, in a production project, or would replace
+ * the sign-in, send it elsewhere or start a program as its keeper, and
+ * 2 when it can't judge. A caller
  * runs the program only on 0: node's own failure to start the script
  * is none of these and is no leave to run either. One line on stderr
  * says why not, or that a production change was recorded; stdout stays
  * empty but for `--help`.
  *
  * The record is the one thing the person it is for sees, since the
- * line on stderr goes to the caller. So a call that is refused or
- * can't be judged is recorded too, and while the record can't be
+ * line on stderr goes to the caller. So a call that is refused, can't
+ * be judged or prints a token to its caller is recorded too, the last
+ * without a word on stderr, since a program reads what it prints. And
+ * while the record can't be
  * written no call is run, a read included: a record that had failed
  * quietly would be found out only by the callers it is there to watch. The record's folder is never made here: a folder
  * made wherever a word points never returns under /proc, where node's
@@ -28,6 +31,7 @@
 import {
 	DOOR_HELP,
 	doorAsked,
+	doorFailureLine,
 	doorRecordLine,
 	doorVerdict,
 	keepInRecord,
@@ -70,6 +74,14 @@ function judged(words: readonly string[]): Answer {
 			stderr: `${verdict.why}${kept ? "" : " It couldn't be recorded."}`,
 		};
 	}
+	if (verdict.handed === true) {
+		return kept
+			? { status: 0 }
+			: {
+					status: UNJUDGED,
+					stderr: `Not run: this prints a token of the sign-in's, and the record of it at ${asked.record} can't be written.`,
+				};
+	}
 	if (verdict.recorded === undefined) return { status: 0 };
 	return kept
 		? { status: 0, stderr: recordedLine(verdict.recorded, verdict.call ?? "") }
@@ -79,13 +91,37 @@ function judged(words: readonly string[]): Answer {
 			};
 }
 
+/**
+ * The answer where judging broke: the call wasn't judged, and a caller
+ * is told the error's name alone, since its words may hold the call's.
+ * The record keeps as much where it can, so a judge that breaks on
+ * every call is found there as well as by its callers.
+ */
+function failed(words: readonly string[], error: unknown): Answer {
+	let kept = false;
+	try {
+		const asked = doorAsked(words);
+		kept =
+			"record" in asked &&
+			keepInRecord(
+				asked.record,
+				doorFailureLine(error, new Date(), asked.caller),
+			);
+	} catch {
+		// Said below either way.
+	}
+	const name = error instanceof Error ? error.name : typeof error;
+	return {
+		status: UNJUDGED,
+		stderr: `pi-cloud-judge: it failed to judge (${name})${kept ? "" : ", and that couldn't be recorded"}`,
+	};
+}
+
 let answer: Answer;
 try {
 	answer = judged(process.argv.slice(2));
-} catch {
-	// Whatever broke, the call wasn't judged, and that is all a caller
-	// is told: the error's own words may hold the call's.
-	answer = { status: UNJUDGED, stderr: "pi-cloud-judge: it failed to judge" };
+} catch (error) {
+	answer = failed(process.argv.slice(2), error);
 }
 if (answer.stdout !== undefined) process.stdout.write(answer.stdout);
 if (answer.stderr !== undefined) process.stderr.write(`${answer.stderr}\n`);
