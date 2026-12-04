@@ -102,7 +102,7 @@ export function savedSnapshotOf(
  * whose words come another way would wait for a line that can't come.
  */
 export function restoreAway(ctx: ExtensionContext): void {
-	if (drawsToTerminal(ctx)) hearLines();
+	hearLines(drawsToTerminal(ctx));
 	const saved = savedSnapshotOf(ctx.sessionManager.getBranch());
 	restore(saved ?? { held: [], decided: [] });
 }

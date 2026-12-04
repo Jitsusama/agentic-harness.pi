@@ -128,6 +128,25 @@ describe("a session refusing calls for a panel left unanswered", () => {
 		expect(marked(), "with them back").toBe(false);
 	});
 
+	// A session that reloads onto this code keeps an older copy's wants,
+	// which can't raise one beneath (the second round on #2751).
+	it("is marked, and loses the mark, where its wants are an older copy's", async () => {
+		const wants = sessionWants() as { raiseBeneath?: unknown };
+		const beneath = wants.raiseBeneath;
+		wants.raiseBeneath = undefined;
+		try {
+			await leftUnanswered();
+			expect(marked(), "raised the older way").toBe(true);
+
+			await vi.advanceTimersByTimeAsync(MINUTE);
+			sawTyping(new Date());
+
+			expect(marked(), "with them back").toBe(false);
+		} finally {
+			wants.raiseBeneath = beneath;
+		}
+	});
+
 	it("keeps the mark for what the window hears that is no person", async () => {
 		await leftUnanswered();
 		await vi.advanceTimersByTimeAsync(MINUTE);
