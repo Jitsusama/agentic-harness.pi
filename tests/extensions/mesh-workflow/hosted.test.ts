@@ -116,6 +116,24 @@ it("names when each conversation opened in its host, which its owner's start can
 	);
 });
 
+// XY9H5C's list sorts by it, so a reload must read as opened again
+// (XY9H5C [0181324d]; round 000001 on #2800, B).
+it("says a conversation opened again once it reloads in its host", async () => {
+	await inHost();
+	const first = await peer("alpha-AAAAAAAA");
+	const presences = createPresences(join(hosted.paths.mesh, "presence"));
+	const opened = () =>
+		presences.of("alpha-AAAAAAAA")?.hosted?.openedAt ?? Number.NaN;
+	const before = opened();
+	await first.close("reload");
+	// A clock tick between the two starts, so the second time is later.
+	await new Promise((done) => setTimeout(done, 5));
+	await peer("alpha-AAAAAAAA");
+
+	expect(before, "opened once").toBeGreaterThan(0);
+	expect(opened(), "opened again").toBeGreaterThan(before);
+});
+
 it("keeps a parked conversation's presence, so cadence counts it alive and a question to it wakes it", async () => {
 	vi.stubEnv("XDG_STATE_HOME", join(hosted.root, "state"));
 	await inHost();

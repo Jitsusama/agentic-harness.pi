@@ -877,23 +877,6 @@ export function createHearing(m: MeshState, f: Handing) {
 		m.presences.all().find((one) => one.addresses.includes(from))
 			?.addresses ?? [from];
 
-	// The questions said on screen as held back, each said once while it
-	// is, and again should it be held back after it was handed again.
-	const saidGone = new Set<string>();
-	// The questions ever held back, kept once their askers are back, so
-	// one let go past its last asking is said let go too (round 000011
-	// on #2797, A).
-	const heldBack = new Set<string>();
-	// A question answered or withdrawn is owed no more, so neither set
-	// keeps it for the session's life (round 000013 on #2798, A).
-	const forgetPaid = (): void => {
-		for (const id of heldBack) {
-			if (m.owing.owes(id)) continue;
-			heldBack.delete(id);
-			saidGone.delete(id);
-		}
-	};
-
 	/**
 	 * Whether the question's asker lived on a linked machine and has gone
 	 * since it asked, no session here going by its address, so an answer
@@ -902,14 +885,12 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * for two minutes (`GONE_FOR_MS`), since a link that drops a moment, or a
 	 * presence read a tick late, says a live asker has gone; and it stays
 	 * owed, so an asker seen again is asked again (round 000015 on #2788,
-	 * B). Each is said on screen once while it is held back (D).
+	 * B). Each is said on screen once while it is held back (D), and
+	 * again should it be held back after it was handed again.
 	 */
-	const askerGone = (message: Message): boolean => {
+	const askerGone = (message: Message, heldLastLook: boolean): boolean => {
 		const held = isAskerGone(message);
-		if (!held) saidGone.delete(message.id);
-		else if (m.ctx?.hasUI && !saidGone.has(message.id)) {
-			saidGone.add(message.id);
-			heldBack.add(message.id);
+		if (held && !heldLastLook && m.ctx?.hasUI) {
 			m.ctx.ui.notify(
 				`Mesh: holding back [${shortId(message)}] while ${message.from} is gone from ${held.machine}`,
 				"info",
@@ -920,12 +901,12 @@ export function createHearing(m: MeshState, f: Handing) {
 
 	/**
 	 * A question owed no more, at the hour or past its last asking: one
-	 * said on screen as held back is said let go, so the screen doesn't
-	 * end on it held (round 000002 on #2790, B).
+	 * ever held back is said let go, its asker back or not, so the screen
+	 * doesn't end on it held (round 000002 on #2790, B; round 000011 on
+	 * #2797, A).
 	 */
-	const owedNoMore = (message: Message): void => {
-		saidGone.delete(message.id);
-		if (!heldBack.delete(message.id) || !m.ctx?.hasUI) return;
+	const owedNoMore = (message: Message, onceHeld: boolean): void => {
+		if (!onceHeld || !m.ctx?.hasUI) return;
 		m.ctx.ui.notify(
 			`Mesh: let go [${shortId(message)}], unanswered, once held back while ${message.from} was gone`,
 			"info",
@@ -952,7 +933,6 @@ export function createHearing(m: MeshState, f: Handing) {
 		// at a time; asking again meanwhile only queues reminders that
 		// arrive after the answer they ask for. Its run ending unanswered
 		// is what the asking again is for.
-		forgetPaid();
 		const again =
 			(m.ctx?.isIdle?.() ?? true)
 				? m.owing.due(undefined, askerGone, owedNoMore)
