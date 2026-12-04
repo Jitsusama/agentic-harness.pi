@@ -40,9 +40,9 @@ import { handed } from "./cloud-script-words.ts";
 import {
 	programName,
 	type ReadBudget,
-	ReadBudgetSpent,
 	type ShellWord,
 	shellReadings,
+	withinBudget,
 } from "./cloud-shell.ts";
 import {
 	type CloudJudgement,
@@ -427,7 +427,7 @@ interface ScriptsRead {
  * again, as far as {@link MOST_READ} readings, which keep no file
  * from its first; a program's is read once. A file that can't be
  * fetched spends none of the files read; one past a limit is kept as
- * unread, but for a file's run of itself past the depth. A shell
+ * unread, but for a run past the depth of a file that led to it. A shell
  * script is read as its words make it ({@link handed}) and kept as it
  * stands beside that; where a run's words aren't filled in the file
  * and each file it names is kept as unfilled. The scripts a file
@@ -452,10 +452,12 @@ function scriptsRead(
 	const looked = new Set<string>();
 	const texts = new Map<string, string>();
 	// The paths each file names as it stands, by its own; those runs,
-	// read so too; and readings that are alike anywhere.
+	// read so too; readings that are alike anywhere; and the files
+	// run on the way down to a run.
 	const names = new Map<string, Set<string>>();
 	const standing = new Set<ScriptRun>();
 	const alone = new Set<string>();
+	const above = new Map<ScriptRun, readonly string[]>();
 	const left = (path: string): void => leftUnread(found.unread, path);
 	let level = scriptsRun(command);
 	for (let depth = 1; level.length > 0; depth += 1) {
@@ -525,9 +527,14 @@ function scriptsRead(
 					found.stands.set(run.path, { run, text: stands });
 				if (within.length === 0) alone.add(what);
 				// One at a time: a file may name more runs than a call takes.
-				// Its run of itself past the depth was read at each before.
-				for (const one of within)
-					if (depth < DEEPEST || one.path !== run.path) next.push(one);
+				// A run past the depth of a file that led here goes round
+				// again: that file was read on the way down, and is left so.
+				const led = above.get(run) ?? [];
+				for (const one of within) {
+					if (depth === DEEPEST && led.includes(one.path)) continue;
+					above.set(one, [...led, run.path]);
+					next.push(one);
+				}
 			}
 		}
 		level = next;
@@ -551,16 +558,6 @@ function sourcedBy(by: ScriptRun, run: ScriptRun): ScriptRun {
 /** Keeps `path` among the unread to show, as far as they are shown. */
 function leftUnread(unread: string[], path: string): void {
 	if (unread.length < MOST_UNREAD && !unread.includes(path)) unread.push(path);
-}
-
-/** What `reads` finds, or nothing where its budget ran out first. */
-function withinBudget<Found>(reads: () => Found): Found | undefined {
-	try {
-		return reads();
-	} catch (error) {
-		if (error instanceof ReadBudgetSpent) return undefined;
-		throw error;
-	}
 }
 
 /**

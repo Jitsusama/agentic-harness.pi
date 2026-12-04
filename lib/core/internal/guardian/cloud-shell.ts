@@ -78,6 +78,16 @@ export interface ReadBudget {
 /** A reader's budget ran out before its script was read whole. */
 export class ReadBudgetSpent extends Error {}
 
+/** What `reads` finds, or nothing where its budget ran out first. */
+export function withinBudget<Found>(reads: () => Found): Found | undefined {
+	try {
+		return reads();
+	} catch (error) {
+		if (error instanceof ReadBudgetSpent) return undefined;
+		throw error;
+	}
+}
+
 /** How many characters `words` hold, with a space after each. */
 export function lengthOf(words: readonly ShellWord[]): number {
 	return words.reduce((sum, word) => sum + word.text.length + 1, 0);

@@ -96,6 +96,25 @@ const FILES: Record<string, string> = {
 	"hello.py": 'print("hello")\n',
 	"/srv/tools/hello.py": 'print("hello")\n',
 	"pyfirst.sh": 'bash -c "echo $1; python3 api.sh; bash api.sh"\n',
+	"/srv/tools/tool": '#!/usr/bin/env python3\nprint("hello")\n',
+	// Two files that run each other, with one more word each round.
+	"roll.sh": 'kubectl --context acme-prod apply -f app.yaml\n./check.sh "$@"\n',
+	"check.sh": './roll.sh --retry "$@"\n',
+	// Three that run each other round, the same way.
+	"tri1.sh": 'kubectl --context acme-prod apply -f app.yaml\n./tri2.sh "$@"\n',
+	"tri2.sh": './tri3.sh "$@"\n',
+	"tri3.sh": './tri1.sh --retry "$@"\n',
+	// Files whose call is their fourth word, or their fifth, and that
+	// run themselves with one more.
+	"count.sh": 'kubectl --context acme-prod "$4" ns x\n./count.sh "$@" delete\n',
+	"count5.sh":
+		'kubectl --context acme-prod get "$5" x\n./count5.sh "$@" delete\n',
+	// A file that runs itself, first reached four files deep.
+	"p1.sh": "./p2.sh\n",
+	"p2.sh": "./p3.sh\n",
+	"p3.sh": "./self.sh\n",
+	"self.sh":
+		'[ -n "$1" ] || exec ./self.sh delete ns x\nexec kubectl --context acme-prod "$@"\n',
 	"again.sh":
 		'kubectl --context acme-prod apply -f app.yaml\n[ "$1" = again ] || ./again.sh again "$@"\n',
 };
@@ -639,7 +658,9 @@ describe("a folder a command changes to", () => {
 
 		expect(judged(`cd a; cd b; cd c; ${runs.join("; ")}`)).toBeNull();
 	});
+});
 
+describe("how far the files of one command are read", () => {
 	it("reads a program's file once, whatever words and folders it is run with", () => {
 		const runs = Array.from(
 			{ length: 17 },
@@ -652,12 +673,43 @@ describe("a folder a command changes to", () => {
 		).toBeNull();
 	});
 
-	it("follows a file that runs itself as deep as files go, and leaves it at that", () => {
-		const found = judged("./again.sh web");
+	it.each([
+		["handed to a program", "python3 /srv/tools/hello.py"],
+		["a program's by its first line", "/srv/tools/tool"],
+	])("reads a file %s once, whatever words it is run with", (_, program) => {
+		const runs = Array.from({ length: 129 }, (_, at) => `${program} day${at}`);
+		const reads = "bash /srv/tools/kc.sh get pods";
+
+		expect(judged(`${reads}; ${runs.join("; ")}; ${reads} -A`)).toBeNull();
+	});
+
+	it.each([
+		["a file that runs itself", "./again.sh web"],
+		["two files that run each other", "./roll.sh web"],
+		["three files that run each other round", "./tri1.sh web"],
+	])("leaves %s at the deepest file, with nothing unread", (_, command) => {
+		const found = judged(command);
 
 		expect(found?.writes).toHaveLength(1);
 		expect(found?.grave).toEqual([]);
 		expect(found?.unread).toEqual([]);
+	});
+
+	it("reads a file that runs itself four deep", () => {
+		expect(judged("./count.sh a")?.grave).toEqual([
+			"kubectl --context acme-prod delete ns x",
+		]);
+	});
+
+	it("misses what a file's fifth run of itself would make of it", () => {
+		expect(judged("./count5.sh a")).toBeNull();
+	});
+
+	it("asks about a file first reached at the deepest that runs itself", () => {
+		const found = judged("bash p1.sh");
+
+		expect(found?.grave).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual(["./self.sh"]);
 	});
 
 	it("takes as many runs as a file names, one at a time", () => {
