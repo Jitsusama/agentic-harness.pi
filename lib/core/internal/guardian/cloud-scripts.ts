@@ -37,6 +37,7 @@
  * program.
  */
 
+import { posix } from "node:path";
 import { handed } from "./cloud-script-words.ts";
 import {
 	programName,
@@ -176,8 +177,8 @@ const DEEPEST = 4;
 /** How many script files one command is read through. */
 const MOST_SCRIPTS = 16;
 
-/** How many paths one command looks for, found or not. */
-const MOST_TRIED = 128;
+/** How many paths one command looks for, each name in every place. */
+const MOST_TRIED = 1024;
 
 /** How many readings one command makes of the files it found. */
 const MOST_READ = 128;
@@ -276,13 +277,9 @@ function reached(
 	start: string,
 ): readonly string[] {
 	const [held = start, ...others] = places;
+	const lands = (place: string) => tidied(under(place, to));
 	const all = [
-		...new Set([
-			under(held, to),
-			under(start, to),
-			...others.map((place) => under(place, to)),
-			...places,
-		]),
+		...new Set([lands(held), lands(start), ...others.map(lands), ...places]),
 	];
 	if (all.length <= MOST_PLACES) return all;
 	const newest = all.slice(0, MOST_PLACES - 1);
@@ -305,7 +302,13 @@ function under(folder: string, path: string): string {
 	const rest = path
 		.replace(/^(\$PWD\b|\$\{PWD\})\/?/, "")
 		.replace(/^(\.\/)+/, "");
-	return `${folder.replace(/\/+$/, "")}/${rest}`;
+	return tidied(`${folder}/${rest}`);
+}
+
+/** `path` with its `.` and `..` steps taken, as `cd` takes them. */
+function tidied(path: string): string {
+	const tidy = posix.normalize(path).replace(/(?<=.)\/+$/, "");
+	return tidy === "." ? "" : tidy;
 }
 
 /** The script one simple command runs, where it runs one. */
@@ -446,9 +449,10 @@ function scriptsRead(
 		unfilled: new Set(),
 	};
 	const tried = new Set<string>();
-	// Paths looked for, and those among them that held no file.
+	// Paths looked for, and the text of each that held a file: one
+	// fetch serves every reading, and one that held none is left be.
 	const looked = new Set<string>();
-	const missing = new Set<string>();
+	const texts = new Map<string, string>();
 	// The paths each file names as it stands, by its own.
 	const names = new Map<string, string[]>();
 	// Runs a file's text names as it stands: each read so too, once.
@@ -462,7 +466,8 @@ function scriptsRead(
 			const plain = standing.has(run);
 			// A run read as it stands is another reading than one handed no words.
 			const key = plain ? `\0${run.path}` : runKey(run);
-			if (tried.has(key) || (plain && known) || missing.has(run.path)) continue;
+			const gone = looked.has(run.path) && !texts.has(run.path);
+			if (tried.has(key) || (plain && known) || gone) continue;
 			const past = known
 				? tried.size >= MOST_READ
 				: found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED;
@@ -472,11 +477,9 @@ function scriptsRead(
 				continue;
 			}
 			looked.add(run.path);
-			const stands = read(run.path);
-			if (stands === undefined) {
-				missing.add(run.path);
-				continue;
-			}
+			const stands = texts.get(run.path) ?? read(run.path);
+			if (stands === undefined) continue;
+			texts.set(run.path, stands);
 			tried.add(key);
 			if (!known) found.paths.push(run.path);
 			const shell = readsAsShell(run, stands);

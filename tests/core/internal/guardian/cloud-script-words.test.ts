@@ -8,6 +8,10 @@ import {
 // parameter stood opened a quote the script never closed, and a word
 // the shell would split was read as one.
 
+/** A word as it is filled outside backticks. */
+const quotedOutside = (word: string) =>
+	/^[\w.]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+
 describe("a script's text, filled with the words it was run with", () => {
 	it.each([
 		[
@@ -169,15 +173,22 @@ describe("a script's text, filled with the words it was run with", () => {
 	it.each([
 		["a shift in arithmetic", 'n=$((1 << 4))\nrun "$1"\n'],
 		["a shift that sets", '(( flags <<= 1 ))\nrun "$1"\n'],
-		["a name no line ends", 'cat <<EOF\nrun "$1"\n'],
-		["a name only an earlier line is", 'EOF\ncat <<EOF\nrun "$1"\n'],
-		["a name a line ends only past its tabs", 'cat <<EOF\nrun "$1"\n\tEOF\n'],
-		[
-			"a dashed name a line ends only past a space",
-			'cat <<-EOF\nrun "$1"\n EOF\n',
-		],
+		["a shift by what only an earlier line is", '4\nn=$((1 << 4))\nrun "$1"\n'],
 	])("takes %s for no heredoc", (_what, text) => {
 		expect(handed(text, ["a b"])).toBe(text.replace('"$1"', "'a b'"));
+	});
+
+	// The round after: a heredoc no line ends runs to the file's end.
+	it.each([
+		["no line ends", 'cat <<EOF\nrun "$1"\n'],
+		["only an earlier line is", 'EOF\ncat <<EOF\nrun "$1"\n'],
+		["a line ends only past its tabs", 'cat <<EOF\nrun "$1"\n\tEOF\n'],
+		["a line ends only past a space", 'cat <<-EOF\nrun "$1"\n EOF\n'],
+		["no line ends, after arithmetic that closed", 'n=$((1)) cat <<E\n"$1"\n'],
+		["a later line ends, inside arithmetic", '((cat <<E\n"$1"\nE\n) )\n'],
+		["no line ends, past brackets a line before", 'echo "(("\ncat <<E\n"$1"\n'],
+	])("pastes its words in a heredoc whose name %s", (_what, text) => {
+		expect(handed(text, ["a b"])).toBe(text.replace("$1", "a b"));
 	});
 
 	it("follows commands in quoted strings thirty-two deep, and fills nothing deeper", () => {
@@ -198,6 +209,8 @@ describe("a script's text, filled with the words it was run with", () => {
 		["one inside another", "n=${a:-${b:- #}}"],
 		["one inside another, a # after it", "n=${a:-${b} #x}"],
 		["a brace a backslash keeps", "n=${a%\\} #}"],
+		["a brace in quotes", "n=${a:-'{}'}"],
+		["a brace in double quotes", 'n=${a:-"}"}'],
 	])(
 		"takes a parameter that is no word of its own, %s, to its brace",
 		(_what, sets) => {
@@ -206,6 +219,49 @@ describe("a script's text, filled with the words it was run with", () => {
 			);
 		},
 	);
+
+	// The round after: a backtick ends backticks whatever quotes it is in.
+	it.each([
+		["a backtick", "a`b", "'a\\`b'"],
+		["a backslash", "a\\b", "'a\\\\b'"],
+		["a quote", "it's", "'it'\\\\''s'"],
+		["nothing to keep", "a.b", "a.b"],
+	])("keeps %s in a word filled inside backticks", (_what, word, said) => {
+		expect(handed('x=`echo $1 "$@"`; y="`echo $1`"; run $1\n', [word])).toBe(
+			`x=\`echo ${said} ${said}\`; y="\`echo ${said}\`"; run ${quotedOutside(word)}\n`,
+		);
+	});
+
+	it.each([
+		["where a command begins", "NS=$1 run"],
+		["past another setting", "A=1 NS=$1 run"],
+		["past a word that declares it", "export -r NS=$1; run"],
+		["past a word that begins a command", "if NS=$1; then run; fi"],
+		["past a bracket or a brace", "(NS=$1; run); { NS=$1; }"],
+		["on a line after another", "run\nNS=$1 run"],
+	])("takes a parameter set %s as one value", (_what, text) => {
+		expect(handed(`${text}\n`, ["x y"])).toBe(
+			`${text.replaceAll("$1", "'x y'")}\n`,
+		);
+	});
+
+	it.each([
+		["a program's name", "env NS=$1 ./deploy.sh"],
+		["a program and its flags", "sudo -u ops NS=$1 ./deploy.sh"],
+		["a setting cut from its line's start", `env ${"A=1 ".repeat(99)}KKK=$1`],
+	])("splits a parameter set after %s, as the shell does", (_what, text) => {
+		expect(handed(`${text}\n`, ["x y"])).toBe(`${text.replace("$1", "x y")}\n`);
+		expect(handed(`${text.replace("$1", '"$@"')}\n`, ["x y", "z"])).toBe(
+			`${text.replace("$1", "'x y' z")}\n`,
+		);
+	});
+
+	it("reads a line back four hundred characters for a setting, and no more", () => {
+		const line = (ones: number) => `A=${"1".repeat(ones)} NS=$1\n`;
+
+		expect(handed(line(394), ["x y"])).toContain("NS='x y'\n");
+		expect(handed(line(395), ["x y"])).toContain("NS=x y\n");
+	});
 
 	it("leaves a path under the home folder bare, as it was handed", () => {
 		expect(handed('exec "$@"\n', ["~/sdk/bin/gcloud", "list"])).toBe(

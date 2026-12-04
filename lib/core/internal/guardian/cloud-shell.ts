@@ -388,9 +388,26 @@ class Reader {
 	}
 
 	private parameter(): void {
-		const end = this.script.indexOf("}", this.at);
-		const stop = end < 0 ? this.script.length - 1 : end;
-		this.add(this.script.slice(this.at, stop + 1), stop + 1 - this.at);
+		const end = parameterEnd(this.script, this.at);
+		// What a default or a pattern runs is run: `${X:-$(...)}`.
+		this.substitutions(this.script.slice(this.at + 2, end));
+		this.add(this.script.slice(this.at, end + 1), end + 1 - this.at);
+	}
+
+	/** Reads each `$(...)` and backtick pair of `text` no backslash keeps. */
+	private substitutions(text: string): void {
+		for (let i = 0; i < text.length; i++) {
+			if (text[i] === "\\") i += 1;
+			else if (text[i] === "$" && text[i + 1] === "(") {
+				const end = closing(text, i + 1);
+				this.inner(text.slice(i + 2, end));
+				i = end;
+			} else if (text[i] === "`") {
+				const end = backtickEnd(text, i);
+				this.inner(text.slice(i + 1, end));
+				i = end;
+			}
+		}
 	}
 
 	private backticks(): void {
@@ -461,14 +478,14 @@ class Reader {
 		}
 		if (!piped && !feedsAShell(heredoc.owner)) return;
 		const body = lines.join("\n");
-		// The shell that feeds it takes a backslash off what it keeps.
-		this.inner(
-			heredoc.asWritten
-				? body
-				: body.replace(/\\([\\$`\n])/g, (_, kept: string) =>
-						kept === "\n" ? "" : kept,
-					),
+		// As written, for what the shell that feeds it runs itself, and
+		// as the fed shell gets it, a backslash taken off what it keeps.
+		this.inner(body);
+		if (heredoc.asWritten) return;
+		const fed = body.replace(/\\([\\$`\n])/g, (_, kept: string) =>
+			kept === "\n" ? "" : kept,
 		);
+		if (fed !== body) this.inner(fed);
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
@@ -512,6 +529,26 @@ function closing(s: string, open: number): number {
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "(") deep += 1;
 		else if (c === ")") {
+			deep -= 1;
+			if (deep === 0) return i;
+		}
+	}
+	return s.length;
+}
+
+/**
+ * Where the `}` that closes the `${` at `open` is, past the ones
+ * inside it, quotes and escapes; the script's end when none does.
+ */
+export function parameterEnd(s: string, open: number): number {
+	let deep = 0;
+	for (let i = open; i < s.length; i++) {
+		const c = s[i];
+		if (c === "\\") i += 1;
+		else if (c === "'") i = endOf(s, i, "'");
+		else if (c === '"') i = endOf(s, i, '"');
+		else if (c === "$" && s[i + 1] === "{") deep += 1;
+		else if (c === "}") {
 			deep -= 1;
 			if (deep === 0) return i;
 		}

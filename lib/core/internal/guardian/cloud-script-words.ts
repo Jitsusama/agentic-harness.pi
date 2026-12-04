@@ -11,16 +11,18 @@
  *   it, so a command handed as one word is read as a command.
  * - Inside a longer double-quoted string, or a heredoc's body, the
  *   words are pasted as text, with no quote of their own.
- * - Straight after `NAME=`, the words are one value.
- * - A `<<` names a heredoc only where its name ends a later line, so
- *   a shift in arithmetic, `$((1 << 4))`, names none.
+ * - Straight after `NAME=` where a command begins, the words are one
+ *   value; after a program's name they are words, as `env` takes them.
+ * - Inside backticks, a word's own backtick and backslash are escaped.
+ * - A `<<` in `((` whose name ends no later line is a shift, as in
+ *   `$((1 << 4))`, and names no heredoc.
  *
  * A number the script was handed no word for is nothing, or an empty
  * word where quotes hug it. `shift`, `${1:-x}`, arrays and a
  * function's own words aren't read.
  */
 
-import { heredocNamed } from "./cloud-shell.ts";
+import { heredocNamed, parameterEnd } from "./cloud-shell.ts";
 
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
@@ -40,8 +42,15 @@ const PARAMETER = /\$(?:([@*1-9])|\{([@*1-9])\})/y;
 /** A positional parameter that double quotes hug. */
 const HUGGED = /"\$(?:([@*1-9])|\{([@*1-9])\})"/y;
 
-/** Text that ends where a variable is being set. */
-const SETS = /(?:^|[\s;&|(])[A-Za-z_]\w*=$/;
+/**
+ * A line so far that ends where a variable is being set: where a
+ * command begins, past other settings or a word that declares them.
+ */
+const SETS =
+	/(?:^|[;&|(){}]|\b(?:then|do|else|elif|if|while|until|export|local|declare|readonly|typeset)\b(?:[ \t]+-\w+)*)[ \t]*(?:[A-Za-z_]\w*=[^\s;&|()]*[ \t]+)*[A-Za-z_]\w*=$/;
+
+/** How much of a line is read back to tell whether a variable is set. */
+const MOST_SET_BACK = 400;
 
 /**
  * `text` as it reads when run with `words`. With none it stands,
@@ -97,6 +106,8 @@ class Filler {
 	private size = 0;
 	private at = 0;
 	private nested = 0;
+	/** How many backticks the text here is inside. */
+	private ticked = 0;
 	private lines?: ReturnType<typeof lastLines>;
 	private readonly waiting: Waiting[] = [];
 	private readonly text: string;
@@ -147,9 +158,20 @@ class Filler {
 		return [this.words[Number(which) - 1] ?? ""];
 	}
 
-	/** Whether the text so far ends where a variable is being set. */
+	/** Whether the line so far ends where a variable is being set. */
 	private sets(): boolean {
-		return SETS.test(this.text.slice(Math.max(0, this.at - 80), this.at));
+		const from = this.text.lastIndexOf("\n", this.at - 1) + 1;
+		const cut = from < this.at - MOST_SET_BACK;
+		const line = this.text.slice(cut ? this.at - MOST_SET_BACK : from, this.at);
+		// A line cut short begins mid-command, where nothing is set.
+		return SETS.test(cut ? `'${line}` : line);
+	}
+
+	/** Words in quotes of their own, as the text here takes them. */
+	private said(words: readonly string[]): string {
+		const said = words.map(quoted).join(" ");
+		// Backticks end at a backtick whatever quotes it stands in.
+		return this.ticked > 0 ? said.replace(/[\\`]/g, "\\$&") : said;
 	}
 
 	/**
@@ -166,6 +188,7 @@ class Filler {
 			else if (here === "'") this.copyThrough("'", 1);
 			else if (here === '"') this.doubleQuoted();
 			else if (here === "$") this.bareDollar();
+			else if (here === "`") this.inside(1, "`");
 			else if (
 				here === "#" &&
 				/^$|[\s;&|()]/.test(this.text[this.at - 1] ?? "")
@@ -185,9 +208,11 @@ class Filler {
 	private inside(opens: number, until: string): void {
 		if (this.nested >= MOST_NESTED) throw new TooDeep();
 		this.nested += 1;
+		if (until === "`") this.ticked += 1;
 		this.copy(opens);
 		this.bare(until);
 		this.copy(1);
+		if (until === "`") this.ticked -= 1;
 		this.nested -= 1;
 	}
 
@@ -200,18 +225,11 @@ class Filler {
 	}
 
 	/**
-	 * A `${...}` that is no word of the script's, copied as far as its
-	 * `}`: a `#` in it starts no comment.
+	 * A `${...}` that is no word of the script's, copied as far as the
+	 * `}` the reader ends it at: a `#` or a quote in it starts nothing.
 	 */
 	private braced(): void {
-		let depth = 0;
-		while (this.more()) {
-			const here = this.text[this.at];
-			if (this.text.startsWith("${", this.at)) depth += 1;
-			if (here === "}") depth -= 1;
-			this.copy(here === "\\" ? 2 : 1);
-			if (depth === 0) return;
-		}
+		this.copy(parameterEnd(this.text, this.at) + 1 - this.at);
 	}
 
 	/** A parameter no quotes hold: split at its spaces, or one value set. */
@@ -225,7 +243,7 @@ class Filler {
 		const pieces = sets
 			? [named.join(" ")]
 			: named.flatMap((word) => word.split(/\s+/)).filter((one) => one !== "");
-		this.put(pieces.map(quoted).join(" "));
+		this.put(this.said(pieces));
 	}
 
 	/** A `$'...'` string, where a backslash keeps a quote from ending it. */
@@ -244,7 +262,7 @@ class Filler {
 		if (hugged !== undefined) {
 			const named = this.named(hugged);
 			const one = sets || hugged === "*";
-			this.put(one ? quoted(named.join(" ")) : named.map(quoted).join(" "));
+			this.put(this.said(one ? [named.join(" ")] : named));
 			return;
 		}
 		this.copy(1);
@@ -279,13 +297,24 @@ class Filler {
 		const found = heredocNamed(this.text, this.at);
 		// Three in a row hand a string on, and name no heredoc.
 		if (found === undefined || this.text[this.at - 1] === "<") return false;
-		// Nor does a name that ends no later line, as a shift's doesn't.
-		this.lines ??= lastLines(this.text);
-		const lines = found.stripTabs ? this.lines.untabbed : this.lines.whole;
-		if ((lines.get(found.name) ?? -1) <= this.at) return false;
+		if (this.shifts(found)) return false;
 		this.waiting.push(found);
 		this.copy(found.length);
 		return true;
+	}
+
+	/**
+	 * Whether the `<<` here is a shift: inside `((` on its line, with
+	 * a name that ends no later line. A heredoc no line ends runs to
+	 * the file's end, as the shell reads it.
+	 */
+	private shifts(found: Waiting): boolean {
+		const from = this.text.lastIndexOf("\n", this.at) + 1;
+		const line = this.text.slice(from, this.at);
+		if (line.split("((").length <= line.split("))").length) return false;
+		this.lines ??= lastLines(this.text);
+		const lines = found.stripTabs ? this.lines.untabbed : this.lines.whole;
+		return (lines.get(found.name) ?? -1) <= this.at;
 	}
 
 	/** The bodies of the heredocs named on the line that ends here. */

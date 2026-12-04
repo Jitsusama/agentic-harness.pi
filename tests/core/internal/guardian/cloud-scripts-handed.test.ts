@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import {
+	judgeWithScripts,
+	scriptsRun,
+} from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // The round on #2759: a wrapper that hands its words to a cloud
@@ -46,6 +49,13 @@ const FILES: Record<string, string> = {
 	"run.sh": 'exec "$@"\n',
 	"fed.sh": "sudo -u deploy bash <<EOF\ncd /srv/app\n$@\nEOF\n",
 	"bigrun.sh": `${'echo "$1"\n'.repeat(1000)}./kc.sh "$@"\n`,
+	"bigmid.sh": `${'echo "$1"\n'.repeat(1000)}./pass.sh "$@"\n`,
+	"open.sh": "bash <<EOF\n$1\n",
+	"body.sh": "BODY=${BODY:-'{}'}\nexec kubectl --context acme-prod \"$@\"\n",
+	"tag.sh":
+		'stamp=`echo $1 | tr a-z A-Z`\nkubectl --context acme-prod "$2" ns "$3"\n',
+	"env.sh": "env NAMESPACE=$1 ./deploy.sh\n",
+	"esc.sh": `bash <<EOF\necho \\\\$(${DELETE})\nEOF\n`,
 	"bigsecond.sh": `${'echo "$1"\n'.repeat(1000)}./second.sh "$@"\n`,
 	"deep.sh": `${'"$('.repeat(40)}true${')"'.repeat(40)}\nkubectl --context acme-prod "$@"\n`,
 	"bare.sh": "kubectl --context acme-prod $1\n",
@@ -248,8 +258,35 @@ describe("a shell script handed words", () => {
 			"inside a substitution, to a shell fed a heredoc",
 			"bash fed.sh 'out=$(gcloud projects delete acme-prod --quiet)'",
 		],
+		// The round after, each read as no delete at the commit before.
+		[
+			"in a heredoc no line ends, fed to a shell",
+			"bash open.sh 'true;kubectl --context acme-prod delete ns x'",
+		],
+		["under a default with a brace in quotes", "bash body.sh delete ns x"],
+		["past a word with a backtick in backticks", "bash tag.sh 'a`b' delete x"],
+		[
+			"where env takes a setting's words apart",
+			"bash env.sh 'x kubectl --context acme-prod delete ns web'",
+		],
 	])("is asked about for a delete its words make %s", (_how, command) => {
 		expect(judged(command)?.grave).toHaveLength(1);
+	});
+
+	it("is asked about a delete the shell that feeds a heredoc runs itself", () => {
+		expect(judged("bash esc.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("looks for a file once in a folder however it is spelled", () => {
+		const fetched: string[] = [];
+		const reads = (path: string) => {
+			fetched.push(path);
+			return read(path);
+		};
+		const back = "cd .; cd ./.; cd ops; cd ..; bash kc.sh delete ns x";
+
+		expect(judgeWithScripts(back, PROD, reads)?.grave).toHaveLength(1);
+		expect(fetched).toEqual(["kc.sh", "../kc.sh", "ops/kc.sh"]);
 	});
 
 	it("is asked about for a program under the home folder, in the script's call too", () => {
@@ -267,6 +304,10 @@ describe("a shell script handed words", () => {
 			judged(`bash bigrun.sh; bash bigrun.sh ${"w".repeat(1100)} delete ns x`)
 				?.grave,
 			"read first with no words",
+		).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(
+			judged(`bash bigmid.sh ${"w".repeat(1100)} delete ns x`)?.grave,
+			"two files on",
 		).toEqual(["exec kubectl --context acme-prod $@"]);
 		expect(
 			judged(`bash bigsecond.sh ${"w".repeat(1100)} get`)?.writes,
@@ -347,5 +388,31 @@ describe("the files a grave call was found in", () => {
 
 	it("name the file a script hands its words to, not the one that hands them", () => {
 		expect(judged("bash pass.sh delete ns x")?.graveIn).toEqual(["./kc.sh"]);
+	});
+});
+
+// The round after: a folder was kept as it was spelled, so one folder
+// spelled eight ways spent the eight a command may stand in.
+describe("a folder a command changes to", () => {
+	it.each([
+		["with a slash after it", "cd ops/", ["ops", ""]],
+		["as a dot", "cd .", [""]],
+		["as dots from where it began", "cd ./.", [""]],
+		["as dots from another", "cd ops; cd ./.", ["ops", ""]],
+		["and back out of", "cd ops; cd ..", ["", "..", "ops"]],
+		["by steps that undo each other", "cd ops/../etc", ["etc", ""]],
+		["from the root", "cd /srv/./x/", ["/srv/x", ""]],
+	])("is kept with its steps taken, %s", (_how, changes, folders) => {
+		expect(
+			scriptsRun(`${changes}; bash kc.sh`).map((run) => run.folder),
+		).toEqual(folders);
+	});
+
+	it("is where a path with steps of its own is found", () => {
+		expect(
+			scriptsRun("cd ops; bash ../kc.sh; bash ./x/../kc.sh").map(
+				(run) => run.path,
+			),
+		).toEqual(["kc.sh", "../kc.sh", "ops/kc.sh", "./x/../kc.sh"]);
 	});
 });

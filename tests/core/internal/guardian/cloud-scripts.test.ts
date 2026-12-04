@@ -512,20 +512,20 @@ describe("the limits on the script files read for one command", () => {
 		expect(found?.grave).toEqual([DELETE]);
 	});
 
-	it("looks for no more than a hundred and twenty-eight paths, fetched or not", () => {
+	it("looks for no more than a thousand and twenty-four paths, fetched or not", () => {
 		const { fetched, found } = fetchedBy(
-			`${DELETE}; ${many(134)}`,
+			`${DELETE}; ${many(1030)}`,
 			() => undefined,
 		);
 
-		expect(fetched).toHaveLength(128);
+		expect(fetched).toHaveLength(1024);
 		expect(found?.unread).toEqual([
-			"s128.sh",
-			"s129.sh",
-			"s130.sh",
-			"s131.sh",
-			"s132.sh",
-			"s133.sh",
+			"s1024.sh",
+			"s1025.sh",
+			"s1026.sh",
+			"s1027.sh",
+			"s1028.sh",
+			"s1029.sh",
 		]);
 	});
 
@@ -536,7 +536,7 @@ describe("the limits on the script files read for one command", () => {
 			(path) => (numbered(path) >= 0 ? "echo hi\n" : read(path)),
 		);
 
-		expect(fetched).toHaveLength(35);
+		expect(fetched, "each file is fetched once").toHaveLength(16);
 		expect(found?.scripts).toHaveLength(16);
 		expect(found?.unread).toEqual(["deploy.sh"]);
 	});
@@ -562,7 +562,7 @@ describe("the limits on the script files read for one command", () => {
 		const past = fetchedBy(runs(129), () => wrapper);
 
 		expect(within.found).toBeNull();
-		expect(past.fetched).toHaveLength(128);
+		expect(past.fetched).toEqual(["kc.sh"]);
 		expect(past.found?.grave).toEqual(["kubectl --context acme-prod $@"]);
 		expect(past.found?.unread).toEqual(["kc.sh"]);
 	});

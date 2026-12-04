@@ -65,7 +65,8 @@ back ask first, and records the rest without stopping the work.
   asked about first, and the panel those left unread past a limit.
   A command that holds more than twenty grave calls is refused
   without asking, since a yes would cover calls nobody was
-  shown; it is kept in the guard's reports.
+  shown; it is kept in the guard's reports. A file read with
+  its words and as it stands counts each call it holds twice.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -298,8 +299,10 @@ gets past. It also misses:
   `npx` and the like; one fed on standard input, `bash < FILE`,
   or to a runner, `xargs bash FILE`; one on another machine,
   `ssh host bash FILE`; a file over 256 KB; a script past four
-  deep or sixteen files, which passes unsaid where nothing else
-  in the command is found.
+  deep or sixteen files, or the thousand and twenty-fifth path
+  looked for, which passes unsaid where nothing else in the
+  command is found: sixteen harmless files run first leave the
+  seventeenth unread.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a
@@ -309,8 +312,9 @@ gets past. It also misses:
   `k delete ns x`; a `shift` or a `set --`, which are read
   past; a default as in `${1:-x}`, a word past the ninth, or an
   array built from them; an inner shell handed the words,
-  `bash -c 'kubectl "$@"' _ "$@"`; a script that is all its
-  words, `exec "$@"`, where the run's words weren't filled in.
+  `bash -c 'kubectl "$@"' _ "$@"`, or fed them as a string,
+  `bash <<< "$@"`; a script that is all its words, `exec "$@"`,
+  where the run's words weren't filled in.
   A function's own `"$@"` is read as the script's, and a word
   of `#` that comments a call out is not believed, so a script
   may be asked about for a call that never runs.
@@ -346,7 +350,9 @@ gets past. It also misses:
 - **A deploy's identity:** `--service-account` on a deploy or a
   create is recorded, not asked.
 - **Odd quoting:** a heredoc holding an apostrophe inside `$( )`
-  may hide what follows it on that line. An unquoted cloud program's
+  may hide what follows it on that line, and a `$( )` in single
+  quotes in a heredoc a shell is fed is not read, though the shell that
+  feeds it runs it. An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not
 a boundary: the sign-in it watches can still do all it could. A

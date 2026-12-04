@@ -251,7 +251,9 @@ describe("a command that runs a script file", () => {
 		expect(reports).toMatchObject([
 			{
 				kind: "unanswered",
-				body: expect.stringContaining("And 1 more, not shown."),
+				body: expect.stringMatching(
+					/^Not asked: [\s\S]*And 1 more, not shown\./,
+				),
 			},
 		]);
 		expect(

@@ -87,6 +87,45 @@ describe("a heredoc a shell is fed", () => {
 	});
 });
 
+describe("a heredoc a shell is fed, where a backslash keeps a backslash", () => {
+	// The round on the unescaping: the shell that feeds it runs this
+	// substitution itself, and reading the body unescaped alone lost it.
+	it.each([
+		["a substitution", "echo \\\\$(gcloud projects delete x)"],
+		["backticks", "echo \\\\`gcloud projects delete x`"],
+	])("is read as written too, for %s the feeding shell runs", (_what, body) => {
+		expect(commands(`bash <<EOF\n${body}\nEOF`)).toContain(
+			"gcloud projects delete x",
+		);
+	});
+});
+
+describe("a parameter in braces", () => {
+	it.each([
+		["a brace in quotes", "BODY=${BODY:-'{}'}\n"],
+		["a brace in double quotes", 'BODY=${BODY:-"}"}\n'],
+		["another inside it and a # after", "n=${a:-${b} #x}; "],
+		["a brace a backslash keeps", "n=${a%\\} #}; "],
+	])("ends at its own brace, past %s", (_what, sets) => {
+		expect(commands(`${sets}gcloud projects delete x`)).toContain(
+			"gcloud projects delete x",
+		);
+	});
+
+	it.each([
+		": ${X:=$(gcloud projects delete x)}",
+		": ${X:-`gcloud projects delete x`}",
+	])("has the commands its default runs read: %s", (script) => {
+		expect(commands(script)).toContain("gcloud projects delete x");
+	});
+
+	it("keeps a substitution a backslash holds unread, and runs to the end unclosed", () => {
+		expect(commands(": ${X:-\\$(gcloud a)} ${Y; gcloud b")).toEqual([
+			": ${X:-\\$(gcloud a)} ${Y; gcloud b",
+		]);
+	});
+});
+
 describe("a heredoc's name", () => {
 	it("ends the body past its tabs where a dash says so", () => {
 		const script = "cat <<-EOF\n\trm x\n\tEOF\ngcloud projects delete x";
