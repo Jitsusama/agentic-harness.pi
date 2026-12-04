@@ -639,8 +639,14 @@ export function isThisMachine(
 	return machine === name.split(".")[0];
 }
 
-/** Where a room lays what every room holds alike: its repositories. */
-const ROOM_FOLDERS = "/world/";
+/**
+ * Where a room lays what every room holds alike, its repositories, and
+ * World's checkout itself, which a start may name as it is.
+ */
+const ROOM_ROOT = "/world";
+
+/** What a folder under the room's root opens with. */
+const ROOM_FOLDERS = `${ROOM_ROOT}/`;
 
 /** Where a room keeps each repository's own checkout, by its name. */
 const ROOM_CHECKOUTS = "/world/src";
@@ -740,7 +746,9 @@ export function folderFor(
 ): string | undefined {
 	if (here) return cwd;
 	const resolved = posix.normalize(cwd);
-	if (resolved.startsWith(ROOM_FOLDERS)) return resolved;
+	if (resolved === ROOM_ROOT || resolved.startsWith(ROOM_FOLDERS)) {
+		return resolved;
+	}
 	const within = relative(home, cwd);
 	if (within === "" || within.startsWith("..") || within.startsWith("/")) {
 		return undefined;

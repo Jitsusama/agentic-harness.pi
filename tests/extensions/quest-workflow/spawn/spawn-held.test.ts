@@ -100,6 +100,13 @@ describe("the folder a start names", () => {
 		expect(folderFor("/worldly", "/home/joel", false)).toBeUndefined();
 	});
 
+	// A strict start naming nothing begins at home, which its node refuses
+	// (S5O7Z5's spawn of a node writer on a room, 3 December).
+	it("names the room's root itself, with or without its slash", () => {
+		expect(folderFor("/world", "/home/joel", false)).toBe("/world");
+		expect(folderFor("/world/", "/home/joel", false)).toBe("/world/");
+	});
+
 	// A strict room session works only in a tree it is seated in, which
 	// the room's node cuts from the repository's own checkout there
 	// (ACZWX5 and KP0L6A, 2 December).
