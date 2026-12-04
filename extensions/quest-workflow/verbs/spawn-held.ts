@@ -594,6 +594,8 @@ export async function agentCommand(
 ): Promise<string> {
 	if (command !== "pi" && !command.startsWith("pi ")) return command;
 	const agent = (await agents())?.get(machine);
+	// A path to pi is swapped in too, and stays pi: runsAsAsked reads it so,
+	// for the model it carries and the fence it claims.
 	return agent && agent !== "pi" ? `${agent}${command.slice(2)}` : command;
 }
 

@@ -451,6 +451,42 @@ describe("spawn through the desktop's launcher", () => {
 		}
 	});
 
+	it("runs a named model on a machine that names pi by its path, starting that path", async () => {
+		const { state, id } = await quest();
+		const here = hostname().split(".")[0] ?? "";
+		const windowed =
+			"/nix/store/vngi61n4q514bci7njvahzn9fbq3m7sp-pi-windowed-1.6.1/bin/pi";
+		const asked: unknown[] = [];
+		const stop = await nodeAnswering(
+			[{ name: here, declared: { agents: { personal: windowed } } }],
+			here,
+			asked,
+		);
+		try {
+			const result = await handle(state, fakePi(), fableAsking(), {
+				action: "spawn",
+				id,
+				model: "fable-5.2",
+				machine: here,
+			});
+			if (result.ok) throw new Error("this node starts nothing");
+			expect(result.guidance).not.toContain("in pi's place");
+			const starts = JSON.stringify(
+				asked.filter(
+					(request) =>
+						typeof request === "object" &&
+						request !== null &&
+						"Start" in request,
+				),
+			);
+			expect(starts, "it starts the path").toContain(windowed);
+			expect(starts, "on the model named").toContain("fable/fable-5.2");
+			expect(starts, "under its start's own name").toContain("--session-id");
+		} finally {
+			await stop();
+		}
+	});
+
 	it("opens nothing for a named model on a named machine that starts another agent", async () => {
 		const { state, id } = await quest();
 		const here = hostname().split(".")[0] ?? "";

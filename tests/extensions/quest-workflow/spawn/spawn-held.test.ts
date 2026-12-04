@@ -239,6 +239,10 @@ describe("the command a spawn starts", () => {
 		expect(swapsAgent(byPath), "pi by path is still pi").toBe(false);
 		expect(swappedAgents(byPath, "optimus")).toBe("");
 		expect(swapsAgent(new Map([["optimus", "/bin/pi-claude"]]))).toBe(true);
+		expect(
+			swapsAgent(new Map([["optimus", "pi-claude --home /srv/pi"]])),
+			"only the program is read",
+		).toBe(true);
 		expect(startsPi(`${windowed} --session s1`), "it starts pi").toBe(true);
 		expect(
 			startsPi(`mycelium --realm work hold -- ${windowed} --session s1`),

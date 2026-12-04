@@ -52,6 +52,7 @@ import {
 } from "../../../lib/internal/sandbox/unfenced-folder.ts";
 import { hostHold } from "../../../lib/internal/session/host-holds.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
+import { runsAsAsked } from "../../../lib/mesh/node.ts";
 import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
 import {
 	describePlan,
@@ -568,10 +569,10 @@ async function spawnNaming(
 	fence = claimRunning(fence, spawned.command, agents);
 	said.fence = fence;
 	// The pi it starts runs on the model the spawn named, else the asking
-	// session's. Another agent a realm declares keeps its own, since its
-	// models aren't this one's.
+	// session's, pi named by its path included. Another agent a realm
+	// declares keeps its own, since its models aren't this one's.
 	const command =
-		spawnsPi && agents === spawned.command
+		spawnsPi && runsAsAsked(spawned.command, agents)
 			? carryingModel(agents, modelWords(runsOn))
 			: agents;
 	// A pi that will stop at the folder-trust prompt is said so at once;
@@ -672,7 +673,9 @@ async function spawnNaming(
 		// re-ask stays like the start it repeats (council 000052, A). A
 		// command of the caller's own, or another agent, keeps its own.
 		const names =
-			spawnsPi && agents === spawned.command && restarting === undefined;
+			spawnsPi &&
+			runsAsAsked(spawned.command, agents) &&
+			restarting === undefined;
 		const held = await spawnHeld({
 			machine: heldOn,
 			needs,
