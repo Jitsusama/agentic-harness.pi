@@ -230,7 +230,7 @@ describe.skipIf(!scoped)("the first scope tried", () => {
 				DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(empty, "bus")}`,
 			});
 
-			expect(failing.unmade).toBeTruthy();
+			expect(failing.unmade, "a reason the scope went unmade").toBeTruthy();
 			expect(serverStart(["tsc"], failing)).toEqual({
 				command: "tsc",
 				args: [],

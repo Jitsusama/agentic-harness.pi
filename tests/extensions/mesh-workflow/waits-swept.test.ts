@@ -128,7 +128,7 @@ describe("a sweep of what waits on the person", () => {
 
 		const back = [...elsewhere, presence({ session: "S7", quest: IDLE })];
 		await sweepWaits(sweep(back), NOW + SWEEP_EVERY_MS);
-		expect(waitingOf(folder, IDLE)[0]?.ready).toBe(true);
+		expect(waitingOf(folder, IDLE)[0]).toMatchObject({ ready: true });
 		expect(waitingOf(folder, IDLE)[0]).not.toHaveProperty("wasReady");
 	});
 
@@ -181,7 +181,9 @@ describe("a sweep of what waits on the person", () => {
 
 		expect(changed).toBe(1);
 		expect(waitingOf(folder, IDLE)[0]?.ready, "left for the next").toBe(true);
-		expect(waitingOf(folder, "QEST-20261126-OTHER1")[0]?.ready).toBe(false);
+		expect(waitingOf(folder, "QEST-20261126-OTHER1")[0]).toMatchObject({
+			ready: false,
+		});
 		// 3 December: a quest whose lock always failed was never swept, and
 		// nothing anywhere said so.
 		expect(
@@ -210,7 +212,7 @@ describe("a sweep of what waits on the person", () => {
 			JSON.parse(readFileSync(join(folder, ".swept"), "utf8")),
 			"a sweep that sweeps it names none",
 		).toEqual({ at: NOW + 2 * SWEEP_EVERY_MS, session: "ME" });
-		expect(waitingOf(folder, IDLE)[0]?.ready).toBe(false);
+		expect(waitingOf(folder, IDLE)[0]).toMatchObject({ ready: false });
 	});
 
 	// Council 000016, E: what is written under the lock is read under it,

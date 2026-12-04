@@ -423,7 +423,10 @@ describe("a child's life", () => {
 		stale = true;
 		child.life.changed();
 		expect(await child.life.ending).toBe("parked");
-		expect(child.life.rolledUnderWindow()).toBe(true);
+		expect(
+			child.life.rolledUnderWindow(),
+			"it rolled onto new code under a window",
+		).toBe(true);
 	});
 
 	it("ends a stale conversation parked under a window once the window closes, if nothing weighed it before", async () => {

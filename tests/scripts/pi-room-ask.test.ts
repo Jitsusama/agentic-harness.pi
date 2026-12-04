@@ -223,11 +223,11 @@ describe("pi-room-ask", () => {
 	);
 
 	it(
-		"refuses a command naming a cloud tool unseen, exiting 1 with why on stdout",
+		"refuses a command that changes a production project unseen, exiting 1 with why on stdout",
 		RUN_WITHIN,
 		async () => {
 			const ended = await piRoomAsk(
-				body({ argv: ["gcloud", "auth", "print-access-token"] }),
+				body({ argv: ["gcloud", "projects", "delete", "prod-project"] }),
 				"file",
 				"--from",
 				"room-8",
@@ -236,8 +236,34 @@ describe("pi-room-ask", () => {
 			expect(ended.code, ended.stderr).toBe(1);
 			expect(JSON.parse(ended.stdout)).toEqual({
 				state: "refused",
-				why: "refused before it reached Joel: its command names gcloud, which changes a cloud, and nothing that may reach production is asked for from another machine",
+				why: "refused before it reached Joel: its command would change a production project, and nothing that may reach production is asked for from another machine",
 			});
+			expect(filed(), "an ask was filed").toEqual([]);
+		},
+	);
+
+	it(
+		"refuses a bare change where this machine's gcloud points at a production project",
+		RUN_WITHIN,
+		async () => {
+			const gcloud = join(home, ".config", "gcloud");
+			mkdirSync(join(gcloud, "configurations"), { recursive: true });
+			writeFileSync(
+				join(gcloud, "configurations", "config_default"),
+				"[core]\nproject = prod-project\n",
+			);
+
+			const ended = await piRoomAsk(
+				body({ argv: ["gcloud", "compute", "instances", "delete", "x"] }),
+				"file",
+				"--from",
+				"room-8",
+			).ended;
+
+			expect(ended.code, ended.stderr).toBe(1);
+			expect(JSON.parse(ended.stdout).why).toBe(
+				"refused before it reached Joel: its command would change a production project, and nothing that may reach production is asked for from another machine",
+			);
 			expect(filed(), "an ask was filed").toEqual([]);
 		},
 	);

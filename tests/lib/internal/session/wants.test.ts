@@ -358,7 +358,9 @@ describe("an owner's wants", () => {
 			ask: { choices: [{ value: "seen", label: "Seen" }] },
 		});
 		const id = wantId("approval", AT.toISOString());
-		expect(answerWant(id, { value: "seen" }, wants)).toBe(true);
+		expect(answerWant(id, { value: "seen" }, wants), "the look answered").toBe(
+			true,
+		);
 		expect(taken).toEqual([{ value: "seen" }]);
 
 		// Council 000049, B: once the look is gone, the own want shows what
@@ -546,10 +548,16 @@ describe("an ask answered from away", () => {
 			since: AT.toISOString(),
 			said: "Send the draft?",
 		});
-		expect(answerWant(id, { value: "seen" }, wants)).toBe(false);
+		expect(
+			answerWant(id, { value: "seen" }, wants),
+			"the look left unanswered under the gate",
+		).toBe(false);
 		lowerGate();
 		expect(heard.at(-1)).toMatchObject({ said: "Look: the page" });
-		expect(answerWant(id, { value: "seen" }, wants)).toBe(true);
+		expect(
+			answerWant(id, { value: "seen" }, wants),
+			"the look answered once the gate is lowered",
+		).toBe(true);
 		expect(taken).toEqual([{ value: "seen" }]);
 	});
 

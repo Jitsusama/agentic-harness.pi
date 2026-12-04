@@ -388,6 +388,9 @@ describe("host-send-runtime.sh", { timeout: 60_000 }, () => {
 		const answered = await answer(on, SENDER, [RUNTIME]);
 		const uploaded = logged(on, "uploads").length;
 		const again = await answer(on, SENDER, [RUNTIME]);
+		// Lacking more than it did, it would be sent a cache of its own.
+		writeFileSync(join(on.fake, "lender-store"), "");
+		const lackingMore = await answer(on, SENDER, [RUNTIME]);
 
 		expect(answered.code, answered.said).toBe(1);
 		expect(answered.said).toContain("wouldn't take the cache in");
@@ -395,8 +398,38 @@ describe("host-send-runtime.sh", { timeout: 60_000 }, () => {
 		expect(held(on)).not.toContain(RUNTIME);
 		expect(home(on)).toEqual([]);
 		expect(again.code, again.said).toBe(1);
-		expect(again.said).toContain("refused this cache's signatures this week");
+		expect(again.said).toContain("refused a cache's signatures this week");
+		expect(lackingMore.code, lackingMore.said).toBe(1);
+		expect(lackingMore.said).toContain(
+			"refused a cache's signatures this week",
+		);
+		expect(logged(on, "copied"), "packed once, for the first ask").toHaveLength(
+			1,
+		);
 		expect(logged(on, "uploads")).toHaveLength(uploaded);
+		expect(logged(on, "imports")).toHaveLength(1);
+	});
+
+	it("sends again to a new lender standing under the name of one that refused", async () => {
+		const on = lender([BASE, RUNTIME], [BASE]);
+		writeFileSync(join(on.fake, "refuse"), "");
+		const refused = await answer(on, SENDER, [RUNTIME]);
+		// nix-offload stands the next lender under the same name, with a host
+		// key of its own, and this one trusts what optimus signs.
+		rmSync(join(on.fake, "refuse"));
+		writeFileSync(join(on.fake, "host-key"), "ssh-ed25519 AAAAnext");
+		const next = Buffer.from("ssh-ed25519 AAAAnext").toString("base64");
+		writeFileSync(
+			on.store,
+			`ssh-ng://nix-offload@nix-offload-more?ssh-key=${join(on.fake, "key")}&base64-ssh-public-host-key=${next}\n`,
+		);
+
+		const sent = await answer(on, SENDER, [RUNTIME]);
+
+		expect(refused.code, refused.said).toBe(1);
+		expect(sent.code, sent.said).toBe(0);
+		expect(sent.said).not.toContain("refused a cache's signatures");
+		expect(held(on), "the new lender took the runtime in").toContain(RUNTIME);
 	});
 
 	it("checks the lender's host key from its store URI, with no known-hosts file of nix-offload's left", async () => {

@@ -118,7 +118,10 @@ describe("a session's own run folders", () => {
 		expect(ownFleetRuns("a", state)).toEqual([]);
 
 		rmSync(path);
-		expect(anotherSessionsRun("reused", "a", state)).toBe(false);
+		expect(
+			anotherSessionsRun("reused", "a", state),
+			"the swept name no longer another session's",
+		).toBe(false);
 		record("reused", "a");
 
 		expect(ownFleetRuns("a", state)).toEqual([runOf("reused")]);
@@ -144,7 +147,10 @@ describe("one process's copies of the ledger's reach", () => {
 
 		// The tool's copy forgets the name as this session takes it over.
 		rmSync(path);
-		expect(tools.anotherSessionsRun("reused", "a", state)).toBe(false);
+		expect(
+			tools.anotherSessionsRun("reused", "a", state),
+			"the swept name no longer another session's",
+		).toBe(false);
 		record("reused", "a");
 
 		expect(sandboxs.ownFleetRuns("a", state)).toEqual([runOf("reused")]);
@@ -155,7 +161,10 @@ describe("another session's run", () => {
 	it("is one whose record won't read", () => {
 		writeFileSync(join(state, "fleets", "torn.json"), '{"id": "torn"');
 
-		expect(anotherSessionsRun("torn", "a", state)).toBe(true);
+		expect(
+			anotherSessionsRun("torn", "a", state),
+			"an unreadable record taken as another session's",
+		).toBe(true);
 	});
 
 	it("is one whose record names no session", () => {
@@ -164,19 +173,28 @@ describe("another session's run", () => {
 			JSON.stringify({ id: "nobodys" }),
 		);
 
-		expect(anotherSessionsRun("nobodys", "a", state)).toBe(true);
+		expect(
+			anotherSessionsRun("nobodys", "a", state),
+			"a record with no session taken as another session's",
+		).toBe(true);
 	});
 
 	it("is any session's run to a caller with no session", () => {
 		record("theirs", "b");
 
-		expect(anotherSessionsRun("theirs", undefined, state)).toBe(true);
+		expect(
+			anotherSessionsRun("theirs", undefined, state),
+			"a run taken as another session's by a caller with none",
+		).toBe(true);
 	});
 
 	it("is a run folder no record holds", () => {
 		mkdirSync(runOf("left"), { recursive: true });
 
-		expect(anotherSessionsRun("left", "a", state)).toBe(true);
+		expect(
+			anotherSessionsRun("left", "a", state),
+			"a run folder with no record taken as another session's",
+		).toBe(true);
 	});
 });
 

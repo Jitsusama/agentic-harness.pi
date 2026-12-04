@@ -491,7 +491,10 @@ describe("the queue keeping World's push gate's line", () => {
 		});
 		walks(queue);
 		queue.keep(ROOMY_HERE, KEPT_AT, () => undefined);
-		expect(queue.hasTurn("three")).toBe(true);
+		expect(
+			queue.hasTurn("three"),
+			"the walk has its turn while the git waits",
+		).toBe(true);
 		const said = record();
 		expect(
 			said.jobs.filter((one) => one.inGateLine === true).map(({ id }) => id),
@@ -514,7 +517,10 @@ describe("the queue keeping World's push gate's line", () => {
 		});
 		walks(queue);
 		queue.keep(ROOMY_HERE, KEPT_AT, () => undefined);
-		expect(queue.hasTurn("three")).toBe(false);
+		expect(
+			queue.hasTurn("three"),
+			"the walk is held while the gate's turn is new",
+		).toBe(false);
 	});
 
 	it("holds it where the gate keeps no line, or its turn is held outside", () => {

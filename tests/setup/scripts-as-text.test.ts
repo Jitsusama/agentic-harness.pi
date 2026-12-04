@@ -18,6 +18,10 @@ import "../../scripts/host-run.sh";
 import "../../scripts/host-send-runtime.sh";
 import "../../scripts/host-test-there.sh";
 import "../../scripts/host-test-words.sh";
+import "../../scripts/lent-check.sh";
+import "../../scripts/lent-check-gate.sh";
+import "../../scripts/lent-check-run.sh";
+import "../../scripts/lent-check-words.sh";
 import "../../scripts/merge-gate.sh";
 
 const folders: string[] = [];
@@ -381,9 +385,13 @@ describe("scriptsAsText", () => {
 		);
 	});
 
-	it("follows what the host gate's scripts source and run", () => {
+	it("follows what the merge gates' scripts source and run", () => {
 		const scripts = join(import.meta.dirname, "..", "..", "scripts");
-		for (const name of ["host-gate.sh", "host-test-there.sh"]) {
+		for (const name of [
+			"host-gate.sh",
+			"host-test-there.sh",
+			"lent-check-words.sh",
+		]) {
 			expect(
 				scriptsAsText().load(join(scripts, name)),
 				`${name}'s module`,
@@ -393,7 +401,11 @@ describe("scriptsAsText", () => {
 			["host-gate.sh", "host-test-there.sh"],
 			["host-test-there.sh", "host-send-runtime.sh"],
 			["host-test-words.sh", "host-run.sh"],
-			["merge-gate.sh", "host-gate.sh"],
+			["merge-gate.sh", "lent-check-gate.sh"],
+			["lent-check-gate.sh", "host-gate.sh"],
+			["lent-check-gate.sh", "lent-check-words.sh"],
+			["lent-check.sh", "lent-check-words.sh"],
+			["lent-check-words.sh", "lent-check-run.sh"],
 		] as const) {
 			expect(
 				scriptsAsText().load(join(scripts, name)),

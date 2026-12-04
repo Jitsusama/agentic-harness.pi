@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approvalUnder } from "../../../lib/guardian/apply.ts";
 import {
 	declareGuard,
@@ -22,6 +22,8 @@ const GUARD = "t-send";
 let reports: GuardReport[];
 
 beforeEach(() => {
+	// A room's held calls say more; these are a desk's.
+	vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
 	restoreSessionModes({});
 	setConfiguredModes({});
 	resetAway();
@@ -33,6 +35,10 @@ beforeEach(() => {
 		description: "",
 		defaultMode: "block",
 	});
+});
+
+afterEach(() => {
+	vi.unstubAllEnvs();
 });
 
 describe("an approval gate while the person is here", () => {
@@ -71,6 +77,17 @@ describe("an approval gate while the person is away", () => {
 		expect(reason).toContain("do not try another way round the gate");
 		expect(heldCalls().map((h) => h.title)).toEqual(["Send to #team"]);
 		expect(reports.map((r) => r.kind)).toEqual(["held"]);
+	});
+
+	it("has a room's session pass what it held to its orchestrator", () => {
+		const desk = approvalUnder(GUARD, "Send", () => "hi");
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = approvalUnder(GUARD, "Change cloud", () => "hi");
+
+		expect(desk.kind === "held" && desk.reason).not.toContain("orchestrator");
+		expect(room.kind === "held" && room.reason).toContain(
+			"tell your orchestrator in one line what is held",
+		);
 	});
 
 	it("holds a repeated call once", () => {

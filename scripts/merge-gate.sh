@@ -21,8 +21,10 @@
 # the merge would make, and each of its lists may only shrink against
 # main's, so a head can't loosen a rule or raise its own list to pass, and
 # a line main took off since the branch was cut stays off. Then it hands
-# the commit to host-gate.sh beside it, which asks for a whole test:host
-# run of anything pi hosts run. A refusal says what clears it.
+# the commit to lent-check-gate.sh beside it, which asks for a lent
+# builder's type check, knip, changed tests and load check at that
+# commit, and that to host-gate.sh, which asks for a whole test:host run
+# of anything pi hosts run. A refusal says what clears it.
 set -euo pipefail
 
 # The changed files are read whole with mapfile -d, which came in bash 4.4;
@@ -544,9 +546,9 @@ fi
 echo "merge-gate: no count that only falls has risen at $sha"
 
 # exec replaces this shell, so its EXIT trap would never run: the head's
-# copy goes first. host-gate is given the commit judged here, not the
+# copy goes first. The next gate is given the commit judged here, not the
 # name it was asked by, so a branch that moves in between can't have it
 # read another head.
 rm -rf "$scratch"
 trap - EXIT
-exec bash "$here/host-gate.sh" "$head_id"
+exec bash "$here/lent-check-gate.sh" "$head_id"

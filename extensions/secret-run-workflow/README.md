@@ -54,6 +54,14 @@ its answer comes, when it's stopped or when its time runs out, which is
 home's sign to take the ask back. It's never shown among what waits on
 Joel, since the ask itself is.
 
+Home refuses, unseen by Joel, an ask whose command would change a
+production project, judged as the production-cloud guard judges a
+command run there (`lib/internal/secrets/room-ask.ts`). It refuses as
+well one that names a cloud tool where the guard finds no call of it,
+or a production project only past quotes or capitals, since the guard
+says nothing of what it can't read. A read, and work on any other
+project, is put to Joel as any ask is.
+
 What the daemon at home would refuse is refused where the ask is made,
 before anything is sent. Nothing tells the asking machine whether home
 carries secret asks yet, so where it doesn't, the ask isn't refused at

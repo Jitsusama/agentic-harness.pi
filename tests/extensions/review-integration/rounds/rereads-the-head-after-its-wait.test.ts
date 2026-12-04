@@ -460,7 +460,10 @@ describe("a council that waited for its start", () => {
 		expect(state.startedIn, "its reviewers start in a folder there").toEqual([
 			state.trees[1],
 		]);
-		expect(existsSync(state.startedIn[0] ?? "")).toBe(true);
+		expect(
+			existsSync(state.startedIn[0] ?? ""),
+			"the folder its reviewers start in is there",
+		).toBe(true);
 		expect(state.witnessed).toEqual([A]);
 		expect(answer).toContain(
 			"While it waited, the tree it was to read was gone, so it was cut again.",
@@ -618,7 +621,10 @@ describe("a stack round that waited for its start", () => {
 
 		expect(state.cuts).toEqual([C, C]);
 		expect(state.startedIn).toEqual([state.trees[1]]);
-		expect(existsSync(state.startedIn[0] ?? "")).toBe(true);
+		expect(
+			existsSync(state.startedIn[0] ?? ""),
+			"the folder its reviewers start in is there",
+		).toBe(true);
 		expect(answer).toContain(
 			"While it waited, the tree it was to read was gone, so it was cut again.",
 		);

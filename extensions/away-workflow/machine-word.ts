@@ -23,6 +23,7 @@ import {
 	publishMachineWord,
 	readMachineWord,
 } from "../../lib/internal/away/machine.ts";
+import { onRoom, ROOM_GOAL } from "../../lib/internal/away/room.ts";
 import {
 	backHereAlone,
 	goAway,
@@ -50,6 +51,12 @@ export interface MachineVoice {
 	 * or the word couldn't be written.
 	 */
 	readonly backEverywhere: (ctx: ExtensionContext, why: string) => boolean;
+	/**
+	 * Agree with the machine's word as this session starts; on a room,
+	 * where nobody sits at the screen to answer a dialog, go away too,
+	 * unless the person came back to this session.
+	 */
+	readonly start: (ctx: ExtensionContext) => void;
 	/** Do what this session must to agree with the machine's word. */
 	readonly follow: (
 		ctx: ExtensionContext,
@@ -90,6 +97,11 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 	};
 
 	const backHere = (ctx: ExtensionContext, done: string) => {
+		// A room's start types its brief as a line of the person's, which
+		// ended its absence before it began (HBZALA, 3 December). There a
+		// person ends it by saying they are back, until the next session
+		// starts or reloads there and goes away again (`start`).
+		if (onRoom()) return;
 		// The machine's absence, not this session's own: they differ when
 		// this one went away before the word was shared.
 		backHereAlone(readMachineWord()?.away?.since);
@@ -125,5 +137,13 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		}
 	};
 
-	return { publishAway, backHere, backEverywhere, follow };
+	const start = (ctx: ExtensionContext) => {
+		follow(ctx, readMachineWord());
+		if (!onRoom() || isAway() || isTheVoid(ctx.cwd)) return;
+		if (hereAloneFrom() !== undefined) return;
+		goAway(ROOM_GOAL);
+		publishAway(ctx, ROOM_GOAL);
+	};
+
+	return { publishAway, backHere, backEverywhere, start, follow };
 }

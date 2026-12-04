@@ -154,7 +154,10 @@ describe("the steer inboxes a room's node names", () => {
 			fenceRefusesWrite(answer, { ...place, steerInboxes: inboxes }),
 			"a named inbox was left writable",
 		).toBe(true);
-		expect(fenceRefusesWrite(answer, place)).toBe(false);
+		expect(
+			fenceRefusesWrite(answer, place),
+			"an inbox not named was refused",
+		).toBe(false);
 		expect(
 			fenceRefusesWrite(join(ROOM_STEER_INBOXES, "AB12CD", "1.json"), place),
 			"the room's inboxes were left writable",

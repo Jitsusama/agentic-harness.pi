@@ -113,10 +113,14 @@ describe("a heap snapshot's summary", () => {
 				(await readFile(after, "utf8")).includes(marker.slice(0, SLICE_CHARS)),
 				"the raw snapshot holds its opening, as far as V8 writes a string",
 			).toBe(true);
-			expect(text.includes(marker)).toBe(false);
-			expect(holdsMarker(text, marker)).toBe(false);
+			expect(text).not.toContain(marker);
+			expect(
+				holdsMarker(text, marker),
+				"the summary written holds no slice of the marker",
+			).toBe(false);
 			expect(
 				holdsMarker(JSON.stringify(summarizeSnapshot(after)), marker),
+				"the summary made in process holds no slice of the marker",
 			).toBe(false);
 		},
 		SUM_MS,
@@ -409,7 +413,7 @@ describe("why a sum failed", () => {
 		const reason = sumEnding(1, null, said);
 
 		expect(reason).toMatch(/^the summing process ended with status 1: x+/);
-		expect(reason.endsWith("the last words")).toBe(true);
+		expect(reason).toMatch(/the last words$/);
 		expect(reason).toHaveLength(2000);
 		expect(sumEnding(null, "SIGKILL", " ")).toBe(
 			"the summing process ended by SIGKILL: it said nothing",
@@ -431,7 +435,10 @@ describe("why a sum failed", () => {
 		const into = join(dir, "whole.summary.json");
 		writeSummary(FIGURES, into);
 
-		expect(writeSumFailure("ended by SIGKILL", into)).toBe(false);
+		expect(
+			writeSumFailure("ended by SIGKILL", into),
+			"no failure is written over a whole summary",
+		).toBe(false);
 		expect(parseHeapSummary(JSON.parse(await readFile(into, "utf8")))).toEqual(
 			FIGURES,
 		);
@@ -443,7 +450,10 @@ describe("why a sum failed", () => {
 		const into = join(dir, "failed-first.summary.json");
 		writeSumFailure("first", into);
 
-		expect(writeSumFailure("second", into)).toBe(true);
+		expect(
+			writeSumFailure("second", into),
+			"a failure is said to be there already",
+		).toBe(true);
 		expect(JSON.parse(await readFile(into, "utf8"))).toEqual({
 			failed: "first",
 		});
@@ -452,7 +462,9 @@ describe("why a sum failed", () => {
 	it("is written owner-only, nothing left aside", async () => {
 		const into = join(dir, "aside.summary.json");
 
-		expect(writeSumFailure("it failed", into)).toBe(true);
+		expect(writeSumFailure("it failed", into), "the failure was written").toBe(
+			true,
+		);
 
 		expect((await stat(into)).mode & PERMISSIONS).toBe(OWNER_ONLY_FILE);
 		await expect(stat(`${into}.failed.partial`)).rejects.toThrow("ENOENT");

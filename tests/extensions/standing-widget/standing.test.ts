@@ -45,8 +45,11 @@ describe("the standing after a call", () => {
 		);
 
 		expect(after).toEqual({ landed: { text: "two lines", at: 5 } });
-		expect(saysAnything(after)).toBe(true);
-		expect(saysAnything({})).toBe(false);
+		expect(
+			saysAnything(after),
+			"a standing with a landed line says something",
+		).toBe(true);
+		expect(saysAnything({}), "an empty standing says nothing").toBe(false);
 	});
 
 	// Council 000072, E: the words are drawn on Joel's screen.
