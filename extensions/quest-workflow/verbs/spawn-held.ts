@@ -292,12 +292,23 @@ const askToStart: PlaceOnNode = (needs, fence) =>
 /**
  * How a spawn shares its quest with the machines this one links with,
  * giving it to `machine`, the one it starts on: a worker room is served
- * only a quest it was given.
+ * only a quest it was given. With `written`, it is given to write as
+ * well as read, as a room's lane writes its own record home (WCJQSG
+ * [5e2254ac], 4 December): before, a room's journal reached home only
+ * relayed by hand. `readOnly` says a mycelium from before `share
+ * --write` gave it to read alone.
  */
 export type ShareQuest = (
 	questId: string,
 	machine: string,
-) => Promise<{ readonly ok: true } | { readonly ok: false; reason: string }>;
+	written?: boolean,
+) => Promise<
+	| { readonly ok: true; readonly readOnly?: true }
+	| { readonly ok: false; reason: string }
+>;
+
+/** What a mycelium from before `share --write` says of the word. */
+const WRITE_UNKNOWN = /unexpected argument '--write'/;
 
 /** The most characters quoted of why a quest couldn't be shared. */
 const MOST_SHARE_SAID = 200;
@@ -341,8 +352,8 @@ function stillLanding(stdout: string): boolean {
 
 /** Shares `questId` through mycelium, saying why when it couldn't. */
 export function shareThrough(exec: Exec): ShareQuest {
-	return async (questId, machine) => {
-		const { code, stdout, stderr } = await exec("mycelium", [
+	return async (questId, machine, written = false) => {
+		const words = [
 			"share",
 			questId,
 			"--to",
@@ -350,8 +361,20 @@ export function shareThrough(exec: Exec): ShareQuest {
 			"--wait",
 			"--within",
 			String(SHARE_LANDING_S),
-		]);
-		if (code === 0 || stillLanding(stdout)) return { ok: true };
+		];
+		let answer = await exec(
+			"mycelium",
+			written ? [...words, "--write"] : words,
+		);
+		// A mycelium that doesn't know the word gives the quest to read, as
+		// every share did before it, rather than not at all.
+		const readOnly =
+			written && answer.code !== 0 && WRITE_UNKNOWN.test(answer.stderr);
+		if (readOnly) answer = await exec("mycelium", words);
+		const { code, stdout, stderr } = answer;
+		if (code === 0 || stillLanding(stdout)) {
+			return readOnly ? { ok: true, readOnly: true } : { ok: true };
+		}
 		// Quoted as it shows, since what share relays may be a peer's: its
 		// stderr's lines, cause and hint both, else its stdout's, else that
 		// it said nothing that shows, so withheld words never read as none.
@@ -958,10 +981,12 @@ export async function spawnHeld(
 		? `a folder of its own made under ${ROOM_TREES}`
 		: (begins ?? "its home");
 	const window = here;
+	// A room's lane writes its own quest's record, which comes home.
+	const writing = onRoom ? " --write" : "";
 	if (asked.options.dryRun) {
 		const sharing = here
 			? ""
-			: `run mycelium share ${asked.questId} --to ${asked.machine}, then `;
+			: `run mycelium share ${asked.questId} --to ${asked.machine}${writing}, then `;
 		if (!window) {
 			return {
 				ok: true,
@@ -998,10 +1023,12 @@ export async function spawnHeld(
 	// loads; one that can't be shared still starts, and says so.
 	const shared = here
 		? { ok: true as const }
-		: await share(asked.questId, asked.machine);
+		: await share(asked.questId, asked.machine, onRoom);
 	const unshared = shared.ok
-		? ""
-		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait to give it one.`;
+		? shared.readOnly
+			? ` Its quest was shared there to read only, since this machine's mycelium has no share --write, so what the session writes of its record stays on ${asked.machine}.`
+			: ""
+		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${writing} to give it one.`;
 	const words = (command: string, firstText = asked.firstText) =>
 		heldWords(
 			command,

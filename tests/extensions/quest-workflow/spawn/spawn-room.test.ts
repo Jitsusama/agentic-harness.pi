@@ -91,14 +91,19 @@ function room() {
 	return { asked, start };
 }
 
-/** Sharing that works, keeping each quest it shared. */
-function sharing() {
+/**
+ * Sharing that answers `answer`, keeping each quest it shared and whether
+ * it was given to write.
+ */
+function sharing(answer: Awaited<ReturnType<ShareQuest>> = { ok: true }) {
 	const shared: string[] = [];
-	const share: ShareQuest = async (questId) => {
+	const written: (boolean | undefined)[] = [];
+	const share: ShareQuest = async (questId, _machine, write) => {
 		shared.push(questId);
-		return { ok: true };
+		written.push(write);
+		return answer;
 	};
-	return { shared, share };
+	return { shared, written, share };
 }
 
 /** Folder-making that answers `answer`, keeping what it was asked to make. */
@@ -338,6 +343,73 @@ describe("the folder a lane begins in on a cloud room", () => {
 		expect(asked).toEqual([]);
 		expect(outcome.ok && outcome.message).toContain(
 			"to start a held session in a folder of its own made under /world/trees",
+		);
+	});
+});
+
+describe("the quest a room's lane is given", () => {
+	it("is given to write as well as read, so its record comes home", async () => {
+		const { start } = room();
+		const { shared, written, share } = sharing();
+		await spawnHeld(
+			lane({ sandbox: "fence" }),
+			start,
+			share,
+			named(),
+			making().make,
+		);
+		expect(shared).toEqual([QUEST]);
+		expect(written).toEqual([true]);
+	});
+
+	it("is given to read alone on a machine that is no room", async () => {
+		const { start } = room();
+		const { written, share } = sharing();
+		await spawnHeld(
+			lane({ machine: "equilibrius", needs: [] }),
+			start,
+			share,
+			named(),
+			making().make,
+		);
+		expect(written).toEqual([false]);
+	});
+
+	it("says so when a mycelium from before share --write gave it to read alone", async () => {
+		const { start } = room();
+		const outcome = await spawnHeld(
+			lane({ sandbox: "fence" }),
+			start,
+			sharing({ ok: true, readOnly: true }).share,
+			named(),
+			making().make,
+		);
+		expect(outcome.ok && outcome.message).toContain(
+			`Its quest was shared there to read only, since this machine's mycelium has no share --write, so what the session writes of its record stays on ${ROOM}.`,
+		);
+	});
+
+	it("is named with --write by a plan, and by what a failed share says to run", async () => {
+		const { start } = room();
+		const planned = await spawnHeld(
+			lane({ sandbox: "fence", dryRun: true }),
+			start,
+			sharing().share,
+			named(),
+			making().make,
+		);
+		expect(planned.ok && planned.message).toContain(
+			`run mycelium share ${QUEST} --to ${ROOM} --write, then `,
+		);
+		const unshared = await spawnHeld(
+			lane({ sandbox: "fence" }),
+			start,
+			sharing({ ok: false, reason: "no link reaches it" }).share,
+			named(),
+			making().make,
+		);
+		expect(unshared.ok && unshared.message).toContain(
+			`run mycelium share ${QUEST} --to ${ROOM} --wait --write to give it one.`,
 		);
 	});
 });

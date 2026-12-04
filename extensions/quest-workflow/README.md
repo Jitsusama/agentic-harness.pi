@@ -442,7 +442,10 @@ shipped and tested.
   under `/world/trees`, made first through `mycelium run` and
   named for the quest and the start. One that can't be made
   leaves the start in `/world/trees`, said in the answer, and
-  the lane is told to make its own.
+  the lane is told to make its own. Its quest is shared to the
+  room with `mycelium share --write`, so what the lane writes
+  of its record comes home; a mycelium that doesn't know the
+  word shares it to read alone, and the answer says so.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what
