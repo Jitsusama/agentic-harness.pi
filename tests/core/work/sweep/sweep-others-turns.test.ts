@@ -139,7 +139,7 @@ describe("the other providers' trees, judged in turn", () => {
 			second.taken.map((one) => one.path),
 			"the next run took the tree never judged",
 		).toEqual([spent]);
-		expect(existsSync(kept ?? ""), "the kept tree went").toBe(true);
+		expect(existsSync(kept ?? ""), "the kept tree stands").toBe(true);
 	});
 
 	it("judges next the tree judged longest ago, once every tree has had a turn", async () => {
@@ -226,6 +226,6 @@ describe("the turns file", () => {
 		turns.judged("/t/a", 1);
 
 		expect(() => turns.save(["/t/a"])).not.toThrow();
-		expect(existsSync(file)).toBe(false);
+		expect(existsSync(file), "no turns file was written").toBe(false);
 	});
 });
