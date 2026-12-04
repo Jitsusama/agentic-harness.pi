@@ -232,6 +232,13 @@ describe("a call that acts on more than its words", () => {
 		expect(
 			doorVerdict([...call.slice(0, -1), "--project=acme-prod"], list, {}),
 		).toMatchObject({ run: true, call: "gcloud run deploy svc" });
+		// One of gcloud's own verbs in it is where a statement could start.
+		const said = call.map((word) =>
+			word.startsWith("A=") ? `MODE=create,${word}` : word,
+		);
+		expect(
+			doorVerdict([...said.slice(0, -1), "--project=acme-prod"], list, {}),
+		).toMatchObject({ run: true, call: "gcloud run deploy svc" });
 	});
 
 	it("runs a long change to production that says `create`, its flags read many ways", () => {

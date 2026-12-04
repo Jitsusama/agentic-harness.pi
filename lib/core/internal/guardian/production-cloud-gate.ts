@@ -585,49 +585,82 @@ function kubeResource(word: string): string {
 		.join("");
 }
 
-/** kubectl's flags that hold the next word, of those said before its verb. */
+/** kubectl's commonest flags that hold the next word, so it is no verb or kind. */
 const KUBE_HOLDS = new Set(
-	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename".split(
+	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename -c --container -p --patch --type --tail --since --replicas --timeout --for --image --field-selector --field-manager".split(
 		" ",
 	),
 );
 
 /**
+ * The words a kubectl flag that may stand alone was read as holding,
+ * before the verb as read and after it, up to `--`: any of them may
+ * be the call's own word, which that reading hid. One pass.
+ */
+function kubeHidden(words: readonly string[]): {
+	before: string[];
+	after: string[];
+} {
+	const bare = BARE_FLAGS.kubectl;
+	const hidden = { before: [] as string[], after: [] as string[] };
+	let side = hidden.before;
+	for (let i = 0; i < words.length && words[i] !== "--"; i++) {
+		const word = words[i] ?? "";
+		const flag = words[i - 1] ?? "";
+		if (word.startsWith("-")) continue;
+		if (!flag.startsWith("-") || flag.includes("=") || bare?.has(flag))
+			side = hidden.after;
+		else if (!KUBE_HOLDS.has(flag)) side.push(word);
+	}
+	return hidden;
+}
+
+/** A kubectl kind whose change is grave: a role, a binding, a service account or a secret. */
+const KUBE_GRAVE_KIND =
+	/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/;
+
+const isKubeGraveKind = (word: string) =>
+	KUBE_GRAVE_KIND.test(kubeResource(word));
+
+/** A kubectl verb that is grave with the word after it: `auth reconcile`, `create token`. */
+const KUBE_GRAVE_SECOND: Readonly<Record<string, string>> = {
+	auth: "reconcile",
+	create: "token",
+};
+
+/** Whether a kubectl verb, and the word after it, are grave by themselves. */
+function isKubeVerbGrave(verb: string, second: string | undefined): boolean {
+	if (/^(delete|drain)$/.test(verb)) return true;
+	if (verb === "certificate") return second !== "deny";
+	return second !== undefined && KUBE_GRAVE_SECOND[verb] === second;
+}
+
+/**
  * A grave kubectl call: a delete, a drain, a prune, an RBAC reconcile,
  * a certificate's approval, a service account's token, or a change to
  * roles, bindings, service accounts or secrets. A flag that stands
- * alone, read as holding the verb, would hide it, so each word such a
- * flag may hold, up to the verb as read, is tried as the verb too.
+ * alone, read as holding a word, would hide the verb before it or the
+ * kind after it, so each word such a flag may hold is tried as what it
+ * could be: before the verb as read, the verb; after it, a kind or the
+ * verb's second word.
  */
 function isKubeGrave(
 	path: readonly string[],
 	words: readonly string[],
 ): boolean {
 	if (words.some((w) => /^--prune\b/.test(w))) return true;
-	const bare = BARE_FLAGS.kubectl;
-	const paths = [path];
-	for (let i = 0; i < words.length && words[i] !== "--"; i++) {
-		const flag = words[i - 1] ?? "";
-		if ((words[i] ?? "").startsWith("-")) continue;
-		if (!flag.startsWith("-") || flag.includes("=") || bare?.has(flag)) break;
-		if (!KUBE_HOLDS.has(flag)) paths.push(positionals(words.slice(i), bare));
-	}
-	return paths.some(isKubePathGrave);
-}
-
-/** Whether kubectl's words past its flags, read one way, are grave. */
-function isKubePathGrave(path: readonly string[]): boolean {
-	if (/^(delete|drain)$/.test(path[0] ?? "")) return true;
-	if (path[0] === "auth" && path[1] === "reconcile") return true;
-	if (path[0] === "certificate" && path[1] !== "deny") return true;
-	if (path[0] === "create" && path[1] === "token") return true;
-	return path
-		.slice(1)
-		.some((w) =>
-			/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/.test(
-				kubeResource(w),
-			),
-		);
+	const verb = path[0] ?? "";
+	if (isKubeVerbGrave(verb, path[1])) return true;
+	if (path.slice(1).some(isKubeGraveKind)) return true;
+	const hidden = kubeHidden(words);
+	if (hidden.before.some((held) => isKubeVerbGrave(held, verb))) return true;
+	// With a held word as the verb, the verb as read is a kind, and so
+	// is any word held after it.
+	if (hidden.before.length > 0 && isKubeGraveKind(verb)) return true;
+	if (hidden.before.slice(1).some(isKubeGraveKind)) return true;
+	return hidden.after.some(
+		(held) => isKubeGraveKind(held) || KUBE_GRAVE_SECOND[verb] === held,
+	);
 }
 
 /**
@@ -661,9 +694,9 @@ function isToolRead(
 	// A secret's value is read as gcloud's `secrets versions access` is,
 	// as more than a read.
 	if (program === "kubectl" && (verb === "get" || verb === "describe"))
-		return !path
-			.slice(1)
-			.some((w) => /(^|[,/])secrets?($|[,/])/.test(kubeResource(w)));
+		return ![...path.slice(1), ...kubeHidden(words).after].some((w) =>
+			/(^|[,/])secrets?($|[,/])/.test(kubeResource(w)),
+		);
 	return true;
 }
 

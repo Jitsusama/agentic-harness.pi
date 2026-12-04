@@ -98,7 +98,7 @@ describe("SQL that deletes or grants", () => {
 	};
 
 	it.each(hostile)(
-		"answers soon, for ten times its length at most, for text made of %s",
+		"answers soon, and for under ten times its length, for this text made of %s",
 		(_, text) => {
 			const from = performance.now();
 
@@ -118,48 +118,48 @@ describe("SQL that deletes or grants", () => {
 	});
 
 	it.each([
-		["a start with no gap after it", '{"op":"create","id":1}', 44],
-		["a start no statement follows", "gcloud scheduler jobs create http j", 71],
-		["a start and lines that close no comment", "DROP\n\n\nx", 18],
-		["a start beside a comment", "DROP -- g\nx", 26],
-		["a start beside a comment never closed", "DROP -- g", 20],
+		["a start with no gap after it", '{"op":"create","id":1}', 22],
+		["a start no statement follows", "gcloud scheduler jobs create http j", 36],
+		["a start and lines that close no comment", "DROP\n\n\nx", 10],
+		["a start beside a comment", "DROP -- g\nx", 15],
+		["a start beside a comment never closed", "DROP -- g", 11],
 		[
 			"a start beside a comment closed too far on",
 			`DROP --${"g".repeat(210)}\nx y`,
-			444,
+			223,
 		],
-		["a start beside comments in blocks", "DROP/**//**//**/x", 42],
+		["a start beside comments in blocks", "DROP/**//**//**/x", 25],
 		[
 			"a start and more comments than a gap reads",
 			`DROP${" -- g\n".repeat(70)}`,
-			890,
+			466,
 		],
-		["two starts", "DROP x\nDROP # y\n", 38],
-		["a delete and the name after it", "DELETE ds.t SET", 36],
-		["a delete and a name in backticks", "DELETE `ds.t` SET", 48],
+		["two starts", "DROP x\nDROP # y\n", 22],
+		["a delete and the name after it", "DELETE ds.t SET", 21],
+		["a delete and a name in backticks", "DELETE `ds.t` SET", 31],
 		[
 			"a delete and a word longer than a name",
 			`DELETE ${"x".repeat(300)}`,
-			815,
+			508,
 		],
 		[
 			"a query of many lines",
 			`SELECT CASE a\n${"WHEN 1 THEN 'x'\n".repeat(25)}END`,
-			859,
+			442,
 		],
-		["a revoke", "REVOKE a ON b\n", 29],
+		["a revoke", "REVOKE a ON b\n", 15],
 		[
 			"a grant past three places one was made on",
 			`${"x ON TABLE t ".repeat(3)}GRANT a`,
-			98,
+			52,
 		],
 		[
 			"a grant and the places what it is made on may follow",
 			`GRANT${" ON".repeat(70)} # d\n`,
-			511,
+			291,
 		],
 	])(
-		"is paid for as it is read: twice its length and a step for each word, comment or letter of a name after %s",
+		"is paid for as it is read: its length and a step for each word, comment or letter of a name after %s",
 		(_, text, most) => {
 			expect(cost(text)).toBe(most);
 		},
@@ -220,6 +220,8 @@ const GAPS = [
 	`/*${"y".repeat(201)}*/`,
 	`#${"y".repeat(200)}\n`,
 	`--${"y".repeat(201)}\n`,
+	`#${"y".repeat(201)}\n`,
+	`--${"y".repeat(200)}\n`,
 ];
 
 /** A table's name, some of them none. */
@@ -258,8 +260,14 @@ const GRANTED = [
 	"x".repeat(201),
 ];
 
-const KINDS = ["TABLE", "table", "VIEW", "SCHEMA", "ROW", "ROWS", "ALL ROW"];
-const MORE_KINDS = [
+const KINDS = [
+	"TABLE",
+	"table",
+	"VIEW",
+	"SCHEMA",
+	"ROW",
+	"ROWS",
+	"ALL ROW",
 	"INDEX",
 	"TABLES",
 	"EXTERNAL",
@@ -267,6 +275,13 @@ const MORE_KINDS = [
 	"x",
 	"TABLE_",
 ];
+
+/** What stands where a grant's words meet, some of it no gap. */
+const JOINS = [" ", " ", "\n", "", "/**/"];
+
+/** What a statement is written straight after, and straight before. */
+const BEFORE = ["", "", "x", " ", ";", "_", "#", "SELECT 1; "];
+const AFTER = ["", "", " x", "S", "_", ";", " WHERE", "\n"];
 
 /** A statement's words: a space a gap, K a kind, N a name, F a grant's words. */
 const SHAPES = [
@@ -288,29 +303,32 @@ const SHAPES = [
 describe("the reader of SQL, beside the pattern it stands in for", () => {
 	it("answers as the pattern does for 20,000 texts put together from a statement's parts", () => {
 		let seed = 20261204;
+		const picks = new Map<readonly unknown[], Set<number>>();
+		// Whole-number steps, read from the high bits: the low ones of
+		// such a sequence repeat within a few picks, and a product kept
+		// as a float loses them altogether.
 		const pick = <T>(from: readonly T[]): T => {
-			seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-			const picked = from[seed % from.length];
+			seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+			const at = (seed >>> 16) % from.length;
+			picks.set(from, (picks.get(from) ?? new Set()).add(at));
+			const picked = from[at];
 			if (picked === undefined) throw new Error("nothing to pick");
 			return picked;
 		};
 		const statement = () =>
-			pick(["", "", "x", " ", ";", "_", "#", "SELECT 1; "]) +
+			pick(BEFORE) +
 			pick(SHAPES)
 				.split(/( |_|K|N|F)/)
 				.map((part) => {
 					if (part === " ") return pick(GAPS);
-					if (part === "_") return pick([" ", " ", "\n", "", "/**/"]);
-					if (part === "K")
-						return pick([...KINDS, ...MORE_KINDS]).replace(" ", () =>
-							pick(GAPS),
-						);
+					if (part === "_") return pick(JOINS);
+					if (part === "K") return pick(KINDS).replace(" ", () => pick(GAPS));
 					if (part === "N") return pick(NAMES);
 					if (part === "F") return pick(GRANTED);
 					return pick([part, part, part.toLowerCase()]);
 				})
 				.join("") +
-			pick(["", "", " x", "S", "_", ";", " WHERE", "\n"]);
+			pick(AFTER);
 		const differ: string[] = [];
 		let grave = 0;
 
@@ -324,7 +342,15 @@ describe("the reader of SQL, beside the pattern it stands in for", () => {
 
 		expect(differ.slice(0, 3), "texts the two read differently").toEqual([]);
 		// The texts are worth reading only if both answers are well met.
-		expect(grave).toBeGreaterThan(2000);
+		expect(grave).toBeGreaterThan(1000);
 		expect(grave).toBeLessThan(18_000);
+		// And only if every part written above found its way into one.
+		const parts = { GAPS, NAMES, GRANTED, KINDS, JOINS, BEFORE, AFTER, SHAPES };
+		const unpicked = Object.entries(parts).flatMap(([name, list]) =>
+			list.flatMap((_, at) =>
+				picks.get(list)?.has(at) ? [] : [`${name}[${at}]`],
+			),
+		);
+		expect(unpicked, "parts no text was made of").toEqual([]);
 	});
 });

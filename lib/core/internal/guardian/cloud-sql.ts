@@ -251,16 +251,18 @@ function opensGrave(marked: Marked, start: RegExpExecArray): boolean {
 /**
  * Whether `text` holds SQL that deletes, changes who may read, or is
  * built where it runs so that what it does isn't in its words. A
- * caller with a budget pays the text's length to find where a
- * statement could start, which is nowhere in most cloud calls, the
- * same again to mark it where one could, and a step for each word,
- * comment or letter of a name read after a start.
+ * caller with a budget pays the text's length once, for finding where
+ * a statement could start and for marking its spaces and comments
+ * where one could, both a single pass, and then a step for each word,
+ * comment or letter of a name read after a start. The length isn't
+ * paid twice: a cloud call's own verbs (`create`, `delete`) are
+ * starts, and a second charge put a long ordinary change past what
+ * the door reads.
  */
 export function isGraveSql(text: string, budget?: ReadBudget): boolean {
 	spend(budget, text.length);
 	const starts = [...text.matchAll(SQL_START)];
 	if (starts.length === 0) return false;
-	spend(budget, text.length);
 	const marked: Marked = {
 		text,
 		spaceEnds: spaceEndsIn(text),

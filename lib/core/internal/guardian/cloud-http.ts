@@ -106,25 +106,40 @@ const HTTPIE_BARE = new Set(
 	"-f --form -j --json -I --ignore-stdin -v --verbose".split(" "),
 );
 
+/** httpie's flags that hold the next word, which is then no method or item. */
+const HTTPIE_HOLDS = new Set(
+	"-a --auth -A --auth-type -o --output -s --style -p --print --pretty --format-options --session --session-read-only --proxy --verify --cert --cert-key --cert-key-pass --ssl --ciphers --timeout --max-redirects --max-headers --boundary --default-scheme --response-charset --response-mime".split(
+		" ",
+	),
+);
+
+/**
+ * A data item: `k=v`, `k:=json`, `k@file`, a body's file as `@file`,
+ * or `--raw`. A key holds no `/` or `?`, so a URL written without
+ * its scheme isn't taken for one by its query.
+ */
+const HTTPIE_ITEM = /^[^\s:=@/?-][^\s:=@/?]*(?:=(?!=)|:=|@)|^@.|^--raw\b/;
+
 /**
  * An httpie or xh read: its method, said or implied, is GET, HEAD or
- * OPTIONS. Data items (`k=v`, `k:=json`, `k@file`), `--raw` or a pipe
- * feeding it imply a POST. A flag that stands alone, read as holding
- * the method or an item, would hide it, so both are looked for in
- * every word, and of two methods the one that changes more is taken.
+ * OPTIONS. A data item or a pipe feeding it implies a POST. A flag
+ * that stands alone, read as holding the method or an item, would
+ * hide it, so both are looked for in every word but the one a flag
+ * known to hold a word holds, and of two methods the one that changes
+ * more is taken.
  */
 export function isHttpieRead(
 	words: readonly string[],
 	piped: boolean,
 ): boolean {
 	const first = positionals(words, HTTPIE_BARE)[0] ?? "";
-	const word = (said: RegExp) => words.find((w) => said.test(w));
+	const open = words.filter((_, i) => !HTTPIE_HOLDS.has(words[i - 1] ?? ""));
+	const word = (said: RegExp) => open.find((w) => said.test(w));
 	const said =
 		word(/^(PUT|PATCH|DELETE)$/i) ??
 		word(/^POST$/i) ??
 		(/^[A-Za-z]+$/.test(first) ? first : undefined);
-	const data =
-		word(/^[^\s:=@-][^\s:=@]*(?:=(?!=)|:=|@)|^--raw\b/) !== undefined;
+	const data = word(HTTPIE_ITEM) !== undefined;
 	const stdin = piped && !words.some((w) => /^(-I|--ignore-stdin)$/.test(w));
 	const method = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
 	if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;

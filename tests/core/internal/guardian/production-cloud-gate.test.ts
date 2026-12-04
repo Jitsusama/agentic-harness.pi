@@ -285,6 +285,12 @@ describe("calls over HTTP", () => {
 			`http --check-status GET ${base}/zones`,
 			`http --follow ${base}/zones`,
 			`http --follow --timeout=3 ${base}/zones name==a`,
+			// A URL with no scheme, whose query is no data item.
+			"https compute.googleapis.com/compute/v1/projects/acme-prod/zones?maxResults=5",
+			// What a flag holds is no item or method, whatever it looks like.
+			`http -a alice@example.com:pw ${base}/zones`,
+			`http -A bearer -a abc= ${base}/zones`,
+			`xh --session delete -o put ${base}/zones`,
 		]) {
 			expect(judge(command), command).toBeNull();
 		}
@@ -308,6 +314,9 @@ describe("calls over HTTP", () => {
 			`echo '{}' | http ${base}/zones/z/instances`,
 			`http --follow ${base}/zones/z/instances name=a`,
 			`xh --follow ${base}/zones/z/instances config:='{}'`,
+			// A body given as a file's name alone.
+			`http ${base}/zones/z/instances @body.json`,
+			`http -a alice@example.com:pw ${base}/zones/z/instances name=a`,
 			"http --session post DELETE https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
 		]) {
 			expect(writes(command), command).toHaveLength(1);
@@ -579,6 +588,43 @@ describe("a kubectl verb behind a flag that stands alone", () => {
 		`kubectl ${K} --overwrite patch clusterrolebinding x --type=json`,
 	])("asks first: %s", (command) => {
 		expect(grave(command), command).toHaveLength(1);
+	});
+
+	it.each([
+		`kubectl ${K} annotate --overwrite secret db-creds rotated=now`,
+		`kubectl ${K} create --save-config clusterrolebinding x --clusterrole=admin`,
+		`kubectl ${K} label --overwrite sa/deployer team=a`,
+		`kubectl ${K} get --show-managed-fields secret x -o yaml`,
+		`kubectl ${K} describe --show-events secrets`,
+		`kubectl ${K} create --save-config token deployer`,
+		`kubectl ${K} auth --overwrite reconcile -f rbac.yaml`,
+		`kubectl ${K} --overwrite patch --dry-run secret x`,
+	])(
+		"asks first where the flag follows the verb and hides the kind: %s",
+		(command) => {
+			expect(grave(command), command).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		`kubectl ${K} exec api --container secrets -- ls`,
+		`kubectl ${K} scale deploy/api --replicas 3 --timeout 60s`,
+		`kubectl ${K} patch deploy api --type merge -p secret`,
+		`kubectl ${K} certificate deny csr-1 --overwrite x`,
+		`kubectl ${K} annotate --overwrite pod api note=secret`,
+		`kubectl ${K} rollout --overwrite restart deploy/api`,
+		`kubectl ${K} exec api --stdin -- cat config`,
+		`kubectl ${K} create job x --image busybox -- sh --verbose token`,
+	])("asks for no more where what a flag holds is no kind: %s", (command) => {
+		expect(grave(command) ?? [], command).toHaveLength(0);
+	});
+
+	it("answers at once for thousands of flags before thousands of words", () => {
+		const command = `kubectl ${K} ${"-a v ".repeat(3200)}${"x ".repeat(8000)}`;
+		const from = performance.now();
+
+		expect(grave(command) ?? [], "grave").toHaveLength(0);
+		expect(performance.now() - from).toBeLessThan(2000);
 	});
 
 	it.each([
