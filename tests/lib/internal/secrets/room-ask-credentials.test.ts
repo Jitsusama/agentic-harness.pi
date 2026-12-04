@@ -89,7 +89,7 @@ describe("a verb that makes a credential and prints it", () => {
 
 describe("a cluster's secret", () => {
 	const reads = (verb: string, word: string, how = "") =>
-		`its command has kubectl ${verb} a secret of the cluster's (${word})${how}, which ${HANDS_BACK}; a room's ask may create or delete one, or get one with no output option, and reads no value of one`;
+		`its command has kubectl ${verb} a secret of the cluster's (${word})${how}, which ${HANDS_BACK}; a room's ask may create or delete one, or get one with no output option, and has kubectl print no value of one`;
 
 	it.each([
 		[["kubectl", "get", "secret", "x", "-o", "yaml"], "get", "secret", "-o"],
@@ -125,6 +125,31 @@ describe("a cluster's secret", () => {
 			expect(notAsked(call)?.why).toBe(reads(verb, word, ` with ${option}`));
 		},
 	);
+
+	// The round on #2777: past `--` the words are a program's in the
+	// cluster only for a verb that hands them on, and `--` after an
+	// option that takes a value is that value.
+	it.each([
+		[["kubectl", "get", "-o", "yaml", "--", "secret", "x"], "get", " with -o"],
+		[["kubectl", "describe", "--", "secret", "x"], "describe", ""],
+		[["kubectl", "patch", "--patch={}", "--", "secret", "x"], "patch", ""],
+	])("is not read where %j names it past --", (call, verb, how) => {
+		expect(notAsked(call)?.why).toBe(reads(verb, "secret", how));
+	});
+
+	it("is not read where -- is an option's value and not the end of them", () => {
+		const why = notAsked([
+			"kubectl",
+			"get",
+			"-L",
+			"--",
+			"secrets",
+			"-o",
+			"yaml",
+		])?.why;
+
+		expect(why).toBe(reads("get", "secrets", " with -o"));
+	});
 
 	it.each([
 		// It prints a service account's token whole.
@@ -175,6 +200,8 @@ describe("a cluster's secret", () => {
 		[["kubectl", "get", "externalsecrets", "-o", "yaml"]],
 		[["kubectl", "get", "pods", "--selector=app=secret", "-o", "yaml"]],
 		[["kubectl", "exec", "pod", "--", "printenv", "secret"]],
+		[["kubectl", "run", "x", "--image=busybox", "--", "echo", "secret"]],
+		[["kubectl", "get", "secret", "--", "x"]],
 	])("is made, removed or listed, and %j is let by", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
@@ -216,14 +243,25 @@ describe("what kubectl is asked to show", () => {
 			"--output",
 		],
 		[["kubectl", "label", "-f", "x.yaml", "a=b", "-o", "yaml"], "-f", "-o"],
+		// The round on #2777, B: its annotations, the last applied
+		// among them, which holds a secret's values.
+		[["kubectl", "annotate", "-f", "x.yaml", "--list"], "-f", "--list"],
 	])(
 		"is not a file's object whole from the verb that wrote it: %j",
 		(call, file, option) => {
 			expect(notAsked(call)?.why).toBe(
-				`its command gives kubectl ${file} with ${option}, which ${READS_UNSAID}; what a file names is printed by its name alone (${option}=name)`,
+				`its command gives kubectl ${file} with ${option}, which ${READS_UNSAID}; what a file names is printed by its name alone (--output=name)`,
 			);
 		},
 	);
+
+	it("is not a file's object's last applied settings", () => {
+		expect(
+			notAsked(["kubectl", "apply", "view-last-applied", "-f", "x.yaml"])?.why,
+		).toBe(
+			`its command gives kubectl apply view-last-applied -f, which ${READS_UNSAID}`,
+		);
+	});
 
 	it.each([
 		[
@@ -243,6 +281,15 @@ describe("what kubectl is asked to show", () => {
 			"cat /var/run/secrets/kubernetes.io/serviceaccount/token",
 		],
 		[["kubectl", "cp", "pod:run/secrets", "out"], "pod:run/secrets"],
+		// The round on #2777, A: read as a path is.
+		[
+			["kubectl", "exec", "pod", "--", "cat", "var/run//secrets/x"],
+			"var/run//secrets/x",
+		],
+		[
+			["kubectl", "exec", "pod", "--", "ls", "var/run/./secrets"],
+			"var/run/./secrets",
+		],
 	])("is not where a pod keeps its token: %j", (call, word) => {
 		expect(notAsked(call)?.why).toBe(
 			`its command gives kubectl ${word}, which ${HANDS_BACK}`,
@@ -254,6 +301,8 @@ describe("what kubectl is asked to show", () => {
 		[["kubectl", "apply", "-f", "x.yaml", "-o", "name"]],
 		[["kubectl", "delete", "-f", "x.yaml", "--output=name"]],
 		[["kubectl", "apply", "-f", "x.yaml"]],
+		[["kubectl", "apply", "view-last-applied", "deployment/x"]],
+		[["kubectl", "annotate", "pods", "x", "--list"]],
 		[["kubectl", "get", "pods", "-o", "yaml"]],
 		[["kubectl", "exec", "pod", "--", "ls", "run"]],
 	])("is what stays: %j is let by", (call) => {
