@@ -60,9 +60,9 @@ scrubber, the stored results and the secret-run tool.
   the answer back, and no folder or file of home's.
 - **`room-ask-sends.ts`**: what a fetching program's call sends
   beyond what its command says: a `Host` header or a header from a
-  file, a line's end in a header or an address, a method that is no
-  plain word or one asked for beside the one sent, addresses curl
-  makes of a list or a
+  file, a line's end in a header or an address, a tab in an address,
+  a method that is no plain word or one asked for beside the one
+  sent, addresses curl makes of a file's name or of a list or a
   range, and a write to Google's own call for what stands over every
   project.
 - **`room-ask-unlisted.ts`**: the count, kept at home by name, of

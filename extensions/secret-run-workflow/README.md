@@ -215,14 +215,16 @@ which a server may go by whatever host the address names, and none
 asks for another method than the one it sends, by a header, a name
 in the address or data put there, which Google's calls go by on a
 read. curl reads no header from a file. An address holds no line's
-end, and for curl and wget neither does a header's value, and a
-method is one plain word, since each is sent as written. curl is
-given no list or range in an
-address (`{a,b}`, `[1-3]`), of which it makes addresses the command
-doesn't show, unless `--globoff` has it send the word as written.
-kubectl's `-f`, helm's chart and `--repo`, and `gh api`
-are held to the same wherever a word of theirs holds an address, and
-an image tool to a registry that is none of home's. kubectl, helm
+end and no tab, and for curl and wget a header's value holds no
+line's end and a method is one plain word, since each is sent as
+written. curl is given no list or range in an address (`{a,b}`,
+`[1-3]`), of which it makes addresses the command doesn't show,
+unless `--globoff` has it send the word as written, and sends no
+file with `-T` to an address with no name at its end, to which it
+adds the file's. kubectl's `-f`, helm's chart and `--repo`, and
+`gh api` are held to an https address of such a host wherever a
+word of theirs holds one, and an image tool to a registry that is
+none of home's. kubectl, helm
 and gh follow a redirect wherever it leads and can't be told not to,
 so a road that hands the answer back is closed: gh speaks only to
 GitHub's own hosts, by an address, `--hostname` or `-R`; kubectl

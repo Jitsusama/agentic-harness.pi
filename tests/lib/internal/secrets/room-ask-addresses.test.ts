@@ -243,19 +243,29 @@ describe("an address a room has a program fetch", () => {
 		);
 	});
 
-	it.each([["-d"], ["--data-urlencode"], ["--json"]])(
-		"refuses a line's end in what curl's %s puts in the address",
-		(option) => {
-			const call = [
-				"curl",
-				"-G",
-				option,
-				"a=b\nHost: localhost",
-				"https://example.com/x",
-			];
+	// curl encodes what --data-urlencode takes but for a name before
+	// an = or @, so a line's end elsewhere in it is sent as no line
+	// (the third round on #2808).
+	it.each([
+		[["curl", "-G", "--data-urlencode", "a=b\nHost: localhost"]],
+		[["curl", "-G", "--data-urlencode", "b\nHost: localhost"]],
+		[["curl", "-G", "--data-urlencode", "=b\nHost: localhost"]],
+	])("lets %j by, whose line's end curl encodes", (call) => {
+		expect(notAsked([...call, "https://example.com/x"])).toBeUndefined();
+	});
+
+	it.each([
+		["-d", "a=b\nHost: localhost"],
+		["--json", "a=b\nHost: localhost"],
+		["--data-urlencode", "a\nHost: localhost=b"],
+		["--data-urlencode", "a\nHost: localhost@b.txt"],
+	])(
+		"refuses a line's end in what curl's %s puts in the address as written",
+		(option, value) => {
+			const call = ["curl", "-G", option, value, "https://example.com/x"];
 			expect(notAsked(call)?.why).toMatch(
 				new RegExp(
-					`^its command gives curl a line's end in what ${option} takes \\(.*\\), which is sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+					`^its command gives curl a line's end in what ${option} takes \\(.*\\), and what follows it may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
 					"s",
 				),
 			);
@@ -300,7 +310,7 @@ describe("an address a room has a program fetch", () => {
 					];
 		expect(notAsked(call)?.why).toMatch(
 			new RegExp(
-				`^its command gives ${program} a line's end in what ${option} takes \\(.*\\), which is sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+				`^its command gives ${program} a line's end in what ${option} takes \\(.*\\), and what follows it may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
 				"s",
 			),
 		);

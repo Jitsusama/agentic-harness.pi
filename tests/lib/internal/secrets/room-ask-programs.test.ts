@@ -627,8 +627,8 @@ describe("a path a room's command names", () => {
 		[["curl", "-F", "x=</home/joel/.netrc", "https://example.com"], "-F"],
 		[["curl", "-F", 'x=@"/etc/passwd"', "https://example.com"], "-F"],
 		[["curl", "--form", 'x=@a;filename="/b"', "https://example.com"], "--form"],
-		[["curl", "-T", "{/etc/hostname,x}", "https://example.com"], "-T"],
-		[["curl", "-T", "{x,../y}", "https://example.com"], "-T"],
+		[["curl", "-T", "{/etc/hostname,x}", "https://example.com/up/x"], "-T"],
+		[["curl", "-T", "{x,../y}", "https://example.com/up/x"], "-T"],
 		[
 			["curl", "-w", "%output{/home/joel/.bashrc}", "https://example.com"],
 			"-w",
@@ -750,7 +750,7 @@ describe("a path a room's command names", () => {
 		[["curl", "-g", 'https://example.com/q?query=up{job=~"x"}']],
 		[["curl", "-d", '{"path":"/v1/x"}', "https://example.com"]],
 		[["curl", "-F", "x=@a.txt;type=text/plain", "https://example.com"]],
-		[["curl", "-T", "{a,b}.txt", "https://example.com/up/"]],
+		[["curl", "-T", "{a,b}.txt", "https://example.com/up/x"]],
 		[
 			[
 				"curl",

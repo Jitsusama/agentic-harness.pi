@@ -11,8 +11,8 @@
  * it: each `%XX` as its letter, past a line's end, `/./` out and
  * `//` as one, a front's host as the service it fronts, and by the
  * web's rules as well as curl's. It is read as written: curl is
- * given no list or range to make addresses of, and no other program
- * here makes any.
+ * given no list or range to make addresses of, no file's name to
+ * add to one, and no program a tab to take out of one.
  *
  * What this doesn't see, said plainly: what a body names, a batch's
  * parts among it; what a file the command names holds; and Google's
@@ -197,8 +197,9 @@ const DATA: readonly string[] = [
 /**
  * Those of them, and `--json`, that read a file named after an
  * `@` and send what it holds as it stands. `--data-raw` takes
- * the `@` for a letter, and `--data-urlencode` sends what a
- * file holds as one value, which asks for nothing.
+ * the `@` for a letter. `--data-urlencode` reads a file too, but
+ * encodes what it holds, so that asks for nothing (HBZALA's
+ * measure on #2808).
  */
 const READS_A_FILE: readonly string[] = [
 	"--data",
@@ -265,12 +266,40 @@ function fromAFile(given: Given): boolean {
 }
 
 /**
+ * The data `--get` puts in the address, as curl joins it: an `&`
+ * before each piece but `--json`'s, which it adds with nothing
+ * between, so a name may be written over two of them (the third
+ * round on #2808; how curl joins is from its source as recalled).
+ */
+function joined(data: readonly Given[]): string {
+	return data.reduce(
+		(whole, given) =>
+			whole +
+			(whole === "" || given.name === "--json" ? "" : "&") +
+			taken(given),
+		"",
+	);
+}
+
+/**
+ * What of an option's value curl sends as written: all of it, but
+ * of `--data-urlencode`'s only the name before an `=` or `@`,
+ * since curl encodes the rest, a line's end among it.
+ */
+function sentAsWritten(given: Given): string {
+	const value = taken(given);
+	if (given.name !== "--data-urlencode") return value;
+	const named = value.search(/[=@]/);
+	return named < 0 ? "" : value.slice(0, named);
+}
+
+/**
  * An address as written, and as a program that reads it by the web's
- * rules sends it: xh takes every tab out and reads a backslash for a
- * slash (the round on #2808, F2).
+ * rules sends it: xh reads a backslash for a slash (the round on
+ * #2808, F2). A tab, which it takes out, is refused before this.
  */
 function readings(address: string): string[] {
-	const web = address.replaceAll("\t", "").replaceAll("\\", "/");
+	const web = address.replaceAll("\\", "/");
 	return web === address ? [address] : [address, web];
 }
 
@@ -302,6 +331,31 @@ function madeByCurl(
 	);
 	return program === "curl" && !asWritten
 		? addresses.find((address) => MAKES_MORE.test(address))
+		: undefined;
+}
+
+/**
+ * The address curl adds a file's name to, or nothing: one with no
+ * name at its end, where a file is sent with `-T`. What curl sends
+ * to is then no address the command shows, and a name above can be
+ * the file's (the third round on #2808; from curl's manual as
+ * recalled).
+ */
+function namedByAFile(
+	program: string,
+	call: Call,
+	addresses: readonly string[],
+): string | undefined {
+	const sends = call.given.some(
+		(given) => given.name === "-T" || given.name === "--upload-file",
+	);
+	return program === "curl" && sends
+		? addresses.find((address) => {
+				const path = address
+					.replace(/^(?:[a-z][a-z0-9+.-]*:\/\/)?[^/?#]*/i, "")
+					.replace(/[?#].*$/s, "");
+				return path === "" || path.endsWith("/") || address.endsWith("/");
+			})
 		: undefined;
 }
 
@@ -361,12 +415,13 @@ function asksAnother(
 	if (filed !== undefined) {
 		return `data for its address read from a file (${said(taken(filed))}), which may ask for another method than the one sent`;
 	}
-	const asking = data.find((given) =>
-		OVERRIDES_IN_DATA.test(unescaped(taken(given))),
+	// Each piece alone, and all as curl joins them.
+	const asking = [...data.map(taken), joined(data)].find((piece) =>
+		OVERRIDES_IN_DATA.test(unescaped(piece)),
 	);
 	return asking === undefined
 		? undefined
-		: asked("data for its address", taken(asking));
+		: asked("data for its address", asking);
 }
 
 /** What is said of `what` that asks for another method. */
@@ -408,9 +463,9 @@ function headerUnread(
 	const broken = [
 		...call.given.filter((given) => SENT_AS_A_LINE.includes(given.name)),
 		...putInAddress(call),
-	].find((given) => LINE_END.test(taken(given)));
+	].find((given) => LINE_END.test(sentAsWritten(given)));
 	if (broken !== undefined) {
-		return `a line's end in what ${broken.name} takes (${said(taken(broken))}), which is sent as a header the command doesn't name`;
+		return `a line's end in what ${broken.name} takes (${said(taken(broken))}), and what follows it may be sent as a header the command doesn't name`;
 	}
 	const headers = headersGiven(call);
 	const named = headers.find((each) => each.name === "host");
@@ -516,9 +571,17 @@ export function sendsUnread(
 	if (split !== undefined) {
 		return `its command gives ${program} a line's end in an address (${said(split)}), and what follows it may be sent as a line of its own, a header the command doesn't name; a room's ask writes an address on one line`;
 	}
+	const tabbed = addresses.find((address) => address.includes("\t"));
+	if (tabbed !== undefined) {
+		return `its command gives ${program} a tab in an address (${said(tabbed)}), which a program may take out before it sends it, so the address sent may not be the one read; a room's ask writes an address with none`;
+	}
 	const made = madeByCurl(program, call, addresses);
 	if (made !== undefined) {
-		return `its command gives curl a list or a range in an address (${said(made)}), which it makes into addresses the command doesn't show; a room's ask writes each address out, or has curl send one as written with --globoff`;
+		return `its command gives curl what it reads as a list or a range in an address (${said(made)}), so it sends other addresses than the one shown, or none; a room's ask writes each address out, or has curl send one as written with --globoff`;
+	}
+	const added = namedByAFile(program, call, addresses);
+	if (added !== undefined) {
+		return `its command has curl send a file to an address with no name at its end (${said(added)}), to which curl adds the file's name, an address the command doesn't show; a room's ask writes the address out whole`;
 	}
 	const header = headerUnread(one, call, addresses);
 	if (header !== undefined) {

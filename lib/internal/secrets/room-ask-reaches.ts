@@ -301,16 +301,16 @@ function registriesBeyond(
 		: `its command has ${program} reach the registry ${said(unlisted)}, which isn't among those a room may ask ${program} for (${DOCKER_REACHES.join(", ")}): its daemon speaks in the clear to a name that leads to this machine; one is added by a word in lib/internal/secrets/room-ask-reaches.ts`;
 }
 
-/**
- * Why a call of `program`'s, read by its options, reaches or reads
- * what a room's ask may not, or nothing.
- */
 /** An option's value, past the `=` a short one may be written with (`-R=o/r`). */
 function valueGiven(one: { name: string; value?: string }): string {
 	const value = one.value ?? "";
 	return one.name.startsWith("--") ? value : value.replace(/^=/, "");
 }
 
+/**
+ * Why a call of `program`'s, read by its options, reaches or reads
+ * what a room's ask may not, or nothing.
+ */
 export function reaches(
 	program: string,
 	listed: Reach,
