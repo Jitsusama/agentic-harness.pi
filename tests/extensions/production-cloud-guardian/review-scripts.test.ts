@@ -45,7 +45,8 @@ writeFileSync(
 	join(folder, "huge.sh"),
 	`${DELETE}\n${"# padding\n".repeat(MOST_SCRIPT_BYTES / 10)}`,
 );
-writeFileSync(join(folder, "compiled"), `\u0000ELF ${DELETE}\n`);
+writeFileSync(join(folder, "compiled"), `\u007fELF\u0002\u0001 ${DELETE}\n`);
+writeFileSync(join(folder, "odd name.sh"), `${DELETE}\n`);
 writeFileSync(
 	join(folder, "tool.py"),
 	"import subprocess\nsubprocess.run(['gcloud', 'run', 'deploy', 'web', '--project', 'acme-prod'])\n",
@@ -156,6 +157,37 @@ describe("a command that runs a script file", () => {
 		expect(explain(parsed)).not.toContain("Not read");
 	});
 
+	it.each([
+		["a space", "odd name.sh"],
+		["a line's end", "odd\nname.sh"],
+		["a bracket", "odd).sh"],
+		["more than two hundred characters", "x".repeat(201)],
+	])("names no script file whose path holds %s", (_what, path) => {
+		const findings = {
+			command: "bash it",
+			projects: ["acme-prod"],
+			pointed: [],
+			writes: [DELETE],
+			grave: [DELETE],
+			scripts: [path],
+			unread: [],
+		};
+
+		expect(refusalLine(findings)).toContain(
+			"Not run: this, or a script file it runs (a file with no plain name), deletes",
+		);
+	});
+
+	it("is refused for a file whose path isn't plain, and doesn't say the path", async () => {
+		const parsed = guardian.parse("bash 'odd name.sh'", here);
+		if (!parsed) throw new Error("nothing found");
+
+		const result = await guardian.review(parsed, here);
+
+		expect(result).toMatchObject({ block: true });
+		expect(JSON.stringify(result)).not.toContain("odd name");
+	});
+
 	it("names no more than three script files in a refusal", () => {
 		const parsed = guardian.parse(`${DELETE}; ${SEVENTEEN.join("; ")}`, here);
 		if (!parsed) throw new Error("nothing found");
@@ -250,12 +282,21 @@ describe("the reader of script files", () => {
 		expect(scriptReader(folder)("linked-ops")).toBeUndefined();
 	});
 
-	it("takes a NUL in the first line's first eighty bytes for a compiled program", () => {
+	it("takes a file for a compiled program by how it opens", () => {
 		writeFileSync(join(folder, "elf"), `\u007fELF\u0000\u0000\n${DELETE}\n`);
 		writeFileSync(join(folder, "elf-one-line"), `\u007fELF\u0000 ${DELETE}`);
+		writeFileSync(join(folder, "elf-later"), `#\u007fELF\n${DELETE}\n`);
 
 		expect(scriptReader(folder)("elf")).toBeUndefined();
 		expect(scriptReader(folder)("elf-one-line")).toBeUndefined();
+		expect(scriptReader(folder)("elf-later")).toBe(`#\u007fELF\n${DELETE}\n`);
+	});
+
+	it("is refused for the delete after a NUL in its first line, which sh runs", () => {
+		writeFileSync(join(folder, "first.sh"), `\u0000${DELETE}\n`);
+		const parsed = guardian.parse("sh first.sh", here);
+
+		expect(parsed?.grave).toEqual([DELETE]);
 	});
 
 	it("drops a NUL anywhere else, as a shell does, and reads the rest", () => {
@@ -267,6 +308,7 @@ describe("the reader of script files", () => {
 			join(folder, "far.sh"),
 			`# ${"x".repeat(80)}\u0000\ngcloud projects list\n`,
 		);
+		writeFileSync(join(folder, "near.sh"), "# \u0000\ngcloud projects list\n");
 
 		expect(scriptReader(folder)("nul.sh")).toBe(
 			"#!/bin/sh\ngcloud projects list\n",
@@ -274,6 +316,7 @@ describe("the reader of script files", () => {
 		expect(scriptReader(folder)("far.sh")).toBe(
 			`# ${"x".repeat(80)}\ngcloud projects list\n`,
 		);
+		expect(scriptReader(folder)("near.sh")).toBe("# \ngcloud projects list\n");
 	});
 
 	it("is refused for the delete after a NUL past the first line", async () => {

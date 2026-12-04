@@ -74,7 +74,7 @@ export interface ScriptedFindings extends ProductionFindings {
 /** Fetches a script's text by its path, or nothing where it can't. */
 export type ReadScript = (path: string) => string | undefined;
 
-const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
+const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "ash", "mksh"]);
 
 /** Programs that run the file they are given, which this can't read. */
 const PROGRAMS = /^(python[0-9.]*|node|nodejs|deno|bun|tsx|ruby|perl)$/;
@@ -126,15 +126,22 @@ const HOLDS_NEXT: Record<string, ReadonlySet<string>> = {
 		"--experimental-loader",
 		"-C",
 		"--conditions",
+		"--env-file",
+		"--env-file-if-exists",
+		"--config",
+		"--import-map",
+		"--tsconfig",
+		"--cwd",
 	]),
-	other: new Set(["-I", "-r"]),
+	other: new Set(["-I", "-r", "-C"]),
 };
 
 /**
- * A shell's flags written as one word that end in `o` or `O`, which
- * holds the next word: `-o pipefail`, and `-euo pipefail` as well.
+ * A shell's flags written as one word: each `o` or `O` among them
+ * holds a word after, as in `-o pipefail`, `-euo pipefail` and
+ * `-eou pipefail`.
  */
-const SHELL_HOLDS = /^[-+][A-Za-z]*[oO]$/;
+const SHELL_FLAGS = /^[-+][A-Za-z]+$/;
 
 /**
  * Flags that have a program run its words or its input, or check a
@@ -176,6 +183,19 @@ const MOST_READING = 16_000_000;
 const NAMES_CLOUD_PROGRAM =
 	/(?<![\w.-])(gcloud|gsutil|bq|kubectl|helm|terraform|tofu|pulumi)(?![\w-])/g;
 
+/** The flag by which a call of each says which project it goes to. */
+const POINTS_GCLOUD: Record<string, RegExp> = {
+	gcloud: / --project[= ]/,
+	gsutil: / -p /,
+	bq: / --project_id[= ]/,
+};
+
+/** The flag by which a call of each says which cluster it goes to. */
+const POINTS_KUBECTL: Record<string, RegExp> = {
+	kubectl: / --context[= ]/,
+	helm: / --kube-context[= ]/,
+};
+
 /** How many of a program's namings of a cloud program are read as calls. */
 const MOST_NAMINGS = 200;
 
@@ -184,6 +204,9 @@ const MOST_CALL_LINES = 8;
 
 /** How many characters one call written in a program is read over. */
 const MOST_CALL_CHARS = 4000;
+
+/** The program a script run by nix-shell says reads it: `-i bash`. */
+const NIX_SHELL_READS = /^#!\s*nix-shell\s[^\n]*?-i\s+(\S+)/m;
 
 /** A line's end that says the call it writes goes on at the next. */
 const GOES_ON = /[,([{+\\]\s*$/;
@@ -200,6 +223,7 @@ export function scriptsRun(
 	budget?: ReadBudget,
 ): ScriptRun[] {
 	const found: ScriptRun[] = [];
+	const seen = new Set<string>();
 	let now: string | undefined = folder;
 	for (const one of shellCommands(command, 0, budget)) {
 		const words = one.words;
@@ -216,7 +240,8 @@ export function scriptsRun(
 				now === undefined || now === folder ? [folder] : [now, folder];
 			for (const place of places) {
 				const path = under(place, run.path);
-				if (found.some((seen) => seen.path === path)) continue;
+				if (seen.has(path)) continue;
+				seen.add(path);
 				found.push({ ...run, path, folder: place });
 			}
 		}
@@ -224,10 +249,16 @@ export function scriptsRun(
 	return found;
 }
 
-/** `path` as it is found from `folder`, where it isn't found from the root. */
+/**
+ * `path` as it is found from `folder`, where it isn't found from the
+ * root or the home folder. A leading `$PWD` is `folder` itself.
+ */
 function under(folder: string, path: string): string {
-	if (folder === "" || /^[/~]/.test(path)) return path;
-	return `${folder.replace(/\/+$/, "")}/${path.replace(/^(\.\/)+/, "")}`;
+	if (folder === "" || /^([/~]|\$HOME\b|\$\{HOME\})/.test(path)) return path;
+	const rest = path
+		.replace(/^(\$PWD\b|\$\{PWD\})\/?/, "")
+		.replace(/^(\.\/)+/, "");
+	return `${folder.replace(/\/+$/, "")}/${rest}`;
 }
 
 /** The script one simple command runs, where it runs one. */
@@ -265,11 +296,17 @@ function familyOf(name: string): string | undefined {
  * Where a command's own program stands: past the shell's keywords,
  * each `NAME=value`, and a wrapper with its flags, its numbers and its
  * own `NAME=value`, as in `sudo -E env TZ=UTC timeout 30 ./deploy.sh`
- * and `then bash deploy.sh`.
+ * and `then bash deploy.sh`, and past the name a function is given
+ * where its body stands on the same line.
  */
 function startsAt(words: readonly ShellWord[]): number {
 	let at = 0;
-	while (KEYWORDS.has(words[at]?.text ?? "")) at += 1;
+	for (;;) {
+		const text = words[at]?.text ?? "";
+		if (text === "function") at += 2;
+		else if (KEYWORDS.has(text)) at += 1;
+		else break;
+	}
 	let holds: ReadonlySet<string> | undefined;
 	while (at < words.length) {
 		const text = words[at]?.text ?? "";
@@ -299,8 +336,9 @@ function fileGiven(
 		const text = words[at]?.text ?? "";
 		if (none?.test(text)) return undefined;
 		if (text === "--") return words[at + 1]?.text;
-		if (holds.has(text) || (family === "shell" && SHELL_HOLDS.test(text)))
-			at += 1;
+		if (holds.has(text)) at += 1;
+		else if (family === "shell" && SHELL_FLAGS.test(text))
+			at += text.match(/[oO]/g)?.length ?? 0;
 		else if (text.startsWith("-") || text.startsWith("+")) continue;
 		else if (!named && subcommand?.test(text)) named = true;
 		else return text;
@@ -335,10 +373,7 @@ function scriptsRead(
 ): ScriptsRead {
 	const found: ScriptsRead = { paths: [], unread: [], shell: [], programs: [] };
 	const tried = new Set<string>();
-	const left = (path: string): void => {
-		if (found.unread.length < MOST_UNREAD && !found.unread.includes(path))
-			found.unread.push(path);
-	};
+	const left = (path: string): void => leftUnread(found.unread, path);
 	let level = scriptsRun(command);
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
@@ -356,11 +391,15 @@ function scriptsRead(
 			const held = read(run.path);
 			if (held === undefined) continue;
 			found.paths.push(run.path);
-			const within = readsAsShell(run, held)
+			const shell = readsAsShell(run, held);
+			const within = shell
 				? withinBudget(() => scriptsRun(held, run.folder, budget))
 				: undefined;
-			if (within === undefined) found.programs.push({ run, text: held });
-			else {
+			if (within === undefined) {
+				found.programs.push({ run, text: held });
+				// A shell's script past the budget: the scripts it runs are unread.
+				if (shell) left(run.path);
+			} else {
 				found.shell.push({ run, text: held });
 				next.push(...within);
 			}
@@ -368,6 +407,11 @@ function scriptsRead(
 		level = next;
 	}
 	return found;
+}
+
+/** Keeps `path` among the unread to show, as far as they are shown. */
+function leftUnread(unread: string[], path: string): void {
+	if (unread.length < MOST_UNREAD && !unread.includes(path)) unread.push(path);
 }
 
 /** What `reads` finds, or nothing where its budget ran out first. */
@@ -385,19 +429,29 @@ function withinBudget<Found>(reads: () => Found): Found | undefined {
  * for a file run by its path by its first line, where none is a
  * shell's too, as the kernel hands such a file to `sh`. A first line
  * that runs `env` names its program past env's flags and each
- * `NAME=value`.
+ * `NAME=value`, and one that runs `nix-shell` names it on a line of
+ * nix-shell's own.
  */
 function readsAsShell(run: ScriptRun, text: string): boolean {
 	if (run.kind !== "named") return run.kind === "shell";
-	const first = /^#!\s*(.*)/.exec(text);
-	if (first === null) return true;
-	const words = (first[1] ?? "").split(/\s+/).filter((word) => word !== "");
-	const program = programName(words[0] ?? "");
-	if (program !== "env") return SHELLS.has(program);
-	const named = words
-		.slice(1)
-		.find((word) => !word.startsWith("-") && !/^[A-Za-z_]\w*=/.test(word));
-	return SHELLS.has(programName(named ?? ""));
+	const line = /^#!\s*(.*)/.exec(text);
+	if (line === null) return true;
+	const words = (line[1] ?? "").split(/\s+/).filter((word) => word !== "");
+	const first = programName(words[0] ?? "");
+	const program =
+		first === "env"
+			? programName(
+					words
+						.slice(1)
+						.find(
+							(word) => !word.startsWith("-") && !/^[A-Za-z_]\w*=/.test(word),
+						) ?? "",
+				)
+			: first;
+	if (program !== "nix-shell") return SHELLS.has(program);
+	// Its own lines say which program reads the rest: `-i bash`.
+	const reads = NIX_SHELL_READS.exec(text.slice(0, MOST_CALL_CHARS));
+	return SHELLS.has(programName(reads?.[1] ?? ""));
 }
 
 /**
@@ -428,8 +482,10 @@ export function judgeWithScripts(
 		const judged = withinBudget(() =>
 			judgeProductionCloud(text, { ...judgement, budget }, named),
 		);
-		if (judged === undefined) programs.push({ run, text });
-		else if (judged !== null) all.push(judged);
+		if (judged === undefined) {
+			programs.push({ run, text });
+			leftUnread(scripts.unread, run.path);
+		} else if (judged !== null) all.push(judged);
 	}
 	for (const { run, text } of programs)
 		all.push(...programFindings(run, text, named, judgement, budget));
@@ -471,10 +527,10 @@ function programFindings(
 		...new Set([...beside, ...namedProjects(text, judgement.projects)]),
 	];
 	const ambient = [
-		...(runs.some((name) => /^(gcloud|gsutil|bq)$/.test(name))
+		...(leftToAmbient(text, POINTS_GCLOUD)
 			? [judgement.ambient?.gcloudProject ?? ""]
 			: []),
-		...(runs.some((name) => /^(kubectl|helm)$/.test(name))
+		...(leftToAmbient(text, POINTS_KUBECTL)
 			? [judgement.ambient?.kubeContext ?? ""]
 			: []),
 	];
@@ -496,19 +552,37 @@ function programFindings(
 }
 
 /**
+ * Whether a program's text names one of `points`' programs in a call
+ * with no flag of that program's saying where it goes, which is so
+ * left to where the machine points. Past {@link MOST_NAMINGS} it is
+ * taken to.
+ */
+function leftToAmbient(text: string, points: Record<string, RegExp>): boolean {
+	const namings = Array.from(text.matchAll(NAMES_CLOUD_PROGRAM)).filter(
+		(naming) => points[naming[1] ?? ""] !== undefined,
+	);
+	return (
+		namings.length > MOST_NAMINGS ||
+		namings.some(
+			(naming) =>
+				!points[naming[1] ?? ""]?.test(callWritten(text, naming.index)),
+		)
+	);
+}
+
+/**
  * Whether a program's text writes a grave call: at each place it
  * names a cloud program, the words from the name to the end of what
  * it writes there, over the lines a list or a joined string runs on,
  * are read as that program's call and judged as the gate judges one.
  * So `delete` counts where it follows `gcloud` in a call, and not as a
- * word of the language. Text too long to read within the budget
+ * word of the language. Text too long to read within the budget, or
+ * that names cloud programs more than {@link MOST_NAMINGS} times,
  * counts, since nobody read it.
  */
 function writesGraveCall(text: string, budget: ReadBudget): boolean {
-	const namings = Array.from(text.matchAll(NAMES_CLOUD_PROGRAM)).slice(
-		0,
-		MOST_NAMINGS,
-	);
+	const namings = Array.from(text.matchAll(NAMES_CLOUD_PROGRAM));
+	if (namings.length > MOST_NAMINGS) return true;
 	const grave = withinBudget(() =>
 		namings.some((naming) =>
 			hasGraveCloudCall(callWritten(text, naming.index), budget),

@@ -60,7 +60,11 @@ const MOST_NAMED = 3;
 export function refusalLine(
 	findings: ProductionFindings & Partial<ScriptedFindings>,
 ): string {
-	const scripts = findings.scripts ?? [];
+	// A path is a file's own words where a script names it: only a
+	// plain one is said in the guard's voice.
+	const scripts = (findings.scripts ?? []).map((path) =>
+		/^[\w./~+@-]{1,200}$/.test(path) ? path : "a file with no plain name",
+	);
 	const more = scripts.length > MOST_NAMED ? " and others" : "";
 	const where =
 		scripts.length === 0

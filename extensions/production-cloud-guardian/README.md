@@ -284,6 +284,10 @@ gets past. It also misses:
   `ssh host bash FILE`; a file over 256 KB; a script past four
   deep or sixteen files, which passes unsaid where nothing else
   in the command is found.
+- **What a script is handed:** a script that runs a cloud
+  program with the words it was given, `exec kubectl "$@"` run
+  as `./kc.sh delete ns x`, that holds the program's name in a
+  variable, or that runs it from a `trap`, is read without them.
 - **Files that change:** a file is read when the command is
   judged and run after, so one the command fetches or writes and
   then runs, `curl -o x.sh URL && bash x.sh`, is judged as it

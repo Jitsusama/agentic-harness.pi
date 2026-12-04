@@ -81,7 +81,23 @@ const FILES: Record<string, string> = {
 		"#!/usr/bin/env -S node --no-warnings\nrequire('child_process').execSync('kubectl delete ns x')\n",
 	"run-set": `#!/usr/bin/env -S TZ=UTC bash -eu\n${DELETE}\n`,
 	plain: `${DELETE}\n`,
+	"nix-run": `#!/usr/bin/env nix-shell\n#!nix-shell -i bash -p google-cloud-sdk\n${DELETE}\n`,
+	"nix-py":
+		"#!/usr/bin/env nix-shell\n#!nix-shell -p python3 -i python3\nrun(['gcloud','compute','instances','delete','x','--project','acme-prod'])\n",
+	"staging.py":
+		"run(['gcloud','compute','instances','delete','x','--project','acme-staging'])\n",
+	"mixed.py":
+		"run(['gcloud','compute','instances','delete','x','--project','acme-staging'])\nrun(['gcloud','compute','instances','delete','y'])\n",
+	"staging.js":
+		"execSync('kubectl --context staging delete ns x')\nexecSync('helm --kube-context=staging uninstall web')\n",
+	"swapped.js": "execSync('kubectl --kube-context staging delete ns x')\n",
+	"buckets.py":
+		"run(['gsutil','-p','acme-staging','ls'])\nrun(['bq','--project_id=acme-staging','ls'])\n",
 };
+
+/** A program's script that names gcloud `times` times, each a read. */
+const reads = (times: number) =>
+	"run(['gcloud','projects','list','--project','acme-prod'])\n".repeat(times);
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
 
@@ -109,6 +125,11 @@ describe("the script file a command runs", () => {
 		["bash -eu -o pipefail deploy.sh", "shell", "deploy.sh"],
 		["bash -euo pipefail deploy.sh", "shell", "deploy.sh"],
 		["bash +o posix deploy.sh", "shell", "deploy.sh"],
+		["bash -eou pipefail deploy.sh", "shell", "deploy.sh"],
+		["bash -oeu pipefail deploy.sh", "shell", "deploy.sh"],
+		["bash -oo errexit pipefail deploy.sh", "shell", "deploy.sh"],
+		["ash deploy.sh", "shell", "deploy.sh"],
+		["mksh deploy.sh", "shell", "deploy.sh"],
 		["bash --rcfile rc deploy.sh", "shell", "deploy.sh"],
 		["sh -- deploy.sh", "shell", "deploy.sh"],
 		["source deploy.sh", "shell", "deploy.sh"],
@@ -135,6 +156,16 @@ describe("the script file a command runs", () => {
 		["tsx watch keys.js", "program", "keys.js"],
 		["ruby sweep.rb", "program", "sweep.rb"],
 		["ruby -I lib sweep.rb", "program", "sweep.rb"],
+		["ruby -C lib sweep.rb", "program", "sweep.rb"],
+		["node --env-file .env keys.js", "program", "keys.js"],
+		["deno run --config deno.json keys.js", "program", "keys.js"],
+		["bun --cwd app keys.js", "program", "keys.js"],
+		["node --env-file-if-exists .env keys.js", "program", "keys.js"],
+		["deno run --import-map map.json keys.js", "program", "keys.js"],
+		["tsx --tsconfig tsconfig.json keys.js", "program", "keys.js"],
+		["function go { ./deploy.sh; }", "named", "./deploy.sh"],
+		["function go() { bash deploy.sh; }", "shell", "deploy.sh"],
+		["go() { ./deploy.sh; }", "named", "./deploy.sh"],
 		["perl -I lib sweep.pl", "program", "sweep.pl"],
 		["echo hi && bash deploy.sh; ls", "shell", "deploy.sh"],
 		["echo $(bash deploy.sh)", "shell", "deploy.sh"],
@@ -174,6 +205,9 @@ describe("the script file a command runs", () => {
 		["30 ./deploy.sh", "a number that follows no wrapper"],
 		["sudo -u ./deploy.sh", "a wrapper's flag that holds the file as its word"],
 		["bash -euo deploy.sh", "a shell's option name, where no file follows it"],
+		["bash -eox deploy.sh", "the same, its `o` not the last flag"],
+		["bash -oo errexit deploy.sh", "the second of two option names"],
+		["function deploy.sh", "a function's name, which runs nothing"],
 	])("isn't found in `%s`: %s", (command) => {
 		expect(scriptsRun(command)).toEqual([]);
 	});
@@ -191,6 +225,15 @@ describe("the script file a command runs", () => {
 		["(cd ops && true); bash there.sh", ["ops/there.sh", "there.sh"]],
 		["cd ops && bash /srv/there.sh", ["/srv/there.sh"]],
 		["cd ops && bash ~/there.sh", ["~/there.sh"]],
+		["cd ops && bash $HOME/there.sh", ["$HOME/there.sh"]],
+		["cd ops && bash ${HOME}/there.sh", ["${HOME}/there.sh"]],
+		["cd ops && bash $PWD/there.sh", ["ops/there.sh", "$PWD/there.sh"]],
+		["cd ops && bash ${PWD}/there.sh", ["ops/there.sh", "${PWD}/there.sh"]],
+		["cd ops && bash $PWDX/there.sh", ["ops/$PWDX/there.sh", "$PWDX/there.sh"]],
+		[
+			"cd ops && bash $HOMEX/there.sh",
+			["ops/$HOMEX/there.sh", "$HOMEX/there.sh"],
+		],
 	])(
 		"is looked for under a folder changed to and where the command began: `%s`",
 		(command, paths) => {
@@ -421,6 +464,9 @@ describe("the limits on the script files read for one command", () => {
 
 	it("leaves nothing unread where every file is read", () => {
 		expect(judgeWithScripts("bash outer.sh", PROD, read)?.unread).toEqual([]);
+		expect(
+			judgeWithScripts("PROJECT=acme-prod python3 tool.py", PROD, read)?.unread,
+		).toEqual([]);
 	});
 
 	it.each([
@@ -432,6 +478,18 @@ describe("the limits on the script files read for one command", () => {
 			const found = judgeWithScripts("bash deploy.sh", PROD, read, reading);
 
 			expect(found?.grave).toEqual([said("bash", "gcloud", "deploy.sh")]);
+		},
+	);
+
+	it.each([
+		[40, "before its scripts are looked for"],
+		[250, "before it is judged"],
+	])(
+		"says a shell script too long to read is unread: %i characters, spent %s",
+		(reading) => {
+			const found = judgeWithScripts("bash deploy.sh", PROD, read, reading);
+
+			expect(found?.unread).toEqual(["deploy.sh"]);
 		},
 	);
 
@@ -537,6 +595,65 @@ describe("a command that runs another program's script", () => {
 
 	it("holds a project a shell script beside it names for the file", () => {
 		expect(grave("source names.sh && python3 bare.py")).toHaveLength(1);
+	});
+
+	it("is asked about where it names cloud programs more often than are read", () => {
+		const within = judgeWithScripts("python3 many.py", PROD, () => reads(200));
+		const past = judgeWithScripts("python3 many.py", PROD, () => reads(201));
+
+		expect(within?.grave).toEqual([]);
+		expect(past?.grave).toEqual([said("python3", "gcloud", "many.py")]);
+	});
+
+	it.each([
+		["python3 staging.py", { gcloudProject: "acme-prod" }],
+		["python3 buckets.py", { gcloudProject: "acme-prod" }],
+		["node staging.js", { kubeContext: "gke_acme-prod_us-east1_main" }],
+	])(
+		"isn't pointed where every call it writes says where it goes: `%s`",
+		(command, ambient) => {
+			expect(judgeWithScripts(command, { ...PROD, ambient }, read)).toBeNull();
+		},
+	);
+
+	it.each([
+		[
+			"python3 mixed.py",
+			{ gcloudProject: "acme-prod" },
+			"one call doesn't say where it goes",
+		],
+		[
+			"node swapped.js",
+			{ kubeContext: "gke_acme-prod_us-east1_main" },
+			"the flag is another program's",
+		],
+	])("is pointed by `%s`, %o, where %s", (command, ambient, _why) => {
+		const found = judgeWithScripts(command, { ...PROD, ambient }, read);
+
+		expect(found?.pointed).toEqual(["acme-prod"]);
+	});
+
+	it("is pointed where it names a program more often than is read", () => {
+		const pointed = (times: number) =>
+			judgeWithScripts(
+				"python3 many.py",
+				{ ...PROD, ambient: { gcloudProject: "acme-prod" } },
+				() =>
+					"run(['gcloud','projects','list','--project','acme-staging'])\n".repeat(
+						times,
+					),
+			)?.pointed;
+
+		expect(pointed(200)).toBeUndefined();
+		expect(pointed(201)).toEqual(["acme-prod"]);
+	});
+
+	it("is read as a shell's where nix-shell is told a shell reads it", () => {
+		expect(grave("./nix-run")).toEqual([DELETE]);
+	});
+
+	it("is read as a program's where nix-shell is told another reads it", () => {
+		expect(grave("./nix-py")).toEqual([said("path", "gcloud", "./nix-py")]);
 	});
 
 	it("is read as a shell's where its first line names none", () => {
