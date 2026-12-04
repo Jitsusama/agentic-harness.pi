@@ -9,6 +9,7 @@ import {
 	createAwaiting,
 	createOwing,
 	MOST_ASKED_AGAIN,
+	MOST_TAKEN_BACK,
 	OWED_FOR_MS,
 } from "../../../lib/mesh/owed.ts";
 
@@ -152,6 +153,33 @@ describe("answers owed", () => {
 			(_, one) => owing.due(asked + (one + 3) * ASK_AGAIN_MS).length,
 		);
 		expect(times, "asked once more").toEqual([1, 0, 0]);
+	});
+
+	it("takes back only so many askings, its asker coming and going", () => {
+		const owing = createOwing();
+		owing.owe(question(), asked);
+		const looks = Math.floor(OWED_FOR_MS / ASK_AGAIN_MS) - 1;
+		const times = Array.from({ length: looks }, (_, one) => {
+			const again = owing.due(asked + (one + 1) * ASK_AGAIN_MS).length;
+			owing.refused(question().id);
+			return again;
+		});
+		expect(
+			times.reduce((sum, one) => sum + one, 0),
+			"asked again in full, and once more for each taken back",
+		).toBe(MOST_ASKED_AGAIN + MOST_TAKEN_BACK);
+	});
+
+	it("says a question is owed until it is answered or withdrawn", () => {
+		const owing = createOwing();
+		const other = question({ id: "2-20KSI7-1-bbbb" });
+		owing.owe(question(), asked);
+		owing.owe(other, asked);
+		expect(owing.owes(question().id), "owed").toBe(true);
+		owing.paid(question().id);
+		owing.withdrawn(other.id);
+		expect(owing.owes(question().id), "answered").toBe(false);
+		expect(owing.owes(other.id), "withdrawn").toBe(false);
 	});
 
 	it("takes back nothing from a question not yet asked again", () => {
