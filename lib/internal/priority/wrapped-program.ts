@@ -14,7 +14,7 @@
 import {
 	bwrapFolder,
 	bwrapInnerFolder,
-	bwrapOwnWords,
+	bwrapWords,
 	type Standing,
 	standingAt,
 	TAKES_THREE,
@@ -275,7 +275,7 @@ export function movedFolders(
 			folders.push(...bwrapFolder(after, standing, home, given));
 			bwrap = {
 				words: after,
-				ownTo: index + 1 + bwrapOwnWords(after).length,
+				ownTo: index + 1 + bwrapWords(after).programAt,
 				...(standing ? { standing } : {}),
 				...(given === undefined ? {} : { home: given }),
 			};
