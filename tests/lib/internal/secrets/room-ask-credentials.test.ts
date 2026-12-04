@@ -60,6 +60,11 @@ describe("a verb that makes a credential and prints it", () => {
 			"gcloud kms run asymmetric-sign",
 		],
 		[["gcloud", "kms", "mac-sign", "--key=k"], "gcloud kms run mac-sign"],
+		// The round on #2781, C: held whatever it prints.
+		[
+			["gcloud", "kms", "decapsulate", "--key=k", "--ciphertext-file=c"],
+			"gcloud kms run decapsulate",
+		],
 		[
 			["gcloud", "secrets", "versions", "access", "latest", "--secret=x"],
 			"gcloud secrets versions run access",
@@ -261,6 +266,33 @@ describe("a cluster's secret", () => {
 		[["kubectl", "get", "secret", "--", "x"]],
 	])("is made, removed or listed, and %j is let by", (call) => {
 		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// The round on #2781, A: made with an output option it prints what
+	// the room itself gave, and nothing of Joel's is read into one.
+	it("is made and printed from what the room itself wrote", () => {
+		expect(
+			notAsked([
+				"kubectl",
+				"create",
+				"secret",
+				"generic",
+				"x",
+				"--from-literal=k=v",
+				"--output=yaml",
+			]),
+		).toBeUndefined();
+	});
+
+	it.each([
+		[["kubectl", "create", "secret", "generic", "x", "--from-file=k=/p"]],
+		[["kubectl", "create", "secret", "generic", "x", "--from-env-file=e"]],
+		[["kubectl", "create", "secret", "tls", "x", "--cert=c", "--key=k"]],
+		[["kubectl", "create", "configmap", "x", "--from-file=/p"]],
+	])("is made from no file at home: %j", (call) => {
+		expect(notAsked(call)?.why).toContain(
+			"isn't among the options a room may write for kubectl",
+		);
 	});
 });
 

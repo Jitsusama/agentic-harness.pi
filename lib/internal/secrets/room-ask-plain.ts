@@ -360,10 +360,17 @@ function handedOn(words: readonly string[]): string | undefined {
  * a shell is the command itself, handed one plain command that starts
  * with a program written out: one the secret named would be the item's
  * to choose, not the line's Joel reads (the round on #2748, B).
+ *
+ * Where the command's one call is `listed`, a program a room may ask
+ * for held to its own words (room-ask-programs.ts), no word of it is
+ * sought as a program's name: such a program runs none of its words,
+ * and until 4 December `gh run watch` and a title of `fish` were
+ * refused for a word that only happened to be one.
  */
 export function shellUnread(
 	argv: readonly string[],
 	given: string,
+	listed = false,
 ): string | undefined {
 	if (argv.some((word) => fillsMore(word, given))) {
 		return `its command holds more than $${given} for a shell to fill in`;
@@ -371,7 +378,9 @@ export function shellUnread(
 	if (argv.some((word) => joinsAName(word, given))) {
 		return `its command joins two parts of a word with $${given}`;
 	}
-	if (!READ_SHELLS.has(argv[0] ?? "")) return handedOn(argv);
+	if (!READ_SHELLS.has(argv[0] ?? "")) {
+		return listed ? undefined : handedOn(argv);
+	}
 	const line = shellLine(argv, given);
 	if ("why" in line) return line.why;
 	const [program = ""] = line.words;
@@ -382,7 +391,7 @@ export function shellUnread(
 	if (SHELLS_OWN.has(program)) {
 		return `its command has a shell run ${program}, a word it keeps for itself`;
 	}
-	return handedOn(line.words);
+	return listed ? undefined : handedOn(line.words);
 }
 
 /**

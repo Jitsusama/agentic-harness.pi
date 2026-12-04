@@ -308,6 +308,10 @@ export async function fileRoomAsk(
 			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
 		);
 	}
+	// Read first, and said after: where the command's one call is a
+	// listed program's, held to its own words, a word of it runs
+	// nothing, so one that only names a tool or a shell is no call.
+	const not = notAsked(oneCall(ask.argv, ask.given));
 	const reaches = reachesProduction(
 		ask.argv,
 		{
@@ -315,13 +319,13 @@ export async function fileRoomAsk(
 			...(at.ambient === undefined ? {} : { ambient: at.ambient }),
 		},
 		ask.given,
+		not === undefined,
 	);
 	if (reaches) {
 		return refused(
 			`${reaches}, and nothing that may reach production is asked for from another machine`,
 		);
 	}
-	const not = notAsked(oneCall(ask.argv, ask.given));
 	if (not) {
 		if (not.unlisted !== undefined) {
 			try {

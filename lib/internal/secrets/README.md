@@ -18,7 +18,9 @@ scrubber, the stored results and the secret-run tool.
   sees it.
 - **`room-ask-production.ts`**: whether such an ask's command may
   reach a production project, as the production-cloud guard judges
-  it, and the refusals by words for what the guard can't read.
+  it, and the refusals by words for what the guard can't read. A
+  name among the words of a listed program's call, held to its own
+  words, is a mention and no call.
 - **`room-ask-plain.ts`**: what a shell may make of such a command
   (the secret's own variable filled in and nothing else, and a shell
   only as the command itself handed one plain command) and the one

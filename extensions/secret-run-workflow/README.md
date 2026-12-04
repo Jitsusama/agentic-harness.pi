@@ -69,6 +69,16 @@ A name is sought as well in what a word would be made into
 braces (`ku{be,}ctl`), a range in brackets as curl reads one in an
 address (`projec[t-t]`), or a shell's pattern at a path's end
 (`/bin/kubect?`), whoever would read the word so.
+A name is a mention and no call where the command's one call is a
+program a room may ask for, held to its own words as said below,
+since such a call runs none of its words: `gh api repos/docker/cli`,
+a comment that says kubectl and `gh run watch` are asked, where
+until 4 December each was refused for the name alone. A production
+project is sought in every word all the same, and what a call would
+change is judged as before. So the words after `kubectl exec`'s
+`--` run in the pod, with the pod's reach, and are read only for a
+production naming, for what a shell would fill in and for the plain
+spelling of a pod's token folder.
 
 What the guard reads has to be what runs, so five things hold for
 every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
@@ -193,13 +203,17 @@ the secret lives: a pod it makes with `kubectl run`, `apply` or
 `debug` may mount a cluster's secret and print it, `kubectl exec`
 reads what a pod already holds, and a Cloud Run job may be given one
 with `--set-secrets`. So may one that kubectl shows on the way to
-a deploy: `kubectl diff` of a file that names a secret made by
-`kubectl apply` may print its last applied values. The rule above
+a deploy: `kubectl diff` of a file that names a secret may print
+what the cluster holds of it, its last applied values where
+`kubectl apply` made it and any value an earlier `patch` by a file
+copied where diff shows it. The rule above
 holds only what it names: a cluster's secret as `get`, `describe`
-and the other verbs that name it print it, its labels among them, a
+and the other verbs that name it print it, its labels among them
+(`create` prints with an output option only what the room itself
+gave, since no option of it that reads a file may be written), a
 file's object printed whole, Secret Manager's `versions access`,
-kms's verbs that decrypt or sign, and the plain spelling of a pod's
-token folder. Who may start what in a cluster is that cluster's own access
+kms's verbs that decrypt, decapsulate or sign, and the plain
+spelling of a pod's token folder. Who may start what in a cluster is that cluster's own access
 rule.
 
 Home also holds a machine to the two bounds a session holds itself to

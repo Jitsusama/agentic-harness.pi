@@ -306,13 +306,15 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			// What a key within Joel's reach opens or signs (HBZALA's
 			// rows on the round on #2777): the plaintext is printed, or
 			// written where the room names, and a signature is what
-			// iam's `sign-blob` makes.
+			// iam's `sign-blob` makes. `decapsulate` is held with them
+			// whatever it prints (HBZALA, the round on #2781).
 			{
 				at: ["kms"],
 				not: [
 					"decrypt",
 					"asymmetric-decrypt",
 					"raw-decrypt",
+					"decapsulate",
 					"asymmetric-sign",
 					"mac-sign",
 				],
