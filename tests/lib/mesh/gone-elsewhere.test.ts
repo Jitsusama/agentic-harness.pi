@@ -105,7 +105,7 @@ describe("wentAfter", () => {
 	});
 
 	it("takes a time it can't read as said by a session still there", () => {
-		expect(wentAfter(gone, "not a time")).toBe(false);
+		expect(wentAfter(gone, "not a time"), "a garbled time").toBe(false);
 	});
 });
 
