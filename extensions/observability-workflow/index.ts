@@ -18,6 +18,11 @@
  * anyone looked. Summaries are computed from the rows now,
  * so they cost a query instead of the evidence.
  *
+ * A run recorded for a quest is also added to the table this machine
+ * keeps beside the quest's record, and the tool says what the quest's
+ * other machines keep there (beside.ts): a room's own table goes with
+ * the room, and home never saw it.
+ *
  * It also keeps each model call's timing and each typed message in the
  * session's own log (timing.ts), for the latency pass to read.
  *
@@ -50,6 +55,12 @@ import { citeListing } from "../../lib/core/result/listing.ts";
 import { openSessionStore } from "../../lib/core/result/location.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { repoOf } from "../../lib/ledger/session.ts";
+import {
+	createBeside,
+	elsewhereSays,
+	foundElsewhere,
+	fromSays,
+} from "./beside.ts";
 import { timeCalls } from "./timing.ts";
 
 /** Result payload the observe_runs tool returns. */
@@ -67,6 +78,7 @@ export default function observabilityWorkflow(pi: ExtensionAPI) {
 	// before the process exits is not lost to the async gap between
 	// recordRun and the sqlite flush.
 	const pendingWrites = new Set<Promise<unknown>>();
+	const beside = createBeside();
 
 	timeCalls(pi);
 
@@ -84,10 +96,12 @@ export default function observabilityWorkflow(pi: ExtensionAPI) {
 				// working. Without this, fan-out could not be traced to the
 				// work that caused it.
 				const stamped = { ...record, ...whereFrom(ctxRef) };
-				const write =
+				const session = ctxRef;
+				const write = (
 					store?.recordRun(stamped).catch(() => {
 						// Best-effort telemetry: never disturb the run.
-					}) ?? Promise.resolve();
+					}) ?? Promise.resolve()
+				).then(() => beside.keep(stamped, session));
 				pendingWrites.add(write);
 				void write.finally(() => pendingWrites.delete(write));
 			});
@@ -150,19 +164,38 @@ export default function observabilityWorkflow(pi: ExtensionAPI) {
 				};
 			}
 			if (params.runId) {
-				const summary = await store.summarizeRun(params.runId);
+				const here = await store.summarizeRun(params.runId);
+				// Another machine's table is asked only for a run this one
+				// doesn't hold: a run is one machine's, and this machine's
+				// own rows are the ones it can vouch for.
+				const there = here
+					? undefined
+					: foundElsewhere(params.runId, await beside.elsewhere(ctx));
+				const summary = here ?? there?.summary ?? null;
 				const text = summary
 					? formatRunSummary(summary)
 					: `No runs recorded for ${params.runId}.`;
 				return {
-					content: [{ type: "text", text }],
+					content: [
+						{
+							type: "text",
+							text: there ? `${text}\n${fromSays(there)}` : text,
+						},
+					],
 					details: { ok: true, summary },
 				};
 			}
 			const rows = await store.queryRuns();
 			const rollups = await store.queryRollups();
+			const digest = boundedDigest(rows, rollups, ctx);
+			const elsewhere = elsewhereSays(await beside.elsewhere(ctx));
 			return {
-				content: [{ type: "text", text: boundedDigest(rows, rollups, ctx) }],
+				content: [
+					{
+						type: "text",
+						text: elsewhere ? `${digest}\n\n${elsewhere}` : digest,
+					},
+				],
 				details: { ok: true, runCount: rows.length },
 			};
 		},

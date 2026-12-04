@@ -100,6 +100,17 @@ describe("auditQuestRecord", () => {
 		]);
 	});
 
+	it("asks no document to cite a machine's run table for the others", () => {
+		put("attachments/runs-from-room-4.json", "{}\n");
+		put("attachments/runs-from-room-4.md");
+		put("attachments/kept/runs-from-room-4.json", "{}\n");
+
+		expect(auditQuestRecord(questDir).uncited).toEqual([
+			"attachments/kept/runs-from-room-4.json",
+			"attachments/runs-from-room-4.md",
+		]);
+	});
+
 	it("asks no document to cite a machine's notes for the others", () => {
 		put("attachments/notes-from-optimus.json", "{}\n");
 		put("attachments/notes-from-optimus.md");

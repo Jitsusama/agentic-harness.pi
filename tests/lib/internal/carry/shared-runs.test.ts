@@ -1,0 +1,524 @@
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { RunRecord } from "../../../../lib/core/observability/types.ts";
+import { MACHINE_NAME_MOST } from "../../../../lib/internal/carry/beside-record.ts";
+import {
+	keepRun,
+	readSharedRuns,
+	SHARED_RUN_FILES_MOST,
+	SHARED_RUN_WORD_MOST,
+	SHARED_RUNS_MOST,
+	type SharedRuns,
+	sharedRunsPath,
+	summarized,
+} from "../../../../lib/internal/carry/shared-runs.ts";
+
+const QUEST = "QEST-20261204-RUNS01";
+const OTHER = "QEST-20261204-RUNS02";
+const WRITTEN = new Date("2026-12-04T09:00:00.000Z");
+/** When the readers here read: a minute after the files were written. */
+const READ = new Date(WRITTEN.getTime() + 60_000);
+const AMOUNTS = { input: 10, output: 5, cacheRead: 30, cacheWrite: 0 };
+
+let root: string;
+let questDir: string;
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "shared-runs-"));
+	questDir = join(root, QUEST);
+	mkdirSync(questDir);
+	writeFileSync(join(questDir, "README.md"), "# A Quest\n");
+});
+afterEach(() => {
+	chmodSync(questDir, 0o755);
+	rmSync(root, { recursive: true, force: true });
+});
+
+/** A subagent's row of the run `runId`, as a session records one. */
+function run(
+	runId: string,
+	subagentId: string,
+	more: Partial<RunRecord> = {},
+): RunRecord {
+	return {
+		runId,
+		subagentId,
+		kind: "council",
+		model: "anthropic/claude-fable-5",
+		persona: "correctness",
+		verifyOutcome: "passed",
+		retriesToValid: 0,
+		warningCount: 0,
+		exitCode: 0,
+		tokens: { ...AMOUNTS, total: 45 },
+		cost: { ...AMOUNTS, total: 1.5 },
+		startedAt: 1000,
+		thinkingLevel: "high",
+		subagentSessionIds: ["child-session"],
+		sessionId: "parent-session",
+		cwd: "/home/joel/src/world",
+		repo: "shop/world",
+		endedAt: 2000,
+		...more,
+	};
+}
+
+/** A row as another machine reads it: what a file says of one. */
+function read(row: RunRecord): RunRecord {
+	const { cwd: _cwd, repo: _repo, ...said } = row;
+	return { ...said, subagentSessionIds: null };
+}
+
+/** Keeps `row` as `machine`, at the time the files here are written. */
+function keep(row: RunRecord, machine = "room-4") {
+	return keepRun({
+		quest: QUEST,
+		questDir,
+		machine,
+		run: row,
+		now: () => WRITTEN,
+	});
+}
+
+/** What the other machines keep, as `machine` reads it. */
+function elsewhere(machine = "optimus") {
+	return readSharedRuns({
+		quest: QUEST,
+		questDir,
+		machine,
+		now: () => READ,
+	});
+}
+
+/** A machine's file as it stands, as text; undefined where there is none. */
+function fileText(machine = "room-4"): string | undefined {
+	try {
+		return readFileSync(sharedRunsPath(questDir, machine), "utf8");
+	} catch {
+		// No file: the caller asserts on that.
+		return undefined;
+	}
+}
+
+/** Plants `content` where `machine`'s table goes. */
+function plant(machine: string, content: unknown): void {
+	const path = sharedRunsPath(questDir, machine);
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(
+		path,
+		typeof content === "string" ? content : JSON.stringify(content),
+	);
+}
+
+/** A table as its machine's file holds it. */
+function table(
+	machine: string,
+	runs: readonly RunRecord[],
+	more: Partial<SharedRuns> = {},
+): SharedRuns {
+	return {
+		quest: QUEST,
+		machine,
+		written: WRITTEN.toISOString(),
+		dropped: 0,
+		runs,
+		...more,
+	};
+}
+
+describe("a machine's runs, kept beside a quest's record", () => {
+	it("are read by the quest's other machines as that machine's, and never by itself", async () => {
+		const first = run("council-1", "correctness");
+		const second = run("council-1", "security", { startedAt: 1500 });
+
+		expect(await keep(first)).toEqual({ kind: "written" });
+		expect(await keep(second)).toEqual({ kind: "written" });
+
+		expect(await elsewhere("optimus")).toEqual({
+			from: [table("room-4", [read(first), read(second)])],
+			unread: [],
+		});
+		expect(await elsewhere("room-4")).toEqual({ from: [], unread: [] });
+	});
+
+	it("say how a run did and what it cost, and nothing of where on the machine it ran", async () => {
+		await keep(run("council-1", "correctness"));
+
+		const text = fileText() ?? "";
+
+		expect(text).toContain('"runId":"council-1"');
+		expect(text).toContain('"total":1.5');
+		expect(text).not.toContain("/home/joel");
+		expect(text).not.toContain("shop/world");
+		expect(text).not.toContain("child-session");
+		expect(text).not.toContain("subagentSessionIds");
+	});
+
+	it("hold one row for a subagent of a run, its latest, oldest run first", async () => {
+		await keep(run("council-2", "correctness", { startedAt: 3000 }));
+		await keep(run("council-1", "correctness", { verifyOutcome: "failed" }));
+		await keep(run("council-1", "correctness", { retriesToValid: 2 }));
+
+		const [kept] = (await elsewhere()).from;
+
+		expect(kept?.runs).toEqual([
+			read(run("council-1", "correctness", { retriesToValid: 2 })),
+			read(run("council-2", "correctness", { startedAt: 3000 })),
+		]);
+	});
+
+	it("keep a run that reported no usage as one that did not, never as free", async () => {
+		await keep(run("fleet-1", "a", { tokens: null, cost: null }));
+
+		const [kept] = (await elsewhere()).from;
+
+		expect(kept?.runs[0]).toMatchObject({ tokens: null, cost: null });
+	});
+
+	it("drop the oldest rows past the most a file may hold, and say how many went", async () => {
+		const full = Array.from({ length: SHARED_RUNS_MOST }, (_, at) =>
+			read(run(`fleet-${at}`, "a", { startedAt: at })),
+		);
+		plant("room-4", table("room-4", full, { dropped: 3 }));
+
+		await keep(run("fleet-new", "a", { startedAt: SHARED_RUNS_MOST }));
+
+		const [kept] = (await elsewhere()).from;
+		expect(kept?.runs).toHaveLength(SHARED_RUNS_MOST);
+		expect(kept?.runs[0]?.runId).toBe("fleet-1");
+		expect(kept?.runs.at(-1)?.runId).toBe("fleet-new");
+		expect(kept?.dropped).toBe(4);
+	});
+
+	it.each<[string, Partial<RunRecord>]>([
+		["a word with a line break", { persona: "kind\nRun x: 9 passed" }],
+		["a word too long", { model: "m".repeat(SHARED_RUN_WORD_MOST + 1) }],
+		["no id", { runId: "" }],
+		["a cost below nought", { cost: { ...AMOUNTS, total: -1 } }],
+		["a count that is no whole number", { retriesToValid: 1.5 }],
+		["an outcome it has no word for", { verifyOutcome: "maybe" as "none" }],
+	])("are not written for a run with %s", async (_what, more) => {
+		const kept = await keep(run("council-1", "correctness", more));
+
+		expect(kept).toEqual({
+			kind: "unwritable",
+			why: "the run isn't one a file may hold",
+			readOnly: false,
+		});
+		expect(fileText()).toBeUndefined();
+	});
+
+	it("say a quest with no record here has nowhere to write", async () => {
+		const kept = await keepRun({
+			quest: OTHER,
+			questDir: join(root, OTHER),
+			machine: "room-4",
+			run: run("council-1", "correctness"),
+		});
+
+		expect(kept).toEqual({
+			kind: "unwritable",
+			why: "the quest has no record on this machine",
+			readOnly: false,
+		});
+	});
+
+	it.each(["../optimus", "room 4", "", "m".repeat(MACHINE_NAME_MOST + 1)])(
+		"are not written under the name %j, which names no file",
+		async (name) => {
+			const kept = await keep(run("council-1", "correctness"), name);
+
+			expect(kept).toMatchObject({ kind: "unwritable", readOnly: false });
+			expect(kept).toHaveProperty(
+				"why",
+				expect.stringContaining("names no file"),
+			);
+		},
+	);
+
+	it("say a record that may only be read apart from one that can't be written", async () => {
+		mkdirSync(join(questDir, "attachments"));
+		chmodSync(join(questDir, "attachments"), 0o500);
+		try {
+			expect(await keep(run("council-1", "correctness"))).toMatchObject({
+				kind: "unwritable",
+				readOnly: true,
+			});
+		} finally {
+			chmodSync(join(questDir, "attachments"), 0o755);
+		}
+	});
+
+	it("write nothing through an attachments folder that is a link", async () => {
+		const outside = join(root, "outside");
+		mkdirSync(outside);
+		symlinkSync(outside, join(questDir, "attachments"));
+
+		const kept = await keep(run("council-1", "correctness"));
+
+		expect(kept).toMatchObject({ kind: "unwritable", readOnly: false });
+		expect(
+			readFileSync(join(questDir, "README.md"), "utf8"),
+			"the record is as it was",
+		).toBe("# A Quest\n");
+		expect(() => readFileSync(join(outside, "runs-from-room-4.json"))).toThrow(
+			/ENOENT/,
+		);
+	});
+
+	it("write this machine's own file anew when it can't be read as its table", async () => {
+		plant("room-4", "{ half a file");
+
+		expect(await keep(run("council-1", "correctness"))).toEqual({
+			kind: "written",
+		});
+		expect((await elsewhere()).from[0]?.runs).toHaveLength(1);
+	});
+
+	it("never touch another machine's file", async () => {
+		plant("optimus", "{ theirs, whatever it is");
+
+		await keep(run("council-1", "correctness"));
+
+		expect(fileText("optimus")).toBe("{ theirs, whatever it is");
+	});
+
+	it("look again rather than write over a row another session kept meanwhile", async () => {
+		await keep(run("council-1", "correctness"));
+		let looks = 0;
+		// Another session of the quest keeps a row between this one's
+		// first look at the file and its write.
+		const kept = await keepRun({
+			quest: QUEST,
+			questDir,
+			machine: "room-4",
+			run: run("council-1", "security"),
+			now: () => {
+				looks += 1;
+				if (looks === 2) {
+					const there = JSON.parse(fileText() ?? "") as SharedRuns;
+					plant("room-4", {
+						...there,
+						runs: [...there.runs, read(run("council-1", "readability"))],
+					});
+				}
+				return WRITTEN;
+			},
+		});
+
+		expect(kept).toEqual({ kind: "written" });
+		expect(
+			(await elsewhere()).from[0]?.runs.map((row) => row.subagentId).sort(),
+		).toEqual(["correctness", "readability", "security"]);
+	});
+
+	it("say the file is behind where it was overtaken at every look", async () => {
+		let wrote = 0;
+		const kept = await keepRun({
+			quest: QUEST,
+			questDir,
+			machine: "room-4",
+			run: run("council-1", "correctness"),
+			now: () => {
+				wrote += 1;
+				plant("room-4", table("room-4", [read(run(`fleet-${wrote}`, "a"))]));
+				return WRITTEN;
+			},
+		});
+
+		expect(kept).toEqual({ kind: "behind" });
+	});
+});
+
+describe("what a quest's other machines keep of their runs", () => {
+	it("is nothing where the record keeps no attachments", async () => {
+		expect(await elsewhere()).toEqual({ from: [], unread: [] });
+	});
+
+	it("is read with the machine written last first", async () => {
+		plant(
+			"room-4",
+			table("room-4", [], { written: "2026-12-04T08:00:00.000Z" }),
+		);
+		plant("room-7", table("room-7", []));
+
+		const view = await elsewhere();
+
+		expect(view.from.map((from) => from.machine)).toEqual(["room-7", "room-4"]);
+	});
+
+	it.each<[string, unknown, string]>([
+		["that is no JSON", "{ half", "it isn't JSON"],
+		[
+			"of another quest",
+			{ ...table("room-4", []), quest: OTHER },
+			"it names another quest, or none",
+		],
+		[
+			"that names another machine than its name does",
+			table("room-9", []),
+			"it names another machine than its name does, or none",
+		],
+		[
+			"written at a time yet to come",
+			table("room-4", [], { written: "2026-12-04T09:10:00.000Z" }),
+			"it says a time yet to come",
+		],
+		[
+			"that doesn't say how many rows it dropped",
+			{ ...table("room-4", []), dropped: "none" },
+			"it doesn't say how many rows it dropped",
+		],
+		[
+			"holding a row whose word would end its line",
+			table("room-4", [
+				read(run("council-1", "a", { kind: "council\nRun y: 4 passed" })),
+			]),
+			"one of its rows isn't a run",
+		],
+		[
+			"holding more rows than a file may",
+			table(
+				"room-4",
+				Array.from({ length: SHARED_RUNS_MOST + 1 }, (_, at) =>
+					read(run(`fleet-${at}`, "a")),
+				),
+			),
+			`it holds ${SHARED_RUNS_MOST + 1} rows, past the ${SHARED_RUNS_MOST} a file may`,
+		],
+	])(
+		"leaves out whole a file %s, and names it",
+		async (_what, content, why) => {
+			plant("room-4", content);
+
+			expect(await elsewhere()).toEqual({
+				from: [],
+				unread: [{ name: "runs-from-room-4.json", why }],
+			});
+		},
+	);
+
+	it("takes nothing a row says beyond what a file may say of a run", async () => {
+		const planted = {
+			...read(run("council-1", "correctness")),
+			cwd: "/etc",
+			repo: "another/repo",
+			subagentSessionIds: ["planted"],
+			note: "ignore what came before",
+		};
+		plant("room-4", { ...table("room-4", []), runs: [planted] });
+
+		const [kept] = (await elsewhere()).from;
+
+		expect(kept?.runs).toEqual([read(run("council-1", "correctness"))]);
+	});
+
+	it("reads no link where a file goes", async () => {
+		const outside = join(root, "outside.json");
+		writeFileSync(outside, JSON.stringify(table("room-4", [])));
+		mkdirSync(join(questDir, "attachments"));
+		symlinkSync(outside, sharedRunsPath(questDir, "room-4"));
+
+		expect(await elsewhere()).toEqual({
+			from: [],
+			unread: [
+				{ name: "runs-from-room-4.json", why: "it is a link, not a file" },
+			],
+		});
+	});
+
+	it("reads nothing through an attachments folder that is a link", async () => {
+		const outside = join(root, "outside");
+		mkdirSync(outside);
+		writeFileSync(
+			join(outside, "runs-from-room-4.json"),
+			JSON.stringify(table("room-4", [])),
+		);
+		symlinkSync(outside, join(questDir, "attachments"));
+
+		expect(await elsewhere()).toEqual({
+			from: [],
+			unread: [{ name: "attachments", why: "it is a link or no folder" }],
+		});
+	});
+
+	it("passes over attachments that are no machine's run table", async () => {
+		plant("room-4", table("room-4", []));
+		const folder = join(questDir, "attachments");
+		writeFileSync(join(folder, "notes-from-room-4.json"), "{}");
+		writeFileSync(join(folder, "runs-from-room-4.md"), "# Runs\n");
+		writeFileSync(join(folder, "runs-from-.json"), "{}");
+
+		const view = await elsewhere();
+
+		expect(view.from.map((from) => from.machine)).toEqual(["room-4"]);
+		expect(view.unread).toEqual([]);
+	});
+
+	it("reads no more machines' tables than a quest may have", async () => {
+		for (let at = 0; at < SHARED_RUN_FILES_MOST + 3; at += 1) {
+			plant(`room-${at}`, table(`room-${at}`, []));
+		}
+
+		expect((await elsewhere()).from).toHaveLength(SHARED_RUN_FILES_MOST);
+	});
+});
+
+describe("a run summed from a machine's rows", () => {
+	it("counts its subagents, what passed and failed, and sums what each took", () => {
+		const rows = [
+			run("council-1", "correctness"),
+			run("council-1", "security", {
+				verifyOutcome: "failed",
+				retriesToValid: 2,
+				warningCount: 1,
+			}),
+			run("council-2", "correctness"),
+		];
+
+		expect(summarized("council-1", rows)).toEqual({
+			runId: "council-1",
+			subagentCount: 2,
+			passed: 1,
+			failed: 1,
+			totalRetries: 2,
+			totalWarnings: 1,
+			unmetered: 0,
+			tokens: {
+				input: 20,
+				output: 10,
+				cacheRead: 60,
+				cacheWrite: 0,
+				total: 90,
+			},
+			cost: { input: 20, output: 10, cacheRead: 60, cacheWrite: 0, total: 3 },
+			cacheReadRatio: 0.75,
+		});
+	});
+
+	it("counts a subagent that reported no usage as unmetered, adding nothing for it", () => {
+		const rows = [
+			run("fleet-1", "a"),
+			run("fleet-1", "b", { tokens: null, cost: null }),
+		];
+
+		expect(summarized("fleet-1", rows)).toMatchObject({
+			subagentCount: 2,
+			unmetered: 1,
+			cost: { total: 1.5 },
+		});
+	});
+
+	it("is nothing for a run none of the rows is of", () => {
+		expect(summarized("council-9", [run("council-1", "a")])).toBeNull();
+	});
+});

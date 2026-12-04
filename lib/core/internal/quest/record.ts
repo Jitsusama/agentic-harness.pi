@@ -39,6 +39,16 @@ export const ATTACHMENTS_FOLDER = "attachments";
 export const SHARED_NOTES_ATTACHMENT =
 	/^attachments\/notes-from-[A-Za-z0-9.][A-Za-z0-9.-]*\.json$/;
 
+/**
+ * A machine's table of the fleets and review rounds it ran for a quest,
+ * for the others the quest is shared with, by its quest-relative path
+ * (`lib/internal/carry/shared-runs.ts`). The session that runs one
+ * writes it, and no document need cite it: it is the quest's own
+ * account of what its fan-out did and cost.
+ */
+export const SHARED_RUNS_ATTACHMENT =
+	/^attachments\/runs-from-[A-Za-z0-9.][A-Za-z0-9.-]*\.json$/;
+
 /** The file a quest's Journey lives in, beside its README. */
 export const JOURNEY_FILE_NAME = "JOURNEY.md";
 

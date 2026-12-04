@@ -1,0 +1,545 @@
+/**
+ * A quest's run table, kept beside its record by each machine that ran
+ * a fleet or a review round for it, for the quest's other machines to
+ * read.
+ *
+ * A machine's runs are rows in its own state
+ * (`lib/core/observability/store.ts`), and a room's state goes with the
+ * room. So how a round run on a room did, and what it cost, was gone
+ * when the room ended, was never seen at home while it lasted, and a
+ * room's session asked how a round at home did found nothing. Each
+ * machine now adds a run it records for a quest to
+ * `attachments/runs-from-<machine>.json`, which rides the record as a
+ * machine's notes do (`shared-notes.ts`): each writes its own file and
+ * no other, and reads the others' without taking a row into its own
+ * table.
+ *
+ * Read that way a run stays its writer's claim. A file is read as the
+ * machine's its name says, written by whoever could write there, so a
+ * reader is told whose file a run is from, its counts and cost are
+ * never added into this machine's own, and its words (a run's id, a
+ * model, a persona) are said only in a tool's answer, each on one line.
+ *
+ * A row says how a run did and what it cost: no folder it ran in, no
+ * repository, and none of its subagents' sessions, which name places
+ * on the machine that wrote it and are nothing another machine can
+ * open.
+ */
+
+import { existsSync } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import {
+	ATTACHMENT_LIMITS,
+	ATTACHMENTS_FOLDER,
+	SHARED_RUNS_ATTACHMENT,
+} from "../../core/internal/quest/record.ts";
+import type {
+	RunCost,
+	RunRecord,
+	RunSummary,
+	RunTokens,
+} from "../../core/observability/types.ts";
+import { isRecord } from "../record.ts";
+import {
+	AHEAD_MOST_MS,
+	codeOf,
+	isMissing,
+	MACHINE_NAME_MOST,
+	namesAFile,
+	READ_ONLY,
+	regularFileText,
+	WRITTEN_AT,
+	whyUnopened,
+	whyUnwritten,
+	writeUnlessChanged,
+} from "./beside-record.ts";
+
+/**
+ * The most rows a file may hold. A review round is five rows and a
+ * fleet at most eight, so this is some three hundred of them; past it
+ * the oldest go and the file says how many went.
+ */
+export const SHARED_RUNS_MOST = 2000;
+
+/** The longest a row's word (an id, a model, a persona) may be. */
+export const SHARED_RUN_WORD_MOST = 200;
+
+/** The most machines' tables that are read for one quest. */
+export const SHARED_RUN_FILES_MOST = 16;
+
+/**
+ * The most files named as run tables that are opened for one quest, so
+ * a folder of planted names costs a reader no more than this many
+ * reads.
+ */
+const NAMES_MOST = 64;
+
+/** How often a write starts over when another session wrote meanwhile. */
+const WRITE_TRIES = 3;
+
+/** How many unread files a reading names before it stops naming them. */
+const UNREAD_NAMED = 8;
+
+/** A machine's runs for a quest, as its file holds them. */
+export interface SharedRuns {
+	readonly quest: string;
+	readonly machine: string;
+	/** When the file was written, as an ISO time. */
+	readonly written: string;
+	/** How many older rows the file no longer holds. */
+	readonly dropped: number;
+	/** Its rows, oldest first. */
+	readonly runs: readonly RunRecord[];
+}
+
+/** What became of a run a machine went to keep beside its quest's record. */
+export type Kept =
+	| { readonly kind: "written" }
+	/** Other sessions of the quest wrote the file each time this looked. */
+	| { readonly kind: "behind" }
+	| {
+			readonly kind: "unwritable";
+			readonly why: string;
+			/** The record may only be read on this machine. */
+			readonly readOnly: boolean;
+	  };
+
+/** What the quest's other machines keep of their runs. */
+export interface RunsView {
+	/** Each machine's table, the one written last first. */
+	readonly from: readonly SharedRuns[];
+	/** The files that couldn't be read as a machine's table, and why. */
+	readonly unread: readonly { readonly name: string; readonly why: string }[];
+}
+
+/** The attachment `machine`'s runs are kept in. */
+function sharedRunsName(machine: string): string {
+	return `runs-from-${machine}.json`;
+}
+
+/** Where `machine`'s runs are kept, in the record at `questDir`. */
+export function sharedRunsPath(questDir: string, machine: string): string {
+	return join(questDir, ATTACHMENTS_FOLDER, sharedRunsName(machine));
+}
+
+/** What the file at a path turned out to be. */
+type Read =
+	| {
+			readonly kind: "runs";
+			readonly runs: SharedRuns;
+			/** The file as it read, to tell a later change by. */
+			readonly text: string;
+	  }
+	| { readonly kind: "none" }
+	| {
+			readonly kind: "unreadable";
+			readonly why: string;
+			/** What was read, where it was text that held no table. */
+			readonly text?: string;
+	  };
+
+/**
+ * The table at `path`, read as data: a regular file within what an
+ * attachment may be, in the shape written here, naming `quest` and
+ * `machine`. Anything else is unreadable as a whole, never in part.
+ */
+async function readShared(
+	path: string,
+	quest: string,
+	machine: string,
+	now: Date,
+): Promise<Read> {
+	let file: { text: string } | { why: string };
+	try {
+		file = await regularFileText(path);
+	} catch (error) {
+		if (isMissing(error)) return { kind: "none" };
+		return { kind: "unreadable", why: whyUnopened(error) };
+	}
+	if ("why" in file) return { kind: "unreadable", why: file.why };
+	const runs = sharedRunsIn(file.text, quest, machine, now);
+	return typeof runs === "string"
+		? { kind: "unreadable", why: runs, text: file.text }
+		: { kind: "runs", runs, text: file.text };
+}
+
+/**
+ * The table `text` holds for `quest` as `machine`'s, or why it holds
+ * none, read at `now`.
+ */
+function sharedRunsIn(
+	text: string,
+	quest: string,
+	machine: string,
+	now: Date,
+): SharedRuns | string {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		// Not JSON at all: nothing in it is read.
+		return "it isn't JSON";
+	}
+	if (!isRecord(parsed)) return "it isn't an object";
+	if (parsed.quest !== quest) return "it names another quest, or none";
+	if (parsed.machine !== machine) {
+		return "it names another machine than its name does, or none";
+	}
+	const { written, dropped, runs } = parsed;
+	if (
+		typeof written !== "string" ||
+		!WRITTEN_AT.test(written) ||
+		Number.isNaN(Date.parse(written))
+	) {
+		return "it doesn't say when";
+	}
+	if (Date.parse(written) > now.getTime() + AHEAD_MOST_MS) {
+		return "it says a time yet to come";
+	}
+	if (!isCount(dropped)) return "it doesn't say how many rows it dropped";
+	if (!Array.isArray(runs)) return "it holds no list of runs";
+	if (runs.length > SHARED_RUNS_MOST) {
+		return `it holds ${runs.length} rows, past the ${SHARED_RUNS_MOST} a file may`;
+	}
+	const rows: RunRecord[] = [];
+	for (const run of runs) {
+		const row = sharedRunIn(run);
+		if (row === undefined) return "one of its rows isn't a run";
+		rows.push(row);
+	}
+	return { quest, machine, written, dropped, runs: rows };
+}
+
+const VERIFIED = new Set(["passed", "failed", "none"]);
+
+/** A whole number from nought up, as a count is. */
+function isCount(value: unknown): value is number {
+	return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/** A number from nought up that is a number, as a cost or a time is. */
+function isAmount(value: unknown): value is number {
+	return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+/** What no word of a row may hold: it is said on a line of its own. */
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/**
+ * A row's word: text no longer than a word may be, empty or not, that
+ * holds nothing which could end the line it is said on.
+ */
+function isWord(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		value.length <= SHARED_RUN_WORD_MOST &&
+		!UNSHOWN.test(value)
+	);
+}
+
+/** A word that names something, so never empty. */
+function isName(value: unknown): value is string {
+	return isWord(value) && value !== "";
+}
+
+/** A run's five amounts, by channel and in all, or undefined. */
+function amountsIn(value: unknown): RunTokens | RunCost | undefined {
+	if (!isRecord(value)) return undefined;
+	const { input, output, cacheRead, cacheWrite, total } = value;
+	return isAmount(input) &&
+		isAmount(output) &&
+		isAmount(cacheRead) &&
+		isAmount(cacheWrite) &&
+		isAmount(total)
+		? { input, output, cacheRead, cacheWrite, total }
+		: undefined;
+}
+
+/**
+ * The run `value` is, with what a file may say of one and nothing
+ * else, or undefined where it is no run.
+ */
+function sharedRunIn(value: unknown): RunRecord | undefined {
+	if (!isRecord(value)) return undefined;
+	const tokens = value.tokens === null ? null : amountsIn(value.tokens);
+	const cost = value.cost === null ? null : amountsIn(value.cost);
+	const { runId, subagentId, kind, model, persona, verifyOutcome } = value;
+	const { retriesToValid, warningCount, exitCode, startedAt } = value;
+	const thinkingLevel = value.thinkingLevel ?? null;
+	const sessionId = value.sessionId ?? null;
+	const endedAt = value.endedAt ?? null;
+	if (
+		!isName(runId) ||
+		!isName(subagentId) ||
+		!isName(kind) ||
+		!isWord(model) ||
+		!isWord(persona) ||
+		typeof verifyOutcome !== "string" ||
+		!VERIFIED.has(verifyOutcome) ||
+		!isCount(retriesToValid) ||
+		!isCount(warningCount) ||
+		!Number.isSafeInteger(exitCode) ||
+		tokens === undefined ||
+		cost === undefined ||
+		!isAmount(startedAt) ||
+		!(thinkingLevel === null || isWord(thinkingLevel)) ||
+		!(sessionId === null || isWord(sessionId)) ||
+		!(endedAt === null || isAmount(endedAt))
+	) {
+		return undefined;
+	}
+	return {
+		runId,
+		subagentId,
+		kind,
+		model,
+		persona,
+		verifyOutcome: verifyOutcome as RunRecord["verifyOutcome"],
+		retriesToValid,
+		warningCount,
+		exitCode: exitCode as number,
+		tokens,
+		cost,
+		startedAt,
+		thinkingLevel,
+		// Its subagents' sessions are the writer's own, and none is kept.
+		subagentSessionIds: null,
+		sessionId,
+		endedAt,
+	};
+}
+
+/** `runs` with `run` among them, in place of the row it was before. */
+function withRun(
+	runs: readonly RunRecord[],
+	run: RunRecord,
+): readonly RunRecord[] {
+	const others = runs.filter(
+		(row) => row.runId !== run.runId || row.subagentId !== run.subagentId,
+	);
+	return [...others, run].sort((one, other) => one.startedAt - other.startedAt);
+}
+
+/** The file's text for `runs`, a row a line, oldest first. */
+function fileText(
+	quest: string,
+	machine: string,
+	now: Date,
+	dropped: number,
+	runs: readonly RunRecord[],
+): string {
+	const head = JSON.stringify(
+		{ quest, machine, written: now.toISOString(), dropped },
+		null,
+		"\t",
+	).slice(0, -"\n}".length);
+	const rows = runs.map((run) => {
+		// A row read from a file holds none of its subagents' sessions,
+		// so the file doesn't say that it holds none either.
+		const { subagentSessionIds: _none, ...said } = run;
+		return `\t\t${JSON.stringify(said)}`;
+	});
+	const list = rows.length === 0 ? "" : `\n${rows.join(",\n")}\n\t`;
+	return `${head},\n\t"runs": [${list}]\n}\n`;
+}
+
+/**
+ * The text of a file holding `runs`, less the oldest that don't fit
+ * what a file or an attachment may be, counted with `dropped`.
+ */
+function fitted(
+	quest: string,
+	machine: string,
+	now: Date,
+	dropped: number,
+	runs: readonly RunRecord[],
+): string {
+	let kept = runs.slice(-SHARED_RUNS_MOST);
+	for (;;) {
+		const gone = dropped + runs.length - kept.length;
+		const text = fileText(quest, machine, now, gone, kept);
+		if (
+			kept.length === 0 ||
+			Buffer.byteLength(text) <= ATTACHMENT_LIMITS.textBytes
+		) {
+			return text;
+		}
+		kept = kept.slice(Math.ceil(kept.length / 10));
+	}
+}
+
+/**
+ * Adds `run` to the table `machine` keeps for `quest` beside its record
+ * at `questDir`, in place of the row the same subagent of the same run
+ * had there. A file that can't be read as this machine's table is
+ * written anew, since its rows are still in this machine's own.
+ */
+export async function keepRun(opts: {
+	readonly quest: string;
+	readonly questDir: string;
+	readonly machine: string;
+	readonly run: RunRecord;
+	readonly now?: () => Date;
+}): Promise<Kept> {
+	const { quest, questDir, machine } = opts;
+	const unwritable = (why: string): Kept => ({
+		kind: "unwritable",
+		why,
+		readOnly: false,
+	});
+	if (!namesAFile(machine)) {
+		return unwritable(
+			`this machine's name, ${JSON.stringify(machine.slice(0, MACHINE_NAME_MOST))}, names no file`,
+		);
+	}
+	if (!existsSync(questDir)) {
+		return unwritable("the quest has no record on this machine");
+	}
+	const run = sharedRunIn(opts.run);
+	if (run === undefined) return unwritable("the run isn't one a file may hold");
+	const path = sharedRunsPath(questDir, machine);
+	const clock = opts.now ?? (() => new Date());
+	for (let tried = 0; tried < WRITE_TRIES; tried += 1) {
+		const there = await readShared(path, quest, machine, clock());
+		// The time it is written, read after the look at what lies there.
+		const now = clock();
+		const before = there.kind === "runs" ? there.runs : undefined;
+		const text = fitted(
+			quest,
+			machine,
+			now,
+			before?.dropped ?? 0,
+			withRun(before?.runs ?? [], run),
+		);
+		const back = sharedRunsIn(text, quest, machine, now);
+		if (typeof back === "string") {
+			return unwritable(
+				`what would be written doesn't read back as runs: ${back}`,
+			);
+		}
+		const seen = there.kind === "none" ? undefined : there.text;
+		try {
+			if (writeUnlessChanged(questDir, path, seen, text)) {
+				return { kind: "written" };
+			}
+		} catch (error) {
+			return {
+				kind: "unwritable",
+				why: whyUnwritten(error),
+				readOnly: READ_ONLY.has(codeOf(error)),
+			};
+		}
+	}
+	return { kind: "behind" };
+}
+
+/**
+ * What the other machines than `machine` keep of their runs for
+ * `quest`, read from beside its record at `questDir`: the tables of
+ * the machines whose files were written last. A file that can't be
+ * read as its machine's table for the quest is left out whole and
+ * named.
+ */
+export async function readSharedRuns(opts: {
+	readonly quest: string;
+	readonly questDir: string;
+	readonly machine: string;
+	readonly now?: () => Date;
+}): Promise<RunsView> {
+	const { quest, questDir, machine } = opts;
+	const folder = join(questDir, ATTACHMENTS_FOLDER);
+	let names: string[];
+	try {
+		// The folder itself may be a link planted for a reader to follow.
+		if (!(await lstat(folder)).isDirectory()) {
+			return {
+				from: [],
+				unread: [
+					{ name: ATTACHMENTS_FOLDER, why: "it is a link or no folder" },
+				],
+			};
+		}
+		names = await readdir(folder);
+	} catch (error) {
+		if (isMissing(error)) return { from: [], unread: [] };
+		return {
+			from: [],
+			unread: [{ name: ATTACHMENTS_FOLDER, why: whyUnopened(error) }],
+		};
+	}
+	const now = opts.now?.() ?? new Date();
+	const from: SharedRuns[] = [];
+	const unread: { name: string; why: string }[] = [];
+	const theirs = names
+		.sort()
+		.map((name) => ({ name, writer: writerOf(name) }))
+		.filter(({ writer }) => writer !== undefined && writer !== machine);
+	for (const { name, writer } of theirs.slice(0, NAMES_MOST)) {
+		const there = await readShared(join(folder, name), quest, `${writer}`, now);
+		if (there.kind === "runs") from.push(there.runs);
+		if (there.kind === "unreadable") unread.push({ name, why: there.why });
+	}
+	// The machines written last are the ones still at work on the quest;
+	// a name is the writer's to choose, so it only breaks a tie.
+	from.sort(
+		(one, other) =>
+			Date.parse(other.written) - Date.parse(one.written) ||
+			one.machine.localeCompare(other.machine),
+	);
+	return {
+		from: from.slice(0, SHARED_RUN_FILES_MOST),
+		unread: unread.slice(0, UNREAD_NAMED),
+	};
+}
+
+/** The machine an attachment's name says wrote it, if it is a run table. */
+function writerOf(name: string): string | undefined {
+	if (!SHARED_RUNS_ATTACHMENT.test(`${ATTACHMENTS_FOLDER}/${name}`)) {
+		return undefined;
+	}
+	const writer = name.slice("runs-from-".length, -".json".length);
+	return namesAFile(writer) ? writer : undefined;
+}
+
+/**
+ * One run's subagents among `rows` summed, as a machine's own table
+ * sums them (`run-summary.sql`), or null where none is of `runId`. A
+ * subagent that reported no usage adds nothing and is counted as
+ * unmetered.
+ */
+export function summarized(
+	runId: string,
+	rows: readonly RunRecord[],
+): RunSummary | null {
+	const of = rows.filter((row) => row.runId === runId);
+	if (of.length === 0) return null;
+	const sum = (amount: (row: RunRecord) => number): number =>
+		of.reduce((total, row) => total + amount(row), 0);
+	const tokens: RunTokens = {
+		input: sum((row) => row.tokens?.input ?? 0),
+		output: sum((row) => row.tokens?.output ?? 0),
+		cacheRead: sum((row) => row.tokens?.cacheRead ?? 0),
+		cacheWrite: sum((row) => row.tokens?.cacheWrite ?? 0),
+		total: sum((row) => row.tokens?.total ?? 0),
+	};
+	const fresh = tokens.input + tokens.cacheRead;
+	return {
+		runId,
+		subagentCount: of.length,
+		passed: of.filter((row) => row.verifyOutcome === "passed").length,
+		failed: of.filter((row) => row.verifyOutcome === "failed").length,
+		totalRetries: sum((row) => row.retriesToValid),
+		totalWarnings: sum((row) => row.warningCount),
+		unmetered: of.filter((row) => row.cost === null).length,
+		tokens,
+		cost: {
+			input: sum((row) => row.cost?.input ?? 0),
+			output: sum((row) => row.cost?.output ?? 0),
+			cacheRead: sum((row) => row.cost?.cacheRead ?? 0),
+			cacheWrite: sum((row) => row.cost?.cacheWrite ?? 0),
+			total: sum((row) => row.cost?.total ?? 0),
+		},
+		cacheReadRatio: fresh === 0 ? 0 : tokens.cacheRead / fresh,
+	};
+}

@@ -26,13 +26,7 @@
  * (ISXEG8, 2 December 2026).
  */
 
-import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import {
-	parseQuestWorkflowConfig,
-	QUEST_WORKFLOW_SLUG,
-	resolveQuestsRoot,
-} from "../../lib/core/quest/config.ts";
 import {
 	type Judged,
 	nothingJudged,
@@ -45,46 +39,15 @@ import {
 	type SharedView,
 	shareNotes,
 } from "../../lib/internal/carry/shared-notes.ts";
-import {
-	getSection,
-	loadPackageConfig,
-} from "../../lib/internal/config/loader.ts";
 import { thisMachineRead } from "../../lib/internal/machine/machine.ts";
-import { dataDir } from "../../lib/internal/paths.ts";
 import { appendHarnessLog } from "../../lib/internal/quest/documents/harness-log.ts";
+import {
+	type QuestRecord,
+	questRecordFor,
+	questRecordOf,
+} from "../../lib/internal/quest/workspace/record-of.ts";
 import { type HeldEntry, logHeld } from "../../lib/memory/held-log.ts";
-import { type MemoryStore, resolveScope } from "../../lib/memory/index.ts";
-
-/** A session's quest, and the folder its record is kept in. */
-export interface QuestRecord {
-	readonly quest: string;
-	readonly dir: string;
-}
-
-/**
- * The session's quest and where this machine keeps its record, by the
- * config as it reads now; undefined for a session on no quest. A
- * config that won't load, or whose section won't parse, reads as an
- * empty one, as the quest workflow reads it, so both look for the
- * record in the same place.
- */
-export async function questRecordOf(
-	ctx: ExtensionContext,
-): Promise<QuestRecord | undefined> {
-	const scope = resolveScope(ctx);
-	return scope.kind === "quest" ? questRecordFor(scope.id) : undefined;
-}
-
-/** Where this machine keeps `quest`'s record, as `questRecordOf` finds it. */
-export async function questRecordFor(quest: string): Promise<QuestRecord> {
-	const loaded = await loadPackageConfig();
-	const section = loaded.ok
-		? getSection(loaded.config, QUEST_WORKFLOW_SLUG, parseQuestWorkflowConfig)
-				.value
-		: {};
-	const root = resolveQuestsRoot(section, dataDir("quest-workflow"));
-	return { quest, dir: join(root, quest) };
-}
+import type { MemoryStore } from "../../lib/memory/index.ts";
 
 /** What the drop rule's reasons are called, for the agent. */
 const HELD_FOR: Readonly<Record<string, string>> = {

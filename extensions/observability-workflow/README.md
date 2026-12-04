@@ -19,6 +19,25 @@ from real data rather than by re-parsing CLI args.
   summarize one run; omit it for a recent-runs digest plus
   the weekly per-model and per-persona trend rollups. No
   slash command; the agent calls the tool when asked.
+- Adds each run a session records for its quest to the table
+  this machine keeps beside the quest's record,
+  `attachments/runs-from-<machine>.json`
+  (`lib/internal/carry/shared-runs.ts`), which rides the
+  record to the quest's other machines as a machine's notes
+  do. A room's own table goes with the room, so until this a
+  round run on a room was never seen at home, and a room's
+  session asked how a round at home did found nothing. Each
+  machine writes its own file and reads the others'.
+  `observe_runs` summarizes a run this machine doesn't hold
+  from the table of the machine that does, saying whose file
+  it is, and lists what the other machines keep after its own
+  digest, in none of its figures: a file is what its writer
+  says. A row says how a run did and what it cost, never the
+  folder, the repository or the subagents' sessions. A file
+  holds 2,000 rows at most, the oldest dropped and counted,
+  and one that isn't a machine's table for the quest is left
+  out whole and named. Keeping a run fails nothing: what went
+  wrong is logged to the quest once per change (`beside.ts`).
 - Keeps each model call's timing and each typed message in
   the session's own log, as entries the model is never sent
   (`timing.ts`). After each assistant message, a
