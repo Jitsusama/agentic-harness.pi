@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { ANY_BELOW } from "../../../../lib/internal/priority/bwrap-folder.ts";
 import {
 	movedFolders,
 	wrappedPrograms,
@@ -140,8 +141,9 @@ describe("the folders a wrapper moves its program to", () => {
 		["systemd-run --property='WorkingDirectory=/x' nix build", ["/x"]],
 		["systemd-run --prop=WorkingDirectory=/x nix build", ["/x"]],
 		["bwrap --bind /w/x /src --chdir /src/a nix build", ["/w/x/a", "/src/a"]],
-		['bwrap --bind /w/x "$PWD" nix build', ["/w/x"]],
-		["bwrap --bind /w/x $(pwd) nix build", ["/w/x"]],
+		// Where it stands is in doubt without a folder to read it from.
+		['bwrap --bind /w/x "$PWD" nix build', ["/w/x", `/w/x/${ANY_BELOW}`]],
+		["bwrap --bind /w/x $(pwd) nix build", ["/w/x", `/w/x/${ANY_BELOW}`]],
 	])("%s moves to %j", (step, folders) => {
 		expect(movedFolders(beforeBuilder(step)), step).toEqual(folders);
 	});
