@@ -552,7 +552,7 @@ export async function keepRuns(opts: {
 			mkdirSync(dirname(opts.lock), { recursive: true });
 			wrote = await withFileLock(opts.lock, async () => {
 				try {
-					return { done: writeIfUnchanged(path, seen, text) };
+					return { done: writeIfUnchanged(path, seen, text, "left") };
 				} catch (failed) {
 					// The record's refusal, told apart from the lock's below.
 					return { failed };

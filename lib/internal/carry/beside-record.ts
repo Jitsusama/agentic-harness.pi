@@ -128,12 +128,16 @@ export function writeUnlessChanged(
 /**
  * The same write for a caller that holds a lock of its own on `path`:
  * nothing is written where what is there is no longer what `seen`
- * read, or through a folder that is a link.
+ * read, or through a folder that is a link. A writer whose file holds
+ * what no later write makes again says `left`: a file there that
+ * can't be opened is then left as it lies and the write fails, where
+ * otherwise it reads as nothing there and is written over.
  */
 export function writeIfUnchanged(
 	path: string,
 	seen: string | undefined,
 	text: string,
+	unopened: "over" | "left" = "over",
 ): boolean {
 	const folder = dirname(path);
 	try {
@@ -148,7 +152,7 @@ export function writeIfUnchanged(
 			);
 		}
 	}
-	if (textNow(path) !== seen) return false;
+	if (textNow(path, unopened) !== seen) return false;
 	atomicWriteFile(path, text);
 	return true;
 }
@@ -157,15 +161,21 @@ export function writeIfUnchanged(
  * What the regular file at `path` holds now, or undefined where there is
  * none to read: gone, a link, a pipe or anything else, which is opened
  * as `regularFileText` opens it, so a pipe planted there can't hold the
- * quest's lock waiting for a writer.
+ * quest's lock waiting for a writer. Where a file that can't be opened
+ * or read is `left`, the failure is thrown: it may hold rows, and
+ * read as nothing there it was written over between a look that found
+ * none and the write (the round on #2755).
  */
-function textNow(path: string): string | undefined {
+function textNow(path: string, unopened: "over" | "left"): string | undefined {
 	let file: number;
 	try {
 		file = openSync(path, READ_AS_FILE);
-	} catch {
+	} catch (error) {
 		// Gone, or a link: there is no text to compare.
-		return undefined;
+		if (unopened === "over" || isMissing(error) || codeOf(error) === "ELOOP") {
+			return undefined;
+		}
+		throw error;
 	}
 	try {
 		const stats = fstatSync(file);
@@ -173,9 +183,10 @@ function textNow(path: string): string | undefined {
 			return undefined;
 		}
 		return readFileSync(file, "utf8");
-	} catch {
+	} catch (error) {
 		// Unreadable: there is no text to compare.
-		return undefined;
+		if (unopened === "over") return undefined;
+		throw error;
 	} finally {
 		closeSync(file);
 	}
