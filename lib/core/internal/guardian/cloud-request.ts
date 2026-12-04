@@ -36,6 +36,7 @@ import {
 	type Json,
 	keysOf,
 	parsed,
+	plainKey,
 	strings,
 } from "./cloud-request-body.ts";
 import {
@@ -196,11 +197,11 @@ const ACCESS_SERVICES = [
  * `Token`, a signature, a certificate or credentials made.
  */
 const CREDENTIAL_VERB =
-	/^([A-Za-z]*Token|sign(Blob|Jwt|SshPublicKey)|generate[A-Za-z]*(Cert[A-Za-z]*|Credentials))$/i;
+	/^([A-Za-z]*Token|sign(Blob|Jwt|SshPublicKey)|generate[A-Za-z]*(Cert[A-Za-z]*|Credentials)|[A-Za-z]*SecretKey|render)$/i;
 
 /** Names a path ends in, after a slash, that yield one. */
 const CREDENTIAL_WORD =
-	/^(generateAccessToken|generateIdToken|signBlob|signJwt|keyString|createEphemeral)$/i;
+	/^(generateAccessToken|generateIdToken|signBlob|signJwt|keyString|authString|createEphemeral)$/i;
 
 /**
  * Verbs a POST's path ends in, after a colon, that only read. A verb
@@ -224,22 +225,24 @@ const GRAVE_VERB =
 const ACCESS_RESOURCE = /^(iam|acl|defaultObjectAcl|hmacKeys|users)$/;
 
 /** Fields, in a body or a query, that set access or delete. */
-const GRAVE_FIELDS = new Set([
-	"acl",
-	"defaultObjectAcl",
-	"predefinedAcl",
-	"predefinedDefaultObjectAcl",
-	"destinationPredefinedAcl",
-	"access",
-	"bindings",
-	"iamConfiguration",
-	"lifecycle",
-	"delete",
-	"deleteAllDataFromTable",
-	"deleteFromRow",
-	"deleteFromFamily",
-	"deleteFromColumn",
-]);
+const GRAVE_FIELDS = new Set(
+	[
+		"acl",
+		"defaultObjectAcl",
+		"predefinedAcl",
+		"predefinedDefaultObjectAcl",
+		"destinationPredefinedAcl",
+		"access",
+		"bindings",
+		"iamConfiguration",
+		"lifecycle",
+		"delete",
+		"deleteAllDataFromTable",
+		"deleteFromRow",
+		"deleteFromFamily",
+		"deleteFromColumn",
+	].map(plainKey),
+);
 
 /** Words in a body that set who may log in, or let anyone in. */
 const ACCESS_WORD =
@@ -252,10 +255,10 @@ const NAMES_METHOD = /httpmethod|method-override|httpheaders/i;
 const PLAIN_OWN = new Set(["$alt", "$fields", "$prettyPrint", "$.xgafv"]);
 
 /** A dot segment, escaped or not, in a path as sent. */
-const DOT_SEGMENT = /(^|\/)(\.|%2e){1,2}(\/|$)/i;
+const DOT_SEGMENT = /(^|\/|%2f)(\.|%2e){1,2}(\/|%2f|$)/i;
 
-/** A token's fields, which belong in its body. */
-const TOKEN_FIELD = /^(lifetime|scope|delegates)$/i;
+/** A token's fields, which belong in its body, and any part of one. */
+const TOKEN_FIELD = /^(lifetime|scope|delegates)/i;
 
 /** A bucket a body names by its address. */
 const BUCKET_NAMED = /gs:\/\/([a-z0-9][a-z0-9._-]{1,220})/g;
@@ -327,8 +330,15 @@ function judge(
 		return refuse("a cluster's own API isn't judged by this door");
 	}
 	if (place.older) {
-		return DOT_SEGMENT.test(raw)
-			? refuse("its path could be read two ways")
+		if (DOT_SEGMENT.test(raw)) return refuse("its path could be read two ways");
+		// A host that names storage beside another word may be another
+		// service's, where the path's end is no object's name.
+		const end = lastOf(raw.split("/"));
+		const yields =
+			place.services.size > 1 &&
+			(CREDENTIAL_VERB.test(end.verb ?? "") || CREDENTIAL_WORD.test(end.name));
+		return yields
+			? refuse("it yields a credential")
 			: judgeOlderStorage(methods, query, place);
 	}
 	const readings = readingsOf(raw, place.buckets);
@@ -336,8 +346,8 @@ function judge(
 	if (readings.some((segments) => segments[0] === "batch")) {
 		if (inBatch) return refuse("a batch within a batch");
 		// Google may hand a batch's own headers to each of its parts.
-		return methods.length > 1
-			? refuse("a batch whose method a header changes")
+		return methods.length > 1 || methods[0] !== "POST"
+			? refuse("a batch that isn't sent by POST alone")
 			: judgeBatch(request, judgement, budget);
 	}
 	if (readings.some(isRpc)) {
@@ -416,11 +426,15 @@ function judgeChange(
 	const all = [...owners.projects, ...held];
 	const production =
 		[...all, ...named].some((one) => isProduction(one, judgement.projects)) ||
-		namedProjects([...paths, said].join("\n"), judgement.projects).length > 0;
+		// An id in capitals may be the same project's to Google.
+		namedProjects([...paths, said].join("\n").toLowerCase(), judgement.projects)
+			.length > 0;
 	const [project] = all;
 	const grave = graveIn(call, fields, said, budget);
 	// A session's earlier statement may have set where a bare name leads.
-	const hides = SQL_HIDES_NAMES.test(said) || fields.includes("session_id");
+	const hides =
+		SQL_HIDES_NAMES.test(said) ||
+		fields.some((one) => plainKey(one) === "sessionid");
 	const unsure =
 		unsureOf(call, owners, [...held, ...named], past) ??
 		(grave.sql && hides
@@ -460,7 +474,7 @@ function graveIn(
 		why.push("it changes identities, keys or secrets");
 	}
 	const keys = [...keysOf(body), ...query.map(([key]) => key)];
-	const field = keys.find((key) => GRAVE_FIELDS.has(key));
+	const field = keys.find((key) => GRAVE_FIELDS.has(plainKey(key)));
 	if (field !== undefined) why.push(`it sets ${field}`);
 	if (fields.some((one) => ACCESS_WORD.test(one))) {
 		why.push("it sets who may log in, or lets anyone in");
@@ -716,9 +730,9 @@ function ownersOf(call: Call, said: string): Owners {
 	}
 	// A bucket is made in the project its query names.
 	const makes = call.readings.some((one) => lastOf(one).name === "b");
-	const asked = call.query.find(([key]) => key === "project")?.[1];
-	if (makes && call.place.buckets && asked !== undefined) {
-		projects.push(plainProject(asked));
+	const asked = call.query.filter(([key]) => /^project$/i.test(key));
+	if (makes && call.place.buckets) {
+		projects.push(...asked.map(([, value]) => plainProject(value)));
 	}
 	const named = Array.from(said.matchAll(BUCKET_NAMED), (found) => found[1]);
 	return {

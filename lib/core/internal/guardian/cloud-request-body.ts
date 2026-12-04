@@ -2,13 +2,20 @@
  * A request's JSON body, for the door's judge of one
  * (cloud-request.ts): parsed, and walked for its keys and strings. A
  * body that writes a key twice in one record is not read, since the
- * door can't know which of the two Google takes.
+ * door can't know which of the two Google takes. Google takes a
+ * field under its name in snake case too, and may take it in another
+ * case, so a key is the same key however it is cased or scored.
  */
 
 import { isRecord } from "../../../internal/record.ts";
 
 /** A parsed body. */
 export type Json = unknown;
+
+/** `key` as every spelling of it reads: lower case, no underscore. */
+export function plainKey(key: string): string {
+	return key.replaceAll("_", "").toLowerCase();
+}
 
 /** A string as JSON writes one, from its opening quote. */
 const STRING = /"(?:[^"\\]|\\.)*"/y;
@@ -51,15 +58,19 @@ function saysTwice(text: string): boolean {
 		while (/[ \t\n\r]/.test(text[after] ?? "")) after += 1;
 		if (keys === undefined || text[after] !== ":") continue;
 		const key: Json = JSON.parse(written);
-		if (typeof key !== "string" || keys.has(key)) return true;
-		keys.add(key);
+		if (typeof key !== "string" || keys.has(plainKey(key))) return true;
+		keys.add(plainKey(key));
 	}
 	return false;
 }
 
-/** What `value` holds under `name`, where it is a record. */
+/** What `value` holds under `name`, however spelled, where it is a record. */
 export function field(value: Json, name: string): Json {
-	return isRecord(value) ? value[name] : undefined;
+	if (!isRecord(value)) return undefined;
+	const key = Object.keys(value).find(
+		(one) => plainKey(one) === plainKey(name),
+	);
+	return key === undefined ? undefined : value[key];
 }
 
 /** The keys `value` itself holds, where it is a record. */

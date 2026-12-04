@@ -113,9 +113,14 @@ export function readingsOf(
 	return split.length === kept.length ? [kept] : [kept, split];
 }
 
-/** Whether the segment at `at` is an object's name: after a bucket's `o`. */
+/**
+ * Whether the segment at `at` is an object's name: after a bucket's
+ * `o`, or after the `o` a move names its destination by.
+ */
 export function isObject(segments: Segments, at: number): boolean {
-	return segments[at - 1] === "o" && segments[at - 3] === "b";
+	if (segments[at - 1] !== "o") return false;
+	if (segments[at - 3] === "b") return true;
+	return segments[at - 2] === "moveTo" && isObject(segments, at - 3);
 }
 
 /** A path's segment decoded: a plus is a plus there, not a space. */

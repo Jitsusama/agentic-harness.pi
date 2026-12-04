@@ -4,21 +4,27 @@
  * one statement that only reads, and whether it is grave.
  */
 
-import { field, type Json, ownKeys } from "./cloud-request-body.ts";
+import { field, type Json, ownKeys, plainKey } from "./cloud-request-body.ts";
 import { type ReadBudget, ReadBudgetSpent } from "./cloud-shell.ts";
 import { isGraveSql } from "./cloud-sql.ts";
 
 /**
- * Words a statement that only reads doesn't hold, beside the grave
- * ones: a change after a WITH, or a SELECT into a table.
+ * Words a statement that only reads doesn't hold: a change after a
+ * WITH, or a SELECT into a table. The grave ones are here too, since
+ * the grave reader wants more than the word.
  */
-const CHANGES_WORD = /\b(INSERT|UPDATE|INTO)\b/i;
+const CHANGES_WORD =
+	/\b(INSERT|UPDATE|INTO|DELETE|MERGE|TRUNCATE|DROP|ALTER|CREATE|GRANT|REVOKE|CALL)\b/i;
 
 /** A query job's own fields that leave it a read. */
-const JOB_READS = new Set(["query", "dryRun", "labels", "jobType"]);
+const JOB_READS = new Set(["query", "dryrun", "labels", "jobtype"]);
 
 /** A query's field that has it write what it reads. */
 const JOB_WRITES = /^(destination|write|create|schema)/i;
+
+/** The two words a delete is written with, whatever stands between. */
+const DELETE = /\bDELETE\b/i;
+const WHERE = /\bWHERE\b/i;
 
 /** A line's end some databases take and others don't. */
 const BARE_RETURN = /\r(?!\n)/g;
@@ -43,7 +49,7 @@ export function sqlOf(
 	const setup = field(body, "configuration");
 	const job = field(setup, "query");
 	const reads =
-		ownKeys(setup).every((key) => JOB_READS.has(key)) &&
+		ownKeys(setup).every((key) => JOB_READS.has(plainKey(key))) &&
 		!ownKeys(job).some((key) => JOB_WRITES.test(key));
 	return reads ? field(job, "query") : undefined;
 }
@@ -82,15 +88,19 @@ export function readsSql(sql: string, budget: ReadBudget): boolean {
 /**
  * Whether `text` holds grave SQL, or is longer than may be read: read
  * as it stands, and with each bare return a line's end, since some
- * databases end a comment there.
+ * databases end a comment there. A `DELETE` with a `WHERE` anywhere
+ * after it is grave too: the session's reader wants the table's name
+ * straight before the `WHERE`, and a delete may name it by another.
  */
 export function gravelyReads(
 	text: string,
 	budget: ReadBudget,
 ): "grave" | "long" | undefined {
 	try {
+		const from = text.search(DELETE);
 		const grave =
 			isGraveSql(text, budget) ||
+			(from >= 0 && WHERE.test(text.slice(from))) ||
 			(text.search(BARE_RETURN) >= 0 &&
 				isGraveSql(text.replace(BARE_RETURN, "\n"), budget));
 		return grave ? "grave" : undefined;

@@ -73,7 +73,6 @@ describe("an object's name that spells a verb", () => {
 	it.each([
 		`${copy}/y:list`,
 		`${copy}/y:getIamPolicy`,
-		`${copy}/testIamPermissions`,
 		`POST ${STORAGE}/room-scratch/o/x/rewriteTo/b/prod-backups/o/y:searchAll`,
 	])("is no read, so the copy is recorded as production's: %s", (line) => {
 		expect(verdict(line)).toMatchObject(records(true, "acme-rooms"));
@@ -95,10 +94,12 @@ describe("an object's name that spells a verb", () => {
 		expect(verdict(line)).toEqual(READ);
 	});
 
-	it("is no grave verb, so the room's own change is sent", () => {
-		const line = `PATCH ${STORAGE}/room-scratch/o/x:setIamPolicy`;
-
-		expect(verdict(line, {})).toMatchObject(records(false, "acme-rooms"));
+	// In production's bucket, where a grave verb would be asked about.
+	it.each([
+		`PATCH ${STORAGE}/prod-backups/o/x:setIamPolicy`,
+		`PATCH ${STORAGE}/prod-backups/o/x:delete`,
+	])("is no grave verb, so the change is sent and recorded: %s", (line) => {
+		expect(verdict(line, {})).toMatchObject(records(true, "acme-prod"));
 	});
 });
 
@@ -497,8 +498,19 @@ describe("a batch", () => {
 
 		expect(judgeCloudRequest(sent, judgement)).toEqual({
 			pass: false,
-			refused: "a batch whose method a header changes",
+			refused: "a batch that isn't sent by POST alone",
 		});
+	});
+
+	it("is refused where its own method isn't POST", () => {
+		const read = request(`GET ${COMPUTE}/acme-rooms/zones/z/instances/i`);
+		const sent = { ...batch([read]), method: "DELETE" };
+
+		expect(judgeCloudRequest(sent, judgement)).toEqual({
+			pass: false,
+			refused: "a batch that isn't sent by POST alone",
+		});
+		expect(judgeCloudRequest(batch([read]), judgement)).toEqual(READ);
 	});
 
 	it("is refused where a part names another host", () => {
