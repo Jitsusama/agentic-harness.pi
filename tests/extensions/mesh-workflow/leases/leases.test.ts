@@ -76,9 +76,11 @@ describe("a wait on a hold", () => {
 		const { at, own, from, mine } = leasing();
 		const hold = from({ intent: "hold", text: "hold qemu" });
 		at.sent(mine({ re: hold.id, text: "my test waits" }));
+		// From the hold's own stamp, which may run ahead of the clock.
+		const stood = Date.parse(hold.at) + MOST_HOLD_MS;
 
-		expect(await at.lapsed(Date.now() + MOST_HOLD_MS - 60_000)).toEqual([]);
-		const ends = await at.lapsed(Date.now() + MOST_HOLD_MS);
+		expect(await at.lapsed(stood - 60_000)).toEqual([]);
+		const ends = await at.lapsed(stood);
 
 		expect(ends).toEqual([
 			{

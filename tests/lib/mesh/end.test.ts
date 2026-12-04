@@ -97,6 +97,37 @@ describe("ending a session by address", () => {
 			rmSync(root, { recursive: true, force: true });
 		}
 	});
+
+	// Read as a pi of its own, its owner is the shared host's process.
+	it("is refused for a session in a host its presence can't name", () => {
+		const root = mkdtempSync(join(tmpdir(), "mesh-end-"));
+		try {
+			writeFileSync(
+				join(root, "builder-session.json"),
+				JSON.stringify({
+					...builder,
+					groups: [],
+					startedAt: "2026-12-04T14:00:00Z",
+					heartbeat: "2026-12-04T14:00:00Z",
+					hosted: { host: "work-background", conversation: "" },
+				}),
+				"utf8",
+			);
+			const read = createPresences(root).all();
+			const target = endTarget(
+				"ORCHST",
+				"orchestrator-session",
+				"BUILDR",
+				read,
+			);
+
+			expect("refused" in target ? target.refused : target).toMatch(
+				/no session/,
+			);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
 });
 
 describe("a session ending its own conversation", () => {
